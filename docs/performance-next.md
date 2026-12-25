@@ -503,6 +503,30 @@ nothing else running.
   `require "cybertrain"` (design.md D83, D85), so the test build still
   compiles the whole framework.
 
+### Optional subsystems again (2026-12-25)
+
+Measured again on Spinel 2026.12.23.20499 and the framework at b6084ac, on a
+4-core cloud container: `cybertrain new --path`, `generate scaffold article
+title:string body:text`, `db migrate`, and copies of `bin/NAME.rb` that differ
+in their `require "cybertrain..."` lines only. One run each, `spinel ...
+$(spin flags)` with nothing else running, except the edits: two of each, and
+light work (CRuby tests) ran beside those of the core.
+
+| `bin/NAME.rb` requires | Methods | `phase=analysis` | Full build | Binary | A controller edit, `--incremental` |
+| --- | --: | --: | --: | --: | --: |
+| `cybertrain` | 5,301 | 148 s | 261 s | 16.8 MB | 174 s, 169 s |
+| the core, jobs, streams, mailer, `mailer/later`, `rate_limit` | 4,911 | 136 s | 232 s | 15.8 MB | - |
+| `cybertrain/core` | 4,085 | 95 s | 183 s | 13.3 MB | 111 s, 118 s |
+
+- One subsystem on top of the core, `-c` (analysis and C only), three or four
+  compiles side by side: the core alone 113 s, streams 121 s, feeds 124 s, `rate_limit`
+  124 s, the mailer 126 s, jobs 127 s, the telemetry sender 133 s,
+  `mailer/later` (with the mailer and jobs) 140 s, all of them 169 s. Leaving
+  one out saves little; leaving out all saves a third.
+- The console, the desktop support and the development loop are the core's.
+  A throwaway copy without the three built in 180 s to an 11.9 MB
+  binary: 1.4 MB less and no time to speak of, so they are not worth a line.
+
 ## Things that are not worth doing again
 
 All measured, see benchmark.md and spikes/NOTES.md for the numbers.

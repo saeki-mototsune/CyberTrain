@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 0790b10105c57bbc5a40f2f5e9c572e698c132b1bde00106b483fac35793d28d
+source_sha256: e8c676e3f5b550bda7b1526ea8bb228b36b1afb108b630e4c154d17ce9b313e7
 ---
 # 模型与数据库
 
@@ -987,7 +987,7 @@ Rails 8 应用创建的 SQLite 文件可以直接读取：
 
 1. 把它复制到应用的数据库路径，默认为 `storage/development.sqlite3`（`storage/<env>.sqlite3`，或 `CYBERTRAIN_DATABASE` 指向的位置）。请在 Rails 停止后复制，或使用 `sqlite3 FILE ".backup COPY"`：Rails 运行时，已提交的行可能还在旁边的 `-wal` 文件中。
 2. 运行 `cybertrain db schema`（对构建好的二进制为 `./<app> db schema`）。它用 `db migrate` 所用的导出器根据数据库写出 `db/schema.rb`，打印 `wrote .../db/schema.rb from <path>`，此外什么都不做。之后 `cybertrain db migrate` 找不到需要应用的内容，并生成模型。
-3. 不要复制 Rails 的 `db/migrate/*.rb`：新的迁移从这里开始。`schema_migrations`（两边是同一张表）中已有的 Rails 版本在这里没有文件，所以迁移器既不运行也不回滚它们，`db status` 把它们列为 `applied (no file)`。
+3. 为了测试，复制 Rails 的 `db/migrate/*.rb`：`cybertrain test` 只用 `db/migrate` 建立它的数据库。保留文件名，并把超类改为 `Cybertrain::Migration::Base`。`schema_migrations`（两边是同一张表）中已有的 Rails 版本不会再次运行。在这里没有文件的版本既不运行也不回滚，`db status` 把它们列为 `applied (no file)`。
 4. 不需要转换的：日期时间（Rails 的格式就是存储格式）、布尔值（`1` / `0`）、decimal（REAL 单元格，整数值则为 INTEGER 单元格，两者都读作 Float；超过 15 位有效数字的值，Rails 在存储时就已舍入为 Float）、json（TEXT，读作 Hash）、多态列对，以及 Rails 写的类型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分索引、表达式索引和 `ON DELETE` 动作也会导出。
 5. 能正确读取、但要先处理一步条件才能找到的（在 Rails 中也一样）：Rails 的 `insert_all` 和 `upsert_all` 自行填入的时间戳只有三位小数（`2026-03-01 09:00:00.250`），不等于 `where` 中的任何 Time，所以要运行一次 `cybertrain db normalize`；旧版 Rails 存为 `t` / `f` 的布尔值会被 `where(active: true)` 漏掉，用 SQL 改写（`UPDATE shops SET active = 1 WHERE active = 't'`，`f` 同理）。`time` 列导出为 `t.text`，读作 Rails 存储的字符串 `2000-01-01 09:30:00`。
 6. 限制：主键不是 `id` 列的表（连接表）会导出为 `create_table "articles_tags", id: false`，没有模型（`spin run gen` 会打印 `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`）；不是整数的 `id` 主键（Rails 的 `id: :uuid` 或 `id: :string`）也同样导出，`id` 保留为没有 PRIMARY KEY 的普通列；`ar_internal_metadata` 保持不动；`CREATE TABLE` 中含有 schema 无法表达内容的表，不能用重建类辅助方法修改（[修改表](#changing-a-table)）；Rails 加密过的列需要重新加密（[加密已有文本的列](#encrypting-a-column-that-already-holds-text)）。

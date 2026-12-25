@@ -1,5 +1,5 @@
 ---
-source_sha256: 7c4e2b10f22bb28b71cb45011cde06ee5bb79db3b54f00f0484aec5081ba583b
+source_sha256: 5ddc02f37a18ba7e67a45e67bd638da32875d1b03faa16867f3b586cdc1f749f
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -124,7 +124,7 @@ import "@hotwired/turbo"
 
 布局中的 `javascript_importmap_tags` 会写出 import map 和 `import "application"`，所以现在每个页面都会运行 Turbo（[import map](assets.md#the-import-map)）。
 
-Turbo Streams 的服务器端是一个子系统：在 `bin/blog.rb` 中核心那一行的下面添加它的那一行，并在 `bin/db.rb` 中添加同样的一行。没有它，`spin run gen` 会停在下面的 `turbo_stream_from` 处，并指出需要的那一行。
+Turbo Streams 的服务器端是一个子系统：在 `bin/blog.rb` 中取消注释核心那一行下面它的那一行，并在 `bin/db.rb` 中取消注释同样的一行。没有它，`spin run gen` 会停在下面的 `turbo_stream_from` 处，并指出需要的那一行。
 
 ```ruby bin/blog.rb（节选）
 require "cybertrain/core"

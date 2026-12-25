@@ -334,7 +334,7 @@ NAME_HOMES = {
   # 2026.12.14.16721), which keeps it compiled.
   "text" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/template/ast.rb cybertrain/template/lexer.rb
                cybertrain/test/system.rb
-               cybertrain/dev/indicator.rb],
+               cybertrain/dev/indicator.rb cybertrain/cli/port/source.rb],
   # cli/attachment.rb's and cli/scaffold.rb's are the --any option
   # (attr_reader, a Boolean) of the generators' name records.
   "any" => %w[cybertrain/format_collector.rb cybertrain/cli/attachment.rb cybertrain/cli/scaffold.rb],

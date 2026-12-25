@@ -1,6 +1,7 @@
 require "tmpdir"
 require "cybertrain/cli"
 require "cybertrain/test"
+require "cybertrain/feature_catalog"
 require "cybertrain/generator/locale_yaml"
 require_relative "support/file_tree"
 
@@ -89,15 +90,21 @@ end
 
 test "bin/blog.rb is the app's one binary: server, migrate, db; it requires the core alone" do
   assert_equal <<~RUBY, read("blog/bin/blog.rb")
-    # The framework without its optional subsystems. Add the ones the
-    # application uses after it, here and in bin/db.rb: cybertrain/jobs,
-    # cybertrain/streams, cybertrain/feeds, cybertrain/mailer (and
-    # cybertrain/mailer/later), cybertrain/cache, cybertrain/rate_limit;
-    # or require "cybertrain" for all of them. `generate job` and
-    # `generate authentication` add theirs; `spin run gen` names the
-    # line a view's helper needs. cybertrain/telemetry (error reports
-    # to a collector) goes here only.
+    # The framework without its optional subsystems. Uncomment the ones the
+    # application uses, here and in bin/db.rb: what is not required is not
+    # compiled, so the build is shorter. `generate job`, `generate mailer`
+    # and `generate authentication` uncomment theirs; `spin run gen` names
+    # the line a view's helper needs. `require "cybertrain"` in place of
+    # the core's line loads all of them.
     require "cybertrain/core"
+    # require "cybertrain/jobs"          # job classes, Scheduler, the worker role
+    # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from
+    # require "cybertrain/feeds"         # WebSocket feeds
+    # require "cybertrain/mailer"        # sending mail
+    # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
+    # require "cybertrain/cache"         # Cybertrain::Cache
+    # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
+    # require "cybertrain/telemetry"     # error reports to a collector (this file only)
     require_relative "../gen/views"      # embedded build: sets CYBERTRAIN_ENV=production by default
     require_relative "../config/app"     # so it comes before the config
     require_relative "../gen/app"
@@ -131,11 +138,28 @@ test "bin/db.rb runs migrations in development without the app's models" do
     # The same subsystem lines as bin/<app>.rb: config/app.rb may name
     # them (a Scheduler.cron task needs cybertrain/jobs).
     require "cybertrain/core"
+    # require "cybertrain/jobs"          # job classes, Scheduler, the worker role
+    # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from
+    # require "cybertrain/feeds"         # WebSocket feeds
+    # require "cybertrain/mailer"        # sending mail
+    # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
+    # require "cybertrain/cache"         # Cybertrain::Cache
+    # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
     require_relative "../config/app"
     require_relative "../gen/migrations"
 
     exit(Cybertrain::DB::CLI.run(ARGV))
   RUBY
+end
+
+test "bin/blog.rb has a commented line for every subsystem, bin/db.rb for all but telemetry" do
+  specs = Cybertrain::FeatureCatalog::ROWS.map { |row| row[1] }
+  commented = read("blog/bin/blog.rb").lines.select { |l| l.start_with?("# require \"") }.map { |l| l.split("\"")[1].to_s }
+  assert_equal specs, commented
+  commented = read("blog/bin/db.rb").lines.select { |l| l.start_with?("# require \"") }.map { |l| l.split("\"")[1].to_s }
+  assert_equal specs - ["cybertrain/telemetry"], commented
+  # gen takes none of them for a require.
+  assert_equal ["cybertrain/core"], Cybertrain::Gen::Dialect.framework_requires(read("blog/bin/blog.rb"))
 end
 
 test "the layout renders csrf_meta_tags, the flash and yield" do

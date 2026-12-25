@@ -1,5 +1,5 @@
 ---
-source_sha256: 7c4e2b10f22bb28b71cb45011cde06ee5bb79db3b54f00f0484aec5081ba583b
+source_sha256: 5ddc02f37a18ba7e67a45e67bd638da32875d1b03faa16867f3b586cdc1f749f
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -124,7 +124,7 @@ import "@hotwired/turbo"
 
 レイアウトの `javascript_importmap_tags` がインポートマップと `import "application"` を書き出すので、これですべてのページで Turbo が動きます（[インポートマップ](assets.md#the-import-map)）。
 
-Turbo Streams のサーバー側はサブシステムです：`bin/blog.rb` のコアの行の下にその行を追加し、`bin/db.rb` にも同じ行を追加します。これがないと、`spin run gen` は下の `turbo_stream_from` で止まり、必要な行を示します。
+Turbo Streams のサーバー側はサブシステムです：`bin/blog.rb` のコアの行の下にあるその行をコメントから外し、`bin/db.rb` の同じ行もコメントから外します。これがないと、`spin run gen` は下の `turbo_stream_from` で止まり、必要な行を示します。
 
 ```ruby bin/blog.rb（抜粋）
 require "cybertrain/core"

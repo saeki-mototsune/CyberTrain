@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 126b4f7f7adc9aa8ced791d0b2420159745f7d0be4a7e907134fbac32032f810
+source_sha256: 051153481e386c4f3d9a3da327ef680c28c404d5861f54678559413f36e566e5
 ---
 # Installer cybertrain
 
@@ -215,6 +215,9 @@ partir de là, de `cybertrain new` à `cybertrain build`.
 - `cybertrain gen` réécrit `gen/` à partir des déclarations de l’application,
   sans Spinel et sans exécuter ni les règles ni les tests. `cybertrain
   server`, `build` et `test` le font d’eux-mêmes.
+- `cybertrain port --report RAILS_APP [--full | --json]` lit une application
+  Rails, sans l’exécuter, et affiche ce que demande un portage vers
+  CyberTrain ([Demander un rapport](migrating-from-rails.md#ask-for-a-report)).
 - `cybertrain update [VERSION] [--skip-test]` fait passer l’application à la version
   de cette commande&nbsp;: elle modifie `spin.toml`, `spin.lock`, le
   `Dockerfile` et le workflow de CI, puis reverrouille et lance les
@@ -323,8 +326,9 @@ son cache, `~/.cache/spin/packages/`, et épingle le commit dans `spin.lock`) et
 `./build/bin/gen` (compilé d’abord avec `SPIN_DEBUG=1 spin build gen`), un peu comme `rails new` lance `bundle install`, et affiche les
 étapes suivantes. Rien du framework n’est copié dans l’application&nbsp;;
 commitez `spin.toml` et `spin.lock`. `bin/<app>.rb` et `bin/db.rb` requièrent
-`cybertrain/core`, le framework sans ses sous-systèmes optionnels&nbsp;; les
-générateurs qui en demandent un ajoutent sa ligne
+`cybertrain/core`, le framework sans ses sous-systèmes optionnels, et
+contiennent une ligne commentée pour chacun d’eux&nbsp;; les générateurs qui en
+demandent un décommentent sa ligne
 ([Sous-systèmes](how-it-works.md#subsystems)). Elle écrit aussi `AGENTS.md`,
 les instructions destinées aux agents de programmation IA (ce qui distingue
 l’application de Rails et les vérifications à lancer avant de considérer une

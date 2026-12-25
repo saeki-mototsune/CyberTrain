@@ -1715,10 +1715,12 @@ A SQLite file that a Rails 8 application created can be read as it is:
    uses, prints `wrote .../db/schema.rb from <path>`, and does nothing else.
    `cybertrain db migrate` then finds nothing to apply and generates the
    models.
-3. Do not copy Rails' `db/migrate/*.rb`: new migrations start from here. The
-   Rails versions already in `schema_migrations` (the same table in both)
-   have no file here, so the migrator neither runs nor rolls them back, and
-   `db status` lists them as `applied (no file)`.
+3. Copy Rails' `db/migrate/*.rb` for the tests: `cybertrain test` builds its
+   database from `db/migrate` alone. Keep the file names, and make
+   `Cybertrain::Migration::Base` their superclass. The Rails versions already
+   in `schema_migrations` (the same table in both) do not run again. One with
+   no file here is neither run nor rolled back, and `db status` lists it as
+   `applied (no file)`.
 4. What needs no conversion: datetimes (Rails' format is the stored one),
    booleans (`1` / `0`), decimals (REAL cells, or INTEGER ones for whole
    values; both read as Floats, and Rails had already rounded a value past 15

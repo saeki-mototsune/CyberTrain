@@ -40,8 +40,37 @@ Check these before either path:
   parts that need it in Rails.
 - What Rails has and CyberTrain leaves out is listed in
   [Differences from Rails](how-it-works.md#differences-from-rails): among
-  others, Rack middleware, `mount` in the routes, and Active Storage variants
-  and direct uploads.
+  others, Rack middleware and `mount` in the routes.
+
+### Ask for a report
+
+`cybertrain port --report` reads a Rails application and prints, in Markdown,
+what a port takes. It reads the files as text: the application is not
+started, and nothing is written into it.
+
+```shell terminal — any directory
+cybertrain port --report ~/src/shop > report.md
+```
+
+<!-- list: points -->
+- Every file and production gem is counted as *as is*, *rewrite*,
+  *unsupported* or *check* (a reader has to decide), and each thing found
+  has what to write instead and a size: one line, a local rewrite, or a
+  decision. The sizes are not hours.
+- The changes that raise no error and still answer something else are marked
+  **Silent**.
+- It ends with an order of work, one resource at a time, and the routes to
+  compare for each.
+- The memory, start time and size after the port are estimates, from the
+  ratios measured on the two applications of
+  [docs/benchmark.md](../benchmark.md), not measurements of yours.
+  `--rails-rss MB`, `--rails-boot SECONDS` and `--rails-size MB` apply the
+  ratios to your application's own figures.
+
+`--full` names every place with its file and line, and `--json` writes the
+same for a program, with the source lines, which may hold secrets. The report does not see what only happens at run time,
+such as a method called by a computed name. It reads Ruby with Prism, which
+Ruby 3.3 and later include; on Ruby 3.2, run `gem install prism` first.
 
 ## Incremental migration
 
@@ -275,8 +304,10 @@ it with SQLite's backup,
 stopped, not by copying the file under a running Rails: committed writes may
 still be in its `-wal` file. It writes
 `db/schema.rb` from the database, and the models are generated from it.
-Rails' migration files are not copied: new migrations start from here, and
-`cybertrain db status` lists Rails' as `applied (no file)`. What converts and
+`cybertrain test` builds its database from `db/migrate` alone, so copy Rails'
+migrations too, under the same file names, with `Cybertrain::Migration::Base`
+as their superclass: the database has their versions already, so none runs
+there again. What converts and
 what does not, join tables and non-integer keys among them, is in
 [Taking over a database Rails created](models.md#taking-over-a-database-rails-created).
 
