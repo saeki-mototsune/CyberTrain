@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: b9f5c6a7dd1b52035ebfcff35f6c41431386d678d5fe85e8131a26bc0174ff51
+source_sha256: 0e8f84a77e06f3ec6afba543e311b6b136c80b7afdeddc0cf0695237db9cb2a6
 ---
 # Модели и база данных
 
@@ -563,6 +563,11 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 тоже Time в UTC, а не `ZonedTime` (Rails возвращает TimeWithZone), поэтому
 календарный метод, вызванный у результата, снова следует `Time.zone`:
 передайте ему `zone:`, как в последней строке выше.
+
+Остальные календарные методы (`months_ago`, `months_since`, `years_ago`,
+`years_since`, `yesterday`, `tomorrow`) не принимают `zone:` и работают в
+`Time.zone`. «Вчера» для аккаунта —
+`now.advance(days: -1, zone: account.time_zone)`.
 
 ## Условия и поиск
 

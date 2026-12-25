@@ -237,9 +237,10 @@ class Time
   # not something to set around a computation. The instant's wall clock is
   # read through `zone.utc_to_local` and `TimeZone.epoch_to_civil`, moved on
   # the civil calendar, and turned back through `TimeZone.civil_to_epoch`
-  # and `zone.local_to_utc`. A wall time the zone skips (a spring-forward gap) moves forward by the gap; one that
-  # occurs twice takes the earlier instant (ActiveSupport's choice for
-  # `Time.zone.local`). A week starts on Monday (Rails' default).
+  # and `zone.local_to_utc`. A wall time the zone skips (a spring-forward
+  # gap) moves forward by the gap; one that occurs twice takes the earlier
+  # instant (ActiveSupport's choice for `Time.zone.local`). A week starts on
+  # Monday (Rails' default).
 
   # The first instant of this instant's day in `zone` (`Time.zone` when not
   # given): midnight, or the first instant after it where a change to summer

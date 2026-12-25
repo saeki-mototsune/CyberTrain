@@ -7,4 +7,4 @@ ok   advance moves on the value's own calendar and answers a UTC Time
 ok   a boxed receiver finds Time's boundary methods and ZonedTime's
 ok   to_time is the UTC instant, sub-second part included
 ok   an unknown zone name is an ArgumentError
-9 tests, 49 assertions, 0 failures
+9 tests, 50 assertions, 0 failures

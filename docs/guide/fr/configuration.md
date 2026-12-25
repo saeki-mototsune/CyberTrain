@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 2fe7261058235091ee3290b01f534b9c30da6d2021269e6d0d2962f0bbeb814d
+source_sha256: 1b388f27d14d07aa77a8c377acbb4d50e2908504c230bd74abe07b34deb3c89c
 ---
 # Configuration
 
@@ -547,7 +547,10 @@ l’affichage&nbsp;: `l(time)` et `time_tag(time)` montrent un Time dans ce
 fuseau, `%z` et `%Z` compris, et le `datetime` de `time_tag` est en ISO 8601
 avec le décalage du fuseau (`2026-11-12T05:00:00+09:00`).
 `l(time, zone: "America/New_York")` et `time_tag(time, zone: "...")`
-montrent une valeur dans un autre fuseau. Un Time au décalage 0, c’est-à-dire
+montrent une valeur dans un autre fuseau, et
+`time.beginning_of_day(zone: "...")` et consorts calculent une borne dans un
+autre fuseau, pour des enregistrements qui ont chacun le leur
+([Un fuseau par enregistrement](models.md#a-zone-for-each-record)). Un Time au décalage 0, c’est-à-dire
 tout Time que le framework fournit, est montré dans le fuseau&nbsp;; un Time qui
 porte un autre décalage qui lui est propre (`time.getlocal("+05:30")`) le
 garde sauf si `zone:` est donné&nbsp;; une Date est montrée telle quelle. Les

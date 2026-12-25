@@ -547,6 +547,11 @@ It too is a UTC Time, not a `ZonedTime` (Rails answers a TimeWithZone), so a
 calendar method called on the result follows `Time.zone` again: give it
 `zone:`, as the last line above does.
 
+The other calendar methods (`months_ago`, `months_since`, `years_ago`,
+`years_since`, `yesterday`, `tomorrow`) take no `zone:` and stay in
+`Time.zone`. An account's yesterday is
+`now.advance(days: -1, zone: account.time_zone)`.
+
 ## Conditions and finders
 
 The query methods of the generated relation are class methods too (all but

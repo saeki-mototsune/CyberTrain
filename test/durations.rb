@@ -7,8 +7,9 @@ require_relative "support/zone_swap"
 # D81): Integer seconds, `ago` / `from_now` on the Clock,
 # month-end clamping as Rails does, `beginning_of_*` / `end_of_*` and
 # `Date.current` in `Time.zone`, Asia/Tokyo and a DST transition in
-# America/New_York; and the same in a zone given as `zone:`. Plain Ruby, no FFI: the snapshot comes from CRuby or the
-# compiled binary alike. Needs the system's /usr/share/zoneinfo.
+# America/New_York; and the same in a zone given as `zone:`. Plain Ruby, no
+# FFI: the snapshot comes from CRuby or the compiled binary alike. Needs the
+# system's /usr/share/zoneinfo.
 
 test "durations are Integer seconds" do
   assert_equal [300, 86_400, 1_209_600, 1, 3_600], [5.minutes, 1.day, 2.weeks, 1.second, 1.hour]

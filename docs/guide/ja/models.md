@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: b9f5c6a7dd1b52035ebfcff35f6c41431386d678d5fe85e8131a26bc0174ff51
+source_sha256: 0e8f84a77e06f3ec6afba543e311b6b136c80b7afdeddc0cf0695237db9cb2a6
 ---
 # モデルとデータベース
 
@@ -295,6 +295,8 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 `zone:` は名前か `Cybertrain::TimeZone` を取り、未知の名前（空文字列も含む）には `in_time_zone` と同じく `ArgumentError` を発生させます。23 時間や 25 時間の日も正しく扱います：真夜中の 7 日前は、いつも 7 * 86,400 秒前とは限りません。
 
 `now.in_time_zone(account.time_zone).beginning_of_day` も同じ瞬間です。こちらも返すのは `ZonedTime` ではなく UTC の Time なので（Rails は TimeWithZone を返します）、その結果に対して呼ぶカレンダーのメソッドは再び `Time.zone` に従います。上の最後の行のように `zone:` を渡してください。
+
+ほかのカレンダーのメソッド（`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`）は `zone:` を取らず、`Time.zone` のままです。アカウントのゾーンでの昨日は `now.advance(days: -1, zone: account.time_zone)` と書きます。
 
 ## 条件と検索
 

@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: b9f5c6a7dd1b52035ebfcff35f6c41431386d678d5fe85e8131a26bc0174ff51
+source_sha256: 0e8f84a77e06f3ec6afba543e311b6b136c80b7afdeddc0cf0695237db9cb2a6
 ---
 # Modèles et base de données
 
@@ -585,6 +585,11 @@ C’est aussi un Time UTC, et non un `ZonedTime` (Rails renvoie un
 TimeWithZone)&nbsp;; une méthode de calendrier appelée sur le résultat suit
 donc de nouveau `Time.zone`&nbsp;: passez-lui `zone:`, comme à la dernière
 ligne ci-dessus.
+
+Les autres méthodes de calendrier (`months_ago`, `months_since`, `years_ago`,
+`years_since`, `yesterday`, `tomorrow`) n’acceptent pas `zone:` et restent
+dans `Time.zone`. Hier, pour un compte, s’écrit
+`now.advance(days: -1, zone: account.time_zone)`.
 
 ## Conditions et recherches
 

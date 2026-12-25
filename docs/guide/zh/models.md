@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: b9f5c6a7dd1b52035ebfcff35f6c41431386d678d5fe85e8131a26bc0174ff51
+source_sha256: 0e8f84a77e06f3ec6afba543e311b6b136c80b7afdeddc0cf0695237db9cb2a6
 ---
 # 模型与数据库
 
@@ -295,6 +295,8 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 `zone:` 接受名称或 `Cybertrain::TimeZone`；未知的名称（包括空字符串）会抛出 `ArgumentError`，与 `in_time_zone` 相同。23 小时或 25 小时的日子也会正确处理：从某个午夜往前七天，并不总是 7 * 86,400 秒。
 
 `now.in_time_zone(account.time_zone).beginning_of_day` 是同一个瞬间。它返回的也是 UTC 的 Time，而不是 `ZonedTime`（Rails 返回 TimeWithZone），所以在这个结果上再调用日历方法时，又会按 `Time.zone` 计算：请像上面最后一行那样传入 `zone:`。
+
+其他日历方法（`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`）不接受 `zone:`，始终按 `Time.zone` 计算。某个账户的昨天写作 `now.advance(days: -1, zone: account.time_zone)`。
 
 ## 条件与查找
 

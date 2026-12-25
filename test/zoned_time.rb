@@ -1,5 +1,6 @@
 require "cybertrain/test"
 require "cybertrain/time_ext"
+require "cybertrain/template/parser"
 require_relative "support/zone_swap"
 
 # Time#in_time_zone and Cybertrain::ZonedTime (docs/design.md
@@ -95,6 +96,10 @@ test "a boxed receiver finds Time's boundary methods and ZonedTime's" do
   t = Time.utc(2026, 11, 11, 20)
   values = [t, t.in_time_zone("Asia/Tokyo")]
   assert_equal [Time.utc(2026, 11, 11), Time.utc(2026, 11, 11, 15)], values.map { |v| v.beginning_of_day }
+  # The template parser's #advance answers a token (spikes/NOTES.md rule 34):
+  # parsing here puts it in the program beside these two.
+  Cybertrain::Template::Parser.parse_statement("1 + 2", "zoned_time", 1)
+  assert_equal [Time.utc(2026, 11, 10, 20), Time.utc(2026, 11, 10, 20)], values.map { |v| v.advance(days: -1) }
 end
 
 test "to_time is the UTC instant, sub-second part included" do

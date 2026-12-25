@@ -661,7 +661,10 @@ instants: a column, `Time.current` and the calendar methods answer a UTC
 display: `l(time)` and `time_tag(time)` show a Time in it, `%z` and `%Z`
 included, and `time_tag`'s `datetime` is ISO 8601 with the zone's offset
 (`2026-11-12T05:00:00+09:00`). `l(time, zone: "America/New_York")` and
-`time_tag(time, zone: "...")` show one value in another zone. A Time at
+`time_tag(time, zone: "...")` show one value in another zone, and
+`time.beginning_of_day(zone: "...")` and its kin take a boundary in one, for
+records with zones of their own
+([A zone for each record](models.md#a-zone-for-each-record)). A Time at
 offset 0, which is every Time the framework hands out, is shown in the
 zone; a Time that carries another offset of its own
 (`time.getlocal("+05:30")`) keeps it unless `zone:` is given; a Date is
