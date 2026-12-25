@@ -45,6 +45,7 @@ class AgentCallArticlesController < AgentCallBaseController
   before_action :go_away, only: [:sent_away]
   before_action :break_down, only: [:broken_before]
   after_action :note_after
+  after_action :break_down, only: [:broken_after]
   rescue_from ArgumentError, with: :bad_argument
 
   def index
@@ -78,6 +79,12 @@ class AgentCallArticlesController < AgentCallBaseController
 
   def broken_before
     AGENT_CALL_RAN << "broken_before"
+  end
+
+  def broken_after
+    AGENT_CALL_RAN << "broken_after"
+    @title = "Saved"
+    render plain: "saved"
   end
 
   def handled
@@ -127,6 +134,9 @@ class AgentCallArticlesController < AgentCallBaseController
   end
 end
 
+class AgentCallTooMany < StandardError
+end
+
 # Its before callbacks never ask who the agent acts for.
 class AgentCallUnhookedController < Cybertrain::Controller
   before_action :look_around
@@ -158,6 +168,10 @@ class AgentCallLimitedController < AgentCallBaseController
   rate_limit to: 1, within: 60, only: [:with_silent], store: :memory, name: "silent", with: :note_it
   rate_limit to: 1, within: 60, only: [:with_redirect], store: :memory, name: "redirect",
              redirect_to: "/session/new", alert: "Try again later."
+  rate_limit to: 1, within: 60, only: [:with_rescued], store: :memory, name: "rescued", with: :boom
+  rate_limit to: 1, within: 60, only: [:with_unhandled], store: :memory, name: "unhandled", with: :crash
+  rate_limit to: 1, within: 60, only: [:with_client_error], store: :memory, name: "client", with: :read_missing
+  rescue_from AgentCallTooMany, with: :too_many
   rate_limit to: 5, within: 60, only: [:key_answers], store: :memory, name: "key", by: :key_or_stop
 
   def plain
@@ -176,12 +190,40 @@ class AgentCallLimitedController < AgentCallBaseController
     render plain: "ok"
   end
 
+  def with_rescued
+    render plain: "ok"
+  end
+
+  def with_unhandled
+    render plain: "ok"
+  end
+
+  def with_client_error
+    render plain: "ok"
+  end
+
   def key_answers
     render plain: "ok"
   end
 
   def slow_down
     redirect_to "/slow"
+  end
+
+  def boom
+    raise AgentCallTooMany, "slow down"
+  end
+
+  def crash
+    raise "crash"
+  end
+
+  def read_missing
+    params.require(:missing)
+  end
+
+  def too_many
+    head 429
   end
 
   def note_it
@@ -205,6 +247,10 @@ class AgentCallLimitedController < AgentCallBaseController
     case name
     when :slow_down then slow_down
     when :note_it then note_it
+    when :boom then boom
+    when :crash then crash
+    when :read_missing then read_missing
+    when :too_many then too_many
     else super
     end
   end
@@ -248,6 +294,14 @@ def agent_call_router
    .agent_tool = "with_silent"
   r.add_action("GET", "/with_redirect") { |ctx| AgentCallLimitedController.new(ctx).process(:with_redirect) { |c| c.with_redirect } }
    .agent_tool = "with_redirect"
+  r.add_action("GET", "/with_rescued") { |ctx| AgentCallLimitedController.new(ctx).process(:with_rescued) { |c| c.with_rescued } }
+   .agent_tool = "with_rescued"
+  r.add_action("GET", "/with_unhandled") { |ctx| AgentCallLimitedController.new(ctx).process(:with_unhandled) { |c| c.with_unhandled } }
+   .agent_tool = "with_unhandled"
+  r.add_action("GET", "/with_client_error") { |ctx| AgentCallLimitedController.new(ctx).process(:with_client_error) { |c| c.with_client_error } }
+   .agent_tool = "with_client_error"
+  r.add_action("GET", "/broken_after") { |ctx| AgentCallArticlesController.new(ctx).process(:broken_after) { |c| c.broken_after } }
+   .agent_tool = "broken_after"
   r.add_action("GET", "/key_answers") { |ctx| AgentCallLimitedController.new(ctx).process(:key_answers) { |c| c.key_answers } }
    .agent_tool = "key_answers"
   r
@@ -274,12 +328,12 @@ end
 
 test "a new call has recorded nothing" do
   call = Cybertrain::AgentCall.new(7, "articles_list")
-  assert_equal 7, call.user_id
-  assert_equal "articles_list", call.tool
+  assert_equal 7, call.agent_user_id
+  assert_equal "articles_list", call.agent_tool
   refute call.resumed?
-  assert_equal :none, call.outcome
-  assert_equal 0, call.retry_after
-  assert_equal 0, call.assigns.size
+  assert_equal :none, call.agent_outcome
+  assert_equal 0, call.agent_retry_after
+  assert_equal 0, call.agent_assigns.size
 end
 
 test "a marked route is taken, by any call and by its own tool's" do
@@ -293,14 +347,14 @@ test "a route without a tool answers 404, and no later route is tried" do
   assert_equal 404, ctx.response.status
   assert_equal "Not Found", ctx.response.body
   assert_equal "", AGENT_CALL_RAN.join(",")
-  assert_equal :none, ctx.agent_call.outcome
+  assert_equal :none, ctx.agent_call.agent_outcome
 end
 
 test "a route of another tool answers 404" do
   ctx = agent_call_send("GET", "/articles", "articles_get")
   assert_equal 404, ctx.response.status
   assert_equal "", AGENT_CALL_RAN.join(",")
-  assert_equal :none, ctx.agent_call.outcome
+  assert_equal :none, ctx.agent_call.agent_outcome
 end
 
 test "the controller knows the agent's user, and asking marks the call resumed" do
@@ -313,76 +367,99 @@ test "before callbacks that never asked for the user: 403, and the action does n
   ctx = agent_call_send("GET", "/unhooked")
   assert_equal 403, ctx.response.status
   assert_equal "", ctx.response.body.to_s
-  assert_equal :refused, ctx.agent_call.outcome
+  assert_equal :refused, ctx.agent_call.agent_outcome
   refute ctx.agent_call.resumed?
   assert_equal "", AGENT_CALL_RAN.join(",")
-  assert_equal 0, ctx.agent_call.assigns.size
+  assert_equal 0, ctx.agent_call.agent_assigns.size
 end
 
 test "a before callback that answers is :halted" do
   ctx = agent_call_send("GET", "/halted")
   assert_equal 404, ctx.response.status
-  assert_equal :halted, ctx.agent_call.outcome
-  assert_equal "Stopped", ctx.agent_call.assigns["title"]
+  assert_equal :halted, ctx.agent_call.agent_outcome
+  assert_equal "Stopped", ctx.agent_call.agent_assigns["title"]
   assert_equal "", AGENT_CALL_RAN.join(",")
   ctx = agent_call_send("GET", "/sent_away")
   assert_equal 302, ctx.response.status
-  assert_equal :halted, ctx.agent_call.outcome
+  assert_equal :halted, ctx.agent_call.agent_outcome
 end
 
 test "a rate limit is :limited with the seconds, however it answers" do
   travel_to(Time.at(1_800_000_000)) do
-    ["/plain", "/with_method", "/with_silent", "/with_redirect"].each do |path|
+    ["/plain", "/with_method", "/with_silent", "/with_redirect", "/with_rescued"].each do |path|
       first = agent_call_send("GET", path)
       assert_equal 200, first.response.status
-      assert_equal :done, first.agent_call.outcome
-      assert_equal 0, first.agent_call.retry_after
+      assert_equal :done, first.agent_call.agent_outcome
+      assert_equal 0, first.agent_call.agent_retry_after
     end
   end
   travel_to(Time.at(1_800_000_020)) do
-    expected = { "/plain" => 429, "/with_method" => 302, "/with_silent" => 429, "/with_redirect" => 303 }
+    expected = { "/plain" => 429, "/with_method" => 302, "/with_silent" => 429, "/with_redirect" => 303, "/with_rescued" => 429 }
     expected.each do |path, status|
       ctx = agent_call_send("GET", path)
       assert_equal status, ctx.response.status
-      assert_equal :limited, ctx.agent_call.outcome
-      assert_equal 40, ctx.agent_call.retry_after
-      assert_equal 7, ctx.agent_call.assigns["user_id"]
+      assert_equal :limited, ctx.agent_call.agent_outcome
+      assert_equal 40, ctx.agent_call.agent_retry_after
+      assert_equal 7, ctx.agent_call.agent_assigns["user_id"]
     end
   end
+end
+
+test "a with: method that raises what no rescue_from takes is :raised" do
+  travel_to(Time.at(1_800_000_000)) do
+    assert_equal 200, agent_call_send("GET", "/with_unhandled").response.status
+    ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/with_unhandled", {}, ""))
+    ctx.agent_call = Cybertrain::AgentCall.new(7, "")
+    assert_raises("RuntimeError") { AGENT_CALL_ROUTER.call(ctx) }
+    assert_equal :raised, ctx.agent_call.agent_outcome
+    # A client fault: the framework's own 400, not a handler's answer.
+    assert_equal 200, agent_call_send("GET", "/with_client_error").response.status
+    ctx = agent_call_send("GET", "/with_client_error")
+    assert_equal 400, ctx.response.status
+    assert_equal :raised, ctx.agent_call.agent_outcome
+  end
+end
+
+test "an after callback that raises is :raised, though the action has run" do
+  ctx = agent_call_send("GET", "/broken_after")
+  assert_equal 400, ctx.response.status
+  assert_equal :raised, ctx.agent_call.agent_outcome
+  assert_equal "broken_after,after", AGENT_CALL_RAN.join(",")
+  assert_equal "Saved", ctx.agent_call.agent_assigns["title"]
 end
 
 test "a by: method that answers the request itself is :halted" do
   ctx = agent_call_send("GET", "/key_answers")
   assert_equal 403, ctx.response.status
-  assert_equal :halted, ctx.agent_call.outcome
-  assert_equal 0, ctx.agent_call.retry_after
+  assert_equal :halted, ctx.agent_call.agent_outcome
+  assert_equal 0, ctx.agent_call.agent_retry_after
 end
 
 test "an exception is :raised, whether rescue_from answers it or it goes on" do
   ctx = agent_call_send("GET", "/handled")
   assert_equal 400, ctx.response.status
   assert_equal "bad argument", ctx.response.body
-  assert_equal :raised, ctx.agent_call.outcome
-  assert_equal "Half done", ctx.agent_call.assigns["title"]
+  assert_equal :raised, ctx.agent_call.agent_outcome
+  assert_equal "Half done", ctx.agent_call.agent_assigns["title"]
 
   ctx = agent_call_send("GET", "/broken_before")
-  assert_equal :raised, ctx.agent_call.outcome
-  assert_equal 7, ctx.agent_call.assigns["user_id"]
+  assert_equal :raised, ctx.agent_call.agent_outcome
+  assert_equal 7, ctx.agent_call.agent_assigns["user_id"]
   assert_equal "", AGENT_CALL_RAN.join(",")
 
   ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/unhandled", {}, ""))
   ctx.agent_call = Cybertrain::AgentCall.new(7, "")
   assert_raises("RuntimeError") { AGENT_CALL_ROUTER.call(ctx) }
-  assert_equal :raised, ctx.agent_call.outcome
-  assert_equal "Half done", ctx.agent_call.assigns["title"]
+  assert_equal :raised, ctx.agent_call.agent_outcome
+  assert_equal "Half done", ctx.agent_call.agent_assigns["title"]
 end
 
 test "a finished action is :done and its instance variables are kept" do
   ctx = agent_call_send("POST", "/articles")
   assert_equal 302, ctx.response.status
-  assert_equal :done, ctx.agent_call.outcome
-  assert_equal "Made", ctx.agent_call.assigns["title"]
-  assert_equal 7, ctx.agent_call.assigns["user_id"]
+  assert_equal :done, ctx.agent_call.agent_outcome
+  assert_equal "Made", ctx.agent_call.agent_assigns["title"]
+  assert_equal 7, ctx.agent_call.agent_assigns["user_id"]
   assert_equal "create,after", AGENT_CALL_RAN.join(",")
 end
 
@@ -426,7 +503,7 @@ class AgentCallEntry < Cybertrain::Middleware
     @router.call(inner)
     ctx.response.status = inner.response.status
     ctx.response.body = inner.response.body
-    ctx.response.set_header("X-Entry", "#{@env} #{inner.agent_call.outcome}")
+    ctx.response.set_header("X-Entry", "#{@env} #{inner.agent_call.agent_outcome}")
     ctx.response.performed!
     nil
   end

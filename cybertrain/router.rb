@@ -139,7 +139,7 @@ module Cybertrain
     def takes_agent?(call)
       return false if @agent_tool.empty?
 
-      call.tool.empty? || call.tool == @agent_tool
+      call.agent_tool.empty? || call.agent_tool == @agent_tool
     end
 
     # Whether each constrained capture matches its pattern.

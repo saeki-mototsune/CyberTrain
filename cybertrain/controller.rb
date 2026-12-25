@@ -1735,7 +1735,7 @@ module Cybertrain
       return 0 if agent.nil?
 
       agent.resume!
-      agent.user_id
+      agent.agent_user_id
     end
 
     private
@@ -1772,20 +1772,21 @@ module Cybertrain
           # The callbacks let a visitor pass, not the agent's user
           # (#agent_user_id): refused even where anyone may run the action.
           if !agent.nil? && !agent.resumed?
-            agent.finish(:refused)
+            agent.agent_finish(:refused)
             head :forbidden
             return nil
           end
           body.call(self)
           default_render(action) unless performed?
           run_after_callbacks(chain, action)
-          agent.finish(:done) unless agent.nil?
+          agent.agent_finish(:done) unless agent.nil?
         end
         agent.keep_assigns(view_assigns) unless agent.nil?
       rescue StandardError => e
+        limited = !agent.nil? && agent.agent_outcome == :limited
         # Before the handler, which may raise again.
         unless agent.nil?
-          agent.finish(:raised)
+          agent.agent_finish(:raised)
           agent.keep_assigns(view_assigns)
         end
         # An action's bad JSON.parse goes through rescue_with_handler
@@ -1795,6 +1796,11 @@ module Cybertrain
         # such a handler; spikes/rechecks/differing/rescue_from_json_error.rb
         # does, compiled (NOTES status 48).
         rescue_with_handler(e)
+        # A rate limit's with: method may raise for a rescue_from handler to
+        # answer: that answer is the limit's.
+        if !agent.nil? && limited && !@rescued_exception.nil?
+          agent.agent_limited(agent.agent_retry_after)
+        end
       end
       nil
     end
@@ -1815,7 +1821,7 @@ module Cybertrain
           if performed?
             agent = @ctx.agent_call
             # A rate limit that was reached has recorded itself.
-            agent.finish(:halted) unless agent.nil? || agent.outcome == :limited
+            agent.agent_finish(:halted) unless agent.nil? || agent.agent_outcome == :limited
             return false
           end
         end
