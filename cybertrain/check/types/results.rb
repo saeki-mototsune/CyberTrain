@@ -1,0 +1,216 @@
+module Cybertrain
+  module Check
+    module Types
+      # What the methods of the framework and of Ruby give: the part of it that
+      # leads on to a model, or that a template can go wrong with. A name that
+      # is not here gives an unknown value.
+      class Results
+        RECORD = %w[new build create create! find find_by! find_or_create_by find_or_initialize_by].freeze
+        MAYBE_RECORD = %w[first last find_by].freeze
+        RECORDS = %w[to_a destroy_all].freeze
+        # A relation's, and its model's class.
+        QUERY = {
+          integer: %w[count size delete_all update_all update_all_sql increment update_counters sum_int],
+          float: %w[sum_float], bool: %w[exists? empty?],
+          hash: %w[count_by count_by_sql sum_int_by sum_float_by]
+        }.flat_map { |kind, names| names.map { |name| [name, kind] } }.to_h.freeze
+        LISTS = { "ids" => :integer, "pluck_int" => :integer, "pluck_str" => :string, "pluck_float" => :float }.freeze
+
+        RECORD_SELF = %w[reload lock! increment decrement toggle assign_attributes dup clone].freeze
+        RECORD_PLAIN = {
+          bool: %w[save save! update valid? invalid? validate! persisted? new_record? changed? toggle! update_columns
+                   update_attribute],
+          string: %w[to_param cache_key], hash: %w[attributes as_json], errors: %w[errors]
+        }.flat_map { |kind, names| names.map { |name| [name, kind] } }.to_h.freeze
+
+        # What a column's reader gives.
+        COLUMNS = { integer: :integer, bigint: :integer, float: :float, decimal: :float, string: :string, text: :string,
+                    boolean: :bool, datetime: :time, date: :date, exact_decimal: :decimal }.freeze
+
+        # The methods of an Array that give one of its items, or as many of
+        # them.
+        ITEM = %w[first last sample min max pop shift find detect min_by max_by].freeze
+        SAME = %w[select filter reject sort sort_by reverse take drop take_while drop_while uniq compact shuffle rotate
+                  to_a each each_with_index dup itself freeze first last min max sample].freeze
+        # Those that hand each item to their block, as its first parameter.
+        ITEM_BLOCKS = %w[each map collect flat_map filter_map select filter reject find detect find_index sort_by min_by
+                         max_by group_by partition any? all? none? one? count sum each_with_index each_with_object to_h
+                         take_while drop_while uniq reverse_each each_entry].to_set.freeze
+
+        # Ruby's classes, by name and method.
+        CONSTANTS = {
+          "Time" => { "now" => :time, "current" => :time, "at" => :time },
+          "Date" => { "today" => :date, "current" => :date }
+        }.freeze
+
+        # What every value answers alike.
+        ALWAYS = { "to_s" => :string, "inspect" => :string, "nil?" => :bool, "==" => :bool, "!=" => :bool, "!" => :bool,
+                   "is_a?" => :bool, "respond_to?" => :bool, "present?" => :bool, "blank?" => :bool }.freeze
+        PLAIN = {
+          string: { "upcase" => :string, "downcase" => :string, "strip" => :string, "capitalize" => :string,
+                    "to_i" => :integer, "size" => :integer, "length" => :integer, "empty?" => :bool },
+          time: { "strftime" => :string, "iso8601" => :string, "to_i" => :integer, "to_date" => :date },
+          date: { "strftime" => :string, "iso8601" => :string },
+          integer: { "to_i" => :integer, "to_f" => :float, "abs" => :integer },
+          float: { "to_i" => :integer, "to_f" => :float, "round" => nil }
+        }.freeze
+
+        # @param inference [Inference]
+        def initialize(inference)
+          @inference = inference
+          @models = inference.models
+        end
+
+        # The Type of a call's block parameter.
+        # @param node [Prism::CallNode]
+        def block_item(node, place)
+          name = node.name.to_s
+          return callback(name, place) if node.receiver.nil?
+
+          on = @inference.type_of(node.receiver, place)
+          return UNKNOWN if on.unknown? || on.present.nothing?
+
+          Types.join(on.present.atoms.map { |atom| item(atom, name) })
+        end
+
+        # A value that is no model's.
+        def plain(atom, name, node, place)
+          return Types.plain(ALWAYS[name]) if ALWAYS.key?(name)
+          return array(atom.of, name, node, place) if atom.kind == :array
+
+          kind = PLAIN.dig(atom.kind, name)
+          kind ? Types.plain(kind) : UNKNOWN
+        end
+
+        # A record, a relation or a class, by a method of gen's or of the
+        # framework's.
+        def model(atom, name, node, place)
+          return Types.plain(ALWAYS[name]) if ALWAYS.key?(name)
+
+          return Types.of(atom.kind, atom.of) if %w[tap itself freeze].include?(name)
+
+          case atom.kind
+          when :record then record(atom.of, name)
+          when :class then of_class(atom.of, name, node, place)
+          else relation(atom.of, name)
+          end
+        end
+
+        private
+
+        # `before_save { |post| ... }` in a model's class.
+        def callback(name, place)
+          atom = place.self_type&.only
+          return UNKNOWN unless atom&.kind == :class && name.match?(/\A(?:before|after)_/)
+
+          Types.of(:record, atom.of)
+        end
+
+        def item(atom, name)
+          case atom.kind
+          when :array then ITEM_BLOCKS.include?(name) ? atom.of : UNKNOWN
+          when :relation then %w[each find_each].include?(name) ? Types.of(:record, atom.of) : UNKNOWN
+          when :class then name == "find_each" ? Types.of(:record, atom.of) : UNKNOWN
+          when :record then %w[tap then].include?(name) ? Types.of(:record, atom.of) : UNKNOWN
+          else UNKNOWN
+          end
+        end
+
+        def of_class(model, name, _node, _place)
+          return Types.of(:record, model) if %w[new create create!].include?(name)
+          return Types.of(:relation, model) if name == "all"
+
+          Framework.delegated.include?(name) ? relation(model, name) : UNKNOWN
+        end
+
+        def relation(model, name)
+          return Types.of(:relation, model) if Framework.chained.include?(name) || name == "dup"
+          return Types.of(:record, model) if RECORD.include?(name)
+          return Types.maybe(Types.of(:record, model)) if MAYBE_RECORD.include?(name)
+          return Types.array(Types.of(:record, model)) if RECORDS.include?(name) || name == "each"
+          return Types.array(Types.plain(LISTS[name])) if LISTS.key?(name)
+          return Types.plain(:page) if name == "page"
+          return Types.plain(:keyset_page) if name == "keyset_page"
+
+          QUERY.key?(name) ? Types.plain(QUERY[name]) : UNKNOWN
+        end
+
+        def record(model, name)
+          return Types.of(:record, model) if RECORD_SELF.include?(name)
+          return Types.plain(RECORD_PLAIN[name]) if RECORD_PLAIN.key?(name)
+
+          plan = @models.association(model, name)
+          return association(plan) if plan
+
+          column(model, name)
+        end
+
+        def association(plan)
+          return UNKNOWN if plan.polymorphic? || !@models.model?(plan.model)
+
+          many = plan.kind == :has_many && !plan.singular?
+          many ? Types.of(:relation, plan.model) : Types.maybe(Types.of(:record, plan.model))
+        end
+
+        def column(model, name)
+          column = @models.column_of(model, name) or return UNKNOWN
+          table = @models.table(model)
+          named = table.attribute_decls.map(&:name) + table.enums.map(&:enum_attr)
+          kind = COLUMNS[@models.columns(model)[column]]
+          kind.nil? || named.include?(column) ? UNKNOWN : Types.maybe(Types.plain(kind))
+        end
+
+        # --- arrays -----------------------------------------------------------------
+
+        def array(items, name, node, place)
+          given = node&.arguments&.arguments.to_a
+          return Types.maybe(items) if ITEM.include?(name) && given.empty?
+          return index(items, given) if %w[[] at].include?(name)
+          return Types.array(name == "compact" ? items.present : items) if SAME.include?(name)
+
+          case name
+          when "map", "collect" then mapped(items, node, place)
+          when "+" then added(items, given, place)
+          when "size", "length", "count" then Types.plain(:integer)
+          when "empty?", "any?", "all?", "none?", "include?" then Types.plain(:bool)
+          when "join" then Types.plain(:string)
+          when "group_by", "to_h", "tally" then Types.plain(:hash)
+          else UNKNOWN
+          end
+        end
+
+        def index(items, given)
+          return UNKNOWN unless given.size == 1
+
+          given.first.is_a?(Prism::IntegerNode) ? Types.maybe(items) : UNKNOWN
+        end
+
+        def added(items, given, place)
+          other = given.size == 1 ? @inference.type_of(given.first, place) : UNKNOWN
+          return UNKNOWN if other.unknown? || !other.atoms.all? { |atom| atom.kind == :array }
+
+          Types.array(Types.join([items, other.items]))
+        end
+
+        # `map(&:author)` and `map { |post| post.author }`.
+        def mapped(items, node, place)
+          block = node&.block
+          if block.is_a?(Prism::BlockArgumentNode) && block.expression.is_a?(Prism::SymbolNode)
+            return Types.array(@inference.result(items, block.expression.unescaped))
+          end
+          return Types.array(UNKNOWN) unless block.is_a?(Prism::BlockNode) && !leaves?(block.body)
+
+          Types.array(@inference.type_of(block.body, place))
+        end
+
+        # Whether a block gives a value by `next`, or ends its call.
+        def leaves?(node)
+          return false if node.nil?
+
+          node.is_a?(Prism::NextNode) || node.is_a?(Prism::BreakNode) ||
+            node.compact_child_nodes.any? { |child| leaves?(child) }
+        end
+      end
+    end
+  end
+end

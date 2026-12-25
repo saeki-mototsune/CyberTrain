@@ -79,7 +79,7 @@ module Cybertrain
             name = spec.method_name
             own = controller.chain.owners.reject { |owner| owner.name == Classes::CONTROLLER }
             actions = own.flat_map { |owner| owner.methods.values.select { |method| method.visibility == :public } }
-            near = Check.similar(name, actions.map(&:name))
+            near = Check.similar(name, actions.map(&:name).grep_v(/=\z/))
             as_named = spec.action != name && controller.chain.method(spec.action)
             fixes = []
             if as_named && as_named.node.is_a?(Prism::DefNode)
@@ -124,7 +124,7 @@ module Cybertrain
             controller = running.first.first
             source = callback.declaration.source
             own = controller.chain.owners.reject { |owner| owner.name == Classes::CONTROLLER }
-            names = own.flat_map { |owner| owner.methods.keys } - controller.routes.map(&:method_name)
+            names = own.flat_map { |owner| owner.methods.keys }.grep_v(/=\z/) - controller.routes.map(&:method_name)
             near = Check.similar(callback.name, names)
             place = callback.target.value_loc
             fixes = [Fix.hint("define #{callback.name} in #{callback.declaration.owner.name}, or drop the line")]

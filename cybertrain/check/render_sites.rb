@@ -172,6 +172,11 @@ module Cybertrain
         keys_in(File.dirname(path)).select { |key| key.start_with?("#{path}.") }
       end
 
+      # Whether key is where `render @comments` looks for a Comment.
+      def record?(key, name)
+        File.basename(File.dirname(key)) == Inflector.pluralize(name) && File.file?("app/models/#{name}.rb")
+      end
+
       # The key of the layout a name means.
       def self.layout_key(name)
         path = "layouts/#{name.delete_prefix("layouts/")}"
@@ -595,11 +600,6 @@ module Cybertrain
       def computed_partials(site)
         dir = site.prefix.include?("/") ? site.prefix[0, site.prefix.rindex("/") + 1] : ""
         @templates.keys.select { |key| File.basename(key).start_with?("_") && key.start_with?(dir) }
-      end
-
-      # Whether key is where `render @comments` looks for a Comment.
-      def record?(key, name)
-        File.basename(File.dirname(key)) == Inflector.pluralize(name) && File.file?("app/models/#{name}.rb")
       end
 
       def reach_component(site, context)
