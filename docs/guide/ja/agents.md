@@ -1,6 +1,6 @@
 ---
 description: "AI エージェントなどのプログラムが、アプリの既存のアクションをユーザーとして呼べるようにします。ルートの agent: true、プログラムごとのトークン、OpenAPI、監査ログ。"
-source_sha256: d4e751a7ca545fa86e4bd9591ecbb5ecb1487d34d36f6f80e06941d366d3519c
+source_sha256: beb4adf64c54bfb92a7c718dedef6c845ffa2a017837a33bb33f51e57d2266bc
 ---
 # AI エージェントとほかのプログラム
 
@@ -158,8 +158,9 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `create` がレコードを保存した | 201 と、`id` と送られたカラム、`Location` |
 | `update` がレコードを保存した | 200 と、`id` と送られたカラム |
 | `create` か `update` が JSON なしで終わり、レコードが `@article` にない | 200 と `message`：保存を確かめるものがない |
+| 書き込みにプログラム向けの形式がなく（`format.turbo_stream` だけ）、レコードからも保存が分からない | 406 と `error`：変更は保存されたかもしれない |
 | `destroy` がレコードを削除した | 204 |
-| 引数が拒否された、レコードにエラーがある、保存または削除されなかった、またはアクションが `flash[:alert]` を設定した | 422 |
+| 引数が拒否された、レコードにエラーがある、保存されなかった、`destroy` の後も残っている、またはアクションが `flash[:alert]` を設定した | 422 |
 | `before_action` がリダイレクトした | 403。メッセージは `flash[:alert]` |
 | `before_action` が 403 か 404 を返した | 同じステータス |
 | リクエストに答えるツールがない | 404 |
@@ -167,6 +168,8 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `ctat_` トークンが無効 | 401 と `WWW-Authenticate` |
 | 本文が JSON でない | 400。`Content-Type` が違えば 415 |
 | アクションが例外を起こした | 500。ほかの例外と同じく報告されます（[エラー報告](logs-and-errors.md#error-reporting)） |
+
+レコードに削除済みの印を付けるだけの `destroy` は、`save` か `update` を通せば 204 になります。`update_columns` や `update_all` では 422 `The record is still there` です。
 
 トークンのないリクエストは、これまでどおりブラウザーのものとして扱われます。公開のページは 200、サインインの必要なページは `/session/new` への 303、書き込みは 403 `Invalid authenticity token` です。
 
@@ -350,5 +353,6 @@ JSON Schema で表せない規則（`uniqueness`、正規表現の `format:`、`
 | 403 `Not allowed` | `before_action` がトークンの持ち主をリダイレクトしました。理由を伝えるには、そこで `flash[:alert]` を設定します |
 | 存在するアクションの 404 | アクションが `agent:` にありません。`destroy` は名前を書く必要があります |
 | 書き込みの 415 | リクエストに `Content-Type: application/json` がありません |
-| 422 `The record was not saved` か `The record was not deleted` | アクションは成功を返しましたが、レコードを見ると何も書き込まれていません |
+| 422 `The record was not saved` | アクションは成功を返しましたが、レコードを見ると何も書き込まれていません |
+| 422 `The record is still there` | `destroy` は成功を返しましたが、行はまだテーブルにあります。削除が拒否されたか、`update_columns` で印を付けただけです |
 | 200 なのに何も変わらない | アクションが自分のリダイレクトで拒否しました（[拒否は before_action で](#refuse-in-a-before_action)） |

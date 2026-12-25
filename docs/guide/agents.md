@@ -208,8 +208,9 @@ with a status and JSON:
 | `create` saved the record | 201 with the `id` and the columns that were sent, and `Location` |
 | `update` saved the record | 200 with the `id` and the columns that were sent |
 | `create` or `update` finished without JSON, and its record is not in `@article` | 200 with a `message`: nothing confirms the save |
+| A write has no format for a program (only `format.turbo_stream`), and its record does not show a save | 406 with an `error`: it may have saved its changes |
 | `destroy` deleted the record | 204 |
-| The arguments were refused, the record has errors, was not saved or was not deleted, or the action set `flash[:alert]` | 422 |
+| The arguments were refused, the record has errors, was not saved or is still there after `destroy`, or the action set `flash[:alert]` | 422 |
 | A `before_action` redirected | 403, with the `flash[:alert]` as the message |
 | A `before_action` answered 403 or 404 | The same status |
 | No tool answers the request | 404 |
@@ -217,6 +218,10 @@ with a status and JSON:
 | A `ctat_` token that is not valid | 401 with `WWW-Authenticate` |
 | The body is not JSON | 400, or 415 for another `Content-Type` |
 | The action raised | 500, reported like any other ([Error reporting](logs-and-errors.md#error-reporting)) |
+
+A `destroy` that only marks the record as deleted is a 204 when it goes
+through `save` or `update`. After `update_columns` or `update_all` the answer
+is 422 `The record is still there`.
 
 A request without a token is a browser's, as before: a public page answers
 200, a page behind the sign-in 303 to `/session/new`, and a write 403 `Invalid
@@ -443,5 +448,6 @@ so serve the application over https.
 | 403 `Not allowed` | A `before_action` redirected the token's owner. Set `flash[:alert]` there to say why |
 | 404 for an action that exists | The action is not in `agent:`; `destroy` has to be named |
 | 415 on a write | The request lacks `Content-Type: application/json` |
-| 422 `The record was not saved` or `The record was not deleted` | The action answered a success, but its record shows that nothing was written |
+| 422 `The record was not saved` | The action answered a success, but its record shows that nothing was written |
+| 422 `The record is still there` | `destroy` answered a success, but the row is still in the table: the delete was refused, or marked with `update_columns` |
 | 200, and nothing changed | The action refused with a redirect of its own ([Refuse in a before_action](#refuse-in-a-before_action)) |

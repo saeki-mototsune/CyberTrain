@@ -15,6 +15,7 @@ ok   an update that leaves the record changed and unsaved is a 422, whatever pag
 ok   a create whose record was not saved is a 422
 ok   a write whose record cannot be found is not called a success
 ok   a delete that did not happen is a 422; one that archives the record is a success
+ok   a delete that the record in hand does not know of is a success
 ok   an empty list of nested records changes nothing
 ok   an update without a format that wrote nested records says that it may have saved
 ok   an action that raises after its save leaves the record's id in the audit log
@@ -41,4 +42,4 @@ ok   what cannot be read is a 400 in JSON, with a line
 ok   the dispatcher runs a named tool with a body of its own
 ok   a call leaves the caller's locale and log scope as they were
 ok   no token is in the log
-43 tests, 201 assertions, 0 failures
+44 tests, 207 assertions, 0 failures

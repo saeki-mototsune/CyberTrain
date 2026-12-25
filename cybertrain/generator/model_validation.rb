@@ -334,7 +334,7 @@ module Cybertrain
       end
 
       # The instance methods the model file and its concerns define, a writer
-      # with its "=" (ModelInfo#defined_methods).
+      # with its "=" (ModelInfo#defined_methods and #attr_writers).
       def assign_own_methods(names)
         @own_methods = names
         nil
@@ -615,7 +615,8 @@ module Cybertrain
           check_validation_methods(model, table, info, plans)
           names = info.condition_methods
           validations = info.custom_validations
-          own = info.defined_methods
+          own = info.defined_methods.dup
+          info.attr_writers.each { |name| own << "#{name}=" }
         end
         validated = ValidatedModel.new(table, model, plans, encrypted, scopes,
                                        dispatched_view_methods(table, plans, view_methods),

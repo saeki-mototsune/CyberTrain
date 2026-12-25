@@ -291,7 +291,10 @@ test "a controller's own agent_request? or agent_user_id stops it before writing
   [
     ["def agent_request?", "agent_request?"],
     ["private def agent_user_id = 1", "agent_user_id"],
-    ["attr_reader :desk, :agent_user_id", "agent_user_id"]
+    ["attr_reader :desk, :agent_user_id", "agent_user_id"],
+    ["attr_reader(:agent_user_id)", "agent_user_id"],
+    ["attr_reader( :agent_user_id, :desk )", "agent_user_id"],
+    ["attr_accessor :agent_user_id # who asked", "agent_user_id"]
   ].each do |form|
     File.write(concern, "module SupportDesk\n  # a desk\n  #{form[0]}\n  end\nend\n")
     before = tree_text("taken")
@@ -300,7 +303,7 @@ test "a controller's own agent_request? or agent_user_id stops it before writing
                  "rename it, then run this again", error
     assert before == tree_text("taken")
   end
-  File.write(concern, "module SupportDesk\n  # def agent_request?\n  def agent_user_ids\n    self.agent_user_id = 1\n  end\n\n  def agent_user_id=(id)\n    agent_request?\n  end\nend\n")
+  File.write(concern, "module SupportDesk\n  # def agent_request?\n  attr_reader :desk # not :agent_user_id\n  def agent_user_ids\n    self.agent_user_id = 1\n  end\n\n  def agent_user_id=(id)\n    agent_request?\n  end\nend\n")
   assert_equal [], generate("taken").blocked
 end
 

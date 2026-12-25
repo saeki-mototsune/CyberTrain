@@ -37,7 +37,7 @@ module Cybertrain
       attr_accessor :state_stored
       # @return [Boolean] whether the record itself shows that the write did
       #   not take place: a create's is not stored, an update's waits to be,
-      #   a delete's is stored as it was
+      #   a delete's row is there and no save of it is seen
       attr_accessor :state_unsaved
       # @return [Boolean] whether the record itself shows that the write took
       #   place, whatever the action answered
@@ -436,7 +436,8 @@ module Cybertrain
         # has not: only the record tells.
         no_format = write && status == 406
         if state.state_unsaved && (status < 400 || no_format) && !own_json?(response)
-          return Result.failure(422, "The record was not #{tool.tool_kind == :delete ? "deleted" : "saved"}")
+          deleting = tool.tool_kind == :delete
+          return Result.failure(422, deleting ? "The record is still there" : "The record was not saved")
         end
         return written(tool, ctx, state) if no_format && state.state_proven
         if no_format && !json_body?(response)
@@ -488,8 +489,10 @@ module Cybertrain
             out.state_unsaved = !out.state_stored
             out.state_proven = out.state_stored
           when :delete
-            # A record that is kept and marked as deleted was saved.
-            out.state_unsaved = out.state_stored && !value.saved_changes?
+            # A record that is kept and marked as deleted was saved. One that
+            # was deleted by a query or as another object still says that it
+            # is stored: its row tells.
+            out.state_unsaved = out.state_stored && !value.saved_changes? && row_there?(value)
             out.state_proven = !out.state_unsaved
           else
             out.state_unsaved = value.changed?
@@ -497,6 +500,18 @@ module Cybertrain
           end
         end
         out
+      end
+
+      # Whether the database has the record's row. A lookup that fails tells
+      # nothing: the row is then taken to be there.
+      def row_there?(record)
+        record.reload
+        true
+      rescue RecordNotFound
+        false
+      rescue StandardError => e
+        Dispatcher.fault(e, "agent")
+        true
       end
 
       # Whether an update's record shows that it was saved: nothing in it

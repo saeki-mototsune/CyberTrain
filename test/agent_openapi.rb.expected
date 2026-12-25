@@ -537,7 +537,7 @@
         }
       },
       "Invalid": {
-        "description": "The arguments, or the record they would make, are not valid, the record was not saved or deleted, or the action refused with a message; errors has the messages by name when they are known.",
+        "description": "The arguments, or the record they would make, are not valid, the record was not saved, or is still there after a delete, or the action refused with a message; errors has the messages by name when they are known.",
         "content": {
           "application/json": {
             "schema": {

@@ -158,7 +158,9 @@ module Cybertrain
           after = rest[name.size, 1].to_s
           return after == "" || " (;#".include?(after)
         end
-        return false unless (code.start_with?("attr_reader ") || code.start_with?("attr_accessor "))
+        # `attr_reader(:x) # why` reads as `attr_reader :x`.
+        code = code.split("#")[0].to_s.tr("()", "  ")
+        return false unless code.start_with?("attr_reader ") || code.start_with?("attr_accessor ")
 
         code.split(",").any? { |part| part.strip.end_with?(":#{name}") }
       end

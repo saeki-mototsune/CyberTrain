@@ -2580,4 +2580,4 @@ identical bin/db.rb (require "cybertrain/mysql" loads cybertrain/jobs, cybertrai
 identical config/deploy.yml (the worker role)
 ok   an application on MySQL gets the same files
 ok   every text of the page is in the en and ja dictionaries
-19 tests, 232 assertions, 0 failures
+19 tests, 241 assertions, 0 failures

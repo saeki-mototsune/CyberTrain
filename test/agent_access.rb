@@ -139,6 +139,9 @@ class ArticlesController < BaseController
     case @article.title
     when "Published" then flash[:notice] = "It is published."
     when "Archived" then @article.update({ "body" => "archived, not deleted" })
+    when "Swept" then Article.where(id: @article.id).delete_all
+    when "Elsewhere" then Article.find(@article.id).destroy
+    when "Columns" then @article.update_columns({ "body" => "archived, not deleted" })
     when "Queued" then return render(json: '{"queued":true}', status: 202)
     else @article.destroy
     end
@@ -641,12 +644,25 @@ end
 test "a delete that did not happen is a 422; one that archives the record is a success" do
   reset
   delete = ->(title) { Cybertrain::Test::Client.new(APP).request("DELETE", "/articles/#{an_article(title).id}", "", AUTH) }
-  assert_equal '422 {"error":"The record was not deleted"}', told(delete.call("Published"))
+  kept = '422 {"error":"The record is still there"}'
+  assert_equal kept, told(delete.call("Published"))
   assert MemoryStore::LINES[0].end_with?("invalid 422 127.0.0.1")
   assert_equal "204 ", told(delete.call("Archived"))
+  # Written past the record: nothing tells it from a delete that was refused.
+  assert_equal kept, told(delete.call("Columns"))
   # In JSON of its own the action says what it did.
   assert_equal '202 {"queued":true}', told(delete.call("Queued"))
-  assert_equal 3, Article.count
+  assert_equal 4, Article.count
+end
+
+test "a delete that the record in hand does not know of is a success" do
+  reset
+  ["Swept", "Elsewhere"].each do |title|
+    id = an_article(title).id
+    assert_equal "204 ", told(Cybertrain::Test::Client.new(APP).request("DELETE", "/articles/#{id}", "", AUTH))
+    assert MemoryStore::LINES.last.end_with?("##{id} (id) success 204 127.0.0.1")
+  end
+  assert_equal 0, Article.count
 end
 
 def an_event

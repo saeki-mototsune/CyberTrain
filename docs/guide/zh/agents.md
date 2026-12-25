@@ -1,6 +1,6 @@
 ---
 description: "让 AI 代理和其他程序以某个用户的身份调用应用已有的动作：路由上的 agent: true、每个程序一个令牌、OpenAPI 文档和审计日志。"
-source_sha256: d4e751a7ca545fa86e4bd9591ecbb5ecb1487d34d36f6f80e06941d366d3519c
+source_sha256: beb4adf64c54bfb92a7c718dedef6c845ffa2a017837a33bb33f51e57d2266bc
 ---
 # AI 代理与其他程序
 
@@ -158,8 +158,9 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `create` 保存了记录 | 201，附 `id` 和发送过的列，以及 `Location` |
 | `update` 保存了记录 | 200，附 `id` 和发送过的列 |
 | `create` 或 `update` 没有给出 JSON 就结束，而记录不在 `@article` 中 | 200 和 `message`：没有什么能证实已保存 |
+| 写操作没有适合程序的格式（只有 `format.turbo_stream`），记录也看不出是否已保存 | 406 和 `error`：更改可能已经保存 |
 | `destroy` 删除了记录 | 204 |
-| 参数被拒绝、记录有错误、没有保存或没有删除，或动作设置了 `flash[:alert]` | 422 |
+| 参数被拒绝、记录有错误、没有保存或在 `destroy` 之后仍然存在，或动作设置了 `flash[:alert]` | 422 |
 | 某个 `before_action` 重定向了 | 403，消息是 `flash[:alert]` |
 | 某个 `before_action` 回应了 403 或 404 | 相同的状态码 |
 | 没有工具回应该请求 | 404 |
@@ -167,6 +168,8 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `ctat_` 令牌无效 | 401 和 `WWW-Authenticate` |
 | 主体不是 JSON | 400；`Content-Type` 不对则为 415 |
 | 动作抛出了异常 | 500，像其他异常一样上报（[错误上报](logs-and-errors.md#error-reporting)） |
+
+只把记录标记为已删除的 `destroy`，经由 `save` 或 `update` 时是 204；用 `update_columns` 或 `update_all` 时是 422 `The record is still there`。
 
 没有令牌的请求照旧算作浏览器的请求：公开页面回应 200，需要登录的页面回应到 `/session/new` 的 303，写操作回应 403 `Invalid authenticity token`。
 
@@ -350,5 +353,6 @@ JSON Schema 无法表达的规则（`uniqueness`、带正则表达式的 `format
 | 403 `Not allowed` | 某个 `before_action` 把令牌的主人重定向了。请在那里设置 `flash[:alert]` 说明原因 |
 | 存在的动作却是 404 | 该动作不在 `agent:` 中；`destroy` 必须指明 |
 | 写操作得到 415 | 请求缺少 `Content-Type: application/json` |
-| 422 `The record was not saved` 或 `The record was not deleted` | 动作回应了成功，但它的记录表明什么也没有写入 |
+| 422 `The record was not saved` | 动作回应了成功，但它的记录表明什么也没有写入 |
+| 422 `The record is still there` | `destroy` 回应了成功，但该行仍在表中：删除被拒绝了，或只是用 `update_columns` 做了标记 |
 | 200，却什么也没变 | 动作用自己的重定向拒绝了（[在 before_action 中拒绝](#refuse-in-a-before_action)） |

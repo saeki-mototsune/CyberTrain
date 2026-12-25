@@ -1,6 +1,6 @@
 ---
 description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, OpenAPI et un journal."
-source_sha256: d4e751a7ca545fa86e4bd9591ecbb5ecb1487d34d36f6f80e06941d366d3519c
+source_sha256: beb4adf64c54bfb92a7c718dedef6c845ffa2a017837a33bb33f51e57d2266bc
 ---
 # Agents IA et autres programmes
 
@@ -225,8 +225,9 @@ et répond par un statut et du JSON&nbsp;:
 | `create` a enregistré | 201 avec l’`id` et les colonnes envoyées, et `Location` |
 | `update` a enregistré | 200 avec l’`id` et les colonnes envoyées |
 | `create` ou `update` s’est terminé sans JSON, et son enregistrement n’est pas dans `@article` | 200 avec un `message`&nbsp;: rien ne confirme l’enregistrement |
+| Une écriture n’a pas de format pour un programme (seulement `format.turbo_stream`), et son enregistrement ne montre aucune sauvegarde | 406 avec un `error`&nbsp;: les changements ont pu être enregistrés |
 | `destroy` a supprimé l’enregistrement | 204 |
-| Les arguments ont été refusés, l’enregistrement a des erreurs, n’a pas été enregistré ou pas été supprimé, ou l’action a posé `flash[:alert]` | 422 |
+| Les arguments ont été refusés, l’enregistrement a des erreurs, n’a pas été enregistré ou est toujours là après `destroy`, ou l’action a posé `flash[:alert]` | 422 |
 | Un `before_action` a redirigé | 403, avec le `flash[:alert]` pour message |
 | Un `before_action` a répondu 403 ou 404 | Le même statut |
 | Aucun outil ne répond à la requête | 404 |
@@ -234,6 +235,10 @@ et répond par un statut et du JSON&nbsp;:
 | Un jeton `ctat_` non valide | 401 avec `WWW-Authenticate` |
 | Le corps n’est pas du JSON | 400, ou 415 pour un autre `Content-Type` |
 | L’action a levé une exception | 500, signalée comme toute autre ([Rapports d’erreur](logs-and-errors.md#error-reporting)) |
+
+Un `destroy` qui marque seulement l’enregistrement comme supprimé donne un 204
+s’il passe par `save` ou `update`. Après `update_columns` ou `update_all`, la
+réponse est 422 `The record is still there`.
 
 Une requête sans jeton est celle d’un navigateur, comme avant&nbsp;: une page
 publique répond 200, une page derrière la connexion 303 vers `/session/new`,
@@ -470,5 +475,6 @@ utilisateur&nbsp;: servez donc l’application en https.
 | 403 `Not allowed` | Un `before_action` a redirigé le propriétaire du jeton. Posez-y `flash[:alert]` pour dire pourquoi |
 | 404 pour une action qui existe | L’action n’est pas dans `agent:`&nbsp;; `destroy` doit être nommé |
 | 415 sur une écriture | Il manque à la requête `Content-Type: application/json` |
-| 422 `The record was not saved` ou `The record was not deleted` | L’action a répondu par un succès, mais son enregistrement montre que rien n’a été écrit |
+| 422 `The record was not saved` | L’action a répondu par un succès, mais son enregistrement montre que rien n’a été écrit |
+| 422 `The record is still there` | `destroy` a répondu par un succès, mais la ligne est toujours dans la table&nbsp;: la suppression a été refusée, ou marquée avec `update_columns` |
 | 200, et rien n’a changé | L’action a refusé par une redirection à elle ([Refuser dans un before_action](#refuse-in-a-before_action)) |

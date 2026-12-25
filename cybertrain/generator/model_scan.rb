@@ -71,7 +71,8 @@ module Cybertrain
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
-                  :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts
+                  :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts,
+                  :attr_writers
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -109,6 +110,13 @@ module Cybertrain
         @class_line = 0
         @attachments = AttachmentInfo.none
         @rich_texts = AttachmentInfo.none
+        @attr_writers = Array.new(0) { "" }
+      end
+
+      # A name of an `attr_writer` or `attr_accessor` line, once each.
+      def add_attr_writer(name)
+        @attr_writers << name unless @attr_writers.include?(name)
+        nil
       end
 
       # A `has_rich_text` line (D168), once each; an AttachmentInfo whose
@@ -477,6 +485,7 @@ module Cybertrain
         conditions = Array.new(0) { "" }
         condition_lines = Array.new(0) { 0 }
         defined = Array.new(0) { "" }
+        attr_writers = Array.new(0) { "" }
         encrypted = Array.new(0) { "" }
         encrypted_lines = Array.new(0) { 0 }
         secure_tokens = Array.new(0) { "" }
@@ -653,6 +662,7 @@ module Cybertrain
                   virtuals << name
                   virtual_lines << scanned.virtual_lines[k]
                 end
+                scanned.attr_writers.each { |name| attr_writers << name }
                 scanned.enums.each { |e| enums << checked_enum(e, enums) }
                 # The concerns its `included` body includes, spliced after it.
                 scanned.concern_names.each do |inner|
@@ -673,6 +683,10 @@ module Cybertrain
             # A writer counts under its own name too: `def tag_ids=(ids)` is
             # "tag_ids" and "tag_ids=".
             defined << "#{defined_name}=" if def_indent < 0 && writer_def?(line, defined_name)
+            if def_indent < 0 && attr_writer_line?(line)
+              call = view.text_of(lineno - 1, view.statement_end(lineno - 1))
+              attr_writer_names(call).each { |name| attr_writers << name }
+            end
             if Unread.include_line?(code)
               ConcernScan.refuse_unread_include("#{lineno} #{view.code_of(lineno - 1, view.statement_end(lineno - 1))}",
                                                 concerns, ControllerScan.app_path(file))
@@ -699,6 +713,7 @@ module Cybertrain
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
         attachments.each { |a| info.add_attachment(a) }
         rich_texts.each { |a| info.add_rich_text(a) }
+        attr_writers.each { |name| info.add_attr_writer(name) }
         info.assign_locking_column(locking_column, locking_line) unless locking_column == ""
         info.assign_superclass(superclass, class_line)
         nested.each { |n| info.add_nested(n) }
@@ -1637,6 +1652,24 @@ module Cybertrain
 
         name = method_name_at(rest, 0)
         name == "initialize" ? "" : name
+      end
+
+      def self.attr_writer_line?(line)
+        text = line.sub("(", " ")
+        text.start_with?("attr_writer ") || text.start_with?("attr_accessor ")
+      end
+
+      # The names of `attr_writer :a, :b` or `attr_accessor(:a)`.
+      def self.attr_writer_names(text)
+        names = Array.new(0) { "" }
+        at = text.index(":")
+        return names if at.nil?
+
+        text[at, text.size - at].to_s.delete_suffix(")").split(",").each do |part|
+          name = part.strip
+          names << name[1, name.size - 1].to_s if name.start_with?(":")
+        end
+        names
       end
 
       # Whether the line is the `def name=(value)` of a writer.

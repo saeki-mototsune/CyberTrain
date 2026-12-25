@@ -192,6 +192,14 @@ test "ids of a has_many are an argument only where the model has their writer" d
   File.write(path, source.sub("enum :stage,", "def parcel_ids=(ids)\n    @wanted = ids\n  end\n\n  enum :stage,"))
   assert_equal 0, run_gen
   assert_includes tool_text("tickets_create"), "Field.list_field(\"parcel_ids\", :integer)"
+  ["attr_writer :parcel_ids", "attr_accessor(:wanted,\n                :parcel_ids) # of the form"].each do |line|
+    File.write(path, source.sub("enum :stage,", "#{line}\n\n  enum :stage,"))
+    assert_equal 0, run_gen
+    assert_includes tool_text("tickets_create"), "Field.list_field(\"parcel_ids\", :integer)"
+  end
+  File.write(path, source.sub("enum :stage,", "attr_reader :parcel_ids\n\n  enum :stage,"))
+  assert_equal 0, run_gen
+  assert !tool_text("tickets_create").include?("parcel_ids")
   File.write(path, source)
 end
 
