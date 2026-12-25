@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: f56538ab98ee1a45199254e51f1a9efc8d45612eb349d7fa49356e2aff27bf97
+source_sha256: 9ad914632015a906356274a153aacdd10e2ca1d17f35e3b7d15bc0a3d0882924
 ---
 # アップグレード
 
@@ -186,6 +186,8 @@ cybertrain build
 2. モデルのファイルに自分で書いた `def article=` は、これまでどおり生成されたものに代わりますが、上の四つのメソッドからも、nil のときも含めて呼ばれるようになりました。app/models で `def <association>=` を検索し、それぞれがレコードと nil を受け取れることを確かめてください。
 3. concern に書いた `def article=` は、生成されたライターに隠れるようになりました。モデルのファイルに移してください。
 4. キーが文字列のカラムである必須の `belongs_to` は、整数のカラムの 0 と同じく、キー `"0"` を「can't be blank」で拒むようになりました。`"0"` は、保存済みのどのレコードの id でもありません。行に親の id を入れるか、関連付けを `optional: true` と宣言してください。
+
+`includes`、`preload`、`with_attached_*` は、`first`、`last`、`find`、`find_by`、`find_by!`、`find_each` でも先読みするようになりました（[`includes` による先読み](associations.md#preloading-with-includes)）。0.6.1 が先読みしたのは `to_a` と `each` だけで、関連付けは読んだときにクエリを実行していました。変更は必要ありません。そうしたレコードの関連付けをめったに読まないところでは、`includes` を外してください。そのクエリが毎回実行されるようになったためです。
 
 `new`、`create`、`update`、`assign_attributes` は、モデルに書き込むメソッドのない名前に `Cybertrain::UnknownAttributeError` を出すようになりました。0.6.1 はその名前を捨てていたので、値は失われていました。`cybertrain check` は、読み取れる名前を見つけます。モデルにあるより多くの名前を通す `params.permit` は、いつも見つけられるわけではありません。テストを実行し、その名前を `permit` から外すか、モデルに `attr_accessor` を加えてください。モデルのファイルに自分で書いたライター（`def handle=(text)`）は、その名前で呼ばれるようになりました。0.6.1 は無視していました。
 

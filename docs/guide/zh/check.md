@@ -1,5 +1,5 @@
 ---
-source_sha256: e57096ce56edb750bc8547ed33344a70e9e351a20ddd99495836a35b9a8a5091
+source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -235,7 +235,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` 标在读取之处，并指出列表是在哪里建立的；修复 `.includes(:comments)` 应写在那里（[用 `includes` 预加载](associations.md#preloading-with-includes)）。它沿着实例变量、模板、局部模板、组件、辅助方法和模型自己的方法跟踪列表。只有列表中的每条记录都会读取整个关联时，修复才是一处编辑。如果某个条件可能使一部分记录不去读取，或者 Ruby 只读取其中一部分（`article.comments.size`、`first`、`limit(3)`），全部加载可能得不偿失：这时 `fix:` 是一条提示，例如为所有记录只查询一次（`count_by`），或使用计数缓存。以下情形它不出声：由针对记录自身的条件挑选出的读取；列表已加载该关联；列表的字面上限不超过五，或上限无法读出；位于缓存片段（`cache`）之中；列表无法跟踪；查询与写入在同一个循环里。`count`、`exists?` 和 `pluck` 即使关联已加载也会查询数据库：在那里请用 `size`、`empty?` 或 `to_a`。关系的 `find`、`find_by` 和 `first` 不会加载 `includes` 所写的内容：请写在下一个查询上，`room.messages.includes(:user)`。
+`n-plus-one` 标在读取之处，并指出列表是在哪里建立的；修复 `.includes(:comments)` 应写在那里（[用 `includes` 预加载](associations.md#preloading-with-includes)）。它沿着实例变量、模板、局部模板、组件、辅助方法和模型自己的方法跟踪列表。只有列表中的每条记录都会读取整个关联时，修复才是一处编辑。如果某个条件可能使一部分记录不去读取，或者 Ruby 只读取其中一部分（`article.comments.size`、`first`、`limit(3)`），全部加载可能得不偿失：这时 `fix:` 是一条提示，例如为所有记录只查询一次（`count_by`），或使用计数缓存。以下情形它不出声：由针对记录自身的条件挑选出的读取；列表已加载该关联；列表的字面上限不超过五，或上限无法读出；位于缓存片段（`cache`）之中；列表无法跟踪；查询与写入在同一个循环里。`count`、`exists?` 和 `pluck` 即使关联已加载也会查询数据库：在那里请用 `size`、`empty?` 或 `to_a`。
 
 只要索引的第一列就是所查询的列，它就算数，无论迁移是用 `add_index` 还是用 SQL 建立的。给出的修复是写进新迁移的那一行。MySQL 会自己为外键建立索引，所以 `index-foreign-key` 在那里不出声。`index-order-limit` 只看日期和时间，也就是不断增长的列表的顺序。如果某张表一直很小，请在注释中说明（[停用一条规则](#switching-a-rule-off)）。
 

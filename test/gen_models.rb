@@ -1942,7 +1942,7 @@ test "select (issue #358): the relation's select, load_record marking left-out c
     "def select(...) = all.select(...)",
     "missing = missing_columns(record_column_names)",
     "out << load_record(found[i], missing)",
-    "load_record(r, missing_columns(record_column_names))"
+    "rec = load_record(row, missing_columns(record_column_names))"
   ])
   assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
     def load_record(row, missing)
@@ -2008,7 +2008,7 @@ test "the relation emits find_by!, find_or_create_by, find_or_initialize_by, des
   assert_lines(TYPED_RELATION, ["def find_by!(h)", "def find_or_create_by(h)", "create_record(h)",
                                 "def find_or_initialize_by(h)", "build_record(h)", "def destroy_all", "out[i].destroy",
                                 "def find_each(batch: 1000, &blk)", "found = batch_rows(last_id, batch)",
-                                "rec = load_record(found[i], missing)", "blk.call(rec)", "break if found.size < batch"])
+                                "out << load_record(found[i], missing)", "blk.call(out[i])", "break if found.size < batch"])
 end
 
 def join_table_schema
@@ -3336,6 +3336,11 @@ test "includes checks each name by a case over the associations; preload is the 
         include_path(paths[i])
         i += 1
       end
+      preload_included(records)
+    end
+
+    # One query per `includes` name for all the records (D47).
+    def preload_included(records)
       names = includes_names
       i = 0
       while i < names.size
@@ -3390,12 +3395,7 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
         out << load_record(found[i], missing)
         i += 1
       end
-      names = includes_names
-      i = 0
-      while i < names.size
-        preload_association(names[i], out)
-        i += 1
-      end
+      preload_included(out)
       out
     end
   RUBY

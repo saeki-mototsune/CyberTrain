@@ -370,6 +370,13 @@ for a polymorphic `belongs_to` only. What to look for, after `spin run gen`:
    no saved record. Give the row its parent's id, or declare the association
    `optional: true`.
 
+`includes`, `preload` and `with_attached_*` now preload in `first`, `last`,
+`find`, `find_by`, `find_by!` and `find_each` too
+([Preloading with `includes`](associations.md#preloading-with-includes)).
+0.6.1 did so in `to_a` and `each` only, and the associations queried when they
+were read. Nothing has to change. Where such a record's association is seldom
+read, take the `includes` out: it now costs its query every time.
+
 `new`, `create`, `update` and `assign_attributes` now raise
 `Cybertrain::UnknownAttributeError` for a name the model has no writer for;
 0.6.1 dropped it, and the value was lost. `cybertrain check` finds the names it

@@ -278,7 +278,8 @@ test "configuration" do
         config.active_job.queue_adapter = :solid_queue
         config.middleware.use Guard #! config.middleware
         config.middleware.delete Rack::Runtime
-        config.after_initialize { Room.start } #! config.after_boot
+        config.after_initialize { Room.start } #! config.after_initialize
+        config.to_prepare { Room.patch } #! config.to_prepare
       end
     RUBY
     "config/environments/development.rb" => "Rails.application.configure do\n  config.hosts = []\nend\n",

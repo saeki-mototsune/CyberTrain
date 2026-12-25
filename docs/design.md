@@ -547,7 +547,7 @@ Each entry describes what the framework does about its subject and the invariant
   - `./<app> server [PORT]`: HTTP, the stream poller (D37), and, unless `CYBERTRAIN_WORKER=0`, the scheduler, the job threads and the feeds.
   - `./<app> worker`: the scheduler (lease-gated), the job threads, heartbeats and recovery (D28); no port. Several may share a database.
   - `./<app> feeds [NAME...]`: the WebSocket subscriptions (D33), all or the named ones; no port, no jobs, no scheduler. An unknown name is a boot error listing the registered ones; with none registered it says so and exits 0.
-- `worker` and `feeds` boot (cybertrain/jobs.rb, cybertrain/feeds.rb), then `Roles::WorkerRunner` and `Roles::FeedsRunner` print a banner, trap TERM and INT (both drain), start, wait for the trap, and stop. `Config#worker` is forced on in both roles, so a `CYBERTRAIN_WORKER=0` meant for the web role does not turn off the process that is there to do the work.
+- `worker` and `feeds` boot (cybertrain/jobs.rb, cybertrain/feeds.rb), then `Roles::WorkerRunner` and `Roles::FeedsRunner` call the application's `before_start` lambdas (D250), print a banner, trap TERM and INT (both drain), start, wait for the trap, and stop. `Config#worker` is forced on in both roles, so a `CYBERTRAIN_WORKER=0` meant for the web role does not turn off the process that is there to do the work.
 - The lease: `cybertrain_leases (name, holder, expires_at)` and `Lease.acquire(name, holder, now, ttl:)`, one statement through `DB::Dialect.lease_acquire` that takes a free lease, renews one's own and takes over an expired one; `Lease.release`. Every scheduler tick acquires `"scheduler"` for `scheduler_lease_ttl` (30 s, at least twice `scheduler_interval`); only the holder runs due tasks, and a renewer thread keeps the lease while a task runs (D174). The others keep ticking and take over once it expires. `Scheduler.leader?` is readable; `stop!` releases the lease at once. Recovery and heartbeats run in every process that runs jobs, leader or not (idempotent, D28). The table is created on first use and left out of `db/schema.rb`.
 - `Background::Service#service_start_only(config, names)` (the default starts the service only when `names` is empty) and `service_feed_names`.
 - `Config#scheduler_error` checks at boot that `scheduler_lease_ttl` is at least 1 and at least twice `scheduler_interval`, so a leader that ticks on time never lets it lapse.
@@ -641,7 +641,7 @@ Each entry describes what the framework does about its subject and the invariant
 - A declared `belongs_to` without `optional: true` emits `validates_foreign_key :x_id` ("can't be blank" while the key is nil, blank or 0, or `"0"` in a string column).
 - `dependent:` `:destroy`, `:delete_all` or `:nullify` runs inside `destroy`, before the parent's DELETE, in one `DB.transaction`. `on_delete:` is the schema side (D50).
 - `counter_cache: true` (on `belongs_to` only): `after_create` increments and `after_destroy` decrements `<children>_count`; a moved child is counted on both sides by a generated `before_update`; the parent's own save leaves the counter out of its UPDATE.
-- `includes(*names)` / `preload`: `to_a` runs one query per name, the ids chunked at the variable limit, and fills every record's slot. A preloaded `has_many` Relation answers `to_a`, `each`, `first`, `last`, `size`, `empty?` from memory; `count` and `exists?` query; a chain method drops the preload.
+- `includes(*names)` / `preload`: `to_a` runs one query per name, the ids chunked at the variable limit, and fills every record's slot; `first` and `last` (so `find`, `find_by`, `find_by!`, `find_or_create_by`) do it for their one record and `find_each` for each batch (`TypedRelation#preload_included`). A preloaded `has_many` Relation answers `to_a`, `each`, `first`, `last`, `size`, `empty?` from memory; `count` and `exists?` query; a chain method drops the preload.
 - Constraints: no custom `x_id=` writer on a generated model (NOTES rule 43), hence the key comparison; a stored callback block called with a base-class receiver runs the base stub (rule 88), so the generated counter-cache hooks have no stub on `Model`; literal option text only (rule 1).
 - Verification: `test/associations.rb`, `test/includes.rb`, `test/gen_models.rb`, `test/gen_models_compiles.rb`, examples/blog.
 
@@ -843,11 +843,20 @@ Test: `test/boot_stages.rb`: a database that cannot be opened and an embedded te
 - `Roles::ServerRunner` (`cybertrain/roles/server.rb`): the listener, the stream poller, the scheduler, the job threads and the background services, the TERM trap and the boot banner; in development, also the rebuilder, the watcher, the HUP trap, the restart monitor and the `execv`.
 - `Roles::WorkerRunner` (`cybertrain/roles/worker.rb`): the scheduler and the job threads, TERM and INT.
 - `Roles::FeedsRunner` (`cybertrain/roles/feeds.rb`): the named feeds and their supervisor, TERM and INT, and `feeds status`.
-- `Roles` (`cybertrain/roles.rb`) holds only what the three share: the stop flag (`Roles.request_stop`, `Roles.wait_stop`), the role banner and the `error:` line. There is no runner base class.
+- `Roles` (`cybertrain/roles.rb`) holds only what the three share: the stop flag (`Roles.request_stop`, `Roles.wait_stop`), the role banner, the call of `before_start` (D250) and the `error:` line. There is no runner base class.
 
 Each runner's `run_*` method reads top to bottom as the role's order: what starts, the wait, what stops. `Main` parses the first word and dispatches to `Application#run`, `#run_worker`, `#run_feeds`. `Test::Client`, the console and the tasks (`Main.run_task`) build no runner, so none of them can start a service: `test/boot_stages.rb` asserts that `Job.running?`, `Scheduler.running?` and `Stream::Poller.running?` stay false after a boot and a request.
 
 Tests: `test/main_roles.rb` (the roles, the signals, the handlers, the exit statuses), `test/dev_application.rb` (the development loop), `test/application.rb`, `test/feeds_exit.rb`, `test/boot_stages.rb`.
+
+### D250. `Config#before_start`: the application's work before a role starts
+
+- `Config#before_start` (`[]`) is an Array of lambdas that take the role, `"server"`, `"worker"` or `"feeds"` (`c.before_start << ->(role) { MyApp::Boot.prepare(role) }` in `config/app.rb`, which runs before the database is connected). Their answer is not used.
+- `Roles.run_before_start` (cybertrain/roles.rb) calls them in order, once a role start. Each runner (D67) calls it after `Application#boot`, after every check that can refuse the role (the server's `Features.server_problem` and socket, the feeds' names), once `SPINEL_WORKERS` is set (a lambda may start a thread: NOTES rule 22) and the role is claimed, and before anything starts: the stream poller, the listener, the banner, the scheduler, the job threads, the feeds. A `feeds` process with no subscription registered runs nothing and calls none.
+- It is the runners' and not `boot`'s, so what boots without a role calls none: the test program (`Test::Bundle.boot`), `feeds status`, an in-process `Application#boot`. `migrate`, `db`, `console`, `dbconsole`, `jobs` and the tasks do not boot.
+- A lambda that raises a `StandardError` ends the process: `Roles.before_start_problem` holds the rescue in a plain method (NOTES rules 32/45), then the queued error reports are waited for (up to 2 seconds), the role is given back, the pool is closed, whoever connected it, and `Roles.fail_boot` prints `error: before_start raised CLASS: MESSAGE` (also into the supervisor's failure file under `cybertrain server`) and exits 1. The later lambdas are not called.
+- Every process that starts calls them, a development restart included, and nothing coordinates several processes: the work must be safe to repeat.
+- Tests: `test/before_start.rb`.
 
 ### D68. Job split into registry, store, retry policy, executor and worker
 
@@ -2185,7 +2194,7 @@ Request-path code keeps its allocations down by three patterns, which new code t
 
 - The pattern for a third party's library is the framework's own (D15): primitives in a spin package, and the application's code written by a generator in a gem. docs/guide/generator-gems.md documents the pair.
 - Registration: a gem holds `cybertrain/generators/NAME_generator.rb` under its require path. When NAME is not one of the command's own (`CLI::GENERATOR_NAMES`), exe/cybertrain loads cybertrain/cli/generator_gems.rb, which looks for that path in `Gem::Specification.stubs`: the installed gems, or the bundle's under `bundle exec`. That reads directories and gemspecs. Only the gem that has NAME is activated and its file required; `generate --help` lists every gem's generators and loads none.
-- Names: the command's own generators win. Two gems with one name are an error naming both.
+- Names: the command's own generators win, then those of the application's packages (D255). Two gems with one name are an error naming both.
 - Versions: the gem's dependency on `cybertrain` in its gemspec says which releases it works with. The command runs the newest installed version of the gem whose dependency allows the command's own version (under Bundler, the bundle's), and refuses when none does; a gem without the dependency is not checked. A command run from a checkout registers itself as the active cybertrain before it activates the gem, so that RubyGems does not look for an installed one.
 - API: the file defines `Cybertrain::Generators::NameGenerator < Cybertrain::Generators::Base` with `generate` (cybertrain/cli/generator_base.rb, `@api public`). `create_files` checks every path before it writes any and overwrites only with `--force`; `migration_path` gives a new migration's path, or that of the one already there; `add_route` and `add_subsystem` edit the application once; `add_package` puts the pair's spin package into spin.toml. Options other than `--force` reach the generator in `args`.
 - The application's framework release is checked before any code of the gem is loaded. An exception is reported with the gem's name, version and backtrace, and exit status 1; files written before it stay.
@@ -2391,6 +2400,16 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - `cybertrain gen` or `check` in the runbook's loop is not enough: only the replay shows a Rails option that is ignored without an error.
 - Not chosen: a generator that writes the ported files (D239: a rewrite that is right for most lines leaves the wrong ones unmarked); a skill file for one agent (the others would not see it).
 - Tests: test/cruby/port_setup.rb. By hand, an agent given nothing but the runbook: bench/rails_app whole, 46 requests without an unexplained difference and the same for 20 requests recorded apart from it; and the sign-in of basecamp/once-campfire (11 routes), adapted to Rails 8.1, 63 requests, where what is left is the links that Rails signed. What each of them stumbled over is in the runbook.
+
+### D255. A spin package can hold a generator
+
+- An optional part of an application is a spin package plus code a generator writes. With the generator in a gem (D226), that is two things to release and to install, and the gem is on the machine whether an application uses it or not. In the package, one line of `spin.toml` brings both, and `cybertrain generate NAME` is there only in the applications that have the line, as a gem's generators are in Rails. The framework then need not hold the generators of parts few applications use.
+- Registration: the package holds `cybertrain/generators/NAME_generator.rb`, written on `Cybertrain::Generators::Base` as a gem's is. Nothing requires it, so Spinel does not compile it.
+- Finding: `Packages.resolve` (D228) answers the directories of the packages `spin.lock` pins, those that packages depend on included, without spin; one that is locked but not on this machine is fetched. When a package is not locked, and nothing else has NAME, the error says which.
+- Names: the command's own generators win, then the packages', then the gems': the application names its packages, while a gem is only installed. Two packages with one name are an error naming both.
+- Trust: the package is compiled into the application anyway. `generate --help` lists the generators and loads none.
+- Versions: a package does not say which releases of the framework its generator writes for. Its `ref` in `spin.toml` is the application's choice.
+- Tests: test/cruby/cli_generator_gems.rb (packages by path, by way of another package, and from git at the locked commit).
 
 ### D256. What a Rails application calls is there, or says that it is not
 
