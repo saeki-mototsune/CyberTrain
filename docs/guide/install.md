@@ -155,8 +155,9 @@ from there, from `cybertrain new` to `cybertrain build`.
   `generate active_storage` first, for the raw messages are blobs.
   `cybertrain generate mailbox NAME` adds `app/mailboxes/NAME_mailbox.rb`, a
   mailbox with `process` ([Receiving e-mail](external-services.md#receiving-e-mail)).
-- `cybertrain generate NAME ...` with any other name runs a generator of an
-  installed gem, and `cybertrain generate --help` lists them all
+- `cybertrain generate NAME ...` with any other name runs a generator of
+  one of the application's packages or of an installed gem, and `cybertrain
+  generate --help` lists them all
   ([Generators from gems](generator-gems.md)).
 - `cybertrain db migrate` generates, applies pending migrations, and
   generates again (`./build/bin/gen; ./build/bin/db migrate;

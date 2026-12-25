@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 731805fec865ba97d3a149eee50999d11b3ca17e6e6d156131073a9a3ca45f2c
+source_sha256: 0f7f8baf843b9a5e23400ca268e936db27169b8c386b6f3930f7edde6885da00
 ---
 # 关联与继承
 
@@ -165,7 +165,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)`（以及等同的 `preload`）在加载记录时为每个关联多执行一次查询（`has_many` 或 `has_one` 为 `Comment.where(article_id: ids)`，`belongs_to` 为按 id 查父记录，[through 关联](#through-associations)为两次），所以遍历 `article.comments` 或 `comment.article` 的循环自己不执行查询。没有子记录的记录得到空列表，缺失的父记录为 nil，不再查询。在预加载过的 `has_many` 上，`to_a`、`each`、`first`、`last`、`size` 和 `empty?` 直接从内存作答（子记录按 id 排序）；`count` 和 `exists?` 仍然查询，串联方法（`where`、`order` 等）会丢弃预加载，照常查询。预加载的子记录不会设置其父记录（`comment.article` 会去读取，也可以像下面那样一并预加载）。不提供 `eager_load`（`joins` 可用，见[模型与数据库](models.md)）。
+`includes(*names)`（以及等同的 `preload`）在加载记录时为每个关联多执行一次查询（`has_many` 或 `has_one` 为 `Comment.where(article_id: ids)`，`belongs_to` 为按 id 查父记录，[through 关联](#through-associations)为两次），所以遍历 `article.comments` 或 `comment.article` 的循环自己不执行查询。没有子记录的记录得到空列表，缺失的父记录为 nil，不再查询。`first`、`last`、`find`、`find_by` 和 `find_by!` 为所加载的那一条记录预加载，`find_each` 则为每一批预加载。在预加载过的 `has_many` 上，`to_a`、`each`、`first`、`last`、`size` 和 `empty?` 直接从内存作答（子记录按 id 排序）；`count` 和 `exists?` 仍然查询，串联方法（`where`、`order` 等）会丢弃预加载，照常查询。预加载的子记录不会设置其父记录（`comment.article` 会去读取，也可以像下面那样一并预加载）。不提供 `eager_load`（`joins` 可用，见[模型与数据库](models.md)）。
 
 嵌套关联采用 Rails 的 Hash 和 Array 写法，深度不限：
 

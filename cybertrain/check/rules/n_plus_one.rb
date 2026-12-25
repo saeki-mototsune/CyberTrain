@@ -13,7 +13,7 @@ module Cybertrain
       #
       # Silent for a single record, a list of at most Loads::FEW, a limit that
       # is not known, a read that a condition on the record itself picks, a
-      # cached fragment, `x ||= ...`, find_each (where includes loads nothing),
+      # cached fragment, `x ||= ...`, find_each (whose batches are not followed),
       # and wherever the list or the record is not followed. A write is none,
       # and a query of the loop's own making is none beside a write, which costs
       # one for each record anyway.
@@ -34,8 +34,6 @@ module Cybertrain
           each = "one query for each #{found.model} of the list made at #{place(found.source)}"
           case found.kind
           when :missing
-            lost = found.source.lost&.include?(found.path.join("."))
-            return "#{name} runs #{each}: the includes before find or first loaded nothing" if lost
             return "#{name} runs #{each}, which does not load it" if found.sure
 
             "#{name} runs one query for each #{found.model} that comes to it, of the list made at " \

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: df6aca7638644b45e9ca002fa9231fb726e48e270c4cce07c4c43c192c3b0622
+source_sha256: 97e8816d0b0078154b28d2e52da184824bf1d44e48df2c187093ead218d8fcd6
 ---
 # インストール
 
@@ -56,7 +56,7 @@ cybertrain doctor
 - `cybertrain generate active_storage` は、`has_one_attached` と `has_many_attached` が読み書きする Rails の Active Storage のテーブルのマイグレーションを書きます（[添付ファイル](attachments.md#attached-files)）。
 - `cybertrain generate action_text` は、`has_rich_text` が読み書きする Rails の Action Text のテーブルのマイグレーションを書きます（[リッチテキスト](attachments.md#rich-text)）。
 - `cybertrain generate action_mailbox` は、Rails の Action Mailbox のテーブルのマイグレーションと `app/mailboxes/application_mailbox.rb` を書きます。生のメッセージはブロブなので、先に `generate active_storage` が必要です。`cybertrain generate mailbox NAME` は、`process` を持つメールボックス `app/mailboxes/NAME_mailbox.rb` を追加します（[メールの受信](external-services.md#receiving-e-mail)）。
-- ほかの名前の `cybertrain generate NAME ...` は、インストールされた gem のジェネレータを実行します。`cybertrain generate --help` はすべてを一覧にします（[gem のジェネレータ](generator-gems.md)）。
+- ほかの名前の `cybertrain generate NAME ...` は、アプリケーションのパッケージかインストールされた gem のジェネレータを実行します。`cybertrain generate --help` はすべてを一覧にします（[gem のジェネレータ](generator-gems.md)）。
 - `cybertrain db migrate` は生成を行い、未適用のマイグレーションを適用して、もう一度生成します（`./build/bin/gen; ./build/bin/db migrate; ./build/bin/gen`。それぞれ上と同じく先にビルドされます）。`cybertrain migration` もエイリアスとして残されています。
 - `cybertrain db COMMAND...` は生成の後に、その他のデータベースコマンドを実行します（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（実行後にもう一度生成します）、`schema`（マイグレーションを行わず、いまのデータベースから `db/schema.rb` を書き出します）、`schema:dump`、`create`。SQLite ではさらに `backup` と `vacuum`（[運用](background-and-operations.md#operations-backups-vacuum-health-check)）、`normalize`（[日時と `db normalize`](models.md#datetimes-and-db-normalize)）、MySQL では `drop`（[設定の「MySQL」](configuration.md#mysql)）。
 - `cybertrain server [PORT] [--spinel]` は開発サーバーを起動します（デフォルトはアプリケーションのポート、つまり `PORT` か `c.port`。どちらも設定していなければ 3000）。変更の直後はアプリケーションが CRuby で動き、その間に Spinel がバックグラウンドでビルドし、ビルドが成功するとコンパイル済みのバイナリがポートを引き継ぎます。アプリケーションのレスポンスには `X-Cybertrain-Runtime: cruby` か `spinel` が付きます（[開発ループ](how-it-works.md#the-development-loop)）。`--spinel` はコンパイル版のループだけを実行し、変更のたびにビルドを待ちます（`./build/bin/gen`。`build/bin/NAME` より新しい Ruby ファイルがあれば `spin build NAME -- --incremental`。`spin run NAME`、または `spin run NAME -- PORT`）。

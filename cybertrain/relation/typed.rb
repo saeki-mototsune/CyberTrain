@@ -94,6 +94,11 @@ module Cybertrain
         include_path(paths[i])
         i += 1
       end
+      preload_included(records)
+    end
+
+    # One query per `includes` name for all the records (D47).
+    def preload_included(records)
       names = includes_names
       i = 0
       while i < names.size
@@ -140,12 +145,7 @@ module Cybertrain
         out << load_record(found[i], missing)
         i += 1
       end
-      names = includes_names
-      i = 0
-      while i < names.size
-        preload_association(names[i], out)
-        i += 1
-      end
+      preload_included(out)
       out
     end
 
@@ -159,7 +159,7 @@ module Cybertrain
       end
       r = first_row
       return nil if r.nil?
-      load_record(r, missing_columns(record_column_names))
+      load_one(r)
     end
 
     def last
@@ -170,7 +170,7 @@ module Cybertrain
       end
       r = last_row
       return nil if r.nil?
-      load_record(r, missing_columns(record_column_names))
+      load_one(r)
     end
 
     def find_by(h) = where(h).first
@@ -265,18 +265,25 @@ module Cybertrain
       out
     end
 
-    # Pages by `id > last_id ORDER BY id LIMIT batch` (Relation#batch_rows).
+    # Pages by `id > last_id ORDER BY id LIMIT batch` (Relation#batch_rows);
+    # the `includes` are preloaded for each batch.
     def find_each(batch: 1000, &blk)
       raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
       last_id = 0
       missing = missing_columns(record_column_names)
       while true
         found = batch_rows(last_id, batch)
+        out = empty_records
         i = 0
         while i < found.size
-          rec = load_record(found[i], missing)
-          last_id = rec.id
-          blk.call(rec)
+          out << load_record(found[i], missing)
+          i += 1
+        end
+        preload_included(out)
+        i = 0
+        while i < out.size
+          last_id = out[i].id
+          blk.call(out[i])
           i += 1
         end
         break if found.size < batch
@@ -288,6 +295,17 @@ module Cybertrain
     def load_record(row, missing)
       rec = record_from_row(row)
       rec.missing_columns!(missing) unless missing.empty?
+      rec
+    end
+
+    # The record of `first` and `last`, preloaded as `to_a` preloads its own.
+    def load_one(row)
+      rec = load_record(row, missing_columns(record_column_names))
+      unless includes_names.empty?
+        list = empty_records
+        list << rec
+        preload_included(list)
+      end
       rec
     end
 

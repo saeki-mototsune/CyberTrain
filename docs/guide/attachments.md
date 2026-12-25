@@ -116,7 +116,7 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   too: `User.where(...).with_attached_photos`) loads the attachments and
   blobs of every record in one more query, so a page listing users with
   their avatars does not query once per user. It preloads where an
-  `includes` does (`to_a`, `each`), not in `first` or `find`, and
+  [`includes`](associations.md#preloading-with-includes) does.
   `includes(avatar_attachment: :blob)` is not read: use `with_attached_*`.
   Attaching, assigning or purging afterwards updates the preloaded list;
   `reload` drops it.
