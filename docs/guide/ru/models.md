@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 0790b10105c57bbc5a40f2f5e9c572e698c132b1bde00106b483fac35793d28d
+source_sha256: b9f5c6a7dd1b52035ebfcff35f6c41431386d678d5fe85e8131a26bc0174ff51
 ---
 # Модели и база данных
 
@@ -525,15 +525,44 @@ Time.current.in_time_zone.hour       # => час в Time.zone
   `months_ago`, `months_since`, `years_ago`, `years_since`, `yesterday`,
   `tomorrow`. Местное время, пропущенное переходом на летнее время,
   сдвигается вперёд; время, которое наступает дважды, берёт более ранний
-  момент.
+  момент. Методы границ и `advance` принимают `zone:` для пояса, отличного
+  от `Time.zone` ([ниже](#a-zone-for-each-record)).
 - `Time.zone` — это настроенный `Cybertrain::TimeZone`; его имя —
   `Time.zone.zone_name`. `time.in_time_zone` (или
   `in_time_zone("Europe/London")`) возвращает `Cybertrain::ZonedTime`,
   значение с `year`, `month`, `day`, `hour`, `min`, `sec`, `wday`, `yday`,
-  `utc_offset`, `zone` (сокращение), `to_time` и `to_date`; арифметики у
-  него нет, и оно не сохраняется. `Time.find_zone!(name)` вызывает
+  `utc_offset`, `zone` (сокращение), `to_time` и `to_date`, а также с
+  методами границ и `advance` в его собственном поясе, которые возвращают
+  Time в UTC; другой арифметики у него нет, и оно не сохраняется. `Time.find_zone!(name)` вызывает
   `ArgumentError` для неизвестного имени.
 - Столбцы по-прежнему хранят текст в UTC, каким бы ни был пояс.
+
+### Свой пояс у каждой записи
+
+`Time.zone` — один пояс на всё приложение, общий для всех запросов, поэтому
+не меняйте его на время вычисления. Когда у каждого аккаунта свой пояс
+(столбец `time_zone` с именем IANA), передайте этот пояс методам границ или
+`advance`. «Сегодня» для одного аккаунта:
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # полночь в поясе аккаунта как UTC-время
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # сегодняшние заказы по его календарю
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # то же местное время семью днями раньше
+week_ago.beginning_of_day(zone: account.time_zone)          # полночь того дня
+```
+
+`zone:` принимает имя или `Cybertrain::TimeZone`; неизвестное имя (и пустое
+тоже) вызывает `ArgumentError`, как и у `in_time_zone`. Сутки длиной 23 или
+25 часов учитываются: семь дней назад от полуночи — не всегда 7 * 86 400
+секунд.
+
+`now.in_time_zone(account.time_zone).beginning_of_day` — тот же момент. Это
+тоже Time в UTC, а не `ZonedTime` (Rails возвращает TimeWithZone), поэтому
+календарный метод, вызванный у результата, снова следует `Time.zone`:
+передайте ему `zone:`, как в последней строке выше.
 
 ## Условия и поиск
 
