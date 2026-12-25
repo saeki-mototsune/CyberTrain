@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 669d2809eb57975a921b7b355c8770ba31123481b2eefb77616d6fa975487265
+source_sha256: 320be70b664c6a3105506b1915e9e9938d6e379a2a047a31c4cbb0416463c920
 ---
 # Обновление
 
@@ -227,6 +227,9 @@ cybertrain build
   ([Письма в журнале](external-services.md#mail-in-the-log-in-development)).
   Чтобы сохранить ошибку, задайте `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`. В
   других окружениях ничего не изменилось.
+- **В сообщении `Mailer::RejectedError` больше нет адреса получателя и ответа сервера.** Теперь это `smtp.example.com:465: RCPT TO rejected with 550`, а 0.6.1 писала `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Найдите код и тесты, которые разбирают сообщение на части или ищут в нём ответ, и читайте вместо этого `smtp_step`, `smtp_reply` и `smtp_recipient` ([Отправка почты](external-services.md#sending-e-mail)).
+- Это же сообщение задача `deliver_later` оставляет в `last_error`, в логе и в отчёте об ошибке: теперь там нет причины отказа, только шаг и код. Если нужен текст сервера, отправляйте через `deliver` из собственного класса задачи, перехватывайте ошибку и сохраняйте `smtp_reply`; в нём часто приводится адрес.
+- Сообщения `TimeoutError`, `ConnectError` и `ProtocolError` тоже называют шаг без адреса, а шаг `AUTH (authentication)` теперь называется `AUTH`.
 
 ### С 0.6.1: развёртывание
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 669d2809eb57975a921b7b355c8770ba31123481b2eefb77616d6fa975487265
+source_sha256: 320be70b664c6a3105506b1915e9e9938d6e379a2a047a31c4cbb0416463c920
 ---
 # アップグレード
 
@@ -190,6 +190,9 @@ cybertrain build
 ### 0.6.1 から：メール
 
 - **開発環境で SMTP ホストのないメールは、ログに書かれます。** これまでは `no SMTP host` の例外でした（[メールをログに書く](external-services.md#mail-in-the-log-in-development)）。エラーのままにするには `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp` を設定します。ほかの環境は変わりません。
+- **`Mailer::RejectedError` のメッセージに、受信者のアドレスとサーバーの応答が入らなくなりました。** `smtp.example.com:465: RCPT TO rejected with 550` となります。0.6.1 では `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...` でした。メッセージを切り分けたり、その中の応答を探したりしているコードとテストを検索し、代わりに `smtp_step`、`smtp_reply`、`smtp_recipient` を読んでください（[メールの送信](external-services.md#sending-e-mail)）。
+- `deliver_later` のジョブが `last_error`、ログ、エラー報告に残すのも、このメッセージです。サーバーが拒否した理由は残らなくなり、手順とコードだけになります。サーバーのテキストが必要なら、自分のジョブクラスから `deliver` で送り、エラーを rescue して `smtp_reply` を残してください。そこにはアドレスが引用されていることがよくあります。
+- `TimeoutError`、`ConnectError`、`ProtocolError` のメッセージも、手順をアドレスなしで示します。手順 `AUTH (authentication)` は `AUTH` になりました。
 
 ### 0.6.1 から：デプロイ
 

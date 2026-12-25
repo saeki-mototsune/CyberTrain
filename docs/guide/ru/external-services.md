@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 22fc623e68ce415737ba8e36bd62552fc8373e28a8e1af87afb95aad0cb0fe42
+source_sha256: 217bd49b668ab1060cac177e6846c5d4418ae02f48cb87ab88748cc6e19d5f17
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -185,6 +185,29 @@ client.close                                               # закрывает 
   простаивающие соединения, и клиентом можно пользоваться дальше;
   оставшиеся закрываются при выходе процесса. Дизайн:
   [docs/design.md](../design.md) D105.
+
+### Ограничения для одного вызова
+
+`get`, `post`, `request` и `get_to_file` принимают `timeout:` и `deadline:`,
+которые действуют только для этого вызова, поэтому один клиент вместе с
+сохранёнными им соединениями обслуживает запросы с разным запасом времени:
+
+```ruby
+CLIENT = Cybertrain::HttpClient.new(timeout: 5, deadline: 15, keep_alive: true, pool_size: 4)
+
+# ends_at: к какому моменту нужно ответить на этот запрос, по монотонным часам
+seconds = ends_at - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+CLIENT.post(url, body, timeout: seconds, deadline: seconds) if seconds > 0
+```
+
+- Если их не указать (или передать `nil`), действуют значения, заданные в
+  `new`. Значение может быть меньше или больше, чем у клиента; ноль и
+  отрицательное число вызывают `ArgumentError`, как и в `new`.
+- Они ограничивают вызов и тогда, когда он открывает новое соединение, и
+  тогда, когда использует сохранённое. При `redirects:` значение `deadline:`
+  покрывает все переходы вместе.
+- Сам клиент не меняется: каждый из потоков, которые им пользуются, может
+  задать свои значения.
 
 ### Потоковые и большие ответы
 
@@ -530,7 +553,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # никогда не содержит пароль
+  Cybertrain.logger.warn("mail: #{e.message}")   # никогда не содержит ни пароля, ни адреса
 end
 
 # Или явные настройки, в обход Config:
@@ -572,9 +595,18 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   пользователь (сервер должен предлагать PLAIN), `MAIL FROM`, по одному
   `RCPT TO` на получателя, `DATA`, `QUIT`. Ответ с другим кодом — это
   `Mailer::RejectedError`, чей `smtp_code` — код сервера (421, 535,
-  550, ...), а сообщение содержит шаг и текст сервера. Возвращаемое значение —
+  550, ...), а сообщение содержит сервер, шаг и код
+  (`smtp.example.com:465: RCPT TO rejected with 550`). Возвращаемое значение —
   ответ сервера на сообщение (`"250 2.0.0 Ok: queued
   as ..."`).
+- **В сообщении об ошибке нет адресов.** Именно сообщение остаётся в логах, в
+  `last_error` задачи и в отчётах об ошибках, поэтому ни одна `Mailer::Error`
+  не называет в нём отправителя или получателя. Подробности `RejectedError`
+  доступны только через её методы чтения: `smtp_step` (`"AUTH"`,
+  `"MAIL FROM"`, `"RCPT TO"`, `"DATA"`, ...), `smtp_reply` (текст сервера, в
+  котором часто приводится адрес) и `smtp_recipient` (отвергнутый адрес, `""`,
+  если шаг — не `RCPT TO`). Записывайте последние два только туда, где адрес
+  можно хранить.
 - **Сообщение:** `Date`, `From`, `To`, `Subject`, `MIME-Version: 1.0`,
   `Content-Type: text/plain; charset=UTF-8` (про HTML-письмо — ниже). Тема не в ASCII кодируется по
   RFC 2047 (`=?UTF-8?B?...?=`, с разбиением между символами). Концы строк тела

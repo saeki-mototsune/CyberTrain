@@ -7,4 +7,4 @@ ok   a rejected address discards; a connection failure requeues
 ok   a 4xx reply (greylisting) requeues; a 5xx one still discards
 ok   a timeout requeues after 60 s
 ok   a payload that fails the checks when the job runs is discarded, nothing sent
-9 tests, 61 assertions, 0 failures
+9 tests, 62 assertions, 0 failures

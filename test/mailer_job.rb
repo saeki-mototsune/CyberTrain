@@ -148,7 +148,7 @@ end
 
 test "a rejected address discards; a connection failure requeues" do
   fresh_db
-  smtp = Cybertrain::Test::SmtpReceiver.new(reject: { rcpt: "550 5.1.1 no such user" })
+  smtp = Cybertrain::Test::SmtpReceiver.new(reject: { rcpt: "550 5.1.1 <nobody@example.org>: no such user" })
   smtp_to(smtp.start)
   rejected = Cybertrain::Mailer.deliver_later(to: "nobody@example.org", subject: "s", body: "b")
   t = Time.now.to_i + 100
@@ -156,8 +156,10 @@ test "a rejected address discards; a connection failure requeues" do
   smtp.received_message
   smtp.stop
   assert_equal "discarded", job_column(rejected, "state")
+  # The step and the code, never the address (nor the reply, which quotes it).
   assert_includes job_column(rejected, "last_error"), "RejectedError: "
-  assert_includes job_column(rejected, "last_error"), "550 5.1.1 no such user"
+  assert_includes job_column(rejected, "last_error"), ": RCPT TO rejected with 550"
+  assert_nil job_column(rejected, "last_error").index("nobody@example.org")
 
   smtp_to(closed_port)
   refused = Cybertrain::Mailer.deliver_later(to: "bob@example.org", subject: "s", body: "b")
@@ -186,7 +188,7 @@ test "a 4xx reply (greylisting) requeues; a 5xx one still discards" do
   smtp.stop
   assert_equal "queued", job_column(greylisted, "state")
   assert_equal t + 60, job_number(greylisted, "run_at")
-  assert_includes job_column(greylisted, "last_error"), "451 4.7.1 greylisted"
+  assert_includes job_column(greylisted, "last_error"), ": RCPT TO rejected with 451"
 
   refusing = Cybertrain::Test::SmtpReceiver.new(reject: { greeting: "554 5.3.2 no service here" })
   smtp_to(refusing.start)
@@ -195,7 +197,7 @@ test "a 4xx reply (greylisting) requeues; a 5xx one still discards" do
   refusing.stop
   smtp_reset
   assert_equal "discarded", job_column(greylisted, "state")
-  assert_includes job_column(greylisted, "last_error"), "554 5.3.2 no service here"
+  assert_includes job_column(greylisted, "last_error"), ": the greeting rejected with 554"
 end
 
 test "a timeout requeues after 60 s" do
