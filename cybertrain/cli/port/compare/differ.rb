@@ -27,6 +27,7 @@ module Cybertrain
           # one of these statuses, so elsewhere `no-cache` changes nothing.
           CACHE_DEFAULT = "max-age=0, must-revalidate, private".freeze
           NO_CACHE = "no-cache".freeze
+          SPACE = " \t\r\n\f".freeze
           CACHEABLE = [200, 203, 204, 206, 300, 301, 308, 404, 405, 410, 414, 501].freeze
 
           # rule => how many values it made equal that were not.
@@ -34,26 +35,32 @@ module Cybertrain
           # Signed values Rails sent => those CyberTrain sent in their place.
           attr_reader :bindings
 
-          def initialize(asset_prefix:, session_cookie:)
+          # +at+ is when the recording was made.
+          def initialize(asset_prefix:, session_cookie:, at: nil)
             @session_cookie = session_cookie.to_s
-            @values = [Values.new(asset_prefix), Values.new(Values::CYBERTRAIN_ASSETS)]
+            @values = [Values.new(asset_prefix, at), Values.new(Values::CYBERTRAIN_ASSETS, at)]
             @applied = Hash.new(0)
             @bindings = {}
           end
 
-          # +error+ is the exception Rails answered with, if any. +hosts+ are
-          # the two Host headers ([recorded, replayed]); without them the host
-          # in a Location is compared.
-          def differences(method, recorded, replayed, error: nil, hosts: nil)
-            headers = [recorded, replayed].each_with_index.map { |r, i| Headers.new(r.headers, @values[i]) }
+          # +error+ is the exception Rails answered with, if any: each
+          # framework has error pages of its own. A page the application
+          # renders with an error status is the application's. +hosts+ are the
+          # two Host headers ([recorded, replayed]); without them the host in a
+          # Location is compared. +at+ is the time of the request.
+          def differences(method, recorded, replayed, error: nil, hosts: nil, at: nil)
             found = status(method, recorded, replayed)
-            if error || error_page?(recorded, headers.first)
+            if error
               count("error page") unless same_bytes?(recorded, replayed)
               return found
             end
 
+            # Of a failure here nothing else can be the same.
+            return found if found.any? && replayed.status.to_i >= 500
+
+            headers = [recorded, replayed].each_with_index.map { |r, i| Headers.new(r.headers, @values[i]) }
             responses = [recorded, replayed].map { |response| without_redirect_page(response) }
-            found + header_differences(method, headers, responses, hosts) + cookie_differences(headers) +
+            found + header_differences(method, headers, responses, hosts) + cookie_differences(headers, at) +
               body_differences(responses, headers)
           end
 
@@ -71,13 +78,6 @@ module Cybertrain
               return []
             end
             [Difference.new("status", ours.to_s, theirs.to_s)]
-          end
-
-          # Each framework has error pages of its own. A form that did not
-          # validate (422) is the application's.
-          def error_page?(recorded, headers)
-            recorded.status.to_i >= 400 && recorded.status.to_i != 422 &&
-              Body.kind(headers.raw("content-type")) == :html
           end
 
           def without_redirect_page(response)
@@ -127,9 +127,9 @@ module Cybertrain
             end
           end
 
-          def cookie_differences(headers)
-            ours = Cookies.new(headers[0].all("set-cookie"), @session_cookie)
-            theirs = Cookies.new(headers[1].all("set-cookie"), @session_cookie, encrypted: ours.sealed_names)
+          def cookie_differences(headers, at)
+            ours = Cookies.new(headers[0].all("set-cookie"), @session_cookie, at: at)
+            theirs = Cookies.new(headers[1].all("set-cookie"), @session_cookie, encrypted: ours.sealed_names, at: at)
             (ours.lines.keys | theirs.lines.keys).sort.filter_map do |name|
               lines = [ours.lines[name], theirs.lines[name]]
               if name == Cookies::SESSION && lines.any?(&:nil?)
@@ -193,7 +193,7 @@ module Cybertrain
 
               count(a.rule)
               times += 1
-              @bindings[a.raw] = b.raw if a.rule == "signed value"
+              bind(a.raw, b.raw) if a.rule == "signed value"
             end
             return times if ours.instants == theirs.instants
 
@@ -201,15 +201,28 @@ module Cybertrain
             times + 1
           end
 
+          # In a link the value is escaped, in the parameters that come of it
+          # it is not.
+          def bind(ours, theirs)
+            @bindings[ours] = theirs
+            @bindings[Signed.unescaped(ours)] = Signed.unescaped(theirs)
+          end
+
           def spelling(ours, theirs)
             return 0 if ours.raw == theirs.raw
 
             rule = if ours.raw.start_with?("<") then "tag spelling"
-                   elsif [ours, theirs].map { |line| line.raw.delete(" \t\r\n\f") }.uniq.size == 1 then "white space"
+                   elsif ours.raw.delete(SPACE) == theirs.raw.delete(SPACE) then space(ours, theirs)
                    else "character reference"
                    end
             count(rule)
             1
+          end
+
+          # Under `white-space: pre-wrap` a line break in the text shows.
+          def space(ours, theirs)
+            breaks = [ours, theirs].map { |line| line.raw.strip.scan(/\s+/).map { |found| found.include?("\n") } }
+            breaks[0] == breaks[1] ? "white space" : "line break inside a text"
           end
 
           def comments(ours, theirs)

@@ -198,6 +198,11 @@ from there, from `cybertrain new` to `cybertrain build`.
 - `cybertrain port --report RAILS_APP [--full | --json]` reads a Rails
   application, without running it, and prints what a port to CyberTrain
   takes ([Ask for a report](migrating-from-rails.md#ask-for-a-report)).
+- `cybertrain port --record RAILS_APP` puts a request recorder into a Rails
+  application, and `cybertrain port --compare RECORDING [--only PATH]
+  [--accept FILE] [--url URL] [--full]` replays the recording on the
+  CyberTrain application in this directory and prints what it answers
+  differently ([Compare the answers](migrating-from-rails.md#compare-the-answers)).
 - `cybertrain update [VERSION] [--skip-test]` moves the application to this
   command's release: it edits `spin.toml`, `spin.lock`, the `Dockerfile`
   and the CI workflow, then relocks and runs the tests, compiled; `--skip-test` makes

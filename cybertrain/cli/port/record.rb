@@ -46,6 +46,7 @@ module Cybertrain
 
                  Every request is recorded, and the answers are stored as they are, with whatever
                  personal data they show: use development data. It does not run in production.
+                 Keep port 3000: links that *_url writes are compared with their host.
                  Only one server process records: with several, set WEB_CONCURRENCY=0.
               2. Open the application in a private browser window, so that no earlier cookie is sent,
                  and sign in there: the sign-in has to be part of the recording.

@@ -22,14 +22,18 @@ module Cybertrain
           # 2008 to 2099. Below it are the ids Rails gives to fixtures, which
           # are numbers up to 2**30.
           EPOCHS = (1_200_000_000..4_102_444_800).freeze
+          # Around the moment of the recording: any other number of ten digits
+          # is an amount or a telephone number.
+          YEAR = 366 * 86_400
 
-          # +text+ with each date-time as its notation, and the instants.
-          def self.split(text)
+          # +text+ with each date-time as its notation, and the instants. +at+
+          # is when the recording was made.
+          def self.split(text, at = nil)
             return [text, []] unless text.match?(MAYBE)
 
             instants = []
             skeleton = text.gsub(ANY) do |found|
-              instant, notation = parsed(found)
+              instant, notation = parsed(found, at ? (at - YEAR..at + YEAR) : EPOCHS)
               next found if instant.nil?
 
               instants << instant
@@ -42,7 +46,7 @@ module Cybertrain
             ours.size == theirs.size && ours.zip(theirs).all? { |a, b| (a - b).abs <= TOLERANCE }
           end
 
-          def self.parsed(found)
+          def self.parsed(found, epochs)
             if (m = ISO.match(found))
               zone = m[7].to_s
               digits = found[0, found.size - zone.size]
@@ -51,7 +55,7 @@ module Cybertrain
               month = MONTHS.index(m[2])
               [month && instant(m[3], month + 1, m[1], m[4], m[5], m[6], m[7]), "named #{m[7]}"]
             else
-              epoch(found)
+              epoch(found, epochs)
             end
           rescue ArgumentError
             nil # the 45th of a month: digits that are no time
@@ -65,10 +69,10 @@ module Cybertrain
             m[1] == "+" ? at - offset : at + offset
           end
 
-          def self.epoch(found)
+          def self.epoch(found, epochs)
             whole = found[/\A\d+/]
             at = whole.size == 13 ? found.to_r / 1000 : found.to_r
-            [at, found.gsub(/\d/, "0")] if EPOCHS.cover?(at)
+            [at, found.gsub(/\d/, "0")] if epochs.cover?(at)
           end
           private_class_method :parsed, :instant, :epoch
         end

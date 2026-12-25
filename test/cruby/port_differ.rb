@@ -62,10 +62,16 @@ class PortDifferTest < Cybertrain::Test::Case
     assert_equal [%w[status 302 200]], compare(response("", status: 302), response("", status: 200), method: "POST")
   end
 
-  test "an error page is the framework's, a form that did not validate and an API's answer are not" do
-    assert_equal [], compare(response("<h1>Rails</h1>", status: 404), response("<h1>Other</h1>", status: 404))
+  test "the error page of an exception is the framework's, one that the application renders is not" do
+    ours = response("<h1>Rails</h1>", status: 404)
+    assert_equal [], compare(ours, response("<h1>Other</h1>", status: 404), error: "ActiveRecord::RecordNotFound")
     assert_equal({ "error page" => 1 }, differ.applied)
-    assert_equal [%w[status 404 500]], compare(response("<h1>x</h1>", status: 404), response("y", status: 500))
+    assert_equal [%w[status 404 500]], compare(ours, response("y", status: 500), error: "ActiveRecord::RecordNotFound")
+    [401, 403, 404].each do |status|
+      assert_equal [["cookie attempts", "1; Path=/; until the browser closes", ""], ["body", "Wrong password", "no"]],
+                   compare(response("<p>Wrong password</p>", status: status, headers: [["set-cookie", "attempts=1; path=/"]]),
+                           response("<p>no</p>", status: status))
+    end
     assert_equal [%w[body a b]], compare(response("a", status: 422), response("b", status: 422))
     json = "application/json"
     assert_equal [["body", "$.error: \"a\"", "$.error: \"b\""]],
@@ -154,7 +160,7 @@ class PortDifferTest < Cybertrain::Test::Case
     assert_equal [], cookies(ours, "_cybertrain_session=xyz; Path=/; HttpOnly; SameSite=Lax")
     assert_equal [], headers([["set-cookie", ours]], [])
     assert_equal [["cookie <session>", "<session>; Path=/; HttpOnly; SameSite=Lax; until the browser closes",
-                   "<session>; Path=/; SameSite=Lax; kept"]],
+                   "<session>; Path=/; SameSite=Lax; <kept:60 seconds>"]],
                  cookies(ours, "_cybertrain_session=xyz; Path=/; SameSite=Lax; Max-Age=60")
   end
 
@@ -166,10 +172,36 @@ class PortDifferTest < Cybertrain::Test::Case
     assert_equal [["cookie theme", "dark; Path=/; Domain=shop.example; until the browser closes",
                    "light; Path=/; until the browser closes"]],
                  cookies("theme=dark; path=/; domain=.shop.example", "theme=light; Path=/")
-    assert_equal [["cookie theme", "dark; Path=/; Secure; kept", "dark; Path=/; until the browser closes"]],
+    assert_equal [["cookie theme", "dark; Path=/; Secure; <kept:60 seconds>", "dark; Path=/; until the browser closes"]],
                  cookies("theme=dark; path=/; secure; max-age=60", "theme=dark; path=/")
     assert_equal [["cookie theme", "dark; Path=/; until the browser closes", ""]],
                  headers([["set-cookie", "theme=dark; path=/"]], [])
+  end
+
+  test "a deleted cookie is the one of its path and domain" do
+    assert_equal [], cookies("a=; path=/; max-age=0; samesite=lax", "a=; Path=/; HttpOnly; Max-Age=0")
+    assert_equal [["cookie a", "; Path=/; deleted", "; Path=/shop; deleted"]],
+                 cookies("a=; path=/; max-age=0", "a=; Path=/shop; Max-Age=0")
+  end
+
+  test "an answer that fails here differs by its status alone" do
+    assert_equal [%w[status 200 500]], compare(response("<p>a</p>", headers: [%w[x-a 1]]), response("no", status: 500))
+    assert_equal [%w[status 200 404], %w[body a b]], compare(response("a"), response("b", status: 404))
+  end
+
+  test "how long a cookie is kept, as a date or as seconds" do
+    at = Time.utc(2026, 12, 25, 1).to_f + 0.7
+    ask = lambda do |ours, theirs|
+      headers([["set-cookie", "a=1; path=/; #{ours}"]], [["set-cookie", "a=1; Path=/; #{theirs}"]], at: at)
+    end
+    assert_equal [], ask["expires=Tue, 25 Dec 2046 01:00:00 GMT", "Max-Age=631139040"]
+    assert_equal({ "cookie lifetime" => 1 }, differ.applied)
+    assert_equal [], ask["expires=Fri, 25 Dec 2026 01:10:00 GMT", "Max-Age=600"]
+    assert_equal [["cookie a", "1; Path=/; <kept:7305 days>", "1; Path=/; <kept:60 seconds>"]],
+                 ask["expires=Tue, 25 Dec 2046 01:00:00 GMT", "Max-Age=60"]
+    assert_equal [["cookie a", "1; Path=/; <kept:10 minutes>", "1; Path=/; <kept:14 days>"]],
+                 ask["expires=Fri, 25 Dec 2026 01:10:00 GMT", "max-age=1209600"]
+    assert_equal [], ask["expires=Fri, 25 Dec 2026 00:59:00 GMT", "Max-Age=0"]
   end
 
   test "a signed cookie: signed too, and for the same record" do
@@ -209,6 +241,15 @@ class PortDifferTest < Cybertrain::Test::Case
     assert_equal [["<input disabled>", "<input>"]], bodies("<input disabled>", "<input>")
     assert_equal [['<a data-turbo="false">', "<a data-turbo>"]],
                  bodies('<a data-turbo="false">x</a>', "<a data-turbo>x</a>")
+  end
+
+  test "what Rails' form helpers add to every form, but no other value of it" do
+    assert_alike '<form accept-charset="UTF-8" action="/a"><input type="submit" value="Go" data-disable-with="Go"></form>',
+                 '<form action="/a"><input type="submit" value="Go"></form>'
+    assert_equal [['<form accept-charset="Shift_JIS">', "<form>"]],
+                 bodies('<form accept-charset="Shift_JIS"></form>', "<form></form>")
+    assert_equal [['<input data-disable-with="Wait" type="submit" value="Go">', '<input type="submit" value="Go">']],
+                 bodies('<input type="submit" value="Go" data-disable-with="Wait">', '<input type="submit" value="Go">')
   end
 
   test "entities in any spelling, but text is not markup and not escaped twice" do
@@ -304,14 +345,36 @@ class PortDifferTest < Cybertrain::Test::Case
   end
 
   test "the record in a payload of Rails, whichever way it is written" do
-    ["5", '"5"', '[5,"abc"]', '"gid://shop/User/5"', "\x04\bi\x0A"].each do |value|
+    assert_equal "User/5", Compare::Signed.id(rails_signed('"gid://shop/User/5"'))
+    ["5", '"5"', '[5,"abc"]', "\x04\bi\x0A"].each do |value|
       assert_equal [value, "5"], [value, Compare::Signed.id(rails_signed(value))]
     end
     assert_equal "500", Compare::Signed.id(rails_signed("\x04\bi\x02\xF4\x01".b))
     assert_equal "7", Compare::Signed.id("7--1766636001--#{MAC}")
-    assert_nil Compare::Signed.id(rails_signed('{"a":1}'))
     # Unknown on one side: the values are equal, as nothing says otherwise.
-    assert_alike "<a href='/x/#{rails_signed('{"a":1}')}'>", "<a href='/x/7--1766636001--#{MAC}'>"
+    assert_nil Compare::Signed.id(rails_signed("\x04\bo:\x09User".b))
+    link = ->(token) { "<a href='/x/#{token}'>" }
+    assert_alike link[rails_signed("\x04\bo:\x09User".b)], link["7--1766636001--#{MAC}"]
+  end
+
+  test "signed values that say something else" do
+    theirs = ->(text) { "#{Base64.urlsafe_encode64(text, padding: false)}--#{MAC}" }
+    link = ->(token) { "<a href='/x/#{token}'>" }
+    [['"gid://shop/User/5"', "5"], ['"alice"', "alice"], ['{"b":1,"a":2}', '{"a":2,"b":1}'],
+     ['"kT8dhs72Hgsk29dhsYw1Pq3x"', "9f86d081884c7d659a2feaa0c55ad015"]].each do |ours, same|
+      assert_alike link[rails_signed(ours)], link[theirs[same]]
+    end
+    [['"gid://shop/User/5"', "gid://shop/Post/5"], ['"gid://shop/User/5"', "6"], ['"alice"', "mallory"],
+     ['{"role":"user"}', '{"role":"admin"}'], ['{"a":1}', "7"], ['"alice"', "9f86d081884c7d659a2feaa0c55ad015"],
+     ['"a<b"', "a>b"]].each do |ours, other|
+      assert_equal [ours, 1], [ours, bodies(link[rails_signed(ours)], link[theirs[other]]).size]
+    end
+  end
+
+  test "a signed value that a link escapes is known by its plain form too" do
+    ours = "#{["5"].pack("m0")}--#{SHA1}"
+    assert_alike "<a href='/u?t=#{ours.gsub("=", "%3D")}'>", "<a href='/u?t=5--#{MAC}'>"
+    assert_equal({ ours => "5--#{MAC}", ours.gsub("=", "%3D") => "5--#{MAC}" }, differ.bindings)
   end
 
   test "a live stream, of the same record" do
@@ -323,12 +386,17 @@ class PortDifferTest < Cybertrain::Test::Case
       "<turbo-stream-source src=\"/_cybertrain/stream?s=#{token}\"></turbo-stream-source>"
     end
     assert_alike ours, theirs["rooms:3,messages"]
-    assert_alike ours, theirs["messages"]
-    assert_equal({ "stream source" => 2 }, differ.applied)
-    assert_equal [["<stream:3>", "<stream:4>"]], bodies(ours, theirs["rooms:4"])
-    assert_equal [["<stream:3>", ""]], bodies(ours, "")
-    assert_equal [['<stream:3> channel="RoomChannel"', "<stream:3>"]],
-                 bodies(ours.sub("Turbo::StreamsChannel", "RoomChannel"), theirs["rooms:3"])
+    assert_equal({ "stream source" => 1 }, differ.applied)
+    line = "<stream:*:3:messages>"
+    ["rooms:4,messages", "rooms:3,members", "rooms:3", "messages"].each do |other|
+      assert_equal [[line, "<stream:#{other.tr(",", ":")}>"]], bodies(ours, theirs[other])
+    end
+    assert_equal [[line, ""]], bodies(ours, "")
+    assert_equal [["#{line} channel=\"RoomChannel\"", "<stream:rooms:3:messages>"]],
+                 bodies(ours.sub("Turbo::StreamsChannel", "RoomChannel"), theirs["rooms:3,messages"])
+    news = ours.sub(Base64.strict_encode64(names), Base64.strict_encode64('"news"'))
+    assert_alike news, theirs["news"]
+    assert_equal [["<stream:news>", "<stream:alerts>"]], bodies(news, theirs["alerts"])
   end
 
   test "scripts are text, an import map is JSON" do
@@ -404,6 +472,15 @@ class PortDifferTest < Cybertrain::Test::Case
       assert_equal [["$.at: \"#{a}\"", "$.at: \"#{b}\""]],
                    bodies("{\"at\":\"#{a}\"}", "{\"at\":\"#{b}\"}", type: "application/json")
     end
+  end
+
+  test "a number of ten digits is a time only around the recording" do
+    dated = Compare::Differ.new(asset_prefix: "/assets", session_cookie: "s", at: 1_766_636_000.5)
+    pair = ->(a, b) { [a, b].map { |n| response("{\"n\":#{n}}", type: "application/json") } }
+    assert_equal [], dated.differences("GET", *pair[1_766_636_001, 1_766_636_002])
+    assert_equal [], dated.differences("GET", *pair[1_767_845_601, 1_767_845_600])
+    assert_equal 1, dated.differences("GET", *pair[1_312_345_678, 1_312_345_679]).size
+    assert_equal 1, dated.differences("GET", *pair[1_500_000_001, 1_500_000_003]).size
   end
 
   test "a number that is no time" do

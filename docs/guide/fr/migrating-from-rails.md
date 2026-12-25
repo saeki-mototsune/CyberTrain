@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 997afcbec568d870d21d2ea5571b431101b221ac65319d9213fc8bb44bc41b56
+source_sha256: 620c7fc8d2bb548e10099d35c01e03db8c052c5eeb9f4845c0a0137396dbc843
 ---
 # Migrer depuis Rails
 
@@ -269,3 +269,48 @@ end
 - Tâches Rake&nbsp;: les fichiers `lib/tasks/*.rake` gardent leurs lignes `namespace`, `desc` et `task`, et un script `rails runner` devient une tâche. Lisez un argument avec `args[:email]`, pas `args.email`, limitez le code hors des tâches à des `def`, modules et constantes, et lancez une tâche avec `./<app> user:admin EMAIL` ([Tâches](background-and-operations.md#tasks)).
 
 Gardez `cybertrain server` lancé pendant le portage&nbsp;: un changement Ruby répond tout de suite depuis un aperçu CRuby, et un changement que Spinel ne peut pas compiler affiche la sortie du compilateur dans la page pendant que l’aperçu continue de répondre ([La boucle de développement](how-it-works.md#the-development-loop)).
+
+## Comparer les réponses
+
+Un portage est terminé quand l’application répond ce que répondait Rails. `cybertrain port` enregistre les requêtes que reçoit une application Rails, les envoie à l’application CyberTrain et montre chaque différence.
+
+### Enregistrer sur Rails
+
+```shell terminal — n’importe quel répertoire
+cybertrain port --record ~/src/shop
+cd ~/src/shop && CYBERTRAIN_RECORD=first bin/rails server
+```
+
+La première commande écrit un initialiseur dans l’application Rails&nbsp;; sans `CYBERTRAIN_RECORD` il ne fait rien, et il refuse de fonctionner en production. Ouvrez l’application sur le port 3000 dans une fenêtre privée du navigateur, connectez-vous et utilisez chaque page et chaque formulaire que le portage doit conserver. L’enregistrement, dans `tmp/cybertrain_record/first`, commence par une copie de la base SQLite telle qu’elle était avant la première requête.
+
+<!-- list: points -->
+- Les réponses sont conservées telles quelles, avec les données personnelles qu’elles montrent&nbsp;: enregistrez sur des données de développement. Git ignore le répertoire.
+- Les valeurs que `filter_parameters` masque, comme les mots de passe, sont enregistrées sous la forme `[FILTERED]`, et une connexion rejouée en a besoin. Écrivez-les dans `secrets.json` à l’intérieur de l’enregistrement, `{"password": "..."}`, ou démarrez aussi le serveur avec `CYBERTRAIN_RECORD_SECRETS=1`, qui écrit ce fichier.
+- Lancez le serveur en un seul processus&nbsp;: avec plusieurs, un seul enregistre, et la commande refuse de rejouer l’enregistrement.
+- À la fin, supprimez `config/initializers/cybertrain_recorder.rb`.
+
+### Rejouer sur CyberTrain
+
+```shell terminal — le répertoire de l’application CyberTrain
+cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
+```
+
+La commande lance l’application sous CRuby, dans l’environnement de test, sur une copie de la base enregistrée, et envoie les requêtes dans leur ordre, chacune à l’heure où elle a été enregistrée. Les valeurs nouvelles à chaque réponse (jetons CSRF, empreintes des assets, identifiants signés) et les écritures différentes de la même chose comptent comme égales&nbsp;; le rapport se termine par leur nombre. Il liste aussi les routes que personne n’a enregistrées, et celles qui n’ont fait que rediriger ou échouer. Les envois de fichiers et les mails rejoués ne vont nulle part&nbsp;: les fichiers de l’application ne sont pas touchés.
+
+Corrigez chaque différence dans l’application&nbsp;; l’exception à l’origine d’une réponse 500 est dans `tmp/port-compare.log`. Une différence qui doit rester va, telle que le rapport l’affiche et avec sa raison, dans `port/accepted.yml`&nbsp;:
+
+```yaml port/accepted.yml
+- request: "*"
+  difference: header x-xss-protection
+  rails: '0'
+  cybertrain: ''
+  reason: 0 turns off a filter that browsers no longer have
+```
+
+La commande se termine avec 0 quand il ne reste aucune différence inexpliquée. Une entrée qui ne correspond plus à rien fait aussi échouer la commande, pour ne pas cacher la différence suivante. `--only '/articles*'` ne compare qu’une partie, pour porter une ressource à la fois&nbsp;; toutes les requêtes sont quand même envoyées, car les dernières dépendent des écritures précédentes. `--full` affiche tout ce que le rapport abrège.
+
+<!-- list: points -->
+- Avec MySQL, il n’y a pas de copie de la base. Restaurez-en une d’avant l’enregistrement, démarrez l’application dessus avec `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` et passez son adresse à `--url`. Celle-ci utilise les fichiers et le serveur de mail de sa configuration.
+- Seule la base est copiée&nbsp;: les fichiers que conserve Active Storage ne le sont pas.
+- Les liens qu’écrit `*_url` commencent par `Cybertrain.url_root`, soit `http://localhost:3000` si l’application ne le définit pas. Enregistrés sur un autre port, ils diffèrent.
+- Les WebSockets, les flux d’événements, les jobs, les mails et ce que fait un script dans le navigateur ne sont pas comparés, ni le contenu des fichiers CSS et JavaScript. Testez-les ([Tests](testing.md)).

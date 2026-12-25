@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: ca8a04e5714d35b7121089ab99160e89057a63f68885fc8c901c623fa336033b
+source_sha256: 023d1367b77dff19b761c3589cb119b76eec2429d1a4ee157c65dfe9fc88ea79
 ---
 # インストール
 
@@ -64,6 +64,7 @@ cybertrain doctor
 - `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` は生成し、`test/` 以下のすべてのテストを 1 つのプログラムとして実行し、引数が指定したテストだけを残します。既定では Spinel なしに CRuby で実行し、`--compiled` を付けるとリリースと同じくコンパイルして（何かが変わったときだけ）実行します。変更が完了したと言えるのは後者が通ったときです（[アプリをテストする](testing.md#running-the-tests)を参照）。
 - `cybertrain check` は、`spin.lock` と `gen/` が最新かどうかを、Spinel なしで、ファイルを書かずに答えます。古いものがあれば 1 で終わります（[継続的インテグレーション](testing.md#continuous-integration)）。
 - `cybertrain port --report RAILS_APP [--full | --json]` は、Rails アプリケーションを実行せずに読み、CyberTrain への移植に何が必要かを出力します（[レポートを出す](migrating-from-rails.md#ask-for-a-report)）。
+- `cybertrain port --record RAILS_APP` は Rails アプリケーションにリクエストの記録を組み込み、`cybertrain port --compare RECORDING [--only PATH] [--accept FILE] [--url URL] [--full]` はその記録をこのディレクトリの CyberTrain アプリケーションで再生して、応答の違いを出力します（[応答を比べる](migrating-from-rails.md#compare-the-answers)）。
 - `cybertrain update [VERSION] [--skip-test]` はアプリケーションをこのコマンドのリリースに移します。`spin.toml`、`spin.lock`、`Dockerfile`、CI ワークフローを編集し、再ロックして、テストをコンパイルして実行します。`--skip-test` は編集だけを行い、`VERSION` は移す先の別のリリースを指定します（[アップグレード](upgrading.md#change-the-version)）。
 - `cybertrain importmap pin NAME[@VERSION] [--download]` は、npm パッケージ NAME を jsDelivr から `config/importmap.rb` にピン留めします。`--download` はファイルを `vendor/javascript/NAME.js` として保存し、それをピン留めします（[インポートマップ](assets.md#the-import-map)）。
 - `cybertrain spin ARGS...` は、固定された Spinel で `spin` を任意のディレクトリから実行します（`cybertrain spin test`、`cybertrain spin run gen -- --check`）。

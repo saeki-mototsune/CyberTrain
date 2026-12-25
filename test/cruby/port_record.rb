@@ -397,6 +397,54 @@ class PortRecordTest < Cybertrain::Test::Case
     end
   end
 
+  test "every header the application may read, those with a key in them hidden" do
+    line = recorded(request("POST", "/x", "", "HTTP_X_API_KEY" => "s3", "HTTP_X_TENANT" => "a", "HTTP_IF_MATCH" => "\"1\"",
+                                              "HTTP_X_HTTP_METHOD_OVERRIDE" => "DELETE", "HTTP_SEC_FETCH_MODE" => "cors",
+                                              "HTTP_X_FORWARDED_FOR" => "10.0.0.1", "HTTP_COOKIE" => "a=1",
+                                              "HTTP_X_CSRF_TOKEN" => "t"))
+    assert_equal({ "Host" => "localhost:3000", "X-Api-Key" => "[FILTERED]", "X-Tenant" => "a", "If-Match" => "\"1\"",
+                   "X-Http-Method-Override" => "DELETE" }, line["request"]["headers"])
+    assert_equal ["X-Api-Key"], line["filtered"]
+  end
+
+  test "a query that pairs cannot give back is kept, unless it hides something" do
+    ["q=100%", "q=%FF"].each do |query|
+      assert_equal query, recorded(request("GET", "/s?#{query}"))["request"]["raw_query"]
+    end
+    ["q=1%25", "password=x&q=100%"].each do |query|
+      assert_nil recorded(request("GET", "/s?#{query}"))["request"]["raw_query"]
+    end
+  end
+
+  test "a multipart body kept as it is keeps its boundary, and a file may be named by filename* alone" do
+    type = "multipart/related; boundary=XX"
+    assert_equal type, form("--XX\r\n\r\na\r\n--XX--", type)["request"]["headers"]["Content-Type"]
+    head = "content-disposition: form-data; name=\"f\"; filename*=UTF-8''a%20b.txt"
+    line = form("--XX\r\n#{head}\r\n\r\nx\r\n--XX--\r\n", "multipart/form-data; boundary=XX")
+    assert_equal({ "kind" => "multipart", "parts" => [{ "name" => "f", "filename*" => "UTF-8''a%20b.txt",
+                                                        "base64" => ["x"].pack("m0") }] }, line["request"]["body"])
+  end
+
+  test "a resource called assets is recorded" do
+    recorder do |recorder, host|
+      [["PATCH", "/assets/1"], ["GET", "/assets/1"], ["PATCH", "/assets/a.png"]].each { |m, p| read(recorder.call(request(m, p))) }
+      assert_equal 3, lines(host).size
+    end
+  end
+
+  test "another process of the same server marks the recording as a part" do
+    recorder do |recorder, host|
+      read(recorder.call(request("GET", "/")))
+      other = CybertrainRecorder.new(OK, host)
+      assert_equal "ok", read(other.call(request("GET", "/")))
+      assert File.exist?("#{host.directory}/incomplete")
+      File.delete("#{host.directory}/incomplete")
+      recorder.stop
+      CybertrainRecorder.new(OK, host).call(request("GET", "/"))
+      assert_not File.exist?("#{host.directory}/incomplete")
+    end
+  end
+
   test "assets and the files of public/ leave no line" do
     Dir.mktmpdir do |dir|
       File.write("#{dir}/robots.txt", "x")

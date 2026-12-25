@@ -34,6 +34,12 @@ class CybertrainRecorder
               "Origin" => "HTTP_ORIGIN", "X-Requested-With" => "HTTP_X_REQUESTED_WITH",
               "Turbo-Frame" => "HTTP_TURBO_FRAME", "X-Turbo-Request-Id" => "HTTP_X_TURBO_REQUEST_ID",
               "Range" => "HTTP_RANGE", "Authorization" => "HTTP_AUTHORIZATION" }.freeze
+  # The connection's, a proxy's, the browser's own, and those the replay makes
+  # itself. Every other header is recorded: an application may read any.
+  UNRECORDED = /\AHTTP_(?:VERSION|CONNECTION|COOKIE|KEEP_ALIVE|TE|TRANSFER_ENCODING|UPGRADE\w*|EXPECT|PRIORITY|
+                   CACHE_CONTROL|PRAGMA|DNT|FORWARDED|VIA|X_FORWARDED_\w+|X_REAL_IP|X_REQUEST_ID|X_CSRF_TOKEN|
+                   PROXY\w*|SEC_\w+|X_CYBERTRAIN_\w+)\z/x.freeze
+  SECRET_HEADER = /auth|key|token|secret|signature|password|session/i.freeze
   # A deep enough body or parameter name overflows the stack in a filter.
   FAILURES = [StandardError, SystemStackError].freeze
 
@@ -67,7 +73,8 @@ class CybertrainRecorder
       @verb = CybertrainRecorder.utf8(env["REQUEST_METHOD"])
       @path = CybertrainRecorder.utf8("#{env["SCRIPT_NAME"]}#{env["PATH_INFO"]}")
       @query = env["QUERY_STRING"].to_s
-      @headers = HEADERS.map { |name, key| [name, env[key]] }.reject { |_, value| value.to_s.empty? }.to_h
+      @headers = HEADERS.merge(other_headers).map { |name, key| [name, env[key]] }
+                        .reject { |_, value| value.to_s.empty? }.to_h
       @peers = []
     end
 
@@ -94,6 +101,13 @@ class CybertrainRecorder
     end
 
     private
+
+    def other_headers
+      keys = @env.keys.select { |key| key.is_a?(String) && key.start_with?("HTTP_") && !UNRECORDED.match?(key) }
+      (keys - HEADERS.values - REMOVED_HEADERS).map do |key|
+        [CybertrainRecorder.utf8(key).delete_prefix("HTTP_").split("_").map(&:capitalize).join("-"), key]
+      end.to_h
+    end
 
     def split_cookies
       @env["HTTP_COOKIE"].to_s.b.split(/;\s*/n).partition { |pair| pair.start_with?("#{COOKIE}=") }
@@ -249,6 +263,17 @@ class CybertrainRecorder
       pairs(text).map { |name, value| [name, hider.hide(name, value)] }
     end
 
+    # A query that the pairs do not give back, unless it hides something.
+    def raw_query(text, hidden)
+      return nil if !text.match?(/%(?!\h\h)/n) && utf8?(unescape(text))
+
+      utf8?(text) && hidden.none? { |_, value| value == MASK } ? utf8_copy(text) : nil
+    end
+
+    def utf8_copy(text)
+      CybertrainRecorder.utf8(text)
+    end
+
     def body(text, type, hider)
       return nil if text.empty?
 
@@ -317,6 +342,7 @@ class CybertrainRecorder
       return nil if name.nil? || content.nil?
 
       { "name" => name, "filename" => attribute(disposition, "filename"),
+        "filename*" => attribute(disposition, "filename\\*"),
         "type" => head[/^content-type:[ \t]*([^\r\n]*)/ni, 1], "content" => content }
         .reject { |_, value| value.nil? }
     end
@@ -329,7 +355,7 @@ class CybertrainRecorder
     def hide_part(part, hider)
       content = part.delete("content")
       part["type"] = CybertrainRecorder.utf8(part["type"]) if part["type"]
-      plain = !part.key?("filename") && utf8?(content)
+      plain = !part.key?("filename") && !part.key?("filename*") && utf8?(content)
       value = plain ? CybertrainRecorder.utf8(content) : [content].pack("m0")
       part.merge((plain ? "value" : "base64") => hider.hide(part["name"], value, plain ? value : "x"))
     end
@@ -537,12 +563,16 @@ class CybertrainRecorder
     @waiting << exchange
   end
 
-  # Assets, and files of public/ where the web server in front serves them.
+  # Assets, and files of public/ where the web server in front serves them. An
+  # application may have a resource called assets: its pages have no extension.
   def file?(env)
+    return false unless %w[GET HEAD].include?(env["REQUEST_METHOD"])
+
     prefix = "/#{@host.asset_prefix.to_s.gsub(%r{\A/+|/+\z}, "")}/"
     path = env["PATH_INFO"].to_s
-    return true if prefix != "//" && [path, "#{env["SCRIPT_NAME"]}#{path}"].any? { |full| full.start_with?(prefix) }
-    return false unless @host.public_root && %w[GET HEAD].include?(env["REQUEST_METHOD"])
+    asset = prefix != "//" && File.basename(path).include?(".")
+    return true if asset && [path, "#{env["SCRIPT_NAME"]}#{path}"].any? { |full| full.start_with?(prefix) }
+    return false unless @host.public_root
 
     root = File.expand_path(@host.public_root)
     name = Params.decode(path.gsub("+", "%2B"))
@@ -569,6 +599,7 @@ class CybertrainRecorder
     write("#{directory}/recording.json", "#{JSON.pretty_generate(facts)}\n")
     @file = File.open("#{directory}/exchanges.jsonl", File::WRONLY | File::CREAT | File::EXCL, 0o600)
     @file.sync = true
+    @file.flock(File::LOCK_EX | File::LOCK_NB)
     pid = Process.pid
     at_exit { stop if Process.pid == pid }
   rescue *FAILURES => e
@@ -582,9 +613,21 @@ class CybertrainRecorder
     true
   rescue Errno::EEXIST
     @off = true
+    write("#{directory}/incomplete", "Another process answered requests that are not here.\n") if running?(directory)
     say("#{directory} exists already, so this process records nothing. It belongs to another run (choose another " \
         "CYBERTRAIN_RECORD) or to another process of this server (start it with one process: WEB_CONCURRENCY=0).")
     false
+  end
+
+  # Whether another process is recording there now, which has the file locked.
+  # It writes .gitignore first and the file last.
+  def running?(directory)
+    sleep 0.2 if Dir.empty?(directory)
+    return false unless File.exist?("#{directory}/.gitignore")
+
+    File.open("#{directory}/exchanges.jsonl") { |file| !file.flock(File::LOCK_EX | File::LOCK_NB) }
+  rescue Errno::ENOENT
+    true
   end
 
   def write(path, text)
@@ -752,21 +795,27 @@ class CybertrainRecorder
     @lock.synchronize { @hidden |= hider.patterns }
     # Where no route matched, no parameter says what to hide.
     path = address(path) unless params[:controller]
-    { "method" => exchange.verb, "path" => path, "query" => query, "headers" => headers(exchange, hider),
-      "cookies" => exchange.cookie_names, "body" => body }
+    raw = Params.raw_query(exchange.query, query)
+    { "method" => exchange.verb, "path" => path, "query" => query, "headers" => headers(exchange, hider, body),
+      "cookies" => exchange.cookie_names, "body" => body }.merge(raw ? { "raw_query" => raw } : {})
   end
 
-  def headers(exchange, hider)
+  def headers(exchange, hider, body)
     exchange.headers.map do |name, value|
       value = CybertrainRecorder.utf8(value)
       value = case name
-              when "Authorization" then hider.mask_value(name, value)
               when "Referer" then hider.hide_address(value, @hidden)
-              when "Content-Type" then without_boundary(value)
-              else value
+              when "Content-Type" then body && body["kind"] == "multipart" ? without_boundary(value) : value
+              else secret?(name, hider) ? hider.mask_value(name, value) : value
               end
       [name, value]
     end.to_h
+  end
+
+  def secret?(name, hider)
+    return false if HEADERS.key?(name) && name != "Authorization"
+
+    SECRET_HEADER.match?(name) || hider.any?([name, name.downcase.tr("-", "_")])
   end
 
   def without_boundary(type)

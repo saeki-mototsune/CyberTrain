@@ -21,8 +21,10 @@ module Cybertrain
           DIGEST = /-(?!#{DATE})(\h{8,64})(?=\.\w)/
           CYBERTRAIN_ASSETS = "/assets".freeze
 
-          # +asset_prefix+ is the one of the side these values come from.
-          def initialize(asset_prefix)
+          # +asset_prefix+ is the one of the side these values come from, +at+
+          # when the recording was made.
+          def initialize(asset_prefix, at = nil)
+            @at = at
             prefix = asset_prefix.to_s.chomp("/")
             prefix = CYBERTRAIN_ASSETS if prefix.empty?
             @asset = %r{(?<![\w./-])((?:https?:)?//[\w.:-]+)?#{Regexp.escape(prefix)}(/[^\s"'()<>?\#&,]*?)#{DIGEST}}
@@ -39,36 +41,65 @@ module Cybertrain
             text = text.gsub(SIGNED) do |token|
               id = Signed.id(token)
               marks << Mark.new("signed value", token, id)
-              id ? "<signed:#{id}>" : "<signed>"
+              Signed.placeholder("signed", id)
             end
-            Line.new(text, marks: marks, raw: raw)
+            Line.new(text, marks: marks, raw: raw, at: @at)
           end
         end
 
         # What a signed value says without its key. It is read, never
-        # trusted: a picture or a link signed for another record would
-        # otherwise look like the right one.
+        # trusted: a picture, a link or a stream signed for another record
+        # would otherwise look like the right one.
         module Signed
-          # The record's id, or nil when the payload does not say.
+          RECORD = %r{\Agid://[^/]+/([^/?]+)/([^/?]+)}
+          # Made anew in each application, so two of them say the same.
+          RANDOM = /\A(?=.*\d)(?=.*[A-Za-z])[\w-]{20,}\z/
+          ANY = "*".freeze
+
+          # The record's id ("5", or "User/5" where the class stands there
+          # too), or else the value as text; nil when it cannot be read.
           def self.id(token)
-            payload = token.gsub(/%(\h\h)/) { Regexp.last_match(1).hex.chr }.split("--").first.to_s
+            payload = unescaped(token).split("--").first.to_s
             return payload if payload.match?(/\A\d+\z/)
 
             text = decode(payload)
-            id_of(text && message(text))
+            text && said(message(text))
           end
 
-          # The ids of the records in a signed stream name: Rails joins global
-          # ids with colons, CyberTrain `table:id` with commas.
-          def self.stream_ids(token)
+          # The parts of a signed stream name. Rails joins global ids and
+          # names with colons, CyberTrain `table:id` and names with commas. A
+          # class and its table have different names, so a class is ANY.
+          def self.stream_parts(token)
             text = decode(token.to_s.split("--").first.to_s).to_s
             name = parse(text)
-            ids = if name.is_a?(String)
-                    name.split(":").filter_map { |part| decode(part)&.slice(%r{\Agid://[^/]+/[^/]+/(\d+)\z}, 1) }
-                  else
-                    text.split(",").filter_map { |part| part[/\A\w+:(\d+)\z/, 1] }
-                  end
-            ids.empty? ? nil : ids.join(",")
+            return parts(text) unless name.is_a?(String)
+
+            parts(name).flat_map { |part| (id = decode(part).to_s[RECORD, 2]) ? [ANY, id] : [part] }
+          end
+
+          def self.same?(ours, theirs)
+            return true if ours == theirs
+
+            pair = [ours, theirs].sort_by(&:size)
+            pair[0].match?(/\A\d+\z/) && pair[1].match?(%r{\A[A-Z][\w:]*/#{pair[0]}\z})
+          end
+
+          def self.same_stream?(ours, theirs)
+            ours.size == theirs.size && ours.zip(theirs).all? { |a, b| a == b || a == ANY || b == ANY }
+          end
+
+          # +name+ with what was read, for a line of the comparison.
+          def self.placeholder(name, said)
+            return "<#{name}>" if said.nil?
+
+            "<#{name}:#{said.gsub(/[<>%[:cntrl:]]/) { |char| format("%%%02X", char.ord) }}>"
+          end
+
+          def self.unescaped(text) = text.gsub(/%(\h\h)/) { Regexp.last_match(1).hex.chr }
+
+          def self.parts(text)
+            text = text.dup.force_encoding(Encoding::UTF_8)
+            text.valid_encoding? ? text.split(/[:,]/) : [ANY]
           end
 
           def self.message(text)
@@ -83,12 +114,26 @@ module Cybertrain
             inner && (parse(inner) || inner)
           end
 
-          def self.id_of(value)
-            value = value.first if value.is_a?(Array)
-            text = value.to_s
-            return text if text.match?(/\A\d+\z/)
+          def self.said(value)
+            case value
+            when nil then nil
+            when String then said_by_text(value)
+            when Array
+              # A token for a record: its id, then what makes the token expire.
+              first = said(value.first)
+              first&.match?(%r{\A(?:[A-Z][\w:]*/)?\d+\z}) ? first : JSON.generate(value)
+            when Hash then JSON.generate(value.sort_by { |key, _| key.to_s }.to_h)
+            else value.to_s
+            end
+          end
 
-            text[%r{\Agid://[^/]+/[^/]+/(\d+)}, 1] || marshalled(text)
+          def self.said_by_text(value)
+            text = value.dup.force_encoding(Encoding::UTF_8)
+            return marshalled(value) if !text.valid_encoding? || text.start_with?("\x04\b")
+            return "(random)" if text.match?(RANDOM)
+
+            record = text.match(RECORD)
+            record ? "#{record[1]}/#{record[2]}" : text
           end
 
           # An Integer in Ruby's own format, read by hand: Marshal.load would
@@ -113,7 +158,7 @@ module Cybertrain
           rescue JSON::ParserError, EncodingError
             nil
           end
-          private_class_method :message, :id_of, :marshalled, :decode, :parse
+          private_class_method :parts, :message, :said, :said_by_text, :marshalled, :decode, :parse
         end
       end
     end

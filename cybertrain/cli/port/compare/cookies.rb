@@ -1,3 +1,4 @@
+require "time"
 require "uri"
 require "cybertrain/cli/port/compare/values"
 
@@ -21,8 +22,10 @@ module Cybertrain
 
           attr_reader :lines
 
-          # +encrypted+ are the names of the cookies the other side encrypted.
-          def initialize(set_cookies, session_cookie, encrypted: [])
+          # +encrypted+ are the names of the cookies the other side encrypted,
+          # +at+ is the time of the request.
+          def initialize(set_cookies, session_cookie, encrypted: [], at: nil)
+            @at = at
             @sessions = [session_cookie, CYBERTRAIN_SESSION]
             @encrypted = encrypted
             @lines = {}
@@ -39,11 +42,15 @@ module Cybertrain
             return if name.to_s.empty?
 
             attributes = rest.to_h { |part| part.split("=", 2).then { |key, val| [key.to_s.downcase, val.to_s] } }
-            life = life(attributes)
             marks = []
             session = @sessions.include?(name)
             value = session ? hidden("session cookie", value, SESSION, marks) : shown(name, decoded(value.to_s), marks)
-            value = "" if life == "deleted"
+            life = life(attributes, marks)
+            if life == "deleted"
+              # Only its path and domain say which cookie goes.
+              value = ""
+              attributes = attributes.slice("path", "domain")
+            end
             name = SESSION if session
             @lines[name] = Line.new([value, *written(attributes), life].join("; "), marks: marks, raw: text)
           end
@@ -51,7 +58,7 @@ module Cybertrain
           def shown(name, value, marks)
             if value.match?(SIGNED)
               id = Signed.id(value)
-              hidden("signed cookie", value, id ? "<signed:#{id}>" : "<signed>", marks, id)
+              hidden("signed cookie", value, Signed.placeholder("signed", id), marks, id)
             elsif value.match?(ENCRYPTED) || (@encrypted.include?(name) && value.match?(SEALED))
               hidden("encrypted cookie", value, "<encrypted>", marks)
             else
@@ -81,16 +88,38 @@ module Cybertrain
             out
           end
 
-          # Max-Age wins over Expires, as in a browser. How long is not
-          # compared: one says a moment, the other a number of seconds.
-          def life(attributes)
+          # Max-Age wins over Expires, as in a browser.
+          def life(attributes, marks)
             if attributes["max-age"].to_s.match?(/\A-?\d+\z/)
-              attributes["max-age"].to_i.positive? ? "kept" : "deleted"
+              kept(attributes["max-age"].to_i, attributes["max-age"], marks)
             elsif attributes["expires"]
-              attributes["expires"].match?(/\b(?:19[67]\d|2000)\b/) ? "deleted" : "kept"
+              kept(until_moment(attributes["expires"]), attributes["expires"], marks)
             else
               "until the browser closes"
             end
+          end
+
+          def kept(seconds, written, marks)
+            return "deleted" if seconds && !seconds.positive?
+
+            marks << Mark.new("cookie lifetime", written, seconds)
+            Signed.placeholder("kept", seconds && duration(seconds))
+          end
+
+          # Rounded, so that an entry of accepted.yml says it once and for all.
+          def duration(seconds)
+            size, unit = [[86_400, "days"], [3600, "hours"], [60, "minutes"]].find { |size, _| seconds >= 2 * size }
+            size ? "#{(seconds / size.to_f).round(1).to_s.delete_suffix(".0")} #{unit}" : "#{seconds} seconds"
+          end
+
+          # nil when nothing says how far away it is.
+          def until_moment(text)
+            moment = Time.parse(text).to_i
+            return 0 if moment < Times::EPOCHS.begin
+
+            @at && (moment - @at).round
+          rescue ArgumentError
+            nil
           end
         end
       end

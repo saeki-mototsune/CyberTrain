@@ -162,11 +162,24 @@ module Cybertrain
           def open_tag(tag)
             marks = []
             hide(tag, marks)
+            drop_rails_own(tag)
             written = tag.attributes.map { |name, value| spelling(name, value) }.sort
             emit("<#{[tag.name, *written].join(" ")}>", marks: marks, raw: tag.raw)
             # In SVG and MathML the slash closes the element; in HTML it is
             # nothing.
             emit("</#{tag.name}>") if tag.empty && (@foreign.positive? || FOREIGN.include?(tag.name))
+          end
+
+          # What Rails' form helpers add to every form and CyberTrain's do not:
+          # the encoding a page has anyway, and the button's own label for
+          # rails-ujs, which Turbo does not read. Any other value is the
+          # application's.
+          def drop_rails_own(tag)
+            attributes = tag.attributes
+            attributes.delete("accept-charset") if tag.name == "form" && attributes["accept-charset"] == "UTF-8"
+            return unless tag.name == "input" && attributes["value"] && attributes["type"] == "submit"
+
+            attributes.delete("data-disable-with") if attributes["data-disable-with"] == attributes["value"]
           end
 
           # Values made for this one response. An empty one is a fault.
@@ -214,10 +227,10 @@ module Cybertrain
 
             rest.delete("src")
             rest.delete("channel") if rest["channel"] == "Turbo::StreamsChannel"
-            ids = Signed.stream_ids(signed)
+            parts = Signed.stream_parts(signed)
             written = rest.map { |name, value| spelling(name, value) }.sort
-            line = ["<stream#{":#{ids}" if ids}>", *written].join(" ")
-            emit(line, marks: [Mark.new("stream source", signed, ids)], raw: tag.raw)
+            line = [Signed.placeholder("stream", parts.join(":")), *written].join(" ")
+            emit(line, marks: [Mark.new("stream source", signed, parts)], raw: tag.raw)
           end
 
           def raw_text(tag)

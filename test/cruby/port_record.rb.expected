@@ -16,6 +16,11 @@ ok   an exception that leaves the application is recorded and raised again
 ok   bodies: bytes, a large one, a file, one of unknown length
 ok   a body is closed by the server, once, also through to_ary
 ok   what cannot be recorded leaves a line that says so
+ok   every header the application may read, those with a key in them hidden
+ok   a query that pairs cannot give back is kept, unless it hides something
+ok   a multipart body kept as it is keeps its boundary, and a file may be named by filename* alone
+ok   a resource called assets is recorded
+ok   another process of the same server marks the recording as a part
 ok   assets and the files of public/ leave no line
 ok   overlapping requests are marked and stand in the order of their start
 ok   many threads lose and repeat nothing
@@ -25,4 +30,4 @@ ok   a failure of the recorder is said once and the answer goes out
 ok   a recording that cannot be written any more ends, and the answers go out
 ok   the file does nothing without Rails or without a name, and refuses production
 ok   the command writes the initializer, again over its own, never over another
-27 tests, 117 assertions, 0 failures
+32 tests, 129 assertions, 0 failures
