@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: f84d4675136c9beaf5ba1da9cb144b6238d1d965f1deabac75bc345735eeb236
+source_sha256: 997afcbec568d870d21d2ea5571b431101b221ac65319d9213fc8bb44bc41b56
 ---
 # Migrer depuis Rails
 
@@ -27,7 +27,23 @@ Vérifiez ces points avant de choisir&nbsp;:
 <!-- list: points -->
 - Le code CyberTrain s’écrit dans le sous-ensemble de Ruby de Spinel, avec l’API de CyberTrain, et non du code Rails exécuté tel quel&nbsp;: pas d’`eval`, pas de `define_method` appelé depuis une méthode en cours d’exécution, et aucune gem à l’exécution hormis les paquets propres à Spinel. Chaque contrôleur, modèle et vue est réécrit, le plus souvent ligne à ligne ([Porter le code](#porting-the-code)).
 - La base de données est SQLite ou MySQL 8.0. Une base PostgreSQL ne peut être ni partagée ni reprise&nbsp;: déplacez d’abord ses données vers l’une des deux, ou gardez dans Rails les parties qui en ont besoin.
-- Ce que Rails a et que CyberTrain laisse de côté est listé dans [Différences avec Rails](how-it-works.md#differences-from-rails)&nbsp;: entre autres le middleware Rack, `mount` dans les routes, et les variantes et les envois directs d’Active Storage.
+- Ce que Rails a et que CyberTrain laisse de côté est listé dans [Différences avec Rails](how-it-works.md#differences-from-rails)&nbsp;: entre autres le middleware Rack et `mount` dans les routes.
+
+### Demander un rapport
+
+`cybertrain port --report` lit une application Rails et affiche, en Markdown, ce que demande son portage. Il lit les fichiers comme du texte&nbsp;: l’application n’est pas démarrée, et rien n’y est écrit.
+
+```shell terminal — n’importe quel répertoire
+cybertrain port --report ~/src/shop > report.md
+```
+
+<!-- list: points -->
+- Chaque fichier et chaque gem de production est compté comme *as is* (tel quel), *rewrite* (à réécrire), *unsupported* (non pris en charge) ou *check* (à trancher par un lecteur), et chaque élément trouvé est accompagné de ce qu’il faut écrire à la place et d’une taille&nbsp;: une ligne, une réécriture locale ou une décision. Les tailles ne sont pas des heures.
+- Les changements qui ne lèvent aucune erreur mais donnent une autre réponse sont marqués **Silent**.
+- Il se termine par un ordre de travail, une ressource à la fois, et les routes à comparer pour chacune.
+- La mémoire, le temps de démarrage et la taille après le portage sont des estimations, tirées des rapports mesurés sur les deux applications de [docs/benchmark.md](../benchmark.md), et non des mesures de la vôtre. `--rails-rss MB`, `--rails-boot SECONDS` et `--rails-size MB` appliquent ces rapports aux chiffres de votre application.
+
+`--full` nomme chaque endroit avec son fichier et sa ligne, et `--json` écrit la même chose pour un programme, avec les lignes du code source, qui peuvent contenir des secrets. Le rapport ne voit pas ce qui n’arrive qu’à l’exécution, comme une méthode appelée par un nom calculé. Il lit Ruby avec Prism, inclus dans Ruby 3.3 et suivants&nbsp;; avec Ruby 3.2, lancez d’abord `gem install prism`.
 
 ## Migration progressive
 
@@ -180,7 +196,7 @@ Gardez l’application Rails en marche et inchangée jusqu’à la bascule&nbsp;
 
 ### Reprendre la base de données
 
-Copiez la base SQLite de Rails à l’emplacement de la base de la nouvelle application (ou pointez `DATABASE_URL` vers la base MySQL) et lancez `cybertrain db schema`. Copiez-la avec la sauvegarde de SQLite (`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`), ou Rails arrêté, et non en copiant le fichier sous un Rails en marche&nbsp;: des écritures validées peuvent encore se trouver dans son fichier `-wal`. Elle écrit `db/schema.rb` d’après la base, et les modèles sont générés à partir de lui. Les fichiers de migration de Rails ne sont pas copiés&nbsp;: les nouvelles migrations partent d’ici, et `cybertrain db status` liste celles de Rails comme `applied (no file)`. Ce qui passe tel quel et ce qui ne passe pas, tables de jointure et clés non entières comprises, est dans [Reprendre une base de données créée par Rails](models.md#taking-over-a-database-rails-created).
+Copiez la base SQLite de Rails à l’emplacement de la base de la nouvelle application (ou pointez `DATABASE_URL` vers la base MySQL) et lancez `cybertrain db schema`. Copiez-la avec la sauvegarde de SQLite (`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`), ou Rails arrêté, et non en copiant le fichier sous un Rails en marche&nbsp;: des écritures validées peuvent encore se trouver dans son fichier `-wal`. Elle écrit `db/schema.rb` d’après la base, et les modèles sont générés à partir de lui. `cybertrain test` construit sa base à partir de `db/migrate` seulement&nbsp;: copiez donc aussi les migrations de Rails, sous les mêmes noms de fichier, avec `Cybertrain::Migration::Base` pour superclasse&nbsp;; la base a déjà leurs versions, aucune ne s’y exécute donc de nouveau. Ce qui passe tel quel et ce qui ne passe pas, tables de jointure et clés non entières comprises, est dans [Reprendre une base de données créée par Rails](models.md#taking-over-a-database-rails-created).
 
 ### Connecter les utilisateurs
 
@@ -249,7 +265,7 @@ end
 - Vues&nbsp;: l’ERB est interprété sur un ensemble fixe de méthodes, donc une vue appelle les attributs des modèles et les helpers, pas du Ruby arbitraire&nbsp;; déplacez la logique dans des helpers ou dans le contrôleur ([Différences avec l’ERB de Rails](template-language.md#differences-from-rails-erb)).
 - Assets&nbsp;: l’organisation est celle de Propshaft et d’importmap-rails, `cybertrain importmap pin` pour `bin/importmap pin` ([Assets](assets.md)).
 - Traductions&nbsp;: `config/locales/*.yml` et `t(".title")` gardent leurs clés ([Internationalisation](i18n.md)).
-- Configuration&nbsp;: `config/app.rb` et les variables d’environnement, à la place de `config/environments/*.rb` et des credentials ([Configuration](configuration.md)).
+- Configuration&nbsp;: `config/app.rb`, `config/environments/*.rb` ([Environnements](configuration.md#environments)) et les variables d’environnement, à la place de `config/application.rb` et des credentials.
 - Tâches Rake&nbsp;: les fichiers `lib/tasks/*.rake` gardent leurs lignes `namespace`, `desc` et `task`, et un script `rails runner` devient une tâche. Lisez un argument avec `args[:email]`, pas `args.email`, limitez le code hors des tâches à des `def`, modules et constantes, et lancez une tâche avec `./<app> user:admin EMAIL` ([Tâches](background-and-operations.md#tasks)).
 
 Gardez `cybertrain server` lancé pendant le portage&nbsp;: un changement Ruby répond tout de suite depuis un aperçu CRuby, et un changement que Spinel ne peut pas compiler affiche la sortie du compilateur dans la page pendant que l’aperçu continue de répondre ([La boucle de développement](how-it-works.md#the-development-loop)).

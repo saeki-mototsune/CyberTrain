@@ -24,12 +24,12 @@
 #                     machine starts it (docs/design.md D234): without a word
 #                     it opens the browser on the page that makes the first
 #                     account, its data in the system's place; started again
-#                     it opens the running one; stopped and started again,
-#                     and started on the data of an older version, it still
-#                     has the account, and a copy from before the update. On
-#                     macOS NAME.app is opened as the Finder opens it, on
-#                     Linux it also starts in debian:12-slim for a user who
-#                     has nothing
+#                     it opens the running one; its page's Quit button ends
+#                     it; started again, and started on the data of an older
+#                     version, it still has the account, and a copy from
+#                     before the update. On macOS NAME.app is opened as the
+#                     Finder opens it, on Linux it also starts in
+#                     debian:12-slim for a user who has nothing
 #   systemd BINARY    one process per customer, as docs/guide/scaling.md sets
 #                     it up (docs/design.md D235): the unit files and commands
 #                     are taken from that page. Two customers with their own
@@ -291,8 +291,18 @@ desktop() {
   "${DESKTOP_ENV[@]}" "$program" > "$WORK/second.log" 2>&1 || fail "the third start"
   expect_equal "the page once there is an account" "$base/" "$(opened "$shot" 3)"
 
-  step "stopped and started again: the same address, and still signed in"
-  desktop_stop "$program"
+  step "the page's Quit button ends the program, and no other site's form does"
+  curl -fsS -b "$WORK/jar" "$base/" > "$WORK/home" || fail "GET $base/"
+  grep -q 'action="/quit"' "$WORK/home" || fail "$base/ has no Quit button"
+  expect_contains "POST /quit without the page's token" "403" \
+    "$(post_status "$WORK/jar" "$base/quit" "authenticity_token=another")"
+  curl -fsS -b "$WORK/jar" --data-urlencode "authenticity_token=$(form_token "$(cat "$WORK/home")")" "$base/quit" \
+    > "$WORK/quit" || fail "POST /quit"
+  expect_contains "the page after Quit" "Blog has quit" "$(cat "$WORK/quit")"
+  wait "$SERVER_PID" || fail "the program that was quit ended with $?"
+  SERVER_PID=""
+
+  step "started again: the same address, and still signed in"
   start_server "$WORK/server.log" "${DESKTOP_ENV[@]}" "$program"
   expect_equal "the page of the next start" "$base/" "$(opened "$shot" 4)"
   signed_in "$base"

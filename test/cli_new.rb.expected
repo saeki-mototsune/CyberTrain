@@ -5,6 +5,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -42,9 +45,11 @@ ok   spin.toml names the package and references the framework
 ok   config/routes.rb and db/schema.rb are empty DSL blocks (routes with the jobs page commented out)
 ok   config/locales/en.yml is a dictionary gen's reader accepts, with hello
 ok   config/app.rb documents the i18n settings, commented
+ok   config/app.rb ends its settings with the environment's file, and each environment has one
 ok   bin/blog.rb is the app's one binary: server, migrate, db; it requires the core alone
 ok   bin/gen.rb drives the generator
 ok   bin/db.rb runs migrations in development without the app's models
+ok   bin/blog.rb has a commented line for every subsystem, bin/db.rb for all but telemetry
 ok   the layout renders csrf_meta_tags, the flash and yield
 ok   application_controller.rb and config/app.rb are ready to edit
 ok   README.md gives the cybertrain command sequence
@@ -61,6 +66,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -101,6 +109,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -147,6 +158,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -188,6 +202,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -227,6 +244,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -268,6 +288,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -307,6 +330,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -351,6 +377,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -392,6 +421,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -648,6 +680,15 @@ Usage:
       the pin names it instead, so the application serves it itself.
       A pin of the same name is replaced. A package that imports
       other packages can only be pinned by URL.
+  cybertrain port --report RAILS_APP [--full | --json]
+      Read a Rails application, without running it, and print what a
+      port to CyberTrain takes: what moves as it is, what to write
+      instead, what has no counterpart, and an estimate of memory,
+      start and size afterwards. --full: every place, with file and
+      line. --json: the same for a program; it copies source lines,
+      which may hold secrets. --rails-rss MB, --rails-boot SECONDS
+      and --rails-size MB: the application's own figures under Rails,
+      for the estimate.
   --unpinned (with generate, db, migration, server, build, test or check)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
@@ -890,6 +931,15 @@ Usage:
       the pin names it instead, so the application serves it itself.
       A pin of the same name is replaced. A package that imports
       other packages can only be pinned by URL.
+  cybertrain port --report RAILS_APP [--full | --json]
+      Read a Rails application, without running it, and print what a
+      port to CyberTrain takes: what moves as it is, what to write
+      instead, what has no counterpart, and an estimate of memory,
+      start and size afterwards. --full: every place, with file and
+      line. --json: the same for a program; it copies source lines,
+      which may hold secrets. --rails-rss MB, --rails-boot SECONDS
+      and --rails-size MB: the application's own figures under Rails,
+      for the estimate.
   --unpinned (with generate, db, migration, server, build, test or check)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
@@ -1131,6 +1181,15 @@ Usage:
       the pin names it instead, so the application serves it itself.
       A pin of the same name is replaced. A package that imports
       other packages can only be pinned by URL.
+  cybertrain port --report RAILS_APP [--full | --json]
+      Read a Rails application, without running it, and print what a
+      port to CyberTrain takes: what moves as it is, what to write
+      instead, what has no counterpart, and an estimate of memory,
+      start and size afterwards. --full: every place, with file and
+      line. --json: the same for a program; it copies source lines,
+      which may hold secrets. --rails-rss MB, --rails-boot SECONDS
+      and --rails-size MB: the application's own figures under Rails,
+      for the estimate.
   --unpinned (with generate, db, migration, server, build, test or check)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
@@ -1222,4 +1281,4 @@ ok   new writes the logging and reporting variables, all commented
 error: usage: cybertrain secret [--hex]
 error: usage: cybertrain secret [--hex]
 ok   CLI secret prints a session secret, secret --hex an encryption key (64 hex digits each)
-33 tests, 727 assertions, 0 failures
+35 tests, 738 assertions, 0 failures

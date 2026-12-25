@@ -13,6 +13,7 @@ ok   ParameterFilter.filter_path masks token-shaped segments only
 ok   ParameterFilter.filter_path masks a token whatever bytes of it are percent-encoded
 ok   ParameterFilter.filter_path masks the whole segment after a listed prefix
 ok   RequestLogger writes the segment after a listed prefix as [FILTERED]
+ok   a filtered name with ^ or $ is held to the start or the end of the parameter's name
 ok   Config#filter_path_prefixes is empty by default
 ok   Config#filter_parameters comes from CYBERTRAIN_FILTER_PARAMETERS, Rails' list by default
 ok   RequestLogger reports the final status
@@ -27,4 +28,4 @@ ok   MethodOverride and the Router share one validation of the form body
 ok   a foreign cookie that does not percent-decode does not fail the request
 ok   App runs the default stack down to the router
 ok   App without logging writes nothing to its logger
-29 tests, 132 assertions, 0 failures
+30 tests, 141 assertions, 0 failures

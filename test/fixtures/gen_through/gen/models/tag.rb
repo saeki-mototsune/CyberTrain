@@ -381,7 +381,7 @@ class Tag < Cybertrain::Model
 
   # has_many :posts, through: :taggings, source: :post (Tagging#post)
   def posts
-    rel = PostRelation.new("posts").where_sql("`posts`.`id` IN (SELECT `post_id` FROM `taggings` WHERE `tag_id` = ?)", [@id])
+    rel = PostRelation.new("posts").where_sql(Cybertrain::Relation.through_sql("posts", "id", "post_id", "taggings", "tag_id"), [@id])
     rel.association_owner!(self, "posts", true)
     return rel if @posts_preloaded.nil?
 

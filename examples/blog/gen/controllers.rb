@@ -17,7 +17,7 @@ class ApplicationController < Cybertrain::Controller
 
   def helper_method?(name)
     case name
-    when "admin?", "html_lang", "path_in_locale", "authenticated?" then true
+    when "admin?", "desktop?", "html_lang", "path_in_locale", "authenticated?" then true
     else super
     end
   end
@@ -28,6 +28,10 @@ class ApplicationController < Cybertrain::Controller
       Cybertrain::Template::Helpers.helper_arity!(name, args, 0, 0)
       Cybertrain::Template::Helpers.helper_no_keywords!(name, kwargs)
       admin?
+    when "desktop?"
+      Cybertrain::Template::Helpers.helper_arity!(name, args, 0, 0)
+      Cybertrain::Template::Helpers.helper_no_keywords!(name, kwargs)
+      desktop?
     when "html_lang"
       Cybertrain::Template::Helpers.helper_arity!(name, args, 0, 0)
       Cybertrain::Template::Helpers.helper_no_keywords!(name, kwargs)
@@ -102,6 +106,19 @@ class CommentsController < ApplicationController
   def run_callback(name)
     case name
     when :set_article then set_article
+    else super
+    end
+  end
+end
+
+class DesktopController < ApplicationController
+  def view_assigns
+    { "current_session" => @current_session, "current_user" => @current_user }
+  end
+
+  def run_callback(name)
+    case name
+    when :require_desktop then require_desktop
     else super
     end
   end

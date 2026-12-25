@@ -1,5 +1,5 @@
 ---
-source_sha256: 3bee1d3bdaf92f4c1c8f7132b3afd58bfbeacb9638be4c24370162ffc0c37547
+source_sha256: 74288973b54acee55be7e3d9386aeb852035e1998d9c5bd9cfb909d232ad3129
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -144,7 +144,7 @@ cybertrain = { git = "https://github.com/saeki-mototsune/cybertrain", ref = "vX.
 
 ```text blog/
 blog/
-  spin.toml  config/app.rb  config/routes.rb  config/locales/en.yml  .env.example
+  spin.toml  config/app.rb  config/environments/  config/routes.rb  config/locales/en.yml  .env.example
   db/schema.rb  db/migrate/
   app/controllers/application_controller.rb  app/models/  app/views/  app/helpers/  app/jobs/
   app/assets/stylesheets/application.css  app/assets/images/
@@ -165,8 +165,9 @@ blog/
 
 И `bin/blog.rb`, и `bin/db.rb` начинаются с `require "cybertrain/core"`:
 фреймворк без необязательных подсистем (задач, Turbo Streams, почты, кэша
-и остального), что делает каждую сборку короче. Шаги продвинутого учебника,
-которым нужна подсистема, добавляют её строку
+и остального), что делает каждую сборку короче. Под этой строкой есть
+закомментированная строка для каждой подсистемы; шаги продвинутого учебника,
+которым нужна подсистема, раскомментируют её строку
 ([Подсистемы](how-it-works.md#subsystems)).
 
 Лейаут подключает `app/assets/stylesheets/application.css` через

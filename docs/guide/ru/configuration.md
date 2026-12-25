@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: b7348dccc2205eefd56ac21cff910c2c8bf97266e393cc65d43dac7577232e9c
+source_sha256: 2fe7261058235091ee3290b01f534b9c30da6d2021269e6d0d2962f0bbeb814d
 ---
 # Конфигурация
 
@@ -18,11 +18,11 @@ end
 
 | Переменная | Атрибут | По умолчанию |
 | --- | --- | --- |
-| `CYBERTRAIN_ENV` | `env` | `"development"`; `"production"` в бинарном файле из `cybertrain build` (также `"test"`). Задавайте переменную, а не `c.env`: `database_path`, `session_secure` и значение `mail_delivery_method` по умолчанию выводятся из неё до выполнения `config/app.rb` |
+| `CYBERTRAIN_ENV` | `env` | `"development"`; `"production"` в бинарном файле из `cybertrain build` (также `"test"` или собственное имя, например `"staging"`: см. [Окружения](#environments)). Задавайте переменную, а не `c.env`: `database_path`, `session_secure` и значение `mail_delivery_method` по умолчанию выводятся из неё до выполнения `config/app.rb` |
 | `PORT` | `port` | `3000` |
 | `CYBERTRAIN_DATABASE` | `database_path` | `storage/#{env}.sqlite3` |
 | `DATABASE_URL` | `database_url` | `""`; только MySQL: база, к которой подключается приложение, собранное с `cybertrain/mysql`, `mysql://USER:PASSWORD@HOST:3306/NAME` (см. [MySQL](#mysql)); загрузка не проходит, если она пуста или некорректна |
-| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | обязательна в production; в dev/test генерируется автоматически в `tmp/secret_key` |
+| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | обязательна везде, кроме development и test; в dev/test генерируется автоматически в `tmp/secret_key` |
 | `CYBERTRAIN_ENCRYPTION_KEY` | `encryption_key` | `""`; 64 шестнадцатеричных символа (`cybertrain secret --hex`), ключ столбцов, которые модель шифрует через `encrypts`. Запуск завершается ошибкой, если ключ неверного вида или пуст, когда модель объявляет `encrypts` (см. [Зашифрованные столбцы](models.md#encrypted-columns)) |
 | `CYBERTRAIN_ENCRYPTION_KEY_PREVIOUS` | `encryption_keys_previous` | `[]`; прежние ключи через запятую, пробуются только для расшифровки, так что ключ меняют, пересохраняя записи; неверная запись останавливает запуск |
 | `SPINEL_WORKERS` | `workers` | `1`; сервер разработки игнорирует это значение и всегда работает с одним воркером ([почему](template-language.md#file-resolution-enginerb)) |
@@ -36,7 +36,7 @@ end
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`; `1` или `true` делает `request.client_ip` (то, что засчитывает `rate_limit`) последним адресом `X-Forwarded-For` соединения с loopback — для обратного прокси на том же хосте (см. [Ограничение частоты запросов](requests.md#rate-limiting-and-the-client-address)); сокращение для `CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` |
 | `CYBERTRAIN_TRUSTED_PROXIES` | `trusted_proxies` | `[]`; разделённые запятыми адреса IPv4/IPv6 или CIDR (`172.16.0.0/12,10.0.0.0/8`), для соединений с которых `request.client_ip` берётся из последнего адреса `X-Forwarded-For`, — для прокси, доступного по сети, например kamal-proxy в его контейнере; неверная запись останавливает сервер при запуске |
 | `CYBERTRAIN_MAX_PAGE` | `max_page` | `10000`: наибольшая страница, которую выдаёт `params.page_number` и принимает `Relation#page` (см. [Постраничный вывод](models.md#pagination)); значение, не являющееся числом не более чем из 18 цифр, или меньше 1 заменяется значением по умолчанию |
-| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization"]`; разделённые запятыми имена заменяют список. Значение параметра, имя которого содержит одно из них (без учёта регистра ASCII: `password` совпадает и с `user[password]`), записывается как `[FILTERED]` в лог запросов и на страницу ошибок режима разработки; `[]` в `config/app.rb` это отключает |
+| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization", "^code$"]`; разделённые запятыми имена заменяют список. Значение параметра, имя которого содержит одно из них (без учёта регистра ASCII: `password` совпадает и с `user[password]`), записывается как `[FILTERED]` в лог запросов и на страницу ошибок режима разработки; `[]` в `config/app.rb` это отключает |
 | `CYBERTRAIN_LOG_LEVEL` | `log_level` | `:info`: наименее важный записываемый уровень, `debug`, `info`, `warn`, `error`, `fatal` или `none` (в любом регистре; `none` выключает журнал запросов, но строки ошибок пишет); любое другое значение останавливает загрузку (см. [Журнал](logs-and-errors.md#logs)). `cybertrain test` использует `:none`, если `config/app.rb` не задаёт его |
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`; `json` пишет по одному объекту JSON на строку, для сборщика логов; любое другое значение останавливает загрузку. `cybertrain test` оставляет текстовые строки, если `config/app.rb` не задаёт формат, что бы ни говорила переменная |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`: ничего не отправляется. DSN сборщика, который принимает протокол конвертов (GlitchTip или сервис, совместимый с Sentry), отправляет туда каждый отчёт об ошибке (см. [Отчёты об ошибках](logs-and-errors.md#error-reporting)); нужен `require "cybertrain/telemetry"` (или `require "cybertrain"`) в `bin/<app>.rb`, иначе загрузка отказывает. Нечитаемый DSN останавливает загрузку, называя неверную часть и никогда ключ. `cybertrain test` опустошает его, если `config/app.rb` его не присваивает |
@@ -50,7 +50,7 @@ end
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`: пояс приложения, имя IANA вроде `Asia/Tokyo`, для `Time.zone`, границ дней и месяцев, `Date.current`, `l` и `time_tag` (см. [Часовые пояса](#time-zones)); пояс, которого нет в zoneinfo системы, останавливает загрузку |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | `time_zone`, если не задан: пояс, в котором читается задача `Scheduler.cron` без `tz:`, имя IANA (см. [Часовые пояса](#time-zones)); пояс, которого нет в zoneinfo системы, останавливает загрузку |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`: строк в списке на [странице задач](background-and-operations.md#the-jobs-page-and-the-jobs-command); не меньше 1 |
-| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | `true` в production, `false` в остальных окружениях; `1` или `true` включает. Сохраняет ли помощник шаблонов `cache` [фрагменты](background-and-operations.md#fragment-caching); выключено — блок рисуется каждый раз |
+| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | `false` в development и test, `true` в остальных окружениях; `1` или `true` включает. Сохраняет ли помощник шаблонов `cache` [фрагменты](background-and-operations.md#fragment-caching); выключено — блок рисуется каждый раз |
 | `CYBERTRAIN_CACHE_PRUNE_INTERVAL` | `cache_prune_interval` | `300`: секунд между очистками истёкших строк [кэша](background-and-operations.md#the-cache-store); не меньше 1. С `cybertrain/jobs` читается один раз, когда регистрируется плановая очистка, то есть при подключении обоих и до выполнения `config/app.rb`, поэтому задавайте переменную; без задач читается при каждой записи в кэш, так что работает и `c.cache_prune_interval` |
 | `CYBERTRAIN_FEED_STATUS_INTERVAL` | `feed_status_interval` | `10`: секунд между записями строки состояния каждого фида WebSocket (см. [Состояние фидов](realtime.md#feed-health)); не меньше 1 |
 | `CYBERTRAIN_FEED_RESTART_LIMIT` | `feed_restart_limit` | `10`: перезапусков потока одного фида за окно, после которых процесс `feeds` завершается со статусом 1, когда фид снова умирает (см. [Потребление потоков WebSocket](external-services.md#consuming-websocket-feeds)); не меньше 1 |
@@ -101,7 +101,7 @@ end
 | `session_cookie_name` | `"_cybertrain_session"` | Имя cookie сессии |
 | `session_max_age` | `1209600` (2 недели) | `Max-Age` cookie сессии в секундах; отсчёт начинается заново при каждом изменении сессии |
 | `session_absolute_max_age` | `1209600` (2 недели) | Наибольшее время жизни сессии в секундах, как бы часто ею ни пользовались: более старая cookie загружается как пустая сессия. `0` снимает ограничение |
-| `session_secure` | `true` в production, `false` в остальных окружениях | Помечает cookie сессии как `Secure`; `SameSite=None` и `Partitioned` всё равно добавляют `Secure` |
+| `session_secure` | `false` в development и test, `true` в остальных окружениях | Помечает cookie сессии как `Secure`; `SameSite=None` и `Partitioned` всё равно добавляют `Secure` |
 | `pool_size` | `4` | Число соединений SQLite в пуле |
 | `static_files` | `true` | Отдаётся ли `public/`; выключите, если его отдаёт обратный прокси |
 | `csrf` | `true`; `false` в тестовом окружении, если `config/app.rb` его не задаёт | Должен ли не-GET-запрос нести токен CSRF (без него 403) |
@@ -191,7 +191,9 @@ avif, шрифты, wasm, pdf, аудио и видео, json, csv, xml), а в�
 появляется в логе запросов фреймворка и на странице ошибок режима разработки.
 Заменяются только значения: остальная часть строки запроса пишется в лог как
 отправлена (управляющие символы экранируются). Список сопоставляется по
-подстроке без учёта регистра; расширьте его в `config/app.rb`
+подстроке без учёта регистра; `^` и `$` привязывают имя к началу и к концу,
+поэтому стандартное `^code$` (код, который возвращает провайдер OAuth)
+фильтрует `code`, но не `postal_code`. Расширьте его в `config/app.rb`
 (`c.filter_parameters = c.filter_parameters + ["otp", "ssn"]`) или замените
 через `CYBERTRAIN_FILTER_PARAMETERS`. Значения, которые действие пишет в лог
 само, не фильтруются; там спрашивайте `Cybertrain::ParameterFilter.filter?(name)`
@@ -262,6 +264,59 @@ systemd, Caddy с HTTPS, повторные развёртывания, отка
 учебника по развёртыванию).
 [examples/blog](../../examples/blog#deploying-with-kamal) содержит ту же
 конфигурацию, собранную с фреймворком из этой рабочей копии.
+
+### Окружения
+
+`CYBERTRAIN_ENV` играет роль `RAILS_ENV`. После `config/app.rb` выполняется
+файл текущего окружения, для production это
+`config/environments/production.rb`, и его настройки имеют приоритет.
+`cybertrain new` создаёт по файлу для development, test и production. Ещё один
+файл — ещё одно окружение:
+
+```ruby config/environments/staging.rb
+require_relative "production"
+
+Cybertrain.configure do |c|
+  c.log_level = :debug
+end
+```
+
+`Cybertrain.env` соответствует `Rails.env`: это строка, которой можно задавать
+вопросы:
+
+```ruby
+Cybertrain.env                # => "staging"
+Cybertrain.env.staging?       # => true
+Cybertrain.env.production?    # => false
+Cybertrain.env.local?         # => false: true в development и test
+```
+
+Метод `staging?` gen создаёт по имени файла (буквы, цифры и `_`; имя с `-`
+годится для окружения, но метода-вопроса у него нет). Если файла нет,
+сравнивайте имя: `Cybertrain.env == "staging"`.
+
+- Development и test — локальные окружения. Все остальные получают значения
+  production по умолчанию: шаблоны, встроенные `cybertrain build`, страницы
+  ошибок из `public/`, cookie сессии с `Secure` и кэширование фрагментов; без
+  `CYBERTRAIN_SECRET_KEY_BASE` приложение не запускается. База данных —
+  `storage/staging.sqlite3`, если `CYBERTRAIN_DATABASE` не задаёт другую.
+- Все файлы компилируются в бинарный файл, а переменная выбирает один из них
+  при запуске: один и тот же бинарный файл обслуживает staging и production.
+- Если есть хотя бы один файл окружения, окружение без файла останавливает
+  программу, как в Rails: `CYBERTRAIN_ENV is "stagin", but
+  config/environments/stagin.rb does not exist`.
+
+Эти файлы читает `gen/environments.rb`, который `config/app.rb` подключает
+после блока `configure`. В приложение, созданное до 0.7, эту строку нужно
+добавить самостоятельно; пока её нет, `spin run gen` останавливается:
+
+```ruby config/app.rb (excerpt)
+Cybertrain.configure do |c|
+  # ...
+end
+
+require_relative "../gen/environments"
+```
 
 ### Настройки приложения
 

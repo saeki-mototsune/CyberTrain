@@ -17,11 +17,11 @@ end
 
 | Variable | Attribute | Default |
 | --- | --- | --- |
-| `CYBERTRAIN_ENV` | `env` | `"development"`; `"production"` in a binary from `cybertrain build` (also `"test"`). Set the variable, not `c.env`: `database_path`, `session_secure` and the default `mail_delivery_method` are derived from it before `config/app.rb` runs |
+| `CYBERTRAIN_ENV` | `env` | `"development"`; `"production"` in a binary from `cybertrain build` (also `"test"`, or a name of your own such as `"staging"`: see [Environments](#environments)). Set the variable, not `c.env`: `database_path`, `session_secure` and the default `mail_delivery_method` are derived from it before `config/app.rb` runs |
 | `PORT` | `port` | `3000` |
 | `CYBERTRAIN_DATABASE` | `database_path` | `storage/#{env}.sqlite3` |
 | `DATABASE_URL` | `database_url` | `""`; MySQL only: the database an application built with `cybertrain/mysql` connects to, `mysql://USER:PASSWORD@HOST:3306/NAME` (see [MySQL](#mysql)); boot fails when it is empty or malformed |
-| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | required in production; dev/test auto-generate one into `tmp/secret_key` |
+| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | required everywhere but in development and test, which auto-generate one into `tmp/secret_key` |
 | `CYBERTRAIN_ENCRYPTION_KEY` | `encryption_key` | `""`; 64 hex characters (`cybertrain secret --hex`), the key of the columns a model `encrypts`. Boot fails when it is malformed, or empty once a model declares `encrypts` (see [Encrypted columns](models.md#encrypted-columns)) |
 | `CYBERTRAIN_ENCRYPTION_KEY_PREVIOUS` | `encryption_keys_previous` | `[]`; comma-separated earlier keys, tried for decryption only, so a key can be rotated by saving the records again; a malformed entry stops the boot |
 | `SPINEL_WORKERS` | `workers` | `1`; the development server always serves with one and ignores this ([why](template-language.md#file-resolution-enginerb)) |
@@ -35,7 +35,7 @@ end
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`; `1` or `true` makes `request.client_ip` (what `rate_limit` counts) the last `X-Forwarded-For` address of a connection from loopback, for a reverse proxy on the same host (see [Rate limiting](requests.md#rate-limiting-and-the-client-address)); shorthand for `CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` |
 | `CYBERTRAIN_TRUSTED_PROXIES` | `trusted_proxies` | `[]`; comma-separated IPv4/IPv6 addresses or CIDRs (`172.16.0.0/12,10.0.0.0/8`) whose connections have `request.client_ip` taken from the last `X-Forwarded-For` address, for a proxy reached over a network, such as kamal-proxy in its container; a bad entry stops the server at boot |
 | `CYBERTRAIN_MAX_PAGE` | `max_page` | `10000`: the largest page `params.page_number` gives and `Relation#page` accepts (see [Pagination](models.md#pagination)); a value that is not a number of at most 18 digits, or below 1, is the default |
-| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization"]`; comma-separated names replace the list. A parameter whose name contains one of them (ASCII case-insensitively: `password` also matches `user[password]`) has its value written as `[FILTERED]` in the request log and on the development error page; `[]` in `config/app.rb` turns this off |
+| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization", "^code$"]`; comma-separated names replace the list. A parameter whose name contains one of them (ASCII case-insensitively: `password` also matches `user[password]`) has its value written as `[FILTERED]` in the request log and on the development error page; `[]` in `config/app.rb` turns this off |
 | `CYBERTRAIN_LOG_LEVEL` | `log_level` | `:info`: the least important level written, `debug`, `info`, `warn`, `error`, `fatal` or `none` (in any case; `none` turns the request log off and still writes error lines); anything else stops the boot (see [Logs](logs-and-errors.md#logs)). `cybertrain test` uses `:none` unless `config/app.rb` sets it |
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`; `json` writes one JSON object per line, for a log collector; anything else stops the boot. `cybertrain test` keeps text lines unless `config/app.rb` sets it, whatever the variable says |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`: nothing is sent. The DSN of a collector that takes the envelope protocol (GlitchTip, or a Sentry-compatible service) sends each error report there (see [Error reporting](logs-and-errors.md#error-reporting)); it needs `require "cybertrain/telemetry"` (or `require "cybertrain"`) in `bin/<app>.rb`, or the boot is refused. One that does not parse stops the boot, naming the part and never the key. `cybertrain test` empties it unless `config/app.rb` assigns it |
@@ -49,7 +49,7 @@ end
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`: the application's zone, an IANA name such as `Asia/Tokyo`, for `Time.zone`, the day and month boundaries, `Date.current`, `l` and `time_tag` (see [Time zones](#time-zones)); one the system's zoneinfo does not have stops the boot |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | `time_zone` when unset: the zone a `Scheduler.cron` task without `tz:` is read in, an IANA name (see [Time zones](#time-zones)); one the system's zoneinfo does not have stops the boot |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`: rows per list on the [jobs page](background-and-operations.md#the-jobs-page-and-the-jobs-command); at least 1 |
-| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | `true` in production, `false` elsewhere; `1` or `true` turns it on. Whether the template `cache` helper stores [fragments](background-and-operations.md#fragment-caching); off, the block renders every time |
+| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | `false` in development and test, `true` elsewhere; `1` or `true` turns it on. Whether the template `cache` helper stores [fragments](background-and-operations.md#fragment-caching); off, the block renders every time |
 | `CYBERTRAIN_CACHE_PRUNE_INTERVAL` | `cache_prune_interval` | `300`: seconds between the prunes of expired [cache](background-and-operations.md#the-cache-store) rows, at least 1. With `cybertrain/jobs` it is read once, when the scheduled prune is registered as the two are required, before `config/app.rb` runs, so set the variable; without jobs it is read at each cache write, so `c.cache_prune_interval` works too |
 | `CYBERTRAIN_FEED_STATUS_INTERVAL` | `feed_status_interval` | `10`: seconds between the writes of each WebSocket feed's status row (see [Feed health](realtime.md#feed-health)); at least 1 |
 | `CYBERTRAIN_FEED_RESTART_LIMIT` | `feed_restart_limit` | `10`: restarts of one feed's thread within the window after which a `feeds` process exits with status 1 when it dies again (see [Consuming WebSocket feeds](external-services.md#consuming-websocket-feeds)); at least 1 |
@@ -99,7 +99,7 @@ Other attributes have no variable; `config/app.rb` sets them:
 | `session_cookie_name` | `"_cybertrain_session"` | The session cookie's name |
 | `session_max_age` | `1209600` (2 weeks) | The session cookie's `Max-Age` in seconds; it restarts whenever the session changes |
 | `session_absolute_max_age` | `1209600` (2 weeks) | The longest a session lives in seconds, however often it is used: an older cookie loads as an empty session. `0` turns the limit off |
-| `session_secure` | `true` in production, `false` elsewhere | Marks the session cookie `Secure`; `SameSite=None` and `Partitioned` add `Secure` anyway |
+| `session_secure` | `false` in development and test, `true` elsewhere | Marks the session cookie `Secure`; `SameSite=None` and `Partitioned` add `Secure` anyway |
 | `pool_size` | `4` | SQLite connections in the pool |
 | `static_files` | `true` | Whether `public/` is served; turn it off when a reverse proxy serves it |
 | `csrf` | `true`; `false` in the test environment unless `config/app.rb` assigns it | Whether a non-GET request must carry the CSRF token (403 without it) |
@@ -186,7 +186,9 @@ does, so a `?token=` in a URL or a password posted to a form that fails
 does not appear in the framework's request log or on the development
 error page. Only the values are replaced: the rest of the
 query string is logged as sent (control characters escaped). The list
-matches by substring, case-insensitively; extend it in `config/app.rb`
+matches by substring, case-insensitively; `^` and `$` hold a name to the
+start and the end, so the default `^code$` (the code an OAuth provider
+sends back) filters `code` and not `postal_code`. Extend it in `config/app.rb`
 (`c.filter_parameters = c.filter_parameters + ["otp", "ssn"]`) or replace
 it with `CYBERTRAIN_FILTER_PARAMETERS`. Values an action logs itself are not
 filtered; ask `Cybertrain::ParameterFilter.filter?(name)` or
@@ -254,6 +256,58 @@ health check on `public/up.html`, the SQLite file on a volume at
 the deployment tutorial).
 [examples/blog](../../examples/blog#deploying-with-kamal) carries the same setup,
 built against this checkout's framework.
+
+### Environments
+
+`CYBERTRAIN_ENV` plays the part of `RAILS_ENV`. After `config/app.rb`, the
+file of the current environment runs, `config/environments/production.rb` for
+production, and what it sets wins. `cybertrain new` writes one for
+development, test and production. A file more is an environment more:
+
+```ruby config/environments/staging.rb
+require_relative "production"
+
+Cybertrain.configure do |c|
+  c.log_level = :debug
+end
+```
+
+`Cybertrain.env` is the counterpart of `Rails.env`, a String that answers
+questions:
+
+```ruby
+Cybertrain.env                # => "staging"
+Cybertrain.env.staging?       # => true
+Cybertrain.env.production?    # => false
+Cybertrain.env.local?         # => false: development or test
+```
+
+gen writes `staging?` from the name of the file (letters, digits and `_`;
+a name with a `-` works as an environment and has no question). Without the
+file, compare the name: `Cybertrain.env == "staging"`.
+
+- Development and test are the local environments. Every other one gets
+  production's defaults: the views embedded by `cybertrain build`, the error
+  pages of `public/`, a `Secure` session cookie, fragment caching, and no boot
+  without `CYBERTRAIN_SECRET_KEY_BASE`. The database is
+  `storage/staging.sqlite3` unless `CYBERTRAIN_DATABASE` names another.
+- All the files are compiled into the binary, and the variable picks one when
+  it starts: the same binary serves staging and production.
+- Once there are environment files, an environment without one stops the
+  program, as in Rails: `CYBERTRAIN_ENV is "stagin", but
+  config/environments/stagin.rb does not exist`.
+
+The files are read by `gen/environments.rb`, which `config/app.rb` requires
+after its `configure` block. An application made before 0.7 adds the line
+itself, and `spin run gen` stops while it is missing:
+
+```ruby config/app.rb (excerpt)
+Cybertrain.configure do |c|
+  # ...
+end
+
+require_relative "../gen/environments"
+```
 
 ### Application settings
 

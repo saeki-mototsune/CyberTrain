@@ -698,7 +698,7 @@ class Post < Cybertrain::Model
 
   # has_many :tags, through: :taggings, source: :tag (Tagging#tag)
   def tags
-    rel = TagRelation.new("tags").where_sql("`tags`.`id` IN (SELECT `tag_id` FROM `taggings` WHERE `post_id` = ?)", [@id])
+    rel = TagRelation.new("tags").where_sql(Cybertrain::Relation.through_sql("tags", "id", "tag_id", "taggings", "post_id"), [@id])
     rel.association_owner!(self, "tags", true)
     return rel if @tags_preloaded.nil?
 
@@ -712,7 +712,7 @@ class Post < Cybertrain::Model
 
   # has_many :labels, through: :taggings, source: :tag (Tagging#tag)
   def labels
-    rel = TagRelation.new("tags").where_sql("`tags`.`id` IN (SELECT `tag_id` FROM `taggings` WHERE `post_id` = ?)", [@id])
+    rel = TagRelation.new("tags").where_sql(Cybertrain::Relation.through_sql("tags", "id", "tag_id", "taggings", "post_id"), [@id])
     rel.association_owner!(self, "labels", true)
     return rel if @labels_preloaded.nil?
 
@@ -727,7 +727,7 @@ class Post < Cybertrain::Model
   # has_many :co_posts, through: :author, source: :posts (Author#posts)
   def co_posts
     require_attribute!("author_id")
-    rel = PostRelation.new("posts").where_sql("`posts`.`author_id` IN (SELECT `id` FROM `authors` WHERE `id` = ?)", [@author_id])
+    rel = PostRelation.new("posts").where_sql(Cybertrain::Relation.through_sql("posts", "author_id", "id", "authors", "id"), [@author_id])
     rel.association_owner!(self, "co_posts", false)
     return rel if @co_posts_preloaded.nil?
 

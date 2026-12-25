@@ -1314,7 +1314,7 @@ dist/notes feeds status                       # each feed's last reported status
 | Symptom | Cause and fix |
 | --- | --- |
 | `CYBERTRAIN_SECRET_KEY_BASE is not set` in the startup log | `/etc/notes/notes.env` is missing, unreadable or the value is empty. Check the `EnvironmentFile=` path, and that the file is owned by `root:notes` with mode `640` |
-| `=> development environment` or `Watching app/...` in the startup log | `CYBERTRAIN_ENV` in `/etc/notes/notes.env` is something other than `production`. In development mode it reads `app/views/` from disk and tries to rebuild with `spin`, so always fix this |
+| `=> development environment` or `Watching app/...` in the startup log | `CYBERTRAIN_ENV` in `/etc/notes/notes.env` is `development`. In that mode it reads `app/views/` from disk and tries to rebuild with `spin`, so always fix this |
 | It does not start, with `status=203/EXEC` | `/srv/notes/current/dist/notes` does not exist. Check that `~/deploy.sh` ran to the end |
 | `error: views are not embedded in this binary` in the startup log | A binary built without embedded views (such as `build/bin/notes` from `spin build notes`) is running in production mode. Use the `dist/notes` that `cybertrain build` makes |
 | A 500, with `Missing template ...` in the log | A template that was not in `app/views/` at build time. Run `cybertrain build` again |

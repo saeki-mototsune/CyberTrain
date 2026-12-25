@@ -161,7 +161,11 @@ module Cybertrain
 
     def descending? = @descending
 
-    def order_sql_text = "#{quoted_column} #{@descending ? "DESC" : "ASC"}"
+    # The id is never NULL, and its index is in the plain order.
+    def order_sql_text
+      nulls = @keyset_column == "id" ? "" : Cybertrain::DB::Dialect.relation_nulls_first(@descending)
+      "#{quoted_column} #{@descending ? "DESC" : "ASC"}#{nulls}"
+    end
 
     # Marked as the relation's own (Relation::OWN), for a relation that joins.
     def quoted_column = Relation::OWN + Relation.quote_ident(@keyset_column)

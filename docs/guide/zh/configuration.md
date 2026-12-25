@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: b7348dccc2205eefd56ac21cff910c2c8bf97266e393cc65d43dac7577232e9c
+source_sha256: 2fe7261058235091ee3290b01f534b9c30da6d2021269e6d0d2962f0bbeb814d
 ---
 # 配置
 
@@ -18,11 +18,11 @@ end
 
 | 变量 | 属性 | 默认值 |
 | --- | --- | --- |
-| `CYBERTRAIN_ENV` | `env` | `"development"`；在 `cybertrain build` 构建的二进制文件中为 `"production"`（还有 `"test"`）。请设置变量，而不是 `c.env`：`database_path`、`session_secure` 和 `mail_delivery_method` 的默认值在 `config/app.rb` 运行之前就由它推出 |
+| `CYBERTRAIN_ENV` | `env` | `"development"`；在 `cybertrain build` 构建的二进制文件中为 `"production"`（还有 `"test"`，或自定的名称，如 `"staging"`：见[环境](#environments)）。请设置变量，而不是 `c.env`：`database_path`、`session_secure` 和 `mail_delivery_method` 的默认值在 `config/app.rb` 运行之前就由它推出 |
 | `PORT` | `port` | `3000` |
 | `CYBERTRAIN_DATABASE` | `database_path` | `storage/#{env}.sqlite3` |
 | `DATABASE_URL` | `database_url` | `""`。仅限 MySQL：用 `cybertrain/mysql` 构建的应用程序所连接的数据库，`mysql://USER:PASSWORD@HOST:3306/NAME`（参见 [MySQL](#mysql)）；为空或格式错误时启动失败 |
-| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | 生产环境中必需；开发和测试环境会自动生成一个，写入 `tmp/secret_key` |
+| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | 除开发和测试环境外都必需；开发和测试环境会自动生成一个，写入 `tmp/secret_key` |
 | `CYBERTRAIN_ENCRYPTION_KEY` | `encryption_key` | `""`；64 个十六进制字符（`cybertrain secret --hex`），模型用 `encrypts` 加密的列的密钥。格式不对，或模型声明了 `encrypts` 而它为空时，启动失败（见[加密列](models.md#encrypted-columns)） |
 | `CYBERTRAIN_ENCRYPTION_KEY_PREVIOUS` | `encryption_keys_previous` | `[]`；以逗号分隔的旧密钥，只用于解密，因此重新保存记录即可轮换密钥；格式错误的条目会让启动停止 |
 | `SPINEL_WORKERS` | `workers` | `1`；开发服务器忽略此值，总是只用一个 worker（[原因](template-language.md#file-resolution-enginerb)） |
@@ -36,7 +36,7 @@ end
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`；`1` 或 `true` 会让来自环回地址的连接的 `request.client_ip`（`rate_limit` 所计数的对象）取 `X-Forwarded-For` 中的最后一个地址，用于同一主机上的反向代理（参见[限流](requests.md#rate-limiting-and-the-client-address)）；是 `CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` 的简写 |
 | `CYBERTRAIN_TRUSTED_PROXIES` | `trusted_proxies` | `[]`；以逗号分隔的 IPv4/IPv6 地址或 CIDR（`172.16.0.0/12,10.0.0.0/8`），来自这些地址的连接的 `request.client_ip` 取自 `X-Forwarded-For` 中的最后一个地址，用于通过网络访问的代理，例如运行在自己容器中的 kamal-proxy；无效的条目会让服务器在启动时停止 |
 | `CYBERTRAIN_MAX_PAGE` | `max_page` | `10000`：`params.page_number` 给出、`Relation#page` 接受的最大页码（参见[分页](models.md#pagination)）；不是最多 18 位的数字或小于 1 的值按默认值处理 |
-| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization"]`；以逗号分隔的名称会替换这个列表。名称中包含其中任一项的参数（按 ASCII 不区分大小写：`password` 也匹配 `user[password]`），其值在请求日志和开发时的错误页面上会写成 `[FILTERED]`；在 `config/app.rb` 中设为 `[]` 可关闭此功能 |
+| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization", "^code$"]`；以逗号分隔的名称会替换这个列表。名称中包含其中任一项的参数（按 ASCII 不区分大小写：`password` 也匹配 `user[password]`），其值在请求日志和开发时的错误页面上会写成 `[FILTERED]`；在 `config/app.rb` 中设为 `[]` 可关闭此功能 |
 | `CYBERTRAIN_LOG_LEVEL` | `log_level` | `:info`：写出的最低级别，`debug`、`info`、`warn`、`error`、`fatal` 或 `none`（不区分大小写；`none` 关闭请求日志，但仍写错误行）；其他值会让启动停止（见[日志](logs-and-errors.md#logs)）。除非 `config/app.rb` 设置了它，`cybertrain test` 使用 `:none` |
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`；`json` 为日志收集器每行写一个 JSON 对象；其他值会让启动停止。除非 `config/app.rb` 设置了它，`cybertrain test` 不论变量是什么都保持文本行 |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`：什么都不发送。设为接受 envelope 协议的收集器（GlitchTip，或与 Sentry 兼容的服务）的 DSN，就把每个错误报告发到那里（见[错误报告](logs-and-errors.md#error-reporting)）；它需要 `bin/<app>.rb` 中有 `require "cybertrain/telemetry"`（或 `require "cybertrain"`），否则拒绝启动。无法解析的 DSN 会让启动停止，指出出错的部分，但从不显示密钥。除非 `config/app.rb` 赋了值，`cybertrain test` 会把它清空 |
@@ -50,7 +50,7 @@ end
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`：应用的时区，`Asia/Tokyo` 这样的 IANA 名称，用于 `Time.zone`、日和月的边界、`Date.current`、`l` 和 `time_tag`（见[时区](#time-zones)）；系统 zoneinfo 中没有的时区会让启动停止 |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | 未设置时为 `time_zone`：没有 `tz:` 的 `Scheduler.cron` 任务按此时区读取，一个 IANA 名称（见[时区](#time-zones)）；系统 zoneinfo 中没有的时区会让启动停止 |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`：[作业页面](background-and-operations.md#the-jobs-page-and-the-jobs-command)每个列表的行数；至少为 1 |
-| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | 生产环境为 `true`，其他环境为 `false`；`1` 或 `true` 开启。模板的 `cache` 辅助方法是否保存[片段](background-and-operations.md#fragment-caching)；关闭时块每次都渲染 |
+| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | 开发和测试环境为 `false`，其他环境为 `true`；`1` 或 `true` 开启。模板的 `cache` 辅助方法是否保存[片段](background-and-operations.md#fragment-caching)；关闭时块每次都渲染 |
 | `CYBERTRAIN_CACHE_PRUNE_INTERVAL` | `cache_prune_interval` | `300`：两次清理过期[缓存](background-and-operations.md#the-cache-store)行之间的秒数；至少为 1。有 `cybertrain/jobs` 时只读取一次，即注册定时清理任务的时候：那是在 require 这两者时，早于 `config/app.rb` 的运行，所以请设置变量；没有作业时每次写缓存都会读取，所以 `c.cache_prune_interval` 也有效 |
 | `CYBERTRAIN_FEED_STATUS_INTERVAL` | `feed_status_interval` | `10`：两次写入每个 WebSocket 数据订阅状态行之间的秒数（参见[数据订阅的健康状况](realtime.md#feed-health)）；至少为 1 |
 | `CYBERTRAIN_FEED_RESTART_LIMIT` | `feed_restart_limit` | `10`：在时间窗口内一个数据订阅线程的重启次数，超过之后它再死掉时 `feeds` 进程会以状态 1 退出（参见[订阅 WebSocket 数据流](external-services.md#consuming-websocket-feeds)）；至少为 1 |
@@ -93,7 +93,7 @@ end
 | `session_cookie_name` | `"_cybertrain_session"` | 会话 cookie 的名称 |
 | `session_max_age` | `1209600`（两周） | 会话 cookie 的 `Max-Age`，单位为秒；会话每次变化时重新计时 |
 | `session_absolute_max_age` | `1209600`（两周） | 无论使用多么频繁，一个会话最长存活的秒数：更旧的 cookie 会被加载为空会话。`0` 关闭此限制 |
-| `session_secure` | 生产环境中为 `true`，其他环境中为 `false` | 把会话 cookie 标记为 `Secure`；`SameSite=None` 和 `Partitioned` 无论如何都会加上 `Secure` |
+| `session_secure` | 开发和测试环境中为 `false`，其他环境中为 `true` | 把会话 cookie 标记为 `Secure`；`SameSite=None` 和 `Partitioned` 无论如何都会加上 `Secure` |
 | `pool_size` | `4` | 连接池中的 SQLite 连接数 |
 | `static_files` | `true` | 是否提供 `public/`；由反向代理提供时请关闭 |
 | `csrf` | `true`；在测试环境中为 `false`，除非 `config/app.rb` 设置了它 | 非 GET 请求是否必须带有 CSRF 令牌（没有则为 403） |
@@ -118,7 +118,7 @@ end
 
 **Content Security Policy**：与 Rails 一样默认关闭；`cybertrain new` 会在 `config/app.rb` 中以注释形式写出下面的块。`c.content_security_policy do |p| ... end` 声明策略（每个指令一个方法，`p.script_src :self, "https://cdn.jsdelivr.net"`；第二次调用会补充同一个策略），`c.content_security_policy_nonce_directives`（`[]`）列出接收请求 nonce 的指令（不是指令的名称会让启动停止），`c.content_security_policy_report_only`（`false`）把响应头作为 `Content-Security-Policy-Report-Only` 发送。控制器用 `content_security_policy do |p|` 声明自己的副本；参见[Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts)。
 
-**过滤的参数**：请求日志中的 `Started GET "/login?..."` 行和开发时的错误页面（其中的请求行，以及它转储的 params 和 JSON 请求体）会把 `config.filter_parameters` 中所列名称的每个参数的值显示为 `[FILTERED]`，与 Rails 的 `filter_parameters` 一样，所以 URL 中的 `?token=` 或提交到失败表单的密码不会出现在框架的请求日志或开发时的错误页面上。只替换值：查询字符串的其余部分按发送时的原样记录（控制字符会被转义）。该列表按子串、不区分大小写地匹配；可以在 `config/app.rb` 中扩展它（`c.filter_parameters = c.filter_parameters + ["otp", "ssn"]`），或用 `CYBERTRAIN_FILTER_PARAMETERS` 替换它。动作自己写入日志的值不会被过滤；在那里请调用 `Cybertrain::ParameterFilter.filter?(name)` 或 `ParameterFilter.filter_query(text)`。
+**过滤的参数**：请求日志中的 `Started GET "/login?..."` 行和开发时的错误页面（其中的请求行，以及它转储的 params 和 JSON 请求体）会把 `config.filter_parameters` 中所列名称的每个参数的值显示为 `[FILTERED]`，与 Rails 的 `filter_parameters` 一样，所以 URL 中的 `?token=` 或提交到失败表单的密码不会出现在框架的请求日志或开发时的错误页面上。只替换值：查询字符串的其余部分按发送时的原样记录（控制字符会被转义）。该列表按子串、不区分大小写地匹配；`^` 和 `$` 把名称固定在开头和结尾，所以默认的 `^code$`（OAuth 提供方送回的代码）会过滤 `code`，而不过滤 `postal_code`；可以在 `config/app.rb` 中扩展它（`c.filter_parameters = c.filter_parameters + ["otp", "ssn"]`），或用 `CYBERTRAIN_FILTER_PARAMETERS` 替换它。动作自己写入日志的值不会被过滤；在那里请调用 `Cybertrain::ParameterFilter.filter?(name)` 或 `ParameterFilter.filter_query(text)`。
 
 **过滤的路径**：路径本身中的秘密（`/results/<token>` 中分享链接的令牌）没有可供过滤的参数名，所以要列出它前面的前缀：设置 `c.filter_path_prefixes = ["/results/"]` 之后，凡是框架写出请求路径的地方（请求日志的 `Started` 行、`Blocked host` 行、错误报告中的请求，以及开发时的错误页面），`/results/` 之后的整个路径段都写成 `[FILTERED]`。前缀与发送时的路径从第一个字节开始比较，必须以 `/` 开头和结尾，且不能只是 `/`，否则启动失败。该列表默认为空；框架自己的签名令牌（密码重置链接中的）不需要它，会按其形状被遮盖。前面的反向代理有它自己的日志：在那里也要遮盖路径。
 
@@ -128,6 +128,43 @@ end
 migrate` 会执行编译进其中的迁移。二进制文件只支持纯 HTTP/1.1，以及基于先验知识的明文 h2c 形式的 HTTP/2（见上文 `http2`）；请在前面放置 nginx/Caddy 来提供 TLS 和面向浏览器的 HTTP/2（会话 cookie 在生产环境中为 `Secure`，所以要通过 HTTPS 提供服务）。在生产环境中，异常会以 500 响应，而简单的错误响应（路由器的纯文本 404、`head :not_found`、`render plain:`）在 `public/<status>.html` 文件存在时会被它替换；动作以 HTML 或 JSON 渲染的错误则原样通过。`SIGTERM` 会停止接受新连接，让已在处理中的请求完成（HTTP/1.1 请求以 `Connection: close` 响应，HTTP/2 请求在发送 GOAWAY 之后响应；空闲的 keep-alive 连接会立即关闭），并在它们完成后、或在服务器的 `drain_timeout`（10 秒）之后退出。监视和重新构建循环在生产环境中从不运行。[docs/deploy.en.md](../deploy.en.md)（日文版：[docs/deploy.md](../deploy.md)）从头到尾演示了整个过程：`cybertrain new`、Ubuntu 服务器、systemd、带 HTTPS 的 Caddy、重新部署、回滚和备份。
 
 **Kamal**：`cybertrain new` 还会写出 [Kamal 2](https://kamal-deploy.org) 所需的内容：一个 `Dockerfile`，它在 Ubuntu 构建阶段运行 `cybertrain setup` 和 `cybertrain build`，并把 `dist/` 复制到同一发行版的精简阶段中（启动时执行迁移，然后在 `0.0.0.0:3000` 上提供服务，并设置了 `SPINEL_GC_FULL_INTERVAL=8`，这是 Spinel 垃圾回收器的一个变量，[docs/deploy.en.md](../deploy.en.md) 对它作了说明，并在 systemd 的部署中同样设置了它）；一个 `.dockerignore`；`config/deploy.yml`（前面是带 Let's Encrypt 的 kamal-proxy，健康检查使用 `public/up.html`，SQLite 文件放在挂载于 `/app/storage` 的卷上）；以及 `.kamal/secrets`（从环境中读取 `KAMAL_REGISTRY_PASSWORD` 和 `CYBERTRAIN_SECRET_KEY_BASE`）。填写标有 `CHANGE ME` 的值，提交，然后运行 `kamal setup`；[docs/deploy-kamal.md](../deploy-kamal.md) 中有详细说明（部署教程的第 8 部分）。[examples/blog](../../examples/blog#deploying-with-kamal) 也带有同样的设置，基于本检出中的框架构建。
+
+### 环境
+
+`CYBERTRAIN_ENV` 相当于 `RAILS_ENV`。在 `config/app.rb` 之后会运行当前环境的文件（生产环境是 `config/environments/production.rb`），其中的设置优先。`cybertrain new` 会为开发、测试和生产环境各写一个文件。多一个文件，就多一个环境：
+
+```ruby config/environments/staging.rb
+require_relative "production"
+
+Cybertrain.configure do |c|
+  c.log_level = :debug
+end
+```
+
+`Cybertrain.env` 相当于 `Rails.env`，是一个可以提问的字符串：
+
+```ruby
+Cybertrain.env                # => "staging"
+Cybertrain.env.staging?       # => true
+Cybertrain.env.production?    # => false
+Cybertrain.env.local?         # => false: 开发或测试时为 true
+```
+
+`staging?` 由 gen 根据文件名写出（字母、数字和 `_`；带 `-` 的名称可以作为环境，但没有对应的提问方法）。没有文件时，请比较名称：`Cybertrain.env == "staging"`。
+
+- 开发和测试是本地环境。其他环境都采用生产环境的默认值：由 `cybertrain build` 嵌入的视图、`public/` 中的错误页面、带 `Secure` 的会话 cookie 和片段缓存；没有 `CYBERTRAIN_SECRET_KEY_BASE` 就不会启动。除非用 `CYBERTRAIN_DATABASE` 指定，数据库是 `storage/staging.sqlite3`。
+- 所有文件都编译进二进制文件，启动时由该变量选出一个：同一个二进制文件可用于预发布和生产环境。
+- 只要有环境文件，没有对应文件的环境就会让程序停止，与 Rails 相同：`CYBERTRAIN_ENV is "stagin", but config/environments/stagin.rb does not exist`。
+
+读取这些文件的是 `gen/environments.rb`，由 `config/app.rb` 在 `configure` 块之后 require。0.7 之前创建的应用需要自己加上这一行；缺少它时 `spin run gen` 会停止：
+
+```ruby config/app.rb (excerpt)
+Cybertrain.configure do |c|
+  # ...
+end
+
+require_relative "../gen/environments"
+```
 
 ### 应用设置
 

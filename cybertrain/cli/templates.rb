@@ -48,9 +48,10 @@ module Cybertrain
       # ---- the subsystem lines of bin/<app>.rb ----------------------------
       #
       # `cybertrain new` writes `require "cybertrain/core"`: the framework
-      # without its optional subsystems (docs/design.md D85). A generator
-      # whose files
-      # need one adds its line: `generate job` cybertrain/jobs,
+      # without its optional subsystems (docs/design.md D85), and below it
+      # a commented line for each of them (subsystem_lines). A generator
+      # whose files need one uncomments its line, or adds it when the file
+      # has none: `generate job` cybertrain/jobs,
       # `generate authentication` cybertrain/jobs, cybertrain/mailer,
       # cybertrain/mailer/later and cybertrain/rate_limit
       # (Authentication::SUBSYSTEM_REQUIRES).
@@ -64,8 +65,9 @@ module Cybertrain
 
       # Adds `require "FEATURE"` to bin/<app>.rb and to bin/db.rb (which
       # loads config/app.rb, so it requires the same subsystems: a
-      # Scheduler.cron there would not compile in a core-only db binary),
-      # after the file's last `require "cybertrain..."` line, unless the
+      # Scheduler.cron there would not compile in a core-only db binary):
+      # uncomments the file's `# require "FEATURE"` line, or without one
+      # writes the line after the last `require "cybertrain..."`, unless the
       # file has that line or `require "cybertrain"` already. Prints each
       # file's status as the other edits do. A tree with no spin.toml name,
       # or without the file, is left alone.
@@ -108,7 +110,12 @@ module Cybertrain
             line = "require \"#{features[i]}\""
             wanted << line
             unless specs.include?(features[i])
-              lines = insert_require(lines, line).split("\n", -1)
+              at = commented_require(lines, features[i])
+              if at < 0
+                lines = insert_require(lines, line).split("\n", -1)
+              else
+                lines[at] = lines[at][2, lines[at].size - 2].to_s
+              end
               specs << features[i]
               added << line
             end
@@ -122,6 +129,25 @@ module Cybertrain
           end
         end
         nil
+      end
+
+      # The index of the line of `lines` that is `# require "FEATURE"` and
+      # nothing else but a comment after it (`cybertrain new` writes them),
+      # so that a sentence starting with those words is not made code; -1
+      # for none.
+      # @return [Integer]
+      def self.commented_require(lines, feature)
+        wanted = "# require \"#{feature}\""
+        i = 0
+        while i < lines.size
+          line = lines[i]
+          if line.start_with?(wanted)
+            rest = line[wanted.size, line.size - wanted.size].to_s.strip
+            return i if rest.empty? || rest.start_with?("#")
+          end
+          i += 1
+        end
+        -1
       end
 
       # The file's `lines` (split on newlines) with `line` after the last
@@ -292,12 +318,12 @@ module Cybertrain
                    "cybertrain db create   # the database DATABASE_URL names\n" \
                    "cybertrain db migrate  # gen, apply db/migrate, gen again\n"],
                   ["`bin/#{package}.rb` and `bin/db.rb` require `cybertrain/core`, the\n" \
-                   "framework without its optional subsystems, plus a line for each\n" \
-                   "one the application uses: `cybertrain generate job` adds\n" \
+                   "framework without its optional subsystems, and hold a commented\n" \
+                   "line for each of those: uncomment the ones the application uses, in\n" \
+                   "both files. What is not required is not compiled, so the build is\n" \
+                   "shorter. `cybertrain generate job` uncomments\n" \
                    "`require \"cybertrain/jobs\"`, `generate authentication` the jobs,\n" \
-                   "mailer, `mailer/later` and `rate_limit` lines. Add\n" \
-                   "`cybertrain/streams`, `cybertrain/feeds`, `cybertrain/mailer` or\n" \
-                   "`cybertrain/cache` yourself, or `require \"cybertrain\"` for everything; `spin run gen`\n" \
+                   "mailer, `mailer/later` and `rate_limit` lines; `spin run gen`\n" \
                    "names the line a view's helper needs.\n",
                    "`bin/#{package}.rb` and `bin/db.rb` require `cybertrain/mysql`: the\n" \
                    "whole framework with the MySQL adapter and every subsystem (jobs,\n" \
@@ -347,12 +373,12 @@ module Cybertrain
           `./#{package} migrate`.
 
           `bin/#{package}.rb` and `bin/db.rb` require `cybertrain/core`, the
-          framework without its optional subsystems, plus a line for each
-          one the application uses: `cybertrain generate job` adds
+          framework without its optional subsystems, and hold a commented
+          line for each of those: uncomment the ones the application uses, in
+          both files. What is not required is not compiled, so the build is
+          shorter. `cybertrain generate job` uncomments
           `require "cybertrain/jobs"`, `generate authentication` the jobs,
-          mailer, `mailer/later` and `rate_limit` lines. Add
-          `cybertrain/streams`, `cybertrain/feeds`, `cybertrain/mailer` or
-          `cybertrain/cache` yourself, or `require "cybertrain"` for everything; `spin run gen`
+          mailer, `mailer/later` and `rate_limit` lines; `spin run gen`
           names the line a view's helper needs.
 
           To deploy, copy `dist/` to a machine with the same OS and CPU, then
@@ -400,7 +426,7 @@ module Cybertrain
         return text unless database == "mysql"
 
         subsystems_from = "`bin/#{package}.rb` and `bin/db.rb` require `cybertrain/core`. A\n"
-        subsystems_to = "The generators add the lines their code needs.\n"
+        subsystems_to = "The generators uncomment the lines their code needs.\n"
         from = text.index(subsystems_from)
         to = from.nil? ? nil : text.index(subsystems_to, from)
         raise ArgumentError, "AGENTS.md: the MySQL edit finds no Subsystems section" if from.nil? || to.nil?
@@ -503,8 +529,9 @@ module Cybertrain
           - `app/controllers`, `app/models`, `app/views`, `app/helpers`,
             `app/components`, `app/jobs`, `app/mailers`; concerns in
             `app/controllers/concerns` and `app/models/concerns`.
-          - `config/routes.rb`, `config/app.rb` (settings), `config/locales/*.yml`,
-            `config/importmap.rb`.
+          - `config/routes.rb`, `config/app.rb` (settings),
+            `config/environments/*.rb` (one environment's settings, over
+            config/app.rb's), `config/locales/*.yml`, `config/importmap.rb`.
           - `db/migrate/` (migrations you write) and `db/schema.rb` (written
             by `cybertrain db migrate`; do not edit it by hand).
           - `bin/#{package}.rb`: the program. Subsystem `require` lines,
@@ -551,7 +578,8 @@ module Cybertrain
             call it by that name); the route and the view are still `new`.
           - Nested routes take the mapper:
             `resources :posts do |posts| posts.resources :comments end`.
-            No `constraints`, `mount` or glob segments.
+            A constraint is a Hash or an object with `matches?`, not a lambda;
+            there is no `mount`.
           - Session values are Strings only.
           - JSON is `render json:` with Hashes and Arrays (no jbuilder).
           - An API that authenticates its callers itself skips CSRF with
@@ -576,7 +604,8 @@ module Cybertrain
             allowlist.
           - `decimal` columns are Floats: keep money in an integer column of
             minor units.
-          - No STI; a `has_many :through` is read-only. Enums are Rails'
+          - STI is a class whose superclass is a model, and a `type` column. A
+            `has_many :through` takes `<<` and `tag_ids=`, not `tags=`. Enums are Rails'
             `enum`, written on one line.
             Associations come from foreign keys or one-line `has_many`,
             `has_one`, `belongs_to` declarations; `includes` nests
@@ -624,8 +653,9 @@ module Cybertrain
           ## Subsystems
 
           `bin/#{package}.rb` and `bin/db.rb` require `cybertrain/core`. A
-          feature outside the core needs its line in **both** files, written
-          literally there (gen reads them as text):
+          feature outside the core needs its line in **both** files, where it
+          stands commented: uncomment it (gen reads the lines as text, so keep
+          them there):
 
           - `require "cybertrain/jobs"`: job classes, `Scheduler`, the worker
           - `require "cybertrain/streams"`: Turbo Stream broadcasts and `turbo_stream_from`
@@ -635,7 +665,7 @@ module Cybertrain
           - `require "cybertrain/rate_limit"`: `rate_limit` in controllers
           - `require "cybertrain/telemetry"`: error reports to a collector (in `bin/#{package}.rb` only)
 
-          The generators add the lines their code needs.
+          The generators uncomment the lines their code needs.
 
           ## Secrets
 
@@ -740,10 +770,6 @@ module Cybertrain
             # forwarding hostname here or via CYBERTRAIN_ALLOWED_HOSTS (comma-separated).
             # c.allowed_hosts << "my-preview.example.com"
 
-            # Production marks the session cookie Secure (HTTPS only). Turn it
-            # off only if production is really served over plain http://.
-            # c.session_secure = false
-
             # Sent with every response; "" turns the header off.
             # c.permissions_policy = "camera=(), microphone=(), geolocation=()"
 
@@ -772,14 +798,16 @@ module Cybertrain
             # c.i18n_available_locales = [:en, :ja]
             # c.i18n_raise_on_missing = true
 
-            # Log lines as JSON objects (one per line) in production, for a
-            # log collector; text otherwise. CYBERTRAIN_LOG_FORMAT sets the
-            # format too, but an assignment here wins over the variable.
-            # c.log_format = :json if c.production?
             # The request's tags on every log line it causes: :request_id (the
             # default) and :remote_ip (personal data, so off by default).
             # c.log_tags = [:request_id]
           end
+
+          # Then config/environments/<CYBERTRAIN_ENV>.rb, whose settings win over
+          # the ones above. For an environment of your own, add its file:
+          # config/environments/staging.rb makes CYBERTRAIN_ENV=staging run with
+          # production's defaults and answers Cybertrain.env.staging?.
+          require_relative "../gen/environments"
 
           # Error reports go to a collector's DSN (CYBERTRAIN_TELEMETRY_DSN,
           # with require "cybertrain/telemetry" in bin/<app>.rb) and to
@@ -802,6 +830,47 @@ module Cybertrain
           # Cybertrain::Scheduler.cron("0 4 * * *", "prune done jobs") do
           #   Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400)
           # end
+        RUBY
+      end
+
+      # config/environments/development.rb, test.rb and production.rb, read
+      # after config/app.rb (gen/environments.rb).
+      def self.environment_development
+        <<~RUBY
+          # Settings of development (CYBERTRAIN_ENV unset, or "development"), read
+          # after config/app.rb.
+          Cybertrain.configure do |c|
+            # Fragment caching is off here, so that an edited template shows at once.
+            # c.perform_caching = true
+          end
+        RUBY
+      end
+
+      def self.environment_test
+        <<~RUBY
+          # Settings of the tests (`cybertrain test` sets CYBERTRAIN_ENV=test), read
+          # after config/app.rb.
+          Cybertrain.configure do |c|
+            # Raise on a translation missing from config/locales.
+            # c.i18n_raise_on_missing = true
+          end
+        RUBY
+      end
+
+      def self.environment_production
+        <<~RUBY
+          # Settings of production (what a `cybertrain build` binary runs as unless
+          # CYBERTRAIN_ENV says otherwise), read after config/app.rb.
+          Cybertrain.configure do |c|
+            # The session cookie is Secure (HTTPS only). Turn it off only if
+            # production is really served over plain http://.
+            # c.session_secure = false
+
+            # Log lines as JSON objects (one per line), for a log collector.
+            # CYBERTRAIN_LOG_FORMAT sets the format too, but an assignment here
+            # wins over the variable.
+            # c.log_format = :json
+          end
         RUBY
       end
 
@@ -938,15 +1007,36 @@ module Cybertrain
         end
 
         <<~RUBY
-          # The framework without its optional subsystems. Add the ones the
-          # application uses after it, here and in bin/db.rb: cybertrain/jobs,
-          # cybertrain/streams, cybertrain/feeds, cybertrain/mailer (and
-          # cybertrain/mailer/later), cybertrain/cache, cybertrain/rate_limit;
-          # or require "cybertrain" for all of them. `generate job` and
-          # `generate authentication` add theirs; `spin run gen` names the
-          # line a view's helper needs. cybertrain/telemetry (error reports
-          # to a collector) goes here only.
+          # The framework without its optional subsystems. Uncomment the ones the
+          # application uses, here and in bin/db.rb: what is not required is not
+          # compiled, so the build is shorter. `generate job`, `generate mailer`
+          # and `generate authentication` uncomment theirs; `spin run gen` names
+          # the line a view's helper needs. `require "cybertrain"` in place of
+          # the core's line loads all of them.
           require "cybertrain/core"
+        RUBY
+      end
+
+      # The commented line of each optional subsystem, under the core's in
+      # bin/<app>.rb and bin/db.rb (SQLite; cybertrain/mysql loads them all).
+      # Cybertrain::FeatureCatalog has the same lines: test/cli_new.rb
+      # compares them.
+      def self.subsystem_lines
+        <<~RUBY
+          # require "cybertrain/jobs"          # job classes, Scheduler, the worker role
+          # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from
+          # require "cybertrain/feeds"         # WebSocket feeds
+          # require "cybertrain/mailer"        # sending mail
+          # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
+          # require "cybertrain/cache"         # Cybertrain::Cache
+          # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
+        RUBY
+      end
+
+      # bin/<app>.rb's alone: the server sends the reports, bin/db.rb does not.
+      def self.telemetry_line
+        <<~RUBY
+          # require "cybertrain/telemetry"     # error reports to a collector (this file only)
         RUBY
       end
 
@@ -955,7 +1045,9 @@ module Cybertrain
       end
 
       def self.sqlite_bin_app(package, database)
-        bin_app_head(database) + <<~RUBY
+        head = bin_app_head(database)
+        head += subsystem_lines + telemetry_line unless database == "mysql"
+        head + <<~RUBY
           require_relative "../gen/views"      # embedded build: sets CYBERTRAIN_ENV=production by default
           require_relative "../config/app"     # so it comes before the config
           require_relative "../gen/app"
@@ -997,6 +1089,7 @@ module Cybertrain
                    require "cybertrain/core"
                  RUBY
                end
+        head += subsystem_lines unless database == "mysql"
         head + <<~RUBY
           require_relative "../config/app"
           require_relative "../gen/migrations"

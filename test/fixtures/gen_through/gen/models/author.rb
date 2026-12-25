@@ -378,7 +378,7 @@ class Author < Cybertrain::Model
 
   # has_many :comments, through: :posts, source: :comments (Post#comments)
   def comments
-    rel = CommentRelation.new("comments").where_sql("`comments`.`post_id` IN (SELECT `id` FROM `posts` WHERE `author_id` = ?)", [@id])
+    rel = CommentRelation.new("comments").where_sql(Cybertrain::Relation.through_sql("comments", "post_id", "id", "posts", "author_id"), [@id])
     rel.association_owner!(self, "comments", false)
     return rel if @comments_preloaded.nil?
 

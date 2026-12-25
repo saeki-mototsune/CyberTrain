@@ -53,17 +53,17 @@ module Cybertrain
     # released between batches.
     PRUNE_BATCH = 1000
 
-    # The column `key` is written `` `key` ``: a reserved word in MySQL,
-    # which quotes names with backticks, and a name SQLite reads the same
-    # way (its quoting "for compatibility with MySQL").
+    # The column `key` is written with its table's name: a reserved word in
+    # MySQL, which needs no quotes after a period, on any adapter.
 
     # A live row: one with no expiry, or whose expiry is now or later.
-    LIVE_SQL = "SELECT value FROM cybertrain_cache WHERE `key` = ? AND (expires_at IS NULL OR expires_at >= ?)"
+    LIVE_SQL = "SELECT value FROM cybertrain_cache WHERE cybertrain_cache.key = ? " \
+               "AND (expires_at IS NULL OR expires_at >= ?)"
 
     # race_condition_ttl: an expired row is given `n` more seconds; of the
     # callers that see it expired, the one whose UPDATE changed it
     # recomputes.
-    EXTEND_SQL = "UPDATE cybertrain_cache SET expires_at = ? WHERE `key` = ? " \
+    EXTEND_SQL = "UPDATE cybertrain_cache SET expires_at = ? WHERE cybertrain_cache.key = ? " \
                  "AND expires_at IS NOT NULL AND expires_at < ?"
 
     # The write, increment and prune statements are the adapter's
@@ -281,7 +281,7 @@ module Cybertrain
       ensure_installed
       changed = 0
       DB.with do |c|
-        c.execute("DELETE FROM cybertrain_cache WHERE `key` = ?", [key])
+        c.execute("DELETE FROM cybertrain_cache WHERE cybertrain_cache.key = ?", [key])
         changed = c.changes
       end
       changed > 0

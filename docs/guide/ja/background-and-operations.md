@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、Rake タスク、バックアップ、ヘルスチェック。"
-source_sha256: 57bb8ef53d19a87ce00e5b7458509fe88982f058ca4b9ba4326b5b4c72fc23f4
+source_sha256: d915b3e57546773beb02c9fd741fe111b24df2cd7830e59c9facf010fdcdb295
 ---
 # バックグラウンド処理と運用
 
@@ -222,7 +222,7 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
 
 キーは `views/<テンプレート>:<ダイジェスト>/<キー>` です。テンプレートの名前、そのソースのダイジェスト（編集したテンプレートが古いフラグメントを返さないように）、そしてキーで、キーはレコードなら `cache_key_with_version`（`articles/3-20261215090000123456`：テーブル、id、マイクロ秒までの `updated_at`。新しいレコードは `articles/new`）、Array なら各部分を `/` でつないだもの（`cache ["v2", @article]`）、String ならその文字列です。キーが変わらない間は保存した HTML を返し、ブロックは実行しません。レコードを保存すると `updated_at` が変わり、キーも変わります。コメントの `belongs_to :article, touch: true` はコメントが変わると記事を touch するので、外側のフラグメントは、まだ有効な内側のフラグメントを囲んでもう一度描画されます（ロシアンドールキャッシュ）。オプションは `expires_in:`（秒）と `skip_digest: true` です。`cache_if cond, key do` と `cache_unless` は条件が許すときだけキャッシュします。
 
-`perform_caching` は本番でオン、それ以外ではオフです（`CYBERTRAIN_PERFORM_CACHING=1` でオン）。オフのときブロックは毎回描画されます。Rails との違い：ダイジェストはテンプレート自身のソースだけを対象にし、描画するパーシャルは含みません（パーシャルだけを変えたときはキーを変えてください、`cache ["v2", @article]`）。コレクションのキャッシュ（`render collection:, cached: true`）はありません。フラグメントはほかの値と同じく `cybertrain_cache` に入ります（`docs/design.md` D153）。
+`perform_caching` は開発環境とテスト環境でオフ、それ以外ではオンです（`CYBERTRAIN_PERFORM_CACHING=1` でオン）。オフのときブロックは毎回描画されます。Rails との違い：ダイジェストはテンプレート自身のソースだけを対象にし、描画するパーシャルは含みません（パーシャルだけを変えたときはキーを変えてください、`cache ["v2", @article]`）。コレクションのキャッシュ（`render collection:, cached: true`）はありません。フラグメントはほかの値と同じく `cybertrain_cache` に入ります（`docs/design.md` D153）。
 
 ## コンソール
 

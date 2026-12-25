@@ -320,6 +320,23 @@ the framework as it is, and the procedure above names no release.
   cannot run the tests, for one when Ruby cannot load `fiddle`
   (`cybertrain doctor` says how to get it). `--compiled` does not need it.
 
+### From 0.6.1: environments
+
+- **An environment other than development and test gets production's
+  defaults.** With `CYBERTRAIN_ENV=staging`, 0.6.1 read the views from the disk,
+  left `Secure` off the session cookie and made up a secret. Now such a process
+  needs a binary from `cybertrain build` and `CYBERTRAIN_SECRET_KEY_BASE`, as
+  production does. Where staging is served over plain http, set
+  `c.session_secure = false` for it.
+- An empty `CYBERTRAIN_ENV` counts as unset.
+- `Cybertrain.env` answers `production?`, `local?` and the like, and
+  `config/environments/*.rb` holds the settings of one environment
+  ([Environments](configuration.md#environments)). Nothing changes until you
+  add such a file. To use them, add `require_relative "../gen/environments"`
+  after the `configure` block of `config/app.rb`, and write a file for
+  **each** environment you run, development and test included: once there is
+  one, an environment without a file stops the program.
+
 ### From 0.6.1: models and the database
 
 Every `belongs_to` now has a writer, `comment.article = article`

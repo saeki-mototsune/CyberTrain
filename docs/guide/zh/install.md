@@ -1,6 +1,6 @@
 ---
 description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
-source_sha256: f79f6d73764abcd95eeab62fe115cf5264ccc98139c5e389bbd22ee79f180f78
+source_sha256: ca8a04e5714d35b7121089ab99160e89057a63f68885fc8c901c623fa336033b
 ---
 # 安装
 
@@ -63,6 +63,7 @@ cybertrain doctor
 - `cybertrain console` 用 Fluxpinel 在应用之上打开 IRB（[开发环境中的 Ruby 控制台](background-and-operations.md#a-ruby-console-in-development)）。
 - `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` 先生成，再把 `test/` 下的所有测试作为一个程序运行，只保留参数指定的测试：默认用 CRuby，不需要 Spinel；加上 `--compiled` 则像发布版本一样编译（只在有改动时）后运行，这一种通过才说明修改完成（见[测试应用](testing.md#running-the-tests)）。
 - `cybertrain check` 说明 `spin.lock` 和 `gen/` 是否最新，不需要 Spinel，也不写任何文件；有过时的内容时以 1 退出（[持续集成](testing.md#continuous-integration)）。
+- `cybertrain port --report RAILS_APP [--full | --json]` 读取一个 Rails 应用（不运行它），并输出移植到 CyberTrain 需要做什么（[先出一份报告](migrating-from-rails.md#ask-for-a-report)）。
 - `cybertrain update [VERSION] [--skip-test]` 把应用迁移到本命令的发布版本：修改 `spin.toml`、`spin.lock`、`Dockerfile` 和 CI 工作流，然后重新锁定，并编译运行测试；`--skip-test` 只做修改，`VERSION` 指定要迁移到的其他发布版本（[升级](upgrading.md#change-the-version)）。
 - `cybertrain importmap pin NAME[@VERSION] [--download]` 从 jsDelivr 把 npm 包 NAME 固定到 `config/importmap.rb`；`--download` 把文件保存为 `vendor/javascript/NAME.js` 并固定它（[导入映射](assets.md#the-import-map)）。
 - `cybertrain spin ARGS...` 在任意目录下用锁定版本的 Spinel 运行 `spin`（`cybertrain spin test`、`cybertrain spin run gen -- --check`）。
@@ -105,7 +106,7 @@ export PATH="$HOME/.cybertrain/bin:$PATH"
 ### `cybertrain new` 写出什么
 
 `cybertrain new` 会写出应用，其 `spin.toml` 指向与 CLI 相匹配的版本（`cybertrain = { git =
-"https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }`，X.Y.Z 即 `cybertrain version` 打印的版本），确保 Spinel 已安装，然后运行 `spin lock`（spin 会把框架拉取到其缓存 `~/.cache/spin/packages/` 中，并在 `spin.lock` 中锁定提交）和 `./build/bin/gen`（先用 `SPIN_DEBUG=1 spin build gen` 构建），就像 `rails new` 会运行 `bundle install` 一样，最后打印接下来的步骤。框架的任何部分都不会被复制到应用中；请提交 `spin.toml` 和 `spin.lock`。`bin/<app>.rb` 和 `bin/db.rb` require `cybertrain/core`，即不含可选子系统的框架；需要某个子系统的生成器会添加它的那一行（[子系统](how-it-works.md#subsystems)）。它还会写出 `AGENTS.md`，即给 AI 编程代理的说明（应用与 Rails 的不同之处，以及认定一项改动完成之前要运行的检查），以及为 Claude Code 导入它的 `CLAUDE.md`。
+"https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }`，X.Y.Z 即 `cybertrain version` 打印的版本），确保 Spinel 已安装，然后运行 `spin lock`（spin 会把框架拉取到其缓存 `~/.cache/spin/packages/` 中，并在 `spin.lock` 中锁定提交）和 `./build/bin/gen`（先用 `SPIN_DEBUG=1 spin build gen` 构建），就像 `rails new` 会运行 `bundle install` 一样，最后打印接下来的步骤。框架的任何部分都不会被复制到应用中；请提交 `spin.toml` 和 `spin.lock`。`bin/<app>.rb` 和 `bin/db.rb` require `cybertrain/core`，即不含可选子系统的框架，并为每个子系统保留一行注释掉的 require；需要某个子系统的生成器会取消注释它的那一行（[子系统](how-it-works.md#subsystems)）。它还会写出 `AGENTS.md`，即给 AI 编程代理的说明（应用与 Rails 的不同之处，以及认定一项改动完成之前要运行的检查），以及为 Claude Code 导入它的 `CLAUDE.md`。
 
 如果 Spinel 或两个 `spin` 步骤之一失败，已写出的文件会保留，`new` 以状态码 1 退出，并打印排除原因后需要运行的命令（对于 Spinel：先运行 `cybertrain setup`，再在新目录中运行 `cybertrain spin lock && SPIN_DEBUG=1 cybertrain spin run gen`）。
 

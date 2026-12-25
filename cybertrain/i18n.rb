@@ -154,7 +154,7 @@ module I18n
 
   # Whether a missing key answers `"translation missing: ja.foo.bar"`
   # (development and test, the default) or the humanised last segment,
-  # `"Bar"` (production; boot sets it to `!production?`).
+  # `"Bar"` (elsewhere; boot sets it to `Config#local?`).
   # @param value [Boolean]
   # @return [Boolean]
   # @api public

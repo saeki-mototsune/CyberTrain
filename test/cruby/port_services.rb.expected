@@ -1,0 +1,14 @@
+ok   jobs
+ok   a base job or mailer that nothing inherits is one to delete
+ok   mailers and mailboxes
+ok   channels
+ok   configuration
+ok   a storage.yml written by code
+ok   tests
+ok   specs
+ok   gems
+ok   a gem whose class depends on the application
+ok   an application with nothing in it
+ok   a file that is not Ruby is said to be unread, and the rest is scanned
+ok   every rule is met above, and names a file of this repository
+13 tests, 46 assertions, 0 failures

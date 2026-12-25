@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 0ba1f17acc96cf2329c26fe9399c64cb3cbe6150b21166076041dc48fef5f6f4
+source_sha256: 731805fec865ba97d3a149eee50999d11b3ca17e6e6d156131073a9a3ca45f2c
 ---
 # Ассоциации и наследование
 
@@ -320,7 +320,7 @@ Comment.preload(article: { author: :profile })             # четыре
 
 ```ruby
 # app/models/post.rb
-class Post < ApplicationRecord
+class Post
   has_many :comments
   has_one :summary
   accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank

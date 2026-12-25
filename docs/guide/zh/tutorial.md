@@ -1,5 +1,5 @@
 ---
-source_sha256: 3bee1d3bdaf92f4c1c8f7132b3afd58bfbeacb9638be4c24370162ffc0c37547
+source_sha256: 74288973b54acee55be7e3d9386aeb852035e1998d9c5bd9cfb909d232ad3129
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -92,7 +92,7 @@ cybertrain = { git = "https://github.com/saeki-mototsune/cybertrain", ref = "vX.
 
 ```text blog/
 blog/
-  spin.toml  config/app.rb  config/routes.rb  config/locales/en.yml  .env.example
+  spin.toml  config/app.rb  config/environments/  config/routes.rb  config/locales/en.yml  .env.example
   db/schema.rb  db/migrate/
   app/controllers/application_controller.rb  app/models/  app/views/  app/helpers/  app/jobs/
   app/assets/stylesheets/application.css  app/assets/images/
@@ -104,7 +104,7 @@ blog/
 
 `bin/blog.rb` 是应用唯一的入口，也就是 `spin build blog` 编译的程序：`./blog` 提供服务，`./blog migrate` 和 `./blog db status` 管理数据库。`bin/gen.rb` 运行生成器（`spin run gen`），`bin/db.rb` 在开发期间运行迁移器（`cybertrain db migrate` 会用到它，因为在第一次迁移生成 `gen/models/` 之前，`bin/blog.rb` 无法编译）。`gen/` 中已经有 `spin run gen` 写出的内容，其中包括 `views.rb`：已提交的、空的内嵌视图表。
 
-`bin/blog.rb` 和 `bin/db.rb` 都以 `require "cybertrain/core"` 开头：这是不含可选子系统（作业、Turbo Streams、邮件发送器、缓存等）的框架，能让每次构建都更短。进阶教程中用到某个子系统的步骤会添加它的那一行（[子系统](how-it-works.md#subsystems)）。
+`bin/blog.rb` 和 `bin/db.rb` 都以 `require "cybertrain/core"` 开头：这是不含可选子系统（作业、Turbo Streams、邮件发送器、缓存等）的框架，能让每次构建都更短。它下面为每个子系统留有一行注释掉的 require，进阶教程中用到某个子系统的步骤会取消注释它的那一行（[子系统](how-it-works.md#subsystems)）。
 
 布局用 `stylesheet_link_tag` 引入 `app/assets/stylesheets/application.css`，并用 `javascript_importmap_tags` 通过 `config/importmap.rb` 的 import map 加载 `app/javascript/application.js`；`spin run gen` 把两者加上摘要写入 `public/assets/`，该目录被 git 忽略（参见[资源](assets.md)）。`.env.example` 列出应用读取的变量，`.github/workflows/ci.yml` 在 GitHub 上运行测试（[持续集成](testing.md#continuous-integration)），目录树的最后一行则是[第 19 步](advanced-tutorial.md#ship)的 Kamal 配置。
 

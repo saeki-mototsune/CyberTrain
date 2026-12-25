@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 0ba1f17acc96cf2329c26fe9399c64cb3cbe6150b21166076041dc48fef5f6f4
+source_sha256: 731805fec865ba97d3a149eee50999d11b3ca17e6e6d156131073a9a3ca45f2c
 ---
 # 关联与继承
 
@@ -184,7 +184,7 @@ Comment.preload(article: { author: :profile })             # 四次
 
 ```ruby
 # app/models/post.rb
-class Post < ApplicationRecord
+class Post
   has_many :comments
   has_one :summary
   accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank

@@ -21,20 +21,9 @@ Cybertrain.configure do |c|
   # c.workers = 1
 
   # English and Japanese (config/locales/en.yml, ja.yml), English by
-  # default; ApplicationController#set_locale picks one per request. The
-  # tests raise on a key missing from both dictionaries rather than
-  # print a marker into the page.
+  # default; ApplicationController#set_locale picks one per request.
   c.i18n_available_locales = [:en, :ja]
-  c.i18n_raise_on_missing = true if c.test?
 
-  # Keep request logs out of the test programs' output (their stdout is
-  # compared with test/*.rb.expected).
-  c.log_level = :none if c.test?
-
-  # Log lines as JSON objects (one per line) in production, for a
-  # log collector; text otherwise. CYBERTRAIN_LOG_FORMAT sets the
-  # format too, but an assignment here wins over the variable.
-  # c.log_format = :json if c.production?
   # The request's tags on every log line it causes: :request_id (the
   # default) and :remote_ip (personal data, so off by default). A job a
   # request enqueues carries the request's id too, after its own tag:
@@ -60,6 +49,10 @@ Cybertrain.configure do |c|
   end
   c.content_security_policy_nonce_directives = %w[script-src style-src]
 end
+
+# Then config/environments/<CYBERTRAIN_ENV>.rb, whose settings win over
+# the ones above.
+require_relative "../gen/environments"
 
 # Error reports go to a collector's DSN (CYBERTRAIN_TELEMETRY_DSN) and to
 # the subscribers added here. A subscriber is a class you write: a

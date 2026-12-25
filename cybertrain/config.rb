@@ -3,6 +3,7 @@ require "cybertrain/params"
 require "cybertrain/template/limits"
 require "cybertrain/content_security_policy"
 require "cybertrain/config/files"
+require "cybertrain/environment"
 
 module Cybertrain
   # The application's settings. Defaults come from the environment
@@ -21,7 +22,7 @@ module Cybertrain
   # Read it anywhere as `Cybertrain.config`.
   # @example config/app.rb
   #   Cybertrain.configure do |c|
-  #     c.log_level = :none if c.test?
+  #     c.log_level = :warn if c.local?
   #     c.max_render_depth = 20
   #   end
   #   Cybertrain.url_root = "https://example.com" if Cybertrain.config.production?
@@ -33,8 +34,11 @@ module Cybertrain
     SESSION_COOKIE_NAME = "_cybertrain_session"
 
     # The environment: `"development"` (the default), `"test"` or
-    # `"production"` (the default in a binary from `cybertrain build`). From
-    # `CYBERTRAIN_ENV`. Set the variable rather than this attribute:
+    # `"production"` (the default in a binary from `cybertrain build`), or
+    # a name of your own, such as `"staging"`, which gets production's
+    # defaults ({#local?}). From `CYBERTRAIN_ENV`, an empty one counted as
+    # unset. {Cybertrain.env} answers it with Rails' questions
+    # (`Cybertrain.env.staging?`). Set the variable rather than this attribute:
     # the defaults of `database_path`, `session_secure` and
     # `mail_delivery_method` are derived from it before `config/app.rb` runs.
     # @return [String]
@@ -109,9 +113,9 @@ module Cybertrain
     attr_accessor :replica_read_delay
 
     # The secret the session and cookie keys are derived from, from
-    # `CYBERTRAIN_SECRET_KEY_BASE`. Required in production (boot fails without
-    # it; `openssl rand -hex 32` makes one); development and test create one
-    # in `tmp/secret_key`. Changing it ends every session.
+    # `CYBERTRAIN_SECRET_KEY_BASE`. Required unless {#local?} (boot fails
+    # without it; `openssl rand -hex 32` makes one): development and test
+    # create one in `tmp/secret_key`. Changing it ends every session.
     # @return [String]
     # @api public
     attr_accessor :secret_key_base
@@ -142,7 +146,8 @@ module Cybertrain
     attr_accessor :views_root
 
     # The static files directory, `"public"`, served before routing, and where
-    # `public/<status>.html` error pages are found in production.
+    # `public/<status>.html` error pages are found outside development and
+    # test.
     # @return [String]
     # @api public
     attr_accessor :public_root
@@ -227,11 +232,13 @@ module Cybertrain
     # The parameter names whose values are replaced with `[FILTERED]` in the
     # request log's `Started` line and on the development error page
     # (Rails' `filter_parameters`): `password`, `password_confirmation`,
-    # `token`, `secret`, `secret_key_base`, `session_key`, `api_key` and
-    # `authorization`, or the comma-separated names in
+    # `token`, `secret`, `secret_key_base`, `session_key`, `api_key`,
+    # `authorization` and `^code$`, or the comma-separated names in
     # `CYBERTRAIN_FILTER_PARAMETERS` instead. A parameter is filtered when
     # its name contains one of them, ASCII case-insensitively (`password`
-    # filters `user[password]`). `[]` turns filtering off.
+    # filters `user[password]`); `^` and `$` hold it to the start and the end
+    # of the name (`^code$`, an OAuth callback's code, leaves `postal_code`
+    # alone). `[]` turns filtering off.
     # @example config/app.rb
     #   config.filter_parameters = config.filter_parameters + ["otp", "ssn"]
     # @return [Array<String>]
@@ -295,15 +302,15 @@ module Cybertrain
     attr_accessor :session_absolute_max_age
 
     # Whether the template `cache` helper stores fragments (D153), as
-    # Rails' `perform_caching`: true in production, false elsewhere unless
-    # `CYBERTRAIN_PERFORM_CACHING` is 1 or true. When false, the
+    # Rails' `perform_caching`: false in development and test unless
+    # `CYBERTRAIN_PERFORM_CACHING` is 1 or true, true elsewhere. When false, the
     # block renders every time.
     # @return [Boolean]
     # @api public
     attr_accessor :perform_caching
 
-    # Whether the session cookie is `Secure` (HTTPS only): true in production,
-    # false elsewhere.
+    # Whether the session cookie is `Secure` (HTTPS only): false in
+    # development and test, true elsewhere.
     # @return [Boolean]
     # @api public
     attr_accessor :session_secure
@@ -1371,7 +1378,7 @@ module Cybertrain
       return list_from(configured) unless configured.empty?
 
       ["password", "password_confirmation", "token", "secret", "secret_key_base",
-       "session_key", "api_key", "authorization"]
+       "session_key", "api_key", "authorization", "^code$"]
     end
 
     # CYBERTRAIN_MAX_PAGE read without to_i on unbounded text (NOTES rule
@@ -1403,7 +1410,7 @@ module Cybertrain
     end
 
     def self.default_env
-      ENV["CYBERTRAIN_ENV"] || "development"
+      env_or("CYBERTRAIN_ENV", "development")
     end
 
     # CYBERTRAIN_LOG_LEVEL as a Symbol (any case), :info when it is unset
@@ -1516,13 +1523,13 @@ module Cybertrain
       # Absolute session lifetime, enforced by SessionStore: the two weeks
       # generated authentication already enforced on its Session rows.
       @session_absolute_max_age = 1209600
-      # The session cookie's Secure attribute: on in production, which is
+      # The session cookie's Secure attribute: on but in development and test, which is
       # expected to sit behind a TLS-terminating proxy; off elsewhere, where
       # the server is reached over plain http://. SameSite=None and
       # Partitioned add Secure whatever this says (Cookies.serialize).
-      @session_secure = production?
-      # Fragment caching (D153): on in production, as Rails'.
-      @perform_caching = production? || Config.flag_text?(ENV["CYBERTRAIN_PERFORM_CACHING"] || "")
+      @session_secure = !local?
+      # Fragment caching (D153): off in development and test alone.
+      @perform_caching = !local? || Config.flag_text?(ENV["CYBERTRAIN_PERFORM_CACHING"] || "")
       # SameSite of the session cookie: "Lax", "Strict" or "None" (boot checks
       # it). "None" is for an app shown inside another site's frame, such as an
       # editor's preview; it always adds Secure (Cookies.serialize).
@@ -1772,6 +1779,17 @@ module Cybertrain
       @env == "production"
     end
 
+    # Whether this is development or test, as Rails' `Rails.env.local?`.
+    # Every other environment is a deployment: production, or a name of the
+    # application's own (staging). Those share production's defaults: the
+    # embedded views, the error pages of `public/`, a Secure session cookie
+    # and a secret that must be set.
+    # @return [Boolean]
+    # @api public
+    def local?
+      @env == "development" || @env == "test"
+    end
+
     # Whether boot requires {#encryption_key}: gen/app.rb sets it when a
     # model declares `encrypts` (it is the application's, not one Config's,
     # so a test that replaces Cybertrain.config keeps it).
@@ -1788,15 +1806,16 @@ module Cybertrain
       @encryption_required = value
     end
 
-    # The secret the session and cookie keys are derived from. Production must set it
-    # (CYBERTRAIN_SECRET_KEY_BASE); other environments read secret_key_path,
+    # The secret the session and cookie keys are derived from. Production, and every
+    # environment that is not {#local?}, must set it
+    # (CYBERTRAIN_SECRET_KEY_BASE); development and test read secret_key_path,
     # creating it with a random 64-hex-digit key the first time. This is
     # the one Config method that touches the file system
     # (ConfigFiles.load_or_create_secret): the checks ({#validation_error})
     # never call it, Application#boot does once they have passed.
     def resolve_secret!
       return @secret_key_base unless @secret_key_base.empty?
-      raise "CYBERTRAIN_SECRET_KEY_BASE is not set" if production?
+      raise "CYBERTRAIN_SECRET_KEY_BASE is not set" unless local?
 
       @secret_key_base = ConfigFiles.load_or_create_secret(@secret_key_path, SECRET_LENGTH)
     end
@@ -1836,10 +1855,13 @@ module Cybertrain
     nil
   end
 
-  # @return [String] `Cybertrain.config.env`
+  # The environment, as `Rails.env`: a String (`Cybertrain.env == "test"`)
+  # that also answers `development?`, `test?`, `production?`, `local?`, and
+  # `staging?` for an application with `config/environments/staging.rb`.
+  # @return [Environment]
   # @api public
   def self.env
-    config.env
+    Environment.new(config.env)
   end
 end
 

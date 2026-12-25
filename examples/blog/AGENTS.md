@@ -78,8 +78,9 @@ compiled binary serves it; its background build logs to
 - `app/controllers`, `app/models`, `app/views`, `app/helpers`,
   `app/components`, `app/jobs`, `app/mailers`; concerns in
   `app/controllers/concerns` and `app/models/concerns`.
-- `config/routes.rb`, `config/app.rb` (settings), `config/locales/*.yml`,
-  `config/importmap.rb`.
+- `config/routes.rb`, `config/app.rb` (settings),
+  `config/environments/*.rb` (one environment's settings, over
+  config/app.rb's), `config/locales/*.yml`, `config/importmap.rb`.
 - `db/migrate/` (migrations you write) and `db/schema.rb` (written
   by `cybertrain db migrate`; do not edit it by hand).
 - `bin/blog.rb`: the program. Its `require` lines, a job handler
@@ -128,7 +129,8 @@ Controllers and routes
   call it by that name); the route and the view are still `new`.
 - Nested routes take the mapper:
   `resources :posts do |posts| posts.resources :comments end`.
-  No `constraints`, `mount` or glob segments.
+  A constraint is a Hash or an object with `matches?`, not a lambda;
+  there is no `mount`.
 - Session values are Strings only.
 - JSON is `render json:` with Hashes and Arrays (no jbuilder).
 - An API that authenticates its callers itself skips CSRF with
@@ -153,7 +155,8 @@ Models
   allowlist.
 - `decimal` columns are Floats: keep money in an integer column of
   minor units.
-- No STI; a `has_many :through` is read-only. Enums are Rails'
+- STI is a class whose superclass is a model, and a `type` column. A
+  `has_many :through` takes `<<` and `tag_ids=`, not `tags=`. Enums are Rails'
   `enum`, written on one line.
   Associations come from foreign keys or one-line `has_many`,
   `has_one`, `belongs_to` declarations; `includes` nests

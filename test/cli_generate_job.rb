@@ -57,10 +57,12 @@ test "the job test is in the class form and performs the job with perform_enqueu
   refute File.exist?("shop/test/support/app_test.rb")
 end
 
-test "generate job adds require \"cybertrain/jobs\" to bin/shop.rb and bin/db.rb, once" do
+test "generate job uncomments require \"cybertrain/jobs\" in bin/shop.rb and bin/db.rb, once" do
   bin = File.read("shop/bin/shop.rb")
-  assert_includes bin, "require \"cybertrain/core\"\nrequire \"cybertrain/jobs\"\nrequire_relative \"../gen/views\""
-  assert_includes File.read("shop/bin/db.rb"), "require \"cybertrain/core\"\nrequire \"cybertrain/jobs\"\nrequire_relative \"../config/app\""
+  lines = "require \"cybertrain/core\"\nrequire \"cybertrain/jobs\"          # job classes, Scheduler, the worker role\n" \
+          "# require \"cybertrain/streams\""
+  assert_includes bin, lines
+  assert_includes File.read("shop/bin/db.rb"), lines
   # The same job again adds nothing.
   assert_equal 0, generate(["send_digest"])
   assert_equal bin, File.read("shop/bin/shop.rb")
@@ -79,6 +81,15 @@ test "generate job uncomments config/deploy.yml's worker role, once" do
   assert_equal deploy, File.read("shop/config/deploy.yml")
 end
 
+test "a file without the commented line gets one after its last framework require; a sentence is not made code" do
+  Cybertrain::CLI::NewApp.create("older", "{ path = \"../cybertrain\" }")
+  prose = "# require \"cybertrain/jobs\" is not here yet.\n"
+  File.write("older/bin/db.rb", "#{prose}require \"cybertrain/core\"\nrequire \"cybertrain/cache\"\nrequire_relative \"../config/app\"\n")
+  Cybertrain::CLI::Templates.add_require("older", "cybertrain/jobs")
+  assert_equal "#{prose}require \"cybertrain/core\"\nrequire \"cybertrain/cache\"\nrequire \"cybertrain/jobs\"\n" \
+               "require_relative \"../config/app\"\n", File.read("older/bin/db.rb")
+end
+
 test "an app that requires \"cybertrain\" gets no line" do
   Cybertrain::CLI::NewApp.create("mall", "{ path = \"../cybertrain\" }")
   ["mall/bin/mall.rb", "mall/bin/db.rb"].each do |path|
@@ -87,7 +98,7 @@ test "an app that requires \"cybertrain\" gets no line" do
   before = File.read("mall/bin/mall.rb")
   assert_equal 0, Dir.chdir("mall") { Cybertrain::CLI.run(["generate", "job", "audit"]) }
   assert_equal before, File.read("mall/bin/mall.rb")
-  assert_nil File.read("mall/bin/db.rb").index("require \"cybertrain/jobs\"")
+  assert_nil File.read("mall/bin/db.rb").index("\nrequire \"cybertrain/jobs\"")
 end
 
 test "a name given as the class name is not doubled: SendDigestJob is send_digest_job.rb" do

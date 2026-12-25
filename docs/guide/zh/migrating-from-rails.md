@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: f84d4675136c9beaf5ba1da9cb144b6238d1d965f1deabac75bc345735eeb236
+source_sha256: 997afcbec568d870d21d2ea5571b431101b221ac65319d9213fc8bb44bc41b56
 ---
 # 从 Rails 迁移
 
@@ -27,7 +27,23 @@ source_sha256: f84d4675136c9beaf5ba1da9cb144b6238d1d965f1deabac75bc345735eeb236
 <!-- list: points -->
 - CyberTrain 的代码是用 Spinel 的 Ruby 子集、针对 CyberTrain 的 API 编写的，而不是原样运行的 Rails 代码：没有 `eval`，不能在运行中的方法里调用 `define_method`，运行时除了 Spinel 自己的包之外也没有 gem。每个控制器、模型和视图都要改写，通常是逐行对应（[移植代码](#porting-the-code)）。
 - 数据库是 SQLite 或 MySQL 8.0。PostgreSQL 数据库既不能共享也不能接管：先把数据迁到这两者之一，或者把需要它的部分留在 Rails 里。
-- Rails 有而 CyberTrain 没有的东西列在 [与 Rails 的差异](how-it-works.md#differences-from-rails) 中，例如 Rack 中间件、路由中的 `mount`，以及 Active Storage 的变体和直接上传。
+- Rails 有而 CyberTrain 没有的东西列在 [与 Rails 的差异](how-it-works.md#differences-from-rails) 中，例如 Rack 中间件和路由中的 `mount`。
+
+### 先出一份报告
+
+`cybertrain port --report` 读取一个 Rails 应用，并以 Markdown 输出移植需要做什么。它只把文件当作文本来读：不启动应用，也不往里面写任何东西。
+
+```shell 终端 — 任意目录
+cybertrain port --report ~/src/shop > report.md
+```
+
+<!-- list: points -->
+- 每个文件和生产环境的 gem 都归为 *as is*（照搬）、*rewrite*（改写）、*unsupported*（不支持）或 *check*（需要人来判断）；找到的每一项都附有替代写法和大小：一行、局部改写，或需要做决定。大小不是工时。
+- 不报错却给出不同结果的改动标为 **Silent**。
+- 最后给出工作顺序，一次一个资源，以及每个资源要比较的路由。
+- 移植后的内存、启动时间和体积是估算值，来自 [docs/benchmark.md](../benchmark.md) 中两个应用实测的比率，不是对你的应用的测量。`--rails-rss MB`、`--rails-boot SECONDS` 和 `--rails-size MB` 把这些比率用到你的应用自己的数字上。
+
+`--full` 列出每一处的文件和行号，`--json` 把同样的内容写给程序读，其中带有源代码行，可能含有机密。只在运行时发生的事，例如用计算出的名称调用方法，报告看不到。它用 Prism 读取 Ruby，Ruby 3.3 及以后自带；在 Ruby 3.2 上请先运行 `gem install prism`。
 
 ## 渐进迁移
 
@@ -180,7 +196,7 @@ cd shop
 
 ### 接管数据库
 
-把 Rails 的 SQLite 数据库复制到新应用的数据库路径（或者把 `DATABASE_URL` 指向 MySQL 数据库），然后运行 `cybertrain db schema`。用 SQLite 的备份来复制（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`），或者在 Rails 停止后复制，不要在 Rails 运行时直接复制文件：已提交的写入可能还在它的 `-wal` 文件里。它从数据库写出 `db/schema.rb`，模型由此生成。不要复制 Rails 的迁移文件：新的迁移从这里开始，`cybertrain db status` 会把 Rails 的迁移列为 `applied (no file)`。哪些能直接转换、哪些不能（包括连接表和非整数主键），见 [接管由 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)。
+把 Rails 的 SQLite 数据库复制到新应用的数据库路径（或者把 `DATABASE_URL` 指向 MySQL 数据库），然后运行 `cybertrain db schema`。用 SQLite 的备份来复制（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`），或者在 Rails 停止后复制，不要在 Rails 运行时直接复制文件：已提交的写入可能还在它的 `-wal` 文件里。它从数据库写出 `db/schema.rb`，模型由此生成。`cybertrain test` 只用 `db/migrate` 建立它的数据库，所以也要以相同的文件名复制 Rails 的迁移，并把超类改为 `Cybertrain::Migration::Base`：数据库里已经有它们的版本，所以不会在那里再次运行。哪些能直接转换、哪些不能（包括连接表和非整数主键），见 [接管由 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)。
 
 ### 用户登录
 
@@ -249,7 +265,7 @@ end
 - 视图：ERB 针对一组固定的方法解释执行，所以视图调用的是模型的属性和辅助方法，而不是任意 Ruby；把逻辑移到辅助方法或控制器中（[与 Rails ERB 的差异](template-language.md#differences-from-rails-erb)）。
 - 资源：目录布局与 Propshaft 和 importmap-rails 相同，用 `cybertrain importmap pin` 代替 `bin/importmap pin`（[资源](assets.md)）。
 - 翻译：`config/locales/*.yml` 和 `t(".title")` 保持原有的键（[国际化](i18n.md)）。
-- 配置：用 `config/app.rb` 和环境变量代替 `config/environments/*.rb` 和 credentials（[配置](configuration.md)）。
+- 配置：用 `config/app.rb`、`config/environments/*.rb`（[环境](configuration.md#environments)）和环境变量代替 `config/application.rb` 和 credentials。
 - Rake 任务：`lib/tasks/*.rake` 中的 `namespace`、`desc` 和 `task` 行保持不变，`rails runner` 脚本则变成任务。用 `args[:email]` 而不是 `args.email` 读取参数，任务之外的代码只放 `def`、模块和常量，并以 `./<app> user:admin EMAIL` 的形式运行任务（[任务](background-and-operations.md#tasks)）。
 
 移植期间让 `cybertrain server` 一直运行：Ruby 的改动会立即由 CRuby 预览应答；Spinel 无法编译的改动会在页面中显示编译器输出，同时预览继续提供服务（[开发循环](how-it-works.md#the-development-loop)）。

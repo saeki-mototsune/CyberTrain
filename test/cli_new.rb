@@ -1,6 +1,7 @@
 require "tmpdir"
 require "cybertrain/cli"
 require "cybertrain/test"
+require "cybertrain/feature_catalog"
 require "cybertrain/generator/locale_yaml"
 require_relative "support/file_tree"
 
@@ -17,7 +18,8 @@ end
 
 EXPECTED_FILES = [
   "spin.toml", ".gitignore", ".env.example", "README.md", "AGENTS.md", "CLAUDE.md",
-  "config/app.rb", "config/routes.rb", "config/locales/en.yml",
+  "config/app.rb", "config/environments/development.rb", "config/environments/test.rb",
+  "config/environments/production.rb", "config/routes.rb", "config/locales/en.yml",
   "db/schema.rb", "db/migrate/.keep",
   "app/controllers/application_controller.rb", "app/models/.keep", "app/helpers/.keep", "app/jobs/.keep", "lib/tasks/.keep",
   "app/assets/stylesheets/application.css", "app/assets/images/.keep", "app/javascript/application.js",
@@ -77,17 +79,32 @@ test "config/app.rb documents the i18n settings, commented" do
   assert(text.include?("docs/guide/i18n.md"))
 end
 
+test "config/app.rb ends its settings with the environment's file, and each environment has one" do
+  assert_includes read("blog/config/app.rb"), "end\n\n# Then config/environments/<CYBERTRAIN_ENV>.rb"
+  assert_includes read("blog/config/app.rb"), "\nrequire_relative \"../gen/environments\"\n"
+  %w[development test production].each do |name|
+    assert_includes read("blog/config/environments/#{name}.rb"), "Cybertrain.configure do |c|\n"
+  end
+  assert_includes read("blog/config/environments/production.rb"), "  # c.session_secure = false\n"
+end
+
 test "bin/blog.rb is the app's one binary: server, migrate, db; it requires the core alone" do
   assert_equal <<~RUBY, read("blog/bin/blog.rb")
-    # The framework without its optional subsystems. Add the ones the
-    # application uses after it, here and in bin/db.rb: cybertrain/jobs,
-    # cybertrain/streams, cybertrain/feeds, cybertrain/mailer (and
-    # cybertrain/mailer/later), cybertrain/cache, cybertrain/rate_limit;
-    # or require "cybertrain" for all of them. `generate job` and
-    # `generate authentication` add theirs; `spin run gen` names the
-    # line a view's helper needs. cybertrain/telemetry (error reports
-    # to a collector) goes here only.
+    # The framework without its optional subsystems. Uncomment the ones the
+    # application uses, here and in bin/db.rb: what is not required is not
+    # compiled, so the build is shorter. `generate job`, `generate mailer`
+    # and `generate authentication` uncomment theirs; `spin run gen` names
+    # the line a view's helper needs. `require "cybertrain"` in place of
+    # the core's line loads all of them.
     require "cybertrain/core"
+    # require "cybertrain/jobs"          # job classes, Scheduler, the worker role
+    # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from
+    # require "cybertrain/feeds"         # WebSocket feeds
+    # require "cybertrain/mailer"        # sending mail
+    # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
+    # require "cybertrain/cache"         # Cybertrain::Cache
+    # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
+    # require "cybertrain/telemetry"     # error reports to a collector (this file only)
     require_relative "../gen/views"      # embedded build: sets CYBERTRAIN_ENV=production by default
     require_relative "../config/app"     # so it comes before the config
     require_relative "../gen/app"
@@ -121,11 +138,28 @@ test "bin/db.rb runs migrations in development without the app's models" do
     # The same subsystem lines as bin/<app>.rb: config/app.rb may name
     # them (a Scheduler.cron task needs cybertrain/jobs).
     require "cybertrain/core"
+    # require "cybertrain/jobs"          # job classes, Scheduler, the worker role
+    # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from
+    # require "cybertrain/feeds"         # WebSocket feeds
+    # require "cybertrain/mailer"        # sending mail
+    # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
+    # require "cybertrain/cache"         # Cybertrain::Cache
+    # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
     require_relative "../config/app"
     require_relative "../gen/migrations"
 
     exit(Cybertrain::DB::CLI.run(ARGV))
   RUBY
+end
+
+test "bin/blog.rb has a commented line for every subsystem, bin/db.rb for all but telemetry" do
+  specs = Cybertrain::FeatureCatalog::ROWS.map { |row| row[1] }
+  commented = read("blog/bin/blog.rb").lines.select { |l| l.start_with?("# require \"") }.map { |l| l.split("\"")[1].to_s }
+  assert_equal specs, commented
+  commented = read("blog/bin/db.rb").lines.select { |l| l.start_with?("# require \"") }.map { |l| l.split("\"")[1].to_s }
+  assert_equal specs - ["cybertrain/telemetry"], commented
+  # gen takes none of them for a require.
+  assert_equal ["cybertrain/core"], Cybertrain::Gen::Dialect.framework_requires(read("blog/bin/blog.rb"))
 end
 
 test "the layout renders csrf_meta_tags, the flash and yield" do
@@ -509,13 +543,15 @@ LOGGING_BLOCKS = [
   TEXT
   ["blog/config/app.rb", indented(<<~TEXT, 2)],
 
-    # Log lines as JSON objects (one per line) in production, for a
-    # log collector; text otherwise. CYBERTRAIN_LOG_FORMAT sets the
-    # format too, but an assignment here wins over the variable.
-    # c.log_format = :json if c.production?
     # The request's tags on every log line it causes: :request_id (the
     # default) and :remote_ip (personal data, so off by default).
     # c.log_tags = [:request_id]
+  TEXT
+  ["blog/config/environments/production.rb", indented(<<~TEXT, 2)],
+    # Log lines as JSON objects (one per line), for a log collector.
+    # CYBERTRAIN_LOG_FORMAT sets the format too, but an assignment here
+    # wins over the variable.
+    # c.log_format = :json
   TEXT
   ["blog/config/app.rb", <<~TEXT],
     # Error reports go to a collector's DSN (CYBERTRAIN_TELEMETRY_DSN,
