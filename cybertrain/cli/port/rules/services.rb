@@ -231,9 +231,13 @@ module Cybertrain
                write: "a key missing in one locale is not looked up in another: complete each locale file"
         define "config.load_paths", :rewrite, :S, doc: jobs,
                found: "added `autoload_paths`", write: "move the classes under app/, or `require` them from lib/"
-        define "config.after_boot", :check, :M, doc: config,
-               found: "code that runs when the application has started",
-               write: "config/app.rb runs at each start; see whether the code still has a purpose"
+        define "config.after_initialize", :check, :M, doc: config,
+               found: "code that runs when the application has started (`after_initialize`)",
+               write: "`c.before_start << ->(role) { ... }`, if the code still has a purpose: it runs before a " \
+                      "server, worker or feeds process starts its work, not for a command, a task or a test"
+        define "config.to_prepare", :check, :M, doc: config,
+               found: "code that runs at each reload (`to_prepare`)",
+               write: "there is no reload: config/app.rb runs at each start; see whether the code still has a purpose"
         define "config.attachments", :unsupported, :M, doc: "docs/guide/attachments.md",
                found: "previewers, analyzers and variant settings of Active Storage",
                write: "no counterpart: only variants of images are made"
@@ -248,7 +252,7 @@ module Cybertrain
                write: "`Cybertrain::Notifications.subscribe` for your own events; Rails' event names are not published"
         define "config.puma", :rewrite, :S, doc: config,
                found: "config/puma.rb with more than the generated lines",
-               write: "delete: the server is built in. Workers by `SPINEL_WORKERS`, work at boot in config/app.rb"
+               write: "delete: the server is built in. Workers by `SPINEL_WORKERS`, work at boot by `c.before_start`"
         define "config.procfile", :rewrite, :S, doc: jobs,
                found: "other processes in the Procfile",
                write: "`./<app> server` and `./<app> worker`; Redis and the job library go away"

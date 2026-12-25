@@ -58,7 +58,7 @@ module Cybertrain
         gems %w[sqlite3], :rewrite, :M,
              "built in, with its pragmas; SQL functions written in Ruby have no counterpart", config
         gems %w[puma], :rewrite, :M,
-             "the server is built in; what config/puma.rb runs at boot goes into config/app.rb", config
+             "the server is built in; what config/puma.rb runs at boot goes into `c.before_start`", config
         gems %w[unicorn falcon passenger], :as_is, :S, "the server is built in", how
         gems %w[bootsnap], :as_is, :S, "not needed: a binary starts at once", how
         gems %w[tzinfo-data], :as_is, :S, "not needed: the system's time zones", config
