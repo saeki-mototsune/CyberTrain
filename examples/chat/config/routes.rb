@@ -15,7 +15,7 @@ Cybertrain::Routes.draw do
     rooms.resource :involvement, only: [:update]
   end
   resources :messages, only: [] do |messages|
-    messages.resources :boosts, only: [:create, :destroy]
+    messages.resources :boosts, only: [:create]
   end
 
   # People, and the direct room with one of them.

@@ -13,12 +13,16 @@ require "cybertrain/ident"
 module Cybertrain
   module Template
     class Token
-      attr_reader :kind, :text, :line   # kind: :text :code :output :output_raw :comment
+      # kind: :text :code :output :output_raw :comment
+      # src_at: the character offset in the source where text starts, for a
+      # tag its code after the blanks (see the top of ast.rb).
+      attr_reader :kind, :text, :line, :src_at
 
-      def initialize(kind, text, line)
+      def initialize(kind, text, line, src_at = -1)
         @kind = kind
         @text = text
         @line = line
+        @src_at = src_at
       end
 
       # The framework reads a tag's source through tag_text: a `t.text` call
@@ -34,6 +38,7 @@ module Cybertrain
         tokens = Array.new(0) { Token.new(:text, "", 0) }
         text = +""
         text_line = 1
+        text_at = 0
         line = 1
         pos = 0
         n = source.length
@@ -79,7 +84,7 @@ module Cybertrain
           j = start
           while close < 0
             k = source.index("%>", j)
-            raise SyntaxError, "#{name}:#{tag_line}: unterminated <% tag" if k.nil?
+            raise SyntaxError.new("#{name}:#{tag_line}: unterminated <% tag", open) if k.nil?
             if k > j && source[k - 1] == "%"
               code << source[j, k - 1 - j] << "%>"
               j = k + 2
@@ -111,18 +116,24 @@ module Cybertrain
           # by the collection inside `new` (see SafeString.of).
           unless text.empty?
             literal = "#{text}"
-            tokens << Token.new(:text, literal, text_line)
+            tokens << Token.new(:text, literal, text_line, text_at)
           end
           stripped = code.strip
-          tokens << Token.new(kind, stripped, tag_line)
+          tokens << Token.new(kind, stripped, tag_line, start + leading_blanks(code))
           text = +""
           text_line = line
+          text_at = pos
         end
         unless text.empty?
           literal = "#{text}"
-          tokens << Token.new(:text, literal, text_line)
+          tokens << Token.new(:text, literal, text_line, text_at)
         end
         tokens
+      end
+
+      # How many characters `strip` takes off the front of text.
+      def self.leading_blanks(text)
+        text.length - text.lstrip.length
       end
 
       # The number of spaces/tabs between the start of the line and the tag
@@ -163,9 +174,10 @@ module Cybertrain
         comment = locals_comment(tokens)
         return names if comment.empty?
 
+        src_at = locals_comment_at(tokens)
         spec = comment[7, comment.length - 7].strip
         unless spec.start_with?("(") && spec.end_with?(")")
-          raise SyntaxError, "#{name}:1: bad strict locals comment (expected locals: (name:, ...))"
+          raise SyntaxError.new("#{name}:1: bad strict locals comment (expected locals: (name:, ...))", src_at)
         end
         inner = spec[1, spec.length - 2].strip
         return names if inner.empty?
@@ -173,7 +185,7 @@ module Cybertrain
         inner.split(",").each do |entry|
           e = entry.strip
           unless e.end_with?(":") && identifier?(e[0, e.length - 1])
-            raise SyntaxError, "#{name}:1: bad strict locals entry '#{e}' (expected name:)"
+            raise SyntaxError.new("#{name}:1: bad strict locals entry '#{e}' (expected name:)", src_at)
           end
           names << e[0, e.length - 1]
         end
@@ -187,6 +199,15 @@ module Cybertrain
           return t.tag_text if t.kind == :comment && t.tag_text.start_with?("locals:")
         end
         ""
+      end
+
+      # Where that comment's text starts, -1 when there is none.
+      def self.locals_comment_at(tokens)
+        tokens.each do |t|
+          return -1 if t.line > 1
+          return t.src_at if t.kind == :comment && t.tag_text.start_with?("locals:")
+        end
+        -1
       end
 
       # A template-language identifier (a `locals:` name, a block parameter):
