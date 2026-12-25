@@ -736,15 +736,15 @@ module Cybertrain
           nil
         end
 
-        # The record that `first`, `find` or `find_by` of a relation gives: the
-        # runtime's load no `includes` for it.
+        # The record that `first`, `find` or `find_by` of a relation gives,
+        # loaded with the relation's `includes`.
         def single(list)
           own = list.own
           held = own && list.source.equal?(own.source) && own.source.holds?([*own.path, list.name])
           return Rec.new(list.model, list.source, list.path, nil) if held
 
           source = @loads.source(list.model, list.source.at, open: list.source.open)
-          source.lost = list.source.pre
+          source.pre.merge(list.source.pre)
           Rec.new(list.model, source, [], nil)
         end
 
@@ -757,7 +757,7 @@ module Cybertrain
           nil
         end
 
-        # In batches `includes` loads nothing.
+        # The records of a batch: what they were loaded with is not followed.
         def batched(list, node)
           source = @loads.source(list.model, list.source.at, open: true)
           iterate(List.new(list.model, source, [], nil, nil, false, nil, true, false), node)
