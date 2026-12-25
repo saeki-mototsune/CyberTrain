@@ -283,6 +283,7 @@ ok   a page is a text, cut when it is long, and bytes are not repeated
 ok   JSON of any encoding is answered, and what JSON does not allow is not repeated
 ok   a long refusal is cut and says so, and bytes that are no text are cleaned
 ok   a failure after the action is a result that says it may have saved
+ok   a read whose answer cannot be made says nothing of a save
 ok   a failure of the server itself is an error of the protocol, without its text
 error
 The call was refused. Correct this and call again:
@@ -330,4 +331,4 @@ ok   the path is a setting, and an empty one leaves it to the application
 agent_path ("/mcp") is the path of the route GET /mcp: give the MCP server another path (CYBERTRAIN_AGENT_PATH, or "" to turn it off)
 ok   a route of the application's at the path is refused at boot
 ok   boot stops at such a route, and goes on with another path
-32 tests, 199 assertions, 0 failures
+33 tests, 200 assertions, 0 failures

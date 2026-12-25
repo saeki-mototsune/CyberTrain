@@ -348,6 +348,14 @@ test "a failure after the action is a result that says it may have saved" do
   assert_equal ["[articles_create] POST /articles # (title body) error 500"], McpStore::LINES
 end
 
+# Nothing an action can do makes a read's answer raise, so the text is asked
+# for by itself.
+test "a read whose answer cannot be made says nothing of a save" do
+  text = "The action ran, but its answer could not be made."
+  members = Cybertrain::Agent::McpTools.lost_members(Cybertrain::Agent.tool_named("articles_get"))
+  assert_equal "\"content\":[{\"type\":\"text\",\"text\":\"#{text}\"}],\"isError\":true", members
+end
+
 test "a failure of the server itself is an error of the protocol, without its text" do
   reset
   add_tool("broken_list", :list, "GET", "/broken", "caf\xFF")
