@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 7a85e8d54854a42523d38e335ad3772322dbc76962c85f5ff61d157359b7a299
+source_sha256: 051153481e386c4f3d9a3da327ef680c28c404d5861f54678559413f36e566e5
 ---
 # Установка
 
@@ -179,7 +179,7 @@ cybertrain doctor
   (`./build/bin/gen`; `spin build NAME -- --incremental`, если
   какой-то Ruby-файл новее `build/bin/NAME`; `spin run NAME` или `spin run
   NAME -- PORT`).
-- `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]` собирает NAME со встроенными
+- `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]` собирает NAME со встроенными
   `app/views/` и `public/` и формирует `dist/` (бинарный файл, `public/`,
   `storage/`, `tmp/`). С `--static` бинарному файлу не нужны
   разделяемые библиотеки
@@ -188,18 +188,30 @@ cybertrain doctor
   ([Сборка для другой системы](how-it-works.md#building-for-another-system)). С
   `--desktop` получается программа для компьютера её пользователя, один файл
   ([Приложение для компьютера его пользователя](how-it-works.md#an-application-for-its-users-own-computer)). С
-  `--no-embed-public` каталог `public/` не встраивается.
+  `--no-embed-public` каталог `public/` не встраивается. Сначала выполняются
+  правила `cybertrain check`; с `--skip-check` — без них.
 - `cybertrain console` открывает IRB над приложением, запущенный Fluxpinel
   ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` выполняет
+- `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]` выполняет
   генерацию и запускает все тесты из `test/` одной программой, оставляя тесты,
   названные аргументами: под CRuby, без Spinel, а с `--compiled` —
   скомпилированной, как релиз (заново, только когда что-то изменилось); именно
   этот запуск говорит, что изменение готово (см.
-  [Тестирование приложения](testing.md#running-the-tests)).
-- `cybertrain check` говорит, актуальны ли `spin.lock` и `gen/`, без Spinel и
-  не записывая ни одного файла; если что-то устарело, код выхода — 1
-  ([Непрерывная интеграция](testing.md#continuous-integration)).
+  [Тестирование приложения](testing.md#running-the-tests)). И здесь сначала
+  выполняются правила `cybertrain check`, если не задан `--skip-check`.
+- `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` находит
+  партиалы, хелперы, маршруты, действия и переводы, которые код называет, а в
+  приложении их нет, и говорит, актуальны ли `spin.lock` и `gen/`, без Spinel и
+  не записывая ни одного файла; при ошибке код выхода — 1. `--format=json`
+  предназначен для программы, с `--strict` ошибкой считается и предупреждение,
+  а `--enable` включает правило, по умолчанию выключенное
+  ([Проверка приложения](check.md)).
+- `cybertrain gen` заново записывает `gen/` по объявлениям приложения, без
+  Spinel и не выполняя ни правил, ни тестов. `cybertrain server`, `build` и
+  `test` делают это сами.
+- `cybertrain port --report RAILS_APP [--full | --json]` читает приложение
+  Rails, не запуская его, и выводит, чего потребует перенос на CyberTrain
+  ([Получить отчёт](migrating-from-rails.md#ask-for-a-report)).
 - `cybertrain update [VERSION] [--skip-test]` переводит приложение на релиз этой
   команды: правит `spin.toml`, `spin.lock`, `Dockerfile` и workflow CI,
   затем перефиксирует зависимости и запускает тесты скомпилированными; `--skip-test` только

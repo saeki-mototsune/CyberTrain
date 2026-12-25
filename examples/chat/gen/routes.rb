@@ -36,7 +36,6 @@ module Gen
       router.add_action("PUT", "/rooms/:id", "") { |ctx| RoomsController.new(ctx).process(:update) { |c| c.update } }
       router.add_action("DELETE", "/rooms/:id", "") { |ctx| RoomsController.new(ctx).process(:destroy) { |c| c.destroy } }
       router.add_action("POST", "/messages/:message_id/boosts", "message_boosts") { |ctx| BoostsController.new(ctx).process(:create) { |c| c.create } }
-      router.add_action("DELETE", "/messages/:message_id/boosts/:id", "message_boost") { |ctx| BoostsController.new(ctx).process(:destroy) { |c| c.destroy } }
       router.add_action("GET", "/users", "users") { |ctx| UsersController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("GET", "/users/:id", "user") { |ctx| UsersController.new(ctx).process(:show) { |c| c.show } }
       router.add_action("POST", "/users/:id/direct", "user_direct") { |ctx| DirectsController.new(ctx).process(:create) { |c| c.create } }
@@ -105,8 +104,6 @@ module Gen
       when "room_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}", options)
       when "message_boosts_path" then Cybertrain::Gen.with_options("/messages/#{Cybertrain::Gen.segment(args[0])}/boosts", options)
       when "message_boosts_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/messages/#{Cybertrain::Gen.segment(args[0])}/boosts", options)
-      when "message_boost_path" then Cybertrain::Gen.with_options("/messages/#{Cybertrain::Gen.segment(args[0])}/boosts/#{Cybertrain::Gen.segment(args[1])}", options)
-      when "message_boost_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/messages/#{Cybertrain::Gen.segment(args[0])}/boosts/#{Cybertrain::Gen.segment(args[1])}", options)
       when "users_path" then Cybertrain::Gen.with_options("/users", options)
       when "users_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/users", options)
       when "user_path" then Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}", options)
@@ -296,14 +293,6 @@ module Gen
 
     def message_boosts_url(message, options = {})
       Cybertrain.url_root + message_boosts_path(message, options)
-    end
-
-    def message_boost_path(message, boost, options = {})
-      Cybertrain::Gen.with_options("/messages/#{Cybertrain::Gen.segment(message)}/boosts/#{Cybertrain::Gen.segment(boost)}", options)
-    end
-
-    def message_boost_url(message, boost, options = {})
-      Cybertrain.url_root + message_boost_path(message, boost, options)
     end
 
     def users_path(options = {})

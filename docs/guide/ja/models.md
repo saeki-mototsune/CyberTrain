@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 0790b10105c57bbc5a40f2f5e9c572e698c132b1bde00106b483fac35793d28d
+source_sha256: e8c676e3f5b550bda7b1526ea8bb228b36b1afb108b630e4c154d17ce9b313e7
 ---
 # モデルとデータベース
 
@@ -998,7 +998,7 @@ Rails 8 のアプリケーションが作った SQLite のファイルは、そ�
 
 1. アプリケーションのデータベースのパスにコピーします。デフォルトは `storage/development.sqlite3` です（`storage/<env>.sqlite3`、または `CYBERTRAIN_DATABASE` が指す場所）。Rails を止めてからコピーするか、`sqlite3 FILE ".backup COPY"` を使います：Rails が動いている間は、コミット済みの行がまだ隣の `-wal` ファイルにあるかもしれません。
 2. `cybertrain db schema`（ビルドしたバイナリなら `./<app> db schema`）を実行します。`db migrate` が使うのと同じダンパーでデータベースから `db/schema.rb` を書き、`wrote .../db/schema.rb from <path>` と表示し、ほかには何もしません。そのあと `cybertrain db migrate` は適用するものを見つけず、モデルを生成します。
-3. Rails の `db/migrate/*.rb` はコピーしません：新しいマイグレーションはここから始めます。`schema_migrations`（どちらでも同じテーブル）にすでにある Rails のバージョンにはここにファイルがないので、マイグレーターはそれを実行もロールバックもせず、`db status` は `applied (no file)` と一覧します。
+3. Rails の `db/migrate/*.rb` をテストのためにコピーします。`cybertrain test` は `db/migrate` だけからデータベースを作るからです。ファイル名はそのままにし、スーパークラスを `Cybertrain::Migration::Base` にします。`schema_migrations`（どちらでも同じテーブル）にすでにある Rails のバージョンは、再び実行されません。ここにファイルがないバージョンは実行もロールバックもされず、`db status` は `applied (no file)` と一覧します。
 4. 変換が要らないもの：日時（Rails の形が保存用の形です）、真偽値（`1` / `0`）、decimal（REAL のセル、整数値なら INTEGER のセルで、どちらも Float として読めます。有効数字 15 桁を超える値は、Rails が保存した時点ですでに Float に丸められています）、json（TEXT で、Hash として読めます）、ポリモーフィックのカラムの組、Rails が書く型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分インデックス、式インデックス、`ON DELETE` の動作もダンプされます。
 5. 正しく読めるものの、条件で見つけるには一手間が要るもの（Rails でも同じです）：Rails の `insert_all` と `upsert_all` が自分で埋めるタイムスタンプは小数が三桁で（`2026-03-01 09:00:00.250`）、`where` に渡したどの Time とも等しくならないので、`cybertrain db normalize` を一度実行します。古い Rails が `t` / `f` として保存した真偽値は `where(active: true)` では見つからないので、SQL で書き直します（`UPDATE shops SET active = 1 WHERE active = 't'`、`f` も同様）。`time` カラムは `t.text` としてダンプされ、Rails が保存した文字列 `2000-01-01 09:30:00` として読めます。
 6. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
