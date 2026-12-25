@@ -452,3 +452,79 @@ Run `cybertrain server` while porting: Ruby changes answer at once from a
 CRuby preview, and a change Spinel cannot compile shows its compiler output
 in the page while the preview keeps serving
 ([The development loop](how-it-works.md#the-development-loop)).
+
+## Compare the answers
+
+A port is finished when it answers what Rails answered. `cybertrain port`
+records the requests a Rails application gets, sends them to the CyberTrain
+application and shows every difference.
+
+### Record on Rails
+
+```shell terminal — any directory
+cybertrain port --record ~/src/shop
+cd ~/src/shop && CYBERTRAIN_RECORD=first bin/rails server
+```
+
+The first command writes one initializer into the Rails application; without
+`CYBERTRAIN_RECORD` it does nothing, and it refuses to run in production.
+Open the application on port 3000 in a private browser window, sign in, and
+use every page and form that the port has to keep. The recording, in
+`tmp/cybertrain_record/first`, starts with a copy of the SQLite database as
+it was before the first request.
+
+<!-- list: points -->
+- The answers are stored as they are, with whatever personal data they show:
+  record on development data. Git ignores the directory.
+- Values that `filter_parameters` hides, such as passwords, are recorded as
+  `[FILTERED]`, and a replayed sign-in needs them. Write them into
+  `secrets.json` in the recording, `{"password": "..."}`, or start the
+  server with `CYBERTRAIN_RECORD_SECRETS=1` as well, which writes the file.
+- Run the server as one process: with several, only one of them records, and
+  the replay refuses the recording.
+- Remove `config/initializers/cybertrain_recorder.rb` at the end.
+
+### Replay on CyberTrain
+
+```shell terminal — the CyberTrain application's directory
+cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
+```
+
+This runs the application under CRuby, in the test environment, on a copy of
+the recorded database, and sends the requests in their order, each at the
+time it was recorded. Values that are new in every answer (CSRF tokens, asset
+digests, signed ids) and spellings that mean the same count as equal; the
+report ends with how many there were. It also lists the routes nobody
+recorded, and those that only redirected or failed. Uploads and mail of the
+replay go nowhere: the application's own files are not touched.
+
+Fix each difference in the application; the exception behind an answer of 500
+is in `tmp/port-compare.log`. A difference that is to stay goes, as the
+report prints it and with its reason, into `port/accepted.yml`:
+
+```yaml port/accepted.yml
+- request: "*"
+  difference: header x-xss-protection
+  rails: '0'
+  cybertrain: ''
+  reason: 0 turns off a filter that browsers no longer have
+```
+
+The command exits with 0 when no difference is left unexplained. An entry
+that matches nothing any more fails too, so that it cannot hide the next
+difference. `--only '/articles*'` compares a part, for porting one resource
+at a time; every request is still sent, as later ones depend on earlier
+writes. `--full` prints everything the report cuts.
+
+<!-- list: points -->
+- With MySQL there is no copy of the database. Restore one from before the
+  recording, start the application on it with `CYBERTRAIN_ENV=test
+  CYBERTRAIN_TEST_CLOCK=1`, and pass its address as `--url`. That one uses the
+  files and the mail server it is set up with.
+- Only the database is copied: files that Active Storage keeps are not.
+- Links that `*_url` writes start with `Cybertrain.url_root`,
+  `http://localhost:3000` unless the application sets it. Recorded on another
+  port, they differ.
+- WebSockets, event streams, jobs, mail and what a script does in the browser
+  are not compared, nor is the content of CSS and JavaScript files. Test
+  those ([Testing](testing.md)).
