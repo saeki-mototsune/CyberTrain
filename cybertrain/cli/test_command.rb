@@ -99,11 +99,29 @@ module Cybertrain
           CrubyTest.ruby_problem(false)
         end
 
+        # A ruby of CrubyTest's in root in place of this process: its output
+        # and its exit status are the command's, and a signal reaches it.
+        def become(root, command)
+          $stdout.flush
+          $stderr.flush
+          exec("/bin/sh", "-c", "cd #{Shell.quote(root)} && exec #{command}")
+          127
+        end
+
         # Runs the rules in root, their output on stderr; their exit
-        # status, 2 (no answer) when a signal ended them.
+        # status, 2 (no answer) when a signal ended them. A TERM for this
+        # process ends them, and then it.
         def run_rules(root, command)
-          system("cd #{Shell.quote(root)} && #{command} 1>&2")
+          pid = Process.spawn("/bin/sh", "-c", "cd #{Shell.quote(root)} && exec #{command} 1>&2")
+          stopped = false
+          previous = trap("TERM") do
+            stopped = true
+            Process.kill("TERM", pid)
+          end
+          Process.wait(pid)
           code = $?.exitstatus
+          trap("TERM", previous)
+          Process.kill("TERM", Process.pid) if stopped
           code.nil? ? 2 : code
         end
 

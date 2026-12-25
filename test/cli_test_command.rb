@@ -107,6 +107,11 @@ class StubRunner < Cybertrain::CLI::TestCommand::Runner
     @status
   end
 
+  def become(root, command)
+    @steps << command
+    @status
+  end
+
   def ready?
     @steps << "ready"
     true
@@ -351,11 +356,6 @@ test "rules that cannot run stop nothing, and one line says why" do
   runner.packages_are(old)
   assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled"], runner)
   assert_equal ["rules not checked: this application's cybertrain has no cybertrain/check.rb"], runner.told
-end
-
-test "a rules program that a signal ends is no answer" do
-  assert_equal 2, Cybertrain::CLI::TestCommand::Runner.new.run_rules(APP, "kill -9 $$;")
-  assert_equal 1, Cybertrain::CLI::TestCommand::Runner.new.run_rules(APP, "exit 1;")
 end
 
 test "--compiled: gen, the compile when stale, then the run with the arguments and its status" do
@@ -635,10 +635,28 @@ test "check: the framework's program, told what spin.lock is, and its exit statu
   # Another lock than `spin lock` would write; the options go along.
   runner = StubRunner.new(false, 1)
   runner.packages_are(packages_with("edited"))
+  assert check.check_option?("--format=text")
   assert_equal 1, check.check(APP, ["--format=json", "--strict", "--enable=it's"], runner)
   assert_equal "#{CHECK_PROGRAM} '--format=json' '--strict' '--enable=it'\\''s' '--freshness' '--lock=stale'", runner.steps.last
   assert_equal ["--format=json", "--enable=a,b", "--strict", "--format"],
                check.check_words(["--format", "json", "--enable", "a,b", "--strict", "--format"])
+end
+
+test "gen: the generator's source under CRuby, and its exit status; 2 without a CRuby" do
+  runner = StubRunner.new(false, 1)
+  assert_equal 1, Cybertrain::CLI::CrubyTest.write_gen(APP, runner)
+  assert_equal ["check: ruby?", "packages", "ruby -E UTF-8 #{LOAD} bin/gen.rb"], runner.steps
+  runner = StubRunner.new(false, 0)
+  runner.rules_answer(0, "no ruby on PATH")
+  assert_equal 2, Cybertrain::CLI::CrubyTest.write_gen(APP, runner)
+  assert_equal ["cannot generate: no ruby on PATH"], runner.said
+end
+
+test "the rules' exit status, 2 when a signal ended them; in the application's directory" do
+  runner = Cybertrain::CLI::TestCommand::Runner.new
+  assert_equal 3, runner.run_rules(APP, "sh -c 'pwd > rules-ran; exit 3'")
+  assert_equal File.realpath(APP), File.read("#{APP}/rules-ran").chomp
+  assert_equal 2, runner.run_rules(APP, "sh -c 'kill -9 $$'")
 end
 
 # `check` without an answer: said once, exit 2.
@@ -668,7 +686,7 @@ test "check without a CRuby, packages or a framework that has the rules, or with
   ["gen", "--format=xml", "--enable=", "--format"].each do |word|
     runner = StubRunner.new(false, 0)
     assert_equal 2, Cybertrain::CLI::CrubyTest.check(APP, [word], runner)
-    assert_equal ["usage: cybertrain check [--format=json] [--strict] [--enable=RULE,...]"], runner.said
+    assert_equal ["usage: cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]"], runner.said
     assert_equal [], runner.steps
   end
 end

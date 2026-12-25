@@ -164,9 +164,11 @@ test "a CRuby child that is ready starts the rules: their findings are printed, 
       runner.start_child(kind, generation)
       poll_until(runner, rec) { rec.events.include?([:ready, kind, generation]) }
     end
+    rules = runner.instance_variable_get(:@rules)
     seen = lambda do |times|
-      poll_until(runner, rec) { File.exist?(ran) && File.size(ran) == times }
-      poll_for(runner, rec, 0.3)
+      # One poll tells the findings and that the run is over.
+      told = poll_until(runner, rec, 30) { File.exist?(ran) && File.size(ran) == times && !rules.running? }
+      assert told, "run #{times} of the rules ended"
       runner.err.string
     end
     File.write(File.join(root, "findings"), "one\n")

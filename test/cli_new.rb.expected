@@ -649,13 +649,15 @@ Usage:
       reason is printed; it does not compile instead).
       The rules of `cybertrain check` run first, and an error of
       theirs exits 1 before any test; --skip-check goes without.
-  cybertrain check [--format=json] [--strict] [--enable=RULE,...]
-      Check, without Spinel and changing nothing, that spin.lock is
-      what `cybertrain spin lock` would write and gen/ what
-      generating would, and what can be told of the application's
-      code without running it: a declaration generating would refuse,
-      a template that does not parse. Each finding has its file, line
-      and rule, and how to repair it.
+  cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]
+      Find, without Spinel and changing nothing, what the
+      application's code names and does not have: partials,
+      templates, layouts, locals, components, helpers, routes,
+      actions, callbacks' methods and translations; Ruby files and
+      templates that do not parse, and declarations generating would
+      refuse; and whether spin.lock is what `cybertrain spin lock`
+      would write and gen/ what generating would. Each finding has
+      its file, line and rule, and how to repair it.
       --format=json: the same as one JSON document on stdout.
       --strict: warnings exit 1 too. --enable: run rules that are off
       by default. A comment on the line, or alone on the line above,
@@ -664,6 +666,11 @@ Usage:
       # cybertrain:disable RULE -- reason.
       Exits 1 for an error, 2 when it could not check (the reason is
       printed).
+  cybertrain gen
+      Write gen/ again from the application's declarations, without
+      Spinel: `cybertrain test`, `server` and `build` do it first by
+      themselves. Exits 1 for a declaration it refuses, 2 when CRuby
+      cannot run it.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
       command's release of the framework, 0.6.1: the
@@ -907,13 +914,15 @@ Usage:
       reason is printed; it does not compile instead).
       The rules of `cybertrain check` run first, and an error of
       theirs exits 1 before any test; --skip-check goes without.
-  cybertrain check [--format=json] [--strict] [--enable=RULE,...]
-      Check, without Spinel and changing nothing, that spin.lock is
-      what `cybertrain spin lock` would write and gen/ what
-      generating would, and what can be told of the application's
-      code without running it: a declaration generating would refuse,
-      a template that does not parse. Each finding has its file, line
-      and rule, and how to repair it.
+  cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]
+      Find, without Spinel and changing nothing, what the
+      application's code names and does not have: partials,
+      templates, layouts, locals, components, helpers, routes,
+      actions, callbacks' methods and translations; Ruby files and
+      templates that do not parse, and declarations generating would
+      refuse; and whether spin.lock is what `cybertrain spin lock`
+      would write and gen/ what generating would. Each finding has
+      its file, line and rule, and how to repair it.
       --format=json: the same as one JSON document on stdout.
       --strict: warnings exit 1 too. --enable: run rules that are off
       by default. A comment on the line, or alone on the line above,
@@ -922,6 +931,11 @@ Usage:
       # cybertrain:disable RULE -- reason.
       Exits 1 for an error, 2 when it could not check (the reason is
       printed).
+  cybertrain gen
+      Write gen/ again from the application's declarations, without
+      Spinel: `cybertrain test`, `server` and `build` do it first by
+      themselves. Exits 1 for a declaration it refuses, 2 when CRuby
+      cannot run it.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
       command's release of the framework, 0.6.1: the
@@ -1164,13 +1178,15 @@ Usage:
       reason is printed; it does not compile instead).
       The rules of `cybertrain check` run first, and an error of
       theirs exits 1 before any test; --skip-check goes without.
-  cybertrain check [--format=json] [--strict] [--enable=RULE,...]
-      Check, without Spinel and changing nothing, that spin.lock is
-      what `cybertrain spin lock` would write and gen/ what
-      generating would, and what can be told of the application's
-      code without running it: a declaration generating would refuse,
-      a template that does not parse. Each finding has its file, line
-      and rule, and how to repair it.
+  cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]
+      Find, without Spinel and changing nothing, what the
+      application's code names and does not have: partials,
+      templates, layouts, locals, components, helpers, routes,
+      actions, callbacks' methods and translations; Ruby files and
+      templates that do not parse, and declarations generating would
+      refuse; and whether spin.lock is what `cybertrain spin lock`
+      would write and gen/ what generating would. Each finding has
+      its file, line and rule, and how to repair it.
       --format=json: the same as one JSON document on stdout.
       --strict: warnings exit 1 too. --enable: run rules that are off
       by default. A comment on the line, or alone on the line above,
@@ -1179,6 +1195,11 @@ Usage:
       # cybertrain:disable RULE -- reason.
       Exits 1 for an error, 2 when it could not check (the reason is
       printed).
+  cybertrain gen
+      Write gen/ again from the application's declarations, without
+      Spinel: `cybertrain test`, `server` and `build` do it first by
+      themselves. Exits 1 for a declaration it refuses, 2 when CRuby
+      cannot run it.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
       command's release of the framework, 0.6.1: the

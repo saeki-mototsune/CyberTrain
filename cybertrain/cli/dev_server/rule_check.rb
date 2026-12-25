@@ -35,6 +35,9 @@ module Cybertrain
           nil
         end
 
+        # Whether a run is on whose findings #news has not told yet.
+        def running? = !@pid.nil?
+
         # What to print now: the findings of a run that has just ended, or
         # "" (it still runs, found nothing, or found what it did before).
         # @return [String]

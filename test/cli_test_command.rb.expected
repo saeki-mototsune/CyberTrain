@@ -10,7 +10,6 @@ ok   gen's own failure under CRuby exits 1 and runs no test
 ok   --compiled and --skip-check are the command's own words: before `--`, not -n's value
 ok   an error of the rules stops either run before anything else, and --skip-check goes without them
 ok   rules that cannot run stop nothing, and one line says why
-ok   a rules program that a signal ends is no answer
 ok   --compiled: gen, the compile when stale, then the run with the arguments and its status
 ok   a failed compile exits 1, runs nothing and leaves no binary or record
 ok   from the application's directory, absolute and ./ file arguments
@@ -29,6 +28,8 @@ cannot check: no spin.toml with a [package] name here; run this inside a cybertr
 {"version":1,"status":"unavailable","reason":"no spin.toml with a [package] name here; run this inside a cybertrain application","summary":{"errors":0,"warnings":0,"disabled":0,"unjudged":0},"skipped":[],"findings":[]}
 ok   cybertrain test and check outside an application
 ok   check: the framework's program, told what spin.lock is, and its exit status
+ok   gen: the generator's source under CRuby, and its exit status; 2 without a CRuby
+ok   the rules' exit status, 2 when a signal ended them; in the application's directory
 ok   check without a CRuby, packages or a framework that has the rules, or with other arguments: exit 2
 ok   check --format=json without an answer is JSON all the same
-30 tests, 218 assertions, 0 failures
+31 tests, 224 assertions, 0 failures

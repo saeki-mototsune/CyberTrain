@@ -38,7 +38,8 @@ module Cybertrain
       CHECK = "cybertrain/check.rb"
 
       JSON_FORMAT = "--format=json"
-      CHECK_USAGE = "usage: cybertrain check [#{JSON_FORMAT}] [--strict] [--enable=RULE,...]"
+      TEXT_FORMAT = "--format=text"
+      CHECK_USAGE = "usage: cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]"
 
       # The option of `build` and `test` that goes without {precheck}.
       SKIP_CHECK = "--skip-check"
@@ -114,7 +115,24 @@ module Cybertrain
         return cannot_check(problem, args, runner) unless problem.empty?
 
         lock = packages.lock_current? ? "current" : "stale"
-        runner.run_cruby_tests(root, check_command(packages.dirs, args + ["--freshness", "--lock=#{lock}"]))
+        runner.become(root, check_command(packages.dirs, args + ["--freshness", "--lock=#{lock}"]))
+      end
+
+      # `cybertrain gen`: gen/ written again from the application's
+      # declarations, by gen's source under CRuby (the files the compiled gen
+      # writes); the exit status: 0, 1 when gen refuses a declaration, 2 when
+      # CRuby cannot run it.
+      # @param root [String]
+      # @return [Integer]
+      def self.write_gen(root, runner = TestCommand::Runner.new)
+        problem = runner.check_ruby_problem
+        if problem.empty?
+          packages = runner.packages(root)
+          problem = packages.problem
+          return runner.become(root, gen_command(packages.dirs)) if problem.empty?
+        end
+        runner.say("cannot generate: #{problem}")
+        2
       end
 
       # The rules alone, before `cybertrain build` and `cybertrain test`
@@ -135,6 +153,7 @@ module Cybertrain
           runner.tell("rules not checked: #{problem}")
           return true
         end
+        # 1 is an error found; any other answer, and none, is no reason to stop.
         return true unless runner.run_rules(root, check_command(dirs, Array.new(0) { "" })) == 1
 
         runner.tell("stopped by the errors above; #{SKIP_CHECK} goes on without checking")
@@ -174,7 +193,7 @@ module Cybertrain
       # Whether `cybertrain check` takes arg; the rules' names are the
       # framework's to check.
       def self.check_option?(arg)
-        arg == JSON_FORMAT || arg == "--strict" || (arg.start_with?("--enable=") && arg != "--enable=")
+        arg == JSON_FORMAT || arg == TEXT_FORMAT || arg == "--strict" || (arg.start_with?("--enable=") && arg != "--enable=")
       end
 
       # Why the found packages cannot check the application, or "".
