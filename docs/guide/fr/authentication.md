@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication écrit la connexion dans l’app comme Rails 8, plus l’apport de Devise : mot de passe oublié, confirmation, verrouillage."
-source_sha256: edc6ce733ebbdfc714f42a4537b24602bdb293e6308d246498aeb1f7ce3a1679
+source_sha256: 9c79ee0989d3552450737366193bb65b03c170b3f77766ea25e53900589cfd27
 ---
 # Authentification
 
@@ -100,7 +100,7 @@ Le formulaire de connexion a une case «&nbsp;Keep me signed in&nbsp;» (`check_
 | Le cookie | `Max-Age` du temps restant | ni `Max-Age` ni `Expires`&nbsp;: il finit avec le navigateur |
 | Inutilisée pendant `auth_idle_timeout` (7 jours&nbsp;; `0` le désactive) | finit | finit |
 
-`last_active_at` est écrit au plus une fois par minute. Le `start_new_session_for(user, remember:)` généré appelle `session.restart_lifetime!`, puis `session.stamp_lifetime!(seconds, persistent)`, dans cet ordre&nbsp;: un redémarrage efface le marquage. La limite qu’il marque n’est jamais 0&nbsp;: avec `session_absolute_max_age = 0`, une connexion non mémorisée dure `session_max_age`, ou deux semaines. Les réglages sont dans [Configuration](configuration.md#authentication-settings).
+`last_active_at` est écrit au plus une fois par minute. Le `start_new_session_for(user, remember:)` généré appelle `session.restart_lifetime!`, puis `session.stamp_lifetime!(seconds, persistent)`, dans cet ordre&nbsp;: un redémarrage efface le marquage. La limite qu’il marque n’est jamais 0&nbsp;: avec `session_absolute_max_age = 0`, une connexion non mémorisée dure `session_max_age`, ou deux semaines. La limite marquée compte à partir de la connexion&nbsp;: `session_refresh_interval` ne la prolonge donc pas. Les réglages sont dans [Configuration](configuration.md#authentication-settings).
 
 ## Verrouillage
 
