@@ -454,6 +454,7 @@ GEMFILE = <<~RUBY
   gem "image_processing"
   gem "devise", github: "heartcombo/devise" #! gems.devise
   gem "left_pad" #! gems.unknown
+  gem "csv" #! gems.csv
   gem "billing", path: "engines/billing" #! gems.local
   path "engines" do
     gem "shop" #! gems.local

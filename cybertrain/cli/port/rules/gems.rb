@@ -196,6 +196,8 @@ module Cybertrain
              decide: "Keep in Rails, or read what you need by hand"
         gems %w[pdf-reader prawn prawn-table wicked_pdf grover pdfkit hexapdf caxlsx caxlsx_rails axlsx roo rubyXL],
              :unsupported, :L, "no PDF or spreadsheet library", moving, decide: "Keep in Rails, or drop"
+        gems %w[csv], :check, :S,
+             "`Cybertrain::Csv.generate` writes an export; to read CSV, `csv` is a library Spinel ships", requests
         gems %w[commonmarker redcarpet kramdown rouge], :unsupported, :L,
              "no Markdown or highlighting library", moving,
              decide: "Keep in Rails, render in the page, or write the part of Markdown you need"
