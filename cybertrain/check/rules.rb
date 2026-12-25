@@ -54,11 +54,12 @@ require "cybertrain/check/rules/helper_calls"
 require "cybertrain/check/rules/actions"
 require "cybertrain/check/rules/components"
 require "cybertrain/check/rules/route_helpers"
+require "cybertrain/check/rules/translations"
 
 module Cybertrain
   module Check
     module Rules
-      @families = [Generated, TemplateSyntax, Rendering, HelperCalls, Actions, Components, RouteHelpers]
+      @families = [Generated, TemplateSyntax, Rendering, HelperCalls, Actions, Components, RouteHelpers, Translations]
     end
   end
 end

@@ -1,0 +1,17 @@
+ok   a missing key in a template: its place, the one meant, and the edit
+ok   a lazy key: by the template's own name, partials and components too
+ok   a key that is no text: plural forms without count:, a group, a list
+ok   a missing argument, and a misspelled one with its edit
+ok   a missing argument in every plural form, and, as a warning, in some forms or locales
+ok   in Ruby: t in an action, lazy and in full, and I18n.t anywhere
+ok   in a concern of the controllers, a key in full
+ok   a disable comment
+ok   a template nothing renders: a warning
+ok   silent: texts the dictionaries have, the framework's own, and one only some locales have
+ok   silent, and counted: what the call does not say, in a template
+ok   silent, and counted: what the call does not say, in Ruby
+ok   silent, and counted: a lazy key whose action is not known
+ok   a lazy key with several scopes is missing only when every one misses it
+ok   silent: a t or an I18n that is not the framework's
+ok   the available locales: those of config/app.rb, or every dictionary's when it does not say
+16 tests, 83 assertions, 0 failures

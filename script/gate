@@ -491,8 +491,10 @@ else
 
   # The rules of `cybertrain check` find nothing in the examples, warnings
   # included: a finding there is a false one, or a fault of the example.
+  packages = [["ruby", "script/spinel_http_path.rb"], ["ruby", "script/spin_package_path.rb", "spinel-telemetry"]]
+             .flat_map { |command| ["-I", Open3.capture2(*command)[0].strip] }
   %w[examples/blog examples/chat].each do |app|
-    found, status = Open3.capture2e("ruby", "-E", "UTF-8", "-I", ROOT, "-I", ".", File.join(ROOT, "cybertrain/check.rb"), "--strict",
+    found, status = Open3.capture2e("ruby", "-E", "UTF-8", "-I", ROOT, *packages, "-I", ".", File.join(ROOT, "cybertrain/check.rb"), "--strict",
                                     chdir: File.join(ROOT, app))
     clean = status.success? && found.empty?
     clean ? ok("cybertrain check finds nothing in #{app}") : fail!("cybertrain check in #{app}", found.lines.first(10).map(&:chomp))

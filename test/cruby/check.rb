@@ -196,5 +196,12 @@ test "a failure of its own is 2, never 1" do
   assert_equal [2, "", "rules not checked: RuntimeError: broken\n"], [status, out, err]
 end
 
+test "without the framework's packages, the translations alone are not checked, and nothing fails" do
+  dir = copy("blog")
+  edit(dir, SHOW) { |text| "<%= render component: \"nope\" %><%= t(\"nope.gone\") %>\n#{text}" }
+  status, report = json(dir, packages: [])
+  assert_equal [1, ["template-component"]], [status, report["findings"].map { |f| f["rule"] }]
+  assert_equal %w[i18n-missing-argument i18n-missing-key], report["skipped"].map { |skip| skip["rule"] } - %w[stale-lock stale-gen]
+end
 
 Cybertrain::Test.run!
