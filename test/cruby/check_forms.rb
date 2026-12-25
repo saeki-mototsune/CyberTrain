@@ -44,6 +44,14 @@ test "a field of the first level, of a tag helper and of a search form" do
   end
 end
 
+test "a field of a level, which the action reads outside it" do
+  app = CheckApp.of("blog", "app/views/passwords/new.html.erb" => ["form_with(", "form_with(scope: :user, "])
+  assert_equal ["this field sends user[email_address] to passwords#create, which reads email_address by itself"],
+               app.report.findings.map(&:message)
+  assert_silent app.change("app/controllers/passwords_controller.rb",
+                           ["User.normalize_email_address(params[:email_address]", "User.normalize_email_address(params.dig(:user, :email_address)"])
+end
+
 test "a list's field and a value's, each permitted as the other" do
   app = form("<%= f.select :body, [\"a\"], multiple: true %><%= f.text_field :title %>",
              "params.require(:article).permit(:body, title: [])")

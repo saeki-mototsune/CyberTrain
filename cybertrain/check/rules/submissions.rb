@@ -95,7 +95,7 @@ module Cybertrain
 
             level = answers.filter_map { |_, reads| reads.levels[first] }.first
             listed = rest.size == 1 && level ? level.listed : answers.flat_map { |_, reads| reads.top.to_a }
-            return other_kind(form, field, answers, level) if rest.size == 1 && listed.include?(field.name)
+            return elsewhere(form, field, answers, first, level) if rest.size == 1 && listed.include?(field.name)
 
             near = Check.similar(field.name, listed)
             close = Check.nearest(field.name, near)
@@ -113,6 +113,15 @@ module Cybertrain
 
             level = reads.levels[first]
             level ? level.takes?(rest, field.list) : reads.top.include?(first)
+          end
+
+          # The action reads the name, but not from there or not as that.
+          def elsewhere(form, field, answers, first, level)
+            return other_kind(form, field, answers, level) if level
+
+            add("form-field-dropped", form, at(field), field.name,
+                "this field sends #{field.written} to #{actions(answers)}, which reads #{field.name} by itself",
+                fixes: [hint("read it from #{first}, or give the form no scope")])
           end
 
           # `permit(:tag_ids)` for several boxes, `permit(tag: [])` for one.

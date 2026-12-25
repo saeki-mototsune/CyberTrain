@@ -45,6 +45,8 @@ module Cybertrain
 
         def self.ignored(findings, source, call, name, at, known)
           span = source.name_span(at, name) || source.span(at)
+          # link_to reads method: to refuse it.
+          known -= ["method"] if call.name.start_with?("link_to")
           near = Check.similar(name, known)
           close = Check.nearest(name, near)
           fixes = []

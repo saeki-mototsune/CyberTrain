@@ -1,5 +1,6 @@
 ok   a field the action's list does not have
 ok   a field of the first level, of a tag helper and of a search form
+ok   a field of a level, which the action reads outside it
 ok   a list's field and a value's, each permitted as the other
 ok   nested attributes, and those the list leaves out
 ok   fields the action reads in another way
@@ -13,4 +14,4 @@ ok   a permitted name the record has no attribute for
 ok   a permitted name that is taken out, or that a setter of the model's takes
 ok   a permitted name no form sends, when asked for
 ok   a disable comment above each
-15 tests, 61 assertions, 0 failures
+16 tests, 63 assertions, 0 failures
