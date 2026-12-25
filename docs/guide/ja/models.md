@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: e8c676e3f5b550bda7b1526ea8bb228b36b1afb108b630e4c154d17ce9b313e7
+source_sha256: 4e4d8edf1cf9df3e41372ab9ae1542b4059b8d6e80770ef000b68e2ad95e1fba
 ---
 # モデルとデータベース
 
@@ -799,8 +799,9 @@ json カラムを使ってください。`normalizes` はデータベースか�
 ```ruby
 # app/controllers/articles_controller.rb
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.page(params.page_number, per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.page(params.page_number, per: 20)
+  @articles = articles.to_a
 end
 ```
 
@@ -815,11 +816,11 @@ end
 `params.page_number` は 1 から始まる `page` パラメーターです。ない場合や数値でない場合は 1 で、`1..max_page`（`config.max_page`。デフォルトは 10000、`CYBERTRAIN_MAX_PAGE`）に収められます。上限のないテキストを `String#to_i` に渡すことは決してありません。Spinel では 2**63-1 を超えると `RangeError` を出すためです。`params.int(:per, default: 20,
 min: 1, max: 100)` は、任意のキーに対する同じ上限付きの読み取りです（省略可能な `-` と最大 18 桁の数字。それ以外はデフォルト値。`min..max` に収められます）。
 
-`relation.page(n, per: 50)` はリレーションに `LIMIT per OFFSET (n - 1) * per` を設定し（それ以前の `limit`/`offset` を置き換えるので、最後に呼んでください）、`n` を同じ方法で収めるので、オフセットが `(max_page - 1) * per` を超えることはありません。そして `Cybertrain::Page` を返します：`number`、`per`、`row_offset`、`next?`（範囲に対する 1 回の `SELECT 1 ... LIMIT per + 1` で問い合わせ、`COUNT(*)` は使いません）、`prev?`、`next_number`、`prev_number`。行はリレーションに残るので、`@articles.each` は型付きの `Article` を渡します。1..1000 の範囲外の `per` は `ArgumentError` です。
+`relation.page(n, per: 50)` はリレーションに `LIMIT per OFFSET (n - 1) * per` を設定し（それ以前の `limit`/`offset` を置き換えるので、最後に呼んでください）、`n` を同じ方法で収めるので、オフセットが `(max_page - 1) * per` を超えることはありません。そして `Cybertrain::Page` を返します：`number`、`per`、`row_offset`、`next?`（範囲に対する 1 回の `SELECT 1 ... LIMIT per + 1` で問い合わせ、`COUNT(*)` は使いません）、`prev?`、`next_number`、`prev_number`。行はリレーションに残るので、`articles.to_a` が型付きの `Article` の配列を返し、テンプレートはそれをループします。1..1000 の範囲外の `per` は `ArgumentError` です。
 
 `paginate @page, path` は `<nav class="pager">` をレンダリングし、「Newer」のリンク（`rel="prev"`）、「Page N」、「Older」のリンク（`rel="next"`）を含めます。該当するページがなければ、それぞれ省かれます。リンクは現在のクエリ文字列を保ったまま `page` を置き換え（1 ページ目では取り除きます）、再エンコードしてエスケープするので、検索やフィルターはページをめくっても残ります。独自のクエリ文字列を持つパス（`"/search?q=x"`）では、代わりにそちらを使います。
 
-スキャフォールドの index ビューはすべてのレコードを一覧します。ページ分けするには上の 3 行を追加してください。
+スキャフォールドの index ビューはすべてのレコードを一覧します。ページ分けするには上の 4 行を追加してください。
 
 ### キーセットページネーション
 
@@ -827,8 +828,9 @@ min: 1, max: 100)` は、任意のキーに対する同じ上限付きの読み�
 
 ```ruby
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.keyset_page(after: params[:after], per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.keyset_page(after: params[:after], per: 20)
+  @articles = articles.to_a
 end
 ```
 
