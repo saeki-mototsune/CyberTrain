@@ -1,6 +1,6 @@
 ---
 description: "開いているページをリロードなしで更新。Server-Sent Events か WebSocket で流す Turbo Streams を、アクション・ジョブ・フィードからブロードキャスト。"
-source_sha256: 60a8f8487f9ea587e0a1c8b048d5a9f5e371130f470c2ccb3fb3eb7706aab3df
+source_sha256: bbaff85e29c7eac3b705344662e741417d0e5a5577faf0413113d2a260894351
 ---
 # リアルタイム：ブラウザーへのストリーム
 
@@ -189,6 +189,19 @@ end
 - `Stream.max_id` は先頭、つまり最大の id です（最初のブロードキャストの前は 0）。クライアントが id を送ってこないときはここから始めます。
 - `Stream.clamp_cursor(cursor)` は先頭を超える id（別のデータベースのもの、作り直したデータベースのもの、作られた値）を先頭まで下げるので、次のブロードキャストはちゃんと送られます。それ以外の id はそのままです。
 - `Stream.cursor_gap?(cursor)` は、`cursor` より後の行がすでに削除されている（クライアントが `stream_retention` より長く離れていた）か、id が先頭を超えているときに true です。そのとき再送には欠けがあるので、上の `event: gap` のように、クライアントに再読み込みを促してください。残っている最も古い行のすぐ下に使われなかった id があると true を返すことがあるので、余分な再読み込みは起こりえますが、欠けを見逃すことはありません。先頭が戻らないよう、ポーラーは最新の行を古さにかかわらず残します。
+
+`Stream.last_id(names)` は、指定したストリームのメッセージのうちテーブルに残っているものの最新の id で、1 つもなければ 0 です（一度もブロードキャストされていないか、`stream_retention` を過ぎてすべて削除された場合）。`Stream.replay` と同じく配列を受け取ります。`Last-Event-ID` が先頭を超えているクライアント（データベースを作り直した、または別の環境の id を持っている）に現在の状態をすぐ届けたいときは、`clamp_cursor` ではなくこちらを使います。`clamp_cursor` はテーブル全体の先頭まで下げるので、次のブロードキャストまで何も届きません。この方法は、各メッセージが状態の全体を持つストリームに向いています。上のアクションでは、`cursor = ...` の行を次のように置き換えます：
+
+```ruby app/controllers/feeds_controller.rb (抜粋)
+last = request.header("last-event-id").to_s
+cursor = Cybertrain::Stream.max_id
+if !last.empty? && last.to_i <= cursor
+  cursor = last.to_i
+elsif !last.empty?
+  newest = Cybertrain::Stream.last_id(["orders"])
+  cursor = newest - 1 if newest > 0   # 最新の 1 件を再送する
+end
+```
 
 これは普通のアクションです：クライアントの認証と、読んでよいストリームの判断はここで行ってください（署名付きストリームトークンは標準のエンドポイントのものです）。MySQL では、[ブロードキャストがページに届くまで](#how-a-broadcast-reaches-a-page) にあるトランザクションの注意が、ポーラーと同じくこのループにも当てはまります。
 
