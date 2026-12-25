@@ -60,7 +60,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `route-unknown-helper` | error | a `_path` or `_url` helper that no route has |
 | `route-helper-arguments` | error | a route helper without a value for each segment |
 | `route-missing-action` | error | a route to a controller or an action that does not exist |
-| `callback-undefined-method` | error | a callback that names a method the controller does not have |
+| `callback-undefined-method` | error | a callback that names a method the controller does not have, or has an option it does not take (`if:`) |
 | `model-undefined-method` | error | a method that a model, a record or a relation does not have |
 | `model-unknown-column` | error | a query that names a column or an association the model does not have |
 | `model-unassignable-key` | error | a key in `new`, `create` or `update` that no column or writer takes |
@@ -73,7 +73,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `n-plus-one` | warning | an association or a query read once for each record of a list |
 | `index-foreign-key` | warning | a `belongs_to` whose column has no index |
 | `index-uniqueness` | warning | a `uniqueness` validation without a unique index |
-| `index-order-limit` | warning | the first rows in the order of a column without an index |
+| `index-order-limit` | warning | the newest rows by a date or time without an index |
 | `index-where` | warning, off | a condition on a column without an index |
 | `form-field-dropped` | warning | a form's field that the action it is sent to does not read or permit |
 | `form-missing-scope` | warning | a form without the level of parameters that its action requires |
@@ -176,7 +176,7 @@ shared.more is in en, and not in ja [i18n-locale-gap]
 shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 ```
 
-Only the locales of `config.i18n_available_locales` count. A regional locale (`pt-BR`) may leave to its language (`pt`) what it does not have, a locale with less than half of the texts is taken as begun, and the names, messages and formats the framework has a text for in any case (`activerecord`, `errors`, `number`, `date` and the like) are not compared.
+Only the locales of `config.i18n_available_locales` count. A regional locale (`pt-BR`) may leave to its language (`pt`) what it does not have, a locale with less than half of the texts is taken as begun, and the names, messages and formats the framework has a text for in any case (`activerecord`, `errors`, `number`, `date` and the like) are not compared. A section at the top (`backoffice:`) of which a locale has nothing at all is left alone, and so is a text that says less than the other: two texts are reported when each has a `%{name}` the other lacks.
 
 ### Models, columns and queries
 
@@ -234,9 +234,9 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` stands at the read and names the place where the list is made; the repair, `.includes(:comments)`, belongs there ([Preloading with `includes`](associations.md#preloading-with-includes)). It follows the list through instance variables, templates, partials, components, helpers and the models' own methods. It is silent when the list loads the association, for a list whose literal limit is at most five or whose limit it cannot read, in a cached fragment (`cache`), for a list it cannot follow, and for a query beside a write in the same loop. `count`, `exists?` and `pluck` ask the database even when the association is loaded: use `size`, `empty?` or `to_a` there.
+`n-plus-one` stands at the read and names the place where the list is made; the repair, `.includes(:comments)`, belongs there ([Preloading with `includes`](associations.md#preloading-with-includes)). It follows the list through instance variables, templates, partials, components, helpers and the models' own methods. The repair is an edit only where every record of the list comes to a read of the whole association. Where a condition may keep some of them from it, or Ruby reads a part (`article.comments.size`, `first`, `limit(3)`), loading everything can cost more than it saves: the `fix:` is then a hint, such as one query for all the records (`count_by`) or a counter cache. The rule is silent for a read that a condition on the record itself picks, when the list loads the association, for a list whose literal limit is at most five or whose limit it cannot read, in a cached fragment (`cache`), for a list it cannot follow, and for a query beside a write in the same loop. `count`, `exists?` and `pluck` ask the database even when the association is loaded: use `size`, `empty?` or `to_a` there. `find`, `find_by` and `first` of a relation load nothing that `includes` names: give it to the next query, `room.messages.includes(:user)`.
 
-An index counts when its first column is the one asked for, whether a migration made it with `add_index` or with SQL. The fix is the line for a new migration. `index-foreign-key` is silent on MySQL, which indexes foreign keys itself. For a table that stays small, say so in a comment ([Switching a rule off](#switching-a-rule-off)).
+An index counts when its first column is the one asked for, whether a migration made it with `add_index` or with SQL. The fix is the line for a new migration. `index-foreign-key` is silent on MySQL, which indexes foreign keys itself. `index-order-limit` looks at dates and times only, the order of a list that grows. For a table that stays small, say so in a comment ([Switching a rule off](#switching-a-rule-off)).
 
 ### Forms and parameters
 
@@ -283,7 +283,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-A validation reads columns and declared attributes only, so one of an association or of a method fails for every record: `validates :author, presence: true` is one, and a `belongs_to` checks its record by itself. `only:` and `except:` take an Array of Symbols: `only: :show` and `only: %w[show]` are reported too, as the first raises and the second equals no action. An instance variable counts as given when any controller that renders the template assigns it, in an action, a callback or a concern.
+A validation reads columns and declared attributes only, so one of an association or of a method fails for every record: `validates :author, presence: true` is one, and a `belongs_to` checks its record by itself. `only:` and `except:` take an Array of Symbols: `only: :show` and `only: %w[show]` are reported too, as the first raises and the second equals no action. A concern or a class above may name any of the seven actions of a resource, whichever a controller has. An instance variable counts as given when any controller that renders the template assigns it, in an action, a callback or a concern.
 
 ### Generated files
 

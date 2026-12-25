@@ -1,5 +1,5 @@
 ---
-source_sha256: 87eb144306af1084f617d5c6cc333ef7e463a2d35fe52add9ffbe659e4250643
+source_sha256: 0c5356b0eb224da32d6aa961f24a37ba0e32c9df73f1fe90735334e22d0aa5e0
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -61,7 +61,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `route-unknown-helper` | エラー | どのルートにもない `_path` や `_url` のヘルパー |
 | `route-helper-arguments` | エラー | セグメントの値が足りないルートヘルパー |
 | `route-missing-action` | エラー | 存在しないコントローラーやアクションへのルート |
-| `callback-undefined-method` | エラー | コントローラーにないメソッドを指すコールバック |
+| `callback-undefined-method` | エラー | コントローラーにないメソッドを指すか、受け取らないオプション（`if:`）を持つコールバック |
 | `model-undefined-method` | エラー | モデル、レコード、リレーションにないメソッド |
 | `model-unknown-column` | エラー | モデルにないカラムや関連を指すクエリー |
 | `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
@@ -74,7 +74,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `n-plus-one` | 警告 | リストのレコードごとに 1 回ずつ読まれる関連付けやクエリー |
 | `index-foreign-key` | 警告 | カラムにインデックスのない `belongs_to` |
 | `index-uniqueness` | 警告 | 一意インデックスのない `uniqueness` バリデーション |
-| `index-order-limit` | 警告 | インデックスのないカラムの順で先頭の行を取るクエリー |
+| `index-order-limit` | 警告 | インデックスのない日付や時刻の順で新しい行を取るクエリー |
 | `index-where` | 警告、無効 | インデックスのないカラムへの条件 |
 | `form-field-dropped` | 警告 | 送り先のアクションが読みも許可もしないフォームのフィールド |
 | `form-missing-scope` | 警告 | アクションが必須とする階層のパラメーターを送らないフォーム |
@@ -177,7 +177,7 @@ shared.more is in en, and not in ja [i18n-locale-gap]
 shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 ```
 
-対象は `config.i18n_available_locales` のロケールだけです。地域のロケール（`pt-BR`）は、持たないものを言語のロケール（`pt`）に任せてかまいません。文言が半分に満たないロケールは作りかけとみなします。フレームワークが必ず文言を持つ名前、メッセージ、書式（`activerecord`、`errors`、`number`、`date` など）は比べません。
+対象は `config.i18n_available_locales` のロケールだけです。地域のロケール（`pt-BR`）は、持たないものを言語のロケール（`pt`）に任せてかまいません。文言が半分に満たないロケールは作りかけとみなします。フレームワークが必ず文言を持つ名前、メッセージ、書式（`activerecord`、`errors`、`number`、`date` など）は比べません。ロケールがまるごと持たない最上位のセクション（`backoffice:`）と、もう一方より言葉の少ない文言も対象外です。2 つの文言は、互いに相手にない `%{name}` を持つときに報告します。
 
 ### モデル、カラム、クエリー
 
@@ -235,9 +235,9 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` は読んだ箇所に付き、リストを作った場所を示します。修正の `.includes(:comments)` はそこに書きます（[`includes` で先読みする](associations.md#preloading-with-includes)）。リストは、インスタンス変数、テンプレート、パーシャル、コンポーネント、ヘルパー、モデル自身のメソッドを通して追いかけます。リストが関連付けを読み込んでいるとき、リテラルの上限が 5 以下か上限の読めないリスト、キャッシュされた断片（`cache`）の中、追いかけられないリスト、同じループの中で書き込みと並ぶクエリーについては何も言いません。`count`、`exists?`、`pluck` は、関連付けを読み込んであってもデータベースに尋ねます。そこでは `size`、`empty?`、`to_a` を使ってください。
+`n-plus-one` は読んだ箇所に付き、リストを作った場所を示します。修正の `.includes(:comments)` はそこに書きます（[`includes` で先読みする](associations.md#preloading-with-includes)）。リストは、インスタンス変数、テンプレート、パーシャル、コンポーネント、ヘルパー、モデル自身のメソッドを通して追いかけます。修正が編集になるのは、リストのどのレコードも関連付けの全体を読むときだけです。条件によって読まないレコードがありうるときや、Ruby が一部だけを読むとき（`article.comments.size`、`first`、`limit(3)`）は、全部を読み込むほうが高くつくことがあるので、`fix:` はヒントになります。全レコード分をまとめて尋ねる 1 つのクエリー（`count_by`）やカウンターキャッシュなどです。レコード自身についての条件で選ばれた読み取り、リストが関連付けを読み込んでいるとき、リテラルの上限が 5 以下か上限の読めないリスト、キャッシュされた断片（`cache`）の中、追いかけられないリスト、同じループの中で書き込みと並ぶクエリーについては何も言いません。`count`、`exists?`、`pluck` は、関連付けを読み込んであってもデータベースに尋ねます。そこでは `size`、`empty?`、`to_a` を使ってください。リレーションの `find`、`find_by`、`first` は、`includes` に書いたものを読み込みません。次のクエリーに `room.messages.includes(:user)` と書いてください。
 
-インデックスは、尋ねるカラムが先頭のカラムであれば数えます。マイグレーションが `add_index` で作ったか SQL で作ったかは問いません。修正として示すのは、新しいマイグレーションに書く行です。MySQL は外部キーに自分でインデックスを付けるので、`index-foreign-key` は何も言いません。小さいままのテーブルなら、そのことをコメントに書いてください（[規則を無効にする](#switching-a-rule-off)）。
+インデックスは、尋ねるカラムが先頭のカラムであれば数えます。マイグレーションが `add_index` で作ったか SQL で作ったかは問いません。修正として示すのは、新しいマイグレーションに書く行です。MySQL は外部キーに自分でインデックスを付けるので、`index-foreign-key` は何も言いません。`index-order-limit` が見るのは、増えていくリストの順序である日付と時刻だけです。小さいままのテーブルなら、そのことをコメントに書いてください（[規則を無効にする](#switching-a-rule-off)）。
 
 ### フォームとパラメーター
 
@@ -284,7 +284,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-バリデーションが読むのはカラムと宣言した属性だけなので、関連付けやメソッドを対象にすると、どのレコードでも失敗します。`validates :author, presence: true` がその例で、`belongs_to` は相手のレコードを自分で確かめます。`only:` と `except:` は Symbol の配列を取ります。`only: :show` は例外になり、`only: %w[show]` はどのアクションとも等しくないので、どちらも報告します。インスタンス変数は、テンプレートをレンダリングするコントローラーのどれかが、アクション、コールバック、concern のどれかで代入していれば、渡されているとみなします。
+バリデーションが読むのはカラムと宣言した属性だけなので、関連付けやメソッドを対象にすると、どのレコードでも失敗します。`validates :author, presence: true` がその例で、`belongs_to` は相手のレコードを自分で確かめます。`only:` と `except:` は Symbol の配列を取ります。`only: :show` は例外になり、`only: %w[show]` はどのアクションとも等しくないので、どちらも報告します。concern や上のクラスは、コントローラーがどれを持つかにかかわらず、リソースの 7 つのアクションのどれを挙げてもかまいません。インスタンス変数は、テンプレートをレンダリングするコントローラーのどれかが、アクション、コールバック、concern のどれかで代入していれば、渡されているとみなします。
 
 ### 生成されるファイル
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 87eb144306af1084f617d5c6cc333ef7e463a2d35fe52add9ffbe659e4250643
+source_sha256: 0c5356b0eb224da32d6aa961f24a37ba0e32c9df73f1fe90735334e22d0aa5e0
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -61,7 +61,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `route-unknown-helper` | erreur | un helper `_path` ou `_url` qu’aucune route ne fournit |
 | `route-helper-arguments` | erreur | un helper de route sans une valeur pour chaque segment |
 | `route-missing-action` | erreur | une route vers un contrôleur ou une action qui n’existe pas |
-| `callback-undefined-method` | erreur | un callback qui nomme une méthode que le contrôleur n’a pas |
+| `callback-undefined-method` | erreur | un callback qui nomme une méthode que le contrôleur n’a pas, ou qui a une option qu’il ne prend pas (`if:`) |
 | `model-undefined-method` | erreur | une méthode qu’un modèle, un enregistrement ou une relation n’a pas |
 | `model-unknown-column` | erreur | une requête qui nomme une colonne ou une association que le modèle n’a pas |
 | `model-unassignable-key` | erreur | une clé de `new`, `create` ou `update` que ni colonne ni méthode d’écriture n’accepte |
@@ -74,7 +74,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `n-plus-one` | avertissement | une association ou une requête lue une fois pour chaque enregistrement d’une liste |
 | `index-foreign-key` | avertissement | un `belongs_to` dont la colonne n’a pas d’index |
 | `index-uniqueness` | avertissement | une validation `uniqueness` sans index unique |
-| `index-order-limit` | avertissement | les premières lignes dans l’ordre d’une colonne sans index |
+| `index-order-limit` | avertissement | les lignes les plus récentes d’après une date ou une heure sans index |
 | `index-where` | avertissement, inactive | une condition sur une colonne sans index |
 | `form-field-dropped` | avertissement | un champ de formulaire que l’action destinataire ne lit ni ne permet |
 | `form-missing-scope` | avertissement | un formulaire sans le niveau de paramètres que son action exige |
@@ -177,7 +177,7 @@ shared.more is in en, and not in ja [i18n-locale-gap]
 shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 ```
 
-Seules comptent les locales de `config.i18n_available_locales`. Une locale régionale (`pt-BR`) peut laisser à sa langue (`pt`) ce qu’elle n’a pas, une locale qui a moins de la moitié des textes est tenue pour commencée, et les noms, messages et formats pour lesquels le framework a de toute façon un texte (`activerecord`, `errors`, `number`, `date` et autres) ne sont pas comparés.
+Seules comptent les locales de `config.i18n_available_locales`. Une locale régionale (`pt-BR`) peut laisser à sa langue (`pt`) ce qu’elle n’a pas, une locale qui a moins de la moitié des textes est tenue pour commencée, et les noms, messages et formats pour lesquels le framework a de toute façon un texte (`activerecord`, `errors`, `number`, `date` et autres) ne sont pas comparés. Une section de premier niveau (`backoffice:`) dont une locale n’a rien du tout est laissée de côté, de même qu’un texte qui en dit moins que l’autre&nbsp;: deux textes sont signalés quand chacun a un `%{name}` que l’autre n’a pas.
 
 ### Modèles, colonnes et requêtes
 
@@ -235,9 +235,9 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` se place à la lecture et nomme l’endroit où la liste est construite&nbsp;; c’est là que va la réparation, `.includes(:comments)` ([Précharger avec `includes`](associations.md#preloading-with-includes)). La règle suit la liste à travers les variables d’instance, les templates, les partiels, les composants, les helpers et les méthodes des modèles. Elle se tait quand la liste charge l’association, pour une liste dont la limite littérale est de cinq au plus ou dont elle ne peut pas lire la limite, dans un fragment en cache (`cache`), pour une liste qu’elle ne peut pas suivre, et pour une requête à côté d’une écriture dans la même boucle. `count`, `exists?` et `pluck` interrogent la base même quand l’association est chargée&nbsp;: utilisez là `size`, `empty?` ou `to_a`.
+`n-plus-one` se place à la lecture et nomme l’endroit où la liste est construite&nbsp;; c’est là que va la réparation, `.includes(:comments)` ([Précharger avec `includes`](associations.md#preloading-with-includes)). La règle suit la liste à travers les variables d’instance, les templates, les partiels, les composants, les helpers et les méthodes des modèles. La réparation n’est une modification que si chaque enregistrement de la liste arrive à une lecture de toute l’association. Quand une condition peut en écarter certains, ou que Ruby n’en lit qu’une partie (`article.comments.size`, `first`, `limit(3)`), tout charger peut coûter plus que cela n’épargne&nbsp;: le `fix:` est alors une indication, par exemple une requête pour tous les enregistrements (`count_by`) ou un compteur en cache. La règle se tait pour une lecture que choisit une condition sur l’enregistrement lui-même, quand la liste charge l’association, pour une liste dont la limite littérale est de cinq au plus ou dont elle ne peut pas lire la limite, dans un fragment en cache (`cache`), pour une liste qu’elle ne peut pas suivre, et pour une requête à côté d’une écriture dans la même boucle. `count`, `exists?` et `pluck` interrogent la base même quand l’association est chargée&nbsp;: utilisez là `size`, `empty?` ou `to_a`. `find`, `find_by` et `first` d’une relation ne chargent rien de ce que nomme `includes`&nbsp;: donnez-le à la requête suivante, `room.messages.includes(:user)`.
 
-Un index compte quand sa première colonne est celle qui est demandée, qu’une migration l’ait créé avec `add_index` ou en SQL. La correction est la ligne d’une nouvelle migration. `index-foreign-key` se tait sous MySQL, qui indexe lui-même les clés étrangères. Pour une table qui reste petite, dites-le dans un commentaire ([Désactiver une règle](#switching-a-rule-off)).
+Un index compte quand sa première colonne est celle qui est demandée, qu’une migration l’ait créé avec `add_index` ou en SQL. La correction est la ligne d’une nouvelle migration. `index-foreign-key` se tait sous MySQL, qui indexe lui-même les clés étrangères. `index-order-limit` ne regarde que les dates et les heures, l’ordre d’une liste qui grandit. Pour une table qui reste petite, dites-le dans un commentaire ([Désactiver une règle](#switching-a-rule-off)).
 
 ### Formulaires et paramètres
 
@@ -284,7 +284,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-Une validation ne lit que les colonnes et les attributs déclarés&nbsp;: celle d’une association ou d’une méthode échoue donc pour chaque enregistrement. `validates :author, presence: true` en est une, et un `belongs_to` vérifie lui-même son enregistrement. `only:` et `except:` prennent un Array de Symbols&nbsp;: `only: :show` et `only: %w[show]` sont signalés aussi, car le premier lève une exception et le second n’est égal à aucune action. Une variable d’instance est tenue pour donnée dès qu’un contrôleur qui rend le template l’affecte, dans une action, un callback ou un concern.
+Une validation ne lit que les colonnes et les attributs déclarés&nbsp;: celle d’une association ou d’une méthode échoue donc pour chaque enregistrement. `validates :author, presence: true` en est une, et un `belongs_to` vérifie lui-même son enregistrement. `only:` et `except:` prennent un Array de Symbols&nbsp;: `only: :show` et `only: %w[show]` sont signalés aussi, car le premier lève une exception et le second n’est égal à aucune action. Un concern ou une classe parente peut nommer n’importe laquelle des sept actions d’une ressource, quelles que soient celles du contrôleur. Une variable d’instance est tenue pour donnée dès qu’un contrôleur qui rend le template l’affecte, dans une action, un callback ou un concern.
 
 ### Fichiers générés
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 87eb144306af1084f617d5c6cc333ef7e463a2d35fe52add9ffbe659e4250643
+source_sha256: 0c5356b0eb224da32d6aa961f24a37ba0e32c9df73f1fe90735334e22d0aa5e0
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -61,7 +61,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `route-unknown-helper` | 错误 | 没有任何路由提供的 `_path` 或 `_url` 辅助方法 |
 | `route-helper-arguments` | 错误 | 没有为每个路径段提供值的路由辅助方法 |
 | `route-missing-action` | 错误 | 指向不存在的控制器或动作的路由 |
-| `callback-undefined-method` | 错误 | 指定了控制器中没有的方法的回调 |
+| `callback-undefined-method` | 错误 | 指定了控制器中没有的方法、或带有它不接受的选项（`if:`）的回调 |
 | `model-undefined-method` | 错误 | 模型、记录或关系没有的方法 |
 | `model-unknown-column` | 错误 | 指定了模型没有的列或关联的查询 |
 | `model-unassignable-key` | 错误 | 传给 `new`、`create` 或 `update`、而没有列或写入方法接受的键 |
@@ -74,7 +74,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `n-plus-one` | 警告 | 对列表的每条记录各读取一次的关联或查询 |
 | `index-foreign-key` | 警告 | 列上没有索引的 `belongs_to` |
 | `index-uniqueness` | 警告 | 没有唯一索引的 `uniqueness` 验证 |
-| `index-order-limit` | 警告 | 按没有索引的列排序后取前几行 |
+| `index-order-limit` | 警告 | 按没有索引的日期或时间取最新的几行 |
 | `index-where` | 警告，关闭 | 对没有索引的列的条件 |
 | `form-field-dropped` | 警告 | 目标动作既不读取也不允许的表单字段 |
 | `form-missing-scope` | 警告 | 没有发送动作所要求的那一层参数的表单 |
@@ -177,7 +177,7 @@ shared.more is in en, and not in ja [i18n-locale-gap]
 shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
 ```
 
-只看 `config.i18n_available_locales` 中的语言区域。地区性的语言区域（`pt-BR`）可以把自己没有的留给它的语言（`pt`）；文本不到一半的语言区域视为刚开始翻译；框架无论如何都有文本的名称、消息和格式（`activerecord`、`errors`、`number`、`date` 等）不作比较。
+只看 `config.i18n_available_locales` 中的语言区域。地区性的语言区域（`pt-BR`）可以把自己没有的留给它的语言（`pt`）；文本不到一半的语言区域视为刚开始翻译；框架无论如何都有文本的名称、消息和格式（`activerecord`、`errors`、`number`、`date` 等）不作比较。某个语言区域完全没有的顶层部分（`backoffice:`）不作判断，比另一方说得少的文本也一样：只有两个文本各有对方没有的 `%{name}` 时才报告。
 
 ### 模型、列与查询
 
@@ -235,9 +235,9 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` 标在读取之处，并指出列表是在哪里建立的；修复 `.includes(:comments)` 应写在那里（[用 `includes` 预加载](associations.md#preloading-with-includes)）。它沿着实例变量、模板、局部模板、组件、辅助方法和模型自己的方法跟踪列表。以下情形它不出声：列表已加载该关联；列表的字面上限不超过五，或上限无法读出；位于缓存片段（`cache`）之中；列表无法跟踪；查询与写入在同一个循环里。`count`、`exists?` 和 `pluck` 即使关联已加载也会查询数据库：在那里请用 `size`、`empty?` 或 `to_a`。
+`n-plus-one` 标在读取之处，并指出列表是在哪里建立的；修复 `.includes(:comments)` 应写在那里（[用 `includes` 预加载](associations.md#preloading-with-includes)）。它沿着实例变量、模板、局部模板、组件、辅助方法和模型自己的方法跟踪列表。只有列表中的每条记录都会读取整个关联时，修复才是一处编辑。如果某个条件可能使一部分记录不去读取，或者 Ruby 只读取其中一部分（`article.comments.size`、`first`、`limit(3)`），全部加载可能得不偿失：这时 `fix:` 是一条提示，例如为所有记录只查询一次（`count_by`），或使用计数缓存。以下情形它不出声：由针对记录自身的条件挑选出的读取；列表已加载该关联；列表的字面上限不超过五，或上限无法读出；位于缓存片段（`cache`）之中；列表无法跟踪；查询与写入在同一个循环里。`count`、`exists?` 和 `pluck` 即使关联已加载也会查询数据库：在那里请用 `size`、`empty?` 或 `to_a`。关系的 `find`、`find_by` 和 `first` 不会加载 `includes` 所写的内容：请写在下一个查询上，`room.messages.includes(:user)`。
 
-只要索引的第一列就是所查询的列，它就算数，无论迁移是用 `add_index` 还是用 SQL 建立的。给出的修复是写进新迁移的那一行。MySQL 会自己为外键建立索引，所以 `index-foreign-key` 在那里不出声。如果某张表一直很小，请在注释中说明（[停用一条规则](#switching-a-rule-off)）。
+只要索引的第一列就是所查询的列，它就算数，无论迁移是用 `add_index` 还是用 SQL 建立的。给出的修复是写进新迁移的那一行。MySQL 会自己为外键建立索引，所以 `index-foreign-key` 在那里不出声。`index-order-limit` 只看日期和时间，也就是不断增长的列表的顺序。如果某张表一直很小，请在注释中说明（[停用一条规则](#switching-a-rule-off)）。
 
 ### 表单与参数
 
@@ -284,7 +284,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-验证只读取列和声明的属性，所以对关联或方法的验证在每条记录上都会失败：`validates :author, presence: true` 就是一例，而 `belongs_to` 会自己检查它的记录。`only:` 和 `except:` 接受 Symbol 的数组：`only: :show` 和 `only: %w[show]` 也会报告，因为前者会抛出异常，后者不等于任何动作。只要渲染该模板的任何一个控制器在动作、回调或 concern 中赋过值，实例变量就算已给出。
+验证只读取列和声明的属性，所以对关联或方法的验证在每条记录上都会失败：`validates :author, presence: true` 就是一例，而 `belongs_to` 会自己检查它的记录。`only:` 和 `except:` 接受 Symbol 的数组：`only: :show` 和 `only: %w[show]` 也会报告，因为前者会抛出异常，后者不等于任何动作。concern 或上层类可以写资源的七个动作中的任何一个，不论控制器有哪几个。只要渲染该模板的任何一个控制器在动作、回调或 concern 中赋过值，实例变量就算已给出。
 
 ### 生成的文件
 
