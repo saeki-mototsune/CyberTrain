@@ -1360,6 +1360,23 @@ string with `page` replaced (page 1 drops it), re-encoded and escaped, so a
 search or filter survives paging, and a path with its own query string
 (`"/search?q=x"`) uses that one instead.
 
+When `page` already means something else, or one page shows two lists, give
+the parameter another name in both places, a String or a Symbol:
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+Each `paginate` replaces only its own parameter and keeps the others, so
+moving one list leaves the other where it was. The name is a top-level
+parameter: `param: "list[page]"` is an `ArgumentError`.
+
 The scaffold's index view lists every record; add the three lines above to
 page it.
 
@@ -1389,7 +1406,8 @@ end
   for the next page, `""` on the last one) and `first?`. `after:` nil or `""`
   is the first page. `paginate @page, articles_path` renders a "First" link,
   except on the first page, and an "Older" link with `after=`, keeping the
-  rest of the query string.
+  rest of the query string. `param: "older_than"` renames `after` in the links;
+  read it with `after: params[:older_than]`.
 - **The order.** The relation's own columns, each ascending or descending
   (`order("views DESC, title")`), by id when there is none. The id is added
   as the last column, in the direction of the one before it, so rows with

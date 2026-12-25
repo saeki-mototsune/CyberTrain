@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 56fbdd482ddc9cdb9d32651b40bcda934e0adba913015e44698f3aa15b1d87ca
+source_sha256: 867f97ccec200641a808ca593a6275fef399b93e2547a2430fa552d576d0c6ff
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -318,7 +318,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `request_path` | | 現在のパス。コントローラーがなければ `""` |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` はそのまま、`Model` → メンバーのルート、`[parent, child]` → ネストしたルート、`[:admin, record]` → namespace のルート。キーワードはパスヘルパーと同じように付く（`url_for("/x", format: :csv)` → `/x.csv`） |
 | `current_page?` | `current_page?(path)` | この GET か HEAD のリクエストが `path` へのものか（末尾のスラッシュは問わない。`path` にクエリがあればクエリも一致する必要がある）。レコードや Array は `url_for` を通す。ほかのメソッドなら false。リクエストが必要 |
-| `paginate` | `paginate(page, path)` | `page` は `Cybertrain::Page`（`Relation#page` から）。`<nav class="pager">` をレンダリングし、「Newer」（`rel="prev"`）、`<span class="pager-current">Page N</span>`、「Older」（`rel="next"`）を含める。該当するページがなければリンクは省かれる。各リンクは `path` に、`page` を置き換えた（1 ページ目では取り除いた）現在のリクエストのクエリ文字列を付けたもので、再エンコードされ HTML エスケープされる。独自の `?query` を持つ `path` では代わりにそれを使う。`Page` はテンプレートの中で `number`、`per`、`row_offset`、`next?`、`prev?`、`next_number`、`prev_number` にも応える（`<% if @page.next? %>`）。`Cybertrain::KeysetPage`（`Relation#keyset_page` から）では、最初のページ以外で「First」、次のページがあれば `page` の代わりに `after` を付けた「Older」をレンダリングする。`per`、`next?`、`next_cursor`、`first?` に応える |
+| `paginate` | `paginate(page, path, param:)` | `page` は `Cybertrain::Page`（`Relation#page` から）。`<nav class="pager">` をレンダリングし、「Newer」（`rel="prev"`）、`<span class="pager-current">Page N</span>`、「Older」（`rel="next"`）を含める。該当するページがなければリンクは省かれる。各リンクは `path` に、`page` を置き換えた（1 ページ目では取り除いた）現在のリクエストのクエリ文字列を付けたもので、再エンコードされ HTML エスケープされる。独自の `?query` を持つ `path` では代わりにそれを使う。`Page` はテンプレートの中で `number`、`per`、`row_offset`、`next?`、`prev?`、`next_number`、`prev_number` にも応える（`<% if @page.next? %>`）。`Cybertrain::KeysetPage`（`Relation#keyset_page` から）では、最初のページ以外で「First」、次のページがあれば `page` の代わりに `after` を付けた「Older」をレンダリングする。`per`、`next?`、`next_cursor`、`first?` に応える。`param:`（String か Symbol）は `page` や `after` の代わりに使うパラメーター名を指定する。その名前がすでに使われているページや、2 つの一覧を持つページのためのもの（[ページネーション](models.md#pagination)） |
 | `*_path` / `*_url` | 例： `post_path(post)`, `posts_path(page: 2, format: :json)` | アプリが生成し、`Cybertrain::Views.url_resolver` 経由で解決される。キーワードはクエリ文字列になり、`format:` は拡張子を、`anchor:` はフラグメントを付ける（[リダイレクトとクエリ文字列](requests.md#redirects-and-query-strings)） |
 | `tag` | `tag.div(content, attrs) do ... end` | tag ビルダー：[tag ビルダー](#the-tag-builder)を参照 |
 | `content_tag` | `content_tag(name, content = nil, attrs)`、または `do` のブロック付き | `content_tag "p", "<i>", class: "n"` → `<p class="n">&lt;i&gt;</p>`。規則は `tag` と同じ |

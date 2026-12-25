@@ -6,5 +6,6 @@ ok   page keeps where conditions and their binds, and replaces an earlier limit
 ok   the page number is clamped to 1..Params.max_page
 ok   per outside 1..Page::MAX_PER is a programmer error
 ok   params.page_number reads ?page= safely
+ok   params.page_number reads another parameter, a String or a Symbol
 ok   Config#max_page comes from CYBERTRAIN_MAX_PAGE, bounded
-9 tests, 59 assertions, 0 failures
+10 tests, 68 assertions, 0 failures

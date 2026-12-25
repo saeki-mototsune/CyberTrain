@@ -5,7 +5,8 @@
 # files; the readers; what Query and Multipart fill) is the HTTP layer's,
 # spinel-http's SpinelHttp::Params (cybertrain/http/params.rb aliases it
 # as Cybertrain::Params). This file reopens the class to add the
-# strong parameters, ParameterMissing and #filtered_inspect, the formatter
+# strong parameters, ParameterMissing, #page_number for a parameter other
+# than `page`, and #filtered_inspect, the formatter
 # that redacts the values ParameterFilter names; the layer's #inspect does
 # not redact.
 # ParameterMissing is registered here with ClientError.extra_faults, so the
@@ -92,6 +93,22 @@ module Cybertrain
       refs = Array.new(0) { UploadedFile.blank }
       list(key).each { |id| refs << UploadedFile.new(id, Cybertrain::SIGNED_BLOB_ID_TYPE, "".b) unless id.empty? }
       refs
+    end
+
+    # The 1-based page number from `?page=N`, or from the parameter `name`,
+    # for a paginated query: 1 when it is absent or not a number, else
+    # clamped to `1..Params.max_page`. Another name is for a page where
+    # `page` means something else, or that holds two paginated lists; the
+    # `paginate` helper's `param:` writes the same one.
+    # @example
+    #   @page = @articles.page(params.page_number, per: 20)
+    #   @comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+    # @param name [String, Symbol] a top-level parameter
+    # @return [Integer]
+    # @api public
+    def page_number(name = "page")
+      # Replaces the HTTP layer's method, which reads `page` only.
+      Params.clamp_int(@values[Key.string_of(name)], 1, 1, Params.max_page)
     end
 
     # The nested parameters under `key` (`article[...]`), which must be

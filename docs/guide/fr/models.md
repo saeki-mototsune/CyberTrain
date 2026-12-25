@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 0790b10105c57bbc5a40f2f5e9c572e698c132b1bde00106b483fac35793d28d
+source_sha256: 0422c4212c8aff2cbef250ea7e223b350d0c4f689aa38e3c781a7a5885a46770
 ---
 # Modèles et base de données
 
@@ -1365,6 +1365,24 @@ remplaçant `page` (la page 1 le supprime), réencodée et échappée, de sorte
 qu’une recherche ou un filtre survit à la pagination, et un chemin avec sa
 propre chaîne de requête (`"/search?q=x"`) utilise plutôt celle-ci.
 
+Quand `page` a déjà un autre sens, ou qu’une page affiche deux listes, donnez un
+autre nom au paramètre aux deux endroits, sous forme de String ou de Symbol&nbsp;:
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+Chaque `paginate` ne remplace que son propre paramètre et conserve les autres,
+si bien que parcourir une liste laisse l’autre où elle était. Le nom est celui
+d’un paramètre de premier niveau&nbsp;: `param: "list[page]"` est une
+`ArgumentError`.
+
 La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les trois
 lignes ci-dessus pour la paginer.
 
@@ -1397,7 +1415,8 @@ end
   nil ou `""` est la première page. `paginate @page, articles_path` rend un lien
   «&nbsp;First&nbsp;», sauf sur la première page, et un lien
   «&nbsp;Older&nbsp;» avec `after=` s’il y a une page suivante, en conservant le
-  reste de la chaîne de requête.
+  reste de la chaîne de requête. `param: "older_than"` renomme `after` dans les
+  liens&nbsp;; lisez-le avec `after: params[:older_than]`.
 - **L’ordre.** Les colonnes propres à la relation, chacune croissante ou
   décroissante (`order("views DESC, title")`), par id quand il n’y en a pas. L’id
   est ajouté en dernière colonne, dans le sens de celle qui le précède, de sorte
