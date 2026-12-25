@@ -20,9 +20,13 @@ module Sidebar
     @sidebar_directs = []
     return nil unless authenticated?
 
-    memberships = Membership.visible.where(user_id: @current_user.id).includes(:user, room: :users).to_a
+    memberships = Membership.visible.where(user_id: @current_user.id).includes(:user, :room).to_a
     @sidebar_rooms = memberships.reject { |m| m.room.direct? }.sort_by { |m| m.room.name.to_s.downcase }
-    @sidebar_directs = memberships.select { |m| m.room.direct? }.sort_by { |m| -m.room.last_message_at.to_i }
+    # Only a direct room is named after its members (RoomsHelper#room_title):
+    # an open room's may be everybody, and are not loaded.
+    direct_ids = memberships.select { |m| m.room.direct? }.map { |m| m.id }
+    directs = Membership.where(id: direct_ids).includes(:user, room: :users).to_a
+    @sidebar_directs = directs.sort_by { |m| -m.room.last_message_at.to_i }
     @sidebar_stream = Sidebar.stream_name(@current_user.id)
     nil
   end

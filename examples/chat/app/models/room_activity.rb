@@ -35,7 +35,7 @@ module RoomActivity
   # perform) and updates their sidebars.
   def self.mark_unread(message)
     now = Time.current
-    Membership.where(room_id: message.room_id).includes(:user, room: :users).to_a.each do |membership|
+    members_of(message.room).each do |membership|
       next unless membership.notified_by?(message)
 
       if membership.unread_at.nil?
@@ -59,8 +59,16 @@ module RoomActivity
   # Every member's sidebar entry for the room (a new room, a rename, new
   # members).
   def self.refresh_sidebars(room)
-    Membership.where(room_id: room.id).includes(:user, room: :users).to_a.each { |m| refresh_sidebar_item(m) }
+    members_of(room).each { |m| refresh_sidebar_item(m) }
     nil
+  end
+
+  # The room's memberships, with what a sidebar entry shows: of a direct
+  # room its members too, which name it.
+  def self.members_of(room)
+    memberships = Membership.where(room_id: room.id).includes(:user, :room)
+    memberships = memberships.includes(room: :users) if room.direct?
+    memberships.to_a
   end
 
   # Takes the room out of the sidebars of these users when they are no
