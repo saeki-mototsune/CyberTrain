@@ -48,18 +48,23 @@ module Cybertrain
       #   without a label
       attr_reader :field_enum_checked
 
+      # @return [Boolean] whether a new record holds nil where the table takes
+      #   no NULL and no rule says so: without a value the save would raise
+      attr_reader :field_not_null
+
       # @return [Boolean] whether the argument has to be sent whatever the
       #   models' rules say: the id of the one nested record, without which
       #   the update would replace it
       attr_reader :field_needed
 
-      def initialize(name, type, nullable, start, enum, enum_checked, needed, shape, models, children)
+      def initialize(name, type, nullable, start, enum, enum_checked, not_null, needed, shape, models, children)
         @field_name = name
         @field_type = type
         @field_nullable = nullable
         @field_start = start
         @field_enum = enum
         @field_enum_checked = enum_checked
+        @field_not_null = not_null
         @field_needed = needed
         @field_shape = shape
         @field_models = models
@@ -68,7 +73,7 @@ module Cybertrain
 
       # The typed empty Arrays the constructor takes.
       def self.no_fields
-        Array.new(0) { Field.new("", :string, false, nil, [""], false, false, :scalar, [""], []) }
+        Array.new(0) { Field.new("", :string, false, nil, [""], false, false, false, :scalar, [""], []) }
       end
 
       def self.no_words
@@ -76,20 +81,27 @@ module Cybertrain
       end
 
       def self.scalar_field(name, type, nullable, start, enum = Field.no_words, enum_checked = false)
-        Field.new(name, type, nullable, start, enum, enum_checked, false, :scalar, Field.no_words, Field.no_fields)
+        Field.new(name, type, nullable, start, enum, enum_checked, false, false, :scalar, Field.no_words,
+                  Field.no_fields)
+      end
+
+      # A NOT NULL column that is nil in a new record (field_not_null).
+      def self.not_null_field(name, type)
+        Field.new(name, type, false, nil, Field.no_words, false, true, false, :scalar, Field.no_words, Field.no_fields)
       end
 
       # The id a nested record's arguments have to hold.
       def self.needed_id
-        Field.new("id", :integer, false, nil, Field.no_words, false, true, :scalar, Field.no_words, Field.no_fields)
+        Field.new("id", :integer, false, nil, Field.no_words, false, false, true, :scalar, Field.no_words,
+                  Field.no_fields)
       end
 
       def self.list_field(name, type)
-        Field.new(name, type, false, nil, Field.no_words, false, false, :list, Field.no_words, Field.no_fields)
+        Field.new(name, type, false, nil, Field.no_words, false, false, false, :list, Field.no_words, Field.no_fields)
       end
 
       def self.nested_field(name, shape, models, children)
-        Field.new(name, :string, false, nil, Field.no_words, false, false, shape, models, children)
+        Field.new(name, :string, false, nil, Field.no_words, false, false, false, shape, models, children)
       end
     end
 

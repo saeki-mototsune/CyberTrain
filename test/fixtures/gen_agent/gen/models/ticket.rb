@@ -22,9 +22,10 @@ class TicketRelation < Cybertrain::Relation
     when "id", "channel", "level", "priority", "seat", "rank", "account" then :integer
     when "amount" then :decimal
     when "urgent" then :boolean
+    when "starts_at", "ends_at" then :datetime
     when "due_on", "opened_on", "closed_on" then :date
     when "payload", "extras" then :json
-    when "status", "code", "note", "stage", "mood" then :string
+    when "status", "code", "note", "stage", "mood", "source" then :string
     else :unknown
     end
   end
@@ -34,6 +35,7 @@ class TicketRelation < Cybertrain::Relation
     case Cybertrain::Relation.path_head(path)
     when "taggings" then TaggingRelation.check_include_path(rest) unless rest == ""
     when "receipt" then ReceiptRelation.check_include_path(rest) unless rest == ""
+    when "parcels" then ParcelRelation.check_include_path(rest) unless rest == ""
     when "tags" then TagRelation.check_include_path(rest) unless rest == ""
     else raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for Ticket"
     end
@@ -44,6 +46,7 @@ class TicketRelation < Cybertrain::Relation
     case Cybertrain::Relation.path_head(path)
     when "taggings" then add_include(:taggings)
     when "receipt" then add_include(:receipt)
+    when "parcels" then add_include(:parcels)
     when "tags" then add_include(:tags)
     end
     add_nested_include(path) if path.include?(".")
@@ -61,6 +64,10 @@ class TicketRelation < Cybertrain::Relation
       joined = Cybertrain::Relation.add_join(joins, tables, kind, "receipts", Cybertrain::Relation.join_on("receipts", "ticket_id", "tickets", "id"))
       return joined if rest == ""
       return ReceiptRelation.join_path(rest, kind, joins, tables)
+    when "parcels"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "parcels", Cybertrain::Relation.join_on("parcels", "ticket_id", "tickets", "id"))
+      return joined if rest == ""
+      return ParcelRelation.join_path(rest, kind, joins, tables)
     when "tags"
       return TicketRelation.join_path(rest == "" ? "taggings.tag" : "taggings.tag." + rest, kind, joins, tables)
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Ticket"
@@ -137,6 +144,39 @@ class TicketRelation < Cybertrain::Relation
       end
       subs = nested_include_paths("receipt")
       ReceiptRelation.new("receipts").preload_nested(loaded, subs) unless subs.empty?
+    when :parcels
+      ids = Array.new(0) { 0 }
+      loaded = Array.new(0) { Parcel.new }
+      groups = { 0 => Array.new(0) { Parcel.new } }
+      groups.delete(0)
+      i = 0
+      while i < records.size
+        ids << records[i].id
+        groups[records[i].id] = Array.new(0) { Parcel.new }
+        i += 1
+      end
+      start = 0
+      while start < ids.size
+        found = ParcelRelation.new("parcels").where(ticket_id: ids[start, step]).order(id: :asc).to_a
+        j = 0
+        while j < found.size
+          key = found[j].ticket_id
+          list = groups[key]
+          unless list.nil?
+            list << found[j]
+            loaded << found[j]
+          end
+          j += 1
+        end
+        start += step
+      end
+      i = 0
+      while i < records.size
+        records[i].parcels_preload!(groups[records[i].id])
+        i += 1
+      end
+      subs = nested_include_paths("parcels")
+      ParcelRelation.new("parcels").preload_nested(loaded, subs) unless subs.empty?
     when :tags
       keys = Array.new(0) { 0 }
       loaded = Array.new(0) { Tag.new }
@@ -207,7 +247,7 @@ class TicketRelation < Cybertrain::Relation
 
   def enum_column?(name)
     case name
-    when "stage", "mood", "channel" then true
+    when "stage", "mood", "source", "channel" then true
     else false
     end
   end
@@ -216,6 +256,7 @@ class TicketRelation < Cybertrain::Relation
     case name
     when "stage" then Ticket.stage__enum_stored(value)
     when "mood" then Ticket.mood__enum_stored(value)
+    when "source" then Ticket.source__enum_stored(value)
     when "channel" then Ticket.channel__enum_stored(value)
     else value
     end
@@ -225,6 +266,7 @@ class TicketRelation < Cybertrain::Relation
     case name
     when "stage" then Ticket.stage__enum_name(Cybertrain::Cast.str_or_nil(cell))
     when "mood" then Ticket.mood__enum_name(Cybertrain::Cast.str_or_nil(cell))
+    when "source" then Ticket.source__enum_name(Cybertrain::Cast.str_or_nil(cell))
     when "channel" then Ticket.channel__enum_name(Cybertrain::Cast.int_or_nil(cell))
     else cell
     end
@@ -240,6 +282,11 @@ class TicketRelation < Cybertrain::Relation
   def cross = where(mood: "cross")
   def not_cross = where.not(mood: "cross")
 
+  def web = where(source: "web")
+  def not_web = where.not(source: "web")
+  def desk = where(source: "desk")
+  def not_desk = where.not(source: "desk")
+
   def mail = where(channel: 0)
   def not_mail = where.not(channel: 0)
   def phone = where(channel: 1)
@@ -252,11 +299,11 @@ class Ticket < Cybertrain::Model
   extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "tickets"
-  def self.column_names = ["id", "status", "code", "note", "stage", "mood", "channel", "level", "priority", "seat", "rank", "amount", "urgent", "payload", "extras", "due_on", "opened_on", "closed_on", "account"]
+  def self.column_names = ["id", "status", "code", "note", "stage", "mood", "channel", "level", "priority", "seat", "rank", "amount", "urgent", "payload", "extras", "due_on", "opened_on", "closed_on", "account", "starts_at", "ends_at", "source"]
   def model_name = "Ticket"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("ticket", attr)
 
-  attr_writer :status, :code, :note, :level, :priority, :seat, :rank, :amount, :urgent, :payload, :extras, :due_on, :opened_on, :closed_on, :account
+  attr_writer :status, :code, :note, :level, :priority, :seat, :rank, :amount, :urgent, :payload, :extras, :due_on, :opened_on, :closed_on, :account, :starts_at, :ends_at
   attr_accessor :terms
 
   def status
@@ -352,6 +399,16 @@ class Ticket < Cybertrain::Model
   def account
     require_attribute!("account")
     @account
+  end
+
+  def starts_at
+    require_attribute!("starts_at")
+    @starts_at
+  end
+
+  def ends_at
+    require_attribute!("ends_at")
+    @ends_at
   end
 
   def payload_before_type_cast
@@ -462,6 +519,55 @@ class Ticket < Cybertrain::Model
     save!
   end
 
+  def source
+    require_attribute!("source")
+    invalid = @source__invalid
+    return invalid unless invalid.nil?
+
+    Ticket.source__enum_name(@source)
+  end
+
+  def source=(value)
+    source__enum_assign(value)
+  end
+
+  def source_before_type_cast
+    require_attribute!("source")
+    @source
+  end
+
+  def source__enum_assign(value)
+    attribute_written!(:source)
+    @source__invalid = nil
+    if value.nil? || value == false || value.to_s.strip.empty?
+      @source = nil
+      return nil
+    end
+
+    stored = Ticket.source__enum_value(value)
+    if stored.nil?
+      @source__invalid = value.to_s
+      return nil
+    end
+
+    @source = stored
+    nil
+  end
+
+  def web? = source_before_type_cast == "web" && @source__invalid.nil?
+
+  def web!
+    source__enum_assign("web")
+    save!
+  end
+
+  def desk? = source_before_type_cast == "desk" && @source__invalid.nil?
+
+  def desk!
+    source__enum_assign("desk")
+    save!
+  end
+
   def channel
     require_attribute!("channel")
     invalid = @channel__invalid
@@ -538,6 +644,10 @@ class Ticket < Cybertrain::Model
     @opened_on = nil
     @closed_on = nil
     @account = nil
+    @starts_at = nil
+    @ends_at = nil
+    @source = Cybertrain::Cast.str_or_nil("")
+    @source__invalid = nil
     @terms = nil
     @id__was = @id
     @id__saved_was = @id__was
@@ -577,13 +687,21 @@ class Ticket < Cybertrain::Model
     @closed_on__saved_was = @closed_on__was
     @account__was = @account
     @account__saved_was = @account__was
+    @starts_at__was = @starts_at
+    @starts_at__saved_was = @starts_at__was
+    @ends_at__was = @ends_at
+    @ends_at__saved_was = @ends_at__was
+    @source__was = @source
+    @source__saved_was = @source__was
     @taggings_preloaded = nil
     @receipt_loaded = false
     @receipt_record = nil
+    @parcels_preloaded = nil
     @tags_preloaded = nil
     @receipt__nested = Array.new(0) { Receipt.new }
     @receipt__nested_destroy = Array.new(0) { Receipt.new }
     @receipt__nested_replaced = Array.new(0) { Receipt.new }
+    @until_on = Cybertrain::Cast.date_or_nil("2030-01-01")
     @tags__ids_pending = Array.new(0) { 0 }
     @tags__ids_replace = false
     assign_attributes(attrs) unless attrs.empty?
@@ -620,6 +738,12 @@ class Ticket < Cybertrain::Model
     @closed_on = Cybertrain::Cast.date_or_nil(row["closed_on"])
     unreadable_cell__cast("closed_on", row["closed_on"]) if @closed_on.nil?
     @account = Cybertrain::Cast.int_or_nil(row["account"])
+    @starts_at = Cybertrain::Cast.time_or_nil(row["starts_at"])
+    unreadable_cell__cast("starts_at", row["starts_at"]) if @starts_at.nil?
+    @ends_at = Cybertrain::Cast.time_or_nil(row["ends_at"])
+    unreadable_cell__cast("ends_at", row["ends_at"]) if @ends_at.nil?
+    @source = Cybertrain::Cast.str_or_nil(row["source"])
+    @source__invalid = nil
     @id__was = @id
     @id__saved_was = @id__was
     @status__was = @status
@@ -658,6 +782,12 @@ class Ticket < Cybertrain::Model
     @closed_on__saved_was = @closed_on__was
     @account__was = @account
     @account__saved_was = @account__was
+    @starts_at__was = @starts_at
+    @starts_at__saved_was = @starts_at__was
+    @ends_at__was = @ends_at
+    @ends_at__saved_was = @ends_at__was
+    @source__was = @source
+    @source__saved_was = @source__was
     mark_persisted!
     nil
   end
@@ -684,7 +814,11 @@ class Ticket < Cybertrain::Model
     when :opened_on then @opened_on
     when :closed_on then @closed_on
     when :account then @account
+    when :starts_at then @starts_at
+    when :ends_at then @ends_at
+    when :source then self.source
     when :terms then @terms
+    when :until_on then @until_on
     else nil
     end
   end
@@ -721,9 +855,17 @@ class Ticket < Cybertrain::Model
       @closed_on = Cybertrain::Cast.date_or_nil(value)
       malformed_input__cast("closed_on", @closed_on.nil? && Cybertrain::Cast.malformed_date?(value))
     when :account then @account = Cybertrain::Cast.int_or_nil(value)
+    when :starts_at
+      @starts_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("starts_at", @starts_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :ends_at
+      @ends_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("ends_at", @ends_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :source then source__enum_assign(value)
     when :terms then @terms = Cybertrain::Cast.str_or_nil(value)
     when :receipt_attributes then assign_receipt_attributes__nested(value)
     when :tag_ids then assign_tag_ids__assoc(value)
+    when :until_on then @until_on = Cybertrain::Cast.date_or_nil(value)
     end
     nil
   end
@@ -1028,6 +1170,54 @@ class Ticket < Cybertrain::Model
     nil
   end
 
+  def starts_at_changed? = @starts_at != @starts_at__was
+  def starts_at_was = @starts_at__was
+  def starts_at_in_database = @starts_at__was
+  def starts_at_change = starts_at_changed? ? [@starts_at__was, starts_at] : nil
+  def starts_at_change_to_be_saved = starts_at_changed? ? [@starts_at__was, starts_at] : nil
+  def will_save_change_to_starts_at? = @starts_at != @starts_at__was
+  def saved_change_to_starts_at? = @starts_at__was != @starts_at__saved_was
+  def saved_change_to_starts_at = saved_change_to_starts_at? ? [@starts_at__saved_was, @starts_at__was] : nil
+  def starts_at_before_last_save = @starts_at__saved_was
+  def starts_at_previously_changed? = @starts_at__was != @starts_at__saved_was
+  def starts_at_previously_was = @starts_at__saved_was
+  def restore_starts_at!
+    restore_attribute__dirty("starts_at")
+    nil
+  end
+
+  def ends_at_changed? = @ends_at != @ends_at__was
+  def ends_at_was = @ends_at__was
+  def ends_at_in_database = @ends_at__was
+  def ends_at_change = ends_at_changed? ? [@ends_at__was, ends_at] : nil
+  def ends_at_change_to_be_saved = ends_at_changed? ? [@ends_at__was, ends_at] : nil
+  def will_save_change_to_ends_at? = @ends_at != @ends_at__was
+  def saved_change_to_ends_at? = @ends_at__was != @ends_at__saved_was
+  def saved_change_to_ends_at = saved_change_to_ends_at? ? [@ends_at__saved_was, @ends_at__was] : nil
+  def ends_at_before_last_save = @ends_at__saved_was
+  def ends_at_previously_changed? = @ends_at__was != @ends_at__saved_was
+  def ends_at_previously_was = @ends_at__saved_was
+  def restore_ends_at!
+    restore_attribute__dirty("ends_at")
+    nil
+  end
+
+  def source_changed? = @source != @source__was
+  def source_was = Ticket.source__enum_name(@source__was)
+  def source_in_database = Ticket.source__enum_name(@source__was)
+  def source_change = source_changed? ? [Ticket.source__enum_name(@source__was), source] : nil
+  def source_change_to_be_saved = source_changed? ? [Ticket.source__enum_name(@source__was), source] : nil
+  def will_save_change_to_source? = @source != @source__was
+  def saved_change_to_source? = @source__was != @source__saved_was
+  def saved_change_to_source = saved_change_to_source? ? [Ticket.source__enum_name(@source__saved_was), Ticket.source__enum_name(@source__was)] : nil
+  def source_before_last_save = Ticket.source__enum_name(@source__saved_was)
+  def source_previously_changed? = @source__was != @source__saved_was
+  def source_previously_was = Ticket.source__enum_name(@source__saved_was)
+  def restore_source!
+    restore_attribute__dirty("source")
+    nil
+  end
+
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
     names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
@@ -1049,6 +1239,9 @@ class Ticket < Cybertrain::Model
     names << "opened_on" if saved ? @opened_on__was != @opened_on__saved_was : @opened_on != @opened_on__was
     names << "closed_on" if saved ? @closed_on__was != @closed_on__saved_was : @closed_on != @closed_on__was
     names << "account" if saved ? @account__was != @account__saved_was : @account != @account__was
+    names << "starts_at" if saved ? @starts_at__was != @starts_at__saved_was : @starts_at != @starts_at__was
+    names << "ends_at" if saved ? @ends_at__was != @ends_at__saved_was : @ends_at != @ends_at__was
+    names << "source" if saved ? @source__was != @source__saved_was : @source != @source__was
     names
   end
 
@@ -1073,6 +1266,9 @@ class Ticket < Cybertrain::Model
     when "opened_on" then [saved ? @opened_on__saved_was : @opened_on__was, saved ? @opened_on__was : self.opened_on]
     when "closed_on" then [saved ? @closed_on__saved_was : @closed_on__was, saved ? @closed_on__was : self.closed_on]
     when "account" then [saved ? @account__saved_was : @account__was, saved ? @account__was : self.account]
+    when "starts_at" then [saved ? @starts_at__saved_was : @starts_at__was, saved ? @starts_at__was : self.starts_at]
+    when "ends_at" then [saved ? @ends_at__saved_was : @ends_at__was, saved ? @ends_at__was : self.ends_at]
+    when "source" then [saved ? Ticket.source__enum_name(@source__saved_was) : Ticket.source__enum_name(@source__was), saved ? Ticket.source__enum_name(@source__was) : self.source]
     else Cybertrain::Dirty.pair_of(nil, nil)
     end
   end
@@ -1116,6 +1312,12 @@ class Ticket < Cybertrain::Model
     @closed_on__was = @closed_on
     @account__saved_was = @account__was
     @account__was = @account
+    @starts_at__saved_was = @starts_at__was
+    @starts_at__was = @starts_at
+    @ends_at__saved_was = @ends_at__was
+    @ends_at__was = @ends_at
+    @source__saved_was = @source__was
+    @source__was = @source
     nil
   end
 
@@ -1139,6 +1341,9 @@ class Ticket < Cybertrain::Model
     @opened_on__was = @opened_on__saved_was
     @closed_on__was = @closed_on__saved_was
     @account__was = @account__saved_was
+    @starts_at__was = @starts_at__saved_was
+    @ends_at__was = @ends_at__saved_was
+    @source__was = @source__saved_was
     nil
   end
 
@@ -1181,6 +1386,12 @@ class Ticket < Cybertrain::Model
     @closed_on__saved_was = @closed_on__was
     @account__was = @account
     @account__saved_was = @account__was
+    @starts_at__was = @starts_at
+    @starts_at__saved_was = @starts_at__was
+    @ends_at__was = @ends_at
+    @ends_at__saved_was = @ends_at__was
+    @source__was = @source
+    @source__saved_was = @source__was
     nil
   end
 
@@ -1243,6 +1454,15 @@ class Ticket < Cybertrain::Model
     when "account"
       @account__was = @account
       @account__saved_was = @account__was
+    when "starts_at"
+      @starts_at__was = @starts_at
+      @starts_at__saved_was = @starts_at__was
+    when "ends_at"
+      @ends_at__was = @ends_at
+      @ends_at__saved_was = @ends_at__was
+    when "source"
+      @source__was = @source
+      @source__saved_was = @source__was
     end
     nil
   end
@@ -1291,6 +1511,13 @@ class Ticket < Cybertrain::Model
       @closed_on = @closed_on__was
     when "account"
       @account = @account__was
+    when "starts_at"
+      @starts_at = @starts_at__was
+    when "ends_at"
+      @ends_at = @ends_at__was
+    when "source"
+      @source = @source__was
+      @source__invalid = nil
     end
     nil
   end
@@ -1339,7 +1566,10 @@ class Ticket < Cybertrain::Model
       "due_on" => Cybertrain::Cast.to_sql(@due_on),
       "opened_on" => Cybertrain::Cast.to_sql(@opened_on),
       "closed_on" => Cybertrain::Cast.to_sql(@closed_on),
-      "account" => Cybertrain::Cast.to_sql(@account)
+      "account" => Cybertrain::Cast.to_sql(@account),
+      "starts_at" => Cybertrain::Cast.to_sql(@starts_at),
+      "ends_at" => Cybertrain::Cast.to_sql(@ends_at),
+      "source" => Cybertrain::Cast.to_sql(@source)
     }
   end
 
@@ -1409,6 +1639,38 @@ class Ticket < Cybertrain::Model
     end
   end
 
+  def self.sources = { "web" => "web", "desk" => "desk" }
+  def self.web = all.web
+  def self.not_web = all.not_web
+  def self.desk = all.desk
+  def self.not_desk = all.not_desk
+
+  def self.source__enum_value(value)
+    return nil if value.nil?
+    case value.to_s
+    when "web" then "web"
+    when "desk" then "desk"
+    else nil
+    end
+  end
+
+  def self.source__enum_stored(value)
+    return nil if value.nil?
+
+    stored = Ticket.source__enum_value(value)
+    raise ArgumentError, "'#{value}' is not a valid source" if stored.nil?
+
+    stored
+  end
+
+  def self.source__enum_name(stored)
+    case stored
+    when "web" then "web"
+    when "desk" then "desk"
+    else nil
+    end
+  end
+
   def self.channels = { "mail" => 0, "phone" => 1 }
   def self.mail = all.mail
   def self.not_mail = all.not_mail
@@ -1465,7 +1727,10 @@ class Ticket < Cybertrain::Model
     "due_on" => :date,
     "opened_on" => :date,
     "closed_on" => :date,
-    "account" => :integer
+    "account" => :integer,
+    "starts_at" => :datetime,
+    "ends_at" => :datetime,
+    "source" => :string
   }
   DECIMAL_SCALES = Cybertrain::Model.no_decimal_scales
   ENCRYPTED_COLUMNS = Cybertrain::Model.no_encrypted_columns
@@ -1484,6 +1749,7 @@ class Ticket < Cybertrain::Model
       out[name] = case name
                   when "stage" then Ticket.stage__enum_stored(value)
                   when "mood" then Ticket.mood__enum_stored(value)
+                  when "source" then Ticket.source__enum_stored(value)
                   when "channel" then Ticket.channel__enum_stored(value)
                   else value
                   end
@@ -1536,6 +1802,19 @@ class Ticket < Cybertrain::Model
     nil
   end
 
+  def parcels
+    rel = ParcelRelation.new("parcels").where(ticket_id: @id)
+    rel.association_owner!(self, "parcels", false)
+    return rel if @parcels_preloaded.nil?
+
+    rel.preloaded(@parcels_preloaded)
+  end
+
+  def parcels_preload!(records)
+    @parcels_preloaded = records
+    nil
+  end
+
   # has_many :tags, through: :taggings, source: :tag (Tagging#tag)
   def tags
     rel = TagRelation.new("tags").where_sql(Cybertrain::Relation.through_sql("tags", "id", "tag_id", "taggings", "ticket_id"), [@id])
@@ -1552,6 +1831,7 @@ class Ticket < Cybertrain::Model
 
   def destroy_dependents
     TaggingRelation.new("taggings").where(ticket_id: @id).destroy_all
+    ParcelRelation.new("parcels").where(ticket_id: @id).destroy_all
     nil
   end
 
@@ -1559,6 +1839,7 @@ class Ticket < Cybertrain::Model
     @taggings_preloaded = nil
     @receipt_loaded = false
     @receipt_record = nil
+    @parcels_preloaded = nil
     @tags_preloaded = nil
     nil
   end
@@ -1567,6 +1848,7 @@ class Ticket < Cybertrain::Model
     case name
     when :taggings then self.taggings.to_a
     when :receipt then self.receipt
+    when :parcels then self.parcels.to_a
     when :tags then self.tags.to_a
     else nil
     end
@@ -1578,18 +1860,21 @@ class Ticket < Cybertrain::Model
     when :work? then self.work?
     when :calm? then self.calm?
     when :cross? then self.cross?
+    when :web? then self.web?
+    when :desk? then self.desk?
     when :mail? then self.mail?
     when :phone? then self.phone?
     when :terms then self.terms
+    when :until_on then self.until_on
     else nil
     end
   end
 
   def attribute_or_method?(name)
     case name
-    when :id, :status, :code, :note, :stage, :mood, :channel, :level, :priority, :seat, :rank, :amount, :urgent, :payload, :extras, :due_on, :opened_on, :closed_on, :account then true
-    when :taggings, :receipt, :tags then true
-    when :triage?, :work?, :calm?, :cross?, :mail?, :phone?, :terms then true
+    when :id, :status, :code, :note, :stage, :mood, :channel, :level, :priority, :seat, :rank, :amount, :urgent, :payload, :extras, :due_on, :opened_on, :closed_on, :account, :starts_at, :ends_at, :source then true
+    when :taggings, :receipt, :parcels, :tags then true
+    when :triage?, :work?, :calm?, :cross?, :web?, :desk?, :mail?, :phone?, :terms, :until_on then true
     else false
     end
   end
@@ -1615,6 +1900,7 @@ class Ticket < Cybertrain::Model
   def run_custom_validations(context)
     stage__enum_validate
     mood__enum_validate
+    source__enum_validate
     nil
   end
   def stage__enum_validate
@@ -1627,6 +1913,13 @@ class Ticket < Cybertrain::Model
   def mood__enum_validate
     included = @mood__invalid.nil?
     errors.add(:mood, I18n.error_message("ticket", :mood, :inclusion)) unless included
+    nil
+  end
+
+  def source__enum_validate
+    included = @source__invalid.nil?
+    included = false if @source.nil? && included
+    errors.add(:source, I18n.error_message("ticket", :source, :inclusion)) unless included
     nil
   end
 
@@ -1699,6 +1992,8 @@ class Ticket < Cybertrain::Model
 
   def tagging_ids = self.taggings.ids
 
+  def parcel_ids = self.parcels.ids
+
   def tag_ids
     return @tags__ids_pending.dup if @id == 0 || @tags__ids_replace
 
@@ -1761,6 +2056,9 @@ class Ticket < Cybertrain::Model
     when "taggings"
       TaggingRelation.new("taggings").where(ticket_id: @id).where(id: id).destroy_all
       @taggings_preloaded = nil
+    when "parcels"
+      ParcelRelation.new("parcels").where(ticket_id: @id).where(id: id).destroy_all
+      @parcels_preloaded = nil
     when "tags"
       if @id == 0
         @tags__ids_pending.delete(id)
@@ -1787,5 +2085,11 @@ class Ticket < Cybertrain::Model
     @tags__ids_pending = Array.new(0) { 0 }
     @tags__ids_replace = false
     nil
+  end
+
+  def until_on = @until_on
+
+  def until_on=(value)
+    write_attribute(:until_on, value)
   end
 end

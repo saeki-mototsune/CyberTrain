@@ -14,6 +14,6 @@ class MemosController < ApplicationController
   private
 
   def memo_params
-    params.require(:memo).permit(:title, :size)
+    params.require(:memo).permit(:title, :size, :written_at)
   end
 end

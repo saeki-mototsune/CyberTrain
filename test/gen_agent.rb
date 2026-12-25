@@ -53,6 +53,7 @@ def draw_fixture_routes
     resources :notes, only: [:index]
     resources :tickets, only: [:create, :update], agent: true
     resources :memos, only: [:create, :update], agent: true
+    resources :visits, only: [:create, :update], agent: true
   end
 end
 
@@ -187,6 +188,7 @@ test "an update deletes rows of its associations only with the delete opened too
   text = tool_text("tickets_update")
   assert_includes text, destroy
   assert_includes text, "Field.list_field(\"tag_ids\", :integer)"
+  assert_includes text, "Field.list_field(\"parcel_ids\", :integer)"
   assert_includes text, "Field.scalar_field(\"id\", :integer, false, nil)"
   assert !tool_text("tickets_create").include?("_destroy")
 
@@ -195,9 +197,11 @@ test "an update deletes rows of its associations only with the delete opened too
   assert_equal 0, run_gen
   text = tool_text("tickets_update")
   assert !text.include?("_destroy")
-  assert !text.include?("tag_ids")
+  # The tags stay; the parcels left out would be destroyed.
+  assert_includes text, "tag_ids"
+  assert !text.include?("parcel_ids")
   assert_includes text, "Field.needed_id"
-  assert_includes tool_text("tickets_create"), "tag_ids"
+  assert_includes tool_text("tickets_create"), "parcel_ids"
 end
 
 test "accepts_nested_attributes_for decides what an update may do to a record" do

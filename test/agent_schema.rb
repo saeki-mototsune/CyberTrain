@@ -4,6 +4,7 @@ require "cybertrain/db"
 require "cybertrain/agent"
 require_relative "fixtures/gen_agent/gen/models/article"
 require_relative "fixtures/gen_agent/gen/models/memo"
+require_relative "fixtures/gen_agent/gen/models/parcel"
 require_relative "fixtures/gen_agent/gen/models/receipt"
 require_relative "fixtures/gen_agent/gen/models/tag"
 require_relative "fixtures/gen_agent/gen/models/tagging"
@@ -13,8 +14,10 @@ require_relative "fixtures/gen_agent/gen/models/comment"
 require_relative "fixtures/gen_agent/gen/models/event"
 require_relative "fixtures/gen_agent/gen/models/slot"
 require_relative "fixtures/gen_agent/gen/models/venue"
+require_relative "fixtures/gen_agent/gen/models/visit"
 require_relative "fixtures/gen_agent/app/models/article"
 require_relative "fixtures/gen_agent/app/models/memo"
+require_relative "fixtures/gen_agent/app/models/parcel"
 require_relative "fixtures/gen_agent/app/models/receipt"
 require_relative "fixtures/gen_agent/app/models/tag"
 require_relative "fixtures/gen_agent/app/models/tagging"
@@ -24,6 +27,7 @@ require_relative "fixtures/gen_agent/app/models/comment"
 require_relative "fixtures/gen_agent/app/models/event"
 require_relative "fixtures/gen_agent/app/models/slot"
 require_relative "fixtures/gen_agent/app/models/venue"
+require_relative "fixtures/gen_agent/app/models/visit"
 require_relative "fixtures/gen_agent/app/models/agent_event"
 require_relative "fixtures/gen_agent/app/models/agent_token"
 require_relative "fixtures/gen_agent/gen/agent"
@@ -38,7 +42,12 @@ require_relative "fixtures/gen_agent/gen/agent"
 Cybertrain::DB.connect(":memory:", size: 1)
 Cybertrain::DB.with do |c|
   c.execute("CREATE TABLE articles (id INTEGER PRIMARY KEY, title TEXT, body TEXT, created_at TEXT, updated_at TEXT)")
-  c.execute("CREATE TABLE tickets (id INTEGER PRIMARY KEY, code TEXT, account INTEGER)")
+  c.execute("CREATE TABLE tickets (id INTEGER PRIMARY KEY, status TEXT, code TEXT, note TEXT, stage TEXT, mood TEXT, " \
+            "channel INTEGER, level INTEGER, priority INTEGER, seat INTEGER, rank INTEGER, amount REAL, urgent INTEGER, " \
+            "payload TEXT, extras TEXT, due_on TEXT, opened_on TEXT, closed_on TEXT, account INTEGER, " \
+            "starts_at TEXT NOT NULL, ends_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, source TEXT NOT NULL)")
+  c.execute("CREATE TABLE visits (id INTEGER PRIMARY KEY, came_at TEXT NOT NULL, created_at TEXT NOT NULL, " \
+            "updated_at TEXT NOT NULL)")
 end
 
 Field = Cybertrain::Agent::Field
@@ -82,7 +91,9 @@ test "the tools are in the routes' order, an update once and as PATCH" do
                 "tickets_create create POST /tickets",
                 "tickets_update update PATCH /tickets/:id",
                 "memos_create create POST /memos",
-                "memos_update update PATCH /memos/:id"], lines
+                "memos_update update PATCH /memos/:id",
+                "visits_create create POST /visits",
+                "visits_update update PATCH /visits/:id"], lines
 end
 
 test "a tool's readers" do
@@ -331,6 +342,7 @@ def sample(name, property)
   when "boolean" then true
   when "string"
     return "2026-12-25" if property["format"] == "date"
+    return "2026-12-25T10:00:00Z" if property["format"] == "date-time"
     return "1" if name == "terms"
 
     "x" * [Cybertrain::Cast.int(property["minLength"]), 1].max
@@ -350,6 +362,9 @@ def least_input(name, left_out = "")
   end
   out
 end
+
+# What no rule of Ticket asks for, and the table does.
+SAVED_ALONE = ["starts_at", "ends_at"]
 
 def required_names(name) = least_input(name).keys
 
@@ -384,7 +399,8 @@ def refused_names(name, values, context = :create)
 end
 
 test "what a create requires is enough for the model, and nothing of it is spare" do
-  assert_equal ["status", "code", "note", "stage", "level", "seat", "due_on", "opened_on", "terms"],
+  assert_equal ["status", "code", "note", "stage", "level", "seat", "due_on", "opened_on", "terms",
+                "starts_at", "ends_at"],
                required_names("tickets_create")
   assert_equal ["title", "body"], required_names("articles_create")
   assert_equal ["commenter", "body"], required_names("comments_create")
@@ -393,9 +409,37 @@ test "what a create requires is enough for the model, and nothing of it is spare
   ["articles", "comments", "events", "memos", "tickets"].each do |name|
     assert_equal Field.no_words, refused_names(name, least_input("#{name}_create"))
     required_names("#{name}_create").each do |left_out|
+      next if SAVED_ALONE.include?(left_out)
+
       assert_equal [left_out], refused_names(name, least_input("#{name}_create", left_out)).uniq
     end
   end
+end
+
+test "a create requires what the table takes no NULL for" do
+  SAVED_ALONE.each do |left_out|
+    record = Ticket.new(least_input("tickets_create", left_out))
+    assert record.valid?
+    message = assert_raises(Cybertrain::DB::Error) { record.save }
+    assert_includes message, "NOT NULL constraint failed: tickets.#{left_out}"
+  end
+  assert Ticket.new(least_input("tickets_create")).save
+end
+
+test "a callback before the save may give the table its value" do
+  needed = '"description":"Needed for a new record, unless the application sets it."}'
+  # before_create, and before_validation.
+  assert_equal "{\"type\":\"object\",\"properties\":{\"came_at\":{\"type\":\"string\",\"format\":\"date-time\",#{needed}," \
+               "\"created_at\":{\"type\":\"string\",\"format\":\"date-time\"}},\"additionalProperties\":false}",
+               input("visits_create")
+  assert_includes input("memos_create"), "\"written_at\":{\"type\":\"string\",\"format\":\"date-time\",#{needed}"
+  assert !input("visits_update").include?("Needed")
+  assert Visit.new.save
+end
+
+test "the default of a date attribute is a date to its rules" do
+  assert_includes input("tickets_create"), '"until_on":{"type":"string","format":"date"'
+  assert !required_names("tickets_create").include?("until_on")
 end
 
 test "an empty string clears exactly what the update's schema says it does" do
@@ -428,7 +472,11 @@ end
 
 test "without the delete an update cannot delete rows of its associations" do
   assert_includes input("tickets_create"), '"tag_ids":{"type":"array","items":{"type":"integer"}}'
-  assert !input("tickets_update").include?("tag_ids")
+  assert_includes input("tickets_create"), '"parcel_ids":{"type":"array","items":{"type":"integer"}}'
+  # The tags themselves stay.
+  assert_includes input("tickets_update"),
+                  '"tag_ids":{"type":"array","items":{"type":"integer"},"description":"Replaces the whole list."}'
+  assert !input("tickets_update").include?("parcel_ids")
   assert_includes input("tickets_update"),
                   '"receipt_attributes":{"type":"object","properties":{"id":{"type":"integer","minimum":1},' \
                   '"number":{"type":"string","minLength":1},"ticket_id":{"type":"integer"}},"required":["id"]'

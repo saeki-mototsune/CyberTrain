@@ -56,6 +56,9 @@ Cybertrain::Schema.define(version: "20261225120000") do |s|
     t.date "opened_on"
     t.date "closed_on"
     t.integer "account"
+    t.datetime "starts_at", null: false
+    t.datetime "ends_at", null: false, default: "CURRENT_TIMESTAMP"
+    t.string "source", null: false
   end
   s.create_table "receipts" do |t|
     t.references :ticket
@@ -71,5 +74,14 @@ Cybertrain::Schema.define(version: "20261225120000") do |s|
   s.create_table "memos" do |t|
     t.string "title", null: false
     t.integer "size"
+    t.datetime "written_at", null: false
+  end
+  s.create_table "visits" do |t|
+    t.datetime "came_at", null: false
+    t.timestamps
+  end
+  s.create_table "parcels" do |t|
+    t.references :ticket
+    t.string "label", null: false
   end
 end

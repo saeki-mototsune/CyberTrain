@@ -10,4 +10,5 @@ Cybertrain::Routes.draw do
   resources :notes, only: [:index]
   resources :tickets, only: [:create, :update], agent: true
   resources :memos, only: [:create, :update], agent: true
+  resources :visits, only: [:create, :update], agent: true
 end

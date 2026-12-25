@@ -12,6 +12,8 @@ module Cybertrain
     module Schema
       CLEARS = "An empty string clears it.".freeze
       FOR_NEW = "Needed for a new record.".freeze
+      MAY_BE_SET = "Needed for a new record, unless the application sets it.".freeze
+      REPLACES = "Replaces the whole list.".freeze
       JSON_TEXT = "JSON as text.".freeze
 
       # A Hash of keywords, empty (seeded so that its values are typed:
@@ -61,18 +63,25 @@ module Cybertrain
         fields.each { |field| names << field.field_name }
         # A before_validation callback may give a value to what was left out,
         # so nothing is required of a program that the model may do itself.
-        filled = models.any? { |model| callback_before?(model) }
+        filled = models.any? { |model| callback?(model, "before_validation") }
+        saved = filled || models.any? { |model| callback?(model, "before_save") || callback?(model, "before_create") }
         fields.each do |field|
           notes = Field.no_words
           notes << JSON_TEXT if field.field_type == :json
           schema = value_schema(field, context)
           apply_rules(schema, notes, field, models, context, names, filled)
           missed = !filled && refused?(field, models, context, field.field_start)
+          if field.field_not_null && context != :update
+            missed ||= !saved
+            notes << MAY_BE_SET unless missed
+          end
           notes << FOR_NEW if missed && context == :any
           if context != :create && clearable?(field) && !refused?(field, models, context, nil)
             schema = clearing(schema, field)
             notes << CLEARS
           end
+          # Only the ids of an association are a list of Integers.
+          notes << REPLACES if context != :create && field.field_shape == :list && field.field_type == :integer
           schema["description"] = notes.join(" ") unless notes.empty?
           properties[field.field_name] = schema
           required << field.field_name if field.field_needed || (missed && context == :create)
@@ -80,8 +89,8 @@ module Cybertrain
         nil
       end
 
-      def self.callback_before?(model)
-        list = Model.callbacks_for(model, "before_validation")
+      def self.callback?(model, kind)
+        list = Model.callbacks_for(model, kind)
         !list.nil? && !list.empty?
       end
 

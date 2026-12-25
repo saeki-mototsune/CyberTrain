@@ -218,6 +218,11 @@ module Gen
           Field.scalar_field("opened_on", :date, true, nil),
           Field.scalar_field("closed_on", :date, true, nil),
           Field.scalar_field("terms", :string, false, nil),
+          Field.not_null_field("starts_at", :datetime),
+          Field.not_null_field("ends_at", :datetime),
+          Field.scalar_field("source", :string, false, nil, ["web", "desk"]),
+          Field.scalar_field("until_on", :date, false, :given),
+          Field.list_field("parcel_ids", :integer),
           Field.list_field("tag_ids", :integer),
           Field.nested_field("receipt_attributes", :object, ["Receipt"], [
             Field.scalar_field("number", :string, false, ""),
@@ -252,6 +257,11 @@ module Gen
           Field.scalar_field("opened_on", :date, true, nil),
           Field.scalar_field("closed_on", :date, true, nil),
           Field.scalar_field("terms", :string, false, nil),
+          Field.not_null_field("starts_at", :datetime),
+          Field.not_null_field("ends_at", :datetime),
+          Field.scalar_field("source", :string, false, nil, ["web", "desk"]),
+          Field.scalar_field("until_on", :date, false, :given),
+          Field.list_field("tag_ids", :integer),
           Field.nested_field("receipt_attributes", :object, ["Receipt"], [
             Field.needed_id,
             Field.scalar_field("number", :string, false, ""),
@@ -269,7 +279,8 @@ module Gen
         "memo", "memo", ["Memo"],
         [
           Field.scalar_field("title", :string, false, ""),
-          Field.scalar_field("size", :integer, true, nil)
+          Field.scalar_field("size", :integer, true, nil),
+          Field.not_null_field("written_at", :datetime)
         ],
         Field.no_words,
         "Create one memo."
@@ -282,10 +293,37 @@ module Gen
         "memo", "memo", ["Memo"],
         [
           Field.scalar_field("title", :string, false, ""),
-          Field.scalar_field("size", :integer, true, nil)
+          Field.scalar_field("size", :integer, true, nil),
+          Field.not_null_field("written_at", :datetime)
         ],
         Field.no_words,
         "Update one memo; what is left out stays as it is."
+      )
+    end
+
+    def self.tool_16
+      Cybertrain::Agent::Tool.new(
+        "visits_create", :create, "POST", "/visits",
+        "visit", "visit", ["Visit"],
+        [
+          Field.not_null_field("came_at", :datetime),
+          Field.scalar_field("created_at", :datetime, false, nil)
+        ],
+        Field.no_words,
+        "Create one visit."
+      )
+    end
+
+    def self.tool_17
+      Cybertrain::Agent::Tool.new(
+        "visits_update", :update, "PATCH", "/visits/:id",
+        "visit", "visit", ["Visit"],
+        [
+          Field.not_null_field("came_at", :datetime),
+          Field.scalar_field("created_at", :datetime, false, nil)
+        ],
+        Field.no_words,
+        "Update one visit; what is left out stays as it is."
       )
     end
   end
@@ -307,3 +345,5 @@ Cybertrain::Agent.register_tool(Gen::AgentTools.tool_12)
 Cybertrain::Agent.register_tool(Gen::AgentTools.tool_13)
 Cybertrain::Agent.register_tool(Gen::AgentTools.tool_14)
 Cybertrain::Agent.register_tool(Gen::AgentTools.tool_15)
+Cybertrain::Agent.register_tool(Gen::AgentTools.tool_16)
+Cybertrain::Agent.register_tool(Gen::AgentTools.tool_17)

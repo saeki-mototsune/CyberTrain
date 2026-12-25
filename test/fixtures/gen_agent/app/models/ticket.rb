@@ -6,12 +6,17 @@ class Ticket
   has_many :taggings, dependent: :destroy
   has_many :tags, through: :taggings
   has_one :receipt
+  has_many :parcels, dependent: :destroy
   accepts_nested_attributes_for :receipt, allow_destroy: true
 
   enum :stage, { triage: "triage", work: "work" }, validate: true
   enum :mood, { calm: "calm", cross: "cross" }, validate: { allow_nil: true }
+  enum :source, { web: "web", desk: "desk" }, validate: true
   enum :channel, { mail: 0, phone: 1 }
 
+  attribute :until_on, :date, default: "2030-01-01"
+
+  validates :until_on, comparison: { greater_than: Date.new(2020, 1, 1) }
   validates :status, inclusion: { in: STATUSES }
   validates :code, format: { with: /\A[A-Z]+\z/ }
   validates :note, length: { minimum: 3 }

@@ -4,7 +4,6 @@ require "cybertrain/generator/permit_scan"
 require "cybertrain/generator/model_naming"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
-require "cybertrain/generator/collection_emitter"
 require "cybertrain/generator/enum_emitter"
 
 module Cybertrain
@@ -296,13 +295,12 @@ module Cybertrain
         ids_plan(name, model).kind == :none ? :string : :integer
       end
 
-      # Whether an assigned `tag_ids` deletes the rows it leaves out: the
-      # middle rows of a has_many through:, or by dependent: the records.
+      # Whether an assigned list of ids deletes the records it leaves out, by
+      # dependent:. A has_many through: loses only its middle rows, as when a
+      # person clears a tag's box.
       def self.list_deletes?(name, model)
         plan = ids_plan(name, model)
-        return false if plan.kind == :none
-
-        CollectionEmitter.writable_through?(plan) || plan.dependent == :destroy || plan.dependent == :delete_all
+        plan.kind == :has_many && !plan.through? && (plan.dependent == :destroy || plan.dependent == :delete_all)
       end
 
       def self.ids_plan(name, model)
@@ -316,6 +314,7 @@ module Cybertrain
         type = :string
         null = false
         start = "nil"
+        not_null = false
         labels = Array.new(0) { "" }
         checked = false
         table_model = model.agent_table_model
@@ -326,6 +325,9 @@ module Cybertrain
           type = value_type(column.type)
           null = column.null
           start = column_start(column)
+          # The INSERT names every column, so a default of the table's does
+          # not help. The model itself fills these two.
+          not_null = column.type == :datetime && !null && name != "created_at" && name != "updated_at"
         end
         table_model.attribute_decls.each do |decl|
           next unless decl.name == name
@@ -333,6 +335,10 @@ module Cybertrain
           type = value_type(decl.type.to_sym)
           # attribute takes a literal alone (AttributesScan).
           start = decl.default == "" ? "nil" : decl.default
+          # A date's default is written as a String, which is not what the
+          # record holds.
+          start = ":given" if start != "nil" && (type == :date || type == :datetime)
+          not_null = false
         end
         table_model.enums.each do |enum|
           next unless enum.enum_attr == name
@@ -340,10 +346,13 @@ module Cybertrain
           type = :string
           labels = enum.enum_labels
           start = enum_start(enum, start)
-          checked = enum.enum_validate && !enum.enum_allow_nil
+          # validate: refuses NULL and an unknown label. A NOT NULL column
+          # starts at "" or 0, which it lets pass.
+          checked = enum.enum_validate && !enum.enum_allow_nil && null
         end
         start = given unless given == ""
         out = "Field.scalar_field(#{quote(name)}, :#{type}, #{null}, #{start}"
+        out = "Field.not_null_field(#{quote(name)}, :#{type}" if not_null
         out += ", #{words(labels)}" unless labels.empty?
         out += ", true" if checked
         "#{out})"

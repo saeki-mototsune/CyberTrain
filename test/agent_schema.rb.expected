@@ -16,10 +16,13 @@ ok   a sentence names another attribute only where the program may send it
 ok   a rule with if: or unless: is a sentence and requires nothing
 ok   a rule with on: counts where it runs
 ok   what a create requires is enough for the model, and nothing of it is spare
+ok   a create requires what the table takes no NULL for
+ok   a callback before the save may give the table its value
+ok   the default of a date attribute is a date to its rules
 ok   an empty string clears exactly what the update's schema says it does
 ok   with a before_validation callback a presence rule is a sentence
 ok   without the delete an update cannot delete rows of its associations
 ok   the generated Store calls the application's models
 ok   the base Store knows no token
 ok   the subsystem is a registered feature
-24 tests, 125 assertions, 0 failures
+27 tests, 140 assertions, 0 failures

@@ -20,6 +20,7 @@ class MemoRelation < Cybertrain::Relation
   def column_type(name)
     case name
     when "id", "size" then :integer
+    when "written_at" then :datetime
     when "title" then :string
     else :unknown
     end
@@ -43,11 +44,11 @@ class Memo < Cybertrain::Model
   extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "memos"
-  def self.column_names = ["id", "title", "size"]
+  def self.column_names = ["id", "title", "size", "written_at"]
   def model_name = "Memo"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("memo", attr)
 
-  attr_writer :title, :size
+  attr_writer :title, :size, :written_at
 
   def title
     require_attribute!("title")
@@ -59,16 +60,24 @@ class Memo < Cybertrain::Model
     @size
   end
 
+  def written_at
+    require_attribute!("written_at")
+    @written_at
+  end
+
   def initialize(attrs = {})
     super()
     @title = ""
     @size = nil
+    @written_at = nil
     @id__was = @id
     @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @size__was = @size
     @size__saved_was = @size__was
+    @written_at__was = @written_at
+    @written_at__saved_was = @written_at__was
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -76,12 +85,16 @@ class Memo < Cybertrain::Model
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
     @size = Cybertrain::Cast.int_or_nil(row["size"])
+    @written_at = Cybertrain::Cast.time_or_nil(row["written_at"])
+    unreadable_cell__cast("written_at", row["written_at"]) if @written_at.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @size__was = @size
     @size__saved_was = @size__was
+    @written_at__was = @written_at
+    @written_at__saved_was = @written_at__was
     mark_persisted!
     nil
   end
@@ -92,6 +105,7 @@ class Memo < Cybertrain::Model
     when :id then @id
     when :title then @title
     when :size then @size
+    when :written_at then @written_at
     else nil
     end
   end
@@ -102,6 +116,9 @@ class Memo < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
     when :size then @size = Cybertrain::Cast.int_or_nil(value)
+    when :written_at
+      @written_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("written_at", @written_at.nil? && Cybertrain::Cast.malformed_time?(value))
     end
     nil
   end
@@ -150,11 +167,28 @@ class Memo < Cybertrain::Model
     nil
   end
 
+  def written_at_changed? = @written_at != @written_at__was
+  def written_at_was = @written_at__was
+  def written_at_in_database = @written_at__was
+  def written_at_change = written_at_changed? ? [@written_at__was, written_at] : nil
+  def written_at_change_to_be_saved = written_at_changed? ? [@written_at__was, written_at] : nil
+  def will_save_change_to_written_at? = @written_at != @written_at__was
+  def saved_change_to_written_at? = @written_at__was != @written_at__saved_was
+  def saved_change_to_written_at = saved_change_to_written_at? ? [@written_at__saved_was, @written_at__was] : nil
+  def written_at_before_last_save = @written_at__saved_was
+  def written_at_previously_changed? = @written_at__was != @written_at__saved_was
+  def written_at_previously_was = @written_at__saved_was
+  def restore_written_at!
+    restore_attribute__dirty("written_at")
+    nil
+  end
+
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
     names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
     names << "size" if saved ? @size__was != @size__saved_was : @size != @size__was
+    names << "written_at" if saved ? @written_at__was != @written_at__saved_was : @written_at != @written_at__was
     names
   end
 
@@ -163,6 +197,7 @@ class Memo < Cybertrain::Model
     when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
     when "size" then [saved ? @size__saved_was : @size__was, saved ? @size__was : self.size]
+    when "written_at" then [saved ? @written_at__saved_was : @written_at__was, saved ? @written_at__was : self.written_at]
     else Cybertrain::Dirty.pair_of(nil, nil)
     end
   end
@@ -174,6 +209,8 @@ class Memo < Cybertrain::Model
     @title__was = @title
     @size__saved_was = @size__was
     @size__was = @size
+    @written_at__saved_was = @written_at__was
+    @written_at__was = @written_at
     nil
   end
 
@@ -181,6 +218,7 @@ class Memo < Cybertrain::Model
     @id__was = @id__saved_was
     @title__was = @title__saved_was
     @size__was = @size__saved_was
+    @written_at__was = @written_at__saved_was
     nil
   end
 
@@ -191,6 +229,8 @@ class Memo < Cybertrain::Model
     @title__saved_was = @title__was
     @size__was = @size
     @size__saved_was = @size__was
+    @written_at__was = @written_at
+    @written_at__saved_was = @written_at__was
     nil
   end
 
@@ -205,6 +245,9 @@ class Memo < Cybertrain::Model
     when "size"
       @size__was = @size
       @size__saved_was = @size__was
+    when "written_at"
+      @written_at__was = @written_at
+      @written_at__saved_was = @written_at__was
     end
     nil
   end
@@ -216,6 +259,8 @@ class Memo < Cybertrain::Model
       @title = @title__was
     when "size"
       @size = @size__was
+    when "written_at"
+      @written_at = @written_at__was
     end
     nil
   end
@@ -242,7 +287,8 @@ class Memo < Cybertrain::Model
   def to_row
     {
       "title" => Cybertrain::Cast.to_sql(@title),
-      "size" => Cybertrain::Cast.to_sql(@size)
+      "size" => Cybertrain::Cast.to_sql(@size),
+      "written_at" => Cybertrain::Cast.to_sql(@written_at)
     }
   end
 
@@ -251,7 +297,8 @@ class Memo < Cybertrain::Model
   COLUMN_TYPES = {
     "id" => :integer,
     "title" => :string,
-    "size" => :integer
+    "size" => :integer,
+    "written_at" => :datetime
   }
   DECIMAL_SCALES = Cybertrain::Model.no_decimal_scales
   ENCRYPTED_COLUMNS = Cybertrain::Model.no_encrypted_columns
@@ -281,7 +328,7 @@ class Memo < Cybertrain::Model
 
   def attribute_or_method?(name)
     case name
-    when :id, :title, :size then true
+    when :id, :title, :size, :written_at then true
     else false
     end
   end
