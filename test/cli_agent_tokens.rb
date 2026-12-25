@@ -88,12 +88,12 @@ end
 test "it draws the page's routes and requires the subsystem" do
   assert_equal <<~RUBY, read("shop/config/routes.rb")
     Cybertrain::Routes.draw do
-      resource :session, only: [:new, :create, :destroy]
-      resources :passwords, param: :token, only: [:new, :create, :edit, :update]
-      resource :account, only: [:edit, :update, :destroy]
       get "/account/agent_tokens", to: "agent_tokens#index", as: "account_agent_tokens"
       post "/account/agent_tokens", to: "agent_tokens#create"
       delete "/account/agent_tokens/:id", to: "agent_tokens#destroy", as: "account_agent_token"
+      resource :session, only: [:new, :create, :destroy]
+      resources :passwords, param: :token, only: [:new, :create, :edit, :update]
+      resource :account, only: [:edit, :update, :destroy]
       get "/sign_up", to: "registrations#new", as: "sign_up"
       post "/sign_up", to: "registrations#create"
       jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
@@ -262,19 +262,46 @@ test "lines go into the module, class and method they belong to, wherever else t
   assert_equal "", edits.edit(USER_MODEL, "module Shop\n  class User\n  end\nend\n")
 end
 
-test "the routes go after the account's block, not into it" do
+test "the routes go right after the draw line, however the account's route is written" do
   authenticated_app("block", false, false)
   routes = read("block/config/routes.rb")
-  resource = "  resource :account, only: [:edit, :update, :destroy]"
-  nested = "  # resource :account and /account/agent_tokens\n#{resource} do\n    resource :avatar do\n      get :crop\n    end\n  end\n"
-  File.write("block/config/routes.rb", routes.sub("#{resource}\n", nested))
-  generate("block")
-  assert_includes read("block/config/routes.rb"), "#{nested}  get \"/account/agent_tokens\", to: "
-  # A route written over two lines.
-  long = "  resource :account, # the user's\n           only: [:edit, :update, :destroy]\n"
-  File.write("block/config/routes.rb", routes.sub("#{resource}\n", long))
-  generate("block")
-  assert_includes read("block/config/routes.rb"), "#{long}  get \"/account/agent_tokens\", to: "
+  resource = "  resource :account, only: [:edit, :update, :destroy]\n"
+  forms = [
+    "  resource :account do |a|\n    a.resource :avatar\n  end # the account\n",
+    "  resource :account,\n           only: [:edit, :update] do |a|\n    a.resource :avatar\n  end\n",
+    "  resource :account, only: [\n    :edit, :update\n  ]\n",
+    "  scope \"/me\", as: \"me\" do |me|\n    me.resource :account, only: [:edit]\n  end\n",
+    "  # resource :account and /account/agent_tokens\n"
+  ]
+  drawn = Cybertrain::CLI::SourceEdit.indent(Cybertrain::CLI::AgentTokens::ROUTES)
+  forms.each do |form|
+    mine = routes.sub(resource, form)
+    File.write("block/config/routes.rb", mine)
+    generate("block")
+    expected = mine.sub("Cybertrain::Routes.draw do\n", "Cybertrain::Routes.draw do\n#{drawn}")
+    assert_equal expected, read("block/config/routes.rb")
+    generate("block")
+    assert_equal expected, read("block/config/routes.rb")
+  end
+end
+
+test "a controller's own agent_request? or agent_user_id stops it before writing" do
+  authenticated_app("taken", false, false)
+  concern = "taken/app/controllers/concerns/support_desk.rb"
+  [
+    ["def agent_request?", "agent_request?"],
+    ["private def agent_user_id = 1", "agent_user_id"],
+    ["attr_reader :desk, :agent_user_id", "agent_user_id"]
+  ].each do |form|
+    File.write(concern, "module SupportDesk\n  # a desk\n  #{form[0]}\n  end\nend\n")
+    before = tree_text("taken")
+    error = assert_raises(Cybertrain::CLI::InvalidArgument) { generate("taken") }
+    assert_equal "#{concern}:3 defines #{form[1]}, which the framework's controllers have for requests with an access token: " \
+                 "rename it, then run this again", error
+    assert before == tree_text("taken")
+  end
+  File.write(concern, "module SupportDesk\n  # def agent_request?\n  def agent_user_ids\n    self.agent_user_id = 1\n  end\n\n  def agent_user_id=(id)\n    agent_request?\n  end\nend\n")
+  assert_equal [], generate("taken").blocked
 end
 
 test "a file it wrote that was edited is left alone, or overwritten with --force" do

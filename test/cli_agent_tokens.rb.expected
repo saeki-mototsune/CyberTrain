@@ -2003,10 +2003,279 @@ identical app/views/accounts/edit.html.erb (agent tokens)
 identical app/controllers/accounts_controller.rb (agent tokens)
 identical app/controllers/passwords_controller.rb (agent tokens)
 identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
 route /account/agent_tokens
 identical bin/block.rb (require "cybertrain/agent")
 identical bin/db.rb (require "cybertrain/agent")
-ok   the routes go after the account's block, not into it
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+ok   the routes go right after the draw line, however the account's route is written
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/taken.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (TAKEN_BASE_URL)
+insert bin/taken.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/taken.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+ok   a controller's own agent_request? or agent_user_id stops it before writing
 identical db/migrate/20261225120002_create_agent_tokens.rb
 identical db/migrate/20261225120003_create_agent_events.rb
 identical app/models/agent_token.rb
@@ -2311,4 +2580,4 @@ identical bin/db.rb (require "cybertrain/mysql" loads cybertrain/jobs, cybertrai
 identical config/deploy.yml (the worker role)
 ok   an application on MySQL gets the same files
 ok   every text of the page is in the en and ja dictionaries
-18 tests, 214 assertions, 0 failures
+19 tests, 232 assertions, 0 failures

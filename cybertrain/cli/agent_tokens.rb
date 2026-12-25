@@ -47,6 +47,7 @@ module Cybertrain
       ROUTES = "get \"/account/agent_tokens\", to: \"agent_tokens#index\", as: \"account_agent_tokens\"\n" \
                "post \"/account/agent_tokens\", to: \"agent_tokens#create\"\n" \
                "delete \"/account/agent_tokens/:id\", to: \"agent_tokens#destroy\", as: \"account_agent_token\"\n"
+      AGENT_METHODS = %w[agent_request? agent_user_id].freeze
       BLOCKED_NOTE = "the place for these lines is gone: add them by hand " \
                      "(the diff is of the file as generate authentication writes it)"
       MISSING_NOTE = "there is no such file: add these lines where its code is " \
@@ -78,6 +79,7 @@ module Cybertrain
         raise InvalidArgument, "#{bin_path} not found: run this inside a cybertrain app" unless File.exist?(bin_path)
 
         require_authentication!(root)
+        refuse_own_agent_methods!(root)
         confirmable = confirmable?(root)
 
         outcome = Outcome.new(no_files, Array.new(0) { "" })
@@ -125,6 +127,42 @@ module Cybertrain
                                "run cybertrain generate authentication first"
       end
 
+      # The framework's methods of a controller that the concern's lines call:
+      # one of the application's under the same name would answer in its place,
+      # and a program would be taken for somebody else or for nobody.
+      def self.refuse_own_agent_methods!(root)
+        Dir.glob(File.join(root, "app/controllers/**/*.rb")).sort.each do |path|
+          number = 0
+          File.read(path).each_line do |line|
+            number += 1
+            AGENT_METHODS.each do |name|
+              next unless defines?(line.strip, name)
+
+              raise InvalidArgument, "#{path}:#{number} defines #{name}, which the framework's controllers have " \
+                                     "for requests with an access token: rename it, then run this again"
+            end
+          end
+        end
+        nil
+      end
+
+      # Whether a line of Ruby defines the instance method: a `def`, alone or
+      # after `private`, or an attr_reader.
+      def self.defines?(line, name)
+        code = line
+        ["private ", "protected ", "public "].each { |word| code = code.delete_prefix(word).lstrip }
+        if code.start_with?("def ")
+          rest = code[4, code.size - 4].to_s.lstrip
+          return false unless rest.start_with?(name)
+
+          after = rest[name.size, 1].to_s
+          return after == "" || " (;#".include?(after)
+        end
+        return false unless (code.start_with?("attr_reader ") || code.start_with?("attr_accessor "))
+
+        code.split(",").any? { |part| part.strip.end_with?(":#{name}") }
+      end
+
       # Whether the application asks users to confirm their address
       # (`generate authentication --confirmable`): its user model says so, or
       # its confirmations controller when the model is not there.
@@ -170,65 +208,25 @@ module Cybertrain
         Authentication.user_model(app, confirmable, adapter)
       end
 
-      # The page's routes, after the account page's (or the draw line), once.
+      # The page's routes, once: right after the draw line, where no block or
+      # statement of the application's can be open and no route of its own
+      # comes first.
       def self.add_routes(path)
         source = File.read(path)
-        if code_line_with(source, ROUTE_MARK) >= 0
+        if routes_drawn?(source)
           puts "identical route #{ROUTE_MARK}"
           return false
         end
 
-        at = code_line_with(source, Authentication::ACCOUNT_ROUTE_MARK)
-        updated = if at < 0
-                    SourceEdit.insert_after_line(source, Scaffold::DRAW_LINE, SourceEdit.indent(ROUTES))
-                  else
-                    pad = margin_at(source, at)
-                    AgentTokenEdits.inserted(source, statement_end(source, at), SourceEdit.margin(ROUTES, pad))
-                  end
-        File.write(path, updated)
+        File.write(path, SourceEdit.insert_after_line(source, Scaffold::DRAW_LINE, SourceEdit.indent(ROUTES)))
         puts "route #{ROUTE_MARK}"
         true
       end
 
-      # Where the first line of source that holds mark, and is no comment,
-      # starts; -1 when there is none.
-      def self.code_line_with(source, mark)
-        at = 0
-        found = -1
-        source.each_line do |line|
-          found = at if found < 0 && !line.strip.start_with?("#") && !line.index(mark).nil?
-          at += line.size
-        end
-        found
-      end
-
-      # How many spaces the line that starts at `at` begins with.
-      def self.margin_at(source, at)
-        count = 0
-        count += 1 while source[at + count, 1] == " "
-        count
-      end
-
-      # Where the line after the route drawn at `at` starts: after its last
-      # line when it goes on (a comma at the end), and after its `end` when
-      # it opens a block.
-      def self.statement_end(source, at)
-        code = ","
-        stop = at - 1
-        while code.end_with?(",")
-          start = stop + 1
-          stop = source.index("\n", start)
-          return source.size if stop.nil?
-
-          line = source[start, stop - start].to_s
-          comment = line.index(" #")
-          code = comment.nil? ? line.rstrip : line[0, comment].to_s.rstrip
-        end
-        return stop + 1 unless code.end_with?(" do")
-
-        closing = "\n#{" " * margin_at(source, at)}end"
-        found = source.index("#{closing}\n", stop)
-        found.nil? ? stop + 1 : found + closing.size + 1
+      # Whether a line of source that is no comment has the page's path.
+      def self.routes_drawn?(source)
+        source.each_line { |line| return true if !line.strip.start_with?("#") && !line.index(ROUTE_MARK).nil? }
+        false
       end
 
       # ---- the migrations -----------------------------------------------

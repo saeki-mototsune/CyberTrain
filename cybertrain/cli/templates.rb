@@ -585,6 +585,9 @@ module Cybertrain
           - An API that authenticates its callers itself skips CSRF with
             `skip_forgery_protection` in its controller (or by path, with
             `c.csrf_exempt_prefixes = ["/api/"]` in `config/app.rb`).
+          - An action opened with `agent:` needs its `permit` written out in
+            literal names, in the action or a method it calls. Authorization
+            belongs in a `before_action`.
           - `GET /up` is built in; do not route it.
 
           Models
