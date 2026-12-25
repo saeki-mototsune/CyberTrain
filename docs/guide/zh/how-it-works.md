@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 307886fcd88ed199766c194766d49e31d06f30a3900b03c3206d01239f9e38c9
+source_sha256: 20f994373fc1cd1c67281c96ba4a48b16603f0f0a993cf043e164bc6e11465ee
 ---
 # 工作原理
 
@@ -102,7 +102,7 @@ Spinel 会分析程序 require 的每个文件，而这种对整个程序的分�
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`；同时加载邮件发送器和作业 |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | 控制器中的 `rate_limit`；同时加载缓存 |
-| `require "cybertrain/agent"` | 供 AI 代理和其他程序使用的访问令牌，以及 `/openapi.json`（[AI 代理与其他程序](agents.md)）；加载 `rate_limit` 和缓存 |
+| `require "cybertrain/agent"` | 供 AI 代理和其他程序使用的访问令牌、`/mcp` 上的 MCP 服务器，以及 `/openapi.json`（[AI 代理与其他程序](agents.md)）；加载 `rate_limit` 和缓存 |
 | `require "cybertrain/telemetry"` | 遥测发送器：`CYBERTRAIN_TELEMETRY_DSN` 把每个错误报告发送到接受 envelope 协议的收集器（GlitchTip，或与 Sentry 兼容的服务）（[错误报告](logs-and-errors.md#error-reporting)）；加载 `HttpClient` 和 TLS。只写在 `bin/<app>.rb` 中 |
 | `require "cybertrain"` | 以上所有的行（因此也通过遥测发送器加载 `HttpClient` 和 TLS）；`cybertrain/websocket` 和 `cybertrain/sse` 仍需各写一行 |
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 9c547fb791de12c840d2fee417ec2616cbbcbe0062bc41805079ca8059b75e07
+source_sha256: 5d8d21c652719c2b1841d927028f068300b85df68c065ee85efd6ecc258d3355
 title: 指南
 description: "CyberTrain 指南：逐步构建博客的教程、进阶教程，以及从模型到测试的框架各领域指南。"
 ---
@@ -17,7 +17,7 @@ CyberTrain 文档中 API 参考之外的全部内容：一步步构建博客的�
 - [**附加文件与富文本**](attachments.md) — 使用 Rails Active Storage 表的 `has_one_attached` 与 `has_many_attached`，磁盘或 S3 兼容存储，配合 Trix 的 `has_rich_text`
 - [**请求**](requests.md) — 路由、格式与 `respond_to`、concern、强参数、HTTP 缓存、cookie 与加密的会话、`Current`、HTTP Basic 认证、限流、Content Security Policy、`force_ssl` 与主机检查、请求头、查询字符串与请求体
 - [**认证**](authentication.md) — `generate authentication`：登录、开放注册或仅限邀请、密码重置、确认、锁定、保持登录、账户页面、管理员用户
-- [**AI 代理与其他程序**](agents.md) — 路由上的 `agent: true`、`generate agent_tokens`、每个程序一个令牌、程序能发送什么和会收到什么、调用记录、OpenAPI 文档
+- [**AI 代理与其他程序**](agents.md) — 路由上的 `agent: true`、`generate agent_tokens`、每个程序一个令牌、程序能发送什么和会收到什么、通过 MCP 连接 Claude Code 和其他代理、调用记录、OpenAPI 文档
 - [**资源**](assets.md) — 带摘要的样式表、图片和 JavaScript、CSS 的 `url()`、辅助方法、import map、提供文件与保留
 - [**国际化**](i18n.md) — `config/locales` 中的词典、`t` 和 `l`、惰性查找、复数形式、为每个请求选择语言区域、翻译后的验证消息、捆绑的英语和日语
 - [**配置**](configuration.md) — `config/app.rb`、环境变量、时区

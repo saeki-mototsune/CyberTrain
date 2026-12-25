@@ -1,5 +1,5 @@
 ---
-source_sha256: 307886fcd88ed199766c194766d49e31d06f30a3900b03c3206d01239f9e38c9
+source_sha256: 20f994373fc1cd1c67281c96ba4a48b16603f0f0a993cf043e164bc6e11465ee
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -126,7 +126,7 @@ Spinel analyse chaque fichier qu’un programme requiert, et cette analyse du pr
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`&nbsp;; charge le mailer et les jobs |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` dans les contrôleurs&nbsp;; charge le cache |
-| `require "cybertrain/agent"` | les jetons d’accès pour les agents IA et autres programmes, et `/openapi.json` ([Agents IA et autres programmes](agents.md))&nbsp;; charge `rate_limit` et le cache |
+| `require "cybertrain/agent"` | les jetons d’accès pour les agents IA et autres programmes, le serveur MCP à `/mcp`, et `/openapi.json` ([Agents IA et autres programmes](agents.md))&nbsp;; charge `rate_limit` et le cache |
 | `require "cybertrain/telemetry"` | l’envoyeur de télémétrie&nbsp;: `CYBERTRAIN_TELEMETRY_DSN` envoie chaque rapport d’erreur à un collecteur qui accepte le protocole des enveloppes, GlitchTip ou un service compatible Sentry ([Signalement des erreurs](logs-and-errors.md#error-reporting))&nbsp;; charge `HttpClient` et TLS. Dans `bin/<app>.rb` seulement |
 | `require "cybertrain"` | toutes les lignes ci-dessus (donc aussi `HttpClient` et TLS, par l’envoyeur de télémétrie)&nbsp;; `cybertrain/websocket` et `cybertrain/sse` restent des lignes à part |
 

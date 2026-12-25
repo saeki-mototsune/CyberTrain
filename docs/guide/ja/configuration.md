@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 5f21e318accb685c2c21e1746dbbca1d722b53efbe5ce8ca3313193784391f59
+source_sha256: 99ac1d70ba01b5a0e5c0bdfa2b6fa72403e02af6744c35bf038625ef47c20014
 ---
 # 設定
 
@@ -76,9 +76,10 @@ end
 | `CYBERTRAIN_AUTH_LOCKOUT_PERIOD` | `auth_lockout_period` | `3600`：ロックアウトが続く秒数。1 以上 |
 | `CYBERTRAIN_AUTH_REMEMBER_FOR` | `auth_remember_for` | `2592000`（30 日）：「ログインしたままにする」サインインが続く秒数。1 以上 |
 | `CYBERTRAIN_AUTH_IDLE_TIMEOUT` | `auth_idle_timeout` | `604800`（7 日）：リクエストがないままサインインが終わるまでの秒数。`0` で無効 |
-| `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60`：1 つのアクセストークンでの毎分のリクエスト数。`0` で制限を外します。これと次の 2 つには `cybertrain/agent` が必要です（[AI エージェントとほかのプログラム](agents.md#settings)） |
+| `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60`：1 つのアクセストークンでの毎分のリクエスト数。`0` で制限を外します。これと次の 3 つには `cybertrain/agent` が必要です（[AI エージェントとほかのプログラム](agents.md#settings)） |
 | `CYBERTRAIN_AGENT_FAILURE_LIMIT` | `agent_failure_limit` | `20`：無効なアクセストークンの付いたリクエストの、クライアントのアドレスごとの毎分の数。超えると、そのアドレスからのトークン付きリクエストはすべて 429 になります。`0` で制限を外します |
 | `CYBERTRAIN_OPENAPI_PATH` | `openapi_path` | `"/openapi.json"`：OpenAPI 文書のパス。空にすると文書を出しません。`/` で始まり、フレームワークやツールのほかのパスと違うものにします |
+| `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`：AI エージェントが MCP サーバーを見つけるパス（[AI エージェントをつなぐ](agents.md#connecting-an-ai-agent)）。空にすると出しません。`/` で始まり、フレームワークやルートのほかのパスと違うものにします |
 
 `cybertrain test` は、`config/app.rb` が代入しない限り、このうちのいくつかにテスト用の独自の値を与えます。その旨を書いた 4 つの行のほかに、`force_ssl` は無効になり、`CYBERTRAIN_HOSTS` と `files_origin` は空になります（どれも変数が何であっても）。`csrf` は無効、`upload_root` は `tmp/test_uploads` になり、`smtp_from` は `CYBERTRAIN_SMTP_FROM` が設定されていなければ `"from@example.com"` になります（[テストを実行する](testing.md#running-the-tests)）。
 

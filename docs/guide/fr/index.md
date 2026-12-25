@@ -1,5 +1,5 @@
 ---
-source_sha256: 9c547fb791de12c840d2fee417ec2616cbbcbe0062bc41805079ca8059b75e07
+source_sha256: 5d8d21c652719c2b1841d927028f068300b85df68c065ee85efd6ecc258d3355
 title: Guides
 description: "Les guides de CyberTrain : le tutoriel qui construit un blog pas à pas, le tutoriel avancé et un guide par domaine du framework, des modèles aux tests."
 ---
@@ -17,7 +17,7 @@ Tout ce que la documentation de CyberTrain couvre au-delà de la référence de 
 - [**Fichiers attachés et texte riche**](attachments.md) — `has_one_attached` et `has_many_attached` sur les tables Active Storage de Rails, le disque ou un stockage compatible S3, `has_rich_text` avec Trix
 - [**Requêtes**](requests.md) — Routage, formats et `respond_to`, concerns, paramètres forts, cache HTTP, cookies et session chiffrée, `Current`, authentification HTTP Basic, limitation du débit, Content Security Policy, `force_ssl` et contrôle des hôtes, en-têtes, chaînes de requête et corps de requête
 - [**Authentification**](authentication.md) — `generate authentication`&nbsp;: connexion, inscription ou sur invitation, réinitialisation du mot de passe, confirmation, verrouillage, rester connecté, page de compte, administrateurs
-- [**Agents IA et autres programmes**](agents.md) — `agent: true` sur une route, `generate agent_tokens`, un jeton par programme, ce qu’un programme peut envoyer et ce qu’il reçoit, le journal des appels, le document OpenAPI
+- [**Agents IA et autres programmes**](agents.md) — `agent: true` sur une route, `generate agent_tokens`, un jeton par programme, ce qu’un programme peut envoyer et ce qu’il reçoit, la connexion de Claude Code et d’autres agents par MCP, le journal des appels, le document OpenAPI
 - [**Assets**](assets.md) — Feuilles de style, images et JavaScript avec empreinte, `url()` en CSS, les helpers, l’import map, le service et la conservation
 - [**Internationalisation**](i18n.md) — Dictionnaires dans `config/locales`, `t` et `l`, recherche paresseuse, pluriels, choix de la locale par requête, messages de validation traduits, l’anglais et le japonais fournis
 - [**Configuration**](configuration.md) — `config/app.rb`, variables d’environnement, fuseaux horaires
