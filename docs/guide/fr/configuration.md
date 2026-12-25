@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: b7348dccc2205eefd56ac21cff910c2c8bf97266e393cc65d43dac7577232e9c
+source_sha256: fb9831396116c48651e6dd4e8361fe21e1efbba26d08fb7c036ef11e33285365
 ---
 # Configuration
 
@@ -37,7 +37,7 @@ dernier mot&nbsp;:
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`&nbsp;; `1` ou `true` fait de `request.client_ip` (ce que compte `rate_limit`) la dernière adresse de `X-Forwarded-For` d’une connexion venant du loopback, pour un reverse proxy sur le même hôte (voir [Limitation du débit](requests.md#rate-limiting-and-the-client-address))&nbsp;; raccourci de `CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` |
 | `CYBERTRAIN_TRUSTED_PROXIES` | `trusted_proxies` | `[]`&nbsp;; des adresses IPv4/IPv6 ou des CIDR séparés par des virgules (`172.16.0.0/12,10.0.0.0/8`) dont les connexions ont leur `request.client_ip` tiré de la dernière adresse de `X-Forwarded-For`, pour un proxy atteint par un réseau, comme kamal-proxy dans son conteneur&nbsp;; une entrée invalide arrête le serveur au démarrage |
 | `CYBERTRAIN_MAX_PAGE` | `max_page` | `10000`&nbsp;: la plus grande page que donne `params.page_number` et qu’accepte `Relation#page` (voir [Pagination](models.md#pagination))&nbsp;; une valeur qui n’est pas un nombre d’au plus 18 chiffres, ou inférieure à 1, donne la valeur par défaut |
-| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization"]`&nbsp;; des noms séparés par des virgules remplacent la liste. Un paramètre dont le nom contient l’un d’eux (sans tenir compte de la casse ASCII&nbsp;: `password` correspond aussi à `user[password]`) voit sa valeur écrite `[FILTERED]` dans le journal des requêtes et sur la page d’erreur de développement&nbsp;; `[]` dans `config/app.rb` désactive ce filtrage |
+| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization", "^code$"]`&nbsp;; des noms séparés par des virgules remplacent la liste. Un paramètre dont le nom contient l’un d’eux (sans tenir compte de la casse ASCII&nbsp;: `password` correspond aussi à `user[password]`) voit sa valeur écrite `[FILTERED]` dans le journal des requêtes et sur la page d’erreur de développement&nbsp;; `[]` dans `config/app.rb` désactive ce filtrage |
 | `CYBERTRAIN_LOG_LEVEL` | `log_level` | `:info`&nbsp;: le niveau le moins important écrit, `debug`, `info`, `warn`, `error`, `fatal` ou `none` (en majuscules ou minuscules&nbsp;; `none` coupe le journal des requêtes et écrit toujours les lignes d’erreur)&nbsp;; toute autre valeur arrête le démarrage (voir [Journaux](logs-and-errors.md#logs)). `cybertrain test` utilise `:none` sauf si `config/app.rb` le fixe |
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`&nbsp;; `json` écrit un objet JSON par ligne, pour un collecteur de journaux&nbsp;; toute autre valeur arrête le démarrage. `cybertrain test` garde des lignes de texte sauf si `config/app.rb` le fixe, quoi que dise la variable |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`&nbsp;: rien n’est envoyé. Le DSN d’un collecteur qui accepte le protocole des enveloppes (GlitchTip, ou un service compatible Sentry) y envoie chaque rapport d’erreur (voir [Signalement des erreurs](logs-and-errors.md#error-reporting))&nbsp;; il demande `require "cybertrain/telemetry"` (ou `require "cybertrain"`) dans `bin/<app>.rb`, faute de quoi le démarrage est refusé. Un DSN illisible arrête le démarrage en nommant la partie fautive, jamais la clé. `cybertrain test` le vide sauf si `config/app.rb` l’affecte |
@@ -198,7 +198,9 @@ de passe posté à un formulaire qui échoue n’apparaît ni dans le journal de
 requêtes du framework ni sur la page d’erreur de développement. Seules les
 valeurs sont remplacées&nbsp;: le reste de la chaîne de requête est journalisé
 tel qu’envoyé (caractères de contrôle échappés). La liste compare par
-sous-chaîne, sans tenir compte de la casse&nbsp;; étendez-la dans
+sous-chaîne, sans tenir compte de la casse&nbsp;; `^` et `$` fixent un nom au
+début et à la fin, si bien que le `^code$` par défaut (le code que renvoie un
+fournisseur OAuth) filtre `code` et non `postal_code`. Étendez-la dans
 `config/app.rb` (`c.filter_parameters = c.filter_parameters + ["otp", "ssn"]`)
 ou remplacez-la avec `CYBERTRAIN_FILTER_PARAMETERS`. Les valeurs qu’une action
 journalise elle-même ne sont pas filtrées&nbsp;; interrogez-y

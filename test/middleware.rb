@@ -147,7 +147,7 @@ test "RequestLogger filters with the installed list; an empty list filters nothi
   lines = LogCapture.entries(sink.string)
   assert_equal "INFO Started GET \"/v?otp_code=[FILTERED]&password=2&user[ssn]=[FILTERED]\" for 127.0.0.1", lines[0]
   assert_equal "INFO Started GET \"/v?password=2\" for 127.0.0.1", lines[2]
-  assert_equal 8, Cybertrain::ParameterFilter.names.size
+  assert_equal 9, Cybertrain::ParameterFilter.names.size
   assert Cybertrain::ParameterFilter.filter?("user[Secret_Answer]")
   assert !Cybertrain::ParameterFilter.filter?("username")
 end
@@ -240,6 +240,21 @@ test "RequestLogger writes the segment after a listed prefix as [FILTERED]" do
   assert_equal "INFO Started DELETE \"/results/[FILTERED]?page=2\" for 127.0.0.1", lines[2]
   assert_equal "INFO Started GET \"/posts/s3cr3t\" for 127.0.0.1", lines[4]
   assert sink.string.index("Link_token").nil?
+end
+
+test "a filtered name with ^ or $ is held to the start or the end of the parameter's name" do
+  f = Cybertrain::ParameterFilter
+  assert_equal "code=[FILTERED]&state=st&postal_code=100&code_type=a", f.filter_query("code=c-1&state=st&postal_code=100&code_type=a")
+  assert_equal "%63ODE=[FILTERED]", f.filter_query("%63ODE=c-1")
+  f.names = ["^pin", "cvv$", "^", "$", "^$"]
+  assert f.filter?("pin")
+  assert f.filter?("PIN_2")
+  refute f.filter?("spin")
+  assert f.filter?("card_cvv")
+  refute f.filter?("cvv_2")
+  refute f.filter?("title")
+  refute f.filter?("")
+  f.names = Cybertrain::ParameterFilter::DEFAULT_NAMES
 end
 
 test "Config#filter_path_prefixes is empty by default" do

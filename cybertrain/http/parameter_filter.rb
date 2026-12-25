@@ -4,6 +4,9 @@ module Cybertrain
   # when it contains one of {ParameterFilter.names}, ASCII letters compared
   # case-insensitively, so `password` also filters `user[password]` and
   # `password_confirmation`, and `token` filters `authenticity_token`.
+  # A name written `^code$` filters only the parameter named `code`, and
+  # not `postal_code`: `^` and `$` hold the match to the start and the end
+  # of the name, as in Rails' Regexps, and either may stand alone.
   #
   # The list starts as {DEFAULT_NAMES}; Application#boot installs
   # Config#filter_parameters (`CYBERTRAIN_FILTER_PARAMETERS`) here, since
@@ -29,7 +32,7 @@ module Cybertrain
     # The names filtered by default (and Config#filter_parameters' default).
     # @api public
     DEFAULT_NAMES = ["password", "password_confirmation", "token", "secret", "secret_key_base",
-                     "session_key", "api_key", "authorization"]
+                     "session_key", "api_key", "authorization", "^code$"]
 
     # The installed names, lowercase, without empty ones: a module-level
     # ivar (spikes/NOTES.md rule 18), a copy so that the constant stays
@@ -91,7 +94,7 @@ module Cybertrain
     end
 
     # Whether a parameter's value is filtered: its name contains one of
-    # {ParameterFilter.names}, ASCII case-insensitively.
+    # {ParameterFilter.names} (`^` and `$` as above), ASCII case-insensitively.
     # @example
     #   Cybertrain::ParameterFilter.filter?("user[Password]")  # => true
     # @param name [String] the parameter name as the application sees it
@@ -318,7 +321,8 @@ module Cybertrain
       ParameterFilter.bytes_match?(bytes)
     end
 
-    # Whether the lowercased name bytes contain one of the filtered names.
+    # Whether the lowercased name bytes contain one of the filtered names,
+    # at the start or the end when the name says so (`^`, `$`).
     def self.bytes_match?(bytes)
       names = @filter_names
       k = 0
@@ -330,17 +334,22 @@ module Cybertrain
       false
     end
 
-    # Whether `needle` (lowercase) occurs in `bytes`.
+    # Whether `needle` (lowercase, with an optional leading `^` and trailing
+    # `$`) occurs in `bytes`.
     def self.contains?(bytes, needle)
       w = needle.to_s # NOTES rule 62
-      m = w.bytesize
+      from = w.getbyte(0) == 94 ? 1 : 0
+      stop = w.bytesize
+      stop -= 1 if stop > from && w.getbyte(stop - 1) == 36
+      m = stop - from
       return false if m == 0 || m > bytes.size
 
-      start = 0
       last = bytes.size - m
+      start = stop < w.bytesize ? last : 0
+      last = 0 if from == 1
       while start <= last
         j = 0
-        j += 1 while j < m && bytes[start + j] == w.getbyte(j)
+        j += 1 while j < m && bytes[start + j] == w.getbyte(from + j)
         return true if j == m
 
         start += 1
