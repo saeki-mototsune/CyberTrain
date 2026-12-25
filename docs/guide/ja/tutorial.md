@@ -1,5 +1,5 @@
 ---
-source_sha256: 74288973b54acee55be7e3d9386aeb852035e1998d9c5bd9cfb909d232ad3129
+source_sha256: 16e8f10945ae7c81cf00cc6786d1eaf8ad5429d3f7f76669dfc29f6a8672725d
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -172,6 +172,20 @@ end
 ```
 
 `class Article` にはスーパークラスを書きません：スーパークラスの `Cybertrain::Model`、カラム、ファインダーは `gen/models/article.rb` から来ます。保存に失敗すると、「Title can't be blank」（タイトルは空にできません）、「Title has already been taken」（タイトルはすでに使われています）、「Body is too short (minimum is 10 characters)」（本文が短すぎます。最小 10 文字）のようなメッセージが報告されます。ほかのバリデーター（`format`、`inclusion`、`numericality` など）は[バリデーション](models.md#validations)にあります。
+
+`uniqueness: true` は、同じタイトルの記事がほかにあるかをデータベースに尋ねます。同時に来た 2 つのリクエストは、どちらも「ない」と答えられることがあるので、一意インデックスで守ります。マイグレーションは手で書き、番号は `create_articles` より大きくします：
+
+```ruby db/migrate/20260925180000_index_articles_on_title.rb
+class IndexArticlesOnTitle < Cybertrain::Migration::Base
+  def change
+    add_index "articles", ["title"], unique: true
+  end
+end
+```
+
+```sh
+cybertrain db migrate
+```
 
 <!-- step 06 #articles-controller stage: 自分で書く · `app/controllers/` -->
 ## ArticlesController

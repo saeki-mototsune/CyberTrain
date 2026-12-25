@@ -8,7 +8,7 @@ module Cybertrain
       # sources.
       module TemplateHelpers
         ANY = nil # every other keyword becomes an attribute (or an interpolation)
-        LINK = %w[class id data_confirm data].freeze
+        LINK = %w[class id title data_confirm data].freeze
 
         # name => [fewest arguments, most arguments, keywords]
         BUILT_IN = {

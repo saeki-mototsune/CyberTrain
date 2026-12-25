@@ -8,6 +8,8 @@ done
 done
 == 20261112174320 AddCoverToArticles: migrating
 done
+== 20261224090000 IndexArticlesOnTitleAndCreatedAt: migrating
+done
 ok   examples/blog/db/migrate applied on MySQL dumps examples/blog/db/schema.rb
 ok   the CREATE TABLE has the BIGINT id, BIGINT references and the table options
 == 20260925174942 CreateArticles: migrating
@@ -20,11 +22,16 @@ done
 done
 == 20261112174320 AddCoverToArticles: migrating
 done
+== 20261224090000 IndexArticlesOnTitleAndCreatedAt: migrating
+done
   up 20260925174942 CreateArticles
   up 20260925174943 CreateComments
   up 20261112102827 CreateUsers
   up 20261112102828 CreateSessions
   up 20261112174320 AddCoverToArticles
+  up 20261224090000 IndexArticlesOnTitleAndCreatedAt
+== 20261224090000 IndexArticlesOnTitleAndCreatedAt: reverting
+done
 == 20261112174320 AddCoverToArticles: reverting
 done
 == 20261112102828 CreateSessions: reverting
@@ -34,15 +41,19 @@ done
   up 20261112102827 CreateUsers
   down 20261112102828 CreateSessions
   down 20261112174320 AddCoverToArticles
+  down 20261224090000 IndexArticlesOnTitleAndCreatedAt
 == 20261112102828 CreateSessions: migrating
 done
 == 20261112174320 AddCoverToArticles: migrating
+done
+== 20261224090000 IndexArticlesOnTitleAndCreatedAt: migrating
 done
   up 20260925174942 CreateArticles
   up 20260925174943 CreateComments
   up 20261112102827 CreateUsers
   up 20261112102828 CreateSessions
   up 20261112174320 AddCoverToArticles
+  up 20261224090000 IndexArticlesOnTitleAndCreatedAt
 ok   rollback and status, step by step
 ok   a version failing at its second statement says what was applied and is not recorded
 ok   a version failing at its first statement says nothing was applied
