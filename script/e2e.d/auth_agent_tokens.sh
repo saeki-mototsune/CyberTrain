@@ -1,8 +1,8 @@
 # script/auth-e2e's agent-tokens scenario, sourced after auth_served.sh:
 # `generate agent_tokens` over the served scenarios' app, then its page, a
-# program's requests with the token it shows, and its commands on the served
-# binary. The functions share run_agent_tokens's locals ($raw is the page's
-# token), as auth_served.sh's do.
+# program's requests with the token it shows, an MCP client's (mcp_client.sh),
+# and its commands on the served binary. The functions share
+# run_agent_tokens's locals ($raw is the page's token), as auth_served.sh's do.
 
 # shellcheck shell=bash
 
@@ -83,6 +83,15 @@ tokens_program() {
   expect_equal "POST /products without a token" "403" \
     "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
       --data-binary '{"product":{"name":"No"}}' "$base/products")"
+  if grep -qF "$raw" "$SERVER_LOG"; then fail "the token is in the server log"; fi
+}
+
+# The same tools at /mcp, called by an official SDK.
+tokens_mcp() {
+  step "an MCP client's requests"
+  expect_equal "GET /mcp" "405" "$(agent_status GET /mcp "$raw")"
+  mcp_client_check "$base/mcp" "$raw" \
+    '{"collection":"products","create":{"name":"Made in {era}"},"update":{"name":"Changed in {era}"}}'
   if grep -qF "$raw" "$SERVER_LOG"; then fail "the token is in the server log"; fi
 }
 
