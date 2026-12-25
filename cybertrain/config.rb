@@ -1200,9 +1200,10 @@ module Cybertrain
     # jobs, the scheduler and the feeds start. The answer is not used; an
     # exception (a `StandardError`) stops the start: `error: before_start
     # raised CLASS: MESSAGE`, exit status 1. No command (`migrate`, `db`,
-    # `console`, `jobs`, a task) and no test program calls them. Every
-    # process that starts calls them, so several may at the same time: the
-    # work must be safe to repeat. Name the receiver of each call in the
+    # `console`, `jobs`, a task) and no test program calls them, nor does
+    # `feeds` with no subscription registered, which has nothing to run.
+    # Every process that starts calls them, so several may at the same time:
+    # the work must be safe to repeat. Name the receiver of each call in the
     # lambda:
     #
     #   c.before_start << ->(role) { MyApp::Boot.prepare(role) }

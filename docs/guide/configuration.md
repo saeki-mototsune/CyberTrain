@@ -451,7 +451,8 @@ and message, and exits with status 1.
   a process that is not ready within 30 seconds is stopped.
 - **Commands do not call them**: not `migrate`, `db`, `console`, `dbconsole`,
   `jobs`, `feeds status` or a task of `lib/tasks`, and not the program
-  `cybertrain test` runs.
+  `cybertrain test` runs. Nor does `./NAME feeds` when no subscription is
+  registered: it has nothing to run, says so and exits.
 
 ## MySQL
 

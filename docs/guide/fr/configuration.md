@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 5e95689ea1da290cf4533823427408f820585facccdcc62007b6faebe76d77ab
+source_sha256: 9f9bac085f88986652995b60234c84f22aa28e906c4e4fe722d321b7067d1e32
 ---
 # Configuration
 
@@ -467,7 +467,9 @@ de l’exception, puis se termine avec le statut 1.
   arrêté.
 - **Les commandes ne les appellent pas**&nbsp;: ni `migrate`, `db`, `console`,
   `dbconsole`, `jobs`, `feeds status` ou une tâche de `lib/tasks`, ni le
-  programme que lance `cybertrain test`.
+  programme que lance `cybertrain test`. `./NAME feeds` ne les appelle pas
+  non plus quand aucun abonnement n’est enregistré&nbsp;: il n’a rien à
+  exécuter, le dit et se termine.
 
 ## MySQL
 

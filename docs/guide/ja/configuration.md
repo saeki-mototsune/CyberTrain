@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 5e95689ea1da290cf4533823427408f820585facccdcc62007b6faebe76d77ab
+source_sha256: 9f9bac085f88986652995b60234c84f22aa28e906c4e4fe722d321b7067d1e32
 ---
 # 設定
 
@@ -233,7 +233,7 @@ end
 
 - **起動するプロセスごとに呼ばれます。** 複数のサーバーや、サーバーとワーカーが同時に呼ぶことがあり、`cybertrain server` では変更後の再起動のたびにも呼ばれます。そのため、繰り返しても安全な仕事にしてください（insert ではなく upsert にするなど）。
 - **最後のラムダが終わるまで、リクエストには応答しません。** 時間のかかる仕事は [ジョブ](background-and-operations.md) に任せてください。`cybertrain server` では、30 秒以内に準備が整わないプロセスは止められます。
-- **コマンドからは呼ばれません。** `migrate`、`db`、`console`、`dbconsole`、`jobs`、`feeds status`、`lib/tasks` のタスクも、`cybertrain test` が実行するプログラムも呼びません。
+- **コマンドからは呼ばれません。** `migrate`、`db`、`console`、`dbconsole`、`jobs`、`feeds status`、`lib/tasks` のタスクも、`cybertrain test` が実行するプログラムも呼びません。購読が 1 つも登録されていないときの `./NAME feeds` も呼びません。実行するものがないので、その旨を表示して終了します。
 
 ## MySQL
 

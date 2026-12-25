@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 5e95689ea1da290cf4533823427408f820585facccdcc62007b6faebe76d77ab
+source_sha256: 9f9bac085f88986652995b60234c84f22aa28e906c4e4fe722d321b7067d1e32
 ---
 # 配置
 
@@ -233,7 +233,7 @@ end
 
 - **每个启动的进程都会调用它们。** 多个服务器，或者一个服务器和一个 worker，可能同时调用；在 `cybertrain server` 下，每次修改后的重启也会再次调用。所以这些工作必须可以安全地重复：用 upsert，而不是 insert。
 - **最后一个 lambda 返回之前不会响应任何请求。** 耗时的工作请交给[作业](background-and-operations.md)。在 `cybertrain server` 下，30 秒内没有就绪的进程会被停止。
-- **命令不会调用它们**：`migrate`、`db`、`console`、`dbconsole`、`jobs`、`feeds status` 和 `lib/tasks` 中的任务都不会，`cybertrain test` 运行的程序也不会。
+- **命令不会调用它们**：`migrate`、`db`、`console`、`dbconsole`、`jobs`、`feeds status` 和 `lib/tasks` 中的任务都不会，`cybertrain test` 运行的程序也不会。没有注册任何订阅时，`./NAME feeds` 同样不会调用：它没有可运行的内容，说明这一点后就退出。
 
 ## MySQL
 
