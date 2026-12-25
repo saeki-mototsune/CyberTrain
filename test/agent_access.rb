@@ -384,6 +384,11 @@ def access_router
    .agent_tool = "comments_get"
   r.add_action("POST", "/drafts") { |ctx| OutcomesController.new(ctx).process(:draft) { |c| c.draft } }
    .agent_tool = "drafts_create"
+  # A scope of any depth above the collection.
+  r.add_action("POST", "/in/*place/articles") { |ctx| ArticlesController.new(ctx).process(:create) { |c| c.create } }
+   .agent_tool = "placed_create"
+  r.add_action("GET", "/in/*place/articles/:id") { |ctx| ArticlesController.new(ctx).process(:show) { |c| c.show } }
+   .agent_tool = "placed_get"
   outcome_route(r, "GET", "public") { |ctx| PublicController.new(ctx).process(:index) { |c| c.index } }
   r
 end
@@ -416,6 +421,9 @@ add_tool("csv_only", :create, "POST", "/csv_only")
 add_tool("records", :create, "POST", "/records", "",
          [Field.nested_field("slots_attributes", :object_list, Field.no_words,
                              [Field.scalar_field("id", :integer, false, nil)])])
+
+add_tool("placed_create", :create, "POST", "/in/*place/articles", "article", article_fields)
+add_tool("placed_get", :get, "GET", "/in/*place/articles/:id")
 
 # Last, where a search from the end meets it first.
 Cybertrain::Agent.register_tool(
@@ -504,6 +512,15 @@ test "a create that redirects is a 201 with the record and its place" do
   assert_equal 0, res.cookies.size
   assert_equal ["create by 7"], RAN
   assert_equal ["laptop:7 [articles_create] POST /articles ##{article.id} (title body) success 201 127.0.0.1"], MemoryStore::LINES
+end
+
+test "a create under a glob names the record's place with the segment that was sent" do
+  reset
+  res = write("POST", "/in/news%20desk/articles", '{"article":{"title":"T","body":"long enough body"}}')
+  assert_equal 201, res.status
+  place = res.header("Location").to_s
+  assert_equal "/in/news%20desk/articles/#{Article.last.id}", place
+  assert_equal 200, read(place).status
 end
 
 test "an update that redirects is a 200 with what was sent" do

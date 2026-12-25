@@ -125,7 +125,7 @@ module Cybertrain
       # The longest id of a record in the audit log: a path may hold anything.
       MAX_RECORD_ID = 255
 
-      # The characters of an unknown tool's name that the audit log keeps.
+      # The longest name of an unknown tool that the audit log keeps.
       MAX_TOOL_NAME = 64
 
       UNREAD_RECORD = "The action finished, but its record could not be read: nothing confirms that it was saved."
@@ -197,12 +197,15 @@ module Cybertrain
       end
 
       # An unknown tool's name as the audit log keeps it: a client may send
-      # anything as one, so "" for what does not look like one. Read by bytes:
-      # it may not be UTF-8.
+      # anything as one, its access token included, so "" for what does not
+      # look like a name, is too long for one or begins as a token does. Read
+      # by bytes: it may not be UTF-8.
       # @param name [String]
       # @return [String]
       def self.loggable_name(name)
         text = name.to_s # a fresh local for the byte scan (spikes/NOTES.md rule 62)
+        return "" if text.bytesize > MAX_TOOL_NAME || TokenGate.prefix_at?(text, 0)
+
         i = 0
         while i < text.bytesize
           byte = text.getbyte(i).to_i
@@ -211,7 +214,7 @@ module Cybertrain
 
           i += 1
         end
-        text[0, MAX_TOOL_NAME].to_s
+        text
       end
 
       # The answer to an exception, reported as the error pages report it. A
@@ -290,8 +293,8 @@ module Cybertrain
         body = Arguments.wrapped_body(tool, members)
         if Arguments.nothing_to_write?(tool, body)
           names = tool.tool_fields.map { |field| field.field_name }
-          message = "There is nothing to write: give at least one of #{names.join(", ")}"
-          ready.ready_refusal = Result.failure(422, message)
+          way = names.empty? ? "this tool has no arguments that are written" : "give at least one of #{names.join(", ")}"
+          ready.ready_refusal = Result.failure(422, "There is nothing to write: #{way}")
           return nil
         end
         ready.ready_body = JSON.generate(body)

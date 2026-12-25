@@ -10,4 +10,4 @@ ok   a write that the audit log cannot take is not run
 ok   the gate tells a request without a token, with another kind, a bad one and a good one apart
 ok   the gate counts a token's requests and an address's wrong tokens
 ok   a token that cannot be looked up is a 500 in JSON
-12 tests, 97 assertions, 0 failures
+12 tests, 116 assertions, 0 failures

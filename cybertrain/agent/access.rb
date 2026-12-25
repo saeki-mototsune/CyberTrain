@@ -39,7 +39,7 @@ module Cybertrain
           return nil
         end
 
-        passage = @gate.check(ctx.request)
+        passage = @gate.gate_passage(ctx.request)
         refusal = passage.gate_refusal
         grant = passage.gate_grant
         if !refusal.nil?
@@ -47,7 +47,7 @@ module Cybertrain
         elsif !grant.nil?
           write_answer(ctx.response, guarded_answer(ctx.request, grant))
         elsif @openapi.document_at?(ctx.request) && !@openapi.own_answer?(ctx.request)
-          write_answer(ctx.response, @gate.token_required)
+          write_answer(ctx.response, @gate.gate_challenge)
         else
           return super
         end

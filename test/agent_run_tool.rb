@@ -132,6 +132,7 @@ def add_tool(name, kind, verb, pattern, key = "", fields = Field.no_fields, quer
 end
 
 add_tool("articles_list", :list, "GET", "/articles", "", Field.no_fields, ["from", "page"])
+add_tool("drafts_list", :list, "GET", "/articles/drafts")
 add_tool("articles_get", :get, "GET", "/articles/:id")
 add_tool("articles_create", :create, "POST", "/articles", "article",
          [text_field("title"), text_field("body"),
@@ -143,10 +144,13 @@ add_tool("comments_create", :create, "POST", "/articles/:article_id/comments", "
 add_tool("pages_get", :get, "GET", "/pages/:id")
 add_tool("limited_list", :list, "GET", "/limited")
 add_tool("bare_create", :create, "POST", "/bare", "", [text_field("how")])
+add_tool("empty_create", :create, "POST", "/empty", "article")
 
 def tool_router
   r = Cybertrain::Router.new
   r.add_action("GET", "/articles/latest") { |ctx| ToolsController.new(ctx).process(:index) { |c| c.index } }
+  r.add_action("GET", "/articles/drafts") { |ctx| ToolsController.new(ctx).process(:index) { |c| c.index } }
+   .agent_tool = "drafts_list"
   r.add_action("GET", "/articles") { |ctx| ToolsController.new(ctx).process(:index) { |c| c.index } }
    .agent_tool = "articles_list"
   r.add_action("POST", "/articles") { |ctx| ToolsController.new(ctx).process(:create) { |c| c.create } }
@@ -225,8 +229,11 @@ end
 
 test "an id stays one segment, whatever it holds" do
   reset
-  ["a/b", "../articles", "a?id=2", "a b+c", "50%", "%2e", "日本"].each do |id|
-    assert_equal 200, call_tool("articles_get", JSON.generate({ "id" => id })).result_status if !id.include?(".")
+  ["a/b", "a?id=2", "a b+c", "50%", "%2e", "日本"].each do |id|
+    assert_equal 200, call_tool("articles_get", JSON.generate({ "id" => id })).result_status
+    assert_equal "id=#{id} post=", RAN.last
+  end
+  ["a/b", "../articles", ".", "..", "a?id=2", "a b+c", "50%", "%2e", "日本"].each do |id|
     assert_equal 200, call_tool("pages_get", JSON.generate({ "id" => id })).result_status
     assert_equal "id=#{id} post=", RAN.last
   end
@@ -236,23 +243,30 @@ end
 
 test "an id that the path would read as another record or route finds nothing" do
   reset
-  ["3.json", "3.csv", "3.x.y", "latest"].each do |id|
+  # "drafts" is another tool's route.
+  ["3.json", "3.csv", "3.x.y", "latest", "drafts", ".", "..", "../articles"].each do |id|
     assert_equal '404 {"error":"Not found"}', told(call_tool("articles_get", "{\"id\":\"#{id}\"}"))
   end
   assert_equal 0, RAN.size
   assert_equal ["[articles_get] GET /articles/:id #3.json (id) refused 404",
                 "[articles_get] GET /articles/:id #3.csv (id) refused 404",
                 "[articles_get] GET /articles/:id #3.x.y (id) refused 404",
-                "[articles_get] GET /articles/latest #latest (id) refused 404"], MemoryStore::LINES
+                "[articles_get] GET /articles/latest #latest (id) refused 404",
+                "[articles_get] GET /articles/drafts #drafts (id) refused 404",
+                "[articles_get] GET /articles/:id #. (id) refused 404",
+                "[articles_get] GET /articles/:id #.. (id) refused 404",
+                "[articles_get] GET /articles/:id #../articles (id) refused 404"], MemoryStore::LINES
+  assert_equal 200, call_tool("drafts_list", "{}").result_status
 end
 
 test "an unknown tool leaves a line, with its name when it looks like one" do
   reset
   assert_equal '404 {"error":"There is no such tool"}', told(call_tool("articles_publish", '{"title":"s3cret"}'))
   ["", "a b", "日本", "drop-table", "x\n"].each { |name| assert_equal 404, call_tool(name, "{}").result_status }
-  assert_equal 404, call_tool("a" * 5000, "{}").result_status
+  # The longest name, a longer one, and an access token in the wrong place.
+  ["a" * 64, "a" * 65, "ctat_#{"a" * 32}", "ctat_"].each { |name| assert_equal 404, call_tool(name, "{}").result_status }
   assert_equal ["[articles_publish]  # () refused 404"] + ["[]  # () refused 404"] * 5 +
-               ["[#{"a" * 64}]  # () refused 404"], MemoryStore::LINES
+               ["[#{"a" * 64}]  # () refused 404"] + ["[]  # () refused 404"] * 3, MemoryStore::LINES
 end
 
 test "missing and wrong arguments leave a line with the tool's names alone" do
@@ -283,6 +297,9 @@ test "a write with nothing to write is told so in the arguments' own names" do
   res = call_tool("articles_update", "{\"id\":#{an_article.id}}")
   assert_equal '422 {"error":"There is nothing to write: give at least one of title, body"}', told(res)
   assert_equal "[articles_create] POST /articles # () invalid 422", MemoryStore::LINES[0]
+  # A permit that names nothing leaves no name to give.
+  assert_equal '422 {"error":"There is nothing to write: this tool has no arguments that are written"}',
+               told(call_tool("empty_create", "{}"))
   # An argument that is sent empty is the model's to judge.
   assert_equal ["title", "body"], call_tool("articles_create", '{"title":""}').result_errors.keys
   # An action that reads no level of its own can run without any.
@@ -313,20 +330,20 @@ def bearer(value) = door_request({ "authorization" => value })
 test "the gate tells a request without a token, with another kind, a bad one and a good one apart" do
   reset
   gate = Cybertrain::Agent::TokenGate.new("the \"blog\"", 0, 0)
-  assert_equal :absent, gate.check(door_request).gate_state
-  assert_equal :foreign, gate.check(bearer("Bearer eyJhbGciOi")).gate_state
-  assert_equal :foreign, gate.check(bearer("Basic \xFF")).gate_state
-  assert_nil gate.check(door_request).gate_refusal
-  assert_nil gate.check(door_request).gate_grant
-  bad = gate.check(bearer("Bearer ctat_wrong"))
+  assert_equal :absent, gate.gate_passage(door_request).gate_state
+  assert_equal :foreign, gate.gate_passage(bearer("Bearer eyJhbGciOi")).gate_state
+  assert_equal :foreign, gate.gate_passage(bearer("Basic \xFF")).gate_state
+  assert_nil gate.gate_passage(door_request).gate_refusal
+  assert_nil gate.gate_passage(door_request).gate_grant
+  bad = gate.gate_passage(bearer("Bearer ctat_wrong"))
   assert_equal :bad, bad.gate_state
   assert_equal '401 {"error":"The access token is not valid"}', told(bad.gate_refusal)
   assert_equal 'Bearer realm="the blog"', bad.gate_refusal.result_headers["WWW-Authenticate"]
-  good = gate.check(bearer("Bearer ctat_good"))
+  good = gate.gate_passage(bearer("Bearer ctat_good"))
   assert_equal :granted, good.gate_state
   assert_equal 7, good.gate_grant.agent_user_id
   assert_nil good.gate_refusal
-  needed = gate.token_required
+  needed = gate.gate_challenge
   assert_equal '401 {"error":"An access token is required"}', told(needed)
   assert_equal 'Bearer realm="the blog"', needed.result_headers["WWW-Authenticate"]
 end
@@ -335,21 +352,21 @@ test "the gate counts a token's requests and an address's wrong tokens" do
   reset
   travel_to(Time.at(1_800_000_010))
   gate = Cybertrain::Agent::TokenGate.new("blog", 1, 1)
-  assert_equal :granted, gate.check(bearer("Bearer ctat_good")).gate_state
-  over = gate.check(bearer("Bearer ctat_good"))
+  assert_equal :granted, gate.gate_passage(bearer("Bearer ctat_good")).gate_state
+  over = gate.gate_passage(bearer("Bearer ctat_good"))
   assert_equal :limited, over.gate_state
   assert_nil over.gate_grant
   assert_equal 50, over.gate_refusal.result_retry_after
-  assert_equal :bad, gate.check(bearer("Bearer ctat_wrong")).gate_state
-  assert_equal :limited, gate.check(bearer("Bearer ctat_wrong")).gate_state
-  assert_equal :absent, gate.check(door_request).gate_state
+  assert_equal :bad, gate.gate_passage(bearer("Bearer ctat_wrong")).gate_state
+  assert_equal :limited, gate.gate_passage(bearer("Bearer ctat_wrong")).gate_state
+  assert_equal :absent, gate.gate_passage(door_request).gate_state
   assert_equal 0, MemoryStore::LINES.size
 end
 
 test "a token that cannot be looked up is a 500 in JSON" do
   reset
   MemoryStore::MODE[0] = "raise"
-  failed = Cybertrain::Agent::TokenGate.new("blog", 0, 0).check(bearer("Bearer ctat_good"))
+  failed = Cybertrain::Agent::TokenGate.new("blog", 0, 0).gate_passage(bearer("Bearer ctat_good"))
   assert_equal :failed, failed.gate_state
   assert_equal '500 {"error":"Internal server error"}', told(failed.gate_refusal)
   assert_nil failed.gate_grant

@@ -143,12 +143,12 @@ module Cybertrain
         end
         return Result.failure(403, "This Origin may not use the MCP server") unless origin_allowed?(request)
 
-        passage = @gate.check(request)
+        passage = @gate.gate_passage(request)
         refusal = passage.gate_refusal
         return refusal unless refusal.nil?
 
         grant = passage.gate_grant
-        return @gate.token_required if grant.nil?
+        return @gate.gate_challenge if grant.nil?
         return Result.failure(415, "The Content-Type must be application/json") unless request.json?
 
         guarded_answer(request, grant)

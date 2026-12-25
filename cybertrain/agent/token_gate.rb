@@ -6,7 +6,7 @@ require "cybertrain/agent/store"
 
 module Cybertrain
   module Agent
-    # What TokenGate#check found: whom the request acts for, or why it is
+    # What TokenGate#gate_passage found: whom the request acts for, or why it is
     # refused, or neither for a request without an access token.
     # @api private
     class Passage
@@ -113,9 +113,12 @@ module Cybertrain
       end
 
       # Counts the request against the limits, so a door asks once for each.
+      # The prefix is there because an application's controller may well have
+      # a method called check or token_required (spikes/NOTES.md rules 10 and
+      # 34).
       # @param request [Request]
       # @return [Passage]
-      def check(request)
+      def gate_passage(request)
         header = request.header("authorization").to_s
         return @absent if header.empty?
 
@@ -125,7 +128,7 @@ module Cybertrain
 
       # @return [Result] the 401 of a door that takes no request without a
       #   token
-      def token_required
+      def gate_challenge
         unauthorized("An access token is required")
       end
 
