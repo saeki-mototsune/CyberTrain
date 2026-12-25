@@ -113,6 +113,8 @@ module Cybertrain
     @renew_token = 0
     # Whether the running task's renewer found the lease taken.
     @renew_lost = false
+    # Whether a task is running (task_running?).
+    @task_running = false
     # The `now` of the last tick that ran Job.recover!; 0 for none.
     @last_recovery = 0
 
@@ -432,6 +434,13 @@ module Cybertrain
       @running
     end
 
+    # Whether this process is running a task now.
+    # @return [Boolean]
+    # @api private
+    def self.task_running?
+      @task_running
+    end
+
     # Epoch seconds of the scheduler's last tick, 0 before the first. A
     # health endpoint can compare it with `SharedClock.shared_seconds`: a value older
     # than a few {Config#scheduler_interval}s means the loop is stuck in a
@@ -631,8 +640,10 @@ module Cybertrain
       @renew_lost = false
       renewer = spawn_renewer(token, now, started)
       begin
+        @task_running = true
         run_task(task)
       ensure
+        @task_running = false
         @renew_token += 1
         join_renewer(renewer)
       end

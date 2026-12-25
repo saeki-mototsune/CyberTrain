@@ -1,6 +1,6 @@
 ---
 description: "Faire tourner une application CyberTrain en plusieurs processus : rôles server, worker et feeds, processus sur un même port, serveurs sur MySQL."
-source_sha256: 716de7aa2bc3653cc749a40bc044638af8154ff789f45fd3c10b0dd87c50b917
+source_sha256: f1bd47c7fdcb841bc53d959529fd48448abe28546d701c00b84dd0421932605f
 ---
 # Plusieurs processus et serveurs
 
@@ -63,6 +63,134 @@ sous-système des jobs. Le détail est dans
 Les unités systemd sont dans [docs/deploy.en.md, «&nbsp;Running several
 processes&nbsp;»](../deploy.en.md#running-several-processes), et les rôles Kamal
 dans [docs/deploy-kamal.md](../deploy-kamal.md).
+
+## Un processus par client
+
+Une application fournie à de nombreux clients peut les isoler les uns des
+autres&nbsp;: un seul binaire, un processus par client, chacun avec sa base de
+données, son secret, son port et son utilisateur système. La plupart du temps,
+ces processus n’ont rien à faire. systemd garde donc les ports et démarre un
+processus quand une requête arrive, et le processus se termine quand personne ne
+l’a utilisé depuis un moment (`CYBERTRAIN_IDLE_EXIT`).
+
+Avec `examples/blog` et une base presque vide, la première requête adressée à un
+processus arrêté a reçu sa réponse en 40 ms environ. Cent processus lancés
+ensemble occupaient chacun environ 8 Mo de mémoire, et plus rien une fois
+terminés.
+
+Les fichiers ci-dessous concernent `blog`, construit avec
+`cybertrain build --static` et copié dans `/opt/blog/blog`&nbsp;:
+
+```ini
+# /etc/systemd/system/blog@.socket
+[Unit]
+Description=the port of blog for %i
+
+[Install]
+WantedBy=sockets.target
+```
+
+```ini
+# /etc/systemd/system/blog@.service
+[Unit]
+Description=blog for %i
+Requires=blog@%i.socket
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=blog-%i
+StateDirectory=blog/%i
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/blog/%i
+EnvironmentFile=/etc/blog/%i.env
+Environment=CYBERTRAIN_IDLE_EXIT=300
+Environment=CYBERTRAIN_TRUSTED_PROXY=1
+ExecStartPre=/opt/blog/blog migrate
+ExecStart=/opt/blog/blog
+Restart=on-failure
+RestartSec=2
+TimeoutStartSec=infinity
+TimeoutStopSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+```
+
+Un nouveau client, c’est un utilisateur système, un secret et un port&nbsp;:
+
+```sh
+customer=acme
+port=4001
+sudo useradd --system --shell /usr/sbin/nologin "blog-$customer"
+sudo install -d -m 700 /etc/blog
+echo "CYBERTRAIN_SECRET_KEY_BASE=$(openssl rand -hex 64)" | sudo install -m 600 /dev/stdin "/etc/blog/$customer.env"
+sudo mkdir -p "/etc/systemd/system/blog@$customer.socket.d"
+printf '[Socket]\nListenStream=127.0.0.1:%s\n' "$port" | sudo tee "/etc/systemd/system/blog@$customer.socket.d/port.conf" > /dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable --now "blog@$customer.socket"
+```
+
+Le proxy envoie le nom d’hôte de chaque client vers ce port, dans Caddy
+`acme.example.com { reverse_proxy 127.0.0.1:4001 }`. L’unité fait confiance
+à l’adresse et au schéma transmis par le proxy (`CYBERTRAIN_TRUSTED_PROXY`), et
+`/etc/blog/acme.env` accueille les autres réglages du client, comme l’adresse des
+liens dans les e-mails. Le premier démarrage crée
+`/var/lib/blog/acme`, et une commande destinée à un client s’exécute à cet
+endroit, sous son utilisateur&nbsp;:
+
+```sh
+sudo systemctl start blog@acme
+sudo systemd-run --pty --uid=blog-acme -p WorkingDirectory=/var/lib/blog/acme \
+  -p EnvironmentFile=/etc/blog/acme.env /opt/blog/blog user ann@example.com
+```
+
+<!-- list: points -->
+- **Ce qui compte comme utilisation.** Une connexion ouverte&nbsp;: une page qui
+  écoute un flux maintient donc le processus. Un proxy garde sa connexion ouverte
+  après une requête, et le serveur la ferme au bout de 15 secondes&nbsp;; le temps se
+  compte à partir de là. Un contrôle de santé ou une supervision qui interroge
+  chaque minute maintient tous les processus en marche.
+- **Jobs.** Le processus ne se termine pas tant qu’un job est en file ou en cours,
+  même s’il n’est prévu que la semaine prochaine, car rien ne le démarrerait à ce
+  moment-là. Un job échoué qui attend sa prochaine tentative compte aussi.
+- **Les tâches planifiées** ne s’exécutent pas pendant que le processus est arrêté.
+  Une tâche `every` en retard s’exécute au démarrage suivant, une tâche `cron`
+  seulement avec `catch_up: true`. Si elles doivent s’exécuter sans visiteur,
+  ajoutez le timer ci-dessous (`sudo systemctl enable --now blog@acme.timer`).
+- **Les flux WebSocket** ne se terminent jamais, donc un processus qui les exécute
+  non plus.
+- **Mises à jour.** Remplacez le binaire et redémarrez les processus en marche,
+  comme ci-dessous. Les requêtes qui arrivent entre-temps attendent, et les jobs
+  qui maintenaient un processus se poursuivent dans le nouveau. La base d’un
+  client arrêté est migrée au prochain démarrage de son processus&nbsp;; sauvegardez
+  d’abord les bases.
+- **Après un redémarrage du serveur**, seuls les ports sont ouverts&nbsp;: les jobs en
+  file et les flux attendent une requête ou le timer, qui se déclenche aussi après
+  un démarrage.
+- **Un démarrage échoué** est retenté toutes les 2 secondes jusqu’à ce qu’il
+  réussisse, même après l’abandon du visiteur&nbsp;; `journalctl -u blog@acme` en donne
+  la raison. `sudo systemctl stop blog@acme.socket blog@acme.service` y met fin.
+
+```ini
+# /etc/systemd/system/blog@.timer
+[Unit]
+Description=start blog for %i once a day and after a boot
+
+[Timer]
+OnBootSec=1min
+OnCalendar=*-*-* 04:05:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+sudo install -m 755 blog /opt/blog/blog
+sudo systemctl try-restart 'blog@*.service'
+```
 
 ## Plusieurs serveurs sur MySQL
 

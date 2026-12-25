@@ -167,6 +167,11 @@ module Cybertrain
       nil
     end
 
+    # An open feed is never done.
+    def feature_work_left
+      Background.feeds_open? ? "it runs feeds (CYBERTRAIN_WORKER=0 leaves them to a feeds process)" : ""
+    end
+
     # A feeds process's supervisor gave up on a feed.
     def feature_failed?
       Background.feeds_failed?

@@ -51,6 +51,9 @@ module Cybertrain
       problem = connection_limits_error
       return problem unless problem.empty?
 
+      problem = idle_exit_error
+      return problem unless problem.empty?
+
       problem = upload_limits_error
       return problem unless problem.empty?
 
@@ -588,6 +591,17 @@ module Cybertrain
         return "" if streams >= 1
       end
       "max_streams must be an Integer of at least 1 (got #{streams.inspect})"
+    end
+
+    # The error Application#boot reports when idle_exit is not a number of
+    # seconds; "" when it is one, or 0.
+    def idle_exit_error
+      value = @idle_exit
+      case value
+      when Integer
+        return "" if value >= 0
+      end
+      "idle_exit must be an Integer of at least 0 (got #{value.inspect})"
     end
 
     # The error Application#boot reports (and exits 1 on) when the upload

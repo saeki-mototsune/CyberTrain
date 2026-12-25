@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 7a7a9253a471930a9159801aa7e4dd52c023de3f206b3e7299b39cb0248adeb1
+source_sha256: b7348dccc2205eefd56ac21cff910c2c8bf97266e393cc65d43dac7577232e9c
 ---
 # Конфигурация
 
@@ -57,6 +57,7 @@ end
 | `CYBERTRAIN_FEED_RESTART_WINDOW` | `feed_restart_window` | `600`: это окно в секундах; не меньше 1 |
 | `CYBERTRAIN_STREAM_PATH` | `stream_path` | `"/cybertrain/stream"`: точка входа реального времени (см. [Реальное время](realtime.md#limits-and-settings)); пустое значение выключает потоки; путь должен начинаться с `/` и отличаться от `health_path` |
 | `CYBERTRAIN_REUSE_PORT` | `reuse_port` | `false`; `1` или `true` выполняет bind с `SO_REUSEPORT`, так что несколько процессов могут слушать один порт, а в Linux ядро распределяет между ними соединения (в разработке игнорируется; см. [Running several processes](../deploy.en.md#running-several-processes)). Задайте `CYBERTRAIN_WORKER=0` во всех процессах, кроме одного |
+| `CYBERTRAIN_IDLE_EXIT` | `idle_exit` | `0` (никогда); через сколько секунд завершается процесс `server`, которым никто не пользуется, — для процесса, который systemd запускает при поступлении запроса (в development игнорируется; см. [Один процесс на клиента](scaling.md#one-process-per-customer)) |
 | `CYBERTRAIN_HEALTH_PATH` | `health_path` | `"/up"`; путь встроенной проверки работоспособности (см. [Эксплуатация](background-and-operations.md#operations-backups-vacuum-health-check)); пустое значение её отключает; значение без ведущего `/` останавливает сервер при запуске. `health_worker_stale` (300 с) задаётся в `config/app.rb` |
 | `CYBERTRAIN_HEALTH_FEEDS` | `health_feeds` | `true`: проверка работоспособности отвечает `503 feed stale` и для фида WebSocket, который перестал сообщать состояние или замолчал (см. [Состояние фидов](realtime.md#feed-health)); `0` или `false` отключает эту часть |
 | `CYBERTRAIN_HEALTH_FEED_STALE` | `health_feed_stale` | `180`: секунд молчания фида или его процесса, не пишущего состояние, до `503 feed stale`; не меньше 1 и, пока включён `health_feeds`, больше `feed_status_interval` (иначе загрузка отклоняет значение) |

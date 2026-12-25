@@ -75,8 +75,9 @@ end
 # scheduler thread of the process that runs jobs: every comment leaves a
 # `done` NotifyCommentJob row in cybertrain_jobs, so the rows done more than
 # 7 days ago are deleted. Failed and discarded rows stay for the jobs page
-# (`./blog jobs prune` removes those).
-Cybertrain::Scheduler.cron("0 4 * * *", "prune done jobs") do
+# (`./blog jobs prune` removes those). catch_up: a process that was not
+# running at 04:00 does it when it starts.
+Cybertrain::Scheduler.cron("0 4 * * *", "prune done jobs", catch_up: true) do
   Cybertrain::Job.prune_done(Time.current.to_i - 7 * 86_400)
   nil
 end

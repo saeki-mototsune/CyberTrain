@@ -58,6 +58,128 @@ The systemd units are in [docs/deploy.en.md, "Running several
 processes"](../deploy.en.md#running-several-processes), and the Kamal roles
 in [docs/deploy-kamal.md](../deploy-kamal.md).
 
+## One process per customer
+
+An application sold to many customers can keep them apart: one binary, one
+process per customer, each with its own database, secret, port and system
+user. Most of these processes have nothing to do most of the time. So
+systemd holds the ports and starts a process when a request comes, and the
+process ends when nobody has used it for a while (`CYBERTRAIN_IDLE_EXIT`).
+
+With `examples/blog` on an almost empty database, the first request to a
+stopped process was answered in about 40 ms. A hundred processes running at
+once took about 8 MB of memory each, and none once they had ended.
+
+The files below are for `blog`, built with `cybertrain build --static` and
+copied to `/opt/blog/blog`:
+
+```ini
+# /etc/systemd/system/blog@.socket
+[Unit]
+Description=the port of blog for %i
+
+[Install]
+WantedBy=sockets.target
+```
+
+```ini
+# /etc/systemd/system/blog@.service
+[Unit]
+Description=blog for %i
+Requires=blog@%i.socket
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=blog-%i
+StateDirectory=blog/%i
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/blog/%i
+EnvironmentFile=/etc/blog/%i.env
+Environment=CYBERTRAIN_IDLE_EXIT=300
+Environment=CYBERTRAIN_TRUSTED_PROXY=1
+ExecStartPre=/opt/blog/blog migrate
+ExecStart=/opt/blog/blog
+Restart=on-failure
+RestartSec=2
+TimeoutStartSec=infinity
+TimeoutStopSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+```
+
+A new customer is a system user, a secret and a port:
+
+```sh
+customer=acme
+port=4001
+sudo useradd --system --shell /usr/sbin/nologin "blog-$customer"
+sudo install -d -m 700 /etc/blog
+echo "CYBERTRAIN_SECRET_KEY_BASE=$(openssl rand -hex 64)" | sudo install -m 600 /dev/stdin "/etc/blog/$customer.env"
+sudo mkdir -p "/etc/systemd/system/blog@$customer.socket.d"
+printf '[Socket]\nListenStream=127.0.0.1:%s\n' "$port" | sudo tee "/etc/systemd/system/blog@$customer.socket.d/port.conf" > /dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable --now "blog@$customer.socket"
+```
+
+The proxy sends each customer's hostname to that port, in Caddy
+`acme.example.com { reverse_proxy 127.0.0.1:4001 }`. The unit trusts the address and
+scheme the proxy passes on (`CYBERTRAIN_TRUSTED_PROXY`), and
+`/etc/blog/acme.env` is the place for the customer's other settings, such as
+the address for links in mails. The first start makes
+`/var/lib/blog/acme`, and a command for one customer runs as its user, there:
+
+```sh
+sudo systemctl start blog@acme
+sudo systemd-run --pty --uid=blog-acme -p WorkingDirectory=/var/lib/blog/acme \
+  -p EnvironmentFile=/etc/blog/acme.env /opt/blog/blog user ann@example.com
+```
+
+<!-- list: points -->
+- **What counts as used.** An open connection does, so a page that listens to
+  a stream keeps the process. A proxy keeps its connection open after a
+  request, and the server closes it after 15 seconds; the time counts from
+  then. A health check or a monitor that asks every minute keeps every
+  process running.
+- **Jobs.** The process does not end while a job is queued or running, also
+  one due next week, because nothing would start it at that time. A failed
+  job that waits for its next try counts too.
+- **Scheduled tasks** do not run while the process is stopped. An `every`
+  task that is overdue runs at the next start, a `cron` task only with
+  `catch_up: true`. When they must run without a visitor, add the timer below
+  (`sudo systemctl enable --now blog@acme.timer`).
+- **WebSocket feeds** never end, so a process that runs them does not either.
+- **Updates.** Replace the binary and restart the processes that run, as
+  below. Requests that come meanwhile wait, and the jobs that kept a process
+  go on in the new one. A stopped customer's database is migrated when its
+  process next starts; back the databases up first.
+- **After a reboot** only the ports are open: jobs that were queued and feeds
+  wait for a request or for the timer, which also fires after a boot.
+- **A failed start** is tried again every 2 seconds until it succeeds, also
+  after the visitor has given up; `journalctl -u blog@acme` has the reason.
+  `sudo systemctl stop blog@acme.socket blog@acme.service` ends it.
+
+```ini
+# /etc/systemd/system/blog@.timer
+[Unit]
+Description=start blog for %i once a day and after a boot
+
+[Timer]
+OnBootSec=1min
+OnCalendar=*-*-* 04:05:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+sudo install -m 755 blog /opt/blog/blog
+sudo systemctl try-restart 'blog@*.service'
+```
+
 ## Several servers on MySQL
 
 An application built for MySQL (`cybertrain new --database=mysql`) runs on

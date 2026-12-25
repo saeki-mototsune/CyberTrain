@@ -148,6 +148,7 @@
 #   true   cybertrain/cli/static_*.rb, cybertrain/cli/build.rb,
 #          cybertrain/cli/toolchain.rb, cybertrain/cli/tool_binary.rb,
 #          cybertrain/static_*.rb, cybertrain/licenses.rb,
+#          cybertrain/roles/idle.rb, cybertrain/roles/server.rb,
 #          cybertrain/main.rb, cybertrain/net/**, cybertrain/http_client.rb,
 #          the pins (cybertrain/version.rb, spin.toml, spin.lock,
 #          .github/actions/setup-spinel/**), the receiver its requests go
@@ -220,7 +221,7 @@ decide() {
     esac
     case "$path" in
       cybertrain/cli/static_*.rb | cybertrain/cli/build.rb | cybertrain/cli/toolchain.rb | cybertrain/cli/tool_binary.rb | \
-        cybertrain/static_*.rb | cybertrain/desktop.rb | cybertrain/cli/desktop_bundle.rb | cybertrain/cli/mac_signature.rb | cybertrain/db/sqlite/desktop.rb | \
+        cybertrain/static_*.rb | cybertrain/roles/idle.rb | cybertrain/roles/server.rb | cybertrain/desktop.rb | cybertrain/cli/desktop_bundle.rb | cybertrain/cli/mac_signature.rb | cybertrain/db/sqlite/desktop.rb | \
         cybertrain/licenses.rb | cybertrain/main.rb | cybertrain/net/* | cybertrain/http_client.rb | \
         cybertrain/version.rb | spin.toml | spin.lock | cybertrain/test/tls.rb | cybertrain/test/http_receiver.rb | \
         cybertrain/test/receiver.rb | cybertrain/db/mysql/connection.rb | cybertrain.gemspec | \
@@ -504,6 +505,8 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_static true cybertrain/cli/build.rb
   expect_static true cybertrain/static_binary.rb
   expect_static true cybertrain/desktop.rb
+  expect_static true cybertrain/roles/idle.rb
+  expect_static true cybertrain/roles/server.rb
   expect_static true cybertrain/cli/desktop_bundle.rb
   expect_static true cybertrain/cli/mac_signature.rb
   expect_static true cybertrain/licenses.rb

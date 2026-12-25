@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 7a7a9253a471930a9159801aa7e4dd52c023de3f206b3e7299b39cb0248adeb1
+source_sha256: b7348dccc2205eefd56ac21cff910c2c8bf97266e393cc65d43dac7577232e9c
 ---
 # Configuration
 
@@ -58,6 +58,7 @@ dernier mot&nbsp;:
 | `CYBERTRAIN_FEED_RESTART_WINDOW` | `feed_restart_window` | `600`&nbsp;: cette fenêtre, en secondes&nbsp;; au moins 1 |
 | `CYBERTRAIN_STREAM_PATH` | `stream_path` | `"/cybertrain/stream"`&nbsp;: le point d’entrée temps réel (voir [Temps réel](realtime.md#limits-and-settings))&nbsp;; une valeur vide désactive les flux&nbsp;; il doit commencer par `/` et différer de `health_path` |
 | `CYBERTRAIN_REUSE_PORT` | `reuse_port` | `false`&nbsp;; `1` ou `true` lie le port avec `SO_REUSEPORT`, de sorte que plusieurs processus peuvent écouter sur un même port et que, sous Linux, le noyau répartit les connexions entre eux (ignoré en développement&nbsp;; voir [Running several processes](../deploy.en.md#running-several-processes)). Mettez `CYBERTRAIN_WORKER=0` dans tous les processus sauf un |
+| `CYBERTRAIN_IDLE_EXIT` | `idle_exit` | `0` (jamais)&nbsp;; le nombre de secondes après lequel un processus `server` que personne n’utilise se termine, pour un processus que systemd démarre quand une requête arrive (ignoré en développement&nbsp;; voir [Un processus par client](scaling.md#one-process-per-customer)) |
 | `CYBERTRAIN_HEALTH_PATH` | `health_path` | `"/up"`&nbsp;; le chemin du contrôle de santé intégré (voir [Exploitation](background-and-operations.md#operations-backups-vacuum-health-check))&nbsp;; une valeur vide le désactive&nbsp;; une valeur sans `/` initial arrête le serveur au démarrage. `health_worker_stale` (300&nbsp;s) se règle dans `config/app.rb` |
 | `CYBERTRAIN_HEALTH_FEEDS` | `health_feeds` | `true`&nbsp;: le contrôle de santé répond aussi `503 feed stale` pour un flux WebSocket qui a cessé de signaler son état ou s’est tu (voir [Santé des flux](realtime.md#feed-health))&nbsp;; `0` ou `false` désactive cette partie |
 | `CYBERTRAIN_HEALTH_FEED_STALE` | `health_feed_stale` | `180`&nbsp;: secondes de silence d’un flux, ou de son processus qui n’écrit plus son état, avant `503 feed stale`&nbsp;; au moins 1, et plus que `feed_status_interval` tant que `health_feeds` est actif (le démarrage le refuse sinon) |

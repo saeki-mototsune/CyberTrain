@@ -1,6 +1,6 @@
 ---
 description: "Приложение CyberTrain в нескольких процессах: роли server, worker и feeds, несколько процессов на одном порту, несколько серверов на MySQL."
-source_sha256: 716de7aa2bc3653cc749a40bc044638af8154ff789f45fd3c10b0dd87c50b917
+source_sha256: f1bd47c7fdcb841bc53d959529fd48448abe28546d701c00b84dd0421932605f
 ---
 # Несколько процессов и серверов
 
@@ -59,6 +59,132 @@ MySQL. Добавляйте процессы, когда одного ядра C
 Юниты systemd — в [docs/deploy.en.md, «Running several
 processes»](../deploy.en.md#running-several-processes), роли Kamal — в
 [docs/deploy-kamal.md](../deploy-kamal.md).
+
+## Один процесс на клиента
+
+Приложение, которое предоставляют многим клиентам, может изолировать их друг от
+друга: один двоичный файл и по одному процессу на клиента, у каждого своя база
+данных, свой секрет, порт и системный пользователь. Большую часть времени таким
+процессам нечего делать. Поэтому порты держит systemd и запускает процесс, когда
+приходит запрос, а процесс завершается, если им некоторое время никто не
+пользовался (`CYBERTRAIN_IDLE_EXIT`).
+
+С `examples/blog` и почти пустой базой первый запрос к остановленному процессу
+получил ответ примерно за 40 мс. Сто одновременно работающих процессов занимали
+примерно по 8 МБ памяти каждый, а после завершения — нисколько.
+
+Файлы ниже — для `blog`, собранного командой `cybertrain build --static` и
+скопированного в `/opt/blog/blog`:
+
+```ini
+# /etc/systemd/system/blog@.socket
+[Unit]
+Description=the port of blog for %i
+
+[Install]
+WantedBy=sockets.target
+```
+
+```ini
+# /etc/systemd/system/blog@.service
+[Unit]
+Description=blog for %i
+Requires=blog@%i.socket
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=blog-%i
+StateDirectory=blog/%i
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/blog/%i
+EnvironmentFile=/etc/blog/%i.env
+Environment=CYBERTRAIN_IDLE_EXIT=300
+Environment=CYBERTRAIN_TRUSTED_PROXY=1
+ExecStartPre=/opt/blog/blog migrate
+ExecStart=/opt/blog/blog
+Restart=on-failure
+RestartSec=2
+TimeoutStartSec=infinity
+TimeoutStopSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+```
+
+Новый клиент — это системный пользователь, секрет и порт:
+
+```sh
+customer=acme
+port=4001
+sudo useradd --system --shell /usr/sbin/nologin "blog-$customer"
+sudo install -d -m 700 /etc/blog
+echo "CYBERTRAIN_SECRET_KEY_BASE=$(openssl rand -hex 64)" | sudo install -m 600 /dev/stdin "/etc/blog/$customer.env"
+sudo mkdir -p "/etc/systemd/system/blog@$customer.socket.d"
+printf '[Socket]\nListenStream=127.0.0.1:%s\n' "$port" | sudo tee "/etc/systemd/system/blog@$customer.socket.d/port.conf" > /dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable --now "blog@$customer.socket"
+```
+
+Прокси направляет имя хоста каждого клиента на его порт, в Caddy это
+`acme.example.com { reverse_proxy 127.0.0.1:4001 }`. Юнит доверяет адресу и схеме,
+которые передаёт прокси (`CYBERTRAIN_TRUSTED_PROXY`), а другие настройки клиента,
+например адрес для ссылок в письмах, пишут в `/etc/blog/acme.env`. Первый запуск
+создаёт
+`/var/lib/blog/acme`, и команда для одного клиента выполняется там от имени его
+пользователя:
+
+```sh
+sudo systemctl start blog@acme
+sudo systemd-run --pty --uid=blog-acme -p WorkingDirectory=/var/lib/blog/acme \
+  -p EnvironmentFile=/etc/blog/acme.env /opt/blog/blog user ann@example.com
+```
+
+<!-- list: points -->
+- **Что считается использованием.** Открытое соединение, поэтому страница, которая
+  слушает поток, удерживает процесс. Прокси оставляет соединение открытым после
+  запроса, и сервер закрывает его через 15 секунд; время отсчитывается с этого
+  момента. Проверка состояния или мониторинг с запросом каждую минуту не дают
+  завершиться ни одному процессу.
+- **Фоновые задачи.** Процесс не завершается, пока задача стоит в очереди или
+  выполняется, даже если её срок только на следующей неделе: в то время его
+  никто не запустит. Неудавшаяся задача, которая ждёт следующей попытки, тоже
+  считается.
+- **Задачи по расписанию** не выполняются, пока процесс остановлен. Просроченная
+  задача `every` выполняется при следующем запуске, задача `cron` — только с
+  `catch_up: true`. Если они должны выполняться и без посетителей, добавьте таймер
+  ниже (`sudo systemctl enable --now blog@acme.timer`).
+- **Фиды WebSocket** никогда не заканчиваются, поэтому не завершается и процесс,
+  который их выполняет.
+- **Обновления.** Замените двоичный файл и перезапустите работающие процессы, как
+  показано ниже. Запросы, пришедшие в это время, ждут, а задачи, удерживавшие
+  процесс, продолжаются в новом. База остановленного клиента мигрирует при
+  следующем запуске его процесса; сначала сделайте резервные копии баз.
+- **После перезагрузки сервера** открыты только порты: задачи в очереди и фиды ждут
+  запроса или таймера, который срабатывает и после загрузки.
+- **Неудачный запуск** повторяется каждые 2 секунды до успеха, даже когда посетитель
+  уже ушёл; причину показывает `journalctl -u blog@acme`. Прекратить попытки:
+  `sudo systemctl stop blog@acme.socket blog@acme.service`.
+
+```ini
+# /etc/systemd/system/blog@.timer
+[Unit]
+Description=start blog for %i once a day and after a boot
+
+[Timer]
+OnBootSec=1min
+OnCalendar=*-*-* 04:05:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+sudo install -m 755 blog /opt/blog/blog
+sudo systemctl try-restart 'blog@*.service'
+```
 
 ## Несколько серверов на MySQL
 

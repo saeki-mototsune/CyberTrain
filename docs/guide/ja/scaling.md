@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリケーションを複数のプロセスで動かす。server・worker・feeds の役割、1 つのポートに複数のプロセス、MySQL での複数サーバー。"
-source_sha256: 716de7aa2bc3653cc749a40bc044638af8154ff789f45fd3c10b0dd87c50b917
+source_sha256: f1bd47c7fdcb841bc53d959529fd48448abe28546d701c00b84dd0421932605f
 ---
 # 複数のプロセスとサーバー
 
@@ -32,6 +32,101 @@ source_sha256: 716de7aa2bc3653cc749a40bc044638af8154ff789f45fd3c10b0dd87c50b917
 - **`SPINEL_WORKERS` は 1 のまま。** 代わりにプロセスを増やしてください。
 
 systemd のユニットは [docs/deploy.en.md の「Running several processes」](../deploy.en.md#running-several-processes)に、Kamal の役割は [docs/deploy-kamal.md](../deploy-kamal.md) にあります。
+
+## 顧客ごとに 1 つのプロセス
+
+多くの顧客に提供するアプリケーションでは、顧客どうしを分けておけます：バイナリは 1 つ、プロセスは顧客ごとに 1 つで、データベース、秘密鍵、ポート、システムユーザーをそれぞれに持たせます。こうしたプロセスは、ほとんどの時間は何もしていません。そこで systemd がポートを受け持ち、リクエストが来たときにプロセスを起動します。しばらく誰も使わなければ、プロセスは自分で終了します（`CYBERTRAIN_IDLE_EXIT`）。
+
+ほぼ空のデータベースの `examples/blog` では、止まっているプロセスへの最初のリクエストに約 40 ms で応答しました。100 個を同時に動かしたときのメモリは 1 つあたり約 8 MB で、終了したあとは 0 です。
+
+次のファイルは、`cybertrain build --static` でビルドして `/opt/blog/blog` に置いた `blog` 用です：
+
+```ini
+# /etc/systemd/system/blog@.socket
+[Unit]
+Description=the port of blog for %i
+
+[Install]
+WantedBy=sockets.target
+```
+
+```ini
+# /etc/systemd/system/blog@.service
+[Unit]
+Description=blog for %i
+Requires=blog@%i.socket
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=blog-%i
+StateDirectory=blog/%i
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/blog/%i
+EnvironmentFile=/etc/blog/%i.env
+Environment=CYBERTRAIN_IDLE_EXIT=300
+Environment=CYBERTRAIN_TRUSTED_PROXY=1
+ExecStartPre=/opt/blog/blog migrate
+ExecStart=/opt/blog/blog
+Restart=on-failure
+RestartSec=2
+TimeoutStartSec=infinity
+TimeoutStopSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+```
+
+新しい顧客に必要なのは、システムユーザー、秘密鍵、ポートです：
+
+```sh
+customer=acme
+port=4001
+sudo useradd --system --shell /usr/sbin/nologin "blog-$customer"
+sudo install -d -m 700 /etc/blog
+echo "CYBERTRAIN_SECRET_KEY_BASE=$(openssl rand -hex 64)" | sudo install -m 600 /dev/stdin "/etc/blog/$customer.env"
+sudo mkdir -p "/etc/systemd/system/blog@$customer.socket.d"
+printf '[Socket]\nListenStream=127.0.0.1:%s\n' "$port" | sudo tee "/etc/systemd/system/blog@$customer.socket.d/port.conf" > /dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable --now "blog@$customer.socket"
+```
+
+プロキシは、顧客ごとのホスト名をそのポートに送ります。Caddy なら `acme.example.com { reverse_proxy 127.0.0.1:4001 }` です。ユニットは、プロキシが伝えるアドレスとスキームを信頼します（`CYBERTRAIN_TRUSTED_PROXY`）。メールのリンクに使うアドレスなど、顧客ごとのほかの設定は `/etc/blog/acme.env` に書きます。最初の起動で `/var/lib/blog/acme` ができます。1 つの顧客に対するコマンドは、その顧客のユーザーとして、そこで実行します：
+
+```sh
+sudo systemctl start blog@acme
+sudo systemd-run --pty --uid=blog-acme -p WorkingDirectory=/var/lib/blog/acme \
+  -p EnvironmentFile=/etc/blog/acme.env /opt/blog/blog user ann@example.com
+```
+
+<!-- list: points -->
+- **「使われている」の基準。** 接続が開いていれば使われているとみなすので、ストリームを受け取っているページがあればプロセスは終了しません。プロキシはリクエストのあとも接続を開いたままにし、サーバーはそれを 15 秒後に閉じます。時間はそこから数えます。毎分問い合わせるヘルスチェックや監視があると、すべてのプロセスが動き続けます。
+- **ジョブ。** 待っているジョブか実行中のジョブがある間、プロセスは終了しません。来週が期限のジョブでも同じです。その時刻に起動するものがないからです。失敗して次の試行を待つジョブも数えます。
+- **定期タスク**は、プロセスが止まっている間は動きません。期限を過ぎた `every` のタスクは次の起動時に実行され、`cron` のタスクは `catch_up: true` を付けたものだけが実行されます。訪問者がいなくても実行する必要があるときは、下のタイマーを加えます（`sudo systemctl enable --now blog@acme.timer`）。
+- **WebSocket のフィード**は終わることがないので、それを動かすプロセスも終了しません。
+- **更新。** バイナリを置き換えて、下のように、動いているプロセスを再起動します。その間に来たリクエストは待ち、プロセスを動かし続けていたジョブは新しいプロセスで続きます。止まっている顧客のデータベースは、次にそのプロセスが起動するときにマイグレーションされます。先にデータベースをバックアップしてください。
+- **サーバーの再起動のあと**は、ポートだけが開いています。待っていたジョブとフィードは、リクエストかタイマーを待ちます。タイマーはサーバーの起動後にも動きます。
+- **起動の失敗**は、訪問者があきらめたあとも、成功するまで 2 秒ごとにやり直します。理由は `journalctl -u blog@acme` にあります。やめさせるには `sudo systemctl stop blog@acme.socket blog@acme.service` を実行します。
+
+```ini
+# /etc/systemd/system/blog@.timer
+[Unit]
+Description=start blog for %i once a day and after a boot
+
+[Timer]
+OnBootSec=1min
+OnCalendar=*-*-* 04:05:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+sudo install -m 755 blog /opt/blog/blog
+sudo systemctl try-restart 'blog@*.service'
+```
 
 ## MySQL での複数のサーバー
 

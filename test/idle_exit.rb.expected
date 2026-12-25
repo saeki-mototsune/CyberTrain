@@ -1,0 +1,11 @@
+ok   only a process that LISTEN_PID names was given sockets
+ok   one listening TCP socket is served on, at its own address; anything else is refused
+ok   unused counts from the last request and from the last open connection
+ok   a queued job keeps the process, whenever it is due, and the log says so once
+ok   idle_exit is a number of seconds, 0 by default
+=> Booting cybertrain 0.6.1
+=> test environment (1 worker)
+* Listening on http://127.0.0.1:0
+Use Ctrl-C to stop
+ok   a server nobody uses ends by itself, after the job that was waiting
+6 tests, 29 assertions, 0 failures

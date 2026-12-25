@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 7a7a9253a471930a9159801aa7e4dd52c023de3f206b3e7299b39cb0248adeb1
+source_sha256: b7348dccc2205eefd56ac21cff910c2c8bf97266e393cc65d43dac7577232e9c
 ---
 # 配置
 
@@ -57,6 +57,7 @@ end
 | `CYBERTRAIN_FEED_RESTART_WINDOW` | `feed_restart_window` | `600`：这个时间窗口，以秒计；至少为 1 |
 | `CYBERTRAIN_STREAM_PATH` | `stream_path` | `"/cybertrain/stream"`：实时端点（参见[实时](realtime.md#limits-and-settings)）；空值会关闭流；它必须以 `/` 开头，并且不同于 `health_path` |
 | `CYBERTRAIN_REUSE_PORT` | `reuse_port` | `false`；`1` 或 `true` 会以 `SO_REUSEPORT` 绑定，让多个进程监听同一端口，在 Linux 上由内核在它们之间分配连接（开发环境中会被忽略；参见 [Running several processes](../deploy.en.md#running-several-processes)）。除一个进程外，其余都设置 `CYBERTRAIN_WORKER=0` |
+| `CYBERTRAIN_IDLE_EXIT` | `idle_exit` | `0`（从不）；无人使用的 `server` 进程在多少秒后结束，用于由 systemd 在请求到来时启动的进程（开发环境中会被忽略；参见[每个客户一个进程](scaling.md#one-process-per-customer)） |
 | `CYBERTRAIN_HEALTH_PATH` | `health_path` | `"/up"`；内置健康检查的路径（参见[运维](background-and-operations.md#operations-backups-vacuum-health-check)）；空值会关闭它；不以 `/` 开头的值会让服务器在启动时停止。`health_worker_stale`（300 秒）在 `config/app.rb` 中设置 |
 | `CYBERTRAIN_HEALTH_FEEDS` | `health_feeds` | `true`：对于停止报告状态或陷入沉默的 WebSocket 数据订阅，健康检查也返回 `503 feed stale`（参见[数据订阅的健康状况](realtime.md#feed-health)）；`0` 或 `false` 关闭这一部分 |
 | `CYBERTRAIN_HEALTH_FEED_STALE` | `health_feed_stale` | `180`：数据订阅沉默，或其进程不再写入状态，多少秒之后返回 `503 feed stale`；至少为 1，且在 `health_feeds` 开启时必须大于 `feed_status_interval`（否则启动时拒绝） |
