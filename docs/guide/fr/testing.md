@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: 7b2622c74199a432cb4b27adc7cb6db439318b43c4104eaa22cd8520064b5edd
+source_sha256: be5fc6d2cb3e657344d3cbcc8d83f3f707b42ca4f636b203ce847d4506db6942
 ---
 # Tester une application
 
@@ -116,6 +116,7 @@ cybertrain test -n "creates an article"                 # un test par son nom
 cybertrain test -n test_creates_an_article              # ou par le nom de sa méthode
 cybertrain test -n /article/                            # les tests dont le nom contient « article »
 cybertrain test --compiled                              # tous les tests, compilés : le code que la production exécute
+cybertrain test --compiled -O 0                         # les mêmes, compilés plus vite et sans optimisation
 ```
 
 Il y a deux façons d’exécuter les mêmes tests, avec les mêmes arguments, la
@@ -245,6 +246,22 @@ not supported; give the file, and -n for the name`)&nbsp;; `--` termine les
 options. Un filtre qui ne garde aucun test affiche `no test matched the
 filter` avant les totaux et sort avec le code 0. Avec `--compiled`, ajouter ou
 supprimer un fichier sous `test/` recompile le programme.
+
+Trois options choisissent comment `--compiled` compile le programme. Ce sont
+celles de spinel, et elles lui sont transmises telles quelles&nbsp;; sans
+`--compiled`, rien n’est compilé, donc elles sont refusées avec le code de
+sortie 2, comme l’est une valeur hors de ce tableau&nbsp;:
+
+| Option | Ce qu’elle fait |
+| --- | --- |
+| `-O LEVEL` | Le niveau d’optimisation du compilateur C&nbsp;: `0`, `1`, `2`, `3`, `s`, `g`, `z` ou `fast` (`-O0` équivaut à `-O 0`). Sans elle, c’est 2, le niveau d’une version livrée. `-O 0` passe le moins de temps dans le compilateur C&nbsp;; Spinel refuse le même code à tous les niveaux, mais le programme exécuté n’est pas celui, optimisé, d’une version livrée |
+| `--jobs=N` | Compiler le C généré en N parties à la fois&nbsp;; `--jobs=1` le garde entier. Sans elle, spinel ne le découpe qu’à partir de 4 Mo, selon le nombre de cœurs de la machine |
+| `--split-parts=N` | Quand le C est découpé, le couper en N parties, compilées à raison d’autant à la fois qu’il y a de jobs |
+
+Un binaire n’est réutilisé que pour les options avec lesquelles il a été
+construit&nbsp;: après `-O 0`, une exécution avec `-O 2`, ou sans `-O`,
+recompile, et un autre nombre de parties aussi. Un autre `--jobs` avec le même
+`--split-parts` donne le même binaire et ne compile rien.
 
 **Ce que coûte une modification.** Sous CRuby, une ou deux secondes de gen et de
 démarrage, puis les tests, quoi qui ait changé&nbsp;: les 161 tests
@@ -1398,6 +1415,34 @@ sa fusion&nbsp;; sinon c’est `main` qui vous le dira, ou `cybertrain test
 --compiled` sur votre machine avant de pousser. Un `compiled` rouge sur `main`
 est une modification qui ne peut pas être livrée&nbsp;: corrigez-la avant de
 fusionner quoi que ce soit d’autre.
+
+Quand la compilation de l’application est trop longue pour être refaite chaque
+fois au niveau d’une version livrée, compilez chaque pull request avec `-O 0`,
+qui dit au plus tôt ce que Spinel refuse, et laissez `-O 2`, le code que la
+production exécute, à une exécution nocturne. Dans le workflow, ajoutez le
+`schedule`, supprimez la ligne `if:` du job `compiled` (elle écarte une pull
+request sans le label et une exécution planifiée), et donnez le niveau à sa
+dernière étape&nbsp;:
+
+```yaml .github/workflows/ci.yml (extrait)
+on:
+  # push et pull_request restent tels quels
+  schedule:
+    - cron: "0 18 * * *" # chaque nuit, sur la branche par défaut
+
+# dans le job `compiled`, sa dernière étape
+      - name: Tests (compiled)
+        env:
+          CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
+          LEVEL: ${{ github.event_name == 'schedule' && '2' || '0' }}
+        run: ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" test --compiled -O "$LEVEL"
+```
+
+Un push sur `main` compile aussi avec `-O 0`&nbsp;: avant de livrer, attendez
+donc une exécution nocturne verte, ou lancez `cybertrain test --compiled` sur
+votre machine. Si un seul processus du compilateur C traite encore tout le
+programme, ou si le runner manque de mémoire, ajoutez
+`--jobs=2 --split-parts=16`&nbsp;: seize parties, deux à la fois.
 
 `cybertrain check` répond, sans Spinel et sans écrire de fichier, si
 `spin.lock` est ce que `spin lock` écrirait et si `gen/` est ce que gen

@@ -8,6 +8,10 @@ ok   a run that never started (2: the database refused) says nothing of how it r
 ok   without a CRuby that runs the preview: the reason, exit 2, and no compile instead
 ok   gen's own failure under CRuby exits 1 and runs no test
 ok   --compiled is the command's own word: before `--`, not -n's value
+ok   -O, --jobs and --split-parts are taken out of the arguments, before `--` and not as -n's value
+ok   a value spinel has no meaning for is refused before any step
+ok   without --compiled the options are refused: they would do nothing
+ok   --compiled with the options: spinel gets them, the program does not
 ok   --compiled: gen, the compile when stale, then the run with the arguments and its status
 ok   a failed compile exits 1, runs nothing and leaves no binary or record
 ok   from the application's directory, absolute and ./ file arguments
@@ -16,6 +20,8 @@ ok   gen's refusal is printed and exits 1 without a compile or a run
 ok   an application without test files has 0 tests and runs no step
 ok   stale? after an edit to a test, a model, gen's output or the framework, not after a run
 ok   stale? when the record of the binary's inputs is missing or differs
+ok   stale? when the binary was built with other options that change it
+ok   without the options the record is what it was before there were any
 ok   stale? after a source edited while the binary compiled
 ok   the framework roots are the -I directories of spin flags other than the application
 ok   a path through a symlink means the same as its real spelling
@@ -26,4 +32,4 @@ error: no spin.toml with a [package] name here; run this inside a cybertrain app
 ok   cybertrain test and check outside an application
 ok   check: spin.lock and gen/ under CRuby, each said, 1 when either is stale
 ok   check without a CRuby that runs gen, or with arguments: exit 2
-26 tests, 171 assertions, 0 failures
+32 tests, 289 assertions, 0 failures

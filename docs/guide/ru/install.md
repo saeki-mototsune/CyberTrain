@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 7a85e8d54854a42523d38e335ad3772322dbc76962c85f5ff61d157359b7a299
+source_sha256: 29c168f04b557af4056efcdc563e39803d11aa8f1c9b5cf92fb2b02ff4e88912
 ---
 # Установка
 
@@ -191,11 +191,12 @@ cybertrain doctor
   `--no-embed-public` каталог `public/` не встраивается.
 - `cybertrain console` открывает IRB над приложением, запущенный Fluxpinel
   ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` выполняет
+- `cybertrain test [--compiled] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]` выполняет
   генерацию и запускает все тесты из `test/` одной программой, оставляя тесты,
   названные аргументами: под CRuby, без Spinel, а с `--compiled` —
   скомпилированной, как релиз (заново, только когда что-то изменилось); именно
-  этот запуск говорит, что изменение готово (см.
+  этот запуск говорит, что изменение готово; `-O`, `--jobs` и `--split-parts`
+  выбирают, как идёт эта компиляция (см.
   [Тестирование приложения](testing.md#running-the-tests)).
 - `cybertrain check` говорит, актуальны ли `spin.lock` и `gen/`, без Spinel и
   не записывая ни одного файла; если что-то устарело, код выхода — 1

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: 7b2622c74199a432cb4b27adc7cb6db439318b43c4104eaa22cd8520064b5edd
+source_sha256: be5fc6d2cb3e657344d3cbcc8d83f3f707b42ca4f636b203ce847d4506db6942
 ---
 # アプリをテストする
 
@@ -82,6 +82,7 @@ cybertrain test -n "creates an article"                 # 名前で 1 つのテ�
 cybertrain test -n test_creates_an_article              # またはメソッド名で
 cybertrain test -n /article/                            # 名前に "article" を含むテスト
 cybertrain test --compiled                              # すべてのテストをコンパイルして：リリースが動かすコード
+cybertrain test --compiled -O 0                         # 同じものを、最適化せずに早くコンパイルして
 ```
 
 同じテストの実行方法が 2 つあります。引数、出力、終了ステータス、テスト用データベースの規則はどちらも同じです。どちらで実行したかは、出力の最後の行に出ます。
@@ -126,6 +127,16 @@ ran under CRuby, not compiled: before you call this done, run `cybertrain test -
 ファイルごとに見出し、テストごとに 1 行、合計を出し（所要時間は出しません）、最後にどう実行したかを出します（`--compiled` では `ran compiled (build/test/tests)`）。示される行はテストの `test "..."` の行です：コンパイル済みのプログラムのバックトレースには例外を発生させたフレームしか残らず、それはアサーションの中なので、失敗したアサーションの行はわかりません。CRuby の実行も同じ行を出します。終了ステータスは、失敗したテストがあれば 1、なければ 0、受け付けない引数、空にすることを拒否したテスト用データベース、テストを実行できない CRuby には 2 です。テスト対象のコードが自分で出力したもの（コマンドの出力行など）は、テストの行の間に出ます。テスト、setup、teardown、フックが `NotImplementedError`、ほかの `ScriptError`、`SystemStackError` を発生させても、ほかの例外と同じく `ERR` になり、実行は続きます。実行を終わらせるのは `Interrupt`、`SystemExit`、`NoMemoryError` だけです。本当のスタックオーバーフローも、コンパイルしたプログラムで CRuby と同じく `SystemStackError` を発生させます。
 
 引数：`-n NAME` はその名前またはメソッド名のテストを残し、`-n /TEXT/` は名前またはメソッド名に TEXT を素の文字列として含むテストを残します（`.`、`?`、`()` は文字そのものです）。`^ $ \ * + [ ] { } |` のどれかを含む TEXT は正規表現ではないので、終了ステータス 2 で拒否されます：`-n /^test_create/: the text between the slashes is a plain substring of the test name, not a regexp (^ would be looked for as itself); write the text to look for (-n /test_create/)`。ファイルやディレクトリはそのテストを残します。`FILE:LINE` は拒否され（`line filters are not supported; give the file, and -n for the name`）、`--` でオプションが終わります。どのテストも残らない絞り込みは、合計の前に `no test matched the filter` を出して 0 で終わります。`--compiled` では、`test/` 以下のファイルを加えたり消したりすると、プログラムはコンパイルし直されます。
+
+`--compiled` がプログラムをどうコンパイルするかは、3 つのオプションで選べます。どれも spinel のオプションで、そのまま渡されます。`--compiled` がなければ何もコンパイルしないので、この表にない値と同じく、終了ステータス 2 で拒否されます：
+
+| オプション | すること |
+| --- | --- |
+| `-O LEVEL` | C コンパイラーの最適化レベル：`0`、`1`、`2`、`3`、`s`、`g`、`z`、`fast` のどれか（`-O0` は `-O 0` と同じ）。省くとリリースと同じ 2 です。`-O 0` は C コンパイラーにかかる時間が最も短くなります。Spinel が拒否するコードはどのレベルでも同じですが、動くプログラムはリリースのような最適化済みのものではありません |
+| `--jobs=N` | 生成した C を N 個の部分に分けて同時にコンパイルします。`--jobs=1` では分けません。省くと、spinel は 4 MB 以上のときだけ、マシンのコア数に応じて分けます |
+| `--split-parts=N` | C を分けるときに N 個に切り、ジョブの数ずつコンパイルします |
+
+バイナリを再利用するのは、同じオプションでビルドしたものだけです。`-O 0` のあとに `-O 2` で、または `-O` なしで実行するとコンパイルし直し、部分の数を変えたときも同じです。`--split-parts` が同じで `--jobs` だけを変えた場合は、できるバイナリが同じなので何もコンパイルしません。
 
 **変更にかかる手間。** CRuby では、何を変えても、gen と起動に 1〜2 秒、それにテストの時間だけです。examples/blog の 161 テストは、4 コアのクラウドマシンで全体で約 6 秒でした（2026-12-23 に計測）。初回もそれ以降も同じです。この段落の残りは `--compiled` の話です。ファイルの引数と `-n` は、どのテストを実行するかを選ぶもので、何をコンパイルするかは変えません。プログラムは常にすべてのテストを含むので、絞り込みを変えてもバイナリはそのまま使われます。一方、どれか 1 つのテスト（あるいはプログラムを作るほかの何か）を編集すると、プログラム全体をコンパイルし直します。gen 自体が先にビルドし直されるのは、そのコンパイル元（`bin/gen.rb`、`config/routes.rb`、`db/schema.rb`、フレームワーク、`spin.toml`、`spin.lock`）が変わったときだけで、テストの変更ではビルドし直されません。2026-11-12 と 2026-11-13 に、共有の 4 vCPU のクラウドマシンで測った、今の `--compiled` にあたる実行の値です（手元のマシンでは違います）：examples/blog の 21 ファイル 149 テストは、初回のコンパイルに約 527 秒かかり（初回の実行全体で 656 秒、バイナリは 10.2 MB）、そのあと何も変えずに `cybertrain test test/controllers` を実行すると、バイナリをそのまま使って約 1 秒で始まりました（ブログ自身の実行、2026-11-13）。ブログのアプリケーションに 3 つのテストファイル（8 テスト）を入れたものは、最大約 2.2 GB のメモリで 162〜233 秒かけてコンパイルされ、8.1 MB のバイナリになりました（2026-11-12）。2026-11-24 からは、gen は各テストをそれぞれ小さなメソッドとして書き出します。以前の 1 つの大きなメソッドより、C コンパイラーはずっと速く最適化できます。4 コアのマシンで examples/blog の 157 テストの初回のコンパイル済みの実行全体は約 6 分で、以前は 31 分かかっていました。ですから、変更には `cybertrain test` で取り組み、最後に 1 度テストをコンパイルしてください。
 
@@ -760,6 +771,24 @@ curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
 | `compiled` | `main` へのすべての push と、ラベル `ci:compiled` の付いたプルリクエスト | `spin lock && git diff --exit-code spin.lock`、`SPIN_DEBUG=1 spin run gen -- --check`、続いて `cybertrain test --compiled` |
 
 プルリクエストが通らなければならないチェックには `test` を指定してください（リポジトリのブランチ保護ルールかルールセットで）。`compiled` はそれには使えません。ラベルがなければスキップされ、GitHub はスキップしたジョブを通ったものとして数えるからです。ラベルはリポジトリに自分で作ります。開いているプルリクエストに付けると、第 2 段が始まります。型やメタプログラミングを変えるプルリクエストや、マージしてすぐリリースしたいプルリクエストに付けてください。付けなければ `main` でわかりますし、push の前に手元の `cybertrain test --compiled` で確かめることもできます。`main` の `compiled` が赤いのは、リリースできない変更が入ったということです。ほかの何かをマージする前に直してください。
+
+リリースと同じレベルで毎回コンパイルするには時間がかかりすぎるアプリケーションでは、プルリクエストごとに `-O 0` でコンパイルして Spinel が拒否するものを早く知り、リリースが動かすコードである `-O 2` は夜間の実行に任せます。ワークフローに `schedule` を足し、ジョブ `compiled` の `if:` の行を消し（この行は、ラベルのないプルリクエストと定時の実行を外しています）、最後のステップにレベルを渡します：
+
+```yaml .github/workflows/ci.yml (抜粋)
+on:
+  # push と pull_request はそのまま
+  schedule:
+    - cron: "0 18 * * *" # 毎晩、既定のブランチで
+
+# ジョブ `compiled` の最後のステップ
+      - name: Tests (compiled)
+        env:
+          CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
+          LEVEL: ${{ github.event_name == 'schedule' && '2' || '0' }}
+        run: ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" test --compiled -O "$LEVEL"
+```
+
+`main` への push も `-O 0` でコンパイルするので、リリースする前に、夜間の実行が緑になるのを待つか、手元で `cybertrain test --compiled` を実行してください。それでも 1 つの C コンパイラーのプロセスがプログラム全体を処理しているときや、ランナーのメモリーが足りないときは、`--jobs=2 --split-parts=16` を足します。16 個の部分を 2 つずつコンパイルします。
 
 `cybertrain check` は、`spin.lock` が `spin lock` の書くとおりか、`gen/` が gen の書くとおりかを、Spinel なしで、ファイルを書かずに答えます。古いものがあればその名前を出し、1 で終わります。
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: 7a85e8d54854a42523d38e335ad3772322dbc76962c85f5ff61d157359b7a299
+source_sha256: 29c168f04b557af4056efcdc563e39803d11aa8f1c9b5cf92fb2b02ff4e88912
 ---
 # インストール
 
@@ -61,7 +61,7 @@ cybertrain doctor
 - `cybertrain server [PORT] [--spinel]` は開発サーバーを起動します（デフォルトはアプリケーションのポート、つまり `PORT` か `c.port`。どちらも設定していなければ 3000）。変更の直後はアプリケーションが CRuby で動き、その間に Spinel がバックグラウンドでビルドし、ビルドが成功するとコンパイル済みのバイナリがポートを引き継ぎます。アプリケーションのレスポンスには `X-Cybertrain-Runtime: cruby` か `spinel` が付きます（[開発ループ](how-it-works.md#the-development-loop)）。`--spinel` はコンパイル版のループだけを実行し、変更のたびにビルドを待ちます（`./build/bin/gen`。`build/bin/NAME` より新しい Ruby ファイルがあれば `spin build NAME -- --incremental`。`spin run NAME`、または `spin run NAME -- PORT`）。
 - `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]` は `app/views/` と `public/` を埋め込んで NAME をビルドし、`dist/`（バイナリ、`public/`、`storage/`、`tmp/`）を組み立てます。`--static` を付けると、共有ライブラリの要らないバイナリになります（[静的バイナリ](how-it-works.md#static-binaries)）。`--target` を付けると、別のシステムで動くバイナリを `dist/NAME-OS-ARCH` に作ります（[別のシステム向けのビルド](how-it-works.md#building-for-another-system)）。`--desktop` を付けると、利用者自身のコンピューターで動くプログラムを 1 つのファイルにします（[利用者自身のコンピューターで動くアプリケーション](how-it-works.md#an-application-for-its-users-own-computer)）。`--no-embed-public` を付けると、`public/` は埋め込みません。
 - `cybertrain console` は Fluxpinel でアプリケーションの上に IRB を開きます（[開発環境の Ruby コンソール](background-and-operations.md#a-ruby-console-in-development)）。
-- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` は生成し、`test/` 以下のすべてのテストを 1 つのプログラムとして実行し、引数が指定したテストだけを残します。既定では Spinel なしに CRuby で実行し、`--compiled` を付けるとリリースと同じくコンパイルして（何かが変わったときだけ）実行します。変更が完了したと言えるのは後者が通ったときです（[アプリをテストする](testing.md#running-the-tests)を参照）。
+- `cybertrain test [--compiled] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]` は生成し、`test/` 以下のすべてのテストを 1 つのプログラムとして実行し、引数が指定したテストだけを残します。既定では Spinel なしに CRuby で実行し、`--compiled` を付けるとリリースと同じくコンパイルして（何かが変わったときだけ）実行します。変更が完了したと言えるのは後者が通ったときです。`-O`、`--jobs`、`--split-parts` はそのコンパイルのしかたを選びます（[アプリをテストする](testing.md#running-the-tests)を参照）。
 - `cybertrain check` は、`spin.lock` と `gen/` が最新かどうかを、Spinel なしで、ファイルを書かずに答えます。古いものがあれば 1 で終わります（[継続的インテグレーション](testing.md#continuous-integration)）。
 - `cybertrain update [VERSION] [--skip-test]` はアプリケーションをこのコマンドのリリースに移します。`spin.toml`、`spin.lock`、`Dockerfile`、CI ワークフローを編集し、再ロックして、テストをコンパイルして実行します。`--skip-test` は編集だけを行い、`VERSION` は移す先の別のリリースを指定します（[アップグレード](upgrading.md#change-the-version)）。
 - `cybertrain importmap pin NAME[@VERSION] [--download]` は、npm パッケージ NAME を jsDelivr から `config/importmap.rb` にピン留めします。`--download` はファイルを `vendor/javascript/NAME.js` として保存し、それをピン留めします（[インポートマップ](assets.md#the-import-map)）。

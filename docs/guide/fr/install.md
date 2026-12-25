@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 7a85e8d54854a42523d38e335ad3772322dbc76962c85f5ff61d157359b7a299
+source_sha256: 29c168f04b557af4056efcdc563e39803d11aa8f1c9b5cf92fb2b02ff4e88912
 ---
 # Installer cybertrain
 
@@ -197,11 +197,12 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   `--no-embed-public`, `public/` n’est pas intégré.
 - `cybertrain console` ouvre IRB sur l’application, exécuté par Fluxpinel
   ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère et
+- `cybertrain test [--compiled] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère et
   exécute tous les tests de `test/` en un seul programme, en gardant les tests
   que les arguments désignent&nbsp;: sous CRuby, sans Spinel, ou avec
   `--compiled` compilé comme une version livrée (seulement quand quelque chose a
-  changé), l’exécution qui dit qu’une modification est terminée (voir
+  changé), l’exécution qui dit qu’une modification est terminée&nbsp;; `-O`,
+  `--jobs` et `--split-parts` choisissent comment se fait cette compilation (voir
   [Tester une application](testing.md#running-the-tests)).
 - `cybertrain check` dit si `spin.lock` et `gen/` sont à jour, sans Spinel et
   sans écrire de fichier&nbsp;; il sort avec le code 1 si l’un est périmé

@@ -1,6 +1,6 @@
 ---
 description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
-source_sha256: 7a85e8d54854a42523d38e335ad3772322dbc76962c85f5ff61d157359b7a299
+source_sha256: 29c168f04b557af4056efcdc563e39803d11aa8f1c9b5cf92fb2b02ff4e88912
 ---
 # 安装
 
@@ -61,7 +61,7 @@ cybertrain doctor
 - `cybertrain server [PORT] [--spinel]` 启动开发服务器（默认是应用的端口，即 `PORT` 或 `c.port`，都没有设置时为 3000）。改动之后应用立即在 CRuby 上运行，同时 Spinel 在后台构建它，构建成功后编译好的二进制文件接管端口；应用的响应带有 `X-Cybertrain-Runtime: cruby` 或 `spinel`（[开发循环](how-it-works.md#the-development-loop)）。`--spinel` 只运行编译版的循环，每次改动都要等它的构建（`./build/bin/gen`；若有 Ruby 文件比 `build/bin/NAME` 新，则 `spin build NAME -- --incremental`；`spin run NAME`，或 `spin run NAME -- PORT`）。
 - `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]` 构建嵌入了 `app/views/` 和 `public/` 的 NAME，并组装 `dist/`（二进制文件、`public/`、`storage/`、`tmp/`）。加上 `--static` 时，二进制文件不需要任何共享库（[静态二进制文件](how-it-works.md#static-binaries)）。加上 `--target` 时，构建的是在其他系统上运行的二进制文件 `dist/NAME-OS-ARCH`（[为其他系统构建](how-it-works.md#building-for-another-system)）。加上 `--desktop` 时，构建的是在用户自己的电脑上运行的程序，只有一个文件（[在用户自己的电脑上运行的应用](how-it-works.md#an-application-for-its-users-own-computer)）。加上 `--no-embed-public` 则不嵌入 `public/`。
 - `cybertrain console` 用 Fluxpinel 在应用之上打开 IRB（[开发环境中的 Ruby 控制台](background-and-operations.md#a-ruby-console-in-development)）。
-- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` 先生成，再把 `test/` 下的所有测试作为一个程序运行，只保留参数指定的测试：默认用 CRuby，不需要 Spinel；加上 `--compiled` 则像发布版本一样编译（只在有改动时）后运行，这一种通过才说明修改完成（见[测试应用](testing.md#running-the-tests)）。
+- `cybertrain test [--compiled] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]` 先生成，再把 `test/` 下的所有测试作为一个程序运行，只保留参数指定的测试：默认用 CRuby，不需要 Spinel；加上 `--compiled` 则像发布版本一样编译（只在有改动时）后运行，这一种通过才说明修改完成；`-O`、`--jobs` 和 `--split-parts` 选择这次编译的方式（见[测试应用](testing.md#running-the-tests)）。
 - `cybertrain check` 说明 `spin.lock` 和 `gen/` 是否最新，不需要 Spinel，也不写任何文件；有过时的内容时以 1 退出（[持续集成](testing.md#continuous-integration)）。
 - `cybertrain update [VERSION] [--skip-test]` 把应用迁移到本命令的发布版本：修改 `spin.toml`、`spin.lock`、`Dockerfile` 和 CI 工作流，然后重新锁定，并编译运行测试；`--skip-test` 只做修改，`VERSION` 指定要迁移到的其他发布版本（[升级](upgrading.md#change-the-version)）。
 - `cybertrain importmap pin NAME[@VERSION] [--download]` 从 jsDelivr 把 npm 包 NAME 固定到 `config/importmap.rb`；`--download` 把文件保存为 `vendor/javascript/NAME.js` 并固定它（[导入映射](assets.md#the-import-map)）。

@@ -92,7 +92,7 @@ end
 
 test "bad arguments exit 2 with the usage" do
   status, out, = cybertrain("test", "--seed", "1")
-  assert_equal [2, "usage: cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nunknown option --seed\n"],
+  assert_equal [2, "usage: cybertrain test [--compiled] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nunknown option --seed\n"],
                [status, out]
 end
 

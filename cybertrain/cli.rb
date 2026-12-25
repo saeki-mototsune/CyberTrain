@@ -15,7 +15,8 @@
 #   cybertrain generate NAME ... (an installed gem's generator) | generate --help
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | spin ARGS...
 #   cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
-#   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/] | check
+#   cybertrain test [--compiled] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]
+#   cybertrain check
 #   cybertrain update [VERSION] [--skip-test]
 #   cybertrain importmap pin NAME[@VERSION] [--download]
 #   cybertrain secret [--hex] | setup [--force] [--fluxpinel] | doctor | version | help
@@ -221,7 +222,7 @@ module Cybertrain
             macOS an archive with NAME.app): started, it makes its database in
             the user's data directory or brings it up to date, listens on
             127.0.0.1 only and opens the browser. With --target or without.
-        cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
+        cybertrain test [--compiled] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]
             Run the application's tests (test/**/*_test.rb and test/*.rb)
             as one program, gen/tests.rb, after generating. By default
             under CRuby: nothing is compiled and Spinel is not needed. The
@@ -230,6 +231,12 @@ module Cybertrain
             the application, into build/test/tests when a source is newer
             than it. Spinel refuses code that CRuby runs, so a change is
             done once this run passes.
+            -O LEVEL, --jobs=N, --split-parts=N: only with --compiled, given
+            to spinel as they are. -O 0 compiles soonest, for a quick check;
+            without it the level is 2, a release's. --jobs=N compiles the
+            generated C as N parts at once, and with --split-parts=M as M
+            parts, N at a time. Another level or another number of parts
+            compiles the tests again.
             FILE or DIR keeps the tests of those files; -n NAME the test
             named NAME (or its method name, test_...); -n /TEXT/ the tests
             whose name contains TEXT. A filter never recompiles. Exits 1
