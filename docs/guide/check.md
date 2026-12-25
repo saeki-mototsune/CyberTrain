@@ -3,7 +3,7 @@ description: "cybertrain check finds missing partials, helpers, routes, actions,
 ---
 # Checking an application
 
-`cybertrain check` reads an application's code and finds what it names and does not have: a partial, a helper, a route, an action, a column, a method of a model, a translation. It takes about a second on examples/blog and about six on an application of 300 controllers and 3,000 actions, compiles nothing and runs none of the application's requests, so a person or an AI agent can run it after every edit.
+`cybertrain check` reads an application's code and finds what it names and does not have: a partial, a helper, a route, an action, a column, a method of a model, a translation. It takes about a second on examples/blog and seven to nine on an application of 300 controllers and 3,000 actions, compiles nothing and runs none of the application's requests, so a person or an AI agent can run it after every edit.
 
 ## Running it
 
