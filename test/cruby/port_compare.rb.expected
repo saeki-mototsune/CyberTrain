@@ -1,0 +1,24 @@
+ok   a request goes as Rails got it, at its own time
+ok   each kind of body
+ok   each client keeps the cookies it was given here
+ok   a cookie that Rails had too is sent when the browser sent it
+ok   a query that is no pairs, and a file named only in RFC 5987's way
+ok   a form carries the token of the page this application sent
+ok   a value Rails signed is sent as this application signed it
+ok   hidden values come from secrets.json, a request's own first
+ok   without them nothing is sent, and the message says which
+ok   hidden headers are filled, and a hidden file has to be Base64
+ok   equal answers end with 0, and routes nobody recorded are named
+ok   a route that only redirected or failed is named, and a failure of Rails too
+ok   --only leaves later requests the signed values of the pages it does not compare
+ok   a difference is shown once, as the entry that accepts it
+ok   an accepted difference that is gone fails, unless only a part was compared
+ok   what could not be replayed is said
+ok   a request Rails refused for its CSRF token is not sent
+ok   another refusal of Rails is sent, and its difference shown
+ok   --only and a route's pattern have a path in common
+ok   --only names the routes that match it
+ok   a request that gets no answer is a difference, and the rest is sent
+ok   the replayed application keeps away from its own files, bucket and mail server
+ok   a directory that is no recording, and wrong arguments
+23 tests, 73 assertions, 0 failures

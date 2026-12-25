@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 051153481e386c4f3d9a3da327ef680c28c404d5861f54678559413f36e566e5
+source_sha256: ab8ebccba02d2cde49dda2f924a458b2037ea8236d7af0372061e55b42858ce2
 ---
 # Установка
 
@@ -212,6 +212,14 @@ cybertrain doctor
 - `cybertrain port --report RAILS_APP [--full | --json]` читает приложение
   Rails, не запуская его, и выводит, чего потребует перенос на CyberTrain
   ([Получить отчёт](migrating-from-rails.md#ask-for-a-report)).
+- `cybertrain port --setup RAILS_APP` записывает в приложение CyberTrain в этом
+  каталоге инструкцию и рабочие листы, по которым ИИ-агент переносит приложение
+  Rails ([Поручить перенос агенту](migrating-from-rails.md#hand-the-port-to-an-agent)).
+- `cybertrain port --record RAILS_APP` добавляет в приложение Rails запись
+  запросов, а `cybertrain port --compare RECORDING [--only PATH]
+  [--accept FILE] [--url URL] [--full]` воспроизводит запись на приложении
+  CyberTrain в этом каталоге и выводит, что оно отвечает иначе
+  ([Сравнить ответы](migrating-from-rails.md#compare-the-answers)).
 - `cybertrain update [VERSION] [--skip-test]` переводит приложение на релиз этой
   команды: правит `spin.toml`, `spin.lock`, `Dockerfile` и workflow CI,
   затем перефиксирует зависимости и запускает тесты скомпилированными; `--skip-test` только

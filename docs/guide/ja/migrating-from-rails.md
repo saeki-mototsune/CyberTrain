@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 997afcbec568d870d21d2ea5571b431101b221ac65319d9213fc8bb44bc41b56
+source_sha256: 85e23bac6e52227d2ad06ce9b25d9174a8d86647e3adc68eadb62f0455ffb2f3
 ---
 # Rails からの移行
 
@@ -44,6 +44,25 @@ cybertrain port --report ~/src/shop > report.md
 - 移植後のメモリ、起動時間、サイズは推定です。[docs/benchmark.md](../benchmark.md) の 2 つのアプリケーションで測った比率から出したもので、あなたのアプリケーションの実測ではありません。`--rails-rss MB`、`--rails-boot SECONDS`、`--rails-size MB` を付けると、あなたのアプリケーションの数値に比率を当てはめます。
 
 `--full` はすべての場所をファイルと行番号付きで示し、`--json` は同じ内容をプログラム向けに書きます。`--json` にはソースの行がそのまま入るので、秘密の値が含まれることがあります。計算した名前でのメソッド呼び出しのように、実行時にしか起きないことはレポートには現れません。Ruby の読み取りには Prism を使います。Ruby 3.3 以降には含まれています。Ruby 3.2 では先に `gem install prism` を実行してください。
+
+### 移植をエージェントに任せる
+
+`cybertrain port --setup` は、AI コーディングエージェントが 1 リソースずつ移植の大半を進められるように、CyberTrain アプリケーションを準備します。
+
+```shell ターミナル — どのディレクトリでも
+cybertrain new shop && cd shop
+cybertrain port --setup ~/src/shop-rails
+```
+
+`port/` を書き、そこを指す節を `AGENTS.md` に加えます。
+
+<!-- list: points -->
+- `RUNBOOK.md`: 1 つのリソースをモデルからテストまで移植して確かめる手順と、エージェントが自分で決めずにあなたに尋ねることです。
+- `progress.md`: あなたが決めることと、移植する順に並べたリソースです。エージェントが書き進めます。コマンドをもう一度実行してもこのファイルは変わらず、ほかのファイルだけが新しくなります。
+- `resources/`: リソースごとのファイル、ルート、見つかった行ごとの代わりの書き方です。
+- `report.md`: 上のレポートです。
+
+そのあと、エージェントに「`port/RUNBOOK.md` に従って Rails アプリケーションを移植して」と伝えます。リソースの移植が終わるのは、記録したリクエストに Rails と同じ答えを返すようになったときです（[応答を比べる](#compare-the-answers)）。そのため、エージェントには先に記録が必要です。何をやめるか、どの違いを残してよいかは、あなたが決めます。段階移行では、Rails アプリケーションの `app/ctrain` でこのコマンドを実行します。
 
 ## 段階移行
 
@@ -269,3 +288,49 @@ end
 - Rake タスク：`lib/tasks/*.rake` の `namespace`、`desc`、`task` の行はそのまま使え、`rails runner` のスクリプトはタスクになります。引数は `args.email` ではなく `args[:email]` で読み、タスクの外のコードは `def`、モジュール、定数にとどめ、タスクは `./<app> user:admin EMAIL` のように実行します（[タスク](background-and-operations.md#tasks)）。
 
 移植している間は `cybertrain server` を動かしておきます。Ruby の変更は CRuby のプレビューからすぐに応答し、Spinel がコンパイルできない変更は、プレビューが応答を続けたままコンパイラの出力をページに表示します（[開発ループ](how-it-works.md#the-development-loop)）。
+
+## 応答を比べる
+
+移植が終わったと言えるのは、Rails と同じ答えを返すようになったときです。`cybertrain port` は、Rails アプリケーションが受けたリクエストを記録し、それを CyberTrain アプリケーションに送って、違いをすべて示します。
+
+### Rails で記録する
+
+```shell ターミナル — どのディレクトリでも
+cybertrain port --record ~/src/shop
+cd ~/src/shop && CYBERTRAIN_RECORD=first bin/rails server
+```
+
+最初のコマンドは、Rails アプリケーションにイニシャライザーを 1 つ書きます。`CYBERTRAIN_RECORD` がなければ何もせず、本番環境では動きません。ポート 3000 のアプリケーションをブラウザのプライベートウィンドウで開き、サインインして、移植後も必要なページとフォームをすべて使います。記録は `tmp/cybertrain_record/first` にでき、最初のリクエストの前の SQLite データベースのコピーも入ります。
+
+<!-- list: points -->
+- 応答は、表示された個人情報も含めてそのまま保存されます。開発用のデータで記録してください。このディレクトリは Git の対象外です。
+- パスワードなど、`filter_parameters` が隠す値は `[FILTERED]` と記録されますが、サインインの再生には元の値が要ります。記録の中の `secrets.json` に `{"password": "..."}` のように書くか、サーバーの起動時に `CYBERTRAIN_RECORD_SECRETS=1` も付けて、このファイルを書かせます。
+- サーバーは 1 プロセスで動かします。複数あると記録するのは 1 つだけなので、その記録は再生できません。
+- 終わったら `config/initializers/cybertrain_recorder.rb` を削除します。
+
+### CyberTrain で再生する
+
+```shell ターミナル — CyberTrain アプリケーションのディレクトリ
+cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
+```
+
+アプリケーションを CRuby のテスト環境で、記録したデータベースのコピーを使って動かし、リクエストを記録の順に、それぞれ記録された時刻で送ります。応答のたびに変わる値（CSRF トークン、アセットのダイジェスト、署名付き ID）と、意味が同じで書き方だけが違うものは等しいとみなし、その件数をレポートの最後に示します。一度も記録されていないルートと、リダイレクトか失敗しか記録されていないルートも一覧にします。再生中のアップロードやメールは外に出ず、アプリケーション自身のファイルには触れません。
+
+違いは 1 つずつアプリケーションで直します。500 の応答の原因になった例外は `tmp/port-compare.log` にあります。残すと決めた違いは、レポートに出たままの形に理由を付けて `port/accepted.yml` に書きます：
+
+```yaml port/accepted.yml
+- request: "*"
+  difference: header x-xss-protection
+  rails: '0'
+  cybertrain: ''
+  reason: 0 turns off a filter that browsers no longer have
+```
+
+説明のない違いがなくなると、終了ステータスは 0 です。どの違いにも当てはまらなくなった項目があるときも失敗します。次の違いを隠さないためです。`--only '/articles*'` は一部だけを比べるので、1 リソースずつ移植するときに使います。後のリクエストは前の書き込みに依存するので、送るのはいつもすべてです。`--full` は、レポートが省いた部分もすべて表示します。
+
+<!-- list: points -->
+- MySQL ではデータベースのコピーは作られません。記録前の状態のコピーを復元し、それを使うアプリケーションを `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` で起動して、そのアドレスを `--url` に渡します。この場合は、そのアプリケーションに設定されたファイルとメールサーバーが使われます。
+- コピーするのはデータベースだけです。Active Storage のファイルはコピーしません。
+- `*_url` が書くリンクは `Cybertrain.url_root` で始まります。設定しなければ `http://localhost:3000` なので、別のポートで記録すると違いになります。
+- Rails が CSRF トークンを理由に拒んだリクエストは送りません。テスト環境はトークンを求めないからです。アプリケーションがその拒否を自分で処理する場合（`rescue_from`、`:null_session`）は、そのリクエストを記録に含めないでください。
+- WebSocket、イベントストリーム、ジョブ、メール、ブラウザでのスクリプトの動作は比べません。CSS と JavaScript のファイルの中身も比べません。これらはテストで確かめます（[テスト](testing.md)）。

@@ -1,5 +1,7 @@
 require "cybertrain/test"
 require "fileutils"
+require "open3"
+require "rbconfig"
 require "tmpdir"
 require "cybertrain/check/command"
 require "cybertrain/check/app"
@@ -15,6 +17,17 @@ module CheckApp
     Dir.chdir("/")
     FileUtils.rm_rf(ROOT)
   end
+
+  # Most files of a copy are those of the copy before it: a text is parsed
+  # once. Nothing writes to what Prism answers.
+  module ParsedOnce
+    def parse(text, **options)
+      return super unless options.empty?
+
+      (@parsed ||= {})[text.dup.freeze] ||= super
+    end
+  end
+  Prism.singleton_class.prepend(ParsedOnce)
 
   # A copy of examples/NAME with these files changed: each a String (the
   # whole text), a Proc given the text there is, or a pair of a text to find
@@ -78,6 +91,25 @@ module CheckApp
 
     # How many references were left alone, more than in the example as it is.
     def unjudged = report.unjudged
+
+    # Applies its migrations as `cybertrain db migrate` does, in the preview,
+    # which writes db/schema.rb anew.
+    def migrate
+      [%w[bin/gen.rb --embed-views], %w[-r cybertrain/preview bin/db.rb migrate], %w[bin/gen.rb --embed-views]]
+        .each { |words| run(*words) }
+      @report = nil
+      self
+    end
+
+    # What a program run in it prints.
+    def run(*words, input: "")
+      load = $LOAD_PATH.flat_map { |path| ["-I", path.to_s] } + ["-I", @dir]
+      env = { "CYBERTRAIN_ENV" => "development", "DATABASE_URL" => "sqlite:#{path("development.sqlite3")}" }
+      out, status = Open3.capture2e(env, RbConfig.ruby, "-W0", "-E", "UTF-8", *load, *words, chdir: @dir, stdin_data: input)
+      raise "#{words.join(" ")} failed: #{out}" unless status.success?
+
+      out
+    end
 
     # Makes the edits of each finding's first fix.
     def repair

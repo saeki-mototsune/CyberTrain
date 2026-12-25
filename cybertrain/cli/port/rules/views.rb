@@ -133,7 +133,8 @@ module Cybertrain
           write: "one `icon` helper, or `tag.img src: asset_path(\"x.svg\"), aria: { ... }`"
         define "views.stylesheet", :rewrite, :S, doc: assets,
           found: "`stylesheet_link_tag` with `:app`, several names or `\"data-turbo-track\"`",
-          write: "`stylesheet_link_tag \"application\"`, one line for each file"
+          write: "`stylesheet_link_tag \"application\"`, one per file; for `data-turbo-track`, " \
+                 "`<link rel=\"stylesheet\" href=\"<%= asset_path \"x.css\" %>\" data-turbo-track=\"reload\">`"
         define "views.script_options", :rewrite, :S, doc: assets,
           found: "`javascript_include_tag` with `defer:`, `type:` and others, or several names",
           write: "`<script src=\"<%= asset_path \"x.js\" %>\" defer></script>`"
@@ -172,7 +173,7 @@ module Cybertrain
           silent: "an Array is joined with spaces, not written as JSON; a Hash raises"
         define "views.content_for_read", :rewrite, :S, doc: template,
           found: "`content_for(:title)` read",
-          write: "`yield(:title)`"
+          write: "`yield(:title)`; with a default, `content_for?(:title)` in an `if` around it"
         define "views.provide", :rewrite, :S, doc: template,
           found: "`provide`",
           write: "`content_for`"
@@ -257,7 +258,7 @@ module Cybertrain
           write: "`form.check_box`"
         define "views.form_button", :rewrite, :S, doc: builder,
           found: "`form.button`",
-          write: "`tag.button type: \"submit\", class: ... do`"
+          write: "`tag.button type: \"submit\", name: \"button\", class: ... do`: Rails writes the name too"
         define "views.form_method", :rewrite, :S, doc: template,
           found: "a form builder method that is not there (`phone_field`, `month_field`, `object`)",
           write: "`telephone_field`, `datetime_local_field`; `tag.input type: ...` for the others"
@@ -345,7 +346,7 @@ module Cybertrain
         define "views.jbuilder", :rewrite, :M, doc: "docs/guide/how-it-works.md",
           found: "jbuilder",
           write: "`respond_to` in the action and `render json: @article.as_json(only: [...])`, " \
-                 "which prints times as JSON does"
+                 "which prints times as JSON does; `*_url` in it starts with `Cybertrain.url_root`"
         define "views.haml", :rewrite, :M, doc: template,
           found: "a Haml template",
           write: "ERB, the only template language read; an unconverted file is a missing template"
@@ -456,8 +457,8 @@ module Cybertrain
           write: "the options as keywords: `variant(resize_to_limit: [300, 300])`"
         define "assets.importmap_pin", :rewrite, :S, doc: assets,
           found: "import map pins to files of a gem",
-          write: "`cybertrain importmap pin NAME`; copy `stimulus-loading.js` from the stimulus-rails gem to " \
-                 "vendor/javascript"
+          write: "`cybertrain importmap pin NAME`, which needs the network, or the gem's file in vendor/javascript; " \
+                 "`stimulus-loading.js` is in the stimulus-rails gem only"
         define "assets.importmap_line", :rewrite, :S, doc: assets,
           found: "an import map line other than `pin NAME, to:, preload:` and `pin_all_from DIR, under:, preload:`",
           write: "those two forms with literal values; `preload:` is `true` or `false`"

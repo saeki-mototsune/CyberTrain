@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 997afcbec568d870d21d2ea5571b431101b221ac65319d9213fc8bb44bc41b56
+source_sha256: 85e23bac6e52227d2ad06ce9b25d9174a8d86647e3adc68eadb62f0455ffb2f3
 ---
 # 从 Rails 迁移
 
@@ -44,6 +44,25 @@ cybertrain port --report ~/src/shop > report.md
 - 移植后的内存、启动时间和体积是估算值，来自 [docs/benchmark.md](../benchmark.md) 中两个应用实测的比率，不是对你的应用的测量。`--rails-rss MB`、`--rails-boot SECONDS` 和 `--rails-size MB` 把这些比率用到你的应用自己的数字上。
 
 `--full` 列出每一处的文件和行号，`--json` 把同样的内容写给程序读，其中带有源代码行，可能含有机密。只在运行时发生的事，例如用计算出的名称调用方法，报告看不到。它用 Prism 读取 Ruby，Ruby 3.3 及以后自带；在 Ruby 3.2 上请先运行 `gem install prism`。
+
+### 把移植交给代理
+
+`cybertrain port --setup` 为 CyberTrain 应用做好准备，让 AI 编码代理能够一次一个资源地完成移植的大部分工作：
+
+```shell 终端 — 任意目录
+cybertrain new shop && cd shop
+cybertrain port --setup ~/src/shop-rails
+```
+
+它写出 `port/`，并在 `AGENTS.md` 中加入指向那里的一节：
+
+<!-- list: points -->
+- `RUNBOOK.md`：如何移植并检查一个资源，从模型到测试，以及代理必须问你、而不能自行决定的事。
+- `progress.md`：由你做的决定，以及按移植顺序排列的资源。它由代理维护；再次运行该命令不会改动它，只更新其余文件。
+- `resources/`：每个资源的文件、路由，以及找到的每一行的替代写法。
+- `report.md`：上面的报告。
+
+然后告诉代理：“按照 `port/RUNBOOK.md` 移植这个 Rails 应用。”当一个资源对记录下来的请求给出与 Rails 相同的回答时，它才算完成（[比较响应](#compare-the-answers)），所以代理首先需要一份记录。舍弃什么、哪些差异可以保留，由你决定。渐进迁移时，请在 Rails 应用的 `app/ctrain` 中运行该命令。
 
 ## 渐进迁移
 
@@ -269,3 +288,49 @@ end
 - Rake 任务：`lib/tasks/*.rake` 中的 `namespace`、`desc` 和 `task` 行保持不变，`rails runner` 脚本则变成任务。用 `args[:email]` 而不是 `args.email` 读取参数，任务之外的代码只放 `def`、模块和常量，并以 `./<app> user:admin EMAIL` 的形式运行任务（[任务](background-and-operations.md#tasks)）。
 
 移植期间让 `cybertrain server` 一直运行：Ruby 的改动会立即由 CRuby 预览应答；Spinel 无法编译的改动会在页面中显示编译器输出，同时预览继续提供服务（[开发循环](how-it-works.md#the-development-loop)）。
+
+## 比较响应
+
+当移植后的应用给出与 Rails 相同的回答时，移植才算完成。`cybertrain port` 记录 Rails 应用收到的请求，把它们发给 CyberTrain 应用，并列出所有差异。
+
+### 在 Rails 上记录
+
+```shell 终端 — 任意目录
+cybertrain port --record ~/src/shop
+cd ~/src/shop && CYBERTRAIN_RECORD=first bin/rails server
+```
+
+第一条命令在 Rails 应用中写入一个初始化文件；没有 `CYBERTRAIN_RECORD` 时它什么也不做，并且拒绝在生产环境中运行。在浏览器的隐私窗口中打开 3000 端口上的应用，登录，并使用移植后必须保留的每个页面和表单。记录保存在 `tmp/cybertrain_record/first` 中，其中包含第一个请求之前的 SQLite 数据库副本。
+
+<!-- list: points -->
+- 响应按原样保存，包括其中显示的个人数据：请用开发数据来记录。Git 会忽略这个目录。
+- `filter_parameters` 隐藏的值（例如密码）记录为 `[FILTERED]`，而重放登录需要这些值。把它们写进记录中的 `secrets.json`，如 `{"password": "..."}`；或者启动服务器时再加上 `CYBERTRAIN_RECORD_SECRETS=1`，由它写出这个文件。
+- 让服务器以单个进程运行：有多个进程时只有一个会记录，重放会拒绝这样的记录。
+- 最后删除 `config/initializers/cybertrain_recorder.rb`。
+
+### 在 CyberTrain 上重放
+
+```shell 终端 — CyberTrain 应用的目录
+cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
+```
+
+它在 CRuby 下以测试环境运行应用，使用所记录数据库的副本，并按顺序发送请求，每个请求都处于它被记录的时刻。每次响应都会变化的值（CSRF 令牌、资源摘要、签名 ID）以及含义相同的不同写法视为相等，报告末尾给出它们的数量。报告还会列出从未记录过的路由，以及只记录到重定向或失败的路由。重放中的上传和邮件不会外流，也不会触及应用自己的文件。
+
+在应用中逐一修正差异；导致 500 响应的异常在 `tmp/port-compare.log` 中。决定保留的差异，按报告打印的样子加上理由，写入 `port/accepted.yml`：
+
+```yaml port/accepted.yml
+- request: "*"
+  difference: header x-xss-protection
+  rails: '0'
+  cybertrain: ''
+  reason: 0 turns off a filter that browsers no longer have
+```
+
+没有未说明的差异时，命令以 0 退出。不再匹配任何差异的条目也会导致失败，以免它掩盖下一个差异。`--only '/articles*'` 只比较一部分，适合一次移植一个资源；所有请求仍会发送，因为后面的请求依赖前面的写入。`--full` 打印报告省略的全部内容。
+
+<!-- list: points -->
+- 使用 MySQL 时没有数据库副本。请恢复一份记录之前的副本，用 `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` 在其上启动应用，并把它的地址传给 `--url`。这时使用的是该应用自己配置的文件和邮件服务器。
+- 只复制数据库：Active Storage 保存的文件不会复制。
+- `*_url` 写出的链接以 `Cybertrain.url_root` 开头，应用不设置时为 `http://localhost:3000`。在其他端口上记录时，它们会不同。
+- Rails 因 CSRF 令牌而拒绝的请求不会发送：测试环境不要求令牌。如果你的应用自己处理这种拒绝（`rescue_from`、`:null_session`），请不要把这样的请求录进去。
+- WebSocket、事件流、作业、邮件以及脚本在浏览器中的行为都不比较，CSS 和 JavaScript 文件的内容也不比较。请用测试来检查它们（[测试](testing.md)）。

@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication が Rails 8 と同じくサインインをアプリのコードとして生成。Devise 相当のパスワード再設定、確認、ロック、管理者も。"
-source_sha256: 3a45e83cbfd04c97da60ef02e823a9c8056b0e38fda3a1b14109ea45970a5ab3
+source_sha256: fc22b91387114a528b0606288a915eaf9a6d5036116186df401a9931a9860f64
 ---
 # 認証
 
@@ -98,7 +98,7 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 | クッキー | 残り時間の `Max-Age` | `Max-Age` も `Expires` もなし：ブラウザーとともに終わる |
 | `auth_idle_timeout`（7 日。`0` で無効）の間使われない | 終わる | 終わる |
 
-`last_active_at` の書き込みは多くても 1 分に 1 回です。生成される `start_new_session_for(user, remember:)` は `session.restart_lifetime!`、続いて `session.stamp_lifetime!(seconds, persistent)` をこの順に呼びます：再開はスタンプを消すからです。スタンプする期限は決して 0 になりません：`session_absolute_max_age = 0` では、チェックなしのサインインは `session_max_age`、それもなければ 2 週間続きます。設定は [設定](configuration.md#authentication-settings) にあります。
+`last_active_at` の書き込みは多くても 1 分に 1 回です。生成される `start_new_session_for(user, remember:)` は `session.restart_lifetime!`、続いて `session.stamp_lifetime!(seconds, persistent)` をこの順に呼びます：再開はスタンプを消すからです。スタンプする期限は決して 0 になりません：`session_absolute_max_age = 0` では、チェックなしのサインインは `session_max_age`、それもなければ 2 週間続きます。スタンプした期限はサインインから数えるので、`session_refresh_interval` では延びません。設定は [設定](configuration.md#authentication-settings) にあります。
 
 ## ロックアウト
 

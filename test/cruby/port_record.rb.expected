@@ -1,0 +1,33 @@
+ok   a recording is private and starts with the state before the first request
+ok   a database that is not copied leaves its reason
+ok   one request and its answer
+ok   the application gets a request it answers in full, and its body
+ok   an input that cannot be rewound is read again all the same
+ok   clients are told apart by a cookie that neither the application nor the record sees
+ok   Rack 3's list of cookies stays a list
+ok   a form, with what the filter hides and the token of the page
+ok   JSON, with a path to what is hidden
+ok   a multipart form with a file
+ok   a body that cannot be taken apart is kept as it is, or hidden whole
+ok   hidden values of the address, in the query, the path and the pages that follow
+ok   secrets are written only when asked for
+ok   routes: none, a redirect, and the route of the failure rather than of the error page
+ok   an exception that leaves the application is recorded and raised again
+ok   bodies: bytes, a large one, a file, one of unknown length
+ok   a body is closed by the server, once, also through to_ary
+ok   what cannot be recorded leaves a line that says so
+ok   every header the application may read, those with a key in them hidden
+ok   a query that pairs cannot give back is kept, unless it hides something
+ok   a multipart body kept as it is keeps its boundary, and a file may be named by filename* alone
+ok   a resource called assets is recorded
+ok   another process of the same server marks the recording as a part
+ok   assets and the files of public/ leave no line
+ok   overlapping requests are marked and stand in the order of their start
+ok   many threads lose and repeat nothing
+ok   a request that never ends does not cost the ones after it
+ok   a recording that exists already is left alone
+ok   a failure of the recorder is said once and the answer goes out
+ok   a recording that cannot be written any more ends, and the answers go out
+ok   the file does nothing without Rails or without a name, and refuses production
+ok   the command writes the initializer, again over its own, never over another
+32 tests, 129 assertions, 0 failures

@@ -2,34 +2,75 @@ require "cybertrain/cli"
 
 module Cybertrain
   module CLI
-    # `cybertrain port --report PATH`: what a Rails application needs to
-    # become a CyberTrain one (docs/design.md D239). exe/cybertrain calls it:
-    # it reads Ruby with Prism, which the command spin builds does not have.
+    # `cybertrain port`: moving a Rails application to CyberTrain
+    # (docs/design.md D239, D240, D242). `--report` says what it needs, `--setup`
+    # writes what an agent ports it by, `--record` puts a recorder into it, and
+    # `--compare` replays the recording on the CyberTrain application.
+    # exe/cybertrain calls it: it uses CRuby's own libraries (Prism,
+    # Net::HTTP), which the command spin builds lacks.
     module Port
       USAGE = "usage: cybertrain port --report RAILS_APP [--full | --json] " \
-              "[--rails-rss MB] [--rails-boot SECONDS] [--rails-size MB]".freeze
+              "[--rails-rss MB] [--rails-boot SECONDS] [--rails-size MB]\n" \
+              "       cybertrain port --setup RAILS_APP\n" \
+              "       cybertrain port --record RAILS_APP\n" \
+              "       cybertrain port --compare RECORDING [--only PATH] [--accept FILE] [--url URL] [--full]".freeze
       FIGURES = { "--rails-rss" => :memory, "--rails-boot" => :start, "--rails-size" => :size }.freeze
 
       def self.run(argv)
-        options = parse(argv[1..])
+        args = argv[1..]
+        return set_up(args) if args.include?("--setup")
+        return record(args) if args.include?("--record")
+        return compare(args) if args.include?("--compare")
+
+        print_report(args)
+      rescue InvalidArgument => e
+        warn "error: #{e.message}"
+        1
+      end
+
+      def self.set_up(args)
+        raise InvalidArgument, USAGE unless args.size == 2 && args[0] == "--setup"
+
+        require "cybertrain/cli/port/setup"
+        Setup.run(args[1])
+      end
+
+      def self.record(args)
+        raise InvalidArgument, USAGE unless args.size == 2 && args[0] == "--record"
+
+        require "cybertrain/cli/port/record"
+        Record.run(args[1])
+      end
+
+      def self.compare(args)
+        require "cybertrain/cli/port/compare"
+        Compare.run(args)
+      end
+
+      def self.print_report(args)
+        options = parse(args)
         check(options[:path])
         load_prism
         require "cybertrain/cli/port/report"
         require "cybertrain/cli/port/json_report"
         print document(options)
         0
-      rescue InvalidArgument => e
-        warn "error: #{e.message}"
-        1
       end
 
       def self.document(options)
-        analysis = Analysis.new(Source.new(options[:path]))
-        return JsonReport.document(analysis, rails: options[:rails]) if options[:json]
+        reading do
+          analysis = Analysis.new(Source.new(options[:path]))
+          next JsonReport.document(analysis, rails: options[:rails]) if options[:json]
 
-        Report.new(analysis, full: options[:full], rails: options[:rails]).to_s
+          Report.new(analysis, full: options[:full], rails: options[:rails]).to_s
+        end
+      end
+
+      # Whatever an application makes the scans fail with is one sentence.
+      def self.reading
+        yield
       rescue StandardError, SystemStackError => e
-        raise InvalidArgument, "the report could not be made: #{e.class}: #{plain(e.message)}"
+        raise InvalidArgument, "the application could not be read: #{e.class}: #{plain(e.message)}"
       end
 
       # Text of the application, or its path, on one line: no control
