@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 0790b10105c57bbc5a40f2f5e9c572e698c132b1bde00106b483fac35793d28d
+source_sha256: e8c676e3f5b550bda7b1526ea8bb228b36b1afb108b630e4c154d17ce9b313e7
 ---
 # Modèles et base de données
 
@@ -1619,11 +1619,13 @@ Un fichier SQLite créé par une application Rails 8 se lit tel quel&nbsp;:
    qu’utilise `db migrate`, affiche `wrote .../db/schema.rb from <path>`, et
    ne fait rien d’autre. `cybertrain db migrate` ne trouve ensuite rien à
    appliquer et génère les modèles.
-3. Ne copiez pas les `db/migrate/*.rb` de Rails&nbsp;: les nouvelles
-   migrations partent d’ici. Les versions Rails déjà présentes dans
-   `schema_migrations` (la même table des deux côtés) n’ont pas de fichier
-   ici, donc le migrateur ne les exécute ni ne les annule, et `db status` les
-   liste comme `applied (no file)`.
+3. Copiez les `db/migrate/*.rb` de Rails pour les tests&nbsp;:
+   `cybertrain test` construit sa base à partir de `db/migrate` seulement.
+   Gardez les noms de fichier, avec `Cybertrain::Migration::Base` pour
+   superclasse. Les versions Rails déjà présentes dans `schema_migrations`
+   (la même table des deux côtés) ne s’exécutent pas de nouveau. Une version
+   sans fichier ici n’est ni exécutée ni annulée, et `db status` la liste
+   comme `applied (no file)`.
 4. Ce qui ne demande aucune conversion&nbsp;: les dates-heures (le format de
    Rails est celui qui est stocké), les booléens (`1` / `0`), les
    décimaux (des cellules REAL, ou INTEGER pour les valeurs entières&nbsp;;

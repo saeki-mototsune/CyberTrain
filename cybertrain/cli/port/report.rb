@@ -309,7 +309,9 @@ module Cybertrain
         # Many small resources in one row, unless --full.
         def steps
           list = @analysis.resources
-          small = list.select { |entry| entry.files.size <= SMALL_RESOURCE && !entry.at_switch && entry.name != Resources::SHARED }
+          small = list.select do |entry|
+            entry.files.size <= SMALL_RESOURCE && !entry.at_switch && entry.name != Resources::SHARED
+          end
           return list if @full || list.size <= MANY_RESOURCES || small.size < 2
 
           one = Resources::Resource.new(
@@ -334,8 +336,10 @@ module Cybertrain
           Estimate.small?(@facts[:tables]) && @rails.empty? ? nearest : ratios
           say("- Give this application's own Rails figures and the report applies the ratios to",
               "  them: `--rails-rss MB`, `--rails-boot SECONDS`, `--rails-size MB`.") if @rails.empty?
-          say("- A nearer size to a large application is examples/chat, measured on 2026-12-25",
-              "  without load: 42 MB, 0.03 s, 20 MB. It has no Rails figures beside it.") unless Estimate.small?(@facts[:tables])
+          unless Estimate.small?(@facts[:tables])
+            say("- A nearer size to a large application is examples/chat, measured on 2026-12-25",
+                "  without load: 42 MB, 0.03 s, 20 MB. It has no Rails figures beside it.")
+          end
           say("- libvips stays needed for image variants.") if variants?
           say("- A release build took 207 s for the scaffold on the machine measured, and takes",
               "  longer for a larger application.")
@@ -346,10 +350,11 @@ module Cybertrain
         def nearest
           say("The nearest measurement is docs/benchmark.md (#{Estimate::MEASURED_ON}, one CPU core):", "a Rails scaffold " \
               "of one table against CyberTrain's scaffold of the same table.", "")
-          table(["", "Rails, measured", "CyberTrain, estimated", "Ratio"], [1, 2, 3], Estimate::SCAFFOLD.map do |key, measure|
+          rows = Estimate::SCAFFOLD.map do |key, measure|
             [Estimate::LABELS[key], Estimate.figure(key, measure.rails), Estimate.figure(key, measure.cybertrain),
              Estimate.ratio_text(measure.ratio)]
-          end)
+          end
+          table(["", "Rails, measured", "CyberTrain, estimated", "Ratio"], [1, 2, 3], rows)
         end
 
         def ratios

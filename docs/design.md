@@ -2311,6 +2311,18 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Measured (2026-12-24, 4 cores, examples/blog static, an almost empty database): 32 to 37 ms from the request to the answer of a stopped process, `migrate` included; 100 customers' first requests at the same moment all answered within 1 s; 25 MB resident per process, of which about 7 MB its own, and 0.76 GB for the hundred.
 - Tests: test/idle_exit.rb; `script/cross-e2e systemd` runs the unit files and commands of docs/guide/scaling.md under a real systemd, and in CI when the static builds run (a change of the guide alone does not start them).
 
+### D239. `cybertrain port --report` reads a Rails application as text
+
+- Why: whether a Rails application can move, and what it costs, was found out by starting. The report answers before that, and it is what an agent works from: one resource at a time, each line with what to write instead.
+- Read, never run. The application is somebody's code, perhaps without its gems or its Ruby; booting it needs both and executes it. Ruby is parsed with Prism, ERB is cut into its Ruby and its text, and `db/schema.rb`, `db/structure.sql` or the migrations are replayed by name. Nothing is written into it, and a link that leaves its directory is not followed (`Port::Source`). What only happens at run time is not seen, which the report says.
+- In the gem's command only (`exe/cybertrain`, `cybertrain/cli/port.rb`): the command Spinel compiles has no Prism, and says so. Prism is not a dependency of the gem: Ruby 3.3 has it, and on 3.2 the command names `gem install prism`.
+- Four classes, not three: *as is*, *rewrite*, *unsupported* and *check*. `check` is for what the text cannot decide, such as a receiver whose class is unknown. Counting those as *as is* would promise too much, and as *rewrite* would bury the certain ones. A file takes the class of its hardest line, and one that cannot be read is `check`.
+- A finding is a rule (`cybertrain/cli/port/rules/`): the class, the size, what to write instead, and `doc:`, the file of this repository that shows it, which test/cruby/port_report.rb requires to exist. A change of the framework that lifts a limit changes the rule with it. `silent:` marks what raises no error and answers something else, the ones a port gets wrong.
+- Sizes are S, M and L (a line, a local rewrite, a decision or new code), not hours: nothing measured says how long one takes.
+- The estimate of memory, start and size (`Port::Estimate`) multiplies by the ratios of the two applications of docs/benchmark.md, as a range, and says that it is an estimate each time. Its figures are compared with bench/results/ in the test. Without `--rails-rss` and the others it gives the two applications' own figures and no number for this one.
+- Not chosen: running the application with a tracer (it needs its gems, its data and its secrets); rewriting the files (a rewrite that is right for most lines leaves the wrong ones unmarked).
+- Tests: test/cruby/port_*.rb; the report on bench/rails_app is recorded in test/fixtures/port/rails_app.md. It was read against basecamp/once-campfire, and run on lobsters and basecamp/fizzy.
+
 ## 5. Request flow
 
 1. `Server` (spinel-http's, aliased in `cybertrain/http/server.rb`) parses HTTP/1.1 on the accepted socket, and `ContextHandler` builds the `Context` around the `Request` and runs the middleware stack on it.

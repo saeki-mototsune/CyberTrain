@@ -36,7 +36,7 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | --- | --- | --- | --- |
 | `class ApplicationRecord` | app/models/application_record.rb:1 | delete the file | S |
 | `class Article < ApplicationRecord` | app/models/article.rb:1 | `class Article` | S |
-| `ActiveRecord::Migration[8.1]` | db/migrate/20261124111326_create_articles.rb:1 | `Cybertrain::Migration::Base`, same file name: `cybertrain test` builds its database from the migrations. None is ported when `cybertrain db schema` takes the database over | S |
+| `ActiveRecord::Migration[8.1]` | db/migrate/20261124111326_create_articles.rb:1 | `Cybertrain::Migration::Base`, same file name: `cybertrain test` builds its database from the migrations. In a database taken over from Rails their versions do not run again | S |
 
 ### Routes and controllers
 

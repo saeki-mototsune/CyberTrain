@@ -87,7 +87,8 @@ module Cybertrain
 
         # `message_pagination` belongs to messages.
         def longest_prefix(segment)
-          @names.keys.select { |name| segment.start_with?("#{Inflector.singularize(name)}_", "#{name}_") }.max_by(&:size)
+          names = @names.keys.select { |name| segment.start_with?("#{Inflector.singularize(name)}_", "#{name}_") }
+          names.max_by(&:size)
         end
 
         # The parts of the path that can name a resource, outermost first.

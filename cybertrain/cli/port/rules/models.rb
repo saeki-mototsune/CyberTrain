@@ -38,11 +38,11 @@ module Cybertrain
         define "database.migration", :rewrite, :S,
                found: "`ActiveRecord::Migration[8.1]`",
                write: "`Cybertrain::Migration::Base`, same file name: `cybertrain test` builds its database from " \
-                      "the migrations. None is ported when `cybertrain db schema` takes the database over",
+                      "the migrations. In a database taken over from Rails their versions do not run again",
                doc: models
         define "database.migration_step", :rewrite, :M,
                found: "a migration step that is not offered (`change_table`, `create_join_table`, ...)",
-               write: "`add_column` and `add_index` for each, or `execute` with the SQL; only for a migration you port",
+               write: "`add_column` and `add_index` for each, or `execute` with the SQL",
                doc: models, marks: false
         define "database.structure_sql", :rewrite, :S,
                found: "db/structure.sql",

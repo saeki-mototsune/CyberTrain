@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: f84d4675136c9beaf5ba1da9cb144b6238d1d965f1deabac75bc345735eeb236
+source_sha256: eda749998c37ad8d04941fa44e7d7972d3cf7c3e447da579aa299e8b01c0f15b
 ---
 # Rails からの移行
 
@@ -27,7 +27,23 @@ Rails アプリケーションを CyberTrain に移す方法です。[cybertrain
 <!-- list: points -->
 - CyberTrain のコードは、CyberTrain の API に対して Spinel の Ruby サブセットで書くもので、Rails のコードをそのまま動かすものではありません。`eval` も、実行中のメソッドから呼ぶ `define_method` もなく、実行時に使える gem は Spinel 自身のパッケージだけです。コントローラー、モデル、ビューは 1 つずつ書き直しますが、たいていは 1 行ずつ対応します（[コードの移植](#porting-the-code)）。
 - データベースは SQLite か MySQL 8.0 です。PostgreSQL のデータベースは共有も引き継ぎもできません。先にデータをどちらかに移すか、それが必要な部分を Rails に残します。
-- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `mount`、Active Storage のバリアントとダイレクトアップロードです。
+- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `mount` です。
+
+### レポートを出す
+
+`cybertrain port --report` は Rails アプリケーションを読み、移植に何が必要かを Markdown で出力します。ファイルをテキストとして読むだけで、アプリケーションは起動せず、その中に何も書きません。
+
+```shell ターミナル — どのディレクトリでも
+cybertrain port --report ~/src/shop > report.md
+```
+
+<!-- list: points -->
+- すべてのファイルと本番用の gem を *as is*（そのまま）、*rewrite*（書き換え）、*unsupported*（未対応）、*check*（人の判断が必要）に分けて数えます。見つかったものごとに、代わりの書き方と大きさ（1 行、局所的な書き換え、判断が必要）が付きます。大きさは時間ではありません。
+- エラーにならないまま違う答えを返す変更には **Silent** が付きます。
+- 最後に、1 リソースずつ進める作業順と、それぞれで比べるルートを示します。
+- 移植後のメモリ、起動時間、サイズは推定です。[docs/benchmark.md](../benchmark.md) の 2 つのアプリケーションで測った比率から出したもので、あなたのアプリケーションの実測ではありません。`--rails-rss MB`、`--rails-boot SECONDS`、`--rails-size MB` を付けると、あなたのアプリケーションの数値に比率を当てはめます。
+
+`--full` はすべての場所をファイルと行番号付きで示し、`--json` は同じ内容をプログラム向けに書きます。計算した名前でのメソッド呼び出しのように、実行時にしか起きないことはレポートには現れません。Ruby の読み取りには Prism を使います。Ruby 3.3 以降には含まれています。Ruby 3.2 では先に `gem install prism` を実行してください。
 
 ## 段階移行
 
@@ -180,7 +196,7 @@ cd shop
 
 ### データベースを引き継ぐ
 
-Rails の SQLite データベースを新しいアプリケーションのデータベースのパスにコピーし（MySQL なら `DATABASE_URL` をそのデータベースに向け）、`cybertrain db schema` を実行します。コピーは SQLite のバックアップ（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`）で取るか、Rails を止めてから取ります。動いている Rails の下でファイルをコピーしてはいけません。コミット済みの書き込みがまだ `-wal` ファイルにあることがあります。これはデータベースから `db/schema.rb` を書き、モデルはそこから生成されます。Rails のマイグレーションファイルはコピーしません。新しいマイグレーションはここから始まり、`cybertrain db status` は Rails のものを `applied (no file)` と表示します。何がそのまま使えて何が使えないか（結合テーブルや整数でないキーなど）は [Rails が作ったデータベースの引き継ぎ](models.md#taking-over-a-database-rails-created) にあります。
+Rails の SQLite データベースを新しいアプリケーションのデータベースのパスにコピーし（MySQL なら `DATABASE_URL` をそのデータベースに向け）、`cybertrain db schema` を実行します。コピーは SQLite のバックアップ（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`）で取るか、Rails を止めてから取ります。動いている Rails の下でファイルをコピーしてはいけません。コミット済みの書き込みがまだ `-wal` ファイルにあることがあります。これはデータベースから `db/schema.rb` を書き、モデルはそこから生成されます。`cybertrain test` は `db/migrate` だけからデータベースを作るので、Rails のマイグレーションも同じファイル名でコピーし、スーパークラスを `Cybertrain::Migration::Base` にします。そのバージョンはすでにデータベースにあるので、そこで再び実行されることはありません。何がそのまま使えて何が使えないか（結合テーブルや整数でないキーなど）は [Rails が作ったデータベースの引き継ぎ](models.md#taking-over-a-database-rails-created) にあります。
 
 ### ユーザーのサインイン
 

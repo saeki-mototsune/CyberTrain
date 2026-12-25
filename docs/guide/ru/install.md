@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: f79f6d73764abcd95eeab62fe115cf5264ccc98139c5e389bbd22ee79f180f78
+source_sha256: de15cf48ce15fb768ec25f25ff3ebb85f7c644c2093ce60fe9666adaf3b1db9b
 ---
 # Установка
 
@@ -200,6 +200,9 @@ cybertrain doctor
 - `cybertrain check` говорит, актуальны ли `spin.lock` и `gen/`, без Spinel и
   не записывая ни одного файла; если что-то устарело, код выхода — 1
   ([Непрерывная интеграция](testing.md#continuous-integration)).
+- `cybertrain port --report RAILS_APP [--full | --json]` читает приложение
+  Rails, не запуская его, и выводит, чего потребует перенос на CyberTrain
+  ([Получить отчёт](migrating-from-rails.md#ask-for-a-report)).
 - `cybertrain update [VERSION] [--skip-test]` переводит приложение на релиз этой
   команды: правит `spin.toml`, `spin.lock`, `Dockerfile` и workflow CI,
   затем перефиксирует зависимости и запускает тесты скомпилированными; `--skip-test` только
