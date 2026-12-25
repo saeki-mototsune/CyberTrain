@@ -10,6 +10,24 @@
   <a href="https://www.cybertrain.dev/guide/">Guides</a> ·
   <a href="https://www.cybertrain.dev/api/">API reference</a>
 </p>
+<p align="center">
+  <a href="https://github.com/saeki-mototsune/CyberTrain/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/saeki-mototsune/CyberTrain/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/saeki-mototsune/CyberTrain/actions/workflows/gate.yml?query=branch%3Amain"><img alt="Gate" src="https://github.com/saeki-mototsune/CyberTrain/actions/workflows/gate.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/saeki-mototsune/CyberTrain/actions/workflows/pages.yml?query=branch%3Amain"><img alt="Pages" src="https://github.com/saeki-mototsune/CyberTrain/actions/workflows/pages.yml/badge.svg?branch=main"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/saeki-mototsune/CyberTrain/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/saeki-mototsune/CyberTrain?label=release"></a>
+  <a href="https://rubygems.org/gems/cybertrain"><img alt="Gem version" src="https://img.shields.io/gem/v/cybertrain?logo=rubygems&amp;logoColor=white"></a>
+  <a href="https://rubygems.org/gems/cybertrain"><img alt="Gem downloads" src="https://img.shields.io/gem/dt/cybertrain?label=downloads"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/saeki-mototsune/CyberTrain"></a>
+  <a href="https://github.com/matz/spinel"><img alt="Compiled with Spinel" src="https://img.shields.io/badge/compiled%20with-Spinel-CC342D?logo=ruby&amp;logoColor=white"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/saeki-mototsune/CyberTrain/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/saeki-mototsune/CyberTrain?style=flat&amp;logo=github"></a>
+  <a href="https://github.com/saeki-mototsune/CyberTrain/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/saeki-mototsune/CyberTrain"></a>
+  <a href="https://github.com/saeki-mototsune/CyberTrain/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/saeki-mototsune/CyberTrain/main"></a>
+  <a href="CONTRIBUTING.md"><img alt="Pull requests welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen"></a>
+</p>
 
 
 # cybertrain
@@ -182,6 +200,12 @@ The guides' Markdown sources are in [docs/guide/](docs/guide/).
 Bug reports, questions and pull requests are welcome; see
 [CONTRIBUTING.md](CONTRIBUTING.md) (setup, tests, the commit gate, releasing).
 Security issues go through [SECURITY.md](SECURITY.md).
+
+Thanks to everyone who has contributed:
+
+<a href="https://github.com/saeki-mototsune/CyberTrain/graphs/contributors">
+  <img alt="Contributors to CyberTrain" src="https://contrib.rocks/image?repo=saeki-mototsune/CyberTrain">
+</a>
 
 ## License
 

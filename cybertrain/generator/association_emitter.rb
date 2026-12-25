@@ -454,9 +454,9 @@ module Cybertrain
       def self.through_relation(plan)
         path = plan.through_path
         owner = path.owner_key == "" ? "@id" : ivar_name(path.owner_key)
-        sql = "`#{plan.target_table}`.`#{path.target_link}` IN (SELECT `#{path.middle_link}` FROM " \
-              "`#{path.middle_table}` WHERE `#{path.middle_key}` = ?)"
-        "#{plan.model}Relation.new(\"#{plan.target_table}\").where_sql(\"#{sql}\", [#{owner}])"
+        names = [plan.target_table, path.target_link, path.middle_link, path.middle_table, path.middle_key]
+        sql = "Cybertrain::Relation.through_sql(#{names.map { |name| "\"#{name}\"" }.join(", ")})"
+        "#{plan.model}Relation.new(\"#{plan.target_table}\").where_sql(#{sql}, [#{owner}])"
       end
 
       # The `when` body for a has_many through: the records' distinct keys

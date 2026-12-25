@@ -190,6 +190,13 @@ module Cybertrain
         nil
       end
 
+      # Nothing: an INSERT with an id of its own moves the table's counter
+      # past it. For a database whose counter does not notice one.
+      # @return [nil]
+      def self.sync_sequences(conn)
+        nil
+      end
+
       # The foreign keys of the database (or of one table, when `table` is
       # not ""), one row each with "t" (the table), "c" (the column), "p"
       # (the parent table), "r" (the parent's column) and "i" (1 when the
@@ -370,6 +377,14 @@ module Cybertrain
       # @return [String]
       def self.relation_window_ids(id, window)
         "SELECT #{id} FROM (#{window}) AS cybertrain_sub"
+      end
+
+      # What an ORDER BY term says after its direction so that NULL sorts
+      # before every value: nothing, since it does here.
+      # @param descending [Boolean]
+      # @return [String]
+      def self.relation_nulls_first(descending)
+        ""
       end
 
       # Whether a value read from a keyset cursor may be compared with a

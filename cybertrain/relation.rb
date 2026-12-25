@@ -304,7 +304,7 @@ module Cybertrain
       words = term.strip.split(" ")
       return false if words.empty?
 
-      column = words[0].to_s.delete("`").split(".").last.to_s
+      column = words[0].to_s.delete("`\"").split(".").last.to_s
       return false unless Ident.column?(column)
 
       i = 1
@@ -1298,6 +1298,15 @@ module Cybertrain
     # adapter's Cybertrain::DB::Dialect.quote_ident.
     def self.quote_ident(name)
       Cybertrain::DB::Dialect.quote_ident(name)
+    end
+
+    # The condition of a `has_many ..., through:` reader (docs/design.md
+    # D93): `target`'s rows whose `target_link` is a `middle_link` of the
+    # `middle` rows whose `middle_key` is the bind.
+    # @return [String]
+    def self.through_sql(target, target_link, middle_link, middle, middle_key)
+      "#{quote_ident(target)}.#{quote_ident(target_link)} IN (SELECT #{quote_ident(middle_link)} FROM " \
+        "#{quote_ident(middle)} WHERE #{quote_ident(middle_key)} = ?)"
     end
 
     # "title DESC, id" -> "title ASC, id DESC"
