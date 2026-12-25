@@ -167,17 +167,19 @@ module Cybertrain
           gems = @analysis.production_gems
           return [] if gems.empty?
 
-          [["Production gems (#{gems.size})", *Analysis::CLASSES.map { |kind| gems.count { |gem| gem[:kind] == kind } }]]
+          counts = Analysis::CLASSES.map { |kind| gems.count { |gem| gem[:kind] == kind } }
+          [["Production gems (#{gems.size})", *counts]]
         end
 
         def decide_first
           return if @analysis.decisions.empty?
 
           section("Decide first")
-          table(["", "Feature", "Where", "Options"], [], @analysis.decisions.each_with_index.map do |(options, found), i|
+          rows = @analysis.decisions.each_with_index.map do |(options, found), i|
             security = found.any? { |finding| finding.rule.id == "channels.access" } ? " (security)" : ""
             [i + 1, found.map { |finding| finding.rule.found }.uniq.join("; ") + security, places(found), options]
-          end)
+          end
+          table(["", "Feature", "Where", "Options"], [], rows)
           smaller
         end
 
@@ -185,7 +187,8 @@ module Cybertrain
           rest = rows.select { |rule, _| rule.kind == :unsupported && !rule.decide && !rule.id.start_with?("tests.") }
           return if rest.empty? || detailed?
 
-          say("Unsupported, with a way around: #{rest.map { |rule, found| "#{rule.found} ×#{found.size}" }.join("; ")}.")
+          counted = rest.map { |rule, found| "#{rule.found} ×#{found.size}" }
+          say("Unsupported, with a way around: #{counted.join("; ")}.")
         end
 
         def silent
@@ -269,7 +272,8 @@ module Cybertrain
           return if found.empty?
 
           say("")
-          table(["Found", "Count", "Write instead"], [1], found.map { |rule, hits| [rule.found, spread(hits), rule.write] })
+          rows = found.map { |rule, hits| [rule.found, spread(hits), rule.write] }
+          table(["Found", "Count", "Write instead"], [1], rows)
         end
 
         def gems
@@ -293,8 +297,9 @@ module Cybertrain
           say("#{count(edits.size, "edit")} in #{count(edits.map(&:path).uniq.size, "file")}: " \
               "#{%i[S M L].map { |size| "#{thousands(sizes.fetch(size, 0))} #{size}" }.join(", ")}.", "")
           list = steps
+          rows = list.each_with_index.map { |entry, i| work_row(entry, i) }
           table(["Order", "Resource", "Files", "Edits", "As is", "Rewrite", "Unsupported", "Check",
-                 "Routes to compare", "Decide first"], (2..8).to_a, list.each_with_index.map { |entry, i| work_row(entry, i) })
+                 "Routes to compare", "Decide first"], (2..8).to_a, rows)
           say("Within a resource: model, routes, controller, views, jobs and mail, tests.")
           say("*At the switch*: moving it ends the sharing of its tables or of the sign-in with", "Rails.") if
             list.any?(&:at_switch)

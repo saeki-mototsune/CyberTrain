@@ -36,6 +36,10 @@ module Cybertrain
                          "pg" => "postgresql" }.freeze
         SQL_TABLE = /^\s*CREATE TABLE (?:IF NOT EXISTS )?["'`]?(?:\w+\.)?(\w+)/i
 
+        # Active Storage's tables and Action Text's, which get no model: what
+        # Gen::ModelNaming answers, whose file the gem does not have.
+        def self.framework_table?(name) = name.start_with?("active_storage_", "action_text_")
+
         def initialize(source)
           @source = source
           @tables = {}

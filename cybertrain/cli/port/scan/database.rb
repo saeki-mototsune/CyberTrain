@@ -2,7 +2,7 @@ require "prism"
 require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/rules/models"
 require "cybertrain/cli/port/scan/schema_reader"
-require "cybertrain/generator/model_naming"
+require "cybertrain/ident"
 
 module Cybertrain
   module CLI
@@ -84,7 +84,7 @@ module Cybertrain
         end
 
         def own_tables
-          @schema.tables.values.reject { |table| Gen::ModelNaming.framework_table?(table.name) || solid?(table.name) }
+          @schema.tables.values.reject { |table| SchemaReader.framework_table?(table.name) || solid?(table.name) }
         end
 
         def table(table)
@@ -104,7 +104,7 @@ module Cybertrain
           rules << "database.decimal" if column.type == "decimal"
           rules << "database.time_column" if column.type == "time"
           rules << "database.json_root" if %w[json jsonb].include?(column.type) && array?(column.default)
-          rules << "database.column_name" if Gen::ModelNaming.renamed?(column.name)
+          rules << "database.column_name" if Ident.reserved_column?(column.name) || Ident.keyword?(column.name)
           rules.each { |rule| hit(rule, column.path, column.line, "#{table.name}.#{column.name}") }
         end
 

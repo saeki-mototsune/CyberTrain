@@ -6,7 +6,6 @@ require "cybertrain/cli/port/scan/database"
 require "cybertrain/cli/port/scan/model_index"
 require "cybertrain/cli/port/scan/queries"
 require "cybertrain/cli/port/scan/schema_reader"
-require "cybertrain/generator/model_naming"
 
 module Cybertrain
   module CLI
@@ -98,7 +97,7 @@ module Cybertrain
         # framework_tables:  those of Active Storage and Action Text
         # transactions:      the `transaction` calls of app/ and lib/
         def facts
-          framework, own = @schema.tables.keys.partition { |name| Gen::ModelNaming.framework_table?(name) }
+          framework, own = @schema.tables.keys.partition { |name| SchemaReader.framework_table?(name) }
           { tables: own.size, adapter: @schema.adapter, models: @index.models.map { |entry| fact(entry) },
             framework_tables: framework, transactions: @queries.transactions }
         end

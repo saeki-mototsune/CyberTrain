@@ -13,4 +13,5 @@ ok   --full gives every place
 ok   every rule names a file of this repository
 ok   the estimate's figures are the recorded runs'
 ok   the gem has every file of the command
-15 tests, 45 assertions, 0 failures
+ok   the command loads nothing the gem lacks
+16 tests, 48 assertions, 0 failures

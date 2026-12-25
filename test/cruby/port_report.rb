@@ -172,6 +172,18 @@ class PortDataTest < Cybertrain::Test::Case
     listed = Gem::Specification.load("#{ROOT}/cybertrain.gemspec").files.grep(%r{\Acybertrain/cli/port})
     assert_equal Dir.glob("cybertrain/cli/port{.rb,/**/*.rb}", base: ROOT).sort, listed.sort
   end
+
+  test "the command loads nothing the gem lacks" do
+    script = <<~RUBY
+      require "cybertrain/cli/port"
+      Cybertrain::CLI::Port.run(["port", "--report", "bench/rails_app", "--json"])
+      warn $LOADED_FEATURES.grep(/\\A\#{Regexp.escape(Dir.pwd)}\\//).map { |path| path.delete_prefix("\#{Dir.pwd}/") }
+    RUBY
+    _out, loaded, status = Open3.capture3(RbConfig.ruby, "-I", ROOT, "-e", script, chdir: ROOT)
+    assert status.success?, loaded
+    assert_includes loaded, "cybertrain/cli/port/scan/models.rb"
+    assert_equal [], loaded.lines(chomp: true) - Gem::Specification.load("#{ROOT}/cybertrain.gemspec").files
+  end
 end
 
 Cybertrain::Test.run!
