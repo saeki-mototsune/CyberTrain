@@ -1,5 +1,5 @@
 ---
-source_sha256: 05da6e16d21720a0b879d7ba22301ecd267e98663cbaf987fab2d547160574c6
+source_sha256: 03e98928b85d44457ec54899b23b7cefab5ab1e550484b768c199190b6f0b46a
 title: 指南
 description: "CyberTrain 指南：逐步构建博客的教程、进阶教程，以及从模型到测试的框架各领域指南。"
 ---
@@ -26,6 +26,7 @@ CyberTrain 文档中 API 参考之外的全部内容：一步步构建博客的�
 - [**实时**](realtime.md) — 基于 Server-Sent Events 或 WebSocket 的 Turbo Streams，来自动作、作业和数据订阅的广播，签名的流名称，数据订阅的健康状况
 - [**出站 HTTP、WebSocket 订阅与电子邮件**](external-services.md) — 支持流式、gzip 和 Server-Sent Events 的 `HttpClient`，带定时器和重启的 `WebSocket.subscribe`，支持 HTML 邮件和 `deliver_later` 的 `Mailer`，接收邮件的邮箱
 - [**测试**](testing.md) — 为应用编写测试、出站调用、作业、日志与错误报告、CI
+- [**检查应用**](check.md) — `cybertrain check`：约一秒找出不存在的局部模板、辅助方法、路由、动作和翻译，既有给人看的输出，也有供程序或 AI 代理使用的 JSON
 - [**从 Rails 迁移**](migrating-from-rails.md) — 把 Rails 应用迁移过来：借助 cybertrain-rails gem 逐个路由迁移，或一次全部迁移，以及移植时每个文件需要的改写
 - [**升级**](upgrading.md) — 把应用迁移到更新的版本：带命令的分步流程，以及各版本的说明
 - [**来自 gem 的生成器**](generator-gems.md) — 使用已安装的 gem 为 `cybertrain generate` 添加的生成器，以及编写一个：与 spin 包配对的 gem

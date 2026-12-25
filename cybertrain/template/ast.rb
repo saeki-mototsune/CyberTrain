@@ -7,9 +7,25 @@
 # Hash literal pairs and keyword arguments are kept as two parallel typed
 # Arrays (keys Array<String>, values Array<Node>) rather than an Array of
 # [String, Node] pairs, which Spinel would widen to a polymorphic Array.
+#
+# The nodes a check of the source reports on (calls, names, literals) keep
+# where they were written: `src_at`, a character offset into the template's
+# source, -1 for a node made otherwise. Nothing at run time reads it; an
+# error's line stays the first line of its tag. A `%%>` counts as the two
+# characters the lexer makes of it (Cybertrain::Check::TemplateSource, which
+# turns an offset into a line and a column, puts the third back).
 module Cybertrain
   module Template
     class SyntaxError < StandardError
+      # Where in the source the template stopped making sense, as a node's
+      # src_at; -1 when it was not a parse that raised.
+      # @return [Integer]
+      attr_reader :src_at
+
+      def initialize(message = "", src_at = -1)
+        super(message)
+        @src_at = src_at
+      end
     end
 
     class RuntimeError < StandardError
@@ -190,62 +206,85 @@ module Cybertrain
     # one `value` returning String here and Integer there would share an
     # inferred return type across the Node hierarchy (spikes/NOTES.md rule 10).
     class StrLit < Node
-      attr_reader :str_value
+      attr_reader :str_value, :src_at
 
-      def initialize(str_value)
+      def initialize(str_value, src_at = -1)
         @str_value = str_value
+        @src_at = src_at
       end
 
       def to_sexp = @str_value.inspect
     end
 
     class IntLit < Node
-      attr_reader :int_value
+      attr_reader :int_value, :src_at
 
-      def initialize(int_value)
+      def initialize(int_value, src_at = -1)
         @int_value = int_value
+        @src_at = src_at
       end
 
       def to_sexp = @int_value.to_s
     end
 
     class FloatLit < Node
-      attr_reader :float_value
+      attr_reader :float_value, :src_at
 
-      def initialize(float_value)
+      def initialize(float_value, src_at = -1)
         @float_value = float_value
+        @src_at = src_at
       end
 
       def to_sexp = @float_value.to_s
     end
 
     class SymLit < Node
-      attr_reader :sym_name   # without the colon
+      attr_reader :sym_name, :src_at   # without the colon
 
-      def initialize(sym_name)
+      def initialize(sym_name, src_at = -1)
         @sym_name = sym_name
+        @src_at = src_at
       end
 
       def to_sexp = ":#{@sym_name}"
     end
 
     class NilLit < Node
+      attr_reader :src_at
+
+      def initialize(src_at = -1)
+        @src_at = src_at
+      end
+
       def to_sexp = "nil"
     end
 
     class TrueLit < Node
+      attr_reader :src_at
+
+      def initialize(src_at = -1)
+        @src_at = src_at
+      end
+
       def to_sexp = "true"
     end
 
     class FalseLit < Node
+      attr_reader :src_at
+
+      def initialize(src_at = -1)
+        @src_at = src_at
+      end
+
       def to_sexp = "false"
     end
 
     class ArrayLit < Node
-      attr_reader :items
+      attr_reader :items, :src_at
 
-      def initialize(items)
+      def initialize(items, src_at = -1)
         @items = items
+        @src_at = src_at
       end
 
       def to_sexp = "[#{Cybertrain::Template.sexp_list(@items)}]"
@@ -254,11 +293,14 @@ module Cybertrain
     # (not keys/values/index: accessors named like core Hash/String methods
     # confuse Spinel's dispatch on a polymorphic receiver)
     class HashLit < Node
-      attr_reader :key_names, :value_nodes
+      # key_ats: each key's src_at.
+      attr_reader :key_names, :value_nodes, :key_ats, :src_at
 
-      def initialize(key_names, value_nodes)
+      def initialize(key_names, value_nodes, key_ats, src_at = -1)
         @key_names = key_names
         @value_nodes = value_nodes
+        @key_ats = key_ats
+        @src_at = src_at
       end
 
       def to_sexp
@@ -269,21 +311,23 @@ module Cybertrain
     end
 
     class IVar < Node
-      attr_reader :name   # without the "@"
+      attr_reader :name, :src_at   # without the "@"
 
-      def initialize(name)
+      def initialize(name, src_at = -1)
         @name = name
+        @src_at = src_at
       end
 
       def to_sexp = "@#{@name}"
     end
 
     class LVar < Node
-      attr_reader :name, :line
+      attr_reader :name, :line, :src_at
 
-      def initialize(name, line)
+      def initialize(name, line, src_at = -1)
         @name = name
         @line = line
+        @src_at = src_at
       end
 
       def to_sexp = @name
@@ -326,12 +370,13 @@ module Cybertrain
 
     # recv.name(args, key: value), recv&.name, or a helper call name(args)
     # when recv is nil. call_block: the BlockNode of a call with a receiver
-    # (`items.map { |x| x }`), else nil.
+    # (`items.map { |x| x }`), else nil. src_at is where the name starts, not
+    # the receiver; kwarg_ats holds each keyword's.
     class Call < Node
-      attr_reader :recv, :name, :args, :kwarg_names, :kwarg_values, :safe_nav, :line
+      attr_reader :recv, :name, :args, :kwarg_names, :kwarg_values, :safe_nav, :line, :kwarg_ats, :src_at
       attr_accessor :call_block
 
-      def initialize(recv, name, args, kwarg_names, kwarg_values, safe_nav, line)
+      def initialize(recv, name, args, kwarg_names, kwarg_values, safe_nav, line, kwarg_ats, src_at = -1)
         @recv = recv
         @name = name
         @args = args
@@ -339,6 +384,8 @@ module Cybertrain
         @kwarg_values = kwarg_values
         @safe_nav = safe_nav
         @line = line
+        @kwarg_ats = kwarg_ats
+        @src_at = src_at
         @call_block = nil
       end
 
@@ -393,10 +440,11 @@ module Cybertrain
 
     # "a #{b} c": parts are StrLit pieces and expressions, in order.
     class Interp < Node
-      attr_reader :parts
+      attr_reader :parts, :src_at
 
-      def initialize(parts)
+      def initialize(parts, src_at = -1)
         @parts = parts
+        @src_at = src_at
       end
 
       def to_sexp = "(str #{Cybertrain::Template.sexp_list(@parts)})"

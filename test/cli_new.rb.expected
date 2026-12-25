@@ -606,7 +606,7 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+  cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]
       Build NAME with app/views and public/ embedded (generate with
       --embed-views --embed-public; spin build NAME; generate) and
       assemble dist/ (the binary, public/, storage/, tmp/). The
@@ -630,7 +630,10 @@ Usage:
       macOS an archive with NAME.app): started, it makes its database in
       the user's data directory or brings it up to date, listens on
       127.0.0.1 only and opens the browser. With --target or without.
-  cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
+      The rules of `cybertrain check` run first, and an error of
+      theirs exits 1 before anything is built; --skip-check goes
+      without.
+  cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default
       under CRuby: nothing is compiled and Spinel is not needed. The
@@ -645,10 +648,30 @@ Usage:
       when a test failed, 2 for bad arguments, for a database that is
       not a test database, and when CRuby cannot run the tests (the
       reason is printed; it does not compile instead).
-  cybertrain check
-      Check that spin.lock is what `cybertrain spin lock` would write
-      and gen/ what generating would, without Spinel and changing
-      neither. Exits 1 when one is not.
+      The rules of `cybertrain check` run first, and an error of
+      theirs exits 1 before any test; --skip-check goes without.
+  cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]
+      Find, without Spinel and changing nothing, what the
+      application's code names and does not have: partials,
+      templates, layouts, locals, components, helpers, routes,
+      actions, callbacks' methods and translations; Ruby files and
+      templates that do not parse, and declarations generating would
+      refuse; and whether spin.lock is what `cybertrain spin lock`
+      would write and gen/ what generating would. Each finding has
+      its file, line and rule, and how to repair it.
+      --format=json: the same as one JSON document on stdout.
+      --strict: warnings exit 1 too. --enable: run rules that are off
+      by default. A comment on the line, or alone on the line above,
+      switches a rule off there:
+      <%# cybertrain:disable RULE -- reason %> or
+      # cybertrain:disable RULE -- reason.
+      Exits 1 for an error, 2 when it could not check (the reason is
+      printed).
+  cybertrain gen
+      Write gen/ again from the application's declarations, without
+      Spinel: `cybertrain test`, `server` and `build` do it first by
+      themselves. Exits 1 for a declaration it refuses, 2 when CRuby
+      cannot run it.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
       command's release of the framework, 0.6.1: the
@@ -869,7 +892,7 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+  cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]
       Build NAME with app/views and public/ embedded (generate with
       --embed-views --embed-public; spin build NAME; generate) and
       assemble dist/ (the binary, public/, storage/, tmp/). The
@@ -893,7 +916,10 @@ Usage:
       macOS an archive with NAME.app): started, it makes its database in
       the user's data directory or brings it up to date, listens on
       127.0.0.1 only and opens the browser. With --target or without.
-  cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
+      The rules of `cybertrain check` run first, and an error of
+      theirs exits 1 before anything is built; --skip-check goes
+      without.
+  cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default
       under CRuby: nothing is compiled and Spinel is not needed. The
@@ -908,10 +934,30 @@ Usage:
       when a test failed, 2 for bad arguments, for a database that is
       not a test database, and when CRuby cannot run the tests (the
       reason is printed; it does not compile instead).
-  cybertrain check
-      Check that spin.lock is what `cybertrain spin lock` would write
-      and gen/ what generating would, without Spinel and changing
-      neither. Exits 1 when one is not.
+      The rules of `cybertrain check` run first, and an error of
+      theirs exits 1 before any test; --skip-check goes without.
+  cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]
+      Find, without Spinel and changing nothing, what the
+      application's code names and does not have: partials,
+      templates, layouts, locals, components, helpers, routes,
+      actions, callbacks' methods and translations; Ruby files and
+      templates that do not parse, and declarations generating would
+      refuse; and whether spin.lock is what `cybertrain spin lock`
+      would write and gen/ what generating would. Each finding has
+      its file, line and rule, and how to repair it.
+      --format=json: the same as one JSON document on stdout.
+      --strict: warnings exit 1 too. --enable: run rules that are off
+      by default. A comment on the line, or alone on the line above,
+      switches a rule off there:
+      <%# cybertrain:disable RULE -- reason %> or
+      # cybertrain:disable RULE -- reason.
+      Exits 1 for an error, 2 when it could not check (the reason is
+      printed).
+  cybertrain gen
+      Write gen/ again from the application's declarations, without
+      Spinel: `cybertrain test`, `server` and `build` do it first by
+      themselves. Exits 1 for a declaration it refuses, 2 when CRuby
+      cannot run it.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
       command's release of the framework, 0.6.1: the
@@ -1131,7 +1177,7 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+  cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]
       Build NAME with app/views and public/ embedded (generate with
       --embed-views --embed-public; spin build NAME; generate) and
       assemble dist/ (the binary, public/, storage/, tmp/). The
@@ -1155,7 +1201,10 @@ Usage:
       macOS an archive with NAME.app): started, it makes its database in
       the user's data directory or brings it up to date, listens on
       127.0.0.1 only and opens the browser. With --target or without.
-  cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
+      The rules of `cybertrain check` run first, and an error of
+      theirs exits 1 before anything is built; --skip-check goes
+      without.
+  cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default
       under CRuby: nothing is compiled and Spinel is not needed. The
@@ -1170,10 +1219,30 @@ Usage:
       when a test failed, 2 for bad arguments, for a database that is
       not a test database, and when CRuby cannot run the tests (the
       reason is printed; it does not compile instead).
-  cybertrain check
-      Check that spin.lock is what `cybertrain spin lock` would write
-      and gen/ what generating would, without Spinel and changing
-      neither. Exits 1 when one is not.
+      The rules of `cybertrain check` run first, and an error of
+      theirs exits 1 before any test; --skip-check goes without.
+  cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]
+      Find, without Spinel and changing nothing, what the
+      application's code names and does not have: partials,
+      templates, layouts, locals, components, helpers, routes,
+      actions, callbacks' methods and translations; Ruby files and
+      templates that do not parse, and declarations generating would
+      refuse; and whether spin.lock is what `cybertrain spin lock`
+      would write and gen/ what generating would. Each finding has
+      its file, line and rule, and how to repair it.
+      --format=json: the same as one JSON document on stdout.
+      --strict: warnings exit 1 too. --enable: run rules that are off
+      by default. A comment on the line, or alone on the line above,
+      switches a rule off there:
+      <%# cybertrain:disable RULE -- reason %> or
+      # cybertrain:disable RULE -- reason.
+      Exits 1 for an error, 2 when it could not check (the reason is
+      printed).
+  cybertrain gen
+      Write gen/ again from the application's declarations, without
+      Spinel: `cybertrain test`, `server` and `build` do it first by
+      themselves. Exits 1 for a declaration it refuses, 2 when CRuby
+      cannot run it.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
       command's release of the framework, 0.6.1: the
