@@ -94,6 +94,69 @@ class PortReportTest < Cybertrain::Test::Case
     end
   end
 
+  test "a line that names a class of Rails has a finding, though no other rule knows it" do
+    job = <<~RUBY
+      class SyncJob < ApplicationJob
+        def perform
+          Rails.application.name
+          Rails.error.report(1) if defined?(Rails::Console)
+          [Rails.env.test?, Rails.root.join("x")]
+          Order.find(1)
+        rescue ActiveRecord::RecordNotUnique
+          ActionPack::Token.new
+        end
+      end
+    RUBY
+    app("app/jobs/sync_job.rb" => job, "lib/size.rb" => "class Size\n  extend ActiveSupport::Concern\nend\n",
+        "lib/action_pack/token.rb" => "module ActionPack\n  class Token\n  end\nend\n") do |root|
+      report = JSON.parse(port("--report", root, "--json")[0])
+      found = report["findings"].select { |entry| entry["rule"] == "ruby.rails_name" }
+      assert_equal [["app/jobs/sync_job.rb", 3, "Rails.application.name"],
+                    ["app/jobs/sync_job.rb", 4, "Rails.error.report"],
+                    ["app/jobs/sync_job.rb", 5, "Rails.env.test?"],
+                    ["app/jobs/sync_job.rb", 7, "ActiveRecord::RecordNotUnique"]],
+                   found.map { |entry| entry.values_at("path", "line", "text") }
+      lines = report["findings"].map { |entry| entry.values_at("path", "line") }
+      assert_equal found.size, found.count { |entry| lines.count(entry.values_at("path", "line")) == 1 }
+    end
+  end
+
+  DATABASE = { "config/database.yml" => "production:\n  adapter: sqlite3\n" }.freeze
+
+  test "an application without a schema is not called ready" do
+    app(DATABASE) do |root|
+      out, = port("--report", root)
+      assert_includes out, "no schema file"
+      assert_includes out, "**Look at the database first**"
+      assert_includes out, "- The database: no db/schema.rb, db/structure.sql or migration says what it holds."
+      assert_not_includes out, "0 tables"
+      assert_not_includes out, "Ready for a full migration"
+      assert_not_includes out, "Nothing needs a decision first"
+      assert_equal "none", JSON.parse(port("--report", root, "--json")[0])["tables_from"]
+    end
+  end
+
+  test "structure.sql is said to be read for its tables only" do
+    app(DATABASE.merge("db/structure.sql" => "CREATE TABLE orders (id integer);\n")) do |root|
+      out, = port("--report", root)
+      assert_includes out, "1 table"
+      assert_includes out, "- The columns and keys of the tables: db/structure.sql is read for their names only."
+      assert_includes out, " Look at the columns first: db/structure.sql is read for its tables only."
+    end
+    app(DATABASE.merge("db/schema.rb" => "create_table(\"orders\") { |t| t.string \"a\" }\n")) do |root|
+      out, = port("--report", root)
+      assert_includes out, "Ready for a full migration"
+      assert_not_includes out, "db/structure.sql is read"
+    end
+  end
+
+  test "bcrypt is replaced by Cybertrain::Password" do
+    app("Gemfile" => "gem \"bcrypt\"\n") do |root|
+      row = port("--report", root)[0].lines.find { |line| line.include?("bcrypt") }
+      assert_includes row, "`Cybertrain::Password`; bcrypt digests still verify"
+    end
+  end
+
   test "PostgreSQL is said first" do
     app("config/database.yml" => "production:\n  adapter: postgresql\n") do |root|
       assert_includes port("--report", root)[0], "## Summary\n\n**The database comes first: it is PostgreSQL**"

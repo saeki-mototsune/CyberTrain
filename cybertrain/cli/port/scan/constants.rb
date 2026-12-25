@@ -70,8 +70,8 @@ module Cybertrain
           return if root.nil? || own.include?(root) || RUBY.include?(root) || RAILS.include?(root)
           return "models.gem_class" if GEMS.include?(root)
 
-          # One in capitals is a value, from a module that is included.
-          "models.unknown_constant" unless root.match?(/\A[A-Z0-9_]+\z/)
+          # One in capitals alone is a value, from a module that is included.
+          "models.unknown_constant" unless name.match?(/\A[A-Z0-9_]+\z/)
         end
       end
     end

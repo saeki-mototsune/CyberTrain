@@ -225,9 +225,17 @@ FILES = {
   "app/helpers/emoji_helper.rb" => "module EmojiHelper\n  ALL = %w[a]\n  OWN = 1\nend\n",
   # The methods of a class are not helpers: `render` stays Rails' own.
   "app/helpers/badge.rb" => "class Badge\n  def render = nil\nend\n",
-  "app/mailers/post_mailer.rb" => "class PostMailer < ApplicationMailer\n  layout \"post\"\nend\n",
+  "app/mailers/post_mailer.rb" => "class PostMailer < ApplicationMailer\n  layout \"post\"\n" \
+                                    "  helper_method :excerpt\n  def excerpt(text) = text\nend\n",
   "app/views/post_mailer/sent.html.erb" => "<%= post_url(@post) %><%= post_path(@post) %><%= @url %>" \
                                            "<%= render \"shared/foot\", home_url: @url %>",
+  "app/views/post_mailer/digest.html.erb" => "<%= excerpt(@text) %>",
+  "app/helpers/greeting_helper.rb" => <<~'RUBY',
+    module GreetingHelper
+      def greeting = "Hello #{current_user.name}"
+      def greeting_to(current_name) = "Hello #{current_name}"
+    end
+  RUBY
   "app/views/shared/_foot.html.erb" => "<%= home_url %><%= root_url %>",
   "app/views/shared/_side.html.erb" => "<%= root_url %>",
   "app/views/layouts/post.html.erb" => "<html><head></head><%= request_path %></html>",
@@ -293,6 +301,8 @@ FILES = {
 # file => the rules it is found by; a file that is not here has none.
 FILE_RULES = {
   "app/helpers/emoji_helper.rb" => %w[helpers.constant],
+  "app/helpers/greeting_helper.rb" => %w[helpers.controller_method],
+  "app/views/post_mailer/digest.html.erb" => %w[views.mailer_method],
   "app/views/post_mailer/sent.html.erb" => %w[views.mail_url],
   "app/views/shared/_foot.html.erb" => %w[views.mail_url],
   "app/views/layouts/post.html.erb" => %w[views.mail_url],

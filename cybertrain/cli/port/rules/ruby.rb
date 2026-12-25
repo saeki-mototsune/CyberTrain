@@ -41,6 +41,11 @@ module Cybertrain
                write: "drop it: none of Rails' classes is there, and what the change was for is the framework's " \
                       "own setting, or code of the application",
                doc: "docs/guide/migrating-from-rails.md"
+        define "ruby.rails_name", :check, :S,
+               found: "a class of Rails that no other rule names",
+               write: "it does not exist here. `Cybertrain.logger`, `Cybertrain.env`, `Cybertrain.config` and " \
+                      "`Cybertrain::RecordNotFound` answer the most common ones; look the others up in the guides",
+               doc: "docs/guide/migrating-from-rails.md"
         define "ruby.computed_send", :rewrite, :S,
                found: "`send` with a computed name",
                write: "`case name when :first then x.first ... end`",

@@ -15,6 +15,7 @@ module Cybertrain
           "#{JSON.pretty_generate(
             format: FORMAT, application: analysis.name, cybertrain: Cybertrain::VERSION,
             rails: facts[:rails], ruby: facts[:ruby], database: facts[:adapter], tables: facts[:tables],
+            tables_from: facts[:tables_from],
             tests: facts[:tests], areas: areas(analysis), gems: facts[:gems], resources: resources(analysis),
             rules: rules(analysis), findings: analysis.findings.map { |finding| finding(finding) },
             routes: facts[:routes], unread_routes: facts[:unread_routes],

@@ -334,6 +334,9 @@ module Cybertrain
         # --- a call without a receiver ----------------------------------------
 
         def helper(node, name)
+          mailer = @mail.key?(@path) && @names.of_mailers.key?(name) && !local?(name)
+          return found("views.mailer_method", node) if mailer
+
           # A form of the application's own needs `multipart:` as well.
           return (multipart(node) unless @multipart_helper) if @names.helpers.key?(name)
           return found("views.mail_url", node) if @mail.key?(@path) && request_bound?(node, name)

@@ -186,6 +186,7 @@ PORT_DECLARATIONS = {
         length: { maximum: 10 }
       validates :name, presence: true, if: :named?
       validates :name, presence: true, if: -> { named? } #> models.validation_lambda
+      validate :name_is_free, if: -> { named? } #> models.validation_lambda
       validates_presence_of :name #> models.validates_of
       validates :avatar, presence: true #> models.attachment_validation
       validate :name_is_free, on: :create
@@ -209,7 +210,7 @@ PORT_DECLARATIONS = {
       scope :old, -> { #> models.scope_shape
         order(:id)
       }
-      scope :newest_name, -> { recent(1).pick(:name) } #> models.scope_result
+      scope :newest_name, -> { recent(1).pick(:name) } #> models.scope_result models.typed_reader
       default_scope { order(:id) } #> models.default_scope
 
       enum :status, { active: 0, banned: 1 }
@@ -258,6 +259,29 @@ PORT_DECLARATIONS = {
     class Room < ApplicationRecord #> models.superclass
       scope :opens, -> { where(type: "Rooms::Open") } #> models.sti
       scope :named, -> { where(name: "Other::Open") }
+    end
+  RUBY
+  # Ruby looks a superclass up from the module around the class, and
+  # `class Rooms::Export < Export` names another class than itself.
+  "app/models/export.rb" => <<~'RUBY',
+    class Export < ApplicationRecord #> models.superclass
+    end
+  RUBY
+  "app/models/rooms/export.rb" => <<~'RUBY',
+    class Rooms::Export < Export #> models.sti
+      include Eventable
+      include Rails.application.routes.url_helpers #> models.url_helpers
+    end
+  RUBY
+  "app/models/concerns/eventable.rb" => <<~'RUBY',
+    module Eventable
+      extend ActiveSupport::Concern
+    end
+  RUBY
+  "app/models/rooms/eventable.rb" => <<~'RUBY',
+    module Rooms::Eventable
+      extend ActiveSupport::Concern
+      include ::Eventable #> models.concern_include
     end
   RUBY
   "app/models/push.rb" => <<~'RUBY',
@@ -310,6 +334,8 @@ PORT_CODE = {
       has_one_attached :avatar
       has_rich_text :bio
       scope :active, -> { where(active: true) }
+
+      def self.names = active.map(&:name) #> models.relation_as_array
     end
   RUBY
   "app/models/room.rb" => <<~'RUBY',
@@ -348,6 +374,23 @@ PORT_CODE = {
         Post.pluck(:id, :title)
         Post.maximum(:views) #> models.typed_reader
         list.sum
+        Post.where(views: 1).pick(:title) #> models.typed_reader
+        Post.pick(:id, :title)
+        Post.where(views: 1).count(:title) #> models.count_column
+        Post.count
+        list.count(1)
+        Post.where(views: 1).take #> models.relation_nth
+        Post.order(:id).second #> models.relation_nth
+        Post.where(views: 1).first! #> models.relation_nth
+        list.second
+        list.take(2)
+        Post.find(1, 2) #> models.find_several
+        Post.find([1, 2]) #> models.find_several
+        Post.find(1)
+        list.find(1, 2)
+        Post.with(old: Post.where(views: 1)).from("old") #> models.query_missing
+        Post.where(views: 1).strict_loading #> models.query_missing
+        list.from(2)
         Post.group(:user_id) #> models.group
         match.group
         Post.order(:id)
@@ -391,6 +434,14 @@ PORT_CODE = {
         update(views: 1)
         update!(views: 1) #> models.record_write
         save!
+        save(touch: false) #> models.save_option
+        Post.destroy(1) #> models.class_write
+        Post.insert({ views: 1 }) #> models.class_write
+        Post.insert_all([{ views: 1 }])
+        Post.where(id: 1).update_all("views = views + 1") #> models.update_all_sql
+        Post.where(id: 1).update_all(views: 1)
+        Post.upsert({ id: 1 }, unique_by: :id) #> models.upsert
+        Post.upsert({ id: 1 }, conflict: [:id])
         Post.no_touching { nil } #> models.no_touching
         becomes(Room) #> models.becomes
         value = with_lock { 1 } #> models.with_lock_value
@@ -420,6 +471,7 @@ PORT_CODE = {
         BCrypt::Password.new("x") #> models.bcrypt
         Nokogiri::HTML("x") #> models.gem_class
         Stamps::Client.new #> models.unknown_constant
+        SVG::Graph.new #> models.unknown_constant
         Set.new
         Tool.new
         LIMIT
@@ -490,6 +542,7 @@ test "facts: the table of a model with a prefix, a name of its own or a parent" 
   assert_equal ["push_subscriptions", false], tables["Push::Subscription"]
   assert_equal ["users", true], tables["Admin"]
   assert_equal ["rooms", true], tables["Rooms::Open"]
+  assert_equal true, tables["Rooms::Export"].last
 end
 
 # What the adapter's rules say of an application with these files.
@@ -526,7 +579,7 @@ test "the tables come from structure.sql or the migrations when there is no sche
   sql = "CREATE TABLE `posts` (\n  id integer\n);\nCREATE TABLE schema_migrations (version text);\n" \
         "CREATE TRIGGER posts_ai AFTER INSERT ON posts BEGIN SELECT 1; END;\n"
   marks, facts = scan_application("db/structure.sql" => sql)
-  assert_equal 1, facts[:tables]
+  assert_equal [1, :structure], facts.values_at(:tables, :tables_from)
   assert_equal ["db/structure.sql:1 database.structure_sql", "db/structure.sql:5 database.trigger"],
                marks.grep(/structure/)
 
@@ -548,7 +601,9 @@ test "the tables come from structure.sql or the migrations when there is no sche
   RUBY
   _, facts = scan_application("db/migrate/20260101000000_create_posts.rb" => migration,
                               "app/models/article.rb" => "class Article < ApplicationRecord\nend\n")
-  assert_equal 1, facts[:tables]
+  assert_equal [1, :migrations], facts.values_at(:tables, :tables_from)
+  assert_equal :none, scan_application({}).last[:tables_from]
+  assert_equal :schema, scan_application(PORT_DATABASE).last[:tables_from]
   assert_equal "articles", facts[:models].first[:table]
 end
 

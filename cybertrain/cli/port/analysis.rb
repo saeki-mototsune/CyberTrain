@@ -4,6 +4,7 @@ require "cybertrain/cli/port/scan/ruby"
 require "cybertrain/cli/port/scan/controllers"
 require "cybertrain/cli/port/scan/views"
 require "cybertrain/cli/port/scan/services"
+require "cybertrain/cli/port/scan/leftovers"
 require "cybertrain/cli/port/resources"
 
 module Cybertrain
@@ -40,8 +41,9 @@ module Cybertrain
         def initialize(source)
           @source = source
           @facts = {}
-          @findings = SCANS.flat_map { |scan| results(scan) }
-                           .uniq { |finding| [finding.rule.id, finding.path, finding.line, finding.text] }
+          found = SCANS.flat_map { |scan| results(scan) }
+          found += LeftoverScan.new(source, found).run
+          @findings = found.uniq { |finding| [finding.rule.id, finding.path, finding.line, finding.text] }
                            .sort_by { |finding| [finding.path, finding.line, finding.rule.id, finding.text.to_s] }
           @by_path = @findings.select { |finding| finding.rule.marks? }.group_by(&:path)
         end

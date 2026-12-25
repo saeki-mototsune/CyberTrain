@@ -103,7 +103,7 @@ module Cybertrain
 
         gems %w[devise clearance sorcery authlogic rodauth-rails], :rewrite, :L,
              "`cybertrain generate authentication`", auth
-        gems %w[bcrypt], :rewrite, :S, "`has_secure_password` is built in; bcrypt digests still verify", auth
+        gems %w[bcrypt], :rewrite, :S, "`Cybertrain::Password`; bcrypt digests still verify", auth
         gems %w[omniauth omniauth-rails_csrf_protection omniauth-oauth2 omniauth-google-oauth2 omniauth-github
                 omniauth_openid_connect doorkeeper oauth oauth2 devise-jwt], :unsupported, :L,
              "no OAuth: keep sign-in with others in Rails, or write the exchange with `HttpClient`", "docs/design.md",

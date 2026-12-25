@@ -15,6 +15,21 @@ module Cybertrain
         RICH_TEXT = /\A(::)?(Nokogiri|Loofah|ActionText|Rails::HTML5?)\b/
         PREVIEWS = %w[preview previewable? representation representable?].freeze
 
+        def initialize(source, names)
+          super(source)
+          @names = names
+        end
+
+        # Whether a template can fill the parameters +list+ of a method:
+        # Gen::HelperScan takes these of a helper and of a `helper_method`.
+        def self.callable?(list)
+          return true if list.nil?
+
+          named_block = list.block.nil? || !list.block.name.nil?
+          optional = list.optionals.size + list.keywords.grep(Prism::OptionalKeywordParameterNode).size
+          named_block && list.rest.nil? && list.keyword_rest.nil? && list.posts.empty? && optional <= MAX_OPTIONAL
+        end
+
         private
 
         def scan
@@ -65,13 +80,7 @@ module Cybertrain
           elsif @defined.key?(name) then hit("helpers.duplicate", path, node, text)
           end
           @defined[name] = true
-          hit("helpers.parameters", path, node, text) if node.parameters && !callable?(node.parameters)
-        end
-
-        def callable?(list)
-          named_block = list.block.nil? || !list.block.name.nil?
-          optional = list.optionals.size + list.keywords.grep(Prism::OptionalKeywordParameterNode).size
-          named_block && list.rest.nil? && list.keyword_rest.nil? && list.posts.empty? && optional <= MAX_OPTIONAL
+          hit("helpers.parameters", path, node, text) unless ViewHelperScan.callable?(node.parameters)
         end
 
         def call(path, node, own)
@@ -84,6 +93,7 @@ module Cybertrain
         end
 
         def call_rule(name, node)
+          return "helpers.controller_method" if @names.of_controllers.key?(name)
           return "helpers.capture" if CAPTURE.include?(name)
           return "helpers.rich_text" if %w[auto_link render_action_text_attachment].include?(name)
           return "helpers.request_objects" if T::MISSING[name] == "views.request_objects"

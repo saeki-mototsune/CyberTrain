@@ -1,6 +1,7 @@
 require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/rules/controllers"
 require "cybertrain/cli/port/scan/routes"
+require "cybertrain/cli/port/scan/view_helpers"
 
 module Cybertrain
   module CLI
@@ -24,7 +25,8 @@ module Cybertrain
         MACHINERY = %i[define_method class_eval module_eval].freeze
 
         # The names of every method the files under app/controllers and
-        # app/helpers define, and of those anywhere in app/ and lib/.
+        # app/helpers define, and of those anywhere in app/ and lib/: name =>
+        # [[path, node], ...].
         attr_reader :own_methods, :all_methods
 
         def initialize(source)
@@ -95,7 +97,7 @@ module Cybertrain
         def methods(tree, path)
           own = path.start_with?("app/controllers/", "app/helpers/")
           Ast.each(tree).grep(Prism::DefNode).each do |node|
-            @all_methods[node.name] = true
+            (@all_methods[node.name] ||= []) << [path, node]
             @own_methods[node.name] = true if own
           end
         end
@@ -277,6 +279,7 @@ module Cybertrain
         # --- Routes
 
         def scan_routes
+          @undefined = {}
           seen = {}
           map = RouteMap.new(@source) do |id, file, node, text|
             hit(id, file, node, text) unless seen[[id, file, node.location.start_offset]]
@@ -289,10 +292,21 @@ module Cybertrain
             { verb: route.verb, path: route.path, controller: route.controller, action: route.action,
               defined: known[target] }
           end
+          undefined_actions
           @unread_routes = map.unread
         end
 
-        # Whether the drawn action exists; reports the first line that draws
+        # One finding for each line that draws them: one `only:` answers all.
+        def undefined_actions
+          @undefined.each_value { |routes| undefined_action(routes) }
+        end
+
+        def undefined_action(routes)
+          text = routes.group_by(&:controller).map { |name, drawn| "#{name}##{drawn.map(&:action).join(", ")}" }
+          hit("routes.undefined_action", routes.first.file, routes.first.node, text.join("; "))
+        end
+
+        # Whether the drawn action exists; notes the first line that draws
         # one that does not.
         def target_defined?(route)
           return true if route.controller.empty? || route.controller.start_with?("rails/")
@@ -305,7 +319,9 @@ module Cybertrain
           return true if lineage.any? { |e| e.actions.key?(route.action) } || @index.open?(entry)
 
           template = template?(route, lineage)
-          hit(template ? "routes.template_only_action" : "routes.undefined_action", route.file, route.node, name)
+          if template then hit("routes.template_only_action", route.file, route.node, name)
+          else (@undefined[[route.file, route.node.location.start_line]] ||= []) << route
+          end
           template
         end
 
@@ -615,9 +631,14 @@ module Cybertrain
         end
 
         def on_helper_method(call)
-          names = Ast.positional(call).grep(Prism::SymbolNode).map(&:unescaped)
-          names.reject { |name| @index.all_methods.key?(name.to_sym) }
-               .each { |name| add("helper_method_target", call, ":#{name}") }
+          Ast.positional(call).grep(Prism::SymbolNode).map(&:unescaped).each do |name|
+            all = @index.all_methods[name.to_sym]
+            next add("helper_method_target", call, ":#{name}") if all.nil?
+
+            here = all.select { |path, _| path == @path }
+            open = (here.empty? ? all : here).none? { |_, node| ViewHelperScan.callable?(node.parameters) }
+            add("helper_method_parameters", call, ":#{name}") if open
+          end
         end
 
         def on_layout(call, options)

@@ -4,6 +4,10 @@ ok   a path that is no Rails application
 ok   arguments that are missing or make no sense
 ok   a file that cannot be read is named, and the rest is reported
 ok   a link out of the application is not followed
+ok   a line that names a class of Rails has a finding, though no other rule knows it
+ok   an application without a schema is not called ready
+ok   structure.sql is said to be read for its tables only
+ok   bcrypt is replaced by Cybertrain::Password
 ok   PostgreSQL is said first
 ok   RSpec is named, and its examples are counted
 ok   text of the application stays in its cell
@@ -14,4 +18,4 @@ ok   every rule names a file of this repository
 ok   the estimate's figures are the recorded runs'
 ok   the gem has every file of the command
 ok   the command loads nothing the gem lacks
-16 tests, 48 assertions, 0 failures
+20 tests, 63 assertions, 0 failures

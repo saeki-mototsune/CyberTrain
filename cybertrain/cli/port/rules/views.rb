@@ -219,6 +219,10 @@ module Cybertrain
           write: "`<%= csrf_meta_tags %>` in its `<head>`",
           silent: "a form or `fetch` that relies on the browser's headers is answered 403: the check needs a token"
 
+        define "views.mailer_method", :rewrite, :S, doc: "docs/guide/external-services.md",
+          found: "a mailer's `helper_method` in a mail's view",
+          write: "an `@variable` that the mailer's action sets"
+
         define "views.mail_url", :rewrite, :S, doc: "docs/guide/external-services.md",
           found: "`*_url`, `params`, `flash` and other request helpers in a mail's view",
           write: "the full address from the mailer: a configured base URL before the path helper"
@@ -429,7 +433,10 @@ module Cybertrain
           write: "a parameter: `page_title(@page)`"
         define "helpers.request_objects", :rewrite, :M, doc: "docs/guide/requests.md",
           found: "`request`, `cookies`, `session`, `controller` in a helper",
-          write: "a parameter, or a `helper_method` of the controller"
+          write: "a parameter, which the template passes: `here(request_path)`"
+        define "helpers.controller_method", :rewrite, :S, doc: "docs/guide/requests.md",
+          found: "a controller's `helper_method` called in a helper",
+          write: "a parameter, which the template passes: only a template reaches the controller's methods"
         define "helpers.capture", :rewrite, :M, doc: template,
           found: "`concat`, `capture`, `content_for` in a helper",
           write: "`Cybertrain::Html.safe_join([...])`; `yield` returns what the block printed"

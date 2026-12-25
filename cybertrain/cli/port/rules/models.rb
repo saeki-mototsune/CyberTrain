@@ -242,6 +242,10 @@ module Cybertrain
         define "models.validate_block", :rewrite, :S,
                found: "`validate do ... end`", write: "`validate :name`, and the method",
                doc: models
+        define "models.concern_include", :rewrite, :S,
+               found: "`include ::Name` in a concern", write: "`include Name`; a concern of the same name in a " \
+                                                              "namespace gets another one first",
+               doc: "cybertrain/generator/concern_scan.rb"
         define "models.validator_class", :rewrite, :S,
                found: "`ActiveModel::Validator`, `ActiveModel::EachValidator`",
                write: "`Cybertrain::RecordValidator`, `Cybertrain::EachValidator`, in app/validators",
@@ -387,8 +391,9 @@ module Cybertrain
         # --- queries
 
         define "models.typed_reader", :rewrite, :S,
-               found: "`pluck(:id)`, `sum(:x)`, `maximum(:x)` of one column",
-               write: "`pluck_int`, `pluck_str` or `ids`; `sum_int`, `maximum_int`, `maximum_time`; `map` on an Array",
+               found: "`pluck(:id)`, `pick(:id)`, `sum(:x)`, `maximum(:x)` of one column",
+               write: "`pluck_int`, `pluck_str` or `ids`, with `limit(1)` and `.first` for `pick`; `sum_int`, " \
+                      "`maximum_int`, `maximum_time`; `map` on an Array",
                doc: models
         define "models.group", :rewrite, :M,
                found: "`group`, `having`",
@@ -452,10 +457,37 @@ module Cybertrain
                write: "`assign_attributes` and `save!`; `destroy`; `where(...).destroy_all`; `find_or_create_by`",
                doc: "cybertrain/model.rb"
         define "models.query_missing", :rewrite, :M,
-               found: "`eager_load`, `extending`, `sole`, `touch_all`, `in_order_of` and other query methods",
+               found: "`eager_load`, `from`, `with`, `sole`, `touch_all`, `strict_loading` and other query methods",
                write: "the methods of the relation (`includes`, `joins`, `update_all`), or SQL with " \
                       "`Cybertrain::DB.with`",
                doc: "cybertrain/relation/typed.rb"
+        define "models.relation_nth", :rewrite, :S,
+               found: "`take`, `second`, `first!` and the like of a relation",
+               write: "`first`, which answers nil for no row; `offset(1).first` for `second`",
+               doc: "cybertrain/relation/typed.rb"
+        define "models.find_several", :rewrite, :S,
+               found: "`find` with several ids", write: "`where(id: ids).to_a`",
+               silent: "an id without a row is left out, where `find` raises",
+               doc: "cybertrain/relation/typed.rb"
+        define "models.count_column", :rewrite, :S,
+               found: "`count(:x)`", write: "`count`; `where.not(x: nil).count` where the column can be NULL",
+               doc: "cybertrain/relation/typed.rb"
+        define "models.class_write", :rewrite, :S,
+               found: "`Article.destroy(id)`, `delete(id)`, `update(id, ...)`, `insert(...)`",
+               write: "`Article.find(id).destroy`, `where(id: id).delete_all`, `insert_all([...])`",
+               doc: "cybertrain/model.rb"
+        define "models.update_all_sql", :rewrite, :S,
+               found: "`update_all` with SQL",
+               write: "a Hash of values; for an expression the UPDATE itself, with `Cybertrain::DB.with`",
+               doc: "cybertrain/relation.rb"
+        define "models.save_option", :rewrite, :S,
+               found: "`save(touch: false)`", write: "`update_columns`, which leaves `updated_at` alone",
+               doc: "cybertrain/model.rb"
+        define "models.upsert", :rewrite, :S,
+               found: "`upsert` without `conflict:`",
+               write: "`upsert({ key: key, value: 1 }, conflict: [:key], update: { value: \"excluded.value\" })`; " \
+                      "it answers the number of rows written",
+               doc: models
         define "models.exists_condition", :rewrite, :S,
                found: "`exists?` with a condition", write: "`where(email: email).exists?`",
                doc: "cybertrain/relation.rb"

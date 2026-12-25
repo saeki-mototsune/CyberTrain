@@ -100,7 +100,7 @@ module Cybertrain
         def about
           tests = @facts[:tests]
           rails = @facts[:rails].empty? ? "Rails (no version in Gemfile.lock)" : "Rails #{@facts[:rails]}"
-          [cell(rails), database_name, count(@facts[:tables], "table"), routes,
+          [cell(rails), database_name, no_schema? ? "no schema file" : count(@facts[:tables], "table"), routes,
            count(tests[:count], "test") + (tests[:framework] == "rspec" ? " (RSpec)" : "")]
         end
 
@@ -120,6 +120,9 @@ module Cybertrain
           end
         end
 
+        def no_schema? = @facts[:tables_from] == :none
+        def structure? = @facts[:tables_from] == :structure
+
         def known_database? = %w[sqlite3 mysql2 trilogy].include?(@facts[:adapter])
 
         def summary
@@ -137,11 +140,14 @@ module Cybertrain
           return postgresql_advice if @facts[:adapter] == "postgresql"
 
           choices = @analysis.decisions.size
+          return no_schema_advice if no_schema? && choices.zero?
+
           blocked = edits.count { |finding| finding.rule.kind == :unsupported }
           if choices.zero? && detailed?
             without = "#{count(blocked, "line")} #{blocked == 1 ? "has" : "have"} no counterpart; see what to do about " \
                       "#{blocked == 1 ? "it" : "them"} below."
             ready = "**Ready for a full migration.** #{blocked.zero? ? "Nothing blocks it." : without}"
+            ready += " Look at the columns first: db/structure.sql is read for its tables only." if structure?
             known_database? ? [ready] : ["**Check the database first**: CyberTrain runs on SQLite and MySQL 8.0. Nothing else blocks it."]
           elsif choices.zero?
             ["**Nothing needs a decision first.** Migrate at once, or step by step with cybertrain-rails if you want",
@@ -150,6 +156,11 @@ module Cybertrain
             ["**Migrate step by step with cybertrain-rails, and decide #{count(choices, "question")} first.** What has no",
              "counterpart can stay in Rails while the rest moves."]
           end
+        end
+
+        def no_schema_advice
+          ["**Look at the database first**: there is no db/schema.rb, db/structure.sql or migration, so nothing is",
+           "known of its tables. Nothing in the code needs a decision."]
         end
 
         def postgresql_advice
@@ -383,10 +394,22 @@ module Cybertrain
           low == high ? low : "#{low.split.first} to #{high}"
         end
 
+        def unseen_tables
+          case @facts[:tables_from]
+          when :none
+            ["- The database: no db/schema.rb, db/structure.sql or migration says what it holds."]
+          when :structure
+            ["- The columns and keys of the tables: db/structure.sql is read for their names only.",
+             "  An `id` that is not an integer, for one, has no counterpart."]
+          else []
+          end
+        end
+
         def not_seen
           section("Not seen by this report")
           say("- Code reached by a computed name, by a gem or at run time, and the type of a", "  value: a name is all that is known.",
               "- Whether Spinel compiles a line that is listed as is: only", "  `cybertrain test --compiled` shows that.")
+          say(*unseen_tables)
           unread = @facts[:unread_routes]
           say("- #{count(unread, "line")} of the routes (a loop, a condition, an engine).") if unread.positive?
           others = @analysis.unknown_directories

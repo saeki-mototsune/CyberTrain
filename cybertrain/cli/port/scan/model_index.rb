@@ -14,7 +14,8 @@ module Cybertrain
       #   :module   a namespace, a module of functions
       #   :plain    any other class
       class ModelIndex
-        Entry = Struct.new(:name, :path, :node, :parent, :kind, :declarations, keyword_init: true) do
+        # +scope+: the full name of the class or module it is written in, or "".
+        Entry = Struct.new(:name, :path, :node, :parent, :scope, :kind, :declarations, keyword_init: true) do
           # The declarations called +names+: call nodes.
           def calls(*names) = declarations.select { |call| names.include?(call.name.to_s) }
         end
@@ -38,22 +39,28 @@ module Cybertrain
         def models = @entries.select { |entry| %i[model sti].include?(entry.kind) }
 
         # The entry that +name+ means inside +scope+ ("Room::Direct"), looked
-        # up from the innermost namespace out, as Ruby does.
-        def find(name, scope = "")
+        # up from the innermost namespace out, as Ruby does. +except+ is a full
+        # name that does not count.
+        def find(name, scope = "", except: nil)
           return @by_name[name.delete_prefix("::")]&.first if name.start_with?("::")
 
           parts = scope.split("::")
           parts.size.downto(0) do |size|
-            found = @by_name[[*parts.first(size), name].join("::")]
-            return found.first if found
+            full = [*parts.first(size), name].join("::")
+            return @by_name[full].first if full != except && @by_name.key?(full)
           end
           nil
         end
 
+        # The superclass's entry. Ruby reads the name where the `class` line
+        # stands, before the class exists: in `class Account::Export < Export`
+        # it is the Export outside Account.
+        def superclass(entry) = entry.parent && find(entry.parent, entry.scope, except: entry.name)
+
         # The classes a model is a kind of, the nearest first.
         def ancestors(entry)
           list = []
-          while (entry = entry.parent && find(entry.parent, namespace(entry))) && !list.include?(entry)
+          while (entry = superclass(entry)) && !list.include?(entry)
             list << entry
           end
           list
@@ -99,7 +106,8 @@ module Cybertrain
 
             name = [scope, child.constant_path.slice.delete_prefix("::")].reject(&:empty?).join("::")
             parent = child.superclass&.slice if child.is_a?(Prism::ClassNode)
-            [Entry.new(name: name, path: path, node: child, parent: parent, declarations: declarations(child.body)),
+            [Entry.new(name: name, path: path, node: child, parent: parent, scope: scope,
+                       declarations: declarations(child.body)),
              *collect(child.body, path, name)]
           end
         end
@@ -129,7 +137,7 @@ module Cybertrain
           return :base if entry.name == "ApplicationRecord" || abstract?(entry)
           return :current if entry.parent.match?(/\A(::)?ActiveSupport::CurrentAttributes\z/)
 
-          above = find(entry.parent, namespace(entry))
+          above = superclass(entry)
           return FRAMEWORK_BASE.include?(entry.parent.delete_prefix("::")) ? :model : :plain unless above
 
           { base: :model, model: :sti, sti: :sti, current: :current }.fetch(kind(above, seen + [entry]), :plain)

@@ -267,6 +267,10 @@ module Cybertrain
         define "controllers.helper_method_target", :rewrite, :S, doc: "cybertrain/generator/controller_validation.rb",
           found: "`helper_method` of a method without a `def`",
           write: "a `def` with that name, which is what the generator looks for"
+        define "controllers.helper_method_parameters", :rewrite, :S,
+          doc: "cybertrain/generator/controller_validation.rb",
+          found: "`helper_method` of a method with `*rest`, `**options`, `...` or more than three optional parameters",
+          write: "name every parameter: a template passes values by position or keyword"
         define "controllers.layout_value", :rewrite, :S, doc: "cybertrain/generator/controller_scan.rb",
           found: "`layout` with a lambda, a constant, `nil` or a condition",
           write: "`layout :choose_layout`, a method that answers the name"

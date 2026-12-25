@@ -87,6 +87,7 @@ FILES = {
       tenant_routes "x" #= unread
       get "v", to: "tags#print" #= template_only_action
       get "w", to: "tags#gone" #= undefined_action
+      resources :pins, only: [:index, :show, :edit] #= undefined_action
       get "x", to: "lost#index" #= missing_controller
       get "y", to: "gem_backed#anything"
     end
@@ -177,6 +178,22 @@ FILES = {
   "app/controllers/news/pins_controller.rb" => <<~'RUBY',
     class News::PinsController < ApplicationController
       def create = head(:ok)
+    end
+  RUBY
+  "app/controllers/pins_controller.rb" => <<~'RUBY',
+    class PinsController < ApplicationController
+      helper_method :pin_name, :pin_size
+      helper_method :pin_text #= helper_method_parameters
+      helper_method :pin_link #= helper_method_parameters
+
+      def index = head(:ok)
+
+      private
+
+      def pin_name(pin, short: false) = "a"
+      def pin_size = 1
+      def pin_text(*pins) = "a"
+      def pin_link(pin, **options) = "a"
     end
   RUBY
   "app/controllers/admin/photos_controller.rb" => <<~'RUBY',
@@ -470,6 +487,11 @@ test "finds each marked line and no other" do
   expected = expected_findings(FILES)
   assert_equal [], expected - found
   assert_equal [], found - expected
+end
+
+test "a line that draws several undefined actions has one finding, which names them" do
+  found = FINDINGS.select { |f| f.rule.id == "routes.undefined_action" }.map(&:text)
+  assert_equal ["admin/tags#nothing", "pins#edit, show", "tags#gone"], found.sort
 end
 
 test "every rule of the two areas has a line above" do

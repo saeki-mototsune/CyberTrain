@@ -13,9 +13,13 @@ module Cybertrain
         # Every method of the modules in app/helpers, and the controllers'
         # and mailers' `helper_method` names.
         def helpers
-          @helpers ||= trees("app/helpers/**/*.rb").flat_map { |tree| module_methods(tree) }
-                                                   .to_h { |name| [name, true] }.merge(helper_methods)
+          @helpers ||= modules.merge(helper_methods("app/**/*.rb"))
         end
+
+        # Those `helper_method` names of the controllers, and of the mailers,
+        # that no module in app/helpers has too.
+        def of_controllers = @of_controllers ||= helper_methods("app/controllers/**/*.rb").except(*modules.keys)
+        def of_mailers = @of_mailers ||= helper_methods("app/mailers/**/*.rb").except(*modules.keys)
 
         # Names a view may read on a record or on an object of the
         # application: methods, columns, and what a macro was given
@@ -72,6 +76,11 @@ module Cybertrain
 
         private
 
+        def modules
+          @modules ||= trees("app/helpers/**/*.rb").flat_map { |tree| module_methods(tree) }
+                                                   .to_h { |name| [name, true] }
+        end
+
         # A class in app/helpers is no helper, and its methods are not either.
         def module_methods(node)
           node.compact_child_nodes.flat_map do |child|
@@ -124,9 +133,9 @@ module Cybertrain
           list.requireds.empty? && list.posts.empty? && list.keywords.none?(Prism::RequiredKeywordParameterNode)
         end
 
-        def helper_methods
+        def helper_methods(glob)
           found = {}
-          calls("app/**/*.rb", "helper_method").each do |call|
+          calls(glob, "helper_method").each do |call|
             Ast.positional(call).each do |arg|
               name = arg.is_a?(Prism::DefNode) ? arg.name.to_s : Ast.literal(arg)
               found[name] = true if name

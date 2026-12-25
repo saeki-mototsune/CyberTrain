@@ -50,12 +50,22 @@ module Cybertrain
           return @tables if @read
 
           @read = true
-          if @source.exist?("db/schema.rb") then replay("db/schema.rb")
-          elsif @source.exist?("db/structure.sql") then read_structure
+          case origin
+          when :schema then replay("db/schema.rb")
+          when :structure then read_structure
           else @source.files("db/migrate/**/*.rb").each { |path| replay(path) }
           end
           BOOKKEEPING.each { |name| @tables.delete(name) }
           @tables
+        end
+
+        # Where the tables are read from: :schema, :structure, :migrations, or
+        # :none when no file says what the database holds.
+        def origin
+          return :schema if @source.exist?("db/schema.rb")
+          return :structure if @source.exist?("db/structure.sql")
+
+          @source.files("db/migrate/**/*.rb").any? ? :migrations : :none
         end
 
         # The types the columns called +name+ have, over all tables.

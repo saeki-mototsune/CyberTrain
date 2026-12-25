@@ -1,5 +1,6 @@
 require "prism"
 require "cybertrain/cli/port/source"
+require "cybertrain/cli/port/rules/models"
 require "cybertrain/cli/port/rules/ruby"
 
 module Cybertrain
@@ -67,9 +68,9 @@ module Cybertrain
           "HashWithIndifferentAccess" => "ruby.active_support"
         }.freeze
 
-        # Reported by the scan of the class that uses it: a concern and
-        # Current are models' (or controllers'), a test case is the tests'.
-        ACTIVE_SUPPORT_ELSEWHERE = /\AActiveSupport::(Concern|CurrentAttributes|TestCase|Testing)\b/
+        # Reported by the scan of the class that uses it: a concern is
+        # a model's or a controller's, a test case is the tests'.
+        ACTIVE_SUPPORT_ELSEWHERE = /\AActiveSupport::(Concern|TestCase|Testing)\b/
 
         RAILS = /\A(::)?(Rails|Turbo|Active(Record|Model|Support|Storage|Job)|
                          Action(Controller|Dispatch|View|Text|Mailer|Cable|Pack|Mailbox))\b/x
@@ -210,8 +211,14 @@ module Cybertrain
           hit("ruby.class_self", path, node) unless path.start_with?("app/models/")
         end
 
+        # In app/models it is ModelScan's.
+        def current_attributes(node, path)
+          hit("models.current", path, node) unless path.start_with?("app/models/")
+        end
+
         def constant(node, path)
           name = node.slice.delete_prefix("::")
+          return current_attributes(node, path) if name == "ActiveSupport::CurrentAttributes"
           return if name.match?(ACTIVE_SUPPORT_ELSEWHERE)
 
           rule = name.start_with?("ActiveSupport::") ? "ruby.active_support" : CONSTANTS[name[/\A\w+/]]

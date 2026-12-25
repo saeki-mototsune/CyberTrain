@@ -22,4 +22,4 @@ ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
 ok   the actions of turbo_stream are those it answers
-24 tests, 708 assertions, 0 failures
+24 tests, 716 assertions, 0 failures

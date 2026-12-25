@@ -81,7 +81,7 @@ module Cybertrain
         FOREIGN = {
           /\AActiveModel::/ => "models.active_model", /\AActionText::/ => "models.embedded_content",
           /\AActionView::|\AActionController::/ => "models.render",
-          /\ARails\.application/ => nil # a call, which QueryScan reports
+          /\ARails\.application/ => "models.url_helpers"
         }.freeze
 
         def initialize(source)
@@ -92,13 +92,15 @@ module Cybertrain
         end
 
         # tables:            the tables that hold the application's rows
+        # tables_from:       SchemaReader#origin
         # adapter:           "sqlite3", "mysql2", "postgresql" or ""
         # models:            [{ path:, name:, table:, sti: }]
         # framework_tables:  those of Active Storage and Action Text
         # transactions:      the `transaction` calls of app/ and lib/
         def facts
           framework, own = @schema.tables.keys.partition { |name| SchemaReader.framework_table?(name) }
-          { tables: own.size, adapter: @schema.adapter, models: @index.models.map { |entry| fact(entry) },
+          { tables: own.size, tables_from: @schema.origin, adapter: @schema.adapter,
+            models: @index.models.map { |entry| fact(entry) },
             framework_tables: framework, transactions: @queries.transactions }
         end
 
@@ -117,7 +119,7 @@ module Cybertrain
         # The table's name as Rails finds it; "" when the class sets none and
         # no table has the name.
         def table(entry)
-          return table(@index.find(entry.parent, @index.namespace(entry))) if entry.kind == :sti
+          return table(@index.superclass(entry)) if entry.kind == :sti
 
           setting(entry, :table_name=) || named_table(entry)
         end
@@ -248,7 +250,10 @@ module Cybertrain
         def other(entry, call, name)
           case name
           when "validates" then validates(call)
-          when "validate" then "models.validate_block" if call.block || condition_list?(call)
+          when "validate"
+            if call.block then "models.validate_block"
+            elsif condition_list?(call) then "models.validation_lambda"
+            end
           when "scope" then scope_rule(entry, call)
           when "enum" then enum(call)
           when "normalizes" then "models.normalizes" unless normalizes?(call)
@@ -477,6 +482,9 @@ module Cybertrain
             name = argument.slice.delete_prefix("::")
             next if name.start_with?("ActiveSupport::Concern") || RUBY_MODULES.include?(name) || name == "self"
 
+            if entry.kind == :concern && call.name == :include && argument.slice.start_with?("::")
+              hit("models.concern_include", entry.path, argument, call.slice)
+            end
             known = FOREIGN.find { |pattern, _| name.match?(pattern) }
             rule = known ? known.last : ("models.foreign_module" unless own_module?(name, entry))
             hit(rule, entry.path, argument) if rule

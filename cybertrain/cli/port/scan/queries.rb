@@ -64,11 +64,19 @@ module Cybertrain
         # first need no known receiver, the others a model or a relation.
         STRONG = %w[where joins left_joins left_outer_joins includes preload].freeze
         WEAK = %w[order limit offset all distinct none lock select where_sql or not merge group excluding without
-                  reorder rewhere unscope unscoped with_deleted].freeze
+                  reorder rewhere unscope unscoped with_deleted from with with_recursive annotate readonly
+                  strict_loading references].freeze
         # What a relation answers that is not a relation.
         VALUES = %w[find find_by find_by! first last take count sum exists? any? empty? none? pluck pick ids to_a
                     maximum minimum average map sort_by to_h].freeze
         NARROWING = (STRONG + WEAK - %w[all select unscoped]).freeze
+        # What a relation of Rails has and one of CyberTrain does not; other
+        # classes have methods of these names.
+        MISSING = %w[from with with_recursive annotate readonly strict_loading references async_count async_sum
+                     async_pluck async_pick async_ids async_minimum async_maximum async_average].freeze
+        NTH = %w[take take! first! last! second second! third third! fourth fifth forty_two second_to_last
+                 third_to_last].freeze
+        CLASS_WRITES = %w[destroy delete update update! insert insert!].freeze
         # Of Array and Enumerable, which a relation does not have.
         ARRAY = %w[map flat_map collect each_with_index each_with_object reject any? none? all? detect sort_by min_by
                    max_by group_by partition to_h inject reduce filter_map each_slice each_cons zip include? to_set
@@ -138,6 +146,7 @@ module Cybertrain
           @parents = @index.association_names("belongs_to") - columns
           @scopes = @index.association_names("scope")
           definitions
+          @bare_scopes = @scopes - columns - @methods
         end
 
         # Where the application may define a class: it can load more
@@ -221,6 +230,7 @@ module Cybertrain
           name = node.name.to_s
           return false if ARRAY_WITH_BLOCK.include?(name) && node.block
           return true if STRONG.include?(name) && node.arguments
+          return true if node.receiver.nil? && @bare_scopes.include?(name) && @index.model?(@scope)
           return true if (WEAK + @scopes).include?(name) && (model_constant?(node.receiver) || relation?(node.receiver))
 
           association?(node, name)
@@ -308,7 +318,10 @@ module Cybertrain
 
         def query_rule(node, name)
           case name
-          when "pluck" then "models.typed_reader" if Ast.positional(node).size == 1
+          when "pluck", "pick" then "models.typed_reader" if Ast.positional(node).size == 1
+          when "update_all" then "models.update_all_sql" if first(node) && sql?(first(node))
+          when "save", "save!" then "models.save_option" if Ast.keywords(node).key?("touch")
+          when "upsert" then "models.upsert" if upsert?(node)
           when *SUMS then "models.typed_reader" if column_argument?(node)
           when "group" then "models.group" if column_argument?(node) || (node.arguments && relation?(node.receiver))
           when "order" then "models.order" unless order?(node)
@@ -319,11 +332,41 @@ module Cybertrain
           when CONNECTION then "models.connection" if record_class?(node.receiver)
           when "association" then "models.reflection" if first(node) && Ast.literal(first(node))
           when "variant" then "models.attachment_variants" if named_variant?(node)
+          when *NTH, *MISSING, *CLASS_WRITES, "find", "count" then of_records(node, name)
           when /\Awith_rich_text_|\Awith_all_rich_text\z/ then "models.rich_text_preload"
           end
         end
 
         def first(node) = Ast.positional(node).first
+
+        # Names that count only on a model or a relation.
+        def of_records(node, name)
+          model = model_constant?(node.receiver)
+          return "models.class_write" if CLASS_WRITES.include?(name) && model && node.arguments
+          return unless model || relation?(node.receiver)
+
+          case name
+          when "take" then "models.relation_nth" if node.arguments.nil?
+          when *NTH then "models.relation_nth"
+          when *MISSING then "models.query_missing"
+          when "find" then "models.find_several" if several?(node)
+          when "count" then "models.count_column" if column_argument?(node)
+          end
+        end
+
+        def several?(node) = Ast.positional(node).size > 1 || first(node).is_a?(Prism::ArrayNode)
+
+        def sql?(node)
+          [Prism::StringNode, Prism::InterpolatedStringNode, Prism::ArrayNode].include?(node.class)
+        end
+
+        # A method of that name with other options is not Active Record's.
+        def upsert?(node)
+          options = Ast.keywords(node).keys
+          return false if options.include?("conflict") || Ast.positional(node).size != 1
+
+          model_constant?(node.receiver) || (options & %w[returning on_duplicate unique_by record_timestamps]).any?
+        end
 
         def named_variant?(node) = first(node).is_a?(Prism::SymbolNode) && Ast.keywords(node).empty?
 
@@ -346,6 +389,7 @@ module Cybertrain
         end
 
         def array_call?(node, name)
+          return false if name == "take" && node.arguments.nil?
           return false unless ARRAY.include?(name) || (ARRAY_WITH_BLOCK.include?(name) && node.block)
 
           relation?(node.receiver)

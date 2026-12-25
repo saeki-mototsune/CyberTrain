@@ -1,4 +1,5 @@
 ok   finds each marked line and no other
+ok   a line that draws several undefined actions has one finding, which names them
 ok   every rule of the two areas has a line above
 ok   every rule names a file of this repository
 GET / posts#index
@@ -58,10 +59,13 @@ GET /s #
 GET /t tags#index
 GET /v tags#print
 GET /w tags#gone (undefined)
+GET /pins pins#index
+GET /pins/:id/edit pins#edit (undefined)
+GET /pins/:id pins#show (undefined)
 GET /x lost#index (undefined)
 GET /y gem_backed#anything
 unread: 8
 ok   expands the routes
 ok   answers the same twice
 ok   an application without routes or controllers
-6 tests, 8 assertions, 0 failures
+7 tests, 9 assertions, 0 failures

@@ -7,4 +7,4 @@ ok   the adapter comes from the production section, a sample, or the Gemfile
 ok   a transaction is told to be immediate only where Rails begins it so
 ok   the tables come from structure.sql or the migrations when there is no schema.rb
 ok   every rule about models and the database has a line in the applications above
-9 tests, 30 assertions, 0 failures
+9 tests, 33 assertions, 0 failures
