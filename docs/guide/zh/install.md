@@ -1,6 +1,6 @@
 ---
 description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
-source_sha256: ca8a04e5714d35b7121089ab99160e89057a63f68885fc8c901c623fa336033b
+source_sha256: 2fe3b836bd4655f1ff25cd6bd27b816e901a7c70257573b25b100c4108ad5ce2
 ---
 # 安装
 
@@ -46,6 +46,7 @@ cybertrain doctor
   [--database sqlite|mysql] [--skip-spin]` 在 NAME 中创建应用，然后在其中运行 `spin lock` 和 `./build/bin/gen`，需要时会先安装 Spinel。CLI 自己运行 `build/bin/gen` 和 `build/bin/db`，只有当某个源文件在上次构建之后有改动时，才先让 spin 构建它（`SPIN_DEBUG=1 spin build gen`，使用 spin 的调试模式）；下面所有会生成代码的命令都是这样做的。`--database mysql` 写出的应用使用 MySQL 而不是 SQLite（[配置中的“MySQL”](configuration.md#mysql)）。
 - `cybertrain generate scaffold NAME field:type ... [parent:references] [--any]`（别名 `g scaffold`）为当前目录中的应用添加一个资源；`parent:references` 字段就是 `parent_id` 列，`--any` 用于附件字段（见下）。
 - `cybertrain generate authentication [--invite-only] [--confirmable] [--force]` 为其添加用邮箱和密码登录的功能：users 和 sessions 表、`User` 和 `Session` 模型、`ApplicationController` 所 include 的 `Authentication` concern、登录、注册、密码重置和账户的控制器与视图、路由、由 `require_admin` 保护的作业页面、`bin/<app>.rb` 和 `bin/db.rb` 中它需要的子系统行，以及测试。`--invite-only` 不生成注册页面；`--confirmable` 让新账户在登录前先通过邮件确认地址；再次运行时，对会被改动的文件只打印差异，加上 `--force` 则直接覆盖（[认证](authentication.md)）。
+- `cybertrain generate agent_tokens [--force]` 让 AI 代理和其他程序以签发令牌的用户身份，调用带 `agent:` 的路由的动作：两个表及其模型、页面 `/account/agent_tokens`、`agent_token` 任务和测试。需要先运行 `generate authentication`（[AI 代理与其他程序](agents.md)）。
 - `cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]` 为已生成脚手架的模型添加文件上传功能：五个元数据列、模型方法和回调、一个下载动作、路由、表单字段和一个测试（参见[添加封面图片](advanced-tutorial.md#attachments)）。脚手架字段 `cover:attachment` 的作用相同。下载动作不会运行 `def show` 中的代码，因此带有自身代码的 `show` 会被拒绝，除非把它清空，或用 `--show-checks-nothing` 表明这段代码不限制任何人；它所做的检查要先移入 `before_action`。
 - `cybertrain generate helper NAME [--force]` 添加 `app/helpers/NAME_helper.rb` 和一个测试；运行 `spin run gen` 之后，这个模块的方法可以在任何模板中调用（[应用的辅助方法](template-language.md#application-helpers)）。
 - `cybertrain generate component NAME [attr[:type] ...] [--force]` 添加一个视图组件：`app/components/NAME_component.rb`、它的模板和一个测试（[组件](template-language.md#components)）。

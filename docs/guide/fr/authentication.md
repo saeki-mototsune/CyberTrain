@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication écrit la connexion dans l’app comme Rails 8, plus l’apport de Devise : mot de passe oublié, confirmation, verrouillage."
-source_sha256: 3a45e83cbfd04c97da60ef02e823a9c8056b0e38fda3a1b14109ea45970a5ab3
+source_sha256: edc6ce733ebbdfc714f42a4537b24602bdb293e6308d246498aeb1f7ce3a1679
 ---
 # Authentification
 
@@ -128,6 +128,8 @@ Une nouvelle adresse sur la page de compte attend dans `unconfirmed_email`, et p
 ## La page de compte
 
 `/account/edit` («&nbsp;Account&nbsp;» dans la navigation) change l’adresse ou le mot de passe, chacun seulement avec le mot de passe actuel, et supprime le compte (avec ses sessions, dans une transaction) seulement avec le mot de passe. Un nouveau mot de passe met fin à toutes les sessions de l’utilisateur et reconnecte ce navigateur, mémorisé comme il l’était. Les modifications et suppressions du compte (donc aussi les mauvais mots de passe actuels) sont limitées à dix toutes les trois minutes par adresse cliente et par utilisateur, et un mauvais mot de passe actuel ne compte pas pour le verrouillage.
+
+Avec `cybertrain generate agent_tokens`, la page mène aux jetons d’accès de l’utilisateur, et un nouveau mot de passe y met fin aussi ([Agents IA et autres programmes](agents.md#tokens)).
 
 ## Les administrateurs et la page des jobs
 

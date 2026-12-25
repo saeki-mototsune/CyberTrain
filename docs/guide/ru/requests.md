@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 29dd2b34b50d52e8726f80a11e550867a740f977abb6b6be6027c46cde62ef8a
+source_sha256: dc14657f342ab61252a20a450a586f02a5b568c59181702ce04f0e08740b5f77
 ---
 # Запросы
 
@@ -433,7 +433,9 @@ k="v"`, где `k` попадает в `options`) и возвращает зна
 останавливается. `authenticate_with_http_token` передаёт токен так же и
 возвращает nil, если его нет, а `request_http_token_authentication(realm,
 message)` отправляет только 401. Проектное решение:
-[docs/design.md](../design.md) D132.
+[docs/design.md](../design.md) D132. Токены, которые начинаются с
+`ctat_`, принадлежат самому фреймворку и до контроллера не доходят
+([ИИ-агенты и другие программы](agents.md#tokens)).
 
 ```ruby
 class Api::MessagesController < ApplicationController

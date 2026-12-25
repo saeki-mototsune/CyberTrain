@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
-source_sha256: 3a45e83cbfd04c97da60ef02e823a9c8056b0e38fda3a1b14109ea45970a5ab3
+source_sha256: edc6ce733ebbdfc714f42a4537b24602bdb293e6308d246498aeb1f7ce3a1679
 ---
 # 认证
 
@@ -126,6 +126,8 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 ## 账户页面
 
 `/account/edit`（nav 中的 "Account"）只在给出当前密码时修改地址或密码，只在给出密码时删除账户（连同其会话，在一个事务中）。新密码会结束该用户的所有会话，并让这个浏览器按原来的“保持登录”状态重新登录。账户的修改和删除（因而也包括当前密码的错误）按客户端地址和按用户分别限制为每三分钟十次，当前密码的错误不计入锁定。
+
+运行过 `cybertrain generate agent_tokens` 后，该页面会链接到用户的访问令牌，新密码也会结束这些令牌（[AI 代理与其他程序](agents.md#tokens)）。
 
 ## 管理员用户与作业页面
 

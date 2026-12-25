@@ -1,5 +1,5 @@
 ---
-source_sha256: 05da6e16d21720a0b879d7ba22301ecd267e98663cbaf987fab2d547160574c6
+source_sha256: 3cb059cd0edd5614103cbf1fad6092ec84c5f84e227ca0db60111d773bdbe26b
 title: ガイド
 description: "CyberTrain のガイド一覧。ブログを一歩ずつ作るチュートリアル、応用チュートリアル、モデルからテストまでフレームワークの分野ごとのガイド。"
 ---
@@ -17,6 +17,7 @@ API リファレンス以外に CyberTrain のドキュメントが扱うすべ�
 - [**添付ファイルとリッチテキスト**](attachments.md) — Rails の Active Storage のテーブルを使う `has_one_attached` と `has_many_attached`、ディスクまたは S3 互換ストレージ、Trix で編集する `has_rich_text`
 - [**リクエスト**](requests.md) — ルーティング、フォーマットと `respond_to`、コンサーン、Strong Parameters、HTTP キャッシュ、Cookie と暗号化されたセッション、`Current`、HTTP Basic 認証、レート制限、Content Security Policy、`force_ssl` とホストの確認、ヘッダー、クエリ文字列とリクエストボディ
 - [**認証**](authentication.md) — `generate authentication`：サインイン、サインアップか招待制、パスワードリセット、確認、ロックアウト、ログインしたままにする、アカウントページ、管理者ユーザー
+- [**AI エージェントとほかのプログラム**](agents.md) — ルートの `agent: true`、`generate agent_tokens`、プログラムごとのトークン、送れるものと受け取るもの、呼び出しの記録、OpenAPI 文書
 - [**アセット**](assets.md) — ダイジェスト付きのスタイルシート、画像、JavaScript、CSS の `url()`、ヘルパー、インポートマップ、配信と保持
 - [**国際化**](i18n.md) — `config/locales` の辞書、`t` と `l`、遅延ルックアップ、複数形、リクエストごとのロケールの選び方、翻訳されるバリデーションメッセージ、同梱の英語と日本語
 - [**設定**](configuration.md) — `config/app.rb`、環境変数、タイムゾーン

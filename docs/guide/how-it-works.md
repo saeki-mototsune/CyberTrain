@@ -75,6 +75,7 @@ a String, a Regexp or a heredoc is a declaration.
 | In | gen reads | Over several lines |
 | --- | --- | --- |
 | `app/controllers/**/*.rb` | `before_action`, `after_action`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, the `include` of a concern, and every `@x =` in a method, each target of a multiple assignment included | yes, but for `include` |
+| `app/controllers/**/*.rb`, the actions a route opens with `agent:` | the names in their `permit` or `expect` ([What gen refuses](agents.md#what-gen-refuses)) | yes |
 | `app/controllers/concerns`, `app/models/concerns` | the `included do` block, with the declarations of the including class, the `class_methods do` block and the methods | as in the class |
 | `app/models/*.rb` | the associations, `scope`, `enum`, `validates` and its kin, `attribute` and the other class-level macros, and the public `def`s without parameters | `validates` only |
 | `app/models/current.rb` | `attribute` | yes |
@@ -152,6 +153,7 @@ lists railties:
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`; loads the mailer and jobs |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` in controllers; loads the cache |
+| `require "cybertrain/agent"` | Access tokens for AI agents and other programs, and `/openapi.json` ([AI agents and other programs](agents.md)); loads `rate_limit` and the cache |
 | `require "cybertrain/telemetry"` | the telemetry sender: `CYBERTRAIN_TELEMETRY_DSN` sends each error report to a collector that takes the envelope protocol, GlitchTip or a Sentry-compatible service ([Error reporting](logs-and-errors.md#error-reporting)); loads `HttpClient` and TLS. In `bin/<app>.rb` only |
 | `require "cybertrain"` | every line above (so `HttpClient` and TLS too, through the telemetry sender); `cybertrain/websocket` and `cybertrain/sse` stay lines of their own |
 
@@ -172,8 +174,9 @@ both files, and comment one out again to leave it out of the build.
 `generate mailer` `cybertrain/mailer` and `cybertrain/mailer/later`, and
 `generate authentication` the four its code uses (`cybertrain/jobs`,
 `cybertrain/mailer`, `cybertrain/mailer/later` and `cybertrain/rate_limit`:
-the jobs page, mail sent with `deliver_later`, rate-limited sign-in); the
-other lines are yours to uncomment. In a file without the commented lines
+the jobs page, mail sent with `deliver_later`, rate-limited sign-in), and
+`generate agent_tokens` `cybertrain/agent`; the other lines are yours to
+uncomment. In a file without the commented lines
 (an application made before 0.7.0) the generators add theirs. An application made with `cybertrain new
 --database=mysql` requires `cybertrain/mysql` instead, which loads every
 subsystem, so the generators add no line to it

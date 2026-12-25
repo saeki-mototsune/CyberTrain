@@ -6,7 +6,8 @@ New to CyberTrain? Start with the [tutorial](https://www.cybertrain.dev/tutorial
 The guides cover the rest: {https://www.cybertrain.dev/guide/install.html installing and the CLI},
 {https://www.cybertrain.dev/guide/how-it-works.html how it works and the differences from Rails},
 {https://www.cybertrain.dev/guide/models.html models}, {https://www.cybertrain.dev/guide/requests.html requests},
-{https://www.cybertrain.dev/guide/authentication.html authentication}, {https://www.cybertrain.dev/guide/assets.html assets},
+{https://www.cybertrain.dev/guide/authentication.html authentication},
+{https://www.cybertrain.dev/guide/agents.html AI agents and other programs}, {https://www.cybertrain.dev/guide/assets.html assets},
 {https://www.cybertrain.dev/guide/i18n.html internationalization},
 {https://www.cybertrain.dev/guide/configuration.html configuration},
 {https://www.cybertrain.dev/guide/background-and-operations.html background work and operations},
@@ -38,6 +39,7 @@ with two names, and its `name` answers the real one
 | --- | --- |
 | `class ArticlesController < ApplicationController` | {Cybertrain::Controller}: `before_action`, `skip_before_action`, `rate_limit` ({Cybertrain::RateLimit}), `rescue_from`, `render`, `redirect_to`, `head` |
 | `user.password = ...`, `user.authenticate(...)` (from `cybertrain generate authentication`) | {Cybertrain::Password}: `hash`, `verify?`, `needs_rehash?`, `iterations=` |
+| `resources :articles, agent: true`, `agent_request?` (with `cybertrain generate agent_tokens`) | {Cybertrain::Gen::Mapper#resources}, {Cybertrain::Controller#agent_request?}, {Cybertrain::Controller#agent_user_id} (`require "cybertrain/agent"`) |
 | `params[:id]`, `params.require(:article).permit(...)` | {Cybertrain::Params} |
 | `session[...]`, `flash[...]` | {Cybertrain::Session}, {Cybertrain::Flash} |
 | `request.header(...)`, `request.client_ip`, `response.set_header(...)` | {Cybertrain::Request}, {Cybertrain::Response} |

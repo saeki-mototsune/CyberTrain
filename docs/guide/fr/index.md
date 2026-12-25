@@ -1,5 +1,5 @@
 ---
-source_sha256: 05da6e16d21720a0b879d7ba22301ecd267e98663cbaf987fab2d547160574c6
+source_sha256: 3cb059cd0edd5614103cbf1fad6092ec84c5f84e227ca0db60111d773bdbe26b
 title: Guides
 description: "Les guides de CyberTrain : le tutoriel qui construit un blog pas à pas, le tutoriel avancé et un guide par domaine du framework, des modèles aux tests."
 ---
@@ -17,6 +17,7 @@ Tout ce que la documentation de CyberTrain couvre au-delà de la référence de 
 - [**Fichiers attachés et texte riche**](attachments.md) — `has_one_attached` et `has_many_attached` sur les tables Active Storage de Rails, le disque ou un stockage compatible S3, `has_rich_text` avec Trix
 - [**Requêtes**](requests.md) — Routage, formats et `respond_to`, concerns, paramètres forts, cache HTTP, cookies et session chiffrée, `Current`, authentification HTTP Basic, limitation du débit, Content Security Policy, `force_ssl` et contrôle des hôtes, en-têtes, chaînes de requête et corps de requête
 - [**Authentification**](authentication.md) — `generate authentication`&nbsp;: connexion, inscription ou sur invitation, réinitialisation du mot de passe, confirmation, verrouillage, rester connecté, page de compte, administrateurs
+- [**Agents IA et autres programmes**](agents.md) — `agent: true` sur une route, `generate agent_tokens`, un jeton par programme, ce qu’un programme peut envoyer et ce qu’il reçoit, le journal des appels, le document OpenAPI
 - [**Assets**](assets.md) — Feuilles de style, images et JavaScript avec empreinte, `url()` en CSS, les helpers, l’import map, le service et la conservation
 - [**Internationalisation**](i18n.md) — Dictionnaires dans `config/locales`, `t` et `l`, recherche paresseuse, pluriels, choix de la locale par requête, messages de validation traduits, l’anglais et le japonais fournis
 - [**Configuration**](configuration.md) — `config/app.rb`, variables d’environnement, fuseaux horaires

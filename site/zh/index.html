@@ -297,6 +297,7 @@
       <li class="feature"><span class="feat-idx" aria-hidden="true">14</span><h3>收发邮件</h3><p>带 HTML 部分、附件、Cc 和 Bcc、预览以及 <code>deliver_later</code> 的邮件类；收到的邮件像 Action Mailbox 一样被路由到邮箱。</p><p class="feat-ref"><a href="guide/external-services.html#sending-e-mail">发送</a> <span aria-hidden="true">&middot;</span> <a href="guide/external-services.html#receiving-e-mail">接收</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">15</span><h3>多个进程与服务器</h3><p>服务器旁边的 <code>worker</code> 和 <code>feeds</code> 进程、共享一个端口的多个服务器，以及 MySQL 上的多台主机：每个作业只领取一次，流保持顺序，只有一个调度器。</p><p class="feat-ref"><a href="guide/scaling.html">多个进程与服务器</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">16</span><h3>任务与控制台</h3><p>用 Rake DSL 编写的 <code>lib/tasks</code> 编译进二进制文件，以 <code>./blog user:admin EMAIL</code> 的形式运行；操作模型的 <code>./blog console</code>，以及开发中的 IRB。</p><p class="feat-ref"><a href="guide/background-and-operations.html#tasks">任务</a> <span aria-hidden="true">&middot;</span> <a href="guide/background-and-operations.html#the-console">控制台</a></p></li>
+      <li class="feature"><span class="feat-idx" aria-hidden="true">17</span><h3>AI 代理与其他程序</h3><p>给路由加上 <code>agent: true</code>，程序就能用某个用户的令牌调用它的动作，执行的 <code>before_action</code> 和验证与浏览器相同，并附有 OpenAPI 文档和每次调用的记录。</p><p class="feat-ref"><a href="guide/agents.html">AI 代理与其他程序</a></p></li>
     </ul>
   </div></div>
 </section>
