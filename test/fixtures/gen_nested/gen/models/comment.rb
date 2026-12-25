@@ -186,6 +186,7 @@ class Comment < Cybertrain::Model
       @written_on = Cybertrain::Cast.date_or_nil(value)
       malformed_input__cast("written_on", @written_on.nil? && Cybertrain::Cast.malformed_date?(value))
     when :post then self.post = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

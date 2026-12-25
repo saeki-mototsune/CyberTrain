@@ -225,8 +225,14 @@ PORT_DECLARATIONS = {
       has_json :flags, admin: false #> models.has_json
       encrypts :ssn, deterministic: true #> models.encrypts
       has_secure_token
-      has_secure_password #> models.secure_password
-      generates_token_for :reset #> models.token
+      has_secure_password
+      has_secure_password :pin, validations: false, reset_token: false
+      has_secure_password :code, reset_token: { expires_in: 1.hour } #> models.secure_password
+      generates_token_for :reset
+      generates_token_for(:email, expires_in: 1.day) { |user| user.email }
+      generates_token_for :login do #> models.token_block
+        last_login_at
+      end
       with_options presence: true do #> models.with_options
         validates :city
       end
@@ -364,7 +370,10 @@ PORT_CODE = {
         Post.where("views > :n", n: 1) #> models.where_binds
         Post.where("id IN (?)", ids) #> models.where_binds
         Post.where("views > ? AND title = ?", 1, "a:b")
-        Post.exists?(views: 1) #> models.exists_condition
+        Post.exists?(views: 1)
+        Post.exists?(["views > ?", 1]) #> models.exists_condition models.where_binds
+        Post.find_by_token_for(:edit, token)
+        Post.where(views: 1).find_by_token_for(:edit, token) #> models.token
         Post.where(views: 1).exists?
         File.exists?("x")
       end
@@ -432,7 +441,8 @@ PORT_CODE = {
 
       def writing
         update(views: 1)
-        update!(views: 1) #> models.record_write
+        update!(views: 1)
+        Post.destroy_by(views: 1) #> models.record_write
         save!
         save(touch: false) #> models.save_option
         Post.destroy(1) #> models.class_write

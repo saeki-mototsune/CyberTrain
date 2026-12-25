@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: f7527dafee830cefcd57e24ac205391c771278680f47a431d119df2dc2583f3a
+source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
 ---
 # Mise à jour
 
@@ -226,6 +226,17 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 4. Un `belongs_to` obligatoire dont la clé est une colonne de type string refuse désormais la clé `"0"` avec «&nbsp;can't be blank&nbsp;», comme il refusait 0 dans une colonne entière&nbsp;: `"0"` n’est l’id d’aucun enregistrement sauvegardé. Donnez à la ligne l’id de son parent, ou déclarez l’association `optional: true`.
 
 `includes`, `preload` et `with_attached_*` préchargent désormais aussi dans `first`, `last`, `find`, `find_by`, `find_by!` et `find_each` ([Précharger avec `includes`](associations.md#preloading-with-includes)). 0.6.1 ne le faisait que dans `to_a` et `each`, et les associations interrogeaient la base à la lecture. Rien n’est à changer. Là où l’association d’un tel enregistrement est rarement lue, retirez l’`includes`&nbsp;: sa requête s’exécute maintenant à chaque fois.
+
+`new`, `create`, `update` et `assign_attributes` lèvent maintenant `Cybertrain::UnknownAttributeError` pour un nom que le modèle ne sait pas écrire&nbsp;; 0.6.1 l’écartait, et la valeur était perdue. `cybertrain check` trouve les noms qu’il peut lire. Un `params.permit` qui laisse passer plus que ce qu’a le modèle lui échappe parfois&nbsp;: lancez les tests, et retirez le nom de `permit`, ou donnez au modèle un `attr_accessor`. Un écrivain défini dans le fichier du modèle (`def handle=(text)`) est appelé pour son nom, là où 0.6.1 l’ignorait.
+
+Une méthode de votre modèle nommée `update!`, `destroy!`, `generate_token_for` ou `find_by_token_for` remplace maintenant celle du framework.
+
+### Depuis 0.6.1&nbsp;: vues
+
+- `render "bits/part"` dans un contrôleur désigne `app/views/bits/part.html.erb`, comme dans Rails. 0.6.1 le cherchait sous le répertoire du contrôleur&nbsp;: écrivez `render "articles/bits/part"` pour cela.
+- Là où `config/app.rb` règle `c.csrf = false`, les formulaires et `csrf_meta_tags` n’écrivent plus de jeton.
+- Un helper `*_url` dans un mail ou une diffusion commence par `Cybertrain.url_root` au lieu de lever `Cybertrain::Views::OutsideRequest`. Réglez-le dans `config/app.rb` avant d’en employer un là.
+- `stylesheet_link_tag` et `javascript_include_tag` écrivent comme attributs les options qu’ils ignoraient.
 
 ### Depuis 0.6.1&nbsp;: e-mails
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: a176989e6a47683dc9de0263c7bd2b3d8300ea37c148b38e038a55540bf11786
+source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -201,13 +201,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` est une erreur bien que rien ne lève d’exception&nbsp;: l’enregistrement écarte la clé, et la valeur n’est jamais enregistrée. Corrigez-la comme une colonne mal orthographiée.
+`model-unassignable-key` est l’erreur `Cybertrain::UnknownAttributeError` que la ligne lève à l’exécution. Corrigez-la comme une colonne mal orthographiée.
 
 Pour savoir ce qu’est `@article`, la vérification suit le code qui l’affecte&nbsp;: la classe d’un modèle, un enregistrement, une relation, un Array d’enregistrements, une String, un Time. Elle ne signale un nom que si elle a pu lire tous les endroits qui donnent la valeur, et si aucune des classes possibles à cet endroit n’a ce nom. Elle ne dit donc rien du paramètre d’une méthode dont elle ne voit pas les appelants, d’une variable qu’affecte une méthode non lue, d’un Array que du code impossible à suivre peut modifier, d’une méthode définie deux fois, ni d’une classe ouverte par `method_missing`, `class_eval` ou un `include` inconnu. Qu’une valeur puisse être nil n’est pas signalé.
 
@@ -257,7 +257,7 @@ end
 ```text sortie — cybertrain check
 this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
 Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
-Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+Article has no attribute "email": it raises when a request sends it [params-unassignable]
 ```
 
 La vérification sait par `model:` ou `url:` à quelles actions un formulaire est envoyé, et suit ce qu’elles lisent&nbsp;: `permit`, `expect`, `params[:name]`, ainsi que les callbacks et les concerns exécutés avec elles. Un champ désactivé ou en lecture seule, un champ réservé à un script (`data:`) ou que le code nomme ailleurs est laissé de côté, de même qu’une action qui passe ses paramètres à quelque chose que la vérification ne peut pas suivre. Un `<input>` écrit en HTML n’est pas examiné.

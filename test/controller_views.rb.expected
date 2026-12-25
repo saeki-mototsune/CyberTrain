@@ -1,6 +1,7 @@
 ok   an action that renders nothing renders its template inside the layout
 ok   view_assigns feed the template's instance variables
 ok   render :new, status: :unprocessable_entity
+ok   render "dir/name" renders another controller's template, its bare partials from this one's directory
 ok   render partial: renders _form without the layout
 ok   render layout: false
 ok   render locals: override view_assigns
@@ -15,4 +16,4 @@ ok   render layout: "frame" per call wins; render layout: false is bare
 ok   render layout: "layouts/frame" is not prefixed twice; a missing named layout raises
 ok   a layout line naming a missing layout raises; the default layout stays optional
 ok   a Turbo-Frame request picks the frame layout through a two-line method
-17 tests, 47 assertions, 0 failures
+18 tests, 50 assertions, 0 failures

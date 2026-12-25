@@ -1,6 +1,6 @@
 ---
 description: "Обновление открытых страниц без перезагрузки: Turbo Streams через Server-Sent Events или WebSocket, рассылка из действия, задачи или потока."
-source_sha256: 8661ffd812d540261ba4fa8efe65e0138412f3f3d79ff46553ca09e0449bfcaa
+source_sha256: 11ef41fa3f242c55abe1c08b9609c8874526118c8f195ceb081f4f225af7a3d5
 ---
 # Реальное время: потоки в браузер
 
@@ -157,8 +157,9 @@ end
 ```
 
 Партиал отрисовывает `Cybertrain::Views.render_partial`, который работает
-без запроса: хелперы путей (`item_path(item)`) работают, а хелперы, которым
-нужен запрос (`csrf_token`, `params`, `flash`, `request_path`, `*_url`),
+без запроса: хелперы путей (`item_path(item)`) работают, `*_url`
+начинается с `Cybertrain.url_root`, а хелперы, которым нужен запрос
+(`csrf_token`, `params`, `flash`, `request_path`),
 возбуждают `Cybertrain::Views::OutsideRequest` (см. [Отрисовка вне
 запроса](template-language.md#rendering-outside-a-request)). Задача
 выполняется и в процессе `worker`, и на сервере, а строка, которую она

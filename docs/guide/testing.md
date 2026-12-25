@@ -729,7 +729,8 @@ Nokogiri fragment, and takes the content as a block) and keep it for
 text:)` checks the last `render_inline` or response of this test (with
 neither it fails: "No response yet") and answers the matching elements:
 
-- Selectors: a tag, `.class`, `#id`, `[attr]`, `[attr="v"]`, compounds
+- Selectors: a tag, `.class`, `#id`, `[attr]`, `[attr="v"]`, and `^=`, `$=` and
+  `*=` for the start, the end or any part of the value; compounds
   (`a.btn[href="/x"]`), the descendant and child (`>`) combinators, and a
   list (`h1, h2`). Pseudo-classes, `+` and `~`, other attribute operators, a backslash
   (`assert_select: CSS escapes (\) are not supported`) and the nested block

@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 85e23bac6e52227d2ad06ce9b25d9174a8d86647e3adc68eadb62f0455ffb2f3
+source_sha256: 60be4e92abdfe1184676130aba0b342a98bab745320030de29f3b11588b03073
 ---
 # Rails からの移行
 
@@ -219,7 +219,7 @@ Rails の SQLite データベースを新しいアプリケーションのデー
 
 ### ユーザーのサインイン
 
-`cybertrain generate authentication` は、サインイン、サインアップ、パスワードリセット、アカウントのページを、アプリケーションが持つコードとして、Rails 8 のジェネレーターの形で書きます（[認証](authentication.md#generating-it)）。そのマイグレーションは `users` と `sessions` のテーブルを作ります。Rails に同じ名前のテーブルがあるときは、この 2 つを、生成されたモデルが使い Rails のテーブルにないカラムを追加するマイグレーションに置き換えます。生成されたモデルは `email_address` と `password_digest` を読みます。Rails がアドレスとダイジェストを別の名前で持っているとき（Devise の `email` と `encrypted_password`）は、同じマイグレーションで新しいカラムにコピーします。Devise のダイジェストも、`config.pepper` を設定していなければ bcrypt です。
+`cybertrain generate authentication` は、サインイン、サインアップ、パスワードリセット、アカウントのページを、アプリケーションが持つコードとして、Rails 8 のジェネレーターの形で書きます（[認証](authentication.md#generating-it)）。そのマイグレーションは `users` と `sessions` のテーブルを作ります。Rails に同じ名前のテーブルがあるときは、この 2 つを、生成されたモデルが使い Rails のテーブルにないカラムを追加するマイグレーションに置き換えます。生成されたモデルは `email_address` と `password_digest` を読みます。Rails がアドレスとダイジェストを別の名前で持っているとき（Devise の `email` と `encrypted_password`）は、同じマイグレーションで新しいカラムにコピーします。Devise のダイジェストも、`config.pepper` を設定していなければ bcrypt です。Rails 側のサインインのページを移植するときは、`User` の `has_secure_password` をそのまま残します（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
 
 ユーザーは今のパスワードのままです。`Cybertrain::Password.verify?` は `has_secure_password` が書いた bcrypt のダイジェストを読み、生成されたサインインは、ユーザーが最初にサインインしたときにそれを PBKDF2 のダイジェストに置き換えます。Rails アプリケーションがまだ同じデータベースでユーザーをサインインさせている間は、`Cybertrain::Password.rehash_bcrypt = false` にしてください。Rails に戻す可能性がある間も同じです。Rails は新しいダイジェストを読めません。この設定が止めるのはその書き換えだけです。CyberTrain でのサインアップ、パスワード変更、パスワードリセットは PBKDF2 のダイジェストを書き、そのユーザーは Rails にサインインできなくなります。Rails がユーザーをサインインさせなくなるまで、これらのページは Rails に置いておきます。
 
@@ -280,7 +280,7 @@ end
 <!-- list: points -->
 - ルート：ネストしたブロックはマッパーを受け取ります（`resources :posts do |posts| posts.resources :comments end`）。制約はラムダではなく `matches?` を持つクラスで書き、`mount` はありません（[ルーティング](requests.md#routing)）。
 - コントローラー：`def new` は `def new_action` です。コールバックのブロックはコントローラーを受け取ります（`before_action { |c| c.do_thing }`）。コンサーンは `app/controllers/concerns` に置き、ビルド時に展開されます（[コンサーン](requests.md#concerns-and-helper_method)）。
-- モデル：カラムと外部キーからの関連付けは `db/schema.rb` から来るので、モデルのファイルにはバリデーション、スコープ、コールバック、メソッドを書きます。`class Article` にスーパークラスは要りません。値を返すクエリには型付きの形（`pluck_int`、`maximum_int`）があり、Time の範囲は `where_between` です（[`where` の先のクエリ](models.md#querying-beyond-where)）。
+- モデル：カラムと外部キーからの関連付けは `db/schema.rb` から来るので、モデルのファイルにはバリデーション、スコープ、コールバック、メソッドを書きます。`class Article` にスーパークラスは要りません。値を返すクエリには型付きの形（`pluck_int`、`maximum_int`）があり、Time の範囲は `where_between` です（[`where` の先のクエリ](models.md#querying-beyond-where)）。`has_secure_password` と `generates_token_for` はそのまま使えますが、トークンのブロックはレコードを引数に取ります（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
 - ビュー：ERB は決まったメソッドの集合に対してインタプリタで実行されるので、ビューが呼ぶのはモデルの属性とヘルパーで、任意の Ruby ではありません。ロジックはヘルパーかコントローラーに移します（[Rails の ERB との違い](template-language.md#differences-from-rails-erb)）。
 - アセット：配置は Propshaft と importmap-rails のもので、`bin/importmap pin` の代わりに `cybertrain importmap pin` を使います（[アセット](assets.md)）。
 - 翻訳：`config/locales/*.yml` と `t(".title")` はキーがそのままです（[国際化](i18n.md)）。

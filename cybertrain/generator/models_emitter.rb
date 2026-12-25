@@ -85,6 +85,7 @@ module Cybertrain
         end
         AttachmentEmitter.view_names(validated.attachments).each { |m| methods << m unless methods.include?(m) }
         RichTextEmitter.view_names(validated.rich_texts).each { |m| methods << m unless methods.include?(m) }
+        SecurePasswordEmitter.all_names(validated.secure_passwords).each { |m| methods << m unless methods.include?(m) }
         # Each part builds and returns its own String: a String argument
         # appended to inside the callee does not reliably update the
         # caller's copy under Spinel (`<<` may reallocate the buffer).
@@ -102,8 +103,10 @@ module Cybertrain
                              AttachmentEmitter.many_names(validated.attachments),
                              AttachmentEmitter.reset_lines(validated.attachments))
         src << emit_validations(model, table, validated.condition_methods, validated.custom_validations, encrypted,
-                                enums, plans)
+                                enums, plans, SecurePasswordEmitter.validation_lines(validated.secure_passwords))
         src << emit_secure_tokens(validated.secure_tokens)
+        src << SecurePasswordEmitter.methods(model, validated.secure_passwords, validated.secure_defined,
+                                             nullable_digests(table, validated.secure_passwords))
         src << AttachmentEmitter.methods(validated.attachments)
         src << RichTextEmitter.methods(validated.rich_texts)
         src << emit_locking(validated.locking_column)
@@ -116,6 +119,11 @@ module Cybertrain
         src << "end\n"
         validated.sti_subclasses.each { |sub| src << emit_sti_subclass(validated, sub) }
         src
+      end
+
+      # Whether each secure password's digest column takes NULL.
+      def self.nullable_digests(table, passwords)
+        passwords.map { |s| table.columns.any? { |c| c.name == "#{s.secure_name}_digest" && c.null } }
       end
 
       # The table's exact_decimal columns (docs/design.md D187).
@@ -230,6 +238,16 @@ module Cybertrain
           src << "    end\n"
           src << "  end\n"
         end
+        unless sub.sti_writers.empty?
+          src << "\n"
+          src << "  def write_attribute(name, value)\n"
+          src << "    case name\n"
+          sub.sti_writers.each { |n| src << "    when :#{n} then self.#{n} = value\n" }
+          src << "    else super(name, value)\n"
+          src << "    end\n"
+          src << "    nil\n"
+          src << "  end\n"
+        end
         src << "end\n"
         src
       end
@@ -261,13 +279,13 @@ module Cybertrain
       # file has any. Each name is a method the model has
       # (ModelValidation.check_validation_methods).
       def self.emit_validations(model, table, names, validations, encrypted, enums = ModelInfo.no_enums,
-                                plans = ModelValidation.no_plans)
+                                plans = ModelValidation.no_plans, passwords = Array.new(0) { "" })
         src = +"\n"
         src << emit_unique_value_taken(model, table, encrypted)
         src << emit_validation_condition(names, "app/models/#{file_name(table.name)}")
         validated = Array.new(0) { "" }
         enums.each { |e| validated << e.enum_attr if e.enum_validate }
-        src << emit_custom_validations(validations, validated, plans)
+        src << emit_custom_validations(validations, validated, plans, passwords)
         enums.each { |e| src << EnumEmitter.enum_validation_method(model, e) if e.enum_validate }
         src
       end
@@ -337,12 +355,15 @@ module Cybertrain
       # methods allow it. "" without any: the stub stays. An enum's
       # `validate:` (`enums`: the attributes) runs first, as Rails declares
       # its inclusion validation at the `enum` line.
-      def self.emit_custom_validations(validations, enums = Array.new(0) { "" }, plans = ModelValidation.no_plans)
-        return "" if validations.empty? && enums.empty?
+      # A has_secure_password's own (`passwords`) come next.
+      def self.emit_custom_validations(validations, enums = Array.new(0) { "" }, plans = ModelValidation.no_plans,
+                                       passwords = Array.new(0) { "" })
+        return "" if validations.empty? && enums.empty? && passwords.empty?
 
         src = +"\n"
         src << "  def run_custom_validations(context)\n"
         enums.each { |name| src << "    #{name}__enum_validate\n" }
+        passwords.each { |call| src << "    #{call}\n" }
         validations.each do |v|
           call = custom_validation_call(v, plans)
           checks = Array.new(0) { "" }
@@ -715,6 +736,7 @@ module Cybertrain
         src << CollectionEmitter.ivars(plans)
         src << AttachmentEmitter.ivars(validated.attachments) unless validated.nil?
         src << RichTextEmitter.ivars(validated.rich_texts) unless validated.nil?
+        src << SecurePasswordEmitter.ivars(validated.secure_passwords) unless validated.nil?
         src << "    @counter_cache_found = false\n" unless plans.select { |plan| plan.counter_cache }.empty?
         # A record loaded from a row (from_row) passes no attributes: skip
         # the each, and the Proc it allocates, for every row of every query.
@@ -757,6 +779,7 @@ module Cybertrain
         virtuals.each { |n| src << "    when :#{n} then @#{n}\n" }
         readers.each { |n| src << "    when :#{n} then self.#{n}\n" }
         src << AttributesEmitter.read_arms(attribute_decls, stores)
+        src << SecurePasswordEmitter.read_arms(validated.secure_passwords) unless validated.nil?
         src << "    else nil\n"
         src << "    end\n"
         src << "  end\n"
@@ -797,6 +820,12 @@ module Cybertrain
         src << AttributesEmitter.write_arms(model, attribute_decls, stores, normalizes)
         src << RichTextEmitter.write_arms(validated.rich_texts) unless validated.nil?
         src << AttachmentEmitter.write_arms(validated.attachments) unless validated.nil?
+        unless validated.nil?
+          src << SecurePasswordEmitter.write_arms(validated.secure_passwords)
+          # The model file's own writers, as Rails calls them.
+          validated.attr_writers.each { |n| src << "    when :#{n} then self.#{n} = value\n" }
+        end
+        src << "    else unknown_attribute__write!(name)\n"
         src << "    end\n"
         src << "    nil\n"
         src << "  end\n"
@@ -833,7 +862,7 @@ module Cybertrain
       # `each`, `size`, `empty?`, which Rails' model class does not answer
       # either.
       DELEGATED = %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
-                     find_or_create_by find_or_initialize_by first last count exists? update_all delete_all
+                     find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
                      destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
                      maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                      maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by

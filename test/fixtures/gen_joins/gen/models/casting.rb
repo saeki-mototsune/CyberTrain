@@ -213,6 +213,7 @@ class Casting < Cybertrain::Model
     when :genre_id then @genre_id = Cybertrain::Cast.int(value)
     when :film then self.film = value if parent_value__assoc?(value)
     when :genre then self.genre = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

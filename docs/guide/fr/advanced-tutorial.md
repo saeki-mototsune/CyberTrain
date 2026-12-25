@@ -1,5 +1,5 @@
 ---
-source_sha256: 5ddc02f37a18ba7e67a45e67bd638da32875d1b03faa16867f3b586cdc1f749f
+source_sha256: 237b1ee81b0f4501e10c4755d2aa06226b3a9be18e8c496da0c3c6809be1d974
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -526,9 +526,10 @@ La page de connexion renvoie aussi vers une réinitialisation du mot de passe pa
 > [!RULE] has_secure_password est écrit en toutes lettres
 > ### `has_secure_password` est écrit en toutes lettres
 >
-> CyberTrain n’a pas de macro `has_secure_password`. Le générateur écrit ce
-> qu’elle définirait dans le modèle `User`, comme du code qui appartient à
-> l’application&nbsp;: `password=`, `authenticate` et
+> CyberTrain a la macro `has_secure_password`
+> ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)),
+> mais le générateur écrit ce qu’elle définirait dans le modèle `User`, comme
+> du code qui appartient à l’application et qu’elle peut modifier&nbsp;: `password=`, `authenticate` et
 > `User.authenticate_by(email_address:, password:)`. Les mots
 > de passe sont hachés par `Cybertrain::Password`, du PBKDF2-HMAC-SHA256 en
 > Ruby, 100&nbsp;000 itérations par défaut (environ 0,2&nbsp;s une fois

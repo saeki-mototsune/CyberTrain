@@ -260,6 +260,7 @@ class Boost < Cybertrain::Model
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :message then self.message = value if parent_value__assoc?(value)
     when :user then self.user = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

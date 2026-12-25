@@ -227,6 +227,7 @@ class Entry < Cybertrain::Model
     when :entryable_id then @entryable_id = Cybertrain::Cast.int(value)
     when :title then @title = Cybertrain::Cast.str(value)
     when :entryable then self.entryable = value
+    else unknown_attribute__write!(name)
     end
     nil
   end

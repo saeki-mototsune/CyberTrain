@@ -89,6 +89,7 @@ class User < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

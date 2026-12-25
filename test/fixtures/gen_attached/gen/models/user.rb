@@ -126,6 +126,7 @@ class User < Cybertrain::Model
     when :name then @name = Cybertrain::Cast.str(value)
     when :avatar then self.avatar = Cybertrain::Storage.attachable_of(value)
     when :photos then self.photos = Cybertrain::Storage.attachables_of(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

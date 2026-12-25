@@ -1,5 +1,5 @@
 ---
-source_sha256: a176989e6a47683dc9de0263c7bd2b3d8300ea37c148b38e038a55540bf11786
+source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -201,13 +201,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` 虽然不会抛出异常，仍然是错误：记录会丢弃这个键，值永远不会保存。请像修正拼错的列名那样修正它。
+`model-unassignable-key` 就是该行运行时会抛出的 `Cybertrain::UnknownAttributeError`。请像修正拼错的列名那样修正它。
 
 为了知道 `@article` 是什么，检查会追踪给它赋值的代码：模型的类、记录、关系、记录的 Array、String、Time。只有读到了给出这个值的每一处，而且它在那里可能属于的类都没有这个名字时，才会报告。所以，对于看不到调用者的方法参数、由读不到的方法赋值的变量、可能被无法追踪的代码改动的 Array、定义了两次的方法，以及被 `method_missing`、`class_eval` 或未知的 `include` 打开的类，它什么也不说。值可能为 nil 也不会报告。
 
@@ -257,7 +257,7 @@ end
 ```text 输出 — cybertrain check
 this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
 Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
-Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+Article has no attribute "email": it raises when a request sends it [params-unassignable]
 ```
 
 检查从 `model:` 或 `url:` 得知表单发送到哪些动作，并跟踪这些动作读取什么：`permit`、`expect`、`params[:name]`，以及随之运行的回调和 concern。已禁用或只读的字段、只供脚本使用的字段（`data:`）、代码在别处提到名字的字段，都不作检查；把参数交给检查无法跟踪之处的动作也一样。直接用 HTML 写的 `<input>` 不看。

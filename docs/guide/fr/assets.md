@@ -1,6 +1,6 @@
 ---
 description: "Feuilles de style, images et JavaScript dans CyberTrain : digérés dans public/assets/ par spin run gen, écrits par les helpers et l’import map, en cache un an."
-source_sha256: 6f909d3fb08f6426df81e75519e6841c905494c97556eb975b9d0102d24f21d6
+source_sha256: 30efd59922fae33010b81247908b6d45bb4886ba9d0632ff17adf5a00b02c7a8
 ---
 # Assets
 
@@ -47,7 +47,7 @@ Le chemin est résolu par rapport au répertoire **logique** de la feuille de st
 <%= asset_path "logo.svg" %>                    <%# /assets/logo-8177afd7.svg %>
 ```
 
-`stylesheet_link_tag` ajoute `.css` et `javascript_include_tag` `.js` quand le nom n’en a pas&nbsp;; les deux prennent `nonce: true`, et `stylesheet_link_tag` prend `media:`. Une URL avec un schéma (ou `//`, `data:`) est écrite telle quelle, de même qu’un chemin qui commence par `/`. Un nom logique inconnu lève `Cybertrain::Assets::UnknownAsset` hors production (`asset "logo.png" is not in app/assets, app/javascript or vendor/javascript (run spin run gen)`)&nbsp;; la production le journalise une fois et écrit `/assets/<nom>`. Les signatures complètes sont dans [le langage de templates](template-language.md#helpers-and-the-form-builder).
+`stylesheet_link_tag` ajoute `.css` et `javascript_include_tag` `.js` quand le nom n’en a pas&nbsp;; les deux prennent `nonce: true`, et écrivent toute autre option comme attribut (`media:`, `defer: true`, `data: { turbo_track: "reload" }`). Une URL avec un schéma (ou `//`, `data:`) est écrite telle quelle, de même qu’un chemin qui commence par `/`. Un nom logique inconnu lève `Cybertrain::Assets::UnknownAsset` hors production (`asset "logo.png" is not in app/assets, app/javascript or vendor/javascript (run spin run gen)`)&nbsp;; la production le journalise une fois et écrit `/assets/<nom>`. Les signatures complètes sont dans [le langage de templates](template-language.md#helpers-and-the-form-builder).
 
 ## L’import map
 

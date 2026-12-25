@@ -28,9 +28,7 @@ CyberTrain application. `cybertrain port --setup` wrote this directory:
    on meanwhile with what does not depend on it.
 4. **One resource at a time**, finished and committed before the next.
 5. **Look it up, do not guess.** A helper or option that is not in the guides
-   may be ignored without an error, and so is a name in `new`, `create` or
-   `update` that is no column: `user.update(password: "...")` answers true and
-   changes nothing. The guides are at
+   may be ignored without an error. The guides are at
    https://www.cybertrain.dev/guide/ and the framework's source is where
    `AGENTS.md` says.
 6. When CyberTrain lacks something that Rails has, write it down under *Left

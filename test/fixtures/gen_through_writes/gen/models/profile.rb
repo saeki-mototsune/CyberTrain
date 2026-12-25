@@ -169,6 +169,7 @@ class Profile < Cybertrain::Model
     when :author_id then @author_id = Cybertrain::Cast.int(value)
     when :bio then @bio = Cybertrain::Cast.str_or_nil(value)
     when :author then self.author = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

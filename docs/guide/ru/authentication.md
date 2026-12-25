@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication пишет вход в код приложения, как Rails 8, плюс то, что даёт Devise: сброс пароля, подтверждение, блокировку, админов."
-source_sha256: 5ccd712da058bca7fc5688a0290b95fa5c163ace0d3969a4344abe620e1d5623
+source_sha256: c232bb5a781f381452356fcb0e3fbd38af5e23b3724efb884a2bdf609e9c10c2
 ---
 # Аутентификация
 
@@ -174,6 +174,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 | API | Что делает |
 | --- | --- |
 | `Cybertrain::Password` | дайджесты PBKDF2-HMAC-SHA256: `hash`, `verify?`, `verify_serialized`, `dummy_digest`, `pad_failure`, `needs_rehash?`, `rehash_bcrypt`, `session_key`, `session_key_matches?` ([docs/design.md](../design.md) D25, D101); `verify?` читает и дайджесты bcrypt из Rails (D97) |
+| `has_secure_password`, `generates_token_for` | пароль и подписанные токены модели, как в Rails ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)) |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` даёт `"<id>--<expires>--<hmac>"`; `id_from(token)`; `valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | то, что возвращает метод почтовика: `deliver_later` (задание) или `deliver_now` |
 | `Session#restart_lifetime!`, `stamp_lifetime!(seconds, persistent)` | собственный срок входа и cookie на сеанс браузера |

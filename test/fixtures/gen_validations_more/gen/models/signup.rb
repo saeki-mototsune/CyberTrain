@@ -248,6 +248,7 @@ class Signup < Cybertrain::Model
     when :code_confirmation then @code_confirmation = Cybertrain::Cast.str_or_nil(value)
     when :terms_of_service then @terms_of_service = Cybertrain::Cast.str_or_nil(value)
     when :eula then @eula = Cybertrain::Cast.str_or_nil(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

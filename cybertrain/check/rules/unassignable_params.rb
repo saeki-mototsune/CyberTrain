@@ -5,8 +5,9 @@ module Cybertrain
   module Check
     module Rules
       # A name in a `permit` or an `expect` whose result is given to a record
-      # that has no attribute for it: the value is let through, and dropped.
-      # A name that the controller's code reads by itself is none.
+      # that has no attribute for it: the line raises UnknownAttributeError
+      # when a request sends one. A name that the controller's code reads by
+      # itself is none.
       module UnassignableParams
         RULE = "params-unassignable"
         RULES = [Rule.new(RULE, "warning", "a permitted parameter that the record it is given to has no attribute for")]
@@ -100,7 +101,7 @@ module Cybertrain
             fixes = PendingMigrations.fixes(@app, name)
             fixes << Fix.replace("use #{close}", span, close) if close && word&.slice == name
             fixes << Fix.hint(remedy(model, name))
-            @findings.add(RULE, span, "#{model} has no attribute \"#{name}\": what is permitted here is dropped",
+            @findings.add(RULE, span, "#{model} has no attribute \"#{name}\": it raises when a request sends it",
                           did_you_mean: near, fixes: fixes)
           end
 

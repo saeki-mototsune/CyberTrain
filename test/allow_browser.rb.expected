@@ -1,0 +1,9 @@
+ok   identify names the browser and its version
+ok   older? compares number by number
+ok   versions: :modern refuses an older browser with 406 and lets the others in
+ok   every Internet Explorer is refused by :modern
+ok   except: leaves an action alone, and a subclass inherits the line
+ok   a Hash names the browsers, false refuses one whatever its version, block: answers
+ok   the page is public/406-unsupported-browser.html
+ok   versions: takes :modern or a Hash
+8 tests, 38 assertions, 0 failures

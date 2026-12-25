@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 7613ef9168eca1630d0e4a2d84a0a32a4c5382fbcfa4d9083d89b44d0e570ed9
+source_sha256: 94d1268bfc31c94f8d8bba4764335d0b24aa6481ab0eb004a5f50a2440900f8b
 ---
 # 模型与数据库
 
@@ -313,8 +313,10 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 | `select(:id, :title)` | 相同，且 `id` 总会被读取 |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | 相同 |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
-| `create!`, `record.update_columns(views: 0)` | 相同 |
+| `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | 相同 |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 相同；SQL 条件写作 `where("...").exists?` |
 
+- 如果传给 `new`、`create`、`update` 或 `assign_attributes` 的名称在模型中没有写方法，它们会抛出 `Cybertrain::UnknownAttributeError`（`unknown attribute 'titel' for Article.`）。模型文件中的 `attr_accessor` 或 `def headline=(text)` 都算写方法。
 - `where` 的 Hash 中的 Range 只接受 Integer 端点。Time、Date、Float 和 String 边界走 `where_between`，其 Time 和 Date 边界按存储文本比较（文本的顺序与时刻的顺序一致，也正是 Rails 存储的文本：[日期时间与 `db normalize`](#datetimes-and-db-normalize)）。
 - String 条件会被加上括弧，所以其中的 `OR` 不会外溢。它的绑定值是标量：`where("id IN (?)", ids)` 会抛出异常；请写 `where(id: ids)`。
 - `a.or(b)` 是 `((a) OR (b))`；两者的排序、limit、offset 和 `distinct` 必须一致。
@@ -719,6 +721,34 @@ end
 新令牌并保存记录,`ApiKey.generate_unique_secure_token` 不需要记录就返回一个新令牌。
 `length:` 默认为 24,不能更短;不支持 `on: :initialize`,所以令牌在 `save` 时
 而不是 `new` 时出现。与 Rails 一样,不会在表中检查重复:请给该列加唯一索引。
+
+## 密码与签名令牌
+
+```ruby
+# app/models/user.rb
+class User
+  has_secure_password
+
+  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
+    user.email_address
+  end
+end
+```
+
+`has_secure_password` 需要一个 `password_digest` 列，它为模型提供与 Rails 相同的功能：
+
+- `password=` 用 `Cybertrain::Password`（PBKDF2）做哈希并写入该列。空 String 会被忽略，nil 会清空摘要。
+- `user.authenticate(plain)` 返回 true 或 false，而 Rails 返回记录或 false。它也能校验 Rails 写下的 bcrypt 摘要，并在第一次成功时替换它，除非设置了 `Cybertrain::Password.rehash_bcrypt = false`。
+- `User.authenticate_by(email_address: address, password: plain)` 返回记录或 nil，对未知地址花费同样长的时间。
+- 密码必须存在，最多 1,024 字节（Rails 为 72），给出 `password_confirmation` 时必须与它一致；给出 `password_challenge` 时，它必须是当前密码。`validations: false` 会省去这些校验。
+- `user.password_reset_token` 和 `User.find_by_password_reset_token(token)` 的令牌在 15 分钟内、且密码未更改时有效。`reset_token: false` 会省去它们。
+- `has_secure_password :pin` 使用 `pin_digest`，提供 `authenticate_pin`，不提供 `authenticate_by` 和重置令牌。
+
+这一声明要写在一行内，选项用字面量。模型文件中的同名方法会取代生成的方法。
+
+`generates_token_for` 声明一种签名令牌。`user.generate_token_for(:email_confirmation)` 生成一个可以安全放进 URL 的令牌，`User.find_by_token_for(:email_confirmation, token)` 返回对应的记录；令牌错误、已过期，或块返回的值在此之后已改变时返回 nil。`find_by_token_for!` 则抛出 `Cybertrain::InvalidToken`。块以记录为参数，而 Rails 以记录自身的身份执行它。令牌用 `CYBERTRAIN_SECRET_KEY_BASE` 签名，所以 Rails 生成的令牌在这里无效。
+
+`cybertrain generate authentication` 会把同样的方法写进应用自己的 `User`（[认证](authentication.md)）。
 
 ## 枚举（enum）
 

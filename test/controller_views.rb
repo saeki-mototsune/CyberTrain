@@ -67,6 +67,11 @@ class PostsController < Cybertrain::Controller
   def missing
   end
 
+  def elsewhere
+    @post = Post.new(7, "Elsewhere")
+    render "assets/index_of_post", status: :not_found
+  end
+
   # What gen/controllers.rb emits for this class.
   def view_assigns
     { "posts" => @posts, "post" => @post }
@@ -197,6 +202,7 @@ def dispatch(action)
   when :bare then c.process(:bare) { |x| x.bare }
   when :other then c.process(:other) { |x| x.other }
   when :missing then c.process(:missing) { |x| x.missing }
+  when :elsewhere then c.process(:elsewhere) { |x| x.elsewhere }
   else raise ArgumentError, "no route for #{action}"
   end
   c
@@ -231,6 +237,13 @@ test "render :new, status: :unprocessable_entity" do
   assert_equal "new", c.action_name
   assert_includes c.response.body, "<h1>New post</h1>\n<form><input name=\"post[title]\" value=\"Draft\"></form>\n"
   assert_includes c.response.body, "<!DOCTYPE html>"
+end
+
+test "render \"dir/name\" renders another controller's template, its bare partials from this one's directory" do
+  c = dispatch(:elsewhere)
+  assert_equal 404, c.response.status
+  assert_includes c.response.body, "<!DOCTYPE html>"
+  assert_includes c.response.body, "<p>Elsewhere</p>\n<form><input name=\"post[title]\" value=\"Elsewhere\"></form>\n"
 end
 
 test "render partial: renders _form without the layout" do

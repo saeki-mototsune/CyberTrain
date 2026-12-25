@@ -172,8 +172,7 @@ module Cybertrain
 
           def bang(use)
             case use.name
-            when "update!" then [Fix.hint("use update and look at its answer, or assign_attributes and then save!")]
-            when "destroy!", "delete" then [Fix.hint("use destroy")]
+            when "delete" then [Fix.hint("use destroy")]
             when "update_attributes" then [renamed(use, "update")]
             end
           end

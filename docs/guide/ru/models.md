@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 7613ef9168eca1630d0e4a2d84a0a32a4c5382fbcfa4d9083d89b44d0e570ed9
+source_sha256: 94d1268bfc31c94f8d8bba4764335d0b24aa6481ab0eb004a5f50a2440900f8b
 ---
 # Модели и база данных
 
@@ -588,8 +588,13 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 | `select(:id, :title)` | То же, и `id` загружается всегда |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | То же |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
-| `create!`, `record.update_columns(views: 0)` | То же |
+| `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | То же |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | То же; условие на SQL пишется как `where("...").exists?` |
 
+- `new`, `create`, `update` и `assign_attributes` бросают
+  `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
+  Article.`) для имени, у которого в модели нет метода записи. Методом записи
+  считаются и `attr_accessor`, и `def headline=(text)` в файле модели.
 - Range в Hash для `where` принимает концы Integer. Границы
   Time, Date, Float и String идут через `where_between`, чьи границы Time и
   Date сравниваются
@@ -1207,6 +1212,54 @@ end
 `length:` по умолчанию 24 и не может быть меньше; `on: :initialize` недоступен,
 поэтому токен появляется при `save`, а не при `new`. Как и в Rails, таблица на
 дубликаты не проверяется: добавьте столбцу уникальный индекс.
+
+## Пароли и подписанные токены
+
+```ruby
+# app/models/user.rb
+class User
+  has_secure_password
+
+  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
+    user.email_address
+  end
+end
+```
+
+`has_secure_password` нужен столбец `password_digest`; модель получает то же,
+что и в Rails:
+
+- `password=` хеширует пароль в столбец через `Cybertrain::Password` (PBKDF2).
+  Пустая String игнорируется, а nil очищает дайджест.
+- `user.authenticate(plain)` отвечает true или false, тогда как Rails отвечает
+  записью или false. Дайджест bcrypt, записанный Rails, тоже проверяется и
+  заменяется при первом успехе, если не задано
+  `Cybertrain::Password.rehash_bcrypt = false`.
+- `User.authenticate_by(email_address: address, password: plain)` отвечает
+  записью или nil и тратит столько же времени на неизвестный адрес.
+- Пароль обязателен, занимает не более 1024 байт (в Rails — 72) и должен
+  совпадать с `password_confirmation`, если оно передано. `password_challenge`,
+  если передан, должен быть текущим паролем. `validations: false` убирает эти
+  проверки.
+- `user.password_reset_token` и `User.find_by_password_reset_token(token)`
+  действуют 15 минут и до смены пароля. `reset_token: false` убирает их.
+- `has_secure_password :pin` работает со столбцом `pin_digest` и даёт
+  `authenticate_pin`, но не `authenticate_by` и не токен сброса.
+
+Пишите объявление в одну строку, с литералами в параметрах. Метод с тем же
+именем в файле модели заменяет сгенерированный.
+
+`generates_token_for` объявляет вид подписанного токена.
+`user.generate_token_for(:email_confirmation)` создаёт токен, пригодный для URL,
+а `User.find_by_token_for(:email_confirmation, token)` отвечает записью или nil,
+если токен неверен или просрочен либо если с тех пор изменилось то, что отвечает
+блок. `find_by_token_for!` вместо этого бросает `Cybertrain::InvalidToken`. Блок
+принимает запись, тогда как Rails выполняет его от имени записи. Токены
+подписаны ключом `CYBERTRAIN_SECRET_KEY_BASE`, поэтому созданные в Rails здесь не
+действуют.
+
+`cybertrain generate authentication` записывает те же методы явно в `User`
+приложения ([Аутентификация](authentication.md)).
 
 ## Перечисления (enum)
 

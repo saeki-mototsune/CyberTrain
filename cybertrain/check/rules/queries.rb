@@ -65,12 +65,12 @@ module Cybertrain
             "left_outer_joins" => :joined, "missing" => :joined, "associated" => :joined
           }.freeze
           # Methods that take a Hash whose keys are columns.
-          KEYED = %w[where not find_by find_by! find_or_create_by find_or_initialize_by order update_all update_counters
-                     update_columns].freeze
+          KEYED = %w[where not find_by find_by! exists? find_or_create_by find_or_initialize_by order update_all
+                     update_counters update_columns].freeze
           # Those that compare an encrypted column, or write one.
-          ENCRYPTED = %w[where not find_by find_by! find_or_create_by find_or_initialize_by where_like where_between
-                         increment update_all update_counters].freeze
-          JSON = %w[where not find_by find_by! find_or_create_by find_or_initialize_by where_between].freeze
+          ENCRYPTED = %w[where not find_by find_by! exists? find_or_create_by find_or_initialize_by where_like
+                         where_between increment update_all update_counters].freeze
+          JSON = %w[where not find_by find_by! exists? find_or_create_by find_or_initialize_by where_between].freeze
           # Those that read an exact_decimal column's cells as numbers.
           INEXACT = /\A(?:where_like|(?:pluck|sum|minimum|maximum)_(?:int|float|time)(?:_by)?|average(?:_by)?)\z/
           PLUCKS = { string: "pluck_str", text: "pluck_str", integer: "pluck_int", bigint: "pluck_int",
@@ -450,7 +450,7 @@ module Cybertrain
 
           INSTEAD = {
             "last" => "use order(id: :desc).limit(n).to_a", "order" => "write order(\"title, id\") or order(title: :asc, id: :desc)",
-            "exists?" => "write where(...).exists?", "find_by" => "write where(\"title = ?\", title).first",
+            "find_by" => "write where(\"title = ?\", title).first",
             "find" => "write where(id: ids).to_a", "count" => "write where(...).count, or count_by(:column)",
             "destroy_all" => "write where(...).destroy_all", "delete_all" => "write where(...).delete_all"
           }.freeze

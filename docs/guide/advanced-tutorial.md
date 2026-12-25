@@ -524,8 +524,10 @@ mail needs the SMTP settings and, in production, `BLOG_BASE_URL`
 > [!RULE] has_secure_password is written out
 > ### `has_secure_password` is written out
 >
-> CyberTrain has no `has_secure_password` macro. The generator writes what it
-> would define into the `User` model, as code the application owns:
+> CyberTrain has the `has_secure_password` macro
+> ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)), but
+> the generator writes what it would define into the `User` model, as code the
+> application owns and can change:
 > `password=`, `authenticate` and
 > `User.authenticate_by(email_address:, password:)`. Passwords are hashed by
 > `Cybertrain::Password`, PBKDF2-HMAC-SHA256 in Ruby, 100,000 iterations by

@@ -222,6 +222,7 @@ class Note < Cybertrain::Model
     when :notable_type then @notable_type = Cybertrain::Cast.str_or_nil(value)
     when :notable_id then @notable_id = Cybertrain::Cast.int_or_nil(value)
     when :notable then self.notable = value
+    else unknown_attribute__write!(name)
     end
     nil
   end

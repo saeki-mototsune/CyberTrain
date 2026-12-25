@@ -190,6 +190,23 @@ class Article < Cybertrain::Model
   # @api public
   def self.find_by(conditions) = all.find_by(conditions)
 
+  # The record that a token of {Cybertrain::Model#generate_token_for} was
+  # made for; nil when the token is not one of this purpose, has expired, or
+  # what its block answers has changed.
+  # @example
+  #   User.find_by_token_for(:password_reset, params[:token])
+  # @param purpose [Symbol]
+  # @param token [String, nil]
+  # @return [Article, nil]
+  # @api public
+  def self.find_by_token_for(purpose, token); end
+
+  # {.find_by_token_for}, raising instead of answering nil.
+  # @return [Article]
+  # @raise [Cybertrain::InvalidToken] `"invalid password_reset token"`
+  # @api public
+  def self.find_by_token_for!(purpose, token); end
+
   # @see ArticleRelation#find_by!
   # @return [Article]
   # @raise [Cybertrain::RecordNotFound] `"Couldn't find Article"`
@@ -791,6 +808,32 @@ class ArticleRelation < Cybertrain::Relation
   # @raise [Cybertrain::RecordNotFound] `"Couldn't find Article"`
   # @api public
   def find_by!(conditions); end
+
+  # Whether a row matches: the relation's, or among them the one with this
+  # id or these columns. The relation itself is not narrowed.
+  # @example
+  #   Article.exists?(5)
+  #   Article.where(status: "draft").exists?(title: "Hello")
+  # @param conditions [Integer, String, Hash{Symbol => Object}, nil] an id or a Hash of columns
+  # @return [Boolean]
+  # @api public
+  def exists?(conditions = nil); end
+
+  # Whether there is a row; with a block, whether it holds for one of the
+  # records.
+  # @return [Boolean]
+  # @api public
+  def any?(&blk); end
+
+  # The opposite of {#any?}.
+  # @return [Boolean]
+  # @api public
+  def none?(&blk); end
+
+  # Whether there is more than one row.
+  # @return [Boolean]
+  # @api public
+  def many?; end
 
   # {#find_by}, or else {Article.create} with the same attributes.
   # @example

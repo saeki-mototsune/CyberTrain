@@ -288,6 +288,7 @@ class Task < Cybertrain::Model
     when :state then state__enum_assign(value)
     when :priority then priority__enum_assign(value)
     when :kind then kind__enum_assign(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end
