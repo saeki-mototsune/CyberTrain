@@ -1,5 +1,5 @@
 ---
-source_sha256: f0db7a60a0238b6c9197ff8247564a196686a3089fe506c4d14084ec8d09ccdb
+source_sha256: 9136e3534bf2c15bf226256de5781a8bdff06e4f375c870856a4018735248092
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -95,7 +95,7 @@ app/models/post.rb:9: gen reads scope only at the start of a line of its own in 
 ```
 
 Certains codes Ruby sont valides et veulent dire plus que ce que gen peut voir.
-Ils ne sont pas signalés&nbsp;:
+gen ne les signale pas&nbsp;:
 
 - Une déclaration sous un `if`, ou suivie d’un `if`, est lue quelle que soit la
   condition.
@@ -105,6 +105,11 @@ Ils ne sont pas signalés&nbsp;:
   (`instance_variable_set`, un `attr_writer`) n’arrive pas à la vue.
 - `helper_method` ou `layout` appelés depuis une méthode de classe à vous ne font
   rien.
+
+gen ne regarde pas si ce que nomme une déclaration ou un template existe&nbsp;:
+la méthode d’un callback, l’action d’une route, un partiel, un helper, une
+traduction. `cybertrain check` le fait, avant chaque build et chaque test
+([Vérifier une application](check.md)).
 
 ## Sous-systèmes
 

@@ -40,8 +40,37 @@ Check these before either path:
   parts that need it in Rails.
 - What Rails has and CyberTrain leaves out is listed in
   [Differences from Rails](how-it-works.md#differences-from-rails): among
-  others, Rack middleware, `mount` in the routes, and Active Storage variants
-  and direct uploads.
+  others, Rack middleware and `mount` in the routes.
+
+### Ask for a report
+
+`cybertrain port --report` reads a Rails application and prints, in Markdown,
+what a port takes. It reads the files as text: the application is not
+started, and nothing is written into it.
+
+```shell terminal — any directory
+cybertrain port --report ~/src/shop > report.md
+```
+
+<!-- list: points -->
+- Every file and production gem is counted as *as is*, *rewrite*,
+  *unsupported* or *check* (a reader has to decide), and each thing found
+  has what to write instead and a size: one line, a local rewrite, or a
+  decision. The sizes are not hours.
+- The changes that raise no error and still answer something else are marked
+  **Silent**.
+- It ends with an order of work, one resource at a time, and the routes to
+  compare for each.
+- The memory, start time and size after the port are estimates, from the
+  ratios measured on the two applications of
+  [docs/benchmark.md](../benchmark.md), not measurements of yours.
+  `--rails-rss MB`, `--rails-boot SECONDS` and `--rails-size MB` apply the
+  ratios to your application's own figures.
+
+`--full` names every place with its file and line, and `--json` writes the
+same for a program, with the source lines, which may hold secrets. The report does not see what only happens at run time,
+such as a method called by a computed name. It reads Ruby with Prism, which
+Ruby 3.3 and later include; on Ruby 3.2, run `gem install prism` first.
 
 ## Incremental migration
 
@@ -275,8 +304,10 @@ it with SQLite's backup,
 stopped, not by copying the file under a running Rails: committed writes may
 still be in its `-wal` file. It writes
 `db/schema.rb` from the database, and the models are generated from it.
-Rails' migration files are not copied: new migrations start from here, and
-`cybertrain db status` lists Rails' as `applied (no file)`. What converts and
+`cybertrain test` builds its database from `db/migrate` alone, so copy Rails'
+migrations too, under the same file names, with `Cybertrain::Migration::Base`
+as their superclass: the database has their versions already, so none runs
+there again. What converts and
 what does not, join tables and non-integer keys among them, is in
 [Taking over a database Rails created](models.md#taking-over-a-database-rails-created).
 
@@ -421,3 +452,79 @@ Run `cybertrain server` while porting: Ruby changes answer at once from a
 CRuby preview, and a change Spinel cannot compile shows its compiler output
 in the page while the preview keeps serving
 ([The development loop](how-it-works.md#the-development-loop)).
+
+## Compare the answers
+
+A port is finished when it answers what Rails answered. `cybertrain port`
+records the requests a Rails application gets, sends them to the CyberTrain
+application and shows every difference.
+
+### Record on Rails
+
+```shell terminal — any directory
+cybertrain port --record ~/src/shop
+cd ~/src/shop && CYBERTRAIN_RECORD=first bin/rails server
+```
+
+The first command writes one initializer into the Rails application; without
+`CYBERTRAIN_RECORD` it does nothing, and it refuses to run in production.
+Open the application on port 3000 in a private browser window, sign in, and
+use every page and form that the port has to keep. The recording, in
+`tmp/cybertrain_record/first`, starts with a copy of the SQLite database as
+it was before the first request.
+
+<!-- list: points -->
+- The answers are stored as they are, with whatever personal data they show:
+  record on development data. Git ignores the directory.
+- Values that `filter_parameters` hides, such as passwords, are recorded as
+  `[FILTERED]`, and a replayed sign-in needs them. Write them into
+  `secrets.json` in the recording, `{"password": "..."}`, or start the
+  server with `CYBERTRAIN_RECORD_SECRETS=1` as well, which writes the file.
+- Run the server as one process: with several, only one of them records, and
+  the replay refuses the recording.
+- Remove `config/initializers/cybertrain_recorder.rb` at the end.
+
+### Replay on CyberTrain
+
+```shell terminal — the CyberTrain application's directory
+cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
+```
+
+This runs the application under CRuby, in the test environment, on a copy of
+the recorded database, and sends the requests in their order, each at the
+time it was recorded. Values that are new in every answer (CSRF tokens, asset
+digests, signed ids) and spellings that mean the same count as equal; the
+report ends with how many there were. It also lists the routes nobody
+recorded, and those that only redirected or failed. Uploads and mail of the
+replay go nowhere: the application's own files are not touched.
+
+Fix each difference in the application; the exception behind an answer of 500
+is in `tmp/port-compare.log`. A difference that is to stay goes, as the
+report prints it and with its reason, into `port/accepted.yml`:
+
+```yaml port/accepted.yml
+- request: "*"
+  difference: header x-xss-protection
+  rails: '0'
+  cybertrain: ''
+  reason: 0 turns off a filter that browsers no longer have
+```
+
+The command exits with 0 when no difference is left unexplained. An entry
+that matches nothing any more fails too, so that it cannot hide the next
+difference. `--only '/articles*'` compares a part, for porting one resource
+at a time; every request is still sent, as later ones depend on earlier
+writes. `--full` prints everything the report cuts.
+
+<!-- list: points -->
+- With MySQL there is no copy of the database. Restore one from before the
+  recording, start the application on it with `CYBERTRAIN_ENV=test
+  CYBERTRAIN_TEST_CLOCK=1`, and pass its address as `--url`. That one uses the
+  files and the mail server it is set up with.
+- Only the database is copied: files that Active Storage keeps are not.
+- Links that `*_url` writes start with `Cybertrain.url_root`,
+  `http://localhost:3000` unless the application sets it. Recorded on another
+  port, they differ.
+- WebSockets, event streams, jobs, mail and what a script does in the browser
+  are not compared, nor is the content of CSS and JavaScript files. Test
+  those ([Testing](testing.md)).

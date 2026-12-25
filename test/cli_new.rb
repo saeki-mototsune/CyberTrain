@@ -319,7 +319,7 @@ test "ci.yml has two stages: the tests under CRuby, then compiled" do
   run = "        env:\n" \
         "          CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}\n" \
         "        run: ruby -I \"$CYBERTRAIN_PATH\" \"$CYBERTRAIN_PATH/exe/cybertrain\""
-  assert_includes ci, "      - name: spin.lock and gen/ are current\n#{run} check\n"
+  assert_includes ci, "      - name: The rules pass, and spin.lock and gen/ are current\n#{run} check\n"
   assert_includes ci, "      - name: Tests\n#{run} test\n"
   assert_includes ci, "    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ci:compiled')\n"
   assert ci.end_with?("      - name: Tests (compiled)\n#{run} test --compiled\n"), "the compiled tests are the last step"

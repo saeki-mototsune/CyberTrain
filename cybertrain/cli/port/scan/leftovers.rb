@@ -1,0 +1,86 @@
+require "cybertrain/cli/port/source"
+require "cybertrain/cli/port/rules/ruby"
+
+module Cybertrain
+  module CLI
+    module Port
+      # The last scan: a line of app/ or lib/ that names a class of Rails and
+      # that no other scan has a finding on. Without it a name that no rule
+      # knows would leave its file as it is.
+      class LeftoverScan < Scan
+        FILES = ["app/**/*.rb", "lib/**/*.rb"].freeze
+        RAILS = /\A(Rails|Turbo|Active(Record|Model|Support|Storage|Job)|AbstractController|(Signed)?GlobalID|
+                    Action(Controller|Dispatch|View|Text|Mailer|Cable|Pack|Mailbox))(::|\z)/x
+        # What the framework defines under Rails' names.
+        DEFINED = %w[ActiveSupport::Concern ActiveSupport::TestCase ActionDispatch::IntegrationTest
+                     ActionDispatch::SystemTestCase ActionMailer::TestCase ActionView::TestCase].freeze
+        # How many calls after the constant the text names (`Rails.application.name`).
+        CALLS = 2
+
+        # +findings+: those of the other scans.
+        def initialize(source, findings)
+          super(source)
+          @told = findings.to_h { |finding| [[finding.path, finding.line], true] }
+        end
+
+        private
+
+        def scan
+          @own = {}
+          paths = @source.files(*FILES)
+          paths.each { |path| @source.guard(path) { define(@source.ruby(path), "") } }
+          paths.each do |path|
+            @path = path
+            @source.guard(path) { walk(@source.ruby(path), []) }
+          end
+        end
+
+        # The application's own classes inside a module of Rails' name
+        # (`module ActionPack; module Passkey`); the module alone stays Rails'.
+        def define(node, scope)
+          if node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
+            scope = [scope, node.constant_path.slice.delete_prefix("::")].reject(&:empty?).join("::")
+            @own[scope] = true if scope.include?("::")
+          end
+          node&.compact_child_nodes&.each { |child| define(child, scope) }
+        end
+
+        # +around+: the nodes that +node+ is in, the outermost first.
+        def walk(node, around)
+          case node
+          when nil, Prism::DefinedNode then return
+          when Prism::ConstantReadNode, Prism::ConstantPathNode then return constant(node, around)
+          when Prism::ClassNode then return [node.superclass, node.body].each { |part| walk(part, [*around, node]) }
+          when Prism::ModuleNode then return walk(node.body, [*around, node])
+          end
+          node.compact_child_nodes.each { |child| walk(child, [*around, node]) }
+        end
+
+        def constant(node, around)
+          name = node.slice.delete_prefix("::")
+          place = [@path, node.location.start_line]
+          return if @told.key?(place) || !name.match?(RAILS) || DEFINED.include?(name) || own?(name)
+
+          @told[place] = true
+          hit("ruby.rails_name", @path, node, phrase(node, around))
+        end
+
+        def own?(name)
+          parts = name.split("::")
+          (2..parts.size).any? { |size| @own.key?(parts.first(size).join("::")) }
+        end
+
+        def phrase(node, around)
+          text = node.slice
+          around.last(CALLS).reverse_each do |outer|
+            break unless outer.is_a?(Prism::CallNode) && outer.receiver.equal?(node) && outer.name.match?(/\A\w/)
+
+            text += ".#{outer.name}"
+            node = outer
+          end
+          text
+        end
+      end
+    end
+  end
+end

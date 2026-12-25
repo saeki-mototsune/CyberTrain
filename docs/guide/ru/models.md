@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 0e8f84a77e06f3ec6afba543e311b6b136c80b7afdeddc0cf0695237db9cb2a6
+source_sha256: 89822cf1901b79aeb0d9182269748b1d0b108856515be5550ce09ddcbee91e73
 ---
 # Модели и база данных
 
@@ -1305,8 +1305,9 @@ tracking (`remember_me_changed?`); нет `store` (text-колонки, кото
 ```ruby
 # app/controllers/articles_controller.rb
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.page(params.page_number, per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.page(params.page_number, per: 20)
+  @articles = articles.to_a
 end
 ```
 
@@ -1334,8 +1335,8 @@ min: 1, max: 100)` — такое же ограниченное чтение д�
 `per`, `row_offset`, `next?` (определяется одним
 `SELECT 1 ... LIMIT per + 1` по окну, без `COUNT(*)`), `prev?`,
 `next_number`, `prev_number`. Строки остаются в relation, поэтому
-`@articles.each` выдаёт типизированные `Article`; `per` вне 1..1000 — это
-`ArgumentError`.
+`articles.to_a` даёт их массивом типизированных `Article`, по которому и идёт цикл
+в шаблоне; `per` вне 1..1000 — это `ArgumentError`.
 
 `paginate @page, path` выводит `<nav class="pager">` со ссылкой
 «Newer» (`rel="prev"`), «Page N» и ссылкой «Older» (`rel="next"`); каждая
@@ -1345,7 +1346,7 @@ min: 1, max: 100)` — такое же ограниченное чтение д�
 собственной строкой запроса (`"/search?q=x"`) использует вместо этого её.
 
 Представление index из скаффолда выводит все записи; чтобы разбить его на
-страницы, добавьте три строки выше.
+страницы, добавьте четыре строки выше.
 
 ### Постраничный вывод по ключу
 
@@ -1356,8 +1357,9 @@ min: 1, max: 100)` — такое же ограниченное чтение д�
 
 ```ruby
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.keyset_page(after: params[:after], per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.keyset_page(after: params[:after], per: 20)
+  @articles = articles.to_a
 end
 ```
 
@@ -1661,10 +1663,12 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
    `db migrate`, печатает `wrote .../db/schema.rb from <path>` и больше
    ничего не делает. После этого `cybertrain db migrate` не находит, что
    применять, и генерирует модели.
-3. Не копируйте `db/migrate/*.rb` из Rails: новые миграции начинаются
-   отсюда. У версий Rails, уже записанных в `schema_migrations` (у обоих одна
-   и та же таблица), здесь нет файлов, поэтому мигратор их не выполняет и не
-   откатывает, а `db status` показывает их как `applied (no file)`.
+3. Скопируйте `db/migrate/*.rb` из Rails для тестов: `cybertrain test` строит
+   свою базу только из `db/migrate`. Сохраните имена файлов и сделайте
+   суперклассом `Cybertrain::Migration::Base`. Версии Rails, уже записанные в
+   `schema_migrations` (у обоих одна и та же таблица), повторно не
+   выполняются. Версия без файла здесь не выполняется и не откатывается, а
+   `db status` показывает её как `applied (no file)`.
 4. Что не требует преобразования: дата-время (формат Rails и есть хранимый),
    логические значения (`1` / `0`), десятичные числа (ячейки REAL, а для целых
    значений INTEGER; и те и другие читаются как Float, а значение длиннее 15

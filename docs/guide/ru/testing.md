@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает под CRuby или скомпилированными; задачи, логи, CI."
-source_sha256: 7b2622c74199a432cb4b27adc7cb6db439318b43c4104eaa22cd8520064b5edd
+source_sha256: 6394a18836a51f610a0a96d13e10b3ed685aa5c2292ce5685654b811a374d0c3
 ---
 # Тестирование приложения
 
@@ -133,6 +133,11 @@ cybertrain test --compiled                              # все тесты, с�
 ```text вывод — последняя строка cybertrain test
 ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
 ```
+
+В обоих случаях сначала, примерно за секунду, выполняются правила
+`cybertrain check`, и при ошибке команда останавливается с кодом выхода 1, не
+начав тестов; с `--skip-check` она обходится без них
+([Проверка приложения](check.md#before-a-build-and-a-test)).
 
 Когда CRuby не может запустить тесты, `cybertrain test` выводит одну строку с
 причиной, `preview unavailable: <reason>`, и завершается с кодом 2: в `PATH`
@@ -1364,8 +1369,9 @@ curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
 
 `cybertrain check` отвечает, без Spinel и не записывая ни одного файла,
 совпадает ли `spin.lock` с тем, что записал бы `spin lock`, а `gen/` — с тем,
-что записал бы gen. Если что-то устарело, она называет это и завершается с
-кодом 1.
+что записал бы gen, и существуют ли партиалы, хелперы, маршруты, действия и
+переводы, которые называет код. При ошибках она указывает файл и строку каждой
+и завершается с кодом 1 ([Проверка приложения](check.md)).
 
 Оба задания вызывают действие `setup-cybertrain` этого репозитория
 ([.github/actions/setup-cybertrain](../../.github/actions/setup-cybertrain/action.yml)),

@@ -193,7 +193,9 @@ module Cybertrain
           runner.say(problem)
           return 1
         end
-        code = TestCommand.run(root, [TestCommand::COMPILED_FLAG], runner)
+        # Without the rules, which are for `cybertrain check` once the move
+        # is done: this run answers whether the new release compiles.
+        code = TestCommand.run(root, [TestCommand::COMPILED_FLAG, CrubyTest::SKIP_CHECK], runner)
         runner.say("") if code == 0
         runner.say(after_tests(plan.from, own)) if code == 0
         code

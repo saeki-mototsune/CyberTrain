@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: 7b2622c74199a432cb4b27adc7cb6db439318b43c4104eaa22cd8520064b5edd
+source_sha256: 6394a18836a51f610a0a96d13e10b3ed685aa5c2292ce5685654b811a374d0c3
 ---
 # アプリをテストする
 
@@ -92,6 +92,8 @@ cybertrain test --compiled                              # すべてのテスト�
 ```text 出力 — cybertrain test の最後の行
 ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
 ```
+
+どちらの場合も、最初に `cybertrain check` の規則を 1 秒ほどで実行し、エラーがあればテストを始めずに終了ステータス 1 で止まります。`--skip-check` を付けると実行しません（[アプリケーションを検査する](check.md#before-a-build-and-a-test)）。
 
 CRuby でテストを実行できないとき、`cybertrain test` は理由を 1 行 `preview unavailable: <reason>` と出して 2 で終わります。`PATH` に `ruby` がないか 3.2 より古い、Ruby が `fiddle` を読み込めない、`spin.lock` のパッケージを取得できない、といった場合です。代わりにコンパイルすることはありません。
 
@@ -761,6 +763,6 @@ curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
 
 プルリクエストが通らなければならないチェックには `test` を指定してください（リポジトリのブランチ保護ルールかルールセットで）。`compiled` はそれには使えません。ラベルがなければスキップされ、GitHub はスキップしたジョブを通ったものとして数えるからです。ラベルはリポジトリに自分で作ります。開いているプルリクエストに付けると、第 2 段が始まります。型やメタプログラミングを変えるプルリクエストや、マージしてすぐリリースしたいプルリクエストに付けてください。付けなければ `main` でわかりますし、push の前に手元の `cybertrain test --compiled` で確かめることもできます。`main` の `compiled` が赤いのは、リリースできない変更が入ったということです。ほかの何かをマージする前に直してください。
 
-`cybertrain check` は、`spin.lock` が `spin lock` の書くとおりか、`gen/` が gen の書くとおりかを、Spinel なしで、ファイルを書かずに答えます。古いものがあればその名前を出し、1 で終わります。
+`cybertrain check` は、`spin.lock` が `spin lock` の書くとおりか、`gen/` が gen の書くとおりか、そしてコードが名前を書いているパーシャル、ヘルパー、ルート、アクション、翻訳が存在するかを、Spinel なしで、ファイルを書かずに答えます。エラーがあれば、それぞれのファイルと行を出し、1 で終わります（[アプリケーションを検査する](check.md)）。
 
 どちらのジョブも、このリポジトリの `setup-cybertrain` アクション（[.github/actions/setup-cybertrain](../../.github/actions/setup-cybertrain/action.yml)）を CLI のリリースタグに固定して呼び出します。アクションは SQLite、zlib、OpenSSL のヘッダーと Ruby をインストールし、アプリが固定しているフレームワークのコミットを `spin.lock` から読み、そのコミットのフレームワークを取得します。ジョブ `test` のように `spinel: false` で呼ぶとそこで終わり、そうでなければそのフレームワークの `cybertrain doctor` と `cybertrain setup` を実行します（`~/.cybertrain/spinel` は Spinel のリリースとランナーのイメージごとにキャッシュされます）。ツールチェーンの手順が変わるときは、各アプリのコピーではなくアクションが変わります。コミットは `spin.lock` から読みます。既定の git 依存でも、インデックスのバージョン（`--version`）でも、`spin.lock` にはコミットが記録されます。`--path` で作ったアプリは、フレームワークのチェックアウトを `framework-path` としてアクションに渡します。
