@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication пишет вход в код приложения, как Rails 8, плюс то, что даёт Devise: сброс пароля, подтверждение, блокировку, админов."
-source_sha256: 003b5dd7c9e85abbef37a5ece9a304fd7430fac67eaa9cbb2150ec2a7da6f9d4
+source_sha256: 5ccd712da058bca7fc5688a0290b95fa5c163ace0d3969a4344abe620e1d5623
 ---
 # Аутентификация
 
@@ -100,7 +100,7 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 | Cookie | `Max-Age` на оставшееся время | ни `Max-Age`, ни `Expires`: заканчивается вместе с браузером |
 | Не используется в течение `auth_idle_timeout` (7 дней; `0` отключает) | заканчивается | заканчивается |
 
-`last_active_at` записывается не чаще раза в минуту. Сгенерированный `start_new_session_for(user, remember:)` вызывает `session.restart_lifetime!`, затем `session.stamp_lifetime!(seconds, persistent)`, именно в таком порядке: перезапуск стирает отметку. Срок, который он отмечает, никогда не равен 0: при `session_absolute_max_age = 0` вход без флажка длится `session_max_age` или две недели. Настройки — в разделе [Конфигурация](configuration.md#authentication-settings).
+`last_active_at` записывается не чаще раза в минуту. Сгенерированный `start_new_session_for(user, remember:)` вызывает `session.restart_lifetime!`, затем `session.stamp_lifetime!(seconds, persistent)`, именно в таком порядке: перезапуск стирает отметку. Срок, который он отмечает, никогда не равен 0: при `session_absolute_max_age = 0` вход без флажка длится `session_max_age` или две недели. Отмеченный срок отсчитывается от входа, поэтому `session_refresh_interval` его не продлевает. Настройки — в разделе [Конфигурация](configuration.md#authentication-settings).
 
 ## Блокировка
 
