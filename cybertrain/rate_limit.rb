@@ -296,11 +296,14 @@ module Cybertrain
 
     # Deletes the cache's rate-limit rows: the keys from "rate-limit:" up
     # to "rate-limit;" (";" follows ":"), so no LIKE pattern is needed.
-    # `` `key` `` is quoted: a reserved word in MySQL (Cache's SQL quotes it
-    # the same way; SQLite takes the backticks too).
+    # `key` is written with its table's name, as in Cache's SQL: a reserved
+    # word in MySQL.
     def self.clear_shared_counts
       Cache.install!
-      DB.with { |c| c.execute("DELETE FROM cybertrain_cache WHERE `key` >= 'rate-limit:' AND `key` < 'rate-limit;'") }
+      DB.with do |c|
+        c.execute("DELETE FROM cybertrain_cache WHERE cybertrain_cache.key >= 'rate-limit:' " \
+                  "AND cybertrain_cache.key < 'rate-limit;'")
+      end
       nil
     end
 

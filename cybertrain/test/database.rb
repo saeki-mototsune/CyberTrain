@@ -447,6 +447,8 @@ module Cybertrain
             c.execute(sql[i], binds)
             i += 1
           end
+          # Fixtures bring ids of their own; the next record's must be free.
+          DB::Dialect.sync_sequences(c) unless sql.empty?
           problem = sql.empty? ? "" : Database.foreign_key_problem(c)
           raise problem unless problem.empty?
 

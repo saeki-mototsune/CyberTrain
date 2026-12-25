@@ -644,7 +644,7 @@ class Film < Cybertrain::Model
 
   # has_many :genres, through: :castings, source: :genre (Casting#genre)
   def genres
-    rel = GenreRelation.new("genres").where_sql("`genres`.`id` IN (SELECT `genre_id` FROM `castings` WHERE `film_id` = ?)", [@id])
+    rel = GenreRelation.new("genres").where_sql(Cybertrain::Relation.through_sql("genres", "id", "genre_id", "castings", "film_id"), [@id])
     rel.association_owner!(self, "genres", true)
     return rel if @genres_preloaded.nil?
 

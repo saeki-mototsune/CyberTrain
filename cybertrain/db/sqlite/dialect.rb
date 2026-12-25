@@ -164,6 +164,13 @@ module Cybertrain
         nil
       end
 
+      # Nothing: an INSERT with an id of its own moves the table's counter
+      # past it. For a database whose counter does not notice one.
+      # @return [nil]
+      def self.sync_sequences(conn)
+        nil
+      end
+
       # "" when no row names a missing parent, else the first such row as
       # "<table> row with id <id> has <column> <value>, which names no row
       # of <parent>" (always ending in the parent table's name).
@@ -288,6 +295,14 @@ module Cybertrain
       # @return [String]
       def self.relation_window_ids(id, window)
         window
+      end
+
+      # What an ORDER BY term says after its direction so that NULL sorts
+      # before every value: nothing, since it does here.
+      # @param descending [Boolean]
+      # @return [String]
+      def self.relation_nulls_first(descending)
+        ""
       end
 
       # Whether a value read from a keyset cursor may be compared with a
