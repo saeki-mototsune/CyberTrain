@@ -103,7 +103,8 @@ module Cybertrain
     # @example
     #   @page = @articles.page(params.page_number, per: 20)
     #   @comments_page = @comments.page(params.page_number(:comments_page), per: 20)
-    # @param name [String, Symbol] a top-level parameter
+    # @param name [String, Symbol] a top-level parameter; a nested name
+    #   (`list[page]`) is not looked up and gives 1
     # @return [Integer]
     # @api public
     def page_number(name = "page")

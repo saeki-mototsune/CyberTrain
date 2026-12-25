@@ -1360,6 +1360,9 @@ string with `page` replaced (page 1 drops it), re-encoded and escaped, so a
 search or filter survives paging, and a path with its own query string
 (`"/search?q=x"`) uses that one instead.
 
+The scaffold's index view lists every record; add the three lines above to
+page it.
+
 When `page` already means something else, or one page shows two lists, give
 the parameter another name in both places, a String or a Symbol:
 
@@ -1376,9 +1379,6 @@ the parameter another name in both places, a String or a Symbol:
 Each `paginate` replaces only its own parameter and keeps the others, so
 moving one list leaves the other where it was. The name is a top-level
 parameter: `param: "list[page]"` is an `ArgumentError`.
-
-The scaffold's index view lists every record; add the three lines above to
-page it.
 
 ### Keyset pagination
 

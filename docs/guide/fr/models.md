@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 0422c4212c8aff2cbef250ea7e223b350d0c4f689aa38e3c781a7a5885a46770
+source_sha256: 07c5cf20232ddec492f1903f89d626aa24c902dec92ba72db44dcf9b5cf15030
 ---
 # Modèles et base de données
 
@@ -1365,6 +1365,9 @@ remplaçant `page` (la page 1 le supprime), réencodée et échappée, de sorte
 qu’une recherche ou un filtre survit à la pagination, et un chemin avec sa
 propre chaîne de requête (`"/search?q=x"`) utilise plutôt celle-ci.
 
+La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les trois
+lignes ci-dessus pour la paginer.
+
 Quand `page` a déjà un autre sens, ou qu’une page affiche deux listes, donnez un
 autre nom au paramètre aux deux endroits, sous forme de String ou de Symbol&nbsp;:
 
@@ -1382,9 +1385,6 @@ Chaque `paginate` ne remplace que son propre paramètre et conserve les autres,
 si bien que parcourir une liste laisse l’autre où elle était. Le nom est celui
 d’un paramètre de premier niveau&nbsp;: `param: "list[page]"` est une
 `ArgumentError`.
-
-La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les trois
-lignes ci-dessus pour la paginer.
 
 ### Pagination par clé
 
