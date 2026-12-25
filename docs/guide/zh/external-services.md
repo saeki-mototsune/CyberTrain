@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 214934edf768fbdb06c20fb50df65b5dfa5f2c55948c989c0df7e944b9d58cb4
+source_sha256: 22fc623e68ce415737ba8e36bd62552fc8373e28a8e1af87afb95aad0cb0fe42
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -255,11 +255,11 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 2026-11-14T09:30:01.204Z INFO [mail] http://localhost:3000/passwords/eyJfY3Qi/edit
 ```
 
-文本正文的每一行都是单独的一行日志，使用 `c.log_format = :json` 时也是如此；没有文本正文的邮件会写出它的 HTML。如果有 Cc、Bcc 和附件，它们也各占一行，附件写出名称、类型和大小。这些行的级别是 `info`。
+文本正文的每一行都是单独的一行日志，使用 `c.log_format = :json` 时也是如此；没有文本正文的邮件会写出它的 HTML。如果有 Cc、Bcc 和附件，它们也各占一行，附件写出名称、类型和大小。这些行的级别是 `info`：如果 `log_level` 更高，投递仍会成功，但什么也不会写出。
 
 - **邮件会像发送时一样接受检查**，所以仍然需要发件人：邮件程序的 `default from:` 或 `CYBERTRAIN_SMTP_FROM`。
 - **有主机时，开发环境会真正发送。** 如果仍想写入日志，请指定投递方式：`CYBERTRAIN_MAIL_DELIVERY_METHOD=log`，或 `Cybertrain.config.mail_delivery_method = :log`。指定了 `:smtp` 时，在开发环境中缺少主机同样是错误。
-- **仅限开发和测试环境。** 这些行含有登录和重置链接，所以在其他任何环境中，`:log` 会让启动停止（`error: mail_delivery_method :log is for development and test only ...`）；没有主机时，既不发送也不写日志，`Mailer.new` 会抛出异常。
+- **仅限开发和测试环境。** 这些行含有登录和重置链接，所以在其他任何环境中，`:log` 会让启动停止（`error: mail_delivery_method :log is for development and test only ...`）；没有主机时，既不发送也不写日志，`Mailer.new` 会抛出异常。如果设置了遥测 DSN 并打开了 `telemetry_logs`，开发环境还会把这些行连同链接发送到收集器（[日志、追踪与性能剖析](logs-and-errors.md#logs-traces-and-profiles)）。
 - `deliver_later`、拦截器和观察者的行为与发送时相同；`Mailer.deliver` 返回 `Mailer::LOGGED_REPLY`。
 
 ### HTML 邮件

@@ -606,7 +606,8 @@ followed before there is an SMTP server:
 Each line of the text body is a log line of its own, also with
 `c.log_format = :json`; a mail without a text body logs its HTML. Cc, Bcc
 and each attachment's name, type and size have a line too, when there are
-any. The lines are at the level `info`.
+any. The lines are at the level `info`: with a higher `log_level` nothing is
+written, though the delivery succeeds.
 
 - **The message is checked as for sending**, so it still needs a sender: a
   mailer's `default from:` or `CYBERTRAIN_SMTP_FROM`.
@@ -617,7 +618,9 @@ any. The lines are at the level `info`.
 - **Development and test only.** The lines hold sign-in and reset links, so
   in any other environment boot stops on `:log` (`error:
   mail_delivery_method :log is for development and test only ...`), and
-  without a host nothing is sent or logged: `Mailer.new` raises.
+  without a host nothing is sent or logged: `Mailer.new` raises. With a
+  telemetry DSN and `telemetry_logs` on, development sends these lines, links
+  included, to the collector as well ([Logs, traces and profiles](logs-and-errors.md#logs-traces-and-profiles)).
 - `deliver_later`, interceptors and observers work as when sending;
   `Mailer.deliver` returns `Mailer::LOGGED_REPLY`.
 

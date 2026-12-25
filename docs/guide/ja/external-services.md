@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 214934edf768fbdb06c20fb50df65b5dfa5f2c55948c989c0df7e944b9d58cb4
+source_sha256: 22fc623e68ce415737ba8e36bd62552fc8373e28a8e1af87afb95aad0cb0fe42
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -255,11 +255,11 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 2026-11-14T09:30:01.204Z INFO [mail] http://localhost:3000/passwords/eyJfY3Qi/edit
 ```
 
-テキスト本文は 1 行ずつ別のログの行になります。`c.log_format = :json` でも同じです。テキスト本文のないメールでは HTML を書きます。Cc、Bcc と、各添付ファイルの名前、型、サイズも、あればそれぞれ 1 行になります。レベルは `info` です。
+テキスト本文は 1 行ずつ別のログの行になります。`c.log_format = :json` でも同じです。テキスト本文のないメールでは HTML を書きます。Cc、Bcc と、各添付ファイルの名前、型、サイズも、あればそれぞれ 1 行になります。レベルは `info` です。`log_level` がそれより高いと、配信は成功しますが何も書かれません。
 
 - **メッセージは送信時と同じように検査されます。** そのため送信者は必要です。メーラーの `default from:` か `CYBERTRAIN_SMTP_FROM` で指定してください。
 - **ホストがあれば、開発環境でも送信します。** それでもログに書くには、配信方法を選びます：`CYBERTRAIN_MAIL_DELIVERY_METHOD=log`、または `Cybertrain.config.mail_delivery_method = :log`。`:smtp` を選んだ場合は、開発環境でもホストがなければエラーです。
-- **開発環境とテスト環境だけで使えます。** ログの行にはサインインやリセットのリンクが含まれるため、それ以外の環境では `:log` で起動が止まります（`error: mail_delivery_method :log is for development and test only ...`）。ホストがないときも、送信もログへの書き込みもせず、`Mailer.new` が例外を出します。
+- **開発環境とテスト環境だけで使えます。** ログの行にはサインインやリセットのリンクが含まれるため、それ以外の環境では `:log` で起動が止まります（`error: mail_delivery_method :log is for development and test only ...`）。ホストがないときも、送信もログへの書き込みもせず、`Mailer.new` が例外を出します。テレメトリーの DSN を設定して `telemetry_logs` をオンにしていると、開発環境ではこれらの行がリンクも含めて収集先にも送られます（[ログ、トレース、プロファイル](logs-and-errors.md#logs-traces-and-profiles)）。
 - `deliver_later`、インターセプタ、オブザーバーは送信時と同じように働きます。`Mailer.deliver` は `Mailer::LOGGED_REPLY` を返します。
 
 ### HTML メール

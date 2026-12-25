@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 214934edf768fbdb06c20fb50df65b5dfa5f2c55948c989c0df7e944b9d58cb4
+source_sha256: 22fc623e68ce415737ba8e36bd62552fc8373e28a8e1af87afb95aad0cb0fe42
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -655,7 +655,8 @@ le lien qu’il contient avant d’avoir un serveur SMTP&nbsp;:
 Chaque ligne du corps en texte est une ligne du journal, y compris avec
 `c.log_format = :json`&nbsp;; pour un e-mail sans corps en texte, c’est le HTML
 qui est écrit. Cc, Bcc, ainsi que le nom, le type et la taille de chaque pièce
-jointe, s’il y en a, ont aussi leur ligne. Ces lignes sont au niveau `info`.
+jointe, s’il y en a, ont aussi leur ligne. Ces lignes sont au niveau `info`&nbsp;:
+avec un `log_level` plus élevé, rien n’est écrit, bien que l’envoi réussisse.
 
 - **Le message est vérifié comme pour un envoi**&nbsp;: il lui faut donc
   toujours un expéditeur, le `default from:` d’un mailer ou
@@ -668,7 +669,9 @@ jointe, s’il y en a, ont aussi leur ligne. Ces lignes sont au niveau `info`.
   connexion et de réinitialisation&nbsp;: dans tout autre environnement, `:log`
   arrête le démarrage (`error: mail_delivery_method :log is for development and
   test only ...`), et sans hôte rien n’est envoyé ni écrit&nbsp;: `Mailer.new`
-  lève une exception.
+  lève une exception. Avec un DSN de télémétrie et `telemetry_logs` activé, le
+  développement envoie aussi ces lignes, liens compris, au collecteur
+  ([Journaux, traces et profils](logs-and-errors.md#logs-traces-and-profiles)).
 - `deliver_later`, les intercepteurs et les observateurs fonctionnent comme
   pour un envoi&nbsp;; `Mailer.deliver` renvoie `Mailer::LOGGED_REPLY`.
 
