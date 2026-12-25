@@ -158,8 +158,9 @@ embedded views.
 
 Both `bin/blog.rb` and `bin/db.rb` start with `require "cybertrain/core"`:
 the framework without its optional subsystems (jobs, Turbo Streams, the
-mailer, the cache and the rest), which keeps every build shorter. The steps
-of the advanced tutorial that use one add its line
+mailer, the cache and the rest), which keeps every build shorter. Each
+subsystem has a commented line below it, and the steps of the advanced
+tutorial that use one uncomment its line
 ([Subsystems](how-it-works.md#subsystems)).
 
 The layout links `app/assets/stylesheets/application.css` with

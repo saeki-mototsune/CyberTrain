@@ -199,7 +199,7 @@ test "AGENTS.md says the application is on MySQL and requires cybertrain/mysql" 
                 "files: it is how the application is built for MySQL."], added
   assert_includes gone, "- SQLite only. A column named like a framework method or a Ruby"
   assert_includes gone, "  job handlers. `bin/db.rb` must require the same subsystems."
-  assert_equal "The generators add the lines their code needs.", gone[gone.size - 1]
+  assert_equal "The generators uncomment the lines their code needs.", gone[gone.size - 1]
   assert_nil read("shop/AGENTS.md").index("SQLite only")
 end
 

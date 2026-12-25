@@ -1,5 +1,5 @@
 ---
-source_sha256: 3bee1d3bdaf92f4c1c8f7132b3afd58bfbeacb9638be4c24370162ffc0c37547
+source_sha256: adff7d3cbb6b2f86fb3e7fdc05cfcca00f70ac154f3421eb52c61a4c3489ca6f
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -104,7 +104,7 @@ blog/
 
 `bin/blog.rb` はアプリケーション唯一のエントリーポイントで、`spin build blog` がコンパイルするプログラムです：`./blog` でサーバーを起動し、`./blog migrate` と `./blog db status` でデータベースを管理します。`bin/gen.rb` はジェネレーターを実行し（`spin run gen`）、`bin/db.rb` は開発中にマイグレーターを実行します（`cybertrain db migrate` がこれを使います。最初のマイグレーションで `gen/models/` が生成されるまで、`bin/blog.rb` はコンパイルできないためです）。`gen/` にはすでに `spin run gen` が書き出したものが入っています。そのひとつが `views.rb` で、これはコミットされる、空の埋め込みビューのテーブルです。
 
-`bin/blog.rb` と `bin/db.rb` はどちらも `require "cybertrain/core"` で始まります：オプションのサブシステム（ジョブ、Turbo Streams、メーラー、キャッシュなど）を除いたフレームワークで、どのビルドも短くなります。発展編のチュートリアルのステップでサブシステムを使うときに、その行を追加します（[サブシステム](how-it-works.md#subsystems)）。
+`bin/blog.rb` と `bin/db.rb` はどちらも `require "cybertrain/core"` で始まります：オプションのサブシステム（ジョブ、Turbo Streams、メーラー、キャッシュなど）を除いたフレームワークで、どのビルドも短くなります。その下にサブシステムごとのコメントアウトした行があり、発展編のチュートリアルのステップでサブシステムを使うときに、その行をコメントから外します（[サブシステム](how-it-works.md#subsystems)）。
 
 レイアウトは `stylesheet_link_tag` で `app/assets/stylesheets/application.css` を読み込み、`javascript_importmap_tags` で `config/importmap.rb` のインポートマップを通じて `app/javascript/application.js` を読み込みます。`spin run gen` がこの 2 つをダイジェスト付きで `public/assets/` に書き出し、そこは git の管理から外してあります（[アセット](assets.md)を参照）。`.env.example` にはアプリが読む環境変数の一覧があり、`.github/workflows/ci.yml` は GitHub 上でテストを実行します（[継続的インテグレーション](testing.md#continuous-integration)）。ツリーの最後の行は [ステップ 19](advanced-tutorial.md#ship) の Kamal 用の設定です。
 

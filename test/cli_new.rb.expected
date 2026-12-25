@@ -45,6 +45,7 @@ ok   config/app.rb documents the i18n settings, commented
 ok   bin/blog.rb is the app's one binary: server, migrate, db; it requires the core alone
 ok   bin/gen.rb drives the generator
 ok   bin/db.rb runs migrations in development without the app's models
+ok   bin/blog.rb has a commented line for every subsystem, bin/db.rb for all but telemetry
 ok   the layout renders csrf_meta_tags, the flash and yield
 ok   application_controller.rb and config/app.rb are ready to edit
 ok   README.md gives the cybertrain command sequence
@@ -1222,4 +1223,4 @@ ok   new writes the logging and reporting variables, all commented
 error: usage: cybertrain secret [--hex]
 error: usage: cybertrain secret [--hex]
 ok   CLI secret prints a session secret, secret --hex an encryption key (64 hex digits each)
-33 tests, 727 assertions, 0 failures
+34 tests, 730 assertions, 0 failures
