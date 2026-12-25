@@ -1,0 +1,45 @@
+ok   302 and 303 are one redirect after a write, and two after a GET
+ok   an error page is the framework's, a form that did not validate and an API's answer are not
+ok   headers that differ with the moment or the server are left out, any other is not
+ok   Cache-Control: what the framework says when the action says nothing
+ok   Vary is a set without Accept-Encoding
+ok   a policy is a set of directives, its nonce is new each time
+ok   Location: the application's own host is left out, another host, scheme, path or query is not
+ok   Link: the digest of an asset, not its name
+ok   Content-Type: any case, and nothing to say of an empty body
+ok   the session cookie: its attributes, when both send it
+ok   a plain cookie: its value and attributes
+ok   a signed cookie: signed too, and for the same record
+ok   an encrypted cookie: encrypted too, not only signed
+ok   comments are dropped, what they cut out of the page is not
+ok   attributes in any order, class as a set, boolean attributes
+ok   entities in any spelling, but text is not markup and not escaped twice
+ok   white space between blocks is nothing, between words it is a space
+ok   white space in pre and textarea is text, but for the first line break
+ok   a slash that closes nothing, and one that does in an image
+ok   a CSRF token is new each time, but it has to be there
+ok   a nonce is new each time, but it is the one the policy names
+ok   the digest of an asset, not its name, its folder or that it has one
+ok   Rails' own asset prefix is CyberTrain's
+ok   a signed id is bound to the one in its place, and names the same record
+ok   the record in a payload of Rails, whichever way it is written
+ok   a live stream, of the same record
+ok   scripts are text, an import map is JSON
+ok   Turbo Streams are markup
+ok   rows in another order, and one hunk for each place
+ok   a body too long for a table of lines is still cut into hunks
+ok   JSON: keys in any order, a list in its own
+ok   JSON that is none is text
+ok   a time 2 seconds away is the same, 3 seconds or an hour is not
+ok   a time in another notation is a difference
+ok   a number that is no time
+ok   beside a time, the rest of the line has to be equal
+ok   text by line
+ok   bytes by their digest
+ok   a page that is not UTF-8 is bytes, and a broken one is still compared
+ok   the page Rails used to send with a redirect is nobody's
+ok   an accepted difference is that one only
+ok   a star stands for anything, every other character for itself
+ok   no entries
+ok   a file that says something else is refused, with the entry
+44 tests, 220 assertions, 0 failures
