@@ -109,6 +109,7 @@ cybertrain test -n "creates an article"                 # one test by its name
 cybertrain test -n test_creates_an_article              # or by its method name
 cybertrain test -n /article/                            # the tests whose name contains "article"
 cybertrain test --compiled                              # every test, compiled: the code a release runs
+cybertrain test --compiled -O 0                         # the same, compiled sooner and not optimised
 ```
 
 There are two ways to run the same tests, with the same arguments, the same
@@ -232,6 +233,22 @@ the file, and -n for the name`); `--` ends the options. A filter that keeps
 no test prints `no test matched the filter` before the totals and exits 0.
 With `--compiled`, adding or deleting a file under `test/` compiles the
 program again.
+
+Three options choose how `--compiled` compiles the program. They are
+spinel's own and are passed on to it; without `--compiled` nothing is
+compiled, so they are refused with exit status 2, as a value outside this
+table is:
+
+| Option | What it does |
+| --- | --- |
+| `-O LEVEL` | The C compiler's optimisation level: `0`, `1`, `2`, `3`, `s`, `g`, `z` or `fast` (`-O0` is `-O 0`). Left out it is 2, the level of a release. `-O 0` spends the least time in the C compiler; Spinel refuses the same code at every level, but the program that runs is not the optimised one a release has |
+| `--jobs=N` | Compile the generated C as N parts at once; `--jobs=1` keeps it whole. Left out, spinel splits it only from 4 MB on, by the machine's cores |
+| `--split-parts=N` | Cut a C that is split into N parts, compiled as many at a time as there are jobs |
+
+A binary is reused only for the options it was built with: after `-O 0`, a
+run with `-O 2`, or without `-O`, compiles again, and so does another number
+of parts. Another `--jobs` over the same `--split-parts` gives the same
+binary and compiles nothing.
 
 **What a change costs.** Under CRuby, a second or two of gen and boot, then
 the tests, whatever changed: examples/blog's 161 tests take about 6 seconds
@@ -1359,6 +1376,33 @@ or metaprogramming, or one you want to release as soon as it is merged;
 otherwise `main` tells you, or `cybertrain test --compiled` on your machine
 does before you push. A red `compiled` on `main` is a change that cannot be
 released: fix it before anything else is merged.
+
+When the application's compile is too long to repeat at the level of a
+release, compile every pull request with `-O 0`, which says soonest what
+Spinel refuses, and leave `-O 2`, the code a release runs, to a nightly run.
+In the workflow, add the `schedule`, delete the `if:` line of the job
+`compiled` (it leaves out a pull request without the label, and a scheduled
+run), and give its last step the level:
+
+```yaml .github/workflows/ci.yml (excerpt)
+on:
+  # push and pull_request stay as they are
+  schedule:
+    - cron: "0 18 * * *" # every night, on the default branch
+
+# in the job `compiled`, its last step
+      - name: Tests (compiled)
+        env:
+          CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
+          LEVEL: ${{ github.event_name == 'schedule' && '2' || '0' }}
+        run: ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" test --compiled -O "$LEVEL"
+```
+
+A push to `main` compiles with `-O 0` too, so a release then waits for a
+green nightly run, or for `cybertrain test --compiled` on your machine. If
+one C compiler process still works on the whole program, or the runner is
+short of memory, add `--jobs=2 --split-parts=16`: sixteen parts, two at a
+time.
 
 `cybertrain check` answers, without Spinel and without writing a file,
 whether `spin.lock` is what `spin lock` would write, whether `gen/` is what

@@ -10,6 +10,10 @@ ok   gen's own failure under CRuby exits 1 and runs no test
 ok   --compiled and --skip-check are the command's own words: before `--`, not -n's value
 ok   an error of the rules stops either run before anything else, and --skip-check goes without them
 ok   rules that cannot run stop nothing, and one line says why
+ok   -O, --jobs and --split-parts are taken out of the arguments, before `--` and not as -n's value
+ok   a value spinel has no meaning for is refused before any step
+ok   without --compiled the options are refused: they would do nothing
+ok   --compiled with the options: spinel gets them, the program does not
 ok   --compiled: gen, the compile when stale, then the run with the arguments and its status
 ok   a failed compile exits 1, runs nothing and leaves no binary or record
 ok   from the application's directory, absolute and ./ file arguments
@@ -18,6 +22,8 @@ ok   gen's refusal is printed and exits 1 without a compile or a run
 ok   an application without test files has 0 tests and runs no step
 ok   stale? after an edit to a test, a model, gen's output or the framework, not after a run
 ok   stale? when the record of the binary's inputs is missing or differs
+ok   stale? when the binary was built with other options that change it
+ok   without the options the record is what it was before there were any
 ok   stale? after a source edited while the binary compiled
 ok   the framework roots are the -I directories of spin flags other than the application
 ok   a path through a symlink means the same as its real spelling
@@ -32,4 +38,4 @@ ok   gen: the generator's source under CRuby, and its exit status; 2 without a C
 ok   the rules' exit status, 2 when a signal ended them; in the application's directory
 ok   check without a CRuby, packages or a framework that has the rules, or with other arguments: exit 2
 ok   check --format=json without an answer is JSON all the same
-31 tests, 224 assertions, 0 failures
+37 tests, 342 assertions, 0 failures

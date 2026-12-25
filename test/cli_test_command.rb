@@ -129,7 +129,7 @@ class StubRunner < Cybertrain::CLI::TestCommand::Runner
     true
   end
 
-  def stale?(root)
+  def stale?(root, build)
     @steps << "stale?"
     @stale
   end
@@ -236,11 +236,11 @@ end
 test "bad arguments print the usage and the reason, exit 2 and run no step" do
   runner = StubRunner.new(true, 0)
   assert_equal 2, Cybertrain::CLI::TestCommand.run(APP, ["--seed", "1"], runner)
-  assert_equal ["usage: cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nunknown option --seed"], runner.said
+  assert_equal ["usage: cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nunknown option --seed"], runner.said
   assert_equal [], runner.steps
   runner = StubRunner.new(true, 0)
   assert_equal 2, Cybertrain::CLI::TestCommand.run(APP, ["test/modles"], runner)
-  assert_equal ["usage: cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nno test file at test/modles"], runner.said
+  assert_equal ["usage: cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nno test file at test/modles"], runner.said
   assert_equal [], runner.steps
 end
 
@@ -356,6 +356,69 @@ test "rules that cannot run stop nothing, and one line says why" do
   runner.packages_are(old)
   assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled"], runner)
   assert_equal ["rules not checked: this application's cybertrain has no cybertrain/check.rb"], runner.told
+end
+
+def build_of(argv) = Cybertrain::CLI::TestBuild.parse(argv)
+
+test "-O, --jobs and --split-parts are taken out of the arguments, before `--` and not as -n's value" do
+  build = build_of(["test/a.rb", "-O", "0", "--jobs=2", "-n", "-O0", "--split-parts=16", "--", "--jobs=3"])
+  assert_equal ["test/a.rb", "-n", "-O0", "--", "--jobs=3"], build.build_argv
+  assert_equal " -O 0 --jobs=2 --split-parts=16", build.build_words
+  assert_equal "", build.build_problem(true)
+  assert_equal " -O 0", build_of(["-O0"]).build_words
+  # The last one counts, as with spinel.
+  assert_equal " -O fast --jobs=4", build_of(["-O", "s", "--jobs=2", "-Ofast", "--jobs=4"]).build_words
+  ["0", "1", "2", "3", "s", "g", "z", "fast"].each do |level|
+    assert_equal "", build_of(["-O", level]).build_problem(true)
+  end
+  none = build_of(["test/a.rb", "-n", "x"])
+  assert_equal ["test/a.rb", "-n", "x"], none.build_argv
+  assert_equal "", none.build_words
+  assert_equal "", none.build_problem(false)
+end
+
+# The command's answer to argv: exit 2, the usage and the reason, no step.
+def assert_refused(reason, argv)
+  runner = StubRunner.new(true, 0)
+  assert_equal 2, Cybertrain::CLI::TestCommand.run(APP, argv, runner)
+  assert_equal ["#{Cybertrain::Test::Args::USAGE}\n#{reason}"], runner.said
+  assert_equal [], runner.steps
+end
+
+test "a value spinel has no meaning for is refused before any step" do
+  levels = "the level is 0, 1, 2, 3, s, g, z or fast"
+  assert_refused "-O needs a level: #{levels}", ["--compiled", "-O"]
+  assert_refused "-O x: #{levels}", ["--compiled", "-O", "x"]
+  assert_refused "-O 4: #{levels}", ["--compiled", "-O4"]
+  assert_refused "-O test/legacy.rb: #{levels}", ["--compiled", "-O", "test/legacy.rb"]
+  assert_refused "-O 0;true: #{levels}", ["--compiled", "-O", "0;true"]
+  ["0", "-1", "x", "2x", "02", "", "1000000000"].each do |value|
+    assert_refused "--jobs=#{value}: N is a whole number from 1", ["--compiled", "--jobs=#{value}"]
+    assert_refused "--split-parts=#{value}: N is a whole number from 1", ["--compiled", "--split-parts=#{value}"]
+  end
+  assert_refused "--jobs needs its number in the same word: --jobs=N", ["--compiled", "--jobs", "2"]
+  assert_refused "--split-parts needs its number in the same word: --split-parts=N", ["--compiled", "--split-parts"]
+  # The first mistake is the one named.
+  assert_refused "--jobs=x: N is a whole number from 1", ["--compiled", "--jobs=x", "-O", "y"]
+end
+
+test "without --compiled the options are refused: they would do nothing" do
+  reason = "is about compiling the tests: add --compiled (without it they run under CRuby and nothing is compiled)"
+  assert_refused "-O #{reason}", ["-O", "0"]
+  assert_refused "-O #{reason}", ["test/models", "-O2", "--jobs=2"]
+  assert_refused "--jobs #{reason}", ["--jobs=2"]
+  assert_refused "--split-parts #{reason}", ["--split-parts=4"]
+end
+
+test "--compiled with the options: spinel gets them, the program does not" do
+  runner = StubRunner.new(true, 0)
+  argv = ["--compiled", "-O", "0", "--skip-check", "--jobs=2", "--split-parts=16", "test/models"]
+  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, argv, runner)
+  assert_equal ["ready", "fresh? gen", "./build/bin/gen", "stale?",
+                "spinel gen/tests.rb $(spin flags) -I gen/test -I test -O 0 --jobs=2 --split-parts=16 " \
+                "-o build/test/tests",
+                "run test/models"], runner.steps
+  assert_equal ["ran compiled (build/test/tests)"], runner.said
 end
 
 test "--compiled: gen, the compile when stale, then the run with the arguments and its status" do
@@ -543,6 +606,48 @@ test "stale? when the record of the binary's inputs is missing or differs" do
   File.utime(Time.at(0), Time.at(0), "#{APP}/spin.toml")
   assert Cybertrain::CLI::TestCommand.stale?(APP, binary)
   File.write("#{APP}/spin.toml", toml)
+end
+
+# Whether a binary built with the options `built` is compiled again by a run
+# with the options `wanted`; the record is what a compile leaves.
+def rebuilt?(built, wanted)
+  FileTree.remove("#{APP}/build/test/tests")
+  Cybertrain::CLI::TestCommand.compile_bundle(APP, build_of(built), StubRunner.new(true, 0))
+  write("#{APP}/build/test/tests", "binary\n")
+  Cybertrain::CLI::TestCommand.stale?(APP, "#{APP}/build/test/tests", build_of(wanted))
+end
+
+test "stale? when the binary was built with other options that change it" do
+  none = Array.new(0) { "" }
+  refute rebuilt?(none, none)
+  assert rebuilt?(["-O", "0"], none)
+  assert rebuilt?(none, ["-O", "0"])
+  assert rebuilt?(["-O", "0"], ["-O", "2"])
+  refute rebuilt?(["-O", "0"], ["-O0"])
+  # Spinel's default level, named: the same binary, with the same record.
+  refute rebuilt?(none, ["-O", "2"])
+  refute rebuilt?(["-O", "2"], none)
+  # Without --split-parts the jobs are the parts the C is cut into.
+  assert rebuilt?(none, ["--jobs=2"])
+  assert rebuilt?(["--jobs=2"], none)
+  assert rebuilt?(["--jobs=2"], ["--jobs=4"])
+  assert rebuilt?(["--split-parts=16"], none)
+  assert rebuilt?(["--jobs=2", "--split-parts=16"], ["--jobs=2", "--split-parts=8"])
+  # The jobs that compile the same parts change nothing, unless there are
+  # more of them than parts or one, which never splits.
+  refute rebuilt?(["--jobs=2", "--split-parts=16"], ["--jobs=4", "--split-parts=16"])
+  refute rebuilt?(["--jobs=2", "--split-parts=4"], ["--jobs=4"])
+  assert rebuilt?(["--jobs=2", "--split-parts=4"], ["--jobs=5", "--split-parts=4"])
+  assert rebuilt?(["--jobs=2", "--split-parts=4"], ["--jobs=1", "--split-parts=4"])
+  refute rebuilt?(["--jobs=1"], ["--jobs=1", "--split-parts=4"])
+  # Spinel runs at most 64 jobs and cuts at most 256 parts.
+  refute rebuilt?(["--jobs=64"], ["--jobs=100"])
+  refute rebuilt?(["--jobs=2", "--split-parts=256"], ["--jobs=2", "--split-parts=300"])
+end
+
+test "without the options the record is what it was before there were any" do
+  assert_equal record_now, Cybertrain::CLI::TestCommand.inputs_record(APP, `cd #{APP} && spin flags`, build_of(["-O2"]))
+  assert record_now.start_with?("compile: spinel gen/tests.rb $(spin flags) -I gen/test -I test -o build/test/tests\nflags: ")
 end
 
 test "stale? after a source edited while the binary compiled" do

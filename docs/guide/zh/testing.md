@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 29d79f08bc79621177435d65d8f0de476295efad2488272bea4492614bd92192
+source_sha256: af205686a46cd0461981edaf01b111c2a7850ab134a466c48f5aea9591ad84bb
 ---
 # 测试应用
 
@@ -82,6 +82,7 @@ cybertrain test -n "creates an article"                 # 按名称选一个测�
 cybertrain test -n test_creates_an_article              # 或按方法名
 cybertrain test -n /article/                            # 名称包含 "article" 的测试
 cybertrain test --compiled                              # 编译后运行所有测试：发布版本运行的代码
+cybertrain test --compiled -O 0                         # 同样编译后运行，编译更快，但不做优化
 ```
 
 同样的测试有两种运行方式，参数、输出、退出状态以及测试数据库的规则都相同。输出的最后一行说明用的是哪一种。
@@ -128,6 +129,16 @@ ran under CRuby, not compiled: before you call this done, run `cybertrain test -
 每个文件一个标题，每个测试一行，然后是合计（不显示耗时），最后说明测试是怎样运行的（`--compiled` 时为 `ran compiled (build/test/tests)`）。给出的行号是测试的 `test "..."` 所在的行：编译后的程序的回溯只保留抛出异常的那一帧，而它在断言内部，所以不知道失败的断言在哪一行；CRuby 运行给出的也是同一行。有测试失败时退出状态为 1，否则为 0，参数不被接受、测试数据库被拒绝清空，或 CRuby 无法运行测试时为 2。被测代码自己输出的内容（比如某个命令的输出行）会出现在测试行之间。测试、setup、teardown 或钩子抛出 `NotImplementedError`、其他 `ScriptError` 或 `SystemStackError` 时，和其他异常一样记为 `ERR`，运行继续；只有 `Interrupt`、`SystemExit` 和 `NoMemoryError` 会结束运行。真正的栈溢出在编译后的程序中也和 CRuby 一样抛出 `SystemStackError`。
 
 参数：`-n NAME` 保留名称或方法名为 NAME 的测试，`-n /TEXT/` 保留名称或方法名中以纯文本形式包含 TEXT 的测试（`.`、`?` 和 `()` 就是它们自己）。包含 `^ $ \ * + [ ] { } |` 之一的 TEXT 不是正则表达式，会以退出状态 2 被拒绝：`-n /^test_create/: the text between the slashes is a plain substring of the test name, not a regexp (^ would be looked for as itself); write the text to look for (-n /test_create/)`。文件或目录保留其中的测试；`FILE:LINE` 会被拒绝（`line filters are not supported; give the file, and -n for the name`）；`--` 结束选项。一个测试都没保留的筛选会在合计之前输出 `no test matched the filter`，并以 0 退出。使用 `--compiled` 时，在 `test/` 下添加或删除文件会重新编译程序。
+
+有三个选项决定 `--compiled` 怎样编译程序。它们是 spinel 自己的选项，会原样传给它；没有 `--compiled` 就不会编译任何东西，所以这时它们会以退出状态 2 被拒绝，不在下表中的值也一样：
+
+| 选项 | 作用 |
+| --- | --- |
+| `-O LEVEL` | C 编译器的优化级别：`0`、`1`、`2`、`3`、`s`、`g`、`z` 或 `fast`（`-O0` 就是 `-O 0`）。省略时为 2，即发布版本的级别。`-O 0` 花在 C 编译器上的时间最少；无论哪个级别，Spinel 拒绝的代码都相同，但运行的程序不是发布版本那样经过优化的程序 |
+| `--jobs=N` | 把生成的 C 分成 N 个部分同时编译；`--jobs=1` 则不拆分。省略时，spinel 只在它达到 4 MB 时才按机器的核心数拆分 |
+| `--split-parts=N` | 拆分 C 时切成 N 个部分，每次同时编译的数量等于作业数 |
+
+二进制文件只在选项与构建时相同的情况下才会重用：用过 `-O 0` 之后，以 `-O 2` 或不带 `-O` 运行会重新编译，改变部分的数量也会。`--split-parts` 相同而只改变 `--jobs` 时，得到的二进制文件相同，所以不会编译任何东西。
 
 **一次修改的代价。** 在 CRuby 下，无论改了什么，都是一两秒的 gen 和启动，再加上测试本身：examples/blog 的 161 个测试在一台 4 核云机器上总共约 6 秒（2026-12-23 测量），第一次运行和以后都一样。本段其余部分讲的是 `--compiled`。文件参数和 `-n` 选择运行哪些测试，而不是编译什么：程序总是包含所有测试，所以改变筛选会复用二进制文件；而修改任何一个测试（或构建程序所用的任何其他东西）都会重新编译整个程序。只有当 gen 自己的某个输入（`bin/gen.rb`、`config/routes.rb`、`db/schema.rb`、框架、`spin.toml`、`spin.lock`）变了时，才会先重新构建 gen，修改测试不会。以下是 2026-11-12 和 2026-11-13 在一台共享的 4 vCPU 云机器上测得的数字，对应现在的 `--compiled`（你自己的机器会不同）：examples/blog 的 21 个文件、149 个测试第一次编译用了约 527 秒（第一次运行总共 656 秒，二进制文件 10.2 MB），之后不做改动运行 `cybertrain test test/controllers`，复用了二进制文件，约 1 秒就开始（博客自己的运行，2026-11-13）；博客的应用加上三个测试文件（八个测试）编译用了 162 到 233 秒，内存峰值约 2.2 GB，生成 8.1 MB 的二进制文件（2026-11-12）。自 2026-11-24 起，gen 把每个测试写成一个单独的小方法，C 编译器优化它们比优化以前那一个大方法快得多：在一台 4 核机器上，examples/blog 的 157 个测试第一次完整的编译运行用了约 6 分钟，以前要 31 分钟。所以，修改时用 `cybertrain test`，最后再编译运行一次测试。
 
@@ -762,6 +773,24 @@ curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
 | `compiled` | 每次推送到 `main`，以及带有标签 `ci:compiled` 的拉取请求 | `spin lock && git diff --exit-code spin.lock`、`SPIN_DEBUG=1 spin run gen -- --check`，然后 `cybertrain test --compiled` |
 
 请把 `test` 设为拉取请求必须通过的检查（在仓库的分支保护规则或规则集中）。`compiled` 不能充当这个检查：没有标签时它会被跳过，而 GitHub 把跳过的作业算作通过。标签需要你在仓库中自己创建；给一个打开的拉取请求加上它，就会启动第二阶段。请给修改了类型或元编程的拉取请求，或者合并后想立即发布的拉取请求加上它；否则由 `main` 告诉你结果，或者在推送之前在自己的机器上运行 `cybertrain test --compiled`。`main` 上的 `compiled` 变红，说明有一个无法发布的修改：在合并其他任何东西之前先修好它。
+
+如果应用的编译太久，无法每次都用发布版本的级别，可以对每个拉取请求用 `-O 0` 编译，尽早知道 Spinel 拒绝什么，把 `-O 2`（发布版本运行的代码）留给每晚的运行。在工作流中加入 `schedule`，删除作业 `compiled` 的 `if:` 一行（它排除了没有标签的拉取请求和定时运行），并把级别传给它的最后一个步骤：
+
+```yaml .github/workflows/ci.yml (节选)
+on:
+  # push 和 pull_request 保持不变
+  schedule:
+    - cron: "0 18 * * *" # 每晚，在默认分支上
+
+# 作业 `compiled` 的最后一个步骤
+      - name: Tests (compiled)
+        env:
+          CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
+          LEVEL: ${{ github.event_name == 'schedule' && '2' || '0' }}
+        run: ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" test --compiled -O "$LEVEL"
+```
+
+推送到 `main` 时也用 `-O 0` 编译，因此发布之前要等每晚的运行变绿，或者在自己的机器上运行 `cybertrain test --compiled`。如果仍然是一个 C 编译器进程在处理整个程序，或者 runner 内存不足，就加上 `--jobs=2 --split-parts=16`：分成 16 个部分，每次编译两个。
 
 `cybertrain check` 不需要 Spinel，也不写任何文件，它回答 `spin.lock` 是否就是 `spin lock` 会写出的内容，`gen/` 是否就是 gen 会写出的内容，以及代码中写到的局部模板、辅助方法、路由、动作和翻译是否存在。有错误时，它会指出每一处的文件和行，并以 1 退出（[检查应用](check.md)）。
 

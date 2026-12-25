@@ -188,11 +188,12 @@ from there, from `cybertrain new` to `cybertrain build`.
   `cybertrain check` run first; `--skip-check` goes without them.
 - `cybertrain console` opens IRB over the application, run by Fluxpinel
   ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
+- `cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
   generates and runs every test under `test/` as one program, keeping the
   tests the arguments name: under CRuby, without Spinel, or with
   `--compiled` compiled as a release is (again only when something
-  changed), the run that says a change is done (see
+  changed), the run that says a change is done; `-O`, `--jobs` and
+  `--split-parts` choose how that compile is made (see
   [Testing an app](testing.md#running-the-tests)). The rules of
   `cybertrain check` run first here too, unless `--skip-check` is given.
 - `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` finds
