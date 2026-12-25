@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 9e6aa7bbc42756d4f646e7b54ac838e68584d2655b2bc6381b312791fb3b73b9
+source_sha256: 0d5a96c36df6b222cc327a4ebd9f9629ae231e38cc5fe08c3c89c277e2358f40
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -309,8 +309,8 @@ Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essai
 | `csp_meta_tag` / `content_security_policy_nonce` | | `<meta name="csp-nonce" content="...">` / le nonce seul, le nonce de la [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) de cette requête&nbsp;; `""` quand aucune politique ne s’applique |
 | `javascript_tag` | `javascript_tag(nonce: true) do ... end`, `javascript_tag(js)` | le contenu dans un `<script>` (non échappé, comme dans Rails&nbsp;: n’y mettez jamais de données de la requête), avec le nonce quand `nonce: true` et qu’une politique s’applique&nbsp;; `id:`, `type:`, `data:` sont des attributs |
 | `asset_path` | `asset_path("logo.svg")` | `/assets/logo-1a2b3c4d.svg` (voir [Assets](assets.md#helpers))&nbsp;; une URL ou un chemin commençant par `/` est renvoyé tel quel |
-| `stylesheet_link_tag` | `stylesheet_link_tag("application", media:, nonce:)` | `<link rel="stylesheet" href="/assets/application-1a2b3c4d.css">` (`.css` ajouté s’il manque) |
-| `javascript_include_tag` | `javascript_include_tag("legacy", nonce:)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>` (`.js` ajouté s’il manque) |
+| `stylesheet_link_tag` | `stylesheet_link_tag("application", media:, nonce:, data: {...})` | `<link rel="stylesheet" href="/assets/application-1a2b3c4d.css">` (`.css` ajouté s’il manque)&nbsp;; toute autre option est écrite comme attribut |
+| `javascript_include_tag` | `javascript_include_tag("legacy", nonce:, defer: true)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>` (`.js` ajouté s’il manque)&nbsp;; toute autre option est écrite comme attribut |
 | `image_tag` | `image_tag(source, alt:, size:, class:)` | `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">` pour `size: "16x16"` (ou `"16"`)&nbsp;; aucun `alt` n’est inventé, `alt: ""` est écrit |
 | `javascript_importmap_tags` | `javascript_importmap_tags(entry = "application")` | l’import map, un lien `modulepreload` par pin préchargé et `import "application"`, chacun avec le nonce quand une politique s’applique ([Assets](assets.md#the-import-map))&nbsp;; a besoin d’une requête |
 | `flash` | | à la manière d’un `Hash`&nbsp;: `flash[:notice]` |
@@ -450,7 +450,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-Les deux renvoient le HTML sous forme de String, avec les helpers de l’application. Les helpers de chemin fonctionnent (`article_path(article)`), les strict locals sont vérifiés, et les formulaires (`form_with`, `button_to`) se rendent sans le jeton d’authenticité (une page Turbo soumet celui de `csrf_meta_tags`). Un helper qui a besoin d’une requête lève `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`)&nbsp;: `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (donc `csp_meta_tag` et un helper de balise auquel on passe `nonce: true`), `javascript_importmap_tags`, tout helper `*_url` et `turbo_stream_from ... ws: true`. Les liens de `paginate` ne portent que la query string propre au chemin. (Un `Cybertrain::Template::Helpers.new(nil)` nu, tel qu’un test unitaire peut en construire, y répond sans lever d’exception&nbsp;: par des valeurs vides, sauf que `javascript_importmap_tags` rend quand même ses balises et qu’un helper `*_url` passe quand même par `Cybertrain::Views.url_resolver`&nbsp;; `turbo_stream_from ... ws: true` y lève aussi `OutsideRequest`.)
+Les deux renvoient le HTML sous forme de String, avec les helpers de l’application. Les helpers de chemin fonctionnent (`article_path(article)`), un helper `*_url` commence par `Cybertrain.url_root` (`http://localhost:3000` si `config/app.rb` ne le règle pas), les strict locals sont vérifiés, et les formulaires (`form_with`, `button_to`) se rendent sans le jeton d’authenticité (une page Turbo soumet celui de `csrf_meta_tags`). Un helper qui a besoin d’une requête lève `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`)&nbsp;: `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (donc `csp_meta_tag` et un helper de balise auquel on passe `nonce: true`), `javascript_importmap_tags` et `turbo_stream_from ... ws: true`. Les liens de `paginate` ne portent que la query string propre au chemin. (Un `Cybertrain::Template::Helpers.new(nil)` nu, tel qu’un test unitaire peut en construire, y répond sans lever d’exception&nbsp;: par des valeurs vides, sauf que `javascript_importmap_tags` rend quand même ses balises&nbsp;; `turbo_stream_from ... ws: true` y lève aussi `OutsideRequest`.)
 
 ## Layouts, `yield`, `content_for`, partiels
 

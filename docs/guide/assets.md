@@ -85,8 +85,8 @@ gen. A cycle of stylesheets naming each other stops gen
 ```
 
 `stylesheet_link_tag` adds `.css` and `javascript_include_tag` `.js` when
-the name lacks it; both take `nonce: true`, and `stylesheet_link_tag` takes
-`media:`. A URL with a scheme (or `//`, `data:`) is written as given, and so
+the name lacks it; both take `nonce: true`, and write any other option as an
+attribute (`media:`, `defer: true`, `data: { turbo_track: "reload" }`). A URL with a scheme (or `//`, `data:`) is written as given, and so
 is a path starting with `/`. An unknown logical name raises
 `Cybertrain::Assets::UnknownAsset` outside production (`asset
 "logo.png" is not in app/assets, app/javascript or vendor/javascript (run

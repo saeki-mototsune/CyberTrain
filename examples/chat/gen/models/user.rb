@@ -506,6 +506,9 @@ class User < Cybertrain::Model
     when :name then @name = Cybertrain::Cast.str(value)
     when :bot_token then @bot_token = Cybertrain::Cast.str_or_nil(value)
     when :role then role__enum_assign(value)
+    when :password then self.password = value
+    when :password_confirmation then self.password_confirmation = value
+    else unknown_attribute__write!(name)
     end
     nil
   end

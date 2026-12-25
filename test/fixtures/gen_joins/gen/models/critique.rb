@@ -240,6 +240,7 @@ class Critique < Cybertrain::Model
     when :approved then @approved = Cybertrain::Cast.bool(value)
     when :film then self.film = value if parent_value__assoc?(value)
     when :critic then self.critic = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

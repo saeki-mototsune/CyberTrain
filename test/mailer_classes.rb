@@ -17,6 +17,19 @@ require_relative "fixtures/gen_mailers/app/mailers/application_mailer"
 require_relative "fixtures/gen_mailers/app/mailers/admin/notice_mailer"
 require_relative "fixtures/gen_mailers/app/mailers/legacy_mailer"
 require_relative "fixtures/gen_mailers/app/mailers/user_mailer"
+
+# What gen/routes.rb would write for `get "/signin", as: :signin`.
+module Gen
+  module UrlHelpers
+    def signin_path
+      "/signin"
+    end
+
+    def signin_url
+      Cybertrain.url_root + signin_path
+    end
+  end
+end
 require_relative "fixtures/gen_mailers/gen/mailers"
 
 Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
@@ -106,6 +119,13 @@ test "an action that returns before mail answers a skipped message that sends no
   m.deliver_now
   assert_equal 0, m.deliver_later
   assert_equal 0, Cybertrain::Mailer.deliveries.size
+end
+
+test "an action and its view call the route helpers" do
+  Cybertrain::Views.url_resolver = ->(name, _args, _options) { name == "signin_url" ? "#{Cybertrain.url_root}/signin" : name }
+  m = UserMailer.signin("bob@example.org")
+  assert_equal "Sign in at /signin", m.mail_subject
+  assert_equal "http://localhost:3000/signin http://localhost:3000/signin\n--\n\n", m.mail_body
 end
 
 test "body: skips the views, from: overrides the default" do

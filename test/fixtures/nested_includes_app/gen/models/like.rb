@@ -169,6 +169,7 @@ class Like < Cybertrain::Model
     when :comment_id then @comment_id = Cybertrain::Cast.int(value)
     when :who then @who = Cybertrain::Cast.str(value)
     when :comment then self.comment = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

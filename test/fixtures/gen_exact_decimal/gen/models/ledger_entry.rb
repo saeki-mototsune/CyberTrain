@@ -255,6 +255,7 @@ class LedgerEntry < Cybertrain::Model
       malformed_input__cast("rate", @rate.nil? && !Cybertrain::Cast.absent?(value))
     when :legacy then @legacy = Cybertrain::Cast.float_or_nil(value)
     when :ledger_account then self.ledger_account = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

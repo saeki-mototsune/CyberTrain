@@ -257,8 +257,8 @@ test "failures: a missing element, an unsupported selector, a block, neither or 
                assert_raises("AssertionFailed") { assert_select "h2:first-child" }
   assert_equal "assert_select: sibling combinators (+ and ~) are not supported (selector: \"h2 + p\")",
                assert_raises("AssertionFailed") { assert_select "h2 + p" }
-  assert_equal "assert_select: attribute operators other than = are not supported (selector: \"div[class^=c]\")",
-               assert_raises("AssertionFailed") { assert_select "div[class^=c]" }
+  assert_equal "assert_select: attribute operators other than =, ^=, $= and *= are not supported (selector: \"div[class~=c]\")",
+               assert_raises("AssertionFailed") { assert_select "div[class~=c]" }
   assert_equal "assert_select: the nested block form is not supported (selector: \"div\")",
                assert_raises("AssertionFailed") { assert_select("div") { assert_select "h2" } }
   assert_equal "render_inline: pass the content as content:, not a block",

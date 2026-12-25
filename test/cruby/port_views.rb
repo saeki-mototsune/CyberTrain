@@ -112,7 +112,7 @@ HITS = {
   "views.url_options" => "<%= link_to \"x\", action: \"index\" %>",
   "views.image_options" => "<%= image_tag \"a.svg\", aria: { hidden: \"true\" } %>",
   "views.stylesheet" => "<%= stylesheet_link_tag :app %>",
-  "views.script_options" => "<%= javascript_include_tag \"a\", defer: true %>",
+  "views.script_options" => "<%= javascript_include_tag \"a\", \"b\" %>",
   "views.frame" => "<%= turbo_frame_tag @article, :edit do %>x<% end %>",
   "views.duration" => "<%= distance_of_time_in_words(@seconds) %>",
   "views.helper_options" => "<%= sanitize @article.body, scrubber: @scrubber %>",
@@ -228,7 +228,7 @@ FILES = {
   "app/helpers/badge.rb" => "class Badge\n  def render = nil\nend\n",
   "app/mailers/post_mailer.rb" => "class PostMailer < ApplicationMailer\n  layout \"post\"\n" \
                                     "  helper_method :excerpt\n  def excerpt(text) = text\nend\n",
-  "app/views/post_mailer/sent.html.erb" => "<%= post_url(@post) %><%= post_path(@post) %><%= @url %>" \
+  "app/views/post_mailer/sent.html.erb" => "<%= post_url(@post) %><%= post_path(@post) %><%= @url %><%= flash[:x] %>" \
                                            "<%= render \"shared/foot\", home_url: @url %>",
   "app/views/post_mailer/digest.html.erb" => "<%= excerpt(@text) %>",
   "app/helpers/greeting_helper.rb" => <<~'RUBY',
@@ -237,7 +237,7 @@ FILES = {
       def greeting_to(current_name) = "Hello #{current_name}"
     end
   RUBY
-  "app/views/shared/_foot.html.erb" => "<%= home_url %><%= root_url %>",
+  "app/views/shared/_foot.html.erb" => "<%= home_url %><%= root_url %><%= csrf_token %>",
   "app/views/shared/_side.html.erb" => "<%= root_url %>",
   "app/views/layouts/post.html.erb" => "<html><head></head><%= request_path %></html>",
   "app/views/x/emoji.html.erb" => "<%= EmojiHelper::ALL.size %>",

@@ -152,7 +152,9 @@ def tags_html(nonce)
     "<img src=\"/assets/logo-3c4d5e6f.svg\" width=\"16\" height=\"16\">\n" \
     "<img src=\"/icons/a.png\">\n" \
     "<img src=\"https://example.com/a.png\" alt=\"A &amp; B\">\n" \
-    "<img src=\"data:image/gif;base64,R0lGOD\" alt=\"\">\n"
+    "<img src=\"data:image/gif;base64,R0lGOD\" alt=\"\">\n" \
+    "<link rel=\"stylesheet\" href=\"/assets/application-1a2b3c4d.css\" data-turbo-track=\"reload\" data-theme-name=\"dark\" id=\"css\">\n" \
+    "<script src=\"/assets/legacy-2b3c4d5e.js\" defer=\"defer\" type=\"module\"></script>\n"
 end
 
 def importmap_html(nonce, entry)

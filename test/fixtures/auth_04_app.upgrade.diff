@@ -57,8 +57,8 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
  # record is saved. `password=` and `authenticate` are what Rails'
 -# `has_secure_password` would define (Spinel cannot define methods at
 -# run time, so they are written out).
-+# `has_secure_password` would define (CyberTrain has no such macro:
-+# they are written out here).
++# `has_secure_password` would define, written out here so that you
++# can change them.
  class User
    MIN_PASSWORD_LENGTH = 8
  

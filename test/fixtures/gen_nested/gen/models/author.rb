@@ -153,6 +153,7 @@ class Author < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
     when :bio_attributes then assign_bio_attributes__nested(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

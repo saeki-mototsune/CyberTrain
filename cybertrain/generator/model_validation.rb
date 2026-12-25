@@ -265,7 +265,7 @@ module Cybertrain
     # same name) and `view_methods` the argless methods its own file adds,
     # which call_view_method answers on its records.
     class StiSubclass
-      attr_reader :name, :parent, :chain, :type_names, :scopes, :view_methods, :own_scopes
+      attr_reader :name, :parent, :chain, :type_names, :scopes, :view_methods, :own_scopes, :sti_writers
 
       def initialize(name, parent, chain, scopes, own_scopes, view_methods)
         @name = name
@@ -275,6 +275,13 @@ module Cybertrain
         @scopes = scopes
         @own_scopes = own_scopes
         @view_methods = view_methods
+        @sti_writers = Array.new(0) { "" }
+      end
+
+      # The writers of the subclass's file (ModelValidation.own_writers).
+      def assign_sti_writers(names)
+        @sti_writers = names
+        nil
       end
 
       # A descendant's name, which its queries match too.
@@ -305,7 +312,7 @@ module Cybertrain
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
                   :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors,
-                  :sti_subclasses, :attachments, :rich_texts
+                  :sti_subclasses, :attachments, :rich_texts, :secure_passwords, :secure_defined, :attr_writers
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -330,6 +337,25 @@ module Cybertrain
         @sti_subclasses = StiSubclass.none
         @attachments = AttachmentInfo.none
         @rich_texts = AttachmentInfo.none
+        @secure_passwords = SecurePasswordInfo.none
+        @secure_defined = Array.new(0) { "" }
+        @attr_writers = Array.new(0) { "" }
+      end
+
+      # The model's has_secure_password lines (D256), checked
+      # (ModelValidation.secure_passwords_of), and the instance methods its
+      # file defines, which replace the ones gen would write.
+      def assign_secure_passwords(list, defined)
+        @secure_passwords = list
+        @secure_defined = defined
+        nil
+      end
+
+      # The writers of the model file for names gen writes nothing for
+      # (ModelValidation.own_writers).
+      def assign_attr_writers(names)
+        @attr_writers = names
+        nil
       end
 
       # The model's has_rich_text lines (D168), checked
@@ -524,6 +550,7 @@ module Cybertrain
               own << m unless inherited.include?(m)
             end
             sub = StiSubclass.new(info.class_name, parent, names, scopes, info.scopes, own)
+            sub.assign_sti_writers(own_writers(info.class_name, table, infos, validated.plans, validated))
             out.each { |earlier| earlier.add_type_name(info.class_name) if chain.include?(earlier.name) }
             out << sub
             parents << info.class_name
@@ -565,6 +592,7 @@ module Cybertrain
         what = "confirmation: or acceptance:" if what == "" && !info.virtual_attributes.empty?
         what = "encrypts" if what == "" && !info.encrypted.empty?
         what = "has_secure_token" if what == "" && !info.secure_tokens.empty?
+        what = "has_secure_password" if what == "" && !info.secure_passwords.empty?
         what = "enum" if what == "" && !info.enums.empty?
         what = "accepts_nested_attributes_for" if what == "" && !info.nested.empty?
         what = "self.locking_column" if what == "" && info.locking_column != ""
@@ -619,6 +647,9 @@ module Cybertrain
         attributes_api_of(model, table, infos, plans, validated)
         validated.assign_attachments(attachments_of(model, table, infos, plans, validated))
         validated.assign_rich_texts(rich_texts_of(model, table, infos, plans, validated))
+        validated.assign_secure_passwords(secure_passwords_of(model, table, infos, plans),
+                                          defined_methods_of(model, infos))
+        validated.assign_attr_writers(own_writers(model, table, infos, plans, validated))
         validated
       end
 
@@ -903,6 +934,75 @@ module Cybertrain
         name
       end
 
+      # The has_secure_password lines of `class_name`'s model file: each
+      # needs its `<name>_digest` column, a string or a text, and the names
+      # it makes must be free.
+      def self.secure_passwords_of(class_name, table, infos, plans)
+        out = SecurePasswordInfo.none
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          info.secure_passwords.each do |s|
+            at = "#{s.secure_file}:#{s.secure_line}: has_secure_password"
+            digest = "#{s.secure_name}_digest"
+            type = :none
+            table.columns.each { |c| type = c.type if c.name == digest }
+            unless type == :string || type == :text
+              found = type == :none ? "#{table.name} has none" : "it is #{type}"
+              raise ModelScan::Error, "#{at} needs a string column #{digest} (#{found})"
+            end
+            SecurePasswordEmitter.names(s).each do |name|
+              if table.columns.any? { |c| c.name == name } || plans.any? { |plan| plan.name == name }
+                raise ModelScan::Error, "#{at}: #{name} is already a column or an association of #{class_name}"
+              end
+            end
+            out << s
+          end
+        end
+        out
+      end
+
+      # The instance methods `class_name`'s model file defines, a writer as
+      # `name=`.
+      def self.defined_methods_of(class_name, infos)
+        out = Array.new(0) { "" }
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          # The scan lists a writer by its name alone, as it does a reader.
+          info.defined_methods.each do |n|
+            out << n unless info.attr_writers.include?(n) && !info.view_methods.include?(n)
+          end
+          info.attr_writers.each { |n| out << "#{n}=" }
+        end
+        out
+      end
+
+      # The writers `class_name`'s model file has for names that are no
+      # column, association or other attribute gen writes: `update(nick:
+      # "x")` calls them (assign_attributes).
+      def self.own_writers(class_name, table, infos, plans, validated)
+        taken = ["id"]
+        table.columns.each do |c|
+          taken << c.name
+          taken << ModelNaming.reader_name(c.name)
+        end
+        plans.each { |plan| taken << plan.name }
+        validated.virtual_attributes.each { |n| taken << n }
+        validated.attribute_decls.each { |a| taken << a.name }
+        validated.store_accessors.each { |st| st.keys.each { |k| taken << k } }
+        validated.attachments.each { |a| taken << a.name }
+        validated.rich_texts.each { |a| taken << a.name }
+        SecurePasswordEmitter.all_names(validated.secure_passwords).each { |n| taken << n }
+        out = Array.new(0) { "" }
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          info.attr_writers.each { |n| out << n unless taken.include?(n) }
+        end
+        out
+      end
+
       # The columns `class_name`'s model file declares `has_secure_token`
       # on, checked against `table`: each must be one of its string or text
       # columns, else ModelScan::Error with the file and line.
@@ -938,7 +1038,7 @@ module Cybertrain
           next unless info.class_name == class_name
 
           info.virtual_attributes.each_with_index do |name, i|
-            next if name == "id"
+            next if name == "id" || SecurePasswordEmitter.all_names(info.secure_passwords).include?(name)
             next if table.columns.any? { |c| c.name == name || ModelNaming.reader_name(c.name) == name }
             next if plans.any? { |plan| plan.name == name }
 

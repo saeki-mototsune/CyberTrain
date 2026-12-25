@@ -192,6 +192,7 @@ class Photo < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :url then @url = Cybertrain::Cast.str(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

@@ -29,6 +29,18 @@ module Cybertrain
   class MissingAttributeError < StandardError
   end
 
+  # Raised when `new`, `create`, `update` or `assign_attributes` is given a
+  # name the model has no writer for, as Rails' UnknownAttributeError:
+  # "unknown attribute 'titel' for Post."
+  # @api public
+  class UnknownAttributeError < StandardError
+  end
+
+  # Raised by {Model#destroy!} when the record was not deleted.
+  # @api public
+  class RecordNotDestroyed < StandardError
+  end
+
   # Raised by {Model#save!} when validation fails; the message is
   # `"Validation failed: "` plus the record's full messages.
   # @api public
@@ -852,6 +864,36 @@ module Cybertrain
 
     # The shortest token {.has_secure_token} makes, as Rails' MINIMUM_TOKEN_LENGTH.
     MINIMUM_TOKEN_LENGTH = 24
+
+    # Passwords, as Rails' has_secure_password (docs/design.md D256): the
+    # model gets `password=`, which hashes into the `password_digest`
+    # column ({Cybertrain::Password}), `password`, `password_confirmation`,
+    # `password_challenge`, `authenticate(plain)` (true or false) and the
+    # class method `authenticate_by(email_address:, password:)` (the record
+    # or nil, in the same time whether the address exists or not).
+    #
+    # It also validates: a password must be there, at most 1,024 bytes
+    # long, and equal to `password_confirmation` when that is given;
+    # `password_challenge`, when given, must be the current password.
+    # `validations: false` leaves these out.
+    #
+    # `password_reset_token` and `find_by_password_reset_token(token)` make
+    # and read a token that works for 15 minutes and until the password
+    # changes; `reset_token: false` leaves them out.
+    #
+    # `has_secure_password :recovery_password` works on
+    # `recovery_password_digest`, with `authenticate_recovery_password` and
+    # neither authenticate_by nor the reset token.
+    #
+    # The generator reads the line as text and writes the methods into
+    # gen/models. At run time this method does nothing; it exists so the
+    # model file loads.
+    # @param attribute [Symbol]
+    # @param validations [Boolean]
+    # @param reset_token [Boolean]
+    # @return [nil]
+    # @api public
+    def self.has_secure_password(attribute = :password, validations: true, reset_token: true) = nil
 
     # Declares an enum attribute, as Rails' `enum` (docs/design.md D136):
     # labels for the values of an integer column (`enum :role,
@@ -2010,17 +2052,38 @@ module Cybertrain
       nil
     end
 
-    # Assigns the attributes (cast to the column types, unknown keys ignored)
-    # and saves.
+    # Assigns the attributes (cast to the column types) and saves.
     # @example
     #   @article.update(article_params)
     # @param attrs [Hash{String, Symbol => Object}] e.g. a permitted
     #   {Params#permit} Hash
     # @return [Boolean] the result of {#save}
+    # @raise [UnknownAttributeError] for a name the model has no writer for
     # @api public
     def update(attrs)
       assign_attributes(attrs)
       save
+    end
+
+    # Like {#update}, but raises instead of returning false.
+    # @example
+    #   @article.update!(published: true)
+    # @param attrs [Hash{String, Symbol => Object}]
+    # @return [true]
+    # @raise [RecordInvalid] when validation fails
+    # @raise [UnknownAttributeError] for a name the model has no writer for
+    # @api public
+    def update!(attrs)
+      assign_attributes(attrs)
+      save!
+    end
+
+    # What a generated write_attribute does with a name that is no
+    # attribute of the model.
+    # @api private
+    def unknown_attribute__write!(name)
+      message = "unknown attribute '#{name}' for #{model_name}."
+      raise UnknownAttributeError, message
     end
 
     # Writes the given columns straight to the row with one UPDATE of
@@ -2118,6 +2181,18 @@ module Cybertrain
         raise e
       end
       true
+    end
+
+    # Like {#destroy}, but raises when nothing was deleted (the record was
+    # never saved, or is destroyed already).
+    # @return [true]
+    # @raise [RecordNotDestroyed]
+    # @api public
+    def destroy!
+      return true if destroy
+
+      message = "Failed to destroy #{model_name} with id=#{@id}"
+      raise RecordNotDestroyed, message
     end
 
     # Re-reads every column from the database and forgets every
@@ -2622,6 +2697,7 @@ module Cybertrain
 end
 
 require "cybertrain/model/bulk_writes"
+require "cybertrain/model/secure_password"
 require "cybertrain/model/typed"
 require "cybertrain/stale_object_error"
 require "cybertrain/dirty"

@@ -222,6 +222,7 @@ class Tag < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :post_ids then assign_post_ids__assoc(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

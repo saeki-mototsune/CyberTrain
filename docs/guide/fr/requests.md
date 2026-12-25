@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 7209fb20e2e21a2260eedc57c7cbc5a197b5373bde7f87cfb62d49823cf77b83
+source_sha256: ab8aa303cf32aba6ec742e2a9807c50c6b0d65c0c88c0b1a50fe323add004a50
 ---
 # Requêtes
 
@@ -175,7 +175,7 @@ Une réponse dont le format vient de `Accept` (pas d’extension, un en-tête `A
 after_action { |c| c.response.drop_header("Vary") }
 ```
 
-Sans `respond_to`, une action rend `<action>.<format>.erb` quand il existe (`create.turbo_stream.erb`, sans layout, avec le type de contenu du format) et répond 406 sinon&nbsp;; pour le html, elle rend `<action>.html.erb` dans le layout. Une action répond en JSON avec `render json:`. Dans un bloc, `render :edit` rend le template du format que ce bloc a retenu (`edit.turbo_stream.erb` dans `format.turbo_stream`).
+Sans `respond_to`, une action rend `<action>.<format>.erb` quand il existe (`create.turbo_stream.erb`, sans layout, avec le type de contenu du format) et répond 406 sinon&nbsp;; pour le html, elle rend `<action>.html.erb` dans le layout. Une action répond en JSON avec `render json:`. Dans un bloc, `render :edit` rend le template du format que ce bloc a retenu (`edit.turbo_stream.erb` dans `format.turbo_stream`). `render "sessions/new"` rend un template d’un autre répertoire de `app/views`&nbsp;; un partial qu’il rend par un nom seul est cherché dans le répertoire de ce contrôleur.
 
 Un contrôleur construit des réponses Turbo Stream avec `turbo_stream` (le constructeur de turbo-rails&nbsp;: `replace`, `update`, `append`, `prepend`, `before`, `after`, chacun avec une cible et l’un de `partial:` avec `locals:` ou `html:`, et `remove`)&nbsp;:
 
@@ -344,6 +344,25 @@ au lieu de transmettre celui du client. Ne listez que des réseaux depuis
 lesquels les clients ne peuvent pas se connecter&nbsp;: toute personne à
 l’intérieur d’un réseau listé peut choisir l’adresse que compte une limite de
 débit.
+
+## Les vieux navigateurs&nbsp;: `allow_browser`
+
+```ruby
+class ApplicationController < Cybertrain::Controller
+  allow_browser versions: :modern
+end
+```
+
+Comme dans Rails, un navigateur plus ancien que ce qu’admet `versions:` reçoit
+`public/406-unsupported-browser.html` avec le statut 406, ou une ligne de texte
+brut quand le fichier n’existe pas. `:modern` désigne Safari 17.2, Chrome 120,
+Firefox 121 et Opera 106 ou plus récents, et aucun Internet Explorer. Un Hash
+nomme lui-même les versions, `versions: { safari: 16.4, firefox: 121, ie: false }`, où `false` refuse toutes les versions. Un navigateur qui n’est pas nommé, un
+robot et un client sans `User-Agent` sont admis.
+
+`only:` et `except:` choisissent les actions. `block: :old_browser` nomme une
+méthode du contrôleur qui répond à la place&nbsp;; la lambda de Rails n’est pas
+acceptée.
 
 ## L’identifiant de requête
 

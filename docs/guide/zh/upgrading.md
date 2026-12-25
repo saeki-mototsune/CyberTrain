@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: f7527dafee830cefcd57e24ac205391c771278680f47a431d119df2dc2583f3a
+source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
 ---
 # 升级
 
@@ -189,6 +189,17 @@ cybertrain build
 4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
 
 `includes`、`preload` 和 `with_attached_*` 现在在 `first`、`last`、`find`、`find_by`、`find_by!` 和 `find_each` 中也会预加载（[用 `includes` 预加载](associations.md#preloading-with-includes)）。0.6.1 只在 `to_a` 和 `each` 中预加载，关联在读取时才查询。无需任何改动。如果这样取得的记录很少读取其关联，请去掉 `includes`：它的查询现在每次都会执行。
+
+`new`、`create`、`update` 和 `assign_attributes` 遇到模型没有写方法的名称时，现在会抛出 `Cybertrain::UnknownAttributeError`；0.6.1 会丢弃该名称，值也就丢失了。`cybertrain check` 能找出它读得到的名称。放行的名称比模型拥有的还多的 `params.permit`，它不一定都能发现：请运行测试，把该名称从 `permit` 中去掉，或者给模型加上 `attr_accessor`。模型文件中自己写的写方法（`def handle=(text)`）现在会按其名称被调用，而 0.6.1 会忽略它。
+
+模型中自己写的名为 `update!`、`destroy!`、`generate_token_for` 或 `find_by_token_for` 的方法，现在会取代框架的同名方法。
+
+### 从 0.6.1：视图
+
+- 控制器中的 `render "bits/part"` 与 Rails 一样指 `app/views/bits/part.html.erb`。0.6.1 在控制器自己的目录下查找它：那种情况请写 `render "articles/bits/part"`。
+- 在 `config/app.rb` 中设置 `c.csrf = false` 时，表单和 `csrf_meta_tags` 不再写出令牌。
+- 邮件或广播中的 `*_url` 辅助方法以 `Cybertrain.url_root` 开头，不再抛出 `Cybertrain::Views::OutsideRequest`。在那里使用之前，请在 `config/app.rb` 中设置它。
+- `stylesheet_link_tag` 和 `javascript_include_tag` 把以前忽略的选项写成属性。
 
 ### 从 0.6.1：邮件
 

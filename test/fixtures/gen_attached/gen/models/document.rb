@@ -112,6 +112,7 @@ class Document < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
     when :file then self.file = Cybertrain::Storage.attachable_of(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication écrit la connexion dans l’app comme Rails 8, plus l’apport de Devise : mot de passe oublié, confirmation, verrouillage."
-source_sha256: 5ccd712da058bca7fc5688a0290b95fa5c163ace0d3969a4344abe620e1d5623
+source_sha256: c232bb5a781f381452356fcb0e3fbd38af5e23b3724efb884a2bdf609e9c10c2
 ---
 # Authentification
 
@@ -174,6 +174,7 @@ Le code généré est construit à partir d’API du framework, utilisables seul
 | API | Ce qu’elle fait |
 | --- | --- |
 | `Cybertrain::Password` | condensats PBKDF2-HMAC-SHA256&nbsp;: `hash`, `verify?`, `verify_serialized`, `dummy_digest`, `pad_failure`, `needs_rehash?`, `rehash_bcrypt`, `session_key`, `session_key_matches?` ([docs/design.md](../design.md) D25, D101)&nbsp;; `verify?` lit aussi les condensats bcrypt de Rails (D97) |
+| `has_secure_password`, `generates_token_for` | le mot de passe et les jetons signés d’un modèle, comme dans Rails ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)) |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` donne `"<id>--<expires>--<hmac>"`&nbsp;; `id_from(token)`&nbsp;; `valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | ce que renvoie une méthode de mailer&nbsp;: `deliver_later` (un job) ou `deliver_now` |
 | `Session#restart_lifetime!`, `stamp_lifetime!(seconds, persistent)` | la durée de vie propre d’une connexion et un cookie de session de navigateur |

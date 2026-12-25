@@ -1,6 +1,6 @@
 ---
 description: "Стили, изображения и JavaScript в CyberTrain: spin run gen кладёт их с дайджестом в public/assets/, хелперы тегов и import map ссылаются на них, кэш на год."
-source_sha256: 6f909d3fb08f6426df81e75519e6841c905494c97556eb975b9d0102d24f21d6
+source_sha256: 30efd59922fae33010b81247908b6d45bb4886ba9d0632ff17adf5a00b02c7a8
 ---
 # Ассеты
 
@@ -47,7 +47,7 @@ vendor/javascript/chart.js                chart.js
 <%= asset_path "logo.svg" %>                    <%# /assets/logo-8177afd7.svg %>
 ```
 
-`stylesheet_link_tag` добавляет `.css`, а `javascript_include_tag` — `.js`, когда в имени его нет; оба принимают `nonce: true`, а `stylesheet_link_tag` принимает `media:`. URL со схемой (или `//`, `data:`) пишется как есть, как и путь, начинающийся с `/`. Неизвестное логическое имя вне production вызывает `Cybertrain::Assets::UnknownAsset` (`asset "logo.png" is not in app/assets, app/javascript or vendor/javascript (run spin run gen)`); production один раз пишет его в лог и выводит `/assets/<имя>`. Полные сигнатуры — в [языке шаблонов](template-language.md#helpers-and-the-form-builder).
+`stylesheet_link_tag` добавляет `.css`, а `javascript_include_tag` — `.js`, когда в имени его нет; оба принимают `nonce: true`, а любой другой параметр пишут как атрибут (`media:`, `defer: true`, `data: { turbo_track: "reload" }`). URL со схемой (или `//`, `data:`) пишется как есть, как и путь, начинающийся с `/`. Неизвестное логическое имя вне production вызывает `Cybertrain::Assets::UnknownAsset` (`asset "logo.png" is not in app/assets, app/javascript or vendor/javascript (run spin run gen)`); production один раз пишет его в лог и выводит `/assets/<имя>`. Полные сигнатуры — в [языке шаблонов](template-language.md#helpers-and-the-form-builder).
 
 ## Import map
 

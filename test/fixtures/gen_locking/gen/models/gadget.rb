@@ -116,6 +116,7 @@ class Gadget < Cybertrain::Model
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
     when :lock_gadget then @lock_gadget = Cybertrain::Cast.int_or_nil(value)
     when :uses then @uses = Cybertrain::Cast.int_or_nil(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

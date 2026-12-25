@@ -323,16 +323,21 @@ module Cybertrain
                write: "the same line without options, after Rails has decrypted the values; a migration encrypts " \
                       "them again. There is no `deterministic: true`, so the column cannot be searched",
                doc: models
-        define "models.secure_password", :rewrite, :M,
-               found: "`has_secure_password`",
-               write: "`password=` and `authenticate` over `Cybertrain::Password`, as `cybertrain generate " \
-                      "authentication` writes them; the digests Rails stored keep working",
+        define "models.secure_password", :rewrite, :S,
+               found: "`has_secure_password` with a computed option, or `reset_token: { expires_in: }`",
+               write: "`validations:` and `reset_token:` take true or false; for a reset link of another life, " \
+                      "`reset_token: false` and `generates_token_for :password_reset, expires_in: 3600`",
                doc: "docs/guide/authentication.md"
         define "models.bcrypt", :rewrite, :S,
                found: "`BCrypt::Password`", write: "`Cybertrain::Password.verify?(password, digest)`",
                doc: models
+        define "models.token_block", :rewrite, :S,
+               found: "`generates_token_for` whose block reads the record as `self`",
+               write: "a block that takes it: `generates_token_for(:email) { |user| user.email }`",
+               silent: "links that Rails sent stop working: CyberTrain signs with a key of its own",
+               doc: "docs/guide/authentication.md"
         define "models.token", :rewrite, :M,
-               found: "`generates_token_for`, `signed_id`, `find_signed`",
+               found: "`signed_id`, `find_signed`, `find_by_token_for` on a relation",
                write: "`Cybertrain::Token.issue(purpose, id, seconds, bound_to)` and `Token.valid?`; links sent by " \
                       "Rails stop working",
                doc: "cybertrain/token.rb"
@@ -453,8 +458,8 @@ module Cybertrain
                write: "`find_each(batch: 500)`; a bound goes into a `where`",
                doc: models
         define "models.record_write", :rewrite, :S,
-               found: "`update!`, `destroy!`, `destroy_by`, `find_or_create_by!`, `create_or_find_by`",
-               write: "`assign_attributes` and `save!`; `destroy`; `where(...).destroy_all`; `find_or_create_by`",
+               found: "`destroy_by`, `find_or_create_by!`, `create_or_find_by`, `first_or_create`",
+               write: "`where(...).destroy_all`; `find_or_create_by`",
                doc: "cybertrain/model.rb"
         define "models.query_missing", :rewrite, :M,
                found: "`eager_load`, `from`, `with`, `sole`, `touch_all`, `strict_loading` and other query methods",
@@ -489,14 +494,14 @@ module Cybertrain
                       "it answers the number of rows written",
                doc: models
         define "models.exists_condition", :rewrite, :S,
-               found: "`exists?` with a condition", write: "`where(email: email).exists?`",
+               found: "`exists?` with SQL", write: "`where(\"views > ?\", 1).exists?`",
                doc: "cybertrain/relation.rb"
         define "models.relation_first", :rewrite, :S,
                found: "`first(n)`, `last(n)` of a relation", write: "`limit(n).to_a`",
                doc: "cybertrain/relation/typed.rb"
         define "models.relation_as_array", :rewrite, :S,
-               found: "`map`, `any?`, `sort_by` and others on a relation",
-               write: "`.to_a.map`; `!x.empty?` for `any?`",
+               found: "`map`, `sort_by`, `reject` and others on a relation",
+               write: "`.to_a.map`",
                doc: "cybertrain/relation/typed.rb"
         define "models.relation_reused", :check, :S,
                found: "a relation kept in a variable and narrowed more than once",

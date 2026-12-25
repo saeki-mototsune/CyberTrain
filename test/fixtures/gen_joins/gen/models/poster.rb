@@ -198,6 +198,7 @@ class Poster < Cybertrain::Model
     when :showable_type then @showable_type = Cybertrain::Cast.str(value)
     when :showable_id then @showable_id = Cybertrain::Cast.int(value)
     when :showable then self.showable = value
+    else unknown_attribute__write!(name)
     end
     nil
   end

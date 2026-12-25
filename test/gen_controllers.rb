@@ -856,6 +856,33 @@ test "emit writes rate_limit_key, rate_limit_condition? and the with: arm of run
   refute out.include?("class ApplicationController < Cybertrain::Controller\n  def view_assigns\n    {}\n  end\n\n  def rate_limit"), "none for ApplicationController"
 end
 
+test "an allow_browser line's block: method joins the run_callback list, over continuation lines" do
+  source = <<~'RUBY'
+    class PagesController < ApplicationController
+      allow_browser versions: :modern
+      allow_browser versions: { safari: 16.4, firefox: 121 },
+                    block: :old_browser, only: :show # block: :not_this
+
+      def show = head(:ok)
+
+      private
+
+      def old_browser = head(:upgrade_required)
+    end
+  RUBY
+  info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/pages_controller.rb", source)
+  assert_equal ["old_browser"], info.callbacks
+end
+
+test "an allow_browser with a lambda is refused" do
+  source = "class PagesController < ApplicationController\n  allow_browser versions: :modern, block: -> { head :ok }\nend\n"
+  message = assert_raises(ArgumentError) do
+    Cybertrain::Gen::ControllerScan.scan_source("app/controllers/pages_controller.rb", source)
+  end
+  assert_equal "app/controllers/pages_controller.rb:2: allow_browser takes a method's name as block: (block: :old_browser), " \
+               "not a lambda", message
+end
+
 test "a rate_limit in a concern's included block gives the includer its tables" do
   throttled = concern("app/controllers/concerns/throttled.rb", <<~'RUBY')
     module Throttled

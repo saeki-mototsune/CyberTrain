@@ -374,6 +374,7 @@ class Film < Cybertrain::Model
     when :year then @year = Cybertrain::Cast.int_or_nil(value)
     when :studio then self.studio = value if parent_value__assoc?(value)
     when :genre_ids then assign_genre_ids__assoc(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end
