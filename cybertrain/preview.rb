@@ -25,6 +25,21 @@ module Cybertrain
     # (cybertrain/preview/embedded.rb).
     def self.root=(directory)
       @root = directory
+      ask_environments(directory)
+    end
+
+    # Defines `Cybertrain.env.staging?` for each config/environments/*.rb,
+    # as gen/environments.rb does: compiled, that method exists from the
+    # start, but here it would only from config/app.rb's last lines on.
+    def self.ask_environments(directory)
+      Dir.children(File.join(directory, "config/environments")).each do |entry|
+        name = entry.delete_suffix(".rb")
+        next if name == entry || !name.match?(/\A[a-z_]\w*\z/) || Environment.method_defined?("#{name}?")
+
+        Environment.define_method("#{name}?") { self == name }
+      end
+    rescue SystemCallError
+      nil
     end
 
     # Where compiled FFI libraries are kept: under {root=}'s directory or the
@@ -37,9 +52,11 @@ module Cybertrain
   end
 end
 
+require "cybertrain/environment"
 require "cybertrain/preview/ffi_library"
 require "cybertrain/preview/ffi"
 require "cybertrain/preview/failure"
 require "cybertrain/preview/trust_store"
 
 Cybertrain::Preview::Failure.install!
+Cybertrain::Preview.ask_environments(Dir.pwd)

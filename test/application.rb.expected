@@ -30,7 +30,7 @@ ok   production puts ErrorPages outermost, inside RequestId
 ok   Application.new accepts any name; only the Rebuilder refuses one
 ok   Application.name_problem is the text a development boot prints for a bad name
 ok   production refuses to boot without embedded views
-ok   production boots on the embedded table, development on app/views
+ok   production and staging boot on the embedded table, development on app/views
 ok   boot connects the database, configures views and resolves the secret
 ok   boot installs the locale settings
 ok   boot installs the zone
@@ -52,4 +52,4 @@ ok   every request starts at the default locale, also one no controller action a
 ok   the server listens on the configured host and port
 ok   http2 reaches the server: a request over HTTP/2 goes through the stack
 ok   http2 = false reaches the server: the HTTP/2 preface is answered 400
-49 tests, 238 assertions, 0 failures
+49 tests, 244 assertions, 0 failures

@@ -408,8 +408,9 @@ end
   `cybertrain importmap pin` for `bin/importmap pin` ([Assets](assets.md)).
 - Translations: `config/locales/*.yml` and `t(".title")` keep their keys
   ([Internationalization](i18n.md)).
-- Configuration: `config/app.rb` and environment variables, in place of
-  `config/environments/*.rb` and credentials ([Configuration](configuration.md)).
+- Configuration: `config/app.rb`, `config/environments/*.rb`
+  ([Environments](configuration.md#environments)) and environment variables, in
+  place of `config/application.rb` and credentials.
 - Rake tasks: `lib/tasks/*.rake` keep their `namespace`, `desc` and `task`
   lines, and a `rails runner` script becomes a task. Read an argument as
   `args[:email]`, not `args.email`, keep the code outside the tasks to

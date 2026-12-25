@@ -5,6 +5,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -72,6 +75,7 @@ wrote gen/helpers.rb
 wrote gen/components.rb
 wrote gen/jobs.rb
 wrote gen/mailboxes.rb
+wrote gen/environments.rb
 wrote gen/test/integration/health_test.rb
 wrote gen/tests.rb
 wrote gen/migrations.rb

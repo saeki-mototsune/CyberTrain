@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: f84d4675136c9beaf5ba1da9cb144b6238d1d965f1deabac75bc345735eeb236
+source_sha256: ac38c6658eb427a55e64dce59e20268fb745185ff449ee89c7e65da3cc02fa33
 ---
 # Переход с Rails
 
@@ -249,7 +249,7 @@ end
 - Представления: ERB интерпретируется против фиксированного набора методов, поэтому представление вызывает атрибуты моделей и хелперы, а не произвольный Ruby; переносите логику в хелперы или контроллер ([Отличия от ERB в Rails](template-language.md#differences-from-rails-erb)).
 - Ассеты: структура — как у Propshaft и importmap-rails, `cybertrain importmap pin` вместо `bin/importmap pin` ([Ассеты](assets.md)).
 - Переводы: `config/locales/*.yml` и `t(".title")` сохраняют свои ключи ([Интернационализация](i18n.md)).
-- Конфигурация: `config/app.rb` и переменные окружения вместо `config/environments/*.rb` и credentials ([Конфигурация](configuration.md)).
+- Конфигурация: `config/app.rb`, `config/environments/*.rb` ([Окружения](configuration.md#environments)) и переменные окружения вместо `config/application.rb` и credentials.
 - Задачи Rake: в `lib/tasks/*.rake` строки `namespace`, `desc` и `task` остаются как есть, а скрипт `rails runner` становится задачей. Читайте аргумент как `args[:email]`, а не `args.email`, ограничьте код вне задач `def`, модулями и константами и запускайте задачу как `./<app> user:admin EMAIL` ([Задачи Rake](background-and-operations.md#tasks)).
 
 Во время переноса держите запущенным `cybertrain server`: изменения Ruby сразу отвечают из предпросмотра на CRuby, а изменение, которое Spinel не может скомпилировать, показывает вывод компилятора на странице, пока предпросмотр продолжает отвечать ([Цикл разработки](how-it-works.md#the-development-loop)).

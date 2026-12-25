@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 17b91e43b798ea689d4cacf200cdd1c132bd1532c1b30f53b3dfd85ea444ac87
+source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
 ---
 # Mise à jour
 
@@ -192,6 +192,25 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 - Avec les deux étages, faites du job `test` la vérification obligatoire du dépôt, et créez le label `ci:compiled`.
 - `cybertrain check` est nouveau&nbsp;: il dit si `spin.lock` et `gen/` sont à jour, sans Spinel.
 - `cybertrain test` sort avec le code 2 et `preview unavailable: <reason>` quand CRuby ne peut pas exécuter les tests, par exemple quand Ruby ne peut pas charger `fiddle` (`cybertrain doctor` dit comment l’obtenir). `--compiled` n’en a pas besoin.
+
+### Depuis 0.6.1&nbsp;: environnements
+
+- **Un environnement autre que le développement et les tests reçoit les valeurs
+  par défaut de la production.** Avec `CYBERTRAIN_ENV=staging`, 0.6.1 lisait les
+  vues sur le disque, ne marquait pas le cookie de session `Secure` et
+  fabriquait un secret. Un tel processus a maintenant besoin d’un binaire issu
+  de `cybertrain build` et de `CYBERTRAIN_SECRET_KEY_BASE`, comme la production.
+  Si la préproduction est servie en http simple, définissez
+  `c.session_secure = false` pour elle.
+- Une variable `CYBERTRAIN_ENV` vide compte comme non définie.
+- `Cybertrain.env` répond à `production?`, `local?` et aux questions
+  semblables, et `config/environments/*.rb` contient les réglages d’un seul
+  environnement ([Environnements](configuration.md#environments)). Rien ne
+  change tant que vous n’ajoutez pas un tel fichier. Pour les utiliser, ajoutez
+  `require_relative "../gen/environments"` après le bloc `configure` de
+  `config/app.rb`, et écrivez un fichier pour **chaque** environnement utilisé,
+  développement et tests compris&nbsp;: dès qu’il en existe un, un environnement
+  sans fichier arrête le programme.
 
 ### Depuis 0.6.1&nbsp;: modèles et base de données
 

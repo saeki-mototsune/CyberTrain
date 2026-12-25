@@ -94,10 +94,11 @@ module Cybertrain
       none
     end
 
-    # Production renders only embedded views (gen/views.rb written by
+    # Production, and any other environment that is not local
+    # (Config#local?: staging), renders only embedded views (gen/views.rb written by
     # `spin run gen -- --embed-views`); a plain build has an empty table.
     def self.embedded_views_missing?(config, views)
-      config.production? && views.empty?
+      !config.local? && views.empty?
     end
 
     # TestClock (if test_clock: the test environment only, D133) ->
@@ -105,7 +106,7 @@ module Cybertrain
     # tags, Config#log_tags) ->
     # HostAuthorization (Config#host_check?: development, or CYBERTRAIN_HOSTS
     # set; the health path exempt) -> SslRedirect (if force_ssl) ->
-    # ErrorPages (in production) -> RequestLogger (unless log_level :none
+    # ErrorPages (outside development and test) -> RequestLogger (unless log_level :none
     # and the telemetry sink observes no request) ->
     # FilesOrigin (when files_origin is set) ->
     # ContentSecurityPolicyHeader (when config/app.rb or a controller
@@ -384,8 +385,8 @@ module Cybertrain
       "application name #{name.inspect} #{reason}"
     end
 
-    # Views as a process renders them: the embedded templates in
-    # production, the files under views_root otherwise (cached outside
+    # Views as a process renders them: the embedded templates outside
+    # development and test, the files under views_root otherwise (cached outside
     # development), the URL resolver and the layout. Boot calls it, and so
     # does a task's runner (Main.run_task), so a task renders partials and
     # components (a mail body, a broadcast) as an action does.
@@ -394,10 +395,10 @@ module Cybertrain
     # nothing, so a template that does not parse must not stop it (the
     # server parses them all at boot and fails there instead).
     def self.configure_views(c, views, url_resolver, eager: true)
-      if c.production?
-        Views.configure_embedded(views, max_render_depth: c.max_render_depth, eager: eager)
-      else
+      if c.local?
         Views.configure(c.views_root, cache: !c.development?, max_render_depth: c.max_render_depth)
+      else
+        Views.configure_embedded(views, max_render_depth: c.max_render_depth, eager: eager)
       end
       Views.url_resolver = url_resolver
       Views.layout_name = c.layout
@@ -512,7 +513,7 @@ module Cybertrain
       if c.log_level != :none || Cybertrain.trace_sink.observes_requests?
         app = RequestLogger.new(app, Cybertrain.logger, c.stream_path)
       end
-      app = ErrorPages.new(app, c.public_root) if c.production?
+      app = ErrorPages.new(app, c.public_root) unless c.local?
       # Outside ErrorPages, inside the host check: a refused Host is never
       # redirected, and the redirect's host is one the check accepted.
       app = SslRedirect.new(app, c.health_path) if c.force_ssl
