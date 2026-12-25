@@ -1,5 +1,5 @@
 ---
-source_sha256: 7d8af025a699e6b53f10d80c99d380b006d43531df0f16f8b65ed8e5b9ba09b1
+source_sha256: bdfb32bd2a509e919b0551d7343637dea20a986c9a263d058948e76823457b4d
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -78,12 +78,14 @@ app/controllers/posts_controller.rb:4: helper_method takes the methods' names as
 app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
 ```
 
-正しい Ruby でも、gen に見える以上の意味を持つものがあります。次のものは報告されません：
+正しい Ruby でも、gen に見える以上の意味を持つものがあります。gen は次のものを報告しません：
 
 - `if` の中の宣言や、うしろに `if` を付けた宣言は、条件にかかわらず読まれます。
 - `def` のあとの `private :name` は、メソッドをビューから隠しません。`private def name` か、上の行に置いた `private` なら隠れます。
 - `@x` への代入によらずに設定したインスタンス変数（`instance_variable_set`、`attr_writer`）は、ビューに届きません。
 - 自分で書いたクラスメソッドから呼んだ `helper_method` や `layout` は、何もしません。
+
+宣言やテンプレートが書いている名前が存在するか（コールバックのメソッド、ルートのアクション、パーシャル、ヘルパー、翻訳）を、gen は調べません。それは `cybertrain check` が、ビルドとテストのたびに、その前に調べます（[アプリケーションを検査する](check.md)）。
 
 ## サブシステム
 

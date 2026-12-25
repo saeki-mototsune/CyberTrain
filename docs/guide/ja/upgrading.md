@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
+source_sha256: 242bdc420db50ac682ad9a2ed72345a90d0c5a0a6edfcacc15b493a461beb848
 ---
 # アップグレード
 
@@ -166,7 +166,8 @@ cybertrain build
 - **`cybertrain test` がコンパイルすることに頼っているスクリプトは、すべて変えてください**：デプロイのスクリプト、pre-push フック、GitHub 以外の CI、Rake タスクなどです。そこには `cybertrain test --compiled` と書きます。`cybertrain update` を使わずに手で 0.7.0 に移したアプリケーションでは、古い `.github/workflows/ci.yml` がそのまま残り、その `cybertrain test` はそれ以降 **何もコンパイルせずに** 通ります。`--compiled` を足すか、`cybertrain update` を実行してください。
 - `cybertrain update` は `.github/workflows/ci.yml` を二段にします。すべてのプルリクエストでは Spinel なしに CRuby で、`main` へのすべての push とラベル `ci:compiled` の付いたプルリクエストではコンパイルして、テストを実行します（[継続的インテグレーション](testing.md#continuous-integration)）。`cybertrain new` が書いたままのファイルは置き換えます。編集してあるファイルでは、これまでどおりのものをテストし続けるように `cybertrain test` の行に `--compiled` を足し、二段の形への差分を表示します。`patch -p1` で適用するか、そこから写してください。その行が見つからないファイルは変えずに、警告を出します。
 - 二段にしたら、リポジトリの必須のチェックにジョブ `test` を指定し、ラベル `ci:compiled` を作ってください。
-- `cybertrain check` が加わりました。`spin.lock` と `gen/` が最新かどうかを、Spinel なしで答えます。
+- `cybertrain check` が加わりました。`spin.lock` と `gen/` が最新かどうかと、コードが名前を書いているパーシャル、ヘルパー、ルート、アクション、翻訳が存在するかを、Spinel なしで答えます（[アプリケーションを検査する](check.md)）。
+- `cybertrain build` と `cybertrain test` は、最初にその規則を実行し、エラーがあれば終了ステータス 1 で止まります。移したあとに `cybertrain check` を一度実行し、見つかったものを直してください。どのエラーも、実行されれば失敗する行か、欠けているテキストです。修正を待てないデプロイでは、`--skip-check` で規則を省けます。
 - CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
 
 ### 0.6.1 から：環境

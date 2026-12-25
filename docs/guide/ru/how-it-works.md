@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 7d8af025a699e6b53f10d80c99d380b006d43531df0f16f8b65ed8e5b9ba09b1
+source_sha256: bdfb32bd2a509e919b0551d7343637dea20a986c9a263d058948e76823457b4d
 ---
 
 # Как это работает
@@ -114,7 +114,7 @@ app/controllers/posts_controller.rb:4: helper_method takes the methods' names as
 app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
 ```
 
-Некоторый Ruby корректен, но значит больше, чем видит gen. О нём не сообщается:
+Некоторый Ruby корректен, но значит больше, чем видит gen. О нём gen не сообщает:
 
 - Объявление под `if` или с `if` после него читается независимо от условия.
 - `private :name` после `def` не скрывает метод от представлений; `private def
@@ -123,6 +123,11 @@ app/models/post.rb:9: gen reads scope only at the start of a line of its own in 
   (`instance_variable_set`, `attr_writer`), до представления не доходит.
 - `helper_method` или `layout`, вызванные из вашего собственного метода класса,
   ничего не делают.
+
+Существует ли то, что названо в объявлении или шаблоне (метод колбэка, действие
+маршрута, партиал, хелпер, перевод), gen не смотрит. Это делает
+`cybertrain check`, перед каждой сборкой и каждым запуском тестов
+([Проверка приложения](check.md)).
 
 ## Подсистемы
 

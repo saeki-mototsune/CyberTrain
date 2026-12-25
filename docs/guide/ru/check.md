@@ -1,0 +1,290 @@
+---
+source_sha256: dde09675b2f870e0005467626f2e588b246e7c16dfcf9ecf117640e957f106d8
+description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия и переводы: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
+---
+# Проверка приложения
+
+`cybertrain check` читает код приложения и находит то, что в нём названо, но не существует: партиал, хелпер, маршрут, действие, перевод. На examples/blog это занимает около секунды; команда ничего не компилирует и не выполняет запросов к приложению, поэтому и человек, и ИИ-агент могут запускать её после каждой правки.
+
+## Запуск
+
+```shell терминал — каталог приложения
+cybertrain check                                        # для людей
+cybertrain check --format=json                          # для программы
+cybertrain check --strict                               # предупреждение тоже считается ошибкой
+```
+
+Команда не записывает файлов, ей не нужны ни Spinel, ни база данных. Ей нужен `ruby` в `PATH`, версии 3.2 или новее, с Prism, который входит в Ruby начиная с 3.3 (на 3.2 — `gem install prism`).
+
+Каждая находка занимает строку, и ещё по строке — каждый способ её исправить:
+
+```text вывод — cybertrain check
+app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/views/comments/_from.html.erb does not exist [template-missing-partial]
+  fix: render "comments/form"
+  fix: create app/views/comments/_from.html.erb
+1 error, 0 warnings
+```
+
+Строка начинается с файла, номера строки и столбца, а заканчивается идентификатором правила. Когда всё в порядке, команда выводит одну строку, которая начинается с `no problems:`.
+
+| Код выхода | Значение |
+| --- | --- |
+| 0 | ошибок нет; предупреждения возможны |
+| 1 | есть ошибка, а с `--strict` — и предупреждение |
+| 2 | проверить не удалось: неизвестная опция, нет пригодного `ruby`, запуск не в приложении. Причина выводится |
+
+### Ошибки и предупреждения
+
+**Ошибка** — это строка, которая при выполнении не сработает, или текст, которого точно нет. Проверка сообщает о ней, только когда смогла прочитать всё, от чего эта строка зависит.
+
+**Предупреждение** — та же оплошность там, где проверка не уверена, что она на что-то влияет: например, в партиале, который, похоже, никто не рендерит, или в переводе, которому не хватает значения лишь в некоторых локалях.
+
+Там, где судить нельзя, проверка молчит и учитывает это место в `unjudged` в JSON.
+
+## Правила
+
+| Правило | Уровень | Что находит |
+| --- | --- | --- |
+| `template-syntax` | ошибка | шаблон, который не разбирается |
+| `template-missing-partial` | ошибка | `render` несуществующего партиала |
+| `template-strict-locals` | ошибка | локальные переменные не те, что объявляет комментарий `locals:` партиала |
+| `template-component` | ошибка | несуществующий компонент либо лишний или недостающий именованный аргумент |
+| `render-missing-template` | ошибка | `render` контроллера или макет, для которого нет файла |
+| `render-missing-template` | предупреждение | действие, которое ничего не отвечает и не имеет шаблона |
+| `template-unknown-helper` | ошибка | имя в шаблоне, которое не локальная переменная и не хелпер |
+| `template-helper-arguments` | ошибка | хелпер вызван с аргументами, которых он не принимает |
+| `route-unknown-helper` | ошибка | хелпер `_path` или `_url`, которого нет ни у одного маршрута |
+| `route-helper-arguments` | ошибка | хелпер маршрута без значения для каждого сегмента |
+| `route-missing-action` | ошибка | маршрут к несуществующему контроллеру или действию |
+| `callback-undefined-method` | ошибка | колбэк называет метод, которого у контроллера нет |
+| `i18n-missing-key` | ошибка | перевод, которого нет ни в одном словаре |
+| `i18n-missing-argument` | ошибка | перевод, для `%{name}` которого вызов не даёт значения |
+| `gen-refused` | ошибка | объявление, которое генератор не принимает |
+| `stale-lock` | ошибка | `spin.lock` не такой, каким его записывает `cybertrain spin lock` |
+| `stale-gen` | ошибка | файл в `gen/` не такой, каким его записывает генератор |
+| `unknown-rule` | ошибка | отключающий комментарий называет несуществующее правило |
+| `unused-disable` | предупреждение | отключающий комментарий, который ничего не скрывает |
+| `disable-without-reason` | предупреждение | отключающий комментарий без причины |
+
+В шаблоне, который, похоже, никто не рендерит, ошибки о шаблонах, хелперах и переводах становятся предупреждениями. `template-syntax` и там остаётся ошибкой: релиз при запуске разбирает все шаблоны и с испорченным не запускается.
+
+### Шаблоны и то, что они рендерят
+
+```erb app/views/articles/show.html.erb
+<% if admin? do %>
+<%= render "comments/from", comment: @comment %>
+<%= render component: "comment", coment: comment %>
+```
+
+```erb app/views/articles/new.html.erb
+<%= render "form", post: @article %>
+```
+
+```ruby app/controllers/articles_controller.rb
+render :edti, status: :unprocessable_entity
+```
+
+```text вывод — cybertrain check
+show.html.erb: unexpected 'do' in 'admin? do' [template-syntax]
+show.html.erb: no partial "comments/from": app/views/comments/_from.html.erb does not exist [template-missing-partial]
+show.html.erb: component comment takes no keyword coment: [template-component]
+new.html.erb: partial articles/form misses article and is given post, which it does not declare [template-strict-locals]
+articles_controller.rb: no template "edti": app/views/articles/edti.html.erb does not exist [render-missing-template]
+```
+
+В этом выводе и в следующих места сокращены, а строки `fix:` опущены. Пока какой-то шаблон не разбирается, неизвестно, что он рендерит, поэтому правила о партиалах, локальных переменных и хелперах молчат во всём приложении: сначала исправьте `template-syntax` и проверьте ещё раз.
+
+### Хелперы и хелперы маршрутов
+
+```erb app/views/articles/index.html.erb
+<%= number_with_delimeter(article.comments.size) %>
+<%= comment_author(article, 1) %>
+<%= link_to t(".edit"), edit_article_path %>
+<%= link_to t(".manage"), admin_article_index_path %>
+```
+
+```text вывод — cybertrain check
+no helper "number_with_delimeter" [template-unknown-helper]
+wrong number of arguments for "comment_author" (given 2, expected 1) [template-helper-arguments]
+edit_article_path needs 1 argument (article), 0 given [route-helper-arguments]
+no route has the helper admin_article_index_path [route-unknown-helper]
+```
+
+`route-unknown-helper` читает также контроллеры, хелперы, мейлеры и компоненты.
+
+### Маршруты и колбэки
+
+```ruby config/routes.rb
+get "/articles/:id/cover", to: "articles#covers", as: "article_cover"
+```
+
+```ruby app/controllers/articles_controller.rb
+before_action :set_artcle, only: [:show, :edit]
+```
+
+```text вывод — cybertrain check
+GET /articles/:id/cover leads to ArticlesController#covers, which is not defined [route-missing-action]
+before_action names set_artcle, which ArticlesController does not define [callback-undefined-method]
+```
+
+`resources` рисует маршруты к семи действиям, и каждому нужен свой метод в контроллере: одного шаблона мало. Действия, которых у контроллера нет, уберите с помощью `only:` или `except:`. Колбэк здесь — это `before_action`, `after_action` или `rescue_from` с `with:`.
+
+### Переводы
+
+```erb app/views/articles/show.html.erb
+<%= t(".mange") %>
+<%= t("articles.index.count", count: 2) %>
+```
+
+```text вывод — cybertrain check
+no dictionary has the translation articles.show.mange (en, ja) [i18n-missing-key]
+the translation articles.index.count needs %{number}, which the call does not give [i18n-missing-argument]
+```
+
+О ключе, которого нет лишь в некоторых локалях, не сообщается. Вызов с `default:` или `locale:` и вызов с вычисляемым ключом не проверяются.
+
+### Сгенерированные файлы
+
+`gen-refused` — это то, на чём остановился бы `spin run gen`, его же словами ([Что читает генератор](how-it-works.md#what-the-generator-reads)). Правила, которым нужно отвергнутое объявление, не выполняются: вывод перечисляет их как `not checked:`, так что после исправления проверьте ещё раз.
+
+`stale-lock` и `stale-gen` сравнивают `spin.lock` и `gen/` с тем, что записали бы инструменты. На них смотрит только `cybertrain check`, а не проверка перед сборкой или тестами.
+
+## JSON
+
+`--format=json` печатает в стандартный вывод один документ JSON и больше ничего. В этом примере в имени партиала опечатка, а маршрут изменён без повторной генерации (переносы строк сокращены):
+
+```json вывод — cybertrain check --format=json
+{
+  "version": 1,
+  "status": "failed",
+  "reason": null,
+  "summary": { "errors": 2, "warnings": 0, "disabled": 0, "unjudged": 0 },
+  "skipped": [],
+  "findings": [
+    {
+      "rule": "template-missing-partial",
+      "severity": "error",
+      "file": "app/views/articles/show.html.erb",
+      "line": 34,
+      "column": 15,
+      "message": "no partial \"comments/from\": app/views/comments/_from.html.erb does not exist",
+      "did_you_mean": ["comments/form"],
+      "fixes": [
+        {
+          "description": "render \"comments/form\"",
+          "command": null,
+          "edits": [
+            {
+              "file": "app/views/articles/show.html.erb",
+              "start": { "line": 34, "column": 15 },
+              "end": { "line": 34, "column": 28 },
+              "replacement": "comments/form"
+            }
+          ]
+        },
+        { "description": "create app/views/comments/_from.html.erb", "command": null, "edits": [] }
+      ],
+      "disable": "<%# cybertrain:disable template-missing-partial -- reason %>"
+    },
+    {
+      "rule": "stale-gen",
+      "severity": "error",
+      "file": "gen/routes.rb",
+      "line": 1,
+      "column": 1,
+      "message": "not what gen would write",
+      "did_you_mean": [],
+      "fixes": [
+        {
+          "description": "write gen/ again (`cybertrain test` does, first) and commit it",
+          "command": "cybertrain test",
+          "edits": []
+        }
+      ],
+      "disable": null
+    }
+  ]
+}
+```
+
+### Поля
+
+Все ключи присутствуют всегда. `version` меняется, когда ключ исчезает или меняет значение.
+
+| Ключ | Значение |
+| --- | --- |
+| `version` | версия формата, 1 |
+| `status` | `passed`, `failed` или `unavailable`: код выхода 0, 1 или 2 |
+| `reason` | почему проверить не удалось, при `unavailable`; иначе null |
+| `summary` | количество `errors`, `warnings`, находок, отключённых комментарием (`disabled`), и мест, о которых проверка не судила (`unjudged`) |
+| `skipped` | правила, которые не выполнялись, у каждого `rule` и `reason` |
+| `findings` | находки, упорядоченные по файлу, строке и столбцу |
+
+Находка:
+
+| Ключ | Значение |
+| --- | --- |
+| `rule`, `severity` | идентификатор правила; `error` или `warning` |
+| `file`, `line`, `column` | место: путь от каталога приложения и номера с 1, столбец в символах |
+| `message` | что не так |
+| `did_you_mean` | до трёх имён, которые, вероятно, имелись в виду, самое вероятное первым |
+| `fixes` | способы исправить |
+| `disable` | комментарий, который отключает находку, или null, если такого нет |
+
+У способа исправления есть `description`, команда `command` (или null) и список `edits`, который может быть пустым. Правка заменяет в `file` текст от `start` до `end`, не включая `end`, на `replacement`.
+
+### Исправление по JSON
+
+`fixes` одной находки — это варианты, примените один из них:
+
+1. Вариант с `edits` можно применить как есть. Если правок в одном файле несколько, идите от последнего места к первому, чтобы более ранние места остались верными.
+2. Вариант с `command` выполняется в каталоге приложения. Прежде чем запускать `cybertrain test` ради `stale-gen`, исправьте остальные ошибки: команда остановится на них раньше, чем начнёт генерацию.
+3. Вариант без того и другого — это указание: прочитайте `description` и напишите код.
+4. Повторяйте проверку, пока `status` не станет `passed`, а `skipped` — пустым.
+
+После правки находка исчезает, но правка угадана по написанию, а не по назначению кода. Если в `did_you_mean` несколько имён, прочитайте строку, прежде чем выбирать.
+
+## Отключение правила
+
+Комментарий в строке находки или отдельной строкой прямо над ней отключает правило в этом месте:
+
+```erb app/views/articles/show.html.erb
+<%# cybertrain:disable template-missing-partial -- the next change adds it %>
+<%= render "comments/summary", article: @article %>
+```
+
+```ruby app/controllers/articles_controller.rb
+before_action :set_article # cybertrain:disable callback-undefined-method -- our package defines it
+```
+
+Несколько правил разделяются запятыми. После `--` напишите причину: комментарий без неё — предупреждение, как и комментарий, который больше ничего не скрывает. Отключить правило для целого файла или для всего приложения нельзя.
+
+`template-syntax`, `gen-refused`, `stale-lock`, `stale-gen` и правила о самих комментариях не отключаются.
+
+Ложная находка — это недостаток самой проверки: отключите её комментарием и [сообщите о ней](https://github.com/saeki-mototsune/CyberTrain/issues).
+
+## Перед сборкой и тестами
+
+`cybertrain build` и `cybertrain test`, с `--compiled` и без него, сначала выполняют правила. Ошибка останавливает их с кодом выхода 1 до всякой сборки и тестов; предупреждения выводятся, и команда продолжает работу. Находки идут в стандартный поток ошибок, а когда их нет, ничего не выводится.
+
+```shell терминал — каталог приложения
+cybertrain test --skip-check                            # тесты без правил
+cybertrain build --skip-check
+```
+
+Если правила там выполнить нельзя, об этом говорит одна строка (`rules not checked:` и причина), и команда продолжает работу.
+
+`cybertrain server` выполняет их рядом с приложением после каждого изменения, которое его перезапускает, и выводит новые находки под строкой `=> cybertrain check:`. Сервер они никогда не останавливают. Остальные команды, в том числе `cybertrain db migrate`, ничего не проверяют.
+
+В CI workflow, который записывает `cybertrain new`, запускает `cybertrain check` на каждом pull request ([Непрерывная интеграция](testing.md#continuous-integration)).
+
+## Чего проверка не доказывает
+
+Чистая проверка означает, что названные выше имена существуют. Она не означает, что приложение работает:
+
+- **Значения.** Переменная, равная nil, запись, которой нет, неверное условие. `@ivar` с опечаткой в шаблоне — тоже nil, и о ней не сообщается.
+- **Модели и база данных.** Существует ли столбец, scope или ассоциация, которые использует код, разрешённые параметры, медленные запросы и недостающие индексы: на это не смотрит ни одно правило.
+- **Вычисляемые имена.** `render @kind`, `t("status.#{state}")`, `define_method` и `method_missing` не отслеживаются, а класс, который ими пользуется, может остаться без проверки целиком.
+- **Компилируется ли код.** Проверка работает под CRuby и читает имена, а не типы. Spinel отвергает часть кода, который Ruby принимает ([Чего запуск под CRuby не находит](testing.md#what-the-cruby-run-does-not-find)).
+
+Поэтому она идёт перед тестами, а не вместо них: проверяйте после каждой правки, поведение проверяйте через `cybertrain test`, а прежде чем назвать изменение готовым, запустите `cybertrain test --compiled`.
