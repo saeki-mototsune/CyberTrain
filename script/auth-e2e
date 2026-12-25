@@ -21,9 +21,9 @@
 #                and a new address that takes effect once its own link is
 #                opened
 #   agent-tokens generate authentication, then generate agent_tokens: a token
-#                issued on the served page, listed and revoked by the
-#                command, and issued by it (the probes of the variants above
-#                are not repeated)
+#                issued on the served page, used by a program with curl,
+#                listed and revoked by the command, and issued by it (the
+#                probes of the variants above are not repeated)
 #   upgrade04    the four below, one after another. Each starts from its
 #                own copy of test/fixtures/auth_04_app (a sign-up app v0.4.1
 #                generated), so each also runs on its own:
@@ -162,7 +162,7 @@ run_served() {
 # agent-tokens: the app with both generators, built and tested, then served
 # (script/e2e.d/auth_agent_tokens.sh).
 run_agent_tokens() {
-  local flag="" base port jar mails reset_mail
+  local flag="" base port jar mails reset_mail raw
   WORK=$(e2e_workdir "auth-e2e-$VARIANT")
   E2E_LEFT=$WORK
   SERVER_LOG=""
@@ -171,6 +171,7 @@ run_agent_tokens() {
   build_and_test
   served_start
   tokens_page
+  tokens_program
   tokens_command
   stop_server
   unset CYBERTRAIN_SECRET_KEY_BASE

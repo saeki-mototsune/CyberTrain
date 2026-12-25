@@ -44,8 +44,9 @@
 # this checkout, the first line of its bin/blog.rb and bin/db.rb, `require
 # "cybertrain"`, replaced by `require "cybertrain/mysql"` (which is how an
 # application picks the adapter: when it is built, never at run time),
-# `cybertrain generate authentication --invite-only --force` run again
-# (below), and `cybertrain test --compiled` run there, gen first, with DATABASE_URL
+# `cybertrain generate authentication --invite-only --force` and `cybertrain
+# generate agent_tokens --force` run again (below), and `cybertrain test
+# --compiled` run there, gen first, with DATABASE_URL
 # set to the URL with the database cybertrain_blog_test (script/mysql-dev
 # and CI's mysql-tests job create it; the test bundle claims it with its
 # marker table and empties it). With no argument after --blog, `cybertrain
@@ -184,10 +185,20 @@ if [ "$blog" = true ]; then
   # generator writes for a MySQL application, which differs in four files
   # (the user command's and the first-run test's connection, the lockout
   # UPDATE's order, the account test's table and error): the generator
-  # writes those after the switch.
+  # writes those after the switch. The same of its agent tokens and
+  # `generate agent_tokens`, whose lines in the authentication's files the
+  # first generator keeps: a file or a line that is missing is created.
   forced=$(cd "$app" && cli generate authentication --invite-only --force | grep '^force ')
   if [ -n "$forced" ]; then
     echo "test-mysql: examples/blog's authentication is not what generate authentication --invite-only writes:" >&2
+    echo "$forced" >&2
+    exit 2
+  fi
+  tokens=$(cd "$app" && cli generate agent_tokens --force)
+  rc=$?
+  forced=$(printf '%s\n' "$tokens" | grep -E '^(force|create|insert|route) ')
+  if [ "$rc" -ne 0 ] || [ -n "$forced" ]; then
+    echo "test-mysql: examples/blog's agent tokens are not what generate agent_tokens writes (exit $rc):" >&2
     echo "$forced" >&2
     exit 2
   fi
@@ -197,6 +208,7 @@ if [ "$blog" = true ]; then
     rm -f "$app/bin/$entry.rb.orig"
   done
   (cd "$app" && cli generate authentication --invite-only --force | grep '^force ') || exit 2
+  (cd "$app" && cli generate agent_tokens --force > /dev/null) || exit 2
   # The URL's database name (after the last / and before any ?) swapped.
   url=$(printf '%s\n' "$CYBERTRAIN_TEST_MYSQL_URL" | sed 's|^\(mysql://[^/]*/\)[^?]*|\1cybertrain_blog_test|')
   # `cybertrain test --compiled` compiles gen/tests.rb only. What a MySQL application
