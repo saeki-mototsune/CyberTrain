@@ -26,4 +26,9 @@ ok   a permit reached by send, method or an alias is refused
 ok   names are told apart as Ruby does: block parameters, x ? y :z, character literals
 ok   params that is a variable of the method is refused
 ok   create or update without a permit may not hand params on whole or read a nested level by hand
-28 tests, 180 assertions, 0 failures
+ok   a permit's value handed to a keyword parameter is followed
+ok   a call inside a default's brackets is a call
+ok   a callback that hands params on whole is refused for create and update without a permit
+ok   send and alias_method with Strings are refused as with Symbols
+ok   a value read by its key is no longer the permitted attributes
+33 tests, 201 assertions, 0 failures

@@ -334,27 +334,28 @@ test "a method that takes names from the permitted attributes is refused whereve
     assert_equal why, action_refusal("Post.create(params.expect(post: [:title]).to_h.#{name}(\"admin\"))")
   end
   drops = "after permit drops some"
+  # What was only made from the attributes, a Hash they went into say.
+  unsure = "here takes names from the permitted attributes"
   assert_includes used_params("attrs = post_params\n    attrs.delete(\"admin\") unless admin?\n    Post.create(attrs)"), "4: delete #{drops}"
   assert_includes used_params("@attrs ||= post_params\n    @attrs.delete(\"admin\")"), "4: delete #{drops}"
   assert_includes used_params("a = b = (post_params || {})\n    c = a.merge(x: 1)\n    c&.except(\"admin\")"), "5: except #{drops}"
   assert_includes used_params("attrs = if admin?\n      post_params\n    else\n      {}\n    end\n    attrs.slice(\"title\")"), "8: slice #{drops}"
-  assert_includes used_params("a, b = 1, post_params\n    b.reject { |k, _| k == \"admin\" }"), "4: reject #{drops}"
-  assert_includes used_params("Post.create({ x: 1 }.merge(post_params).except(\"admin\"))"), "3: except #{drops}"
-  assert_includes used_params("begin\n      post_params\n    end.except(\"admin\")"), "5: except #{drops}"
+  assert_includes used_params("a, b = 1, post_params\n    b.reject { |k, _| k == \"admin\" }"), "4: gen cannot tell whether reject #{unsure}"
+  assert_includes used_params("Post.create({ x: 1 }.merge(post_params).except(\"admin\"))"), "3: gen cannot tell whether except #{unsure}"
+  assert_includes used_params("begin\n      post_params\n    end.except(\"admin\")"), "5: gen cannot tell whether except #{unsure}"
   assert_includes used_params("Post.create(self.post_params().except(\"admin\"))"), "3: except #{drops}"
-  assert_includes used_params("Post.create(post_params[\"meta\"].except(\"admin\"))"), "3: except #{drops}"
   assert_includes action_refusal("attrs = params.expect(post: [:title])\n    Post.create(attrs.except(\"admin\"))"), "4: except #{drops}"
   assert_includes action_refusal("params.expect(post: [:title]).merge(\"a\" => 1).except(\"admin\")"), "3: except #{drops}"
-  assert_includes used_params("h = {}\n    h.merge!(post_params)\n    h.delete(\"admin\")"), "5: delete #{drops}"
-  assert_includes used_params("h = {}\n    h[:a] = post_params\n    h[:a].delete(\"admin\")"), "5: delete #{drops}"
-  assert_includes used_params("[post_params].each { |a| a.delete(\"admin\") }"), "3: delete #{drops}"
+  assert_includes used_params("h = {}\n    h.merge!(post_params)\n    h.delete(\"admin\")"), "5: gen cannot tell whether delete #{unsure}"
+  assert_includes used_params("h = {}\n    h[:a] = post_params\n    h[:a].delete(\"admin\")"), "5: gen cannot tell whether delete #{unsure}"
+  assert_includes used_params("[post_params].each { |a| a.delete(\"admin\") }"), "3: gen cannot tell whether delete #{unsure}"
   assert_includes used_params("post_params.tap { |a| a.delete(\"admin\") }"), "3: gen cannot tell which names tap after permit leaves"
 end
 
 test "attributes a helper method cuts down are refused, across a parameter and an instance variable" do
   tail = "\n  def post_params = params.expect(post: [:title, :admin])"
   dir = posts_dir("  def create = Post.create(clean(post_params))\n  def clean(attrs) = attrs.except(\"admin\")#{tail}")
-  assert_includes permits_refusal(dir, "PostsController", "create"), "rb:3: except after permit drops"
+  assert_includes permits_refusal(dir, "PostsController", "create"), "rb:3: gen cannot tell whether except"
   dir = posts_dir("  def create\n    strip\n    load\n    strip\n  end\n  def strip = @attrs&.delete(\"admin\")\n" \
                   "  def load\n    @attrs = post_params\n  end#{tail}")
   assert_includes permits_refusal(dir, "PostsController", "create"), "rb:7: delete after permit drops"
@@ -436,6 +437,62 @@ test "create or update without a permit may not hand params on whole or read a n
   assert_equal "app/controllers/posts_controller.rb:3: #{why}", permits_refusal(dir, "PostsController", "create")
   assert_equal ":  @app/controllers/posts_controller.rb:4", permits_read(dir, "PostsController", "show")
   assert_equal ": ", action_of("Post.create(title: params[:title], file: params.nested(:post).upload(:cover))")
+end
+
+test "a permit's value handed to a keyword parameter is followed" do
+  tail = "\n  def clean(attrs:, x: 1) = attrs.except(\"admin\")\n  def cut(attrs:)\n    attrs.slice(\"title\")\n  end\n" \
+         "  def post_params = params.expect(post: [:title, :admin])"
+  { "Post.create(clean(attrs: post_params))" => "3: gen cannot tell whether except",
+    "Post.create(clean(x: 2, attrs: self.post_params))" => "3: gen cannot tell whether except",
+    "Post.create(cut(attrs: post_params))" => "5: gen cannot tell whether slice",
+    "Post.create(cut attrs: post_params)" => "5: gen cannot tell whether slice",
+    "Post.create(cut(attrs: x ? {} :post_params))" => "5: gen cannot tell whether slice",
+    "Post.create(cut(attrs:\n post_params))" => "6: gen cannot tell whether slice",
+    "Post.create(\n cut(\n x: 1,\n attrs: post_params\n ))" => "9: gen cannot tell whether slice" }.each do |code, why|
+    dir = posts_dir("  def create = #{code}#{tail}")
+    assert_includes permits_refusal(dir, "PostsController", "create"), "posts_controller.rb:#{why}"
+  end
+  dir = posts_dir("  def create = Post.create(post_params, cut(attrs: :post_params))#{tail}")
+  assert_equal "post: title admin @app/controllers/posts_controller.rb:7", permits_read(dir, "PostsController", "create")
+end
+
+test "a call inside a default's brackets is a call" do
+  ["[1, post_params]", "{ a: 1, b: [2, post_params] }", "f(1, post_params)"].each do |default|
+    dir = posts_dir("  def create = go\n  def go(a = #{default}, b = 1) = Post.create(b)\n" \
+                    "  def post_params = params.expect(post: [:title])")
+    assert_includes permits_refusal(dir, "PostsController", "create"), "rb:4: create of PostsController reaches this permit through go"
+  end
+end
+
+test "a callback that hands params on whole is refused for create and update without a permit" do
+  body = "  before_action :build, only: [:create, :show]\n  def create = @post.save\n  def show = 1\n  def update = 1\n" \
+         "  def build\n    @post = Post.from(params)\n  end"
+  assert_includes permits_refusal(posts_dir(body), "PostsController", "create"),
+                  "rb:7: create of PostsController hands params on whole"
+  assert_equal ":  @app/controllers/posts_controller.rb:4", permits_read(posts_dir(body), "PostsController", "show")
+  assert_equal ":  @app/controllers/posts_controller.rb:5", permits_read(posts_dir(body), "PostsController", "update")
+end
+
+test "send and alias_method with Strings are refused as with Symbols" do
+  why = "comes to a permit gen does not follow; call post_params by its name"
+  assert_equal "3: send(:post_params) #{why}", used_params("Post.create(send(\"post_params\"))")
+  assert_equal "3: method(:post_params) #{why}", used_params("run(&method('post_params'))")
+  ["alias_method \"attrs\", \"post_params\"", "alias_method('attrs',\n               :post_params)"].each do |line|
+    dir = posts_dir("  def create = Post.create(attrs)\n  def post_params = params.permit(:x)\n  #{line}")
+    assert_equal "app/controllers/posts_controller.rb:2: attrs #{why}", permits_refusal(dir, "PostsController", "create")
+  end
+end
+
+test "a value read by its key is no longer the permitted attributes" do
+  ok = "post: title admin"
+  assert_equal ok, used_params("ids = post_params[\"tag_ids\"].reject { |v| v == \"\" }")
+  assert_equal ok, used_params("attrs = post_params\n    attrs[\"title\"].slice(0, 5)\n    attrs.fetch(\"title\").delete(\" \")")
+  dir = posts_dir("  def create = Post.create(ids: clean(post_params[\"tag_ids\"]))\n  def clean(ids) = ids.reject { |v| v == \"\" }\n" \
+                  "  def post_params = params.expect(post: [tag_ids: []])")
+  assert_equal "post: tag_ids[] @app/controllers/posts_controller.rb:4", permits_read(dir, "PostsController", "create")
+  assert_equal "4: gen cannot tell whether select here takes names from the permitted attributes this value was given; " \
+               "call it on a value they did not go into",
+               used_params("tags = Tag.build(post_params)\n    tags.select { |t| t }")
 end
 
 Cybertrain::Test.run!

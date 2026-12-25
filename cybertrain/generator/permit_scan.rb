@@ -217,7 +217,8 @@ module Cybertrain
     # themselves; loose_ivars something made from them.
     class PermitReach
       ALIAS = /\A\s*alias\s+:?([a-z_]\w*[?!]?)\s+:?([a-z_]\w*[?!]?)/
-      ALIAS_METHOD = /\A\s*alias_method\s*\(?\s*:([a-z_]\w*[?!]?)\s*,\s*:([a-z_]\w*[?!]?)/
+      ALIAS_METHOD = /\A\s*alias_method\b/
+      ALIAS_NAMES = /\Aalias_method\s*\(?\s*:?["']?([a-z_]\w*[?!]?)["']?\s*,\s*:?["']?([a-z_]\w*[?!]?)/
 
       attr_reader :reach_scopes, :kept_ivars, :loose_ivars
 
@@ -269,10 +270,11 @@ module Cybertrain
         k.nil? ? "" : @alias_targets[k].to_s
       end
 
-      # Whether a call of `name` on the controller comes to a permit.
-      def reaches?(name)
+      # PermitWalk#walk_level of the method a call of `name` on the
+      # controller runs, 0 when gen sees none.
+      def level_named(name)
         body = PermitScan.find_method(@reach_scopes, 0, name)
-        !body.nil? && level_of(body, false) > 0
+        body.nil? ? 0 : level_of(body, false)
       end
 
       private
@@ -284,7 +286,11 @@ module Cybertrain
             next unless code.include?("alias")
 
             m = code.match(ALIAS)
-            m = code.match(ALIAS_METHOD) if m.nil?
+            if code.match?(ALIAS_METHOD)
+              # The names may be Strings, which are blank in `codes`.
+              last = scope.scope_view.statement_end(n - 1)
+              m = scope.scope_view.text_of(n - 1, last).match(ALIAS_NAMES)
+            end
             next if m.nil?
 
             @alias_names << m[1].to_s
@@ -335,6 +341,7 @@ module Cybertrain
       # What may follow `params.nested(:key)` without reading a name gen lists.
       NESTED_USES = %w[permit permit! expect require upload uploads attachable attachables].freeze
       TAKES = "gen reads literal names, key: [] and key: [...]".freeze
+      SENT = /\A:?["']?([a-z_]\w*[?!]?)/
       LITERAL = /\A(?::([A-Za-z_]\w*)|"([A-Za-z_]\w*)"|'([A-Za-z_]\w*)')\z/
       LABEL = /\A(?:([A-Za-z_]\w*)|"([A-Za-z_]\w*)"|'([A-Za-z_]\w*)'):(?!:)\s*/
       ROCKET = /\A(?::([A-Za-z_]\w*)|"([A-Za-z_]\w*)"|'([A-Za-z_]\w*)')\s*=>\s*/
@@ -445,7 +452,7 @@ module Cybertrain
         while k < to
           word = @body.word(k)
           before = k == from ? "" : @body.word(k - 1)
-          if word == "(" && before != "" && before != "," && before != "("
+          if word == "[" || word == "{" || (word == "(" && before != "" && before != "," && before != "(")
             close = @body.closing(k)
             k = close if close > k
           elsif name?(word) && ["", ",", "(", "*", "**", "&"].include?(before)
@@ -565,10 +572,15 @@ module Cybertrain
         called = word
         if SENDS.include?(word)
           k = @body.word(i + 1) == "(" ? i + 2 : i + 1
-          target = @body.word(k + 1) if @body.word(k) == ":" && @body.joined?(k)
+          m = nil
+          if [":", "\"", "'"].include?(@body.word(k))
+            at = @body.token_ats[k]
+            m = text_between(at, @body.body_text.size).match(SENT)
+          end
+          target = m[1].to_s if m
           called = "#{word}(:#{target})"
         end
-        return false if target == "" || !@reach.reaches?(target)
+        return false if target == "" || @reach.level_named(target).zero?
 
         refuse(@body.token_ats[i], "#{called} comes to a permit gen does not follow; call #{target} by its name")
         true
@@ -588,18 +600,44 @@ module Cybertrain
 
       # Whether tokens from..to hold a permit's value.
       def holds_value?(from, to)
+        ternary = false
         k = from
         while k <= to
-          word = @body.word(k)
-          return true if @kept_locals.include?(word) || @loose_locals.include?(word)
-          return true if @reach.kept_ivars.include?(word) || @reach.loose_ivars.include?(word)
-          return true if (word == "permit" || word == "expect") && @body.word(k - 1) == "."
-          return true if name?(word) && !KEYWORDS.include?(word) && !@locals.include?(word) &&
-                         @body.word(k - 1) != "." && @body.word(k - 1) != ":" && @reach.reaches?(word)
+          ternary = true if @body.word(k) == "?"
+          # In `x ? y :z` the walk is not there yet to tell z from a Symbol.
+          symbol = symbol_name?(k) && !(ternary && operand?(@body.word(k - 2)))
+          level = symbol ? 0 : value_level(k)
+          return true if level == 1 || (level == 2 && !read_out?(k))
 
           k += 1
         end
         false
+      end
+
+      # 2 when token k names a permit's value, 1 when it names something
+      # made from one, 0 otherwise.
+      def value_level(k)
+        word = @body.word(k)
+        return 2 if @kept_locals.include?(word) || @reach.kept_ivars.include?(word)
+        return 1 if @loose_locals.include?(word) || @reach.loose_ivars.include?(word)
+
+        dotted = @body.word(k - 1) == "." || @body.word(k - 1) == "&."
+        return 2 if dotted && (word == "permit" || word == "expect")
+        return 0 if !name?(word) || KEYWORDS.include?(word) || @locals.include?(word)
+        return 0 if dotted && @body.word(k - 2) != "self"
+
+        @reach.level_named(word)
+      end
+
+      # Whether what token k names is read by a key there (`attrs["x"]`), so
+      # that the permitted names themselves go no further.
+      def read_out?(k)
+        close = k
+        close = @body.closing(k + 1) if @body.word(k + 1) == "(" && @body.joined?(k)
+        return false if close < 0
+        return true if @body.word(close + 1) == "[" && @body.joined?(close)
+
+        (@body.word(close + 1) == "." || @body.word(close + 1) == "&.") && READS.include?(@body.word(close + 2))
       end
 
       # Whether the name at i is the target of an assignment, alone or in
@@ -750,13 +788,14 @@ module Cybertrain
         while true
           after = @body.word(at + 1)
           if after == "[" && @body.joined?(at)
-            # What is under a name may be a nested level, or a list.
-            refuse_drop(@body.closing(at + 1))
+            # What a permitted name holds is not the names; what a Hash made
+            # from them holds may be.
+            refuse_drop(@body.closing(at + 1), false) unless kept
             return -1
           end
           return at unless after == "." || after == "&."
 
-          refuse_drop(at)
+          refuse_drop(at, kept)
           name = @body.word(at + 2)
           close = at + 2
           close = @body.closing(close + 1) if @body.word(close + 1) == "(" && @body.joined?(close)
@@ -766,7 +805,6 @@ module Cybertrain
             return -1 unless kept
 
             refuse_method(at + 2, name) unless READS.include?(name)
-            refuse_drop(close)
             return -1
           end
           close = @body.closing(close + 1) if @body.word(close + 1) == "{"
@@ -778,14 +816,18 @@ module Cybertrain
       end
 
       # Raises when one of DROPS is called on what ends at token i.
-      def refuse_drop(i)
+      def refuse_drop(i, kept)
         return nil if i < 0 || (@body.word(i + 1) != "." && @body.word(i + 1) != "&.")
 
         name = @body.word(i + 2)
         return nil unless DROPS.include?(name)
 
-        refuse(@body.token_ats[i + 2], "#{name} after permit drops some of the names gen would list; permit only " \
-                                       "what the action takes")
+        why = "#{name} after permit drops some of the names gen would list; permit only what the action takes"
+        unless kept
+          why = "gen cannot tell whether #{name} here takes names from the permitted attributes this value was " \
+                "given; call it on a value they did not go into"
+        end
+        refuse(@body.token_ats[i + 2], why)
       end
 
       def refuse_method(i, name)
@@ -1242,7 +1284,8 @@ module Cybertrain
             found = set
           end
         end
-        check_callbacks(reach, action, who, found, sets.empty?)
+        handed = check_callbacks(reach, action, who, found, sets.empty?)
+        whole = handed if whole == ""
         if sets.empty? && whole != "" && %w[create update].include?(action)
           msg = "#{whole}: #{who} hands params on whole, or reads a nested level by hand, and gen finds no permit; " \
                 "name what it takes with params.require(:key).permit(:name), params.expect(key: [:name]) or " \
@@ -1370,10 +1413,13 @@ module Cybertrain
 
       # Raises for a permit in a callback that runs for the action, unless the
       # action permits the same: its names would be missing from the set.
+      # Answers the first place where one hands `params` on whole, as visit.
       def self.check_callbacks(reach, action, who, found, empty)
+        whole = ""
         callback_bodies(reach.reach_scopes, action).each do |body|
           sets = no_sets
-          visit(reach, body, sets, Array.new(0) { "" })
+          handed = visit(reach, body, sets, Array.new(0) { "" })
+          whole = handed if whole == ""
           sets.each do |set|
             if empty
               msg = "#{set.path}:#{set.line}: #{who} reads this permit in a callback; #{ONLY_ITSELF}"
@@ -1382,7 +1428,7 @@ module Cybertrain
             refuse_other(who, found, set)
           end
         end
-        nil
+        whole
       end
 
       # The methods and blocks of the callbacks that run for `action`.
