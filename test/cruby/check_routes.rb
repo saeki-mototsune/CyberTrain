@@ -4,6 +4,8 @@ require_relative "support/check_app"
 # `cybertrain check` (cybertrain/check/rules/route_helpers.rb) on broken
 # copies of the examples.
 
+CheckApp.leave_out "template-unassigned-ivar"
+
 SHOW = "app/views/articles/show.html.erb"
 CONTROLLER = "app/controllers/articles_controller.rb"
 HELPER = "app/helpers/links_helper.rb"

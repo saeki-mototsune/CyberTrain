@@ -4,6 +4,8 @@ ok   headers that differ with the moment or the server are left out, any other i
 ok   Cache-Control: what the framework says when the action says nothing
 ok   Vary is a set without Accept-Encoding
 ok   a policy is a set of directives, its nonce is new each time
+ok   the hash of an inline script stands for the script, when the page has it
+ok   the hash of another script, of one with a src or of a comment is not that of the script
 ok   Location: the application's own host is left out, another host, scheme, path or query is not
 ok   Link: the digest of an asset, not its name
 ok   Content-Type: any case, and nothing to say of an empty body
@@ -49,4 +51,4 @@ ok   an accepted difference is that one only
 ok   a star stands for anything, every other character for itself
 ok   no entries
 ok   a file that says something else is refused, with the entry
-51 tests, 257 assertions, 0 failures
+53 tests, 266 assertions, 0 failures

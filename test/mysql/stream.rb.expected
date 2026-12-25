@@ -25,6 +25,7 @@ ok   a row broadcast between the head and the subscription is replayed, not lost
 ok   a client ahead of a lagging poller is not sent its rows again
 ok   prune deletes the rows older than the cutoff
 ok   replay returns the backlog of the named streams after an id
+ok   last_id is the newest id of the named streams alone
 ok   broadcast_replace_to writes the Turbo Stream HTML
 ok   broadcast_replace_to with partial: keeps the partial's markup and escapes its locals
 ok   the other broadcast shortcuts
@@ -36,4 +37,4 @@ ok   another process's broadcast that commits after a later one is still deliver
 ok   another process's rolled-back broadcast holds the poller for the grace only
 ok   a broadcast in flight past the wait is passed, then delivered late when it commits
 ok   a late broadcast that rolls back is forgotten
-38 tests, 147 assertions, 0 failures
+39 tests, 158 assertions, 0 failures

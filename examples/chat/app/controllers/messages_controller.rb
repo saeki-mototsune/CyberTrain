@@ -8,7 +8,7 @@ class MessagesController < ApplicationController
   def index
     @before = Cybertrain::Cast.int(params[:before].to_s)
     @messages = @room.messages.where("id < ?", @before).order(id: :desc).limit(RoomsController::PAGE)
-                     .includes(:user, :boosts).to_a.reverse
+                     .includes(:user, boosts: :user).to_a.reverse
     @earlier_id = @messages.size == RoomsController::PAGE ? @messages.first.id : 0
     @member_names = Message.member_names(@room.id)
   end

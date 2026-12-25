@@ -5,6 +5,8 @@ require_relative "support/check_app"
 # (support/check_app.rb). What the rules take a value to be is held to the
 # framework by test/cruby/check_types.rb.
 
+CheckApp.leave_out "index-foreign-key"
+
 PROBE = "lib/probe.rb"
 SCHEMA = <<~RUBY
   s.create_table "samples" do |t|

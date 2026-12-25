@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 620c7fc8d2bb548e10099d35c01e03db8c052c5eeb9f4845c0a0137396dbc843
+source_sha256: 85e23bac6e52227d2ad06ce9b25d9174a8d86647e3adc68eadb62f0455ffb2f3
 ---
 # Rails からの移行
 
@@ -44,6 +44,25 @@ cybertrain port --report ~/src/shop > report.md
 - 移植後のメモリ、起動時間、サイズは推定です。[docs/benchmark.md](../benchmark.md) の 2 つのアプリケーションで測った比率から出したもので、あなたのアプリケーションの実測ではありません。`--rails-rss MB`、`--rails-boot SECONDS`、`--rails-size MB` を付けると、あなたのアプリケーションの数値に比率を当てはめます。
 
 `--full` はすべての場所をファイルと行番号付きで示し、`--json` は同じ内容をプログラム向けに書きます。`--json` にはソースの行がそのまま入るので、秘密の値が含まれることがあります。計算した名前でのメソッド呼び出しのように、実行時にしか起きないことはレポートには現れません。Ruby の読み取りには Prism を使います。Ruby 3.3 以降には含まれています。Ruby 3.2 では先に `gem install prism` を実行してください。
+
+### 移植をエージェントに任せる
+
+`cybertrain port --setup` は、AI コーディングエージェントが 1 リソースずつ移植の大半を進められるように、CyberTrain アプリケーションを準備します。
+
+```shell ターミナル — どのディレクトリでも
+cybertrain new shop && cd shop
+cybertrain port --setup ~/src/shop-rails
+```
+
+`port/` を書き、そこを指す節を `AGENTS.md` に加えます。
+
+<!-- list: points -->
+- `RUNBOOK.md`: 1 つのリソースをモデルからテストまで移植して確かめる手順と、エージェントが自分で決めずにあなたに尋ねることです。
+- `progress.md`: あなたが決めることと、移植する順に並べたリソースです。エージェントが書き進めます。コマンドをもう一度実行してもこのファイルは変わらず、ほかのファイルだけが新しくなります。
+- `resources/`: リソースごとのファイル、ルート、見つかった行ごとの代わりの書き方です。
+- `report.md`: 上のレポートです。
+
+そのあと、エージェントに「`port/RUNBOOK.md` に従って Rails アプリケーションを移植して」と伝えます。リソースの移植が終わるのは、記録したリクエストに Rails と同じ答えを返すようになったときです（[応答を比べる](#compare-the-answers)）。そのため、エージェントには先に記録が必要です。何をやめるか、どの違いを残してよいかは、あなたが決めます。段階移行では、Rails アプリケーションの `app/ctrain` でこのコマンドを実行します。
 
 ## 段階移行
 
@@ -313,4 +332,5 @@ cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
 - MySQL ではデータベースのコピーは作られません。記録前の状態のコピーを復元し、それを使うアプリケーションを `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` で起動して、そのアドレスを `--url` に渡します。この場合は、そのアプリケーションに設定されたファイルとメールサーバーが使われます。
 - コピーするのはデータベースだけです。Active Storage のファイルはコピーしません。
 - `*_url` が書くリンクは `Cybertrain.url_root` で始まります。設定しなければ `http://localhost:3000` なので、別のポートで記録すると違いになります。
+- Rails が CSRF トークンを理由に拒んだリクエストは送りません。テスト環境はトークンを求めないからです。アプリケーションがその拒否を自分で処理する場合（`rescue_from`、`:null_session`）は、そのリクエストを記録に含めないでください。
 - WebSocket、イベントストリーム、ジョブ、メール、ブラウザでのスクリプトの動作は比べません。CSS と JavaScript のファイルの中身も比べません。これらはテストで確かめます（[テスト](testing.md)）。
