@@ -1,0 +1,13 @@
+ok   a query for each record: found, and run, and its fix
+ok   no query for each record: nothing found, and none run
+ok   through a template, a partial, a component and a helper: each include of the room's page
+ok   a list for the page an action renders by name
+ok   a write on an association is no missing preload
+ok   a disable comment stands beside the read
+ok   silent: a cached fragment, a list that is not followed, and a search beside a write
+ok   a belongs_to without an index
+ok   a uniqueness that only the validation keeps
+ok   the newest rows by a time without an index
+ok   a condition on a column without an index, when asked for
+ok   a disable comment above each
+12 tests, 156 assertions, 0 failures

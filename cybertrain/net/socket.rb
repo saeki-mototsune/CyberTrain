@@ -75,11 +75,14 @@ module Cybertrain
       # @param label [String] "host:port", for error messages
       # @param per_wait [Numeric] the longest any single wait may take
       # @param deadline [Numeric] the longest the whole exchange may take
-      def initialize(label, per_wait, deadline)
+      # @param quoted [Numeric] the deadline error messages name: `deadline`,
+      #   unless that is only what is left of a longer one (a later redirect
+      #   hop of HttpClient), which is the one the caller knows
+      def initialize(label, per_wait, deadline, quoted = deadline)
         @timer_label = label
         @per_wait = per_wait.to_f
-        @deadline_seconds = deadline.to_f
-        @ends_at = Timer.now + @deadline_seconds
+        @quoted_deadline = quoted.to_f
+        @ends_at = Timer.now + deadline.to_f
         @timer_waker = nil
       end
 
@@ -115,7 +118,7 @@ module Cybertrain
       end
 
       def deadline_passed!(step)
-        raise TimeoutError, "#{@timer_label}: the #{Timer.format_seconds(@deadline_seconds)} deadline passed while #{step}"
+        raise TimeoutError, "#{@timer_label}: the #{Timer.format_seconds(@quoted_deadline)} deadline passed while #{step}"
       end
 
       # "5s", "0.25s".

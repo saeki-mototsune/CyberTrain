@@ -12,7 +12,7 @@
 #   cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]
 #   cybertrain generate mailer NAME [action ...] [--force]
 #   cybertrain generate task NAMESPACE [action ...] [--force]
-#   cybertrain generate NAME ... (an installed gem's generator) | generate --help
+#   cybertrain generate NAME ... (a package's or an installed gem's generator) | generate --help
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | spin ARGS...
 #   cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]
 #   cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N]
@@ -923,7 +923,7 @@ module Cybertrain
       else
         raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, " \
                                "`generate component`, `generate job`, `generate mailer` and `generate task` are supported here " \
-                               "(a gem's generator needs the cybertrain that `gem install cybertrain` installs)"
+                               "(a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)"
       end
       0
     end

@@ -1,9 +1,9 @@
 ---
-description: "cybertrain check finds missing partials, helpers, routes, actions, columns, methods and translations in a second, without compiling: every rule, the JSON a program or an AI agent repairs from, and what it does not prove."
+description: "cybertrain check finds missing partials, helpers, routes, actions, columns, methods and translations in a second, and warns of slow queries, missing indexes and dropped form fields, without compiling: every rule, the JSON a program or an AI agent repairs from, and what it does not prove."
 ---
 # Checking an application
 
-`cybertrain check` reads an application's code and finds what it names and does not have: a partial, a helper, a route, an action, a column, a method of a model, a translation. It takes about a second on examples/blog and seven to nine on an application of 300 controllers and 3,000 actions, compiles nothing and runs none of the application's requests, so a person or an AI agent can run it after every edit.
+`cybertrain check` reads an application's code and finds what it names and does not have: a partial, a helper, a route, an action, a column, a method of a model, a translation. It also warns of code that runs and does not do what it says or costs too much: a query for each row of a list, a missing index, a form field that the action drops. It takes about a second on examples/blog and 12 to 16 on an application of 300 controllers and 3,000 actions, compiles nothing and runs none of the application's requests, so a person or an AI agent can run it after every edit.
 
 ## Running it
 
@@ -11,6 +11,7 @@ description: "cybertrain check finds missing partials, helpers, routes, actions,
 cybertrain check                                        # for people
 cybertrain check --format=json                          # for a program
 cybertrain check --strict                               # a warning fails too
+cybertrain check --enable=index-where                   # with a rule that is off by default
 ```
 
 It writes no file and needs no Spinel and no database. It needs a `ruby` on `PATH`, 3.2 or newer, with Prism, which comes with Ruby 3.3 (`gem install prism` on 3.2).
@@ -38,6 +39,8 @@ An **error** is a line that fails when it runs, or a text or a value that is cer
 
 A **warning** is the same mistake where the check cannot be sure that it matters: for example in a partial that nothing seems to render, in a method of a controller that no route is certain to run, a misspelled column in a query that never asks the database for it, or a translation that lacks a value in one of the locales only.
 
+Other rules always warn, because the code works: it is slow, or a part of it does nothing. The table lists them after the errors.
+
 Where it cannot tell, it says nothing, and counts the place as `unjudged` in the JSON.
 
 ## The rules
@@ -57,7 +60,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `route-unknown-helper` | error | a `_path` or `_url` helper that no route has |
 | `route-helper-arguments` | error | a route helper without a value for each segment |
 | `route-missing-action` | error | a route to a controller or an action that does not exist |
-| `callback-undefined-method` | error | a callback that names a method the controller does not have |
+| `callback-undefined-method` | error | a callback that names a method the controller does not have, or has an option it does not take (`if:`) |
 | `model-undefined-method` | error | a method that a model, a record or a relation does not have |
 | `model-unknown-column` | error | a query that names a column or an association the model does not have |
 | `model-unassignable-key` | error | a key in `new`, `create` or `update` that no column or writer takes |
@@ -67,9 +70,27 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `gen-refused` | error | a declaration the generator does not accept |
 | `stale-lock` | error | `spin.lock` is not what `cybertrain spin lock` writes |
 | `stale-gen` | error | a file of `gen/` is not what the generator writes |
+| `n-plus-one` | warning | an association or a query read once for each record of a list |
+| `index-foreign-key` | warning | a `belongs_to` whose column has no index |
+| `index-uniqueness` | warning | a `uniqueness` validation without a unique index |
+| `index-order-limit` | warning | the newest rows by a date or time without an index |
+| `index-where` | warning, off | a condition on a column without an index |
+| `form-field-dropped` | warning | a form's field that the action it is sent to does not read or permit |
+| `form-missing-scope` | warning | a form without the level of parameters that its action requires |
+| `form-unknown-field` | warning | a field for an attribute the form's record does not have |
+| `params-unassignable` | warning | a permitted parameter that the record has no attribute for |
+| `params-never-sent` | warning, off | a permitted parameter that no form sends |
+| `validates-unknown-attribute` | warning | a validation of something that is no attribute of the model |
+| `callback-unknown-action` | warning | an `only:` or `except:` that names no action of the controller |
+| `template-unassigned-ivar` | warning | an instance variable that nothing gives the template |
+| `template-ignored-argument` | warning | an option that a template's helper ignores |
+| `i18n-locale-gap` | warning | a text that some of the available locales do not have |
+| `i18n-argument-mismatch` | warning | a text whose `%{name}` differ between the locales |
 | `unknown-rule` | error | a disable comment names a rule that does not exist |
 | `unused-disable` | warning | a disable comment that hides nothing |
 | `disable-without-reason` | warning | a disable comment without a reason |
+
+The two rules marked *off* run only when `--enable=` names them, separated by commas: what they find is often meant.
 
 In a template that nothing seems to render, the errors about templates, helpers, methods and translations are warnings. So are those about what a controller renders, its declared layout included, where no action is certain to do it. `template-syntax` stays an error everywhere: a release parses every template when it starts, and does not start with a broken one.
 
@@ -146,7 +167,16 @@ no dictionary has the translation articles.show.mange (en, ja) [i18n-missing-key
 the translation articles.index.count needs %{number}, which the call does not give [i18n-missing-argument]
 ```
 
-A key that only some of the locales miss is not reported. A call with `default:` or `locale:`, or with a computed key, is left alone.
+A call with `default:` or `locale:`, or with a computed key, is left alone.
+
+The dictionaries are compared with each other too:
+
+```text output — cybertrain check
+shared.more is in en, and not in ja [i18n-locale-gap]
+shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
+```
+
+Only the locales of `config.i18n_available_locales` count. A regional locale (`pt-BR`) may leave to its language (`pt`) what it does not have, a locale with less than half of the texts is taken as begun, and the names, messages and formats the framework has a text for in any case (`activerecord`, `errors`, `number`, `date` and the like) are not compared. A section at the top (`backoffice:`) of which a locale has nothing at all is left alone, and so is a text that says less than the other: two texts are reported when each has a `%{name}` the other lacks.
 
 ### Models, columns and queries
 
@@ -184,6 +214,76 @@ A call in a `begin` whose `rescue` takes the error is a warning, and one that re
 
 `Article.order(:titel).count` counts without looking at the order, and `Article.where(titel: [])` matches no row without looking at the column. Nothing raises there, so a name that is wrong in such a query is a warning, and the message says why nothing fails.
 When a migration that `db/schema.rb` does not have yet names the missing column, the first `fix:` is the command `cybertrain db migrate`. Migrations and `test/` are not judged by these rules.
+
+### Queries in a loop, and indexes
+
+```ruby app/controllers/articles_controller.rb
+@articles = Article.recent.limit(20).to_a
+```
+
+```erb app/views/articles/index.html.erb
+<% @articles.each do |article| %>
+  <%= article.title %> (<%= article.comments.size %>)
+<% end %>
+```
+
+```text output — cybertrain check
+Article#comments runs one query for each Article of the list made at app/controllers/articles_controller.rb:40, which does not load it [n-plus-one]
+ArticlesController#index reads the first rows of articles by created_at, which has no index: each time the whole table is read and sorted [index-order-limit]
+no unique index on articles keeps title unique: of two requests at once, both pass the validation [index-uniqueness]
+comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
+```
+
+`n-plus-one` stands at the read and names the place where the list is made; the repair, `.includes(:comments)`, belongs there ([Preloading with `includes`](associations.md#preloading-with-includes)). It follows the list through instance variables, templates, partials, components, helpers and the models' own methods. The repair is an edit only where every record of the list comes to a read of the whole association. Where a condition may keep some of them from it, or Ruby reads a part (`article.comments.size`, `first`, `limit(3)`), loading everything can cost more than it saves: the `fix:` is then a hint, such as one query for all the records (`count_by`) or a counter cache. The rule is silent for a read that a condition on the record itself picks, when the list loads the association, for a list whose literal limit is at most five or whose limit it cannot read, in a cached fragment (`cache`), for a list it cannot follow, and for a query beside a write in the same loop. `count`, `exists?` and `pluck` ask the database even when the association is loaded: use `size`, `empty?` or `to_a` there.
+
+An index counts when its first column is the one asked for, whether a migration made it with `add_index` or with SQL. The fix is the line for a new migration. `index-foreign-key` is silent on MySQL, which indexes foreign keys itself. `index-order-limit` looks at dates and times only, the order of a list that grows. For a table that stays small, say so in a comment ([Switching a rule off](#switching-a-rule-off)).
+
+### Forms and parameters
+
+```erb app/views/articles/_form.html.erb
+<%= form_with(model: article) do |f| %>
+  <%= f.text_field :cover_filename %>
+  <%= f.text_field :subtitle %>
+<% end %>
+```
+
+```ruby app/controllers/articles_controller.rb
+def article_params
+  params.require(:article).permit(:title, :body, :email)
+end
+```
+
+```text output — cybertrain check
+this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
+Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
+Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+```
+
+The check knows which actions a form is sent to from its `model:` or `url:`, and follows what they read: `permit`, `expect`, `params[:name]`, and the callbacks and concerns that run with them. A field that is disabled or read-only, that only a script uses (`data:`), or that the code names anywhere else is left alone, and so is an action that hands its parameters on to something the check cannot follow. An `<input>` written as HTML is not looked at.
+
+### Names that do nothing
+
+```ruby app/models/article.rb
+validates :titel, presence: true
+```
+
+```ruby app/controllers/articles_controller.rb
+before_action :set_article, only: [:show, :edit, :updat]
+```
+
+```erb app/views/articles/show.html.erb
+<%= @artcle&.title %>
+<%= link_to "All", articles_path, target: "_blank" %>
+```
+
+```text output — cybertrain check
+Article has no attribute "titel": validates reads nil for it [validates-unknown-attribute]
+only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
+nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
+link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
+```
+
+A validation reads columns and declared attributes only, so one of an association or of a method fails for every record: `validates :author, presence: true` is one, and a `belongs_to` checks its record by itself. `only:` and `except:` take an Array of Symbols: `only: :show` and `only: %w[show]` are reported too, as the first raises and the second equals no action. A concern or a class above may name any of the seven actions of a resource, whichever a controller has. An instance variable counts as given when any controller that renders the template assigns it, in an action, a callback or a concern.
 
 ### Generated files
 
@@ -322,10 +422,11 @@ In CI, the workflow `cybertrain new` writes runs `cybertrain check` on every pul
 
 ## What it does not prove
 
-A clean check means that the names above exist. It does not mean that the application works:
+A clean check means that the names above exist and that none of the warnings was found. It does not mean that the application works:
 
-- **Values.** A variable that is nil, a record that is not there, a wrong condition. A misspelled `@ivar` in a template is nil too, and is not reported.
-- **Models and the database.** Parameters that `permit` lets through or leaves out, slow queries and missing indexes: no rule looks at them.
+- **Values.** A variable that is nil, a record that is not there, a wrong condition.
+- **How fast it is.** The rules about queries and indexes see those that the code shows, not how many rows a table has nor what the database does with them. A list or a form they cannot follow is passed over.
+- **Who may send what.** That a parameter is permitted and stored says nothing of whether this user should set it.
 - **What a value is, where the code does not show it.** A template's method on a value of unknown type counts as `unjudged`; in Ruby such a call is not counted, because most of them are on values the rules do not know.
 - **Computed names.** `render @kind`, `t("status.#{state}")`, `define_method` and `method_missing` are not followed, and a class that uses them may be left alone as a whole.
 - **Whether it compiles.** The check runs under CRuby and compiles nothing: it follows the types of models and their values only, to find names. Spinel refuses code that Ruby accepts ([What the CRuby run does not find](testing.md#what-the-cruby-run-does-not-find)).

@@ -465,10 +465,12 @@ module Cybertrain
       GzipDecoder.installed = decoder
     end
 
-    # @return [Float] seconds any one wait may take
+    # @return [Float] seconds any one wait may take, unless a call gives its
+    #   own `timeout:`
     # @api public
     attr_reader :timeout
-    # @return [Float] seconds the whole request may take
+    # @return [Float] seconds the whole request may take, unless a call gives
+    #   its own `deadline:`
     # @api public
     attr_reader :deadline
     # @return [Integer] the largest body accepted, in bytes
@@ -488,9 +490,11 @@ module Cybertrain
     attr_reader :pool_size
 
     # @param timeout [Numeric] seconds for each wait: connecting, each TLS
-    #   step, each read, each write. Default 5.
+    #   step, each read, each write. Default 5. A call's own `timeout:`
+    #   replaces it for that call ({#request}).
     # @param deadline [Numeric] seconds for the whole request, name
-    #   resolution included. Default 15.
+    #   resolution included. Default 15. A call's own `deadline:` replaces
+    #   it for that call ({#request}).
     # @param max_body [Integer] the largest response body accepted, in bytes
     #   (larger raises TooLargeError). Default 1 MiB.
     # @param allow_private [Boolean] allow loopback, private and other
@@ -521,8 +525,8 @@ module Cybertrain
     # @api public
     def initialize(timeout: 5, deadline: 15, max_body: 1_048_576, allow_private: Cybertrain.config.http_allow_private,
                    redirects: 0, keep_alive: false, pool_size: 1)
-      @timeout = timeout.to_f
-      @deadline = deadline.to_f
+      @timeout = HttpClient.positive_seconds(timeout, "timeout")
+      @deadline = HttpClient.positive_seconds(deadline, "deadline")
       @max_body = max_body.to_i
       @allow_private = allow_private == true
       @redirects = redirects.to_i
@@ -530,11 +534,17 @@ module Cybertrain
       @pool_size = pool_size.to_i
       @idle = Array.new(0) { PooledStream.new("", Net::Stream.new) }
       @pool_lock = Mutex.new
-      raise ArgumentError, "timeout must be positive" unless @timeout > 0.0
-      raise ArgumentError, "deadline must be positive" unless @deadline > 0.0
       raise ArgumentError, "max_body must be at least 0" if @max_body < 0
       raise ArgumentError, "redirects must be at least 0" if @redirects < 0
       raise ArgumentError, "pool_size must be at least 1" if @pool_size < 1
+    end
+
+    # `value` as seconds; ArgumentError naming `name` unless it is above 0.
+    def self.positive_seconds(value, name)
+      seconds = value.to_f
+      raise ArgumentError, "#{name} must be positive" unless seconds > 0.0
+
+      seconds
     end
 
     # Closes the connections a `keep_alive: true` client keeps idle. The
@@ -569,13 +579,18 @@ module Cybertrain
     # GET `url`; with a block, the body is streamed to it (see {#request}).
     # @param url [String] http:// or https://
     # @param headers [Hash{String => String}] extra request headers
+    # @param timeout [Numeric, nil] seconds for each wait of this call; nil
+    #   for the client's (see {#request})
+    # @param deadline [Numeric, nil] seconds for the whole of this call; nil
+    #   for the client's (see {#request})
     # @yield [chunk] each piece of the body as it arrives, when a block is given
     # @yieldparam chunk [String] bytes of the body
     # @return [Response]
-    # @raise [Error] a subclass; ArgumentError for a URL or header the client refuses
+    # @raise [Error] a subclass; ArgumentError for a URL or header the client
+    #   refuses, or a `timeout:` or `deadline:` of zero or less
     # @api public
-    def get(url, headers: NO_HEADERS, &block)
-      request("GET", url, headers: headers, &block)
+    def get(url, headers: NO_HEADERS, timeout: nil, deadline: nil, &block)
+      request("GET", url, headers: headers, timeout: timeout, deadline: deadline, &block)
     end
 
     # POST `body` to `url`; with a block, the response body is streamed to
@@ -584,13 +599,19 @@ module Cybertrain
     # @param body [String]
     # @param content_type [String] the Content-Type header
     # @param headers [Hash{String => String}] extra request headers
+    # @param timeout [Numeric, nil] seconds for each wait of this call; nil
+    #   for the client's (see {#request})
+    # @param deadline [Numeric, nil] seconds for the whole of this call; nil
+    #   for the client's (see {#request})
     # @yield [chunk] each piece of the body as it arrives, when a block is given
     # @yieldparam chunk [String] bytes of the body
     # @return [Response]
-    # @raise [Error] a subclass; ArgumentError for a URL or header the client refuses
+    # @raise [Error] a subclass; ArgumentError for a URL or header the client
+    #   refuses, or a `timeout:` or `deadline:` of zero or less
     # @api public
-    def post(url, body, content_type: "application/json", headers: NO_HEADERS, &block)
-      request("POST", url, body: body, content_type: content_type, headers: headers, &block)
+    def post(url, body, content_type: "application/json", headers: NO_HEADERS, timeout: nil, deadline: nil, &block)
+      request("POST", url, body: body, content_type: content_type, headers: headers, timeout: timeout,
+                           deadline: deadline, &block)
     end
 
     # Sends `verb` to `url`. POST, PUT and PATCH always carry `body` (and
@@ -610,18 +631,26 @@ module Cybertrain
     #   client.request("POST", url, body: payload, content_type: "application/json") do |chunk|
     #     parser.feed(chunk) { |event| handle(event) }
     #   end
+    # @example What is left of a time budget, on a shared keep-alive client
+    #   CLIENT = Cybertrain::HttpClient.new(timeout: 5, deadline: 15, keep_alive: true, pool_size: 4)
+    #   CLIENT.request("PUT", url, body: payload, timeout: 0.6, deadline: 0.6)
     # @param verb [String] "GET", "POST", "PUT", "PATCH", "DELETE" or "HEAD"
     # @param url [String] http:// or https://
     # @param body [String]
     # @param content_type [String] the Content-Type header of the body
     # @param headers [Hash{String => String}] extra request headers
+    # @param timeout [Numeric, nil] seconds for each wait of this call, on a
+    #   new connection or a kept one; nil (the default) for the client's
+    # @param deadline [Numeric, nil] seconds for the whole of this call, the
+    #   redirects it follows included; nil (the default) for the client's
     # @yield [chunk] each piece of the body as it arrives, when a block is given
     # @yieldparam chunk [String] bytes of the body
     # @return [Response]
     # @raise [Error] a subclass; ArgumentError for an unknown verb, a body on
-    #   GET or HEAD, or a URL or header the client refuses
+    #   GET or HEAD, a `timeout:` or `deadline:` of zero or less, or a URL
+    #   or header the client refuses
     # @api public
-    def request(verb, url, body: "", content_type: "", headers: NO_HEADERS, &block)
+    def request(verb, url, body: "", content_type: "", headers: NO_HEADERS, timeout: nil, deadline: nil, &block)
       name = verb.to_s
       unless VERBS.include?(name)
         message = "unknown HTTP verb #{name.inspect}: GET, POST, PUT, PATCH, DELETE or HEAD"
@@ -632,11 +661,24 @@ module Cybertrain
         message = "a #{name} request carries no body"
         raise ArgumentError, message
       end
+      per_wait = call_timeout(timeout)
+      whole = call_deadline(deadline)
       if block.nil?
-        perform(name, url.to_s, data, content_type.to_s, headers, ChunkSink.new)
+        perform(name, url.to_s, data, content_type.to_s, headers, ChunkSink.new, per_wait, whole)
       else
-        perform(name, url.to_s, data, content_type.to_s, headers, BlockChunkSink.new(block))
+        perform(name, url.to_s, data, content_type.to_s, headers, BlockChunkSink.new(block), per_wait, whole)
       end
+    end
+
+    # The limits of one call: its own, or the client's when it gives none.
+    # They are passed down as arguments and never stored: threads share the
+    # client.
+    def call_timeout(value)
+      value.nil? ? @timeout : HttpClient.positive_seconds(value, "timeout")
+    end
+
+    def call_deadline(value)
+      value.nil? ? @deadline : HttpClient.positive_seconds(value, "deadline")
     end
 
     # GETs `url` into the file `path`: a 2xx body is written to
@@ -649,27 +691,34 @@ module Cybertrain
     # @param url [String] http:// or https://
     # @param path [String] the file to write; its directory must exist
     # @param headers [Hash{String => String}] extra request headers
+    # @param timeout [Numeric, nil] seconds for each wait of this call; nil
+    #   for the client's (see {#request})
+    # @param deadline [Numeric, nil] seconds for the whole of this call; nil
+    #   for the client's (see {#request})
     # @return [Response] with an empty body and {Response#bytes_written}
     #   (the bytes of the body read, written or not)
     # @raise [Error] a subclass; SystemCallError when the file cannot be
-    #   written; ArgumentError for a URL or header the client refuses
+    #   written; ArgumentError for a URL or header the client refuses, or a
+    #   `timeout:` or `deadline:` of zero or less
     # @api public
-    def get_to_file(url, path, headers: NO_HEADERS)
+    def get_to_file(url, path, headers: NO_HEADERS, timeout: nil, deadline: nil)
+      per_wait = call_timeout(timeout) # refused before the file is touched
+      whole = call_deadline(deadline)
       final = path.to_s
       part = "#{final}.part"
       file = File.open(part, "wb")
       sink = FileChunkSink.new(file)
-      res = fetch_into(url.to_s, final, part, file, sink, headers)
+      res = fetch_into(url.to_s, final, part, file, sink, headers, per_wait, whole)
       Response.new(res.status, res.headers, "", sink.sink_bytes)
     end
 
     # get_to_file's request, close and rename (a 2xx only). On every other
     # exit (a non-2xx status, an error, an interrupt) the `.part` is closed
     # and removed. No block here (rule 32).
-    def fetch_into(url, final, part, file, sink, headers)
+    def fetch_into(url, final, part, file, sink, headers, per_wait, whole)
       renamed = false
       begin
-        res = perform("GET", url, "", "", headers, sink)
+        res = perform("GET", url, "", "", headers, sink, per_wait, whole)
         file.close
         if res.success?
           File.rename(part, final)
@@ -687,10 +736,11 @@ module Cybertrain
     # A request and the redirects it is allowed to follow. Each hop is a
     # whole request of its own (perform_once: name resolution, the address
     # policy, a new connection), so the private-address check runs on
-    # every hop. The deadline covers all the hops together: a later hop
-    # gets what is left of it.
-    def perform(verb, url, body, content_type, headers, sink)
-      ends_at = Net::Timer.now + @deadline
+    # every hop. Each wait takes at most `per_wait` seconds, and `whole`
+    # covers all the hops together: a later hop gets what is left of it, and
+    # its errors still quote `whole`, the deadline the caller knows.
+    def perform(verb, url, body, content_type, headers, sink, per_wait, whole)
+      ends_at = Net::Timer.now + whole
       progress = Progress.new
       current = url
       hop_verb = verb
@@ -700,12 +750,12 @@ module Cybertrain
       hops = 0
       while true
         target = HttpClient.parse_url(current)
-        budget = hops == 0 ? @deadline : ends_at - Net::Timer.now
+        budget = hops == 0 ? whole : ends_at - Net::Timer.now
         if budget <= 0.0
-          message = "#{target.target_label}: the #{Net::Timer.format_seconds(@deadline)} deadline passed while following redirects"
+          message = "#{target.target_label}: the #{Net::Timer.format_seconds(whole)} deadline passed while following redirects"
           raise TimeoutError.new(message, progress.progress_stage, progress.progress_sent?)
         end
-        res = perform_once(hop_verb, target, hop_body, hop_type, hop_headers, sink, budget, progress)
+        res = perform_once(hop_verb, target, hop_body, hop_type, hop_headers, sink, per_wait, budget, whole, progress)
         return res unless @redirects > 0 && REDIRECT_STATUSES.include?(res.status)
 
         location = HttpClient.location_of(res)
@@ -734,16 +784,16 @@ module Cybertrain
     # stage `progress` had reached. The rescue ladder is here, in a method
     # that takes no block (NOTES rules 32, 45), and tells the classes apart
     # by rescue clause (rule 47).
-    def perform_once(verb, target, body, content_type, headers, sink, budget, progress)
+    def perform_once(verb, target, body, content_type, headers, sink, per_wait, budget, whole, progress)
       head = HttpClient.request_head(verb, target, body, content_type, headers, @keep_alive)
       wire = String.new
       wire << head
       wire << body if HttpClient.body_sent?(verb, body)
       begin
         if @keep_alive
-          kept_exchange(target, wire, sink, verb, budget, progress)
+          kept_exchange(target, wire, sink, verb, per_wait, budget, whole, progress)
         else
-          exchange(target, wire, sink, verb == "HEAD", budget, progress)
+          exchange(target, wire, sink, verb == "HEAD", per_wait, budget, whole, progress)
         end
       rescue Net::TimeoutError => e
         raise TimeoutError.new(e.message, progress.progress_stage, progress.progress_sent?)
@@ -760,10 +810,11 @@ module Cybertrain
       end
     end
 
-    # One connection: `budget` seconds for all of it.
-    def exchange(target, wire, sink, head_only, budget, progress)
+    # One connection: `budget` seconds for all of it, what is left of the
+    # `whole` that errors quote.
+    def exchange(target, wire, sink, head_only, per_wait, budget, whole, progress)
       label = target.target_label
-      timer = Net::Timer.new(label, @timeout, budget)
+      timer = Net::Timer.new(label, per_wait, budget, whole)
       stream = HttpClient.dial(target, timer, @allow_private, progress)
       begin
         progress.progress_at(:write)
@@ -782,9 +833,9 @@ module Cybertrain
     # the peer closes before any byte of the response is closed; a GET or
     # HEAD goes again on a new connection, any other verb raises (rule 47:
     # the outcome is a Boolean, not a stored exception).
-    def kept_exchange(target, wire, sink, verb, budget, progress)
+    def kept_exchange(target, wire, sink, verb, per_wait, budget, whole, progress)
       label = target.target_label
-      timer = Net::Timer.new(label, @timeout, budget)
+      timer = Net::Timer.new(label, per_wait, budget, whole)
       key = HttpClient.pool_key(target)
       kept = take_open_idle(key)
       unless kept.pooled_key.empty?

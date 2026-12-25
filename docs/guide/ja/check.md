@@ -1,10 +1,10 @@
 ---
-source_sha256: 7ba80345972cf40d148c37a9a5736d688156056c43426a3ecac879b6db53be0b
-description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけます。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
+source_sha256: a176989e6a47683dc9de0263c7bd2b3d8300ea37c148b38e038a55540bf11786
+description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
 
-`cybertrain check` はアプリケーションのコードを読み、名前が書かれているのに存在しないものを見つけます。パーシャル、ヘルパー、ルート、アクション、カラム、モデルのメソッド、翻訳です。examples/blog で 1 秒ほど、コントローラー 300、アクション 3,000 のアプリケーションでも 7〜9 秒ほどしかかからず、何もコンパイルせず、アプリケーションのリクエストも実行しないので、人も AI エージェントも編集のたびに実行できます。
+`cybertrain check` はアプリケーションのコードを読み、名前が書かれているのに存在しないものを見つけます。パーシャル、ヘルパー、ルート、アクション、カラム、モデルのメソッド、翻訳です。動いてはいても、書いたとおりのことをしないコードや高くつくコードも警告します。リストの行ごとのクエリー、足りないインデックス、アクションが捨てるフォームのフィールドなどです。examples/blog で 1 秒ほど、コントローラー 300、アクション 3,000 のアプリケーションで 12〜16 秒ほどかかり、何もコンパイルせず、アプリケーションのリクエストも実行しないので、人も AI エージェントも編集のたびに実行できます。
 
 ## 実行する
 
@@ -12,6 +12,7 @@ description: "cybertrain check は、存在しないパーシャル、ヘルパ�
 cybertrain check                                        # 人が読む
 cybertrain check --format=json                          # プログラムが読む
 cybertrain check --strict                               # 警告でも失敗にする
+cybertrain check --enable=index-where                   # 既定で無効の規則も使う
 ```
 
 ファイルは書かず、Spinel もデータベースも要りません。必要なのは `PATH` にある 3.2 以降の `ruby` と Prism です。Prism は Ruby 3.3 から同梱されています（3.2 では `gem install prism`）。
@@ -39,6 +40,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 
 **警告**は、同じ間違いでも、実害があると言い切れないものです。たとえば、どこからもレンダリングされていないように見えるパーシャルの中の間違い、どのルートからも確実には実行されないコントローラーのメソッドの中の間違い、データベースにはその列を尋ねないクエリーの中の列名の間違い、一部のロケールでだけ値が足りない翻訳です。
 
+ほかに、コードが動く以上、いつも警告になる規則があります。遅いか、一部が何の働きもしていないかです。表ではエラーの後に並べます。
+
 判断できないところでは何も言わず、その箇所を JSON の `unjudged` に数えます。
 
 ## 規則
@@ -58,7 +61,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `route-unknown-helper` | エラー | どのルートにもない `_path` や `_url` のヘルパー |
 | `route-helper-arguments` | エラー | セグメントの値が足りないルートヘルパー |
 | `route-missing-action` | エラー | 存在しないコントローラーやアクションへのルート |
-| `callback-undefined-method` | エラー | コントローラーにないメソッドを指すコールバック |
+| `callback-undefined-method` | エラー | コントローラーにないメソッドを指すか、受け取らないオプション（`if:`）を持つコールバック |
 | `model-undefined-method` | エラー | モデル、レコード、リレーションにないメソッド |
 | `model-unknown-column` | エラー | モデルにないカラムや関連を指すクエリー |
 | `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
@@ -68,9 +71,27 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `gen-refused` | エラー | ジェネレーターが受け付けない宣言 |
 | `stale-lock` | エラー | `cybertrain spin lock` の書くとおりでない `spin.lock` |
 | `stale-gen` | エラー | ジェネレーターの書くとおりでない `gen/` のファイル |
+| `n-plus-one` | 警告 | リストのレコードごとに 1 回ずつ読まれる関連付けやクエリー |
+| `index-foreign-key` | 警告 | カラムにインデックスのない `belongs_to` |
+| `index-uniqueness` | 警告 | 一意インデックスのない `uniqueness` バリデーション |
+| `index-order-limit` | 警告 | インデックスのない日付や時刻の順で新しい行を取るクエリー |
+| `index-where` | 警告、無効 | インデックスのないカラムへの条件 |
+| `form-field-dropped` | 警告 | 送り先のアクションが読みも許可もしないフォームのフィールド |
+| `form-missing-scope` | 警告 | アクションが必須とする階層のパラメーターを送らないフォーム |
+| `form-unknown-field` | 警告 | フォームのレコードにない属性のフィールド |
+| `params-unassignable` | 警告 | レコードに属性のない、許可されたパラメーター |
+| `params-never-sent` | 警告、無効 | どのフォームも送らない、許可されたパラメーター |
+| `validates-unknown-attribute` | 警告 | モデルの属性ではないもののバリデーション |
+| `callback-unknown-action` | 警告 | コントローラーのどのアクションも指さない `only:` や `except:` |
+| `template-unassigned-ivar` | 警告 | テンプレートに何からも渡されないインスタンス変数 |
+| `template-ignored-argument` | 警告 | テンプレートのヘルパーが無視するオプション |
+| `i18n-locale-gap` | 警告 | 使えるロケールの一部にない文言 |
+| `i18n-argument-mismatch` | 警告 | ロケールの間で `%{name}` の異なる文言 |
 | `unknown-rule` | エラー | 存在しない規則を指す無効化コメント |
 | `unused-disable` | 警告 | 何も隠していない無効化コメント |
 | `disable-without-reason` | 警告 | 理由のない無効化コメント |
+
+*無効*と記した 2 つの規則は、`--enable=` にコンマ区切りで名前を書いたときだけ動きます。見つかるものが、意図どおりであることも多いからです。
 
 どこからもレンダリングされていないように見えるテンプレートでは、テンプレート、ヘルパー、メソッド、翻訳についてのエラーは警告になります。コントローラーがレンダリングするもの（宣言したレイアウトを含む）についてのエラーも、確実にそれを行うアクションがなければ警告になります。`template-syntax` はどこでもエラーです。リリースは起動時にすべてのテンプレートをパースし、壊れたものがあると起動しないからです。
 
@@ -147,7 +168,16 @@ no dictionary has the translation articles.show.mange (en, ja) [i18n-missing-key
 the translation articles.index.count needs %{number}, which the call does not give [i18n-missing-argument]
 ```
 
-一部のロケールにだけないキーは報告しません。`default:` や `locale:` の付いた呼び出しと、キーを計算する呼び出しは対象外です。
+`default:` や `locale:` の付いた呼び出しと、キーを計算する呼び出しは対象外です。
+
+辞書どうしも比べます：
+
+```text 出力 — cybertrain check
+shared.more is in en, and not in ja [i18n-locale-gap]
+shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
+```
+
+対象は `config.i18n_available_locales` のロケールだけです。地域のロケール（`pt-BR`）は、持たないものを言語のロケール（`pt`）に任せてかまいません。文言が半分に満たないロケールは作りかけとみなします。フレームワークが必ず文言を持つ名前、メッセージ、書式（`activerecord`、`errors`、`number`、`date` など）は比べません。ロケールがまるごと持たない最上位のセクション（`backoffice:`）と、もう一方より言葉の少ない文言も対象外です。2 つの文言は、互いに相手にない `%{name}` を持つときに報告します。
 
 ### モデル、カラム、クエリー
 
@@ -185,6 +215,76 @@ each loops over an Array or a Hash, not a relation of Article [template-unknown-
 
 `Article.order(:titel).count` は並び順を見ずに数え、`Article.where(titel: [])` は列を見ずに 0 行になります。どちらも例外にはならないので、こうしたクエリーの中の間違った名前は警告になり、失敗しない理由がメッセージに出ます。
 足りないカラムを、`db/schema.rb` にまだないマイグレーションが挙げているときは、最初の `fix:` がコマンド `cybertrain db migrate` になります。マイグレーションと `test/` は、これらの規則の対象外です。
+
+### ループの中のクエリーとインデックス
+
+```ruby app/controllers/articles_controller.rb
+@articles = Article.recent.limit(20).to_a
+```
+
+```erb app/views/articles/index.html.erb
+<% @articles.each do |article| %>
+  <%= article.title %> (<%= article.comments.size %>)
+<% end %>
+```
+
+```text 出力 — cybertrain check
+Article#comments runs one query for each Article of the list made at app/controllers/articles_controller.rb:40, which does not load it [n-plus-one]
+ArticlesController#index reads the first rows of articles by created_at, which has no index: each time the whole table is read and sorted [index-order-limit]
+no unique index on articles keeps title unique: of two requests at once, both pass the validation [index-uniqueness]
+comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
+```
+
+`n-plus-one` は読んだ箇所に付き、リストを作った場所を示します。修正の `.includes(:comments)` はそこに書きます（[`includes` で先読みする](associations.md#preloading-with-includes)）。リストは、インスタンス変数、テンプレート、パーシャル、コンポーネント、ヘルパー、モデル自身のメソッドを通して追いかけます。修正が編集になるのは、リストのどのレコードも関連付けの全体を読むときだけです。条件によって読まないレコードがありうるときや、Ruby が一部だけを読むとき（`article.comments.size`、`first`、`limit(3)`）は、全部を読み込むほうが高くつくことがあるので、`fix:` はヒントになります。全レコード分をまとめて尋ねる 1 つのクエリー（`count_by`）やカウンターキャッシュなどです。レコード自身についての条件で選ばれた読み取り、リストが関連付けを読み込んでいるとき、リテラルの上限が 5 以下か上限の読めないリスト、キャッシュされた断片（`cache`）の中、追いかけられないリスト、同じループの中で書き込みと並ぶクエリーについては何も言いません。`count`、`exists?`、`pluck` は、関連付けを読み込んであってもデータベースに尋ねます。そこでは `size`、`empty?`、`to_a` を使ってください。
+
+インデックスは、尋ねるカラムが先頭のカラムであれば数えます。マイグレーションが `add_index` で作ったか SQL で作ったかは問いません。修正として示すのは、新しいマイグレーションに書く行です。MySQL は外部キーに自分でインデックスを付けるので、`index-foreign-key` は何も言いません。`index-order-limit` が見るのは、増えていくリストの順序である日付と時刻だけです。小さいままのテーブルなら、そのことをコメントに書いてください（[規則を無効にする](#switching-a-rule-off)）。
+
+### フォームとパラメーター
+
+```erb app/views/articles/_form.html.erb
+<%= form_with(model: article) do |f| %>
+  <%= f.text_field :cover_filename %>
+  <%= f.text_field :subtitle %>
+<% end %>
+```
+
+```ruby app/controllers/articles_controller.rb
+def article_params
+  params.require(:article).permit(:title, :body, :email)
+end
+```
+
+```text 出力 — cybertrain check
+this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
+Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
+Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+```
+
+フォームがどのアクションに送られるかは `model:` や `url:` から分かります。検査は、そのアクションが読むもの、つまり `permit`、`expect`、`params[:name]` と、一緒に動くコールバックや concern を追います。無効または読み取り専用のフィールド、スクリプトだけが使うフィールド（`data:`）、コードのほかの場所に名前の出てくるフィールドは対象外です。追えないものへパラメーターを渡すアクションも同じです。HTML で書いた `<input>` は見ません。
+
+### 何の働きもしない名前
+
+```ruby app/models/article.rb
+validates :titel, presence: true
+```
+
+```ruby app/controllers/articles_controller.rb
+before_action :set_article, only: [:show, :edit, :updat]
+```
+
+```erb app/views/articles/show.html.erb
+<%= @artcle&.title %>
+<%= link_to "All", articles_path, target: "_blank" %>
+```
+
+```text 出力 — cybertrain check
+Article has no attribute "titel": validates reads nil for it [validates-unknown-attribute]
+only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
+nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
+link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
+```
+
+バリデーションが読むのはカラムと宣言した属性だけなので、関連付けやメソッドを対象にすると、どのレコードでも失敗します。`validates :author, presence: true` がその例で、`belongs_to` は相手のレコードを自分で確かめます。`only:` と `except:` は Symbol の配列を取ります。`only: :show` は例外になり、`only: %w[show]` はどのアクションとも等しくないので、どちらも報告します。concern や上のクラスは、コントローラーがどれを持つかにかかわらず、リソースの 7 つのアクションのどれを挙げてもかまいません。インスタンス変数は、テンプレートをレンダリングするコントローラーのどれかが、アクション、コールバック、concern のどれかで代入していれば、渡されているとみなします。
 
 ### 生成されるファイル
 
@@ -323,10 +423,11 @@ CI では、`cybertrain new` が書くワークフローがすべてのプルリ
 
 ## 確かめられないこと
 
-検査に通ることは、上に挙げた名前が存在することを意味します。アプリケーションが正しく動くことは意味しません：
+検査に通ることは、上に挙げた名前が存在し、警告にも当たらなかったことを意味します。アプリケーションが正しく動くことは意味しません：
 
-- **値。** nil の変数、存在しないレコード、間違った条件。テンプレートの中で誤字のある `@ivar` も nil になるだけで、報告されません。
-- **モデルとデータベース。** `permit` が通すパラメーターや落とすパラメーター、遅いクエリー、足りないインデックス。これらを見る規則はありません。
+- **値。** nil の変数、存在しないレコード、間違った条件。
+- **速さ。** クエリーとインデックスの規則に見えるのは、コードに現れているものです。テーブルに何行あるか、データベースがどう処理するかは見えません。追えないリストやフォームは飛ばします。
+- **誰が何を送ってよいか。** パラメーターが許可されて保存されることは、そのユーザーが設定してよいことを意味しません。
 - **コードに現れない、値の型。** テンプレートの中の、型の分からない値へのメソッドは `unjudged` に数えます。Ruby の中のそうした呼び出しは数えません。大半が、規則の知らない値への呼び出しだからです。
 - **計算される名前。** `render @kind`、`t("status.#{state}")`、`define_method`、`method_missing` は追いません。これらを使うクラスは、全体が対象外になることがあります。
 - **コンパイルできるか。** 検査は CRuby で動き、何もコンパイルしません。型は、名前を見つけるために、モデルとその値についてだけたどります。Spinel は、Ruby が受け付けるコードを拒否することがあります（[CRuby の実行では見つからないもの](testing.md#what-the-cruby-run-does-not-find)）。

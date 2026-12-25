@@ -1,7 +1,14 @@
-# `cybertrain generate NAME` for a generator an installed gem holds, and
-# `cybertrain generate --help` (docs/design.md D226). CRuby only, like
+# `cybertrain generate NAME` for a generator that a spin package of the
+# application (docs/design.md D255) or an installed gem (D226) holds, and
+# `cybertrain generate --help`. CRuby only, like
 # dev_server.rb: exe/cybertrain loads this file when NAME is none of the
 # command's own generators, and the CLI that spin builds never does.
+#
+# A spin package registers a generator by holding
+# cybertrain/generators/NAME_generator.rb, and an application has the
+# generators of the packages spin.lock pins, its packages' own packages
+# included. They come before the gems': the application names its packages,
+# while a gem is only installed on this machine.
 #
 # A gem registers a generator by holding, under its require path,
 # cybertrain/generators/NAME_generator.rb. RubyGems' index of installed gems
@@ -11,14 +18,46 @@
 # says which releases it works with.
 require "rubygems"
 require "cybertrain/cli/generator_base"
+require "cybertrain/cli/packages"
 
 module Cybertrain
   module CLI
     module GeneratorGems
       GLOB = "cybertrain/generators/*_generator.rb"
 
-      # A generator file: the generator's name, the file, and the gem.
+      # A package's generator file: the generator's name, the file, and the
+      # package's name and version ("spinel-my-lib 1.0.0").
+      InPackage = Struct.new(:name, :file, :origin) do
+        # @return [String] what messages call its holder
+        def holder
+          "the package #{origin}"
+        end
+
+        # Nothing to activate: the file is loaded by its path.
+        def activate
+          nil
+        end
+      end
+
+      # A gem's generator file: the generator's name, the file, and the gem.
       Found = Struct.new(:name, :file, :spec) do
+        def holder
+          "the gem #{gem_name}"
+        end
+
+        def origin
+          gem_name
+        end
+
+        # Run from a checkout, no cybertrain gem is active, and activating a
+        # gem that depends on it would look for an installed one (another
+        # release, or none): this command is the cybertrain it gets.
+        def activate
+          Gem.loaded_specs["cybertrain"] ||= Gem::Specification.new("cybertrain", Cybertrain::VERSION)
+          spec.activate
+          nil
+        end
+
         # @return [String] "my-gem 1.0.0"
         def gem_name
           "#{spec.name} #{spec.version}"
@@ -42,6 +81,7 @@ module Cybertrain
         kind = argv[1].to_s
         if ["--help", "-h"].include?(kind)
           puts CLI::GENERATE_HELP
+          puts package_listing
           puts listing
           return 0
         end
@@ -54,7 +94,7 @@ module Cybertrain
       end
 
       # Checks the application as the command's own generators do, before any
-      # code of the gem is loaded, and runs the generator.
+      # code of the package or gem is loaded, and runs the generator.
       def self.run_found(found, args, unpinned)
         help = args.include?("--help") || args.include?("-h")
         unless help
@@ -72,17 +112,27 @@ module Cybertrain
         rescue InvalidArgument
           raise
         rescue ScriptError, StandardError => e
-          puts "error: the generator #{found.name} of the gem #{found.gem_name} failed; " \
+          puts "error: the generator #{found.name} of #{found.holder} failed; " \
                "files it had written are left as they are"
           puts e.full_message(highlight: false, order: :top)
           1
         end
       end
 
-      # The one usable generator called name; raises InvalidArgument when
-      # there is none, or more than one.
-      # @return [Found]
+      # The generator called name of the application's packages, else the one
+      # usable one of the installed gems; raises InvalidArgument when there
+      # is none, or more than one.
+      # @return [InPackage, Found]
       def self.find(name)
+        packages, problem = in_packages(".")
+        held = packages.select { |found| found.name == name }
+        return held[0] if held.size == 1
+
+        if held.size > 1
+          raise InvalidArgument, "more than one package of this application has a generator #{name}: " \
+                                 "#{held.map(&:origin).join(", ")}"
+        end
+
         named = all.select { |found| found.name == name }
         usable = named.select(&:usable?)
         return usable[0] if usable.size == 1
@@ -92,11 +142,38 @@ module Cybertrain
                                  "Uninstall all but one, or run the command under a Gemfile that has one (bundle exec cybertrain)"
         end
         if named.empty?
-          raise InvalidArgument, "no generator #{name}: neither cybertrain nor an installed gem has one " \
-                                 "(cybertrain generate --help lists them)"
+          # A package that is not locked yet may be the one that has it.
+          unread = problem == "" ? "" : "; not every package could be read: #{problem}"
+          raise InvalidArgument, "no generator #{name}: neither cybertrain, a package in this application's " \
+                                 "spin.toml nor an installed gem has one " \
+                                 "(cybertrain generate --help lists them)#{unread}"
         end
         raise InvalidArgument, "the generator #{name} of the gem #{named[0].gem_name} is for cybertrain " \
                                "#{named[0].requirement}, and this command is #{Cybertrain::VERSION}"
+      end
+
+      # Every generator file of the packages of the application in root, by
+      # name, and why some package could not be read ("" when all were).
+      # Packages finds them without spin, and fetches one that is locked but
+      # not on this machine.
+      # @return [Array(Array<InPackage>, String)]
+      def self.in_packages(root)
+        return [[], ""] unless File.file?(File.join(root, "spin.toml"))
+
+        resolution = Packages.resolve(root)
+        # The last directory is the application's own.
+        found = resolution.dirs[0...-1].flat_map do |dir|
+          files = Dir.glob(File.join("cybertrain/generators", "*_generator.rb"), base: dir)
+          origin = package_name(dir) unless files.empty?
+          files.map { |file| InPackage.new(File.basename(file, "_generator.rb"), File.join(dir, file), origin) }
+        end
+        [found.sort_by { |one| [one.name, one.origin] }, resolution.problem]
+      end
+
+      # "spinel-my-lib 1.0.0", from the package's own spin.toml.
+      def self.package_name(dir)
+        name = Packages.table(Packages.file_text(File.join(dir, "spin.toml")), "package").unquoted("name")
+        "#{name == "" ? File.basename(dir) : name} #{Packages.version_of(dir)}"
       end
 
       # Every generator file of the installed gems (the bundle's, under
@@ -122,21 +199,39 @@ module Cybertrain
         end
       end
 
-      # Activates the gem and loads the generator's file.
+      # Activates the gem, if it is one, and loads the generator's file.
       # @return [Class]
       def self.load_class(found)
-        # Run from a checkout, no cybertrain gem is active, and activating a
-        # gem that depends on it would look for an installed one (another
-        # release, or none): this command is the cybertrain it gets.
-        Gem.loaded_specs["cybertrain"] ||= Gem::Specification.new("cybertrain", Cybertrain::VERSION)
-        found.spec.activate
+        found.activate
         require found.file
         name = "#{Inflector.camelize(found.name)}Generator"
         klass = Generators.const_get(name, false) if Generators.const_defined?(name, false)
         return klass if klass.is_a?(Class) && klass < Generators::Base
 
-        raise InvalidArgument, "#{found.file} (#{found.gem_name}) does not define " \
+        raise InvalidArgument, "#{found.file} (#{found.origin}) does not define " \
                                "class Cybertrain::Generators::#{name} < Cybertrain::Generators::Base"
+      end
+
+      # The packages' part of `cybertrain generate --help`; empty outside an
+      # application and when no package has a generator. Loads none of them.
+      # @return [Array<String>] lines
+      def self.package_listing
+        found, problem = in_packages(".")
+        lines = found.map do |one|
+          note = if CLI::GENERATOR_NAMES.include?(one.name)
+                   ": not used: cybertrain's own generator has this name"
+                 elsif found.count { |other| other.name == one.name } > 1
+                   ": refused: more than one package has this name"
+                 else
+                   ""
+                 end
+          "  #{one.name.ljust(16)}#{one.origin}#{note}"
+        end
+        title = "From this application's packages (cybertrain generate NAME --help shows one's usage):"
+        lines.unshift(title) unless lines.empty?
+        lines << "Not every package of this application could be read: #{problem}" unless problem == ""
+        lines << "" unless lines.empty?
+        lines
       end
 
       # The gems' part of `cybertrain generate --help`, from their

@@ -3,7 +3,30 @@ description: "Write a gem that adds a generator to cybertrain generate, and pair
 ---
 # Generators from gems
 
-`cybertrain generate NAME` also runs generators that installed gems hold. This page is for using one, and for writing one, usually together with a spin package that holds the code the generated files call.
+`cybertrain generate NAME` also runs generators that the application's spin packages and installed gems hold. This page is for using one, and for writing one, usually together with a spin package that holds the code the generated files call.
+
+## Using a package's generator
+
+A spin package can hold a generator too. An application has it once the package is in its `spin.toml` and `spin.lock`, and other applications do not:
+
+```shell terminal — my_app/
+cybertrain spin add spinel-my-lib --git https://github.com/me/spinel-my-lib --ref v1.0.0
+cybertrain generate --help
+cybertrain generate payments LineItem
+```
+
+`cybertrain generate --help` lists it, with the package it comes from. The packages that a package depends on count as well.
+
+## Writing a package's generator
+
+Put the file at `cybertrain/generators/payments_generator.rb` in the package, beside the library. It is written as [a gem's is](#writing-the-generator), with these differences:
+
+- The package needs no gemspec, and there is no gem to release or to install.
+- The application already has the package, so the generator adds only the others it needs with `add_package`.
+- It loads its own files with `require_relative`, and only Ruby's standard library besides. End the names of templates that are not valid Ruby in something other than `.rb`.
+- Nothing checks which releases of the framework it works with. Say so in the package's README.
+
+Spinel compiles only what a program requires, so the generator does not reach the application's binary. A gem is the better home for a generator that needs other gems, or that is not about one package.
 
 ## Using a gem's generator
 
@@ -32,7 +55,7 @@ An application needs no `Gemfile`. One is useful to fix a generator's version, o
 
 ### When a name is taken
 
-The command's own generators come first: a gem's `scaffold` never runs. When two installed gems hold the same name, the command names both and runs neither.
+The command's own generators come first, then those of the application's packages, then the gems': a gem's `scaffold` never runs. When two packages, or two installed gems, hold the same name, the command names both and runs neither.
 
 ## The two packages
 
