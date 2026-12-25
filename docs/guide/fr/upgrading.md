@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 45f2b7ed722f5b4bf7bb3c779e8511540fdc8913a749b1b6e603a6add2d2818d
+source_sha256: d16c84d98383a438e45198b2d8b1eca14d82b17b2be25dfd1fb3533615cda6c2
 ---
 # Mise à jour
 
@@ -225,6 +225,12 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 4. Un `belongs_to` obligatoire dont la clé est une colonne de type string refuse désormais la clé `"0"` avec «&nbsp;can't be blank&nbsp;», comme il refusait 0 dans une colonne entière&nbsp;: `"0"` n’est l’id d’aucun enregistrement sauvegardé. Donnez à la ligne l’id de son parent, ou déclarez l’association `optional: true`.
 
 `includes`, `preload` et `with_attached_*` préchargent désormais aussi dans `first`, `last`, `find`, `find_by`, `find_by!` et `find_each` ([Précharger avec `includes`](associations.md#preloading-with-includes)). 0.6.1 ne le faisait que dans `to_a` et `each`, et les associations interrogeaient la base à la lecture. Rien n’est à changer. Là où l’association d’un tel enregistrement est rarement lue, retirez l’`includes`&nbsp;: sa requête s’exécute maintenant à chaque fois.
+
+### Depuis 0.6.1&nbsp;: e-mails
+
+- **Le message de `Mailer::RejectedError` ne contient plus l’adresse du destinataire ni la réponse du serveur.** C’est `smtp.example.com:465: RCPT TO rejected with 550`, là où 0.6.1 écrivait `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Cherchez le code et les tests qui découpent le message ou y cherchent la réponse, et lisez à la place `smtp_step`, `smtp_reply` et `smtp_recipient` ([Envoyer des e-mails](external-services.md#sending-e-mail)).
+- C’est aussi ce message qu’un job `deliver_later` laisse dans `last_error`, dans le journal et dans un rapport d’erreur&nbsp;: ils ne disent plus pourquoi le serveur a refusé, seulement l’étape et le code. S’il vous faut le texte du serveur, envoyez avec `deliver` depuis votre propre classe de job, interceptez l’erreur et conservez `smtp_reply`&nbsp;; il cite souvent l’adresse.
+- Les messages de `TimeoutError`, `ConnectError` et `ProtocolError` nomment eux aussi l’étape sans l’adresse, et l’étape `AUTH (authentication)` s’appelle maintenant `AUTH`.
 
 ### Depuis 0.6.1&nbsp;: déploiement
 

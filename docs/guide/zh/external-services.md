@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 8324792d27a72096ce6971d88e1bc56e405eff42d17f5c1b9fe1f78918845a23
+source_sha256: fa6fdcf786b33506c26831956eddb05395fbff581074f215285f1b3e77e68c12
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -227,7 +227,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # 从不包含密码
+  Cybertrain.logger.warn("mail: #{e.message}")   # 从不包含密码或地址
 end
 
 # 或者使用显式设置，绕过 Config：
@@ -249,8 +249,9 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 - **TLS 模式。** `starttls` 以明文连接，要求服务器提供 STARTTLS（否则为 `Mailer::TLSError`），并在说任何其他内容之前升级连接；服务器在其 STARTTLS 应答之后以明文发送的字节永远不会被当作应答读取（握手会因此失败，引发 `Mailer::TLSError`）。`tls` 从第一个字节起就使用 TLS（端口 465）。两者都像 HTTP 客户端一样根据 `host` 检查证书（请给出主机名，而不是 IP 地址）。`none` 是明文，用于同一台机器上的中继或测试服务器：配置了用户时它会拒绝（在连接之前引发 `Mailer::InsecureError`），除非主机解析为环回地址，此时它只拨号该主机的环回地址。
 - **密码从不会被记录或显示。** 它不在启动横幅、`help`、日志或任何错误消息中；它只在 AUTH PLAIN 命令中通过 TLS 发送（或发往环回地址）。不要对持有密码的 `Mailer` 或 `Config` 使用 `p` 或 `inspect`。
 - **每次等待都有上限**，与[出站 HTTP](#outbound-http) 中一样：连接、TLS 的每一步以及每个应答最多等待 `timeout` 秒（默认 10 秒），整个投递最多 `deadline` 秒（默认 60 秒），否则为 `Mailer::TimeoutError`。域名解析会阻塞调用它的线程。
-- **对话过程**：220 问候、`EHLO`（名称为 `helo:`，默认 `localhost`）、`STARTTLS` 和再次 `EHLO`、设置了用户时的 `AUTH PLAIN`（服务器必须提供 PLAIN）、`MAIL FROM`、每个收件人一条 `RCPT TO`、`DATA`、`QUIT`。代码不符合预期的应答为 `Mailer::RejectedError`，其 `smtp_code` 是服务器给出的代码（421、535、550 等），其消息包含所在步骤和服务器的文本。返回值是服务器对该邮件的应答（`"250 2.0.0 Ok: queued
+- **对话过程**：220 问候、`EHLO`（名称为 `helo:`，默认 `localhost`）、`STARTTLS` 和再次 `EHLO`、设置了用户时的 `AUTH PLAIN`（服务器必须提供 PLAIN）、`MAIL FROM`、每个收件人一条 `RCPT TO`、`DATA`、`QUIT`。代码不符合预期的应答为 `Mailer::RejectedError`，其 `smtp_code` 是服务器给出的代码（421、535、550 等），其消息包含服务器、所在步骤和代码（`smtp.example.com:465: RCPT TO rejected with 550`）。返回值是服务器对该邮件的应答（`"250 2.0.0 Ok: queued
   as ..."`）。
+- **错误消息中没有地址。** 日志、作业的 `last_error` 和错误报告保留的都是错误消息，因此任何 `Mailer::Error` 都不会在消息中写出发件人或收件人。`RejectedError` 的详细信息只能从它的读取方法取得：`smtp_step`（`"AUTH"`、`"MAIL FROM"`、`"RCPT TO"`、`"DATA"` 等）、`smtp_reply`（服务器的文本，其中常常引用地址）和 `smtp_recipient`（被拒绝的地址；步骤不是 `RCPT TO` 时为 `""`）。后两者只应记录在允许保留地址的地方。
 - **邮件内容**：`Date`、`From`、`To`、`Subject`、`MIME-Version: 1.0`、`Content-Type: text/plain; charset=UTF-8`（HTML 邮件见下文）。非 ASCII 的主题按 RFC 2047 编码（`=?UTF-8?B?...?=`，在字符之间拆分）。正文的行尾会变成 CRLF，以 `.` 开头的行会进行点填充。其 `Content-Transfer-Encoding` 对 ASCII 为 `7bit`，对 UTF-8 在服务器声明支持 8BITMIME 时为 `8bit`（配合 `MAIL FROM
   ... BODY=8BITMIME`），其他情况或某一行长于 998 字节时为 `base64`。不会添加 `Message-ID`（提交服务器会添加）。
 - **会被拒绝的内容**，在连接之前以 `ArgumentError` 拒绝：既不是纯 ASCII `local@domain`（不能有 `<>`、空格、逗号、引号、CR 或 LF；最多 254 字节）也不是 `Name <local@domain>`（[显示名称](#cc-bcc-display-names-interceptors-and-previews)）的地址，含有 CR、LF 或 NUL（请求头注入）或超过 998 字节的主题，不是有效 UTF-8 或含有 NUL 的正文，超过 100 个收件人。`to:` 接收一个地址，或用逗号分隔的多个地址。

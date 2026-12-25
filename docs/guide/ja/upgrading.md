@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 45f2b7ed722f5b4bf7bb3c779e8511540fdc8913a749b1b6e603a6add2d2818d
+source_sha256: d16c84d98383a438e45198b2d8b1eca14d82b17b2be25dfd1fb3533615cda6c2
 ---
 # アップグレード
 
@@ -188,6 +188,12 @@ cybertrain build
 4. キーが文字列のカラムである必須の `belongs_to` は、整数のカラムの 0 と同じく、キー `"0"` を「can't be blank」で拒むようになりました。`"0"` は、保存済みのどのレコードの id でもありません。行に親の id を入れるか、関連付けを `optional: true` と宣言してください。
 
 `includes`、`preload`、`with_attached_*` は、`first`、`last`、`find`、`find_by`、`find_by!`、`find_each` でも先読みするようになりました（[`includes` による先読み](associations.md#preloading-with-includes)）。0.6.1 が先読みしたのは `to_a` と `each` だけで、関連付けは読んだときにクエリを実行していました。変更は必要ありません。そうしたレコードの関連付けをめったに読まないところでは、`includes` を外してください。そのクエリが毎回実行されるようになったためです。
+
+### 0.6.1 から：メール
+
+- **`Mailer::RejectedError` のメッセージに、受信者のアドレスとサーバーの応答が入らなくなりました。** `smtp.example.com:465: RCPT TO rejected with 550` となります。0.6.1 では `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...` でした。メッセージを切り分けたり、その中の応答を探したりしているコードとテストを検索し、代わりに `smtp_step`、`smtp_reply`、`smtp_recipient` を読んでください（[メールの送信](external-services.md#sending-e-mail)）。
+- `deliver_later` のジョブが `last_error`、ログ、エラー報告に残すのも、このメッセージです。サーバーが拒否した理由は残らなくなり、手順とコードだけになります。サーバーのテキストが必要なら、自分のジョブクラスから `deliver` で送り、エラーを rescue して `smtp_reply` を残してください。そこにはアドレスが引用されていることがよくあります。
+- `TimeoutError`、`ConnectError`、`ProtocolError` のメッセージも、手順をアドレスなしで示します。手順 `AUTH (authentication)` は `AUTH` になりました。
 
 ### 0.6.1 から：デプロイ
 

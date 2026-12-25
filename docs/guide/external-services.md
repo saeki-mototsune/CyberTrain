@@ -531,7 +531,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # never contains the password
+  Cybertrain.logger.warn("mail: #{e.message}")   # never contains the password or an address
 end
 
 # Or explicit settings, bypassing Config:
@@ -574,9 +574,17 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   set (the server must offer PLAIN), `MAIL FROM`, one `RCPT TO` per
   recipient, `DATA`, `QUIT`. A reply with another code is a
   `Mailer::RejectedError` whose `smtp_code` is the server's (421, 535,
-  550, ...) and whose message has the step and the server's text. The
+  550, ...) and whose message has the server, the step and the code
+  (`smtp.example.com:465: RCPT TO rejected with 550`). The
   return value is the server's reply to the message (`"250 2.0.0 Ok: queued
   as ..."`).
+- **An error's message holds no address.** The message is what logs, a job's
+  `last_error` and error reports keep, so no `Mailer::Error` names the sender
+  or a recipient in it. A `RejectedError` gives the details in its readers,
+  and only there: `smtp_step` (`"AUTH"`, `"MAIL FROM"`, `"RCPT TO"`,
+  `"DATA"`, ...), `smtp_reply` (the server's text, which often quotes the
+  address) and `smtp_recipient` (the refused address, `""` when the step is
+  not `RCPT TO`). Log the last two only where an address may be kept.
 - **The message:** `Date`, `From`, `To`, `Subject`, `MIME-Version: 1.0`,
   `Content-Type: text/plain; charset=UTF-8` (for an HTML message, see
   below). A non-ASCII subject is RFC 2047

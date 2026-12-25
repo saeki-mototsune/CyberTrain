@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 45f2b7ed722f5b4bf7bb3c779e8511540fdc8913a749b1b6e603a6add2d2818d
+source_sha256: d16c84d98383a438e45198b2d8b1eca14d82b17b2be25dfd1fb3533615cda6c2
 ---
 # 升级
 
@@ -188,6 +188,12 @@ cybertrain build
 4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
 
 `includes`、`preload` 和 `with_attached_*` 现在在 `first`、`last`、`find`、`find_by`、`find_by!` 和 `find_each` 中也会预加载（[用 `includes` 预加载](associations.md#preloading-with-includes)）。0.6.1 只在 `to_a` 和 `each` 中预加载，关联在读取时才查询。无需任何改动。如果这样取得的记录很少读取其关联，请去掉 `includes`：它的查询现在每次都会执行。
+
+### 从 0.6.1：邮件
+
+- **`Mailer::RejectedError` 的消息不再包含收件人地址和服务器的应答。** 现在是 `smtp.example.com:465: RCPT TO rejected with 550`，而 0.6.1 写的是 `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`。请搜索拆分该消息或在其中查找应答的代码和测试，改为读取 `smtp_step`、`smtp_reply` 和 `smtp_recipient`（[发送电子邮件](external-services.md#sending-e-mail)）。
+- `deliver_later` 的作业留在 `last_error`、日志和错误报告中的也是这条消息：它们不再说明服务器拒绝的原因，只有步骤和代码。如果需要服务器的文本，请在自己的作业类中用 `deliver` 发送，rescue 该错误并保存 `smtp_reply`；其中常常引用地址。
+- `TimeoutError`、`ConnectError` 和 `ProtocolError` 的消息给出步骤时同样不带地址，步骤 `AUTH (authentication)` 现在写作 `AUTH`。
 
 ### 从 0.6.1：部署
 
