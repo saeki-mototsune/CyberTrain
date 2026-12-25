@@ -1,6 +1,8 @@
 ok   a value of every type passes
 ok   an empty string clears what may be null, and only that
 ok   a value of another type is refused, not converted
+ok   a number no column can hold is refused
+ok   an unknown name is told in short
 ok   null is refused, and says what clears the value
 ok   nested values are checked at every level, under their full name
 ok   a name the tool does not have is refused, _destroy among them
@@ -12,4 +14,4 @@ ok   side by side, the path's arguments are there too, as text or a number
 ok   a query string has only the names the action reads, each one value
 ok   the action gets a list of records keyed by its indexes, as from a form
 ok   the audit log gets the names the tool has, no other
-14 tests, 67 assertions, 0 failures
+16 tests, 75 assertions, 0 failures

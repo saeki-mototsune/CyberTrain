@@ -25,6 +25,9 @@ module Cybertrain
       INTEGER_MIN = -9_223_372_036_854_775_807
       INTEGER_MAX = 9_223_372_036_854_775_807
 
+      # The characters of an unknown name that a message repeats.
+      MAX_NAME = 64
+
       UNKNOWN = "is not an argument of this tool"
       MISSING = "is required"
 
@@ -59,7 +62,7 @@ module Cybertrain
           return out
         end
 
-        members.each_key { |name| add_problem(out, name, UNKNOWN) unless name == key }
+        members.each_key { |name| add_problem(out, short_name(name), UNKNOWN) unless name == key }
         if !members.key?(key)
           add_problem(out, key, MISSING)
         elsif object?(members[key])
@@ -77,14 +80,14 @@ module Cybertrain
       # @raise [QueryInvalid] when it cannot be decoded
       def self.check_query(tool, query)
         out = Result.no_errors
-        query.split("&").each do |pair|
+        Query.utf8!(query).split("&").each do |pair|
           next if pair.empty?
 
           name = Query.decode(pair.split("=", 2)[0].to_s)
           parts = Query.split_key(name)
           base = parts[0].to_s
           if !tool.tool_query_names.include?(base)
-            add_problem(out, base, UNKNOWN)
+            add_problem(out, short_name(base), UNKNOWN)
           elsif parts.size > 1
             add_problem(out, base, "must be a string")
           end
@@ -153,14 +156,18 @@ module Cybertrain
       def self.check_level(out, at, fields, members)
         members.each_key do |name|
           index = field_index(fields, name)
-          where = "#{at}#{name}"
           if index < 0
-            add_problem(out, where, UNKNOWN)
+            add_problem(out, "#{at}#{short_name(name)}", UNKNOWN)
           else
-            check_value(out, where, fields[index], members[name])
+            check_value(out, "#{at}#{name}", fields[index], members[name])
           end
         end
         nil
+      end
+
+      # A name a client made up may be as long as its request.
+      def self.short_name(name)
+        name.size > MAX_NAME ? "#{name[0, MAX_NAME]}..." : name
       end
 
       def self.field_index(fields, name)
@@ -233,7 +240,10 @@ module Cybertrain
         when Integer
           fits = type == :integer || type == :number
           return "is out of range" if fits && (value > INTEGER_MAX || value < INTEGER_MIN)
-        when Float then fits = type == :number
+        when Float
+          fits = type == :number
+          # 1e400 reads as Infinity, which JSON cannot write either.
+          return "is out of range" if fits && !value.finite?
         end
         fits ? "" : expected(type)
       end

@@ -206,6 +206,37 @@ class OutcomesController < BaseController
     render json: '{"own":true}', status: :created
   end
 
+  # Finds the record; what it does with it is in the title that is sent.
+  def quiet
+    @article = Article.find(params[:id])
+    sent = params.expect(article: [:title, :body])
+    case sent["title"]
+    when "forgotten" then nil
+    when "assigned" then @article.assign_attributes(sent)
+    when "half"
+      @article.update({ "body" => "another long body" })
+      @article.assign_attributes(sent)
+    else @article.update(sent)
+    end
+    head :not_acceptable
+  end
+
+  def unsaved
+    @article = Article.new({ "title" => "Never" })
+    return head(:not_acceptable) if params[:how] == "406"
+    return render(json: '{"queued":true}', status: 202) if params[:how] == "json"
+
+    redirect_to "/articles"
+  end
+
+  def draft
+    @draft = Article.create(params.expect(article: [:title, :body]))
+    redirect_to "/drafts"
+  end
+
+  # Creates, and has no instance variable that says so.
+  def silent = redirect_to("/articles")
+
   def handled = render(plain: "sorry", status: :bad_request)
 
   def slow_down = redirect_to("/slow")
@@ -223,7 +254,7 @@ class OutcomesController < BaseController
   end
 
   def view_assigns
-    { "article" => @article }
+    { "article" => @article, "draft" => @draft }
   end
 end
 
@@ -279,6 +310,15 @@ def access_router
   outcome_route(r, "GET", "cookied") { |ctx| OutcomesController.new(ctx).process(:cookied) { |c| c.cookied } }
   outcome_route(r, "POST", "csv_only") { |ctx| OutcomesController.new(ctx).process(:csv_only) { |c| c.csv_only } }
   outcome_route(r, "POST", "records") { |ctx| OutcomesController.new(ctx).process(:records) { |c| c.records } }
+  outcome_route(r, "POST", "unsaved") { |ctx| OutcomesController.new(ctx).process(:unsaved) { |c| c.unsaved } }
+  outcome_route(r, "POST", "silent") { |ctx| OutcomesController.new(ctx).process(:silent) { |c| c.silent } }
+  r.add_action("PATCH", "/quiet/:id") { |ctx| OutcomesController.new(ctx).process(:quiet) { |c| c.quiet } }
+   .agent_tool = "quiet"
+  # A get tool two segments below the collection, of another record.
+  r.add_action("GET", "/articles/:article_id/comments/:id") { |ctx| ctx.response.body = "comment" }
+   .agent_tool = "comments_get"
+  r.add_action("POST", "/drafts") { |ctx| OutcomesController.new(ctx).process(:draft) { |c| c.draft } }
+   .agent_tool = "drafts_create"
   outcome_route(r, "GET", "public") { |ctx| PublicController.new(ctx).process(:index) { |c| c.index } }
   r
 end
@@ -291,10 +331,23 @@ add_tool("articles_delete", :delete, "DELETE", "/articles/:id")
 ["sent_away", "forbidden", "limited", "seen", "broken", "answered", "csv", "moved", "nothing", "teapot", "cookied",
  "public"].each { |name| add_tool(name, :list, "GET", "/#{name}") }
 add_tool("alerted", :create, "POST", "/alerted")
+add_tool("unsaved", :create, "POST", "/unsaved", "", [Field.scalar_field("how", :string, false, "")])
+add_tool("silent", :create, "POST", "/silent")
+add_tool("quiet", :update, "PATCH", "/quiet/:id", "article", article_fields)
+Cybertrain::Agent.register_tool(
+  Cybertrain::Agent::Tool.new("drafts_create", :create, "POST", "/drafts", "article", "draft", ["Article"],
+                              article_fields, Field.no_words, "")
+)
 add_tool("csv_only", :create, "POST", "/csv_only")
 add_tool("records", :create, "POST", "/records", "",
          [Field.nested_field("slots_attributes", :object_list, Field.no_words,
                              [Field.scalar_field("id", :integer, false, nil)])])
+
+# Last, where a search from the end meets it first.
+Cybertrain::Agent.register_tool(
+  Cybertrain::Agent::Tool.new("comments_get", :get, "GET", "/articles/:article_id/comments/:id", "", "comment",
+                              Field.no_words, Field.no_fields, Field.no_words, "")
+)
 
 Cybertrain::Agent.store = MemoryStore.new
 Cybertrain::Views.configure("test/fixtures/views/formats", cache: true)
@@ -463,6 +516,40 @@ test "a write that saves and has no format for programs is a success, once" do
   assert_equal 1, Article.count
 end
 
+test "an update without a format is a success only when the record shows the save" do
+  reset
+  id = an_article.id
+  path = "/quiet/#{id}"
+  assert_equal '406 {"error":"Not Acceptable"}', told(write("PATCH", path, '{"article":{"title":"forgotten"}}'))
+  assert_equal 406, write("PATCH", path, '{"article":{"title":"assigned"}}').status
+  # A save of something else is not a save of what was sent.
+  assert_equal 406, write("PATCH", path, '{"article":{"title":"half"}}').status
+  assert_equal "First", Article.find(id).title
+  sent = '{"article":{"title":"New"}}'
+  assert_equal "200 {\"id\":#{id},\"title\":\"New\"}", told(write("PATCH", path, sent))
+  # The same again: nothing to write, and the record holds what was sent.
+  assert_equal 200, write("PATCH", path, sent).status
+end
+
+test "a create whose record was not saved is a 422; without a record the action is believed" do
+  reset
+  assert_equal '422 {"error":"The record was not saved"}', told(write("POST", "/unsaved", "{}"))
+  assert_equal '422 {"error":"The record was not saved"}', told(write("POST", "/unsaved", '{"how":"406"}'))
+  assert MemoryStore::LINES[0].end_with?("invalid 422 127.0.0.1")
+  # In JSON of its own the action says what it did.
+  assert_equal '202 {"queued":true}', told(write("POST", "/unsaved", '{"how":"json"}'))
+  res = write("POST", "/silent", "{}")
+  assert_equal "201 {}", told(res)
+  assert_nil res.header("Location")
+end
+
+test "a created record with no path of its own has no Location" do
+  reset
+  res = write("POST", "/drafts", '{"article":{"title":"D","body":"long enough body"}}')
+  assert_equal "201 {\"id\":#{Article.last.id},\"title\":\"D\",\"body\":\"long enough body\"}", told(res)
+  assert_nil res.header("Location")
+end
+
 test "the action's own answer keeps its status, headers and JSON" do
   reset
   res = read("/csv")
@@ -504,6 +591,28 @@ test "a token in any spelling of the header keeps the cookie out" do
   assert body.start_with?("7 0 none ")
   assert body.include?(" cookie= authorization= if-none-match= accept=application/json, text/html " \
                        "x-forwarded-for=10.0.0.9 content-type=")
+end
+
+test "an access token anywhere in the header keeps the cookie out" do
+  reset
+  ["Basic abc, Bearer ctat_wrong", "Bearer x, Bearer ctat_wrong", "Bearer\tctat_wrong", "Bearer \"ctat_wrong\"",
+   "Token realm=\"a\", token=\"ctat_wrong\"", "Token token = \"ctat_wrong\"", "Token Token=\"ctat_wrong\"",
+   "Token token=\"ctat_wrong\", x=\"#{"y" * 8192}\"", "Bearer \xFF, Bearer ctat_wrong", "ctat_wrong"].each do |value|
+    assert_equal "401 {\"error\":\"The access token is not valid\"}", told(read("/articles/new", { "Authorization" => value }))
+  end
+  assert_equal 0, MemoryStore::LINES.size
+  # It counts as a wrong token.
+  client = Cybertrain::Test::Client.new(access_app(0, 1))
+  odd = { "Authorization" => "Basic abc, Bearer ctat_wrong" }
+  assert_equal 401, client.get("/articles", odd).status
+  assert_equal 429, client.get("/articles", odd).status
+end
+
+test "a header without an access token reaches the application, whatever its bytes" do
+  reset
+  ["Bearer \xFF", "Bearer xctat_y", "Bearer a.ctat_b.c", "Basic Y3RhdF8=", "Bearer"].each do |value|
+    assert_equal "200 new", told(read("/articles/new", { "Authorization" => value }))
+  end
 end
 
 test "another Bearer token, or none, goes on to the application" do
@@ -631,15 +740,22 @@ end
 
 test "the error pages leave the JSON alone" do
   reset
-  page = Cybertrain::ErrorPages.new(APP, "public")
-  assert_equal '404 {"error":"Not found"}', told(Cybertrain::Test::Client.new(page).get("/none", AUTH))
+  client = Cybertrain::Test::Client.new(Cybertrain::ErrorPages.new(APP, "test/fixtures/error_pages"))
+  assert_equal '404 {"error":"Not found"}', told(client.get("/none", AUTH))
+  assert_equal '500 {"error":"Internal server error"}', told(client.get("/broken", AUTH))
+  assert_equal "404 <h1>404 page</h1>\n", told(client.get("/none"))
 end
 
-test "a path that is not UTF-8 is a 400 in JSON" do
+test "what cannot be read is a 400 in JSON, with a line" do
   reset
-  res = read("/articles/%FF")
-  assert_equal 400, res.status
-  assert res.body.start_with?("{\"error\":")
+  ["/articles/%FF", "/articles?from=%zz", "/articles?from=\xFF", "/articles?%zz=1"].each do |path|
+    res = read(path)
+    assert_equal 400, res.status
+    assert res.body.start_with?("{\"error\":")
+  end
+  assert_equal ["laptop:7 [] GET # () refused 400 127.0.0.1", "laptop:7 [articles_list] GET /articles # () refused 400 127.0.0.1",
+                "laptop:7 [articles_list] GET /articles # () refused 400 127.0.0.1",
+                "laptop:7 [articles_list] GET /articles # () refused 400 127.0.0.1"], MemoryStore::LINES
 end
 
 test "the dispatcher runs a named tool with a body of its own" do

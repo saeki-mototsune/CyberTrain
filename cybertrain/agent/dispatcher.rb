@@ -6,6 +6,7 @@ require "cybertrain/flash"
 require "cybertrain/cookie_jar"
 require "cybertrain/router"
 require "cybertrain/http/json_body"
+require "cybertrain/dirty"
 require "cybertrain/model"
 require "cybertrain/i18n"
 require "cybertrain/logger"
@@ -30,8 +31,13 @@ module Cybertrain
       attr_accessor :state_errors
       # @return [String] the messages as sentences
       attr_accessor :state_message
+      # @return [Boolean] whether the controller has a record of the tool's
+      attr_accessor :state_found
       # @return [Boolean] whether the database holds it
       attr_accessor :state_stored
+      # @return [Boolean] whether the record itself shows that the write took
+      #   place, whatever the action answered
+      attr_accessor :state_proven
       # @return [String] its id and the columns that were sent, as JSON
       attr_accessor :state_json
 
@@ -40,8 +46,30 @@ module Cybertrain
         @state_param = ""
         @state_errors = Result.no_errors
         @state_message = ""
+        @state_found = false
         @state_stored = false
+        @state_proven = false
         @state_json = "{}"
+      end
+    end
+
+    # A call made ready for its action, or refused.
+    # @api private
+    class Preparation
+      # @return [Tool, nil]
+      attr_accessor :ready_tool
+      # @return [Hash{String => Object}] the body, parsed
+      attr_accessor :ready_members
+      # @return [String] the body the action gets
+      attr_accessor :ready_body
+      # @return [Result, nil] why the action does not run
+      attr_accessor :ready_refusal
+
+      def initialize
+        @ready_tool = nil
+        @ready_members = Cast.empty_hash
+        @ready_body = ""
+        @ready_refusal = nil
       end
     end
 
@@ -151,45 +179,71 @@ module Cybertrain
       # `refusal` is what the caller found wrong with the request already;
       # a path no tool has is reported before it.
       def perform(tool_name, verb, path, text, refusal, grant, outer)
-        probe = new_context(verb, path, "", grant, tool_name, outer)
-        route = @router.matched_route(probe)
-        tool = tool_of(route, probe)
         entry = Entry.new(grant)
         entry.agent_request_id = outer.request_id
         entry.agent_client_ip = outer.client_ip
-        known_verb = VERBS.include?(verb) ? verb : ""
-        entry.agent_route = route.nil? ? known_verb : "#{verb} #{route.path_pattern}"
-        return record_refusal(entry, Result.failure(404, "Not found")) if route.nil? || tool.nil?
-
-        captured = probe.route_params
-        entry.agent_tool = tool.tool_name
-        id = captured["id"].to_s
-        entry.agent_record_id = id[0, MAX_RECORD_ID].to_s
-        members = Cast.empty_hash
-        problem = refusal
-        if problem.nil?
-          problem = query_refusal(tool, probe.request.query_string)
-          if problem.nil? && !text.strip.empty?
-            problem = document_refusal(text)
-            members = Cast.hash(JsonBody.parse(text)) if problem.nil?
-          end
-          entry.agent_arguments = argument_names(tool, probe.request.query_string, members) if problem.nil?
-          if problem.nil? && (tool.tool_body? || !members.empty?)
-            errors = Arguments.check_body(tool, members)
-            problem = Result.invalid(errors) unless errors.empty?
-          end
-        end
+        entry.agent_route = verb if VERBS.include?(verb)
+        ready = Preparation.new
+        ready.ready_refusal = refusal
+        probe = new_context(verb, path, "", grant, tool_name, outer)
+        failure = preparation_fault(ready, entry, probe, text)
+        problem = failure.nil? ? ready.ready_refusal : failure
         return record_refusal(entry, problem) unless problem.nil?
 
-        body = tool.tool_body? ? JSON.generate(Arguments.action_body(tool, members)) : ""
+        tool = ready.ready_tool
+        return record_refusal(entry, Result.failure(404, "Not found")) if tool.nil?
+
         event = start_event(entry)
         # A write that would leave no trace is not made.
         if event < 1 && !read_verb?(verb)
           return Result.failure(503, "The audit log cannot be written, so the action was not run")
         end
 
-        ctx = new_context(verb, path, body, grant, tool.tool_name, outer)
-        run_recorded(event, entry, tool, ctx, members)
+        ctx = new_context(verb, path, ready.ready_body, grant, tool.tool_name, outer)
+        run_recorded(event, entry, tool, ctx, ready.ready_members)
+      end
+
+      # Prepares the call; the answer to what a step raised (a path, a query
+      # or a body that cannot be read), nil when none did. The entry has what
+      # was known by then, so that such a call leaves its line too.
+      def preparation_fault(ready, entry, probe, text)
+        prepare(ready, entry, probe, text)
+        nil
+      rescue StandardError => e
+        Dispatcher.fault(e, "agent")
+      end
+
+      def prepare(ready, entry, probe, text)
+        query = probe.request.query_string
+        route = @router.matched_route(probe)
+        entry.agent_route = "#{probe.request.method} #{route.path_pattern}" unless route.nil?
+        tool = tool_of(route, probe)
+        if tool.nil?
+          ready.ready_refusal = Result.failure(404, "Not found")
+          return nil
+        end
+        ready.ready_tool = tool
+        entry.agent_tool = tool.tool_name
+        id = probe.route_params["id"].to_s
+        entry.agent_record_id = id[0, MAX_RECORD_ID].to_s
+        return nil unless ready.ready_refusal.nil?
+
+        problem = query_refusal(tool, query)
+        problem = take_document(ready, text) if problem.nil? && !text.strip.empty?
+        ready.ready_refusal = problem
+        return nil unless problem.nil?
+
+        members = ready.ready_members
+        entry.agent_arguments = argument_names(tool, query, members)
+        if tool.tool_body? || !members.empty?
+          errors = Arguments.check_body(tool, members)
+          unless errors.empty?
+            ready.ready_refusal = Result.invalid(errors)
+            return nil
+          end
+        end
+        ready.ready_body = JSON.generate(Arguments.action_body(tool, members)) if tool.tool_body?
+        nil
       end
 
       # The tool of the route that takes the request, nil when a program may
@@ -231,17 +285,17 @@ module Cybertrain
         end
         errors = Arguments.check_query(tool, query)
         errors.empty? ? nil : Result.invalid(errors)
-      rescue StandardError => e
-        Dispatcher.fault(e, "agent")
       end
 
-      def document_refusal(text)
-        case JsonBody.parse(text)
-        when Hash then nil
+      # Parses the body into `ready`; why it cannot be one, nil when it can.
+      def take_document(ready, text)
+        doc = JsonBody.parse(text)
+        case doc
+        when Hash
+          ready.ready_members = Cast.hash(doc)
+          nil
         else Result.failure(400, "The body must be a JSON object")
         end
-      rescue StandardError => e
-        Dispatcher.fault(e, "agent")
       end
 
       def argument_names(tool, query, members)
@@ -353,8 +407,13 @@ module Cybertrain
           return Result.failure(500, "Internal server error")
         end
         return Result.failure(422, alert) if !alert.empty? && (write || (status >= 300 && status < 400))
-        # The action has no format to answer in, and has saved by then.
-        return written(tool, ctx, state) if write && status == 406 && state.state_stored == (tool.tool_kind != :delete)
+        # The action has no format to answer in. It has saved by then, or it
+        # has not: only the record tells.
+        no_format = write && status == 406
+        if tool.tool_kind == :create && state.state_found && !state.state_stored && (status < 400 || no_format)
+          return Result.failure(422, "The record was not saved") unless own_json?(response)
+        end
+        return written(tool, ctx, state) if no_format && state.state_proven
         return refused_by_action(response) if status >= 400
 
         write ? written(tool, ctx, state) : read_answer(response)
@@ -381,6 +440,7 @@ module Cybertrain
         out = RecordState.new
         case value
         when Cybertrain::Model
+          out.state_found = true
           out.state_stored = value.persisted?
           errors = value.errors
           errors.keys.each { |name| out.state_errors[Key.string_of(name)] = errors[name].dup }
@@ -389,11 +449,34 @@ module Cybertrain
             out.state_id = value.id.to_s
             out.state_param = value.to_param.to_s
           end
+          sent = Arguments.body_names(tool, members)
           names = ["id"]
-          Arguments.body_names(tool, members).each { |name| names << name }
+          sent.each { |name| names << name }
           out.state_json = value.to_json(only: names) if out.state_stored
+          case tool.tool_kind
+          when :create then out.state_proven = out.state_stored
+          when :delete then out.state_proven = !out.state_stored
+          else out.state_proven = out.state_stored && update_saved?(value, tool, members, sent)
+          end
         end
         out
+      end
+
+      # Whether an update's record shows that it was saved: nothing in it
+      # waits to be written, and the last save changed it or it holds what
+      # was sent. A model that does not track its changes shows nothing.
+      def update_saved?(record, tool, members, sent)
+        return false if record.changed_names__dirty(false).equal?(Dirty::UNTRACKED) || record.changed?
+        return true if record.saved_changes?
+
+        level = tool.tool_key.empty? ? members : Cast.hash(members[tool.tool_key])
+        columns = record.attributes
+        return false unless sent.all? { |name| columns.key?(name) }
+
+        # Written once more, a value the record holds changes nothing; the
+        # record is read by nobody after this.
+        sent.each { |name| record.write_attribute(name.to_sym, level[name]) }
+        !record.changed?
       end
 
       # The action's own refusal: its JSON as it is, else its status with a
@@ -444,17 +527,32 @@ module Cybertrain
         response = ctx.response
         return Result.new(204, :empty, "") if tool.tool_kind == :delete
 
-        type = response.header("Content-Type").to_s
-        if response.status < 300 && json_type?(type) && !response.body.empty?
+        if own_json?(response)
           out = answer_of(response)
           out.result_location = response.header("Location").to_s
           return out
         end
         out = Result.new(tool.tool_kind == :create ? 201 : 200, :json, state.state_json)
         if tool.tool_kind == :create && !state.state_param.empty?
-          out.result_location = record_path(tool, ctx.route_params, state.state_param)
+          path = record_path(tool, ctx.route_params, state.state_param)
+          out.result_location = path if readable?(ctx, path)
         end
         out
+      end
+
+      # Whether the action answered a success in JSON of its own.
+      def own_json?(response)
+        response.status < 300 && json_type?(response.header("Content-Type").to_s) && !response.body.empty?
+      end
+
+      # Whether some GET route takes the path, a browser's page included.
+      def readable?(ctx, path)
+        request = Request.new("GET", path, ctx.request.headers, "", ctx.request.remote_addr, ctx.request.http_version)
+        probe = Context.new(request)
+        probe.session = ctx.session
+        probe.flash = ctx.flash
+        probe.cookie_jar = ctx.cookie_jar
+        !@router.matched_route(probe).nil?
       end
 
       # Where a created record is read: the pattern of the tool that gets it,
@@ -479,26 +577,29 @@ module Cybertrain
         out.to_s
       end
 
-      # The get tool of the same path (a singular resource) or right below it,
-      # else one of the same record whose parents the create names (a shallow
-      # route), else the record below the collection.
+      # The get tool of the same record at the same path (a singular resource)
+      # or one segment below it, else one whose parents the create names (a
+      # shallow route), else a guess: the record below the collection.
       def reading_pattern(tool, captured)
-        below = "#{tool.tool_pattern}/:"
+        depth = tool.tool_pattern.split("/").size
         elsewhere = "#{tool.tool_pattern}/:id"
         tools = Agent.tools
         i = tools.size - 1
         while i >= 0
           other = tools[i]
           i -= 1
-          next unless other.tool_kind == :get
+          next unless other.tool_kind == :get && other.tool_record_name == tool.tool_record_name
 
           pattern = other.tool_pattern
-          return pattern if pattern == tool.tool_pattern || pattern.start_with?(below)
+          return pattern if pattern == tool.tool_pattern
+
+          segments = pattern.split("/")
+          next unless segments.last.to_s.start_with?(":")
+          return pattern if segments.size == depth + 1 && pattern.start_with?("#{tool.tool_pattern}/")
 
           names = other.tool_path_names
-          parents = names.first(names.empty? ? 0 : names.size - 1)
-          same = other.tool_record_name == tool.tool_record_name
-          elsewhere = pattern if same && parents.all? { |name| captured.key?(name) }
+          parents = names.first(names.size - 1)
+          elsewhere = pattern if parents.all? { |name| captured.key?(name) }
         end
         elsewhere
       end

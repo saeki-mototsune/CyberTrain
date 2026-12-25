@@ -10,10 +10,15 @@ ok   a before callback that redirects is a 403, one that answers keeps its statu
 ok   a rate limit is a 429 with the seconds, also one that redirects
 ok   an exception is a 500 that does not repeat the message, reported as the error pages do
 ok   a write that saves and has no format for programs is a success, once
+ok   an update without a format is a success only when the record shows the save
+ok   a create whose record was not saved is a 422; without a record the action is believed
+ok   a created record with no path of its own has no Location
 ok   the action's own answer keeps its status, headers and JSON
 ok   a list of records reaches the action keyed by index, and its own JSON comes back
 ok   a token that is not valid is a 401, with no line in the audit log
 ok   a token in any spelling of the header keeps the cookie out
+ok   an access token anywhere in the header keeps the cookie out
+ok   a header without an access token reaches the application, whatever its bytes
 ok   another Bearer token, or none, goes on to the application
 ok   _method changes nothing
 ok   what no tool answers is a 404 with a line
@@ -26,8 +31,8 @@ ok   the cookies and the session the action writes do not get out
 ok   a token has its number of calls a minute, and past it no line
 ok   an address has its number of wrong tokens a minute
 ok   the error pages leave the JSON alone
-ok   a path that is not UTF-8 is a 400 in JSON
+ok   what cannot be read is a 400 in JSON, with a line
 ok   the dispatcher runs a named tool with a body of its own
 ok   a call leaves the caller's locale and log scope as they were
 ok   no token is in the log
-32 tests, 133 assertions, 0 failures
+37 tests, 174 assertions, 0 failures

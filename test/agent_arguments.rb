@@ -87,6 +87,21 @@ test "a value of another type is refused, not converted" do
   assert_equal "state: must be one of draft, published", problems('{"state":"gone"}')
 end
 
+test "a number no column can hold is refused" do
+  assert_equal "score: is out of range", problems('{"score":1e400}')
+  assert_equal "score: is out of range", problems('{"score":-1e400}')
+end
+
+test "an unknown name is told in short" do
+  long = "n" * 5000
+  short = "#{"n" * 64}...: is not an argument of this tool"
+  assert_equal short, problems("{\"#{long}\":1}")
+  assert_equal short, lines(Arguments.check_flat(LIST, members("{\"#{long}\":1}")))
+  assert_equal short, lines(Arguments.check_query(LIST, "#{long}=1"))
+  assert_equal short, lines(Arguments.check_body(BARE, members("{\"#{long}\":1}")))
+  assert_equal "#{short}\nevent: is required", lines(Arguments.check_body(UPDATE, members("{\"#{long}\":1}")))
+end
+
 test "null is refused, and says what clears the value" do
   assert_equal "rows: must not be null; an empty string clears it", problems('{"rows":null}')
   assert_equal "seats: must not be null", problems('{"seats":null}')
@@ -169,6 +184,7 @@ test "a query string has only the names the action reads, each one value" do
   assert_equal "sort: is not an argument of this tool", lines(Arguments.check_query(LIST, "sort=x"))
   assert_equal "page: must be a string", lines(Arguments.check_query(LIST, "page%5B%5D=1"))
   assert_raises(Cybertrain::QueryMalformed) { Arguments.check_query(LIST, "%zz=1") }
+  assert_raises(Cybertrain::QueryMalformed) { Arguments.check_query(LIST, "from=\xFF") }
 end
 
 test "the action gets a list of records keyed by its indexes, as from a form" do
