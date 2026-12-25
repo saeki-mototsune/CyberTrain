@@ -4,6 +4,7 @@ require "json"
 require "open3"
 require "rbconfig"
 require "tmpdir"
+require "cybertrain/check/command"
 
 # cybertrain/check.rb run as the CLI runs it, a program in an application's
 # directory: what it prints and its exit status, for people and as JSON, on
@@ -15,6 +16,11 @@ require "tmpdir"
 REPO = File.expand_path("../..", __dir__)
 ROOT = File.realpath(Dir.mktmpdir("cybertrain-check"))
 at_exit { FileUtils.rm_rf(ROOT) }
+
+# The framework's packages, on the load path as `spin flags` puts them there.
+PACKAGES = %w[spinel-http spinel-telemetry].map do |name|
+  "-I#{$LOAD_PATH.find { |entry| File.basename(entry).start_with?("#{name}-") }}"
+end
 
 # A fresh copy of the example, without what running it left there.
 def copy(example)
@@ -29,8 +35,8 @@ def copy(example)
 end
 
 # Runs the program in dir: [status, stdout, stderr].
-def check(dir, *args, env: {}, ruby: [])
-  out, err, status = Open3.capture3({ "RUBYOPT" => nil }.merge(env), RbConfig.ruby, "-E", "UTF-8", *ruby, "-I#{REPO}", "-I#{dir}",
+def check(dir, *args, env: {}, ruby: [], packages: PACKAGES)
+  out, err, status = Open3.capture3({ "RUBYOPT" => nil }.merge(env), RbConfig.ruby, "-E", "UTF-8", *ruby, "-I#{REPO}", *packages, "-I#{dir}",
                                     File.join(REPO, "cybertrain/check.rb"), *args, chdir: dir)
   [status.exitstatus, out, err]
 end
@@ -53,7 +59,8 @@ KEYS = %w[version status reason summary skipped findings].freeze
   test "examples/#{example} as it is: no finding, with every rule on" do
     dir = copy(example)
     assert_equal [0, "", ""], check(dir)
-    assert_equal [0, "no problems: spin.lock and gen/ are current, 14 rules checked\n", ""], check(dir, "--freshness")
+    count = Cybertrain::Check::Rules.all.size
+    assert_equal [0, "no problems: spin.lock and gen/ are current, #{count} rules checked\n", ""], check(dir, "--freshness")
     enable = "--enable=#{%w[gen-refused template-syntax unknown-rule].join(",")}"
     status, report = json(dir, "--freshness", "--strict", enable)
     assert_equal 0, status
@@ -188,5 +195,6 @@ test "a failure of its own is 2, never 1" do
   status, out, err = check(dir, ruby: ["-I#{broken}"])
   assert_equal [2, "", "rules not checked: RuntimeError: broken\n"], [status, out, err]
 end
+
 
 Cybertrain::Test.run!
