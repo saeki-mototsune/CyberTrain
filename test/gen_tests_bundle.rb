@@ -7,6 +7,7 @@ require "cybertrain/generator"
 # emitted text, its requires and the bundle's refusals (a refused
 # bundle is a gen/tests.rb that only aborts, and gen itself
 # still succeeds). Text only: CRuby-portable.
+# cybertrain-test: standalone -- it runs the generator with no schema loaded, and a bundled fixture's db/schema.rb adds models to what gen writes (D143)
 require_relative "fixtures/gen_app/config/routes"
 require_relative "support/file_tree"
 

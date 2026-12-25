@@ -18,7 +18,7 @@
 #
 #   false  docs/api/**, script/api-docs, .yardopts (the API reference only)
 #   true   .github/workflows/ci.yml, script/test-shard, script/test-binaries,
-#          script/test-bundle,
+#          script/test-bundle, script/test-groups.txt,
 #          script/ci-changes, script/auth-e2e, script/test-command-e2e,
 #          script/generators-e2e, script/e2e-legs, script/e2e.d/**,
 #          script/spinel_http_path.rb (test/gen_jobs.rb and auth-e2e run
@@ -250,7 +250,7 @@ decide() {
       "") ;;
       docs/api/* | script/api-docs | .yardopts) ;;
       *.rbs) framework=true ;;
-      .github/workflows/ci.yml | script/test-shard | script/test-binaries | script/test-bundle | script/ci-changes | \
+      .github/workflows/ci.yml | script/test-shard | script/test-binaries | script/test-bundle | script/test-groups.txt | script/ci-changes | \
         script/auth-e2e | script/test-command-e2e | script/generators-e2e | script/static-e2e | script/cross-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/test-mysql) framework=true ;;
       site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/* | \
@@ -325,6 +325,8 @@ if [ "${1:-}" = "--self-test" ]; then
   expect true script/test-shard
   expect true script/test-binaries
   expect true script/test-bundle
+  expect true script/test-groups.txt
+  expect false script/test-groups
   expect true script/test-mysql
   expect true script/ci-changes
   expect true script/auth-e2e
@@ -496,7 +498,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_legs false .github/actions/setup-cybertrain/action.yml .github/actions/spinel-candidate/action.yml
   expect_legs false .claude/skills/cleanup/workflow.js .github/dependabot.yml
   expect_legs false spikes/rechecks/run.sh bench/run playground/Dockerfile
-  expect_legs false script/test-shard script/test-binaries script/preview-e2e script/preview-parity script/test-cruby
+  expect_legs false script/test-shard script/test-binaries script/test-groups.txt script/preview-e2e script/preview-parity script/test-cruby
   expect_legs false docs/api/README.md script/api-docs .yardopts script/gate .githooks/pre-commit .github/workflows/pages.yml
   expect_legs false .gitignore .editorconfig .devcontainer/devcontainer.json
   # The static leg: the static build and what differs in its binary.

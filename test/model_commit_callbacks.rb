@@ -12,6 +12,7 @@ require_relative "support/schema_tables"
 # files, driven against SQLite. CommitMessage declares every kind of transaction
 # callback and logs each to COMMIT_LOG; CommitNote declares none. SQLite is FFI,
 # so the snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
+# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
 require_relative "fixtures/gen_commit/db/schema"
 require_relative "fixtures/gen_commit/gen/models/commit_message"
 require_relative "fixtures/gen_commit/gen/models/commit_note"

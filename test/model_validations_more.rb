@@ -13,6 +13,7 @@ require_relative "support/schema_tables"
 # rules, on the checked-in gen/models file of
 # test/fixtures/gen_validations_more. SQLite is FFI, so the snapshot comes
 # from the compiled binary (spikes/NOTES.md rule 23).
+# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
 require_relative "fixtures/gen_validations_more/db/schema"
 require_relative "fixtures/gen_validations_more/gen/models/signup"
 require_relative "fixtures/gen_validations_more/app/models/signup"

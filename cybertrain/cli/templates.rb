@@ -39,7 +39,12 @@ module Cybertrain
           next if part == ""
 
           path << part
-          Dir.mkdir(path) unless File.directory?(path)
+          begin
+            Dir.mkdir(path) unless File.directory?(path)
+          rescue Errno::EEXIST
+            # Another process made it between the check and the mkdir.
+            raise unless File.directory?(path)
+          end
           path << "/"
         end
         nil
