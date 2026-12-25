@@ -195,7 +195,7 @@ test "two gems with one name, no gem, and a gem for another cybertrain are refus
     assert_equal 2, out.scan("refused: more than one gem has this name").size
 
     out, code = b.command("generate", "nothing")
-    assert_equal ["error: no generator nothing: neither cybertrain nor an installed gem has one " \
+    assert_equal ["error: no generator nothing: neither cybertrain, a package in this application's spin.toml nor an installed gem has one " \
                   "(cybertrain generate --help lists them)\n", 1], [out, code]
     out, code = b.command("generate", "--unpinned")
     assert_equal ["error: generate needs a generator's name (cybertrain generate --help lists them)\n", 1], [out, code]
@@ -208,6 +208,92 @@ test "two gems with one name, no gem, and a gem for another cybertrain are refus
     payments!(b)
     out, code = b.command("generate", "payments", "LineItem")
     assert_equal [CREATED, 0], [out, code]
+  end
+end
+
+# A spin package in the directory NAME beside the application, whose
+# generators are given as name => file text.
+def package!(bench, name, generators)
+  dir = File.join(bench.dir, name)
+  FileUtils.mkdir_p(File.join(dir, "cybertrain/generators"))
+  File.write(File.join(dir, "spin.toml"), "[package]\nname = \"#{name}\"\nversion = \"1.2.0\"\n\n[dependencies]\n")
+  generators.each { |key, text| File.write(File.join(dir, "cybertrain/generators/#{key}_generator.rb"), text) }
+  dir
+end
+
+def depend!(dir, line)
+  File.write(File.join(dir, "spin.toml"), "#{line}\n", mode: "a")
+end
+
+test "a package's generator is there when the application depends on the package" do
+  bench do |b|
+    package!(b, "spinel-pay", "pay" => "require_relative \"pay/text\"\n#{generator("Pay", "puts Pay::TEXT, args.inspect")}",
+                              "scaffold" => "abort 'loaded'\n")
+    FileUtils.mkdir_p(File.join(b.dir, "spinel-pay/cybertrain/generators/pay"))
+    File.write(File.join(b.dir, "spinel-pay/cybertrain/generators/pay/text.rb"), "module Pay\n  TEXT = 'from the package'\nend\n")
+    out, code = b.command("generate", "pay", "x")
+    assert_equal ["error: no generator pay: neither cybertrain, a package in this application's spin.toml nor an installed " \
+                  "gem has one (cybertrain generate --help lists them)\n", 1], [out, code]
+
+    # By way of another package, and before a gem's of the same name.
+    package!(b, "spinel-pay-card", {})
+    depend!(File.join(b.dir, "spinel-pay-card"), "spinel-pay = { path = \"../spinel-pay\" }")
+    depend!(b.app, "spinel-pay-card = { path = \"../spinel-pay-card\" }")
+    b.gem!("rival", "1.0.0", { "lib/cybertrain/generators/pay_generator.rb" => "abort 'loaded'\n" })
+    out, code = b.command("generate", "pay", "x")
+    assert_equal ["from the package\n[\"x\"]\n", 0], [out, code]
+    out, code = b.command("generate", "--help")
+    assert_equal 0, code
+    assert_includes out, <<~TEXT
+      From this application's packages (cybertrain generate NAME --help shows one's usage):
+        pay             spinel-pay 1.2.0
+        scaffold        spinel-pay 1.2.0: not used: cybertrain's own generator has this name
+
+      From installed gems (cybertrain generate NAME --help shows one's usage):
+        pay             rival 1.0.0: The rival generators
+    TEXT
+
+    # Two packages with one name, and one that fails.
+    package!(b, "spinel-pay-too", "pay" => "abort 'loaded'\n", "bad" => generator("Bad", "raise 'boom'"))
+    depend!(b.app, "spinel-pay-too = { path = \"../spinel-pay-too\" }")
+    out, code = b.command("generate", "pay", "x")
+    assert_equal ["error: more than one package of this application has a generator pay: spinel-pay 1.2.0, " \
+                  "spinel-pay-too 1.2.0\n", 1], [out, code]
+    out, code = b.command("generate", "bad")
+    assert_equal 1, code
+    assert_includes out, "error: the generator bad of the package spinel-pay-too 1.2.0 failed; files it had written are left as they are\n"
+  end
+end
+
+test "a package that is not locked is named, and one from git is found at its locked commit" do
+  bench do |b|
+    dir = package!(b, "spinel-pay", "pay" => generator("Pay", "puts 'locked'"))
+    git = lambda do |*args|
+      out, code = b.run("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", dir, *args)
+      raise out unless code == 0
+
+      out.strip
+    end
+    git.call("init", "-q")
+    git.call("add", "-A")
+    git.call("commit", "-q", "-m", "one")
+    sha = git.call("rev-parse", "HEAD")
+    File.write(File.join(dir, "cybertrain/generators/pay_generator.rb"), "abort 'loaded'\n")
+    git.call("commit", "-q", "-a", "-m", "two")
+
+    depend!(b.app, "spinel-pay = { git = \"#{dir}\", ref = \"v1\" }")
+    env = { "HOME" => b.dir, "XDG_CACHE_HOME" => nil, "CYBERTRAIN_HOME" => nil }
+    out, code = b.command("generate", "pay", env: env)
+    assert_equal 1, code
+    assert_includes out, "; not every package could be read: spin.lock does not pin spinel-pay: run `cybertrain spin lock`\n"
+    out, code = b.command("generate", "--help", env: env)
+    assert_equal 0, code
+    assert_includes out, "Not every package of this application could be read: spin.lock does not pin spinel-pay: run `cybertrain spin lock`\n"
+
+    File.write(File.join(b.app, "spin.lock"),
+               "[lock.spinel-pay]\nversion = \"1.2.0\"\ngit = \"#{dir}\"\nref = \"#{sha}\"\nrequested = \"v1\"\n")
+    out, code = b.command("generate", "pay", env: env)
+    assert_equal ["locked\n", 0], [out.lines.last, code]
   end
 end
 

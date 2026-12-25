@@ -2183,7 +2183,7 @@ Request-path code keeps its allocations down by three patterns, which new code t
 
 - The pattern for a third party's library is the framework's own (D15): primitives in a spin package, and the application's code written by a generator in a gem. docs/guide/generator-gems.md documents the pair.
 - Registration: a gem holds `cybertrain/generators/NAME_generator.rb` under its require path. When NAME is not one of the command's own (`CLI::GENERATOR_NAMES`), exe/cybertrain loads cybertrain/cli/generator_gems.rb, which looks for that path in `Gem::Specification.stubs`: the installed gems, or the bundle's under `bundle exec`. That reads directories and gemspecs. Only the gem that has NAME is activated and its file required; `generate --help` lists every gem's generators and loads none.
-- Names: the command's own generators win. Two gems with one name are an error naming both.
+- Names: the command's own generators win, then those of the application's packages (D255). Two gems with one name are an error naming both.
 - Versions: the gem's dependency on `cybertrain` in its gemspec says which releases it works with. The command runs the newest installed version of the gem whose dependency allows the command's own version (under Bundler, the bundle's), and refuses when none does; a gem without the dependency is not checked. A command run from a checkout registers itself as the active cybertrain before it activates the gem, so that RubyGems does not look for an installed one.
 - API: the file defines `Cybertrain::Generators::NameGenerator < Cybertrain::Generators::Base` with `generate` (cybertrain/cli/generator_base.rb, `@api public`). `create_files` checks every path before it writes any and overwrites only with `--force`; `migration_path` gives a new migration's path, or that of the one already there; `add_route` and `add_subsystem` edit the application once; `add_package` puts the pair's spin package into spin.toml. Options other than `--force` reach the generator in `args`.
 - The application's framework release is checked before any code of the gem is loaded. An exception is reported with the gem's name, version and backtrace, and exit status 1; files written before it stay.
@@ -2372,6 +2372,16 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Not seen: WebSockets, event streams, jobs, mail, scripts in the browser, and routes nobody recorded or that only redirected or failed, which the report lists.
 - Not chosen: replaying Rails' own test suite as the source of requests (each test rolls its rows back, so no two start from one database); a proxy in front of both (it cannot copy the database at the right moment nor name the route).
 - Tests: test/cruby/port_record.rb, port_differ.rb, port_compare.rb; the leg `blog` of script/e2e-legs runs the command on examples/blog. By hand: bench/rails_app on Rails 8.1 against its port, 20 requests without an unexplained difference, and 12 faults put into the port, each reported; the sign-in that `rails generate authentication` writes, 12 requests of two clients.
+
+### D255. A spin package can hold a generator
+
+- An optional part of an application is a spin package plus code a generator writes. With the generator in a gem (D226), that is two things to release and to install, and the gem is on the machine whether an application uses it or not. In the package, one line of `spin.toml` brings both, and `cybertrain generate NAME` is there only in the applications that have the line, as a gem's generators are in Rails. The framework then need not hold the generators of parts few applications use.
+- Registration: the package holds `cybertrain/generators/NAME_generator.rb`, written on `Cybertrain::Generators::Base` as a gem's is. Nothing requires it, so Spinel does not compile it.
+- Finding: `Packages.resolve` (D228) answers the directories of the packages `spin.lock` pins, those that packages depend on included, without spin; one that is locked but not on this machine is fetched. When a package is not locked, and nothing else has NAME, the error says which.
+- Names: the command's own generators win, then the packages', then the gems': the application names its packages, while a gem is only installed. Two packages with one name are an error naming both.
+- Trust: the package is compiled into the application anyway. `generate --help` lists the generators and loads none.
+- Versions: a package does not say which releases of the framework its generator writes for. Its `ref` in `spin.toml` is the application's choice.
+- Tests: test/cruby/cli_generator_gems.rb (packages by path, by way of another package, and from git at the locked commit).
 
 ## 5. Request flow
 
