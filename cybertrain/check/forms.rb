@@ -124,10 +124,12 @@ module Cybertrain
       # The routes of the pattern the name is of: only the first of a
       # resource's has it.
       def named(name)
-        spec = @specs.find { |each| each.name == name }
+        @first ||= @specs.reverse.to_h { |each| [each.name, each] }
+        spec = @first[name]
         return [] if spec.nil? || @app.routes.direct_names.include?(name)
 
-        @specs.select { |each| each.pattern == spec.pattern }
+        @patterns ||= @specs.group_by(&:pattern)
+        @patterns[spec.pattern]
       end
 
       # form_record_url: a new record's collection, a saved one's own path.
