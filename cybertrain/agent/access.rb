@@ -1,11 +1,8 @@
 require "cybertrain/middleware"
-require "cybertrain/http_token"
-require "cybertrain/rate_limit"
-require "cybertrain/http/client_error"
-require "cybertrain/error_reporter"
 require "cybertrain/agent/dispatcher"
 require "cybertrain/agent/openapi"
 require "cybertrain/agent/result"
+require "cybertrain/agent/token_gate"
 
 module Cybertrain
   module Agent
@@ -19,85 +16,27 @@ module Cybertrain
     # 401 tells that a token opens it.
     # @api private
     class Access < Middleware
-      # What every access token starts with.
-      TOKEN_PREFIX = "ctat_"
-      # The limits count in windows of a minute.
-      WINDOW = 60
-
-      # Whether the prefix of an access token starts a word of `header`. Read
-      # by bytes: a header may hold any.
-      # @param header [String]
-      # @return [Boolean]
-      def self.names_token?(header)
-        text = header.to_s # a fresh local for the byte scan (spikes/NOTES.md rule 62)
-        last = text.bytesize - TOKEN_PREFIX.bytesize
-        inside = false
-        i = 0
-        while i <= last
-          return true if !inside && prefix_at?(text, i)
-
-          inside = token_byte?(text.getbyte(i).to_i)
-          i += 1
-        end
-        false
-      end
-
-      def self.prefix_at?(text, from)
-        i = 0
-        while i < TOKEN_PREFIX.bytesize
-          return false if text.getbyte(from + i).to_i != TOKEN_PREFIX.getbyte(i).to_i
-
-          i += 1
-        end
-        true
-      end
-
-      # The bytes of a bearer token (RFC 6750) but "=", which also stands
-      # before one: another kind of token may hold the prefix within it.
-      def self.token_byte?(byte)
-        return true if (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
-
-        # - . _ ~ + /
-        byte == 45 || byte == 46 || byte == 95 || byte == 126 || byte == 43 || byte == 47
-      end
-
-      # Whether `header` is ASCII alone, as HttpToken can read it: its String
-      # methods raise on a byte that is not UTF-8.
-      # @param header [String]
-      # @return [Boolean]
-      def self.plain_text?(header)
-        text = header.to_s
-        i = 0
-        while i < text.bytesize
-          return false if text.getbyte(i).to_i > 126
-
-          i += 1
-        end
-        true
-      end
-
       # @param app [Object] the stack so far
       # @param router [Router]
-      # @param name [String] the application's name, the 401's realm
-      # @param token_limit [Integer] Config#agent_rate_limit
-      # @param failure_limit [Integer] Config#agent_failure_limit
+      # @param gate [TokenGate]
       # @param openapi [OpenApi]
-      def initialize(app, router, name, token_limit, failure_limit, openapi)
+      def initialize(app, router, gate, openapi)
         super(app)
         @dispatcher = Dispatcher.new(router)
-        realm = name.delete("\"\\")
-        @challenge = "Bearer realm=\"#{realm}\""
-        @token_limit = token_limit
-        @failure_limit = failure_limit
+        @gate = gate
         @openapi = openapi
       end
 
       def call(ctx)
-        raw = presented_token(ctx.request.header("authorization").to_s)
-        if !raw.empty?
-          write_answer(ctx.response, guarded_answer(ctx.request, raw))
+        passage = @gate.check(ctx.request)
+        refusal = passage.gate_refusal
+        grant = passage.gate_grant
+        if !refusal.nil?
+          write_answer(ctx.response, refusal)
+        elsif !grant.nil?
+          write_answer(ctx.response, guarded_answer(ctx.request, grant))
         elsif @openapi.document_at?(ctx.request) && !@openapi.own_answer?(ctx.request)
-          write_answer(ctx.response, unauthorized("An access token is required"))
+          write_answer(ctx.response, @gate.token_required)
         else
           return super
         end
@@ -106,57 +45,15 @@ module Cybertrain
 
       private
 
-      # The access token in the Authorization header, "" for none. A header
-      # that holds one where HttpToken does not read it (a second credential,
-      # a tab, a quoted bearer) answers the prefix alone, which is no token:
-      # whoever sent it meant to act as the token's user, so the request must
-      # not go on as the cookie's.
-      def presented_token(header)
-        named = Access.names_token?(header)
-        token = Access.plain_text?(header) ? HttpToken.token(header) : ""
-        return token if token.start_with?(TOKEN_PREFIX)
-
-        named ? TOKEN_PREFIX : ""
-      end
-
-      # The answer to a request with an access token. What fails outside the
+      # The answer to a request with a valid token. What fails outside the
       # action (the database, a path that is not UTF-8) is answered in JSON
       # here: the error pages would answer HTML.
-      def guarded_answer(request, raw)
-        token_answer(request, raw)
-      rescue StandardError => e
-        Dispatcher.fault(e, "agent")
-      end
-
-      # The failures of an address are looked up before the token, and only
-      # they are counted: a flood of made-up tokens costs one read each and
-      # writes no line of the audit log.
-      def token_answer(request, raw)
-        address = request.client_ip
-        failures = "#{RateLimit::OWN_SCOPE}agent:failure:#{address}"
-        if @failure_limit > 0
-          wait = RateLimit.shared_wait(failures, @failure_limit, WINDOW)
-          return Result.limited(wait) if wait > 0
-        end
-        grant = Agent.store.verify_agent(raw)
-        if grant.nil?
-          RateLimit.count_shared(failures, @failure_limit, WINDOW) if @failure_limit > 0
-          return unauthorized("The access token is not valid")
-        end
-        if @token_limit > 0
-          calls = "#{RateLimit::OWN_SCOPE}agent:token:#{grant.agent_token_id}"
-          wait = RateLimit.count_shared(calls, @token_limit, WINDOW)
-          return Result.limited(wait) if wait > 0
-        end
+      def guarded_answer(request, grant)
         return @openapi.document_result(request.method) if @openapi.document_at?(request)
 
         @dispatcher.run_request(request, grant)
-      end
-
-      def unauthorized(message)
-        out = Result.failure(401, message)
-        out.result_headers["WWW-Authenticate"] = @challenge
-        out
+      rescue StandardError => e
+        Dispatcher.fault(e, "agent")
       end
 
       def write_answer(response, result)

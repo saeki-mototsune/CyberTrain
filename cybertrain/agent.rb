@@ -8,6 +8,7 @@ require "cybertrain/rate_limit"
 require "cybertrain/agent/schema"
 require "cybertrain/agent/tool"
 require "cybertrain/agent/store"
+require "cybertrain/agent/token_gate"
 require "cybertrain/agent/access"
 
 module Cybertrain
@@ -74,7 +75,8 @@ module Cybertrain
 
       files = config.static_files ? Static.new(app, config.public_root) : nil
       openapi = Agent::OpenApi.new(config.openapi_path, name, config.release, router, files)
-      Agent::Access.new(app, router, name, config.agent_rate_limit, config.agent_failure_limit, openapi)
+      gate = Agent::TokenGate.new(name, config.agent_rate_limit, config.agent_failure_limit)
+      Agent::Access.new(app, router, gate, openapi)
     end
   end
 end
