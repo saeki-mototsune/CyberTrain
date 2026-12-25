@@ -10,8 +10,11 @@ ok   a template nothing renders: a warning
 ok   silent: texts the dictionaries have, the framework's own, and one only some locales have
 ok   silent, and counted: what the call does not say, in a template
 ok   silent, and counted: what the call does not say, in Ruby
+ok   a lazy key of a method: by every action that runs it
+ok   a lazy key of an inherited action: under each child's path
+ok   a lazy key of an action: what other classes do does not matter
 ok   silent, and counted: a lazy key whose action is not known
 ok   a lazy key with several scopes is missing only when every one misses it
 ok   silent: a t or an I18n that is not the framework's
 ok   the available locales: those of config/app.rb, or every dictionary's when it does not say
-16 tests, 83 assertions, 0 failures
+19 tests, 104 assertions, 0 failures

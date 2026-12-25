@@ -28,9 +28,12 @@ def one(app)
   found[0]
 end
 
+# Nothing is found; more: the least number of references it leaves alone (a
+# class that was not read has the routes' helpers and the translations of its
+# Ruby among them).
 def assert_silent(app, more = nil)
   assert_equal [], app.findings
-  assert_equal more, app.unjudged - UNJUDGED unless more.nil?
+  assert app.unjudged - UNJUDGED >= more unless more.nil?
 end
 UNJUDGED = CheckApp.of("blog").unjudged
 

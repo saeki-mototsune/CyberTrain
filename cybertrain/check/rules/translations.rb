@@ -1,4 +1,4 @@
-require "cybertrain/check/template_walk"
+require "cybertrain/template/ast"
 
 module Cybertrain
   module Check
@@ -10,7 +10,8 @@ module Cybertrain
       # I18n::MissingInterpolationArgument.
       #
       # Silent for a computed key or options, `default:`, `locale:`, inside
-      # with_locale, and for a key only some of the locales miss. A text whose
+      # with_locale, and for a key that only some of the locales, or of the
+      # actions a lazy one (`t(".title")`) may run in, miss. A text whose
       # `%{name}` is missing in some locales or plural forms alone is a
       # warning.
       module Translations
@@ -42,22 +43,29 @@ module Cybertrain
           def initialize(app, findings)
             @app = app
             @findings = findings
-            @index = app.ruby_index
-            @dictionary = Dictionary.new(app.locales, @index.settings)
+            @classes = app.classes
+            @sites = app.render_sites
+            @dictionary = Dictionary.new(app.locales, @classes)
             @judge = Judge.new(@dictionary, findings)
             # An application's own I18n is not the framework's.
-            @own = @index.owners.each_key.any? { |name| name.match?(/(\A|::)I18n\z/) } || @dictionary.replaced?
+            @own = (@classes.owners.keys + @classes.patched.to_a).any? { |name| name.match?(/(\A|::)I18n\z/) } ||
+                   @dictionary.replaced? || @classes.broken.any?
           end
 
           def run
+            if @classes.broken.any?
+              @findings.incomplete(RULES.map(&:id), "#{@classes.broken.first} does not parse")
+            end
             @app.templates.select(&:valid?).each do |source|
-              TemplateWalk.each(source.nodes) do |node|
-                next unless node.is_a?(T::Call) && node.recv.nil?
-
-                in_template(source, node) if %w[t translate].include?(node.name)
+              @sites.uses(source.key).calls.each do |call|
+                in_template(source, call) if call.recv.nil? && %w[t translate].include?(call.name)
               end
             end
-            @index.sites.each { |site| in_ruby(site) if %i[t translate].include?(site.node.name) }
+            @classes.calls.each do |call|
+              next unless %i[t translate].include?(call.name)
+
+              in_ruby(call) if call.own? || call.node.receiver.slice.delete_prefix("::") == "I18n"
+            end
           end
 
           private
@@ -65,7 +73,7 @@ module Cybertrain
           def in_template(source, call)
             return unless call.args.size == 1
 
-            key = TemplateWalk.literal(call.args[0])
+            key = TemplateUses.literal(call.args[0])
             return @findings.leave_unjudged if key.nil? || @own
 
             at = call.kwarg_names.rindex("count")
@@ -73,40 +81,47 @@ module Cybertrain
             spans = call.kwarg_names.zip(call.kwarg_ats).to_h { |name, from| [name, source.name_span(from, name)] }
             @judge.judge(Use.new(source.span(call.src_at, call.name.length), source.name_span(call.args[0].src_at, key),
                                  key, [T::Helpers.lazy_scope(source.key)], call.kwarg_names, spans, count,
-                                 call.args[0].is_a?(T::SymLit), @app.rendered.severity(source)))
+                                 call.args[0].is_a?(T::SymLit), @sites.severity(source.key)))
           end
 
-          def in_ruby(site)
-            i18n = site.node.receiver && !site.node.receiver.is_a?(Prism::SelfNode)
+          def in_ruby(call)
+            i18n = !call.own?
             # Elsewhere `t` is not the framework's.
-            return if !i18n && !site.source.file.start_with?("app/controllers/")
-            return @findings.leave_unjudged unless i18n || controller?(site)
+            return if !i18n && !call.source.file.start_with?("app/controllers/")
+            return @findings.leave_unjudged unless i18n || controller?(call)
 
-            key, options, *rest = site.node.arguments&.arguments.to_a
+            key, options, *rest = call.node.arguments&.arguments.to_a
             return if key.nil?
 
             names = rest.empty? && options_of(options)
             literal = key.is_a?(Prism::StringNode) || key.is_a?(Prism::SymbolNode)
-            return @findings.leave_unjudged if !names || !literal || site.locale_block || @own
+            return @findings.leave_unjudged if !names || !literal || @own ||
+                                               call.blocks.any? { |block| block.name == :with_locale }
 
-            source = site.source
+            source = call.source
             place = key.is_a?(Prism::StringNode) ? key.content_loc : key.value_loc
             place = nil unless place && place.slice == key.unescaped
             count = names["count"]
             count = count.is_a?(Prism::IntegerNode) ? count.value : count && :unknown
-            scopes = i18n ? [""] : LazyScopes.of(@app, site)
-            @judge.judge(Use.new(source.span(site.node.message_loc), place && source.span(place), key.unescaped, scopes,
+            scopes = i18n ? [""] : lazy_scopes(call)
+            @judge.judge(Use.new(source.span(call.node.message_loc), place && source.span(place), key.unescaped, scopes,
                                  names.keys, name_spans(source, options), count, key.is_a?(Prism::SymbolNode), nil))
           end
 
           # Whether `t` there is Controller#t: in a controller, or in a module
           # of app/controllers, and nothing of the application's is called t.
-          def controller?(site)
-            return false unless site.owner && site.method && !@index.methods.intersect?(%w[t translate])
-            return false if @index.dynamic? || !@index.settled?(site.owner)
-            return site.source.file.start_with?("app/controllers/") if site.owner.kind == :module
+          def controller?(call)
+            return false unless call.in_instance? && @classes.settled?(call.owner)
+            return false if @classes.defines?("t") || @classes.defines?("translate")
 
-            @index.chain(site.owner).include?("Cybertrain::Controller")
+            call.owner.kind == :module || @classes.controller?(call.owner)
+          end
+
+          # What a lazy key there is looked up under, `<controller's path>.
+          # <action>`, by the action that runs and not by the method the call
+          # is in: one for each that may run it (ActionRuns).
+          def lazy_scopes(call)
+            @app.action_runs.of(call)&.map { |path, action| "#{path.tr("/", ".")}.#{action}" }
           end
 
           # The options by name; nil when some cannot be read.
@@ -130,38 +145,6 @@ module Cybertrain
           end
         end
 
-        # What a lazy key of a controller is looked up under:
-        # `<controller's path>.<action>`, by the action that runs, not by the
-        # method the call is in. So only in the method of a routed action that
-        # no other code calls, in a controller no other inherits from.
-        module LazyScopes
-          # @return [Array<String>, nil] a scope for each action the call may
-          #   run in; nil when they are not all known
-          def self.of(app, site)
-            actions = actions_of(app, site)
-            actions&.map { |path, action| "#{path.tr("/", ".")}.#{action}" }
-          end
-
-          # The (controller's path, action's name) pairs the method runs for.
-          # Facts on which callbacks, parents and concerns run for which
-          # action belong here: more pairs for one call are judged together.
-          # @return [Array<Array(String, String)>, nil]
-          def self.actions_of(app, site)
-            index = app.ruby_index
-            owner = site.owner
-            return nil unless owner.kind == :class && owner.public?(site.method) && !index.inherited?(owner)
-            return nil if index.reached.include?(site.method)
-            return nil unless app.controllers.any? { |info| info.class_name == owner.name }
-
-            routed = app.routes.specs.select do |spec|
-              spec.redirect_location.empty? && spec.controller_class == owner.name && spec.method_name == site.method
-            end
-            routed.empty? ? nil : routed.map { |spec| [spec.controller, spec.action] }.uniq
-          rescue App::Unavailable
-            nil
-          end
-        end
-
         # Compares a use with the dictionaries.
         class Judge
           def initialize(dictionary, findings)
@@ -177,8 +160,10 @@ module Cybertrain
             keys = lazy ? use.scopes.map { |scope| "#{scope}#{use.key}" } : [use.key]
             # I18n.t(".title") is the key ".title", which no dictionary has.
             texts = keys.to_h { |key| [key, @dictionary.texts(key, use.count)] }
-            if texts.each_value.all? { |found| found.each_value.all? { |list| list.all?(&:nil?) } }
-              missing_key(use, keys)
+            without = texts.count { |_, found| found.each_value.all? { |list| list.all?(&:nil?) } }
+            if without == texts.size then missing_key(use, keys)
+            # Which of the actions run the line is not sure.
+            elsif without.positive? then @findings.leave_unjudged
             else
               arguments(use, texts)
             end
@@ -190,32 +175,33 @@ module Cybertrain
             key = keys.first
             kind = keys.size == 1 ? @dictionary.kind(key) : nil
             close = kind ? [] : similar(use, key)
-            @findings.add("i18n-missing-key", use.key_span || use.span, sentence(key, kind, use),
+            @findings.add("i18n-missing-key", use.key_span || use.span, sentence(keys, kind, use),
                           severity: use.severity, did_you_mean: close.map(&:first),
-                          fixes: key_fixes(use, key, kind, close))
+                          fixes: key_fixes(use, keys, kind, close))
           end
 
-          def sentence(key, kind, use)
+          def sentence(keys, kind, use)
+            key = keys.first
             case kind
             when :list then "#{key} is a list, not a text"
             when :plural
               "#{key} holds plural forms, #{use.count ? "none of them for this count" : "and the call gives no count:"}"
             when :group then "#{key} is a group of translations, not one"
-            else "no dictionary has the translation #{key} (#{@dictionary.locales.sort.join(", ")})"
+            else "no dictionary has the translation #{keys.join(" or ")} (#{@dictionary.locales.sort.join(", ")})"
             end
           end
 
-          def key_fixes(use, key, kind, close)
+          def key_fixes(use, keys, kind, close)
             return [Fix.hint("read it with I18n.translate_list")] if kind == :list
             return [Fix.hint("give it count:")] if kind == :plural && use.count.nil?
             return [Fix.hint("name one of its keys, or add the text")] if kind
 
             fixes = close.filter_map do |written, full|
-              next unless use.key_span && complete?(full, use) && (!use.symbol || written.match?(/\A\w+\z/))
+              next unless use.key_span && everywhere?(written, full, use) && (!use.symbol || written.match?(/\A\w+\z/))
 
               Fix.replace("write #{written}", use.key_span, written)
             end
-            fixes << Fix.hint("add #{key} to config/locales, in every locale")
+            fixes << Fix.hint("add #{keys.join(", ")} to config/locales, in every locale")
           end
 
           # The keys closest to a missing one, as the call would write them
@@ -226,6 +212,13 @@ module Cybertrain
             scope = key.delete_suffix(use.key)
             near = @dictionary.keys.select { |other| other.start_with?("#{scope}.") }
             Check.similar(key, near).map { |found| [found.delete_prefix(scope), found] }
+          end
+
+          # Whether the call, its key written so, is right in every scope.
+          def everywhere?(written, full, use)
+            return complete?(full, use) unless use.key.start_with?(".")
+
+            use.scopes.all? { |scope| complete?("#{scope}#{written}", use) }
           end
 
           # Whether the call as it is would get a text of key everywhere.

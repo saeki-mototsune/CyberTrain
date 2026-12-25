@@ -75,7 +75,8 @@ test "a template that does not parse: its file, line and column, and exit 1" do
   status, out, err = check(dir)
   assert_equal [1, ""], [status, err]
   assert_equal "#{SHOW}:4:14: error: ", out[/\A.*? error: /]
-  assert out.end_with?(" [template-syntax]\n1 error, 0 warnings\n")
+  assert_includes out, " [template-syntax]\nnot checked: template-missing-partial, "
+  assert out.end_with?(": #{SHOW} does not parse\n1 error, 0 warnings\n")
 end
 
 test "a template nothing renders, and a component's, are read too" do
@@ -98,12 +99,15 @@ test "the JSON of a finding has every key" do
   assert_equal 1, status
   assert_equal KEYS, report.keys
   assert_equal [1, "failed", nil], report.values_at("version", "status", "reason")
-  # What renders the template that does not parse is not known, so every
-  # other render is left alone.
+  # What the template that does not parse renders is not known, so every
+  # other render is left alone, and the report says so.
   assert report["summary"].delete("unjudged").positive?
   assert_equal({ "errors" => 1, "warnings" => 0, "disabled" => 0 }, report["summary"])
   assert_equal [{ "rule" => "stale-lock", "reason" => "only `cybertrain check` looks" },
-                { "rule" => "stale-gen", "reason" => "only `cybertrain check` looks" }], report["skipped"]
+                { "rule" => "stale-gen", "reason" => "only `cybertrain check` looks" }], report["skipped"].first(2)
+  assert_equal [["#{SHOW} does not parse"], true],
+               [report["skipped"].drop(2).map { |skip| skip["reason"] }.uniq,
+                report["skipped"].any? { |skip| skip["rule"] == "template-missing-partial" }]
   assert_equal [{ "rule" => "template-syntax", "severity" => "error", "file" => SHOW, "line" => last, "column" => 4,
                   "message" => "'if' without 'end'", "did_you_mean" => [], "fixes" => [], "disable" => nil }], report["findings"]
 end

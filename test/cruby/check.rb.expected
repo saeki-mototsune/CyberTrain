@@ -11,4 +11,4 @@ ok   arguments it does not take: exit 2, JSON when asked for
 ok   a Ruby without prism: exit 2 and the reason, in both formats
 ok   a failure of its own is 2, never 1
 ok   without the framework's packages, the translations alone are not checked, and nothing fails
-13 tests, 49 assertions, 0 failures
+13 tests, 51 assertions, 0 failures

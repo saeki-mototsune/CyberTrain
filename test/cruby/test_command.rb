@@ -176,7 +176,10 @@ ensure
   File.delete(BROKEN)
 end
 
-FOUND = "app/views/home/broken.html.erb:2:4: error: 'if' without 'end' [template-syntax]\n1 error, 0 warnings\n" \
+FOUND = "app/views/home/broken.html.erb:2:4: error: 'if' without 'end' [template-syntax]\n" \
+        "not checked: template-missing-partial, render-missing-template, template-strict-locals, template-unknown-helper, " \
+        "template-helper-arguments, template-unknown-route, template-route-arguments: app/views/home/broken.html.erb does not parse\n" \
+        "1 error, 0 warnings\n" \
         "stopped by the errors above; --skip-check goes on without checking\n"
 
 test "an error of the rules stops test and build before they start; --skip-check goes on" do
@@ -209,7 +212,7 @@ test "beside the compiled development loop the rules print their findings and no
   broken_template do
     # capture3 returns once the rules, too, have closed stderr.
     out, err, = Open3.capture3(env, RUBY, "-I", REPO, "-e", code, chdir: APP)
-    assert_equal ["on\n", FOUND.lines.first(2).join], [out, err]
+    assert_equal ["on\n", FOUND.lines.first(3).join], [out, err]
   end
   out, err, = Open3.capture3(env.merge("PATH" => File.join(ROOT, "no-ruby")), RUBY, "-I", REPO, "-e", code, chdir: APP)
   assert_equal ["on\n", ""], [out, err]

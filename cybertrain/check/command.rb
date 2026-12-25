@@ -144,6 +144,11 @@ module Cybertrain
 
           found.concat(findings.list)
           unjudged += findings.unjudged
+          findings.gaps.uniq(&:rule).each do |gap|
+            @enabled.delete(gap.rule)
+            # `build` and `test` do not say each time what is no mistake.
+            @skipped << Report::Skip.new(gap.rule, gap.reason, gap.lasting && !@app.freshness?)
+          end
         end
         left, disabled = apply_comments(found)
         Report.new(findings: left, disabled: disabled, unjudged: unjudged, skipped: @skipped, strict: @strict)

@@ -57,13 +57,18 @@ module Cybertrain
 
     # What a family of rules writes to while it runs (Rules).
     class Findings
-      attr_reader :list, :unjudged
+      # rule: its id; reason: why it did not look everywhere; lasting: whether
+      # that is how the application is meant to be, and no mistake in it.
+      Gap = Struct.new(:rule, :reason, :lasting)
+
+      attr_reader :list, :unjudged, :gaps
 
       # @param enabled [Array<String>] the ids of the rules that run
       def initialize(enabled)
         @enabled = enabled
         @list = []
         @unjudged = 0
+        @gaps = []
       end
 
       # Whether rule runs; add ignores the others, so ask only to save work.
@@ -86,6 +91,14 @@ module Cybertrain
       # read as proof.
       def leave_unjudged(count = 1)
         @unjudged += count
+        nil
+      end
+
+      # Says that rules could not look everywhere. What they found stays; the
+      # report lists them as skipped, with the reason, and no comment for them
+      # is called unused.
+      def incomplete(rules, reason, lasting: false)
+        rules.each { |rule| @gaps << Gap.new(rule, reason, lasting) if enabled?(rule) }
         nil
       end
     end

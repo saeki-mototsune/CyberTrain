@@ -70,7 +70,7 @@ end
 test "silent: names and components as they may be written" do
   ['render component: :comment, comment: comment', 'render component: "comment", collection: @comments',
    'render component: "card", title: "x"', 'render(component: "card", size: 2, title: nil)',
-   'render component: nil, partial: "articles/form"', 'render "articles/form", component: "zebra"',
+   'render component: nil, partial: "articles/note"', 'render "articles/note", component: "zebra"',
    'render component: "admin/badge"', 'render component: "banner"'].each do |call|
     app = show(call, CARD.merge("app/components/admin/badge_component.rb" => <<~RUBY,
       module Admin
@@ -78,6 +78,7 @@ test "silent: names and components as they may be written" do
         end
       end
     RUBY
+                                "app/views/articles/_note.html.erb" => "note\n",
                                 "app/components/admin/badge_component.html.erb" => "badge\n",
                                 "app/components/application_component.rb" => <<~RUBY,
                                   class ApplicationComponent < Cybertrain::Component

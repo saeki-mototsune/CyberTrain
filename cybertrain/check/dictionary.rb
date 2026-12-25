@@ -10,6 +10,10 @@ module Cybertrain
       # A count for each plural category of every language I18n knows.
       COUNTS = [0, 1, 2, 5, 21, 1_000_000].freeze
 
+      LISTS = Set[:i18n_available_locales=, :available_locales=].freeze
+      SINGLES = Set[:i18n_default_locale=, :default_locale=].freeze
+      READS = %i[i18n_available_locales available_locales].freeze
+
       # @return [Array<String>] the available locales; every locale a
       #   dictionary has when config/app.rb does not say
       attr_reader :locales
@@ -17,16 +21,16 @@ module Cybertrain
       attr_reader :certain
 
       # @param entries [Array<Gen::LocaleEntry>] the application's
-      # @param settings [Array] RubyIndex#settings
-      def initialize(entries, settings)
+      # @param classes [Classes]
+      def initialize(entries, classes)
         texts = entries.reject(&:entry_is_list).to_h { |entry| [entry.entry_key, entry.entry_text] }
         lists = entries.select(&:entry_is_list).to_h { |entry| [entry.entry_key, entry.entry_list] }
         I18n.install_dictionary(->(key) { texts[key] }, ->(key) { lists.fetch(key, []) })
         @full_keys = texts.keys + BundledLocales::TEXTS.keys
         @lists = lists.keys + BundledLocales::LISTS.keys
         # A dictionary put in place of the generated one is not read.
-        @replaced = settings.any? { |name, _, _| name == "install_dictionary" }
-        written = written_locales(settings)
+        @replaced = classes.sets?(:install_dictionary)
+        written = written_locales(classes)
         @certain = !written.nil?
         @locales = written || (@full_keys + @lists).map { |key| key[/\A[^.]+/] }.uniq
       end
@@ -84,24 +88,23 @@ module Cybertrain
 
       # The locales config names, all assignments together; nil when none
       # does, or one is computed.
-      def written_locales(settings)
-        lists = settings.select { |name, _, _| name.end_with?("available_locales=") }
-        single = settings.select { |name, _, _| name.end_with?("default_locale=") }
-        changed = settings.any? do |name, node, source|
-          name.end_with?("available_locales") && node && altered?(node, source)
-        end
-        return nil if lists.empty? || changed
+      def written_locales(classes)
+        return nil if classes.rewritten.intersect?(LISTS + SINGLES)
 
-        found = (lists + single).map { |_, node, _| node && literals(node.arguments&.arguments&.first) }
+        lists = classes.calls.select { |call| LISTS.include?(call.name) }
+        single = classes.calls.select { |call| SINGLES.include?(call.name) }
+        return nil if lists.empty? || classes.calls.any? { |call| READS.include?(call.name) && altered?(call) }
+
+        found = (lists + single).map { |call| literals(call.arguments.first) }
         return nil if found.any?(&:nil?) || found.first(lists.size).any?(&:empty?)
 
         found.flatten.uniq
       end
 
-      # Whether the list read by node is changed where it stands
+      # Whether the list a call reads is changed where it stands
       # (`c.i18n_available_locales << :fr`).
-      def altered?(node, source)
-        source.text.byteslice(node.location.end_offset..).to_s.match?(/\A\s*(<<|\.\s*(push|append|concat|unshift|<<|\w+!))/)
+      def altered?(call)
+        call.source.text.byteslice(call.node.location.end_offset..).to_s.match?(/\A\s*(<<|\.\s*(push|append|concat|unshift|<<|\w+!))/)
       end
 
       # [:en, "ja"] or :en as Strings, nil for anything computed.

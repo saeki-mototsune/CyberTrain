@@ -11,15 +11,19 @@ module Cybertrain
     #
     # The question a rule asks is "does this class have such a method", and
     # "no" is an answer only where everything the class takes methods from was
-    # read: ask Chain#unread first.
+    # read: ask Chain#unread first. A rule for which the framework's and
+    # Ruby's own methods are another matter (Elsewhere#framework_method?)
+    # asks settled? instead.
     class Classes
       # name in full ("Admin::PostsController"); kind :class or :module.
       # superclass and mixins as written, :unread for a computed one; nesting:
       # the scopes their names are looked up in, nearest first. methods: name
       # => Method. declarations: the calls of the class body, of a concern's
       # `included` block too. unread: why more may be defined in it than was
-      # read, nil when nothing is.
-      Owner = Struct.new(:name, :kind, :superclass, :mixins, :nesting, :methods, :class_methods, :declarations, :unread)
+      # read, nil when nothing is. made: whether it is a constant given the
+      # value of a call, most often no class at all (`SIZES = [1, 2].freeze`).
+      Owner = Struct.new(:name, :kind, :superclass, :mixins, :nesting, :methods, :class_methods, :declarations, :unread,
+                         :made)
 
       # A method. node: the `def`, or the call or alias that defines it.
       # visibility: :public or :hidden (private, protected).
@@ -37,8 +41,9 @@ module Cybertrain
       end
 
       # What a class is made of, in the order Ruby looks methods up. unread:
-      # the first reason not to know all of it, nil when all is known.
-      Chain = Struct.new(:owners, :unread) do
+      # the first reason not to know all of it, nil when all is known; beyond:
+      # the same, where classes of the framework and of Ruby are no reason.
+      Chain = Struct.new(:owners, :unread, :beyond) do
         # The method a call of name reaches, nil without one.
         def method(name)
           owners.each { |owner| return owner.methods[name] if owner.methods.key?(name) }
@@ -49,6 +54,9 @@ module Cybertrain
       end
 
       CONTROLLER = "Cybertrain::Controller"
+      # Calls that run code with another self, or define methods by names that
+      # no source holds, on whatever object.
+      LOOSE = %i[instance_eval instance_exec class_eval class_exec module_eval module_exec eval].freeze
       # What a class may take methods from without a rule asking more.
       RUBY_OWNERS = %w[Object BasicObject Kernel Comparable Enumerable].freeze
       # The methods every object has.
@@ -71,16 +79,31 @@ module Cybertrain
       # The names of the methods defined outside every class, which all have.
       # @return [Set<String>]
       attr_reader :object_methods
+      # Every Symbol and String of the application and every name it defines:
+      # a name that is not among them is given to nothing by its Ruby.
+      # @return [Set<String>]
+      attr_reader :words
+      # The names set by `x.name += value` and its like.
+      # @return [Set<Symbol>]
+      attr_reader :rewritten
+      # The constants given a method from outside (`def I18n.t`).
+      # @return [Set<String>]
+      attr_reader :patched
 
       # A call anywhere: owner and method are where it stands (nil outside
       # one), blocks the calls whose blocks it stands in, outermost first.
-      Call = Struct.new(:node, :source, :owner, :method, :blocks) do
+      # guarded: a NameError or an ArgumentError there is rescued by name.
+      Call = Struct.new(:node, :source, :owner, :method, :blocks, :guarded) do
         def name = node.name
 
         # Whether it is called on self.
         def own? = node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
 
         def arguments = node.arguments&.arguments.to_a.grep_v(Prism::KeywordHashNode)
+
+        # Whether it stands in a method of its owner's instances, the one that
+        # a call of the name reaches there.
+        def in_instance? = !owner.nil? && !method.nil? && owner.methods[method.name]&.node.equal?(method.node)
 
         # The keyword arguments, name => value node; :unread when one is
         # splatted or has a computed name.
@@ -122,6 +145,10 @@ module Cybertrain
         @broken = []
         @chains = {}
         @object_methods = Set.new
+        @words = Set.new
+        @rewritten = Set.new
+        @patched = Set.new
+        @elsewhere = app.elsewhere
         read_framework
         app.ruby_files.each do |file|
           next if file.start_with?("test/")
@@ -153,9 +180,33 @@ module Cybertrain
         @chains[owner.name] ||= begin
           found = []
           reasons = []
-          climb(owner, found, reasons)
-          Chain.new(found, @unread || reasons.first)
+          beyond = []
+          climb(owner, found, reasons, beyond)
+          Chain.new(found, @unread || reasons.first, @unread || beyond.first)
         end
+      end
+
+      # Whether every method owner's instances have is the application's, the
+      # framework's or Ruby's own, by a name some source holds. Of a module,
+      # which any class may include: whether that is so of every class.
+      def settled?(owner)
+        return false if owner.nil? || @unread || @loose || wild?
+
+        owner.kind == :module ? all_settled? : chain(owner).beyond.nil?
+      end
+
+      # Whether the application defines a method of this name anywhere.
+      def defines?(name)
+        @object_methods.include?(name) || @owners.each_value.any? do |owner|
+          method = owner.methods[name] || owner.class_methods[name]
+          # The framework's own sources are named in full.
+          method && !method.source.file.start_with?("/")
+        end
+      end
+
+      # Whether the application sets one of these (:component_builder=).
+      def sets?(*names)
+        names.any? { |name| @rewritten.include?(name) } || @calls.any? { |call| names.include?(call.name) }
       end
 
       # Whether owner is a controller class.
@@ -177,6 +228,9 @@ module Cybertrain
         @unread ||= reason
       end
 
+      # @api private: some object may answer names no source holds.
+      def loose! = @loose = true
+
       # @api private: a class named by a constant is changed from outside it.
       def changed(written, nesting, reason) = @changed << [written, nesting, reason]
 
@@ -195,34 +249,50 @@ module Cybertrain
         @calls = []
         @changed = []
         @unread = nil
+        @loose = false
+        [@words, @rewritten, @patched].each(&:clear)
       end
 
-      def climb(owner, found, reasons)
+      # Whether some class or module may have methods that were not read.
+      def wild?
+        @wild = @owners.each_value.any? { |owner| owner.unread && !owner.made } if @wild.nil?
+        @wild
+      end
+
+      def all_settled?
+        @all_settled = @owners.each_value.all? { |owner| owner.made || chain(owner).beyond.nil? } if @all_settled.nil?
+        @all_settled
+      end
+
+      # Fills found with what owner is made of, and with why that is not all:
+      # reasons and beyond, as Chain's.
+      def climb(owner, found, reasons, beyond)
         return if found.any? { |other| other.equal?(owner) }
 
         found << owner
-        reasons << owner.unread if owner.unread
-        reasons << "#{owner.name} calls #{unknown_call(owner)}" if unknown_call(owner)
+        [reasons, beyond].each { |list| list << owner.unread } if owner.unread
+        unknown_calls(owner).each do |name|
+          reasons << "#{owner.name} calls #{name}"
+          beyond << reasons.last unless @elsewhere.framework_method?(name)
+        end
         parents = owner.mixins.reverse + [owner.superclass].compact
         parents.each do |written|
           parent = find(written, owner.nesting)
-          if parent
-            climb(parent, found, reasons)
-          elsif !RUBY_OWNERS.include?(written)
-            reasons << "#{owner.name} takes methods from #{written == :unread ? "a computed name" : written}"
-          end
+          next climb(parent, found, reasons, beyond) if parent
+          next if RUBY_OWNERS.include?(written)
+
+          reasons << "#{owner.name} takes methods from #{written == :unread ? "a computed name" : written}"
+          beyond << reasons.last unless known_outside?(written)
         end
       end
 
-      # A call of the class body that nothing read defines: a macro of some
+      # The calls of the class body that nothing read defines: macros of some
       # package, which may define methods.
-      def unknown_call(owner)
-        return nil if owner.name == CONTROLLER
+      def unknown_calls(owner)
+        return [] if owner.name == CONTROLLER
 
-        call = owner.declarations.find do |declaration|
-          !CLASS_CALLS.include?(declaration.name) && !macro?(declaration.name.to_s)
-        end
-        call&.name
+        names = owner.declarations.map(&:name).uniq - CLASS_CALLS.to_a
+        names.map(&:to_s).reject { |name| macro?(name) }
       end
 
       # Whether name is a class method of the controller, or one the
@@ -233,6 +303,25 @@ module Cybertrain
         definers = @owners.each_value.select { |owner| owner.class_methods.key?(name) || owner.methods.key?(name) }
         definers.any? && definers.none?(&:unread)
       end
+
+      # Whether a class that is not the application's is the framework's, or
+      # one of Ruby's that answers no name at run time.
+      def known_outside?(written)
+        return false if written == :unread
+
+        name = written.delete_prefix("::")
+        return true if name.start_with?("Cybertrain::") || name == "ActiveSupport::Concern" || name.match?(MADE)
+
+        known = Object.const_get(name)
+        known.is_a?(Module) && !known.name.start_with?("SpinelHttp") &&
+          (!known.is_a?(Class) || known.instance_method(:method_missing).owner == BasicObject)
+      rescue NameError
+        false
+      end
+
+      # A superclass whose members are written out.
+      MADE = /\A(::)?(Struct\.new|Data\.define)\b/
+      private_constant :MADE
 
       # Fills a Classes from one file.
       class Reader < Prism::Visitor
@@ -253,13 +342,16 @@ module Cybertrain
           @singleton = false
           @visibility = :public
           @blocks = []
+          @guarded = false
           # Whether a call here is the class body's.
           @body = false
         end
 
         def visit_class_node(node)
-          superclass = node.superclass && written(node.superclass)
-          enter(node.constant_path, :class, superclass) { visit(node.body) }
+          parent = node.superclass
+          # The members of `Struct.new(:title)` are words too.
+          visit(parent) if parent.is_a?(Prism::CallNode)
+          enter(node.constant_path, :class, parent && (struct(parent) || written(parent))) { visit(node.body) }
         end
 
         def visit_module_node(node) = enter(node.constant_path, :module, nil) { visit(node.body) }
@@ -271,16 +363,22 @@ module Cybertrain
         # `PostsController = Class.new(ApplicationController)`.
         def visit_constant_write_node(node)
           if node.value.is_a?(Prism::CallNode)
-            owner_of([*@nesting.first, node.name].join("::"), :class).unread ||= "#{node.name} is made by a call"
+            owner = owner_of([*@nesting.first, node.name].join("::"), :class)
+            owner.made = true if owner.unread.nil?
+            owner.unread ||= "#{node.name} is made by a call"
           end
           super
         end
 
         def visit_def_node(node)
           own = node.receiver.is_a?(Prism::SelfNode) || (node.receiver.nil? && @singleton)
-          return super if node.receiver && !own
-
           name = node.name.to_s
+          @classes.words << name
+          if node.receiver && !own
+            @classes.patched << node.receiver.slice.delete_prefix("::")
+            return super
+          end
+
           method = Method.new(name, node, @source, @owner, @visibility)
           if @owner.nil? then @classes.object_methods << name
           elsif own then @owner.class_methods[name] ||= method
@@ -292,12 +390,14 @@ module Cybertrain
 
         def visit_alias_method_node(node)
           name = Classes.literal(node.new_name)
+          @classes.words << name if name
           name ? define(name, node) : unread!("#{owner_name} has an alias of a computed name")
         end
 
         def visit_call_node(node)
           own = node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
-          @classes.calls << Call.new(node, @source, @owner, @method, @blocks.dup)
+          @classes.calls << Call.new(node, @source, @owner, @method, @blocks.dup, @guarded)
+          @classes.loose! if LOOSE.include?(node.name) || (node.name == :extend && !own)
           @owner.declarations << Declaration.new(node, @source, @owner) if own && @body && !@singleton
           own ? change_self(node) : change_other(node)
           visit(node.receiver)
@@ -308,6 +408,51 @@ module Cybertrain
           @blocks.push(node)
           within(**block_state(node, own)) { visit(block) }
           @blocks.pop
+        end
+
+        def visit_symbol_node(node) = @classes.words << node.unescaped
+
+        def visit_string_node(node) = @classes.words << node.unescaped
+
+        # A name made of parts is one no source holds.
+        def visit_interpolated_symbol_node(node)
+          @classes.loose!
+          super
+        end
+
+        # `x.i18n_available_locales += [:fr]` and its like.
+        %i[operator_write or_write and_write].each do |kind|
+          define_method(:"visit_call_#{kind}_node") do |node|
+            @classes.rewritten << node.write_name
+            visit_child_nodes(node)
+          end
+        end
+
+        # `defined?(x)` calls nothing.
+        def visit_defined_node(node); end
+
+        # The errors whose rescue makes a call of a name that is not there,
+        # or one short of an argument, no fault.
+        EXPECTED = %w[NameError NoMethodError ArgumentError].freeze
+
+        def visit_begin_node(node)
+          clause = node.rescue_clause
+          names = []
+          while clause
+            names.concat(clause.exceptions.map { |exception| exception.slice.delete_prefix("::") })
+            # Its name in the Prism of Ruby 3.3 is consequent.
+            clause = clause.respond_to?(:subsequent) ? clause.subsequent : clause.consequent
+          end
+          return super unless names.intersect?(EXPECTED)
+
+          within(guarded: true) { visit(node.statements) }
+          [node.rescue_clause, node.else_clause, node.ensure_clause].compact.each { |part| visit(part) }
+        end
+
+        # `x rescue y`.
+        def visit_rescue_modifier_node(node)
+          within(guarded: true) { visit(node.expression) }
+          visit(node.rescue_expression)
         end
 
         private
@@ -343,6 +488,14 @@ module Cybertrain
           values.each { |name, value| instance_variable_set(:"@#{name}", value) }
           yield
           saved.each { |name, value| instance_variable_set(:"@#{name}", value) }
+        end
+
+        # `Struct.new(:title)` as written, nil for anything else.
+        def struct(node)
+          return nil unless node.is_a?(Prism::CallNode) && node.slice.match?(MADE)
+          return nil if node.arguments&.arguments.to_a.any? { |argument| argument.is_a?(Prism::SplatNode) }
+
+          node.slice
         end
 
         def written(node)

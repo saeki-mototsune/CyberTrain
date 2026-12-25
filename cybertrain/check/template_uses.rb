@@ -41,6 +41,13 @@ module Cybertrain
         end
       end
 
+      # The value of a call's keyword (the last, as at run time), nil without
+      # it.
+      def self.keyword(call, name)
+        at = call.kwarg_names.rindex(name)
+        at && call.kwarg_values[at]
+      end
+
       private
 
       def walk(value)

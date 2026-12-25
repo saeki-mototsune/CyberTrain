@@ -9,7 +9,7 @@ module Cybertrain
       # change that takes one away, or changes what one means, raises it.
       VERSION = 1
 
-      # A rule that did not run. expected: off, or not part of this command,
+      # A rule that did not run, or not everywhere. expected: off, or not part of this command,
       # which the text output does not mention.
       Skip = Struct.new(:rule, :reason, :expected)
 
@@ -49,7 +49,9 @@ module Cybertrain
       # The text output, "" when there is nothing to say.
       def to_text
         lines = @findings.flat_map { |finding| finding_lines(finding) }
-        @skipped.reject(&:expected).each { |skip| lines << "not checked: #{skip.rule}: #{skip.reason}" }
+        @skipped.reject(&:expected).group_by(&:reason).each do |reason, skips|
+          lines << "not checked: #{skips.map(&:rule).join(", ")}: #{reason}"
+        end
         lines << counts unless @findings.empty?
         lines.map { |line| "#{line}\n" }.join
       end

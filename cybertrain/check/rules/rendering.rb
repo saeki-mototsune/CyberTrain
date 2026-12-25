@@ -33,7 +33,7 @@ module Cybertrain
           end
 
           def run
-            return @findings.leave_unjudged(@sites.sites.size) if @sites.unread
+            return @sites.leave(@findings, RULES) if @sites.unread
 
             @sites.sites.each do |site|
               case site.way
@@ -402,9 +402,7 @@ module Cybertrain
           # --- places -------------------------------------------------------------
 
           def severity(site)
-            return nil if site.ruby?
-
-            @sites.context(site.from)&.certain ? nil : "warning"
+            site.ruby? ? nil : @sites.severity(site.from)
           end
 
           def name_span(site)

@@ -61,7 +61,7 @@ test "a disable comment, in a template and in Ruby" do
 end
 
 test "a template nothing renders: a warning" do
-  app = CheckApp.of("blog", "app/views/articles/_forgotten.html.erb" => "<%= articels_path %>\n")
+  app = CheckApp.of("blog", "app/views/articles/_forgotten.html.erb" => "<%= articels_path() %><%= maybe_local_path %>\n")
   assert_equal ["app/views/articles/_forgotten.html.erb:1 warning template-unknown-route: no route has the helper articels_path"],
                app.findings
 end
@@ -88,13 +88,14 @@ test "silent: a bare name that is a local, whoever gives it" do
     "locals: of a controller" => page(bare, CONTROLLER => ["  def index\n", "  def index\n    return render(:show, locals: { back_path: \"/\" }) if params[:x]\n"]),
     "a keyword of render" => CheckApp.of("blog", SHOW => ->(text) { "<%= render \"articles/back\", back_path: \"/\" %>\n#{text}" },
                                          "app/views/articles/_back.html.erb" => "#{bare}\n"),
-    "strict locals" => CheckApp.of("blog", SHOW => ->(text) { "<%= render \"articles/back\", @given %>\n#{text}" },
+    "strict locals" => CheckApp.of("blog", SHOW => ->(text) { "<%= render \"articles/back\", back_path: \"/\" %>\n#{text}" },
                                    "app/views/articles/_back.html.erb" => "<%# locals: (back_path:) %>\n#{bare}\n"),
     "locals: nobody can read, in Ruby" => page(bare, CONTROLLER => ["  def index\n", "  def index\n    return render(:show, locals: given) if params[:x]\n"]),
-    "locals: nobody can read, in a template" => page("#{bare}<%= render partial: \"articles/form\", locals: @given %>") }
+    "locals: nobody can read, in a template" => CheckApp.of("blog", SHOW => ->(text) { "<%= render partial: \"articles/back\", locals: @given %>\n#{text}" },
+                                                                    "app/views/articles/_back.html.erb" => "#{bare}\n") }
     .each do |what, app|
     assert_equal [what, []], [what, app.findings]
-    assert_equal [what, true], [what, app.unjudged.positive?]
+    assert_equal [what, what.include?("nobody can read")], [what, app.unjudged.positive?]
   end
 end
 
@@ -112,7 +113,7 @@ test "silent: what else answers a template's names" do
     "a resolver of its own" => page(call, "lib/links.rb" => "Cybertrain::Views.url_resolver = Links.new\n") }
     .each do |what, app|
     assert_equal [what, []], [what, app.findings]
-    assert_equal [what, true], [what, app.unjudged.positive?]
+    assert_equal [what, !what.include?("component")], [what, app.unjudged.positive?]
   end
 end
 
@@ -131,11 +132,22 @@ test "silent, in Ruby: whatever else could answer the name" do
     "extend of an object" => helper(use, "lib/x.rb" => "X.extend(Y)\n"),
     "a parent nobody can read" => helper(use, "lib/x.rb" => "class X < SimpleDelegator\nend\n"),
     "a rescued NameError" => helper("  def back\n    back_path\n  rescue NameError\n    \"/\"\n  end"),
-    "a file Ruby cannot parse" => helper(use, "lib/x.rb" => "class X\n  def\nend\n"),
     "a package" => helper(use, "spin.toml" => ->(text) { "#{text}links = \"1.0\"\n" }) }
     .each do |what, app|
     assert_equal [what, []], [what, app.findings]
     assert_equal [what, true], [what, app.unjudged.positive?]
+  end
+end
+
+test "a file that does not parse: silent, and said" do
+  use = "  def back = link_to_path(\"Back\", back_path)\n"
+  { "lib/x.rb" => "class X\n  def\nend\n", "app/views/articles/edit.html.erb" => "<% if %>\n" }.each do |file, text|
+    report = page("<%= back_path(1) %>", HELPER => "module LinksHelper\n#{use}end\n", file => text).report
+    found = report.findings.map { |finding| [finding.rule, finding.file] }
+    # A template does not hide what the Ruby does.
+    assert_equal file.end_with?(".rb") ? [] : [["template-unknown-route", HELPER], ["template-syntax", file]], found
+    assert report.unjudged.positive?
+    assert report.skipped.any? { |skip| skip.rule == "template-unknown-route" && skip.reason == "#{file} does not parse" }
   end
 end
 

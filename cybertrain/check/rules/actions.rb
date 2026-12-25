@@ -24,6 +24,9 @@ module Cybertrain
           end
 
           def run
+            if @classes.unread
+              @findings.incomplete(RULES.map(&:id), @classes.unread, lasting: @classes.broken.empty?)
+            end
             routes
             callbacks
           end

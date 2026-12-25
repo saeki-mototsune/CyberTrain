@@ -1,15 +1,14 @@
 require "cybertrain/generator"
+require "cybertrain/check/action_runs"
 require "cybertrain/check/classes"
 require "cybertrain/check/controllers"
 require "cybertrain/check/elsewhere"
 require "cybertrain/check/refusal"
 require "cybertrain/check/render_sites"
-require "cybertrain/check/rendered"
 require "cybertrain/check/route_places"
-require "cybertrain/check/ruby_index"
 require "cybertrain/check/ruby_source"
+require "cybertrain/check/template_lookup"
 require "cybertrain/check/template_source"
-require "cybertrain/check/template_walk"
 require "cybertrain/check/yaml_source"
 
 module Cybertrain
@@ -40,9 +39,6 @@ module Cybertrain
       # The directories whose Ruby is the application's, gen/ not among them.
       RUBY_DIRS = %w[app lib config db bin test].freeze
 
-      # The application's directory.
-      # @return [String]
-      attr_reader :root
       # @return [Array<Refusal>]
       attr_reader :refusals
       # spin.lock's state ("current" or "stale") and gen's own answer; nil
@@ -150,9 +146,19 @@ module Cybertrain
         fact(:routed_controllers, "app/controllers") { Controllers.new(self) }
       end
 
+      # Which actions run a method of a controller (ActionRuns).
+      def action_runs
+        fact(:action_runs, "app/controllers") { ActionRuns.new(self) }
+      end
+
       # Every place that renders a template, and what with (RenderSites).
       def render_sites
         fact(:render_sites, "app/views") { RenderSites.new(self) }
+      end
+
+      # What a template's names mean (TemplateLookup).
+      def template_lookup
+        fact(:template_lookup, "app/helpers") { TemplateLookup.new(self) }
       end
 
       # The Ruby no other fact reads (Elsewhere).
@@ -192,18 +198,6 @@ module Cybertrain
       def ruby(file)
         @sources[file] ||= RubySource.new(file, File.read(file, encoding: "UTF-8"))
       end
-
-      # What the application's Ruby defines, names and calls.
-      # @return [RubyIndex]
-      def ruby_index = @ruby_index ||= RubyIndex.new(self)
-
-      # The words of its templates that could name a local.
-      # @return [TemplateNames]
-      def template_names = @template_names ||= TemplateNames.new(templates)
-
-      # Which templates something renders.
-      # @return [Rendered]
-      def rendered = @rendered ||= Rendered.new(self)
 
       # The sources that hold a disable comment, or the word at least: the
       # others are not parsed for it.

@@ -1,0 +1,187 @@
+require "cybertrain/check/controllers"
+
+module Cybertrain
+  module Check
+    # Which requests run a method of a controller, of its parents or of a
+    # concern: the actions routed to it, those before, after or around whose
+    # errors it is a callback, and those of the methods that call it, for each
+    # controller that a route leads to. An inherited action is the child's.
+    #
+    # The answer may hold an action too many (one that calls the method only
+    # sometimes), never one too few: where the method may be reached in a way
+    # that is not read (`send`, an alias, a view), it is nil.
+    class ActionRuns
+      # Calls that take a method's name and do not call it.
+      NAMING = %i[render private protected public private_class_method [] []=].freeze
+      # Those whose methods are found by name here.
+      CALLBACKS = Controllers::CALLBACKS.keys + Controllers::SKIPS.keys + %i[rescue_from helper_method]
+
+      # @param app [App]
+      def initialize(app)
+        @classes = app.classes
+        @routed = app.routed_controllers
+        @elsewhere = app.elsewhere
+        @declared = @classes.owners.each_value.flat_map(&:declarations).to_set(&:node).compare_by_identity
+        @prepended = @classes.calls.any? { |call| call.name == :prepend }
+        @by_name = @classes.calls.group_by(&:name)
+        @named = Hash.new { |all, name| all[name] = [] }
+        @classes.calls.each { |call| symbols(call).each { |name| @named[name] << call } }
+      end
+
+      # @param call [Classes::Call] one inside a method
+      # @return [Array<Array(String, String)>, nil] the pairs of a
+      #   controller's path and an action, as the routes name them; nil when
+      #   they are not all known, or none runs it
+      def of(call)
+        return nil unless call.in_instance?
+
+        found = @routed.running(call.owner).map do |controller|
+          runs = runs?(controller, call.method)
+          return nil if runs.nil?
+
+          pairs = runs ? pairs(controller, call.method.name) : []
+          return nil if pairs.nil?
+
+          pairs
+        end
+        found = found.flatten(1).uniq
+        found.empty? ? nil : found
+      end
+
+      private
+
+      # Whether the controller's method of that name is this one: nil when it
+      # may be, through `super`.
+      def runs?(controller, method)
+        above = controller.chain.owners.filter_map { |owner| owner.methods[method.name] }
+                          .take_while { |other| !other.node.equal?(method.node) }
+        return true if above.empty?
+
+        @prepended || above.any? { |other| !other.body || supers?(other.body) } ? nil : false
+      end
+
+      def supers?(node)
+        node.is_a?(Prism::SuperNode) || node.is_a?(Prism::ForwardingSuperNode) ||
+          node.compact_child_nodes.any? { |child| supers?(child) }
+      end
+
+      # The requests of the controller that run its method: those of the
+      # method's own name, and of each method that calls it.
+      def pairs(controller, name)
+        return nil if controller.unread
+
+        found = []
+        names = [name]
+        # names grows while it is read.
+        names.each do |each|
+          return nil if hidden_use?(controller, each)
+
+          actions = actions(controller, each)
+          return nil if actions.nil?
+
+          found.concat(actions)
+          names.concat(callers(controller, each) - names)
+        end
+        found.uniq
+      end
+
+      # Those that name the method: as an action, a callback, a helper_method.
+      def actions(controller, name)
+        routes = controller.routes.select { |spec| spec.method_name == name }
+        @routed.callbacks(controller).each do |callback|
+          next unless callback.name == name
+
+          applied = controller.routes.group_by { |spec| callback.applies?(spec.action) }
+          return nil if applied.key?(nil)
+
+          runs = applied[true].to_a
+          skipped = runs.select do |spec|
+            callback.kind != :rescue && @routed.skipped?(controller, callback, spec.action)
+          end
+          # One that may be skipped may run too.
+          return nil if skipped.any? && loose_skip?(name)
+
+          routes += runs - skipped
+        end
+        helper = @named[name].any? { |call| call.name == :helper_method && ours?(controller, call) }
+        routes += controller.routes if helper
+        routes.map { |spec| [spec.controller, spec.action] }.uniq
+      end
+
+      # Whether some skip of the callback is one Controllers#skipped? only
+      # takes for possible: outside the class bodies, or with computed names.
+      def loose_skip?(name)
+        @classes.calls.any? do |call|
+          next false unless Controllers::SKIPS.key?(call.name)
+
+          names = call.arguments.map { |argument| Classes.literal(argument) }
+          given = call.keywords
+          (names.include?(name) || names.include?(nil)) &&
+            (!@declared.include?(call.node) || names.include?(nil) || given == :unread ||
+              given.values_at("only", "except").compact.any? { |node| Classes.literals(node).nil? })
+        end
+      end
+
+      # The names of the methods of the controller that call name on self.
+      def callers(controller, name)
+        @by_name[name.to_sym].to_a.select { |call| call.own? && call.method && ours?(controller, call) }
+                             .map { |call| call.method.name }.uniq
+      end
+
+      def ours?(controller, call) = !call.owner.nil? && controller.chain.include?(call.owner)
+
+      # Whether the method may be called in a way that names no action: by the
+      # framework, under another name, by its Symbol, from a class body's
+      # block, from another object, or from a file that is not read.
+      def hidden_use?(controller, name)
+        return true if @classes.owners[Classes::CONTROLLER].methods.key?(name) || aliased?(controller, name)
+        return true if @named[name].any? { |call| unknown_naming?(controller, call, name) }
+
+        calls = @by_name[name.to_sym].to_a
+        return true if calls.any? { |call| call.method.nil? && ours?(controller, call) }
+        return false if controller.routes.any? { |spec| spec.method_name == name }
+
+        calls.any? { |call| !call.own? } || @elsewhere.mention?(name)
+      end
+
+      def aliased?(controller, name)
+        controller.chain.owners.any? do |owner|
+          owner.methods.each_value.any? do |method|
+            method.node.is_a?(Prism::AliasMethodNode) && Classes.literal(method.node.old_name) == name
+          end
+        end
+      end
+
+      def unknown_naming?(controller, call, name)
+        return false if NAMING.include?(call.name)
+
+        ours = ours?(controller, call)
+        return false unless ours || call.source.file.start_with?("app/controllers/")
+        return true unless CALLBACKS.include?(call.name) && @declared.include?(call.node)
+        return false if !ours || call.name == :helper_method || Controllers::SKIPS.key?(call.name)
+
+        # Controllers#callbacks reads the one Symbol; the rest is not known.
+        target = call.name == :rescue_from ? call.keywords : call.arguments.first
+        target = target["with"] if target.is_a?(Hash)
+        !(target.is_a?(Prism::SymbolNode) && target.unescaped == name)
+      end
+
+      # The names a call is given, but for its `only:` and `except:`.
+      def symbols(call)
+        call.node.arguments&.arguments.to_a.flat_map do |argument|
+          next [Classes.literal(argument)].compact unless argument.is_a?(Prism::KeywordHashNode)
+
+          argument.elements.grep(Prism::AssocNode).flat_map do |pair|
+            %w[only except].include?(Classes.literal(pair.key)) ? [] : below(pair.value)
+          end
+        end.uniq
+      end
+
+      # The Symbols anywhere in node.
+      def below(node)
+        own = node.is_a?(Prism::SymbolNode) ? [node.unescaped] : []
+        own + node.compact_child_nodes.flat_map { |child| below(child) }
+      end
+    end
+  end
+end

@@ -375,8 +375,18 @@ test "nothing is judged while something cannot be read, or changes how rendering
     { "lib/patch.rb" => "module Cybertrain\n  module Template\n    class Helpers\n      def zebra = 1\n    end\n  end\nend\n" },
     { "lib/patch.rb" => "Cybertrain::Views.views_root = \"other\"\n" }
   ].each do |files|
-    assert_equal [], show(wrong, files).findings.grep_v(/template-syntax/)
+    report = show(wrong, files).report
+    assert_equal [], report.findings.reject { |finding| finding.rule == "template-syntax" }
+    # It is said, and no comment for a rule is called unused meanwhile.
+    skipped = report.skipped.select { |skip| skip.rule == "template-unknown-helper" }
+    broken = files.keys.first.match?(/broken|bad/)
+    assert_equal [broken ? "#{files.keys.first} does not parse" : skipped[0].reason, !broken], [skipped[0].reason, skipped[0].expected]
+    assert report.unjudged.positive?
+    comment = "<%# cybertrain:disable template-unknown-helper -- x %>\n<%= zebra %>"
+    assert_equal [], show(comment, files).report.findings.reject { |finding| finding.rule == "template-syntax" }
   end
+  # A feature of the application's own, whose helpers no list has.
+  assert_silent show("<%= zebra(1) %>", "lib/zoo.rb" => "class Zoo < Cybertrain::Feature\n  def feature_helper?(name) = name.size > 4\nend\n")
   # A helper a file outside the ones read may define.
   assert_silent show("<%= zebra %>", "vendor/zoo/zebra.rb" => "class Cybertrain::Template::Helpers\n  def zebra = 1\nend\n"), 1
 end
@@ -420,7 +430,7 @@ end
 test "the framework's own helpers are never called unknown" do
   require "cybertrain/template/helpers"
   require "cybertrain/feature_catalog"
-  known = Cybertrain::Check::Rules::HelperCalls::Framework
+  known = Cybertrain::Check::TemplateLookup::Framework
   arms = %w[link_to render h t dom_id fields_for reset_cycle content_security_policy_nonce rails_blob_url]
   assert_equal [], arms.reject { |name| known.helper?(name) }
   # Every name a feature says it answers, asked of the feature itself.

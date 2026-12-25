@@ -1,4 +1,4 @@
-require "cybertrain/check/template_walk"
+require "cybertrain/template/ast"
 
 module Cybertrain
   module Check
@@ -18,18 +18,19 @@ module Cybertrain
         def self.run(app, findings)
           components = app.components.to_h { |info| [info.component_name, info] }
           # An application's own builder answers other names.
-          own_builder = app.ruby_index.settings.any? { |name, _, _| name == "component_builder=" }
+          own_builder = app.classes.sets?(:component_builder=)
+          sites = app.render_sites
           app.templates.select(&:valid?).each do |source|
-            TemplateWalk.each(source.nodes) do |node|
-              next unless node.is_a?(T::Call) && node.recv.nil? && node.name == "render" && node.args.empty?
+            sites.uses(source.key).calls.each do |node|
+              next unless node.recv.nil? && node.name == "render" && node.args.empty?
 
-              component = TemplateWalk.keyword(node, "component")
+              component = TemplateUses.keyword(node, "component")
               next if component.nil? || component.is_a?(T::NilLit)
 
-              name = TemplateWalk.literal(component)
+              name = TemplateUses.literal(component)
               next findings.leave_unjudged if name.nil? || own_builder
 
-              Render.new(source, node, component, components, app.rendered.severity(source), findings).judge(name)
+              Render.new(source, node, component, components, sites.severity(source.key), findings).judge(name)
             end
           end
         end

@@ -155,16 +155,73 @@ test "silent, and counted: what the call does not say, in Ruby" do
   end
 end
 
+# ArticlesController with this method, private, and these texts changed.
+def noted(body, changes = {}, files = {})
+  CheckApp.of("blog", { CONTROLLER => ->(text) {
+    changes.each { |from, to| text = text.sub(from) { to } }
+    text.sub(/^end\s*\z/, "\n  private\n\n  def note = #{body}\nend\n")
+  } }.merge(files))
+end
+CALLED = { "  def create\n" => "  def create\n    note\n" }.freeze
+UPDATED = { "  def update\n" => "  def update\n    [1].each { self.note }\n" }.freeze
+# A parent without a route, whose action runs for two children.
+PAGES = {
+  "app/controllers/pages_controller.rb" => "class PagesController < ApplicationController\n  def show\n    @title = t(\".title\")\n    render plain: @title\n  end\nend\n",
+  "app/controllers/helps_controller.rb" => "class HelpsController < PagesController\nend\n",
+  "app/controllers/abouts_controller.rb" => "class AboutsController < PagesController\nend\n",
+  "config/routes.rb" => ["  root ", "  resource :help, only: [:show], controller: \"helps\"\n  resource :about, only: [:show], controller: \"abouts\"\n  root "]
+}.freeze
+
+def keys_of(app) = app.report.findings.map { |found| [found.severity, found.message[/translation (.*) \(/, 1]] }
+
+test "a lazy key of a method: by every action that runs it" do
+  assert_equal [["error", "articles.create.nope"]], keys_of(noted('t(".nope")', CALLED))
+  assert_equal [["error", "articles.create.nope or articles.update.nope"]], keys_of(noted('t(".nope")', CALLED.merge(UPDATED)))
+  assert_equal [["error", "articles.edit.nope or articles.destroy.nope"]],
+               keys_of(noted('t(".nope")', "ApplicationController\n" => "ApplicationController\n  before_action :note, only: [:edit, :destroy]\n"))
+  # Through a method of its own, and in a concern.
+  assert_equal [["error", "articles.create.nope"]],
+               keys_of(noted('t(".nope")', { "  private\n" => "  private\n\n  def told = note\n" }.merge("  def create\n" => "  def create\n    told\n")))
+  assert_equal [["error", "admin.articles.index.nope or admin.articles.destroy.nope"]],
+               keys_of(CheckApp.of("blog", "app/controllers/concerns/admin_gate.rb" => ->(text) {
+                 text.sub("before_action :require_admin", "before_action :gate_text\n    before_action :require_admin")
+                     .sub(/^end\s*\z/, "\n  def gate_text = t(\".nope\")\nend\n")
+               }))
+end
+
+test "a lazy key of an inherited action: under each child's path" do
+  assert_equal [["error", "helps.show.title or abouts.show.title"]], keys_of(CheckApp.of("blog", PAGES))
+  one = "en:\n  helps:\n    show:\n      title: \"Help\"\n"
+  app = CheckApp.of("blog", PAGES.merge("config/locales/pages.en.yml" => one))
+  assert_equal [[], 1], [app.findings, app.unjudged]
+  app = CheckApp.of("blog", PAGES.merge("config/locales/pages.en.yml" => "#{one}  abouts:\n    show:\n      title: \"About\"\n"))
+  assert_equal [[], 0], [app.findings, app.unjudged]
+end
+
+test "a lazy key of an action: what other classes do does not matter" do
+  other = "app/controllers/drafts_controller.rb"
+  ["class DraftsController < ArticlesController\nend\n",
+   "class DraftsController < ApplicationController\n  def again = create\nend\n",
+   "class DraftsController < ApplicationController\n  before_action :create\n\n  def create = nil\nend\n"].each do |text|
+    assert_equal [text, ["error"]], [text, create('t(".nope")', other => text).report.findings.map(&:severity)]
+  end
+end
+
 test "silent, and counted: a lazy key whose action is not known" do
-  concern = "app/controllers/concerns/admin_gate.rb"
-  { "a private method" => CheckApp.of("blog", CONTROLLER => ->(text) { text.sub(/^end\s*\z/, "\n  private\n\n  def note = t(\".nope\")\nend\n") }),
+  first = ->(line) { { "ApplicationController\n" => "ApplicationController\n  #{line}\n" } }
+  { "a private method" => noted('t(".nope")'),
     "a method no route names" => CheckApp.of("blog", CONTROLLER => ["  def create\n", "  def note = t(\".nope\")\n\n  def create\n"]),
-    "a concern" => CheckApp.of("blog", concern => GATE.call(".nope")),
-    "a controller with a child" => create('t(".nope")', "app/controllers/drafts_controller.rb" => "class DraftsController < ArticlesController\nend\n"),
-    "an action another calls" => create('t(".nope")', "app/controllers/drafts_controller.rb" => "class DraftsController < ApplicationController\n  def again = create\nend\n"),
-    "an action that is a callback" => create('t(".nope")', "app/controllers/drafts_controller.rb" => "class DraftsController < ApplicationController\n  before_action :create\n\n  def create = nil\nend\n") }
+    "a concern" => CheckApp.of("blog", "app/controllers/concerns/admin_gate.rb" => GATE.call(".nope")),
+    "send" => noted('t(".nope")', CALLED.merge("  def update\n" => "  def update\n    send(:note)\n")),
+    "an alias" => noted('t(".nope")', CALLED.merge("  private\n" => "  alias told note\n\n  private\n")),
+    "a callback's block" => noted('t(".nope")', CALLED.merge(first.call("before_action { note }"))),
+    "a callback with computed actions" => noted('t(".nope")', CALLED.merge(first.call("before_action :note, only: SOME"))),
+    "a macro" => noted('t(".nope")', CALLED.merge(first.call("rescue_with :note"))),
+    "a callback nothing leaves to run" => noted('t(".nope")', first.call("before_action :note\n  skip_before_action :note")),
+    "a method the framework calls" => create("nil", CONTROLLER => ->(text) { text.sub(/^end\s*\z/, "\n  def default_render = t(\".nope\")\nend\n") }),
+    "an overridden one its child calls super of" => CheckApp.of("blog", PAGES.merge("app/controllers/helps_controller.rb" => "class HelpsController < PagesController\n  def show = super\nend\n")) }
     .each do |what, app|
-    assert_equal [what, []], [what, app.findings]
+    assert_equal [what, []], [what, app.findings.grep(/i18n/)]
     assert_equal [what, true], [what, app.unjudged.positive?]
   end
 end
@@ -178,12 +235,12 @@ test "a lazy key with several scopes is missing only when every one misses it" d
       facts = Cybertrain::Check::App.new(app.dir)
       span = Cybertrain::Check::Span.line(CONTROLLER, 1)
       use = Translations::Use.new(span, nil, ".created", scopes, [], {}, nil, false, nil)
-      Translations::Judge.new(Cybertrain::Check::Dictionary.new(facts.locales, facts.ruby_index.settings), found).judge(use)
+      Translations::Judge.new(Cybertrain::Check::Dictionary.new(facts.locales, facts.classes), found).judge(use)
     end
     found.list.map(&:message)
   end
   assert_equal [], judged.call("nope.create", "articles.create")
-  assert_equal ["no dictionary has the translation nope.create.created (en, ja)"], judged.call("nope.create", "nope.update")
+  assert_equal ["no dictionary has the translation nope.create.created or nope.update.created (en, ja)"], judged.call("nope.create", "nope.update")
 end
 
 test "silent: a t or an I18n that is not the framework's" do

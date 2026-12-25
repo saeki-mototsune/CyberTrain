@@ -1,7 +1,3 @@
-require "cybertrain/check/packages"
-require "cybertrain/check/template_walk"
-require "cybertrain/generator/helper_scan"
-
 module Cybertrain
   module Check
     module Rules
@@ -13,21 +9,17 @@ module Cybertrain
       # ignored in a template, and not judged.
       #
       # Silent where something else may answer the name: a method, a Symbol
-      # or a String of that name anywhere in the application, a package, and
-      # for a bare name in a template, which may be a local, any word of a
-      # template, or `locals:` that cannot be read.
+      # or a String of that name anywhere in the application, a package, in a
+      # template a local or a helper of its own (TemplateLookup), in Ruby any
+      # class that was not read to its end (Classes#settled?).
       module RouteHelpers
         RULES = [
           Rule.new("template-unknown-route", "error", "a route helper no route of config/routes.rb has"),
           Rule.new("template-route-arguments", "error", "a route helper without a value for each segment")
         ].freeze
-        T = Cybertrain::Template
         NAME = /\A[a-z_]\w*_(?:path|url)\z/
         # Where a call by such a name is one of a route helper.
         RUBY = %r{\Aapp/(?:controllers|helpers|mailers|components)/}
-        # Methods and assignments that answer a template's names themselves.
-        ANSWERS = %w[feature_helper? helper_call app_helper_call helper_method? call_helper_method
-                     view_method_with_args? view_method?].freeze
 
         def self.run(app, findings)
           Judge.new(app, findings).run
@@ -42,77 +34,76 @@ module Cybertrain
             @helpers = app.routes.specs.reject { |spec| spec.helper_name.empty? }
                           .to_h { |spec| [spec.helper_name, spec.helper_args] }
             app.routes.direct_names.each { |name| @helpers[name] = [] }
-            @index = app.ruby_index
-            @elsewhere = {}
+            @classes = app.classes
+            @elsewhere = app.elsewhere
+            @sites = app.render_sites
           end
 
           def run
-            @app.templates.select(&:valid?).each do |source|
-              TemplateWalk.each(source.nodes) do |node|
-                next unless (node.is_a?(T::Call) && node.recv.nil?) || node.is_a?(T::LVar)
-
-                in_template(source, node) if node.name.match?(NAME) && !built_in?(node.name)
-              end
+            if @sites.unread
+              @sites.leave(@findings, RULES)
+            else
+              in_templates
             end
-            @index.sites.each { |site| in_ruby(site) if route_call?(site) }
+            @classes.calls.each { |call| in_ruby(call) if route_call?(call) }
           end
 
           private
 
-          def built_in?(name)
-            Gen::HelperScan::RESERVED_HELPER_NAMES.include?(name) || !FeatureCatalog.helper_subsystem(name).empty?
-          end
-
           def segments(name) = @helpers[name.sub(/_(?:path|url)\z/, "")]
 
-          def in_template(source, node)
-            name = node.name
-            wanted = segments(name)
-            given = node.is_a?(T::Call) ? node.args.size : 0
-            return if wanted && given >= wanted.size
-            return @findings.leave_unjudged if other_answer?(name) || (node.is_a?(T::LVar) && local?(name)) ||
-                                               (wanted.nil? && Packages.may_define?(@app.root, name))
+          def in_templates
+            @lookup = @app.template_lookup
+            # An application's own resolver answers other names.
+            @resolved = @classes.sets?(:url_resolver=)
+            @sites.keys.each do |key|
+              @sites.uses(key).names.each do |use|
+                next if !use.name.match?(NAME) || TemplateLookup::Framework.helper?(use.name)
 
-            severity = @app.rendered.severity(source)
-            span = source.name_span(node.src_at, name) || source.span(node.src_at)
+                in_template(key, use)
+              end
+            end
+          end
+
+          def in_template(key, use)
+            name = use.name
+            wanted = segments(name)
+            given = use.argument_count
+            return if wanted && given >= wanted.size
+
+            local = use.bare? ? @lookup.local?(key, name) : false
+            return if local
+
+            found = @lookup.meanings(key, use)
+            # A helper of the application's, wherever it is rendered.
+            return if found && !found.include?(TemplateLookup::UNDEFINED)
+            return @findings.leave_unjudged if local.nil? || @resolved || !found&.all?(TemplateLookup::UNDEFINED) ||
+                                               @classes.words.include?(name) || @elsewhere.answers?(name)
+
+            source = @sites.template(key)
+            severity = @sites.severity(key)
+            span = source.name_span(use.node.src_at, name) || source.span(use.node.src_at)
             wanted ? too_few(name, wanted, given, span, severity) : unknown(name, given, span, severity)
           end
 
-          def other_answer?(name)
-            @index.names.include?(name) || @index.dynamic? || @index.methods.intersect?(ANSWERS) ||
-              @index.settings.any? { |setting, _, _| %w[url_resolver= helpers_builder=].include?(setting) }
-          end
-
-          def local?(name)
-            @app.template_names.names.include?(name) || @app.template_names.unread? || @index.dynamic_locals?
-          end
-
-          def route_call?(site)
-            site.source.file.match?(RUBY) && site.node.name.match?(NAME) &&
-              (site.node.receiver.nil? || site.node.receiver.is_a?(Prism::SelfNode))
-          end
+          def route_call?(call) = call.own? && call.source.file.match?(RUBY) && call.name.match?(NAME)
 
           # A name nothing defines: not the application, nor what its class
           # inherits from, nor the framework, nor a package.
-          def in_ruby(site)
-            name = site.node.name.to_s
-            return if segments(name) || own_method?(site.owner, name)
-            return @findings.leave_unjudged if !site.in_def || site.guarded || @index.dynamic? ||
-                                               @index.names.include?(name) || !@index.settled?(site.owner)
-            return if Packages.framework_method?(name)
-            return @findings.leave_unjudged if Packages.may_define?(@app.root, name)
+          def in_ruby(call)
+            name = call.name.to_s
+            return if segments(name) || own_method?(call.owner, name)
+            return @findings.leave_unjudged if call.method.nil? || call.guarded || @classes.words.include?(name) ||
+                                               !@classes.settled?(call.owner)
+            return if @elsewhere.framework_method?(name)
+            return @findings.leave_unjudged if @elsewhere.answers?(name)
 
-            arguments = site.node.arguments&.arguments.to_a
-            given = arguments.count { |argument| !argument.is_a?(Prism::KeywordHashNode) }
-            given = 0 if arguments.any? { |argument| argument.is_a?(Prism::SplatNode) }
-            unknown(name, given, site.source.span(site.node.message_loc), nil)
+            arguments = call.node.arguments&.arguments.to_a
+            given = arguments.any?(Prism::SplatNode) ? 0 : call.arguments.size
+            unknown(name, given, call.source.span(call.node.message_loc), nil)
           end
 
-          def own_method?(owner, name)
-            owner && @index.chain(owner).to_a.any? do |from|
-              from.is_a?(RubyIndex::Owner) && from.methods.key?(name)
-            end
-          end
+          def own_method?(owner, name) = !owner.nil? && !@classes.chain(owner).method(name).nil?
 
           def unknown(name, given, span, severity)
             suffix = name[/_(?:path|url)\z/]

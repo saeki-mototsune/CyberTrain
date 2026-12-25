@@ -66,7 +66,8 @@ module Cybertrain
 
       # @return [Array<Site>]
       attr_reader :sites
-      # Why no set here is complete, nil when they are.
+      # Why no set here is complete, nil when they are. One file that does not
+      # parse is enough: what it renders, and with what, is not known.
       attr_reader :unread
       # The layouts named by a `layout` line, `render layout:`, a mailer or
       # the framework, as "admin"; nil when one is computed.
@@ -84,7 +85,9 @@ module Cybertrain
         @components = app.components.to_h { |info| [info.component_name, info] }
         @contexts = {}
         @sites = []
-        @unread = why_unread
+        @broken = broken_file
+        @changed = changes
+        @unread = @broken || @changed
         read_ruby
         @uses.each { |key, uses| read_template(key, uses) }
         @layout_names = named_layouts
@@ -93,6 +96,19 @@ module Cybertrain
 
       # A template's Context, nil when nothing renders it.
       def context(key) = @contexts[key]
+
+      # The severity of a fault in a template that is otherwise an error: nil,
+      # and "warning" where no chain of literal names leads to it, or the
+      # application changes how one would.
+      def severity(key) = context(key)&.certain && !@changed ? nil : "warning"
+
+      # Leaves alone what these rules would judge by the sets here, which are
+      # not complete, and says so.
+      # @param rules [Array<Rules::Rule>]
+      def leave(findings, rules)
+        findings.leave_unjudged(@sites.size)
+        findings.incomplete(rules.map(&:id), @unread, lasting: @broken.nil?)
+      end
 
       # A valid template's TemplateUses, nil for one that does not parse.
       def uses(key) = @uses[key]
@@ -151,9 +167,13 @@ module Cybertrain
 
       # --- what cannot be read ----------------------------------------------
 
-      def why_unread
+      def broken_file
         broken = @classes.broken.first || @templates.each_value.find { |source| !source.valid? }&.file
-        return "#{broken} does not parse" if broken
+        broken && "#{broken} does not parse"
+      end
+
+      # What the application does to the framework's rendering, nil for nothing.
+      def changes
         return "the application changes the framework's classes" if @classes.framework_changed?
 
         @classes.owners.each_value do |owner|
