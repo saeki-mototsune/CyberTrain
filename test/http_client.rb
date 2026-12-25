@@ -676,6 +676,58 @@ test "timeouts must be positive" do
   assert_equal "argument", outcome { Cybertrain::HttpClient.new(timeout: 0) }.kind
 end
 
+test "timeout: and deadline: of a call must be positive, and nothing is sent" do
+  c = private_client
+  url = "#{$base}/probe"
+  before = $probe_hits
+  zero = outcome { c.get(url, timeout: 0) }
+  assert_equal "argument", zero.kind
+  assert_equal "timeout must be positive", zero.text
+  assert_equal "timeout must be positive", outcome { c.post(url, "", timeout: -0.5) }.text
+  assert_equal "deadline must be positive", outcome { c.get(url, deadline: 0.0) }.text
+  assert_equal "deadline must be positive", outcome { c.request("PUT", url, deadline: -1) }.text
+  path = "#{TMP}/refused.bin"
+  assert_equal "deadline must be positive", outcome { c.get_to_file(url, path, deadline: 0) }.text
+  assert_equal "timeout must be positive", outcome { c.get_to_file(url, path, timeout: 0) }.text
+  refute File.exist?("#{path}.part")
+  assert_equal before, $probe_hits
+  # nil is the client's own.
+  assert_equal "ok 200", outcome { c.get(url, timeout: nil, deadline: nil) }.kind
+end
+
+test "timeout: and deadline: of a call replace the client's, shorter or longer" do
+  holder = HoldingServer.new.start
+  got = outcome { private_client(3, 5).request("GET", "http://127.0.0.1:#{holder.holding_port}/", timeout: 0.2) }
+  holder.release
+  assert_equal "timeout", got.kind
+  assert_includes got.text, "timed out after 0.2s"
+
+  # 0.5 s between the two pieces: more than the client allows, less than
+  # the call does.
+  slow = CannedServer.new(["HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nsl", "ow"], 0.5).start
+  longer = outcome { private_client(0.2, 0.3).get(slow.url("/"), timeout: 2, deadline: 3) }
+  slow.finish
+  assert_equal "ok 200", longer.kind
+  assert_equal "slow", longer.text
+
+  # get_to_file, and the block form.
+  path = "#{TMP}/late.bin"
+  cut = CannedServer.new(["HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nsl", "ow"], 0.8).start
+  late = outcome { private_client(3, 5).get_to_file(cut.url("/"), path, deadline: 0.3) }
+  cut.finish
+  assert_equal "timeout", late.kind
+  assert_includes late.text, "the 0.3s deadline passed"
+  refute File.exist?(path)
+  refute File.exist?("#{path}.part")
+  pieces = Array.new(0) { "" }
+  streamed = CannedServer.new(["HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nsl", "ow"], 0.8).start
+  part = outcome { private_client(3, 5).get(streamed.url("/"), timeout: 0.3) { |chunk| pieces << chunk } }
+  streamed.finish
+  assert_equal "timeout", part.kind
+  assert_includes part.text, "timed out after 0.3s"
+  assert_equal "sl", pieces.join
+end
+
 # ---- TLS, up to the handshake ----------------------------------------------
 
 test "https to a server that does not speak TLS fails the handshake" do
@@ -1060,6 +1112,21 @@ test "redirects: relative Location and a loop" do
   assert_equal "timeout", late.kind
   assert_includes late.text, "deadline passed"
   assert waited < 1.4, "the second hop had a deadline of its own"
+
+  # So does the deadline of one call, on a client that allows far more.
+  holder2 = HoldingServer.new.start
+  slow2 = CannedServer.new(["HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:#{holder2.holding_port}/x\r\n",
+                            "Content-Length: 0\r\n\r\n"], 0.6).start
+  started = now
+  late2 = outcome { redirecting_client(2).get(slow2.url("/"), deadline: 1) }
+  waited2 = elapsed_since(started)
+  slow2.finish
+  holder2.release
+  assert_equal "timeout", late2.kind
+  assert_includes late2.text, "127.0.0.1:#{holder2.holding_port}"
+  assert_includes late2.text, "deadline passed"
+  assert waited2 >= 0.95
+  assert waited2 < 1.4, "the second hop had a deadline of its own"
 
   h = Cybertrain::HttpClient
   assert_equal "http://h:1/c", h.resolve_location("http://h:1/a/b?x=1#f", "/c")

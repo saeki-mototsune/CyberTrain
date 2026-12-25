@@ -7,5 +7,7 @@ ok   a kept connection the server has closed is replaced before sending
 ok   a POST whose kept connection closes before the answer is not sent again
 ok   a GET whose kept connection closes before the answer goes once more on a new one
 ok   timeout and max_body mean the same on a kept connection, and close it
+ok   timeout: and deadline: of a call apply on a kept connection, to that call only
+ok   threads sharing a client each have the deadline of their own call
 ok   pool_size must be at least 1
-10 tests, 63 assertions, 0 failures
+12 tests, 87 assertions, 0 failures
