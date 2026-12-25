@@ -737,7 +737,8 @@ module Cybertrain
     # whole request of its own (perform_once: name resolution, the address
     # policy, a new connection), so the private-address check runs on
     # every hop. Each wait takes at most `per_wait` seconds, and `whole`
-    # covers all the hops together: a later hop gets what is left of it.
+    # covers all the hops together: a later hop gets what is left of it, and
+    # its errors still quote `whole`, the deadline the caller knows.
     def perform(verb, url, body, content_type, headers, sink, per_wait, whole)
       ends_at = Net::Timer.now + whole
       progress = Progress.new
@@ -754,7 +755,7 @@ module Cybertrain
           message = "#{target.target_label}: the #{Net::Timer.format_seconds(whole)} deadline passed while following redirects"
           raise TimeoutError.new(message, progress.progress_stage, progress.progress_sent?)
         end
-        res = perform_once(hop_verb, target, hop_body, hop_type, hop_headers, sink, per_wait, budget, progress)
+        res = perform_once(hop_verb, target, hop_body, hop_type, hop_headers, sink, per_wait, budget, whole, progress)
         return res unless @redirects > 0 && REDIRECT_STATUSES.include?(res.status)
 
         location = HttpClient.location_of(res)
@@ -783,16 +784,16 @@ module Cybertrain
     # stage `progress` had reached. The rescue ladder is here, in a method
     # that takes no block (NOTES rules 32, 45), and tells the classes apart
     # by rescue clause (rule 47).
-    def perform_once(verb, target, body, content_type, headers, sink, per_wait, budget, progress)
+    def perform_once(verb, target, body, content_type, headers, sink, per_wait, budget, whole, progress)
       head = HttpClient.request_head(verb, target, body, content_type, headers, @keep_alive)
       wire = String.new
       wire << head
       wire << body if HttpClient.body_sent?(verb, body)
       begin
         if @keep_alive
-          kept_exchange(target, wire, sink, verb, per_wait, budget, progress)
+          kept_exchange(target, wire, sink, verb, per_wait, budget, whole, progress)
         else
-          exchange(target, wire, sink, verb == "HEAD", per_wait, budget, progress)
+          exchange(target, wire, sink, verb == "HEAD", per_wait, budget, whole, progress)
         end
       rescue Net::TimeoutError => e
         raise TimeoutError.new(e.message, progress.progress_stage, progress.progress_sent?)
@@ -809,10 +810,11 @@ module Cybertrain
       end
     end
 
-    # One connection: `budget` seconds for all of it.
-    def exchange(target, wire, sink, head_only, per_wait, budget, progress)
+    # One connection: `budget` seconds for all of it, what is left of the
+    # `whole` that errors quote.
+    def exchange(target, wire, sink, head_only, per_wait, budget, whole, progress)
       label = target.target_label
-      timer = Net::Timer.new(label, per_wait, budget)
+      timer = Net::Timer.new(label, per_wait, budget, whole)
       stream = HttpClient.dial(target, timer, @allow_private, progress)
       begin
         progress.progress_at(:write)
@@ -831,9 +833,9 @@ module Cybertrain
     # the peer closes before any byte of the response is closed; a GET or
     # HEAD goes again on a new connection, any other verb raises (rule 47:
     # the outcome is a Boolean, not a stored exception).
-    def kept_exchange(target, wire, sink, verb, per_wait, budget, progress)
+    def kept_exchange(target, wire, sink, verb, per_wait, budget, whole, progress)
       label = target.target_label
-      timer = Net::Timer.new(label, per_wait, budget)
+      timer = Net::Timer.new(label, per_wait, budget, whole)
       key = HttpClient.pool_key(target)
       kept = take_open_idle(key)
       unless kept.pooled_key.empty?

@@ -1110,7 +1110,7 @@ test "redirects: relative Location and a loop" do
   slow.finish
   holder.release
   assert_equal "timeout", late.kind
-  assert_includes late.text, "deadline passed"
+  assert_includes late.text, "the 1s deadline passed"
   assert waited < 1.4, "the second hop had a deadline of its own"
 
   # So does the deadline of one call, on a client that allows far more.
@@ -1124,7 +1124,7 @@ test "redirects: relative Location and a loop" do
   holder2.release
   assert_equal "timeout", late2.kind
   assert_includes late2.text, "127.0.0.1:#{holder2.holding_port}"
-  assert_includes late2.text, "deadline passed"
+  assert_includes late2.text, "the 1s deadline passed"
   assert waited2 >= 0.95
   assert waited2 < 1.4, "the second hop had a deadline of its own"
 

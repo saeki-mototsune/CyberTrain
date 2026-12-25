@@ -32,6 +32,7 @@ class KeepServer
     @heads = Array.new(0) { "" }
     @drop_at = 0
     @hold_at = 0
+    @delay = 0.0
     @running = true
   end
 
@@ -42,6 +43,12 @@ class KeepServer
 
   def hold_request(n)
     @hold_at = n
+    self
+  end
+
+  # Every answer waits `seconds` first.
+  def delay(seconds)
+    @delay = seconds
     self
   end
 
@@ -108,6 +115,7 @@ class KeepServer
         return nil
       end
 
+      sleep(@delay) if @delay > 0.0
       sock.write(head.start_with?("HEAD ") ? @response_head : @response)
       served += 1
       return nil if @per_connection > 0 && served >= @per_connection
@@ -405,15 +413,16 @@ test "timeout: and deadline: of a call apply on a kept connection, to that call 
   srv.finish
 end
 
-# One request with a deadline of its own, on a thread: the main thread reads
+# One request with limits of its own, on a thread: the main thread reads
 # what it ended with after the join.
-class DeadlineCall
+class LimitedCall
   attr_reader :call_text, :call_seconds
 
-  def initialize(client, url, seconds)
+  def initialize(client, url, per_wait, whole)
     @call_client = client
     @call_url = url
-    @call_deadline = seconds
+    @call_timeout = per_wait
+    @call_deadline = whole
     @call_text = ""
     @call_seconds = 0.0
   end
@@ -433,7 +442,7 @@ class DeadlineCall
   # The TimeoutError's message (not `outcome`: a class of a bundled test
   # cannot call the file's top-level methods).
   def call_message
-    @call_client.get(@call_url, deadline: @call_deadline)
+    @call_client.get(@call_url, timeout: @call_timeout, deadline: @call_deadline)
     "answered"
   rescue Cybertrain::HttpClient::TimeoutError => e
     e.message
@@ -445,28 +454,43 @@ class DeadlineCall
   end
 end
 
-test "threads sharing a client each have the deadline of their own call" do
+# Two threads on one client. The long call is redirected after 0.5 s to a
+# server that never answers, so it reads its limits again while the short
+# one, started at 0.1 s, is waiting: limits kept on the client would be the
+# short call's by then. Both end on a kept connection. Answers the two
+# calls, long first.
+def limits_at_once(long_wait, long_whole, short_wait, short_whole)
   a = KeepServer.new(OK_2, 0).hold_request(2).start
   b = KeepServer.new(OK_2, 0).hold_request(2).start
-  client = keep_client(4, 5)
+  hop = KeepServer.new("HTTP/1.1 302 Found\r\nLocation: #{a.url("/")}\r\nContent-Length: 0\r\n\r\n", 0).delay(0.5).start
+  client = Cybertrain::HttpClient.new(timeout: 4, deadline: 5, allow_private: true, keep_alive: true, redirects: 1)
   client.get(a.url("/"))
   client.get(b.url("/"))
-  # The longer one starts first: the shorter one starts while it waits.
-  long = DeadlineCall.new(client, a.url("/"), 1.0).call_start
+  long = LimitedCall.new(client, hop.url("/"), long_wait, long_whole).call_start
   sleep(0.1)
-  short = DeadlineCall.new(client, b.url("/"), 0.3).call_start
+  short = LimitedCall.new(client, b.url("/"), short_wait, short_whole).call_start
   short.call_join
   long.call_join
   a.finish
   b.finish
-  assert_includes short.call_text, "the 0.3s deadline passed"
-  assert_includes long.call_text, "the 1s deadline passed"
-  assert short.call_seconds >= 0.25
-  assert short.call_seconds < 2.0
-  assert long.call_seconds >= 0.95
-  assert long.call_seconds < 3.0
+  hop.finish
   assert_equal 1, a.accepted
   assert_equal 1, b.accepted
+  [long, short]
+end
+
+test "threads sharing a client each have the limits of their own call" do
+  waits = limits_at_once(1.5, 4.0, 1.0, 4.0)
+  assert_includes waits[0].call_text, "timed out after 1.5s"
+  assert_includes waits[1].call_text, "timed out after 1s"
+  assert waits[0].call_seconds >= 1.95
+  assert waits[1].call_seconds >= 0.95
+
+  deadlines = limits_at_once(3.0, 1.5, 3.0, 1.0)
+  assert_includes deadlines[0].call_text, "the 1.5s deadline passed"
+  assert_includes deadlines[1].call_text, "the 1s deadline passed"
+  assert deadlines[0].call_seconds >= 1.45
+  assert deadlines[1].call_seconds >= 0.95
 end
 
 test "pool_size must be at least 1" do
