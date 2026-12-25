@@ -476,6 +476,29 @@ test "replay returns the backlog of the named streams after an id" do
   assert_equal 3, Stream.replay(["a", "b"], 0).size
 end
 
+test "last_id is the newest id of the named streams alone" do
+  # an empty Array runs no query: without a connection one would raise
+  DB.disconnect
+  assert_equal 0, Stream.last_id(Array.new(0) { "" })
+  fresh_db
+  assert_equal 0, Stream.last_id(["a"])
+  first = Stream.broadcast("a", "1")
+  second = Stream.broadcast("b", "2")
+  Stream.broadcast("c", "3")
+  assert_equal first, Stream.last_id(["a"])
+  assert_equal second, Stream.last_id(["a", "b"])
+  assert_equal second, Stream.last_id(["b", "a"])
+  assert_equal 0, Stream.last_id(["none"])
+  assert_equal first, Stream.last_id(["none", "a"])
+  # a name is bound, never read as SQL
+  assert_equal 0, Stream.last_id(["a' OR '1'='1"])
+  # every message of "a" pruned (the newest row of the table, on "c", is kept)
+  DB.with { |c| c.execute("UPDATE cybertrain_messages SET created_at = ?", [Time.now.to_i - 120]) }
+  assert_equal 2, Stream.prune(Time.now.to_i - 60)
+  assert_equal 0, Stream.last_id(["a", "b"])
+  assert_equal Stream.max_id, Stream.last_id(["c"])
+end
+
 test "broadcast_replace_to writes the Turbo Stream HTML" do
   fresh_db
   Stream.broadcast_replace_to("s", target: "t", html: Cybertrain::Html.safe("<p>x</p>"))
