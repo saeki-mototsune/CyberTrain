@@ -1734,7 +1734,7 @@ module Cybertrain
       agent = @ctx.agent_call
       return 0 if agent.nil?
 
-      agent.resume!
+      agent.agent_resume!
       agent.agent_user_id
     end
 

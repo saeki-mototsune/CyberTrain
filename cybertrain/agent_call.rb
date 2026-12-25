@@ -65,7 +65,7 @@ module Cybertrain
     end
 
     # @return [nil]
-    def resume!
+    def agent_resume!
       @resumed = true
       nil
     end
