@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 731805fec865ba97d3a149eee50999d11b3ca17e6e6d156131073a9a3ca45f2c
+source_sha256: 0f7f8baf843b9a5e23400ca268e936db27169b8c386b6f3930f7edde6885da00
 ---
 # Ассоциации и наследование
 
@@ -282,7 +282,9 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 [ассоциации through](#through-associations)), так что цикл по
 `article.comments` или `comment.article` своих запросов не выполняет. Запись
 без детей получает пустой список, а отсутствующий родитель — nil, без
-дальнейших запросов. У предзагруженного `has_many` `to_a`, `each`, `first`,
+дальнейших запросов. `first`, `last`, `find`, `find_by` и `find_by!`
+предзагружают для загруженной ими записи, а `find_each` — для каждой пачки.
+У предзагруженного `has_many` `to_a`, `each`, `first`,
 `last`, `size` и `empty?` отвечают из памяти (дети в порядке id); `count` и
 `exists?` по-прежнему обращаются к базе, а метод цепочки (`where`, `order`,
 ...) отбрасывает предзагрузку и выполняет запрос как обычно. У

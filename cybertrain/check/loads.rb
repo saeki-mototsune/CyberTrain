@@ -25,9 +25,8 @@ module Cybertrain
       # ("comments.user"); filled: those some code read or set since; open:
       # whether that may be more. at: the Span; edit: where `.includes(...)`
       # may be written, nil without such a place; under: the conditions it was
-      # made under; lost: the paths of an `includes` that loaded nothing, before
-      # `find`.
-      Source = Struct.new(:model, :at, :edit, :pre, :filled, :open, :under, :lost) do
+      # made under.
+      Source = Struct.new(:model, :at, :edit, :pre, :filled, :open, :under) do
         def key = [at.file, at.from.line, at.from.column]
 
         # Whether its records hold what the path leads to.
@@ -337,7 +336,6 @@ module Cybertrain
         if plan.kind == :has_many && !plan.singular?
           kept = record.many? || record.source.holds?(path)
           own = source(plan.model, at, edit: edit)
-          own.lost = record.source.lost && below(record.source.lost, path)
           @shared << own.key if record.many?
           return List.new(plan.model, kept ? record.source : own, kept ? path : [], record, plan.name, false, nil,
                           false, false, own, child_query(plan, at))
