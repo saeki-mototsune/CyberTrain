@@ -1,0 +1,12 @@
+ok   it writes the runbook, the report, the progress and a sheet for each resource
+ok   a sheet has the files in the order to port them and the routes, and no line of the source
+ok   a sheet says what to write instead, and what it waits for
+ok   a decision is asked once, and named where it is waited for
+ok   links: CLAUDE.md to AGENTS.md is one file, a port/ elsewhere is refused
+ok   AGENTS.md gets one section, and what was in it stays
+ok   an application without AGENTS.md gets one, and is told of its CLAUDE.md
+ok   run again, it keeps the progress and brings the rest up to date
+ok   a resource whose name is no plain file name stays in port/
+ok   outside a CyberTrain application, on itself and on no Rails application, nothing is written
+ok   a port/ that is a file is one sentence
+11 tests, 51 assertions, 0 failures
