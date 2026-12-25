@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 9bd4b97513bd1c98a069e75da3463dd20db9ae741daaf6f5271b8e28b4b2824a
+source_sha256: 7613ef9168eca1630d0e4a2d84a0a32a4c5382fbcfa4d9083d89b44d0e570ed9
 ---
 # 模型与数据库
 
@@ -274,9 +274,29 @@ Time.current.in_time_zone.hour       # => Time.zone 中的小时
 ```
 
 - 时长：`seconds`、`minutes`、`hours`、`days`、`weeks` 及其单数形式是 Integer 秒（`5.minutes == 300`，而 Rails 返回 Duration）；`ago` 和 `from_now` 返回时钟上的 Time。`1.month` 和 `1.year` 没有定义，因为一个月没有以秒计的固定长度：它们在运行时抛出 `NoMethodError`。
-- Time 上的方法：`beginning_of_day` / `end_of_day`、`_week`（从周一开始）、`_month`、`_year`；`advance(years:, months:, weeks:, days:, hours:, minutes:, seconds:)`，参数为 Integer（年到日按时区的日历移动墙上日期，1 月 31 日加一个月是二月的最后一天；然后时到秒作为经过的时间加上）；`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`。夏令时跳过的墙上时间会往后移；出现两次的时间取较早的瞬间。
-- `Time.zone` 是配置的 `Cybertrain::TimeZone`；它的名称是 `Time.zone.zone_name`。`time.in_time_zone`（或 `in_time_zone("Europe/London")`）返回 `Cybertrain::ZonedTime`，这是一个带有 `year`、`month`、`day`、`hour`、`min`、`sec`、`wday`、`yday`、`utc_offset`、`zone`（缩写）、`to_time` 和 `to_date` 的值；它不能做算术，也不会被存储。`Time.find_zone!(name)` 对未知名称抛出 `ArgumentError`。
+- Time 上的方法：`beginning_of_day` / `end_of_day`、`_week`（从周一开始）、`_month`、`_year`；`advance(years:, months:, weeks:, days:, hours:, minutes:, seconds:)`，参数为 Integer（年到日按时区的日历移动墙上日期，1 月 31 日加一个月是二月的最后一天；然后时到秒作为经过的时间加上）；`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`。夏令时跳过的墙上时间会往后移；出现两次的时间取较早的瞬间。边界方法和 `advance` 接受 `zone:`，用于 `Time.zone` 以外的时区（[见下文](#a-zone-for-each-record)）。
+- `Time.zone` 是配置的 `Cybertrain::TimeZone`；它的名称是 `Time.zone.zone_name`。`time.in_time_zone`（或 `in_time_zone("Europe/London")`）返回 `Cybertrain::ZonedTime`，这是一个带有 `year`、`month`、`day`、`hour`、`min`、`sec`、`wday`、`yday`、`utc_offset`、`zone`（缩写）、`to_time` 和 `to_date` 的值，还有按它自己的时区计算的边界方法和 `advance`（返回 UTC 的 Time）；除此之外它不能做算术，也不会被存储。`Time.find_zone!(name)` 对未知名称抛出 `ArgumentError`。
 - 无论时区如何，列中保存的仍是 UTC 文本。
+
+### 每条记录各自的时区
+
+`Time.zone` 是整个应用唯一的时区，由所有请求共享，所以不要为了某次计算临时修改它。如果每个账户有自己的时区（例如保存 IANA 名称的 `time_zone` 列），就把该时区传给边界方法或 `advance`。某个账户的“今天”：
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # 该账户时区的午夜，表示为 UTC Time
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # 按它的日历，今天的订单
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # 七天前的同一墙上时间
+week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
+```
+
+`zone:` 接受名称或 `Cybertrain::TimeZone`；未知的名称（包括空字符串）会抛出 `ArgumentError`，与 `in_time_zone` 相同。23 小时或 25 小时的日子也会正确处理：从某个午夜往前七天，并不总是 7 * 86,400 秒。
+
+`now.in_time_zone(account.time_zone).beginning_of_day` 是同一个瞬间。它返回的也是 UTC 的 Time，而不是 `ZonedTime`（Rails 返回 TimeWithZone），所以在这个结果上再调用日历方法时，又会按 `Time.zone` 计算：请像上面最后一行那样传入 `zone:`。
+
+其他日历方法（`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`）不接受 `zone:`，始终按 `Time.zone` 计算。某个账户的昨天写作 `now.advance(days: -1, zone: account.time_zone)`。
 
 ## 条件与查找
 

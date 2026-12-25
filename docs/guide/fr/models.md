@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 9bd4b97513bd1c98a069e75da3463dd20db9ae741daaf6f5271b8e28b4b2824a
+source_sha256: 7613ef9168eca1630d0e4a2d84a0a32a4c5382fbcfa4d9083d89b44d0e570ed9
 ---
 # Modèles et base de données
 
@@ -543,15 +543,53 @@ Time.current.in_time_zone.hour       # => l’heure dans Time.zone
   février&nbsp;; les heures à secondes ajoutent ensuite du temps écoulé)&nbsp;;
   `months_ago`, `months_since`, `years_ago`, `years_since`, `yesterday`,
   `tomorrow`. Une heure murale qu’un passage à l’heure d’été saute avance&nbsp;;
-  une qui arrive deux fois prend l’instant le plus tôt.
+  une qui arrive deux fois prend l’instant le plus tôt. Les méthodes de
+  bornes et `advance` acceptent `zone:`, pour un fuseau autre que
+  `Time.zone` ([ci-dessous](#a-zone-for-each-record)).
 - `Time.zone` est le `Cybertrain::TimeZone` configuré&nbsp;; son nom est
   `Time.zone.zone_name`. `time.in_time_zone` (ou
   `in_time_zone("Europe/London")`) renvoie un `Cybertrain::ZonedTime`, une
   valeur avec `year`, `month`, `day`, `hour`, `min`, `sec`, `wday`,
-  `yday`, `utc_offset`, `zone` (l’abréviation), `to_time` et `to_date`&nbsp;;
-  elle n’a pas d’arithmétique et n’est pas stockée. `Time.find_zone!(name)`
+  `yday`, `utc_offset`, `zone` (l’abréviation), `to_time` et `to_date`,
+  et les méthodes de bornes et `advance` dans son propre fuseau, qui
+  renvoient des Time UTC&nbsp;; elle n’a pas d’autre arithmétique et n’est
+  pas stockée. `Time.find_zone!(name)`
   lève `ArgumentError` pour un nom inconnu.
 - Les colonnes contiennent toujours du texte UTC, quel que soit le fuseau.
+
+### Un fuseau par enregistrement
+
+`Time.zone` est un seul fuseau pour toute l’application, partagé par toutes
+les requêtes&nbsp;: ne le modifiez pas le temps d’un calcul. Quand chaque
+compte a son propre fuseau (une colonne `time_zone` contenant un nom IANA),
+passez ce fuseau aux méthodes de bornes ou à `advance`. «&nbsp;Aujourd’hui&nbsp;»
+pour un compte&nbsp;:
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # minuit dans le fuseau du compte, en Time UTC
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # les commandes du jour, selon son calendrier
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # la même heure murale, sept jours plus tôt
+week_ago.beginning_of_day(zone: account.time_zone)          # minuit de ce jour-là
+```
+
+`zone:` accepte un nom ou un `Cybertrain::TimeZone`, et un nom inconnu (un
+nom vide aussi) lève `ArgumentError`, comme `in_time_zone`. Les jours de 23
+ou 25 heures sont pris en compte&nbsp;: sept jours avant un minuit, ce n’est
+pas toujours 7 * 86&nbsp;400 secondes.
+
+`now.in_time_zone(account.time_zone).beginning_of_day` est le même instant.
+C’est aussi un Time UTC, et non un `ZonedTime` (Rails renvoie un
+TimeWithZone)&nbsp;; une méthode de calendrier appelée sur le résultat suit
+donc de nouveau `Time.zone`&nbsp;: passez-lui `zone:`, comme à la dernière
+ligne ci-dessus.
+
+Les autres méthodes de calendrier (`months_ago`, `months_since`, `years_ago`,
+`years_since`, `yesterday`, `tomorrow`) n’acceptent pas `zone:` et restent
+dans `Time.zone`. Hier, pour un compte, s’écrit
+`now.advance(days: -1, zone: account.time_zone)`.
 
 ## Conditions et recherches
 
