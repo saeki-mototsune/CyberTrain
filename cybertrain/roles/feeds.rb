@@ -10,6 +10,7 @@ module Cybertrain
     # SIGTERM or SIGINT, then their shutdown. No port, no jobs, no
     # scheduler. The Application has booted before #run_feeds is called.
     #
+    #   first    Config#before_start's lambdas (Roles.run_before_start)
     #   starts   the named feeds, the feed supervisor
     #   waits    Roles.wait_stop (TERM, INT, or a feed that keeps dying)
     #   stops    the supervisor, the feeds; the status rows withdrawn after
@@ -44,6 +45,7 @@ module Cybertrain
         busy = Runtime.enter_role("feeds")
         return Roles.refuse(busy) unless busy.empty?
 
+        Roles.run_before_start(config, "feeds")
         Roles.print_banner(config, "feeds: #{(names.empty? ? known : names).join(", ")}")
         # INT as TERM (Ctrl-C), and the handlers given back, as in WorkerRunner.
         previous_term = trap("TERM") { Roles.request_stop }

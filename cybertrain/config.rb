@@ -1193,6 +1193,24 @@ module Cybertrain
       @health_check_timeout = seconds.to_f
     end
 
+    # What the application does before a process starts its work, `[]`:
+    # lambdas taking the role, `"server"`, `"worker"` or `"feeds"`. Each is
+    # called once, in the order added, after boot has checked the
+    # configuration and connected the database and before the listener, the
+    # jobs, the scheduler and the feeds start. The answer is not used; an
+    # exception (a `StandardError`) stops the start: `error: before_start
+    # raised CLASS: MESSAGE`, exit status 1. No command (`migrate`, `db`,
+    # `console`, `jobs`, a task) and no test program calls them. Every
+    # process that starts calls them, so several may at the same time: the
+    # work must be safe to repeat. Name the receiver of each call in the
+    # lambda:
+    #
+    #   c.before_start << ->(role) { MyApp::Boot.prepare(role) }
+    #
+    # @return [Array<Proc>]
+    # @api public
+    attr_reader :before_start
+
     # The path of the realtime endpoint (Stream::Endpoint: Server-Sent
     # Events and WebSocket), `"/cybertrain/stream"`, from
     # `CYBERTRAIN_STREAM_PATH` (an empty value, or `c.stream_path = ""`,
@@ -1670,6 +1688,8 @@ module Cybertrain
       @health_feed_stale = Config.env_int("CYBERTRAIN_HEALTH_FEED_STALE", 180)
       @health_checks = Array.new(0) { -> { "" } }
       @health_check_timeout = 0.5
+      # Typed by its element, as health_checks: the argument is a String.
+      @before_start = Array.new(0) { ->(role) { role.empty? } }
       # The realtime endpoint (Stream, Stream::Endpoint); an empty variable
       # turns it off, as for health_path.
       @stream_path = ENV["CYBERTRAIN_STREAM_PATH"] || "/cybertrain/stream"

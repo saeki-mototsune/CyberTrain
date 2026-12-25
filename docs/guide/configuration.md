@@ -113,6 +113,7 @@ Other attributes have no variable; `config/app.rb` sets them:
 | `max_upload_bytes` | `5242880` (5 MiB) | The largest single uploaded file; it must not exceed `max_body_bytes` |
 | `max_multipart_parts` | `128` | The most parts in one multipart body, text fields included; at most 4096 |
 | `upload_root` | `"storage/uploads"` | Where `Cybertrain::BlobStore` writes; created on the first upload, not at boot |
+| `before_start` | `[]` | Lambdas called with the role before the server, the worker or the feeds start; see [Code that runs before the start](#code-that-runs-before-the-start) |
 
 **CSRF-exempt prefixes:** `csrf_exempt_prefixes` is for an endpoint that
 programs call with a credential of their own, such as `"/api/"`. Each prefix
@@ -416,6 +417,41 @@ most 8 checks run at once in the process; while that many are still
 running, `/up` answers `503 health check timed out` without starting
 another. With
 no check added, `/up` behaves exactly as before.
+
+### Code that runs before the start
+
+Work the application must do with the database before it serves (bring rows
+in line with what `config/app.rb` declares, load a lookup table the feeds
+read from memory) goes into `before_start`: while `config/app.rb` is read,
+the database is not connected yet.
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.before_start << ->(role) { MyApp::Boot.prepare(role) }
+end
+```
+
+Each lambda is called with the role the process starts in, `"server"`,
+`"worker"` or `"feeds"`, and its answer is not used. Name the receiver of
+the call, as above. They are called once each, in the order they were
+added, after the configuration has been checked and the database connected,
+and before the listener, the jobs, the scheduler and the feeds start. A
+lambda that raises a `StandardError` stops the start: the later ones are not
+called, the database is disconnected, and the process prints
+`error: before_start raised ArgumentError: ...` with the exception's class
+and message, and exits with status 1.
+
+- **Every process that starts calls them.** Several servers, or a server and
+  a worker, may do so at the same moment, and under `cybertrain server` each
+  restart after a change does it again. So the work must be safe to repeat:
+  an upsert, not an insert.
+- **No request is answered until the last one has returned.** Leave long
+  work to a [job](background-and-operations.md). Under `cybertrain server`
+  a process that is not ready within 30 seconds is stopped.
+- **Commands do not call them**: not `migrate`, `db`, `console`, `dbconsole`,
+  `jobs`, `feeds status` or a task of `lib/tasks`, and not the program
+  `cybertrain test` runs.
 
 ## MySQL
 

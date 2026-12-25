@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 2fe7261058235091ee3290b01f534b9c30da6d2021269e6d0d2962f0bbeb814d
+source_sha256: 5e95689ea1da290cf4533823427408f820585facccdcc62007b6faebe76d77ab
 ---
 # 配置
 
@@ -107,6 +107,7 @@ end
 | `max_upload_bytes` | `5242880`（5 MiB） | 单个上传文件的最大大小；不得超过 `max_body_bytes` |
 | `max_multipart_parts` | `128` | 一个 multipart 请求体中部分的最大数量，包括文本字段；最多 4096 |
 | `upload_root` | `"storage/uploads"` | `Cybertrain::BlobStore` 写入的位置；在第一次上传时创建，而不是在启动时 |
+| `before_start` | `[]` | 在服务器、worker 或数据订阅启动之前以角色为参数调用的 lambda；见[启动前运行的代码](#code-that-runs-before-the-start) |
 
 **免除 CSRF 的前缀：** `csrf_exempt_prefixes` 用于由程序携带自己的凭据调用的端点，例如 `"/api/"`。每个前缀都必须以 `/` 开头和结尾，且不能只是 `/`，否则启动失败。前缀与发送时的路径进行匹配，所以百分号编码的写法仍会被检查。任何其他路由都不得匹配该前缀下的路径，并且被豁免的控制器不得依赖会话进行身份验证，因为那里仍然会加载会话。
 
@@ -216,6 +217,23 @@ end
 ```
 
 检查是一个不带参数、返回 String 的 lambda：健康时返回 `""`，否则返回 `/up` 以状态 503 回答的正文。像上面那样写明调用的接收者。这些检查在内置检查之后按添加顺序运行（数据库不应答时先报告它，检查不会被调用），第一个非空的返回值就是正文。每个检查在自己的线程上运行，最多等待 `health_check_timeout` 秒（0.5；必须大于 0，否则启动停止）：超时后 `/up` 回答 `503 health check timed out`，抛出 `StandardError` 的检查回答 `503 health check raised`。异常的消息既不发送也不记录，一次轮询仍是通常的两行日志；检查返回的文本按原样发送，所以不要包含密码或令牌。阻塞整个 OS worker 的检查（逐行产生结果很慢的 SQLite 查询、FFI 调用）无法中途打断：请给它内部的调用设超时。进程内同时运行的检查最多 8 个；当它们都还在运行时，`/up` 不再启动新的检查，直接回答 `503 health check timed out`。不添加检查时，`/up` 的行为与以前完全相同。
+
+### 启动前运行的代码
+
+应用在提供服务之前必须借助数据库完成的工作（让数据行与 `config/app.rb` 的声明一致、加载数据订阅从内存读取的查找表），写在 `before_start` 里，因为读取 `config/app.rb` 时数据库还没有连接：
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.before_start << ->(role) { MyApp::Boot.prepare(role) }
+end
+```
+
+调用每个 lambda 时会传入进程启动的角色：`"server"`、`"worker"` 或 `"feeds"`；返回值不会被使用。像上面那样写明调用的接收者。它们在配置检查完毕、数据库连接之后，在监听器、作业、调度器和数据订阅启动之前，按添加顺序各调用一次。抛出 `StandardError` 的 lambda 会使启动停止：后面的 lambda 不再调用，数据库断开连接，进程打印带有异常类名和消息的 `error: before_start raised ArgumentError: ...`，并以状态 1 退出。
+
+- **每个启动的进程都会调用它们。** 多个服务器，或者一个服务器和一个 worker，可能同时调用；在 `cybertrain server` 下，每次修改后的重启也会再次调用。所以这些工作必须可以安全地重复：用 upsert，而不是 insert。
+- **最后一个 lambda 返回之前不会响应任何请求。** 耗时的工作请交给[作业](background-and-operations.md)。在 `cybertrain server` 下，30 秒内没有就绪的进程会被停止。
+- **命令不会调用它们**：`migrate`、`db`、`console`、`dbconsole`、`jobs`、`feeds status` 和 `lib/tasks` 中的任务都不会，`cybertrain test` 运行的程序也不会。
 
 ## MySQL
 
