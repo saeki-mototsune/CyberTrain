@@ -41,7 +41,7 @@ module Cybertrain
           "class_eval" => "ruby.metaprogramming", "class_exec" => "ruby.metaprogramming",
           "module_eval" => "ruby.metaprogramming",
           "unicode_normalize" => "ruby.unicode_normalize", "unicode_normalize!" => "ruby.unicode_normalize",
-          "popen" => "ruby.process", "mktmpdir" => "ruby.tempfile"
+          "popen" => "ruby.process", "mktmpdir" => "ruby.tempfile", "to_csv" => "ruby.csv"
         }.merge(EXTENSIONS).freeze
 
         # Calls without a receiver.
@@ -64,8 +64,8 @@ module Cybertrain
 
         CONSTANTS = {
           "Tempfile" => "ruby.tempfile", "Timeout" => "ruby.timeout", "IPAddr" => "ruby.ipaddr",
-          "YAML" => "ruby.yaml", "Psych" => "ruby.yaml", "URI" => "ruby.uri", "Open3" => "ruby.process",
-          "HashWithIndifferentAccess" => "ruby.active_support"
+          "CSV" => "ruby.csv", "YAML" => "ruby.yaml", "Psych" => "ruby.yaml", "URI" => "ruby.uri",
+          "Open3" => "ruby.process", "HashWithIndifferentAccess" => "ruby.active_support"
         }.freeze
 
         # Reported by the scan of the class that uses it: a concern is
@@ -137,7 +137,7 @@ module Cybertrain
         def call(node, path, in_method)
           name = node.name.to_s
           rule = node.receiver ? METHODS[name] : MACROS[name]
-          rule = nil if rule == "ruby.core_extension" && own_methods.include?(name)
+          rule = nil if %w[ruby.core_extension ruby.csv].include?(rule) && own_methods.include?(name)
           rule ||= by_name(node, name) || other_call(node, name, in_method)
           hit(rule, path, node, name_or_line(rule, node, name)) if rule
         end

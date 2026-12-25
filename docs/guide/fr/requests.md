@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: dc14657f342ab61252a20a450a586f02a5b568c59181702ce04f0e08740b5f77
+source_sha256: dbba7121c2939f7eff20314e3c9443768f50c70863945b54b05685a8368ffa49
 ---
 # Requêtes
 
@@ -224,6 +224,22 @@ end
 ## Téléchargements, cache HTTP et codes de statut
 
 `send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` répond avec les octets et un `Content-Disposition` qui porte le nom à la fois entre guillemets et sous la forme `filename*` de la RFC 5987, si bien que les accents et les guillemets survivent&nbsp;; `disposition: "inline"` l’affiche dans le navigateur. Il envoie les octets sous le `type` donné, il sert donc aux données que l’application a produites&nbsp;; un fichier envoyé par un utilisateur passe par `send_blob`, qui ne laisse jamais un navigateur l’exécuter.
+
+`Cybertrain::Csv.generate` construit le CSV d’un export à partir de lignes (des Array), avec les guillemets et les fins de ligne CRLF de la RFC 4180&nbsp;:
+
+```ruby
+def export
+  csv = Cybertrain::Csv.generate do |out|
+    out << ["Page", "Visitors"]
+    @rows.each { |row| out << [row.path, row.visitors] }
+  end
+  send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
+end
+```
+
+Un champ est nil (un champ vide), une String, un Symbol, un nombre, `true` ou `false`, une Date ou un Time, écrit selon son `to_s`. Un texte qui commence par `=`, `+`, `-`, `@` (ou leurs formes pleine chasse `＝`, `＋`, `－`, `＠`), une tabulation, un CR ou un LF reçoit un `'` en tête&nbsp;: un tableur pourrait l’exécuter comme une formule, et ce genre de texte vient souvent des visiteurs. Les nombres ne sont jamais modifiés&nbsp;: l’Integer `-5` reste `-5`, la String `"-5"` devient `'-5`. Cette marque change les données pour un programme qui relit le fichier&nbsp;; passez `escape_formulas: false` à `generate` pour un fichier qu’aucun tableur n’ouvrira.
+
+Cette protection suppose un fichier lu avec la virgule comme séparateur. Un tableur qui découpe plutôt sur `;` ou sur une tabulation (dans Excel, le `;` dépend des paramètres régionaux) peut commencer une cellule au milieu d’un champ. `generate` met entre guillemets les champs qui en contiennent, ce qui aide mais ne couvre pas tous les cas. Excel peut aussi supprimer le `'` quand il enregistre de nouveau le fichier.
 
 ```ruby
 def show

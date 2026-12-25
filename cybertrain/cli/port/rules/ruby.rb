@@ -107,6 +107,12 @@ module Cybertrain
                write: "`Cybertrain::Net::Address.blocked_reason(ip)` to refuse private addresses; elsewhere " \
                       "#{library}",
                doc: "cybertrain/net/address.rb"
+        define "ruby.csv", :check, :S,
+               found: "`CSV`, `to_csv`",
+               write: "`Cybertrain::Csv.generate { |out| out << row }` for an export: it separates with commas, and " \
+                      "puts a `'` before text a spreadsheet would run as a formula. It does not read CSV: for that, " \
+                      "#{library}",
+               doc: "docs/guide/requests.md"
         define "ruby.yaml", :check, :S,
                found: "`YAML` read by the running application",
                write: "settings in config/app.rb; for other data, #{library}",

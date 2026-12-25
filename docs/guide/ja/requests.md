@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: dc14657f342ab61252a20a450a586f02a5b568c59181702ce04f0e08740b5f77
+source_sha256: dbba7121c2939f7eff20314e3c9443768f50c70863945b54b05685a8368ffa49
 ---
 # リクエスト
 
@@ -219,6 +219,22 @@ end
 ## ダウンロード、HTTP キャッシュ、ステータスコード
 
 `send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` はそのバイト列で応え、`Content-Disposition` にファイル名を引用符付きの形と RFC 5987 の `filename*` の両方で入れるので、アクセント記号や引用符も崩れません。`disposition: "inline"` ならブラウザの中で表示します。バイト列は渡した `type` のまま送るので、アプリが作ったデータ用です。ユーザーがアップロードしたファイルは、ブラウザに実行させない `send_blob` で返してください。
+
+`Cybertrain::Csv.generate` は、行（Array）からエクスポート用の CSV を組み立てます。引用符の付け方と行末の CRLF は RFC 4180 に従います：
+
+```ruby
+def export
+  csv = Cybertrain::Csv.generate do |out|
+    out << ["Page", "Visitors"]
+    @rows.each { |row| out << [row.path, row.visitors] }
+  end
+  send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
+end
+```
+
+フィールドに渡せるのは nil（空のフィールド）、String、Symbol、数値、`true` と `false`、Date、Time で、`to_s` の結果が書かれます。`=`、`+`、`-`、`@`（全角の `＝`、`＋`、`－`、`＠` も）、タブ、CR、LF で始まるテキストには先頭に `'` が付きます。そのままでは表計算ソフトが数式として実行してしまうことがあり、しかもそうしたテキストは訪問者が入力したものであることが多いからです。数値は決して変えません。Integer の `-5` は `-5` のまま、String の `"-5"` は `'-5` になります。この印は、ファイルを読み戻すプログラムにとってはデータの変更です。表計算ソフトで開かないファイルなら、`generate` に `escape_formulas: false` を渡してください。
+
+この保護は、カンマ区切りで読まれるファイルを前提としています。代わりに `;` やタブで区切る表計算ソフト（Excel が `;` を使うかどうかは地域の設定によります）では、フィールドの途中から新しいセルが始まることがあります。`generate` は `;` やタブを含むフィールドを引用符で囲みますが、すべての場合を防げるわけではありません。また、Excel はファイルを保存し直すときに `'` を落とすことがあります。
 
 ```ruby
 def show
