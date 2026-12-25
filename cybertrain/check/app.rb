@@ -36,7 +36,7 @@ module Cybertrain
                   Gen::MailboxScan::Error, Gen::MailerScan::Error, Gen::ModelScan::Error, Gen::TaskScan::Error].freeze
 
       # What gen checks that no rule reads: gen-refused asks for each.
-      OTHER_DECLARATIONS = [:view_requires, :adapter, :tasks, :jobs, :mailers, :mailboxes, :locales].freeze
+      OTHER_DECLARATIONS = %i[view_requires adapter environments tasks jobs mailers mailboxes locales].freeze
 
       # The directories whose Ruby is the application's, gen/ not among them.
       RUBY_DIRS = %w[app lib config db bin test].freeze
@@ -270,6 +270,7 @@ module Cybertrain
           when :adapter
             printed([Gen::Dialect.entry_conflict_of(".")].reject(&:empty?))
             printed(Gen::Runner.partial_index_refusals(".")) if Gen::Dialect.of(".").mysql?
+          when :environments then printed([Gen::EnvironmentsEmitter.problem(".")].reject(&:empty?))
           when :tasks then Gen::TaskScan.outputs(".")
           when :jobs then Gen::JobScan.scan_dir("./app/jobs")
           when :mailers then Gen::MailerScan.scan_dir("./app/mailers")

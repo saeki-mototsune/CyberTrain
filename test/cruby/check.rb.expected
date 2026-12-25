@@ -13,8 +13,10 @@ ok   a rule stopped by what should not be so: never passed, never `no problems`
 ok   Ruby that does not parse, in app, lib, config and bin; not a template of a generator's, nor a test
 ok   what config/routes.rb and db/schema.rb print goes to stderr
 ok   an exit, an abort or any error there: gen refuses it, at its line
+ok   an environment gen refuses: at its file, once
+ok   environment files that would never run: once, with the line to add
 ok   a link to nowhere: refused as gen does, or no matter to it
 ok   TERM ends it, and the gen it runs
 ok   a failure of its own is 2, never 1
 ok   without the framework's packages, the translations alone are not checked, and nothing fails
-19 tests, 81 assertions, 0 failures
+21 tests, 85 assertions, 0 failures

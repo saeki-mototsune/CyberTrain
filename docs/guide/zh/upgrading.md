@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 11c7fe199fbc762c768ca255b48b56cf639a09866bb486bda7efda60f1872132
+source_sha256: a18ce6bd646475238a831a34d5a94d6e9f97ed36a032fb080d35390aef8e6226
 ---
 # 升级
 

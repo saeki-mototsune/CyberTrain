@@ -232,6 +232,24 @@ test "an exit, an abort or any error there: gen refuses it, at its line" do
   end
 end
 
+test "an environment gen refuses: at its file, once" do
+  dir = copy("blog")
+  File.write(File.join(dir, "config/environments/local.rb"), "Cybertrain.configure { |c| }\n")
+  [[], ["--freshness"]].map { |args| Thread.new { json(dir, *args) } }.map(&:value).each do |status, report|
+    assert_equal [1, [["gen-refused", "config/environments/local.rb", 1, "'local' is a reserved environment name"]]],
+                 [status, report["findings"].map { |f| f.values_at("rule", "file", "line", "message") }]
+  end
+end
+
+test "environment files that would never run: once, with the line to add" do
+  dir = copy("blog")
+  edit(dir, "config/app.rb") { |text| text.sub(/^require_relative "\.\.\/gen\/environments"\n/, "") }
+  _, report = json(dir, "--freshness")
+  found = report["findings"].select { |f| f["rule"] == "gen-refused" }
+  assert_equal ["config/environments/development.rb"], found.map { |f| f["file"] }
+  assert found[0]["message"].end_with?("require_relative \"../gen/environments\"")
+end
+
 test "a link to nowhere: refused as gen does, or no matter to it" do
   runs = %w[app/models/gone.rb app/views/articles/gone.html.erb config/locales/gone.yml].map do |file|
     dir = copy("blog")

@@ -79,7 +79,9 @@ module Cybertrain
         refusals = message.nil? ? [] : [Refusal.read(message, frames, @root, "bin/gen.rb")]
         # gen prints some refusals instead of raising them.
         if !ok && message.nil? && stale.empty?
-          printed, notes = notes.partition { |line| line.match?(Refusal::PLACED) }
+          # A refusal's later lines have no place of their own.
+          notes, printed = notes.slice_before { |line| Refusal.placed?(line) }.map { |part| part.join("\n") }
+                                .partition { |text| !Refusal.placed?(text) }
           if printed.empty?
             printed, notes = [[notes.join("\n")], []]
             printed = ["gen ends with an error and does not say why"] if printed[0].empty?

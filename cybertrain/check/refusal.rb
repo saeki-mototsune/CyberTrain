@@ -7,6 +7,10 @@ module Cybertrain
       # "app/models/post.rb:3: ...", the form gen's refusals take.
       PLACED = /\A(?:\.\/)?([^\s:]+\.\w+):(\d+): (.+)\z/m
 
+      # "config/environments/local.rb: ..." or "... would never run: ...",
+      # for a file as a whole.
+      FILE = /\A(?:\.\/)?((?:app|config|db|lib|bin)\/[^\s:]+\.\w+)(?:: | (?=\S))(.+)\z/m
+
       # @param text [String] the message
       # @param frames [Array<String>] the exception's backtrace, for a
       #   message without a place: the first frame in the application, which
@@ -18,11 +22,17 @@ module Cybertrain
         placed = text.match(PLACED)
         return new(placed[1], placed[2].to_i, placed[3].strip) if placed
 
+        whole = text.match(FILE)
+        return new(whole[1], 1, whole[2].strip) if whole
+
         own = place(frames, root)
         return new(own[1], own[2].to_i, text.strip) if own
 
         new(fallback, 1, text.strip)
       end
+
+      # Whether text says where: in a line of a file, or in a file.
+      def self.placed?(text) = text.match?(PLACED) || text.match?(FILE)
 
       # What stopped gen, in words, for an exception that is none of gen's
       # own refusals: a file it cannot read (a dangling link), or an `exit`
