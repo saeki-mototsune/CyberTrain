@@ -13,7 +13,7 @@ require "cybertrain/test/client"
 # in-memory database. Cybertrain::JobsPage's row actions are called
 # directly too. SQLite is FFI, so the snapshot comes from the compiled
 # binary (spikes/NOTES.md rule 23).
-# cybertrain-test: standalone -- its fixture's gen/app.rb makes every bundled test that boots an application need an encryption key (D143)
+# cybertrain-test: bundle gen_app -- its fixture's gen/app.rb makes every bundled test that boots an application need an encryption key (D143)
 require_relative "fixtures/gen_app/gen/app"
 
 DB = Cybertrain::DB

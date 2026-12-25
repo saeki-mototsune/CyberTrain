@@ -15,6 +15,7 @@ require_relative "fixtures/gen_app/config/routes"
 # (Job.register), so the job runtime too. That runtime links SQLite through FFI, which
 # CRuby cannot load: the snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23), not from `spin test --regen`.
+# cybertrain-test: bundle gen_app -- its fixture's gen/app.rb makes every bundled test that boots an application need an encryption key (D143)
 require_relative "fixtures/gen_app/gen/app"
 
 FIXTURE = "test/fixtures/gen_app"

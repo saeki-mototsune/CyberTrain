@@ -16,6 +16,7 @@ require_relative "fixtures/gen_app/config/routes"
 # into Post at its `include`, between `validates :title, presence: true`
 # and the rules below it. The program links SQLite through FFI: its
 # snapshot comes from the compiled binary (script/regen-snapshot).
+# cybertrain-test: bundle gen_app -- its fixture's gen/app.rb makes every bundled test that boots an application need an encryption key (D143)
 require_relative "fixtures/gen_app/gen/app"
 
 FIXTURE = "test/fixtures/gen_app"

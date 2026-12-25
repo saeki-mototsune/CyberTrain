@@ -18,6 +18,7 @@ require_relative "fixtures/gen_app/config/routes"
 # ApplicationController includes Stamped. Like test/gen_routes_compiles.rb,
 # this program links SQLite through FFI: its snapshot comes from the
 # compiled binary (script/regen-snapshot).
+# cybertrain-test: bundle gen_app -- its fixture's gen/app.rb makes every bundled test that boots an application need an encryption key (D143)
 require_relative "fixtures/gen_app/gen/app"
 
 FIXTURE = "test/fixtures/gen_app"
