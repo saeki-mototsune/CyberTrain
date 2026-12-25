@@ -1,7 +1,8 @@
-# `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
+# `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
 # (docs/design.md D83, D228): every test of the application in one program.
 # The arguments are checked first (Test::Args, the same parser the program
-# filters with). Then the tests run under CRuby (CrubyTest), or, with
+# filters with), and the application's rules with it unless --skip-check says
+# not to (CrubyTest.precheck: an error stops here). Then the tests run under CRuby (CrubyTest), or, with
 # --compiled, as Spinel compiles them: gen writes gen/tests.rb and
 # gen/test/** (Build.run_tool: build/bin/gen as it is while its sources are
 # unchanged, else built first), gen/tests.rb is compiled into
@@ -93,9 +94,46 @@ module Cybertrain
           CrubyTest.ruby_problem
         end
 
+        # The same for the check's rules, which need less of it.
+        def check_ruby_problem
+          CrubyTest.ruby_problem(false)
+        end
+
+        # A ruby of CrubyTest's in root in place of this process: its output
+        # and its exit status are the command's, and a signal reaches it.
+        def become(root, command)
+          $stdout.flush
+          $stderr.flush
+          exec("/bin/sh", "-c", "cd #{Shell.quote(root)} && exec #{command}")
+          127
+        end
+
+        # Runs the rules in root, their output on stderr; their exit
+        # status, 2 (no answer) when a signal ended them. A TERM for this
+        # process ends them, and then it.
+        def run_rules(root, command)
+          pid = Process.spawn("/bin/sh", "-c", "cd #{Shell.quote(root)} && exec #{command} 1>&2")
+          stopped = false
+          previous = trap("TERM") do
+            stopped = true
+            Process.kill("TERM", pid)
+          end
+          Process.wait(pid)
+          code = $?.exitstatus
+          trap("TERM", previous)
+          Process.kill("TERM", Process.pid) if stopped
+          code.nil? ? 2 : code
+        end
+
         # The application's packages, found without spin.
         def packages(root)
           Packages.resolve(root)
+        end
+
+        # Prints a line about the command itself on stderr.
+        def tell(text)
+          $stderr.puts text
+          nil
         end
 
         # Prints a line of the command's own (not the test run's) on
@@ -110,13 +148,14 @@ module Cybertrain
       # The command; its exit status: the test run's (0 or 1), 2 for bad
       # arguments, a database the bundle refuses to empty or a CRuby that
       # cannot run the tests, 1 when gen, the compile or the bundle (gen's
-      # refusal of duplicate helpers) fails.
+      # refusal of duplicate helpers) fails or the check finds an error.
       # @param root [String]
       # @param argv [Array<String>]
       # @return [Integer]
       def self.run(root, argv, runner = Runner.new)
-        compiled = compiled?(argv)
-        argv = without_compiled(argv)
+        compiled = option?(argv, COMPILED_FLAG)
+        checked = !option?(argv, CrubyTest::SKIP_CHECK)
+        argv = without_option(without_option(argv, COMPILED_FLAG), CrubyTest::SKIP_CHECK)
         files = TestFiles.list(root)
         # Before any step: a compile takes minutes. Parsed against the
         # absolute root, as the bundle parses against Dir.pwd, so an
@@ -130,6 +169,8 @@ module Cybertrain
           runner.say("0 tests, 0 assertions, 0 failures")
           return 0
         end
+        return 1 if checked && !CrubyTest.precheck(root, runner)
+
         compiled ? run_compiled(root, argv, runner) : CrubyTest.run(root, argv, runner)
       end
 
@@ -157,21 +198,22 @@ module Cybertrain
         status
       end
 
-      # Whether argv asks for the compiled run.
-      def self.compiled?(argv)
-        without_compiled(argv).size < argv.size
+      # Whether argv has the option word.
+      def self.option?(argv, word)
+        without_option(argv, word).size < argv.size
       end
 
-      # argv without --compiled, for the program, which does not know it.
-      # The word is an option only before `--` and not as -n's value.
-      def self.without_compiled(argv)
+      # argv without word (--compiled, --skip-check), for the program, which
+      # does not know it. The word is an option only before `--` and not as
+      # -n's value.
+      def self.without_option(argv, word)
         out = Array.new(0) { "" }
         options = true
         i = 0
         while i < argv.size
           arg = argv[i]
           i += 1
-          next if options && arg == COMPILED_FLAG
+          next if options && arg == word
 
           out << arg
           options = false if arg == "--"

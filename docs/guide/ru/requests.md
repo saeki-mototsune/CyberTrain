@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 11c519c6209fbab0889c9016d1d94af465020f14c27bc7d1377b83432ea3cc58
+source_sha256: 29dd2b34b50d52e8726f80a11e550867a740f977abb6b6be6027c46cde62ef8a
 ---
 # Запросы
 
@@ -455,7 +455,7 @@ class AdminController < ApplicationController
 end
 ```
 
-`skip_after_action :log_response, only: :health` убирает именованный after-колбэк так же, как `skip_before_action` убирает before-колбэк.
+`skip_after_action :log_response, only: [:health]` убирает именованный after-колбэк так же, как `skip_before_action` убирает before-колбэк.
 
 ## Строки запроса и тела
 

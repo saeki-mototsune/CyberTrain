@@ -1,0 +1,10 @@
+ok   a component there is not: where its name stands, and the one meant
+ok   one with no name close to it: what to add
+ok   a misspelled keyword is one finding, repaired by its edit
+ok   a missing keyword, and one it does not take
+ok   collection: with another keyword, or of a component that has none
+ok   a disable comment above it
+ok   a template nothing renders: a warning
+ok   silent: names and components as they may be written
+ok   silent, and counted: a computed name, and a builder of the application's own
+9 tests, 34 assertions, 0 failures

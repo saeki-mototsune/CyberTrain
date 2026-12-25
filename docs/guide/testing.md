@@ -129,6 +129,11 @@ last line of the output says which one it was.
 ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
 ```
 
+Either way the rules of `cybertrain check` run first, in about a second, and
+an error of theirs stops the command with exit status 1 before any test;
+`--skip-check` goes without them
+([Checking an application](check.md#before-a-build-and-a-test)).
+
 When CRuby cannot run the tests, `cybertrain test` prints one line that says
 why, `preview unavailable: <reason>`, and exits 2: no `ruby` on `PATH` or one
 older than 3.2, a Ruby that cannot load `fiddle`, a package of `spin.lock`
@@ -1355,8 +1360,10 @@ does before you push. A red `compiled` on `main` is a change that cannot be
 released: fix it before anything else is merged.
 
 `cybertrain check` answers, without Spinel and without writing a file,
-whether `spin.lock` is what `spin lock` would write and whether `gen/` is
-what gen would write. It exits 1 and names what is stale.
+whether `spin.lock` is what `spin lock` would write, whether `gen/` is what
+gen would write, and whether the partials, helpers, routes, actions and
+translations the code names exist. It exits 1 for an error and names each
+one's file and line ([Checking an application](check.md)).
 
 Both jobs call the
 `setup-cybertrain` action of this repository

@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 7a85e8d54854a42523d38e335ad3772322dbc76962c85f5ff61d157359b7a299
+source_sha256: 9340028788d5914876c6a521fcf45a71f569016ee6643304e968f48e06b3f47c
 ---
 # Installer cybertrain
 
@@ -184,7 +184,7 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   sa compilation (`./build/bin/gen`&nbsp;; `spin build NAME --
   --incremental` si un fichier Ruby est plus récent que
   `build/bin/NAME`&nbsp;; `spin run NAME`, ou `spin run NAME -- PORT`).
-- `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]` compile NAME avec
+- `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]` compile NAME avec
   `app/views/` et `public/` intégrés et assemble `dist/` (le binaire,
   `public/`, `storage/`, `tmp/`). Avec `--static`, le binaire n’a
   besoin d’aucune bibliothèque partagée
@@ -194,18 +194,35 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   `--desktop`, c’est un programme pour l’ordinateur de son utilisateur, en un
   seul fichier
   ([Une application pour l’ordinateur de son utilisateur](how-it-works.md#an-application-for-its-users-own-computer)). Avec
-  `--no-embed-public`, `public/` n’est pas intégré.
+  `--no-embed-public`, `public/` n’est pas intégré. Les règles de
+  `cybertrain check` s’exécutent d’abord&nbsp;; `--skip-check` s’en passe.
 - `cybertrain console` ouvre IRB sur l’application, exécuté par Fluxpinel
   ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère et
+- `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère et
   exécute tous les tests de `test/` en un seul programme, en gardant les tests
   que les arguments désignent&nbsp;: sous CRuby, sans Spinel, ou avec
   `--compiled` compilé comme une version livrée (seulement quand quelque chose a
   changé), l’exécution qui dit qu’une modification est terminée (voir
-  [Tester une application](testing.md#running-the-tests)).
-- `cybertrain check` dit si `spin.lock` et `gen/` sont à jour, sans Spinel et
-  sans écrire de fichier&nbsp;; il sort avec le code 1 si l’un est périmé
-  ([Intégration continue](testing.md#continuous-integration)).
+  [Tester une application](testing.md#running-the-tests)). Ici aussi, les
+  règles de `cybertrain check` s’exécutent d’abord, sauf avec `--skip-check`.
+- `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` trouve les
+  partiels, helpers, routes, actions et traductions que le code nomme et que
+  l’application n’a pas, et dit si `spin.lock` et `gen/` sont à jour, sans
+  Spinel et sans écrire de fichier&nbsp;; il sort avec le code 1 en cas
+  d’erreur. `--format=json` s’adresse à un programme, avec `--strict` un
+  avertissement échoue aussi, et `--enable` exécute une règle désactivée par
+  défaut ([Vérifier une application](check.md)).
+- `cybertrain gen` réécrit `gen/` à partir des déclarations de l’application,
+  sans Spinel et sans exécuter ni les règles ni les tests. `cybertrain
+  server`, `build` et `test` le font d’eux-mêmes.
+- `cybertrain port --report RAILS_APP [--full | --json]` lit une application
+  Rails, sans l’exécuter, et affiche ce que demande un portage vers
+  CyberTrain ([Demander un rapport](migrating-from-rails.md#ask-for-a-report)).
+- `cybertrain port --record RAILS_APP` place un enregistreur de requêtes dans
+  une application Rails, et `cybertrain port --compare RECORDING [--only PATH]
+  [--accept FILE] [--url URL] [--full]` rejoue l’enregistrement sur
+  l’application CyberTrain de ce répertoire et affiche ce qu’elle répond
+  autrement ([Comparer les réponses](migrating-from-rails.md#compare-the-answers)).
 - `cybertrain update [VERSION] [--skip-test]` fait passer l’application à la version
   de cette commande&nbsp;: elle modifie `spin.toml`, `spin.lock`, le
   `Dockerfile` et le workflow de CI, puis reverrouille et lance les
