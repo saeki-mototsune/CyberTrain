@@ -225,6 +225,7 @@ class Photo < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    else unknown_attribute__write!(name)
     end
     nil
   end

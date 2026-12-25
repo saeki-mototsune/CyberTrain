@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: f7527dafee830cefcd57e24ac205391c771278680f47a431d119df2dc2583f3a
+source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
 ---
 # アップグレード
 
@@ -189,6 +189,17 @@ cybertrain build
 4. キーが文字列のカラムである必須の `belongs_to` は、整数のカラムの 0 と同じく、キー `"0"` を「can't be blank」で拒むようになりました。`"0"` は、保存済みのどのレコードの id でもありません。行に親の id を入れるか、関連付けを `optional: true` と宣言してください。
 
 `includes`、`preload`、`with_attached_*` は、`first`、`last`、`find`、`find_by`、`find_by!`、`find_each` でも先読みするようになりました（[`includes` による先読み](associations.md#preloading-with-includes)）。0.6.1 が先読みしたのは `to_a` と `each` だけで、関連付けは読んだときにクエリを実行していました。変更は必要ありません。そうしたレコードの関連付けをめったに読まないところでは、`includes` を外してください。そのクエリが毎回実行されるようになったためです。
+
+`new`、`create`、`update`、`assign_attributes` は、モデルに書き込むメソッドのない名前に `Cybertrain::UnknownAttributeError` を出すようになりました。0.6.1 はその名前を捨てていたので、値は失われていました。`cybertrain check` は、読み取れる名前を見つけます。モデルにあるより多くの名前を通す `params.permit` は、いつも見つけられるわけではありません。テストを実行し、その名前を `permit` から外すか、モデルに `attr_accessor` を加えてください。モデルのファイルに自分で書いたライター（`def handle=(text)`）は、その名前で呼ばれるようになりました。0.6.1 は無視していました。
+
+モデルに自分で書いた `update!`、`destroy!`、`generate_token_for`、`find_by_token_for` という名前のメソッドは、フレームワークの同名のメソッドを置き換えることになります。
+
+### 0.6.1 から：ビュー
+
+- コントローラーの `render "bits/part"` は、Rails と同じく `app/views/bits/part.html.erb` を指します。0.6.1 はコントローラー自身のディレクトリの下を探していました。その場合は `render "articles/bits/part"` と書いてください。
+- `config/app.rb` で `c.csrf = false` にしているとき、フォームと `csrf_meta_tags` はトークンを書かなくなりました。
+- メールやブロードキャストの中の `*_url` ヘルパーは、`Cybertrain::Views::OutsideRequest` を出さず、`Cybertrain.url_root` で始まる URL を返します。使う前に `config/app.rb` で設定してください。
+- `stylesheet_link_tag` と `javascript_include_tag` は、これまで無視していたオプションを属性として書きます。
 
 ### 0.6.1 から：メール
 

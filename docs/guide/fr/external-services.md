@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 217bd49b668ab1060cac177e6846c5d4418ae02f48cb87ab88748cc6e19d5f17
+source_sha256: 3da3398c8f8f2f80cb95647c066a92224e016f5549620ec6243b203c56ca7757
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -814,10 +814,11 @@ UserMailer.welcome(user).deliver_now
   existe&nbsp;; `layout false` pour aucun). Une vue et un layout `.text.erb`
   affichent `<%= %>` sans échappement, comme Rails traite le text/plain&nbsp;;
   ceux en HTML échappent. Les vues sont rendues hors d’une requête&nbsp;: les
-  helpers de chemin marchent&nbsp;; les helpers liés à la requête (les helpers
-  `*_url`, `params`, `flash`, `current_page?`, `csrf_meta_tags`, ...) lèvent
-  `Views::OutsideRequest`, donc construisez les liens à partir d’un réglage
-  (le `PasswordsMailer` généré prend l’URL en argument). `t(".greeting")` dans une vue lit
+  helpers de route marchent dans les vues et dans les actions, et un `*_url`
+  commence par `Cybertrain.url_root`&nbsp;: réglez-le dans `config/app.rb`
+  (`http://localhost:3000` sinon). Les helpers liés à la requête (`params`,
+  `flash`, `current_page?`, `csrf_meta_tags`, ...) lèvent
+  `Views::OutsideRequest`. `t(".greeting")` dans une vue lit
   `user_mailer.welcome.greeting`.
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
   Un sujet omis est celui du dictionnaire, `user_mailer.welcome.subject`,

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: dbba7121c2939f7eff20314e3c9443768f50c70863945b54b05685a8368ffa49
+source_sha256: 81f21c8fe4dbc1dcc3464aae67e67b90ad484eb782ae8b63b67e895949ad87a1
 ---
 # 请求
 
@@ -163,7 +163,7 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 after_action { |c| c.response.drop_header("Vary") }
 ```
 
-没有 `respond_to` 时，动作在 `<action>.<format>.erb` 存在时渲染它（`create.turbo_stream.erb`，不带布局，使用该格式的内容类型），不存在时以 406 响应；对 html 则在布局中渲染 `<action>.html.erb`。动作用 `render json:` 返回 JSON。在块中，`render :edit` 渲染该块所匹配格式的模板（`format.turbo_stream` 中是 `edit.turbo_stream.erb`）。
+没有 `respond_to` 时，动作在 `<action>.<format>.erb` 存在时渲染它（`create.turbo_stream.erb`，不带布局，使用该格式的内容类型），不存在时以 406 响应；对 html 则在布局中渲染 `<action>.html.erb`。动作用 `render json:` 返回 JSON。在块中，`render :edit` 渲染该块所匹配格式的模板（`format.turbo_stream` 中是 `edit.turbo_stream.erb`）。`render "sessions/new"` 渲染 `app/views` 中另一个目录的模板；它用不带目录的名称渲染的 partial，会在当前控制器的目录中查找。
 
 控制器用 `turbo_stream` 构建 Turbo Stream 响应（turbo-rails 的构建器：`replace`、`update`、`append`、`prepend`、`before`、`after` 各接受一个目标以及带 `locals:` 的 `partial:` 或 `html:` 之一，还有 `remove`）：
 
@@ -292,6 +292,18 @@ end
 通过网络而不是环回地址访问应用的代理，则按地址列出：`config.trusted_proxies` 取自 `CYBERTRAIN_TRUSTED_PROXIES`，接收以逗号分隔的 IPv4 或 IPv6 地址或 CIDR（`CYBERTRAIN_TRUSTED_PROXIES=172.16.0.0/12,10.0.0.0/8`，或单个 `172.18.0.2`）。来自其中任一范围内的连接，会得到与上文环回连接相同的处理：取 `X-Forwarded-For` 的最后一个地址，并以同样的方式校验。IPv4 条目也匹配其地址的 IPv4 映射形式（`::ffff:172.18.0.2`），对端的 `%zone` 会被忽略。不是地址或 CIDR 的条目，或前缀超过 `/32`（IPv4）或 `/128`（IPv6）的条目，会让服务器在启动时停止。`CYBERTRAIN_TRUSTED_PROXY=1` 是 `127.0.0.0/8,::1` 的简写，两者可以叠加。
 
 这正是 Kamal 的情形：kamal-proxy 运行在自己的 Docker 容器中，从它在 Docker 网络上的地址发起连接，所以 `cybertrain new` 写出的 `config/deploy.yml` 设置了 `CYBERTRAIN_TRUSTED_PROXIES: 172.16.0.0/12`（Docker 的默认地址范围；如果你的网络使用其他范围，请修改它，参见 `docker network inspect kamal`）。不要设置 Kamal 的 `proxy.forward_headers`：在 `ssl: true` 时，kamal-proxy 会自己设置 `X-Forwarded-For`，而不是转发客户端发来的值。只列出客户端无法从中发起连接的网络：位于所列网络内的任何人，都能自选限流所计数的地址。
+
+## 旧浏览器：`allow_browser`
+
+```ruby
+class ApplicationController < Cybertrain::Controller
+  allow_browser versions: :modern
+end
+```
+
+与 Rails 一样，比 `versions:` 所允许的更旧的浏览器会以状态 406 得到 `public/406-unsupported-browser.html`；该文件不存在时，得到一行纯文本。`:modern` 指 Safari 17.2、Chrome 120、Firefox 121 和 Opera 106 及以上版本，不允许 Internet Explorer。也可以用 Hash 指定版本，`versions: { safari: 16.4, firefox: 121, ie: false }`，其中 `false` 拒绝所有版本。未列出的浏览器、机器人和没有 `User-Agent` 的客户端都会放行。
+
+用 `only:` 和 `except:` 选择动作。`block: :old_browser` 指定一个由控制器定义、代为响应的方法；不接受 Rails 的 lambda。
 
 ## 请求 ID
 

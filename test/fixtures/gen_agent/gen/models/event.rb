@@ -478,6 +478,7 @@ class Event < Cybertrain::Model
     when :slots_attributes then assign_slots_attributes__nested(value)
     when :badge_attributes then assign_badge_attributes__nested(value)
     when :notify then @notify = Cybertrain::Cast.bool_or_nil(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

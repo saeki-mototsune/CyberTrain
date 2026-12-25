@@ -1156,10 +1156,14 @@ module Cybertrain
     end
 
     # Whether the relation matches any row (a `SELECT 1 ... LIMIT 1`).
-    # Conditions go on the relation, not the call: `Post.where(slug: s).exists?`.
+    # A model's own also takes an id or conditions: `Post.exists?(5)`,
+    # `Post.exists?(slug: s)`.
     # @return [Boolean]
     # @api public
-    def exists?
+    def exists? = row_found__sql?
+
+    # @api private
+    def row_found__sql?
       return false if @limit == 0 || @none
 
       # Under distinct, `SELECT DISTINCT 1` is one row, so an offset would

@@ -1,5 +1,5 @@
 ---
-source_sha256: a176989e6a47683dc9de0263c7bd2b3d8300ea37c148b38e038a55540bf11786
+source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -201,13 +201,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` — ошибка, хотя исключения нет: запись отбрасывает ключ, и значение никогда не сохраняется. Исправляйте её так же, как опечатку в имени столбца.
+`model-unassignable-key` — это `Cybertrain::UnknownAttributeError`, которую строка бросает при выполнении. Исправляйте её так же, как опечатку в имени столбца.
 
 Чтобы узнать, что такое `@article`, проверка идёт по коду, который его задаёт: класс модели, запись, отношение, Array записей, String, Time. Она сообщает об имени, только если смогла прочитать все места, дающие значение, и ни у одного из возможных там классов этого имени нет. Поэтому она молчит о параметре метода, если не видит всех, кто его вызывает, о переменной, которую задаёт непрочитанный метод, об Array, который может изменить код, за которым она не уследила, о методе, определённом дважды, и о классе, открытом через `method_missing`, `class_eval` или неизвестный `include`. О том, что значение может быть nil, не сообщается.
 
@@ -257,7 +257,7 @@ end
 ```text вывод — cybertrain check
 this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
 Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
-Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+Article has no attribute "email": it raises when a request sends it [params-unassignable]
 ```
 
 По `model:` или `url:` проверка знает, каким действиям отправляется форма, и следит за тем, что они читают: `permit`, `expect`, `params[:name]`, а также колбэки и concerns, которые выполняются вместе с ними. Отключённое поле, поле только для чтения, поле, нужное лишь скрипту (`data:`), и поле, имя которого встречается в коде где-то ещё, не проверяются, как и действие, передающее параметры туда, куда проверка последовать не может. `<input>`, написанный на HTML, не рассматривается.

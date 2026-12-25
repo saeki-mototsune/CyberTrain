@@ -174,14 +174,14 @@ end
 
 test "a permitted name the record has no attribute for" do
   app = list("params.require(:article).permit(:titel, :body)", FORM => ["    <%= f.text_field :title %>\n", ""])
-  assert_equal ["#{CONTROLLER}:113 warning params-unassignable: Article has no attribute \"titel\": what is permitted " \
-                "here is dropped"], app.findings
+  assert_equal ["#{CONTROLLER}:113 warning params-unassignable: Article has no attribute \"titel\": it raises when " \
+                "a request sends it"], app.findings
   assert_silent app.repair
   assert app.text(CONTROLLER).include?("permit(:title, :body)")
 
   app = list("params.expect(article: [:title, :body, :nickname, comments_attributes: [:body]])")
-  assert_equal ["Article has no attribute \"nickname\": what is permitted here is dropped",
-                "Article has no attribute \"comments_attributes\": what is permitted here is dropped"],
+  assert_equal ["Article has no attribute \"nickname\": it raises when a request sends it",
+                "Article has no attribute \"comments_attributes\": it raises when a request sends it"],
                app.report.findings.map(&:message)
   assert_equal "declare accepts_nested_attributes_for :comments in Article", app.report.findings.last.fixes.first.description
 end

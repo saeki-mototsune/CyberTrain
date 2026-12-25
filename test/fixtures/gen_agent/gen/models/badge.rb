@@ -169,6 +169,7 @@ class Badge < Cybertrain::Model
     when :event_id then @event_id = Cybertrain::Cast.int(value)
     when :color then @color = Cybertrain::Cast.str_or_nil(value)
     when :event then self.event = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

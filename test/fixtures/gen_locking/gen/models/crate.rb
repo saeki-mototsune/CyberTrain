@@ -103,6 +103,7 @@ class Crate < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :label then @label = Cybertrain::Cast.str_or_nil(value)
     when :lock_version then @lock_version = Cybertrain::Cast.int_or_nil(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

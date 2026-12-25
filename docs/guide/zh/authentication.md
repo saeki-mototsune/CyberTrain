@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
-source_sha256: 99cc41bc2bb1cf8441a73d5e9c3b69cac81145df36bc01b5ee422366e5162ca2
+source_sha256: 4b5bc5f5a84bcd3271602caf0e79378c710d97b947001a48919e1999864753c6
 ---
 # 认证
 
@@ -174,6 +174,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 | API | 作用 |
 | --- | --- |
 | `Cybertrain::Password` | PBKDF2-HMAC-SHA256 摘要：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`pad_failure`、`needs_rehash?`、`rehash_bcrypt`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25、D101）；`verify?` 也能读取 Rails 的 bcrypt 摘要（D97） |
+| `has_secure_password`、`generates_token_for` | 模型的密码和签名令牌，与 Rails 相同（[密码与签名令牌](models.md#passwords-and-signed-tokens)） |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` 返回 `"<id>--<expires>--<hmac>"`；`id_from(token)`；`valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | 邮件方法返回的对象：`deliver_later`（作业）或 `deliver_now` |
 | `Session#restart_lifetime!`、`stamp_lifetime!(seconds, persistent)` | 一次登录自己的有效期，以及浏览器会话 cookie |

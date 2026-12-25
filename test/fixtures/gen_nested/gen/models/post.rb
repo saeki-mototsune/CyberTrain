@@ -196,6 +196,7 @@ class Post < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :comments_attributes then assign_comments_attributes__nested(value)
     when :summary_attributes then assign_summary_attributes__nested(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

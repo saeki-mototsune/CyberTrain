@@ -96,6 +96,7 @@ class Essay < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str(value)
     when :content then self.content = Cybertrain::Cast.str(value)
     when :summary then self.summary = Cybertrain::Cast.str(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

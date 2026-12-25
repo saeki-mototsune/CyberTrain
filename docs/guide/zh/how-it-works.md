@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 244ffd1d2161c56b9d5f91e62f43175f1d1ef9fa11e2029ec61cff84787e9fea
+source_sha256: 219401d487adfa5038db2569ea4736d4f09aaa6c42d41b2d1e6fdb2b75160815
 ---
 # 工作原理
 
@@ -318,7 +318,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | Propshaft、importmap-rails | 相同的目录布局（`app/assets`、`app/javascript`、`vendor/javascript`、`config/importmap.rb`），由 `spin run gen` 加上摘要写入 `public/assets/`；用 `cybertrain importmap pin [--download]` 代替 `bin/importmap pin`，不内置 Turbo（[资源](assets.md)） |
 | Rails 的 i18n、rails-i18n 的词典、`I18n.t`、`t(".title")` | 相同的 API 和键，捆绑英语和日语；`config/locales/*.yml` 由 `spin run gen` 从一个 YAML 子集（没有锚点、别名或标签）编译进程序，列表通过 `I18n.translate_list` 获取（[国际化](i18n.md)） |
 | Action Cable、`turbo_stream_from`、`broadcast_append_to` | 相同的辅助方法名称，基于签名的流，从应用数据库中的一张表通过 Server-Sent Events 或 WebSocket 投递；没有频道类（[实时](realtime.md)） |
-| `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` 写出同样的结构，外加一个注册页面；密码使用 PBKDF2-HMAC-SHA256（Rails 写入的 bcrypt 摘要可以校验，并在登录时被替换）；密码重置、确认、锁定和保持登录也会像 Devise 所增加的那样一并生成（[认证](authentication.md)） |
+| `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` 写出同样的结构，外加一个注册页面，模型也可以自己声明 `has_secure_password`（[密码与签名令牌](models.md#passwords-and-signed-tokens)）；密码使用 PBKDF2-HMAC-SHA256（Rails 写入的 bcrypt 摘要可以校验，并在登录时被替换）；密码重置、确认、锁定和保持登录也会像 Devise 所增加的那样一并生成（[认证](authentication.md)） |
 | Active Storage、`has_one_attached :cover` | 基于 Rails 的表和磁盘布局的 `has_one_attached` / `has_many_attached`，存储在磁盘或兼容 S3 的存储桶中，有 `variant` 和直接上传（[附加文件](attachments.md#attached-files)、[图像变体](attachments.md#image-variants)、[直接上传](attachments.md#direct-uploads)）；或者由 `cybertrain generate attachment` 写出五个 `cover_*` 列和归应用所有的模型方法，由 `send_blob` 提供（[添加封面图片](advanced-tutorial.md#attachments)） |
 | Action Text、`has_rich_text :content` | 基于 Rails 的 `action_text_rich_texts` 表的 `has_rich_text`，配合 `f.rich_text_area` 和来自 import map 的 Trix，显示时清理；没有嵌入附件（[富文本](attachments.md#rich-text)） |
 | `Net::HTTP`、Faraday | 用于 webhook 和 API 的 `Cybertrain::HttpClient`：每次等待都有上限，默认拒绝非公网目标，只在要求时跟随重定向，支持流式和 gzip 响应，带有 Server-Sent Events 解析器，只在要求时使用 keep-alive（参见[出站 HTTP](external-services.md#outbound-http)）；`Net::HTTP` 也能编译，但不限制整个请求的时间 |

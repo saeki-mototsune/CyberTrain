@@ -12,3 +12,5 @@
 <%= image_tag("/icons/a.png") %>
 <%= image_tag("https://example.com/a.png", alt: "A & B") %>
 <%= image_tag("data:image/gif;base64,R0lGOD", alt: "") %>
+<%= stylesheet_link_tag "application", "data-turbo-track": "reload", data: { theme_name: "dark" }, id: "css" %>
+<%= javascript_include_tag "legacy", defer: true, type: "module", async: false %>

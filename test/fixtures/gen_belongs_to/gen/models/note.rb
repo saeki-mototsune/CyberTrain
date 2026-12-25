@@ -230,6 +230,7 @@ class Note < Cybertrain::Model
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
     when :article then self.article = value if parent_value__assoc?(value)
     when :owner then self.owner = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

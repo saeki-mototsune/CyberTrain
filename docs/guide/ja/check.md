@@ -1,5 +1,5 @@
 ---
-source_sha256: a176989e6a47683dc9de0263c7bd2b3d8300ea37c148b38e038a55540bf11786
+source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -201,13 +201,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` は、例外にならなくてもエラーです。レコードはそのキーを捨て、値は保存されません。カラム名の誤字と同じように直してください。
+`model-unassignable-key` は、その行が実行されたときに出る `Cybertrain::UnknownAttributeError` です。カラム名の誤字と同じように直してください。
 
 `@article` が何であるかを知るために、検査はそれを設定するコードをたどります。モデルのクラス、レコード、リレーション、レコードの Array、String、Time などです。名前を報告するのは、値を与える箇所をすべて読めて、そこでありうるどのクラスにもその名前がないときだけです。ですから、呼び出し元の見えないメソッドの引数、読めないメソッドが設定する変数、追えないコードが変更するかもしれない Array、2 回定義されたメソッド、`method_missing`、`class_eval`、不明な `include` で開かれたクラスについては何も言いません。値が nil かもしれないことも報告しません。
 
@@ -257,7 +257,7 @@ end
 ```text 出力 — cybertrain check
 this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
 Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
-Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+Article has no attribute "email": it raises when a request sends it [params-unassignable]
 ```
 
 フォームがどのアクションに送られるかは `model:` や `url:` から分かります。検査は、そのアクションが読むもの、つまり `permit`、`expect`、`params[:name]` と、一緒に動くコールバックや concern を追います。無効または読み取り専用のフィールド、スクリプトだけが使うフィールド（`data:`）、コードのほかの場所に名前の出てくるフィールドは対象外です。追えないものへパラメーターを渡すアクションも同じです。HTML で書いた `<input>` は見ません。

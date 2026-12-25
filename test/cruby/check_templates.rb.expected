@@ -10,7 +10,7 @@ ok   a bare name in a shared partial: in the directory of each page, and wrong o
 ok   a template nothing renders: warnings
 ok   in a mail's text part, a partial's text file
 ok   render of a template there is not, and its edit
-ok   render of another controller's template is looked up below its own
+ok   render of another controller's template: there, and misspelled
 ok   render action: and template:, which it does not take
 ok   layouts there are not: declared, and given to render
 ok   an action that answers nothing: a warning, only where nothing could answer
@@ -40,4 +40,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-42 tests, 163 assertions, 0 failures
+42 tests, 167 assertions, 0 failures

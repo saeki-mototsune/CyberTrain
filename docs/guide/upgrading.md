@@ -381,6 +381,30 @@ for a polymorphic `belongs_to` only. What to look for, after `spin run gen`:
 were read. Nothing has to change. Where such a record's association is seldom
 read, take the `includes` out: it now costs its query every time.
 
+`new`, `create`, `update` and `assign_attributes` now raise
+`Cybertrain::UnknownAttributeError` for a name the model has no writer for;
+0.6.1 dropped it, and the value was lost. `cybertrain check` finds the names it
+can read. A `params.permit` that lets through more than the model has is what it
+cannot always see: run the tests, and take the name out of `permit`, or give the
+model an `attr_accessor`. A writer in the model's own file
+(`def handle=(text)`) is called for its name, where 0.6.1 ignored it.
+
+A model method of your own named `update!`, `destroy!`, `generate_token_for` or
+`find_by_token_for` now replaces one of the framework's.
+
+### From 0.6.1: views
+
+- `render "bits/part"` in a controller names `app/views/bits/part.html.erb`, as
+  in Rails. 0.6.1 looked for it below the controller's own directory: write
+  `render "articles/bits/part"` for that.
+- Where `config/app.rb` sets `c.csrf = false`, forms and `csrf_meta_tags` no
+  longer write a token.
+- A `*_url` helper in a mail or a broadcast starts with `Cybertrain.url_root`
+  instead of raising `Cybertrain::Views::OutsideRequest`. Set it in
+  `config/app.rb` before you use one there.
+- `stylesheet_link_tag` and `javascript_include_tag` write the options they
+  ignored before as attributes.
+
 ### From 0.6.1: mail
 
 - **In development, a mail without an SMTP host is written to the log**

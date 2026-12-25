@@ -267,6 +267,7 @@ class Comment < Cybertrain::Model
     when :body then @body = Cybertrain::Cast.str(value)
     when :article then self.article = value if parent_value__assoc?(value)
     when :author then self.author = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

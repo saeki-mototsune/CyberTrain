@@ -160,7 +160,7 @@ identical gen/models/receipt.rb
 identical gen/models/slot.rb
 identical gen/models/tagging.rb
 identical gen/models/tag.rb
-identical gen/models/ticket.rb
+wrote gen/models/ticket.rb
 identical gen/models/venue.rb
 identical gen/models/visit.rb
 identical gen/console.rb
@@ -212,7 +212,7 @@ identical gen/models/receipt.rb
 identical gen/models/slot.rb
 identical gen/models/tagging.rb
 identical gen/models/tag.rb
-identical gen/models/ticket.rb
+wrote gen/models/ticket.rb
 identical gen/models/venue.rb
 identical gen/models/visit.rb
 identical gen/console.rb
@@ -238,7 +238,7 @@ identical gen/models/receipt.rb
 identical gen/models/slot.rb
 identical gen/models/tagging.rb
 identical gen/models/tag.rb
-identical gen/models/ticket.rb
+wrote gen/models/ticket.rb
 identical gen/models/venue.rb
 identical gen/models/visit.rb
 identical gen/console.rb
@@ -265,7 +265,7 @@ identical gen/models/receipt.rb
 identical gen/models/slot.rb
 identical gen/models/tagging.rb
 identical gen/models/tag.rb
-identical gen/models/ticket.rb
+wrote gen/models/ticket.rb
 identical gen/models/venue.rb
 identical gen/models/visit.rb
 identical gen/console.rb

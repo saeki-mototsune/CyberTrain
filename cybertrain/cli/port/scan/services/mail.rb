@@ -75,7 +75,7 @@ module Cybertrain
           return "mailers.headers" if call.name == :headers
           return "mailers.mail_options" if call.name == :mail && !plain_mail?(call)
 
-          "mailers.url" if call.name.end_with?("_url") || call.name == :url_for
+          "mailers.url" if call.name == :url_for
         end
 
         def plain_mail?(call)

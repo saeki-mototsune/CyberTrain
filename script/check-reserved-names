@@ -3,7 +3,7 @@
 # have, because the generated reader would shadow a method or ivar of
 # Cybertrain::Model) and SHADOWING_COLUMN_NAMES (Object methods: noted, not
 # refused) against Model growing: every `def name` and every @ivar in
-# cybertrain/model.rb (and model/bulk_writes.rb) that a column could be
+# cybertrain/model.rb (and model/bulk_writes.rb, model/secure_password.rb) that a column could be
 # spelled like must be in one of the lists, or the next method added to Model
 # silently reintroduces the shadowing. That is the hard check (exit 1). Reads the source rather than the
 # class: under CRuby model.rb cannot be loaded without SQLite's FFI, and under
@@ -39,8 +39,8 @@ require File.expand_path("../cybertrain/ident", __dir__)
 require_relative "spinel_http_path"
 
 # Model is model.rb and the files it requires at its end that reopen it
-# (model/bulk_writes.rb); every one of them, or a moved name drops out.
-source = %w[model.rb model/bulk_writes.rb].map { |f| File.read(File.expand_path("../cybertrain/#{f}", __dir__)) }.join("\n")
+# (model/bulk_writes.rb, model/secure_password.rb); every one of them, or a moved name drops out.
+source = %w[model.rb model/bulk_writes.rb model/secure_password.rb].map { |f| File.read(File.expand_path("../cybertrain/#{f}", __dir__)) }.join("\n")
 names = []
 # Instance methods a column reader would redefine: `def save`, `def save!`
 # is not (a column cannot be called save!), nor are `def self.x` or
@@ -395,7 +395,7 @@ NAME_HOMES = {
   # The Controller class method, and the 0.4 block's own copy inside
   # cli/authentication.rb's ApplicationController text.
   "allow_unauthenticated_access" => %w[cybertrain/controller.rb cybertrain/cli/authentication.rb],
-  "password_reset_token" => %w[cybertrain/cli/authentication.rb],
+  "password_reset_token" => %w[cybertrain/cli/authentication.rb cybertrain/generator/secure_password_emitter.rb],
   # The generated User's token bindings (Strings), --confirmable's
   # User#confirm (a Boolean, as Model#save's), User#confirmation_token
   # (a String) and ConfirmationsMailer.confirmation_instructions (a

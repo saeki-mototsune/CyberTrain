@@ -169,6 +169,7 @@ class Note < Cybertrain::Model
     when :person_id then @person_id = Cybertrain::Cast.int(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
     when :person then self.person = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

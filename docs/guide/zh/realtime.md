@@ -1,6 +1,6 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: 8661ffd812d540261ba4fa8efe65e0138412f3f3d79ff46553ca09e0449bfcaa
+source_sha256: 11ef41fa3f242c55abe1c08b9609c8874526118c8f195ceb081f4f225af7a3d5
 ---
 # 实时：推送到浏览器的流
 
@@ -89,7 +89,7 @@ Cybertrain::Job.handle("price_refresh") do |payload|
 end
 ```
 
-partial 由 `Cybertrain::Views.render_partial` 渲染，它在没有请求的情况下渲染：路径辅助方法（`item_path(item)`）可以使用，而需要请求的辅助方法（`csrf_token`、`params`、`flash`、`request_path`、`*_url`）会抛出 `Cybertrain::Views::OutsideRequest`（参见[在请求之外渲染](template-language.md#rendering-outside-a-request)）。作业既在服务器中运行，也在 `worker` 进程中运行，它写入的行会到达所有服务器的页面。
+partial 由 `Cybertrain::Views.render_partial` 渲染，它在没有请求的情况下渲染：路径辅助方法（`item_path(item)`）可以使用，`*_url` 以 `Cybertrain.url_root` 开头，而需要请求的辅助方法（`csrf_token`、`params`、`flash`、`request_path`）会抛出 `Cybertrain::Views::OutsideRequest`（参见[在请求之外渲染](template-language.md#rendering-outside-a-request)）。作业既在服务器中运行，也在 `worker` 进程中运行，它写入的行会到达所有服务器的页面。
 
 ## 在 JavaScript 中使用 Server-Sent Events
 

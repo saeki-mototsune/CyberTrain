@@ -106,7 +106,9 @@ FILES = {
       include ActionController::HttpAuthentication::Basic::ControllerMethods #= http_auth_module
       include ActionView::Helpers::TextHelper #= framework_module
 
-      allow_browser versions: :modern #= allow_browser
+      allow_browser versions: :modern
+      allow_browser versions: { ie: false }, block: :gone
+      allow_browser versions: { ie: false }, block: -> { head :ok } #= allow_browser
       stale_when_importmap_changes #= importmap_etag
       etag { current_user } #= etag_block
       protect_from_forgery with: :exception #= csrf
@@ -320,7 +322,9 @@ FILES = {
         render :show, status: :ok
         render :show, location: post_path(@post) #= render_location
         render action: "edit" #= render_action
-        render "tags/show" #= render_template
+        render "tags/show"
+        render template: "tags/show" #= render_template
+        render "/srv/page" #= render_template
         render :show, formats: :json #= render_formats
         render xml: @post.to_xml #= render_kind
         render layout: false #= render_nothing_named
@@ -402,7 +406,7 @@ FILES = {
       end
 
       def errors
-        @post.destroy! #= bang_write
+        @post.destroy!
         @post.save!
         @post.archive!
       rescue ActiveRecord::RecordNotFound #= record_not_found

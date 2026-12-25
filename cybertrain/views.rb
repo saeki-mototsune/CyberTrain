@@ -141,8 +141,9 @@ module Cybertrain
     # "articles/article" is app/views/articles/_article.html.erb. The
     # helpers are the app's (helpers_builder) with no controller: path
     # helpers work (url_resolver is process-wide), the request-bound ones
-    # (csrf_token, csrf_meta_tags, params, flash, request_path, *_url)
-    # raise OutsideRequest. Strict locals are checked as in a request.
+    # (csrf_token, csrf_meta_tags, params, flash, request_path)
+    # raise OutsideRequest; a *_url starts with Cybertrain.url_root, as in
+    # a request. Strict locals are checked as in a request.
     # @return [String]
     # @api public
     def self.render_partial(name, locals = {})

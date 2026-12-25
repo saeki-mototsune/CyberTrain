@@ -169,6 +169,7 @@ class Parcel < Cybertrain::Model
     when :ticket_id then @ticket_id = Cybertrain::Cast.int(value)
     when :label then @label = Cybertrain::Cast.str(value)
     when :ticket then self.ticket = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

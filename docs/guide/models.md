@@ -571,8 +571,13 @@ The query methods of the generated relation are class methods too (all but
 | `select(:id, :title)` | The same, and `id` is always loaded |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | The same |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
-| `create!`, `record.update_columns(views: 0)` | The same |
+| `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | The same |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | The same; SQL goes through `where("...").exists?` |
 
+- `new`, `create`, `update` and `assign_attributes` raise
+  `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
+  Article.`) for a name the model has no writer for. An `attr_accessor` or a
+  `def headline=(text)` in the model's file is a writer.
 - A Range in a `where` Hash takes Integer ends. Time, Date, Float and
   String bounds go through `where_between`, whose Time and Date bounds are
   compared as the stored text (which orders as the instant does, and is the
@@ -1260,6 +1265,54 @@ answers a fresh token without a record. `length:` is 24 by default and may
 not be smaller; `on: :initialize` is not available, so the token appears at
 `save`, not at `new`. As in Rails, nothing checks the table for a duplicate:
 give the column a unique index.
+
+## Passwords and signed tokens
+
+```ruby
+# app/models/user.rb
+class User
+  has_secure_password
+
+  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
+    user.email_address
+  end
+end
+```
+
+`has_secure_password` needs a `password_digest` column and gives the model
+what Rails' does:
+
+- `password=` hashes into the column with `Cybertrain::Password`
+  (PBKDF2). An empty String is ignored, and nil clears the digest.
+- `user.authenticate(plain)` answers true or false, where Rails answers the
+  record or false. A bcrypt digest that Rails wrote is verified too, and
+  replaced at the first success, unless
+  `Cybertrain::Password.rehash_bcrypt = false`.
+- `User.authenticate_by(email_address: address, password: plain)` answers the
+  record or nil, and takes as long for an unknown address.
+- A password must be there, take at most 1,024 bytes (72 in Rails) and equal
+  `password_confirmation` when that is given. `password_challenge`, when
+  given, must be the current password. `validations: false` leaves these out.
+- `user.password_reset_token` and `User.find_by_password_reset_token(token)`
+  work for 15 minutes and until the password changes. `reset_token: false`
+  leaves them out.
+- `has_secure_password :pin` works on `pin_digest`, with `authenticate_pin`,
+  and without `authenticate_by` and the reset token.
+
+Write the line on one line, with literal options. A method of the same name in
+the model's file replaces the generated one.
+
+`generates_token_for` declares a kind of signed token.
+`user.generate_token_for(:email_confirmation)` makes one that is safe in a URL,
+and `User.find_by_token_for(:email_confirmation, token)` answers the record, or
+nil when the token is wrong or expired, or when what the block answers has
+changed since. `find_by_token_for!` raises `Cybertrain::InvalidToken` instead.
+The block takes the record, where Rails runs it as the record. The tokens are
+signed with `CYBERTRAIN_SECRET_KEY_BASE`, so those that Rails made do not work
+here.
+
+`cybertrain generate authentication` writes the same methods out in the
+application's own `User` ([Authentication](authentication.md)).
 
 ## Enums
 

@@ -115,6 +115,7 @@ class AuditEntry < Cybertrain::Model
     when :request_id then @request_id = Cybertrain::Cast.str(value)
     when :release then @release = Cybertrain::Cast.str_or_nil(value)
     when :note then @note = Cybertrain::Cast.str(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

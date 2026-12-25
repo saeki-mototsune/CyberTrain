@@ -1292,8 +1292,8 @@ manual  app/models/user.rb: the place for these lines is gone: add them by hand 
 --- a/app/models/user.rb
 +++ b/app/models/user.rb
 @@ -10,6 +10,12 @@
- # `has_secure_password` would define (CyberTrain has no such macro:
- # they are written out here).
+ # `has_secure_password` would define, written out here so that you
+ # can change them.
  class User
 +  # A new password, whatever sets it, ends the user's agent tokens.
 +  before_update { |user| user.revoke_agent_tokens_on_new_password }
@@ -1548,8 +1548,8 @@ manual  app/models/user.rb: there is no such file: add these lines where its cod
 --- a/app/models/user.rb
 +++ b/app/models/user.rb
 @@ -11,6 +11,12 @@
- # `has_secure_password` would define (CyberTrain has no such macro:
- # they are written out here).
+ # `has_secure_password` would define, written out here so that you
+ # can change them.
  class User
 +  # A new password, whatever sets it, ends the user's agent tokens.
 +  before_update { |user| user.revoke_agent_tokens_on_new_password }

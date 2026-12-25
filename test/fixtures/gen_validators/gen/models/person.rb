@@ -247,6 +247,7 @@ class Person < Cybertrain::Model
     when :nickname then @nickname = Cybertrain::Cast.str_or_nil(value)
     when :mentor_id then @mentor_id = Cybertrain::Cast.int_or_nil(value)
     when :mentor then self.mentor = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

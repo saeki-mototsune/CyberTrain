@@ -40,14 +40,12 @@ module Cybertrain
           "first_or_initialize" => "models.record_write", "find_or_create_by!" => "models.record_write",
           "create_or_find_by" => "models.record_write", "create_or_find_by!" => "models.record_write",
           "destroy_by" => "models.record_write", "delete_by" => "models.record_write",
-          "find_signed" => "models.token", "find_signed!" => "models.token",
-          "find_by_token_for" => "models.token", "find_by_token_for!" => "models.token"
+          "find_signed" => "models.token", "find_signed!" => "models.token"
         }.freeze
 
         # Reported by the name alone, in models and plain classes.
         CALLS = {
-          "update!" => "models.record_write", "destroy!" => "models.record_write",
-          "signed_id" => "models.token", "generate_token_for" => "models.token",
+          "signed_id" => "models.token",
           "proxy_association" => "models.reflection", "attributes_before_type_cast" => "models.reflection",
           "no_touching" => "models.no_touching", "becomes" => "models.becomes", "becomes!" => "models.becomes",
           "current_transaction" => "models.transaction_hook",
@@ -78,7 +76,7 @@ module Cybertrain
                  third_to_last].freeze
         CLASS_WRITES = %w[destroy delete update update! insert insert!].freeze
         # Of Array and Enumerable, which a relation does not have.
-        ARRAY = %w[map flat_map collect each_with_index each_with_object reject any? none? all? detect sort_by min_by
+        ARRAY = %w[map flat_map collect each_with_index each_with_object reject all? detect sort_by min_by
                    max_by group_by partition to_h inject reduce filter_map each_slice each_cons zip include? to_set
                    find_index index join uniq length reverse take drop take_while drop_while compact cycle tally
                    one? sort filter entries [] + - & |].freeze
@@ -327,7 +325,8 @@ module Cybertrain
           when "order" then "models.order" unless order?(node)
           when "merge" then "models.merge" if node.arguments && (relation?(node.receiver) || of_model?(first(node)))
           when "find_each" then "models.batches" if Ast.keywords(node).any?
-          when "exists?" then "models.exists_condition" if node.arguments && node.receiver&.slice != "File"
+          when "exists?" then "models.exists_condition" if first(node).is_a?(Prism::ArrayNode)
+          when "find_by_token_for", "find_by_token_for!" then "models.token" if relation?(node.receiver)
           when "first", "last" then "models.relation_first" if node.arguments && relation?(node.receiver)
           when CONNECTION then "models.connection" if record_class?(node.receiver)
           when "association" then "models.reflection" if first(node) && Ast.literal(first(node))

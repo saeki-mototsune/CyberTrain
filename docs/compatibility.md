@@ -37,6 +37,9 @@ what to write instead.
 | `order(...)` | any SQL string | `column [ASC\|DESC]` lists only; raw SQL is `order_sql`, request data goes through an allowlist | models guide, "Ordering"; [example](#order) | test/query_extras.rb |
 | `before_action { ... }`, `before_save { ... }` | the block runs with `self` as the controller or record | the block takes it: `before_action { \|c\| c.authenticate }` | how-it-works; D8; [example](#callback-blocks) | test/controller.rb, test/controller_order.rb, test/model.rb |
 | `def new` in a controller | an action | `def new_action` (the generated routes call the action by that name) | how-it-works; [example](#the-new-action) | test/gen_routes.rb, test/controller.rb |
+| `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
+| `generates_token_for :x do ... end` | the block runs with `self` as the record; the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the block takes the record; the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
+| `allow_browser block:` | a lambda or a method's name | a method's name | requests guide, "Old browsers"; D256; [example](#old-browsers) | test/allow_browser.rb |
 | `layout "x"` declared twice | the last wins | the first declaration that applies wins | template language, "Per-controller layouts"; [example](#layouts) | test/controller_views.rb |
 | `params.expect` | the value itself for `expect(:id)` and `expect(tags: [])`, `Parameters` for a level, an Array for several keys; `[[:body]]` for a list of records; a file by its own key | one key a call; a `Hash` with String keys, also for a bare key (`{"id" => "3"}`) and a list; a form's indexed records take single brackets (`[:body]`), and `[[:body]]`, `article: :title` and a second key raise `ArgumentError`; a file by its own key is read with `params.upload` (`expect` answers 400 for it). No `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; [example](#paramsexpect) | test/params.rb |
 | `session[:key] = value` | any marshalled object | Strings only | requests guide, "Cookies and the session"; [example](#the-session) | test/session.rb |
@@ -181,6 +184,45 @@ end
 # CyberTrain: such a row is a plain User that still holds its type
 user = User.find(id)
 user = nil if user.instance_of?(User) && !user.type.nil?
+```
+
+### Passwords
+
+```ruby
+# Rails
+if user = User.find_by(email_address: address)&.authenticate(plain)
+  start_new_session_for user
+end
+
+# CyberTrain
+user = User.authenticate_by(email_address: address, password: plain)
+start_new_session_for(user) unless user.nil?
+```
+
+### Signed tokens
+
+```ruby
+# Rails
+generates_token_for(:email_confirmation, expires_in: 24.hours) { email_address }
+
+# CyberTrain
+generates_token_for :email_confirmation, expires_in: 24.hours do |user|
+  user.email_address
+end
+```
+
+### Old browsers
+
+```ruby
+# Rails
+allow_browser versions: :modern, block: -> { redirect_to upgrade_path }
+
+# CyberTrain
+allow_browser versions: :modern, block: :old_browser
+
+def old_browser
+  redirect_to upgrade_path
+end
 ```
 
 ### Encrypted columns
@@ -517,7 +559,7 @@ grammar feature comes with the message for its misuse.
 | an attribute, association or view method a generated model does not have | `RuntimeError`: `undefined method 'x' for <Model>` (D71). A name that exists and is nil renders empty. A hand-written `Cybertrain::Model` subclass that does not override `attribute_or_method?` keeps the old answer, nil |
 | a local a partial's strict locals do not declare, or a declared one not passed | `RuntimeError`: `unknown local` / `missing local` |
 | `@name` never assigned | nil, rendered empty: the exception, kept because a layout reads optional instance variables (`@title`) |
-| a request-bound helper (`csrf_token`, `params`, `flash`, `*_url`) outside a request | `Cybertrain::Views::OutsideRequest`, not relocated, so `Views.render_partial`'s caller can rescue it |
+| a request-bound helper (`csrf_token`, `params`, `flash`) outside a request | `Cybertrain::Views::OutsideRequest`, not relocated, so `Views.render_partial`'s caller can rescue it |
 
 ### One template, three engines
 

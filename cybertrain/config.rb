@@ -573,6 +573,13 @@ module Cybertrain
     # @api private
     def csrf_given? = @csrf_given
 
+    # Whether the application turned {#csrf} off itself: its pages then
+    # carry no token. The test environment, which only leaves the check
+    # out, still writes it.
+    # @return [Boolean]
+    # @api private
+    def csrf_declined? = @csrf_given && !@csrf
+
     # Sets {#csrf} to `value` unless it was given, without counting as
     # given: the test environment's default (forgery protection off).
     # @param value [Boolean]
