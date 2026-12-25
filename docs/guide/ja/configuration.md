@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: cae112c78fe62ddff361a8873f843920b88c837a155f87a78b588a4dfed3c49e
+source_sha256: c83ec7c1467badaa7baef3ee1a86986c6c32f40ee1455edb18144a4985bd0365
 ---
 # 設定
 
@@ -68,7 +68,7 @@ end
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""`。秘密の値で、ログにも起動バナーにもエラーメッセージにも出ない |
 | `CYBERTRAIN_SMTP_FROM` | `smtp_from` | `""`：`from:` が与えられないときに `Mailer.deliver` が使う送信者 |
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`。`tls`（暗黙の TLS）や `none`（平文。資格情報はループバックへのみ）も可。どちらの TLS モードも `cybertrain/mailer` だけで使える（[メールを送る](external-services.md#sending-e-mail)） |
-| `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | テスト環境では `:test`、それ以外では `:smtp`：`:test` は各メールを送らずに `Cybertrain::Mailer.deliveries` に保持する（[メールのテスト](testing.md#testing-mail)）。テスト環境の外では警告を出して起動し、何も送らない。それ以外の値では起動が止まる。`cybertrain test` は、変数が何であっても、`config/app.rb` が設定しない限り `:test` を使う |
+| `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | テスト環境では `:test`、それ以外では `:smtp`。ただし開発環境で SMTP ホストがない間は、`:log` と同じくメールをログに書く：`:test` は各メールを送らずに `Cybertrain::Mailer.deliveries` に保持する（[メールのテスト](testing.md#testing-mail)）。テスト環境の外では警告を出して起動し、何も送らない。`:log` は各メールをテキスト本文も含めてログに書き（[メールをログに書く](external-services.md#mail-in-the-log-in-development)）、開発環境とテスト環境の外では起動が止まる。それ以外の値では起動が止まる。`cybertrain test` は、変数が何であっても、`config/app.rb` が設定しない限り `:test` を使う |
 | `CYBERTRAIN_TEST_DATABASE` | — | `""`：`storage/test.sqlite3` の代わりに、`cybertrain test` が削除し、マイグレートし、テストを実行するファイル。ファイルのパス（`:memory:` や `file:` の URI は不可）。既存のファイルを削除するのは、`cybertrain test` が作ったもの（作るデータベースに印を付ける）、このアプリケーション自身の `storage/test.sqlite3`、空のファイルのときだけ。それ以外と、開発用や本番用のデータベースは終了ステータス 2 で拒否され、何も削除されない（[テストを実行する](testing.md#running-the-tests)） |
 | `CYBERTRAIN_TEST_CLOCK` | `test_clock` | `false`。`1` または `true` にすると、`X-Cybertrain-Test-Time: <エポックからの秒数>` を持つリクエストをその時刻で実行する。別のテストスイートが動かすサーバーのため（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。テスト環境専用で、ほかの環境では起動が止まる |
 | `CYBERTRAIN_I18N_DEFAULT_LOCALE` | `i18n_default_locale` | `:en`：すべてのリクエストが始まるロケール。`ja` や `pt-BR` のような名前（[ロケール](#locales) を参照）。それ以外は起動を止める |
@@ -108,6 +108,7 @@ end
 | `max_upload_bytes` | `5242880`（5 MiB） | アップロードされるファイル 1 つの最大サイズ。`max_body_bytes` を超えてはならない |
 | `max_multipart_parts` | `128` | 1 つのマルチパートボディのパートの最大数（テキストフィールドを含む）。最大 4096 |
 | `upload_root` | `"storage/uploads"` | `Cybertrain::BlobStore` が書き込む場所。起動時ではなく最初のアップロードで作られる |
+| `before_start` | `[]` | サーバー、ワーカー、フィードが動き始める前に、ロールを渡して呼ばれるラムダ。[起動前に実行するコード](#code-that-runs-before-the-start) を参照 |
 
 **最後の訪問から数えるセッションの期限：** 既定では `session_max_age` はセッションが最後に変わったときから数えるので、ページを読むだけの訪問者は、サインインからその時間がたつとサインアウトされます。最後の訪問から 30 日、最長でも 90 日サインインを保つには、次のようにします：
 
@@ -227,6 +228,23 @@ end
 ```
 
 チェックは引数を取らず String を返すラムダです。健全なら `""`、そうでなければ `/up` がステータス 503 で返す本文です。上の例のように、呼び出しの受け手を明示してください。チェックは組み込みのチェックの後に、足した順に呼ばれ（データベースが答えなければそれが先に報告され、チェックは呼ばれません）、最初の空でない答えが本文になります。それぞれ専用のスレッドで動き、最大 `health_check_timeout` 秒（0.5。0 より大きくなければ起動が止まります）待たれます。それを過ぎると `/up` は `503 health check timed out` を返し、`StandardError` を上げたチェックには `503 health check raised` を返します。例外のメッセージは送られもログに出されもせず、ポーリングは今までどおり 2 行のログです。チェックが返す文字列はそのまま送られるので、パスワードやトークンを含めないでください。OS ワーカー全体を止めるチェック（行を出すのに時間のかかる SQLite のクエリ、FFI の呼び出し）は途中で打ち切れないので、その中の呼び出しにタイムアウトを付けてください。プロセス内で同時に動くチェックは最大 8 個で、それがすべてまだ動いている間、`/up` は新しいチェックを始めずに `503 health check timed out` を返します。チェックを足さなければ、`/up` の挙動は今までと同じです。
+
+### 起動前に実行するコード
+
+リクエストに応答する前にデータベースを使って済ませておく仕事（`config/app.rb` の宣言に行を合わせる、フィードがメモリーから読む参照表を読み込む、など）は `before_start` に書きます。`config/app.rb` が読まれる時点では、データベースはまだ接続されていません：
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.before_start << ->(role) { MyApp::Boot.prepare(role) }
+end
+```
+
+各ラムダには、そのプロセスが起動するロール `"server"`、`"worker"`、`"feeds"` のいずれかが渡されます。戻り値は使われません。上の例のように、呼び出しの受け手を明示してください。設定の検査とデータベースへの接続が済んだ後、リスナー、ジョブ、スケジューラー、フィードが動き始める前に、足した順に 1 回ずつ呼ばれます。ラムダが `StandardError` を発生させると起動は止まります。残りのラムダは呼ばれず、データベースは切断され、プロセスは例外のクラスとメッセージを入れた `error: before_start raised ArgumentError: ...` を表示して、ステータス 1 で終了します。
+
+- **起動するプロセスごとに呼ばれます。** 複数のサーバーや、サーバーとワーカーが同時に呼ぶことがあり、`cybertrain server` では変更後の再起動のたびにも呼ばれます。そのため、繰り返しても安全な仕事にしてください（insert ではなく upsert にするなど）。
+- **最後のラムダが終わるまで、リクエストには応答しません。** 時間のかかる仕事は [ジョブ](background-and-operations.md) に任せてください。`cybertrain server` では、30 秒以内に準備が整わないプロセスは止められます。
+- **コマンドからは呼ばれません。** `migrate`、`db`、`console`、`dbconsole`、`jobs`、`feeds status`、`lib/tasks` のタスクも、`cybertrain test` が実行するプログラムも呼びません。購読が 1 つも登録されていないときの `./NAME feeds` も呼びません。実行するものがないので、その旨を表示して終了します。
 
 ## MySQL
 

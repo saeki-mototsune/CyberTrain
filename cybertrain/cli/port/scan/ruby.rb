@@ -18,8 +18,8 @@ module Cybertrain
         # neither Ruby nor the framework has.
         EXTENSIONS = %w[
           present? blank? presence presence_in compact_blank compact_blank! in? exclude? index_by index_with many?
-          squish squish! truncate truncate_words truncate_bytes inquiry humanize titleize titlecase pluralize
-          singularize underscore camelize camelcase dasherize demodulize deconstantize parameterize classify
+          squish squish! truncate truncate_words inquiry humanize titleize titlecase pluralize singularize
+          underscore camelize camelcase dasherize demodulize deconstantize parameterize classify
           tableize ordinalize ordinal strip_heredoc starts_with? ends_with? to_sentence to_fs to_formatted_s
           deep_dup deep_merge deep_merge! deep_transform_values deep_transform_keys deep_symbolize_keys
           deep_symbolize_keys! deep_stringify_keys deep_stringify_keys! symbolize_keys symbolize_keys!
@@ -167,6 +167,7 @@ module Cybertrain
         def other_call(node, name, in_method)
           case name
           when "it" then "ruby.block_it" if node.variable_call?
+          when "truncate_bytes" then "ruby.truncate_bytes" if default_omission?(node)
           when "define_method" then "ruby.metaprogramming" if in_method
           when "method" then "ruby.method_object" if node.receiver.nil? && Ast.positional(node).any?
           when "spawn" then "ruby.process" if [nil, "Process"].include?(Ast.receiver(node)) && node.arguments
@@ -176,6 +177,13 @@ module Cybertrain
           when "prepend", "include" then "ruby.rails_patch" if Ast.receiver(node)&.match?(RAILS)
           else zoned(node, name)
           end
+        end
+
+        # Rails appends "…" where the call names no omission; the framework
+        # appends nothing.
+        def default_omission?(node)
+          node.receiver && !own_methods.include?("truncate_bytes") &&
+            (Ast.keywords(node).keys & %w[omission **]).empty?
         end
 
         def zoned(node, name)

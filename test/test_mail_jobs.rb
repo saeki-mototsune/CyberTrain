@@ -96,7 +96,7 @@ test "in the test environment deliver stores the message" do
   assert_equal :test, Cybertrain::Mailer.new.mail_delivery_method
   assert_equal :smtp, Cybertrain::Mailer.new(host: "smtp.example.com", delivery_method: :smtp).mail_delivery_method
   unknown = assert_raises(ArgumentError) { Cybertrain::Mailer.new(delivery_method: :letter_opener) }
-  assert_equal "delivery_method must be :smtp or :test (got :letter_opener)", unknown
+  assert_equal "delivery_method must be :smtp, :test or :log (got :letter_opener)", unknown
 end
 
 test "deliveries are cleared before every test" do

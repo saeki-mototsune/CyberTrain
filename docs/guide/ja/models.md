@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 89822cf1901b79aeb0d9182269748b1d0b108856515be5550ce09ddcbee91e73
+source_sha256: a2d1d1bab5ef17038e80869c89b9ad05b10b6de911ad3bf3cd8469f632f3f384
 ---
 # モデルとデータベース
 
@@ -842,6 +842,20 @@ min: 1, max: 100)` は、任意のキーに対する同じ上限付きの読み�
 
 スキャフォールドの index ビューはすべてのレコードを一覧します。ページ分けするには上の 4 行を追加してください。
 
+`page` がすでに別の意味を持つ場合や、1 つのページに 2 つの一覧を表示する場合は、両方の場所でパラメーターに別の名前を付けてください。String でも Symbol でもかまいません：
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+それぞれの `paginate` は自分のパラメーターだけを置き換え、ほかは残します。そのため、片方の一覧のページをめくっても、もう片方の位置は変わりません。名前はトップレベルのパラメーターに限られ、`param: "list[page]"` は `ArgumentError` です。
+
 ### キーセットページネーション
 
 `page` では、データベースがそのページより前の行をすべて読んで捨てるので、大きなテーブルの 5000 ページ目は遅くなります。また、2 回のリクエストの間に行が挿入されるとほかの行がずれ、同じ行が 2 度表示されます。`keyset_page` は代わりに、最後に表示した行より後の行を問い合わせます：
@@ -856,7 +870,7 @@ end
 
 <!-- list: points -->
 - **使い分け。** 普通の大きさの一覧を番号付きのページで見せるなら `page` を使ってください。大きなテーブルや急速に増えるテーブル、フィード、API のカーソルには `keyset_page` を使ってください：どのページも最初のページと同じコストで済み、2 回のリクエストの間に挿入や削除があっても、ほかの行が重複したり抜けたりしません。進めるのは前方向だけで、ページ番号はありません。
-- **ページ。** `keyset_page(after: "", per: 50)` は `page` と同じくリレーションを 1 ページに絞り（最後に呼んでください。`per` は 1 から 1000）、`Cybertrain::KeysetPage` を返します：`per`、`next?`、`next_cursor`（次のページの `after:` に渡す値。最後のページでは `""`）、`first?`。`after:` が nil か `""` なら最初のページです。`paginate @page, articles_path` は、最初のページ以外で「First」のリンクを、次のページがあれば `after=` の付いた「Older」のリンクをレンダリングし、クエリ文字列の残りは保ちます。
+- **ページ。** `keyset_page(after: "", per: 50)` は `page` と同じくリレーションを 1 ページに絞り（最後に呼んでください。`per` は 1 から 1000）、`Cybertrain::KeysetPage` を返します：`per`、`next?`、`next_cursor`（次のページの `after:` に渡す値。最後のページでは `""`）、`first?`。`after:` が nil か `""` なら最初のページです。`paginate @page, articles_path` は、最初のページ以外で「First」のリンクを、次のページがあれば `after=` の付いた「Older」のリンクをレンダリングし、クエリ文字列の残りは保ちます。`param: "older_than"` はリンクの `after` を別の名前に変えます。読み取りは `after: params[:older_than]` です。
 - **並び順。** リレーション自身のカラムで、それぞれ昇順か降順です（`order("views DESC, title")`）。指定がなければ id 順です。id が最後のカラムとして、その前のカラムと同じ向きで加わるので、値の等しい行の順序はページをまたいでも変わりません。NULL は、どちらのデータベースでもすべての値より前に来ます。`order_sql` と、json、バイナリ、暗号化カラムは `ArgumentError` です。行を重複させる結合には `distinct` が必要です。
 - **インデックス。** `where` で比べるカラムの後に並び順のカラムを置いたインデックスを追加してください：`where(user_id: id).order("created_at DESC")` には `add_index :articles, [:user_id, :created_at]` です。id を含める必要はありません。
 - **カーソル。** id だけの順なら id そのものなので、`?after=42` が使えます。それ以外の順では、最後の行の並び順のカラムの値と id を持つテキストなので、その行が削除された後も使えます。エンコードされているだけで、署名も暗号化もされていません：クライアントに見せられない値のカラムや、URL が長くなる長いテキストのカラムで並べないでください。
