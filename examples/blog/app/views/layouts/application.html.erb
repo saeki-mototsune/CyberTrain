@@ -23,6 +23,10 @@
     </nav>
     <main>
       <%= render "sessions/nav" %>
+      <% if desktop? %>
+        <%# Not through Turbo, which shows no page that answers a form with 200. %>
+        <nav class="desktop"><%= button_to t("desktop.quit.button"), quit_path, data: { turbo: false } %></nav>
+      <% end %>
       <% if flash[:notice] %>
         <p class="notice"><%= flash[:notice] %></p>
       <% end %>

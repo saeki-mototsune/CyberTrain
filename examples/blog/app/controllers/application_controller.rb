@@ -7,7 +7,7 @@ class ApplicationController < Cybertrain::Controller
 
   rescue_from Cybertrain::RecordNotFound, with: :record_not_found
 
-  # The layout's <html lang> and language links, the "Quit" button beside
+  # The layout's <html lang> and language links, the "Quit" button under
   # the sign-in links, and the article page's admin link.
   helper_method :admin?, :desktop?, :html_lang, :path_in_locale
 
