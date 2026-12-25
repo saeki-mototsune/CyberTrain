@@ -317,6 +317,10 @@ module Cybertrain
     # authentication stamps every sign-in), whose end a new cookie would
     # not move; and a response a shared cache may store (a Cache-Control
     # without `private` or `no-store`), which waits for the next request.
+    # Every write records its time in the session, about 40 bytes of the
+    # 4096 a cookie may have: a session that would no longer fit is not sent
+    # again when it is only read, and raises {Session::CookieOverflow} when
+    # it changed.
     #
     # The cookie sent again holds the session as this request read it. When
     # another request of the same browser changes the session meanwhile and

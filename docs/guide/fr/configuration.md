@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 60dad3dff2ed01367f33e4ddf975e25fc91e655a3fdfcb2f2e9f5ea548f7d920
+source_sha256: df064a3cb3622d27e0973645f6b7ca1e547a638b9085298a63e47d4d72774274
 ---
 # Configuration
 
@@ -126,7 +126,7 @@ c.session_absolute_max_age = 90.days
 c.session_refresh_interval = 1.day
 ```
 
-Une requête dont le cookie a été écrit il y a au moins `session_refresh_interval` le reçoit de nouveau avec un `Max-Age` qui repart, sans jamais dépasser `session_absolute_max_age`&nbsp;; augmentez aussi ce dernier, car les deux valent deux semaines par défaut. Une session vide ne reçoit pas de cookie, pas plus qu’une réponse qu’un cache partagé peut conserver (`public: true`)&nbsp;: la requête suivante le reçoit. Une session qui a sa propre durée (`session.stamp_lifetime!`, que l’authentification générée appelle à chaque connexion) n’est pas prolongée. Le cookie contient la session telle que cette requête l’a lue&nbsp;: il peut donc annuler un changement, déconnexion comprise, qu’une autre requête du même navigateur a fait au même moment. Quand une déconnexion doit tenir, mettez aussi fin à la connexion dans la base de données.
+Une requête dont le cookie a été écrit il y a au moins `session_refresh_interval` le reçoit de nouveau avec un `Max-Age` qui repart, sans jamais dépasser `session_absolute_max_age`&nbsp;; augmentez aussi ce dernier, car les deux valent deux semaines par défaut. Une session vide ne reçoit pas de cookie, pas plus qu’une réponse qu’un cache partagé peut conserver, c’est-à-dire dont le `Cache-Control` ne contient ni `private` ni `no-store` (`public: true`, ou un `no-cache` que vous posez vous-même)&nbsp;: il part avec la prochaine réponse qui contient l’un des deux, ou qui n’a pas de `Cache-Control`. Une session qui a sa propre durée (`session.stamp_lifetime!`, que l’authentification générée appelle à chaque connexion) n’est pas prolongée. Le cookie contient la session telle que cette requête l’a lue&nbsp;: il peut donc annuler un changement, déconnexion comprise, qu’une autre requête du même navigateur a fait au même moment. Quand une déconnexion doit tenir, mettez aussi fin à la connexion dans la base de données.
 
 **Préfixes exemptés de CSRF&nbsp;:** `csrf_exempt_prefixes` sert à un point
 d’accès que des programmes appellent avec un identifiant qui leur est propre,

@@ -39,5 +39,6 @@ ok   an empty session, and one that holds only the framework's stamps, is not re
 ok   a browser-session cookie and a remembered one are not refreshed
 ok   a response a shared cache may store is left without the refreshed cookie
 ok   a session the write stamp would push past 4096 bytes is left as it is, not refused
+ok   a changed session the write stamp takes past 4096 bytes is refused
 ok   refresh_interval 0 (SessionStore's default) writes no stamp and refreshes nothing
-42 tests, 200 assertions, 0 failures
+43 tests, 205 assertions, 0 failures

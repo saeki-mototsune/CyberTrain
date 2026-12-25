@@ -129,8 +129,10 @@ c.session_refresh_interval = 1.day
 A request whose cookie was written at least `session_refresh_interval` ago
 gets it again with a fresh `Max-Age`, never past `session_absolute_max_age`;
 raise that one too, since both are two weeks by default. An empty session
-gets no cookie, and neither does a response a shared cache may store
-(`public: true`): the next request does. A session with a lifetime of its
+gets no cookie, and neither does a response a shared cache may store, one
+whose `Cache-Control` has neither `private` nor `no-store` (`public: true`,
+or a `no-cache` of your own): the next request whose response has one of
+them, or no `Cache-Control`, does. A session with a lifetime of its
 own (`session.stamp_lifetime!`, which generated authentication calls at
 every sign-in) does not slide. The cookie holds the session as that request
 read it, so it can undo a change, a sign-out included, that another request

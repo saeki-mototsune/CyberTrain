@@ -779,6 +779,10 @@ test "an empty session, and one that holds only the framework's stamps, is not r
   cookie = refresh_write(SessionWriter.new, "", LIFE_START, 3 * MONTH)
   signed_out = refresh_write(SessionRefreshClearer.new, cookie, LIFE_START + 60, 3 * MONTH)
   assert refresh_read(signed_out, LIFE_START + 3 * DAY, 3 * MONTH).response.cookies.empty?
+  # With automatic_replica_reads the sign-out records its database write too.
+  replicated = lifetime_cookie({ "_issued_at" => LIFE_START.to_s, "_written_at" => LIFE_START.to_s,
+                                 "_last_write" => "1000000000000" })
+  assert refresh_read(replicated, LIFE_START + 3 * DAY, 3 * MONTH).response.cookies.empty?
 end
 
 test "a browser-session cookie and a remembered one are not refreshed" do
@@ -805,6 +809,22 @@ test "a session the write stamp would push past 4096 bytes is left as it is, not
   assert size > 4070
   ctx = refresh_read(full, LIFE_START, 0)
   assert_equal "alice", ctx.session["user"]
+  assert ctx.response.cookies.empty?
+end
+
+test "a changed session the write stamp takes past 4096 bytes is refused" do
+  nearly = lifetime_cookie({ "user" => "alice", "blob" => "x" * 2985 })
+  # The same change fits without the stamp.
+  plain = Cybertrain::SessionStore.new(LifetimeToucher.new, secret: SECRET)
+  plain_ctx = lifetime_ctx(nearly)
+  plain.call(plain_ctx)
+  assert_equal 1, plain_ctx.response.cookies.length
+
+  stamping = Cybertrain::SessionStore.new(LifetimeToucher.new, secret: SECRET, refresh_interval: DAY)
+  travel_to(Time.at(LIFE_START))
+  ctx = lifetime_ctx(nearly)
+  message = assert_raises("CookieOverflow") { stamping.call(ctx) }
+  assert_includes message, "over the 4096 a browser keeps"
   assert ctx.response.cookies.empty?
 end
 

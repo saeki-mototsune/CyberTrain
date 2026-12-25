@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 60dad3dff2ed01367f33e4ddf975e25fc91e655a3fdfcb2f2e9f5ea548f7d920
+source_sha256: df064a3cb3622d27e0973645f6b7ca1e547a638b9085298a63e47d4d72774274
 ---
 # 配置
 
@@ -117,7 +117,7 @@ c.session_absolute_max_age = 90.days
 c.session_refresh_interval = 1.day
 ```
 
-如果请求的 cookie 写入至今已达到 `session_refresh_interval`，响应会再次发送该 cookie，并重新开始计算 `Max-Age`，但绝不超过 `session_absolute_max_age`；两者默认都是两周，所以后者也要调大。空会话不会得到 cookie；共享缓存可以存储的响应（`public: true`）也不带它，留给下一个请求。自带期限的会话（`session.stamp_lifetime!`，生成的认证代码在每次登录时都会调用）不会因此延长。重新发送的 cookie 保存的是该请求读到的会话，因此可能覆盖同一浏览器的另一个请求在同一时刻所做的更改，包括退出登录：如果退出必须生效，请在数据库中也结束这次登录。
+如果请求的 cookie 写入至今已达到 `session_refresh_interval`，响应会再次发送该 cookie，并重新开始计算 `Max-Age`，但绝不超过 `session_absolute_max_age`；两者默认都是两周，所以后者也要调大。空会话不会得到 cookie；共享缓存可以存储的响应，即 `Cache-Control` 中既没有 `private` 也没有 `no-store` 的响应（`public: true`，或自行设置的 `no-cache`），也不带它；等到下一个响应带有两者之一或没有 `Cache-Control` 的请求时再发送。自带期限的会话（`session.stamp_lifetime!`，生成的认证代码在每次登录时都会调用）不会因此延长。重新发送的 cookie 保存的是该请求读到的会话，因此可能覆盖同一浏览器的另一个请求在同一时刻所做的更改，包括退出登录：如果退出必须生效，请在数据库中也结束这次登录。
 
 **免除 CSRF 的前缀：** `csrf_exempt_prefixes` 用于由程序携带自己的凭据调用的端点，例如 `"/api/"`。每个前缀都必须以 `/` 开头和结尾，且不能只是 `/`，否则启动失败。前缀与发送时的路径进行匹配，所以百分号编码的写法仍会被检查。任何其他路由都不得匹配该前缀下的路径，并且被豁免的控制器不得依赖会话进行身份验证，因为那里仍然会加载会话。
 

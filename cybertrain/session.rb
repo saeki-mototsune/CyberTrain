@@ -272,6 +272,12 @@ module Cybertrain
     # the epoch (recorded only while `Config#session_refresh_interval` is on).
     WRITTEN_AT_KEY = "_written_at"
 
+    # The time of the last database write, which ReplicaReads records after
+    # every request that is not a GET or HEAD, a sign-out too. The same
+    # text as ReplicaReads::SESSION_KEY; that file needs the database, and
+    # this one does not load it.
+    LAST_WRITE_KEY = "_last_write"
+
     # The recorded time of the last write, or 0 when there is none.
     # @return [Integer]
     def written_at
@@ -286,16 +292,18 @@ module Cybertrain
 
     # Whether the cookie is due to be sent again although nothing changed:
     # it was written at least `interval` seconds before `now` (or before
-    # writes were recorded). Never for a session that holds nothing but
-    # the start and the last write, which is what a sign-out leaves, nor for
-    # one with a stamp of {#stamp_lifetime!}: its Max-Age is the time left
-    # of a fixed lifetime, or absent, and a new cookie would change neither.
+    # writes were recorded). Never for a session that holds nothing but the
+    # framework's times (the start, the last write of the cookie and of the
+    # database), which is what a sign-out leaves, nor for one with a stamp
+    # of {#stamp_lifetime!}: its Max-Age is the time left of a fixed
+    # lifetime, or absent, and a new cookie would change neither.
     def refresh_due?(now, interval)
       return false if browser_session? || lifetime_limit > 0
 
       used = @data.size
       used -= 1 if @data.key?(ISSUED_AT_KEY)
       used -= 1 if @data.key?(WRITTEN_AT_KEY)
+      used -= 1 if @data.key?(LAST_WRITE_KEY)
       used > 0 && now >= written_at + interval
     end
 
