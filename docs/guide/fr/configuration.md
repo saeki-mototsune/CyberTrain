@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 9f9bac085f88986652995b60234c84f22aa28e906c4e4fe722d321b7067d1e32
+source_sha256: 91f92257f7456fd0048db2b4a50f449e516a1bac825c48ea58786cbcf5319d3d
 ---
 # Configuration
 
@@ -100,8 +100,9 @@ Les autres attributs n’ont pas de variable&nbsp;; `config/app.rb` les définit
 | `secret_key_path` | `"tmp/secret_key"` | Où le développement et les tests conservent leur secret généré |
 | `log_tags` | `[:request_id]` | Les étiquettes de la requête sur chaque ligne de journal&nbsp;: `:remote_ip` ajoute l’adresse du client, `[]` n’en montre aucune, toute autre valeur arrête le démarrage ([Identifiants de requête](logs-and-errors.md#request-ids)) |
 | `session_cookie_name` | `"_cybertrain_session"` | Le nom du cookie de session |
-| `session_max_age` | `1209600` (2 semaines) | Le `Max-Age` du cookie de session, en secondes&nbsp;; il repart à chaque changement de la session |
+| `session_max_age` | `1209600` (2 semaines) | Le `Max-Age` du cookie de session, en secondes&nbsp;; il repart à chaque changement de la session et, avec `session_refresh_interval`, pendant son utilisation |
 | `session_absolute_max_age` | `1209600` (2 semaines) | La durée de vie maximale d’une session en secondes, aussi souvent qu’elle serve&nbsp;: un cookie plus ancien est chargé comme une session vide. `0` supprime la limite |
+| `session_refresh_interval` | `0` (désactivé) | Le nombre de secondes après lequel une session seulement lue reçoit de nouveau son cookie, pour que `session_max_age` compte à partir de la dernière visite (voir ci-dessous). Doit être inférieur à `session_max_age`, sinon le démarrage échoue |
 | `session_secure` | `false` en développement et en test, `true` ailleurs | Marque le cookie de session `Secure`&nbsp;; `SameSite=None` et `Partitioned` ajoutent `Secure` de toute façon |
 | `pool_size` | `4` | Connexions SQLite dans le pool |
 | `static_files` | `true` | Si `public/` est servi&nbsp;; désactivez-le quand un reverse proxy le sert |
@@ -117,6 +118,16 @@ Les autres attributs n’ont pas de variable&nbsp;; `config/app.rb` les définit
 | `max_multipart_parts` | `128` | Le nombre maximal de parties d’un corps multipart, champs texte compris&nbsp;; au plus 4096 |
 | `upload_root` | `"storage/uploads"` | Où écrit `Cybertrain::BlobStore`&nbsp;; créé au premier envoi, pas au démarrage |
 | `before_start` | `[]` | Des lambdas appelées avec le rôle avant que le serveur, le worker ou les flux ne démarrent&nbsp;; voir [Du code exécuté avant le démarrage](#code-that-runs-before-the-start) |
+
+**Expiration glissante de la session&nbsp;:** par défaut, `session_max_age` compte à partir du dernier changement de la session&nbsp;; un visiteur qui ne fait que lire des pages est donc déconnecté une fois ce délai écoulé après sa connexion. Pour garder une connexion 30 jours après la dernière visite, et 90 jours au plus&nbsp;:
+
+```ruby
+c.session_max_age = 30.days
+c.session_absolute_max_age = 90.days
+c.session_refresh_interval = 1.day
+```
+
+Une requête dont le cookie a été écrit il y a au moins `session_refresh_interval` le reçoit de nouveau avec un `Max-Age` qui repart, sans jamais dépasser `session_absolute_max_age`&nbsp;; augmentez aussi ce dernier, car les deux valent deux semaines par défaut. Une session vide ne reçoit pas de cookie, pas plus qu’une réponse qu’un cache partagé peut conserver, c’est-à-dire dont le `Cache-Control` ne contient ni `private` ni `no-store` (`public: true`, ou un `no-cache` que vous posez vous-même)&nbsp;: il part avec la prochaine réponse qui contient l’un des deux, ou qui n’a pas de `Cache-Control`. Une session qui a sa propre durée (`session.stamp_lifetime!`, que l’authentification générée appelle à chaque connexion) n’est pas prolongée. Le cookie contient la session telle que cette requête l’a lue&nbsp;: il peut donc annuler un changement, déconnexion comprise, qu’une autre requête du même navigateur a fait au même moment. Quand une déconnexion doit tenir, mettez aussi fin à la connexion dans la base de données.
 
 **Préfixes exemptés de CSRF&nbsp;:** `csrf_exempt_prefixes` sert à un point
 d’accès que des programmes appellent avec un identifiant qui leur est propre,

@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 9f9bac085f88986652995b60234c84f22aa28e906c4e4fe722d321b7067d1e32
+source_sha256: 91f92257f7456fd0048db2b4a50f449e516a1bac825c48ea58786cbcf5319d3d
 ---
 # 配置
 
@@ -91,8 +91,9 @@ end
 | `secret_key_path` | `"tmp/secret_key"` | 开发和测试环境保存所生成密钥的位置 |
 | `log_tags` | `[:request_id]` | 每行日志带的请求标签：`:remote_ip` 加上客户端地址，`[]` 不显示任何标签，其他值会让启动停止（[请求 ID](logs-and-errors.md#request-ids)） |
 | `session_cookie_name` | `"_cybertrain_session"` | 会话 cookie 的名称 |
-| `session_max_age` | `1209600`（两周） | 会话 cookie 的 `Max-Age`，单位为秒；会话每次变化时重新计时 |
+| `session_max_age` | `1209600`（两周） | 会话 cookie 的 `Max-Age`，单位为秒；会话每次变化时重新计时，设置 `session_refresh_interval` 后，使用期间也会重新计时 |
 | `session_absolute_max_age` | `1209600`（两周） | 无论使用多么频繁，一个会话最长存活的秒数：更旧的 cookie 会被加载为空会话。`0` 关闭此限制 |
+| `session_refresh_interval` | `0`（关闭） | 只被读取的会话每隔多少秒重新发送一次 cookie，使 `session_max_age` 从最后一次访问算起（见下文）。必须小于 `session_max_age`，否则启动失败 |
 | `session_secure` | 开发和测试环境中为 `false`，其他环境中为 `true` | 把会话 cookie 标记为 `Secure`；`SameSite=None` 和 `Partitioned` 无论如何都会加上 `Secure` |
 | `pool_size` | `4` | 连接池中的 SQLite 连接数 |
 | `static_files` | `true` | 是否提供 `public/`；由反向代理提供时请关闭 |
@@ -108,6 +109,16 @@ end
 | `max_multipart_parts` | `128` | 一个 multipart 请求体中部分的最大数量，包括文本字段；最多 4096 |
 | `upload_root` | `"storage/uploads"` | `Cybertrain::BlobStore` 写入的位置；在第一次上传时创建，而不是在启动时 |
 | `before_start` | `[]` | 在服务器、worker 或数据订阅启动之前以角色为参数调用的 lambda；见[启动前运行的代码](#code-that-runs-before-the-start) |
+
+**从最后一次访问算起的会话期限：** 默认情况下，`session_max_age` 从会话最后一次变化算起，因此只浏览页面的访问者会在登录后经过这段时间就被退出。要让登录在最后一次访问后保持 30 天、最长 90 天：
+
+```ruby
+c.session_max_age = 30.days
+c.session_absolute_max_age = 90.days
+c.session_refresh_interval = 1.day
+```
+
+如果请求的 cookie 写入至今已达到 `session_refresh_interval`，响应会再次发送该 cookie，并重新开始计算 `Max-Age`，但绝不超过 `session_absolute_max_age`；两者默认都是两周，所以后者也要调大。空会话不会得到 cookie；共享缓存可以存储的响应，即 `Cache-Control` 中既没有 `private` 也没有 `no-store` 的响应（`public: true`，或自行设置的 `no-cache`），也不带它；等到下一个响应带有两者之一或没有 `Cache-Control` 的请求时再发送。自带期限的会话（`session.stamp_lifetime!`，生成的认证代码在每次登录时都会调用）不会因此延长。重新发送的 cookie 保存的是该请求读到的会话，因此可能覆盖同一浏览器的另一个请求在同一时刻所做的更改，包括退出登录：如果退出必须生效，请在数据库中也结束这次登录。
 
 **免除 CSRF 的前缀：** `csrf_exempt_prefixes` 用于由程序携带自己的凭据调用的端点，例如 `"/api/"`。每个前缀都必须以 `/` 开头和结尾，且不能只是 `/`，否则启动失败。前缀与发送时的路径进行匹配，所以百分号编码的写法仍会被检查。任何其他路由都不得匹配该前缀下的路径，并且被豁免的控制器不得依赖会话进行身份验证，因为那里仍然会加载会话。
 

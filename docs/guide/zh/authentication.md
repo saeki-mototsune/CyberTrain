@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
-source_sha256: 3a45e83cbfd04c97da60ef02e823a9c8056b0e38fda3a1b14109ea45970a5ab3
+source_sha256: fc22b91387114a528b0606288a915eaf9a6d5036116186df401a9931a9860f64
 ---
 # 认证
 
@@ -98,7 +98,7 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 | cookie | 剩余时间的 `Max-Age` | 没有 `Max-Age` 也没有 `Expires`：随浏览器结束 |
 | 在 `auth_idle_timeout`（7 天；`0` 关闭）内未被使用 | 结束 | 结束 |
 
-`last_active_at` 最多每分钟写一次。生成的 `start_new_session_for(user, remember:)` 依次调用 `session.restart_lifetime!` 和 `session.stamp_lifetime!(seconds, persistent)`，顺序如此：重新开始会清除印记。它写入的期限从不为 0：`session_absolute_max_age = 0` 时，不勾选的登录持续 `session_max_age`，或两周。这些设置见 [配置](configuration.md#authentication-settings)。
+`last_active_at` 最多每分钟写一次。生成的 `start_new_session_for(user, remember:)` 依次调用 `session.restart_lifetime!` 和 `session.stamp_lifetime!(seconds, persistent)`，顺序如此：重新开始会清除印记。它写入的期限从不为 0：`session_absolute_max_age = 0` 时，不勾选的登录持续 `session_max_age`，或两周。写入的期限从登录时算起，因此 `session_refresh_interval` 不会延长它。这些设置见 [配置](configuration.md#authentication-settings)。
 
 ## 锁定
 
