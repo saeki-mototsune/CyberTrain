@@ -63,6 +63,9 @@ module Gen
       h["en.comments.create.created"] = "Comment was successfully created."
       h["en.comments.create.not_saved"] = "Comment could not be saved: %{errors}"
       h["en.comments.destroy.destroyed"] = "Comment was successfully destroyed."
+      h["en.desktop.quit.button"] = "Quit"
+      h["en.desktop.quit.next"] = "You can close this window. Open the application again to come back."
+      h["en.desktop.quit.title"] = "Blog has quit"
       h["en.layouts.application.brand"] = "Blog"
       h["en.layouts.application.english"] = "English"
       h["en.layouts.application.japanese"] = "日本語"
@@ -105,13 +108,13 @@ module Gen
       h["ja.articles.index.title"] = "記事"
       h["ja.articles.index.to"] = "終了日"
       h["ja.articles.new.back"] = "記事の一覧に戻る"
-      h["ja.articles.new.title"] = "新しい記事"
-      h["ja.articles.show.add_comment"] = "コメントを書く"
-      h["ja.articles.show.back"] = "記事の一覧に戻る"
       nil
     end
 
     def self.fill_texts_02(h)
+      h["ja.articles.new.title"] = "新しい記事"
+      h["ja.articles.show.add_comment"] = "コメントを書く"
+      h["ja.articles.show.back"] = "記事の一覧に戻る"
       h["ja.articles.show.comments"] = "コメント"
       h["ja.articles.show.destroy"] = "この記事を削除"
       h["ja.articles.show.edit"] = "編集"
@@ -123,6 +126,9 @@ module Gen
       h["ja.comments.create.created"] = "コメントを投稿しました。"
       h["ja.comments.create.not_saved"] = "コメントを保存できませんでした: %{errors}"
       h["ja.comments.destroy.destroyed"] = "コメントを削除しました。"
+      h["ja.desktop.quit.button"] = "終了"
+      h["ja.desktop.quit.next"] = "このウィンドウは閉じてかまいません。もう一度使うときは、アプリを開き直してください。"
+      h["ja.desktop.quit.title"] = "ブログを終了しました"
       h["ja.layouts.application.brand"] = "ブログ"
       h["ja.layouts.application.english"] = "English"
       h["ja.layouts.application.japanese"] = "日本語"

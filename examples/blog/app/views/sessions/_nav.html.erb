@@ -7,4 +7,8 @@
   <% else %>
     <%= link_to t(".sign_in"), new_session_path %>
   <% end %>
+  <% if desktop? %>
+    <%# Not through Turbo, which shows no page that answers a form with 200. %>
+    <%= button_to t("desktop.quit.button"), quit_path, data: { turbo: false } %>
+  <% end %>
 </nav>

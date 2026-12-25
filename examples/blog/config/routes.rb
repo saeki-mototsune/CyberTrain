@@ -5,6 +5,8 @@ Cybertrain::Routes.draw do
   resource :account, only: [:edit, :update, :destroy]
   get "/setup", to: "setup#new", as: "setup"
   post "/setup", to: "setup#create"
+  # The desktop application's "Quit" button; 404 in any other build.
+  post "/quit", to: "desktop#quit", as: "quit"
   root "articles#index"
 
   # Nested blocks take the mapper explicitly: `articles.resources` instead

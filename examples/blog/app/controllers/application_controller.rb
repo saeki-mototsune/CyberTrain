@@ -7,9 +7,9 @@ class ApplicationController < Cybertrain::Controller
 
   rescue_from Cybertrain::RecordNotFound, with: :record_not_found
 
-  # The layout's <html lang> and language links, and the article page's
-  # admin link.
-  helper_method :admin?, :html_lang, :path_in_locale
+  # The layout's <html lang> and language links, the "Quit" button beside
+  # the sign-in links, and the article page's admin link.
+  helper_method :admin?, :desktop?, :html_lang, :path_in_locale
 
   private
 
@@ -59,6 +59,12 @@ class ApplicationController < Cybertrain::Controller
     start = 0
     start += 1 while start < path.size && path[start] == "/"
     "/#{path[start, path.size - start]}?locale=#{locale}"
+  end
+
+  # Whether this is the desktop application (`cybertrain build --desktop`):
+  # every page has a "Quit" button then (DesktopController).
+  def desktop?
+    Cybertrain::Desktop.active?
   end
 
   # Whether a signed-in admin made this request (User#admin?, set with

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="<%= html_lang %>">
+  <head>
+    <title><%= t(".title") %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%# From the browser's cache: the server is stopping. %>
+    <%= stylesheet_link_tag "application" %>
+  </head>
+  <body>
+    <main>
+      <h1><%= t(".title") %></h1>
+      <p><%= t(".next") %></p>
+    </main>
+  </body>
+</html>
