@@ -98,15 +98,17 @@ module Cybertrain
         # What tells a value from others for what it may find.
         def sign(value)
           case value
-          when Rec then [:rec, value.model, value.path, value.many?, *sign_source(value.source)]
+          when Rec then [:rec, value.model, value.path, value.many?, reached(value), *sign_source(value.source)]
           when List
-            [:list, value.model, value.path, value.name, value.narrowed, value.loaded, value.small,
-             value.own && sign(value.own), *sign_source(value.source)]
+            [:list, value.model, value.path, value.name, value.narrowed, value.loaded, value.small, value.picked,
+             @loads.standing(value.source), value.own && sign(value.own), *sign_source(value.source)]
           when Groups then [:groups, sign(value.list)]
           when Column then [:column, sign(value.record)]
           else value
           end
         end
+
+        def reached(record) = record.many? && @loads.reaches(record, record.path)
 
         def sign_source(source) = [source.key, source.open, source.pre.sort, source.filled.sort]
 
@@ -120,23 +122,21 @@ module Cybertrain
 
           case node
           when T::OutputNode, T::StatementNode then read(node.expr)
-          when T::NotNode then read(node.expr) && nil
+          when T::NotNode then @loads.there(read(node.expr))
           when T::AssignNode then @scope.names[node.var_name] = read(node.expr)
-          when T::IVar then @scope.names[node.name]
+          when T::IVar then @loads.touch(@scope.names[node.name])
           when T::LVar then bare(node, [], {})
           when T::NilLit then NONE
           when T::IntLit then Number.new(node.int_value)
           when T::IfNode
-            node.elsif_conds.each { |cond| read(cond) }
-            branches([node.then_nodes, *node.elsif_bodies, node.else_nodes], absent(node.cond))
-          when T::UnlessNode
-            branches([node.else_nodes, node.then_nodes], absent(node.cond))
+            either(node.cond, node.then_nodes, [*node.elsif_conds.zip(node.elsif_bodies), [nil, node.else_nodes]])
+          when T::UnlessNode then either(node.cond, node.else_nodes, [[nil, node.then_nodes]])
           when T::CaseNode
-            read(node.subject)
-            branches(node.when_bodies + [node.else_nodes])
+            condition = @loads.asked_by { read(node.subject) }
+            branches((node.when_bodies + [node.else_nodes]).map { |nodes| [nodes, [condition]] })
           when T::Ternary
-            read(node.cond)
-            @loads.join(read(node.then_expr), read(node.else_expr))
+            condition = @loads.asked_by { read(node.cond) }
+            @loads.under(condition) { @loads.join(read(node.then_expr), read(node.else_expr)) }
           when T::EachNode then each(node)
           when T::BlockCallNode then block_call(node)
           when T::Call then call(node)
@@ -145,9 +145,7 @@ module Cybertrain
             value = read(node.index_target)
             value.is_a?(List) ? single(value) : (value.list if value.is_a?(Groups))
           when T::BinOp
-            left = read(node.left)
-            right = read(node.right)
-            %w[|| or].include?(node.op) ? @loads.join(left, right) : nil
+            operator(node)
           when T::ArrayLit
             node.items.each { |item| read(item) }
             node.items.empty? ? NONE : nil
@@ -156,16 +154,47 @@ module Cybertrain
           end
         end
 
-        # Whether a condition is a name that has no value.
-        def absent(cond) = read(cond) == NONE && (cond.is_a?(T::IVar) || cond.is_a?(T::LVar))
+        def operator(node)
+          left = nil
+          condition = @loads.asked_by { left = read(node.left) }
+          return compared(left, node.op, read(node.right)) unless %w[|| or && and].include?(node.op)
 
-        # @param absent [Boolean] whether the first does not run
-        def branches(bodies, absent = false)
-          bodies = bodies.drop(1) if absent
+          right = @loads.under(condition) { read(node.right) }
+          return @loads.join(left, right) if %w[|| or].include?(node.op)
+
+          one = @loads.there(left)
+          other = @loads.there(right)
+          one && other ? There.new(one.about + other.about) : nil
+        end
+
+        # `comments.size > 0`.
+        def compared(left, operator, right)
+          return unless left.is_a?(Sized) && right.is_a?(Number)
+
+          @loads.code.presence(left, operator, @loads.there(left), right.value)
+        end
+
+        # An `if`, whose other bodies each may have a condition of their own.
+        def either(cond, first, others)
+          value = nil
+          condition = @loads.asked_by { value = read(cond) }
+          passed = [condition]
+          bodies = others.map do |another, nodes|
+            passed += [@loads.asked_by { read(another) }] if another
+            [nodes, passed]
+          end
+          # A name that has no value: the first does not run.
+          absent = value == NONE && (cond.is_a?(T::IVar) || cond.is_a?(T::LVar))
+          branches(absent ? bodies : [[first, [condition]], *bodies])
+        end
+
+        # @param bodies [Array<(Array, Array<Condition>)>] the nodes of each, and
+        #   what they stand under
+        def branches(bodies)
           before = @scope.names.dup
-          ends = bodies.map do |nodes|
+          ends = bodies.map do |nodes, conditions|
             @scope.names.replace(before)
-            body(nodes)
+            conditions.reduce(-> { body(nodes) }) { |run, each| -> { @loads.under(each) { run.call } } }.call
             @scope.names.dup
           end
           names = ends.flat_map(&:keys).uniq
@@ -212,8 +241,8 @@ module Cybertrain
           @scope.source.span(node.src_at)
         end
 
-        def iterate(list, names)
-          @loads.each(list) do |item|
+        def iterate(list, names, some: false)
+          @loads.each(list, some: some) do |item|
             values = names.to_h { |name| [name, nil] }
             values[names.first] = item if names.any?
             bound(values) { yield }
@@ -247,15 +276,21 @@ module Cybertrain
           return bare(node, given, named) if node.recv.nil?
 
           on = read(node.recv)
-          case on
-          when Rec then on_record(on, node)
-          when List then on_list(on, node)
-          when Groups then node.name == "[]" ? on.list : (on if %w[sort sort_by to_a].include?(node.name))
-          else
-            node.args.each { |argument| read(argument) }
-            block(node, nil)
-            nil
-          end
+          given =
+            case on
+            when Rec then on_record(on, node)
+            when List then on_list(on, node)
+            when Groups then node.name == "[]" ? on.list : (on if %w[sort sort_by to_a].include?(node.name))
+            else
+              node.args.each { |argument| read(argument) }
+              block(node, nil)
+              nil
+            end
+          there = @loads.there(on) if on.is_a?(There) || on.is_a?(Sized) || Code::PRESENCE.include?(node.name)
+          return given if there.nil? || node.call_block
+
+          first = node.args.first
+          @loads.code.presence(on, node.name, there, first && (first.is_a?(T::IntLit) ? first.int_value : 9))
         end
 
         def on_record(record, node)
@@ -267,16 +302,22 @@ module Cybertrain
 
         def on_list(list, node)
           given = node.args.map { |argument| read(argument) }
-          list = @loads.rows(list, node.name, at(node))
+          whole = node.call_block ? !Code::STOPS.include?(node.name) : !PARTS.include?(node.name)
+          list = @loads.rows(list, node.name, at(node), whole: whole)
           value = block(node, list)
           return mapped(value, list) if %w[map collect].include?(node.name)
           return Groups.new(list) if %w[group_by each_slice].include?(node.name)
 
           if given.any? && %w[first last take].include?(node.name)
             count = given.first
-            return list.dup.tap { |copy| copy.small ||= !count.is_a?(Number) || count.value <= FEW }
+            return list.dup.tap do |copy|
+              copy.small ||= !count.is_a?(Number) || count.value <= FEW
+              copy.picked = true
+            end
           end
           return single(list) if ITEM.include?(node.name)
+
+          return list.dup.tap { |copy| copy.picked = true } if node.call_block && Code::PICKS.include?(node.name)
 
           list if SAME.include?(node.name) || node.name == "compact"
         end
@@ -284,7 +325,9 @@ module Cybertrain
         def mapped(value, list)
           return value.dup.tap { |copy| copy.loaded = true } if value.is_a?(List)
 
-          List.new(value.model, value.source, value.path, nil, nil, false, nil, true, list.small) if value.is_a?(Rec)
+          return unless value.is_a?(Rec)
+
+          List.new(value.model, value.source, value.path, nil, nil, false, nil, true, list.small, nil, nil, list.picked)
         end
 
         # What a call's block gives.
@@ -294,7 +337,8 @@ module Cybertrain
           run = lambda do
             value = given.brace ? read(given.brace_expr) : (body(given.body_nodes) && nil)
           end
-          if list && LOOPS.include?(node.name) then iterate(list, given.params) { run.call }
+          if list && LOOPS.include?(node.name)
+            iterate(list, given.params, some: Code::STOPS.include?(node.name)) { run.call }
           else bound(given.params.to_h { |name| [name, nil] }) { run.call }
           end
           value
@@ -303,7 +347,7 @@ module Cybertrain
         # A name without a receiver.
         def bare(node, given, named)
           name = node.name
-          return @scope.names[name] if given.empty? && @scope.names.key?(name)
+          return @loads.touch(@scope.names[name]) if given.empty? && @scope.names.key?(name)
 
           block(node, nil) if node.is_a?(T::Call)
           method = method_of(name)

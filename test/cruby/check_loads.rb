@@ -28,8 +28,32 @@ MANY = {
   "User.all.to_a.each { |u| u.webhook&.url }" => "User.all.includes(:webhook).to_a.each { |u| u.webhook&.url }",
   "Message.all.to_a.sort_by { |m| m.user.name }" => "Message.all.includes(:user).to_a.sort_by { |m| m.user.name }",
   "Message.all.to_a.select { |m| m.boosts.to_a.any? }" => "Message.all.includes(:boosts).to_a.select { |m| m.boosts.to_a.any? }",
-  "Message.all.to_a.reject { |m| m.id == 1 }.reverse.each_with_index { |m, i| [m.user.name, i] }" =>
-    "Message.all.includes(:user).to_a.reject { |m| m.id == 1 }.reverse.each_with_index { |m, i| [m.user.name, i] }",
+  "Message.all.to_a.reverse.each_with_index { |m, i| [m.user.name, i] }" =>
+    "Message.all.includes(:user).to_a.reverse.each_with_index { |m, i| [m.user.name, i] }",
+  # Not every record comes to it.
+  "Message.all.to_a.reject { |m| m.id == 1 }.each { |m| m.user.name }" => nil,
+  "Message.all.to_a.each { |m| m.user.name if ENV.key?(\"PATH\") }" => nil,
+  "Message.all.to_a.each { |m| ENV.key?(\"PATH\") && m.boosts.to_a }" => nil,
+  "Message.all.to_a.any? { |m| m.user.name == \"nobody\" }" => nil,
+  "Message.all.to_a.first(100).each { |m| m.user.name }" => nil,
+  # Only a part is read.
+  "Message.all.to_a.each { |m| m.boosts.size }" => nil,
+  "Message.all.to_a.each { |m| m.boosts.empty? }" => nil,
+  "Message.all.to_a.each { |m| m.boosts.exists? }" => nil,
+  "Message.all.to_a.each { |m| m.boosts.first }" => nil,
+  "Message.all.to_a.each { |m| m.boosts.limit(2).to_a }" => nil,
+  "Message.includes(:boosts).to_a.each { |m| m.boosts.find_by(content: \"yes\") }" => nil,
+  # Whether there is one is no other condition.
+  "Message.all.to_a.each { |m| m.user.name if m.user }" => "Message.all.includes(:user).to_a.each { |m| m.user.name if m.user }",
+  "Message.all.to_a.each { |m| m.user_id.nil? ? \"\" : m.user.name }" =>
+    "Message.all.includes(:user).to_a.each { |m| m.user_id.nil? ? \"\" : m.user.name }",
+  "Message.all.to_a.each { |m| m.boosts.to_a.each { |b| b.content } if m.boosts.size > 0 }" =>
+    "Message.all.includes(:boosts).to_a.each { |m| m.boosts.to_a.each { |b| b.content } if m.boosts.size > 0 }",
+  # What `find` and `first` give is loaded with nothing.
+  "Room.includes(messages: :user).find(1).messages.to_a.each { |m| m.user.name }" =>
+    "Room.includes(messages: :user).find(1).messages.includes(:user).to_a.each { |m| m.user.name }",
+  "Room.includes(messages: :user).first.messages.to_a.each { |m| m.user.name }" =>
+    "Room.includes(messages: :user).first.messages.includes(:user).to_a.each { |m| m.user.name }",
   "Message.limit(50).to_a.each { |m| m.user.name }" => "Message.includes(:user).limit(50).to_a.each { |m| m.user.name }",
   "Room.includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }" =>
     "Room.includes(messages: :room).includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }",
@@ -62,6 +86,14 @@ FEW = [
   "Message.includes(:user).to_a.each(&:user)",
   "Message.includes(:user).to_a.group_by { |m| m.user.name }",
   "Message.pluck(:id, :body).each { |id, body| [id, body] }",
+  # A condition on the record picks those that come to it.
+  "Message.all.to_a.each { |m| m.user.name if m.id == 1 }",
+  "Message.all.to_a.each { |m| m.id == 1 ? m.user.name : \"\" }",
+  "Message.all.to_a.each { |m| m.id == 1 && m.boosts.to_a }",
+  "Message.all.to_a.each { |m| m.id > 1 || m.user.name }",
+  "Message.all.to_a.each do |m|\n      next unless m.id == 1\n\n      m.user.name\n    end",
+  "Message.all.to_a.each do |m|\n      case m.id\n      when 1 then m.boosts.size\n      end\n    end",
+  "Message.all.to_a.each { |m| Probe.title(m) }",
   "Message.joins(:user).where(users: { name: \"User 1\" }).to_a.each { |m| m.body }"
 ].freeze
 
@@ -74,9 +106,11 @@ EXTRA = {
 MAPS = { "app/models/room.rb" => ["  scope :ordered,", "  def self.map_users = all.to_a.map { |r| r.users.to_a.size }\n  scope :ordered,"] }.freeze
 PATH = "lib/probe.rb"
 
+TITLE_OF = "  def self.title(message)\n    return message.body unless message.id == 1\n\n    message.user.name\n  end\n".freeze
+
 def probe(lines, files = {})
   body = lines.each_with_index.map { |line, at| "  def self.m#{at}\n    #{line}\n  end\n" }.join
-  CheckApp.of("chat", EXTRA.merge(files).merge(PATH => "class Probe\n#{body}end\n"))
+  CheckApp.of("chat", EXTRA.merge(files).merge(PATH => "class Probe\n#{body}#{TITLE_OF}end\n"))
 end
 
 # How many queries each method of the probe runs over 8 records, then over 16,
@@ -130,7 +164,7 @@ test "through a template, a partial, a component and a helper: each include of t
   _, first, second = page("/rooms/1")
   assert_equal first, second
   { ROOMS => ["includes(:user, boosts: :user)", "includes(boosts: :user)", "Message#user"],
-    SIDEBAR => ["includes(:user, room: :users)", "includes(:user)", "Membership#room"] }.each do |file, (from, to, name)|
+    SIDEBAR => ["includes(:user, :room)", "includes(:user)", "Membership#room"] }.each do |file, (from, to, name)|
     app, first, second = page("/rooms/1", file => [from, to])
     assert_equal [name, true], [name, second > first + 6]
     line = app.text(file).lines.index { |text| text.include?(to) } + 1
@@ -148,6 +182,19 @@ test "a list for the page an action renders by name" do
   assert_equal ["n-plus-one"], app.report.findings.map(&:rule)
   assert_includes app.report.findings.first.message, "#{bots}:#{line}"
   assert_equal [], app.repair.findings
+end
+
+test "a write on an association is no missing preload" do
+  assert_equal [], probe([
+    "Message.all.to_a.each { |m| m.boosts.create(user_id: 1, content: \"a\") }",
+    "Message.all.to_a.each { |m| m.boosts.create!(user_id: 1, content: \"a\") }",
+    "Message.all.to_a.each { |m| m.boosts.find_or_create_by(user_id: 1, content: \"a\") }",
+    "Message.all.to_a.each { |m| m.boosts << Boost.new(user_id: 1, content: \"a\") }",
+    "Message.all.to_a.each { |m| m.boosts.delete(Boost.new) }",
+    "Message.all.to_a.each { |m| m.boosts.build(content: \"a\") }",
+    "Message.all.to_a.each { |m| m.boosts.destroy_all }",
+    "Message.all.to_a.each { |m| m.boosts.create!(user_id: 1, content: \"a\") if m.boosts.empty? }"
+  ]).findings
 end
 
 test "a disable comment stands beside the read" do
@@ -168,6 +215,20 @@ test "silent: a cached fragment, a list that is not followed, and a search besid
   loop_of = ->(inner) { "<% @given.each do |message| %>#{inner}<% end %>\n" }
   read = "<%= message.user.name %>"
   assert_equal 1, CheckApp.of("chat", controller.merge(show => ->(text) { text + loop_of.(read) })).findings.size
+  # A condition on the message picks those that come to the read; another one
+  # may keep it from all of them, and what a page asks the presence of is none.
+  # A template's `message.boosts` reads all of them, whatever it asks.
+  { "<% if message.id == 1 %>#{read}<% end %>" => [], "<% unless message.id > 1 %>#{read}<% end %>" => [],
+    "<%= message.id == 1 ? message.user.name : \"\" %>" => [], "<% if message.id > 1 %><% else %>#{read}<% end %>" => [],
+    "<% if message.id > 1 && params[:a] %><% elsif params[:b] %>#{read}<% end %>" => [],
+    "<% if params[:names] %>#{read}<% end %>" => [:hint], "<% if message.user %>#{read}<% end %>" => [:edit],
+    "<% if message.user.nil? %><% else %>#{read}<% end %>" => [:edit], "<%= message.boosts.size %>" => [:edit],
+    "<% if message.boosts.any? %><% message.boosts.each do |boost| %><%= boost.content %><% end %><% end %>" => [:edit],
+    "<% if message.boosts.size > 0 %><% message.boosts.each do |boost| %><%= boost.content %><% end %><% end %>" => [:edit] }
+    .each do |inner, fixes|
+    found = CheckApp.of("chat", controller.merge(show => ->(text) { text + loop_of.(inner) })).report.findings
+    assert_equal [inner, fixes], [inner, found.map { |one| one.fixes.first.edits.to_a.any? ? :edit : :hint }]
+  end
   cached = loop_of.("<% cache message do %>#{read}<% end %>")
   assert_equal [], CheckApp.of("chat", controller.merge(show => ->(text) { text + cached })).findings
 end
@@ -203,17 +264,29 @@ test "a uniqueness that only the validation keeps" do
   both = TITLE.sub("[\"title\"]", "[\"body\", \"title\"]")
   assert_equal [], CheckApp.of("blog", scoped.merge(schema(TITLE, both))).findings
   assert_equal ["index-uniqueness"], CheckApp.of("blog", schema(TITLE, both)).report.findings.map(&:rule)
+  # What leaves the rule as it is.
+  ["uniqueness: { message: \"is taken\" }", "uniqueness: { case_sensitive: true }", "uniqueness: true, message: \"is taken\"",
+   "uniqueness: { scope: :body, message: \"is taken\" }"].each do |rule|
+    files = { model => [line, "validates :title, #{rule}"] }.merge(schema(TITLE))
+    assert_equal [rule, ["index-uniqueness"]], [rule, CheckApp.of("blog", files).report.findings.map(&:rule)]
+  end
   # Rules that ask for less than an index would keep.
-  ["uniqueness: true, if: :cover_attached?", "uniqueness: false", "uniqueness: true, allow_blank: true"].each do |rule|
+  ["uniqueness: true, if: :cover_attached?", "uniqueness: false", "uniqueness: true, allow_blank: true",
+   "uniqueness: { case_sensitive: false }"].each do |rule|
     files = { model => [line, "validates :title, #{rule}"] }.merge(schema(TITLE))
     assert_equal [rule, []], [rule, CheckApp.of("blog", files).findings]
   end
 end
 
-test "the first rows in the order of a column without an index" do
+test "the newest rows by a time without an index" do
   app = CheckApp.of("blog", schema(CREATED))
   assert_equal ["index-order-limit"], app.report.findings.map(&:rule)
   assert_equal [], CheckApp.of("blog", schema(CREATED, CREATED.sub("[\"created_at\"]", "[\"created_at\", \"id\"]"))).findings
+  # The first by a name, of a table of few rows, and one record.
+  ["Comment.order(commenter: :asc).limit(20).to_a", "Comment.order(created_at: :desc).first"].each do |query|
+    index = { "app/controllers/articles_controller.rb" => ["    @comment = Comment.new\n", "    @comment = Comment.new\n    @same = #{query}\n"] }
+    assert_equal [query, []], [query, CheckApp.of("blog", index).findings]
+  end
 end
 
 test "a condition on a column without an index, when asked for" do

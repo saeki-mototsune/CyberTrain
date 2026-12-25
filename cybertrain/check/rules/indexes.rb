@@ -15,7 +15,7 @@ module Cybertrain
         RULES = [
           Rule.new("index-foreign-key", "warning", "a belongs_to whose column has no index"),
           Rule.new("index-uniqueness", "warning", "a uniqueness validation without a unique index"),
-          Rule.new("index-order-limit", "warning", "the first rows in the order of a column without an index"),
+          Rule.new("index-order-limit", "warning", "the newest rows by a time without an index"),
           Rule.new("index-where", "warning", "a condition on columns without an index", on: false)
         ].freeze
 
@@ -29,6 +29,10 @@ module Cybertrain
           # Options of a `validates` line that ask for less than an index
           # keeps: some of the rows, or not the text as it is.
           LOOSER = %w[if unless on allow_blank].freeze
+          # Those of `uniqueness: { ... }` that leave it what an index keeps.
+          ALIKE = %w[scope message allow_nil strict].freeze
+          # What a feed is sorted by.
+          TIMES = %i[datetime date time].freeze
 
           def initialize(app, findings)
             @app = app
@@ -142,7 +146,11 @@ module Cybertrain
             return [] if value.is_a?(Prism::TrueNode)
 
             options = value.is_a?(Prism::HashNode) ? Classes.pairs(value) : :unread
-            return nil if options == :unread || !(options.keys - ["scope"]).empty?
+            return nil if options == :unread
+
+            others = options.keys - ALIKE
+            others.delete("case_sensitive") if options["case_sensitive"].is_a?(Prism::TrueNode)
+            return nil unless others.empty?
 
             options.key?("scope") ? Classes.literals(options["scope"]) : []
           end
@@ -177,11 +185,13 @@ module Cybertrain
             end
           end
 
+          # A list of the newest: of a table that is sorted by a name or a
+          # position the rows are few, and `first` takes one now and then.
           def order(table, asked, seen)
             column, at = asked.query.orders.first
             return if column.nil? || !asked.query.limited || asked.action.nil? ||
                       led?(table, [column, *asked.query.columns])
-            return if !@models.columns(asked.model).key?(column) || !seen.add?([:order, table.name, column])
+            return if !TIMES.include?(@models.columns(asked.model)[column]) || !seen.add?([:order, table.name, column])
 
             @findings.add("index-order-limit", at,
                           "#{asked.action} reads the first rows of #{table.name} by #{column}, which has no index: " \

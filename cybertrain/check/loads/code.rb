@@ -21,9 +21,15 @@ module Cybertrain
         ONE = %w[first last find detect min_by max_by sample pop shift [] at min max].freeze
         LOOPS = Types::Results::ITEM_BLOCKS
         # What runs a block once, where it stands.
-        ONCE = %i[respond_to html json turbo_stream csv xml text transaction with_lock tap then yield_self
+        ONCE = %i[respond_to transaction with_lock tap then yield_self
                   capture tag content_for silence freeze_time lambda proc loop puts Array benchmark
                   synchronize].to_set.freeze
+        # Those of `respond_to`: one of them runs.
+        FORMATS = %i[html json turbo_stream csv xml text].freeze
+        # Those of an Array that may stop before the last item, and those that
+        # give some of the items by what the block says of each.
+        STOPS = %w[find detect any? all? none? find_index take_while].freeze
+        PICKS = %w[select filter reject take_while drop_while].freeze
         # Writes that a Hash or a String has too.
         SHARED = %w[<< delete].freeze
         RECORD_SELF = Types::Results::RECORD_SELF
@@ -60,7 +66,8 @@ module Cybertrain
           within(Frame.new(on, method.owner, own, {}, ivars, node, method.source, [], 0, dir)) do
             @stack.push(node)
             parameters(node.parameters, given, named)
-            value = read(node.body)
+            value = nil
+            @loads.leaving { value = read(node.body) }
             @stack.pop
             @frame.given.reduce(value) { |all, each| @loads.join(all, each) }
           end
@@ -98,11 +105,11 @@ module Cybertrain
           case node
           when Prism::StatementsNode then statements(node)
           when Prism::CallNode then call(node)
-          when Prism::LocalVariableReadNode then @frame.locals[node.name]
-          when Prism::InstanceVariableReadNode then @frame.ivars[node.name]
+          when Prism::LocalVariableReadNode then @loads.touch(@frame.locals[node.name])
+          when Prism::InstanceVariableReadNode then @loads.touch(@frame.ivars[node.name])
           when Prism::LocalVariableWriteNode then @frame.locals[node.name] = read(node.value)
           when Prism::InstanceVariableWriteNode then @frame.ivars[node.name] = read(node.value)
-          when Prism::SelfNode then @frame.self == NONE ? nil : @frame.self
+          when Prism::SelfNode then @frame.self == NONE ? nil : @loads.touch(@frame.self)
           when Prism::NilNode then NONE
           when Prism::IntegerNode then Number.new(node.value)
           when Prism::ArrayNode then node.elements.empty? ? NONE : nothing(node)
@@ -111,7 +118,12 @@ module Cybertrain
           when Prism::ReturnNode
             given = node.arguments&.arguments.to_a
             @frame.given << (given.size > 1 ? nothing(node) : read(given.first))
+            @loads.leave
             NONE
+          when Prism::NextNode, Prism::BreakNode
+            nothing(node)
+            @loads.leave
+            nil
           when Prism::DefNode, Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode, Prism::LambdaNode
             nil
           else compound(node)
@@ -124,13 +136,9 @@ module Cybertrain
           when Prism::UnlessNode then either(node.predicate, otherwise(node), node.statements)
           when Prism::ElseNode, Prism::BeginNode then begun(node)
           when Prism::CaseNode
-            read(node.predicate)
-            branches(node.conditions.map(&:statements) + [otherwise(node)])
-          when Prism::OrNode
-            @loads.join(read(node.left), branches([node.right, nil]))
-          when Prism::AndNode
-            read(node.left)
-            branches([node.right, nil])
+            condition = @loads.asked_by { read(node.predicate) }
+            branches(node.conditions.map(&:statements) + [otherwise(node)], condition)
+          when Prism::OrNode, Prism::AndNode then both(node)
           when Prism::LocalVariableOrWriteNode
             @frame.locals[node.name] = memo(@frame.locals[node.name], node.value, @frame.locals.key?(node.name))
           when Prism::InstanceVariableOrWriteNode
@@ -152,20 +160,32 @@ module Cybertrain
           end
         end
 
+        # `a && b`, `a || b`: the second is read when the first says so.
+        def both(node)
+          left = nil
+          condition = @loads.asked_by { left = read(node.left) }
+          right = branches([node.right, nil], condition)
+          return @loads.join(left, right) if node.is_a?(Prism::OrNode)
+
+          one = @loads.there(left)
+          other = @loads.there(right)
+          one && other ? There.new(one.about + other.about) : nil
+        end
+
         # An `if`. Of a variable that may be nil, `names.nil? ? Message.names :
         # names`, what is read for want of a value is judged only where it is
         # known that there is none.
         def either(predicate, yes, no)
-          read(predicate)
+          condition = @loads.asked_by { read(predicate) }
           variable, there = tested(predicate)
-          value = variable ? read(variable) : nil
-          return branches(there ? [yes, no] : [no, yes]) if variable.nil?
+          return branches([yes, no], condition) if variable.nil?
 
+          value = read(variable)
           given, wanting = there ? [yes, no] : [no, yes]
-          return branches([wanting]) if value == NONE
-          return branches([given]) unless value.nil?
+          return branches([wanting], condition) if value == NONE
+          return branches([given], condition) unless value.nil? || value.is_a?(There) || value.is_a?(Sized)
 
-          branches([given, wanting], unsure: wanting)
+          branches([given, wanting], condition, unsure: wanting)
         end
 
         # The variable a condition asks for, and whether it holds when that is
@@ -216,9 +236,16 @@ module Cybertrain
         def after(node) = node.respond_to?(:subsequent) ? node.subsequent : node.consequent
         def otherwise(node) = node.respond_to?(:else_clause) ? node.else_clause : node.consequent
 
-        def statements(node)
+        def statements(node, from = 0)
           value = NONE
-          node.body.each { |each| value = read(each) }
+          node.body.drop(from).each_with_index do |each, at|
+            left = @loads.leaving { value = read(each) }
+            next if left.nil?
+
+            @loads.left(left)
+            rest = from + at + 1
+            return rest < node.body.size ? @loads.under(left) { statements(node, rest) } : value
+          end
           value
         end
 
@@ -228,7 +255,7 @@ module Cybertrain
 
           clause = node.rescue_clause
           while clause
-            value = @loads.join(value, branches([clause.statements, nil]))
+            value = @loads.join(value, branches([clause.statements, nil], SOMETIMES))
             clause = after(clause)
           end
           read(node.else_clause) if node.else_clause
@@ -238,21 +265,31 @@ module Cybertrain
 
         # One of the nodes runs: what each gives, and what each leaves in the
         # variables, is what may be.
+        # @param condition [Condition, nil] what says which, nil when that is not
+        #   a condition of the reader's
         # @param unsure [Prism::Node, nil] the one that may never run
-        def branches(nodes, unsure: nil)
+        def branches(nodes, condition = nil, unsure: nil)
           locals = @frame.locals
           before = locals.dup
           ivars = @frame.ivars.dup
           ends = []
+          exits = []
           values = nodes.map do |node|
             locals.replace(before)
             @frame.ivars.replace(ivars)
-            value = quietly(ends_loop?(node) || (!unsure.nil? && node.equal?(unsure))) { read(node) }
+            value = nil
+            left = @loads.leaving(condition) do
+              @loads.under(condition) do
+                value = quietly(ends_loop?(node) || (!unsure.nil? && node.equal?(unsure))) { read(node) }
+              end
+            end
+            exits << left if left
             next NONE if leaves?(node)
 
             ends << [locals.dup, @frame.ivars.dup]
             value
           end
+          exits.each { |left| @loads.left(left) }
           ends = [[before, ivars]] if ends.empty?
           merge(locals, ends.map(&:first))
           merge(@frame.ivars, ends.map(&:last))
@@ -332,11 +369,37 @@ module Cybertrain
 
         def on_value(value, node, name)
           @loads.wrote if SHARED.include?(name) && (value.is_a?(Rec) || value.is_a?(List))
+          there = @loads.there(value) if value.is_a?(There) || value.is_a?(Sized) || PRESENCE.include?(name)
+          given =
+            case value
+            when Rec then on_record(value, node, name)
+            when List then on_list(value, node, name)
+            when Groups then on_groups(value, node, name)
+            else elsewhere(node)
+            end
+          return given unless there && node.block.nil?
+
+          first = node.arguments&.arguments&.first
+          presence(value, name, there, first && (first.is_a?(Prism::IntegerNode) ? first.value : 9))
+        end
+
+        # What asks whether there is something, and how many.
+        PRESENCE = %w[! nil? blank? present? is_a? instance_of? kind_of? any? none? empty? exists? size length
+                      count].to_set.freeze
+        SIZES = %w[size length count].freeze
+        COMPARED = %w[> >= < <= == !=].freeze
+
+        # `comments.any?`, `comments.size > 0`, `!user.nil?`: what the call says
+        # of the value's presence.
+        # @param given [Integer, nil] the first argument, a large one for what is
+        #   no number
+        def presence(value, name, there, given)
           case value
-          when Rec then on_record(value, node, name)
-          when List then on_list(value, node, name)
-          when Groups then on_groups(value, node, name)
-          else elsewhere(node)
+          when There then name == "!" ? there : nil
+          when Sized
+            there if given.nil? ? %w[zero? positive?].include?(name) : given <= 1 && COMPARED.include?(name)
+          when List then SIZES.include?(name) && given.nil? ? Sized.new(there.about) : (there if given.nil?)
+          else there if (given.nil? && !SIZES.include?(name)) || name.end_with?("_a?", "_of?")
           end
         end
 
@@ -368,7 +431,8 @@ module Cybertrain
           return read(block.expression) && nil if block.is_a?(Prism::BlockArgumentNode)
           return nil if block.nil?
 
-          if LOOPS.include?(node.name.to_s) || ONCE.include?(node.name) then branch_block(block)
+          if FORMATS.include?(node.name) then branch_block(block, SOMETIMES)
+          elsif LOOPS.include?(node.name.to_s) || ONCE.include?(node.name) then branch_block(block)
           else quietly { branch_block(block) }
           end
           nil
@@ -382,9 +446,11 @@ module Cybertrain
         def harmless?(node) = node.name.match?(HARMLESS)
 
         # A block that may run or not, of things that are not known.
-        def branch_block(block)
+        def branch_block(block, condition = nil)
           parameters = block_parameters(block)
-          bound(parameters.to_h { |name| [name, nil] }) { branches([block.body, nil]) }
+          bound(parameters.to_h { |name| [name, nil] }) do
+            @loads.leaving { branches([block.body, nil], condition) }
+          end
         end
 
         def block_parameters(block)
@@ -417,6 +483,7 @@ module Cybertrain
           when Rec
             found = @models.own_method(on.model, name) || @models.association(on.model, name) ||
                     @models.column_of(on.model, name)
+            @loads.touch(on)
             return on_record(on, node, name) if found || name.end_with?("=")
           when List then return on_list(on, node, name)
           when Class then nil
@@ -657,16 +724,28 @@ module Cybertrain
           if one
             by(list, given, named)
             @loads.ask(list, name, at) unless %w[new build find_or_initialize_by].include?(name)
-            return Rec.new(list.model, list.source, list.path, nil) unless WRITES.include?(name) || name == "build"
+            return single(list) unless WRITES.include?(name) || name == "build"
 
             return @loads.stranger(list.model, at)
           end
           if %w[to_a each map select reject sort_by].include?(name) || LOOPS.include?(name) && node.block
-            found = @loads.rows(list, name == "each" ? "each" : name, at)
+            found = @loads.rows(list, name, at, whole: !STOPS.include?(name))
             return node.block ? on_array(found, node, name, at) : found
           end
-          @loads.ask(list, name, at) if !type.unknown? && !WRITES.include?(name)
+          @loads.ask(list, name, at) unless type.unknown?
           nil
+        end
+
+        # The record that `first`, `find` or `find_by` of a relation gives: the
+        # runtime's load no `includes` for it.
+        def single(list)
+          own = list.own
+          held = own && list.source.equal?(own.source) && own.source.holds?([*own.path, list.name])
+          return Rec.new(list.model, list.source, list.path, nil) if held
+
+          source = @loads.source(list.model, list.source.at, open: list.source.open)
+          source.lost = list.source.pre
+          Rec.new(list.model, source, [], nil)
         end
 
         # The window of a page is as many rows as `per:` says.
@@ -784,6 +863,7 @@ module Cybertrain
             arguments(node)
           end
           return Rec.new(list.model, list.source, list.path, nil) if ONE.include?(name)
+          return list.dup.tap { |copy| copy.picked = true } if node.block && PICKS.include?(name)
           return list if SOME.include?(name)
           return nil if Types::Results::ITEM_BLOCKS.include?(name) || at.nil?
 
@@ -794,13 +874,18 @@ module Cybertrain
         def some(list, node, _name)
           given, = arguments(node)
           count = given.first
-          list.dup.tap { |copy| copy.small ||= !count.is_a?(Number) || count.value <= FEW }
+          list.dup.tap do |copy|
+            copy.small ||= !count.is_a?(Number) || count.value <= FEW
+            copy.picked = true
+          end
         end
 
         # The records a block gives, one for each of the list.
         def mapped(value, list)
           case value
-          when Rec then List.new(value.model, value.source, value.path, nil, nil, false, nil, true, list.small)
+          when Rec
+            List.new(value.model, value.source, value.path, nil, nil, false, nil, true, list.small, nil, nil,
+                     list.picked)
           when List then value.dup.tap { |copy| copy.loaded = true }
           end
         end
@@ -825,7 +910,7 @@ module Cybertrain
         def iterate(list, node)
           block = node.block
           value = nil
-          @loads.each(list) do |item|
+          @loads.each(list, some: STOPS.include?(node.name.to_s)) do |item|
             if block.is_a?(Prism::BlockArgumentNode)
               name = Classes.literal(block.expression)
               value = member(item, name, span(block)) if name
@@ -840,9 +925,9 @@ module Cybertrain
           value
         end
 
-        def looped
+        def looped(&)
           @frame.loops += 1
-          yield
+          @loads.leaving(&)
         ensure
           @frame.loops -= 1
         end

@@ -24,8 +24,10 @@ module Cybertrain
       # Where a list of records is made. pre: the paths it is loaded with
       # ("comments.user"); filled: those some code read or set since; open:
       # whether that may be more. at: the Span; edit: where `.includes(...)`
-      # may be written, nil without such a place.
-      Source = Struct.new(:model, :at, :edit, :pre, :filled, :open) do
+      # may be written, nil without such a place; under: the conditions it was
+      # made under; lost: the paths of an `includes` that loaded nothing, before
+      # `find`.
+      Source = Struct.new(:model, :at, :edit, :pre, :filled, :open, :under, :lost) do
         def key = [at.file, at.from.line, at.from.column]
 
         # Whether its records hold what the path leads to.
@@ -47,8 +49,9 @@ module Cybertrain
       # is; narrowed: whether that has a condition or an order of its own; by:
       # the record of a loop its conditions name; loaded: whether it is in
       # memory; small: whether it has few items or may; made: its own Source;
-      # query: its Query, nil when that is not known.
-      List = Struct.new(:model, :source, :path, :own, :name, :narrowed, :by, :loaded, :small, :made, :query)
+      # query: its Query, nil when that is not known; picked: whether Ruby took
+      # these from more of them.
+      List = Struct.new(:model, :source, :path, :own, :name, :narrowed, :by, :loaded, :small, :made, :query, :picked)
 
       # The rows a relation asks for. equal, ranges: the columns its conditions
       # hold for, by the Span of each; orders: [column, Span] in turn; limited:
@@ -70,19 +73,54 @@ module Cybertrain
       Groups = Struct.new(:list)
       NONE = :none
 
-      # wrote: whether a turn of it writes; held: what is reported if none does.
-      Loop = Struct.new(:active, :small, :wrote, :held)
+      # wrote: whether a turn of it writes; held: what is reported if none does;
+      # some: whether it may not come to every record of the source.
+      Loop = Struct.new(:active, :small, :wrote, :held, :some)
+
+      # A condition that what follows stands under. about: what it asks the
+      # presence of, each the key of a Source and a path from it, nil when it
+      # asks more; record: whether it depends on the record of a loop.
+      class Condition
+        attr_reader :about, :record
+
+        def initialize(about = nil, record = false)
+          @about = about
+          @record = record
+        end
+
+        # Whether it holds wherever there is something to read at the path.
+        def of?(source, path)
+          !about.nil? && about.all? { |key, start| key == source.key && path.first(start.size) == start }
+        end
+
+        def with(other) = Condition.new(about && other.about && (about + other.about), record || other.record)
+      end
+      SOMETIMES = Condition.new
+
+      # The value of `x.nil?`, `list.any?`, and the size of a list: about, as a
+      # Condition's.
+      There = Struct.new(:about)
+      Sized = Struct.new(:about)
 
       # A query once per record. kind: :missing (an association that is not
-      # preloaded), :counted (`count`, which asks for one that is all the same),
-      # :narrowed (a condition on it, or some of its columns) or :query (another query by the record's
-      # columns). path: from the source; at: the Span of the read; name: the
-      # method that asks.
-      Found = Struct.new(:kind, :source, :path, :model, :at, :name)
+      # preloaded), :some (the same, of which it reads a part: its size, its
+      # first), :counted (`count`, which asks for one that is all the same),
+      # :narrowed (a condition on it, or some of its columns) or :query (another
+      # query by the record's columns). path: from the source; at: the Span of
+      # the read; name: the method that asks; sure: whether each record of the
+      # list comes to it.
+      Found = Struct.new(:kind, :source, :path, :model, :at, :name, :sure) do
+        # Of what is found of one association, which says most.
+        def weight = kind == :some ? 0 : (sure ? 2 : 1)
+      end
+
+      # The methods that need no more than a part of an association, and ask for
+      # that alone when it is not loaded.
+      PARTS = %w[size length empty? any? none? one? many? first last include? count exists? take].to_set.freeze
 
       # The methods that ask even when the list is in memory.
       COUNTS = %w[count exists?].freeze
-      PLUCKS = %w[pluck pluck_int pluck_str pluck_float ids sum_int sum_float].freeze
+      OWN_QUERY = /\A(?:ids|pick|find|find_by!?|(?:pluck|sum|minimum|maximum|average|count_by)(?:_\w+)?)\z/
       # Those that write, and so cost a query each anyway.
       WRITES = %w[save save! create create! update update! update_attribute update_columns update_all update_all_sql
                   update_counters destroy destroy! destroy_all delete delete_all increment! decrement! toggle! touch
@@ -90,7 +128,8 @@ module Cybertrain
                   deliver_now deliver_later perform_later perform_now].to_set.freeze
 
       # @return [Array<Found>]
-      attr_reader :found
+      def found = @found.values
+
       # @return [Array<Asked>] every query whose rows are known
       attr_reader :asked
       # The action being run.
@@ -105,11 +144,13 @@ module Cybertrain
         @types = app.types
         @models = @types.models
         @sites = app.render_sites
-        @found = []
+        @found = {}
         @asked = Set.new
-        @seen = Set.new
         @shared = Set.new
         @loops = []
+        @conditions = [].freeze
+        @touched = false
+        @left = nil
         @quiet = 0
         @steps = 0
         @cut = false
@@ -120,7 +161,7 @@ module Cybertrain
         Entries.new(self, app).run
         # A record's list that is read for each record of another list too:
         # it is that one that loads what is read here.
-        @found.reject! { |found| @shared.include?(found.source.key) }
+        @found.reject! { |_, found| @shared.include?(found.source.key) }
       end
 
       attr_reader :code, :pages, :models, :types, :loops
@@ -140,9 +181,97 @@ module Cybertrain
         @quiet -= 1 if quiet
       end
 
+      # --- conditions -------------------------------------------------------------
+
+      # The Condition whose value the block reads.
+      def asked_by
+        before = @touched
+        @touched = false
+        value = yield
+        Condition.new(there(value)&.about, @touched)
+      ensure
+        @touched ||= before
+      end
+
+      # Runs the block under a condition.
+      def under(condition)
+        before = @conditions
+        @conditions = [*before, condition].freeze if condition
+        yield
+      ensure
+        @conditions = before
+      end
+
+      # `return`, `next` and `break`: what follows runs when that did not.
+      def leave = @left = SOMETIMES
+
+      # The condition under which the block left, nil when it did not.
+      def leaving(condition = nil)
+        before = @left
+        @left = nil
+        yield
+        @left && (condition ? (@left.equal?(SOMETIMES) ? condition : condition.with(@left)) : @left)
+      ensure
+        @left = before
+      end
+
+      # What follows in the method or the block stands under it as well.
+      def left(condition) = condition && (@left = @left ? @left.with(condition) : condition)
+
+      # A value that a condition reads.
+      def touch(value)
+        case value
+        when Rec then @touched ||= value.many?
+        when Column then @touched ||= value.record.many?
+        when List then @touched ||= !value.own.nil? && value.own.many?
+        end
+        value
+      end
+
+      # What a condition of this value asks the presence of, nil when it asks
+      # more than that.
+      # @return [There, nil]
+      def there(value)
+        case value
+        when There then value
+        when Sized then There.new(value.about)
+        when Rec then There.new([[value.source.key, value.path]])
+        when List
+          return There.new([[value.source.key, value.path]]) if value.own.nil?
+
+          There.new([[value.own.source.key, [*value.own.path, value.name]]]) unless value.narrowed
+        when Column
+          # `comment.user_id` is there when `comment.user` is.
+          record = value.record
+          plans = @models.table(record.model).plans.select { |plan| plan.kind == :belongs_to }
+          plan = plans.find { |each| each.foreign_key == value.name }
+          plan && There.new([[record.source.key, [*record.path, plan.name]]])
+        end
+      end
+
+      # What sets a read here of the source's records apart from others.
+      def standing(source)
+        more = @conditions.reject { |each| source.under.any? { |other| other.equal?(each) } }
+        more.map { |each| [each.about, each.record] }
+      end
+
+      # How surely each record of the source comes to a read of the path that
+      # stands here: :always, :sometimes, or nil when a condition on a record of
+      # a loop picks those that do.
+      def reaches(record, path)
+        more = @conditions.reject do |each|
+          record.source.under.any? { |other| other.equal?(each) } || each.of?(record.source, path)
+        end
+        return nil if more.any? { |each| each.record && each.about.nil? }
+
+        more.empty? && !record.loop.some ? :always : :sometimes
+      end
+
       # --- values -----------------------------------------------------------------
 
-      def source(model, at, edit: nil, open: false) = Source.new(model, at, edit, Set.new, Set.new, open)
+      def source(model, at, edit: nil, open: false)
+        Source.new(model, at, edit, Set.new, Set.new, open, @conditions)
+      end
 
       # A new relation of all the model's records.
       def all(model, at, edit = nil)
@@ -179,24 +308,23 @@ module Cybertrain
         # Lists of two origins: `includes` belongs to both, so it is not
         # written for the reader.
         List.new(one.model, both(one, other), [], nil, nil, false, nil, one.loaded && other.loaded,
-                 one.small || other.small)
+                 one.small || other.small, nil, nil, one.picked || other.picked)
       end
 
       def both(one, other)
         return one.source if one.source.equal?(other.source)
 
-        made = Source.new(one.model, one.source.at, nil, below(one) | below(other), Set.new,
-                          one.source.open || other.source.open)
-        made.filled.merge(below(one, :filled) | below(other, :filled))
+        paths = ->(which) { [one, other].map { |each| below(each.source[which], each.path) }.reduce(:|) }
+        made = Source.new(one.model, one.source.at, nil, paths.(:pre), paths.(:filled),
+                          one.source.open || other.source.open, one.source.under & other.source.under)
         made
       end
 
-      # The paths a value's source holds from it on.
-      def below(value, which = :pre)
-        held = value.source[which]
-        return held if value.path.empty?
+      # Those of the paths that lead on from one, from it on.
+      def below(held, path)
+        return held if path.empty?
 
-        start = "#{value.path.join(".")}."
+        start = "#{path.join(".")}."
         held.select { |path| path.start_with?(start) }.to_set { |path| path.delete_prefix(start) }
       end
 
@@ -209,12 +337,13 @@ module Cybertrain
         if plan.kind == :has_many && !plan.singular?
           kept = record.many? || record.source.holds?(path)
           own = source(plan.model, at, edit: edit)
+          own.lost = record.source.lost && below(record.source.lost, path)
           @shared << own.key if record.many?
           return List.new(plan.model, kept ? record.source : own, kept ? path : [], record, plan.name, false, nil,
                           false, false, own, child_query(plan, at))
         end
         report(:missing, record, plan.name, at) unless record.source.holds?(path)
-        record.source.filled << path.join(".")
+        record.source.filled << path.join(".") if !record.many? || reaches(record, path) == :always
         Rec.new(plan.model, record.source, path, record.loop) if !plan.polymorphic? && @models.model?(plan.model)
       end
 
@@ -226,30 +355,29 @@ module Cybertrain
         Query.all.with(equal: columns.to_h { |column| [column, at] })
       end
 
-      # The list's rows are asked for by the method name.
-      def ask(list, name, at)
-        return if list.loaded
+      # The list's rows are asked for by the method name; whole: whether all of
+      # them are read.
+      def ask(list, name, at, whole: !PARTS.include?(name))
+        return if list.loaded || WRITES.include?(name)
 
-        query = list.query
-        query = query.with(limited: true) if query && %w[first last find_by find_by! find].include?(name)
-        @asked << Asked.new(list.model, query, action) if query
+        @asked << Asked.new(list.model, list.query, action) if list.query
         own = list.own
         if own&.many?
-          held = own.source.holds?([*own.path, list.name])
-          if list.narrowed then hold(:narrowed, own, list.name, at, name)
-          elsif COUNTS.include?(name) then hold(:counted, own, list.name, at, name)
-          elsif PLUCKS.include?(name) then hold(:narrowed, own, list.name, at, name)
-          elsif !held then report(:missing, own, list.name, at, name)
+          if list.narrowed || OWN_QUERY.match?(name) then hold(:narrowed, own, list.name, at, name)
+          elsif own.source.holds?([*own.path, list.name])
+            hold(:counted, own, list.name, at, name) if COUNTS.include?(name)
+          elsif whole then report(:missing, own, list.name, at, name)
+          else hold(:some, own, list.name, at, name)
           end
         elsif list.by&.many? then hold(:query, list.by, list.model, at, name)
         end
       end
 
       # The list in memory, as `to_a` gives it: a relation asks each time.
-      def rows(list, name, at)
+      def rows(list, name, at, whole: true)
         return list if list.loaded
 
-        ask(list, name, at)
+        ask(list, name, at, whole: whole)
         list.dup.tap { |copy| copy.loaded = true }
       end
 
@@ -264,8 +392,10 @@ module Cybertrain
       end
 
       # Runs the block for each item of a list, with one of them.
-      def each(list)
-        turn = Loop.new(true, list.small, false, [])
+      # @param some [Boolean] whether it may stop before the last
+      def each(list, some: false)
+        some ||= list.picked || (!list.own.nil? && list.own.many? && list.own.loop.some)
+        turn = Loop.new(true, list.small, false, [], some)
         @loops.push(turn)
         yield Rec.new(list.model, list.source, list.path, turn)
       ensure
@@ -280,25 +410,31 @@ module Cybertrain
       def wrote = @loops.each { |turn| turn.wrote = true }
 
       def report(kind, record, name, at, method = name)
-        return unless @quiet.zero? && record.many? && !record.source.open
-        # `includes` does not take every association.
-        return if kind == :missing && !@models.included(record.model).include?(name)
-
-        keep(Found.new(kind, record.source, [*record.path, name], record.model, at, method))
+        found_at(kind, record, name, at, method) { |found| keep(found) }
       end
 
       # The same for a query that is no fault beside a write.
       def hold(kind, record, name, at, method)
-        return unless @quiet.zero? && record.many? && !record.source.open
-
-        record.loop.held << Found.new(kind, record.source, [*record.path, name], record.model, at, method)
+        found_at(kind, record, name, at, method) { |found| record.loop.held << found }
       end
 
       private
 
+      def found_at(kind, record, name, at, method)
+        return unless @quiet.zero? && record.many? && !record.source.open
+        # `includes` does not take every association.
+        return if kind == :missing && !@models.included(record.model).include?(name)
+
+        path = [*record.path, name]
+        sure = reaches(record, path)
+        yield Found.new(kind, record.source, path, record.model, at, method, sure == :always) if sure
+      end
+
       def keep(found)
-        key = [found.kind == :missing ? :missing : [found.at.file, found.at.from], found.source.key, found.path]
-        @found << found if @seen.add?(key)
+        place = %i[missing some].include?(found.kind) ? :missing : [found.at.file, found.at.from]
+        key = [place, found.source.key, found.path]
+        known = @found[key]
+        @found[key] = found if known.nil? || known.weight < found.weight
       end
     end
   end

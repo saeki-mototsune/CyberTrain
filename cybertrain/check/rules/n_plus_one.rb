@@ -6,11 +6,17 @@ module Cybertrain
       # partial rendered for each, or in a method, a helper or a component
       # that either calls.
       #
+      # `.includes(...)` is written only where it surely saves queries: each
+      # record comes to a read of the whole association. Where a condition may
+      # keep some from it, or a part is all that is read (its size, its first),
+      # loading everything can cost far more than it saves, so there is a hint.
+      #
       # Silent for a single record, a list of at most Loads::FEW, a limit that
-      # is not known, a cached fragment, `x ||= ...`, find_each (where
-      # includes loads nothing), and wherever the list or the record is not
-      # followed. A query of the loop's own making is none beside a write,
-      # which costs one for each record anyway.
+      # is not known, a read that a condition on the record itself picks, a
+      # cached fragment, `x ||= ...`, find_each (where includes loads nothing),
+      # and wherever the list or the record is not followed. A write is none,
+      # and a query of the loop's own making is none beside a write, which costs
+      # one for each record anyway.
       module NPlusOne
         RULE = "n-plus-one"
         RULES = [Rule.new(RULE, "warning", "a query that runs once for each record of a list")].freeze
@@ -27,7 +33,14 @@ module Cybertrain
           name = "#{found.model}##{found.path.last}"
           each = "one query for each #{found.model} of the list made at #{place(found.source)}"
           case found.kind
-          when :missing then "#{name} runs #{each}, which does not load it"
+          when :missing
+            lost = found.source.lost&.include?(found.path.join("."))
+            return "#{name} runs #{each}: the includes before find or first loaded nothing" if lost
+            return "#{name} runs #{each}, which does not load it" if found.sure
+
+            "#{name} runs one query for each #{found.model} that comes to it, of the list made at " \
+              "#{place(found.source)}, which does not load it"
+          when :some then "#{found.name} on #{name} runs #{each}"
           when :counted then "#{found.name} on #{name} runs #{each}, loaded or not"
           when :narrowed then "#{name}, narrowed or read by #{found.name}, runs #{each}"
           else "#{found.path.last}'s #{found.name} runs #{each}"
@@ -42,15 +55,28 @@ module Cybertrain
           case found.kind
           when :missing
             at = source.edit
-            return [Fix.new("load it with the list: .#{given}", nil, [Edit.new(at, ".#{given}")])] if at
+            if at && found.sure
+              return [Fix.new("load it with the list: .#{given}", nil, [Edit.new(at, ".#{given}")])]
+            elsif found.sure
+              return [Fix.hint("give the list at #{place(source)} .#{given}")]
+            end
 
-            [Fix.hint("give the list at #{place(source)} .#{given}")]
+            [Fix.hint("if most of them come to it, give the list at #{place(source)} .#{given}; if few, load those " \
+                      "records with it apart")]
+          when :some then [Fix.hint(part(found))]
           when :counted
             other = found.name == "count" ? "size" : "empty?"
-            [Fix.hint("give the list .#{given} and ask #{other}, or keep the number in a counter cache")]
-          when :narrowed then [Fix.hint("give the list .#{given}, and select, sort or map in Ruby")]
+            [Fix.hint("ask #{other}, which the loaded records answer")]
           else [Fix.hint("ask once, before the loop, for the rows of all the records")]
           end
+        end
+
+        COUNTED = %w[size length count empty? any? none? exists?].freeze
+
+        def self.part(found)
+          return "ask once, before the loop, for what each record needs" unless COUNTED.include?(found.name)
+
+          "ask once, before the loop, with count_by, or keep the number in a counter cache"
         end
 
         # `includes(:user)`, `includes(comments: :user)`.
@@ -61,7 +87,7 @@ module Cybertrain
           end
           "includes(#{inner})"
         end
-        private_class_method :message, :place, :fixes, :includes
+        private_class_method :message, :place, :fixes, :part, :includes
       end
     end
   end
