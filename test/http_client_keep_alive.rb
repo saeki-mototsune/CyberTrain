@@ -32,6 +32,7 @@ class KeepServer
     @heads = Array.new(0) { "" }
     @drop_at = 0
     @hold_at = 0
+    @delay = 0.0
     @running = true
   end
 
@@ -42,6 +43,12 @@ class KeepServer
 
   def hold_request(n)
     @hold_at = n
+    self
+  end
+
+  # Every answer waits `seconds` first.
+  def delay(seconds)
+    @delay = seconds
     self
   end
 
@@ -108,6 +115,7 @@ class KeepServer
         return nil
       end
 
+      sleep(@delay) if @delay > 0.0
       sock.write(head.start_with?("HEAD ") ? @response_head : @response)
       served += 1
       return nil if @per_connection > 0 && served >= @per_connection
@@ -362,6 +370,127 @@ test "timeout and max_body mean the same on a kept connection, and close it" do
   assert_equal "too large", large.kind
   assert_equal 0, small.idle_count
   big.finish
+end
+
+test "timeout: and deadline: of a call apply on a kept connection, to that call only" do
+  # A timeout closes its connection, so each of the two that time out has a
+  # request before it that opens the connection they share: the 2nd request
+  # goes on the 1st's connection, the 4th on the 3rd's.
+  srv = KeepServer.new(OK_2, 0).hold_request(2).start
+  client = keep_client(4, 5)
+  first = client.get(srv.url("/"), deadline: 3)
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  short = outcome { client.post(srv.url("/"), "{}", deadline: 0.3) }
+  short_waited = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  assert_equal "ok", first.body
+  assert_equal "timeout", short.kind
+  assert_includes short.text, "the 0.3s deadline passed"
+  assert short_waited >= 0.25
+  assert short_waited < 2.0
+  assert_equal 1, srv.accepted
+
+  srv.hold_request(4)
+  client.get(srv.url("/"))
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  long = outcome { client.post(srv.url("/"), "{}", deadline: 0.9) }
+  long_waited = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  assert_equal "timeout", long.kind
+  assert_includes long.text, "the 0.9s deadline passed"
+  assert long_waited >= 0.85
+  assert long_waited < 3.0
+  assert_equal 2, srv.accepted
+
+  srv.hold_request(6)
+  client.get(srv.url("/"))
+  waiting = outcome { client.get(srv.url("/"), timeout: 0.2) }
+  assert_equal "timeout", waiting.kind
+  assert_includes waiting.text, "reading timed out after 0.2s"
+  assert_equal 3, srv.accepted
+
+  # The client's own values are what they were.
+  assert_equal 4.0, client.timeout
+  assert_equal 5.0, client.deadline
+  srv.finish
+end
+
+# One request with limits of its own, on a thread: the main thread reads
+# what it ended with after the join.
+class LimitedCall
+  attr_reader :call_text, :call_seconds
+
+  def initialize(client, url, per_wait, whole)
+    @call_client = client
+    @call_url = url
+    @call_timeout = per_wait
+    @call_deadline = whole
+    @call_text = ""
+    @call_seconds = 0.0
+  end
+
+  def call_start
+    @call_thread = Thread.new { call_run }
+    self
+  end
+
+  def call_run
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    @call_text = call_message
+    @call_seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    nil
+  end
+
+  # The TimeoutError's message (not `outcome`: a class of a bundled test
+  # cannot call the file's top-level methods).
+  def call_message
+    @call_client.get(@call_url, timeout: @call_timeout, deadline: @call_deadline)
+    "answered"
+  rescue Cybertrain::HttpClient::TimeoutError => e
+    e.message
+  end
+
+  def call_join
+    @call_thread.join(5)
+    nil
+  end
+end
+
+# Two threads on one client. The long call is redirected after 0.5 s to a
+# server that never answers, so it reads its limits again while the short
+# one, started at 0.1 s, is waiting: limits kept on the client would be the
+# short call's by then. Both end on a kept connection. Answers the two
+# calls, long first.
+def limits_at_once(long_wait, long_whole, short_wait, short_whole)
+  a = KeepServer.new(OK_2, 0).hold_request(2).start
+  b = KeepServer.new(OK_2, 0).hold_request(2).start
+  hop = KeepServer.new("HTTP/1.1 302 Found\r\nLocation: #{a.url("/")}\r\nContent-Length: 0\r\n\r\n", 0).delay(0.5).start
+  client = Cybertrain::HttpClient.new(timeout: 4, deadline: 5, allow_private: true, keep_alive: true, redirects: 1)
+  client.get(a.url("/"))
+  client.get(b.url("/"))
+  long = LimitedCall.new(client, hop.url("/"), long_wait, long_whole).call_start
+  sleep(0.1)
+  short = LimitedCall.new(client, b.url("/"), short_wait, short_whole).call_start
+  short.call_join
+  long.call_join
+  a.finish
+  b.finish
+  hop.finish
+  assert_equal 1, a.accepted
+  assert_equal 1, b.accepted
+  [long, short]
+end
+
+test "threads sharing a client each have the limits of their own call" do
+  waits = limits_at_once(1.5, 4.0, 1.0, 4.0)
+  assert_includes waits[0].call_text, "timed out after 1.5s"
+  assert_includes waits[1].call_text, "timed out after 1s"
+  assert waits[0].call_seconds >= 1.95
+  assert waits[1].call_seconds >= 0.95
+
+  deadlines = limits_at_once(3.0, 1.5, 3.0, 1.0)
+  assert_includes deadlines[0].call_text, "the 1.5s deadline passed"
+  assert_includes deadlines[1].call_text, "the 1s deadline passed"
+  assert deadlines[0].call_seconds >= 1.45
+  assert deadlines[1].call_seconds >= 0.95
 end
 
 test "pool_size must be at least 1" do

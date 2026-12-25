@@ -29,6 +29,8 @@ ok   URLs the client does not take, without repeating them
 ok   URLs are split into host, port and request target
 ok   headers the client owns or cannot send are refused
 ok   timeouts must be positive
+ok   timeout: and deadline: of a call must be positive, and nothing is sent
+ok   timeout: and deadline: of a call replace the client's, shorter or longer
 ok   https to a server that does not speak TLS fails the handshake
 ok   a TLS handshake that gets no answer times out
 ok   the TLS connector is installed by requiring cybertrain/net/tls
@@ -42,4 +44,4 @@ ok   redirects: relative Location and a loop
 ok   a redirect from https to http is refused
 ok   json_hash and json_array parse the body and answer {} / [] otherwise
 ok   without cybertrain/http/gzip_ffi no Accept-Encoding is sent and a gzip body is refused
-44 tests, 312 assertions, 0 failures
+46 tests, 338 assertions, 0 failures

@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 4d86151f1c4faa9036b6c8efebbedf8bebafc2ba0c3cd310dcddd4abc1ac5281
+source_sha256: 0b5158886227b107c3296543a1303620c6059d7a9426647f054a6b0ae8182cea
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -196,6 +196,28 @@ client.close                                               # ferme les connexion
   connexions inactives et laisse le client utilisable&nbsp;; la fin du
   processus ferme celles qui restent. La conception&nbsp;:
   [docs/design.md](../design.md) D105.
+
+### Limites pour un seul appel
+
+`get`, `post`, `request` et `get_to_file` acceptent `timeout:` et `deadline:`
+pour cet appel seulement&nbsp;: un même client, avec les connexions qu’il
+garde, sert ainsi des requêtes dont le budget de temps diffère&nbsp;:
+
+```ruby
+CLIENT = Cybertrain::HttpClient.new(timeout: 5, deadline: 15, keep_alive: true, pool_size: 4)
+
+# ends_at : l’instant où cette requête doit avoir répondu, sur l’horloge monotone
+seconds = ends_at - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+CLIENT.post(url, body, timeout: seconds, deadline: seconds) if seconds > 0
+```
+
+- Omis (ou `nil`), ce sont les valeurs données à `new` qui s’appliquent. Une
+  valeur peut être plus courte ou plus longue que celle du client&nbsp;; zéro ou
+  moins lève une `ArgumentError`, comme dans `new`.
+- Elles bornent l’appel, qu’il ouvre une connexion ou réutilise une connexion
+  gardée. Avec `redirects:`, `deadline:` couvre tous les sauts ensemble.
+- Le client n’est pas modifié&nbsp;: les threads qui le partagent peuvent donner
+  chacun leurs propres valeurs.
 
 ### Réponses en flux et volumineuses
 
