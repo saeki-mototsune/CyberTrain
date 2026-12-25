@@ -13,6 +13,11 @@ module Cybertrain
                found: "`present?`, `in?`, `megabytes` and other core extensions",
                write: "plain Ruby (`!x.to_s.empty?`, `include?`, `512 * 1024`), or a few methods in lib/",
                doc: "docs/design.md"
+        define "ruby.truncate_bytes", :rewrite, :S,
+               found: "`truncate_bytes` without `omission:`",
+               write: "`truncate_bytes(n, omission: \"…\")`",
+               silent: "a cut text ends without the `…` that Rails appends",
+               doc: "cybertrain/truncate_bytes.rb"
         define "ruby.calendar_duration", :rewrite, :S,
                found: "`1.month`, `1.year`",
                write: "`Time.current.months_ago(1)`, `years_since(1)` or `advance(months: 1)`; `365.days` " \
