@@ -543,6 +543,16 @@ Usage:
       file it would change, to apply by hand (patch -p1 applies them).
       --force: overwrite those files instead (and replace 0.4's
       authentication block in ApplicationController, unless edited).
+  cybertrain generate agent_tokens [--force]
+      Let programs act for the users of an application that has
+      `generate authentication`: tokens a user issues and revokes at
+      /account/agent_tokens (or `./NAME agent_token:issue EMAIL NAME
+      [DAYS]`, agent_token:list, :revoke), stored as digests, a log of
+      what programs did, tests, and the lines in the Authentication
+      concern and its controllers. They open the routes marked
+      `agent:` in config/routes.rb, and no others. Exits with 1, the
+      diff printed, when a file has no place left for its lines.
+      --force: overwrite the files it writes whole.
   cybertrain generate helper NAME [--force]
       Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
       `spin run gen` makes callable from every template) and a test.
@@ -794,6 +804,16 @@ Usage:
       file it would change, to apply by hand (patch -p1 applies them).
       --force: overwrite those files instead (and replace 0.4's
       authentication block in ApplicationController, unless edited).
+  cybertrain generate agent_tokens [--force]
+      Let programs act for the users of an application that has
+      `generate authentication`: tokens a user issues and revokes at
+      /account/agent_tokens (or `./NAME agent_token:issue EMAIL NAME
+      [DAYS]`, agent_token:list, :revoke), stored as digests, a log of
+      what programs did, tests, and the lines in the Authentication
+      concern and its controllers. They open the routes marked
+      `agent:` in config/routes.rb, and no others. Exits with 1, the
+      diff printed, when a file has no place left for its lines.
+      --force: overwrite the files it writes whole.
   cybertrain generate helper NAME [--force]
       Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
       `spin run gen` makes callable from every template) and a test.
@@ -1044,6 +1064,16 @@ Usage:
       file it would change, to apply by hand (patch -p1 applies them).
       --force: overwrite those files instead (and replace 0.4's
       authentication block in ApplicationController, unless edited).
+  cybertrain generate agent_tokens [--force]
+      Let programs act for the users of an application that has
+      `generate authentication`: tokens a user issues and revokes at
+      /account/agent_tokens (or `./NAME agent_token:issue EMAIL NAME
+      [DAYS]`, agent_token:list, :revoke), stored as digests, a log of
+      what programs did, tests, and the lines in the Authentication
+      concern and its controllers. They open the routes marked
+      `agent:` in config/routes.rb, and no others. Exits with 1, the
+      diff printed, when a file has no place left for its lines.
+      --force: overwrite the files it writes whole.
   cybertrain generate helper NAME [--force]
       Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
       `spin run gen` makes callable from every template) and a test.

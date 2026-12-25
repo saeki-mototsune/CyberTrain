@@ -8,6 +8,7 @@
 #   cybertrain generate action_text
 #   cybertrain generate action_mailbox | generate mailbox NAME
 #   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
+#   cybertrain generate agent_tokens [--force]
 #   cybertrain generate helper NAME [--force] | generate component NAME [attr[:type]...] [--force]
 #   cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]
 #   cybertrain generate mailer NAME [action ...] [--force]
@@ -35,6 +36,7 @@ require "cybertrain/cli/templates"
 require "cybertrain/cli/new_app"
 require "cybertrain/cli/scaffold"
 require "cybertrain/cli/authentication"
+require "cybertrain/cli/agent_tokens"
 require "cybertrain/cli/attachment"
 require "cybertrain/cli/active_storage"
 require "cybertrain/cli/action_text"
@@ -134,6 +136,16 @@ module Cybertrain
             file it would change, to apply by hand (patch -p1 applies them).
             --force: overwrite those files instead (and replace 0.4's
             authentication block in ApplicationController, unless edited).
+        cybertrain generate agent_tokens [--force]
+            Let programs act for the users of an application that has
+            `generate authentication`: tokens a user issues and revokes at
+            /account/agent_tokens (or `./NAME agent_token:issue EMAIL NAME
+            [DAYS]`, agent_token:list, :revoke), stored as digests, a log of
+            what programs did, tests, and the lines in the Authentication
+            concern and its controllers. They open the routes marked
+            `agent:` in config/routes.rb, and no others. Exits with 1, the
+            diff printed, when a file has no place left for its lines.
+            --force: overwrite the files it writes whole.
         cybertrain generate helper NAME [--force]
             Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
             `spin run gen` makes callable from every template) and a test.
@@ -313,7 +325,7 @@ module Cybertrain
     # The command's own generators (run_generate's): exe/cybertrain looks
     # for any other name in the installed gems (GeneratorGems). And what `generate --help` prints of them.
     GENERATOR_NAMES = ["scaffold", "attachment", "active_storage", "action_text", "action_mailbox", "mailbox",
-                       "authentication", "helper", "component", "job", "mailer", "task"].freeze
+                       "authentication", "agent_tokens", "helper", "component", "job", "mailer", "task"].freeze
 
     GENERATE_HELP = <<~TEXT
       usage: cybertrain generate NAME ...   (cybertrain help has each one's arguments)
@@ -325,6 +337,7 @@ module Cybertrain
         action_mailbox  the table and ApplicationMailbox for incoming mail
         mailbox         a mailbox
         authentication  sign-in, sign-up, password reset, account
+        agent_tokens    tokens with which programs act for users
         helper          a helper module
         component       a view component
         job             a background job
@@ -796,6 +809,10 @@ module Cybertrain
         confirmable = argv.include?("--confirmable")
         result = Authentication.generate_with_result(".", invite_only, confirmable, argv.include?("--force"))
         report_authentication(result, invite_only, confirmable)
+      when "agent_tokens"
+        raise InvalidArgument, AgentTokens::USAGE unless without_flag(argv[2, argv.size - 2], "--force").empty?
+
+        return report_agent_tokens(AgentTokens.generate_agent_tokens(".", argv.include?("--force")))
       when "helper"
         args = without_flag(argv[2, argv.size - 2], "--force")
         raise InvalidArgument, "usage: cybertrain generate helper NAME [--force]" unless args.size == 1
@@ -840,11 +857,29 @@ module Cybertrain
         puts "next:"
         puts "  cybertrain test        # test/tasks/#{namespace}_test.rb among the others"
       else
-        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, " \
+        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate agent_tokens`, `generate helper`, " \
                                "`generate component`, `generate job`, `generate mailer` and `generate task` are supported here " \
                                "(a gem's generator needs the cybertrain that `gem install cybertrain` installs)"
       end
       0
+    end
+
+    # What `generate agent_tokens` prints after its files, and the exit
+    # status: 1 when a file had no place left for its lines, since programs
+    # are refused, or tokens outlive a password, until they are added.
+    def self.report_agent_tokens(outcome)
+      outcome.files.manual.each { |diff| puts diff }
+      puts ""
+      puts "next:"
+      puts "  resources :articles, agent: true  # in config/routes.rb: the actions programs may call"
+      puts "  cybertrain db migrate"
+      puts "  cybertrain server      # then sign in and open /account/agent_tokens"
+      puts "  cybertrain test        # test/controllers/agent_tokens_controller_test.rb among the others"
+      return 0 if outcome.blocked.empty?
+
+      puts ""
+      puts "error: not finished: add the lines of the diffs above to #{outcome.blocked.join(", ")}, then run this again"
+      1
     end
 
     # What `generate authentication` prints after its files: the diffs it

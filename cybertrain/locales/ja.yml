@@ -23,6 +23,7 @@ ja:
       not_deleted: アカウントを削除できませんでした。何も変更していません。
       wrong_password: 現在のパスワードが違います。
     edit:
+      agent_tokens: エージェント用トークン
       cancel_pending: この変更を取り消す
       delete: アカウントを削除する
       delete_intro: アカウントを削除し、すべての端末からログアウトします。元に戻すことはできません。
@@ -40,6 +41,8 @@ ja:
       wrong_password: 現在のパスワードが違います。
   activerecord:
     attributes:
+      agent_token:
+        name: 名前
       user:
         current_password: 現在のパスワード
         email_address: メールアドレス
@@ -51,6 +54,32 @@ ja:
         restrict_dependent_destroy:
           has_one: "%{record}が存在しているので削除できません"
           has_many: "%{record}が存在しているので削除できません"
+  agent_tokens:
+    create:
+      rate_limited: しばらくしてからもう一度お試しください。
+      wrong_password: 現在のパスワードが違います。
+    destroy:
+      revoked: トークンを失効させました。
+    index:
+      back: アカウントに戻る
+      days: 有効期間
+      days_30: 30日
+      days_365: 365日
+      days_90: 90日
+      expired: "（期限切れ）"
+      expires_at: 期限
+      intro: トークンを渡したプログラムは、あなたとしてこのアプリケーションを操作できます。プログラムごとに別のトークンを作り、使わなくなったら失効させてください。パスワードを変えると、すべて失効します。
+      last_used_at: 最終使用
+      model: トークン
+      name_hint: プログラムの名前など、トークンの用途を入力してください。
+      never: なし
+      new: 新しいトークン
+      none: トークンはありません。
+      revoke: 失効させる
+      shown_once: 新しいトークンです。今すぐ控えてください。二度と表示されません。
+      submit: トークンを作成
+      title: エージェント用トークン
+      token: トークン
   confirmations:
     create:
       rate_limited: しばらくしてからもう一度お試しください。
