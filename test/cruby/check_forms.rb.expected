@@ -14,4 +14,4 @@ ok   a permitted name the record has no attribute for
 ok   a permitted name that is taken out, or that a setter of the model's takes
 ok   a permitted name no form sends, when asked for
 ok   a disable comment above each
-16 tests, 63 assertions, 0 failures
+16 tests, 64 assertions, 0 failures

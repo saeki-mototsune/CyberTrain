@@ -8,7 +8,9 @@ module Cybertrain
       # that take different `%{name}`s.
       #
       # Silent for what the framework looks up itself and has a text for in
-      # any case (FALLING_BACK), a key some call gives a `default:`, a region's
+      # any case (FALLING_BACK), a key some call gives a `default:` or asks for
+      # in a `locale:` of its own, a section of which a locale has nothing at
+      # all (an administration in one language, one country's texts), a region's
       # locale beside its language's (`pt-BR` beside `pt`), and a locale with
       # less than half of the texts, which is begun, or meant to fall back.
       module LocaleGaps
@@ -50,7 +52,9 @@ module Cybertrain
             defaults = Defaults.new(@app)
             keys.each do |key|
               has, lacks = whole.partition { |locale| texts[locale].key?(key) }
-              lacks.reject! { |locale| language_has?(texts, locale, key) || bundled?(locale, key) }
+              lacks.reject! do |locale|
+                language_has?(texts, locale, key) || bundled?(locale, key) || !begun?(texts, locale, key)
+              end
               gap(key, has, lacks, texts) if lacks.any? && !defaults.given?(key)
               mismatch(key, has, texts) if has.size > 1
             end
@@ -94,6 +98,16 @@ module Cybertrain
             language && texts.key?(language) && texts[language].key?(key)
           end
 
+          # Whether the locale has a text of the key's section, "articles" of
+          # "articles.show.title".
+          def begun?(texts, locale, key)
+            @sections ||= Hash.new do |all, each|
+              all[each] = texts[each].each_key.to_set { |name| name[/\A[^.]+(?=\.)/] }
+            end
+            section = key[/\A[^.]+(?=\.)/]
+            section.nil? || @sections[locale].include?(section)
+          end
+
           def bundled?(locale, key)
             BundledLocales::TEXTS.key?("#{locale}.#{key}") || BundledLocales::LISTS.key?("#{locale}.#{key}")
           end
@@ -113,12 +127,15 @@ module Cybertrain
           # written otherwise.
           def alone(locale, has, texts) = texts[locale].keys - has.flat_map { |each| texts[each].keys }
 
+          # Two texts that each have a name the other has not: a text may leave
+          # out what its language does not say, but the call gives both the same.
           def mismatch(key, has, texts)
             names = has.to_h { |locale| [locale, arguments(texts[locale][key])] }
-            return if names.values.uniq.size == 1
+            first, other = has.combination(2).find do |one, another|
+              (names[one] - names[another]).any? && (names[another] - names[one]).any?
+            end
+            return if first.nil?
 
-            first = has.first
-            other = has.find { |locale| names[locale] != names[first] }
             @findings.add("i18n-argument-mismatch", span(texts[other][key].first),
                           "#{key} takes #{words(names[other])} in #{other} and #{words(names[first])} in #{first}",
                           fixes: [Fix.hint("name the same %{...} in every locale")])
@@ -130,11 +147,14 @@ module Cybertrain
             texts.flat_map { |text| @dictionary.missing_arguments(text, ["count"]) }.uniq.sort
           end
 
-          def words(names) = names.empty? ? "nothing" : names.map { |name| "%{#{name}}" }.join(", ")
+          def words(names) = names.map { |name| "%{#{name}}" }.join(", ")
         end
 
-        # The keys that some call gives a text of its own.
+        # The keys that some call gives a text of its own, or asks for in one
+        # locale.
         class Defaults
+          OPTIONS = %w[default locale].freeze
+
           def initialize(app)
             @app = app
             @keys = Set.new
@@ -153,7 +173,7 @@ module Cybertrain
           def read_templates
             @app.templates.select(&:valid?).each do |source|
               @app.render_sites.uses(source.key).calls.each do |call|
-                next unless %w[t translate].include?(call.name) && call.kwarg_names.include?("default")
+                next unless %w[t translate].include?(call.name) && (call.kwarg_names & OPTIONS).any?
 
                 node = call.args.first
                 add(TemplateUses.literal(node), node.is_a?(T::Interp) ? TemplateUses.literal(node.parts.first) : nil)
@@ -163,7 +183,7 @@ module Cybertrain
 
           def read_call(call)
             given = call.keywords
-            return unless given == :unread || given.key?("default")
+            return unless given == :unread || (given.keys & OPTIONS).any?
 
             node = call.arguments.first
             first = node.parts.first if node.is_a?(Prism::InterpolatedStringNode)

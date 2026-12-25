@@ -18,6 +18,7 @@ module Cybertrain
                       skip_forgery_protection http_basic_authenticate_with rate_limit layout].freeze
         # Those that take one action outside an Array too.
         ALONE = %i[http_basic_authenticate_with layout].freeze
+        REST = %w[index show new create edit update destroy].freeze
 
         def self.run(app, findings)
           Validated.new(app, findings).run if findings.enabled?("validates-unknown-attribute")
@@ -128,7 +129,10 @@ module Cybertrain
               next lone(declared, keyword, value) if Classes.literal(value) && !ALONE.include?(declared.name)
 
               nodes = value.is_a?(Prism::ArrayNode) ? value.elements : [value]
-              nodes.each { |node| action(declared, controllers, keyword, node) }
+              wrong = nodes.filter_map { |node| wrong(declared, controllers, node) }
+              strings, undefined = wrong.partition { |each| each.first == :string }
+              strings(declared, keyword, strings.map(&:last)) if strings.any?
+              undefined(declared, controllers, keyword, undefined.map(&:last)) if undefined.any?
             end
           end
 
@@ -140,41 +144,66 @@ module Cybertrain
                           fixes: [Fix.replace("write an Array", span, "[:#{Classes.literal(node)}]")])
           end
 
-          def action(declared, controllers, keyword, node)
+          # What is wrong with one name: [:string, node] or [:unknown, node],
+          # nil for nothing.
+          def wrong(declared, controllers, node)
             name = Classes.literal(node)
-            return @findings.leave_unjudged if name.nil? || controllers.any?(&:unread)
+            return @findings.leave_unjudged && nil if name.nil? || controllers.any?(&:unread)
 
             routes = controllers.flat_map(&:routes)
             if routes.any? { |route| route.action == name }
-              return node.is_a?(Prism::StringNode) ? text(declared, keyword, node, name) : nil
+              return node.is_a?(Prism::StringNode) ? [:string, node] : nil
             end
+            return if real(controllers, name).nil? && controllers.any? { |controller| controller.chain.method(name) }
+            # A concern or a class above names the actions its controllers may have.
+            return if REST.include?(name) && !own?(declared, controllers)
 
-            # `def new_action` is the action `new`.
-            real = routes.find { |route| route.method_name == name }&.action
-            return if real.nil? && controllers.any? { |controller| controller.chain.method(name) }
+            [:unknown, node]
+          end
 
-            undefined(declared, controllers, keyword, node, name, real)
+          # `def new_action` is the action `new`.
+          def real(controllers, name)
+            controllers.flat_map(&:routes).find { |route| route.method_name == name }&.action
+          end
+
+          # Whether the line stands in one of the controllers itself.
+          def own?(declared, controllers)
+            controllers.flat_map { |controller| controller.owner.declarations }
+                       .any? { |each| each.node.equal?(declared.node) }
           end
 
           # An action's name is a Symbol, and the runtime compares.
-          def text(declared, keyword, node, name)
-            quoted = node.opening_loc && declared.source.span(node)
-            fix = quoted ? Fix.replace("write :#{name}", quoted, ":#{name}") : Fix.hint("write %i[...] for %w[...]")
-            @findings.add("callback-unknown-action", declared.source.span(node),
-                          "#{keyword}: of #{declared.name} names the String \"#{name}\", which equals no action: " \
-                          "actions are Symbols", fixes: [fix])
+          def strings(declared, keyword, nodes)
+            edits = nodes.map { |node| node.opening_loc && Edit.new(declared.source.span(node), ":#{node.unescaped}") }
+            fix = edits.all? ? Fix.new("write Symbols", nil, edits) : Fix.hint("write %i[...] for %w[...]")
+            names = nodes.map { |node| "\"#{node.unescaped}\"" }
+            what = nodes.one? ? "the String #{names.first}, which equals" : "the Strings #{names.join(", ")}, which equal"
+            @findings.add("callback-unknown-action", declared.source.span(nodes.first),
+                          "#{keyword}: of #{declared.name} names #{what} no action: actions are Symbols", fixes: [fix])
           end
 
-          def undefined(declared, controllers, keyword, node, name, real)
-            near = real ? [real] : Check.similar(name, controllers.flat_map(&:actions).uniq)
-            span = DeclaredNames.name_span(declared.source, node, name)
-            close = Check.nearest(name, near) || real
+          # The names together: they are one line's.
+          def undefined(declared, controllers, keyword, nodes)
+            actions = controllers.flat_map(&:actions).uniq
+            near = []
+            edits = nodes.filter_map do |node|
+              name = Classes.literal(node)
+              real = real(controllers, name)
+              found = real ? [real] : Check.similar(name, actions)
+              near.concat(found)
+              close = Check.nearest(name, found) || real
+              span = DeclaredNames.name_span(declared.source, node, name)
+              Edit.new(span, close) if close && span
+            end
             fixes = [Fix.hint("name an action it has, or drop the name")]
-            fixes.unshift(Fix.replace("use #{close}", span, close)) if close && span
+            fixes.unshift(Fix.new("use #{edits.map(&:replacement).join(", ")}", nil, edits)) if edits.any?
+            names = nodes.map { |node| Classes.literal(node) }
             who = controllers.size == 1 ? controllers.first.name : "any controller it runs in"
-            @findings.add("callback-unknown-action", span || declared.source.span(node),
-                          "#{keyword}: of #{declared.name} names #{name}, which is no action of #{who}",
-                          did_you_mean: near, fixes: fixes)
+            first = DeclaredNames.name_span(declared.source, nodes.first, names.first)
+            @findings.add("callback-unknown-action", first || declared.source.span(nodes.first),
+                          "#{keyword}: of #{declared.name} names #{names.join(", ")}, " \
+                          "which #{names.one? ? "is no action" : "are no actions"} of #{who}",
+                          did_you_mean: near.uniq, fixes: fixes)
           end
         end
       end

@@ -117,6 +117,8 @@ test "a field for an attribute the model does not have" do
                 "and nothing reads it"], app.findings
   assert_silent app.repair
   assert app.text(FORM).include?("f.text_field :title")
+  given = form("<%= f.text_field :total, value: 3 %>").report.findings.map(&:message)
+  assert_equal ["Article has no attribute \"total\": nothing reads it"], given
 end
 
 test "an attribute of its own, a method, a file, and one the controller reads" do

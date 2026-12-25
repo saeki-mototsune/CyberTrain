@@ -87,6 +87,10 @@ end
 test "an action outside an Array, and one that is a String" do
   app = filter("  after_action :set_article, only: :show\n  after_action :set_article, only: [\"show\"]\n" \
                "  after_action :set_article, except: %w[edit]\n")
+  strings = filter("  after_action :set_article, only: [\"show\", \"edit\"]\n")
+  assert_equal ["only: of after_action names the Strings \"show\", \"edit\", which equal no action: actions are Symbols"],
+               strings.report.findings.map(&:message)
+  assert_silent strings.repair
   assert_equal ["only: of after_action takes an Array of actions: one alone raises",
                 "only: of after_action names the String \"show\", which equals no action: actions are Symbols",
                 "except: of after_action names the String \"edit\", which equals no action: actions are Symbols"],
@@ -100,6 +104,31 @@ test "an action outside an Array, and one that is a String" do
     puts find.([:show]), find.(["show"]), (find.(:show) rescue $!.class)
   RUBY
   assert_equal "true\nfalse\nNoMethodError\n", said
+end
+
+test "the names of one line are one warning" do
+  app = filter("  after_action :set_article, only: [:shw, :list, :edti]\n")
+  assert_equal ["only: of after_action names shw, list, edti, which are no actions of ArticlesController"],
+               app.report.findings.map(&:message)
+  assert_equal ["show", "edit"], app.report.findings.first.did_you_mean
+  assert_includes app.repair.text(CONTROLLER), "only: [:show, :list, :edit]"
+end
+
+test "a concern and a class above name the actions of a resource, whichever a controller has" do
+  titled = lambda do |names|
+    { "app/controllers/concerns/titled.rb" => "module Titled\n  extend ActiveSupport::Concern\n\n  included do\n    after_action :noted, " \
+                                              "only: [#{names}]\n  end\n\n  private\n\n  def noted = nil\nend\n",
+      "app/controllers/comments_controller.rb" => ->(now) { now.sub(/^class .*\n/) { "#{_1}  include Titled\n" } } }
+  end
+  assert_silent blog(titled.(":index, :show, :update"))
+  assert_equal ["only: of after_action names archive, which is no action of CommentsController"],
+               blog(titled.(":index, :archive")).report.findings.map(&:message)
+  crud = "class CrudController < ApplicationController\n  after_action :noted, except: [:index, :edit]\n\n  private\n\n  def noted = nil\nend\n"
+  assert_silent blog("app/controllers/crud_controller.rb" => crud,
+                     "app/controllers/comments_controller.rb" => ["< ApplicationController", "< CrudController"])
+  # Its own line says what it has.
+  own = blog("app/controllers/comments_controller.rb" => ->(now) { now.sub(/^class .*\n/) { "#{_1}  after_action :noted, only: [:edit]\n" } + "\ndef noted = nil\n" })
+  assert_equal ["callback-unknown-action"], own.report.findings.map(&:rule)
 end
 
 test "silent: a concern several controllers share, an action of one of them, and names that are computed" do
@@ -125,6 +154,13 @@ test "an instance variable no action assigns" do
   assert_equal ["@article", "@articles"], app.report.findings.first.did_you_mean
   assert_silent app.repair
   assert_silent show("<%# cybertrain:disable template-unassigned-ivar -- set by a later version %>\n<p><%= @subtitle %></p>")
+end
+
+test "for a layout, the controllers that use it" do
+  layouts = { "app/views/layouts/plain.html.erb" => "<html><%= @subtitle %><%= yield %></html>\n",
+              "app/controllers/comments_controller.rb" => ->(now) { now.sub(/^class .*\n/) { "#{_1}  layout \"plain\"\n" } } }
+  assert_equal ["nothing assigns @subtitle for this template (CommentsController): it is always nil"],
+               blog(layouts).report.findings.map(&:message)
 end
 
 test "silent: assigned by a filter, a concern, the class above, another action, a component and a mail's own" do
@@ -165,10 +201,16 @@ end
 # --- the dictionaries --------------------------------------------------------------------
 
 test "a text one locale does not have" do
-  app = words("en" => "  shared:\n    more: \"More\"\n")
+  app = words("en" => "  shared:\n    all: \"All\"\n    more: \"More\"\n", "ja" => "  shared:\n    all: \"全部\"\n")
   assert_equal ["i18n-locale-gap: shared.more is in en, and not in ja"], app.findings.map { |found| found[/i18n.*/] }
-  assert_silent app.change("config/locales/ja.yml", ->(now) { "#{now}  shared:\n    more: \"続き\"\n" })
+  assert_silent app.change("config/locales/ja.yml", ->(now) { "#{now}    more: \"続き\"\n" })
   assert_silent words("en" => "  # cybertrain:disable i18n-locale-gap -- to be translated\n  shared: \"More\"\n")
+  # An administration in one language: nothing of it is in the other.
+  assert_silent words("en" => "  backoffice:\n    title: \"Office\"\n    export: \"Export\"\n")
+  # Asked for in the locale that has it.
+  assert_silent words({ "ja" => "  kana: \"かな\"\n" }, SHOW => ["<h1>", "<%= t(\"kana\", locale: :ja) %><h1>"])
+  assert_silent words({ "ja" => "  kana: \"かな\"\n" },
+                      CONTROLLER => ["    @comment = Comment.new\n", "    @comment = Comment.new\n    I18n.t(\"kana\", locale: :ja)\n"])
 end
 
 test "a key written otherwise in the other locale" do
@@ -181,6 +223,9 @@ test "texts that take different arguments" do
   assert_equal ["shared takes %{user} in ja and %{name} in en"], app.report.findings.map(&:message)
   assert_equal ["i18n-argument-mismatch"], app.report.findings.map(&:rule)
   assert_silent app.change("config/locales/ja.yml", ["%{user}", "%{name}"])
+  # A language that says less.
+  assert_silent words("en" => "  shared: \"Hello, %{name}\"\n", "ja" => "  shared: \"こんにちは\"\n")
+  assert_silent words("en" => "  shared: \"%{first_name} %{last_name}\"\n", "ja" => "  shared: \"%{last_name}さん\"\n")
 end
 
 test "silent: the framework's texts, plural forms, a default:, a region's locale and one that is begun" do

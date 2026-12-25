@@ -212,8 +212,9 @@ module Cybertrain
             fixes = PendingMigrations.fixes(@app, field.name).map { |fix| ->(_) { fix } }
             fixes << replace(close) if close
             fixes << hint("name an attribute it has, or declare it: attribute :#{field.name}, :string")
+            empty = TemplateUses.keyword(field.node, "value") ? "" : "the field is always empty, and "
             add("form-unknown-field", form, at(field), field.name,
-                "#{field.model} has no attribute \"#{field.name}\": the field is always empty, and nothing reads it",
+                "#{field.model} has no attribute \"#{field.name}\": #{empty}nothing reads it",
                 near: near, fixes: fixes)
             true
           end

@@ -116,7 +116,24 @@ module Cybertrain
             names = infos.flat_map do |info|
               Gen::ControllersEmitter.visible_ivars(info, @app.controllers, @app.controller_concerns)
             end
-            [names.to_set, infos.map(&:class_name)]
+            [names.to_set, wearing(infos.map(&:class_name))]
+          end
+
+          # Of a layout's possible controllers those that name it; all when none
+          # does, as a method may choose it.
+          def wearing(names)
+            return names unless @key.start_with?("layouts/")
+
+            layout = File.basename(@key)[/\A[^.]+/]
+            routed = @app.routed_controllers
+            some = routed.all.select do |controller|
+              next unless names.include?(controller.name)
+
+              lines = routed.declarations(controller).select { |each| each.name == :layout }
+              given = lines.map { |each| Classes.literal(each.arguments.first) }
+              (given.empty? ? ["application"] : given).include?(layout)
+            end
+            some.empty? ? names : some.map(&:name)
           end
 
           def component(info)
