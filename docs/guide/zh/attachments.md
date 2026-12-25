@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: 258635614d50206fc08d11c8bcd8b6e6d49023c7b250be81087be87fefba3392
+source_sha256: 835a4e458cab69888d683c9a6d62f40c1aedd1610f52dad6b9b3f08aa9e99667
 ---
 # 附加文件与富文本
 
@@ -52,7 +52,7 @@ user.avatar.purge            # the attachment, the blob and the file
 - 应用自己发送的文件（这些路径、变体的路径、`send_blob` 以及[文件专用的源](#files-on-an-origin-of-their-own)的签名 URL）带有强 `ETag` 和 `Accept-Ranges: bytes`。`If-None-Match` 列出该标签的请求得到 `304`；带有单个字节范围 `Range` 的 GET 得到只含这些字节的 `206`，因此浏览器可以在视频中跳转，中断的下载也可以续传；范围超出文件末尾时为 `416`。`If-Range` 按 `ETag` 判断。一个请求中有多个范围时返回整个文件。每次 `200` 或 `206` 仍会把整个文件读入内存。
 - 保存的内容类型是字节显示出的类型，若无法判断则取客户端声明的类型。
 - blob 会像 Rails 的分析器那样被分析：PNG、JPEG、GIF 或 WebP 图片的 `metadata` 为 `{"identified":true,"width":640,"height":480,"analyzed":true}`，其他文件为 `{"identified":true,"analyzed":true}`。尺寸在保存文件时从图片头部读取，不需要 libvips；JPEG 的 EXIF 方向会被应用，所以竖拍的照片按显示的样子报告尺寸。直接上传的文件在附加时分析。`width` 和 `height` 对应 Rails 的 `metadata[:width]` 和 `metadata[:height]`（不是图片时为 0）；`metadata` 是 JSON 文本。视频、音频和 PDF 不读取时长或页数。
-- `User.with_attached_avatar`（以及 `with_attached_photos`，也可用于关系：`User.where(...).with_attached_photos`）多用一次查询就加载所有记录的附件和 blob，因此列出带头像的用户的页面不会每个用户查询一次。它在 `includes` 预加载的地方预加载（`to_a`、`each`），不在 `first` 或 `find` 中；`includes(avatar_attachment: :blob)` 不被识别，请使用 `with_attached_*`。之后附加、赋值或清除会更新预加载的列表；`reload` 会丢弃它。
+- `User.with_attached_avatar`（以及 `with_attached_photos`，也可用于关系：`User.where(...).with_attached_photos`）多用一次查询就加载所有记录的附件和 blob，因此列出带头像的用户的页面不会每个用户查询一次。它在 [`includes`](associations.md#preloading-with-includes) 预加载的地方预加载；`includes(avatar_attachment: :blob)` 不被识别，请使用 `with_attached_*`。之后附加、赋值或清除会更新预加载的列表；`reload` 会丢弃它。
 - （暂）不提供：每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments) 仍然保留：它在模型的表上写五个列，以及归应用所有的代码。`Cybertrain::BlobStore.purge_orphans` 删除其记录不再引用的文件（[没有记录引用的文件](advanced-tutorial.md#files-no-record-refers-to)）。
 

@@ -49,11 +49,10 @@ MANY = {
     "Message.all.includes(:user).to_a.each { |m| m.user_id.nil? ? \"\" : m.user.name }",
   "Message.all.to_a.each { |m| m.boosts.to_a.each { |b| b.content } if m.boosts.size > 0 }" =>
     "Message.all.includes(:boosts).to_a.each { |m| m.boosts.to_a.each { |b| b.content } if m.boosts.size > 0 }",
-  # What `find` and `first` give is loaded with nothing.
-  "Room.includes(messages: :user).find(1).messages.to_a.each { |m| m.user.name }" =>
-    "Room.includes(messages: :user).find(1).messages.includes(:user).to_a.each { |m| m.user.name }",
-  "Room.includes(messages: :user).first.messages.to_a.each { |m| m.user.name }" =>
-    "Room.includes(messages: :user).first.messages.includes(:user).to_a.each { |m| m.user.name }",
+  # What `find` and `first` give is loaded with the `includes` alone.
+  "Room.includes(:messages).find(1).messages.to_a.each { |m| m.user.name }" => nil,
+  "Room.find(1).messages.to_a.each { |m| m.user.name }" =>
+    "Room.find(1).messages.includes(:user).to_a.each { |m| m.user.name }",
   "Message.limit(50).to_a.each { |m| m.user.name }" => "Message.includes(:user).limit(50).to_a.each { |m| m.user.name }",
   "Room.includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }" =>
     "Room.includes(messages: :room).includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }",
@@ -69,6 +68,9 @@ FEW = [
   "Message.includes([:user, :boosts]).each { |m| [m.user.name, m.boosts.size, m.boosts.first, m.boosts.empty?] }",
   "list = Message.chronological\n    list = list.includes(:user)\n    list.to_a.each { |m| m.user.name }",
   "Message.first.boosts.to_a.each { |b| b.content }",
+  "Room.includes(messages: :user).find(1).messages.to_a.each { |m| m.user.name }",
+  "Room.includes(messages: :user).first.messages.to_a.each { |m| m.user.name }",
+  "Room.includes(messages: :user).find_by(id: 1).messages.each { |m| m.user.name }",
   "Message.first.user.name",
   "[Message.first, Message.last].each { |m| m.user.name }",
   "Message.limit(3).to_a.each { |m| m.user.name }",

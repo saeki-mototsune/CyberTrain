@@ -160,6 +160,71 @@ test "includes leaves the other readers alone" do
   assert_equal 2, statements - before
 end
 
+# Each loads its record and the comments in two statements; reading the
+# comments then runs none.
+test "first, last, find, find_by and find_by! preload for the record they load" do
+  seed_posts
+  id = Post.where(title: "A").first.id
+  before = statements
+  first = Post.includes(:comments).order(id: :asc).first
+  assert_equal 2, statements - before
+  last = Post.includes(:comments).last
+  assert_equal 4, statements - before
+  windowed = Post.includes(:comments).order(id: :asc).limit(2).last
+  assert_equal 6, statements - before
+  found = Post.includes(:comments).find(id)
+  assert_equal 8, statements - before
+  by = Post.preload(:comments).find_by(title: "B")
+  assert_equal 10, statements - before
+  by_bang = Post.includes(:comments).find_by!(title: "A")
+  assert_equal 12, statements - before
+  comment = Comment.includes(:post).find_by(body: "a2")
+  assert_equal 14, statements - before
+  assert_equal [2, 0, 1, 2, 1, 2], [first, last, windowed, found, by, by_bang].map { |post| post.comments.size }
+  assert_equal ["a1", "a2"], found.comments.to_a.map { |c| c.body }
+  assert_equal "A", comment.post.title
+  assert_equal 14, statements - before
+end
+
+test "a reader that finds no record, or has no includes, runs its own statement alone" do
+  seed_posts
+  before = statements
+  assert Post.includes(:comments).find_by(title: "none").nil?
+  assert Post.includes(:comments).where(title: "none").last.nil?
+  assert_raises("Cybertrain::RecordNotFound") { Post.includes(:comments).find(-1) }
+  assert_equal 3, statements - before
+  assert_equal "A", Post.order(id: :asc).first.title
+  assert_equal 4, statements - before
+end
+
+test "find_or_create_by and find_or_initialize_by preload for the record they find" do
+  seed_posts
+  before = statements
+  found = Post.includes(:comments).find_or_create_by(title: "A")
+  other = Post.includes(:comments).find_or_initialize_by(title: "B")
+  assert_equal 4, statements - before
+  assert_equal [2, 1], [found.comments.size, other.comments.size]
+  assert_equal 4, statements - before
+end
+
+test "find_each preloads batch by batch" do
+  seed_posts
+  sizes = Array.new(0) { 0 }
+  before = statements
+  Post.includes(:comments).find_each(batch: 2) { |post| sizes << post.comments.size }
+  assert_equal [2, 1, 0], sizes
+  assert_equal 4, statements - before
+end
+
+test "first and last of a preloaded association run nothing more" do
+  seed_posts
+  post = Post.where(title: "A").includes(:comments).first
+  before = statements
+  assert_equal "a1", post.comments.first.body
+  assert_equal "a2", post.comments.last.body
+  assert_equal 0, statements - before
+end
+
 test "read_association(:comments) on a preloaded post answers the Array without a statement" do
   seed_posts
   post = Post.where(title: "A").includes(:comments).to_a[0]

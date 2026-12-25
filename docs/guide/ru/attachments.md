@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 258635614d50206fc08d11c8bcd8b6e6d49023c7b250be81087be87fefba3392
+source_sha256: 835a4e458cab69888d683c9a6d62f40c1aedd1610f52dad6b9b3f08aa9e99667
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -118,8 +118,9 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
   отношении: `User.where(...).with_attached_photos`) загружает вложения и
   blob всех записей одним дополнительным запросом, так что страница со
   списком пользователей и их аватарами не делает запрос на каждого. Он
-  предзагружает там же, где `includes` (`to_a`, `each`), но не в `first` или
-  `find`, а `includes(avatar_attachment: :blob)` не распознаётся:
+  предзагружает там же, где
+  [`includes`](associations.md#preloading-with-includes), а
+  `includes(avatar_attachment: :blob)` не распознаётся:
   используйте `with_attached_*`. Прикрепление, присваивание или удаление
   после этого обновляют предзагруженный список; `reload` его сбрасывает.
 - Нет (пока): отдельного сервиса для вложения

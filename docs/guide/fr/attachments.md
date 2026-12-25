@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 258635614d50206fc08d11c8bcd8b6e6d49023c7b250be81087be87fefba3392
+source_sha256: 835a4e458cab69888d683c9a6d62f40c1aedd1610f52dad6b9b3f08aa9e99667
 ---
 # Fichiers attachés et texte riche
 
@@ -123,8 +123,8 @@ fichiers.
   relation&nbsp;: `User.where(...).with_attached_photos`) charge les
   attachements et les blobs de tous les enregistrements en une requête de
   plus, si bien qu’une page qui liste des utilisateurs avec leur avatar ne
-  fait pas une requête par utilisateur. Il précharge là où un `includes` le
-  fait (`to_a`, `each`), pas dans `first` ni `find`, et
+  fait pas une requête par utilisateur. Il précharge là où un
+  [`includes`](associations.md#preloading-with-includes) le fait, et
   `includes(avatar_attachment: :blob)` n’est pas lu&nbsp;: utilisez
   `with_attached_*`. Attacher, affecter ou purger ensuite met à jour la
   liste préchargée&nbsp;; `reload` l’abandonne.
