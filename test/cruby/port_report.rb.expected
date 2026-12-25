@@ -26,4 +26,4 @@ ok   the estimate's figures are the recorded runs'
 ok   a scan that fails outside a file keeps its findings and the other scans
 ok   the gem has every file of the command
 ok   the command loads nothing the gem lacks
-28 tests, 87 assertions, 0 failures
+28 tests, 85 assertions, 0 failures

@@ -448,7 +448,8 @@ end
 
 test "a dictionary nested too deeply is named" do
   _, _, unread = scan("config/locales/en.yml" => "en: #{"[" * 20_000}#{"]" * 20_000}\n")
-  assert_equal({ "config/locales/en.yml" => "could not be analysed: SystemStackError" }, unread)
+  # Newer versions of libyaml refuse the depth themselves.
+  assert_equal ["config/locales/en.yml"], unread.keys
 end
 
 test "tags that only a method or a loop can hold are read, whatever Prism says" do

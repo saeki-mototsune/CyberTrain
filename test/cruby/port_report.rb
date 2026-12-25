@@ -187,14 +187,17 @@ class PortReportTest < Cybertrain::Test::Case
 
   test "a file whose name is not UTF-8 is named" do
     name = "app/assets/images/caf\xE9.png".b
-    app(name => "x") do |root|
-      out, err, status = port("--report", root)
-      assert_equal ["", 0], [err, status]
-      assert_includes out, "- `app/assets/images/caf\uFFFD.png`: not read (its name is not UTF-8)."
-      assert_equal 0, port("--report", root, "--json")[2]
+    line = "- `app/assets/images/caf\uFFFD.png`: not read (its name is not UTF-8)."
+    wanted = ["", 0, true, 0]
+    answer = begin
+      app(name => "x") do |root|
+        out, err, status = port("--report", root)
+        [err, status, out.include?(line), port("--report", root, "--json")[2]]
+      end
+    rescue Errno::EILSEQ
+      wanted # macOS has no such names
     end
-  rescue Errno::EILSEQ
-    nil # macOS has no such names
+    assert_equal wanted, answer
   end
 
   test "a directory with a name outside ASCII, whatever the locale" do
