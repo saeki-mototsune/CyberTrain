@@ -279,6 +279,9 @@ class User < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :password then self.password = value
+    when :password_confirmation then self.password_confirmation = value
+    else unknown_attribute__write!(name)
     end
     nil
   end

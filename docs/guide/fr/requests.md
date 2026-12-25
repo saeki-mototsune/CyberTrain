@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: dc14657f342ab61252a20a450a586f02a5b568c59181702ce04f0e08740b5f77
+source_sha256: 81f21c8fe4dbc1dcc3464aae67e67b90ad484eb782ae8b63b67e895949ad87a1
 ---
 # Requêtes
 
@@ -175,7 +175,7 @@ Une réponse dont le format vient de `Accept` (pas d’extension, un en-tête `A
 after_action { |c| c.response.drop_header("Vary") }
 ```
 
-Sans `respond_to`, une action rend `<action>.<format>.erb` quand il existe (`create.turbo_stream.erb`, sans layout, avec le type de contenu du format) et répond 406 sinon&nbsp;; pour le html, elle rend `<action>.html.erb` dans le layout. Une action répond en JSON avec `render json:`. Dans un bloc, `render :edit` rend le template du format que ce bloc a retenu (`edit.turbo_stream.erb` dans `format.turbo_stream`).
+Sans `respond_to`, une action rend `<action>.<format>.erb` quand il existe (`create.turbo_stream.erb`, sans layout, avec le type de contenu du format) et répond 406 sinon&nbsp;; pour le html, elle rend `<action>.html.erb` dans le layout. Une action répond en JSON avec `render json:`. Dans un bloc, `render :edit` rend le template du format que ce bloc a retenu (`edit.turbo_stream.erb` dans `format.turbo_stream`). `render "sessions/new"` rend un template d’un autre répertoire de `app/views`&nbsp;; un partial qu’il rend par un nom seul est cherché dans le répertoire de ce contrôleur.
 
 Un contrôleur construit des réponses Turbo Stream avec `turbo_stream` (le constructeur de turbo-rails&nbsp;: `replace`, `update`, `append`, `prepend`, `before`, `after`, chacun avec une cible et l’un de `partial:` avec `locals:` ou `html:`, et `remove`)&nbsp;:
 
@@ -224,6 +224,22 @@ end
 ## Téléchargements, cache HTTP et codes de statut
 
 `send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` répond avec les octets et un `Content-Disposition` qui porte le nom à la fois entre guillemets et sous la forme `filename*` de la RFC 5987, si bien que les accents et les guillemets survivent&nbsp;; `disposition: "inline"` l’affiche dans le navigateur. Il envoie les octets sous le `type` donné, il sert donc aux données que l’application a produites&nbsp;; un fichier envoyé par un utilisateur passe par `send_blob`, qui ne laisse jamais un navigateur l’exécuter.
+
+`Cybertrain::Csv.generate` construit le CSV d’un export à partir de lignes (des Array), avec les guillemets et les fins de ligne CRLF de la RFC 4180&nbsp;:
+
+```ruby
+def export
+  csv = Cybertrain::Csv.generate do |out|
+    out << ["Page", "Visitors"]
+    @rows.each { |row| out << [row.path, row.visitors] }
+  end
+  send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
+end
+```
+
+Un champ est nil (un champ vide), une String, un Symbol, un nombre, `true` ou `false`, une Date ou un Time, écrit selon son `to_s`. Un texte qui commence par `=`, `+`, `-`, `@` (ou leurs formes pleine chasse `＝`, `＋`, `－`, `＠`), une tabulation, un CR ou un LF reçoit un `'` en tête&nbsp;: un tableur pourrait l’exécuter comme une formule, et ce genre de texte vient souvent des visiteurs. Les nombres ne sont jamais modifiés&nbsp;: l’Integer `-5` reste `-5`, la String `"-5"` devient `'-5`. Cette marque change les données pour un programme qui relit le fichier&nbsp;; passez `escape_formulas: false` à `generate` pour un fichier qu’aucun tableur n’ouvrira.
+
+Cette protection suppose un fichier lu avec la virgule comme séparateur. Un tableur qui découpe plutôt sur `;` ou sur une tabulation (dans Excel, le `;` dépend des paramètres régionaux) peut commencer une cellule au milieu d’un champ. `generate` met entre guillemets les champs qui en contiennent, ce qui aide mais ne couvre pas tous les cas. Excel peut aussi supprimer le `'` quand il enregistre de nouveau le fichier.
 
 ```ruby
 def show
@@ -328,6 +344,25 @@ au lieu de transmettre celui du client. Ne listez que des réseaux depuis
 lesquels les clients ne peuvent pas se connecter&nbsp;: toute personne à
 l’intérieur d’un réseau listé peut choisir l’adresse que compte une limite de
 débit.
+
+## Les vieux navigateurs&nbsp;: `allow_browser`
+
+```ruby
+class ApplicationController < Cybertrain::Controller
+  allow_browser versions: :modern
+end
+```
+
+Comme dans Rails, un navigateur plus ancien que ce qu’admet `versions:` reçoit
+`public/406-unsupported-browser.html` avec le statut 406, ou une ligne de texte
+brut quand le fichier n’existe pas. `:modern` désigne Safari 17.2, Chrome 120,
+Firefox 121 et Opera 106 ou plus récents, et aucun Internet Explorer. Un Hash
+nomme lui-même les versions, `versions: { safari: 16.4, firefox: 121, ie: false }`, où `false` refuse toutes les versions. Un navigateur qui n’est pas nommé, un
+robot et un client sans `User-Agent` sont admis.
+
+`only:` et `except:` choisissent les actions. `block: :old_browser` nomme une
+méthode du contrôleur qui répond à la place&nbsp;; la lambda de Rails n’est pas
+acceptée.
 
 ## L’identifiant de requête
 

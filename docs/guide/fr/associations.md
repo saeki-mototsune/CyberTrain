@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 731805fec865ba97d3a149eee50999d11b3ca17e6e6d156131073a9a3ca45f2c
+source_sha256: 0f7f8baf843b9a5e23400ca268e936db27169b8c386b6f3930f7edde6885da00
 ---
 # Associations et héritage
 
@@ -292,7 +292,9 @@ parents par id pour un `belongs_to`, deux pour une
 [association through](#through-associations)), si bien qu’une boucle sur
 `article.comments` ou `comment.article` n’exécute aucune requête à elle. Un
 enregistrement sans enfant reçoit une liste vide et un parent manquant vaut
-nil, sans autre requête. Sur un `has_many` préchargé, `to_a`, `each`,
+nil, sans autre requête. `first`, `last`, `find`, `find_by` et `find_by!`
+préchargent pour l’enregistrement qu’ils chargent, et `find_each` pour chaque
+lot. Sur un `has_many` préchargé, `to_a`, `each`,
 `first`, `last`, `size` et `empty?` répondent depuis la mémoire (les enfants
 dans l’ordre des id)&nbsp;; `count` et `exists?` interrogent toujours la
 base, et une méthode de chaînage (`where`, `order`, ...) abandonne le

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 99ac1d70ba01b5a0e5c0bdfa2b6fa72403e02af6744c35bf038625ef47c20014
+source_sha256: 0401092032b3109ab106ce74acd7357940204e23610a2775efa12352d6313bc2
 ---
 # 設定
 
@@ -68,7 +68,7 @@ end
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""`。秘密の値で、ログにも起動バナーにもエラーメッセージにも出ない |
 | `CYBERTRAIN_SMTP_FROM` | `smtp_from` | `""`：`from:` が与えられないときに `Mailer.deliver` が使う送信者 |
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`。`tls`（暗黙の TLS）や `none`（平文。資格情報はループバックへのみ）も可。どちらの TLS モードも `cybertrain/mailer` だけで使える（[メールを送る](external-services.md#sending-e-mail)） |
-| `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | テスト環境では `:test`、それ以外では `:smtp`：`:test` は各メールを送らずに `Cybertrain::Mailer.deliveries` に保持する（[メールのテスト](testing.md#testing-mail)）。テスト環境の外では警告を出して起動し、何も送らない。それ以外の値では起動が止まる。`cybertrain test` は、変数が何であっても、`config/app.rb` が設定しない限り `:test` を使う |
+| `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | テスト環境では `:test`、それ以外では `:smtp`。ただし開発環境で SMTP ホストがない間は、`:log` と同じくメールをログに書く：`:test` は各メールを送らずに `Cybertrain::Mailer.deliveries` に保持する（[メールのテスト](testing.md#testing-mail)）。テスト環境の外では警告を出して起動し、何も送らない。`:log` は各メールをテキスト本文も含めてログに書き（[メールをログに書く](external-services.md#mail-in-the-log-in-development)）、開発環境とテスト環境の外では起動が止まる。それ以外の値では起動が止まる。`cybertrain test` は、変数が何であっても、`config/app.rb` が設定しない限り `:test` を使う |
 | `CYBERTRAIN_TEST_DATABASE` | — | `""`：`storage/test.sqlite3` の代わりに、`cybertrain test` が削除し、マイグレートし、テストを実行するファイル。ファイルのパス（`:memory:` や `file:` の URI は不可）。既存のファイルを削除するのは、`cybertrain test` が作ったもの（作るデータベースに印を付ける）、このアプリケーション自身の `storage/test.sqlite3`、空のファイルのときだけ。それ以外と、開発用や本番用のデータベースは終了ステータス 2 で拒否され、何も削除されない（[テストを実行する](testing.md#running-the-tests)） |
 | `CYBERTRAIN_TEST_CLOCK` | `test_clock` | `false`。`1` または `true` にすると、`X-Cybertrain-Test-Time: <エポックからの秒数>` を持つリクエストをその時刻で実行する。別のテストスイートが動かすサーバーのため（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。テスト環境専用で、ほかの環境では起動が止まる |
 | `CYBERTRAIN_I18N_DEFAULT_LOCALE` | `i18n_default_locale` | `:en`：すべてのリクエストが始まるロケール。`ja` や `pt-BR` のような名前（[ロケール](#locales) を参照）。それ以外は起動を止める |
@@ -104,14 +104,28 @@ end
 | `csrf` | `true`。テスト環境では `config/app.rb` が設定しない限り `false` | GET 以外のリクエストに CSRF トークンを要求するかどうか（なければ 403） |
 | `csrf_exempt_prefixes` | `[]` | その下の GET 以外のリクエストが CSRF のチェックを飛ばす、パスのプレフィックス（下記） |
 | `max_body_bytes` | `10485760`（10 MiB） | 送られたままのサイズでこれより長いリクエストボディには、読む前に 413 を返す。大きなアップロードには引き上げる。gzip されたボディの展開後のサイズは、別に `request.decoded_body(limit)` で制限される |
+| `body_limits` | `{}` | 一部のパスに個別に設ける、`max_body_bytes` より小さい、または大きいボディの上限（下記） |
 | `body_timeout` | `120` | ヘッダの終わりから数えて、リクエストボディ全体が届くまでに許す秒数。超えると、クライアントが少しずつ送り続けていても（slowloris）408 を返して接続を閉じる。遅い回線で大きなアップロードを受けるなら引き上げる |
 | `max_connections` | `1024` | 同時に開いておく接続の数（ストリーム接続も含む）。それを超えた接続には 503 を返して閉じる。接続ごとにファイルディスクリプタを 1 つ使うので、プロセスの上限（`ulimit -n`）より十分小さくし、リスナー、ログ、データベースなど他に開くファイルの分を残しておく。上限に達すると、503 を返すための接続さえ受け付けられない |
 | `http2` | `true` | 同じポートで、平文 TCP の HTTP/2 も話すかどうか。HTTP/2 のプリフェイスで始まる接続（h2c で上流につなぐプロキシ、`curl --http2-prior-knowledge`）が対象で、ブラウザは HTTP/1.1 かプロキシ経由で届く。`false` ならプリフェイスに 400 を返す |
-| `max_streams` | `100` | 1 つの HTTP/2 接続で同時に開いておくストリームの数。それを超えたストリームは拒否され、クライアントが再送する。各ストリームが `max_body_bytes` までのボディを保持しうるので、1 クライアントにはメモリが多すぎるなら下げる |
+| `max_streams` | `100` | 1 つの HTTP/2 接続で同時に開いておくストリームの数。それを超えたストリームは拒否され、クライアントが再送する。各ストリームが `max_body_bytes`（パスに `body_limits` のエントリがあればその値）までのボディを保持しうるので、1 クライアントにはメモリが多すぎるなら下げる |
 | `max_render_depth` | `12` | 同時に開いているレンダリングの数（ページとそのパーシャル）：ページが深さ 1 なので、パーシャルは 11 階層までネストできる（レイアウトはページの後にレンダリングされ、ネストしない）。それより深いとテンプレートエラー。1 以上でなければ起動に失敗する |
-| `max_upload_bytes` | `5242880`（5 MiB） | アップロードされるファイル 1 つの最大サイズ。`max_body_bytes` を超えてはならない |
+| `max_upload_bytes` | `5242880`（5 MiB） | アップロードされるファイル 1 つの最大サイズ。`max_body_bytes`（`body_limits` の最大値のほうが大きければその値）を超えてはならない |
 | `max_multipart_parts` | `128` | 1 つのマルチパートボディのパートの最大数（テキストフィールドを含む）。最大 4096 |
 | `upload_root` | `"storage/uploads"` | `Cybertrain::BlobStore` が書き込む場所。起動時ではなく最初のアップロードで作られる |
+| `before_start` | `[]` | サーバー、ワーカー、フィードが動き始める前に、ロールを渡して呼ばれるラムダ。[起動前に実行するコード](#code-that-runs-before-the-start) を参照 |
+
+**パスごとのボディの上限：** `body_limits` は、一部のパスに個別の上限を設けます。公開された webhook には小さな上限を、大きなアップロードを受け取る 1 つのルートには大きな上限を、という使い方です。
+
+```ruby
+c.body_limits = { "/webhooks/" => 8_192, "/uploads/" => 52_428_800 }
+```
+
+エントリは、そのパスとその下のすべてに効きます（`/webhooks` と `/webhooks/stripe` には効き、`/webhooksy` には効きません）。末尾の `/` の有無で意味は変わらず、一致するエントリのうち最も長いものが選ばれ、それ以外のパスは `max_body_bytes` のままです。上限を超えるボディには、`Content-Length` を見て、読む前に 413 を返します。`Content-Length` を省略できる HTTP/2 では、届いた分が上限を超えた時点でも 413 になります。パスはルーターが読むとおりに比較するので、`/%77ebhooks/stripe` と `//webhooks/stripe` の上限は `/webhooks/stripe` と同じです。エントリはそのままの文字で書いてください。`:name`、`*name`、`%`、`?` を含むもの、先頭に `/` がないもの、`/` だけのものがあると、起動が止まります。同じパスのエントリが 2 つある場合（`/webhooks` と `/webhooks/`）も同じです。
+
+エンコードされたスラッシュ（`%2F`）と拡張子は 2 通りに読めるので、その場合は小さいほうの上限を使います。そのため `/webhooks/stripe.json` には `/webhooks/stripe` の小さな上限がそのまま効きますが、`/uploads.json` に `/uploads/` の大きな上限は効きません。そこにもボディが送られてくるなら、`"/uploads.json"` のエントリを加えてください。エンコードされたスラッシュを含むパスでは、最も長いエントリだけでなく、その上にあるすべてのエントリを見ます。そのため、小さな上限のパスの内側に設けた大きな上限は、そこでは効きません。それ以外のエントリは拡張子なしで書いてください。`"/feed.json"` が制限するのはその書き方だけで、同じアクションに届く `/feed` は `max_body_bytes` のままだからです。
+
+コントローラーに 1 行書くのではなくパスの一覧にしているのは、サーバーがアクションを知る前にボディを読むからです。ルーティングはその後で行われ、POST を PATCH や DELETE に変える `_method` フィールドはボディの中にあります。`max_upload_bytes` はどのパスでもファイル 1 つごとの上限のままなので、より大きなファイルを受け取るならこちらも引き上げてください。ボディの上限が小さいパスは、その上限のままです。
 
 **最後の訪問から数えるセッションの期限：** 既定では `session_max_age` はセッションが最後に変わったときから数えるので、ページを読むだけの訪問者は、サインインからその時間がたつとサインアウトされます。最後の訪問から 30 日、最長でも 90 日サインインを保つには、次のようにします：
 
@@ -232,6 +246,23 @@ end
 
 チェックは引数を取らず String を返すラムダです。健全なら `""`、そうでなければ `/up` がステータス 503 で返す本文です。上の例のように、呼び出しの受け手を明示してください。チェックは組み込みのチェックの後に、足した順に呼ばれ（データベースが答えなければそれが先に報告され、チェックは呼ばれません）、最初の空でない答えが本文になります。それぞれ専用のスレッドで動き、最大 `health_check_timeout` 秒（0.5。0 より大きくなければ起動が止まります）待たれます。それを過ぎると `/up` は `503 health check timed out` を返し、`StandardError` を上げたチェックには `503 health check raised` を返します。例外のメッセージは送られもログに出されもせず、ポーリングは今までどおり 2 行のログです。チェックが返す文字列はそのまま送られるので、パスワードやトークンを含めないでください。OS ワーカー全体を止めるチェック（行を出すのに時間のかかる SQLite のクエリ、FFI の呼び出し）は途中で打ち切れないので、その中の呼び出しにタイムアウトを付けてください。プロセス内で同時に動くチェックは最大 8 個で、それがすべてまだ動いている間、`/up` は新しいチェックを始めずに `503 health check timed out` を返します。チェックを足さなければ、`/up` の挙動は今までと同じです。
 
+### 起動前に実行するコード
+
+リクエストに応答する前にデータベースを使って済ませておく仕事（`config/app.rb` の宣言に行を合わせる、フィードがメモリーから読む参照表を読み込む、など）は `before_start` に書きます。`config/app.rb` が読まれる時点では、データベースはまだ接続されていません：
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.before_start << ->(role) { MyApp::Boot.prepare(role) }
+end
+```
+
+各ラムダには、そのプロセスが起動するロール `"server"`、`"worker"`、`"feeds"` のいずれかが渡されます。戻り値は使われません。上の例のように、呼び出しの受け手を明示してください。設定の検査とデータベースへの接続が済んだ後、リスナー、ジョブ、スケジューラー、フィードが動き始める前に、足した順に 1 回ずつ呼ばれます。ラムダが `StandardError` を発生させると起動は止まります。残りのラムダは呼ばれず、データベースは切断され、プロセスは例外のクラスとメッセージを入れた `error: before_start raised ArgumentError: ...` を表示して、ステータス 1 で終了します。
+
+- **起動するプロセスごとに呼ばれます。** 複数のサーバーや、サーバーとワーカーが同時に呼ぶことがあり、`cybertrain server` では変更後の再起動のたびにも呼ばれます。そのため、繰り返しても安全な仕事にしてください（insert ではなく upsert にするなど）。
+- **最後のラムダが終わるまで、リクエストには応答しません。** 時間のかかる仕事は [ジョブ](background-and-operations.md) に任せてください。`cybertrain server` では、30 秒以内に準備が整わないプロセスは止められます。
+- **コマンドからは呼ばれません。** `migrate`、`db`、`console`、`dbconsole`、`jobs`、`feeds status`、`lib/tasks` のタスクも、`cybertrain test` が実行するプログラムも呼びません。購読が 1 つも登録されていないときの `./NAME feeds` も呼びません。実行するものがないので、その旨を表示して終了します。
+
 ## MySQL
 
 アプリケーションは 1 つのデータベース向けにビルドされます。既定の SQLite か、MySQL 8.0 です（`docs/design.md` の D96。CI は 8.0.46 でテストしており、それより新しいリリースはまだテストしていません）。どちらになるかは、`bin/<app>.rb` と `bin/db.rb` が require する `cybertrain` のエントリで、アプリケーションをビルドするときに決まります（gen が読むのは `bin/<app>.rb` のものです。2 つは同じにしてください）。実行時に切り替えるものはありません：
@@ -319,7 +350,7 @@ Cybertrain.configure do |c|
 end
 ```
 
-`c.time_zone` は IANA の名前を取り（「Tokyo」のような Rails 独自の名前は読みません）、システムにないゾーンでは起動が止まります。値は UTC の瞬間のままです：カラム、`Time.current`、カレンダーのメソッドは UTC の `Time` を返し、`time.hour` は UTC の時です。ゾーンが決めるのはカレンダー（`beginning_of_day` などや `Date.current`。[時刻とタイムゾーン](models.md#times-and-the-time-zone)）と表示です：`l(time)` と `time_tag(time)` は Time をそのゾーンで表示し（`%z` と `%Z` も含む）、`time_tag` の `datetime` はゾーンのオフセット付きの ISO 8601 です（`2026-11-12T05:00:00+09:00`）。`l(time, zone: "America/New_York")` と `time_tag(time, zone: "...")` は 1 つの値を別のゾーンで表示します。オフセット 0 の Time、つまりフレームワークが渡すすべての Time はそのゾーンで表示されます。自分自身の別のオフセットを持つ Time（`time.getlocal("+05:30")`）は、`zone:` を渡さない限りそのオフセットのままです。Date はそのまま表示されます。`tz:` のない cron のタスクも、`scheduler_tz` を設定しない限りこのゾーンに従います。タスク（`lib/tasks`）、`./<app> jobs`、`./<app> console` も実行の前にゾーンを設定し、未知のゾーンは起動と同じく `error: time_zone "Mars/Base" is not a known time zone` を出して、データベースを開く前に終了ステータス 1 で拒否します。`cybertrain test` では、各テストは設定したゾーンで始まります。（`l` の書式は[日付と時刻](i18n.md#dates-and-times)にあります。）
+`c.time_zone` は IANA の名前を取り（「Tokyo」のような Rails 独自の名前は読みません）、システムにないゾーンでは起動が止まります。値は UTC の瞬間のままです：カラム、`Time.current`、カレンダーのメソッドは UTC の `Time` を返し、`time.hour` は UTC の時です。ゾーンが決めるのはカレンダー（`beginning_of_day` などや `Date.current`。[時刻とタイムゾーン](models.md#times-and-the-time-zone)）と表示です：`l(time)` と `time_tag(time)` は Time をそのゾーンで表示し（`%z` と `%Z` も含む）、`time_tag` の `datetime` はゾーンのオフセット付きの ISO 8601 です（`2026-11-12T05:00:00+09:00`）。`l(time, zone: "America/New_York")` と `time_tag(time, zone: "...")` は 1 つの値を別のゾーンで表示します。`time.beginning_of_day(zone: "...")` などは別のゾーンでの境界を返すので、レコードごとにゾーンがあるときに使えます（[レコードごとのゾーン](models.md#a-zone-for-each-record)）。オフセット 0 の Time、つまりフレームワークが渡すすべての Time はそのゾーンで表示されます。自分自身の別のオフセットを持つ Time（`time.getlocal("+05:30")`）は、`zone:` を渡さない限りそのオフセットのままです。Date はそのまま表示されます。`tz:` のない cron のタスクも、`scheduler_tz` を設定しない限りこのゾーンに従います。タスク（`lib/tasks`）、`./<app> jobs`、`./<app> console` も実行の前にゾーンを設定し、未知のゾーンは起動と同じく `error: time_zone "Mars/Base" is not a known time zone` を出して、データベースを開く前に終了ステータス 1 で拒否します。`cybertrain test` では、各テストは設定したゾーンで始まります。（`l` の書式は[日付と時刻](i18n.md#dates-and-times)にあります。）
 
 ## アップグレード
 

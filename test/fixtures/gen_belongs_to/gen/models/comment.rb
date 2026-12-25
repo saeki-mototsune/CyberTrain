@@ -352,6 +352,7 @@ class Comment < Cybertrain::Model
     when :author then self.author = value if parent_value__assoc?(value)
     when :parent then self.parent = value if parent_value__assoc?(value)
     when :sponsor then self.sponsor = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

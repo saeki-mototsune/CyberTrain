@@ -45,7 +45,9 @@ module Cybertrain
       # The keywords turbo_frame_tag and time_tag take.
       TURBO_FRAME_KEYWORDS = %w[src loading target class data]
       TIME_TAG_KEYWORDS = %w[format zone class id title data]
-      # The keywords of the asset tag helpers (docs/design.md D63).
+      # The keywords the asset tag helpers write themselves (docs/design.md
+      # D63); stylesheet_link_tag and javascript_include_tag write any other
+      # as an attribute.
       STYLESHEET_KEYWORDS = %w[media nonce]
       JAVASCRIPT_INCLUDE_KEYWORDS = %w[nonce]
       IMAGE_TAG_KEYWORDS = %w[alt size class]
@@ -178,7 +180,7 @@ module Cybertrain
         when "request_path" then request_path
         when "url_for" then url_for(arg(args, 0, name), kwargs)
         when "rails_blob_path", "rails_blob_url" then blob_path(name, args, kwargs)
-        when "paginate" then paginate(args)
+        when "paginate" then paginate(args, kwargs)
         when "tag" then Html::TAG_BUILDER
         when "content_tag" then content_tag(args, kwargs, block, interp, env)
         when "safe_join"
@@ -239,7 +241,8 @@ module Cybertrain
             return controller.call_helper_method(name, args, kwargs)
           end
 
-          request_bound!(name) if name.end_with?("_url")
+          # A `*_url` needs no request either: it starts with
+          # Cybertrain.url_root, so a mail's view can write one.
           return route(name, args, kwargs) if name.end_with?("_path") || name.end_with?("_url")
 
           app_helper_call(name, args, kwargs, block, interp, env)
@@ -621,7 +624,8 @@ module Cybertrain
       end
 
       # _method for verbs HTML forms cannot send, then the CSRF token for
-      # anything but GET (omitted without a session to take it from). Tag
+      # anything but GET (omitted without a session to take it from, and
+      # where config/app.rb sets `csrf` to false). Tag
       # builders append what these return rather than passing their buffer
       # down: a method that appends to a String it was given (`buf << ...`
       # on a parameter) makes Spinel run the GC write barrier on the
@@ -631,7 +635,7 @@ module Cybertrain
         return "" if verb == "get"
 
         method_field = verb == "post" ? "" : "<input type=\"hidden\" name=\"_method\" value=\"#{Html.escape(verb)}\">"
-        token = session_csrf_token
+        token = Cybertrain.config.csrf_declined? ? "" : session_csrf_token
         return method_field if token.empty?
 
         "#{method_field}<input type=\"hidden\" name=\"authenticity_token\" value=\"#{Html.escape(token)}\">"
@@ -918,8 +922,9 @@ module Cybertrain
       # (Relation#page) around "Page N", in a <nav class="pager">; the three
       # texts are cybertrain.pager.newer / .older / .page ("Page %{page}")
       # of the current locale. Each link
-      # is the path plus the current request's query string with `page`
-      # replaced (page 1 drops it), so a search or filter survives paging; a
+      # is the path plus the current request's query string with the pager's
+      # own parameter (`page`, or `param:`) replaced (page 1 drops it), so a
+      # search, a filter or another list's page survives paging; a
       # path that carries its own query string ("/search?q=x") uses that one
       # instead. A link is left out when there is no such page. Everything
       # is escaped (the href by Html.escape, the query re-encoded by
@@ -927,42 +932,58 @@ module Cybertrain
       #
       # A KeysetPage (Relation#keyset_page) has no number and no page before
       # it to name: a link to the first page (cybertrain.pager.first) on any
-      # other page, and Older with `after` instead of `page`.
-      def paginate(args)
+      # other page, and Older, whose parameter is `after` unless `param:`
+      # names another.
+      def paginate(args, kwargs)
         page = arg(args, 0, "paginate")
         path = url_for(arg(args, 1, "paginate"), @no_url_options)
         case page
-        when Cybertrain::Page then pager_html(page, path)
-        when Cybertrain::KeysetPage then keyset_pager_html(page, path)
+        when Cybertrain::Page then pager_html(page, path, Helpers.pager_param(kwargs, "page"))
+        when Cybertrain::KeysetPage then keyset_pager_html(page, path, Helpers.pager_param(kwargs, "after"))
         else
           raise ArgumentError, "paginate expects a Page (from Relation#page) or a KeysetPage " \
                                "(from Relation#keyset_page), got #{FormBuilder.value_text(page)}"
         end
       end
 
-      def pager_html(page, path)
+      # paginate's `param:` (a String or a Symbol), `fallback` without one.
+      # Only a top-level name: the links drop their own parameter by the
+      # first part of its key (Query.without_key), so `list[page]` would pile
+      # up in them, and Params#page_number does not read a nested level.
+      def self.pager_param(kwargs, fallback)
+        given = kwargs["param"]
+        return fallback if given.nil?
+
+        name = Key.string_of(given)
+        return name unless name.empty? || name.include?("[")
+
+        raise ArgumentError, "paginate: param: must be the name of a top-level parameter, got #{name.inspect}"
+      end
+
+      def pager_html(page, path, param)
         base = pager_base(path)
-        rest = pager_rest(path, "page")
+        rest = pager_rest(path, param)
+        key = URI.encode_www_form_component(param)
         buf = +"<nav class=\"pager\">"
         if page.prev?
-          # Page 1 is the path without `page`.
-          prev = page.prev_number > 1 ? "page=#{page.prev_number}" : ""
+          # Page 1 is the path without the parameter.
+          prev = page.prev_number > 1 ? "#{key}=#{page.prev_number}" : ""
           href = Html.escape(pager_href(base, rest, prev))
           buf << "<a href=\"" << href << "\" rel=\"prev\">" << Html.escape(I18n.t("cybertrain.pager.newer")) << "</a> "
         end
         current = I18n.t("cybertrain.pager.page", { page: page.number.to_s })
         buf << "<span class=\"pager-current\">" << Html.escape(current) << "</span>"
         if page.next?
-          href = Html.escape(pager_href(base, rest, "page=#{page.next_number}"))
+          href = Html.escape(pager_href(base, rest, "#{key}=#{page.next_number}"))
           buf << " <a href=\"" << href << "\" rel=\"next\">" << Html.escape(I18n.t("cybertrain.pager.older")) << "</a>"
         end
         buf << "</nav>"
         SafeString.of(buf)
       end
 
-      def keyset_pager_html(page, path)
+      def keyset_pager_html(page, path, param)
         base = pager_base(path)
-        rest = pager_rest(path, "after")
+        rest = pager_rest(path, param)
         links = Array.new(0) { "" }
         unless page.first?
           href = Html.escape(pager_href(base, rest, ""))
@@ -970,7 +991,8 @@ module Cybertrain
         end
         if page.next?
           # A cursor is URL-safe Base64 or an id: nothing in it to encode.
-          href = Html.escape(pager_href(base, rest, "after=#{page.next_cursor}"))
+          key = URI.encode_www_form_component(param)
+          href = Html.escape(pager_href(base, rest, "#{key}=#{page.next_cursor}"))
           links << "<a href=\"#{href}\" rel=\"next\">#{Html.escape(I18n.t("cybertrain.pager.older"))}</a>"
         end
         SafeString.of("<nav class=\"pager\">#{links.join(" ")}</nav>")
@@ -1993,10 +2015,12 @@ module Cybertrain
       # The request-bound readers below raise Views::OutsideRequest when
       # these helpers render outside a request (request_bound!), whether a
       # template or a Ruby helper calls them; a nil controller otherwise
-      # answers "" and empty values.
+      # answers "" and empty values. csrf_meta_tags is "" where
+      # config/app.rb sets `csrf` to false too, as Rails' without forgery
+      # protection.
       def csrf_meta_tags
         request_bound!("csrf_meta_tags")
-        token = session_csrf_token
+        token = Cybertrain.config.csrf_declined? ? "" : session_csrf_token
         return SafeString.of("") if token.empty?
 
         SafeString.of("<meta name=\"csrf-param\" content=\"authenticity_token\">\n<meta name=\"csrf-token\" content=\"#{Html.escape(token)}\">")
@@ -2108,6 +2132,16 @@ module Cybertrain
         false
       end
 
+      # An asset tag's other attributes, as Rails writes them: `id:`,
+      # `crossorigin:`, `data: { turbo_track: "reload" }` and
+      # `"data-turbo-track": "reload"`. `own` holds the keywords the tag
+      # writes itself.
+      def asset_attrs(kwargs, own)
+        return "" if kwargs.empty?
+
+        FormBuilder.attrs_html(kwargs, own, "")
+      end
+
       # The nonce attribute: ` nonce="..."` when nonce is true and a policy
       # applies, else "".
       def nonce_attr(nonce)
@@ -2122,12 +2156,12 @@ module Cybertrain
       # media="print" nonce="...">` (".css" added when missing).
       def stylesheet_link_tag(args, kwargs)
         helper_arity!("stylesheet_link_tag", args, 1, 1)
-        helper_keywords!("stylesheet_link_tag", kwargs, STYLESHEET_KEYWORDS, 0)
         href = asset_source(text_arg(args, 0, "stylesheet_link_tag"), ".css")
         out = +"<link rel=\"stylesheet\""
         out << FormBuilder.attr_html("href", href)
         out << FormBuilder.text_attr("media", kwargs["media"]) unless FormBuilder.value_text(kwargs["media"]).empty?
         out << nonce_attr(kwargs["nonce"])
+        out << asset_attrs(kwargs, STYLESHEET_KEYWORDS)
         out << ">"
         SafeString.of(out)
       end
@@ -2137,11 +2171,11 @@ module Cybertrain
       # (".js" added when missing).
       def javascript_include_tag(args, kwargs)
         helper_arity!("javascript_include_tag", args, 1, 1)
-        helper_keywords!("javascript_include_tag", kwargs, JAVASCRIPT_INCLUDE_KEYWORDS, 0)
         src = asset_source(text_arg(args, 0, "javascript_include_tag"), ".js")
         out = +"<script"
         out << FormBuilder.attr_html("src", src)
         out << nonce_attr(kwargs["nonce"])
+        out << asset_attrs(kwargs, JAVASCRIPT_INCLUDE_KEYWORDS)
         out << "></script>"
         SafeString.of(out)
       end

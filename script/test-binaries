@@ -78,7 +78,10 @@ ROOT = File.expand_path("..", __dir__)
 # Bumped when what goes into a key changes, so that no binary stored under an
 # older scheme is reused.
 SCHEME = "test-binaries-2"
-# The shard a program runs in: CRC-32 of SALT:<basename> modulo the total.
+# The shard a program runs in: the one script/test-groups.txt names, when the
+# list is for that many shards (script/test-groups writes it, tests that load
+# the same files together). For another total (macOS), and for a program the
+# list does not name, CRC-32 of SALT:<basename> modulo the total.
 # A hash rather than the program's position in the sorted list, so that a
 # program added or removed leaves every other one in its shard and its
 # binary in that shard's cache. SALT is the one among 0..20000 that spread the
@@ -87,6 +90,7 @@ SCHEME = "test-binaries-2"
 # largest, 2,715 in the smallest) and the 46 that macOS runs in two (2,618 and
 # 2,603).
 SALT = 13995
+GROUPS = File.join(ROOT, "script", "test-groups.txt")
 
 def usage
   warn "usage: script/test-binaries shard <index> <total> < files"
@@ -103,10 +107,24 @@ rescue SystemCallError
   nil
 end
 
+# { "model.rb" => shard } from script/test-groups.txt; empty for another total.
+def groups(total)
+  return {} unless File.file?(GROUPS)
+  lines = File.readlines(GROUPS, chomp: true).reject { |l| l.empty? || l.start_with?("#") }
+  return {} unless lines.shift == "total #{total}"
+  lines.to_h do |line|
+    name, shard = line.split(" ", 2)
+    abort "test-binaries: script/test-groups.txt: bad line #{line.inspect}" unless shard&.match?(/\A\d+\z/) && shard.to_i < total
+    [name, shard.to_i]
+  end
+end
+
 def shard(index, total)
+  listed = groups(total)
   $stdin.each_line(chomp: true) do |file|
     next if file.empty?
-    puts file if Zlib.crc32("#{SALT}:#{File.basename(file)}") % total == index
+    name = File.basename(file)
+    puts file if (listed[name] || Zlib.crc32("#{SALT}:#{name}") % total) == index
   end
 end
 

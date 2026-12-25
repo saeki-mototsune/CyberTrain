@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: 65da0b04aa0e9623caf4a5d15874f1b5ebaa6084700e67cad16be9e70f594d34
+source_sha256: 835a4e458cab69888d683c9a6d62f40c1aedd1610f52dad6b9b3f08aa9e99667
 ---
 # 添付ファイルとリッチテキスト
 
@@ -52,7 +52,7 @@ user.avatar.purge            # the attachment, the blob and the file
 - アプリケーションが送るファイル(これらのパス、バリアントのパス、`send_blob`、[ファイル専用のオリジン](#files-on-an-origin-of-their-own)の署名付き URL)には強い `ETag` と `Accept-Ranges: bytes` が付きます。`If-None-Match` にそのタグがあるリクエストには `304` を返します。1 つのバイト範囲を指定した `Range` 付きの GET には、その部分だけを `206` で返すので、ブラウザは動画をシークでき、中断したダウンロードも再開できます。範囲がファイルの末尾より後ろなら `416` です。`If-Range` は `ETag` で判定します。1 つのリクエストに複数の範囲があれば、ファイル全体を返します。`200` と `206` のたびに、ファイルは全体がメモリに読み込まれます。
 - 保存される content type は、バイト列から分かるときはその型、分からないときはクライアントの申告です。
 - blob は Rails の解析と同じように解析されます：`metadata` は PNG、JPEG、GIF、WebP の画像なら `{"identified":true,"width":640,"height":480,"analyzed":true}`、それ以外のファイルなら `{"identified":true,"analyzed":true}` です。大きさはファイルを保存するときに画像のヘッダから読み、libvips は使いません。JPEG の EXIF の向きは反映されるので、縦長の写真は表示されるとおりの大きさになります。ダイレクトアップロードは添付したときに解析されます。`width` と `height` は Rails の `metadata[:width]` と `metadata[:height]` にあたり(画像でなければ 0)、`metadata` は JSON の文字列です。動画、音声、PDF の長さやページ数は取りません。
-- `User.with_attached_avatar`(`with_attached_photos` も。リレーションにも使えます：`User.where(...).with_attached_photos`)は、全レコードの添付と blob をクエリ一回の追加で読み込みます。ユーザーをアバター付きで並べるページが、ユーザーごとにクエリを出すことはありません。先読みするのは `includes` と同じ場面(`to_a`、`each`)で、`first` や `find` ではしません。`includes(avatar_attachment: :blob)` は読まないので、`with_attached_*` を使ってください。先読みの後で添付、代入、削除をすると先読みした一覧も更新され、`reload` で捨てられます。
+- `User.with_attached_avatar`(`with_attached_photos` も。リレーションにも使えます：`User.where(...).with_attached_photos`)は、全レコードの添付と blob をクエリ一回の追加で読み込みます。ユーザーをアバター付きで並べるページが、ユーザーごとにクエリを出すことはありません。先読みするのは [`includes`](associations.md#preloading-with-includes) と同じ場面です。`includes(avatar_attachment: :blob)` は読まないので、`with_attached_*` を使ってください。先読みの後で添付、代入、削除をすると先読みした一覧も更新され、`reload` で捨てられます。
 - (まだ)提供しないもの：添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。どのレコードも参照しなくなったファイルは `Cybertrain::BlobStore.purge_orphans` が削除します（[どのレコードも参照しないファイル](advanced-tutorial.md#files-no-record-refers-to)）。
 
@@ -129,7 +129,7 @@ ActiveStorage.start()
 ダイレクトアップロードを有効にすると、Rails 自身の `@rails/activestorage` の JavaScript が、フォームの送信前に選ばれたファイルをストレージへ送り、フォームは新しい blob の署名付き ID だけを運びます。エンドポイントは Rails のものです。
 
 - `POST /rails/active_storage/direct_uploads` はファイルの名前、型、サイズ、MD5 を受け取って blob の行を作り、`signed_id` とバイト列の送り先を含む blob の JSON を返します。セッションと CSRF のチェックの後で動くので、リクエストにはページのトークンが要ります(JavaScript が `csrf_meta_tags` から送ります)。ファイル名がない、サイズが整数でないか `Cybertrain::Storage.direct_upload_max_bytes`(100 MiB)を超える、チェックサムが MD5 でない、のいずれかなら 422 で断ります。
-- ディスクのサービスでは、バイト列をアプリケーションの `/rails/active_storage/disk/<token>` に PUT します。トークンはその blob 用に署名され、5 分で切れます。本文は、blob を説明したときのサイズ、MD5、Content-Type と一致しなければならず(違えば 422)、`c.max_body_bytes` に収まる必要があります。保存される content type は、フォームからのアップロードと同じく、バイト列が示す型になります。
+- ディスクのサービスでは、バイト列をアプリケーションの `/rails/active_storage/disk/<token>` に PUT します。トークンはその blob 用に署名され、5 分で切れます。本文は、blob を説明したときのサイズ、MD5、Content-Type と一致しなければならず(違えば 422)、`c.max_body_bytes`（パスに `c.body_limits` のエントリがあればその値）に収まる必要があります。保存される content type は、フォームからのアップロードと同じく、バイト列が示す型になります。
 - `S3Service` では、ブラウザは長さ、MD5、型を署名した署名付き URL(`url_expires_in:` の間有効)でバケットに PUT するので、バケットはそのバイト列しか受け付けません。バケットには、アプリケーションのオリジンからの PUT を `Content-Type` と `Content-MD5` ヘッダー付きで許す CORS ルールが要ります。
 - `params.attachable(:avatar)` は、アップロードされたファイルか、フォームが送った署名付き ID で blob を指すファイルを返します。保存時にバイト列をコピーせずに添付します。検証できない署名付き ID は保存時に `Cybertrain::Storage::Error` を投げます。そのまま送り返された場合(編集フォーム)、添付済みの blob はそのまま残ります。
 - Rails ではルートが常にありますが、ここではエンドポイントは既定で無効です。有効にすると、フォームを開ける人は誰でも blob を作れます。フォームが送信されなかった blob は添付されないまま、消されるまで残ります([添付ファイル](#attached-files)が `Cybertrain::Storage.purge_unattached` を示します)。

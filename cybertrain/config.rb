@@ -573,6 +573,13 @@ module Cybertrain
     # @api private
     def csrf_given? = @csrf_given
 
+    # Whether the application turned {#csrf} off itself: its pages then
+    # carry no token. The test environment, which only leaves the check
+    # out, still writes it.
+    # @return [Boolean]
+    # @api private
+    def csrf_declined? = @csrf_given && !@csrf
+
     # Sets {#csrf} to `value` unless it was given, without counting as
     # given: the test environment's default (forgery protection off).
     # @param value [Boolean]
@@ -624,10 +631,35 @@ module Cybertrain
     # (10 MiB); a longer one is answered 413 before the body is read. Raise
     # it for an endpoint that receives large uploads or compressed payloads
     # (the limit is on the bytes on the wire; see {Request#decoded_body} for
-    # the decoded size).
+    # the decoded size). {#body_limits} sets another limit for some paths.
     # @return [Integer]
     # @api public
     attr_accessor :max_body_bytes
+
+    # Body limits of their own for some paths, in bytes, lower or higher than
+    # {#max_body_bytes}, `{}`: a small one for a public webhook, a large one
+    # for the one route that takes uploads. An entry holds for its path and
+    # everything below it (`"/webhooks/"` for `/webhooks` and
+    # `/webhooks/stripe`, not for `/webhooksy`), a final slash changes
+    # nothing, and the longest entry that matches wins; any other path has
+    # {#max_body_bytes}. A longer body is answered 413 before it is read.
+    #
+    # The path is compared as the Router reads it: percent-decoded, doubled
+    # slashes ignored. An encoded slash (`%2F`) and an extension such as
+    # `.json` can be read two ways, and then the lower limit applies:
+    # `/webhooks.json` has the low limit of `/webhooks`, but `/uploads.json`
+    # needs an entry of its own to have the high one of `/uploads`. With
+    # an encoded slash every entry above the path counts, not only the
+    # longest. Write
+    # other entries without an extension: `"/feed.json"` does not limit
+    # `/feed`, which reaches the same action. Entries go by path, not by
+    # controller and action: the server reads the body before the Router
+    # runs, and the `_method` field that can change the verb is in it.
+    # @example config/app.rb
+    #   c.body_limits = { "/webhooks/" => 8_192, "/uploads/" => 52_428_800 }
+    # @return [Hash{String => Integer}]
+    # @api public
+    attr_accessor :body_limits
 
     # Seconds the whole request body may take to arrive, counted from the
     # end of the head, `120`; past it the request is answered 408 and the
@@ -661,18 +693,19 @@ module Cybertrain
 
     # The most streams open at once on one HTTP/2 connection, `100`; one
     # more is refused (`REFUSED_STREAM`) and the client retries it. Each
-    # may buffer a body of up to {#max_body_bytes}, so one connection can
-    # hold this many bodies: lower it where that is too much memory for one
-    # client. At least 1.
+    # may buffer a body of up to {#max_body_bytes} (or its path's
+    # {#body_limits} entry), so one connection can hold this many bodies:
+    # lower it where that is too much memory for one client. At least 1.
     # @return [Integer]
     # @api public
     attr_accessor :max_streams
 
     # The largest single uploaded file in a `multipart/form-data` body, in
     # bytes, `5242880` (5 MiB); a bigger file part is answered 400. Boot
-    # refuses a value over {#max_body_bytes}, which bounds the whole body
-    # (raise both for bigger files). The server buffers the whole body, so
-    # memory use is about three times the body per request in flight.
+    # refuses a value over {#max_body_bytes}, which bounds the whole body,
+    # and over every {#body_limits} entry (raise it and one of those for
+    # bigger files). The server buffers the whole body, so memory use is
+    # about three times the body per request in flight.
     # @return [Integer]
     # @api public
     attr_accessor :max_upload_bytes
@@ -771,7 +804,8 @@ module Cybertrain
     # ---- {Mailer} (cybertrain/mailer.rb), from CYBERTRAIN_SMTP_* ----------
 
     # The SMTP server {Mailer} sends through, `""` (unset: Mailer.new raises
-    # until it is set), from `CYBERTRAIN_SMTP_HOST`.
+    # until it is set, but in development mail is written to the log,
+    # {#mail_delivery_method}), from `CYBERTRAIN_SMTP_HOST`.
     # @return [String]
     # @api public
     attr_accessor :smtp_host
@@ -832,20 +866,25 @@ module Cybertrain
     attr_accessor :smtp_tls
 
     # How {Mailer} delivers, from `CYBERTRAIN_MAIL_DELIVERY_METHOD`
-    # (`smtp` or `test`, in any case): `:smtp` sends through the server
-    # above; `:test` (Rails' `delivery_method = :test`) checks each message
-    # and appends it to {Mailer.deliveries} instead of connecting. The
-    # default is `:test` in the test environment (CYBERTRAIN_ENV=test,
-    # which `cybertrain test` sets) and `:smtp` in every other. A test that
-    # reads mail at a `Test::SmtpReceiver` sets `:smtp` first. Boot refuses
-    # anything else ({#mail_delivery_error}), and logs a warning for `:test`
-    # outside the test environment ({#mail_delivery_warning}): no mail is
-    # sent then.
+    # (`smtp`, `test` or `log`, in any case): `:smtp` sends through the
+    # server above; `:test` (Rails' `delivery_method = :test`) checks each
+    # message and appends it to {Mailer.deliveries} instead of connecting;
+    # `:log` checks it and writes it to the log, its text body included, so
+    # that a link in it can be followed. The default is `:test` in the test
+    # environment (CYBERTRAIN_ENV=test, which `cybertrain test` sets) and
+    # `:smtp` in every other; in development a {Mailer} without a host logs
+    # as `:log` does, unless `:smtp` was given here or in the variable. A
+    # test that reads mail at a `Test::SmtpReceiver` sets `:smtp` first.
+    # Boot refuses anything else, and `:log` outside development and test
+    # ({#mail_delivery_error}), and logs a warning for `:test` outside the
+    # test environment ({#mail_delivery_warning}): no mail is sent then.
     # `cybertrain test` keeps its tests at `:test` whatever
     # CYBERTRAIN_MAIL_DELIVERY_METHOD says, unless config/app.rb assigns
     # it (an exported `smtp` must not make a test send real mail).
     # @example a test of the SMTP path
     #   Cybertrain.config.mail_delivery_method = :smtp
+    # @example development with an SMTP host, mail to the log all the same
+    #   Cybertrain.config.mail_delivery_method = :log if Cybertrain.env.development?
     # @return [Symbol]
     # @api public
     attr_reader :mail_delivery_method
@@ -856,6 +895,20 @@ module Cybertrain
     def mail_delivery_method=(value)
       @mail_delivery_method = value
       @mail_delivery_method_given = true
+      @mail_delivery_method_default = false
+    end
+
+    # The method a {Mailer} on `host` uses when it is not given one:
+    # {#mail_delivery_method}, but `:log` in development when nothing chose
+    # a method and there is no host to send through. Asked for each Mailer,
+    # because config/app.rb may set the host after the defaults are read.
+    # @param host [String]
+    # @return [Symbol]
+    # @api private
+    def mail_delivery_method_for(host)
+      return :log if @mail_delivery_method_default && development? && host.empty?
+
+      @mail_delivery_method
     end
 
     # Sets {#mail_delivery_method} to `value` unless an assignment gave it,
@@ -1230,6 +1283,25 @@ module Cybertrain
     def health_check_timeout=(seconds)
       @health_check_timeout = seconds.to_f
     end
+
+    # What the application does before a process starts its work, `[]`:
+    # lambdas taking the role, `"server"`, `"worker"` or `"feeds"`. Each is
+    # called once, in the order added, after boot has checked the
+    # configuration and connected the database and before the listener, the
+    # jobs, the scheduler and the feeds start. The answer is not used; an
+    # exception (a `StandardError`) stops the start: `error: before_start
+    # raised CLASS: MESSAGE`, exit status 1. No command (`migrate`, `db`,
+    # `console`, `jobs`, a task) and no test program calls them, nor does
+    # `feeds` with no subscription registered, which has nothing to run.
+    # Every process that starts calls them, so several may at the same time:
+    # the work must be safe to repeat. Name the receiver of each call in the
+    # lambda:
+    #
+    #   c.before_start << ->(role) { MyApp::Boot.prepare(role) }
+    #
+    # @return [Array<Proc>]
+    # @api public
+    attr_reader :before_start
 
     # The path of the realtime endpoint (Stream::Endpoint: Server-Sent
     # Events and WebSocket), `"/cybertrain/stream"`, from
@@ -1649,6 +1721,9 @@ module Cybertrain
       # The same number as Server.new's default (spinel-http/server.rb), kept
       # as a literal here: the HTTP layer must not be required by Config.
       @max_body_bytes = 10_485_760
+      # Emptied, for the type (spikes/NOTES.md rule 9).
+      @body_limits = { "" => 0 }
+      @body_limits.delete("")
       # Server.new's body_timeout (as an Integer) and max_connections defaults.
       @body_timeout = 120
       @max_connections = 1024
@@ -1678,6 +1753,8 @@ module Cybertrain
       @smtp_tls = Config.env_or("CYBERTRAIN_SMTP_TLS", "starttls").downcase
       @mail_delivery_method = Config.default_mail_delivery_method(@env)
       @mail_delivery_method_given = false
+      # No CYBERTRAIN_MAIL_DELIVERY_METHOD either ({#mail_delivery_method_for}).
+      @mail_delivery_method_default = Config.env_or("CYBERTRAIN_MAIL_DELIVERY_METHOD", "").empty?
       # Error reporting. The DSN is stripped like the encryption key (a
       # .env line's newline), not counted as given (so `cybertrain test`
       # sends no report to a collector the shell exported). The rate is
@@ -1747,6 +1824,8 @@ module Cybertrain
       @health_feed_stale = Config.env_int("CYBERTRAIN_HEALTH_FEED_STALE", 180)
       @health_checks = Array.new(0) { -> { "" } }
       @health_check_timeout = 0.5
+      # Typed by its element, as health_checks: the argument is a String.
+      @before_start = Array.new(0) { ->(role) { role.empty? } }
       # The realtime endpoint (Stream, Stream::Endpoint); an empty variable
       # turns it off, as for health_path.
       @stream_path = ENV["CYBERTRAIN_STREAM_PATH"] || "/cybertrain/stream"

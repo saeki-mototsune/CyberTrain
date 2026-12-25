@@ -182,6 +182,7 @@ class Slot < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :minutes then @minutes = Cybertrain::Cast.int_or_nil(value)
     when :event then self.event = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

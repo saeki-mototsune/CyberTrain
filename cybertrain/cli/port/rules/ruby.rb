@@ -13,15 +13,22 @@ module Cybertrain
                found: "`present?`, `in?`, `megabytes` and other core extensions",
                write: "plain Ruby (`!x.to_s.empty?`, `include?`, `512 * 1024`), or a few methods in lib/",
                doc: "docs/design.md"
+        define "ruby.truncate_bytes", :rewrite, :S,
+               found: "`truncate_bytes` without `omission:`",
+               write: "`truncate_bytes(n, omission: \"…\")`",
+               silent: "a cut text ends without the `…` that Rails appends",
+               doc: "cybertrain/truncate_bytes.rb"
         define "ruby.calendar_duration", :rewrite, :S,
                found: "`1.month`, `1.year`",
                write: "`Time.current.months_ago(1)`, `years_since(1)` or `advance(months: 1)`; `365.days` " \
                       "where only a length is meant",
                doc: "docs/guide/models.md"
         define "ruby.zoned_time", :rewrite, :M,
-               found: "`Time.zone.now`, `Time.zone.parse` and arithmetic on `in_time_zone`",
-               write: "`Time.current`, `Date.current`, `Time.at(n)`, `Time.iso8601(text)`; `in_time_zone` answers " \
-                      "wall-clock fields only, so compute on the UTC Time (`advance`, `beginning_of_day`)",
+               found: "`Time.zone.now`, `Time.zone.parse` and other arithmetic on `in_time_zone` than its boundaries",
+               write: "`Time.current`, `Date.current`, `Time.at(n)`, `Time.iso8601(text)`; `in_time_zone` has " \
+                      "the wall-clock fields, `beginning_of_day` and its kin, and `advance`, which answer a UTC Time: " \
+                      "compute on with `zone:` (`advance(days: -1, zone: name)`), and read or print it after another " \
+                      "`in_time_zone` or by `l(time, zone: name)`",
                doc: "docs/guide/models.md"
         define "ruby.delegate", :rewrite, :S,
                found: "`delegate`, `delegate_missing_to`",
@@ -107,6 +114,12 @@ module Cybertrain
                write: "`Cybertrain::Net::Address.blocked_reason(ip)` to refuse private addresses; elsewhere " \
                       "#{library}",
                doc: "cybertrain/net/address.rb"
+        define "ruby.csv", :check, :S,
+               found: "`CSV`, `to_csv`",
+               write: "`Cybertrain::Csv.generate { |out| out << row }` for an export: it separates with commas, and " \
+                      "puts a `'` before text a spreadsheet would run as a formula. It does not read CSV: for that, " \
+                      "#{library}",
+               doc: "docs/guide/requests.md"
         define "ruby.yaml", :check, :S,
                found: "`YAML` read by the running application",
                write: "settings in config/app.rb; for other data, #{library}",

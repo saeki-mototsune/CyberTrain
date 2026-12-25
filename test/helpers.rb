@@ -167,6 +167,18 @@ test "csrf_meta_tags and csrf_token read the session token" do
   assert_equal "", render_inline("<%= csrf_meta_tags %>")
 end
 
+test "with config.csrf off, the tags leave the token out and csrf_token still answers it" do
+  helpers = Cybertrain::Template::Helpers.new(controller_with_session)
+  Cybertrain.config.csrf_unless_given(false)
+  assert render_with(helpers, "<%= csrf_meta_tags %>").include?("csrf-token"), "off in the test environment alone"
+  Cybertrain.config.csrf = false
+  assert_equal "", render_with(helpers, "<%= csrf_meta_tags %>")
+  assert_equal "tok&lt;en&gt;", render_with(helpers, "<%= csrf_token %>")
+  refute render_with(helpers, "<%= button_to \"Go\", \"/go\" %>").include?("authenticity_token")
+ensure
+  Cybertrain.config.restore_csrf(true, false)
+end
+
 test "flash, params and request_path come from the controller" do
   helpers = Cybertrain::Template::Helpers.new(controller_with_session)
   assert_equal "Saved!|ruby|/posts/7", render_with(helpers, "<%= flash[:notice] %>|<%= params[:q] %>|<%= request_path %>")
@@ -411,6 +423,49 @@ test "paginate a KeysetPage: First and Older, keeping the query minus after" do
   assert_equal "<nav class=\"pager\"><a href=\"/s&lt;?x=1\">First</a></nav>",
                render_with(helpers, "<%= paginate page, '/s<?x=1&after=3' %>", keyset_pager_env(false, ""))
   assert_equal "<nav class=\"pager\"></nav>", render_inline("<%= paginate page, '/posts' %>", keyset_pager_env(true, ""))
+end
+
+test "paginate param: names the parameter, as a String or a Symbol, and keeps a page of another meaning" do
+  install_routes
+  helpers = Cybertrain::Template::Helpers.new(controller_for_query("page=about&p=2&q=a+%26+b"))
+  expected = "<nav class=\"pager\"><a href=\"/posts?page=about&amp;q=a+%26+b\" rel=\"prev\">Newer</a> " \
+             "<span class=\"pager-current\">Page 2</span> " \
+             "<a href=\"/posts?page=about&amp;q=a+%26+b&amp;p=3\" rel=\"next\">Older</a></nav>"
+  assert_equal expected, render_with(helpers, "<%= paginate page, posts_path, param: 'p' %>", pager_env(2, true))
+  assert_equal expected, render_with(helpers, "<%= paginate page, posts_path, param: :p %>", pager_env(2, true))
+  assert_equal expected, render_with(helpers, "<%= paginate(page, posts_path, param: :p) %>", pager_env(2, true))
+  html = render_with(helpers, "<%= paginate page, '/s?page=x&p=9', param: :p %>", pager_env(3, false))
+  assert_equal "<nav class=\"pager\"><a href=\"/s?page=x&amp;p=2\" rel=\"prev\">Newer</a> " \
+               "<span class=\"pager-current\">Page 3</span></nav>", html
+end
+
+test "paginate: two lists on one page keep each other's place" do
+  install_routes
+  helpers = Cybertrain::Template::Helpers.new(controller_for_query("page=2&comments_page=4&after=42&log_after=7"))
+  assert_equal "<nav class=\"pager\"><a href=\"/posts?comments_page=4&amp;after=42&amp;log_after=7\" rel=\"prev\">Newer</a> " \
+               "<span class=\"pager-current\">Page 2</span></nav>",
+               render_with(helpers, "<%= paginate page, posts_path %>", pager_env(2, false))
+  assert_equal "<nav class=\"pager\"><a href=\"/posts?page=2&amp;after=42&amp;log_after=7&amp;comments_page=3\" rel=\"prev\">Newer</a> " \
+               "<span class=\"pager-current\">Page 4</span> " \
+               "<a href=\"/posts?page=2&amp;after=42&amp;log_after=7&amp;comments_page=5\" rel=\"next\">Older</a></nav>",
+               render_with(helpers, "<%= paginate page, posts_path, param: :comments_page %>", pager_env(4, true))
+  # A KeysetPage's parameter is `after` unless param: names another.
+  assert_equal "<nav class=\"pager\"><a href=\"/posts?page=2&amp;comments_page=4&amp;after=42\">First</a> " \
+               "<a href=\"/posts?page=2&amp;comments_page=4&amp;after=42&amp;log_after=9\" rel=\"next\">Older</a></nav>",
+               render_with(helpers, "<%= paginate page, posts_path, param: 'log_after' %>", keyset_pager_env(false, "9"))
+end
+
+test "paginate param: is URL-encoded and escaped, and must be a plain name" do
+  helpers = Cybertrain::Template::Helpers.new(controller_for_query("a%26%22%3Cb%3E=2&q=x"))
+  assert_equal "<nav class=\"pager\"><span class=\"pager-current\">Page 1</span> " \
+               "<a href=\"/posts?q=x&amp;a%26%22%3Cb%3E=2\" rel=\"next\">Older</a></nav>",
+               render_with(helpers, "<%= paginate page, '/posts', param: 'a&\"<b>' %>", pager_env(1, true))
+  assert_equal "<nav class=\"pager\"><a href=\"/posts?q=x&amp;a%26%22%3Cb%3E=5\" rel=\"next\">Older</a></nav>",
+               render_with(helpers, "<%= paginate page, '/posts', param: 'a&\"<b>' %>", keyset_pager_env(true, "5"))
+  msg = assert_raises("RuntimeError") { render_inline("<%= paginate page, '/posts', param: '' %>", pager_env(1, true)) }
+  assert_equal "posts/inline:1: paginate: param: must be the name of a top-level parameter, got \"\"", msg
+  msg = assert_raises("RuntimeError") { render_inline("<%= paginate page, '/posts', param: 'list[page]' %>", pager_env(1, true)) }
+  assert_equal "posts/inline:1: paginate: param: must be the name of a top-level parameter, got \"list[page]\"", msg
 end
 
 test "a template reads the KeysetPage" do

@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: df6aca7638644b45e9ca002fa9231fb726e48e270c4cce07c4c43c192c3b0622
+source_sha256: 9a5ba638a5e5db8bb4a292d44e45cc6d3e94ec547ba5338a464481b6112444a4
 ---
 # Installer cybertrain
 
@@ -164,7 +164,7 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   `app/mailboxes/NAME_mailbox.rb`, une boîte aux lettres avec `process`
   ([Recevoir des e-mails](external-services.md#receiving-e-mail)).
 - `cybertrain generate NAME ...` avec tout autre nom exécute le générateur d’un
-  gem installé, et `cybertrain generate --help` les liste tous
+  paquet de l’application ou d’un gem installé, et `cybertrain generate --help` les liste tous
   ([Générateurs venant de gems](generator-gems.md)).
 - `cybertrain db migrate` génère, applique les migrations en attente, puis
   génère à nouveau (`./build/bin/gen; ./build/bin/db migrate;
@@ -204,11 +204,12 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   `cybertrain check` s’exécutent d’abord&nbsp;; `--skip-check` s’en passe.
 - `cybertrain console` ouvre IRB sur l’application, exécuté par Fluxpinel
   ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère et
+- `cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère et
   exécute tous les tests de `test/` en un seul programme, en gardant les tests
   que les arguments désignent&nbsp;: sous CRuby, sans Spinel, ou avec
   `--compiled` compilé comme une version livrée (seulement quand quelque chose a
-  changé), l’exécution qui dit qu’une modification est terminée (voir
+  changé), l’exécution qui dit qu’une modification est terminée&nbsp;; `-O`,
+  `--jobs` et `--split-parts` choisissent comment se fait cette compilation (voir
   [Tester une application](testing.md#running-the-tests)). Ici aussi, les
   règles de `cybertrain check` s’exécutent d’abord, sauf avec `--skip-check`.
 - `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` trouve les

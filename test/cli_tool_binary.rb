@@ -117,7 +117,7 @@ class StubTestRunner < Cybertrain::CLI::TestCommand::Runner
     true
   end
 
-  def stale?(root)
+  def stale?(root, build)
     false
   end
 

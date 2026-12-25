@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: dc14657f342ab61252a20a450a586f02a5b568c59181702ce04f0e08740b5f77
+source_sha256: 81f21c8fe4dbc1dcc3464aae67e67b90ad484eb782ae8b63b67e895949ad87a1
 ---
 # Запросы
 
@@ -171,7 +171,7 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 after_action { |c| c.response.drop_header("Vary") }
 ```
 
-Без `respond_to` действие рендерит `<action>.<format>.erb`, если он есть (`create.turbo_stream.erb`, без лейаута, с типом содержимого формата), и отвечает 406, если его нет; для html оно рендерит `<action>.html.erb` в лейауте. Действие отвечает JSON через `render json:`. Внутри блока `render :edit` рендерит шаблон формата, с которым совпал этот блок (`edit.turbo_stream.erb` в `format.turbo_stream`).
+Без `respond_to` действие рендерит `<action>.<format>.erb`, если он есть (`create.turbo_stream.erb`, без лейаута, с типом содержимого формата), и отвечает 406, если его нет; для html оно рендерит `<action>.html.erb` в лейауте. Действие отвечает JSON через `render json:`. Внутри блока `render :edit` рендерит шаблон формата, с которым совпал этот блок (`edit.turbo_stream.erb` в `format.turbo_stream`). `render "sessions/new"` рендерит шаблон из другого каталога `app/views`; партиал, который он рендерит по имени без каталога, ищется в каталоге этого контроллера.
 
 Контроллер собирает ответы Turbo Stream через `turbo_stream` (построитель turbo-rails: `replace`, `update`, `append`, `prepend`, `before`, `after` — каждый с целью и одним из `partial:` с `locals:` или `html:`, — и `remove`):
 
@@ -220,6 +220,22 @@ end
 ## Отдача файлов, HTTP-кэширование и коды статуса
 
 `send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` отвечает байтами и заголовком `Content-Disposition`, в котором имя файла записано и в кавычках, и в виде `filename*` из RFC 5987, поэтому диакритика и кавычки сохраняются; `disposition: "inline"` показывает файл в браузере. Байты отправляются с указанным `type`, так что это для данных, созданных приложением; файл, загруженный пользователем, отдаётся через `send_blob`, который никогда не даёт браузеру его выполнить.
+
+`Cybertrain::Csv.generate` собирает CSV для выгрузки из строк таблицы (Array), с кавычками и концами строк CRLF по RFC 4180:
+
+```ruby
+def export
+  csv = Cybertrain::Csv.generate do |out|
+    out << ["Page", "Visitors"]
+    @rows.each { |row| out << [row.path, row.visitors] }
+  end
+  send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
+end
+```
+
+Поле — это nil (пустое поле), String, Symbol, число, `true` или `false`, Date или Time; записывается результат `to_s`. Текст, который начинается с `=`, `+`, `-`, `@` (или полноширинных `＝`, `＋`, `－`, `＠`), табуляции, CR или LF, получает в начале `'`: иначе табличный редактор может выполнить его как формулу, а такой текст часто приходит от посетителей. Числа никогда не меняются: Integer `-5` остаётся `-5`, а String `"-5"` становится `'-5`. Для программы, которая читает файл обратно, эта метка меняет данные; если файл не будут открывать в табличном редакторе, передайте в `generate` `escape_formulas: false`.
+
+Защита рассчитана на то, что разделителем при чтении файла служит запятая. Если табличный редактор делит строку по `;` или табуляции (в Excel `;` зависит от региональных настроек), ячейка может начаться посреди поля. Поля с этими символами `generate` берёт в кавычки: это помогает, но покрывает не все случаи. Кроме того, Excel может убрать `'`, когда снова сохраняет файл.
 
 ```ruby
 def show
@@ -318,6 +334,25 @@ Docker по умолчанию; измените его, если ваши се�
 передаёт заголовок клиента. Указывайте только сети, из которых не могут
 подключаться клиенты: любой внутри указанной сети может выбрать адрес, который
 засчитывает ограничение частоты.
+
+## Старые браузеры: `allow_browser`
+
+```ruby
+class ApplicationController < Cybertrain::Controller
+  allow_browser versions: :modern
+end
+```
+
+Как и в Rails, браузер старше, чем допускает `versions:`, получает
+`public/406-unsupported-browser.html` со статусом 406 или строку простого
+текста, если файла нет. `:modern` — это Safari 17.2, Chrome 120, Firefox 121 и
+Opera 106 или новее и никакого Internet Explorer. Hash называет версии сам:
+`versions: { safari: 16.4, firefox: 121, ie: false }`, где `false` отклоняет все
+версии. Браузер, который не назван, бот и клиент без `User-Agent` пропускаются.
+
+`only:` и `except:` выбирают действия. `block: :old_browser` называет метод
+контроллера, который ответит вместо страницы; лямбда, как в Rails, не
+принимается.
 
 ## Идентификатор запроса
 

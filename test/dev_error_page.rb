@@ -1023,3 +1023,5 @@ test "development's front_app reports a request's 500 once, and the page still r
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- a backtrace names the file a line was compiled from, which is the bundle's (D143)

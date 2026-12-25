@@ -1,5 +1,5 @@
 ---
-source_sha256: cae75208a35327c76d6a3c929c7a429bad73cceb9b60ae08aca9f16a3e38d930
+source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -201,13 +201,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` est une erreur bien que rien ne lève d’exception&nbsp;: l’enregistrement écarte la clé, et la valeur n’est jamais enregistrée. Corrigez-la comme une colonne mal orthographiée.
+`model-unassignable-key` est l’erreur `Cybertrain::UnknownAttributeError` que la ligne lève à l’exécution. Corrigez-la comme une colonne mal orthographiée.
 
 Pour savoir ce qu’est `@article`, la vérification suit le code qui l’affecte&nbsp;: la classe d’un modèle, un enregistrement, une relation, un Array d’enregistrements, une String, un Time. Elle ne signale un nom que si elle a pu lire tous les endroits qui donnent la valeur, et si aucune des classes possibles à cet endroit n’a ce nom. Elle ne dit donc rien du paramètre d’une méthode dont elle ne voit pas les appelants, d’une variable qu’affecte une méthode non lue, d’un Array que du code impossible à suivre peut modifier, d’une méthode définie deux fois, ni d’une classe ouverte par `method_missing`, `class_eval` ou un `include` inconnu. Qu’une valeur puisse être nil n’est pas signalé.
 
@@ -235,7 +235,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` se place à la lecture et nomme l’endroit où la liste est construite&nbsp;; c’est là que va la réparation, `.includes(:comments)` ([Précharger avec `includes`](associations.md#preloading-with-includes)). La règle suit la liste à travers les variables d’instance, les templates, les partiels, les composants, les helpers et les méthodes des modèles. La réparation n’est une modification que si chaque enregistrement de la liste arrive à une lecture de toute l’association. Quand une condition peut en écarter certains, ou que Ruby n’en lit qu’une partie (`article.comments.size`, `first`, `limit(3)`), tout charger peut coûter plus que cela n’épargne&nbsp;: le `fix:` est alors une indication, par exemple une requête pour tous les enregistrements (`count_by`) ou un compteur en cache. La règle se tait pour une lecture que choisit une condition sur l’enregistrement lui-même, quand la liste charge l’association, pour une liste dont la limite littérale est de cinq au plus ou dont elle ne peut pas lire la limite, dans un fragment en cache (`cache`), pour une liste qu’elle ne peut pas suivre, et pour une requête à côté d’une écriture dans la même boucle. `count`, `exists?` et `pluck` interrogent la base même quand l’association est chargée&nbsp;: utilisez là `size`, `empty?` ou `to_a`. `find`, `find_by` et `first` d’une relation ne chargent rien de ce que nomme `includes`&nbsp;: donnez-le à la requête suivante, `room.messages.includes(:user)`.
+`n-plus-one` se place à la lecture et nomme l’endroit où la liste est construite&nbsp;; c’est là que va la réparation, `.includes(:comments)` ([Précharger avec `includes`](associations.md#preloading-with-includes)). La règle suit la liste à travers les variables d’instance, les templates, les partiels, les composants, les helpers et les méthodes des modèles. La réparation n’est une modification que si chaque enregistrement de la liste arrive à une lecture de toute l’association. Quand une condition peut en écarter certains, ou que Ruby n’en lit qu’une partie (`article.comments.size`, `first`, `limit(3)`), tout charger peut coûter plus que cela n’épargne&nbsp;: le `fix:` est alors une indication, par exemple une requête pour tous les enregistrements (`count_by`) ou un compteur en cache. La règle se tait pour une lecture que choisit une condition sur l’enregistrement lui-même, quand la liste charge l’association, pour une liste dont la limite littérale est de cinq au plus ou dont elle ne peut pas lire la limite, dans un fragment en cache (`cache`), pour une liste qu’elle ne peut pas suivre, et pour une requête à côté d’une écriture dans la même boucle. `count`, `exists?` et `pluck` interrogent la base même quand l’association est chargée&nbsp;: utilisez là `size`, `empty?` ou `to_a`.
 
 Un index compte quand sa première colonne est celle qui est demandée, qu’une migration l’ait créé avec `add_index` ou en SQL. La correction est la ligne d’une nouvelle migration. `index-foreign-key` se tait sous MySQL, qui indexe lui-même les clés étrangères. `index-order-limit` ne regarde que les dates et les heures, l’ordre d’une liste qui grandit. Pour une table qui reste petite, dites-le dans un commentaire ([Désactiver une règle](#switching-a-rule-off)).
 
@@ -257,7 +257,7 @@ end
 ```text sortie — cybertrain check
 this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
 Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
-Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+Article has no attribute "email": it raises when a request sends it [params-unassignable]
 ```
 
 La vérification sait par `model:` ou `url:` à quelles actions un formulaire est envoyé, et suit ce qu’elles lisent&nbsp;: `permit`, `expect`, `params[:name]`, ainsi que les callbacks et les concerns exécutés avec elles. Un champ désactivé ou en lecture seule, un champ réservé à un script (`data:`) ou que le code nomme ailleurs est laissé de côté, de même qu’une action qui passe ses paramètres à quelque chose que la vérification ne peut pas suivre. Un `<input>` écrit en HTML n’est pas examiné.

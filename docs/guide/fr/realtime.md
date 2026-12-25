@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: 60a8f8487f9ea587e0a1c8b048d5a9f5e371130f470c2ccb3fb3eb7706aab3df
+source_sha256: 11ef41fa3f242c55abe1c08b9609c8874526118c8f195ceb081f4f225af7a3d5
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -165,9 +165,9 @@ end
 ```
 
 Le partial est rendu par `Cybertrain::Views.render_partial`, qui rend sans
-requête&nbsp;: les helpers de chemin (`item_path(item)`) fonctionnent, et les
-helpers qui ont besoin d’une requête (`csrf_token`, `params`, `flash`,
-`request_path`, `*_url`) lèvent `Cybertrain::Views::OutsideRequest` (voir
+requête&nbsp;: les helpers de chemin (`item_path(item)`) fonctionnent, un
+`*_url` commence par `Cybertrain.url_root`, et les helpers qui ont besoin d’une
+requête (`csrf_token`, `params`, `flash`, `request_path`) lèvent `Cybertrain::Views::OutsideRequest` (voir
 [Rendre hors d’une requête](template-language.md#rendering-outside-a-request)).
 Un job tourne dans un processus `worker` aussi bien que dans un serveur, et
 la ligne qu’il écrit atteint les pages de tous les serveurs.
@@ -337,6 +337,34 @@ end
   plus ancienne ligne gardée&nbsp;: un rechargement de trop est possible, un
   trou manqué ne l’est pas. Le poller garde la ligne la plus récente quel
   que soit son âge, pour que la tête ne recule jamais.
+
+`Stream.last_id(names)` est le plus grand id parmi les messages des flux
+nommés encore présents dans la table, 0 quand il n’y en a aucun (jamais
+diffusé, ou tous supprimés après `stream_retention`). Il prend un tableau,
+comme `Stream.replay`. Préférez-le à `clamp_cursor` quand un client dont le
+`Last-Event-ID` dépasse la tête (base recréée, ou id venu d’un autre
+environnement) doit recevoir aussitôt l’état courant&nbsp;: `clamp_cursor` le
+ramène à la tête de toute la table, et il ne reçoit donc rien avant la
+diffusion suivante. Cela convient aux flux dont chaque message porte l’état
+complet. Dans l’action ci-dessus, à la place de ses trois premières
+lignes (`cursor_gap?` vaut true pour un id au-dessus de la tête&nbsp;: `gap`
+est donc remis à false quand le message le plus récent est envoyé, sinon le
+client serait d’abord prié de recharger)&nbsp;:
+
+```ruby app/controllers/feeds_controller.rb (extrait)
+last = request.header("last-event-id").to_s
+cursor = Cybertrain::Stream.max_id
+gap = !last.empty? && Cybertrain::Stream.cursor_gap?(last.to_i)
+if !last.empty? && last.to_i <= cursor
+  cursor = last.to_i
+elsif !last.empty?
+  newest = Cybertrain::Stream.last_id(["orders"])
+  if newest > 0
+    cursor = newest - 1   # rejouer le plus récent
+    gap = false           # il porte tout l’état : pas de rechargement
+  end
+end
+```
 
 C’est une action ordinaire&nbsp;: authentifiez-y le client et choisissez les
 flux qu’il peut lire (le jeton de flux signé appartient au point d’accès

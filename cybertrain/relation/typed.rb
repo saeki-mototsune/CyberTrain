@@ -94,6 +94,11 @@ module Cybertrain
         include_path(paths[i])
         i += 1
       end
+      preload_included(records)
+    end
+
+    # One query per `includes` name for all the records (D47).
+    def preload_included(records)
       names = includes_names
       i = 0
       while i < names.size
@@ -140,12 +145,7 @@ module Cybertrain
         out << load_record(found[i], missing)
         i += 1
       end
-      names = includes_names
-      i = 0
-      while i < names.size
-        preload_association(names[i], out)
-        i += 1
-      end
+      preload_included(out)
       out
     end
 
@@ -159,7 +159,7 @@ module Cybertrain
       end
       r = first_row
       return nil if r.nil?
-      load_record(r, missing_columns(record_column_names))
+      load_one(r)
     end
 
     def last
@@ -170,7 +170,7 @@ module Cybertrain
       end
       r = last_row
       return nil if r.nil?
-      load_record(r, missing_columns(record_column_names))
+      load_one(r)
     end
 
     def find_by(h) = where(h).first
@@ -265,18 +265,25 @@ module Cybertrain
       out
     end
 
-    # Pages by `id > last_id ORDER BY id LIMIT batch` (Relation#batch_rows).
+    # Pages by `id > last_id ORDER BY id LIMIT batch` (Relation#batch_rows);
+    # the `includes` are preloaded for each batch.
     def find_each(batch: 1000, &blk)
       raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
       last_id = 0
       missing = missing_columns(record_column_names)
       while true
         found = batch_rows(last_id, batch)
+        out = empty_records
         i = 0
         while i < found.size
-          rec = load_record(found[i], missing)
-          last_id = rec.id
-          blk.call(rec)
+          out << load_record(found[i], missing)
+          i += 1
+        end
+        preload_included(out)
+        i = 0
+        while i < out.size
+          last_id = out[i].id
+          blk.call(out[i])
           i += 1
         end
         break if found.size < batch
@@ -291,10 +298,54 @@ module Cybertrain
       rec
     end
 
+    # The record of `first` and `last`, preloaded as `to_a` preloads its own.
+    def load_one(row)
+      rec = load_record(row, missing_columns(record_column_names))
+      unless includes_names.empty?
+        list = empty_records
+        list << rec
+        preload_included(list)
+      end
+      rec
+    end
+
     # From memory when preloaded (Rails' size on a loaded relation); count
     # always queries.
     def size = records_preloaded? ? @preloaded.size : count
     def empty? = records_preloaded? ? @preloaded.empty? : !exists?
+
+    # `Post.exists?(5)`, `Post.exists?(slug: "x")`: exists? of the relation
+    # with that id or those conditions added, on a copy, as Rails.
+    def exists?(conditions = nil)
+      return row_found__sql? if conditions.nil?
+
+      rel = same_relation
+      copy_chain_to(rel)
+      case conditions
+      when Hash then rel.where(conditions)
+      when false then return false
+      when Array
+        message = "exists? takes an id or a Hash of columns: write where(...).exists? for SQL"
+        raise ArgumentError, message
+      else rel.where(id: conditions)
+      end
+      rel.row_found__sql?
+    end
+
+    # With a block, over the records (Enumerable's).
+    def any?(&blk)
+      return !empty? if blk.nil?
+
+      to_a.any?(&blk)
+    end
+
+    def none?(&blk)
+      return empty? if blk.nil?
+
+      to_a.none?(&blk)
+    end
+
+    def many? = size > 1
   end
 
   # The model class's query methods (D43's class delegations): each is the
@@ -326,6 +377,9 @@ module Cybertrain
     def last(...) = all.last(...)
     def count(...) = all.count(...)
     def exists?(...) = all.exists?(...)
+    def any?(...) = all.any?(...)
+    def none?(...) = all.none?(...)
+    def many?(...) = all.many?(...)
     def update_all(...) = all.update_all(...)
     def delete_all(...) = all.delete_all(...)
     def destroy_all(...) = all.destroy_all(...)

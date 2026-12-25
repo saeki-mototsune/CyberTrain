@@ -3,10 +3,11 @@ ok   a path helper's keywords work outside a request
 ok   strict locals are checked
 ok   a partial name without a directory is at the views root
 ok   request-bound helpers raise OutsideRequest
+ok   a *_url helper needs no request: it starts with Cybertrain.url_root
 ok   a Ruby helper reading the request raises OutsideRequest too
 ok   outside render_partial a nil controller keeps the readers lenient
 ok   a form renders without the authenticity token
 ok   render_component returns the HTML with the content unescaped
 ok   Cybertrain::Test wraps both
 ok   render_mail wraps in layouts/mail when present
-11 tests, 21 assertions, 0 failures
+12 tests, 21 assertions, 0 failures

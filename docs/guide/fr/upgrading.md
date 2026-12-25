@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: a18ce6bd646475238a831a34d5a94d6e9f97ed36a032fb080d35390aef8e6226
+source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
 ---
 # Mise à jour
 
@@ -195,6 +195,7 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 - Les règles ont besoin de Prism, livré avec Ruby 3.3. Avec Ruby 3.2, lancez `gem install prism` là où vous développez et dans la CI&nbsp;: sans lui, `cybertrain check` sort avec le code 2, et `cybertrain build` et `cybertrain test` affichent `rules not checked:` puis continuent.
 - `cybertrain gen` est nouveau&nbsp;: il réécrit `gen/` sans Spinel, ce que `cybertrain check` demande après une modification d’une route ou d’un modèle.
 - `cybertrain test` sort avec le code 2 et `preview unavailable: <reason>` quand CRuby ne peut pas exécuter les tests, par exemple quand Ruby ne peut pas charger `fiddle` (`cybertrain doctor` dit comment l’obtenir). `--compiled` n’en a pas besoin.
+- Les tests système appliquent maintenant `max_body_bytes` et `body_limits` de l’application&nbsp;; leur serveur acceptait des corps jusqu’à 10&nbsp;Mio, quelle que soit la valeur de `max_body_bytes`. Un test système qui envoie plus que votre réglage reçoit une 413, comme en production&nbsp;: augmentez le réglage, ou envoyez moins.
 
 ### Depuis 0.6.1&nbsp;: environnements
 
@@ -223,6 +224,30 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 2. Votre propre `def article=` dans le fichier du modèle remplace toujours celui qui est généré, et ces quatre méthodes l’appellent désormais, avec nil aussi. Cherchez `def <association>=` dans app/models, et vérifiez que chacun accepte un enregistrement et nil.
 3. Un `def article=` dans un concern est maintenant masqué par l’écrivain généré. Déplacez-le dans le fichier du modèle.
 4. Un `belongs_to` obligatoire dont la clé est une colonne de type string refuse désormais la clé `"0"` avec «&nbsp;can't be blank&nbsp;», comme il refusait 0 dans une colonne entière&nbsp;: `"0"` n’est l’id d’aucun enregistrement sauvegardé. Donnez à la ligne l’id de son parent, ou déclarez l’association `optional: true`.
+
+`includes`, `preload` et `with_attached_*` préchargent désormais aussi dans `first`, `last`, `find`, `find_by`, `find_by!` et `find_each` ([Précharger avec `includes`](associations.md#preloading-with-includes)). 0.6.1 ne le faisait que dans `to_a` et `each`, et les associations interrogeaient la base à la lecture. Rien n’est à changer. Là où l’association d’un tel enregistrement est rarement lue, retirez l’`includes`&nbsp;: sa requête s’exécute maintenant à chaque fois.
+
+`new`, `create`, `update` et `assign_attributes` lèvent maintenant `Cybertrain::UnknownAttributeError` pour un nom que le modèle ne sait pas écrire&nbsp;; 0.6.1 l’écartait, et la valeur était perdue. `cybertrain check` trouve les noms qu’il peut lire. Un `params.permit` qui laisse passer plus que ce qu’a le modèle lui échappe parfois&nbsp;: lancez les tests, et retirez le nom de `permit`, ou donnez au modèle un `attr_accessor`. Un écrivain défini dans le fichier du modèle (`def handle=(text)`) est appelé pour son nom, là où 0.6.1 l’ignorait.
+
+Une méthode de votre modèle nommée `update!`, `destroy!`, `generate_token_for` ou `find_by_token_for` remplace maintenant celle du framework.
+
+### Depuis 0.6.1&nbsp;: vues
+
+- `render "bits/part"` dans un contrôleur désigne `app/views/bits/part.html.erb`, comme dans Rails. 0.6.1 le cherchait sous le répertoire du contrôleur&nbsp;: écrivez `render "articles/bits/part"` pour cela.
+- Là où `config/app.rb` règle `c.csrf = false`, les formulaires et `csrf_meta_tags` n’écrivent plus de jeton.
+- Un helper `*_url` dans un mail ou une diffusion commence par `Cybertrain.url_root` au lieu de lever `Cybertrain::Views::OutsideRequest`. Réglez-le dans `config/app.rb` avant d’en employer un là.
+- `stylesheet_link_tag` et `javascript_include_tag` écrivent comme attributs les options qu’ils ignoraient.
+
+### Depuis 0.6.1&nbsp;: e-mails
+
+- **En développement, un e-mail sans hôte SMTP est écrit dans le journal** au
+  lieu de lever `no SMTP host`
+  ([Les e-mails dans le journal](external-services.md#mail-in-the-log-in-development)).
+  Pour garder l’erreur, définissez `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`. Les
+  autres environnements ne changent pas.
+- **Le message de `Mailer::RejectedError` ne contient plus l’adresse du destinataire ni la réponse du serveur.** C’est `smtp.example.com:465: RCPT TO rejected with 550`, là où 0.6.1 écrivait `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Cherchez le code et les tests qui découpent le message ou y cherchent la réponse, et lisez à la place `smtp_step`, `smtp_reply` et `smtp_recipient` ([Envoyer des e-mails](external-services.md#sending-e-mail)).
+- C’est aussi ce message qu’un job `deliver_later` laisse dans `last_error`, dans le journal et dans un rapport d’erreur&nbsp;: ils ne disent plus pourquoi le serveur a refusé, seulement l’étape et le code. S’il vous faut le texte du serveur, envoyez avec `deliver` depuis votre propre classe de job, interceptez l’erreur et conservez `smtp_reply`&nbsp;; il cite souvent l’adresse.
+- Les messages de `TimeoutError`, `ConnectError` et `ProtocolError` nomment eux aussi l’étape sans l’adresse, et l’étape `AUTH (authentication)` s’appelle maintenant `AUTH`.
 
 ### Depuis 0.6.1&nbsp;: déploiement
 

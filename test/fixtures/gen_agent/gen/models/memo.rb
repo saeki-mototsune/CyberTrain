@@ -119,6 +119,7 @@ class Memo < Cybertrain::Model
     when :written_at
       @written_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("written_at", @written_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    else unknown_attribute__write!(name)
     end
     nil
   end

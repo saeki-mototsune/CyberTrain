@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: a43d4c48be1e3d27a485e495875bbf5116e4cb4aa7e83fe139198bdb3275e0b7
+source_sha256: 94d1268bfc31c94f8d8bba4764335d0b24aa6481ab0eb004a5f50a2440900f8b
 ---
 # モデルとデータベース
 
@@ -274,9 +274,29 @@ Time.current.in_time_zone.hour       # => Time.zone での時
 ```
 
 - 期間：`seconds`、`minutes`、`hours`、`days`、`weeks` とその単数形は Integer の秒です（`5.minutes == 300`。Rails は Duration を返します）。`ago` と `from_now` は時計の上の Time を返します。1 か月には秒での長さがないので、`1.month` と `1.year` は定義されていません：実行されたときに `NoMethodError` を発生させます。
-- Time のメソッド：`beginning_of_day` / `end_of_day`、`_week`（月曜始まり）、`_month`、`_year`。`advance(years:, months:, weeks:, days:, hours:, minutes:, seconds:)` は Integer を取ります（年から日までは壁時計の日付をゾーンのカレンダーで動かし、1 月 31 日に 1 か月足すと 2 月の末日になります。そのあと時から秒までを経過時間として足します）。`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`。夏時間で飛ばされる壁時計の時刻は先へ進み、2 回ある時刻は早いほうの瞬間になります。
-- `Time.zone` は設定した `Cybertrain::TimeZone` で、その名前は `Time.zone.zone_name` です。`time.in_time_zone`（または `in_time_zone("Europe/London")`）は `Cybertrain::ZonedTime` を返します。これは `year`、`month`、`day`、`hour`、`min`、`sec`、`wday`、`yday`、`utc_offset`、`zone`（略称）、`to_time`、`to_date` を持つ値で、演算はできず、保存もされません。`Time.find_zone!(name)` は未知の名前に `ArgumentError` を発生させます。
+- Time のメソッド：`beginning_of_day` / `end_of_day`、`_week`（月曜始まり）、`_month`、`_year`。`advance(years:, months:, weeks:, days:, hours:, minutes:, seconds:)` は Integer を取ります（年から日までは壁時計の日付をゾーンのカレンダーで動かし、1 月 31 日に 1 か月足すと 2 月の末日になります。そのあと時から秒までを経過時間として足します）。`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`。夏時間で飛ばされる壁時計の時刻は先へ進み、2 回ある時刻は早いほうの瞬間になります。境界のメソッドと `advance` は `zone:` を取り、`Time.zone` 以外のゾーンで計算できます（[下記](#a-zone-for-each-record)）。
+- `Time.zone` は設定した `Cybertrain::TimeZone` で、その名前は `Time.zone.zone_name` です。`time.in_time_zone`（または `in_time_zone("Europe/London")`）は `Cybertrain::ZonedTime` を返します。これは `year`、`month`、`day`、`hour`、`min`、`sec`、`wday`、`yday`、`utc_offset`、`zone`（略称）、`to_time`、`to_date` と、自分のゾーンでの境界のメソッドと `advance`（UTC の Time を返します）を持つ値で、それ以外の演算はできず、保存もされません。`Time.find_zone!(name)` は未知の名前に `ArgumentError` を発生させます。
 - ゾーンにかかわらず、カラムには UTC のテキストが入ったままです。
+
+### レコードごとのゾーン
+
+`Time.zone` はアプリケーション全体で 1 つのゾーンで、すべてのリクエストが共有します。計算の前後だけ設定し直す使い方はしないでください。アカウントごとにゾーンがあるとき（IANA の名前を入れた `time_zone` カラムなど）は、そのゾーンを境界のメソッドや `advance` に渡します。あるアカウントの「今日」は次のとおりです：
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # アカウントのゾーンでの真夜中を UTC の Time で
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # そのカレンダーでの今日の注文
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # 7 日前の同じ壁時計の時刻
+week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜中
+```
+
+`zone:` は名前か `Cybertrain::TimeZone` を取り、未知の名前（空文字列も含む）には `in_time_zone` と同じく `ArgumentError` を発生させます。23 時間や 25 時間の日も正しく扱います：真夜中の 7 日前は、いつも 7 * 86,400 秒前とは限りません。
+
+`now.in_time_zone(account.time_zone).beginning_of_day` も同じ瞬間です。こちらも返すのは `ZonedTime` ではなく UTC の Time なので（Rails は TimeWithZone を返します）、その結果に対して呼ぶカレンダーのメソッドは再び `Time.zone` に従います。上の最後の行のように `zone:` を渡してください。
+
+ほかのカレンダーのメソッド（`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`）は `zone:` を取らず、`Time.zone` のままです。アカウントのゾーンでの昨日は `now.advance(days: -1, zone: account.time_zone)` と書きます。
 
 ## 条件と検索
 
@@ -293,8 +313,10 @@ Time.current.in_time_zone.hour       # => Time.zone での時
 | `select(:id, :title)` | 同じ。`id` は常に読み込まれる |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | 同じ |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
-| `create!`, `record.update_columns(views: 0)` | 同じ |
+| `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | 同じ |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 同じ。SQL の条件は `where("...").exists?` と書く |
 
+- `new`、`create`、`update`、`assign_attributes` は、モデルに書き込むメソッドのない名前を渡されると `Cybertrain::UnknownAttributeError`（`unknown attribute 'titel' for Article.`）を出します。モデルのファイルに書いた `attr_accessor` や `def headline=(text)` は、書き込むメソッドとして扱われます。
 - `where` の Hash の中の Range は Integer の端を取ります。Time、Date、Float、String の端は `where_between` を通します。その Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じで、Rails が保存するテキストでもあります：[日時と `db normalize`](#datetimes-and-db-normalize)）。
 - String の条件は括弧で囲まれるので、その中の `OR` は中に留まります。バインドはスカラーです：`where("id IN (?)", ids)` は例外を出します。`where(id: ids)` と書いてください。
 - `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があります。
@@ -702,6 +724,34 @@ end
 ので、トークンが入るのは `new` ではなく `save` のときです。Rails と同じく重複は
 テーブルで確かめないので、カラムにユニークインデックスを付けてください。
 
+## パスワードと署名付きトークン
+
+```ruby
+# app/models/user.rb
+class User
+  has_secure_password
+
+  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
+    user.email_address
+  end
+end
+```
+
+`has_secure_password` には `password_digest` カラムが必要です。モデルには Rails のものと同じ機能が加わります：
+
+- `password=` は `Cybertrain::Password`（PBKDF2）でハッシュ化してカラムに入れます。空の String は無視し、nil はダイジェストを消します。
+- `user.authenticate(plain)` は true か false を返します。Rails はレコードか false を返します。Rails が書いた bcrypt のダイジェストも検証し、`Cybertrain::Password.rehash_bcrypt = false` でなければ、最初に成功したときに置き換えます。
+- `User.authenticate_by(email_address: address, password: plain)` はレコードか nil を返し、登録のないアドレスでも同じだけの時間をかけます。
+- パスワードは必須で、1,024 バイトまでです（Rails では 72 バイト）。`password_confirmation` を渡したときはそれと一致しなければならず、`password_challenge` を渡したときは現在のパスワードでなければなりません。`validations: false` はこれらを省きます。
+- `user.password_reset_token` と `User.find_by_password_reset_token(token)` のトークンは、15 分間、パスワードが変わるまで有効です。`reset_token: false` はこの 2 つを省きます。
+- `has_secure_password :pin` は `pin_digest` を使い、`authenticate_pin` を加えます。`authenticate_by` とリセット用のトークンは加えません。
+
+この宣言は 1 行で、オプションはリテラルで書きます。モデルのファイルに同じ名前のメソッドがあれば、生成されたものの代わりにそれを使います。
+
+`generates_token_for` は、署名付きトークンの種類を宣言します。`user.generate_token_for(:email_confirmation)` は URL にそのまま使えるトークンを作り、`User.find_by_token_for(:email_confirmation, token)` はそのレコードを返します。トークンが正しくないとき、期限が切れたとき、ブロックの返す値がその後に変わったときは nil です。`find_by_token_for!` は代わりに `Cybertrain::InvalidToken` を出します。ブロックはレコードを引数に取ります。Rails はブロックをレコード自身として実行します。トークンは `CYBERTRAIN_SECRET_KEY_BASE` で署名されるので、Rails が作ったものはここでは使えません。
+
+`cybertrain generate authentication` は、同じメソッドをアプリケーションの `User` に書き出します（[認証](authentication.md)）。
+
 ## 列挙型（enum）
 
 ```ruby
@@ -822,6 +872,20 @@ min: 1, max: 100)` は、任意のキーに対する同じ上限付きの読み�
 
 スキャフォールドの index ビューはすべてのレコードを一覧します。ページ分けするには上の 4 行を追加してください。
 
+`page` がすでに別の意味を持つ場合や、1 つのページに 2 つの一覧を表示する場合は、両方の場所でパラメーターに別の名前を付けてください。String でも Symbol でもかまいません：
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+それぞれの `paginate` は自分のパラメーターだけを置き換え、ほかは残します。そのため、片方の一覧のページをめくっても、もう片方の位置は変わりません。名前はトップレベルのパラメーターに限られ、`param: "list[page]"` は `ArgumentError` です。
+
 ### キーセットページネーション
 
 `page` では、データベースがそのページより前の行をすべて読んで捨てるので、大きなテーブルの 5000 ページ目は遅くなります。また、2 回のリクエストの間に行が挿入されるとほかの行がずれ、同じ行が 2 度表示されます。`keyset_page` は代わりに、最後に表示した行より後の行を問い合わせます：
@@ -836,7 +900,7 @@ end
 
 <!-- list: points -->
 - **使い分け。** 普通の大きさの一覧を番号付きのページで見せるなら `page` を使ってください。大きなテーブルや急速に増えるテーブル、フィード、API のカーソルには `keyset_page` を使ってください：どのページも最初のページと同じコストで済み、2 回のリクエストの間に挿入や削除があっても、ほかの行が重複したり抜けたりしません。進めるのは前方向だけで、ページ番号はありません。
-- **ページ。** `keyset_page(after: "", per: 50)` は `page` と同じくリレーションを 1 ページに絞り（最後に呼んでください。`per` は 1 から 1000）、`Cybertrain::KeysetPage` を返します：`per`、`next?`、`next_cursor`（次のページの `after:` に渡す値。最後のページでは `""`）、`first?`。`after:` が nil か `""` なら最初のページです。`paginate @page, articles_path` は、最初のページ以外で「First」のリンクを、次のページがあれば `after=` の付いた「Older」のリンクをレンダリングし、クエリ文字列の残りは保ちます。
+- **ページ。** `keyset_page(after: "", per: 50)` は `page` と同じくリレーションを 1 ページに絞り（最後に呼んでください。`per` は 1 から 1000）、`Cybertrain::KeysetPage` を返します：`per`、`next?`、`next_cursor`（次のページの `after:` に渡す値。最後のページでは `""`）、`first?`。`after:` が nil か `""` なら最初のページです。`paginate @page, articles_path` は、最初のページ以外で「First」のリンクを、次のページがあれば `after=` の付いた「Older」のリンクをレンダリングし、クエリ文字列の残りは保ちます。`param: "older_than"` はリンクの `after` を別の名前に変えます。読み取りは `after: params[:older_than]` です。
 - **並び順。** リレーション自身のカラムで、それぞれ昇順か降順です（`order("views DESC, title")`）。指定がなければ id 順です。id が最後のカラムとして、その前のカラムと同じ向きで加わるので、値の等しい行の順序はページをまたいでも変わりません。NULL は、どちらのデータベースでもすべての値より前に来ます。`order_sql` と、json、バイナリ、暗号化カラムは `ArgumentError` です。行を重複させる結合には `distinct` が必要です。
 - **インデックス。** `where` で比べるカラムの後に並び順のカラムを置いたインデックスを追加してください：`where(user_id: id).order("created_at DESC")` には `add_index :articles, [:user_id, :created_at]` です。id を含める必要はありません。
 - **カーソル。** id だけの順なら id そのものなので、`?after=42` が使えます。それ以外の順では、最後の行の並び順のカラムの値と id を持つテキストなので、その行が削除された後も使えます。エンコードされているだけで、署名も暗号化もされていません：クライアントに見せられない値のカラムや、URL が長くなる長いテキストのカラムで並べないでください。

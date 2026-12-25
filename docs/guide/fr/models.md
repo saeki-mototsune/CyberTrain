@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: a43d4c48be1e3d27a485e495875bbf5116e4cb4aa7e83fe139198bdb3275e0b7
+source_sha256: 94d1268bfc31c94f8d8bba4764335d0b24aa6481ab0eb004a5f50a2440900f8b
 ---
 # Modèles et base de données
 
@@ -543,15 +543,53 @@ Time.current.in_time_zone.hour       # => l’heure dans Time.zone
   février&nbsp;; les heures à secondes ajoutent ensuite du temps écoulé)&nbsp;;
   `months_ago`, `months_since`, `years_ago`, `years_since`, `yesterday`,
   `tomorrow`. Une heure murale qu’un passage à l’heure d’été saute avance&nbsp;;
-  une qui arrive deux fois prend l’instant le plus tôt.
+  une qui arrive deux fois prend l’instant le plus tôt. Les méthodes de
+  bornes et `advance` acceptent `zone:`, pour un fuseau autre que
+  `Time.zone` ([ci-dessous](#a-zone-for-each-record)).
 - `Time.zone` est le `Cybertrain::TimeZone` configuré&nbsp;; son nom est
   `Time.zone.zone_name`. `time.in_time_zone` (ou
   `in_time_zone("Europe/London")`) renvoie un `Cybertrain::ZonedTime`, une
   valeur avec `year`, `month`, `day`, `hour`, `min`, `sec`, `wday`,
-  `yday`, `utc_offset`, `zone` (l’abréviation), `to_time` et `to_date`&nbsp;;
-  elle n’a pas d’arithmétique et n’est pas stockée. `Time.find_zone!(name)`
+  `yday`, `utc_offset`, `zone` (l’abréviation), `to_time` et `to_date`,
+  et les méthodes de bornes et `advance` dans son propre fuseau, qui
+  renvoient des Time UTC&nbsp;; elle n’a pas d’autre arithmétique et n’est
+  pas stockée. `Time.find_zone!(name)`
   lève `ArgumentError` pour un nom inconnu.
 - Les colonnes contiennent toujours du texte UTC, quel que soit le fuseau.
+
+### Un fuseau par enregistrement
+
+`Time.zone` est un seul fuseau pour toute l’application, partagé par toutes
+les requêtes&nbsp;: ne le modifiez pas le temps d’un calcul. Quand chaque
+compte a son propre fuseau (une colonne `time_zone` contenant un nom IANA),
+passez ce fuseau aux méthodes de bornes ou à `advance`. «&nbsp;Aujourd’hui&nbsp;»
+pour un compte&nbsp;:
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # minuit dans le fuseau du compte, en Time UTC
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # les commandes du jour, selon son calendrier
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # la même heure murale, sept jours plus tôt
+week_ago.beginning_of_day(zone: account.time_zone)          # minuit de ce jour-là
+```
+
+`zone:` accepte un nom ou un `Cybertrain::TimeZone`, et un nom inconnu (un
+nom vide aussi) lève `ArgumentError`, comme `in_time_zone`. Les jours de 23
+ou 25 heures sont pris en compte&nbsp;: sept jours avant un minuit, ce n’est
+pas toujours 7 * 86&nbsp;400 secondes.
+
+`now.in_time_zone(account.time_zone).beginning_of_day` est le même instant.
+C’est aussi un Time UTC, et non un `ZonedTime` (Rails renvoie un
+TimeWithZone)&nbsp;; une méthode de calendrier appelée sur le résultat suit
+donc de nouveau `Time.zone`&nbsp;: passez-lui `zone:`, comme à la dernière
+ligne ci-dessus.
+
+Les autres méthodes de calendrier (`months_ago`, `months_since`, `years_ago`,
+`years_since`, `yesterday`, `tomorrow`) n’acceptent pas `zone:` et restent
+dans `Time.zone`. Hier, pour un compte, s’écrit
+`now.advance(days: -1, zone: account.time_zone)`.
 
 ## Conditions et recherches
 
@@ -573,8 +611,14 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 | `select(:id, :title)` | La même chose, et `id` est toujours chargé |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | La même chose |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
-| `create!`, `record.update_columns(views: 0)` | La même chose |
+| `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | La même chose |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | La même chose&nbsp;; une condition SQL s’écrit `where("...").exists?` |
 
+- `new`, `create`, `update` et `assign_attributes` lèvent
+  `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
+  Article.`) pour un nom que le modèle ne sait pas écrire. Un `attr_accessor`
+  ou un `def headline=(text)` dans le fichier du modèle suffit à le rendre
+  accessible en écriture.
 - Une Range dans un Hash de `where` prend des bornes Integer. Les
   bornes Time, Date, Float et String passent par `where_between`, dont les
   bornes Time et Date sont comparées comme le texte stocké (qui se trie
@@ -1223,6 +1267,56 @@ peut pas être plus petit ; `on: :initialize` n'est pas disponible, le jeton
 apparaît donc au `save` et non au `new`. Comme dans Rails, rien ne vérifie les
 doublons dans la table : donnez à la colonne un index unique.
 
+## Mots de passe et jetons signés
+
+```ruby
+# app/models/user.rb
+class User
+  has_secure_password
+
+  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
+    user.email_address
+  end
+end
+```
+
+`has_secure_password` a besoin d’une colonne `password_digest` et donne au
+modèle ce que donne celui de Rails&nbsp;:
+
+- `password=` hache dans la colonne avec `Cybertrain::Password` (PBKDF2). Une
+  String vide est ignorée, et nil efface le condensat.
+- `user.authenticate(plain)` répond true ou false, là où Rails répond
+  l’enregistrement ou false. Un condensat bcrypt écrit par Rails est vérifié
+  aussi, et remplacé à la première réussite, sauf avec
+  `Cybertrain::Password.rehash_bcrypt = false`.
+- `User.authenticate_by(email_address: address, password: plain)` répond
+  l’enregistrement ou nil, et prend autant de temps pour une adresse inconnue.
+- Un mot de passe doit être présent, tenir en 1&nbsp;024 octets (72 dans Rails)
+  et être égal à `password_confirmation` quand elle est donnée.
+  `password_challenge`, quand il est donné, doit être le mot de passe actuel.
+  `validations: false` supprime ces validations.
+- `user.password_reset_token` et `User.find_by_password_reset_token(token)`
+  fonctionnent pendant 15 minutes et tant que le mot de passe ne change pas.
+  `reset_token: false` les supprime.
+- `has_secure_password :pin` travaille sur `pin_digest`, avec
+  `authenticate_pin`, et sans `authenticate_by` ni le jeton de réinitialisation.
+
+Écrivez la déclaration sur une seule ligne, avec des options littérales. Une
+méthode du même nom dans le fichier du modèle remplace celle qui est générée.
+
+`generates_token_for` déclare une sorte de jeton signé.
+`user.generate_token_for(:email_confirmation)` en fait un qui peut figurer dans
+une URL, et `User.find_by_token_for(:email_confirmation, token)` répond
+l’enregistrement, ou nil si le jeton est faux ou expiré, ou si ce que répond le
+bloc a changé depuis. `find_by_token_for!` lève à la place
+`Cybertrain::InvalidToken`. Le bloc reçoit l’enregistrement, là où Rails
+l’exécute dans l’enregistrement. Les jetons sont signés avec
+`CYBERTRAIN_SECRET_KEY_BASE`&nbsp;: ceux que Rails a faits ne fonctionnent donc
+pas ici.
+
+`cybertrain generate authentication` écrit les mêmes méthodes en toutes lettres
+dans le `User` de l’application ([Authentification](authentication.md)).
+
 ## Énumérations
 
 ```ruby
@@ -1370,6 +1464,24 @@ propre chaîne de requête (`"/search?q=x"`) utilise plutôt celle-ci.
 La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les quatre
 lignes ci-dessus pour la paginer.
 
+Quand `page` a déjà un autre sens, ou qu’une page affiche deux listes, donnez un
+autre nom au paramètre aux deux endroits, sous forme de String ou de Symbol&nbsp;:
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+Chaque `paginate` ne remplace que son propre paramètre et conserve les autres,
+si bien que parcourir une liste laisse l’autre où elle était. Le nom est celui
+d’un paramètre de premier niveau&nbsp;: `param: "list[page]"` est une
+`ArgumentError`.
+
 ### Pagination par clé
 
 Avec `page`, la base de données lit et écarte toutes les lignes qui précèdent la
@@ -1400,7 +1512,8 @@ end
   nil ou `""` est la première page. `paginate @page, articles_path` rend un lien
   «&nbsp;First&nbsp;», sauf sur la première page, et un lien
   «&nbsp;Older&nbsp;» avec `after=` s’il y a une page suivante, en conservant le
-  reste de la chaîne de requête.
+  reste de la chaîne de requête. `param: "older_than"` renomme `after` dans les
+  liens&nbsp;; lisez-le avec `after: params[:older_than]`.
 - **L’ordre.** Les colonnes propres à la relation, chacune croissante ou
   décroissante (`order("views DESC, title")`), par id quand il n’y en a pas. L’id
   est ajouté en dernière colonne, dans le sens de celle qui le précède, de sorte

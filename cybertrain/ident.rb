@@ -49,6 +49,9 @@ module Cybertrain
       "model_names__sti", "base_model_name__sti", "statement_name__sql",
       "save_attachments__storage", "purge_attachments__storage", "blob_path__storage", "variant__storage",
       "save_rich_texts__text", "delete_rich_texts__text", "html_output__view?", "html_output__view",
+      # has_secure_password and generates_token_for (D256)
+      "generate_token_for", "password_digest__secure", "password_key__secure", "replace_digest__secure",
+      "stored_digest__secure", "token_binding__secure", "validate_password__secure",
       # fragment caching (D153)
       "cache_key", "cache_version", "cache_key_with_version",
       # optimistic and pessimistic locking (D147)

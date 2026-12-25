@@ -15,6 +15,7 @@ require_relative "support/file_tree"
 # an override were misspelled. It links SQLite through FFI, so its snapshot
 # comes from the compiled binary (spikes/NOTES.md rule 23).
 
+# cybertrain-test: standalone -- it lists the features and job kinds the program registers, other tests' included (D143)
 DB = Cybertrain::DB
 Job = Cybertrain::Job
 S = Cybertrain::Scheduler

@@ -182,6 +182,7 @@ class LedgerAccount < Cybertrain::Model
     when :balance
       @balance = Cybertrain::ExactDecimal.cast(value, 2)
       malformed_input__cast("balance", @balance.nil? && !Cybertrain::Cast.absent?(value))
+    else unknown_attribute__write!(name)
     end
     nil
   end

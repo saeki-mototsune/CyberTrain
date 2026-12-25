@@ -1,0 +1,8 @@
+ok   before_start is empty by default
+ok   server: the lambdas run in order, with the database, before the listener and every start
+ok   worker and feeds: the lambdas run once with the role's name, before its threads
+ok   a lambda that raises stops every role: error, status 1, no banner, no later lambda, no pool
+ok   commands, a task, the console and feeds status do not call them
+ok   a refused role never gets to them
+ok   booting an Application and serving a request in-process does not call them
+7 tests, 33 assertions, 0 failures

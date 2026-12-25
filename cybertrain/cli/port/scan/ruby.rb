@@ -18,8 +18,8 @@ module Cybertrain
         # neither Ruby nor the framework has.
         EXTENSIONS = %w[
           present? blank? presence presence_in compact_blank compact_blank! in? exclude? index_by index_with many?
-          squish squish! truncate truncate_words truncate_bytes inquiry humanize titleize titlecase pluralize
-          singularize underscore camelize camelcase dasherize demodulize deconstantize parameterize classify
+          squish squish! truncate truncate_words inquiry humanize titleize titlecase pluralize singularize
+          underscore camelize camelcase dasherize demodulize deconstantize parameterize classify
           tableize ordinalize ordinal strip_heredoc starts_with? ends_with? to_sentence to_fs to_formatted_s
           deep_dup deep_merge deep_merge! deep_transform_values deep_transform_keys deep_symbolize_keys
           deep_symbolize_keys! deep_stringify_keys deep_stringify_keys! symbolize_keys symbolize_keys!
@@ -41,7 +41,7 @@ module Cybertrain
           "class_eval" => "ruby.metaprogramming", "class_exec" => "ruby.metaprogramming",
           "module_eval" => "ruby.metaprogramming",
           "unicode_normalize" => "ruby.unicode_normalize", "unicode_normalize!" => "ruby.unicode_normalize",
-          "popen" => "ruby.process", "mktmpdir" => "ruby.tempfile"
+          "popen" => "ruby.process", "mktmpdir" => "ruby.tempfile", "to_csv" => "ruby.csv"
         }.merge(EXTENSIONS).freeze
 
         # Calls without a receiver.
@@ -64,8 +64,8 @@ module Cybertrain
 
         CONSTANTS = {
           "Tempfile" => "ruby.tempfile", "Timeout" => "ruby.timeout", "IPAddr" => "ruby.ipaddr",
-          "YAML" => "ruby.yaml", "Psych" => "ruby.yaml", "URI" => "ruby.uri", "Open3" => "ruby.process",
-          "HashWithIndifferentAccess" => "ruby.active_support"
+          "CSV" => "ruby.csv", "YAML" => "ruby.yaml", "Psych" => "ruby.yaml", "URI" => "ruby.uri",
+          "Open3" => "ruby.process", "HashWithIndifferentAccess" => "ruby.active_support"
         }.freeze
 
         # Reported by the scan of the class that uses it: a concern is
@@ -78,8 +78,14 @@ module Cybertrain
         CORE_CLASSES = %w[Array Hash String Struct].freeze
         ZONE_PARTS = %w[now today parse local at strptime iso8601 yesterday tomorrow].freeze
         # What a Cybertrain::ZonedTime does not answer.
-        ZONED_MATH = %w[+ - change advance ago since beginning_of_day end_of_day beginning_of_week end_of_week
-                        beginning_of_month end_of_month beginning_of_year end_of_year strftime].freeze
+        ZONED_MATH = %w[+ - change ago since strftime].freeze
+        # What it answers in its zone, without arguments but advance's
+        # keywords, as a UTC Time where Rails has a time in the zone.
+        ZONED_BOUNDARIES = %w[advance beginning_of_day end_of_day beginning_of_week end_of_week beginning_of_month
+                              end_of_month beginning_of_year end_of_year].freeze
+        # What that UTC Time answers in UTC or in Time.zone, or not at all.
+        OF_THE_ZONE = (ZONED_BOUNDARIES + %w[change strftime year month day hour min sec wday yday zone utc_offset
+                                             to_date]).freeze
 
         private
 
@@ -137,7 +143,7 @@ module Cybertrain
         def call(node, path, in_method)
           name = node.name.to_s
           rule = node.receiver ? METHODS[name] : MACROS[name]
-          rule = nil if rule == "ruby.core_extension" && own_methods.include?(name)
+          rule = nil if %w[ruby.core_extension ruby.csv].include?(rule) && own_methods.include?(name)
           rule ||= by_name(node, name) || other_call(node, name, in_method)
           hit(rule, path, node, name_or_line(rule, node, name)) if rule
         end
@@ -161,6 +167,7 @@ module Cybertrain
         def other_call(node, name, in_method)
           case name
           when "it" then "ruby.block_it" if node.variable_call?
+          when "truncate_bytes" then "ruby.truncate_bytes" if default_omission?(node)
           when "define_method" then "ruby.metaprogramming" if in_method
           when "method" then "ruby.method_object" if node.receiver.nil? && Ast.positional(node).any?
           when "spawn" then "ruby.process" if [nil, "Process"].include?(Ast.receiver(node)) && node.arguments
@@ -172,12 +179,30 @@ module Cybertrain
           end
         end
 
+        # Rails appends "…" where the call names no omission; the framework
+        # appends nothing.
+        def default_omission?(node)
+          node.receiver && !own_methods.include?("truncate_bytes") &&
+            (Ast.keywords(node).keys & %w[omission **]).empty?
+        end
+
         def zoned(node, name)
           receiver = node.receiver
           return unless receiver.is_a?(Prism::CallNode)
 
           "ruby.zoned_time" if (ZONE_PARTS.include?(name) && receiver.slice == "Time.zone") ||
-                               (ZONED_MATH.include?(name) && receiver.name == :in_time_zone)
+                               (receiver.name == :in_time_zone && not_zoned?(node, name)) ||
+                               (OF_THE_ZONE.include?(name) && !Ast.keywords(node).key?("zone") && boundary?(receiver))
+        end
+
+        def not_zoned?(node, name)
+          ZONED_MATH.include?(name) || (ZONED_BOUNDARIES.include?(name) && Ast.positional(node).any?)
+        end
+
+        # `x.in_time_zone(zone).beginning_of_day`
+        def boundary?(call)
+          ZONED_BOUNDARIES.include?(call.name.to_s) && call.receiver.is_a?(Prism::CallNode) &&
+            call.receiver.name == :in_time_zone
         end
 
         def core_subclass(node, path)

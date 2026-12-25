@@ -29,6 +29,12 @@ class UserMailer < ApplicationMailer
     mail(to: to, subject: "Empty", body: "")
   end
 
+  # The route helpers, in the action and in its view.
+  def signin(to)
+    @link = signin_url
+    mail(to: to, subject: "Sign in at #{signin_path}")
+  end
+
   # Its text view renders a partial that exists only as HTML.
   def html_partial_only(to)
     mail(to: to, subject: "Partial")

@@ -8,6 +8,7 @@ require_relative "support/file_tree"
 # files of public/ with --embed-public. test/gen_public_compiles.rb reads
 # the literals back compiled.
 
+# cybertrain-test: standalone -- it runs the generator with no schema loaded, and a bundled fixture's db/schema.rb adds models to what gen writes (D143)
 EMBED_FIXTURE = "test/fixtures/embed_public/gen/public.rb"
 
 # The trees are built at top level: what Dir.mktmpdir answers depends on

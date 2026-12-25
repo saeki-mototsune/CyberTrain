@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: a43d4c48be1e3d27a485e495875bbf5116e4cb4aa7e83fe139198bdb3275e0b7
+source_sha256: 94d1268bfc31c94f8d8bba4764335d0b24aa6481ab0eb004a5f50a2440900f8b
 ---
 # Модели и база данных
 
@@ -525,15 +525,49 @@ Time.current.in_time_zone.hour       # => час в Time.zone
   `months_ago`, `months_since`, `years_ago`, `years_since`, `yesterday`,
   `tomorrow`. Местное время, пропущенное переходом на летнее время,
   сдвигается вперёд; время, которое наступает дважды, берёт более ранний
-  момент.
+  момент. Методы границ и `advance` принимают `zone:` для пояса, отличного
+  от `Time.zone` ([ниже](#a-zone-for-each-record)).
 - `Time.zone` — это настроенный `Cybertrain::TimeZone`; его имя —
   `Time.zone.zone_name`. `time.in_time_zone` (или
   `in_time_zone("Europe/London")`) возвращает `Cybertrain::ZonedTime`,
   значение с `year`, `month`, `day`, `hour`, `min`, `sec`, `wday`, `yday`,
-  `utc_offset`, `zone` (сокращение), `to_time` и `to_date`; арифметики у
-  него нет, и оно не сохраняется. `Time.find_zone!(name)` вызывает
+  `utc_offset`, `zone` (сокращение), `to_time` и `to_date`, а также с
+  методами границ и `advance` в его собственном поясе, которые возвращают
+  Time в UTC; другой арифметики у него нет, и оно не сохраняется. `Time.find_zone!(name)` вызывает
   `ArgumentError` для неизвестного имени.
 - Столбцы по-прежнему хранят текст в UTC, каким бы ни был пояс.
+
+### Свой пояс у каждой записи
+
+`Time.zone` — один пояс на всё приложение, общий для всех запросов, поэтому
+не меняйте его на время вычисления. Когда у каждого аккаунта свой пояс
+(столбец `time_zone` с именем IANA), передайте этот пояс методам границ или
+`advance`. «Сегодня» для одного аккаунта:
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # полночь в поясе аккаунта как UTC-время
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # сегодняшние заказы по его календарю
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # то же местное время семью днями раньше
+week_ago.beginning_of_day(zone: account.time_zone)          # полночь того дня
+```
+
+`zone:` принимает имя или `Cybertrain::TimeZone`; неизвестное имя (и пустое
+тоже) вызывает `ArgumentError`, как и у `in_time_zone`. Сутки длиной 23 или
+25 часов учитываются: семь дней назад от полуночи — не всегда 7 * 86 400
+секунд.
+
+`now.in_time_zone(account.time_zone).beginning_of_day` — тот же момент. Это
+тоже Time в UTC, а не `ZonedTime` (Rails возвращает TimeWithZone), поэтому
+календарный метод, вызванный у результата, снова следует `Time.zone`:
+передайте ему `zone:`, как в последней строке выше.
+
+Остальные календарные методы (`months_ago`, `months_since`, `years_ago`,
+`years_since`, `yesterday`, `tomorrow`) не принимают `zone:` и работают в
+`Time.zone`. «Вчера» для аккаунта —
+`now.advance(days: -1, zone: account.time_zone)`.
 
 ## Условия и поиск
 
@@ -554,8 +588,13 @@ Time.current.in_time_zone.hour       # => час в Time.zone
 | `select(:id, :title)` | То же, и `id` загружается всегда |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | То же |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
-| `create!`, `record.update_columns(views: 0)` | То же |
+| `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | То же |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | То же; условие на SQL пишется как `where("...").exists?` |
 
+- `new`, `create`, `update` и `assign_attributes` бросают
+  `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
+  Article.`) для имени, у которого в модели нет метода записи. Методом записи
+  считаются и `attr_accessor`, и `def headline=(text)` в файле модели.
 - Range в Hash для `where` принимает концы Integer. Границы
   Time, Date, Float и String идут через `where_between`, чьи границы Time и
   Date сравниваются
@@ -1174,6 +1213,54 @@ end
 поэтому токен появляется при `save`, а не при `new`. Как и в Rails, таблица на
 дубликаты не проверяется: добавьте столбцу уникальный индекс.
 
+## Пароли и подписанные токены
+
+```ruby
+# app/models/user.rb
+class User
+  has_secure_password
+
+  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
+    user.email_address
+  end
+end
+```
+
+`has_secure_password` нужен столбец `password_digest`; модель получает то же,
+что и в Rails:
+
+- `password=` хеширует пароль в столбец через `Cybertrain::Password` (PBKDF2).
+  Пустая String игнорируется, а nil очищает дайджест.
+- `user.authenticate(plain)` отвечает true или false, тогда как Rails отвечает
+  записью или false. Дайджест bcrypt, записанный Rails, тоже проверяется и
+  заменяется при первом успехе, если не задано
+  `Cybertrain::Password.rehash_bcrypt = false`.
+- `User.authenticate_by(email_address: address, password: plain)` отвечает
+  записью или nil и тратит столько же времени на неизвестный адрес.
+- Пароль обязателен, занимает не более 1024 байт (в Rails — 72) и должен
+  совпадать с `password_confirmation`, если оно передано. `password_challenge`,
+  если передан, должен быть текущим паролем. `validations: false` убирает эти
+  проверки.
+- `user.password_reset_token` и `User.find_by_password_reset_token(token)`
+  действуют 15 минут и до смены пароля. `reset_token: false` убирает их.
+- `has_secure_password :pin` работает со столбцом `pin_digest` и даёт
+  `authenticate_pin`, но не `authenticate_by` и не токен сброса.
+
+Пишите объявление в одну строку, с литералами в параметрах. Метод с тем же
+именем в файле модели заменяет сгенерированный.
+
+`generates_token_for` объявляет вид подписанного токена.
+`user.generate_token_for(:email_confirmation)` создаёт токен, пригодный для URL,
+а `User.find_by_token_for(:email_confirmation, token)` отвечает записью или nil,
+если токен неверен или просрочен либо если с тех пор изменилось то, что отвечает
+блок. `find_by_token_for!` вместо этого бросает `Cybertrain::InvalidToken`. Блок
+принимает запись, тогда как Rails выполняет его от имени записи. Токены
+подписаны ключом `CYBERTRAIN_SECRET_KEY_BASE`, поэтому созданные в Rails здесь не
+действуют.
+
+`cybertrain generate authentication` записывает те же методы явно в `User`
+приложения ([Аутентификация](authentication.md)).
+
 ## Перечисления (enum)
 
 ```ruby
@@ -1316,6 +1403,23 @@ min: 1, max: 100)` — такое же ограниченное чтение д�
 Представление index из скаффолда выводит все записи; чтобы разбить его на
 страницы, добавьте четыре строки выше.
 
+Если `page` уже означает что-то другое или на одной странице выводятся два
+списка, дайте параметру другое имя в обоих местах, как String или Symbol:
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+Каждый `paginate` заменяет только свой параметр и сохраняет остальные, поэтому
+при листании одного списка другой остаётся на своём месте. Имя — это параметр
+верхнего уровня: `param: "list[page]"` — это `ArgumentError`.
+
 ### Постраничный вывод по ключу
 
 При `page` база данных читает и отбрасывает все строки перед страницей, поэтому
@@ -1344,7 +1448,8 @@ end
   `after:`, равный nil или `""`, — это первая страница.
   `paginate @page, articles_path` выводит ссылку «First» на всех страницах, кроме
   первой, и ссылку «Older» с `after=`, если есть следующая страница, сохраняя
-  остальную строку запроса.
+  остальную строку запроса. `param: "older_than"` переименовывает `after` в
+  ссылках; читайте его через `after: params[:older_than]`.
 - **Порядок.** Собственные столбцы relation, каждый по возрастанию или по убыванию
   (`order("views DESC, title")`); если порядок не задан, по id. id добавляется
   последним столбцом в направлении предыдущего, поэтому строки с равными

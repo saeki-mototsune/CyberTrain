@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: a18ce6bd646475238a831a34d5a94d6e9f97ed36a032fb080d35390aef8e6226
+source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
 ---
 # 升级
 
@@ -171,6 +171,7 @@ cybertrain build
 - 这些规则需要 Prism，Ruby 3.3 自带。使用 Ruby 3.2 时，请在开发环境和 CI 中运行 `gem install prism`：没有它，`cybertrain check` 以 2 退出，`cybertrain build` 和 `cybertrain test` 输出 `rules not checked:` 后继续。
 - 新增 `cybertrain gen`：不需要 Spinel 就能重新写出 `gen/`，改动路由或模型之后 `cybertrain check` 会要求运行它。
 - CRuby 无法运行测试时，例如 Ruby 无法加载 `fiddle` 时（`cybertrain doctor` 会说明如何安装），`cybertrain test` 输出 `preview unavailable: <reason>` 并以 2 退出。`--compiled` 不需要 `fiddle`。
+- 系统测试现在采用应用自己的 `max_body_bytes` 和 `body_limits` 设置；此前无论 `max_body_bytes` 设为多少，测试用的服务器都接受最大 10 MiB 的请求体。发送内容超过设置的系统测试会像生产环境一样得到 413：请调高设置，或减少发送的内容。
 
 ### 从 0.6.1：环境
 
@@ -186,6 +187,26 @@ cybertrain build
 2. 您在模型文件中自己写的 `def article=` 仍然取代生成的写方法，而上述四个方法现在也会调用它，值为 nil 时也一样。请在 app/models 中搜索 `def <association>=`，确认每一个都能接受记录和 nil。
 3. 写在 concern 中的 `def article=` 现在会被生成的写方法遮盖。请把它移到模型文件中。
 4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
+
+`includes`、`preload` 和 `with_attached_*` 现在在 `first`、`last`、`find`、`find_by`、`find_by!` 和 `find_each` 中也会预加载（[用 `includes` 预加载](associations.md#preloading-with-includes)）。0.6.1 只在 `to_a` 和 `each` 中预加载，关联在读取时才查询。无需任何改动。如果这样取得的记录很少读取其关联，请去掉 `includes`：它的查询现在每次都会执行。
+
+`new`、`create`、`update` 和 `assign_attributes` 遇到模型没有写方法的名称时，现在会抛出 `Cybertrain::UnknownAttributeError`；0.6.1 会丢弃该名称，值也就丢失了。`cybertrain check` 能找出它读得到的名称。放行的名称比模型拥有的还多的 `params.permit`，它不一定都能发现：请运行测试，把该名称从 `permit` 中去掉，或者给模型加上 `attr_accessor`。模型文件中自己写的写方法（`def handle=(text)`）现在会按其名称被调用，而 0.6.1 会忽略它。
+
+模型中自己写的名为 `update!`、`destroy!`、`generate_token_for` 或 `find_by_token_for` 的方法，现在会取代框架的同名方法。
+
+### 从 0.6.1：视图
+
+- 控制器中的 `render "bits/part"` 与 Rails 一样指 `app/views/bits/part.html.erb`。0.6.1 在控制器自己的目录下查找它：那种情况请写 `render "articles/bits/part"`。
+- 在 `config/app.rb` 中设置 `c.csrf = false` 时，表单和 `csrf_meta_tags` 不再写出令牌。
+- 邮件或广播中的 `*_url` 辅助方法以 `Cybertrain.url_root` 开头，不再抛出 `Cybertrain::Views::OutsideRequest`。在那里使用之前，请在 `config/app.rb` 中设置它。
+- `stylesheet_link_tag` 和 `javascript_include_tag` 把以前忽略的选项写成属性。
+
+### 从 0.6.1：邮件
+
+- **在开发环境中，没有 SMTP 主机时邮件会写入日志**，而不再抛出 `no SMTP host`（[把邮件写入日志](external-services.md#mail-in-the-log-in-development)）。要保留这个错误，请设置 `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`。其他环境不变。
+- **`Mailer::RejectedError` 的消息不再包含收件人地址和服务器的应答。** 现在是 `smtp.example.com:465: RCPT TO rejected with 550`，而 0.6.1 写的是 `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`。请搜索拆分该消息或在其中查找应答的代码和测试，改为读取 `smtp_step`、`smtp_reply` 和 `smtp_recipient`（[发送电子邮件](external-services.md#sending-e-mail)）。
+- `deliver_later` 的作业留在 `last_error`、日志和错误报告中的也是这条消息：它们不再说明服务器拒绝的原因，只有步骤和代码。如果需要服务器的文本，请在自己的作业类中用 `deliver` 发送，rescue 该错误并保存 `smtp_reply`；其中常常引用地址。
+- `TimeoutError`、`ConnectError` 和 `ProtocolError` 的消息给出步骤时同样不带地址，步骤 `AUTH (authentication)` 现在写作 `AUTH`。
 
 ### 从 0.6.1：部署
 

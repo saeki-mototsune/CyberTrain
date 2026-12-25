@@ -225,7 +225,10 @@ address waiting ([Confirming addresses](#confirming-addresses)).
 <!-- list: points -->
 - The mail is sent by a job thread with the `CYBERTRAIN_SMTP_*` settings
   ([Sending e-mail](external-services.md#sending-e-mail)): a process that
-  runs jobs, and the database, are needed.
+  runs jobs, and the database, are needed. In development without an SMTP
+  host the mail, its link included, is written to the log instead
+  ([Mail in the log](external-services.md#mail-in-the-log-in-development));
+  it still needs a sender, `CYBERTRAIN_SMTP_FROM`.
 - The link's page answers `Referrer-Policy: no-referrer`, and the
   framework's request log writes the token as `[FILTERED]`.
 - Ten requests per client address every three minutes.
@@ -370,6 +373,7 @@ The generated code is built from framework API, usable on its own:
 | API | What it does |
 | --- | --- |
 | `Cybertrain::Password` | PBKDF2-HMAC-SHA256 digests: `hash`, `verify?`, `verify_serialized`, `dummy_digest`, `pad_failure`, `needs_rehash?`, `rehash_bcrypt`, `session_key`, `session_key_matches?` ([docs/design.md](../design.md) D25, D101); `verify?` also reads bcrypt digests from Rails (D97) |
+| `has_secure_password`, `generates_token_for` | a model's password and signed tokens, as in Rails ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)) |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` gives `"<id>--<expires>--<hmac>"`; `id_from(token)`; `valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | what a mailer method returns: `deliver_later` (a job) or `deliver_now` |
 | `Session#restart_lifetime!`, `stamp_lifetime!(seconds, persistent)` | a sign-in's own lifetime and a browser-session cookie |

@@ -70,6 +70,12 @@ test "a subclass's queries see its rows and its descendants'" do
   assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?) AND `level` = ?", Admin.where(level: 5).to_sql
 end
 
+test "a writer in a subclass's file is called for its name, in its own subclasses too" do
+  assert_equal "gold", Admin.new(name: "ann", badge: "gold").badge
+  assert_equal "blue", SuperAdmin.new(badge: "blue", name: "bob").badge
+  assert_raises(Cybertrain::UnknownAttributeError) { User.new(badge: "red") }
+end
+
 test "callbacks run for the table model, then for the record's own classes" do
   STI_LOG.clear
   Admin.create!(name: "Al", level: 1)

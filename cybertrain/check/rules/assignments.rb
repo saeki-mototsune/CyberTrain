@@ -4,9 +4,9 @@ module Cybertrain
   module Check
     module Rules
       # A key given to `new`, `create`, `build`, `update` or
-      # `assign_attributes` that the model has no attribute for. The record
-      # drops it without a word (Model#write_attribute), so the value is lost
-      # rather than the line refused.
+      # `assign_attributes` that the model has neither an attribute nor a
+      # writer for: the line raises UnknownAttributeError when it runs
+      # (Model#write_attribute).
       module Assignments
         RULES = [
           Rule.new("model-unassignable-key", "error", "a key given to a record that it has no attribute for")
@@ -16,7 +16,7 @@ module Cybertrain
         # The methods whose first argument holds attributes, by what they are
         # called on.
         TAKING = {
-          class: %w[new create create!], relation: %w[build create create!], record: %w[update assign_attributes]
+          class: %w[new create create!], relation: %w[build create create!], record: %w[update update! assign_attributes]
         }.freeze
 
         def self.run(app, findings)
@@ -62,7 +62,7 @@ module Cybertrain
           fixes = PendingMigrations.fixes(app, name)
           fixes << Fix.replace("use #{close}", span, close) if close && place&.slice == name
           fixes << Fix.hint(remedy(app, model, name))
-          findings.add(RULE, span, "#{model} has no attribute \"#{name}\": #{use.name} drops it",
+          findings.add(RULE, span, "#{model} has no attribute \"#{name}\": #{use.name} raises",
                        severity: use.severity, did_you_mean: near, fixes: fixes)
         end
 

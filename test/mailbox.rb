@@ -11,6 +11,7 @@ require_relative "support/schema_tables"
 # ApplicationMailbox routing support@ (a Regexp) and billing@ (a String),
 # a SupportMailbox with callbacks that may bounce, a BillingMailbox; the
 # checked-in gen/mailboxes.rb, the relay ingress, the routing job.
+# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
 require_relative "fixtures/gen_mailbox/db/schema"
 require_relative "fixtures/gen_mailbox/app/mailboxes/application_mailbox"
 require_relative "fixtures/gen_mailbox/app/mailboxes/billing_mailbox"

@@ -1,5 +1,5 @@
 ---
-source_sha256: cae75208a35327c76d6a3c929c7a429bad73cceb9b60ae08aca9f16a3e38d930
+source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -201,13 +201,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` は、例外にならなくてもエラーです。レコードはそのキーを捨て、値は保存されません。カラム名の誤字と同じように直してください。
+`model-unassignable-key` は、その行が実行されたときに出る `Cybertrain::UnknownAttributeError` です。カラム名の誤字と同じように直してください。
 
 `@article` が何であるかを知るために、検査はそれを設定するコードをたどります。モデルのクラス、レコード、リレーション、レコードの Array、String、Time などです。名前を報告するのは、値を与える箇所をすべて読めて、そこでありうるどのクラスにもその名前がないときだけです。ですから、呼び出し元の見えないメソッドの引数、読めないメソッドが設定する変数、追えないコードが変更するかもしれない Array、2 回定義されたメソッド、`method_missing`、`class_eval`、不明な `include` で開かれたクラスについては何も言いません。値が nil かもしれないことも報告しません。
 
@@ -235,7 +235,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` は読んだ箇所に付き、リストを作った場所を示します。修正の `.includes(:comments)` はそこに書きます（[`includes` で先読みする](associations.md#preloading-with-includes)）。リストは、インスタンス変数、テンプレート、パーシャル、コンポーネント、ヘルパー、モデル自身のメソッドを通して追いかけます。修正が編集になるのは、リストのどのレコードも関連付けの全体を読むときだけです。条件によって読まないレコードがありうるときや、Ruby が一部だけを読むとき（`article.comments.size`、`first`、`limit(3)`）は、全部を読み込むほうが高くつくことがあるので、`fix:` はヒントになります。全レコード分をまとめて尋ねる 1 つのクエリー（`count_by`）やカウンターキャッシュなどです。レコード自身についての条件で選ばれた読み取り、リストが関連付けを読み込んでいるとき、リテラルの上限が 5 以下か上限の読めないリスト、キャッシュされた断片（`cache`）の中、追いかけられないリスト、同じループの中で書き込みと並ぶクエリーについては何も言いません。`count`、`exists?`、`pluck` は、関連付けを読み込んであってもデータベースに尋ねます。そこでは `size`、`empty?`、`to_a` を使ってください。リレーションの `find`、`find_by`、`first` は、`includes` に書いたものを読み込みません。次のクエリーに `room.messages.includes(:user)` と書いてください。
+`n-plus-one` は読んだ箇所に付き、リストを作った場所を示します。修正の `.includes(:comments)` はそこに書きます（[`includes` で先読みする](associations.md#preloading-with-includes)）。リストは、インスタンス変数、テンプレート、パーシャル、コンポーネント、ヘルパー、モデル自身のメソッドを通して追いかけます。修正が編集になるのは、リストのどのレコードも関連付けの全体を読むときだけです。条件によって読まないレコードがありうるときや、Ruby が一部だけを読むとき（`article.comments.size`、`first`、`limit(3)`）は、全部を読み込むほうが高くつくことがあるので、`fix:` はヒントになります。全レコード分をまとめて尋ねる 1 つのクエリー（`count_by`）やカウンターキャッシュなどです。レコード自身についての条件で選ばれた読み取り、リストが関連付けを読み込んでいるとき、リテラルの上限が 5 以下か上限の読めないリスト、キャッシュされた断片（`cache`）の中、追いかけられないリスト、同じループの中で書き込みと並ぶクエリーについては何も言いません。`count`、`exists?`、`pluck` は、関連付けを読み込んであってもデータベースに尋ねます。そこでは `size`、`empty?`、`to_a` を使ってください。
 
 インデックスは、尋ねるカラムが先頭のカラムであれば数えます。マイグレーションが `add_index` で作ったか SQL で作ったかは問いません。修正として示すのは、新しいマイグレーションに書く行です。MySQL は外部キーに自分でインデックスを付けるので、`index-foreign-key` は何も言いません。`index-order-limit` が見るのは、増えていくリストの順序である日付と時刻だけです。小さいままのテーブルなら、そのことをコメントに書いてください（[規則を無効にする](#switching-a-rule-off)）。
 
@@ -257,7 +257,7 @@ end
 ```text 出力 — cybertrain check
 this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
 Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
-Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+Article has no attribute "email": it raises when a request sends it [params-unassignable]
 ```
 
 フォームがどのアクションに送られるかは `model:` や `url:` から分かります。検査は、そのアクションが読むもの、つまり `permit`、`expect`、`params[:name]` と、一緒に動くコールバックや concern を追います。無効または読み取り専用のフィールド、スクリプトだけが使うフィールド（`data:`）、コードのほかの場所に名前の出てくるフィールドは対象外です。追えないものへパラメーターを渡すアクションも同じです。HTML で書いた `<input>` は見ません。

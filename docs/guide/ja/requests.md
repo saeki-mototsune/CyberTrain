@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: dc14657f342ab61252a20a450a586f02a5b568c59181702ce04f0e08740b5f77
+source_sha256: 81f21c8fe4dbc1dcc3464aae67e67b90ad484eb782ae8b63b67e895949ad87a1
 ---
 # リクエスト
 
@@ -170,7 +170,7 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 after_action { |c| c.response.drop_header("Vary") }
 ```
 
-`respond_to` がなければ、アクションは `<action>.<format>.erb` があればそれを描画し（`create.turbo_stream.erb`、レイアウトなし、そのフォーマットの Content-Type）、なければ 406 を返します。html では `<action>.html.erb` をレイアウトの中で描画します。アクションは `render json:` で JSON を返します。ブロックの中の `render :edit` は、そのブロックがマッチしたフォーマットのテンプレートを描画します（`format.turbo_stream` の中なら `edit.turbo_stream.erb`）。
+`respond_to` がなければ、アクションは `<action>.<format>.erb` があればそれを描画し（`create.turbo_stream.erb`、レイアウトなし、そのフォーマットの Content-Type）、なければ 406 を返します。html では `<action>.html.erb` をレイアウトの中で描画します。アクションは `render json:` で JSON を返します。ブロックの中の `render :edit` は、そのブロックがマッチしたフォーマットのテンプレートを描画します（`format.turbo_stream` の中なら `edit.turbo_stream.erb`）。`render "sessions/new"` は `app/views` の別のディレクトリのテンプレートを描画します。その中で名前だけで描画するパーシャルは、このコントローラーのディレクトリから探します。
 
 コントローラーは `turbo_stream` で Turbo Stream の応答を組み立てます（turbo-rails のビルダー：`replace`、`update`、`append`、`prepend`、`before`、`after` はそれぞれターゲットと、`locals:` 付きの `partial:` か `html:` のどちらかを取り、`remove` もあります）：
 
@@ -219,6 +219,22 @@ end
 ## ダウンロード、HTTP キャッシュ、ステータスコード
 
 `send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` はそのバイト列で応え、`Content-Disposition` にファイル名を引用符付きの形と RFC 5987 の `filename*` の両方で入れるので、アクセント記号や引用符も崩れません。`disposition: "inline"` ならブラウザの中で表示します。バイト列は渡した `type` のまま送るので、アプリが作ったデータ用です。ユーザーがアップロードしたファイルは、ブラウザに実行させない `send_blob` で返してください。
+
+`Cybertrain::Csv.generate` は、行（Array）からエクスポート用の CSV を組み立てます。引用符の付け方と行末の CRLF は RFC 4180 に従います：
+
+```ruby
+def export
+  csv = Cybertrain::Csv.generate do |out|
+    out << ["Page", "Visitors"]
+    @rows.each { |row| out << [row.path, row.visitors] }
+  end
+  send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
+end
+```
+
+フィールドに渡せるのは nil（空のフィールド）、String、Symbol、数値、`true` と `false`、Date、Time で、`to_s` の結果が書かれます。`=`、`+`、`-`、`@`（全角の `＝`、`＋`、`－`、`＠` も）、タブ、CR、LF で始まるテキストには先頭に `'` が付きます。そのままでは表計算ソフトが数式として実行してしまうことがあり、しかもそうしたテキストは訪問者が入力したものであることが多いからです。数値は決して変えません。Integer の `-5` は `-5` のまま、String の `"-5"` は `'-5` になります。この印は、ファイルを読み戻すプログラムにとってはデータの変更です。表計算ソフトで開かないファイルなら、`generate` に `escape_formulas: false` を渡してください。
+
+この保護は、カンマ区切りで読まれるファイルを前提としています。代わりに `;` やタブで区切る表計算ソフト（Excel が `;` を使うかどうかは地域の設定によります）では、フィールドの途中から新しいセルが始まることがあります。`generate` は `;` やタブを含むフィールドを引用符で囲みますが、すべての場合を防げるわけではありません。また、Excel はファイルを保存し直すときに `'` を落とすことがあります。
 
 ```ruby
 def show
@@ -283,6 +299,18 @@ end
 ループバックではなくネットワーク越しにアプリに到達するプロキシは、代わりにアドレスで列挙します：`config.trusted_proxies` は `CYBERTRAIN_TRUSTED_PROXIES` から読まれ、カンマ区切りの IPv4 または IPv6 のアドレスか CIDR を受け取ります（`CYBERTRAIN_TRUSTED_PROXIES=172.16.0.0/12,10.0.0.0/8`、または単一の `172.18.0.2`）。そのいずれかの内側からの接続は、上のループバックの接続と同じ扱いを受けます：`X-Forwarded-For` の最後のアドレスを、同じ方法で検証して使います。IPv4 のエントリーは、そのアドレスの IPv4 射影形式（`::ffff:172.18.0.2`）にも一致し、相手の `%zone` は無視されます。アドレスでも CIDR でもないエントリーや、`/32`（IPv4）または `/128`（IPv6）を超えるプレフィックスを持つエントリーがあると、サーバーは起動時に停止します。`CYBERTRAIN_TRUSTED_PROXY=1` は `127.0.0.0/8,::1` の省略形で、両者は足し合わされます。
 
 これは Kamal の場合です：kamal-proxy は自身の Docker コンテナーで動き、Docker ネットワーク上の自分のアドレスから接続するので、`cybertrain new` が書き出す `config/deploy.yml` は `CYBERTRAIN_TRUSTED_PROXIES: 172.16.0.0/12` を設定します（Docker のデフォルトの範囲です。ネットワークが別の範囲を使っている場合は変更してください。`docker network inspect kamal`）。Kamal の `proxy.forward_headers` は設定しないでおきます：`ssl: true` のとき、kamal-proxy はクライアントのものを引き継ぐのではなく、`X-Forwarded-For` を自分で設定します。列挙するのは、クライアントが接続してこられないネットワークだけにしてください：列挙したネットワークの内側にいる人は誰でも、レート制限が数えるアドレスを選べてしまいます。
+
+## 古いブラウザー：`allow_browser`
+
+```ruby
+class ApplicationController < Cybertrain::Controller
+  allow_browser versions: :modern
+end
+```
+
+Rails と同じく、`versions:` が認めるものより古いブラウザーには、`public/406-unsupported-browser.html` をステータス 406 で返します。そのファイルがなければ、1 行のプレーンテキストを返します。`:modern` は Safari 17.2、Chrome 120、Firefox 121、Opera 106 以降で、Internet Explorer は認めません。Hash でバージョンを指定することもでき（`versions: { safari: 16.4, firefox: 121, ie: false }`）、`false` はすべてのバージョンを拒みます。名前のないブラウザー、ボット、`User-Agent` を送らないクライアントは通します。
+
+対象のアクションは `only:` と `except:` で選びます。`block: :old_browser` は、代わりに応答するコントローラーのメソッドを名前で指定します。Rails のラムダは受け取りません。
 
 ## リクエスト ID
 

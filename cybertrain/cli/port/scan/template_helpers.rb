@@ -24,7 +24,7 @@ module Cybertrain
           "form_with" => [0, 0, %w[model url scope method class data multipart local]], "h" => [1, 1, []],
           "hidden_field_tag" => [1, 2, ANY], "highlight" => [2, 2, %w[highlighter sanitize]],
           "image_tag" => [1, 1, %w[alt size class]], "javascript_importmap_tags" => [0, 1, []],
-          "javascript_include_tag" => [1, 1, %w[nonce]], "javascript_tag" => [0, 1, %w[nonce id type data]],
+          "javascript_include_tag" => [1, 1, ANY], "javascript_tag" => [0, 1, %w[nonce id type data]],
           "l" => [1, 1, ANY], "label_tag" => [1, 2, ANY], "link_to" => [2, 2, LINK], "link_to_if" => [3, 3, LINK],
           "link_to_unless" => [3, 3, LINK], "link_to_unless_current" => [2, 2, LINK], "localize" => [1, 1, ANY],
           "mail_to" => [1, 2, ANY], "number_to_currency" => [1, 1, %w[unit precision format minor_units]],
@@ -33,13 +33,13 @@ module Cybertrain
           "number_with_delimiter" => [1, 1, %w[delimiter separator minor_units]],
           "number_with_precision" => [1, 1, %w[precision delimiter separator strip_insignificant_zeros minor_units]],
           "options_for_select" => [1, 2, []], "options_from_collection_for_select" => [3, 4, []],
-          "paginate" => [2, 2, []], "params" => [0, 0, []], "pluralize" => [2, 3, []],
+          "paginate" => [2, 2, %w[param]], "params" => [0, 0, []], "pluralize" => [2, 3, []],
           "rails_blob_path" => [1, 1, %w[disposition]], "rails_blob_url" => [1, 1, %w[disposition]],
           "raw" => [1, 1, []], "render" => [0, 99, ANY], "request_path" => [0, 0, []], "reset_cycle" => [0, 1, []],
           "safe_join" => [1, 2, []], "sanitize" => [1, 1, %w[tags attributes]], "select_tag" => [1, 2, ANY],
           "signed_stream_name" => [1, 99, []], "simple_format" => [1, 1, ANY],
           "stream_source_path" => [1, 99, %w[mode]], "strip_links" => [1, 1, []], "strip_tags" => [1, 1, []],
-          "stylesheet_link_tag" => [1, 1, %w[media nonce]], "submit_tag" => [0, 1, ANY], "t" => [1, 1, ANY],
+          "stylesheet_link_tag" => [1, 1, ANY], "submit_tag" => [0, 1, ANY], "t" => [1, 1, ANY],
           "tag" => [0, 0, []], "text_field_tag" => [1, 2, ANY], "time_ago_in_words" => [1, 1, []],
           "time_tag" => [1, 2, %w[format zone class id title data]], "translate" => [1, 1, ANY],
           "truncate" => [1, 1, %w[length omission]], "turbo_frame_tag" => [1, 1, %w[src loading target class data]],
@@ -61,10 +61,10 @@ module Cybertrain
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of
           string_url text_arg time_arg to_html yield form_record_url partial_html render_collection render_records
           record_expected! record_partial record_partial_local render_items render_item render_partial_scope
-          asset_source nonce_attr translate_helper localize_helper blob_path
+          asset_source asset_attrs nonce_attr translate_helper localize_helper blob_path
         ].freeze
 
-        # These, and `*_url`, raise in a mail.
+        # These raise in a mail.
         REQUEST_BOUND = %w[current_page? csrf_meta_tags csrf_token content_security_policy_nonce
                            javascript_importmap_tags flash params request_path].freeze
 

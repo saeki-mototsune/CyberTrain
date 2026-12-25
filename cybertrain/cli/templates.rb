@@ -39,7 +39,12 @@ module Cybertrain
           next if part == ""
 
           path << part
-          Dir.mkdir(path) unless File.directory?(path)
+          begin
+            Dir.mkdir(path) unless File.directory?(path)
+          rescue Errno::EEXIST
+            # Another process made it between the check and the mkdir.
+            raise unless File.directory?(path)
+          end
           path << "/"
         end
         nil
@@ -1777,7 +1782,7 @@ module Cybertrain
         ctx request response params action_name rescued_exception session flash
         initialize process run_callback call_helper_method default_render view_assigns view_env
         controller_path controller_layout render_template render redirect_to head send_blob redirect_to_blob send_data fresh_when expires_in stream
-        run_action run_before_callbacks run_after_callbacks run_one
+        run_action run_before_callbacks run_after_callbacks run_one check_browser
         rescue_with_handler render_partial send_html string_keys json_body
         safe_redirect_path apply_validators validator_key validator_time strip_weak
         respond_to head_not_acceptable send_rendered format_template_path apply_vary_accept

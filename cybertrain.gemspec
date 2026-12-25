@@ -75,6 +75,7 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/dev_server/watch.rb",
     "cybertrain/cli/dev_server/rule_check.rb",
     "cybertrain/cli/test_command.rb",
+    "cybertrain/cli/test_build.rb",
     "cybertrain/cli/cruby_test.rb",
     "cybertrain/cli/packages.rb",
     "cybertrain/cli/update.rb",

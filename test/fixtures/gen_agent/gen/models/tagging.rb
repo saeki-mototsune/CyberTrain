@@ -213,6 +213,7 @@ class Tagging < Cybertrain::Model
     when :tag_id then @tag_id = Cybertrain::Cast.int(value)
     when :ticket then self.ticket = value if parent_value__assoc?(value)
     when :tag then self.tag = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

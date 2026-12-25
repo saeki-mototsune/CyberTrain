@@ -1,5 +1,5 @@
 ---
-source_sha256: cae75208a35327c76d6a3c929c7a429bad73cceb9b60ae08aca9f16a3e38d930
+source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -201,13 +201,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` — ошибка, хотя исключения нет: запись отбрасывает ключ, и значение никогда не сохраняется. Исправляйте её так же, как опечатку в имени столбца.
+`model-unassignable-key` — это `Cybertrain::UnknownAttributeError`, которую строка бросает при выполнении. Исправляйте её так же, как опечатку в имени столбца.
 
 Чтобы узнать, что такое `@article`, проверка идёт по коду, который его задаёт: класс модели, запись, отношение, Array записей, String, Time. Она сообщает об имени, только если смогла прочитать все места, дающие значение, и ни у одного из возможных там классов этого имени нет. Поэтому она молчит о параметре метода, если не видит всех, кто его вызывает, о переменной, которую задаёт непрочитанный метод, об Array, который может изменить код, за которым она не уследила, о методе, определённом дважды, и о классе, открытом через `method_missing`, `class_eval` или неизвестный `include`. О том, что значение может быть nil, не сообщается.
 
@@ -235,7 +235,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` указывает на место чтения и называет место, где создан список; исправление, `.includes(:comments)`, пишется там ([Предзагрузка через `includes`](associations.md#preloading-with-includes)). Правило следует за списком через переменные экземпляра, шаблоны, партиалы, компоненты, хелперы и методы самих моделей. Исправление является правкой, только если каждая запись списка доходит до чтения всей ассоциации. Если условие может отсеять часть записей или Ruby читает лишь часть (`article.comments.size`, `first`, `limit(3)`), загрузка всего может стоить больше, чем сберегает: тогда `fix:` — это подсказка, например один запрос для всех записей (`count_by`) или кеш счётчика. Правило молчит о чтении, которое выбирает условие на саму запись, если список загружает ассоциацию, если буквальный предел списка не больше пяти или предел не удаётся прочитать, внутри кешируемого фрагмента (`cache`), если за списком нельзя проследить и если запрос стоит рядом с записью в том же цикле. `count`, `exists?` и `pluck` обращаются к базе данных, даже когда ассоциация загружена: используйте там `size`, `empty?` или `to_a`. `find`, `find_by` и `first` у отношения не загружают ничего из названного в `includes`: передайте это следующему запросу, `room.messages.includes(:user)`.
+`n-plus-one` указывает на место чтения и называет место, где создан список; исправление, `.includes(:comments)`, пишется там ([Предзагрузка через `includes`](associations.md#preloading-with-includes)). Правило следует за списком через переменные экземпляра, шаблоны, партиалы, компоненты, хелперы и методы самих моделей. Исправление является правкой, только если каждая запись списка доходит до чтения всей ассоциации. Если условие может отсеять часть записей или Ruby читает лишь часть (`article.comments.size`, `first`, `limit(3)`), загрузка всего может стоить больше, чем сберегает: тогда `fix:` — это подсказка, например один запрос для всех записей (`count_by`) или кеш счётчика. Правило молчит о чтении, которое выбирает условие на саму запись, если список загружает ассоциацию, если буквальный предел списка не больше пяти или предел не удаётся прочитать, внутри кешируемого фрагмента (`cache`), если за списком нельзя проследить и если запрос стоит рядом с записью в том же цикле. `count`, `exists?` и `pluck` обращаются к базе данных, даже когда ассоциация загружена: используйте там `size`, `empty?` или `to_a`.
 
 Индекс учитывается, если его первый столбец — тот, о котором спрашивают, создан ли он миграцией через `add_index` или на SQL. Исправление — строка для новой миграции. На MySQL `index-foreign-key` молчит: внешние ключи она индексирует сама. `index-order-limit` смотрит только на даты и время — порядок растущего списка. Если таблица останется маленькой, скажите об этом в комментарии ([Отключение правила](#switching-a-rule-off)).
 
@@ -257,7 +257,7 @@ end
 ```text вывод — cybertrain check
 this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
 Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
-Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+Article has no attribute "email": it raises when a request sends it [params-unassignable]
 ```
 
 По `model:` или `url:` проверка знает, каким действиям отправляется форма, и следит за тем, что они читают: `permit`, `expect`, `params[:name]`, а также колбэки и concerns, которые выполняются вместе с ними. Отключённое поле, поле только для чтения, поле, нужное лишь скрипту (`data:`), и поле, имя которого встречается в коде где-то ещё, не проверяются, как и действие, передающее параметры туда, куда проверка последовать не может. `<input>`, написанный на HTML, не рассматривается.

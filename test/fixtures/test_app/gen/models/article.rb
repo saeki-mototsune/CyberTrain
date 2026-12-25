@@ -271,6 +271,7 @@ class Article < Cybertrain::Model
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :author then self.author = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

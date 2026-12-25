@@ -13,10 +13,11 @@
 #   cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]
 #   cybertrain generate mailer NAME [action ...] [--force]
 #   cybertrain generate task NAMESPACE [action ...] [--force]
-#   cybertrain generate NAME ... (an installed gem's generator) | generate --help
+#   cybertrain generate NAME ... (a package's or an installed gem's generator) | generate --help
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | spin ARGS...
 #   cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]
-#   cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]
+#   cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N]
+#                   [FILE|DIR ...] [-n NAME|-n /TEXT/]
 #   cybertrain check [--format=json|text] [--strict] [--enable=RULE,...] | gen
 #   cybertrain update [VERSION] [--skip-test]
 #   cybertrain importmap pin NAME[@VERSION] [--download]
@@ -237,7 +238,7 @@ module Cybertrain
             The rules of `cybertrain check` run first, and an error of
             theirs exits 1 before anything is built; --skip-check goes
             without.
-        cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]
+        cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]
             Run the application's tests (test/**/*_test.rb and test/*.rb)
             as one program, gen/tests.rb, after generating. By default
             under CRuby: nothing is compiled and Spinel is not needed. The
@@ -246,6 +247,12 @@ module Cybertrain
             the application, into build/test/tests when a source is newer
             than it. Spinel refuses code that CRuby runs, so a change is
             done once this run passes.
+            -O LEVEL, --jobs=N, --split-parts=N: only with --compiled, given
+            to spinel as they are. -O 0 compiles soonest, for a quick check;
+            without it the level is 2, a release's. --jobs=N compiles the
+            generated C as N parts at once, and with --split-parts=M as M
+            parts, N at a time. Another level or another number of parts
+            compiles the tests again.
             FILE or DIR keeps the tests of those files; -n NAME the test
             named NAME (or its method name, test_...); -n /TEXT/ the tests
             whose name contains TEXT. A filter never recompiles. Exits 1
@@ -933,7 +940,7 @@ module Cybertrain
       else
         raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate agent_tokens`, `generate helper`, " \
                                "`generate component`, `generate job`, `generate mailer` and `generate task` are supported here " \
-                               "(a gem's generator needs the cybertrain that `gem install cybertrain` installs)"
+                               "(a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)"
       end
       0
     end

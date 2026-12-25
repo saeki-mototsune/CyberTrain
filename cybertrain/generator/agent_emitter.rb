@@ -309,7 +309,7 @@ module Cybertrain
       def self.ids_unwritten?(name, model)
         table_model = model.agent_table_model
         plan = ids_plan(name, model)
-        return false if plan.kind != :has_many || table_model.own_methods.include?("#{name}=")
+        return false if plan.kind != :has_many || table_model.secure_defined.include?("#{name}=")
         return false if table_model.source_table.columns.any? { |column| column.name == name }
 
         !CollectionEmitter.writable_through?(plan)

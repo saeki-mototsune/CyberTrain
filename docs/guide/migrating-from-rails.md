@@ -351,7 +351,9 @@ generated models use and Rails' tables lack. The generated models read
 `email_address` and `password_digest`: where Rails keeps the address and the
 digest under other names (Devise's `email` and `encrypted_password`), copy
 them into the new columns in the same migration. Devise's digests are bcrypt
-too, unless `config.pepper` is set.
+too, unless `config.pepper` is set. To port Rails' own sign-in pages instead,
+keep `has_secure_password` in `User`
+([Passwords and signed tokens](models.md#passwords-and-signed-tokens)).
 
 Users keep their passwords. `Cybertrain::Password.verify?` reads the bcrypt
 digests `has_secure_password` wrote, and the generated sign-in replaces each
@@ -460,6 +462,9 @@ end
   methods; `class Article` needs no superclass. Queries that return a value
   have a typed form, `pluck_int`, `maximum_int`, and a Time range is
   `where_between` ([Querying beyond `where`](models.md#querying-beyond-where)).
+  `has_secure_password` and `generates_token_for` stay as they are, except that
+  the token's block takes the record
+  ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)).
 - Views: ERB is interpreted against a fixed set of methods, so a view calls
   the models' attributes and the helpers, not arbitrary Ruby; move logic into
   helpers or the controller

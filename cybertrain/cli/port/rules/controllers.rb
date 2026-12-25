@@ -186,10 +186,9 @@ module Cybertrain
         define "controllers.def_new", :rewrite, :S, doc: "docs/compatibility.md",
           found: "`def new`",
           write: "`def new_action`"
-        define "controllers.allow_browser", :unsupported, :S, doc: design,
-          found: "`allow_browser`",
-          write: "drop it with public/406-unsupported-browser.html, or write a `before_action` that reads " \
-                 "`request.header(\"user-agent\")` (`:modern` is Safari 17.2, Chrome 120, Firefox 121, Opera 106)"
+        define "controllers.allow_browser", :rewrite, :S, doc: "docs/guide/requests.md",
+          found: "`allow_browser` with a lambda as `block:`",
+          write: "a method that answers, and its name: `block: :old_browser`"
         define "controllers.importmap_etag", :rewrite, :S, doc: routing,
           found: "`stale_when_importmap_changes`",
           write: "delete: ETags already include the build"
@@ -354,8 +353,9 @@ module Cybertrain
           found: "`render action:`",
           write: "`render :name`"
         define "controllers.render_template", :rewrite, :M, doc: controller,
-          found: "`render` of another controller's template or a file",
-          write: "a template in this controller's directory, or `render partial: \"comments/comment\"`"
+          found: "`render template:` and `render file:`",
+          write: "`render \"comments/index\"`, a template by its path below app/views; a file outside it is read " \
+                 "with `File.read` and given to `render html:`"
         define "controllers.render_formats", :rewrite, :S, doc: controller,
           found: "`render formats:` / `variants:`",
           write: "a template named for the format, `show.html.erb`, and `content_type:`"
@@ -544,9 +544,6 @@ module Cybertrain
         define "controllers.time_zone", :rewrite, :S, doc: "cybertrain/zoned_time.rb",
           found: "`ActiveSupport::TimeZone[name]`",
           write: "`Time.find_zone!(name)` and `rescue ArgumentError`: IANA names only, so a stored `Tokyo` is converted"
-        define "controllers.bang_write", :rewrite, :S, doc: "cybertrain/model.rb",
-          found: "`destroy!` / `update!`",
-          write: "`destroy`; `assign_attributes(...)`, then `save!`"
         define "controllers.logger", :rewrite, :S, doc: "docs/guide/logs-and-errors.md",
           found: "`Rails.logger` / `logger`",
           write: "`Cybertrain.logger`"
@@ -573,7 +570,8 @@ module Cybertrain
           write: "the client's own limits: `Cybertrain::HttpClient.new(timeout: 5, deadline: 15)`"
         define "controllers.pagination", :rewrite, :M, doc: "docs/guide/models.md",
           found: "pagination by a gem",
-          write: "`@page = articles.page(params.page_number, per: 20)`, and `paginate` in the view"
+          write: "`@page = articles.page(params.page_number, per: 20)`, and `paginate` in the view; " \
+                 "a parameter other than `page` by `params.page_number(:p)` and `param: :p`"
       end
     end
   end

@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 3da3398c8f8f2f80cb95647c066a92224e016f5549620ec6243b203c56ca7757
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -185,6 +185,29 @@ client.close                                               # закрывает 
   простаивающие соединения, и клиентом можно пользоваться дальше;
   оставшиеся закрываются при выходе процесса. Дизайн:
   [docs/design.md](../design.md) D105.
+
+### Ограничения для одного вызова
+
+`get`, `post`, `request` и `get_to_file` принимают `timeout:` и `deadline:`,
+которые действуют только для этого вызова, поэтому один клиент вместе с
+сохранёнными им соединениями обслуживает запросы с разным запасом времени:
+
+```ruby
+CLIENT = Cybertrain::HttpClient.new(timeout: 5, deadline: 15, keep_alive: true, pool_size: 4)
+
+# ends_at: к какому моменту нужно ответить на этот запрос, по монотонным часам
+seconds = ends_at - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+CLIENT.post(url, body, timeout: seconds, deadline: seconds) if seconds > 0
+```
+
+- Если их не указать (или передать `nil`), действуют значения, заданные в
+  `new`. Значение может быть меньше или больше, чем у клиента; ноль и
+  отрицательное число вызывают `ArgumentError`, как и в `new`.
+- Они ограничивают вызов и тогда, когда он открывает новое соединение, и
+  тогда, когда использует сохранённое. При `redirects:` значение `deadline:`
+  покрывает все переходы вместе.
+- Сам клиент не меняется: каждый из потоков, которые им пользуются, может
+  задать свои значения.
 
 ### Потоковые и большие ответы
 
@@ -530,7 +553,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # никогда не содержит пароль
+  Cybertrain.logger.warn("mail: #{e.message}")   # никогда не содержит ни пароля, ни адреса
 end
 
 # Или явные настройки, в обход Config:
@@ -542,7 +565,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 | Переменная | Атрибут | По умолчанию |
 | --- | --- | --- |
-| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""` (`Mailer.new` возбуждает `ArgumentError`, пока она не задана) |
+| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""` (`Mailer.new` возбуждает `ArgumentError`, пока она не задана; в разработке письма вместо этого идут [в журнал](#mail-in-the-log-in-development)) |
 | `CYBERTRAIN_SMTP_PORT` | `smtp_port` | `0`: 587 для `starttls`, 465 для `tls`, 25 для `none` |
 | `CYBERTRAIN_SMTP_USER` | `smtp_user` | `""`: без AUTH |
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""` (секрет) |
@@ -572,9 +595,18 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   пользователь (сервер должен предлагать PLAIN), `MAIL FROM`, по одному
   `RCPT TO` на получателя, `DATA`, `QUIT`. Ответ с другим кодом — это
   `Mailer::RejectedError`, чей `smtp_code` — код сервера (421, 535,
-  550, ...), а сообщение содержит шаг и текст сервера. Возвращаемое значение —
+  550, ...), а сообщение содержит сервер, шаг и код
+  (`smtp.example.com:465: RCPT TO rejected with 550`). Возвращаемое значение —
   ответ сервера на сообщение (`"250 2.0.0 Ok: queued
   as ..."`).
+- **В сообщении об ошибке нет адресов.** Именно сообщение остаётся в логах, в
+  `last_error` задачи и в отчётах об ошибках, поэтому ни одна `Mailer::Error`
+  не называет в нём отправителя или получателя. Подробности `RejectedError`
+  доступны только через её методы чтения: `smtp_step` (`"AUTH"`,
+  `"MAIL FROM"`, `"RCPT TO"`, `"DATA"`, ...), `smtp_reply` (текст сервера, в
+  котором часто приводится адрес) и `smtp_recipient` (отвергнутый адрес, `""`,
+  если шаг — не `RCPT TO`). Записывайте последние два только туда, где адрес
+  можно хранить.
 - **Сообщение:** `Date`, `From`, `To`, `Subject`, `MIME-Version: 1.0`,
   `Content-Type: text/plain; charset=UTF-8` (про HTML-письмо — ниже). Тема не в ASCII кодируется по
   RFC 2047 (`=?UTF-8?B?...?=`, с разбиением между символами). Концы строк тела
@@ -604,6 +636,44 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   `cybertrain/rate_limit`, в `bin/<app>.rb` и `bin/db.rb`.
 - **Пока нет:** AUTH LOGIN/CRAM-MD5, адресов SMTPUTF8, конвейеризации. `deliver` выполняется в вызывающем потоке —
   зелёном потоке, как запрос.
+
+### Письма в журнале при разработке
+
+В окружении development, если не заданы ни `CYBERTRAIN_SMTP_HOST`, ни способ
+доставки, письмо не отправляется, а записывается в журнал. Так по ссылке из
+письма можно перейти ещё до того, как появится SMTP-сервер:
+
+```text вывод — ./blog server
+2026-11-14T09:30:01.204Z INFO [mail] Mail logged, not sent (mail_delivery_method :log)
+2026-11-14T09:30:01.204Z INFO [mail] From: app@example.com
+2026-11-14T09:30:01.204Z INFO [mail] To: ada@example.com
+2026-11-14T09:30:01.204Z INFO [mail] Subject: Reset your password
+2026-11-14T09:30:01.204Z INFO [mail] Body:
+2026-11-14T09:30:01.204Z INFO [mail] Choose a new password:
+2026-11-14T09:30:01.204Z INFO [mail] http://localhost:3000/passwords/eyJfY3Qi/edit
+```
+
+Каждая строка текстового тела — отдельная строка журнала, в том числе при
+`c.log_format = :json`; у письма без текстового тела записывается HTML. Cc,
+Bcc, а также имя, тип и размер каждого вложения, если они есть, тоже занимают
+по строке. Уровень этих строк — `info`: при более высоком `log_level`
+ничего не записывается, хотя доставка считается успешной.
+
+- **Письмо проверяется так же, как при отправке**, поэтому отправитель всё
+  равно нужен: `default from:` в классе писем или `CYBERTRAIN_SMTP_FROM`.
+- **Если хост задан, development отправляет письма.** Чтобы всё же писать их в
+  журнал, выберите способ доставки: `CYBERTRAIN_MAIL_DELIVERY_METHOD=log` или
+  `Cybertrain.config.mail_delivery_method = :log`. Если выбран `:smtp`,
+  отсутствие хоста — ошибка и в development.
+- **Только development и test.** В этих строках есть ссылки для входа и сброса
+  пароля, поэтому в любом другом окружении `:log` останавливает загрузку
+  (`error: mail_delivery_method :log is for development and test only ...`), а
+  без хоста письмо не отправляется и не записывается: `Mailer.new` возбуждает
+  исключение. Если задан DSN телеметрии и включён `telemetry_logs`,
+  development отправляет эти строки вместе со ссылками и в коллектор
+  ([Журнал, трассировки и профили](logs-and-errors.md#logs-traces-and-profiles)).
+- `deliver_later`, перехватчики и наблюдатели работают как при отправке;
+  `Mailer.deliver` возвращает `Mailer::LOGGED_REPLY`.
 
 ### HTML-письма
 
@@ -710,10 +780,11 @@ UserMailer.welcome(user).deliver_now
   есть; `layout false` — без макета). Представление и макет `.text.erb`
   выводят `<%= %>` без экранирования, как Rails обращается с text/plain;
   HTML-варианты экранируют. Представления отрисовываются вне запроса:
-  помощники путей работают; помощники, привязанные к запросу (`*_url`,
-  `params`, `flash`, `current_page?`, `csrf_meta_tags` и другие), вызывают
-  `Views::OutsideRequest`, поэтому стройте ссылки из настройки
-  (сгенерированный `PasswordsMailer` принимает URL аргументом). `t(".greeting")` в представлении читает
+  помощники маршрутов работают и в представлениях, и в действиях, а `*_url`
+  начинается с `Cybertrain.url_root`, поэтому задайте его в `config/app.rb`
+  (иначе это `http://localhost:3000`). Помощники, привязанные к запросу
+  (`params`, `flash`, `current_page?`, `csrf_meta_tags` и другие), вызывают
+  `Views::OutsideRequest`. `t(".greeting")` в представлении читает
   `user_mailer.welcome.greeting`.
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
   Пропущенная тема берётся из словаря, `user_mailer.welcome.subject`, иначе

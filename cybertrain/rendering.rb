@@ -80,7 +80,8 @@ module Cybertrain
     # <name>.<format>.erb, never in a layout (layouts are HTML).
     # @param owner [String] the controller's class name, for the messages
     # @param dir [String] the controller's view directory
-    # @param name [String] the template's name in it
+    # @param name [String] the template's name in it, or one of another
+    #   directory with it ("sessions/new")
     # @param env [Hash{String => Object}] {.page_env}'s
     # @param helpers [Template::Helpers]
     # @param layout [String] the layout's name, "" for none
@@ -97,7 +98,7 @@ module Cybertrain
 
       return engine.render(format_template(dir, name, format), env, helpers) unless format == :html
 
-      path = "#{dir}/#{name}"
+      path = template_path(dir, name)
       return engine.render(path, env, helpers) if layout.empty?
       return engine.render_with_layout(path, layout, env, helpers) if engine.exists?(layout)
       # The default layout is optional: without it, pages render bare.
@@ -206,7 +207,14 @@ module Cybertrain
 
     # "articles/index.csv.erb": the template of a format other than html.
     def self.format_template(dir, name, format)
-      "#{dir}/#{name}.#{format}.erb"
+      "#{template_path(dir, name)}.#{format}.erb"
+    end
+
+    # A name with a `/` is a template of the directory it names, as Rails'
+    # `render "sessions/new"`; a partial it renders by a bare name is still
+    # looked up in the controller's own directory.
+    def self.template_path(dir, name)
+      name.include?("/") ? name.delete_prefix("/") : "#{dir}/#{name}"
     end
 
     # The layout `render layout: name` names: `"layouts/<name>"`, or

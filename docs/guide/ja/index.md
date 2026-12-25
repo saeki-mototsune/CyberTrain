@@ -1,5 +1,5 @@
 ---
-source_sha256: 5d8d21c652719c2b1841d927028f068300b85df68c065ee85efd6ecc258d3355
+source_sha256: efe872e2af6a69575ee9fb430f2b5906a6c001581922700ac7d031a9a187e1a4
 title: ガイド
 description: "CyberTrain のガイド一覧。ブログを一歩ずつ作るチュートリアル、応用チュートリアル、モデルからテストまでフレームワークの分野ごとのガイド。"
 ---
@@ -30,5 +30,5 @@ API リファレンス以外に CyberTrain のドキュメントが扱うすべ�
 - [**アプリケーションを検査する**](check.md) — `cybertrain check`：存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を 1 秒ほどで見つけ、人向けの表示と、プログラムや AI エージェント向けの JSON で出す
 - [**Rails からの移行**](migrating-from-rails.md) — Rails アプリケーションを移す：cybertrain-rails gem で 1 ルートずつ、または一度に全部。移植のときに各ファイルに必要な書き換え
 - [**アップグレード**](upgrading.md) — アプリケーションを新しいリリースに移す：コマンド付きのステップごとの手順と、各リリースの注意点
-- [**gem のジェネレータ**](generator-gems.md) — インストールした gem が `cybertrain generate` に加えるジェネレータの使い方と書き方：spin パッケージと組にする gem
+- [**gem のジェネレータ**](generator-gems.md) — spin パッケージやインストールした gem が `cybertrain generate` に加えるジェネレータの使い方と書き方
 - [**テンプレート言語**](template-language.md) — ヘルパー、コンポーネント、フォームビルダー、`app/views/**/*.html.erb` のテンプレートが呼び出せるもの

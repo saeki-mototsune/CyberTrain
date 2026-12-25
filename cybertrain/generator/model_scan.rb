@@ -5,6 +5,7 @@ require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/enum_scan"
 require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/current_scan"
+require "cybertrain/generator/secure_password_emitter"
 
 module Cybertrain
   module Gen
@@ -72,7 +73,7 @@ module Cybertrain
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
                   :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts,
-                  :attr_writers
+                  :secure_passwords, :attr_writers
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -110,10 +111,20 @@ module Cybertrain
         @class_line = 0
         @attachments = AttachmentInfo.none
         @rich_texts = AttachmentInfo.none
+        @secure_passwords = SecurePasswordInfo.none
         @attr_writers = Array.new(0) { "" }
       end
 
-      # A name of an `attr_writer` or `attr_accessor` line, once each.
+      # A `has_secure_password` line (D256), once per attribute.
+      def add_secure_password(info)
+        @secure_passwords.each { |s| return nil if s.secure_name == info.secure_name }
+        @secure_passwords << info
+        nil
+      end
+
+      # A public writer the model file has (`def nick=(text)`, or
+      # `attr_accessor :nick`), its name without the `=`: what
+      # assign_attributes calls for a name that is no column.
       def add_attr_writer(name)
         @attr_writers << name unless @attr_writers.include?(name)
         nil
@@ -362,9 +373,10 @@ module Cybertrain
         time_cells cell_rows refuse_having select_from_sql having_sql
         add_include includes_names records_preloaded? mark_records_preloaded drop_preloaded preload_association
         copy_chain_to take_chain take_having take_select set_select select missing_columns record_columns_sql load_record
+        load_one preload_included
         statement_name__sql
         add_nested_include nested_include_paths take_nested_includes include_path preload_nested
-        includes preload preloaded empty?
+        includes preload preloaded empty? any? none? many?
         where not where_sql where_like where_between or order order_sql limit offset distinct none to_a each
         first last find_by find_by! find find_or_create_by find_or_initialize_by destroy_all find_each size
         record_from_row empty_records record_column_names same_relation create_record build_record record_class_name
@@ -386,7 +398,9 @@ module Cybertrain
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
         bulk_empty_row bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
         bulk_updated_columns bulk_write_and_select bulk_key_rows bulk_key_index bulk_found_row bulk_index_rows bulk_row_key bulk_unique_key
-        has_secure_token generate_unique_secure_token secure_token_length enum enum_stored enum_cell enum_column?
+        has_secure_token generate_unique_secure_token secure_token_length has_secure_password generates_token_for
+        find_by_token_for find_by_token_for! row_found__sql?
+        credential__secure finders__secure token_key__secure token_label__secure enum enum_stored enum_cell enum_column?
         accepts_nested_attributes_for nested_all_blank? nested_assignable nested_destroy? nested_entries nested_errors
         nested_id nested_index? nested_not_found! nested_single nested_string_keys
         enum_rows enum_row has_one_attached has_many_attached has_rich_text
@@ -400,8 +414,9 @@ module Cybertrain
       # time, so one the scan passed over would be lost without a word.
       # script/check-reserved-names compares it with model.rb.
       MACROS = %w[accepts_nested_attributes_for attribute belongs_to delegated_type encrypts enum has_many
-                  has_many_attached has_one has_one_attached has_rich_text has_secure_token normalizes scope
-                  store_accessor validate validates validates_associated validates_each validates_with].freeze
+                  has_many_attached has_one has_one_attached has_rich_text has_secure_password has_secure_token
+                  normalizes scope store_accessor validate validates validates_associated validates_each
+                  validates_with].freeze
 
       # How each is written, for the refusal of one gen cannot read.
       MACRO_USAGE = {
@@ -416,6 +431,7 @@ module Cybertrain
         "has_one" => "has_one :name, option: value",
         "has_one_attached" => "has_one_attached :name",
         "has_rich_text" => "has_rich_text :name",
+        "has_secure_password" => "has_secure_password",
         "has_secure_token" => "has_secure_token :name",
         "normalizes" => "normalizes :name, with: -> value { value.strip }",
         "scope" => "scope :name, ->(args) { ... }",
@@ -485,13 +501,14 @@ module Cybertrain
         conditions = Array.new(0) { "" }
         condition_lines = Array.new(0) { 0 }
         defined = Array.new(0) { "" }
-        attr_writers = Array.new(0) { "" }
         encrypted = Array.new(0) { "" }
         encrypted_lines = Array.new(0) { 0 }
         secure_tokens = Array.new(0) { "" }
         secure_token_lines = Array.new(0) { 0 }
         attachments = AttachmentInfo.none
         rich_texts = AttachmentInfo.none
+        secure_passwords = SecurePasswordInfo.none
+        writers = Array.new(0) { "" }
         locking_column = ""
         locking_line = 0
         nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
@@ -624,6 +641,8 @@ module Cybertrain
           elsif def_indent < 0 && secure_token_line?(line)
             secure_tokens << secure_token_on(file, line, lineno)
             secure_token_lines << lineno
+          elsif def_indent < 0 && SecurePasswordEmitter.line?(line)
+            secure_passwords << secure_password_on(file, line, lineno)
           elsif def_indent < 0 && nested_line?(line)
             nested_on(file, line, lineno).each { |n| nested << n }
           elsif def_indent < 0 && AttributesScan.line?(line)
@@ -662,8 +681,9 @@ module Cybertrain
                   virtuals << name
                   virtual_lines << scanned.virtual_lines[k]
                 end
-                scanned.attr_writers.each { |name| attr_writers << name }
                 scanned.enums.each { |e| enums << checked_enum(e, enums) }
+                scanned.secure_passwords.each { |sp| secure_passwords << sp }
+                scanned.attr_writers.each { |w| writers << w }
                 # The concerns its `included` body includes, spliced after it.
                 scanned.concern_names.each do |inner|
                   next if concern_names.include?(inner)
@@ -680,13 +700,6 @@ module Cybertrain
           else
             defined_name = def_name(line)
             defined << defined_name if def_indent < 0 && defined_name != "" && !defined.include?(defined_name)
-            # A writer counts under its own name too: `def tag_ids=(ids)` is
-            # "tag_ids" and "tag_ids=".
-            defined << "#{defined_name}=" if def_indent < 0 && writer_def?(line, defined_name)
-            if def_indent < 0 && attr_writer_line?(line)
-              call = view.text_of(lineno - 1, view.statement_end(lineno - 1))
-              attr_writer_names(call).each { |name| attr_writers << name }
-            end
             if Unread.include_line?(code)
               ConcernScan.refuse_unread_include("#{lineno} #{view.code_of(lineno - 1, view.statement_end(lineno - 1))}",
                                                 concerns, ControllerScan.app_path(file))
@@ -694,6 +707,11 @@ module Cybertrain
             unless in_private || hidden_def
               name = view_method_name(line)
               methods << name if name != "" && !methods.include?(name)
+              if def_indent < 0
+                # An attr_accessor's names may go on over the next lines.
+                whole = line.start_with?("attr_") ? view.text_of(lineno - 1, view.statement_end(lineno - 1)) : line
+                writers_on(whole.strip).each { |w| writers << w }
+              end
             end
           end
           def_indent = indent if class_name != "" && def_indent < 0 && skip_indent < 0 && def_opens_body?(line)
@@ -713,7 +731,8 @@ module Cybertrain
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
         attachments.each { |a| info.add_attachment(a) }
         rich_texts.each { |a| info.add_rich_text(a) }
-        attr_writers.each { |name| info.add_attr_writer(name) }
+        secure_passwords.each { |sp| info.add_secure_password(sp) }
+        writers.each { |w| info.add_attr_writer(w) }
         info.assign_locking_column(locking_column, locking_line) unless locking_column == ""
         info.assign_superclass(superclass, class_line)
         nested.each { |n| info.add_nested(n) }
@@ -1641,6 +1660,26 @@ module Cybertrain
         out
       end
 
+      # SecurePasswordEmitter.read_line's refusal as an Error of this scan.
+      def self.secure_password_on(file, line, lineno)
+        SecurePasswordEmitter.read_line(file, line, lineno, "#{file}:#{lineno}")
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
+      # The writers a line defines: `def nick=(text)`, `attr_accessor :nick,
+      # :other`, `attr_writer :nick`.
+      def self.writers_on(line)
+        out = Array.new(0) { "" }
+        defined = line.match(/\Adef\s+([a-z_][a-zA-Z0-9_]*)=\(/)
+        if defined
+          out << defined[1].to_s
+        elsif line.match?(/\Aattr_(accessor|writer)[ (]/)
+          line.scan(/:([a-z_][a-zA-Z0-9_]*)/) { |found| out << found[0].to_s }
+        end
+        out
+      end
+
       # The name of any instance method a line defines (`def check`,
       # `def ready?(x)`, `def ok = 1`); "" for any other line and for
       # `def self.x`.
@@ -1652,29 +1691,6 @@ module Cybertrain
 
         name = method_name_at(rest, 0)
         name == "initialize" ? "" : name
-      end
-
-      def self.attr_writer_line?(line)
-        text = line.sub("(", " ")
-        text.start_with?("attr_writer ") || text.start_with?("attr_accessor ")
-      end
-
-      # The names of `attr_writer :a, :b` or `attr_accessor(:a)`.
-      def self.attr_writer_names(text)
-        names = Array.new(0) { "" }
-        at = text.index(":")
-        return names if at.nil?
-
-        text[at, text.size - at].to_s.delete_suffix(")").split(",").each do |part|
-          name = part.strip
-          names << name[1, name.size - 1].to_s if name.start_with?(":")
-        end
-        names
-      end
-
-      # Whether the line is the `def name=(value)` of a writer.
-      def self.writer_def?(line, name)
-        name != "" && line[4, line.size - 4].to_s.lstrip.start_with?("#{name}=")
       end
 
       # "has_many", "has_one" or "belongs_to" when the line calls that macro

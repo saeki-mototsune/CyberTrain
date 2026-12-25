@@ -355,7 +355,7 @@ module Cybertrain
         def request_bound?(node, name)
           return false if T::MISSING.key?(name) || (node.variable_call? && local?(name))
 
-          name.end_with?("_url") || T::REQUEST_BOUND.include?(name)
+          T::REQUEST_BOUND.include?(name)
         end
 
         # Rails' names that are called without arguments; any other bare name

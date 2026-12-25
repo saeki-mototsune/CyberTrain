@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 3da3398c8f8f2f80cb95647c066a92224e016f5549620ec6243b203c56ca7757
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -196,6 +196,28 @@ client.close                                               # ferme les connexion
   connexions inactives et laisse le client utilisable&nbsp;; la fin du
   processus ferme celles qui restent. La conception&nbsp;:
   [docs/design.md](../design.md) D105.
+
+### Limites pour un seul appel
+
+`get`, `post`, `request` et `get_to_file` acceptent `timeout:` et `deadline:`
+pour cet appel seulement&nbsp;: un même client, avec les connexions qu’il
+garde, sert ainsi des requêtes dont le budget de temps diffère&nbsp;:
+
+```ruby
+CLIENT = Cybertrain::HttpClient.new(timeout: 5, deadline: 15, keep_alive: true, pool_size: 4)
+
+# ends_at : l’instant où cette requête doit avoir répondu, sur l’horloge monotone
+seconds = ends_at - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+CLIENT.post(url, body, timeout: seconds, deadline: seconds) if seconds > 0
+```
+
+- Omis (ou `nil`), ce sont les valeurs données à `new` qui s’appliquent. Une
+  valeur peut être plus courte ou plus longue que celle du client&nbsp;; zéro ou
+  moins lève une `ArgumentError`, comme dans `new`.
+- Elles bornent l’appel, qu’il ouvre une connexion ou réutilise une connexion
+  gardée. Avec `redirects:`, `deadline:` couvre tous les sauts ensemble.
+- Le client n’est pas modifié&nbsp;: les threads qui le partagent peuvent donner
+  chacun leurs propres valeurs.
 
 ### Réponses en flux et volumineuses
 
@@ -555,7 +577,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # ne contient jamais le mot de passe
+  Cybertrain.logger.warn("mail: #{e.message}")   # ne contient jamais ni le mot de passe ni une adresse
 end
 
 # Ou des réglages explicites, sans passer par Config :
@@ -567,7 +589,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 | Variable | Attribut | Par défaut |
 | --- | --- | --- |
-| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""` (`Mailer.new` lève `ArgumentError` tant qu’il n’est pas défini) |
+| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""` (`Mailer.new` lève `ArgumentError` tant qu’il n’est pas défini&nbsp;; en développement, les e-mails vont plutôt [dans le journal](#mail-in-the-log-in-development)) |
 | `CYBERTRAIN_SMTP_PORT` | `smtp_port` | `0`&nbsp;: 587 pour `starttls`, 465 pour `tls`, 25 pour `none` |
 | `CYBERTRAIN_SMTP_USER` | `smtp_user` | `""`&nbsp;: pas d’AUTH |
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""` (secret) |
@@ -601,9 +623,19 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   PLAIN), `MAIL FROM`, un `RCPT TO` par destinataire, `DATA`, `QUIT`. Une
   réponse avec un autre code est une `Mailer::RejectedError` dont le
   `smtp_code` est celui du serveur (421, 535, 550, ...) et dont le message
-  contient l’étape et le texte du serveur. La valeur de retour est la réponse
-  du serveur au message (`"250 2.0.0 Ok: queued
+  contient le serveur, l’étape et le code
+  (`smtp.example.com:465: RCPT TO rejected with 550`). La valeur de retour
+  est la réponse du serveur au message (`"250 2.0.0 Ok: queued
   as ..."`).
+- **Le message d’une erreur ne contient aucune adresse.** C’est le message que
+  conservent les journaux, le `last_error` d’un job et les rapports
+  d’erreur&nbsp;: aucune `Mailer::Error` n’y nomme donc l’expéditeur ni un
+  destinataire. Une `RejectedError` donne les détails dans ses lecteurs, et là
+  seulement&nbsp;: `smtp_step` (`"AUTH"`, `"MAIL FROM"`, `"RCPT TO"`,
+  `"DATA"`, ...), `smtp_reply` (le texte du serveur, qui cite souvent
+  l’adresse) et `smtp_recipient` (l’adresse refusée, `""` quand l’étape n’est
+  pas `RCPT TO`). Ne journalisez les deux derniers que là où une adresse peut
+  être conservée.
 - **Le message&nbsp;:** `Date`, `From`, `To`, `Subject`, `MIME-Version: 1.0`,
   `Content-Type: text/plain; charset=UTF-8` (pour un message HTML, voir
   plus bas). Un sujet non ASCII est encodé selon
@@ -635,6 +667,45 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 - **Pas encore&nbsp;:** AUTH LOGIN/CRAM-MD5, les adresses SMTPUTF8, le
   pipelining. `deliver` s’exécute sur le thread
   appelant, un green thread comme une requête.
+
+### Les e-mails dans le journal, en développement
+
+En développement, sans `CYBERTRAIN_SMTP_HOST` ni méthode d’envoi choisie, un
+e-mail est écrit dans le journal au lieu d’être envoyé. On peut ainsi suivre
+le lien qu’il contient avant d’avoir un serveur SMTP&nbsp;:
+
+```text sortie — ./blog server
+2026-11-14T09:30:01.204Z INFO [mail] Mail logged, not sent (mail_delivery_method :log)
+2026-11-14T09:30:01.204Z INFO [mail] From: app@example.com
+2026-11-14T09:30:01.204Z INFO [mail] To: ada@example.com
+2026-11-14T09:30:01.204Z INFO [mail] Subject: Reset your password
+2026-11-14T09:30:01.204Z INFO [mail] Body:
+2026-11-14T09:30:01.204Z INFO [mail] Choose a new password:
+2026-11-14T09:30:01.204Z INFO [mail] http://localhost:3000/passwords/eyJfY3Qi/edit
+```
+
+Chaque ligne du corps en texte est une ligne du journal, y compris avec
+`c.log_format = :json`&nbsp;; pour un e-mail sans corps en texte, c’est le HTML
+qui est écrit. Cc, Bcc, ainsi que le nom, le type et la taille de chaque pièce
+jointe, s’il y en a, ont aussi leur ligne. Ces lignes sont au niveau `info`&nbsp;:
+avec un `log_level` plus élevé, rien n’est écrit, bien que l’envoi réussisse.
+
+- **Le message est vérifié comme pour un envoi**&nbsp;: il lui faut donc
+  toujours un expéditeur, le `default from:` d’un mailer ou
+  `CYBERTRAIN_SMTP_FROM`.
+- **Avec un hôte, le développement envoie.** Pour écrire quand même dans le
+  journal, choisissez la méthode&nbsp;: `CYBERTRAIN_MAIL_DELIVERY_METHOD=log`,
+  ou `Cybertrain.config.mail_delivery_method = :log`. Si `:smtp` est choisi,
+  l’absence d’hôte est une erreur en développement aussi.
+- **Développement et test seulement.** Ces lignes contiennent des liens de
+  connexion et de réinitialisation&nbsp;: dans tout autre environnement, `:log`
+  arrête le démarrage (`error: mail_delivery_method :log is for development and
+  test only ...`), et sans hôte rien n’est envoyé ni écrit&nbsp;: `Mailer.new`
+  lève une exception. Avec un DSN de télémétrie et `telemetry_logs` activé, le
+  développement envoie aussi ces lignes, liens compris, au collecteur
+  ([Journaux, traces et profils](logs-and-errors.md#logs-traces-and-profiles)).
+- `deliver_later`, les intercepteurs et les observateurs fonctionnent comme
+  pour un envoi&nbsp;; `Mailer.deliver` renvoie `Mailer::LOGGED_REPLY`.
 
 ### Mail HTML
 
@@ -743,10 +814,11 @@ UserMailer.welcome(user).deliver_now
   existe&nbsp;; `layout false` pour aucun). Une vue et un layout `.text.erb`
   affichent `<%= %>` sans échappement, comme Rails traite le text/plain&nbsp;;
   ceux en HTML échappent. Les vues sont rendues hors d’une requête&nbsp;: les
-  helpers de chemin marchent&nbsp;; les helpers liés à la requête (les helpers
-  `*_url`, `params`, `flash`, `current_page?`, `csrf_meta_tags`, ...) lèvent
-  `Views::OutsideRequest`, donc construisez les liens à partir d’un réglage
-  (le `PasswordsMailer` généré prend l’URL en argument). `t(".greeting")` dans une vue lit
+  helpers de route marchent dans les vues et dans les actions, et un `*_url`
+  commence par `Cybertrain.url_root`&nbsp;: réglez-le dans `config/app.rb`
+  (`http://localhost:3000` sinon). Les helpers liés à la requête (`params`,
+  `flash`, `current_page?`, `csrf_meta_tags`, ...) lèvent
+  `Views::OutsideRequest`. `t(".greeting")` dans une vue lit
   `user_mailer.welcome.greeting`.
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
   Un sujet omis est celui du dictionnaire, `user_mailer.welcome.subject`,

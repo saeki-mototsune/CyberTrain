@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 3da3398c8f8f2f80cb95647c066a92224e016f5549620ec6243b203c56ca7757
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -70,6 +70,22 @@ client.close                                               # 关闭保持的连�
 - **`keep_alive: true`** 在响应之后保持连接打开，并在该连接上发送发往同一源（协议、主机和端口）的下一个请求。默认的 `false` 不变：每个请求一个连接，`Connection: close`。只有当 HTTP/1.1 响应没有 `Connection: close`，并且响应体在 `Content-Length` 或分块编码所指的位置结束时，连接才会被保持；读到连接关闭为止的响应体、正在跟随的重定向以及任何错误都会关闭连接。`pool_size:`（默认 1）是每个源保持的空闲连接数；多个线程同时发出的请求各自使用一个连接，归还时超过 `pool_size` 的连接会被关闭。
 - **服务器已关闭的连接**（服务器的空闲超时）会在写入请求之前被发现，无论是什么方法都会改为打开一个新连接。如果连接在请求写入之后、响应的第一个字节到达之前关闭，GET 或 HEAD 会在新连接上再发送一次；POST、PUT、PATCH 或 DELETE 会抛出 `HttpClient::RefusedError`（“... is not sent again”），不会重复，因为服务器可能已经处理了它。是否再次发送这样的请求由调用方决定。
 - `timeout`、`deadline`（整个请求，包括第二个连接）和 `max_body` 的含义与不使用 keep-alive 时相同。`close` 关闭空闲连接，客户端仍可继续使用；剩下的连接在进程退出时关闭。设计：[docs/design.md](../design.md) D105。
+
+### 单次调用的限制
+
+`get`、`post`、`request` 和 `get_to_file` 接受只对该次调用生效的 `timeout:` 和 `deadline:`，因此即使各个请求的时间预算不同，也可以共用一个客户端及其保持的连接：
+
+```ruby
+CLIENT = Cybertrain::HttpClient.new(timeout: 5, deadline: 15, keep_alive: true, pool_size: 4)
+
+# ends_at：本次请求必须完成应答的时刻（单调时钟）
+seconds = ends_at - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+CLIENT.post(url, body, timeout: seconds, deadline: seconds) if seconds > 0
+```
+
+- 省略（或为 `nil`）时，使用传给 `new` 的值。可以比客户端的值短，也可以更长；零或负数会抛出 `ArgumentError`，与 `new` 相同。
+- 无论该次调用是打开新连接还是复用保持的连接，它们都生效。使用 `redirects:` 时，`deadline:` 涵盖所有跳转的总时间。
+- 客户端本身不会改变：共用它的多个线程可以各自传入自己的值。
 
 ### 流式响应与大响应
 
@@ -211,7 +227,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # 从不包含密码
+  Cybertrain.logger.warn("mail: #{e.message}")   # 从不包含密码或地址
 end
 
 # 或者使用显式设置，绕过 Config：
@@ -223,7 +239,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 | 变量 | 属性 | 默认值 |
 | --- | --- | --- |
-| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""`（设置之前 `Mailer.new` 会抛出 `ArgumentError`） |
+| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""`（设置之前 `Mailer.new` 会抛出 `ArgumentError`；在开发环境中，邮件改为[写入日志](#mail-in-the-log-in-development)） |
 | `CYBERTRAIN_SMTP_PORT` | `smtp_port` | `0`：`starttls` 为 587，`tls` 为 465，`none` 为 25 |
 | `CYBERTRAIN_SMTP_USER` | `smtp_user` | `""`：不使用 AUTH |
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""`（机密） |
@@ -233,13 +249,35 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 - **TLS 模式。** `starttls` 以明文连接，要求服务器提供 STARTTLS（否则为 `Mailer::TLSError`），并在说任何其他内容之前升级连接；服务器在其 STARTTLS 应答之后以明文发送的字节永远不会被当作应答读取（握手会因此失败，引发 `Mailer::TLSError`）。`tls` 从第一个字节起就使用 TLS（端口 465）。两者都像 HTTP 客户端一样根据 `host` 检查证书（请给出主机名，而不是 IP 地址）。`none` 是明文，用于同一台机器上的中继或测试服务器：配置了用户时它会拒绝（在连接之前引发 `Mailer::InsecureError`），除非主机解析为环回地址，此时它只拨号该主机的环回地址。
 - **密码从不会被记录或显示。** 它不在启动横幅、`help`、日志或任何错误消息中；它只在 AUTH PLAIN 命令中通过 TLS 发送（或发往环回地址）。不要对持有密码的 `Mailer` 或 `Config` 使用 `p` 或 `inspect`。
 - **每次等待都有上限**，与[出站 HTTP](#outbound-http) 中一样：连接、TLS 的每一步以及每个应答最多等待 `timeout` 秒（默认 10 秒），整个投递最多 `deadline` 秒（默认 60 秒），否则为 `Mailer::TimeoutError`。域名解析会阻塞调用它的线程。
-- **对话过程**：220 问候、`EHLO`（名称为 `helo:`，默认 `localhost`）、`STARTTLS` 和再次 `EHLO`、设置了用户时的 `AUTH PLAIN`（服务器必须提供 PLAIN）、`MAIL FROM`、每个收件人一条 `RCPT TO`、`DATA`、`QUIT`。代码不符合预期的应答为 `Mailer::RejectedError`，其 `smtp_code` 是服务器给出的代码（421、535、550 等），其消息包含所在步骤和服务器的文本。返回值是服务器对该邮件的应答（`"250 2.0.0 Ok: queued
+- **对话过程**：220 问候、`EHLO`（名称为 `helo:`，默认 `localhost`）、`STARTTLS` 和再次 `EHLO`、设置了用户时的 `AUTH PLAIN`（服务器必须提供 PLAIN）、`MAIL FROM`、每个收件人一条 `RCPT TO`、`DATA`、`QUIT`。代码不符合预期的应答为 `Mailer::RejectedError`，其 `smtp_code` 是服务器给出的代码（421、535、550 等），其消息包含服务器、所在步骤和代码（`smtp.example.com:465: RCPT TO rejected with 550`）。返回值是服务器对该邮件的应答（`"250 2.0.0 Ok: queued
   as ..."`）。
+- **错误消息中没有地址。** 日志、作业的 `last_error` 和错误报告保留的都是错误消息，因此任何 `Mailer::Error` 都不会在消息中写出发件人或收件人。`RejectedError` 的详细信息只能从它的读取方法取得：`smtp_step`（`"AUTH"`、`"MAIL FROM"`、`"RCPT TO"`、`"DATA"` 等）、`smtp_reply`（服务器的文本，其中常常引用地址）和 `smtp_recipient`（被拒绝的地址；步骤不是 `RCPT TO` 时为 `""`）。后两者只应记录在允许保留地址的地方。
 - **邮件内容**：`Date`、`From`、`To`、`Subject`、`MIME-Version: 1.0`、`Content-Type: text/plain; charset=UTF-8`（HTML 邮件见下文）。非 ASCII 的主题按 RFC 2047 编码（`=?UTF-8?B?...?=`，在字符之间拆分）。正文的行尾会变成 CRLF，以 `.` 开头的行会进行点填充。其 `Content-Transfer-Encoding` 对 ASCII 为 `7bit`，对 UTF-8 在服务器声明支持 8BITMIME 时为 `8bit`（配合 `MAIL FROM
   ... BODY=8BITMIME`），其他情况或某一行长于 998 字节时为 `base64`。不会添加 `Message-ID`（提交服务器会添加）。
 - **会被拒绝的内容**，在连接之前以 `ArgumentError` 拒绝：既不是纯 ASCII `local@domain`（不能有 `<>`、空格、逗号、引号、CR 或 LF；最多 254 字节）也不是 `Name <local@domain>`（[显示名称](#cc-bcc-display-names-interceptors-and-previews)）的地址，含有 CR、LF 或 NUL（请求头注入）或超过 998 字节的主题，不是有效 UTF-8 或含有 NUL 的正文，超过 100 个收件人。`to:` 接收一个地址，或用逗号分隔的多个地址。
 - **邮件程序**：`app/mailers` 中的邮件程序类（见下文[邮件程序类](#mailer-classes)），或方法返回 `Cybertrain::MailMessage.new(to:, subject:, body:, html:, from:)` 的模块：两者的写法都与 Rails 相同，`PasswordsMailer.reset(user, url).deliver_later` 把邮件放入队列，`deliver_now` 立即发送。`cybertrain/mailer` 加载带 `deliver_now` 的 `MailMessage`；`deliver_later` 随 `cybertrain/mailer/later` 而来。`cybertrain generate authentication` 会写出 `PasswordsMailer` 模块（[密码重置](authentication.md#password-reset)；带 `--confirmable` 时还有 `ConfirmationsMailer`），并把 `cybertrain/mailer` 和 `cybertrain/mailer/later` 两行连同 `cybertrain/jobs`、`cybertrain/rate_limit` 添加到 `bin/<app>.rb` 和 `bin/db.rb`。
 - **尚未支持**：AUTH LOGIN/CRAM-MD5、SMTPUTF8 地址、流水线。`deliver` 在调用它的线程上运行，那是一个绿色线程，与请求一样。
+
+### 开发环境中把邮件写入日志
+
+在开发环境中，如果既没有 `CYBERTRAIN_SMTP_HOST`，也没有指定投递方式，邮件不会发送，而是写入日志。这样在还没有 SMTP 服务器时，也能打开邮件中的链接：
+
+```text 输出 — ./blog server
+2026-11-14T09:30:01.204Z INFO [mail] Mail logged, not sent (mail_delivery_method :log)
+2026-11-14T09:30:01.204Z INFO [mail] From: app@example.com
+2026-11-14T09:30:01.204Z INFO [mail] To: ada@example.com
+2026-11-14T09:30:01.204Z INFO [mail] Subject: Reset your password
+2026-11-14T09:30:01.204Z INFO [mail] Body:
+2026-11-14T09:30:01.204Z INFO [mail] Choose a new password:
+2026-11-14T09:30:01.204Z INFO [mail] http://localhost:3000/passwords/eyJfY3Qi/edit
+```
+
+文本正文的每一行都是单独的一行日志，使用 `c.log_format = :json` 时也是如此；没有文本正文的邮件会写出它的 HTML。如果有 Cc、Bcc 和附件，它们也各占一行，附件写出名称、类型和大小。这些行的级别是 `info`：如果 `log_level` 更高，投递仍会成功，但什么也不会写出。
+
+- **邮件会像发送时一样接受检查**，所以仍然需要发件人：邮件程序的 `default from:` 或 `CYBERTRAIN_SMTP_FROM`。
+- **有主机时，开发环境会真正发送。** 如果仍想写入日志，请指定投递方式：`CYBERTRAIN_MAIL_DELIVERY_METHOD=log`，或 `Cybertrain.config.mail_delivery_method = :log`。指定了 `:smtp` 时，在开发环境中缺少主机同样是错误。
+- **仅限开发和测试环境。** 这些行含有登录和重置链接，所以在其他任何环境中，`:log` 会让启动停止（`error: mail_delivery_method :log is for development and test only ...`）；没有主机时，既不发送也不写日志，`Mailer.new` 会抛出异常。如果设置了遥测 DSN 并打开了 `telemetry_logs`，开发环境还会把这些行连同链接发送到收集器（[日志、追踪与性能剖析](logs-and-errors.md#logs-traces-and-profiles)）。
+- `deliver_later`、拦截器和观察者的行为与发送时相同；`Mailer.deliver` 返回 `Mailer::LOGGED_REPLY`。
 
 ### HTML 邮件
 
@@ -297,7 +335,7 @@ UserMailer.with(user: user).digest.deliver_later(wait: 1.hour)
 UserMailer.welcome(user).deliver_now
 ```
 
-- **视图。** `mail` 会用动作的实例变量渲染 `app/views/user_mailer/welcome.html.erb` 和 `welcome.text.erb`：两者都有则生成 `multipart/alternative` 邮件，只有一个则只生成那一部分，都没有则抛出 `Cybertrain::Template::MissingTemplate`。每个视图都包在该类的布局中（`layout "mailer"`：`app/views/layouts/mailer.html.erb` 和 `mailer.text.erb`，各自存在时才用；`layout false` 表示不用布局）。`.text.erb` 视图和布局不转义 `<%= %>` 的输出，与 Rails 对待 text/plain 的方式一致；HTML 的则会转义。视图在请求之外渲染：路径辅助方法可用，依赖请求的辅助方法（`*_url` 辅助方法、`params`、`flash`、`current_page?`、`csrf_meta_tags` 等）会抛出 `Views::OutsideRequest`，所以请根据某个设置来构造链接（生成的 `PasswordsMailer` 把 URL 作为参数）。视图中的 `t(".greeting")` 读取 `user_mailer.welcome.greeting`。
+- **视图。** `mail` 会用动作的实例变量渲染 `app/views/user_mailer/welcome.html.erb` 和 `welcome.text.erb`：两者都有则生成 `multipart/alternative` 邮件，只有一个则只生成那一部分，都没有则抛出 `Cybertrain::Template::MissingTemplate`。每个视图都包在该类的布局中（`layout "mailer"`：`app/views/layouts/mailer.html.erb` 和 `mailer.text.erb`，各自存在时才用；`layout false` 表示不用布局）。`.text.erb` 视图和布局不转义 `<%= %>` 的输出，与 Rails 对待 text/plain 的方式一致；HTML 的则会转义。视图在请求之外渲染：路由辅助方法在视图和动作中都可用，`*_url` 以 `Cybertrain.url_root` 开头，所以请在 `config/app.rb` 中设置它（否则为 `http://localhost:3000`）。依赖请求的辅助方法（`params`、`flash`、`current_page?`、`csrf_meta_tags` 等）会抛出 `Views::OutsideRequest`。视图中的 `t(".greeting")` 读取 `user_mailer.welcome.greeting`。
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`。** 省略主题时，取词典中的 `user_mailer.welcome.subject`，否则取动作名的人性化形式（"Welcome"）。省略发件人时，取该类的 `default from:`（一行，可继承），否则取 `CYBERTRAIN_SMTP_FROM`。`body:` 直接给出文本，不读取任何视图。
 - **邮件在调用动作时构建。** `UserMailer.welcome(user)` 会立即运行动作并渲染，返回 `Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）；`deliver_later` 把这封完成的邮件入队，所以作业既不需要记录也不需要视图。Rails 则是在作业中，根据它序列化的参数来渲染。在 `mail` 之前就返回的动作会返回一封 `deliver_now` 和 `deliver_later` 都不会发送的邮件（`mail_skipped?`）。
 - **`with(params)`** 给动作提供 `params`（键为 Symbol 的 Hash：`params[:user]`）。动作的参数是具名的，可以有默认值和关键字参数（`def welcome(user, greeting = "Hi", copy: false)`）；`*`、`**` 和 `&` 会被拒绝，因为 gen 要写出把它们传下去的类方法。

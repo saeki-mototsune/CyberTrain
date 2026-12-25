@@ -116,7 +116,7 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   too: `User.where(...).with_attached_photos`) loads the attachments and
   blobs of every record in one more query, so a page listing users with
   their avatars does not query once per user. It preloads where an
-  `includes` does (`to_a`, `each`), not in `first` or `find`, and
+  [`includes`](associations.md#preloading-with-includes) does.
   `includes(avatar_attachment: :blob)` is not read: use `with_attached_*`.
   Attaching, assigning or purging afterwards updates the preloaded list;
   `reload` drops it.
@@ -257,8 +257,8 @@ carries only the new blob's signed id. The endpoints are Rails':
   `/rails/active_storage/disk/<token>`, a token signed for that blob that
   expires after five minutes. The body must have the size, MD5 and
   Content-Type the blob was described with (422 otherwise), and must fit in
-  `c.max_body_bytes`. The stored content type becomes the one the bytes
-  show, as for a form upload.
+  `c.max_body_bytes` (or the path's entry in `c.body_limits`). The stored
+  content type becomes the one the bytes show, as for a form upload.
 - With `S3Service` the browser PUTs to the bucket with a presigned URL
   (good for `url_expires_in:`) that signs the length, MD5 and type, so the
   bucket takes only those bytes. The bucket needs a CORS rule that allows

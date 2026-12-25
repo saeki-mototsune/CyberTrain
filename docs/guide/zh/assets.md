@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 中的样式表、图片和 JavaScript：spin run gen 摘要化输出到 public/assets/，由标签辅助方法和 import map 引用，缓存一年。"
-source_sha256: 6f909d3fb08f6426df81e75519e6841c905494c97556eb975b9d0102d24f21d6
+source_sha256: 30efd59922fae33010b81247908b6d45bb4886ba9d0632ff17adf5a00b02c7a8
 ---
 # 资源
 
@@ -47,7 +47,7 @@ vendor/javascript/chart.js                chart.js
 <%= asset_path "logo.svg" %>                    <%# /assets/logo-8177afd7.svg %>
 ```
 
-名称缺少扩展名时，`stylesheet_link_tag` 加上 `.css`，`javascript_include_tag` 加上 `.js`；两者都接受 `nonce: true`，`stylesheet_link_tag` 还接受 `media:`。带协议的 URL（或 `//`、`data:`）按原样写出，以 `/` 开头的路径也一样。未知的逻辑名称在生产环境之外抛出 `Cybertrain::Assets::UnknownAsset`（`asset "logo.png" is not in app/assets, app/javascript or vendor/javascript (run spin run gen)`）；生产环境只记录一次日志并写出 `/assets/<名称>`。完整签名见[模板语言](template-language.md#helpers-and-the-form-builder)。
+名称缺少扩展名时，`stylesheet_link_tag` 加上 `.css`，`javascript_include_tag` 加上 `.js`；两者都接受 `nonce: true`，其他选项写成属性（`media:`、`defer: true`、`data: { turbo_track: "reload" }`）。带协议的 URL（或 `//`、`data:`）按原样写出，以 `/` 开头的路径也一样。未知的逻辑名称在生产环境之外抛出 `Cybertrain::Assets::UnknownAsset`（`asset "logo.png" is not in app/assets, app/javascript or vendor/javascript (run spin run gen)`）；生产环境只记录一次日志并写出 `/assets/<名称>`。完整签名见[模板语言](template-language.md#helpers-and-the-form-builder)。
 
 ## Import map
 

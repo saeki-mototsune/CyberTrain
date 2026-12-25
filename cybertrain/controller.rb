@@ -19,6 +19,7 @@ require "cybertrain/http_cache"
 require "cybertrain/file_response"
 require "cybertrain/http_token"
 require "cybertrain/http_basic"
+require "cybertrain/allow_browser"
 require "cybertrain/format_collector"
 require "cybertrain/template/helpers"
 require "cybertrain/generator/inflector"
@@ -228,6 +229,38 @@ module Cybertrain
       HttpBasic::ALL << HttpBasic::Credential.new(name, password, realm.nil? ? "Application" : realm, message)
       add_callback(Callback.new(:before, nil, nil, Controller.action_list(only), Controller.action_list(except), -1,
                                 id))
+    end
+
+    # Refuses browsers older than the application is made for, as Rails'
+    # `allow_browser`: a before callback that reads the User-Agent. Only
+    # the browsers `versions:` names are refused; any other one, a bot and
+    # a client without a User-Agent are let in. `:modern` is Safari 17.2,
+    # Chrome 120, Firefox 121 and Opera 106 or later, and no Internet
+    # Explorer.
+    #
+    # A refused browser gets public/406-unsupported-browser.html with
+    # `406 Not Acceptable`, or what the method named by `block:` answers.
+    # @example
+    #   class ApplicationController < Cybertrain::Controller
+    #     allow_browser versions: :modern
+    #
+    #   allow_browser versions: { safari: 16.4, firefox: 121, ie: false }, block: :old_browser
+    # @param versions [Symbol, Hash{Symbol => Numeric, String, false}]
+    #   `:modern`, or the least version of each browser (`:safari`,
+    #   `:chrome`, `:firefox`, `:opera`, `:edge`, `:ie`); `false` refuses
+    #   every version
+    # @param block [Symbol, nil] a method of the controller; Rails' lambda
+    #   is not taken
+    # @param only [Array<Symbol>, Symbol]
+    # @param except [Array<Symbol>, Symbol]
+    # @return [nil]
+    # @raise [ArgumentError] for another `versions:`
+    # @api public
+    def self.allow_browser(versions:, block: nil, only: [], except: [])
+      id = AllowBrowser::ALL.size
+      AllowBrowser::ALL << AllowBrowser::Rule.new(AllowBrowser.least_versions_of(versions), block)
+      add_callback(Callback.new(:before, nil, nil, Controller.action_list(only), Controller.action_list(except), -1,
+                                -1, id))
     end
 
     # only: / except: as an Array of Symbols (one Symbol is a list of one).
@@ -1108,7 +1141,9 @@ module Cybertrain
     #   render json: { ok: true }, status: :created
     #   render json: @article.to_json
     #   render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count", html: "3")]
-    # @param template [Symbol, String, nil] an action's template, `:new`
+    #   render "sessions/new", status: :unauthorized
+    # @param template [Symbol, String, nil] an action's template, `:new`, or
+    #   one of another controller's directory, `"sessions/new"`
     # @param plain [String, nil]
     # @param html [String, SafeString, nil]
     # @param json [Object, nil]
@@ -1422,8 +1457,13 @@ module Cybertrain
     # The bytes are served under whatever `type` says, so this is for data
     # the application made (a CSV export, a generated PDF); bytes a user
     # uploaded go through {#send_blob}, which never lets a browser run them.
+    # {Csv.generate} builds a CSV and marks text a spreadsheet would run.
     # @example
-    #   send_data report.to_csv, filename: "report.csv", type: "text/csv"
+    #   csv = Cybertrain::Csv.generate do |out|
+    #     out << ["Page", "Visitors"]
+    #     rows.each { |row| out << [row.path, row.visitors] }
+    #   end
+    #   send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
     # @param data [String] the bytes
     # @param filename [String] the name the browser saves it under; none
     #   when empty
@@ -1856,12 +1896,36 @@ module Cybertrain
         http_basic_authenticate_or_request_with(name: c.name, password: c.password, realm: c.realm, message: c.message)
         return nil
       end
+      browser_id = cb.browser_id
+      if browser_id >= 0
+        check_browser(AllowBrowser::ALL[browser_id])
+        return nil
+      end
       name = cb.name
       if name.nil?
         cb.block.call(self)
       else
         run_callback(name)
       end
+    end
+
+    # An allow_browser line's check. `no-store`: a cache in front would
+    # serve the refusal to browsers that are let in.
+    def check_browser(rule)
+      return nil unless AllowBrowser.refused?(@request.header("user-agent"), rule.least_versions)
+
+      answer_with = rule.block_method
+      unless answer_with.nil?
+        run_callback(answer_with)
+        return nil
+      end
+      page = AllowBrowser.page_html(Cybertrain.config.public_root)
+      @response.status = 406
+      @response.content_type = page.empty? ? "text/plain; charset=utf-8" : HTML_CONTENT_TYPE
+      @response.body = page.empty? ? AllowBrowser::FALLBACK : page
+      @response.set_header("Cache-Control", "no-store")
+      @response.performed!
+      nil
     end
 
     # Re-raises e when no rescue_from handler takes its class or an

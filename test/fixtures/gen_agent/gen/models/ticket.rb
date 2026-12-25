@@ -866,6 +866,7 @@ class Ticket < Cybertrain::Model
     when :receipt_attributes then assign_receipt_attributes__nested(value)
     when :tag_ids then assign_tag_ids__assoc(value)
     when :until_on then @until_on = Cybertrain::Cast.date_or_nil(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

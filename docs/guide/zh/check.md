@@ -1,5 +1,5 @@
 ---
-source_sha256: cae75208a35327c76d6a3c929c7a429bad73cceb9b60ae08aca9f16a3e38d930
+source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -201,13 +201,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` 虽然不会抛出异常，仍然是错误：记录会丢弃这个键，值永远不会保存。请像修正拼错的列名那样修正它。
+`model-unassignable-key` 就是该行运行时会抛出的 `Cybertrain::UnknownAttributeError`。请像修正拼错的列名那样修正它。
 
 为了知道 `@article` 是什么，检查会追踪给它赋值的代码：模型的类、记录、关系、记录的 Array、String、Time。只有读到了给出这个值的每一处，而且它在那里可能属于的类都没有这个名字时，才会报告。所以，对于看不到调用者的方法参数、由读不到的方法赋值的变量、可能被无法追踪的代码改动的 Array、定义了两次的方法，以及被 `method_missing`、`class_eval` 或未知的 `include` 打开的类，它什么也不说。值可能为 nil 也不会报告。
 
@@ -235,7 +235,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` 标在读取之处，并指出列表是在哪里建立的；修复 `.includes(:comments)` 应写在那里（[用 `includes` 预加载](associations.md#preloading-with-includes)）。它沿着实例变量、模板、局部模板、组件、辅助方法和模型自己的方法跟踪列表。只有列表中的每条记录都会读取整个关联时，修复才是一处编辑。如果某个条件可能使一部分记录不去读取，或者 Ruby 只读取其中一部分（`article.comments.size`、`first`、`limit(3)`），全部加载可能得不偿失：这时 `fix:` 是一条提示，例如为所有记录只查询一次（`count_by`），或使用计数缓存。以下情形它不出声：由针对记录自身的条件挑选出的读取；列表已加载该关联；列表的字面上限不超过五，或上限无法读出；位于缓存片段（`cache`）之中；列表无法跟踪；查询与写入在同一个循环里。`count`、`exists?` 和 `pluck` 即使关联已加载也会查询数据库：在那里请用 `size`、`empty?` 或 `to_a`。关系的 `find`、`find_by` 和 `first` 不会加载 `includes` 所写的内容：请写在下一个查询上，`room.messages.includes(:user)`。
+`n-plus-one` 标在读取之处，并指出列表是在哪里建立的；修复 `.includes(:comments)` 应写在那里（[用 `includes` 预加载](associations.md#preloading-with-includes)）。它沿着实例变量、模板、局部模板、组件、辅助方法和模型自己的方法跟踪列表。只有列表中的每条记录都会读取整个关联时，修复才是一处编辑。如果某个条件可能使一部分记录不去读取，或者 Ruby 只读取其中一部分（`article.comments.size`、`first`、`limit(3)`），全部加载可能得不偿失：这时 `fix:` 是一条提示，例如为所有记录只查询一次（`count_by`），或使用计数缓存。以下情形它不出声：由针对记录自身的条件挑选出的读取；列表已加载该关联；列表的字面上限不超过五，或上限无法读出；位于缓存片段（`cache`）之中；列表无法跟踪；查询与写入在同一个循环里。`count`、`exists?` 和 `pluck` 即使关联已加载也会查询数据库：在那里请用 `size`、`empty?` 或 `to_a`。
 
 只要索引的第一列就是所查询的列，它就算数，无论迁移是用 `add_index` 还是用 SQL 建立的。给出的修复是写进新迁移的那一行。MySQL 会自己为外键建立索引，所以 `index-foreign-key` 在那里不出声。`index-order-limit` 只看日期和时间，也就是不断增长的列表的顺序。如果某张表一直很小，请在注释中说明（[停用一条规则](#switching-a-rule-off)）。
 
@@ -257,7 +257,7 @@ end
 ```text 输出 — cybertrain check
 this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
 Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
-Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+Article has no attribute "email": it raises when a request sends it [params-unassignable]
 ```
 
 检查从 `model:` 或 `url:` 得知表单发送到哪些动作，并跟踪这些动作读取什么：`permit`、`expect`、`params[:name]`，以及随之运行的回调和 concern。已禁用或只读的字段、只供脚本使用的字段（`data:`）、代码在别处提到名字的字段，都不作检查；把参数交给检查无法跟踪之处的动作也一样。直接用 HTML 写的 `<input>` 不看。

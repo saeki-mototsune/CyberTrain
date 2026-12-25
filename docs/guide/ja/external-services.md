@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 3da3398c8f8f2f80cb95647c066a92224e016f5549620ec6243b203c56ca7757
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -70,6 +70,22 @@ client.close                                               # 保っている接�
 - **`keep_alive: true`** は、レスポンスの後も接続を開いたままにし、同じオリジン（スキーム、ホスト、ポート）への次のリクエストをその接続で送ります。デフォルトの `false` は今までどおりで、リクエストごとに接続は 1 つ、`Connection: close` です。接続を保つのは、`Connection: close` のない HTTP/1.1 のレスポンスで、本文が `Content-Length` かチャンク形式の区切りどおりに終わったときだけです。接続が閉じるまで読んだ本文、たどるリダイレクト、そしてどのエラーも接続を閉じます。`pool_size:`（デフォルトは 1）はオリジンごとに保つ空き接続の数です。いくつかのスレッドから同時に出したリクエストはそれぞれ接続を持ち、返された接続のうち `pool_size` を超えるものは閉じられます。
 - **サーバーが閉じた接続**（サーバー側のアイドルタイムアウト）には、リクエストを書く前に気づき、メソッドにかかわらず新しい接続を開きます。リクエストを書いた後、レスポンスの最初のバイトより前に閉じられた場合、GET と HEAD は新しい接続でもう一度だけ送ります。POST、PUT、PATCH、DELETE は `HttpClient::RefusedError`（「... is not sent again」）になり、繰り返しません。サーバーがすでに処理したかもしれないからです。そうしたリクエストをもう一度送るかは呼び出し側が決めます。
 - `timeout`、`deadline`（2 本目の接続も含めたリクエスト全体）、`max_body` の意味は keep-alive なしのときと同じです。`close` は空き接続を閉じ、クライアントはそのまま使えます。残った接続はプロセスの終了で閉じられます。設計：[docs/design.md](../design.md) D105。
+
+### 1 回の呼び出しの制限
+
+`get`、`post`、`request`、`get_to_file` には、その呼び出しにだけ効く `timeout:` と `deadline:` を渡せます。使える時間がリクエストごとに違っても、1 つのクライアントと、それが保っている接続を使い回せます：
+
+```ruby
+CLIENT = Cybertrain::HttpClient.new(timeout: 5, deadline: 15, keep_alive: true, pool_size: 4)
+
+# ends_at：このリクエストが応答を終えていなければならない時刻（単調時計）
+seconds = ends_at - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+CLIENT.post(url, body, timeout: seconds, deadline: seconds) if seconds > 0
+```
+
+- 省略したとき（または `nil` のとき）は、`new` に渡した値が使われます。クライアントの値より短くても長くてもかまいません。0 以下は `new` と同じく `ArgumentError` です。
+- 新しい接続を開くときも、保っている接続を使うときも、その呼び出しに効きます。`redirects:` があるとき、`deadline:` はすべてのホップを合わせた時間です。
+- クライアント自体は変わりません。同じクライアントを使うスレッドが、それぞれ別の値を渡せます。
 
 ### ストリーミングと大きなレスポンス
 
@@ -211,7 +227,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # パスワードは決して含まない
+  Cybertrain.logger.warn("mail: #{e.message}")   # パスワードもアドレスも決して含まない
 end
 
 # または、Config を経由せず明示的に設定する：
@@ -223,7 +239,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 | 変数 | 属性 | デフォルト |
 | --- | --- | --- |
-| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""`（設定されるまで `Mailer.new` は `ArgumentError` を出す） |
+| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""`（設定されるまで `Mailer.new` は `ArgumentError` を出す。開発環境では代わりにメールを[ログに書く](#mail-in-the-log-in-development)） |
 | `CYBERTRAIN_SMTP_PORT` | `smtp_port` | `0`：`starttls` なら 587、`tls` なら 465、`none` なら 25 |
 | `CYBERTRAIN_SMTP_USER` | `smtp_user` | `""`：AUTH なし |
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""`（秘密の値） |
@@ -233,13 +249,35 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 - **TLS のモード。** `starttls` は平文で接続し、サーバーが STARTTLS を提供することを求め（なければ `Mailer::TLSError`）、他に何かを話す前にアップグレードします。サーバーが STARTTLS の応答の後に平文で送ってきたバイトが応答として読まれることはありません（ハンドシェイクがそこで失敗し、`Mailer::TLSError` になります）。`tls` は最初のバイトから TLS を話します（ポート 465）。どちらも HTTP クライアントと同じく証明書を `host` に対して検証し（IP アドレスではなくホスト名を指定してください）。`none` は平文で、同じマシン上のリレーやテストサーバー向けです：ユーザーが設定されている場合、ホストがループバックアドレスに解決されない限り拒否し（接続する前に `Mailer::InsecureError`）、解決される場合はそのループバックアドレスにだけ接続します。
 - **パスワードがログに出たり表示されたりすることはない。** 起動バナー、`help`、ログ、どのエラーメッセージにも含まれず、送られるのは TLS 越しに（またはループバックへ）AUTH PLAIN コマンドの中だけです。パスワードを保持している `Mailer` や `Config` を `p` や `inspect` しないでください。
 - **すべての待ちに上限がある。** [外向きの HTTP](#outbound-http) と同じく：接続、TLS の各手順、各応答は最大 `timeout` 秒（デフォルトは 10）待ち、配信全体では最大 `deadline` 秒（デフォルトは 60）待ちます。それを超えると `Mailer::TimeoutError` です。名前解決は呼び出したスレッドをブロックします。
-- **やり取り：** 220 の挨拶、`EHLO`（名前は `helo:`。デフォルトは `localhost`）、`STARTTLS` と再度の `EHLO`、ユーザーが設定されていれば `AUTH PLAIN`（サーバーが PLAIN を提供する必要があります）、`MAIL FROM`、受信者ごとに 1 つの `RCPT TO`、`DATA`、`QUIT`。それ以外のコードの応答は `Mailer::RejectedError` で、その `smtp_code` はサーバーのもの（421、535、550 など）、メッセージには手順とサーバーのテキストが含まれます。戻り値は、メッセージに対するサーバーの応答です（`"250 2.0.0 Ok: queued
+- **やり取り：** 220 の挨拶、`EHLO`（名前は `helo:`。デフォルトは `localhost`）、`STARTTLS` と再度の `EHLO`、ユーザーが設定されていれば `AUTH PLAIN`（サーバーが PLAIN を提供する必要があります）、`MAIL FROM`、受信者ごとに 1 つの `RCPT TO`、`DATA`、`QUIT`。それ以外のコードの応答は `Mailer::RejectedError` で、その `smtp_code` はサーバーのもの（421、535、550 など）、メッセージにはサーバー、手順、コードが含まれます（`smtp.example.com:465: RCPT TO rejected with 550`）。戻り値は、メッセージに対するサーバーの応答です（`"250 2.0.0 Ok: queued
   as ..."`）。
+- **エラーのメッセージにアドレスは入らない。** ログ、ジョブの `last_error`、エラー報告に残るのはメッセージなので、どの `Mailer::Error` も、送信者や受信者をメッセージに書きません。`RejectedError` の詳細は、次のリーダーだけが返します：`smtp_step`（`"AUTH"`、`"MAIL FROM"`、`"RCPT TO"`、`"DATA"` など）、`smtp_reply`（サーバーのテキスト。アドレスが引用されていることがよくあります）、`smtp_recipient`（拒否されたアドレス。手順が `RCPT TO` でなければ `""`）。後の 2 つは、アドレスを残してよい場所にだけ記録してください。
 - **メッセージ：** `Date`、`From`、`To`、`Subject`、`MIME-Version: 1.0`、`Content-Type: text/plain; charset=UTF-8`（HTML のメッセージは下記）。ASCII 以外を含む件名は RFC 2047 でエンコードされます（`=?UTF-8?B?...?=`。文字の境界で分割されます）。本文の改行は CRLF になり、`.` で始まる行はドットスタッフィングされます。`Content-Transfer-Encoding` は、ASCII なら `7bit`、UTF-8 でサーバーが 8BITMIME を広告していれば `8bit`（`MAIL FROM
   ... BODY=8BITMIME` 付き）、それ以外や 998 バイトより長い行がある場合は `base64` です。`Message-ID` は追加しません（サブミッションサーバーが追加します）。
 - **拒否されるもの。** 接続する前に `ArgumentError` で：素の ASCII の `local@domain`（`<>`、空白、カンマ、引用符、CR、LF は不可。最大 254 バイト）でも `Name <local@domain>`（[表示名](#cc-bcc-display-names-interceptors-and-previews)）でもないアドレス、CR、LF、NUL を含む（ヘッダーインジェクション）または 998 バイトを超える件名、有効な UTF-8 でない、または NUL を含む本文、100 を超える受信者。`to:` は 1 つのアドレス、またはカンマで区切った複数のアドレスを受け取ります。
 - **メーラー：** `app/mailers` のメーラークラス（[メーラークラス](#mailer-classes)、下記）、またはメソッドが `Cybertrain::MailMessage.new(to:, subject:, body:, html:, from:)` を返すモジュール：どちらも Rails と同じように書けます。`PasswordsMailer.reset(user, url).deliver_later` はメールをキューに入れ、`deliver_now` はすぐに送ります。`cybertrain/mailer` が `MailMessage` を `deliver_now` とともに読み込み、`deliver_later` は `cybertrain/mailer/later` で加わります。`cybertrain generate authentication` は `PasswordsMailer` モジュールを書き出し（[パスワードリセット](authentication.md#password-reset)。`--confirmable` では `ConfirmationsMailer` も）、`cybertrain/mailer` と `cybertrain/mailer/later` の行を、`cybertrain/jobs`、`cybertrain/rate_limit` とともに `bin/<app>.rb` と `bin/db.rb` に追加します。
 - **まだないもの：** AUTH LOGIN/CRAM-MD5、SMTPUTF8 のアドレス、パイプライン。`deliver` は呼び出したスレッドで実行されます。これはリクエストと同じくグリーンスレッドです。
+
+### 開発環境ではメールをログに書く
+
+開発環境で `CYBERTRAIN_SMTP_HOST` も配信方法も指定していないとき、メールは送られずにログに書かれます。SMTP サーバーを用意する前でも、メールの中のリンクを開いて試せます：
+
+```text 出力 — ./blog server
+2026-11-14T09:30:01.204Z INFO [mail] Mail logged, not sent (mail_delivery_method :log)
+2026-11-14T09:30:01.204Z INFO [mail] From: app@example.com
+2026-11-14T09:30:01.204Z INFO [mail] To: ada@example.com
+2026-11-14T09:30:01.204Z INFO [mail] Subject: Reset your password
+2026-11-14T09:30:01.204Z INFO [mail] Body:
+2026-11-14T09:30:01.204Z INFO [mail] Choose a new password:
+2026-11-14T09:30:01.204Z INFO [mail] http://localhost:3000/passwords/eyJfY3Qi/edit
+```
+
+テキスト本文は 1 行ずつ別のログの行になります。`c.log_format = :json` でも同じです。テキスト本文のないメールでは HTML を書きます。Cc、Bcc と、各添付ファイルの名前、型、サイズも、あればそれぞれ 1 行になります。レベルは `info` です。`log_level` がそれより高いと、配信は成功しますが何も書かれません。
+
+- **メッセージは送信時と同じように検査されます。** そのため送信者は必要です。メーラーの `default from:` か `CYBERTRAIN_SMTP_FROM` で指定してください。
+- **ホストがあれば、開発環境でも送信します。** それでもログに書くには、配信方法を選びます：`CYBERTRAIN_MAIL_DELIVERY_METHOD=log`、または `Cybertrain.config.mail_delivery_method = :log`。`:smtp` を選んだ場合は、開発環境でもホストがなければエラーです。
+- **開発環境とテスト環境だけで使えます。** ログの行にはサインインやリセットのリンクが含まれるため、それ以外の環境では `:log` で起動が止まります（`error: mail_delivery_method :log is for development and test only ...`）。ホストがないときも、送信もログへの書き込みもせず、`Mailer.new` が例外を出します。テレメトリーの DSN を設定して `telemetry_logs` をオンにしていると、開発環境ではこれらの行がリンクも含めて収集先にも送られます（[ログ、トレース、プロファイル](logs-and-errors.md#logs-traces-and-profiles)）。
+- `deliver_later`、インターセプタ、オブザーバーは送信時と同じように働きます。`Mailer.deliver` は `Mailer::LOGGED_REPLY` を返します。
 
 ### HTML メール
 
@@ -297,7 +335,7 @@ UserMailer.with(user: user).digest.deliver_later(wait: 1.hour)
 UserMailer.welcome(user).deliver_now
 ```
 
-- **ビュー。** `mail` は `app/views/user_mailer/welcome.html.erb` と `welcome.text.erb` を、アクションのインスタンス変数とともにレンダーします。両方あれば `multipart/alternative` のメッセージに、片方だけならその部分だけになり、どちらもなければ `Cybertrain::Template::MissingTemplate` を出します。それぞれ、クラスのレイアウトで包まれます（`layout "mailer"`：`app/views/layouts/mailer.html.erb` と `mailer.text.erb`、それぞれ存在すれば。レイアウトなしは `layout false`）。`.text.erb` のビューとレイアウトは、Rails が text/plain を扱うのと同じく `<%= %>` をエスケープせずに出力し、HTML のものはエスケープします。ビューはリクエストの外でレンダーされます。パスヘルパーは使えますが、リクエストに依存するヘルパー（`*_url` ヘルパー、`params`、`flash`、`current_page?`、`csrf_meta_tags` など）は `Views::OutsideRequest` を出すので、リンクは設定から組み立ててください（生成される `PasswordsMailer` は URL を引数で受け取ります）。ビューの中の `t(".greeting")` は `user_mailer.welcome.greeting` を読みます。
+- **ビュー。** `mail` は `app/views/user_mailer/welcome.html.erb` と `welcome.text.erb` を、アクションのインスタンス変数とともにレンダーします。両方あれば `multipart/alternative` のメッセージに、片方だけならその部分だけになり、どちらもなければ `Cybertrain::Template::MissingTemplate` を出します。それぞれ、クラスのレイアウトで包まれます（`layout "mailer"`：`app/views/layouts/mailer.html.erb` と `mailer.text.erb`、それぞれ存在すれば。レイアウトなしは `layout false`）。`.text.erb` のビューとレイアウトは、Rails が text/plain を扱うのと同じく `<%= %>` をエスケープせずに出力し、HTML のものはエスケープします。ビューはリクエストの外でレンダーされます。ルートのヘルパーはビューでもアクションでも使え、`*_url` は `Cybertrain.url_root` で始まるので、`config/app.rb` で設定してください（設定しなければ `http://localhost:3000`）。リクエストに依存するヘルパー（`params`、`flash`、`current_page?`、`csrf_meta_tags` など）は `Views::OutsideRequest` を出します。ビューの中の `t(".greeting")` は `user_mailer.welcome.greeting` を読みます。
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`。** 件名を省くと、辞書の `user_mailer.welcome.subject`、なければアクション名を人間向けにしたもの（"Welcome"）になります。送信者を省くと、クラスの `default from:`（1 行、継承される）、なければ `CYBERTRAIN_SMTP_FROM` になります。`body:` はテキストを与え、ビューは読みません。
 - **メッセージはアクションを呼んだときに作られる。** `UserMailer.welcome(user)` はアクションを実行してすぐにレンダーし、`Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）を返します。`deliver_later` はそのできあがったメッセージをキューに入れるので、ジョブにはレコードもビューも要りません。Rails は代わりに、シリアライズした引数からジョブの中でレンダーします。`mail` の前で戻るアクションは、`deliver_now` と `deliver_later` が送らないメッセージを返します（`mail_skipped?`）。
 - **`with(params)`** はアクションに `params`（Symbol をキーにした Hash：`params[:user]`）を渡します。アクションの引数は、デフォルト値とキーワードを持てる名前付きのものです（`def welcome(user, greeting = "Hi", copy: false)`）。`*`、`**`、`&` は、gen がそれらを渡していくクラスメソッドを書くため、拒否されます。

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のスタイルシート、画像、JavaScript。spin run gen が public/assets/ にダイジェスト付きで出力し、タグヘルパーとインポートマップで参照、1 年キャッシュ。"
-source_sha256: 6f909d3fb08f6426df81e75519e6841c905494c97556eb975b9d0102d24f21d6
+source_sha256: 30efd59922fae33010b81247908b6d45bb4886ba9d0632ff17adf5a00b02c7a8
 ---
 # アセット
 
@@ -47,7 +47,7 @@ vendor/javascript/chart.js                chart.js
 <%= asset_path "logo.svg" %>                    <%# /assets/logo-8177afd7.svg %>
 ```
 
-名前に拡張子がなければ、`stylesheet_link_tag` は `.css` を、`javascript_include_tag` は `.js` を付けます。どちらも `nonce: true` を取り、`stylesheet_link_tag` は `media:` も取ります。スキーム付きの URL（または `//`、`data:`）はそのまま書き、`/` で始まるパスも同じです。知らない論理名は、本番以外では `Cybertrain::Assets::UnknownAsset` を発生させ（`asset "logo.png" is not in app/assets, app/javascript or vendor/javascript (run spin run gen)`）、本番では一度だけログに書いて `/assets/<name>` を出力します。すべてのシグネチャは[テンプレート言語](template-language.md#helpers-and-the-form-builder)にあります。
+名前に拡張子がなければ、`stylesheet_link_tag` は `.css` を、`javascript_include_tag` は `.js` を付けます。どちらも `nonce: true` を取り、ほかのオプションは属性として書きます（`media:`、`defer: true`、`data: { turbo_track: "reload" }`）。スキーム付きの URL（または `//`、`data:`）はそのまま書き、`/` で始まるパスも同じです。知らない論理名は、本番以外では `Cybertrain::Assets::UnknownAsset` を発生させ（`asset "logo.png" is not in app/assets, app/javascript or vendor/javascript (run spin run gen)`）、本番では一度だけログに書いて `/assets/<name>` を出力します。すべてのシグネチャは[テンプレート言語](template-language.md#helpers-and-the-form-builder)にあります。
 
 ## インポートマップ
 

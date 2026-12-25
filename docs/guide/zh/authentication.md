@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
-source_sha256: 9c79ee0989d3552450737366193bb65b03c170b3f77766ea25e53900589cfd27
+source_sha256: 4b5bc5f5a84bcd3271602caf0e79378c710d97b947001a48919e1999864753c6
 ---
 # 认证
 
@@ -109,7 +109,7 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 登录页面链接到 `/passwords/new`。地址表单总是回答 "If that address is registered, a link to reset the password was sent to it."，对未知地址也做同样的工作，只是不发送。邮件（`PasswordsMailer.reset(user, url).deliver_later`，使用请求的语言）带有 `/passwords/<token>/edit`；令牌有效 15 分钟，并且只在密码和地址保持不变时有效，所以只能用一次。设置新密码会解除锁定，并结束该用户的所有会话；使用 `--confirmable` 时还会撤回等待中的新地址（[确认地址](#confirming-addresses)）。
 
 <!-- list: points -->
-- 邮件由作业线程使用 `CYBERTRAIN_SMTP_*` 设置发送（[发送电子邮件](external-services.md#sending-e-mail)）：需要一个运行作业的进程和数据库。
+- 邮件由作业线程使用 `CYBERTRAIN_SMTP_*` 设置发送（[发送电子邮件](external-services.md#sending-e-mail)）：需要一个运行作业的进程和数据库。在没有 SMTP 主机的开发环境中，邮件不会发送，而是连同链接写入日志（[把邮件写入日志](external-services.md#mail-in-the-log-in-development)）；这时仍然需要发件人 `CYBERTRAIN_SMTP_FROM`。
 - 链接所在页面返回 `Referrer-Policy: no-referrer`，框架的请求日志把令牌写成 `[FILTERED]`。
 - 每个客户端地址每三分钟十次请求。
 
@@ -174,6 +174,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 | API | 作用 |
 | --- | --- |
 | `Cybertrain::Password` | PBKDF2-HMAC-SHA256 摘要：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`pad_failure`、`needs_rehash?`、`rehash_bcrypt`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25、D101）；`verify?` 也能读取 Rails 的 bcrypt 摘要（D97） |
+| `has_secure_password`、`generates_token_for` | 模型的密码和签名令牌，与 Rails 相同（[密码与签名令牌](models.md#passwords-and-signed-tokens)） |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` 返回 `"<id>--<expires>--<hmac>"`；`id_from(token)`；`valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | 邮件方法返回的对象：`deliver_later`（作业）或 `deliver_now` |
 | `Session#restart_lifetime!`、`stamp_lifetime!(seconds, persistent)` | 一次登录自己的有效期，以及浏览器会话 cookie |

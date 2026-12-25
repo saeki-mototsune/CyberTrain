@@ -1,6 +1,6 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: 60a8f8487f9ea587e0a1c8b048d5a9f5e371130f470c2ccb3fb3eb7706aab3df
+source_sha256: 11ef41fa3f242c55abe1c08b9609c8874526118c8f195ceb081f4f225af7a3d5
 ---
 # 实时：推送到浏览器的流
 
@@ -89,7 +89,7 @@ Cybertrain::Job.handle("price_refresh") do |payload|
 end
 ```
 
-partial 由 `Cybertrain::Views.render_partial` 渲染，它在没有请求的情况下渲染：路径辅助方法（`item_path(item)`）可以使用，而需要请求的辅助方法（`csrf_token`、`params`、`flash`、`request_path`、`*_url`）会抛出 `Cybertrain::Views::OutsideRequest`（参见[在请求之外渲染](template-language.md#rendering-outside-a-request)）。作业既在服务器中运行，也在 `worker` 进程中运行，它写入的行会到达所有服务器的页面。
+partial 由 `Cybertrain::Views.render_partial` 渲染，它在没有请求的情况下渲染：路径辅助方法（`item_path(item)`）可以使用，`*_url` 以 `Cybertrain.url_root` 开头，而需要请求的辅助方法（`csrf_token`、`params`、`flash`、`request_path`）会抛出 `Cybertrain::Views::OutsideRequest`（参见[在请求之外渲染](template-language.md#rendering-outside-a-request)）。作业既在服务器中运行，也在 `worker` 进程中运行，它写入的行会到达所有服务器的页面。
 
 ## 在 JavaScript 中使用 Server-Sent Events
 
@@ -189,6 +189,23 @@ end
 - `Stream.max_id` 是头部，即最大的 id（第一次广播之前为 0）。客户端没有发送 id 时从这里开始。
 - `Stream.clamp_cursor(cursor)` 把高于头部的 id（来自另一个数据库、重建的数据库，或伪造的值）降到头部，这样下一次广播仍会发出；其他 id 保持不变。
 - 当 `cursor` 之后的行已被删除（客户端离开的时间超过 `stream_retention`）或 id 高于头部时，`Stream.cursor_gap?(cursor)` 为 true。这时重放有缺口，应让客户端重新加载，如上面的 `event: gap`。如果保留的最旧一行的正下方有从未使用的 id，它也可能返回 true，因此可能多一次重新加载，但不会漏掉缺口。轮询器无论新旧都保留最新的一行，使头部永不后退。
+
+`Stream.last_id(names)` 是指定流中仍留在表里的消息的最新 id，一条也没有时为 0（从未广播过，或在超过 `stream_retention` 后已全部删除）。和 `Stream.replay` 一样，它接收一个数组。当 `Last-Event-ID` 高于头部的客户端（数据库被重建过，或这个 id 来自另一个环境）应该立刻拿到当前状态时，用它而不是 `clamp_cursor`：`clamp_cursor` 会把游标降到整张表的头部，因此在下一次广播之前客户端什么也收不到。这种做法适合每条消息都携带完整状态的流。在上面的动作中，用下面的代码替换开头三行（id 高于头部时 `cursor_gap?` 为 true，因此在发送最新一条消息时要把 `gap` 置为 false，否则客户端会先被要求重新加载）：
+
+```ruby app/controllers/feeds_controller.rb (节选)
+last = request.header("last-event-id").to_s
+cursor = Cybertrain::Stream.max_id
+gap = !last.empty? && Cybertrain::Stream.cursor_gap?(last.to_i)
+if !last.empty? && last.to_i <= cursor
+  cursor = last.to_i
+elsif !last.empty?
+  newest = Cybertrain::Stream.last_id(["orders"])
+  if newest > 0
+    cursor = newest - 1   # 重放最新的一条
+    gap = false           # 它携带完整状态：无需重新加载
+  end
+end
+```
 
 这是一个普通的动作：在这里认证客户端并决定它可以读取哪些流（签名的流令牌属于标准端点）。在 MySQL 上，[广播如何到达页面](#how-a-broadcast-reaches-a-page) 中关于事务的注意事项同样适用于这个循环，正如适用于轮询器。
 

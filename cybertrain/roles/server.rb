@@ -16,6 +16,7 @@ module Cybertrain
     # process runs by default. The Application has booted before #run is
     # called.
     #
+    #   first    Config#before_start's lambdas (Roles.run_before_start)
     #   starts   the features' early starts (Features.start_features_early:
     #            with cybertrain/streams, Stream::Poller when the endpoint
     #            is mounted), the listener, the features
@@ -66,6 +67,7 @@ module Cybertrain
           @handler = handler
           built = Server.new(handler, host: config.host, port: config.port,
                                       max_body_bytes: config.max_body_bytes,
+                                      body_limits: config.body_limits,
                                       body_timeout: config.body_timeout.to_f,
                                       max_connections: config.max_connections,
                                       http2: config.http2, max_streams: config.max_streams,
@@ -131,6 +133,7 @@ module Cybertrain
         take_activated_socket
         busy = Runtime.enter_role("server")
         Roles.fail_boot(busy) unless busy.empty?
+        Roles.run_before_start(config, "server")
         srv = http_server
         late_work = false
         begin

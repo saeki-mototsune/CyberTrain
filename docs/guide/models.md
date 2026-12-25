@@ -508,15 +508,49 @@ Time.current.in_time_zone.hour       # => the hour in Time.zone
   seconds then add elapsed time); `months_ago`, `months_since`,
   `years_ago`, `years_since`, `yesterday`, `tomorrow`. A wall time a
   daylight-saving jump skips moves forward; one that occurs twice takes
-  the earlier instant.
+  the earlier instant. The boundaries and `advance` take `zone:`, for a
+  zone other than `Time.zone` ([below](#a-zone-for-each-record)).
 - `Time.zone` is the configured `Cybertrain::TimeZone`; its name is
   `Time.zone.zone_name`. `time.in_time_zone` (or `in_time_zone("Europe/London")`)
   answers a `Cybertrain::ZonedTime`, a value with `year`, `month`, `day`,
   `hour`, `min`, `sec`, `wday`, `yday`, `utc_offset`, `zone` (the
-  abbreviation), `to_time` and `to_date`; it has no arithmetic and is not
-  stored. `Time.find_zone!(name)` raises `ArgumentError` for an unknown
+  abbreviation), `to_time` and `to_date`, and the boundaries and `advance`
+  in its own zone, which answer UTC Times; it has no other arithmetic and is
+  not stored. `Time.find_zone!(name)` raises `ArgumentError` for an unknown
   name.
 - Columns still hold UTC text, whatever the zone.
+
+### A zone for each record
+
+`Time.zone` is one zone for the whole application, shared by every request,
+so do not set it around a computation. When each account has a zone of its
+own (a `time_zone` column holding an IANA name), pass that zone to the
+boundary methods or to `advance`. "Today" for one account:
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # the account's midnight, as a UTC Time
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # today's orders, on its calendar
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # the same wall time, seven days back
+week_ago.beginning_of_day(zone: account.time_zone)          # that day's midnight
+```
+
+`zone:` takes a name or a `Cybertrain::TimeZone`, and an unknown name (an
+empty one too) raises `ArgumentError`, as `in_time_zone` does. The days that
+are 23 or 25 hours long are handled: seven days back from a midnight is not
+always 7 * 86,400 seconds.
+
+`now.in_time_zone(account.time_zone).beginning_of_day` is the same instant.
+It too is a UTC Time, not a `ZonedTime` (Rails answers a TimeWithZone), so a
+calendar method called on the result follows `Time.zone` again: give it
+`zone:`, as the last line above does.
+
+The other calendar methods (`months_ago`, `months_since`, `years_ago`,
+`years_since`, `yesterday`, `tomorrow`) take no `zone:` and stay in
+`Time.zone`. An account's yesterday is
+`now.advance(days: -1, zone: account.time_zone)`.
 
 ## Conditions and finders
 
@@ -537,8 +571,13 @@ The query methods of the generated relation are class methods too (all but
 | `select(:id, :title)` | The same, and `id` is always loaded |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | The same |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
-| `create!`, `record.update_columns(views: 0)` | The same |
+| `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | The same |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | The same; SQL goes through `where("...").exists?` |
 
+- `new`, `create`, `update` and `assign_attributes` raise
+  `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
+  Article.`) for a name the model has no writer for. An `attr_accessor` or a
+  `def headline=(text)` in the model's file is a writer.
 - A Range in a `where` Hash takes Integer ends. Time, Date, Float and
   String bounds go through `where_between`, whose Time and Date bounds are
   compared as the stored text (which orders as the instant does, and is the
@@ -1227,6 +1266,54 @@ not be smaller; `on: :initialize` is not available, so the token appears at
 `save`, not at `new`. As in Rails, nothing checks the table for a duplicate:
 give the column a unique index.
 
+## Passwords and signed tokens
+
+```ruby
+# app/models/user.rb
+class User
+  has_secure_password
+
+  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
+    user.email_address
+  end
+end
+```
+
+`has_secure_password` needs a `password_digest` column and gives the model
+what Rails' does:
+
+- `password=` hashes into the column with `Cybertrain::Password`
+  (PBKDF2). An empty String is ignored, and nil clears the digest.
+- `user.authenticate(plain)` answers true or false, where Rails answers the
+  record or false. A bcrypt digest that Rails wrote is verified too, and
+  replaced at the first success, unless
+  `Cybertrain::Password.rehash_bcrypt = false`.
+- `User.authenticate_by(email_address: address, password: plain)` answers the
+  record or nil, and takes as long for an unknown address.
+- A password must be there, take at most 1,024 bytes (72 in Rails) and equal
+  `password_confirmation` when that is given. `password_challenge`, when
+  given, must be the current password. `validations: false` leaves these out.
+- `user.password_reset_token` and `User.find_by_password_reset_token(token)`
+  work for 15 minutes and until the password changes. `reset_token: false`
+  leaves them out.
+- `has_secure_password :pin` works on `pin_digest`, with `authenticate_pin`,
+  and without `authenticate_by` and the reset token.
+
+Write the line on one line, with literal options. A method of the same name in
+the model's file replaces the generated one.
+
+`generates_token_for` declares a kind of signed token.
+`user.generate_token_for(:email_confirmation)` makes one that is safe in a URL,
+and `User.find_by_token_for(:email_confirmation, token)` answers the record, or
+nil when the token is wrong or expired, or when what the block answers has
+changed since. `find_by_token_for!` raises `Cybertrain::InvalidToken` instead.
+The block takes the record, where Rails runs it as the record. The tokens are
+signed with `CYBERTRAIN_SECRET_KEY_BASE`, so those that Rails made do not work
+here.
+
+`cybertrain generate authentication` writes the same methods out in the
+application's own `User` ([Authentication](authentication.md)).
+
 ## Enums
 
 ```ruby
@@ -1366,6 +1453,23 @@ search or filter survives paging, and a path with its own query string
 The scaffold's index view lists every record; add the four lines above to
 page it.
 
+When `page` already means something else, or one page shows two lists, give
+the parameter another name in both places, a String or a Symbol:
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+Each `paginate` replaces only its own parameter and keeps the others, so
+moving one list leaves the other where it was. The name is a top-level
+parameter: `param: "list[page]"` is an `ArgumentError`.
+
 ### Keyset pagination
 
 `page` makes the database read and throw away every row before the page, so
@@ -1393,7 +1497,8 @@ end
   for the next page, `""` on the last one) and `first?`. `after:` nil or `""`
   is the first page. `paginate @page, articles_path` renders a "First" link,
   except on the first page, and an "Older" link with `after=`, keeping the
-  rest of the query string.
+  rest of the query string. `param: "older_than"` renames `after` in the links;
+  read it with `after: params[:older_than]`.
 - **The order.** The relation's own columns, each ascending or descending
   (`order("views DESC, title")`), by id when there is none. The id is added
   as the last column, in the direction of the one before it, so rows with

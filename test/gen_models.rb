@@ -264,6 +264,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         when :updated_at
           @updated_at = Cybertrain::Cast.time_or_nil(value)
           malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+        else unknown_attribute__write!(name)
         end
         nil
       end
@@ -788,6 +789,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
           @updated_at = Cybertrain::Cast.time_or_nil(value)
           malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
         when :post then self.post = value if parent_value__assoc?(value)
+        else unknown_attribute__write!(name)
         end
         nil
       end
@@ -1238,6 +1240,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         when :active then @active = Cybertrain::Cast.bool(value)
         when :score then @score = Cybertrain::Cast.float_or_nil(value)
         when :group then @group = Cybertrain::Cast.str_or_nil(value)
+        else unknown_attribute__write!(name)
         end
         nil
       end
@@ -1939,7 +1942,7 @@ test "select (issue #358): the relation's select, load_record marking left-out c
     "def select(...) = all.select(...)",
     "missing = missing_columns(record_column_names)",
     "out << load_record(found[i], missing)",
-    "load_record(r, missing_columns(record_column_names))"
+    "rec = load_record(row, missing_columns(record_column_names))"
   ])
   assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
     def load_record(row, missing)
@@ -2005,7 +2008,7 @@ test "the relation emits find_by!, find_or_create_by, find_or_initialize_by, des
   assert_lines(TYPED_RELATION, ["def find_by!(h)", "def find_or_create_by(h)", "create_record(h)",
                                 "def find_or_initialize_by(h)", "build_record(h)", "def destroy_all", "out[i].destroy",
                                 "def find_each(batch: 1000, &blk)", "found = batch_rows(last_id, batch)",
-                                "rec = load_record(found[i], missing)", "blk.call(rec)", "break if found.size < batch"])
+                                "out << load_record(found[i], missing)", "blk.call(out[i])", "break if found.size < batch"])
 end
 
 def join_table_schema
@@ -2034,7 +2037,7 @@ test "the model class delegates every DELEGATED query method to all, and has cre
   flag = emit_for("flags")
   names = Cybertrain::Gen::ModelsEmitter::DELEGATED
   assert_equal %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
-                  find_or_create_by find_or_initialize_by first last count exists? update_all delete_all
+                  find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
                   destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
                   maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                   maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
@@ -3333,6 +3336,11 @@ test "includes checks each name by a case over the associations; preload is the 
         include_path(paths[i])
         i += 1
       end
+      preload_included(records)
+    end
+
+    # One query per `includes` name for all the records (D47).
+    def preload_included(records)
       names = includes_names
       i = 0
       while i < names.size
@@ -3387,12 +3395,7 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
         out << load_record(found[i], missing)
         i += 1
       end
-      names = includes_names
-      i = 0
-      while i < names.size
-        preload_association(names[i], out)
-        i += 1
-      end
+      preload_included(out)
       out
     end
   RUBY

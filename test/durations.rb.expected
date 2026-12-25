@@ -10,5 +10,11 @@ ok   month 13 and day 0 roll over into the next and the previous year
 ok   the 25-hour day in America/New_York
 ok   the DST days in Europe/London
 ok   a mixed advance across a DST change: the calendar part first, then elapsed time
+ok   zone: takes the boundary in the zone given, not in Time.zone
+ok   zone: takes a TimeZone too, and wins over a Time.zone other than UTC
+ok   zone: where the change to summer time skips midnight, Africa/Cairo
+ok   zone: where the change back repeats an hour around midnight
+ok   advance(zone:) keeps the wall clock across a DST change
+ok   zone: refuses an unknown name as in_time_zone does
 ok   the zone comes back after a failing assertion
-13 tests, 69 assertions, 0 failures
+19 tests, 113 assertions, 0 failures

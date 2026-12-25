@@ -7,7 +7,7 @@ name: CI
 # see .yardopts), which the api-docs job below checks. Nor do the repository scripts and git hooks: the Gate
 # workflow runs them (script/gate and the checks it calls), and nothing below
 # reads them except script/api-docs, script/test-shard, script/test-binaries,
-# script/test-bundle, script/ci-changes,
+# script/test-bundle, script/test-groups.txt, script/ci-changes,
 # script/auth-e2e, script/test-command-e2e, script/generators-e2e,
 # script/static-e2e, script/cross-e2e,
 # script/e2e-legs, script/e2e.d/ (what the end-to-end scripts source),
@@ -63,6 +63,7 @@ on:
       - "script/test-shard"
       - "script/test-binaries"
       - "script/test-bundle"
+      - "script/test-groups.txt"
       - "script/ci-changes"
       - "script/auth-e2e"
       - "script/test-command-e2e"
@@ -110,6 +111,7 @@ on:
       - "script/test-shard"
       - "script/test-binaries"
       - "script/test-bundle"
+      - "script/test-groups.txt"
       - "script/ci-changes"
       - "script/auth-e2e"
       - "script/test-command-e2e"
@@ -479,8 +481,8 @@ jobs:
           retention-days: 7
 
   # The framework's test files on Ubuntu, in ten parallel jobs: each job
-  # takes its own share of test/*.rb (script/test-shard: a hash of each
-  # file's name modulo the total) and builds it as described below. The total is the matrix's length
+  # takes its own share of test/*.rb (script/test-shard: tests
+  # that load the same files together, script/test-groups.txt) and builds it as described below. The total is the matrix's length
   # (`strategy.job-total`), so the list below is the one place that sets
   # it. Ten, not four: on Spinel 2026.11.23.7035 the four shards of 62
   # programs took 28 to 52 minutes (CI run 45170129576), about 167

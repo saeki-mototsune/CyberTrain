@@ -1,0 +1,117 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+# Writes script/test-groups.txt, which test program runs in which shard of
+# CI's framework-tests (docs/design.md D34). script/test-binaries reads it.
+#
+# A shard's bundled tests are one program (script/test-bundle), compiled
+# again when any file that program loads changed. So tests that load the
+# same files share a shard: the program is then smaller, and fewer changes
+# reach it. With the tests spread by a hash of their names, as before, each
+# of the ten programs loaded most of the framework.
+#
+# The groups: as many as there are shards, of equal size. Each starts with
+# the ungrouped test that loads the least and takes, one by one, the test
+# that adds the fewest lines to what the group loads. Then the tests that
+# run standalone, longest first, each go to the shard with the least to
+# compile. What a compile takes is estimated from the lines it loads
+# (seconds), fitted to the CI runs of 2026-12-25 on Spinel
+# 2026.12.23.20499.
+#
+# The list is not computed at each run: a require added to one test would
+# then move others between shards, away from their cached binaries. Nor does
+# it have to be complete: a test it does not name goes to a shard by its
+# name's hash, and a name with no file is ignored. Run this when many tests
+# are new, best along with a new Spinel pin, which compiles everything again
+# anyway. The gate runs --self-test.
+#
+# usage: script/test-groups [TOTAL]     write the list for TOTAL shards (10);
+#                                       needs the pinned Spinel
+#        script/test-groups --self-test
+
+require "open3"
+
+ROOT = File.expand_path("..", __dir__)
+LIST = File.join(ROOT, "script", "test-groups.txt")
+
+# Seconds to compile a shard's bundled tests, of so many lines, as one program.
+def bundle_seconds(lines) = lines.zero? ? 0.0 : 40 + lines * 0.00275
+# Seconds a standalone test adds to its shard, where spin test compiles four at a time.
+def standalone_seconds(lines) = [lines * 0.00392 - 35, 10].max / 4
+
+# { test => shard }. loads: { test => [path, ...] }; lines: { path => count }.
+def assign(bundled, standalone, loads, lines, total)
+  weight = ->(paths) { paths.sum { |p| lines.fetch(p) } }
+  size = (bundled.size / total.to_f).ceil
+  left = bundled.sort_by { |t| [weight.call(loads[t]), t] }
+  shards = {}
+  seconds = Array.new(total, 0.0)
+  total.times do |shard|
+    group = {}
+    size.times do
+      break if left.empty?
+
+      test = group.empty? ? left.first : left.min_by { |t| [weight.call(loads[t].reject { |p| group.key?(p) }), -weight.call(loads[t]), t] }
+      left.delete(test)
+      shards[test] = shard
+      loads[test].each { |p| group[p] = true }
+    end
+    seconds[shard] = bundle_seconds(weight.call(group.keys))
+  end
+  costs = standalone.to_h { |t| [t, standalone_seconds(weight.call(loads[t]))] }
+  standalone.sort_by { |t| [-costs[t], t] }.each do |test|
+    shard = seconds.each_index.min_by { |i| [seconds[i], i] }
+    shards[test] = shard
+    seconds[shard] += costs[test]
+  end
+  [shards, seconds]
+end
+
+def output(*cmd)
+  out, status = Open3.capture2(*cmd, chdir: ROOT)
+  abort "test-groups: #{cmd.join(' ')} failed" unless status.success?
+  out
+end
+
+def write(total)
+  kinds = output("ruby", "script/test-bundle", "--list", "--fallback").scan(%r{^(bundled|standalone)\s+(test/\S+\.rb)})
+  bundled, standalone = kinds.partition { |kind, _| kind == "bundled" }.map { |list| list.map(&:last) }
+  loads = Hash.new { |h, k| h[k] = [] }
+  output("ruby", "script/test-binaries", "loads").each_line(chomp: true) do |line|
+    test, path = line.split("\t", 2)
+    loads[test] << path
+  end
+  # A test whose graph could not be read is named with itself alone.
+  unread = (bundled + standalone).select { |t| loads[t].size < 2 }
+  abort "test-groups: no load graph for #{unread.join(', ')}" unless unread.empty?
+
+  lines = loads.values.flatten.uniq.to_h { |p| [p, File.file?(File.join(ROOT, p)) ? File.foreach(File.expand_path(p, ROOT)).count : 0] }
+  shards, seconds = assign(bundled, standalone, loads, lines, total)
+  text = +"# Which shard of framework-tests runs a test. Written by script/test-groups.\ntotal #{total}\n"
+  shards.sort.each { |test, shard| text << "#{File.basename(test)} #{shard}\n" }
+  File.write(LIST, text)
+  puts "test-groups: #{shards.size} tests in #{total} shards; estimated minutes when all compile: " \
+       "#{seconds.map { |s| (s / 60).round(1) }.join(', ')}"
+end
+
+def self_test
+  loads = {
+    "a1" => %w[core a], "a2" => %w[core a], "b1" => %w[core b big], "b2" => %w[core b big],
+    "s1" => %w[core big], "s2" => %w[core]
+  }
+  lines = { "core" => 20_000, "a" => 1_000, "b" => 1_000, "big" => 100_000 }
+  shards, = assign(%w[b1 a1 b2 a2], %w[s1 s2], loads, lines, 2)
+  want = { "a1" => 0, "a2" => 0, "b1" => 1, "b2" => 1, "s1" => 0, "s2" => 0 }
+  return puts("test-groups self-test ok") if shards == want
+
+  warn "script/test-groups: self-test: got #{shards.sort.to_h}, expected #{want}"
+  exit 1
+end
+
+case ARGV
+in ["--self-test"] then self_test
+in [] then write(10)
+in [/\A[1-9]\d{0,2}\z/ => total] then write(total.to_i)
+else
+  warn "usage: script/test-groups [TOTAL | --self-test]"
+  exit 2
+end

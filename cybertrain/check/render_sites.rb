@@ -167,10 +167,13 @@ module Cybertrain
         site.judged_for.map { |name| [Controllers.path(name), ""] }
       end
 
+      # Rendering.template_path: a name with a "/" is its own directory's.
+      def self.page_path(dir, name) = name.include?("/") ? name.delete_prefix("/") : "#{dir}/#{name}"
+
       # A template's files of any format for a controller's `render :name`; a
       # name that ends in .erb is the file's own (Template::Engine#file_name).
       def page_keys(dir, name)
-        path = "#{dir}/#{name}"
+        path = RenderSites.page_path(dir, name)
         return template?(path) ? [path] : [] if name.end_with?(".erb")
 
         keys_in(File.dirname(path)).select { |key| key.start_with?("#{path}.") }

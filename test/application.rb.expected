@@ -7,6 +7,7 @@ ok   CYBERTRAIN_HOST, CYBERTRAIN_SESSION_SAME_SITE and CYBERTRAIN_SESSION_PARTIT
 ok   empty CYBERTRAIN_HOST and CYBERTRAIN_SESSION_SAME_SITE count as unset; only 1 and true turn partitioning on
 ok   csrf_exempt_prefixes_error names an entry that does not start and end with a slash, or is the root
 ok   max_body_bytes_error names a value that is not a positive Integer
+ok   body_limits_error names an entry no request path could match, or a limit that is not a positive Integer
 ok   connection_limits_error names a body_timeout, max_connections or max_streams that is not a positive Integer
 ok   upload_limits_error names a setting that is unusable
 ok   session_same_site_error is empty for Lax, Strict and None and names the valid values otherwise
@@ -46,6 +47,7 @@ ok   a static file is served from the public root
 ok   path helpers in templates call the url_resolver
 ok   a method-returned Gen::Routes-style url_resolver keeps its route names
 ok   max_body_bytes reaches the server: a longer Content-Length is 413 before the body is read
+ok   body_limits reaches the server: every spelling the router takes to a route has that route's limit
 ok   max_connections reaches the server: a connection past it is 503
 ok   reuse_port reaches the server outside development
 ok   development warns once and ignores reuse_port
@@ -53,4 +55,4 @@ ok   every request starts at the default locale, also one no controller action a
 ok   the server listens on the configured host and port
 ok   http2 reaches the server: a request over HTTP/2 goes through the stack
 ok   http2 = false reaches the server: the HTTP/2 preface is answered 400
-50 tests, 247 assertions, 0 failures
+52 tests, 285 assertions, 0 failures

@@ -257,7 +257,9 @@ exists (`create.turbo_stream.erb`, no layout, the format's content type)
 and answers 406 when it does not; for html it renders `<action>.html.erb` in
 the layout. An action answers JSON with `render json:`. Inside a block,
 `render :edit` renders the template of the format that block matched
-(`edit.turbo_stream.erb` in `format.turbo_stream`).
+(`edit.turbo_stream.erb` in `format.turbo_stream`). `render "sessions/new"`
+renders a template of another directory of `app/views`; a partial it renders
+by a bare name is looked up in this controller's directory.
 
 A controller builds Turbo Stream answers with `turbo_stream` (turbo-rails'
 builder: `replace`, `update`, `append`, `prepend`, `before`, `after`, each
@@ -372,6 +374,34 @@ quotes survive; `disposition: "inline"` shows it in the browser. It sends
 the bytes under the `type` given, so it is for data the application made;
 an upload a user sent goes through `send_blob`, which never lets a browser
 run it.
+
+`Cybertrain::Csv.generate` builds the CSV of an export from rows (Arrays), with
+RFC 4180's quoting and CRLF line ends:
+
+```ruby
+def export
+  csv = Cybertrain::Csv.generate do |out|
+    out << ["Page", "Visitors"]
+    @rows.each { |row| out << [row.path, row.visitors] }
+  end
+  send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
+end
+```
+
+A field is nil (an empty field), a String, a Symbol, a number, `true` or
+`false`, a Date or a Time, written as its `to_s`. Text that starts with `=`,
+`+`, `-`, `@` (or the full-width `＝`, `＋`, `－`, `＠`), a tab, a CR or an LF
+gets a leading `'`: a spreadsheet may run it as a formula, and such text
+often comes from visitors. Numbers are never changed, so the Integer `-5`
+stays `-5` and the String `"-5"` becomes `'-5`. The mark changes the data for
+a program that reads the file back; pass `escape_formulas: false` to
+`generate` for a file that no spreadsheet opens.
+
+The protection assumes a file read with the comma as its separator. A
+spreadsheet that splits at `;` or a tab instead (in Excel, `;` depends on the
+regional settings) can start a cell in the middle of a field. `generate`
+quotes fields that hold one, which helps but does not cover every case.
+Excel may also drop the `'` when it saves the file again.
 
 ```ruby
 def show
@@ -541,6 +571,25 @@ Kamal's `proxy.forward_headers` unset: with `ssl: true`, kamal-proxy sets
 `X-Forwarded-For` itself rather than passing on the client's. List only
 networks that clients cannot connect from: anyone inside a listed network
 can choose the address a rate limit counts.
+
+## Old browsers: `allow_browser`
+
+```ruby
+class ApplicationController < Cybertrain::Controller
+  allow_browser versions: :modern
+end
+```
+
+As in Rails, a browser older than `versions:` allows gets
+`public/406-unsupported-browser.html` with the status 406, or a line of plain
+text when the file does not exist. `:modern` is Safari 17.2, Chrome 120,
+Firefox 121 and Opera 106 or later, and no Internet Explorer. A Hash names the
+versions itself, `versions: { safari: 16.4, firefox: 121, ie: false }`, where
+`false` refuses every version. A browser that is not named, a bot and a client
+without a `User-Agent` are let in.
+
+`only:` and `except:` choose the actions. `block: :old_browser` names a method
+of the controller that answers instead; Rails' lambda is not taken.
 
 ## The request id
 

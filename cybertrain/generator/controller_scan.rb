@@ -119,14 +119,15 @@ module Cybertrain
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:#.*)?\z/
       INCLUDE_LINE = /\A\s*include\s+([A-Z][\w:]*(?:\s*,\s*[A-Z][\w:]*)*)\s*(?:#.*)?\z/
       # The macros whose arguments gen reads.
-      MACROS = %w[before_action after_action around_action rescue_from helper_method layout rate_limit].freeze
+      MACROS = %w[before_action after_action around_action rescue_from helper_method layout rate_limit
+                  allow_browser].freeze
       # A method's definition with its visibility before it.
       VISIBILITY = /\A(?:private|protected|public)\s+(?=def\s)/
       # A line opening a method, `private def x` too.
       DEF_OPEN = /\A(?:(?:private|protected|public)\s+)?def\s/
       DEF_NAME = /\A\s*def\s+(?!self\.)([a-z_]\w*[?!]?)/
       # The declarations that add one entry to the class's callback list.
-      CALLBACK_DECLARATION = /\A\s*(?:before_action|after_action|rate_limit|http_basic_authenticate_with)\b/
+      CALLBACK_DECLARATION = /\A\s*(?:before_action|after_action|rate_limit|http_basic_authenticate_with|allow_browser)\b/
       RESCUE_DECLARATION = /\A\s*rescue_from\b/
       RATE_LIMIT_CALL = /\A\s*rate_limit\b/
       # A rate_limit option that names a method, up to its value.
@@ -148,6 +149,9 @@ module Cybertrain
       # A Symbol argument; `:only => ...` is an option.
       SYMBOL_ARG = /\A:([A-Za-z_]\w*[?!]?)(?!\w)(?!\s*=>)\s*,?\s*/
       RESCUE_WITH = /\A\s*rescue_from\b.*(?:\bwith:\s*|:with\s*=>\s*):(\w+[?!]?)/
+      # The method an allow_browser line answers with.
+      BROWSER_BLOCK = /\A\s*allow_browser\b.*[\s,(]block:\s*:(\w+[?!]?)/
+      BROWSER_BLOCK_OPTION = /[\s,(]block:/
       # What may follow a callback's names: an option, a splatted Hash, a
       # block, a modifier.
       AFTER_NAMES = /\A(?:\)|\{|do\b|&|\*\*|if\b|unless\b|[a-z_]\w*:(?!:)|:[a-z_]\w*\s*=>|\z)/
@@ -710,6 +714,10 @@ module Cybertrain
 
           "helper_method takes the methods' names as Symbols: helper_method :name, :other"
         when "layout" then LAYOUT_UNREADABLE
+        when "allow_browser"
+          return "" if !code.match?(BROWSER_BLOCK_OPTION) || text.match?(BROWSER_BLOCK)
+
+          "allow_browser takes a method's name as block: (block: :old_browser), not a lambda"
         else ""
         end
       end
@@ -799,6 +807,11 @@ module Cybertrain
       def self.callback_names(line)
         names = []
         m = line.match(RESCUE_WITH)
+        if m
+          names << m[1].to_s
+          return names
+        end
+        m = SourceText.blank_quoted(line).match(BROWSER_BLOCK)
         if m
           names << m[1].to_s
           return names

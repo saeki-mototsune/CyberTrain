@@ -13,6 +13,7 @@ require_relative "support/schema_tables"
 # has_rich_text (docs/design.md D168) on the checked-in gen/models file of
 # test/fixtures/gen_rich_text: an Essay has a content and a summary,
 # kept in Rails' action_text_rich_texts table, sanitized when shown.
+# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
 require_relative "fixtures/gen_rich_text/db/schema"
 require_relative "fixtures/gen_rich_text/gen/models/essay"
 require_relative "fixtures/gen_rich_text/app/models/essay"
