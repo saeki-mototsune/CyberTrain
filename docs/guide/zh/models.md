@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: e8c676e3f5b550bda7b1526ea8bb228b36b1afb108b630e4c154d17ce9b313e7
+source_sha256: 4e4d8edf1cf9df3e41372ab9ae1542b4059b8d6e80770ef000b68e2ad95e1fba
 ---
 # 模型与数据库
 
@@ -788,8 +788,9 @@ tracking（`remember_me_changed?`）；没有 `store`（由模型序列化的 te
 ```ruby
 # app/controllers/articles_controller.rb
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.page(params.page_number, per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.page(params.page_number, per: 20)
+  @articles = articles.to_a
 end
 ```
 
@@ -804,11 +805,11 @@ end
 `params.page_number` 是从 1 开始的 `page` 参数，缺失或不是数字时为 1，并被限制在 `1..max_page` 范围内（`config.max_page`，默认 10000，`CYBERTRAIN_MAX_PAGE`）；它从不把长度不受限的文本交给 `String#to_i`，后者在 Spinel 下超过 2**63-1 时会抛出 `RangeError`。`params.int(:per, default: 20,
 min: 1, max: 100)` 对任意键进行同样有界的读取（可选的 `-` 加上最多 18 位数字，否则取默认值；限制在 `min..max` 范围内）。
 
-`relation.page(n, per: 50)` 在 relation 上设置 `LIMIT per OFFSET (n - 1) * per`（会替换之前的 `limit`/`offset`，所以请最后调用它），以同样的方式限制 `n`，因此偏移量永远不会超过 `(max_page - 1) * per`，并返回一个 `Cybertrain::Page`：`number`、`per`、`row_offset`、`next?`（在窗口上用一条 `SELECT 1 ... LIMIT per + 1` 查询得出，不使用 `COUNT(*)`）、`prev?`、`next_number`、`prev_number`。行仍然留在 relation 上，所以 `@articles.each` 产出带类型的 `Article`；`per` 超出 1..1000 时会引发 `ArgumentError`。
+`relation.page(n, per: 50)` 在 relation 上设置 `LIMIT per OFFSET (n - 1) * per`（会替换之前的 `limit`/`offset`，所以请最后调用它），以同样的方式限制 `n`，因此偏移量永远不会超过 `(max_page - 1) * per`，并返回一个 `Cybertrain::Page`：`number`、`per`、`row_offset`、`next?`（在窗口上用一条 `SELECT 1 ... LIMIT per + 1` 查询得出，不使用 `COUNT(*)`）、`prev?`、`next_number`、`prev_number`。行仍然留在 relation 上，所以 `articles.to_a` 以带类型的 `Article` 数组给出它们，模板循环的就是这个数组；`per` 超出 1..1000 时会引发 `ArgumentError`。
 
 `paginate @page, path` 渲染 `<nav class="pager">`，其中有 “Newer” 链接（`rel="prev"`）、“Page N” 和 “Older” 链接（`rel="next"`），没有对应页面时相应的链接会省略；这些链接保留当前的查询字符串，只替换 `page`（第 1 页时去掉它），并重新编码和转义，所以搜索或筛选条件在翻页后仍然保留；而带有自己查询字符串的路径（`"/search?q=x"`）则改用它自己的查询字符串。
 
-脚手架生成的 index 视图会列出所有记录；加上上面三行即可对它分页。
+脚手架生成的 index 视图会列出所有记录；加上上面四行即可对它分页。
 
 ### 键集分页
 
@@ -816,8 +817,9 @@ min: 1, max: 100)` 对任意键进行同样有界的读取（可选的 `-` 加�
 
 ```ruby
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.keyset_page(after: params[:after], per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.keyset_page(after: params[:after], per: 20)
+  @articles = articles.to_a
 end
 ```
 

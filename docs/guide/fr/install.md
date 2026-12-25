@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 8a62e130922baa8800c183a84c49875f58d3dd7555db4be25baa9cc387a5770f
+source_sha256: 39ebcf2ca788c1e766e972b5aca628426367a79b4caaf2401f6af9af4b738bf6
 ---
 # Installer cybertrain
 
@@ -224,6 +224,11 @@ partir de là, de `cybertrain new` à `cybertrain build`.
 - `cybertrain port --report RAILS_APP [--full | --json]` lit une application
   Rails, sans l’exécuter, et affiche ce que demande un portage vers
   CyberTrain ([Demander un rapport](migrating-from-rails.md#ask-for-a-report)).
+- `cybertrain port --record RAILS_APP` place un enregistreur de requêtes dans
+  une application Rails, et `cybertrain port --compare RECORDING [--only PATH]
+  [--accept FILE] [--url URL] [--full]` rejoue l’enregistrement sur
+  l’application CyberTrain de ce répertoire et affiche ce qu’elle répond
+  autrement ([Comparer les réponses](migrating-from-rails.md#compare-the-answers)).
 - `cybertrain update [VERSION] [--skip-test]` fait passer l’application à la version
   de cette commande&nbsp;: elle modifie `spin.toml`, `spin.lock`, le
   `Dockerfile` et le workflow de CI, puis reverrouille et lance les

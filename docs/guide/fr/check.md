@@ -1,10 +1,10 @@
 ---
-source_sha256: 413fc87c0bca69410e6699ef60fb8a893f3f4127582aaaafa525c08c806b8dda
-description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions et traductions qui manquent : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
+source_sha256: 7ba80345972cf40d148c37a9a5736d688156056c43426a3ecac879b6db53be0b
+description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
 
-`cybertrain check` lit le code d’une application et trouve ce qu’il nomme et qui n’existe pas&nbsp;: un partiel, un helper, une route, une action, une traduction. Il lui faut environ une seconde sur examples/blog&nbsp;; il ne compile rien et n’exécute aucune requête de l’application, si bien qu’une personne ou un agent IA peut le lancer après chaque modification.
+`cybertrain check` lit le code d’une application et trouve ce qu’il nomme et qui n’existe pas&nbsp;: un partiel, un helper, une route, une action, une colonne, une méthode de modèle, une traduction. Il lui faut environ une seconde sur examples/blog et de sept à neuf pour une application de 300 contrôleurs et 3&nbsp;000 actions&nbsp;; il ne compile rien et n’exécute aucune requête de l’application, si bien qu’une personne ou un agent IA peut le lancer après chaque modification.
 
 ## Le lancer
 
@@ -35,9 +35,9 @@ La ligne commence par le fichier, la ligne et la colonne, et se termine par l’
 
 ### Erreurs et avertissements
 
-Une **erreur** est une ligne qui échoue quand elle s’exécute, ou un texte qui manque à coup sûr. La vérification n’en signale une que si elle a pu lire tout ce dont la ligne dépend.
+Une **erreur** est une ligne qui échoue quand elle s’exécute, ou un texte ou une valeur à coup sûr perdus. La vérification n’en signale une que si elle a pu lire tout ce dont la ligne dépend.
 
-Un **avertissement** est la même faute là où la vérification n’est pas sûre qu’elle compte&nbsp;: par exemple dans un partiel que rien ne semble rendre, dans une méthode de contrôleur qu’aucune route n’exécute à coup sûr, ou une traduction à laquelle il manque une valeur dans certaines locales seulement.
+Un **avertissement** est la même faute là où la vérification n’est pas sûre qu’elle compte&nbsp;: par exemple dans un partiel que rien ne semble rendre, dans une méthode de contrôleur qu’aucune route n’exécute à coup sûr, dans une requête dont la colonne mal nommée n’est jamais demandée à la base de données, ou une traduction à laquelle il manque une valeur dans certaines locales seulement.
 
 Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unjudged`, dans le JSON.
 
@@ -54,10 +54,15 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `render-missing-template` | avertissement | une action qui ne répond rien et n’a pas de template |
 | `template-unknown-helper` | erreur | un nom dans un template qui n’est ni une variable locale ni un helper |
 | `template-helper-arguments` | erreur | un helper appelé avec des arguments qu’il n’accepte pas |
+| `template-unknown-method` | erreur | une méthode, dans un template, que sa valeur n’y a pas |
 | `route-unknown-helper` | erreur | un helper `_path` ou `_url` qu’aucune route ne fournit |
 | `route-helper-arguments` | erreur | un helper de route sans une valeur pour chaque segment |
 | `route-missing-action` | erreur | une route vers un contrôleur ou une action qui n’existe pas |
 | `callback-undefined-method` | erreur | un callback qui nomme une méthode que le contrôleur n’a pas |
+| `model-undefined-method` | erreur | une méthode qu’un modèle, un enregistrement ou une relation n’a pas |
+| `model-unknown-column` | erreur | une requête qui nomme une colonne ou une association que le modèle n’a pas |
+| `model-unassignable-key` | erreur | une clé de `new`, `create` ou `update` que ni colonne ni méthode d’écriture n’accepte |
+| `query-unsupported` | erreur | une requête écrite d’une façon que sa méthode refuse |
 | `i18n-missing-key` | erreur | une traduction qu’aucun dictionnaire ne contient |
 | `i18n-missing-argument` | erreur | une traduction dont l’appel ne donne pas le `%{name}` |
 | `gen-refused` | erreur | une déclaration que le générateur n’accepte pas |
@@ -67,7 +72,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `unused-disable` | avertissement | un commentaire de désactivation qui ne cache rien |
 | `disable-without-reason` | avertissement | un commentaire de désactivation sans raison |
 
-Dans un template que rien ne semble rendre, les erreurs sur les templates, les helpers et les traductions deviennent des avertissements. Il en va de même pour ce que rend un contrôleur, layout déclaré compris, là où aucune action ne le fait à coup sûr. `template-syntax` reste partout une erreur&nbsp;: une version livrée analyse tous les templates au démarrage, et ne démarre pas si l’un d’eux est cassé.
+Dans un template que rien ne semble rendre, les erreurs sur les templates, les helpers, les méthodes et les traductions deviennent des avertissements. Il en va de même pour ce que rend un contrôleur, layout déclaré compris, là où aucune action ne le fait à coup sûr. `template-syntax` reste partout une erreur&nbsp;: une version livrée analyse tous les templates au démarrage, et ne démarre pas si l’un d’eux est cassé.
 
 ### Les templates et ce qu’ils rendent
 
@@ -143,6 +148,43 @@ the translation articles.index.count needs %{number}, which the call does not gi
 ```
 
 Une clé qui ne manque que dans certaines locales n’est pas signalée. Un appel avec `default:` ou `locale:`, ou dont la clé est calculée, est laissé de côté.
+
+### Modèles, colonnes et requêtes
+
+```ruby app/controllers/articles_controller.rb
+@latest = Article.recnt.first
+@titles = Article.recent.map { |article| article.title }
+@hello = Article.find_by(titel: "Hello")
+@names = Article.pluck(:title)
+@draft = Article.new(titel: "Draft")
+@others = Article.recent.limit(5)
+```
+
+```erb app/views/articles/show.html.erb
+<%= @article.titel %>
+<%= @article.created_at.ago %>
+<% @others.each do |other| %>
+```
+
+```text sortie — cybertrain check
+Article has no class method "recnt" [model-undefined-method]
+a relation of Article has no method "map" [model-undefined-method]
+Article has no column "titel" [model-unknown-column]
+pluck takes two or more columns [query-unsupported]
+Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no column, association or method "titel" [template-unknown-method]
+a Time has no method "ago" in a template [template-unknown-method]
+each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
+```
+
+`model-unassignable-key` est une erreur bien que rien ne lève d’exception&nbsp;: l’enregistrement écarte la clé, et la valeur n’est jamais enregistrée. Corrigez-la comme une colonne mal orthographiée.
+
+Pour savoir ce qu’est `@article`, la vérification suit le code qui l’affecte&nbsp;: la classe d’un modèle, un enregistrement, une relation, un Array d’enregistrements, une String, un Time. Elle ne signale un nom que si elle a pu lire tous les endroits qui donnent la valeur, et si aucune des classes possibles à cet endroit n’a ce nom. Elle ne dit donc rien du paramètre d’une méthode dont elle ne voit pas les appelants, d’une variable qu’affecte une méthode non lue, d’un Array que du code impossible à suivre peut modifier, d’une méthode définie deux fois, ni d’une classe ouverte par `method_missing`, `class_eval` ou un `include` inconnu. Qu’une valeur puisse être nil n’est pas signalé.
+
+Un appel dans un `begin` dont le `rescue` reçoit l’erreur donne un avertissement, et celui qui y intercepte `NoMethodError` ou `ArgumentError` par son nom est laissé de côté. Il en va de même d’un nom dont l’application demande quelque part s’il existe, avec `respond_to?`, `defined?` ou `column_names.include?`.
+
+`Article.order(:titel).count` compte sans regarder l’ordre, et `Article.where(titel: [])` ne trouve aucune ligne sans regarder la colonne. Rien ne lève d’exception&nbsp;: un nom faux dans une telle requête donne donc un avertissement, dont le message dit pourquoi rien n’échoue.
+Quand une migration que `db/schema.rb` n’a pas encore nomme la colonne manquante, le premier `fix:` est la commande `cybertrain db migrate`. Ces règles ne jugent ni les migrations ni `test/`.
 
 ### Fichiers générés
 
@@ -238,7 +280,7 @@ Une réparation a une `description`, une `command` à lancer ou null, et des `ed
 
 Les `fixes` d’un problème sont des solutions au choix, appliquez-en une&nbsp;:
 
-1. Une réparation avec des `edits` s’applique telle quelle. La vérification n’en donne que si un seul nom est proche. S’il y en a plusieurs dans un fichier, allez du dernier endroit au premier, pour que les précédents restent justes.
+1. Une réparation avec des `edits` s’applique telle quelle. La vérification n’en donne que si un seul nom est proche et si la valeur sur laquelle il est appelé est d’une seule sorte. S’il y en a plusieurs dans un fichier, allez du dernier endroit au premier, pour que les précédents restent justes.
 2. Une réparation avec une `command` se lance dans le répertoire de l’application. Pour `stale-gen`, c’est `cybertrain gen`, qui réécrit `gen/` quels que soient les autres problèmes&nbsp;; seul `gen-refused` l’arrête, donc réparez-le d’abord.
 3. Une réparation sans l’un ni l’autre est une consigne&nbsp;: lisez la `description` et écrivez le code.
 4. Relancez la vérification, jusqu’à ce que `status` soit `passed`.
@@ -284,8 +326,9 @@ En CI, le workflow qu’écrit `cybertrain new` lance `cybertrain check` sur cha
 Une vérification sans problème signifie que les noms ci-dessus existent. Elle ne signifie pas que l’application fonctionne&nbsp;:
 
 - **Les valeurs.** Une variable à nil, un enregistrement absent, une condition fausse. Un `@ivar` mal orthographié dans un template vaut nil lui aussi, et n’est pas signalé.
-- **Les modèles et la base de données.** L’existence d’une colonne, d’un scope ou d’une association que le code utilise, les paramètres autorisés, les requêtes lentes et les index manquants&nbsp;: aucune règle ne les regarde.
+- **Les modèles et la base de données.** Les paramètres que `permit` laisse passer ou écarte, les requêtes lentes et les index manquants&nbsp;: aucune règle ne les regarde.
+- **Le type d’une valeur, là où le code ne le montre pas.** Une méthode appelée dans un template sur une valeur de type inconnu compte dans `unjudged`&nbsp;; en Ruby, un tel appel n’est pas compté, car la plupart portent sur des valeurs que les règles ne connaissent pas.
 - **Les noms calculés.** `render @kind`, `t("status.#{state}")`, `define_method` et `method_missing` ne sont pas suivis, et une classe qui s’en sert peut être laissée de côté tout entière.
-- **La compilation.** La vérification s’exécute sous CRuby et lit des noms, pas des types. Spinel refuse du code que Ruby accepte ([Ce que l’exécution sous CRuby ne trouve pas](testing.md#what-the-cruby-run-does-not-find)).
+- **La compilation.** La vérification s’exécute sous CRuby et ne compile rien&nbsp;: elle ne suit les types que des modèles et de leurs valeurs, pour trouver des noms. Spinel refuse du code que Ruby accepte ([Ce que l’exécution sous CRuby ne trouve pas](testing.md#what-the-cruby-run-does-not-find)).
 
 Elle vient donc avant les tests, pas à leur place&nbsp;: vérifiez après chaque modification, lancez `cybertrain test` pour le comportement, et `cybertrain test --compiled` avant de dire qu’une modification est terminée.

@@ -1,10 +1,10 @@
 ---
-source_sha256: 413fc87c0bca69410e6699ef60fb8a893f3f4127582aaaafa525c08c806b8dda
-description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作和翻译：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
+source_sha256: 7ba80345972cf40d148c37a9a5736d688156056c43426a3ecac879b6db53be0b
+description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
 
-`cybertrain check` 读取应用的代码，找出写了名字却不存在的东西：局部模板、辅助方法、路由、动作、翻译。在 examples/blog 上大约需要一秒，它不编译任何东西，也不执行应用的任何请求，所以人和 AI 代理都可以在每次编辑之后运行它。
+`cybertrain check` 读取应用的代码，找出写了名字却不存在的东西：局部模板、辅助方法、路由、动作、列、模型的方法、翻译。在 examples/blog 上大约需要一秒，在有 300 个控制器、3,000 个动作的应用上大约七到九秒；它不编译任何东西，也不执行应用的任何请求，所以人和 AI 代理都可以在每次编辑之后运行它。
 
 ## 运行
 
@@ -35,9 +35,9 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 
 ### 错误与警告
 
-**错误**是一执行就会失败的代码行，或者肯定缺失的文本。只有当这一行所依赖的一切都能读到时，检查才会报告错误。
+**错误**是一执行就会失败的代码行，或者肯定会丢失的文本或值。只有当这一行所依赖的一切都能读到时，检查才会报告错误。
 
-**警告**是同样的失误，但检查不能确定它有实际影响：例如它位于一个似乎没有任何地方渲染的局部模板中，位于没有任何路由确定会执行的控制器方法中，或者某个翻译只在部分语言区域里缺少一个值。
+**警告**是同样的失误，但检查不能确定它有实际影响：例如它位于一个似乎没有任何地方渲染的局部模板中，位于没有任何路由确定会执行的控制器方法中，查询里写错了列名但并不向数据库询问该列，或者某个翻译只在部分语言区域里缺少一个值。
 
 无法判断时，它什么也不说，只把这个位置计入 JSON 中的 `unjudged`。
 
@@ -54,10 +54,15 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `render-missing-template` | 警告 | 不作任何响应、也没有模板的动作 |
 | `template-unknown-helper` | 错误 | 模板中既不是局部变量也不是辅助方法的名字 |
 | `template-helper-arguments` | 错误 | 用辅助方法不接受的参数调用它 |
+| `template-unknown-method` | 错误 | 模板中，值在那里没有的方法 |
 | `route-unknown-helper` | 错误 | 没有任何路由提供的 `_path` 或 `_url` 辅助方法 |
 | `route-helper-arguments` | 错误 | 没有为每个路径段提供值的路由辅助方法 |
 | `route-missing-action` | 错误 | 指向不存在的控制器或动作的路由 |
 | `callback-undefined-method` | 错误 | 指定了控制器中没有的方法的回调 |
+| `model-undefined-method` | 错误 | 模型、记录或关系没有的方法 |
+| `model-unknown-column` | 错误 | 指定了模型没有的列或关联的查询 |
+| `model-unassignable-key` | 错误 | 传给 `new`、`create` 或 `update`、而没有列或写入方法接受的键 |
+| `query-unsupported` | 错误 | 以其方法拒绝的写法写出的查询 |
 | `i18n-missing-key` | 错误 | 任何词典中都没有的翻译 |
 | `i18n-missing-argument` | 错误 | 文本中有 `%{name}`，而调用没有给出值的翻译 |
 | `gen-refused` | 错误 | 生成器不接受的声明 |
@@ -67,7 +72,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `unused-disable` | 警告 | 没有隐藏任何发现的停用注释 |
 | `disable-without-reason` | 警告 | 没有写理由的停用注释 |
 
-在似乎没有任何地方渲染的模板中，关于模板、辅助方法和翻译的错误降为警告。关于控制器渲染什么（包括声明的布局）的错误也一样：如果没有动作确定会这样做，就降为警告。`template-syntax` 在任何地方都是错误：发布版本启动时会解析每个模板，只要有一个是坏的就不会启动。
+在似乎没有任何地方渲染的模板中，关于模板、辅助方法、方法和翻译的错误降为警告。关于控制器渲染什么（包括声明的布局）的错误也一样：如果没有动作确定会这样做，就降为警告。`template-syntax` 在任何地方都是错误：发布版本启动时会解析每个模板，只要有一个是坏的就不会启动。
 
 ### 模板及其渲染的内容
 
@@ -143,6 +148,43 @@ the translation articles.index.count needs %{number}, which the call does not gi
 ```
 
 只在部分语言区域中缺失的键不会报告。带有 `default:` 或 `locale:` 的调用，以及键由计算得出的调用，不作检查。
+
+### 模型、列与查询
+
+```ruby app/controllers/articles_controller.rb
+@latest = Article.recnt.first
+@titles = Article.recent.map { |article| article.title }
+@hello = Article.find_by(titel: "Hello")
+@names = Article.pluck(:title)
+@draft = Article.new(titel: "Draft")
+@others = Article.recent.limit(5)
+```
+
+```erb app/views/articles/show.html.erb
+<%= @article.titel %>
+<%= @article.created_at.ago %>
+<% @others.each do |other| %>
+```
+
+```text 输出 — cybertrain check
+Article has no class method "recnt" [model-undefined-method]
+a relation of Article has no method "map" [model-undefined-method]
+Article has no column "titel" [model-unknown-column]
+pluck takes two or more columns [query-unsupported]
+Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no column, association or method "titel" [template-unknown-method]
+a Time has no method "ago" in a template [template-unknown-method]
+each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
+```
+
+`model-unassignable-key` 虽然不会抛出异常，仍然是错误：记录会丢弃这个键，值永远不会保存。请像修正拼错的列名那样修正它。
+
+为了知道 `@article` 是什么，检查会追踪给它赋值的代码：模型的类、记录、关系、记录的 Array、String、Time。只有读到了给出这个值的每一处，而且它在那里可能属于的类都没有这个名字时，才会报告。所以，对于看不到调用者的方法参数、由读不到的方法赋值的变量、可能被无法追踪的代码改动的 Array、定义了两次的方法，以及被 `method_missing`、`class_eval` 或未知的 `include` 打开的类，它什么也不说。值可能为 nil 也不会报告。
+
+如果调用所在的 `begin` 有 `rescue` 接住这个错误，就是警告；按名字接住 `NoMethodError` 或 `ArgumentError` 的则不检查。应用在任何地方用 `respond_to?`、`defined?` 或 `column_names.include?` 等询问过的名字也不检查。
+
+`Article.order(:titel).count` 计数时不看排序，`Article.where(titel: [])` 不看列就匹配不到任何行。两者都不会抛出异常，所以这类查询里写错的名字只是警告，消息会说明为什么不会失败。
+如果 `db/schema.rb` 还没有的某个迁移提到了缺少的列，第一条 `fix:` 就是命令 `cybertrain db migrate`。这些规则不检查迁移和 `test/`。
 
 ### 生成的文件
 
@@ -238,7 +280,7 @@ the translation articles.index.count needs %{number}, which the call does not gi
 
 一个发现的各个 `fixes` 是互相替代的，只应用其中一个：
 
-1. 带 `edits` 的修复可以原样应用；只有在相近的名字仅有一个时才会给出。同一文件中有多处时，从最后一处往前应用，这样前面的位置保持正确。
+1. 带 `edits` 的修复可以原样应用；只有在相近的名字仅有一个、并且调用它的值只有一种类型时才会给出。同一文件中有多处时，从最后一处往前应用，这样前面的位置保持正确。
 2. 带 `command` 的修复在应用目录中运行。对 `stale-gen` 来说是 `cybertrain gen`，不管还有什么其他发现，它都会重新写出 `gen/`；只有 `gen-refused` 会使它停下，所以请先修复它。
 3. 两者都没有的修复是一条说明：阅读 `description`，然后编写代码。
 4. 再次运行检查，直到 `status` 为 `passed`。
@@ -284,8 +326,9 @@ cybertrain build --skip-check
 检查通过表示上述名字都存在，并不表示应用能正常工作：
 
 - **值。** 为 nil 的变量、不存在的记录、写错的条件。模板中拼错的 `@ivar` 也只是 nil，不会报告。
-- **模型与数据库。** 代码所用的列、作用域或关联是否存在，允许的参数，慢查询，缺少的索引：没有规则检查这些。
+- **模型与数据库。** `permit` 放行或漏掉的参数，慢查询，缺少的索引：没有规则检查这些。
+- **代码中看不出的值的类型。** 模板中对类型未知的值调用的方法计入 `unjudged`；Ruby 代码中的这类调用不计入，因为它们大多作用于规则不了解的值。
 - **计算得出的名字。** `render @kind`、`t("status.#{state}")`、`define_method` 和 `method_missing` 不会被追踪，使用它们的类可能整个都不检查。
-- **能否编译。** 检查在 CRuby 下运行，读的是名字而不是类型。Spinel 会拒绝一些 Ruby 接受的代码（[CRuby 运行发现不了的问题](testing.md#what-the-cruby-run-does-not-find)）。
+- **能否编译。** 检查在 CRuby 下运行，不编译任何东西：它只为了找出名字而追踪模型及其值的类型。Spinel 会拒绝一些 Ruby 接受的代码（[CRuby 运行发现不了的问题](testing.md#what-the-cruby-run-does-not-find)）。
 
 所以它在测试之前，而不是代替测试：每次编辑后检查，用 `cybertrain test` 验证行为，在说修改完成之前运行 `cybertrain test --compiled`。

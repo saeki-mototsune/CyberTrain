@@ -58,12 +58,16 @@ module Cybertrain
 
       BROADCAST = /\Abroadcast_(?:replace|update|append|prepend|before|after)_to\z/
       STREAM_ACTIONS = %i[replace update append prepend before after].freeze
-      # Defined by the application's own classes, these change what renders
-      # what.
-      OVERRIDES = %w[render render_template default_render view_assigns view_env controller_path controller_layout
-                     partial_body render_partial respond_to process helper_method? call_helper_method render_with
-                     component_template view_method? call_view_method view_method_with_args? call_view_method_with
-                     turbo_stream mail].freeze
+      # The methods of the framework's classes that, defined by a class of the
+      # application's on top of them, change what renders what: a mailer's
+      # `mail`, and no action of that name.
+      OVERRIDES = {
+        controller: %w[render render_template default_render view_assigns view_env controller_path controller_layout
+                       partial_body render_partial respond_to process helper_method? call_helper_method turbo_stream],
+        component: %w[render view_assigns render_with component_template view_method? call_view_method
+                      view_method_with_args? call_view_method_with],
+        mailer: %w[render view_assigns mail]
+      }.freeze
       # Calls that render below what is read here.
       INNER = %i[partial_html render_partial_scope render_helper render_component_helper render_detached
                  render_mailer_view configured_engine render_with_layout render_records render_item render_items
@@ -172,10 +176,27 @@ module Cybertrain
         keys_in(File.dirname(path)).select { |key| key.start_with?("#{path}.") }
       end
 
+      # Whether key is where `render @comments` looks for a Comment.
+      def record?(key, name)
+        File.basename(File.dirname(key)) == Inflector.pluralize(name) && File.file?("app/models/#{name}.rb")
+      end
+
       # The key of the layout a name means.
       def self.layout_key(name)
         path = "layouts/#{name.delete_prefix("layouts/")}"
         path.end_with?(".erb") ? path : "#{path}.html.erb"
+      end
+
+      # Whether some mail may be of another action's view.
+      def moved_mails?
+        return @moved_mails unless @moved_mails.nil?
+
+        @moved_mails = @classes.calls.any? do |call|
+          next false unless call.name == :mail && (call.owner.nil? || call.stray || kinds(call.owner).include?(:mailer))
+
+          given = call.keywords
+          given == :unread || given.key?("template_name") || given.key?("template_path")
+        end
       end
 
       # Whether some action surely runs a controller's call, and the names of
@@ -214,27 +235,52 @@ module Cybertrain
         return "the application changes the framework's classes" if @classes.framework_changed?
 
         @classes.owners.each_value do |owner|
-          name = (OVERRIDES & owner.methods.keys).first
-          next if name.nil? || owner.name == Classes::CONTROLLER || !renders?(owner)
+          next if owner.name == Classes::CONTROLLER
 
+          name = (OVERRIDES.values_at(*kinds(owner)).flatten & owner.methods.keys).first or next
           return "#{owner.name} defines #{name}"
         end
         call = @classes.calls.find { |found| inner?(found) }
         call && "#{call.source.file} calls #{call.name}"
       end
 
-      # Whether owner's instances may be controllers, components or mailers.
-      def renders?(owner)
-        owner.kind == :module || @classes.controller?(owner) || owner.name.end_with?("Component", "Mailer")
+      # What owner's instances may be: controllers, components, mailers. Gen
+      # refuses a helper with the name of one of its own.
+      def kinds(owner)
+        classes = owner.kind == :class ? [owner] : includers(owner)
+        return OVERRIDES.keys if classes.nil?
+
+        classes.flat_map do |one|
+          [(:controller if @classes.controller?(one)), (:component if of?(one, "Component")),
+           (:mailer if of?(one, "Mailer"))].compact
+        end.uniq
       end
 
+      # Whether a class is one of the framework's Component or Mailer.
+      def of?(owner, base)
+        @classes.chain(owner).owners.any? do |each|
+          each.name.end_with?(base) || each.superclass.to_s.include?("Cybertrain::#{base}")
+        end
+      end
+
+      # The classes a module is part of, nil when that may be any.
+      def includers(owner)
+        return nil if @classes.owners.each_value.any? { |one| one.mixins.include?(:unread) } ||
+                      @classes.mixed.include?(owner.name)
+
+        @classes.owners.each_value.select { |one| one.kind == :class && @classes.chain(one).include?(owner) }
+      end
+
+      # Whether a call is of what the framework renders with; a method of the
+      # application's own may have such a name too (`render_item`).
       def inner?(call)
-        return true if INNER.include?(call.name)
+        return !@classes.defines?(call.name.to_s) if INNER.include?(call.name)
         return true if %i[configure engine].include?(call.name) && call.node.receiver&.slice.to_s.end_with?("Views")
         return false unless %i[send __send__ public_send method].include?(call.name)
 
         name = Classes.literal(call.arguments.first)
-        !name.nil? && (name.start_with?("render") || INNER.include?(name.to_sym))
+        !name.nil? && (name == "render" || (name.start_with?("render") || INNER.include?(name.to_sym)) &&
+                                          !@classes.defines?(name))
       end
 
       # --- Ruby ---------------------------------------------------------------
@@ -525,7 +571,7 @@ module Cybertrain
         infos = @app.mailers
         return if infos.empty?
 
-        named = @classes.calls.any? { |call| call.name == :mail && moved?(call) }
+        named = moved_mails?
         names = infos.flat_map(&:mailer_ivars).uniq
         views = infos.to_h do |info|
           [Gen::MailerScan.view_path(info.mailer_name), info.mailer_actions.map(&:action_name)]
@@ -541,10 +587,6 @@ module Cybertrain
         end
       end
 
-      def moved?(call)
-        given = call.keywords
-        given == :unread || given.key?("template_name") || given.key?("template_path")
-      end
 
       def start_site(site)
         case site.way
@@ -597,11 +639,6 @@ module Cybertrain
         @templates.keys.select { |key| File.basename(key).start_with?("_") && key.start_with?(dir) }
       end
 
-      # Whether key is where `render @comments` looks for a Comment.
-      def record?(key, name)
-        File.basename(File.dirname(key)) == Inflector.pluralize(name) && File.file?("app/models/#{name}.rb")
-      end
-
       def reach_component(site, context)
         infos = site.name ? [@components[site.name]].compact : @components.values
         infos.filter_map do |info|
@@ -642,6 +679,9 @@ module Cybertrain
           certain = @layout_names.nil? || @layout_names.include?(key.delete_prefix("layouts/")[/\A[^.]*/])
         end
         known = @contexts[key]
+        return false if known && holds?(known, dirs, controllers, names) && (known.detached || !detached) &&
+                        (names_read || !known.names_read) && (known.certain || !certain)
+
         known ||= Context.new(Set.new, Set.new, false, Set.new, true, false).tap { @contexts[key] = nil }
         grown = Context.new(known.dirs | dirs, known.controllers | controllers, known.detached || detached,
                             known.names | names, known.names_read && names_read, known.certain || certain)
@@ -649,6 +689,13 @@ module Cybertrain
 
         @contexts[key] = grown
         true
+      end
+
+      # Whether there is nothing to add: an application's every page leads to
+      # its layouts, which soon have all there is.
+      def holds?(known, dirs, controllers, names)
+        controllers.all? { |name| known.controllers.include?(name) } &&
+          dirs.all? { |dir| known.dirs.include?(dir) } && names.all? { |name| known.names.include?(name) }
       end
     end
   end

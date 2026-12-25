@@ -45,6 +45,8 @@ set -euo pipefail
 
 # shellcheck source=script/e2e.d/lib.sh
 . "$(dirname "$0")/e2e.d/lib.sh"
+# shellcheck source=script/e2e.d/port_compare.sh
+. "$(dirname "$0")/e2e.d/port_compare.sh"
 e2e_init e2e-legs
 
 legs() {
@@ -77,6 +79,10 @@ example() {
   if [ -d test/system ]; then
     step "cybertrain test test/system, without Spinel"
     without_spinel cybertrain test test/system
+  fi
+  if [ "$name" = blog ]; then
+    step "cybertrain port --compare, without Spinel"
+    without_spinel port_compare
   fi
   step "cybertrain test --compiled"
   cybertrain test --compiled
