@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: a43d4c48be1e3d27a485e495875bbf5116e4cb4aa7e83fe139198bdb3275e0b7
+source_sha256: 7613ef9168eca1630d0e4a2d84a0a32a4c5382fbcfa4d9083d89b44d0e570ed9
 ---
 # 模型与数据库
 
@@ -274,9 +274,29 @@ Time.current.in_time_zone.hour       # => Time.zone 中的小时
 ```
 
 - 时长：`seconds`、`minutes`、`hours`、`days`、`weeks` 及其单数形式是 Integer 秒（`5.minutes == 300`，而 Rails 返回 Duration）；`ago` 和 `from_now` 返回时钟上的 Time。`1.month` 和 `1.year` 没有定义，因为一个月没有以秒计的固定长度：它们在运行时抛出 `NoMethodError`。
-- Time 上的方法：`beginning_of_day` / `end_of_day`、`_week`（从周一开始）、`_month`、`_year`；`advance(years:, months:, weeks:, days:, hours:, minutes:, seconds:)`，参数为 Integer（年到日按时区的日历移动墙上日期，1 月 31 日加一个月是二月的最后一天；然后时到秒作为经过的时间加上）；`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`。夏令时跳过的墙上时间会往后移；出现两次的时间取较早的瞬间。
-- `Time.zone` 是配置的 `Cybertrain::TimeZone`；它的名称是 `Time.zone.zone_name`。`time.in_time_zone`（或 `in_time_zone("Europe/London")`）返回 `Cybertrain::ZonedTime`，这是一个带有 `year`、`month`、`day`、`hour`、`min`、`sec`、`wday`、`yday`、`utc_offset`、`zone`（缩写）、`to_time` 和 `to_date` 的值；它不能做算术，也不会被存储。`Time.find_zone!(name)` 对未知名称抛出 `ArgumentError`。
+- Time 上的方法：`beginning_of_day` / `end_of_day`、`_week`（从周一开始）、`_month`、`_year`；`advance(years:, months:, weeks:, days:, hours:, minutes:, seconds:)`，参数为 Integer（年到日按时区的日历移动墙上日期，1 月 31 日加一个月是二月的最后一天；然后时到秒作为经过的时间加上）；`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`。夏令时跳过的墙上时间会往后移；出现两次的时间取较早的瞬间。边界方法和 `advance` 接受 `zone:`，用于 `Time.zone` 以外的时区（[见下文](#a-zone-for-each-record)）。
+- `Time.zone` 是配置的 `Cybertrain::TimeZone`；它的名称是 `Time.zone.zone_name`。`time.in_time_zone`（或 `in_time_zone("Europe/London")`）返回 `Cybertrain::ZonedTime`，这是一个带有 `year`、`month`、`day`、`hour`、`min`、`sec`、`wday`、`yday`、`utc_offset`、`zone`（缩写）、`to_time` 和 `to_date` 的值，还有按它自己的时区计算的边界方法和 `advance`（返回 UTC 的 Time）；除此之外它不能做算术，也不会被存储。`Time.find_zone!(name)` 对未知名称抛出 `ArgumentError`。
 - 无论时区如何，列中保存的仍是 UTC 文本。
+
+### 每条记录各自的时区
+
+`Time.zone` 是整个应用唯一的时区，由所有请求共享，所以不要为了某次计算临时修改它。如果每个账户有自己的时区（例如保存 IANA 名称的 `time_zone` 列），就把该时区传给边界方法或 `advance`。某个账户的“今天”：
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # 该账户时区的午夜，表示为 UTC Time
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # 按它的日历，今天的订单
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # 七天前的同一墙上时间
+week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
+```
+
+`zone:` 接受名称或 `Cybertrain::TimeZone`；未知的名称（包括空字符串）会抛出 `ArgumentError`，与 `in_time_zone` 相同。23 小时或 25 小时的日子也会正确处理：从某个午夜往前七天，并不总是 7 * 86,400 秒。
+
+`now.in_time_zone(account.time_zone).beginning_of_day` 是同一个瞬间。它返回的也是 UTC 的 Time，而不是 `ZonedTime`（Rails 返回 TimeWithZone），所以在这个结果上再调用日历方法时，又会按 `Time.zone` 计算：请像上面最后一行那样传入 `zone:`。
+
+其他日历方法（`months_ago`、`months_since`、`years_ago`、`years_since`、`yesterday`、`tomorrow`）不接受 `zone:`，始终按 `Time.zone` 计算。某个账户的昨天写作 `now.advance(days: -1, zone: account.time_zone)`。
 
 ## 条件与查找
 
@@ -811,6 +831,20 @@ min: 1, max: 100)` 对任意键进行同样有界的读取（可选的 `-` 加�
 
 脚手架生成的 index 视图会列出所有记录；加上上面四行即可对它分页。
 
+如果 `page` 已经另有含义，或者一个页面显示两个列表，请在两处给参数换一个名字，String 或 Symbol 均可：
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+每个 `paginate` 只替换自己的参数，并保留其他参数，所以翻动一个列表时，另一个列表停在原处。这个名字必须是顶层参数：`param: "list[page]"` 会抛出 `ArgumentError`。
+
 ### 键集分页
 
 使用 `page` 时，数据库要读取并丢弃该页之前的所有行，所以大表的第 5000 页会很慢；而且两次请求之间插入的行会使其他行移位，读者会看到同一行两次。`keyset_page` 则查询上次显示的最后一行之后的行：
@@ -825,7 +859,7 @@ end
 
 <!-- list: points -->
 - **如何选择。** 普通大小的列表需要带页码的分页时使用 `page`。大表或增长很快的表、信息流或 API 的游标使用 `keyset_page`：每一页的开销都与第一页相同，两次请求之间插入或删除的行不会让其他行重复或遗漏。它只能向后翻页，也没有页码。
-- **页。** `keyset_page(after: "", per: 50)` 与 `page` 一样把 relation 收窄为一页（请最后调用它；`per` 为 1 到 1000），并返回一个 `Cybertrain::KeysetPage`：`per`、`next?`、`next_cursor`（下一页的 `after:` 要传的值，最后一页为 `""`）和 `first?`。`after:` 为 nil 或 `""` 时是第一页。`paginate @page, articles_path` 在第一页以外渲染 “First” 链接，在还有下一页时渲染带 `after=` 的 “Older” 链接，并保留查询字符串的其余部分。
+- **页。** `keyset_page(after: "", per: 50)` 与 `page` 一样把 relation 收窄为一页（请最后调用它；`per` 为 1 到 1000），并返回一个 `Cybertrain::KeysetPage`：`per`、`next?`、`next_cursor`（下一页的 `after:` 要传的值，最后一页为 `""`）和 `first?`。`after:` 为 nil 或 `""` 时是第一页。`paginate @page, articles_path` 在第一页以外渲染 “First” 链接，在还有下一页时渲染带 `after=` 的 “Older” 链接，并保留查询字符串的其余部分。`param: "older_than"` 会给链接中的 `after` 换一个名字；用 `after: params[:older_than]` 读取它。
 - **顺序。** relation 自己的列，每列升序或降序（`order("views DESC, title")`），未指定时按 id。id 会作为最后一列加入，方向与它前面的列相同，所以值相等的行在各页之间保持同一顺序。在两种数据库中，NULL 都排在所有值之前。`order_sql` 以及 json、二进制或加密列会引发 `ArgumentError`。会使行重复的连接需要 `distinct`。
 - **索引。** 请在 `where` 比较的列之后加上排序的列来建索引：对于 `where(user_id: id).order("created_at DESC")`，是 `add_index :articles, [:user_id, :created_at]`。其中不需要包含 id。
 - **游标。** 只按 id 排序时，游标就是 id，所以 `?after=42` 可以使用。对于其他顺序，它是一段文本，包含最后一行的排序列的值及其 id，所以该行被删除后仍然有效。它只是编码过，没有签名或加密：不要按客户端不应看到其值的列排序，也不要按长文本排序，那会使 URL 很长。

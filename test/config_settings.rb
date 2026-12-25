@@ -181,14 +181,30 @@ test "mail_delivery_method from the environment and its check" do
   ENV["CYBERTRAIN_MAIL_DELIVERY_METHOD"] = "letter_opener"
   opener = Cybertrain::Config.new
   assert_equal :letter_opener, opener.mail_delivery_method
-  assert_equal "mail_delivery_method must be :smtp or :test (got :letter_opener)", opener.mail_delivery_error
-  assert_equal "mail_delivery_method must be :smtp or :test (got :letter_opener)", opener.validation_error
+  assert_equal "mail_delivery_method must be :smtp, :test or :log (got :letter_opener)", opener.mail_delivery_error
+  assert_equal "mail_delivery_method must be :smtp, :test or :log (got :letter_opener)", opener.validation_error
   ENV.delete("CYBERTRAIN_MAIL_DELIVERY_METHOD")
   assigned = Cybertrain::Config.new
   assigned.mail_delivery_method = :sendmail
-  assert_equal "mail_delivery_method must be :smtp or :test (got :sendmail)", assigned.validation_error
+  assert_equal "mail_delivery_method must be :smtp, :test or :log (got :sendmail)", assigned.validation_error
   assigned.mail_delivery_method = :test
   assert_equal "", assigned.validation_error
+  # :log in development and test, with no warning; boot refuses it anywhere
+  # else, a name of the application's own included.
+  ENV["CYBERTRAIN_MAIL_DELIVERY_METHOD"] = "log"
+  logged = Cybertrain::Config.new
+  ENV.delete("CYBERTRAIN_MAIL_DELIVERY_METHOD")
+  assert_equal :log, logged.mail_delivery_method
+  ["development", "test"].each do |env|
+    logged.env = env
+    assert_equal "", logged.mail_delivery_error
+    assert_equal "", logged.mail_delivery_warning
+  end
+  ["production", "staging"].each do |env|
+    logged.env = env
+    assert_equal "mail_delivery_method :log is for development and test only (env #{env}): " \
+                 "it would write the sign-in and reset links mail carries to the log", logged.mail_delivery_error
+  end
   if saved_env.empty?
     ENV.delete("CYBERTRAIN_ENV")
   else

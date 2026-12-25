@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 45f2b7ed722f5b4bf7bb3c779e8511540fdc8913a749b1b6e603a6add2d2818d
+source_sha256: f7527dafee830cefcd57e24ac205391c771278680f47a431d119df2dc2583f3a
 ---
 # Mise à jour
 
@@ -195,6 +195,7 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 - Les règles ont besoin de Prism, livré avec Ruby 3.3. Avec Ruby 3.2, lancez `gem install prism` là où vous développez et dans la CI&nbsp;: sans lui, `cybertrain check` sort avec le code 2, et `cybertrain build` et `cybertrain test` affichent `rules not checked:` puis continuent.
 - `cybertrain gen` est nouveau&nbsp;: il réécrit `gen/` sans Spinel, ce que `cybertrain check` demande après une modification d’une route ou d’un modèle.
 - `cybertrain test` sort avec le code 2 et `preview unavailable: <reason>` quand CRuby ne peut pas exécuter les tests, par exemple quand Ruby ne peut pas charger `fiddle` (`cybertrain doctor` dit comment l’obtenir). `--compiled` n’en a pas besoin.
+- Les tests système appliquent maintenant `max_body_bytes` et `body_limits` de l’application&nbsp;; leur serveur acceptait des corps jusqu’à 10&nbsp;Mio, quelle que soit la valeur de `max_body_bytes`. Un test système qui envoie plus que votre réglage reçoit une 413, comme en production&nbsp;: augmentez le réglage, ou envoyez moins.
 
 ### Depuis 0.6.1&nbsp;: environnements
 
@@ -225,6 +226,17 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 4. Un `belongs_to` obligatoire dont la clé est une colonne de type string refuse désormais la clé `"0"` avec «&nbsp;can't be blank&nbsp;», comme il refusait 0 dans une colonne entière&nbsp;: `"0"` n’est l’id d’aucun enregistrement sauvegardé. Donnez à la ligne l’id de son parent, ou déclarez l’association `optional: true`.
 
 `includes`, `preload` et `with_attached_*` préchargent désormais aussi dans `first`, `last`, `find`, `find_by`, `find_by!` et `find_each` ([Précharger avec `includes`](associations.md#preloading-with-includes)). 0.6.1 ne le faisait que dans `to_a` et `each`, et les associations interrogeaient la base à la lecture. Rien n’est à changer. Là où l’association d’un tel enregistrement est rarement lue, retirez l’`includes`&nbsp;: sa requête s’exécute maintenant à chaque fois.
+
+### Depuis 0.6.1&nbsp;: e-mails
+
+- **En développement, un e-mail sans hôte SMTP est écrit dans le journal** au
+  lieu de lever `no SMTP host`
+  ([Les e-mails dans le journal](external-services.md#mail-in-the-log-in-development)).
+  Pour garder l’erreur, définissez `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`. Les
+  autres environnements ne changent pas.
+- **Le message de `Mailer::RejectedError` ne contient plus l’adresse du destinataire ni la réponse du serveur.** C’est `smtp.example.com:465: RCPT TO rejected with 550`, là où 0.6.1 écrivait `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Cherchez le code et les tests qui découpent le message ou y cherchent la réponse, et lisez à la place `smtp_step`, `smtp_reply` et `smtp_recipient` ([Envoyer des e-mails](external-services.md#sending-e-mail)).
+- C’est aussi ce message qu’un job `deliver_later` laisse dans `last_error`, dans le journal et dans un rapport d’erreur&nbsp;: ils ne disent plus pourquoi le serveur a refusé, seulement l’étape et le code. S’il vous faut le texte du serveur, envoyez avec `deliver` depuis votre propre classe de job, interceptez l’erreur et conservez `smtp_reply`&nbsp;; il cite souvent l’adresse.
+- Les messages de `TimeoutError`, `ConnectError` et `ProtocolError` nomment eux aussi l’étape sans l’adresse, et l’étape `AUTH (authentication)` s’appelle maintenant `AUTH`.
 
 ### Depuis 0.6.1&nbsp;: déploiement
 

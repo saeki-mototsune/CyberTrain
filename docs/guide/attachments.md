@@ -257,8 +257,8 @@ carries only the new blob's signed id. The endpoints are Rails':
   `/rails/active_storage/disk/<token>`, a token signed for that blob that
   expires after five minutes. The body must have the size, MD5 and
   Content-Type the blob was described with (422 otherwise), and must fit in
-  `c.max_body_bytes`. The stored content type becomes the one the bytes
-  show, as for a form upload.
+  `c.max_body_bytes` (or the path's entry in `c.body_limits`). The stored
+  content type becomes the one the bytes show, as for a form upload.
 - With `S3Service` the browser PUTs to the bucket with a presigned URL
   (good for `url_expires_in:`) that signs the length, MD5 and type, so the
   bucket takes only those bytes. The bucket needs a CORS rule that allows

@@ -119,11 +119,22 @@ end
 # receives the block as a Proc (spikes/NOTES.md rule 32) and tells the
 # classes apart by clause (rule 47).
 class MailerOutcome
-  attr_reader :kind, :text
+  attr_reader :kind, :text, :refused_step, :refused_reply, :refused_recipient
 
   def initialize(kind, text)
     @kind = kind
     @text = text
+    @refused_step = ""
+    @refused_reply = ""
+    @refused_recipient = ""
+  end
+
+  # A RejectedError's readers beside its message.
+  def refused_with(step, reply, recipient)
+    @refused_step = step
+    @refused_reply = reply
+    @refused_recipient = recipient
+    self
   end
 end
 
@@ -132,7 +143,8 @@ def outcome(&action)
     reply = action.call
     return MailerOutcome.new("ok", reply)
   rescue Cybertrain::Mailer::RejectedError => e
-    return MailerOutcome.new("rejected #{e.smtp_code}", e.message)
+    refused = MailerOutcome.new("rejected #{e.smtp_code}", e.message)
+    return refused.refused_with(e.smtp_step, e.smtp_reply, e.smtp_recipient)
   rescue Cybertrain::Mailer::TimeoutError => e
     return MailerOutcome.new("timeout", e.message)
   rescue Cybertrain::Mailer::ConnectError => e
@@ -283,13 +295,65 @@ end
 
 # ---- what the server refuses ------------------------------------------------
 
-test "a 550 to RCPT is a RejectedError with the code and the reply" do
+test "a 550 to RCPT is a RejectedError: the address and the reply only in its readers" do
   srv = SmtpScript.new(["> 220 ready", "<", "> 250 mail.test", "<", "> 250 Ok", "<", "> 550 5.1.1 <nobody@example.org>: no such user"]).start
   got = outcome { plain_mailer(srv.script_port).deliver(to: "nobody@example.org", subject: "s", body: "b") }
   srv.finish
   assert_equal "rejected 550", got.kind
-  assert_includes got.text, "127.0.0.1:#{srv.script_port}: RCPT TO <nobody@example.org> rejected: 550 5.1.1"
-  assert_includes got.text, "no such user"
+  assert_equal "127.0.0.1:#{srv.script_port}: RCPT TO rejected with 550", got.text
+  assert_equal "RCPT TO", got.refused_step
+  assert_equal "550 5.1.1 <nobody@example.org>: no such user", got.refused_reply
+  assert_equal "nobody@example.org", got.refused_recipient
+end
+
+test "smtp_recipient is the address refused, not the ones accepted before it" do
+  srv = SmtpScript.new(["> 220 ready", "<", "> 250 mail.test", "<", "> 250 Ok", "<", "> 250 Ok", "<", "> 550 unknown"]).start
+  got = outcome { plain_mailer(srv.script_port).deliver(to: "ann@example.org, bob@example.org, cy@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "rejected 550", got.kind
+  assert_equal "bob@example.org", got.refused_recipient
+end
+
+test "a refused MAIL FROM names that step; the sender the server quotes is in smtp_reply only" do
+  srv = SmtpScript.new(["> 220 ready", "<", "> 250 mail.test", "<", "> 550 5.7.1 <app@example.com>: not yours"]).start
+  got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "127.0.0.1:#{srv.script_port}: MAIL FROM rejected with 550", got.text
+  assert_equal "MAIL FROM", got.refused_step
+  assert_equal "550 5.7.1 <app@example.com>: not yours", got.refused_reply
+  assert_equal "", got.refused_recipient
+end
+
+test "a connection closed during RCPT TO: no address in the message" do
+  srv = SmtpScript.new(["> 220 ready", "<", "> 250 mail.test", "<", "> 250 Ok", "<", "close"]).start
+  got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "protocol", got.kind
+  assert_equal "127.0.0.1:#{srv.script_port}: the connection closed during RCPT TO", got.text
+end
+
+# The message of a RCPT TO whose delivery's deadline has already passed. A
+# whole delivery nearly always ends inside a read ("... passed while
+# reading"), so this drives the client: the check before the command names
+# the step. The socket is never written to.
+def late_recipient(address)
+  sock = Socket.new(Socket::AF_INET, Socket::SOCK_STREAM, 0)
+  client = Cybertrain::Mailer::SmtpClient.new("127.0.0.1", 25, tls: false, starttls: false)
+  client.mail_setup(sock, Cybertrain::Net::Timer.new("mail.test:25", 5.0, 0.2), "mail.test:25")
+  client.start_recipient(address)
+  sleep 0.3
+  begin
+    client.rcptto(address)
+  rescue Cybertrain::Net::TimeoutError => e
+    return e.message
+  ensure
+    sock.close
+  end
+  "no timeout"
+end
+
+test "a deadline passed before RCPT TO: no address in the message" do
+  assert_equal "mail.test:25: the 0.2s deadline passed while RCPT TO", late_recipient("bob@example.org")
 end
 
 test "a refused DATA, or a refused message, names that step" do
@@ -298,12 +362,18 @@ test "a refused DATA, or a refused message, names that step" do
   got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
   srv.finish
   assert_equal "rejected 554", got.kind
-  assert_includes got.text, "DATA rejected: 554 5.7.1 no thanks"
+  assert_equal "127.0.0.1:#{srv.script_port}: DATA rejected with 554", got.text
+  assert_equal "DATA", got.refused_step
+  assert_equal "554 5.7.1 no thanks", got.refused_reply
+  assert_equal "", got.refused_recipient
   srv2 = SmtpScript.new(head + ["> 354 go ahead", "<data", "> 552 5.3.4 too big"]).start
   big = outcome { plain_mailer(srv2.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
   srv2.finish
   assert_equal "rejected 552", big.kind
-  assert_includes big.text, "the message rejected: 552 5.3.4 too big"
+  assert_equal "127.0.0.1:#{srv2.script_port}: the message rejected with 552", big.text
+  assert_equal "the message", big.refused_step
+  assert_equal "552 5.3.4 too big", big.refused_reply
+  assert_equal "", big.refused_recipient
 end
 
 test "a 2xx other than the one a command needs is a RejectedError" do
@@ -311,7 +381,9 @@ test "a 2xx other than the one a command needs is a RejectedError" do
   got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
   srv.finish
   assert_equal "rejected 252", got.kind
-  assert_includes got.text, "RCPT TO <bob@example.org> rejected: 252"
+  assert_equal "127.0.0.1:#{srv.script_port}: RCPT TO rejected with 252", got.text
+  assert_equal "252 2.1.5 cannot verify", got.refused_reply
+  assert_equal "bob@example.org", got.refused_recipient
 end
 
 test "a reply of too many lines, or a line too long, is a ProtocolError" do
@@ -338,7 +410,9 @@ test "a 4xx greeting is a RejectedError" do
   got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
   srv.finish
   assert_equal "rejected 421", got.kind
-  assert_includes got.text, "the greeting rejected: 421 mail.test busy / try again later"
+  assert_equal "127.0.0.1:#{srv.script_port}: the greeting rejected with 421", got.text
+  assert_equal "the greeting", got.refused_step
+  assert_equal "421 mail.test busy / try again later", got.refused_reply
 end
 
 test "a failed AUTH names the code, never the password" do
@@ -346,7 +420,9 @@ test "a failed AUTH names the code, never the password" do
   got = outcome { plain_mailer(srv.script_port, "alice", "s3cr3t").deliver(to: "bob@example.org", subject: "s", body: "b") }
   srv.finish
   assert_equal "rejected 535", got.kind
-  assert_includes got.text, "AUTH (authentication) rejected: 535"
+  assert_equal "127.0.0.1:#{srv.script_port}: AUTH rejected with 535", got.text
+  assert_equal "AUTH", got.refused_step
+  assert_equal "535 5.7.8 Authentication credentials invalid", got.refused_reply
   assert_nil got.text.index("s3cr3t")
   assert_nil got.text.index("AGFsaWNl")
 end
@@ -622,7 +698,8 @@ test "header injection and malformed addresses are refused before connecting" do
 end
 
 test "settings Mailer.new refuses, and the ports the modes default to" do
-  assert_equal "argument", outcome { Cybertrain::Mailer.new(host: "", tls: "none").mail_host }.kind
+  # :smtp given: in development a missing host alone means :log (test/mail_log.rb).
+  assert_equal "argument", outcome { Cybertrain::Mailer.new(host: "", tls: "none", delivery_method: :smtp).mail_host }.kind
   assert_equal "argument", outcome { Cybertrain::Mailer.new(host: "mail.example.com", tls: "ssl").mail_host }.kind
   assert_equal "argument", outcome { Cybertrain::Mailer.new(host: "mail example.com").mail_host }.kind
   assert_equal "argument", outcome { Cybertrain::Mailer.new(host: "mail.example.com", port: 70_000).mail_host }.kind
@@ -643,6 +720,12 @@ test "subjects: plain ASCII as it is, anything else as RFC 2047 encoded words" d
   assert_equal "Subject: =?UTF-8?B?YeOBguOBguOBguOBguOBguOBguOBguOBguOBguOBguOBguOBguOBguOBgg==?=\r\n =?UTF-8?B?44GC?=\r\n",
                Cybertrain::Mailer.subject_header("a" + ("あ" * 15))
   assert_equal "Subject: =?UTF-8?B?UHJpY2UgPT94?=\r\n", Cybertrain::Mailer.subject_header("Price =?x")
+end
+
+test "encoded words end for text that is not UTF-8" do
+  # More continuation bytes than a word holds: there is no character to keep whole.
+  assert_equal 2, Cybertrain::Mailer.subject_header("\x80" * 50).scan("=?UTF-8?B?").size
+  assert_equal 2, Cybertrain::Mailer.header_name("\x80" * 50).scan("=?UTF-8?B?").size
 end
 
 test "the message: headers, line endings, encodings, folding" do

@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication écrit la connexion dans l’app comme Rails 8, plus l’apport de Devise : mot de passe oublié, confirmation, verrouillage."
-source_sha256: 9c79ee0989d3552450737366193bb65b03c170b3f77766ea25e53900589cfd27
+source_sha256: 99cc41bc2bb1cf8441a73d5e9c3b69cac81145df36bc01b5ee422366e5162ca2
 ---
 # Authentification
 
@@ -111,7 +111,7 @@ Le formulaire de connexion a une case «&nbsp;Keep me signed in&nbsp;» (`check_
 La page de connexion renvoie vers `/passwords/new`. Le formulaire d’adresse répond toujours "If that address is registered, a link to reset the password was sent to it.", après le même travail pour une adresse inconnue, l’envoi excepté. Le courriel (`PasswordsMailer.reset(user, url).deliver_later`, dans la langue de la requête) porte `/passwords/<token>/edit`&nbsp;; le jeton vaut 15 minutes et seulement tant que le mot de passe et l’adresse restent les mêmes, il ne sert donc qu’une fois. Définir le nouveau mot de passe lève un verrouillage et met fin à toutes les sessions de l’utilisateur&nbsp;; avec `--confirmable`, elle retire aussi une nouvelle adresse en attente ([Confirmer les adresses](#confirming-addresses)).
 
 <!-- list: points -->
-- Le courriel est envoyé par un thread de jobs avec les réglages `CYBERTRAIN_SMTP_*` ([Envoyer des courriels](external-services.md#sending-e-mail))&nbsp;: il faut un processus qui exécute les jobs, et la base de données.
+- Le courriel est envoyé par un thread de jobs avec les réglages `CYBERTRAIN_SMTP_*` ([Envoyer des courriels](external-services.md#sending-e-mail))&nbsp;: il faut un processus qui exécute les jobs, et la base de données. En développement sans hôte SMTP, le courriel est plutôt écrit dans le journal, lien compris ([Les e-mails dans le journal](external-services.md#mail-in-the-log-in-development))&nbsp;; il lui faut toujours un expéditeur, `CYBERTRAIN_SMTP_FROM`.
 - La page du lien répond avec `Referrer-Policy: no-referrer`, et le journal des requêtes du framework écrit le jeton comme `[FILTERED]`.
 - Dix requêtes par adresse cliente toutes les trois minutes.
 

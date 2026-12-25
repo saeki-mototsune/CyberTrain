@@ -159,12 +159,7 @@ module Cybertrain
       n = name.bytesize
       start = 0
       while start < n
-        stop = start + ENCODED_WORD_BYTES
-        if stop >= n
-          stop = n
-        else
-          stop -= 1 while stop > start && (name.getbyte(stop) & 0xC0) == 0x80
-        end
+        stop = Cybertrain::Utf8.utf8_boundary(name, start + ENCODED_WORD_BYTES)
         out << " " unless out.empty?
         out << "=?UTF-8?B?" << Base64.strict_encode64(name.byteslice(start, stop - start).to_s) << "?="
         start = stop

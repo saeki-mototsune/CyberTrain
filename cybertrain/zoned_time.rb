@@ -5,8 +5,10 @@
 #
 # There is no TimeWithZone: every Time the framework hands out is a UTC
 # instant, and `time.hour` is the UTC hour. A ZonedTime is how a program
-# reads the zone's hour, day or abbreviation of one. It is a small value:
-# no arithmetic, never stored; `to_time` gives the UTC instant back.
+# reads the zone's hour, day or abbreviation of one, and its boundaries
+# there (`beginning_of_day` and its kin, `advance`, cybertrain/time_ext.rb,
+# which answer UTC Times). It is a small value: no other arithmetic, never
+# stored; `to_time` gives the UTC instant back.
 #
 # The readers carry Rails' names (`hour`, `day`, `zone` ...) beside the
 # builtin Time's and Integer#hour / #day (cybertrain/durations.rb): spike
@@ -26,6 +28,7 @@ module Cybertrain
     def initialize(epoch, zone, usec = 0)
       @zt_epoch = epoch.to_i
       @zt_usec = usec.to_i
+      @zt_zone = zone
       @zt_offset = zone.utc_offset_at(@zt_epoch)
       @zt_abbr = zone.abbreviation_at(@zt_epoch)
       wall = TimeZone.epoch_to_civil(@zt_epoch + @zt_offset)

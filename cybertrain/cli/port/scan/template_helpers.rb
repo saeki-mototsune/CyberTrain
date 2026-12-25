@@ -33,7 +33,7 @@ module Cybertrain
           "number_with_delimiter" => [1, 1, %w[delimiter separator minor_units]],
           "number_with_precision" => [1, 1, %w[precision delimiter separator strip_insignificant_zeros minor_units]],
           "options_for_select" => [1, 2, []], "options_from_collection_for_select" => [3, 4, []],
-          "paginate" => [2, 2, []], "params" => [0, 0, []], "pluralize" => [2, 3, []],
+          "paginate" => [2, 2, %w[param]], "params" => [0, 0, []], "pluralize" => [2, 3, []],
           "rails_blob_path" => [1, 1, %w[disposition]], "rails_blob_url" => [1, 1, %w[disposition]],
           "raw" => [1, 1, []], "render" => [0, 99, ANY], "request_path" => [0, 0, []], "reset_cycle" => [0, 1, []],
           "safe_join" => [1, 2, []], "sanitize" => [1, 1, %w[tags attributes]], "select_tag" => [1, 2, ANY],

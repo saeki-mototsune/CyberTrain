@@ -213,8 +213,9 @@ module Cybertrain
           found: "a helper that neither app/helpers nor a `helper_method` defines",
           write: "a gem's helper is written again as an application helper"
         define "views.paginate", :rewrite, :S, doc: template,
-          found: "`paginate` with one argument or options",
-          write: "`paginate @page, articles_path`, `@page` from `Article.page(...)`"
+          found: "`paginate` with one argument or other options than `param:`",
+          write: "`paginate @page, articles_path`, `@page` from `Article.page(...)`; " \
+                 "a gem's `param_name: :p` is `param: :p`"
         define "views.csrf_meta_tags", :rewrite, :S, doc: "cybertrain/middleware/csrf_protection.rb",
           found: "a layout, in an application with no `csrf_meta_tags`",
           write: "`<%= csrf_meta_tags %>` in its `<head>`",

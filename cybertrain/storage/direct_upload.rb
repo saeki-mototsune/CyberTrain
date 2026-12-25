@@ -53,7 +53,8 @@ module Cybertrain
     end
 
     # The largest byte_size a direct upload may declare (100 MiB unless
-    # set). The disk service also takes no body over Config#max_body_bytes.
+    # set). The disk service also takes no body over Config#max_body_bytes
+    # (or its path's entry in Config#body_limits).
     # @return [Integer]
     # @api public
     def self.direct_upload_max_bytes

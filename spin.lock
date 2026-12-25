@@ -3,8 +3,8 @@
 [lock.spinel-http]
 version = "0.4.0"
 git = "https://github.com/saeki-mototsune/spinel-http"
-ref = "1a16c3cffb6435b9e29b53bf5b2230b5dfa19877"
-requested = "v0.4.0"
+ref = "a13645514ac941adb8676fdaf0e0fdea5cb51c88"
+requested = "main"
 
 [lock.spinel-mysql]
 version = "0.1.3"

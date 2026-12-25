@@ -573,7 +573,8 @@ module Cybertrain
           write: "the client's own limits: `Cybertrain::HttpClient.new(timeout: 5, deadline: 15)`"
         define "controllers.pagination", :rewrite, :M, doc: "docs/guide/models.md",
           found: "pagination by a gem",
-          write: "`@page = articles.page(params.page_number, per: 20)`, and `paginate` in the view"
+          write: "`@page = articles.page(params.page_number, per: 20)`, and `paginate` in the view; " \
+                 "a parameter other than `page` by `params.page_number(:p)` and `param: :p`"
       end
     end
   end
