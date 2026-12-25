@@ -3,6 +3,10 @@ require "cybertrain/check/action_runs"
 require "cybertrain/check/classes"
 require "cybertrain/check/controllers"
 require "cybertrain/check/elsewhere"
+require "cybertrain/check/forms"
+require "cybertrain/check/helper_options"
+require "cybertrain/check/loads"
+require "cybertrain/check/params_reads"
 require "cybertrain/check/refusal"
 require "cybertrain/check/render_sites"
 require "cybertrain/check/route_places"
@@ -173,6 +177,21 @@ module Cybertrain
       # What the values of the application's Ruby are (Types::Inference).
       def types
         fact(:types, "app/models") { Types::Inference.new(self) }
+      end
+
+      # Which queries run once per record (Loads).
+      def loads
+        fact(:loads, "app/models") { Loads.new(self) }
+      end
+
+      # The forms of the templates, and where they are sent (Forms).
+      def forms
+        fact(:forms, "app/views") { Forms.new(self) }
+      end
+
+      # What the actions read of their parameters (ParamsReads).
+      def params_reads
+        fact(:params_reads, "app/controllers") { ParamsReads.new(self) }
       end
 
       # The Ruby no other fact reads (Elsewhere).

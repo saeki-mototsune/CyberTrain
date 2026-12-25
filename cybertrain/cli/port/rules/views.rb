@@ -103,9 +103,9 @@ module Cybertrain
           found: "`link_to` / `button_to` with a block",
           write: "`tag.a href: ..., class: ... do`; `form_with url: ..., method: ... do |f|` around a `<button>`"
         define "views.link_options", :rewrite, :S, doc: helpers,
-          found: "`title:`, `target:`, `style:` and others on `link_to`",
-          write: "`tag.a \"text\", href: ..., title: ...`",
-          silent: "the attribute is dropped; only `class:`, `id:`, `data:` and `data_confirm:` are written"
+          found: "`target:`, `rel:`, `style:` and others on `link_to`",
+          write: "`tag.a \"text\", href: ..., target: ...`",
+          silent: "the attribute is dropped; only `class:`, `id:`, `title:`, `data:` and `data_confirm:` are written"
         define "views.link_method", :rewrite, :S, doc: template,
           found: "`link_to ..., method:`",
           write: "`button_to \"text\", path, method: :delete`"

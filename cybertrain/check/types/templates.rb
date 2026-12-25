@@ -170,8 +170,19 @@ module Cybertrain
           @sites_of[key] ||= if File.basename(key).start_with?("_")
                                named[:partial].fetch(key, []) + named[:computed].select { |site| any?(site, key) }
                              else
-                               named[:template].fetch(called(key), []) + named[:template].fetch(nil, [])
+                               ours(key, named[:template].fetch(called(key), []) + named[:template].fetch(nil, []))
                              end
+        end
+
+        # Of the renders of a page by its name alone, `render :new`, those of its
+        # own controllers.
+        def ours(key, sites)
+          context = @sites.context(key)
+          return sites if context.nil? || context.detached
+
+          sites.select do |site|
+            site.controllers.empty? || site.controllers.any? { |name| context.controllers.include?(name) }
+          end
         end
 
         # The renders by what they name: a template's own name, the keys of a

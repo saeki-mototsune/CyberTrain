@@ -55,8 +55,8 @@ class Room
   # The direct room between exactly these users, created when there is none.
   def self.direct_between(users)
     ids = users.map { |u| u.id }.uniq.sort
-    Room.where(kind: "direct").to_a.each do |room|
-      member_ids = Membership.where(room_id: room.id).pluck_int(:user_id).sort
+    Room.where(kind: "direct").includes(:memberships).to_a.each do |room|
+      member_ids = room.memberships.to_a.map { |m| m.user_id }.sort
       return room if member_ids == ids
     end
     room = Room.create(kind: "direct", name: "")
