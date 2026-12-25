@@ -180,7 +180,7 @@ module Cybertrain
         when "request_path" then request_path
         when "url_for" then url_for(arg(args, 0, name), kwargs)
         when "rails_blob_path", "rails_blob_url" then blob_path(name, args, kwargs)
-        when "paginate" then paginate(args)
+        when "paginate" then paginate(args, kwargs)
         when "tag" then Html::TAG_BUILDER
         when "content_tag" then content_tag(args, kwargs, block, interp, env)
         when "safe_join"
@@ -922,8 +922,9 @@ module Cybertrain
       # (Relation#page) around "Page N", in a <nav class="pager">; the three
       # texts are cybertrain.pager.newer / .older / .page ("Page %{page}")
       # of the current locale. Each link
-      # is the path plus the current request's query string with `page`
-      # replaced (page 1 drops it), so a search or filter survives paging; a
+      # is the path plus the current request's query string with the pager's
+      # own parameter (`page`, or `param:`) replaced (page 1 drops it), so a
+      # search, a filter or another list's page survives paging; a
       # path that carries its own query string ("/search?q=x") uses that one
       # instead. A link is left out when there is no such page. Everything
       # is escaped (the href by Html.escape, the query re-encoded by
@@ -931,42 +932,58 @@ module Cybertrain
       #
       # A KeysetPage (Relation#keyset_page) has no number and no page before
       # it to name: a link to the first page (cybertrain.pager.first) on any
-      # other page, and Older with `after` instead of `page`.
-      def paginate(args)
+      # other page, and Older, whose parameter is `after` unless `param:`
+      # names another.
+      def paginate(args, kwargs)
         page = arg(args, 0, "paginate")
         path = url_for(arg(args, 1, "paginate"), @no_url_options)
         case page
-        when Cybertrain::Page then pager_html(page, path)
-        when Cybertrain::KeysetPage then keyset_pager_html(page, path)
+        when Cybertrain::Page then pager_html(page, path, Helpers.pager_param(kwargs, "page"))
+        when Cybertrain::KeysetPage then keyset_pager_html(page, path, Helpers.pager_param(kwargs, "after"))
         else
           raise ArgumentError, "paginate expects a Page (from Relation#page) or a KeysetPage " \
                                "(from Relation#keyset_page), got #{FormBuilder.value_text(page)}"
         end
       end
 
-      def pager_html(page, path)
+      # paginate's `param:` (a String or a Symbol), `fallback` without one.
+      # Only a top-level name: the links drop their own parameter by the
+      # first part of its key (Query.without_key), so `list[page]` would pile
+      # up in them, and Params#page_number does not read a nested level.
+      def self.pager_param(kwargs, fallback)
+        given = kwargs["param"]
+        return fallback if given.nil?
+
+        name = Key.string_of(given)
+        return name unless name.empty? || name.include?("[")
+
+        raise ArgumentError, "paginate: param: must be the name of a top-level parameter, got #{name.inspect}"
+      end
+
+      def pager_html(page, path, param)
         base = pager_base(path)
-        rest = pager_rest(path, "page")
+        rest = pager_rest(path, param)
+        key = URI.encode_www_form_component(param)
         buf = +"<nav class=\"pager\">"
         if page.prev?
-          # Page 1 is the path without `page`.
-          prev = page.prev_number > 1 ? "page=#{page.prev_number}" : ""
+          # Page 1 is the path without the parameter.
+          prev = page.prev_number > 1 ? "#{key}=#{page.prev_number}" : ""
           href = Html.escape(pager_href(base, rest, prev))
           buf << "<a href=\"" << href << "\" rel=\"prev\">" << Html.escape(I18n.t("cybertrain.pager.newer")) << "</a> "
         end
         current = I18n.t("cybertrain.pager.page", { page: page.number.to_s })
         buf << "<span class=\"pager-current\">" << Html.escape(current) << "</span>"
         if page.next?
-          href = Html.escape(pager_href(base, rest, "page=#{page.next_number}"))
+          href = Html.escape(pager_href(base, rest, "#{key}=#{page.next_number}"))
           buf << " <a href=\"" << href << "\" rel=\"next\">" << Html.escape(I18n.t("cybertrain.pager.older")) << "</a>"
         end
         buf << "</nav>"
         SafeString.of(buf)
       end
 
-      def keyset_pager_html(page, path)
+      def keyset_pager_html(page, path, param)
         base = pager_base(path)
-        rest = pager_rest(path, "after")
+        rest = pager_rest(path, param)
         links = Array.new(0) { "" }
         unless page.first?
           href = Html.escape(pager_href(base, rest, ""))
@@ -974,7 +991,8 @@ module Cybertrain
         end
         if page.next?
           # A cursor is URL-safe Base64 or an id: nothing in it to encode.
-          href = Html.escape(pager_href(base, rest, "after=#{page.next_cursor}"))
+          key = URI.encode_www_form_component(param)
+          href = Html.escape(pager_href(base, rest, "#{key}=#{page.next_cursor}"))
           links << "<a href=\"#{href}\" rel=\"next\">#{Html.escape(I18n.t("cybertrain.pager.older"))}</a>"
         end
         SafeString.of("<nav class=\"pager\">#{links.join(" ")}</nav>")

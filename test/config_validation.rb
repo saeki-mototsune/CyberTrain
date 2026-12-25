@@ -63,7 +63,7 @@ test "the first problem in boot's order is the one reported" do
   c.telemetry_dsn = "https://h/1"
   assert_equal "telemetry_dsn must look like https://<public key>@<host>/<project id>: no public key before the @", c.validation_error
   c.mail_delivery_method = :letter
-  assert_equal "mail_delivery_method must be :smtp or :test (got :letter)", c.validation_error
+  assert_equal "mail_delivery_method must be :smtp, :test or :log (got :letter)", c.validation_error
   c.stream_poll_ms = 9
   assert_equal "stream_poll_ms must be at least 10 (got 9)", c.validation_error
   c.feed_restart_limit = 0
@@ -86,6 +86,8 @@ test "the first problem in boot's order is the one reported" do
   assert_equal "max_connections must be an Integer of at least 1 (got 0)", c.validation_error
   c.body_timeout = 0
   assert_equal "body_timeout must be an Integer of at least 1 (got 0)", c.validation_error
+  c.body_limits = { "/hooks" => 0 }
+  assert_equal "body_limits: the limit of \"/hooks\" must be an Integer of at least 1 (got 0)", c.validation_error
   c.max_body_bytes = 0
   assert_equal "max_body_bytes must be an Integer of at least 1 (got 0)", c.validation_error
   c.csrf_exempt_prefixes = ["/api"]
@@ -116,6 +118,8 @@ test "the web limits at their boundaries" do
   assert_equal "", c.validation_error
   c.max_upload_bytes = 2
   assert_equal "max_upload_bytes (2) must not exceed max_body_bytes (1)", c.validation_error
+  c.body_limits = { "/uploads/" => 2, "/hooks/" => 1 }
+  assert_equal "", c.validation_error
   c.max_upload_bytes = 1
   c.csrf_exempt_prefixes = ["/"]
   assert_includes c.validation_error, "must start and end with \"/\" and not be \"/\" alone"

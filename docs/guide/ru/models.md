@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: e29b768987c01234a751e6ca3a9c4a9812fd398b12996f19d7d83e3f5334009f
+source_sha256: 94d1268bfc31c94f8d8bba4764335d0b24aa6481ab0eb004a5f50a2440900f8b
 ---
 # Модели и база данных
 
@@ -525,15 +525,49 @@ Time.current.in_time_zone.hour       # => час в Time.zone
   `months_ago`, `months_since`, `years_ago`, `years_since`, `yesterday`,
   `tomorrow`. Местное время, пропущенное переходом на летнее время,
   сдвигается вперёд; время, которое наступает дважды, берёт более ранний
-  момент.
+  момент. Методы границ и `advance` принимают `zone:` для пояса, отличного
+  от `Time.zone` ([ниже](#a-zone-for-each-record)).
 - `Time.zone` — это настроенный `Cybertrain::TimeZone`; его имя —
   `Time.zone.zone_name`. `time.in_time_zone` (или
   `in_time_zone("Europe/London")`) возвращает `Cybertrain::ZonedTime`,
   значение с `year`, `month`, `day`, `hour`, `min`, `sec`, `wday`, `yday`,
-  `utc_offset`, `zone` (сокращение), `to_time` и `to_date`; арифметики у
-  него нет, и оно не сохраняется. `Time.find_zone!(name)` вызывает
+  `utc_offset`, `zone` (сокращение), `to_time` и `to_date`, а также с
+  методами границ и `advance` в его собственном поясе, которые возвращают
+  Time в UTC; другой арифметики у него нет, и оно не сохраняется. `Time.find_zone!(name)` вызывает
   `ArgumentError` для неизвестного имени.
 - Столбцы по-прежнему хранят текст в UTC, каким бы ни был пояс.
+
+### Свой пояс у каждой записи
+
+`Time.zone` — один пояс на всё приложение, общий для всех запросов, поэтому
+не меняйте его на время вычисления. Когда у каждого аккаунта свой пояс
+(столбец `time_zone` с именем IANA), передайте этот пояс методам границ или
+`advance`. «Сегодня» для одного аккаунта:
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # полночь в поясе аккаунта как UTC-время
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # сегодняшние заказы по его календарю
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # то же местное время семью днями раньше
+week_ago.beginning_of_day(zone: account.time_zone)          # полночь того дня
+```
+
+`zone:` принимает имя или `Cybertrain::TimeZone`; неизвестное имя (и пустое
+тоже) вызывает `ArgumentError`, как и у `in_time_zone`. Сутки длиной 23 или
+25 часов учитываются: семь дней назад от полуночи — не всегда 7 * 86 400
+секунд.
+
+`now.in_time_zone(account.time_zone).beginning_of_day` — тот же момент. Это
+тоже Time в UTC, а не `ZonedTime` (Rails возвращает TimeWithZone), поэтому
+календарный метод, вызванный у результата, снова следует `Time.zone`:
+передайте ему `zone:`, как в последней строке выше.
+
+Остальные календарные методы (`months_ago`, `months_since`, `years_ago`,
+`years_since`, `yesterday`, `tomorrow`) не принимают `zone:` и работают в
+`Time.zone`. «Вчера» для аккаунта —
+`now.advance(days: -1, zone: account.time_zone)`.
 
 ## Условия и поиск
 
@@ -1369,6 +1403,23 @@ min: 1, max: 100)` — такое же ограниченное чтение д�
 Представление index из скаффолда выводит все записи; чтобы разбить его на
 страницы, добавьте четыре строки выше.
 
+Если `page` уже означает что-то другое или на одной странице выводятся два
+списка, дайте параметру другое имя в обоих местах, как String или Symbol:
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+Каждый `paginate` заменяет только свой параметр и сохраняет остальные, поэтому
+при листании одного списка другой остаётся на своём месте. Имя — это параметр
+верхнего уровня: `param: "list[page]"` — это `ArgumentError`.
+
 ### Постраничный вывод по ключу
 
 При `page` база данных читает и отбрасывает все строки перед страницей, поэтому
@@ -1397,7 +1448,8 @@ end
   `after:`, равный nil или `""`, — это первая страница.
   `paginate @page, articles_path` выводит ссылку «First» на всех страницах, кроме
   первой, и ссылку «Older» с `after=`, если есть следующая страница, сохраняя
-  остальную строку запроса.
+  остальную строку запроса. `param: "older_than"` переименовывает `after` в
+  ссылках; читайте его через `after: params[:older_than]`.
 - **Порядок.** Собственные столбцы relation, каждый по возрастанию или по убыванию
   (`order("views DESC, title")`); если порядок не задан, по id. id добавляется
   последним столбцом в направлении предыдущего, поэтому строки с равными

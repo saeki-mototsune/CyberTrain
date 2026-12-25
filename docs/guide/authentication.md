@@ -225,7 +225,10 @@ address waiting ([Confirming addresses](#confirming-addresses)).
 <!-- list: points -->
 - The mail is sent by a job thread with the `CYBERTRAIN_SMTP_*` settings
   ([Sending e-mail](external-services.md#sending-e-mail)): a process that
-  runs jobs, and the database, are needed.
+  runs jobs, and the database, are needed. In development without an SMTP
+  host the mail, its link included, is written to the log instead
+  ([Mail in the log](external-services.md#mail-in-the-log-in-development));
+  it still needs a sender, `CYBERTRAIN_SMTP_FROM`.
 - The link's page answers `Referrer-Policy: no-referrer`, and the
   framework's request log writes the token as `[FILTERED]`.
 - Ten requests per client address every three minutes.

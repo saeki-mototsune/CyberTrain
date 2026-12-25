@@ -473,7 +473,7 @@ NAME_HOMES = {
   # abbreviation (a String, as the builtin Time#zone).
   "zone" => %w[cybertrain/clock.rb cybertrain/zoned_time.rb],
   # Template::Parser#advance (the token cursor) and Time#advance(months: 1)
-  # (a Time). Stream::Poller's was renamed advance_to.
+  # and ZonedTime's (a Time). Stream::Poller's was renamed advance_to.
   "advance" => %w[cybertrain/template/parser.rb cybertrain/time_ext.rb],
   # Integer#seconds and the rest answer an Integer; Net::Timer's
   # formatter was renamed format_seconds. Cron::Expression's

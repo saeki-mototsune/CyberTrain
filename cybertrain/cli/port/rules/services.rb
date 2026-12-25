@@ -103,7 +103,8 @@ module Cybertrain
                found: "callbacks and `rescue_from` in a mailer", write: "call the code from the action"
         define "mailers.setting", :rewrite, :S, doc: services,
                found: "view paths, URL options and delivery settings of a mailer class",
-               write: "`template_path:` in `mail(...)`; SMTP by `CYBERTRAIN_SMTP_*`"
+               write: "`template_path:` in `mail(...)`; SMTP by `CYBERTRAIN_SMTP_*`; `c.mail_delivery_method` " \
+                      "(`:smtp`, `:test`, or `:log` in development and test) for all mailers at once"
         define "mailers.url", :rewrite, :S, doc: services,
                found: "`url_for` in a mailer",
                write: "the route's helper, `post_url(post)`; its host is `Cybertrain.url_root`"
@@ -193,7 +194,9 @@ module Cybertrain
                found: "`time_zone`", write: "`c.time_zone = \"America/Chicago\"`: the IANA name"
         define "config.session_store", :rewrite, :S, doc: config,
                found: "`session_store`",
-               write: "`c.session_cookie_name`, `c.session_max_age`; everyone signs in again"
+               write: "`c.session_cookie_name`, `c.session_max_age`; everyone signs in again. `expire_after:` counts " \
+                      "from the last visit: for that, `c.session_refresh_interval` too, and a " \
+                      "`c.session_absolute_max_age` above its two weeks where sign-ins last longer"
         define "config.cookies", :check, :M, doc: moving,
                found: "`cookies_rotations`",
                write: "cookies that Rails signed are not read; decide what becomes of the old ones"

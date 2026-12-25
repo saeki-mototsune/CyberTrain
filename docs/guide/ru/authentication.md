@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication пишет вход в код приложения, как Rails 8, плюс то, что даёт Devise: сброс пароля, подтверждение, блокировку, админов."
-source_sha256: 1eac96e6e7cdb71f2799c10bcc1a14a12aa4ec10d45837886db4ed12e2cb38b8
+source_sha256: c232bb5a781f381452356fcb0e3fbd38af5e23b3724efb884a2bdf609e9c10c2
 ---
 # Аутентификация
 
@@ -111,7 +111,7 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 Страница входа ссылается на `/passwords/new`. Форма адреса всегда отвечает "If that address is registered, a link to reset the password was sent to it." и для неизвестного адреса выполняет ту же работу, кроме отправки. Письмо (`PasswordsMailer.reset(user, url).deliver_later`, на языке запроса) содержит `/passwords/<token>/edit`; токен действует 15 минут и только пока пароль и адрес остаются прежними, поэтому срабатывает один раз. Установка нового пароля снимает блокировку и завершает все сессии пользователя; с `--confirmable` она также отзывает ожидающий новый адрес ([Подтверждение адресов](#confirming-addresses)).
 
 <!-- list: points -->
-- Письмо отправляет поток заданий с настройками `CYBERTRAIN_SMTP_*` ([Отправка электронной почты](external-services.md#sending-e-mail)): нужны процесс, выполняющий задания, и база данных.
+- Письмо отправляет поток заданий с настройками `CYBERTRAIN_SMTP_*` ([Отправка электронной почты](external-services.md#sending-e-mail)): нужны процесс, выполняющий задания, и база данных. В development без SMTP-хоста письмо вместе со ссылкой вместо этого записывается в журнал ([Письма в журнале](external-services.md#mail-in-the-log-in-development)); отправитель, `CYBERTRAIN_SMTP_FROM`, нужен и тогда.
 - Страница ссылки отвечает с `Referrer-Policy: no-referrer`, а журнал запросов фреймворка пишет токен как `[FILTERED]`.
 - Десять запросов на адрес клиента каждые три минуты.
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 9ad914632015a906356274a153aacdd10e2ca1d17f35e3b7d15bc0a3d0882924
+source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
 ---
 # アップグレード
 
@@ -171,6 +171,7 @@ cybertrain build
 - 規則には Prism が要ります。Ruby 3.3 には付属しています。Ruby 3.2 では、開発環境と CI で `gem install prism` を実行してください。ないと `cybertrain check` は 2 で終わり、`cybertrain build` と `cybertrain test` は `rules not checked:` を出して先へ進みます。
 - `cybertrain gen` が加わりました。Spinel なしで `gen/` を書き直します。ルートやモデルを変えたあとに `cybertrain check` が求めるコマンドです。
 - CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
+- システムテストに、アプリケーションの `max_body_bytes` と `body_limits` が効くようになりました。これまでテスト用のサーバーは、`max_body_bytes` の値にかかわらず 10 MiB までのボディを受け取っていました。設定より大きなボディを送るシステムテストは、本番と同じく 413 になります。設定を引き上げるか、送る量を減らしてください。
 
 ### 0.6.1 から：環境
 
@@ -199,6 +200,13 @@ cybertrain build
 - `config/app.rb` で `c.csrf = false` にしているとき、フォームと `csrf_meta_tags` はトークンを書かなくなりました。
 - メールやブロードキャストの中の `*_url` ヘルパーは、`Cybertrain::Views::OutsideRequest` を出さず、`Cybertrain.url_root` で始まる URL を返します。使う前に `config/app.rb` で設定してください。
 - `stylesheet_link_tag` と `javascript_include_tag` は、これまで無視していたオプションを属性として書きます。
+
+### 0.6.1 から：メール
+
+- **開発環境で SMTP ホストのないメールは、ログに書かれます。** これまでは `no SMTP host` の例外でした（[メールをログに書く](external-services.md#mail-in-the-log-in-development)）。エラーのままにするには `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp` を設定します。ほかの環境は変わりません。
+- **`Mailer::RejectedError` のメッセージに、受信者のアドレスとサーバーの応答が入らなくなりました。** `smtp.example.com:465: RCPT TO rejected with 550` となります。0.6.1 では `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...` でした。メッセージを切り分けたり、その中の応答を探したりしているコードとテストを検索し、代わりに `smtp_step`、`smtp_reply`、`smtp_recipient` を読んでください（[メールの送信](external-services.md#sending-e-mail)）。
+- `deliver_later` のジョブが `last_error`、ログ、エラー報告に残すのも、このメッセージです。サーバーが拒否した理由は残らなくなり、手順とコードだけになります。サーバーのテキストが必要なら、自分のジョブクラスから `deliver` で送り、エラーを rescue して `smtp_reply` を残してください。そこにはアドレスが引用されていることがよくあります。
+- `TimeoutError`、`ConnectError`、`ProtocolError` のメッセージも、手順をアドレスなしで示します。手順 `AUTH (authentication)` は `AUTH` になりました。
 
 ### 0.6.1 から：デプロイ
 

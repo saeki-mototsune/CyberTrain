@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 0b5158886227b107c3296543a1303620c6059d7a9426647f054a6b0ae8182cea
+source_sha256: 3da3398c8f8f2f80cb95647c066a92224e016f5549620ec6243b203c56ca7757
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -553,7 +553,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # никогда не содержит пароль
+  Cybertrain.logger.warn("mail: #{e.message}")   # никогда не содержит ни пароля, ни адреса
 end
 
 # Или явные настройки, в обход Config:
@@ -565,7 +565,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 | Переменная | Атрибут | По умолчанию |
 | --- | --- | --- |
-| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""` (`Mailer.new` возбуждает `ArgumentError`, пока она не задана) |
+| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""` (`Mailer.new` возбуждает `ArgumentError`, пока она не задана; в разработке письма вместо этого идут [в журнал](#mail-in-the-log-in-development)) |
 | `CYBERTRAIN_SMTP_PORT` | `smtp_port` | `0`: 587 для `starttls`, 465 для `tls`, 25 для `none` |
 | `CYBERTRAIN_SMTP_USER` | `smtp_user` | `""`: без AUTH |
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""` (секрет) |
@@ -595,9 +595,18 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   пользователь (сервер должен предлагать PLAIN), `MAIL FROM`, по одному
   `RCPT TO` на получателя, `DATA`, `QUIT`. Ответ с другим кодом — это
   `Mailer::RejectedError`, чей `smtp_code` — код сервера (421, 535,
-  550, ...), а сообщение содержит шаг и текст сервера. Возвращаемое значение —
+  550, ...), а сообщение содержит сервер, шаг и код
+  (`smtp.example.com:465: RCPT TO rejected with 550`). Возвращаемое значение —
   ответ сервера на сообщение (`"250 2.0.0 Ok: queued
   as ..."`).
+- **В сообщении об ошибке нет адресов.** Именно сообщение остаётся в логах, в
+  `last_error` задачи и в отчётах об ошибках, поэтому ни одна `Mailer::Error`
+  не называет в нём отправителя или получателя. Подробности `RejectedError`
+  доступны только через её методы чтения: `smtp_step` (`"AUTH"`,
+  `"MAIL FROM"`, `"RCPT TO"`, `"DATA"`, ...), `smtp_reply` (текст сервера, в
+  котором часто приводится адрес) и `smtp_recipient` (отвергнутый адрес, `""`,
+  если шаг — не `RCPT TO`). Записывайте последние два только туда, где адрес
+  можно хранить.
 - **Сообщение:** `Date`, `From`, `To`, `Subject`, `MIME-Version: 1.0`,
   `Content-Type: text/plain; charset=UTF-8` (про HTML-письмо — ниже). Тема не в ASCII кодируется по
   RFC 2047 (`=?UTF-8?B?...?=`, с разбиением между символами). Концы строк тела
@@ -627,6 +636,44 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   `cybertrain/rate_limit`, в `bin/<app>.rb` и `bin/db.rb`.
 - **Пока нет:** AUTH LOGIN/CRAM-MD5, адресов SMTPUTF8, конвейеризации. `deliver` выполняется в вызывающем потоке —
   зелёном потоке, как запрос.
+
+### Письма в журнале при разработке
+
+В окружении development, если не заданы ни `CYBERTRAIN_SMTP_HOST`, ни способ
+доставки, письмо не отправляется, а записывается в журнал. Так по ссылке из
+письма можно перейти ещё до того, как появится SMTP-сервер:
+
+```text вывод — ./blog server
+2026-11-14T09:30:01.204Z INFO [mail] Mail logged, not sent (mail_delivery_method :log)
+2026-11-14T09:30:01.204Z INFO [mail] From: app@example.com
+2026-11-14T09:30:01.204Z INFO [mail] To: ada@example.com
+2026-11-14T09:30:01.204Z INFO [mail] Subject: Reset your password
+2026-11-14T09:30:01.204Z INFO [mail] Body:
+2026-11-14T09:30:01.204Z INFO [mail] Choose a new password:
+2026-11-14T09:30:01.204Z INFO [mail] http://localhost:3000/passwords/eyJfY3Qi/edit
+```
+
+Каждая строка текстового тела — отдельная строка журнала, в том числе при
+`c.log_format = :json`; у письма без текстового тела записывается HTML. Cc,
+Bcc, а также имя, тип и размер каждого вложения, если они есть, тоже занимают
+по строке. Уровень этих строк — `info`: при более высоком `log_level`
+ничего не записывается, хотя доставка считается успешной.
+
+- **Письмо проверяется так же, как при отправке**, поэтому отправитель всё
+  равно нужен: `default from:` в классе писем или `CYBERTRAIN_SMTP_FROM`.
+- **Если хост задан, development отправляет письма.** Чтобы всё же писать их в
+  журнал, выберите способ доставки: `CYBERTRAIN_MAIL_DELIVERY_METHOD=log` или
+  `Cybertrain.config.mail_delivery_method = :log`. Если выбран `:smtp`,
+  отсутствие хоста — ошибка и в development.
+- **Только development и test.** В этих строках есть ссылки для входа и сброса
+  пароля, поэтому в любом другом окружении `:log` останавливает загрузку
+  (`error: mail_delivery_method :log is for development and test only ...`), а
+  без хоста письмо не отправляется и не записывается: `Mailer.new` возбуждает
+  исключение. Если задан DSN телеметрии и включён `telemetry_logs`,
+  development отправляет эти строки вместе со ссылками и в коллектор
+  ([Журнал, трассировки и профили](logs-and-errors.md#logs-traces-and-profiles)).
+- `deliver_later`, перехватчики и наблюдатели работают как при отправке;
+  `Mailer.deliver` возвращает `Mailer::LOGGED_REPLY`.
 
 ### HTML-письма
 

@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 9ad914632015a906356274a153aacdd10e2ca1d17f35e3b7d15bc0a3d0882924
+source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
 ---
 # Обновление
 
@@ -192,6 +192,7 @@ cybertrain build
 - Правилам нужен Prism, который входит в Ruby 3.3. С Ruby 3.2 выполните `gem install prism` там, где вы разрабатываете, и в CI: без него `cybertrain check` завершается с кодом 2, а `cybertrain build` и `cybertrain test` печатают `rules not checked:` и продолжают работу.
 - Новая команда `cybertrain gen` заново записывает `gen/` без Spinel; её просит выполнить `cybertrain check` после изменения маршрута или модели.
 - `cybertrain test` завершается с кодом 2 и строкой `preview unavailable: <reason>`, когда CRuby не может запустить тесты, например когда Ruby не может загрузить `fiddle` (`cybertrain doctor` подскажет, как его получить). Для `--compiled` он не нужен.
+- Системные тесты теперь применяют `max_body_bytes` и `body_limits` приложения; раньше их сервер принимал тела до 10 МиБ, каким бы ни было значение `max_body_bytes`. Системный тест, который отправляет больше, получит 413, как в production: увеличьте значение или отправляйте меньше.
 
 ### С 0.6.1: окружения
 
@@ -232,6 +233,17 @@ cybertrain build
 - Там, где `config/app.rb` задаёт `c.csrf = false`, формы и `csrf_meta_tags` больше не пишут токен.
 - Хелпер `*_url` в письме или рассылке начинается с `Cybertrain.url_root`, а не бросает `Cybertrain::Views::OutsideRequest`. Задайте его в `config/app.rb`, прежде чем использовать там такой хелпер.
 - `stylesheet_link_tag` и `javascript_include_tag` пишут как атрибуты те параметры, которые раньше игнорировали.
+
+### С 0.6.1: почта
+
+- **В development письмо без SMTP-хоста записывается в журнал**, а не
+  возбуждает `no SMTP host`
+  ([Письма в журнале](external-services.md#mail-in-the-log-in-development)).
+  Чтобы сохранить ошибку, задайте `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`. В
+  других окружениях ничего не изменилось.
+- **В сообщении `Mailer::RejectedError` больше нет адреса получателя и ответа сервера.** Теперь это `smtp.example.com:465: RCPT TO rejected with 550`, а 0.6.1 писала `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Найдите код и тесты, которые разбирают сообщение на части или ищут в нём ответ, и читайте вместо этого `smtp_step`, `smtp_reply` и `smtp_recipient` ([Отправка почты](external-services.md#sending-e-mail)).
+- Это же сообщение задача `deliver_later` оставляет в `last_error`, в логе и в отчёте об ошибке: теперь там нет причины отказа, только шаг и код. Если нужен текст сервера, отправляйте через `deliver` из собственного класса задачи, перехватывайте ошибку и сохраняйте `smtp_reply`; в нём часто приводится адрес.
+- Сообщения `TimeoutError`, `ConnectError` и `ProtocolError` тоже называют шаг без адреса, а шаг `AUTH (authentication)` теперь называется `AUTH`.
 
 ### С 0.6.1: развёртывание
 

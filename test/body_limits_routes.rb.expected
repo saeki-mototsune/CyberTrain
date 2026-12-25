@@ -1,0 +1,5 @@
+ok   no spelling reaches an action with more than the action's limit
+ok   a path spelled plainly has exactly its action's limit
+ok   the spellings a raised limit does not follow
+ok   encoded slashes a route reads differently in one path do not leave the lower limit
+4 tests, 24 assertions, 0 failures

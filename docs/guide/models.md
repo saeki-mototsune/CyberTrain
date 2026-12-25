@@ -508,15 +508,49 @@ Time.current.in_time_zone.hour       # => the hour in Time.zone
   seconds then add elapsed time); `months_ago`, `months_since`,
   `years_ago`, `years_since`, `yesterday`, `tomorrow`. A wall time a
   daylight-saving jump skips moves forward; one that occurs twice takes
-  the earlier instant.
+  the earlier instant. The boundaries and `advance` take `zone:`, for a
+  zone other than `Time.zone` ([below](#a-zone-for-each-record)).
 - `Time.zone` is the configured `Cybertrain::TimeZone`; its name is
   `Time.zone.zone_name`. `time.in_time_zone` (or `in_time_zone("Europe/London")`)
   answers a `Cybertrain::ZonedTime`, a value with `year`, `month`, `day`,
   `hour`, `min`, `sec`, `wday`, `yday`, `utc_offset`, `zone` (the
-  abbreviation), `to_time` and `to_date`; it has no arithmetic and is not
-  stored. `Time.find_zone!(name)` raises `ArgumentError` for an unknown
+  abbreviation), `to_time` and `to_date`, and the boundaries and `advance`
+  in its own zone, which answer UTC Times; it has no other arithmetic and is
+  not stored. `Time.find_zone!(name)` raises `ArgumentError` for an unknown
   name.
 - Columns still hold UTC text, whatever the zone.
+
+### A zone for each record
+
+`Time.zone` is one zone for the whole application, shared by every request,
+so do not set it around a computation. When each account has a zone of its
+own (a `time_zone` column holding an IANA name), pass that zone to the
+boundary methods or to `advance`. "Today" for one account:
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # the account's midnight, as a UTC Time
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # today's orders, on its calendar
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # the same wall time, seven days back
+week_ago.beginning_of_day(zone: account.time_zone)          # that day's midnight
+```
+
+`zone:` takes a name or a `Cybertrain::TimeZone`, and an unknown name (an
+empty one too) raises `ArgumentError`, as `in_time_zone` does. The days that
+are 23 or 25 hours long are handled: seven days back from a midnight is not
+always 7 * 86,400 seconds.
+
+`now.in_time_zone(account.time_zone).beginning_of_day` is the same instant.
+It too is a UTC Time, not a `ZonedTime` (Rails answers a TimeWithZone), so a
+calendar method called on the result follows `Time.zone` again: give it
+`zone:`, as the last line above does.
+
+The other calendar methods (`months_ago`, `months_since`, `years_ago`,
+`years_since`, `yesterday`, `tomorrow`) take no `zone:` and stay in
+`Time.zone`. An account's yesterday is
+`now.advance(days: -1, zone: account.time_zone)`.
 
 ## Conditions and finders
 
@@ -1419,6 +1453,23 @@ search or filter survives paging, and a path with its own query string
 The scaffold's index view lists every record; add the four lines above to
 page it.
 
+When `page` already means something else, or one page shows two lists, give
+the parameter another name in both places, a String or a Symbol:
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+Each `paginate` replaces only its own parameter and keeps the others, so
+moving one list leaves the other where it was. The name is a top-level
+parameter: `param: "list[page]"` is an `ArgumentError`.
+
 ### Keyset pagination
 
 `page` makes the database read and throw away every row before the page, so
@@ -1446,7 +1497,8 @@ end
   for the next page, `""` on the last one) and `first?`. `after:` nil or `""`
   is the first page. `paginate @page, articles_path` renders a "First" link,
   except on the first page, and an "Older" link with `after=`, keeping the
-  rest of the query string.
+  rest of the query string. `param: "older_than"` renames `after` in the links;
+  read it with `after: params[:older_than]`.
 - **The order.** The relation's own columns, each ascending or descending
   (`order("views DESC, title")`), by id when there is none. The id is added
   as the last column, in the direction of the one before it, so rows with
