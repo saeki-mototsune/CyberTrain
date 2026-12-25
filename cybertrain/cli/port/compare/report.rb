@@ -2,6 +2,7 @@ require "json"
 require "yaml"
 require "cybertrain/version"
 require "cybertrain/cli/port"
+require "cybertrain/cli/port/compare/route_filter"
 
 module Cybertrain
   module CLI
@@ -133,6 +134,10 @@ module Cybertrain
               "client #{client} sent a cookie #{name} that no answer in the recording had set. " \
                 "The replay does not send it: a sign-in from before the recording is missing here"
             end
+            notes += @recording.exchanges.select(&:refused_token?).map do |e|
+              "#{e.verb} #{e.path} was refused for its CSRF token on Rails. It was not sent: the replay runs with that " \
+                "check off, and outside the test environment the answer is 403"
+            end
             notes += @recording.exchanges.select { |e| e.response.status >= 500 }.map do |e|
               "#{e.verb} #{e.path} answered #{e.response.status}#{" (#{e.error})" if e.error} on Rails"
             end
@@ -143,9 +148,11 @@ module Cybertrain
           end
 
           def routes
-            missing = @recording.unrecorded_routes
-            failed = @recording.failed_routes
-            return "## Routes\n\nEvery route was recorded at least once.\n" if missing.empty? && failed.empty?
+            missing = @recording.unrecorded_routes.select { |route| asked_for?(route) }
+            failed = @recording.failed_routes.select { |route, _| asked_for?(route) }
+            if missing.empty? && failed.empty?
+              return "## Routes\n\nEvery route#{" of #{Port.plain(@only)}" if @only} was recorded at least once.\n"
+            end
 
             texts = []
             unless missing.empty?
@@ -158,6 +165,11 @@ module Cybertrain
                             "Record each once as it works, signed in and with valid values.")
             end
             texts.join("\n")
+          end
+
+          # Of a resource that is not ported yet, --only wants to know nothing.
+          def asked_for?(route)
+            @only.nil? || RouteFilter.new(@only).covers?(route["pattern"].to_s)
           end
 
           def described(route)

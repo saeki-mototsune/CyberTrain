@@ -3,6 +3,8 @@ require_relative "support/check_app"
 # The rules i18n-missing-key and i18n-missing-argument of `cybertrain check`
 # (cybertrain/check/rules/translations.rb) on broken copies of the examples.
 
+CheckApp.leave_out "i18n-locale-gap", "i18n-argument-mismatch"
+
 SHOW = "app/views/articles/show.html.erb"
 CONTROLLER = "app/controllers/articles_controller.rb"
 CONFIG = "config/app.rb"
@@ -155,7 +157,7 @@ test "silent, and counted: what the call does not say, in a template" do
 end
 
 test "silent, and counted: what the call does not say, in Ruby" do
-  ['t("nope.gone", default: "x")', 'I18n.t("nope.gone", locale: :ja)', 't("nope.gone", **params)', 't("nope.gone", options)',
+  ['t("nope.gone", default: "x")', 'I18n.t("nope.gone", locale: :ja)', 't("nope.gone", **options)', 't("nope.gone", options)',
    't("nope.gone", { "name" => 1 })', "t(\"nope.\#{action_name}\")", "t(key)", 't(*keys)',
    'I18n.with_locale(:ja) { I18n.t("nope.gone") }', 'I18n.with_locale(:ja) { t("words.hello") }'].each do |line|
     app = create(line)
