@@ -1,5 +1,10 @@
 require "cybertrain/generator"
+require "cybertrain/check/classes"
+require "cybertrain/check/controllers"
+require "cybertrain/check/elsewhere"
 require "cybertrain/check/refusal"
+require "cybertrain/check/render_sites"
+require "cybertrain/check/route_places"
 require "cybertrain/check/ruby_source"
 require "cybertrain/check/template_source"
 require "cybertrain/check/yaml_source"
@@ -60,9 +65,15 @@ module Cybertrain
       def routes
         fact(:routes, "config/routes.rb") do
           Routes.reset!
-          load_data("config/routes.rb")
+          @route_places = RoutePlaces.note(@root) { load_data("config/routes.rb") }
           Routes
         end
+      end
+
+      # Where each of routes.specs was drawn: RouteSpec => [file, line].
+      def route_places
+        routes
+        @route_places
       end
 
       # db/schema.rb's Schema::Definition, nil before the first migration.
@@ -98,6 +109,9 @@ module Cybertrain
         fact(:components, "app/components") { Gen::ComponentScan.scan_dir("./app/components") }
       end
 
+      # The classes of app/mailers.
+      def mailers = other_declaration(:mailers)
+
       # A Gen::ModelValidation::ValidatedModel per table with a model, [] with
       # no schema.
       def models
@@ -117,6 +131,26 @@ module Cybertrain
       def locales
         fact(:locales, "config/locales") { Gen::LocaleScan.scan(".") }
       end
+
+      # --- what the rules share -----------------------------------------------
+
+      # The classes and modules of the application's Ruby (Classes).
+      def classes
+        fact(:classes, "app") { Classes.new(self) }
+      end
+
+      # The controllers the routes lead to (Controllers).
+      def routed_controllers
+        fact(:routed_controllers, "app/controllers") { Controllers.new(self) }
+      end
+
+      # Every place that renders a template, and what with (RenderSites).
+      def render_sites
+        fact(:render_sites, "app/views") { RenderSites.new(self) }
+      end
+
+      # The Ruby no other fact reads (Elsewhere).
+      def elsewhere = @elsewhere ||= Elsewhere.new(@root)
 
       # Asks for every declaration gen reads, so that refusals has them all.
       # A refusal does not end it; anything else a scanner raises does not
