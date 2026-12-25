@@ -36,6 +36,7 @@ require "cybertrain/config"
 require "cybertrain/crypto"
 require "cybertrain/net/socket"
 require "cybertrain/static_binary"
+require "cybertrain/truncate_bytes"
 require "net/smtp"
 
 module Cybertrain
@@ -953,13 +954,7 @@ module Cybertrain
       start = 0
       first = true
       while start < n
-        stop = start + ENCODED_WORD_BYTES
-        if stop >= n
-          stop = n
-        else
-          # Back off continuation bytes (10xxxxxx): never split a character.
-          stop -= 1 while stop > start && (subject.getbyte(stop) & 0xC0) == 0x80
-        end
+        stop = Cybertrain::Utf8.utf8_boundary(subject, start + ENCODED_WORD_BYTES)
         piece = subject.byteslice(start, stop - start)
         out << "\r\n " unless first
         out << "=?UTF-8?B?" << Base64.strict_encode64(piece) << "?="

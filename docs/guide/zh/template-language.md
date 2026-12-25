@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: b5a898c3947d6eb46b5654053e12c122c8cd3e4cc848c8173fac65f4c231d619
+source_sha256: 86fea7a317597e69ca356a418ffa78ac57dc156794ad1597bd62233245ab52d8
 ---
 # Cybertrain 模板语言参考
 
@@ -285,7 +285,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `h`、`escape` | `h(text)` | 进行转义；`SafeString` 不经转义直接通过 |
 | `raw` | `raw(text)` | 把文本包装为 `SafeString`（不转义输出） |
 | `pluralize` | `pluralize(count, singular, plural = nil)` | `pluralize(1, "comment")` → `"1 comment"`；`pluralize(2, "mouse")` → `"2 mice"`（Rails 默认的英语词形变化规则，经由 `Cybertrain::Inflector`，仅在英语页面中：其他语言区域中词保持不变；不支持应用自定义的词形变化）；显式给出的第三个参数总是优先 |
-| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."` |
+| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."`；按字符数计算。如需按字节数限制，Ruby 代码可使用 `String#truncate_bytes(limit, omission: "")`：结果最多 `limit` 字节，不会把一个 UTF-8 字符切开（除非指定，否则不加省略符；Rails 会追加 "…" 并保持字素簇完整） |
 | `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | Rails 的允许列表（`b`、`i`、`a`、`p`、`ul`、`img` …以及 `href`、`src`、`class`、`title` …）：其他标签被去掉但保留文本，`script`、`style`、`iframe` 等连同内容一起去掉，注释也去掉；`href`/`src` 在解码字符引用后读取，只保留 `http`、`https`、`mailto`、`tel`、`ftp` 或相对 URL（`java&#x09;script:` 被去掉）；未闭合的标签会被闭合 |
 | `strip_tags`、`strip_links` | `strip_tags(html)`、`strip_links(html)` | 去掉所有标签后的文本（`script` 和 `form` 元素也去掉）；只去掉 `<a>` 标签的 HTML |
 | `simple_format` | `simple_format(text, sanitize: true, wrapper_tag: "p", **attributes)` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`，文本先经过 sanitize（`sanitize: false` 与 Rails 一样原样输出）；其他关键字是包裹标签的属性 |

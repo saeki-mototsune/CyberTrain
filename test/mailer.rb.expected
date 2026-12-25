@@ -30,6 +30,7 @@ ok   a closed port is a ConnectError
 ok   header injection and malformed addresses are refused before connecting
 ok   settings Mailer.new refuses, and the ports the modes default to
 ok   subjects: plain ASCII as it is, anything else as RFC 2047 encoded words
+ok   encoded words end for text that is not UTF-8
 ok   the message: headers, line endings, encodings, folding
 ok   Config reads the CYBERTRAIN_SMTP_* variables
 ok   deliver with html: sends multipart/alternative whose parts decode to the text and the html
@@ -38,4 +39,4 @@ ok   the boundary text inside both bodies: still two parts, each read back whole
 ok   Message.build refuses header injection, a bad boundary and invalid bodies
 ok   deliver without html: is the plain message of today
 ok   a UTF-8 body with a lone dot line survives base64
-40 tests, 214 assertions, 0 failures
+41 tests, 216 assertions, 0 failures

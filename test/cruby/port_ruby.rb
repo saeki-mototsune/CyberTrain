@@ -37,6 +37,8 @@ PORT_RUBY = {
         date.year
         summarize(value)
         value.squish #> ruby.core_extension
+        value.truncate_bytes(9) #> ruby.truncate_bytes
+        value.truncate_bytes(9, omission: "")
       end
 
       # The application's own method of that name.
