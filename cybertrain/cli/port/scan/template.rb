@@ -164,7 +164,7 @@ module Cybertrain
         # parameter of a call named like it (`f.fields_for`, an application's
         # `profile_form_with`).
         def builder(call)
-          return unless call.name.match?(/form|fields_for/)
+          return unless call.name.match?(/(\A|_)form(_|\z)|fields_for/)
 
           name = block_names(call).first
           return if name.nil?

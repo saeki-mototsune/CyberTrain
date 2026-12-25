@@ -12,6 +12,7 @@ ok   names whose types the views do not show are counted
 ok   a file that cannot be read is named, and the others are scanned
 ok   package.json that is no object, or begins with a byte order mark
 ok   literals that are not UTF-8
+ok   a block's parameter is a form builder only when the call is named like a form
 ok   a dictionary nested too deeply is named
 ok   tags that only a method or a loop can hold are read, whatever Prism says
 ok   the tags of a template: mark, code and line, in text outside ASCII too
@@ -28,4 +29,4 @@ ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
 ok   the actions of turbo_stream are those it answers
-30 tests, 730 assertions, 0 failures
+31 tests, 731 assertions, 0 failures

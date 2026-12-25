@@ -446,6 +446,14 @@ test "literals that are not UTF-8" do
   assert_includes found.map { |finding| finding.rule.id }, "assets.importmap_pin"
 end
 
+test "a block's parameter is a form builder only when the call is named like a form" do
+  places = %w[profile_form_with fields_for transform perform].map do |name|
+    scan("app/views/a/b.html.erb" => "<%= @x.#{name} do |f| %><%= f.textarea :a %><% end %>\n")[0]
+      .none? { |finding| finding.rule.id == "views.method_arguments" && finding.text.include?("textarea") }
+  end
+  assert_equal [true, true, false, false], places
+end
+
 test "a dictionary nested too deeply is named" do
   _, _, unread = scan("config/locales/en.yml" => "en: #{"[" * 20_000}#{"]" * 20_000}\n")
   # Newer versions of libyaml refuse the depth themselves.
