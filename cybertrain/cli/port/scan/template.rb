@@ -1,6 +1,7 @@
 require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/rules/views"
 require "cybertrain/cli/port/scan/template_helpers"
+require "cybertrain/cli/port/scan/view_files"
 
 module Cybertrain
   module CLI
@@ -69,6 +70,7 @@ module Cybertrain
           @locals = passed_locals
           @file_partials = file_partials
           @multipart_helper = @source.files("app/helpers/**/*.rb").any? { |p| @source.text(p).include?("multipart") }
+          @mail = mail_views
           @files.each { |path| template(path) }
         end
 
@@ -334,6 +336,7 @@ module Cybertrain
         def helper(node, name)
           # A form of the application's own needs `multipart:` as well.
           return (multipart(node) unless @multipart_helper) if @names.helpers.key?(name)
+          return found("views.mail_url", node) if @mail.key?(@path) && request_bound?(node, name)
 
           if node.variable_call? && (local?(name) || !(T::BUILT_IN.key?(name) || bare_rails_name?(name)))
             return if name.match?(/_(path|url)\z/)
@@ -346,6 +349,12 @@ module Cybertrain
           elsif name.match?(/_(path|url)\z/) || @path.start_with?("app/components/") then nil
           else found("views.unknown_helper", node)
           end
+        end
+
+        def request_bound?(node, name)
+          return false if T::MISSING.key?(name) || (node.variable_call? && local?(name))
+
+          name.end_with?("_url") || T::REQUEST_BOUND.include?(name)
         end
 
         # Rails' names that are called without arguments; any other bare name
@@ -531,15 +540,24 @@ module Cybertrain
         end
 
         def value(node, name)
+          return found("views.attachment", node) if T::ATTACHABLE.include?(name)
           return if constant?(node.receiver) # reported itself, with what is called on it
 
           rule = value_rule(node, name)
           if rule
             found(rule, node)
             skip_chain(node.receiver) if %w[views.relation views.core_method].include?(rule)
-          else
-            @readers += 1 unless constant?(root(node))
+          elsif !constant?(root(node))
+            @readers += 1
+            found("views.unknown_reader", node) unless known_reader?(name)
           end
+        end
+
+        def known_reader?(name)
+          # `errors.each { |e| e.full_message }` is said of `each`.
+          return true if %w[full_message variant].include?(name)
+
+          [T::VALUES, T::RECORDS].any? { |names| names.include?(name) } || @names.readers.key?(name) || !@names.columns?
         end
 
         def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
@@ -645,11 +663,38 @@ module Cybertrain
         def renders_file_partial?(call, builder)
           return false unless call.name == :render && call.receiver.nil?
 
-          name = Ast.literal(Ast.positional(call).first || Ast.keywords(call)["partial"])
-          return false if name.nil? || !Ast.each(call).any? { |node| simple_name(node) == builder }
+          name = partial_name(call, @path)
+          !name.nil? && @file_partials.key?(name) && Ast.each(call).any? { |node| simple_name(node) == builder }
+        end
 
-          name = "#{File.dirname(@path).delete_prefix("app/views/")}/#{name}" unless name.include?("/")
-          @file_partials.key?(name)
+        # The partial a `render` names, from the directory of +path+.
+        def partial_name(call, path)
+          name = Ast.literal(Ast.positional(call).first || Ast.keywords(call)["partial"])
+          return name if name.nil? || name.include?("/")
+
+          "#{File.dirname(path).delete_prefix("app/views/")}/#{name}"
+        end
+
+        # The views of the mailers, their layouts, and the partials those draw.
+        def mail_views
+          mailers = @source.files("app/mailers/**/*.rb").map { |path| path[%r{\Aapp/mailers/(.*)\.rb\z}, 1] }
+          partials = @files.group_by { |path| ViewFileScan.partial(path) }
+          list = @files.select { |path| mail_view?(path, mailers) }
+          list.each do |path|
+            Ast.calls(@source.erb(path)).each do |call|
+              next unless call.name == :render && call.receiver.nil?
+
+              list.concat(partials.fetch(partial_name(call, path), []) - list)
+            end
+          end
+          list.to_h { |path| [path, true] }
+        end
+
+        def mail_view?(path, mailers)
+          directory = File.dirname(path)
+          return @names.mail_layouts.include?(File.basename(path).split(".").first) if directory == "app/views/layouts"
+
+          mailers.any? { |name| directory.end_with?("/#{name}") }
         end
 
         # Partials with a file field on a builder they are given.
@@ -658,7 +703,7 @@ module Cybertrain
             tree = @source.erb(path)
             next if tree.nil? || Ast.calls(tree).none? { |c| file_field?(c) && c.receiver.is_a?(Prism::CallNode) }
 
-            found[path.delete_prefix("app/views/").sub(%r{/_([^/.]+)[^/]*\z}, '/\1')] = true
+            found[ViewFileScan.partial(path)] = true
           end
         end
 

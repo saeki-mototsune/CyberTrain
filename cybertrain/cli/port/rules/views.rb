@@ -219,6 +219,10 @@ module Cybertrain
           write: "`<%= csrf_meta_tags %>` in its `<head>`",
           silent: "a form or `fetch` that relies on the browser's headers is answered 403: the check needs a token"
 
+        define "views.mail_url", :rewrite, :S, doc: "docs/guide/external-services.md",
+          found: "`*_url`, `params`, `flash` and other request helpers in a mail's view",
+          write: "the full address from the mailer: a configured base URL before the path helper"
+
         # --- render ----------------------------------------------------------
 
         define "views.render_layout", :rewrite, :M, doc: template,
@@ -308,6 +312,14 @@ module Cybertrain
           found: "a record's method that takes parameters",
           write: "a helper that takes the record: `can_edit?(user, room)`"
 
+        define "views.unknown_reader", :check, :M, doc: template,
+          found: "a method that no table, association or class of the application has",
+          write: "only records, Arrays, Hashes, Strings, numbers and Times answer in a template: pass one of them"
+        define "views.attachment", :unsupported, :L, doc: attachments,
+          found: "Action Text attachments: mentions, embedded files, `attachable_sgid` and their partials",
+          write: "rich text without attachments: `<%= article.content %>` drops what they draw",
+          decide: "drop mentions and embedded files, or keep these pages in Rails"
+
         # --- Turbo Streams ---------------------------------------------------
 
         define "views.stream_arguments", :rewrite, :S, doc: "cybertrain/template/turbo_stream_builder.rb",
@@ -360,6 +372,14 @@ module Cybertrain
         define "views.frame_layout", :rewrite, :S, doc: template,
           found: "Turbo's frame layout (layouts/turbo_rails/frame)",
           write: "`layout :choose_layout`, a method that reads the `Turbo-Frame` header"
+        define "views.rich_text_layout", :rewrite, :S, doc: attachments,
+          found: "Action Text's own layout, replaced (layouts/action_text/contents)",
+          write: "delete it, and put the class on an element around `<%= article.content %>`",
+          silent: "it is not read: the text is always in `<div class=\"trix-content\">`"
+        define "views.gem_template", :rewrite, :M, doc: template,
+          found: "a gem's templates, replaced (kaminari/, devise/ and the like)",
+          write: "`paginate` has its own markup; sign-in pages come from `cybertrain generate authentication`",
+          silent: "nothing reads them"
         define "views.view_component", :rewrite, :S, doc: template,
           found: "`< ViewComponent::Base`",
           write: "`< Cybertrain::Component`; `initialize` takes keywords only, at most three of them optional"
@@ -395,6 +415,9 @@ module Cybertrain
         define "helpers.name", :rewrite, :S, doc: template,
           found: "a helper named like a framework helper, or `*_path` / `*_url`",
           write: "another name"
+        define "helpers.constant", :rewrite, :S, doc: template,
+          found: "a helper module's constant that a view reads",
+          write: "a method that returns it: `def reactions = REACTIONS`"
         define "helpers.duplicate", :rewrite, :S, doc: template,
           found: "the same helper name in two files",
           write: "one definition: the build stops on the second"

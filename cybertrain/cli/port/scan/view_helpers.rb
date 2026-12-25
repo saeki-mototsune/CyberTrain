@@ -19,6 +19,7 @@ module Cybertrain
 
         def scan
           @defined = {}
+          @read = constants_of_views
           @source.files("app/helpers/**/*.rb").each do |path|
             tree = @source.ruby(path)
             next if tree.nil?
@@ -28,6 +29,12 @@ module Cybertrain
             Ast.calls(tree).each { |node| call(path, node, own) }
             others(path, tree)
           end
+        end
+
+        # The last names of the constants that templates read.
+        def constants_of_views
+          @source.files("app/views/**/*.erb").flat_map { |path| Ast.each(@source.erb(path)).to_a }
+                 .grep(Prism::ConstantPathNode).map { |node| node.slice[/\w+\z/] }.uniq
         end
 
         # The public `def`s of the modules; those of a class, of the module
@@ -94,6 +101,7 @@ module Cybertrain
             case node
             when Prism::InstanceVariableReadNode
               hit("helpers.instance_variable", path, node) unless written.include?(node.name)
+            when Prism::ConstantWriteNode then hit("helpers.constant", path, node) if @read.include?(node.name.to_s)
             when Prism::YieldNode then hit("helpers.yield_argument", path, node) if node.arguments
             when Prism::ConstantPathNode, Prism::ConstantReadNode
               inner[node.parent] = true if node.is_a?(Prism::ConstantPathNode) && node.parent

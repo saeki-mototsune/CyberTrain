@@ -69,6 +69,8 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= app_badge(@article, size: 1) %><%= current_user.name %>
   <%= safe_join([@a, @b]) %><%# a note with `x if y` %>
   <%= @article.author %><%= @article.starts_at.strftime("%Y") %>
+  <%= @article.draft? %><%= @article.kind_note? %><%= @article.titled? %><%= @article.persisted? %>
+  <%= @article.image.filename %><%= @page.next_number %><%= article_url(@article) %>
 ERB
 
 # rule => a template that holds it, and nothing else that needs a change.
@@ -133,7 +135,7 @@ HITS = {
   "views.missing_helper" => "<%= token_list(\"a\", b: true) %>",
   "views.unknown_helper" => "<%= gem_widget(@article) %>",
   "views.paginate" => "<%= paginate @articles %>",
-  "views.render_layout" => "<%= render layout: \"box\" do %>x<% end %>",
+  "views.render_layout" => "<%= render layout: \"t/box\", locals: { a: 1 } do %>x<% end %>",
   "views.render_block" => "<%= render \"box\" do %>x<% end %>",
   "views.render_options" => "<%= render partial: \"a\", collection: @a, cached: true %>",
   "views.render_other" => "<%= render template: \"a/b\" %>",
@@ -157,6 +159,8 @@ HITS = {
   "views.format_operator" => "<%= \"%.1f\" % @x %>",
   "views.relation" => "<%= @author.articles.published.order(:id).size %>",
   "views.method_arguments" => "<%= @article.editable_by?(@user) %><%= @article.excerpt_text %>",
+  "views.unknown_reader" => "<%= @article.wordcount %>",
+  "views.attachment" => "<%= @article.attachable_sgid %>",
   "views.stream_arguments" => "<%= turbo_stream.append \"x\", @article %>",
   "views.stream_action" => "<%= turbo_stream.refresh %>",
   "views.stream_channel" => "<%= turbo_stream_from @article, channel: \"X\" %>",
@@ -172,6 +176,9 @@ MODEL = <<~'RUBY'
     has_one_attached :image
     scope :published, -> { where(published: true) }
     scope :author, -> { all }
+    enum :status, %w[draft published]
+    enum :kind, { note: 0 }, prefix: true
+    def to_attachable_partial_path = "articles/mention"
     def open? = true
     def old? = false
     def editable_by?(user) = true
@@ -199,9 +206,38 @@ HELPERS = <<~'RUBY'
 RUBY
 
 FILES = {
+  "db/schema.rb" => <<~'RUBY',
+    ActiveRecord::Schema[8.0].define(version: 1) do
+      create_table "articles" do |t|
+        t.string "title"
+        t.text "body"
+        t.integer "views"
+        t.boolean "titled"
+        t.datetime "starts_at"
+      end
+      create_table("users") { |t| t.string "name" }
+    end
+  RUBY
   "app/models/article.rb" => MODEL,
+  "app/models/author.rb" => "class Author < ApplicationRecord\n  has_many :articles\nend\n",
   "app/helpers/articles_helper.rb" => HELPERS,
   "app/helpers/other_helper.rb" => "module OtherHelper\n  def app_badge = \"x\"\nend\n",
+  "app/helpers/emoji_helper.rb" => "module EmojiHelper\n  ALL = %w[a]\n  OWN = 1\nend\n",
+  # The methods of a class are not helpers: `render` stays Rails' own.
+  "app/helpers/badge.rb" => "class Badge\n  def render = nil\nend\n",
+  "app/mailers/post_mailer.rb" => "class PostMailer < ApplicationMailer\n  layout \"post\"\nend\n",
+  "app/views/post_mailer/sent.html.erb" => "<%= post_url(@post) %><%= post_path(@post) %><%= @url %>" \
+                                           "<%= render \"shared/foot\", home_url: @url %>",
+  "app/views/shared/_foot.html.erb" => "<%= home_url %><%= root_url %>",
+  "app/views/shared/_side.html.erb" => "<%= root_url %>",
+  "app/views/layouts/post.html.erb" => "<html><head></head><%= request_path %></html>",
+  "app/views/x/emoji.html.erb" => "<%= EmojiHelper::ALL.size %>",
+  "app/views/articles/_mention.html.erb" => "x",
+  "app/views/articles/_row.html.erb" => "x",
+  "app/views/action_text/attachables/_link.html.erb" => "x",
+  "app/views/active_storage/blobs/_blob.html.erb" => "x",
+  "app/views/layouts/action_text/contents/_content.html.erb" => "<%= yield %>",
+  "app/views/kaminari/_page.html.erb" => "x",
   "app/controllers/application_controller.rb" => "class ApplicationController\n  helper_method :current_user\nend\n",
   "app/views/layouts/application.html.erb" => "<html>\n<%# csrf_meta_tags %>\n<head></head></html>",
   "app/views/layouts/mailer.html.erb" => "<html><head></head></html>",
@@ -256,6 +292,16 @@ FILES = {
 
 # file => the rules it is found by; a file that is not here has none.
 FILE_RULES = {
+  "app/helpers/emoji_helper.rb" => %w[helpers.constant],
+  "app/views/post_mailer/sent.html.erb" => %w[views.mail_url],
+  "app/views/shared/_foot.html.erb" => %w[views.mail_url],
+  "app/views/layouts/post.html.erb" => %w[views.mail_url],
+  "app/views/x/emoji.html.erb" => %w[views.constant],
+  "app/views/articles/_mention.html.erb" => %w[views.attachment],
+  "app/views/action_text/attachables/_link.html.erb" => %w[views.attachment],
+  "app/views/active_storage/blobs/_blob.html.erb" => %w[views.attachment],
+  "app/views/layouts/action_text/contents/_content.html.erb" => %w[views.rich_text_layout],
+  "app/views/kaminari/_page.html.erb" => %w[views.gem_template],
   "app/helpers/articles_helper.rb" => %w[helpers.capture helpers.instance_variable helpers.name helpers.name
                                          helpers.parameters helpers.request_objects helpers.rich_text
                                          helpers.tag_builder helpers.template_helper helpers.yield_argument],
@@ -319,6 +365,23 @@ test "pwa templates that a route draws are to be moved" do
   routes = "Rails.application.routes.draw do\n  get \"manifest\" => \"rails/pwa#manifest\"\nend\n"
   found, = scan("config/routes.rb" => routes, "app/views/pwa/manifest.json.erb" => "{}")
   assert_equal %w[views.pwa], found.map { |finding| finding.rule.id }
+end
+
+test "a gem's directory with a controller of the application's own holds its views" do
+  found, = scan("app/controllers/devise/sessions_controller.rb" => "", "app/views/devise/sessions/new.html.erb" => "x")
+  assert_equal [], found
+end
+
+test "the columns come from schema.rb, structure.sql or the migrations; without any, no name is unknown" do
+  view = { "app/views/a/b.html.erb" => "<%= @a.title %><%= @a.titel %>" }
+  schemas = { "db/schema.rb" => "create_table(\"a\") { |t| t.string \"title\" }",
+              "db/structure.sql" => "CREATE TABLE a (\n  \"title\" varchar\n);",
+              "db/migrate/1_a.rb" => "create_table(:a) { |t| t.string :title }" }
+  schemas.each do |path, text|
+    found, = scan(view.merge(path => text))
+    assert_equal [path, ["@a.titel"]], [path, found.map(&:text)]
+  end
+  assert_equal [], scan(view).first
 end
 
 test "the line and the text of a finding are the template's own" do
@@ -439,6 +502,17 @@ test "the values' methods are those the interpreter answers" do
   assert_equal [], TABLES::VALUES - arms
   assert_equal [], TABLES::CORE & arms
   assert_equal [], TABLES::QUERIES & arms
+end
+
+test "the helpers that need a request are those that ask for one" do
+  bound = SOURCE["helpers"].scan(/request_bound!\("(.*?)"\)/).flatten & TABLES::BUILT_IN.keys
+  assert_equal bound.sort, TABLES::REQUEST_BOUND.sort
+end
+
+test "what records, files, rich texts and pages answer is what a template can read of them" do
+  sources = %w[storage/attachment storage/variant rich_text].map { |name| File.read("cybertrain/#{name}.rb") }
+  arms = [*sources, SOURCE["interpreter"], SOURCE["helpers"]].join.scan(/when :([a-z_]+\??) then/).flatten
+  assert_equal %w[created_at updated_at], TABLES::RECORDS - arms
 end
 
 test "the actions of turbo_stream are those it answers" do

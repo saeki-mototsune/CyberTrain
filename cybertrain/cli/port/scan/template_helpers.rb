@@ -64,6 +64,10 @@ module Cybertrain
           asset_source nonce_attr translate_helper localize_helper blob_path
         ].freeze
 
+        # These, and `*_url`, raise in a mail.
+        REQUEST_BOUND = %w[current_page? csrf_meta_tags csrf_token content_security_policy_nonce
+                           javascript_importmap_tags flash params request_path].freeze
+
         # The helpers that ignore a keyword, or an argument too many, that
         # they do not know; the others raise.
         IGNORES = %w[button_to content_for content_for? csrf_meta_tags csrf_token current_cycle escape fields_for flash
@@ -165,6 +169,14 @@ module Cybertrain
                     all? none? sort_by min_by max_by group_by nil? present? blank? each each_with_index].freeze
         WITH_ARGUMENTS = %w[include? start_with? end_with? round strftime join take drop each_slice zip key?
                             fetch].freeze
+        # What a record, a file, a rich text and a page answer beside the
+        # application's own names.
+        RECORDS = %w[id persisted? new_record? to_param errors created_at updated_at
+                     attached? filename content_type byte_size checksum key signed_id url image? variable? width height
+                     analyzed? name processed? to_plain_text body
+                     number per row_offset next? prev? next_number prev_number next_cursor first?].freeze
+        ATTACHABLE = %w[attachable_sgid to_attachable_partial_path attachable_plain_text_representation
+                        attachable_content_type to_editor_content_attachment_partial_path].freeze
         ERRORS = %w[any? empty? count size full_messages key? include? present? blank? nil? [] each].freeze
         PARAMS = %w[[] key? empty? present? blank? nil?].freeze
 
@@ -188,13 +200,14 @@ module Cybertrain
           second_to_last sample shuffle rotate transpose product combination push append prepend unshift pop shift
           insert concat even? odd? divmod modulo fdiv clamp between? truncate_bytes ordinalize ordinal to_c to_r
           lazy cycle chunk_while tally index_by index_with pick minmax
+          minute week demodulize deconstantize in_seconds in_minutes in_hours in_days extension
           byteslice bytesize byte_size kilobytes megabytes gigabytes minutes hours days weeks months years seconds
         ].uniq.freeze
 
         # Queries: an association is an Array in a template.
         QUERIES = %w[where where! not order reorder limit offset includes preload eager_load joins left_joins
                      left_outer_joins pluck pick distinct exists? find_by find_by! all unscoped loaded? ids
-                     find_each find_in_batches].freeze
+                     find_each find_in_batches reload load build].freeze
 
         STREAM_ACTIONS = %w[replace update append prepend before after remove].freeze
 

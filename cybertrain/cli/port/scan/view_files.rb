@@ -18,6 +18,17 @@ module Cybertrain
         PWA = %r{\Aapp/views/pwa/(manifest|service[-_]?worker)\.}
         FRAME_LAYOUT = %r{\Aapp/views/layouts/turbo_rails/frame\.}
 
+        # Rails' own templates that an application replaces by their name, and
+        # those of gems with views.
+        RICH_TEXT_LAYOUT = %r{\Aapp/views/(layouts/)?action_text/contents/}
+        ATTACHMENTS = %r{\Aapp/views/(action_text|active_storage)/}
+        OF_A_GEM = %r{\Aapp/views/(kaminari|will_paginate|pagy|devise|doorkeeper|simple_form|action_mailbox|rails)/}
+
+        def initialize(source, names)
+          super(source)
+          @names = names
+        end
+
         private
 
         def scan
@@ -36,6 +47,7 @@ module Cybertrain
         def view(path)
           base = File.basename(path)
           _name, *formats, handler = base.split(".")
+          replaced(path, base)
           if path.match?(PWA) then hit(@pwa, path, 1, base)
           elsif path.match?(FRAME_LAYOUT) then hit("views.frame_layout", path, 1, base)
           elsif handler != "erb" then hit(BY_EXTENSION.fetch(handler, "views.not_erb"), path, 1, base)
@@ -45,6 +57,19 @@ module Cybertrain
           elsif !FORMATS.include?(formats.first) then hit("views.file_format", path, 1, base)
           end
         end
+
+        def replaced(path, base)
+          own = path[OF_A_GEM, 1]
+          if path.match?(RICH_TEXT_LAYOUT) then hit("views.rich_text_layout", path, 1, base)
+          elsif path.match?(ATTACHMENTS) || @names.attachment_partials.include?(ViewFileScan.partial(path))
+            hit("views.attachment", path, 1, base)
+          elsif own && @source.files("app/controllers/#{own}/**/*.rb").empty?
+            hit("views.gem_template", path, 1, base)
+          end
+        end
+
+        # The name `render` has for a partial: "users/mention".
+        def self.partial(path) = path.delete_prefix("app/views/").sub(%r{(\A|/)_([^/.]+)[^/]*\z}, '\1\2')
 
         def ruby_view(path)
           each_class(path) { |node, parent| hit("views.phlex", path, node, class_line(node)) if phlex?(node, parent) }
@@ -90,9 +115,8 @@ module Cybertrain
           return if @source.files("app/{views,helpers,components}/**/*.{erb,haml,slim,rb}")
                            .any? { |path| csrf_call?(path) }
 
-          mail = mail_layouts
           @source.files("app/views/layouts/**/*.html.erb").each do |path|
-            next if path.match?(FRAME_LAYOUT) || mail.include?(File.basename(path).split(".").first)
+            next if path.match?(FRAME_LAYOUT) || @names.mail_layouts.include?(File.basename(path).split(".").first)
 
             head = @source.text(path).lines.index { |line| line.match?(/<head\b/) }
             hit("views.csrf_meta_tags", path, head + 1, "<head>") if head
@@ -105,12 +129,6 @@ module Cybertrain
 
           tree = { ".erb" => :erb, ".rb" => :ruby }[File.extname(path)]&.then { |reader| @source.send(reader, path) }
           tree.nil? || Ast.calls(tree).any? { |call| call.name.match?(CSRF) }
-        end
-
-        def mail_layouts
-          trees = @source.files("app/mailers/**/*.rb").filter_map { |path| @source.ruby(path) }
-          named = trees.flat_map { |tree| Ast.calls(tree) }.select { |call| call.name == :layout }
-          ["mailer"] + named.filter_map { |call| Ast.literal(Ast.positional(call).first)&.split("/")&.last }
         end
 
         def dictionary(path)

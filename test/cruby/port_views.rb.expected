@@ -3,6 +3,8 @@ ok   a template that needs no change has none
 ok   each other file has its rules and no other
 ok   every rule of views, helpers and assets is found, but the one for routed pwa templates
 ok   pwa templates that a route draws are to be moved
+ok   a gem's directory with a controller of the application's own holds its views
+ok   the columns come from schema.rb, structure.sql or the migrations; without any, no name is unknown
 ok   the line and the text of a finding are the template's own
 ok   a partial's local is not taken for Rails' name
 ok   a file field in a partial needs multipart: on the form that renders it
@@ -17,5 +19,7 @@ ok   the keywords of the helpers that check none are those they read
 ok   the helpers' names are the generator's reserved ones
 ok   the form builder's methods are those it answers
 ok   the values' methods are those the interpreter answers
+ok   the helpers that need a request are those that ask for one
+ok   what records, files, rich texts and pages answer is what a template can read of them
 ok   the actions of turbo_stream are those it answers
-20 tests, 660 assertions, 0 failures
+24 tests, 708 assertions, 0 failures

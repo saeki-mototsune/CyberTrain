@@ -22,7 +22,8 @@ module Cybertrain
         def scan
           names = Names.new(@source)
           templates = TemplateScan.new(@source, names)
-          [templates, ViewFileScan.new(@source), ViewHelperScan.new(@source), AssetScan.new(@source)].each do |part|
+          files = ViewFileScan.new(@source, names)
+          [templates, files, ViewHelperScan.new(@source), AssetScan.new(@source)].each do |part|
             @findings.concat(part.run)
           end
           @bare = templates.bare

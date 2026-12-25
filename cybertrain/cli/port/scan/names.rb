@@ -10,9 +10,12 @@ module Cybertrain
           @source = source
         end
 
-        # Every `def` of app/helpers, and the controllers' and mailers'
-        # `helper_method` names.
-        def helpers = @helpers ||= defs("app/helpers/**/*.rb").keys.to_h { |name| [name, true] }.merge(helper_methods)
+        # Every method of the modules in app/helpers, and the controllers'
+        # and mailers' `helper_method` names.
+        def helpers
+          @helpers ||= trees("app/helpers/**/*.rb").flat_map { |tree| module_methods(tree) }
+                                                   .to_h { |name| [name, true] }.merge(helper_methods)
+        end
 
         # Names a view may read on a record or on an object of the
         # application: methods, columns, and what a macro was given
@@ -20,7 +23,11 @@ module Cybertrain
         def readers
           @readers ||= begin
             names = objects.keys.to_h { |name| [name, true] }.merge(columns)
-            trees("app/models/**/*.rb", "app/components/**/*.rb", "lib/**/*.rb").each { |tree| symbols(tree, names) }
+            columns.each_key { |name| names["#{name}?"] = true }
+            trees("app/models/**/*.rb", "app/components/**/*.rb", "lib/**/*.rb").each do |tree|
+              symbols(tree, names)
+              enum_words(tree).each { |name| names[name] = names["#{name}?"] = true }
+            end
             names
           end
         end
@@ -46,16 +53,66 @@ module Cybertrain
           end
         end
 
+        # Whether a file says what the tables hold.
+        def columns? = columns.any?
+
+        # The names of the layouts that mail is wrapped in.
+        def mail_layouts
+          @mail_layouts ||= ["mailer"] + calls("app/mailers/**/*.rb", "layout").filter_map do |call|
+            Ast.literal(Ast.positional(call).first)&.split("/")&.last
+          end
+        end
+
+        # The partials (`users/mention`) that Action Text draws for a record.
+        def attachment_partials
+          @attachment_partials ||= (objects["to_attachable_partial_path"] || []).flat_map do |node|
+            Ast.each(node.body).grep(Prism::StringNode).map(&:unescaped)
+          end
+        end
+
         private
+
+        # A class in app/helpers is no helper, and its methods are not either.
+        def module_methods(node)
+          node.compact_child_nodes.flat_map do |child|
+            case child
+            when Prism::ClassNode, Prism::SingletonClassNode then []
+            when Prism::DefNode then child.receiver ? [] : [child.name.to_s]
+            else module_methods(child)
+            end
+          end
+        end
 
         def objects = @objects ||= defs("app/models/**/*.rb", "app/components/**/*.rb", "lib/**/*.rb")
 
         def columns
-          @columns ||= trees("db/schema.rb").flat_map { |tree| Ast.calls(tree) }
-                                            .select { |call| Ast.receiver(call) == "t" }
-                                            .filter_map { |call| Ast.literal(Ast.positional(call).first) }
-                                            .to_h { |name| [name, true] }
+          @columns ||= [schema_columns("db/*_schema.rb"), main_columns].flatten.to_h { |name| [name, true] }
         end
+
+        def main_columns
+          return schema_columns("db/schema.rb") if @source.exist?("db/schema.rb")
+
+          structure_columns || migrated_columns
+        end
+
+        def schema_columns(glob)
+          trees(glob).flat_map { |tree| Ast.calls(tree) }.select { |call| Ast.receiver(call) == "t" }
+                     .filter_map { |call| Ast.literal(Ast.positional(call).first) }
+        end
+
+        # Every name that starts a line of the SQL.
+        def structure_columns
+          return unless @source.exist?("db/structure.sql")
+
+          @source.text("db/structure.sql").scan(/^\s*["`]?(\w+)["`]?\s+\S/).flatten.uniq
+        end
+
+        # Every name a migration gives.
+        def migrated_columns
+          trees("db/migrate/**/*.rb").flat_map { |tree| words(tree) }.uniq
+        end
+
+        def words(node) = Ast.each(node).filter_map { |part| Ast.literal(part) }
 
         def associations
           @associations ||= ASSOCIATIONS.flat_map { |macro| calls("app/models/**/*.rb", macro) }
@@ -76,6 +133,18 @@ module Cybertrain
             end
           end
           found
+        end
+
+        # `enum :status, %w[draft], prefix: :was` answers `was_draft?`. Where the
+        # values are in a constant, every text of the file counts.
+        def enum_words(tree)
+          Ast.calls(tree).select { |call| call.receiver.nil? && call.name == :enum }.flat_map do |call|
+            constant = Ast.each(call).any? { |node| node.is_a?(Prism::ConstantReadNode) }
+            values = words(constant ? tree : call).uniq
+            affixes = Ast.keywords(call).slice("prefix", "_prefix", "suffix", "_suffix").values
+                         .map { |node| Ast.literal(node) || Ast.literal(Ast.positional(call).first) }
+            values + affixes.product(values).flat_map { |affix, value| ["#{affix}_#{value}", "#{value}_#{affix}"] }
+          end
         end
 
         def symbols(tree, names)
