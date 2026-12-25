@@ -1,13 +1,13 @@
 require_relative "support/check_app"
 
-# The rules template-unknown-route and template-route-arguments of
+# The rules route-unknown-helper and route-helper-arguments of
 # `cybertrain check` (cybertrain/check/rules/route_helpers.rb) on broken
 # copies of the examples.
 
 SHOW = "app/views/articles/show.html.erb"
 CONTROLLER = "app/controllers/articles_controller.rb"
 HELPER = "app/helpers/links_helper.rb"
-UNKNOWN = "error template-unknown-route: no route has the helper"
+UNKNOWN = "error route-unknown-helper: no route has the helper"
 
 # The blog, with this line first in the article's page.
 def page(line, files = {}) = CheckApp.of("blog", { SHOW => ->(text) { "#{line}\n#{text}" } }.merge(files))
@@ -31,13 +31,36 @@ test "called with arguments, in a block, in a condition, as _url" do
 end
 
 test "too few arguments, called or by its bare name" do
-  message = "error template-route-arguments: article_path needs 1 argument (article), 0 given"
+  message = "error route-helper-arguments: article_path needs 1 argument (article), 0 given"
   assert_equal ["#{SHOW}:1 #{message}"], page('<%= link_to "x", article_path %>').findings
   assert_equal ["#{SHOW}:1 #{message}"], page('<%= link_to "x", article_path(format: :json) %>').findings
   app = page('<%= link_to "x", article_comment_path(@article) %>')
-  assert_equal ["#{SHOW}:1 error template-route-arguments: article_comment_path needs 2 arguments (article, comment), 1 given"],
+  assert_equal ["#{SHOW}:1 error route-helper-arguments: article_comment_path needs 2 arguments (article, comment), 1 given"],
                app.findings
   assert_equal ["write article_comment_path(article, comment)"], app.report.findings[0].fixes.map(&:description)
+end
+
+test "too few arguments in Ruby, where the helper is a method" do
+  app = CheckApp.of("blog", CONTROLLER => ["  def index\n", "  def index\n    return redirect_to article_path if params[:x]\n"])
+  line = app.text(CONTROLLER).lines.index { |text| text.include?("redirect_to article_path if") } + 1
+  assert_equal ["#{CONTROLLER}:#{line} error route-helper-arguments: article_path needs 1 argument (article), 0 given"], app.findings
+  assert_equal ["write article_path(article)"], app.report.findings[0].fixes.map(&:description)
+  assert_equal ["#{HELPER}:2 error route-helper-arguments: article_comment_url needs 2 arguments (article, comment), 1 given"],
+               helper("  def x(article) = self.article_comment_url(article)").findings
+end
+
+test "silent, in Ruby: enough arguments, or a number that is not known" do
+  # A Hash is an argument, and a template's page: is none.
+  app = helper("  def a(x) = article_path(x)\n\n  def b(x) = article_path(x, page: 2)\n\n  def c(x) = article_comment_path(*x)\n\n" \
+               "  def e = article_path(id: 1)\n\n  def f = articles_path",
+               CONTROLLER => ->(text) { text.sub(/^end\s*\z/, "\n  private\n\n  def d(...) = article_path(...)\nend\n") })
+  assert_equal [[], 0], [app.findings, app.unjudged]
+  { "rescued" => helper("  def a\n    article_path\n  rescue ArgumentError\n    \"/\"\n  end"),
+    "a method of the application's" => helper("  def a = article_path", "lib/x.rb" => "module X\n  def article_path = \"/\"\nend\n"),
+    "a class that is not read" => helper("  def a = article_path", "lib/x.rb" => "class X\n  include Links::Helpers\nend\n"),
+    "a package" => helper("  def a = article_path", "spin.toml" => ->(text) { "#{text}links = \"1.0\"\n" }) }.each do |what, one|
+    assert_equal [what, [], true], [what, one.findings, one.unjudged.positive?]
+  end
 end
 
 test "in a controller, a helper, a mailer and a component" do
@@ -55,14 +78,14 @@ test "in a controller, a helper, a mailer and a component" do
 end
 
 test "a disable comment, in a template and in Ruby" do
-  assert_equal [], page("<%# cybertrain:disable template-unknown-route -- drawn later %>\n<%= articels_path %>").findings
-  assert_equal [], page("<%= article_path %><%# cybertrain:disable template-route-arguments -- later %>").findings
-  assert_equal [], helper("  # cybertrain:disable template-unknown-route -- later\n  def x = articels_path").findings
+  assert_equal [], page("<%# cybertrain:disable route-unknown-helper -- drawn later %>\n<%= articels_path %>").findings
+  assert_equal [], page("<%= article_path %><%# cybertrain:disable route-helper-arguments -- later %>").findings
+  assert_equal [], helper("  # cybertrain:disable route-unknown-helper -- later\n  def x = articels_path").findings
 end
 
 test "a template nothing renders: a warning" do
   app = CheckApp.of("blog", "app/views/articles/_forgotten.html.erb" => "<%= articels_path() %><%= maybe_local_path %>\n")
-  assert_equal ["app/views/articles/_forgotten.html.erb:1 warning template-unknown-route: no route has the helper articels_path"],
+  assert_equal ["app/views/articles/_forgotten.html.erb:1 warning route-unknown-helper: no route has the helper articels_path"],
                app.findings
 end
 
@@ -145,9 +168,9 @@ test "a file that does not parse: silent, and said" do
     report = page("<%= back_path(1) %>", HELPER => "module LinksHelper\n#{use}end\n", file => text).report
     found = report.findings.map { |finding| [finding.rule, finding.file] }
     # A template does not hide what the Ruby does.
-    assert_equal file.end_with?(".rb") ? [] : [["template-unknown-route", HELPER], ["template-syntax", file]], found
+    assert_equal file.end_with?(".rb") ? [] : [["route-unknown-helper", HELPER], ["template-syntax", file]], found
     assert report.unjudged.positive?
-    assert report.skipped.any? { |skip| skip.rule == "template-unknown-route" && skip.reason == "#{file} does not parse" }
+    assert report.skipped.any? { |skip| skip.rule == "route-unknown-helper" && skip.reason == "#{file} does not parse" }
   end
 end
 

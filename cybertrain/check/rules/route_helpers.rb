@@ -5,8 +5,9 @@ module Cybertrain
       # what config/routes.rb draws. In a template a call by such a name goes
       # to Gen::Routes.path_for, which raises for a name no route has and for
       # a segment without a value ("missing route parameter"); in Ruby it is
-      # a method, and an unknown one a NoMethodError. Extra arguments are
-      # ignored in a template, and not judged.
+      # a method (Gen::UrlHelpers), an unknown one a NoMethodError and one
+      # short of a segment an ArgumentError. Extra arguments are not judged:
+      # a template ignores them.
       #
       # Silent where something else may answer the name: a method, a Symbol
       # or a String of that name anywhere in the application, a package, in a
@@ -14,8 +15,8 @@ module Cybertrain
       # class that was not read to its end (Classes#settled?).
       module RouteHelpers
         RULES = [
-          Rule.new("template-unknown-route", "error", "a route helper no route of config/routes.rb has"),
-          Rule.new("template-route-arguments", "error", "a route helper without a value for each segment")
+          Rule.new("route-unknown-helper", "error", "a route helper no route of config/routes.rb has"),
+          Rule.new("route-helper-arguments", "error", "a route helper without a value for each segment")
         ].freeze
         NAME = /\A[a-z_]\w*_(?:path|url)\z/
         # Where a call by such a name is one of a route helper.
@@ -88,19 +89,34 @@ module Cybertrain
 
           def route_call?(call) = call.own? && call.source.file.match?(RUBY) && call.name.match?(NAME)
 
-          # A name nothing defines: not the application, nor what its class
-          # inherits from, nor the framework, nor a package.
+          # A name that only the routes define, or nothing: not the
+          # application, nor what its class inherits from, nor the framework,
+          # nor a package.
           def in_ruby(call)
             name = call.name.to_s
-            return if segments(name) || own_method?(call.owner, name)
+            wanted = segments(name)
+            given = given_in(call)
+            return if own_method?(call.owner, name) || (wanted && (given.nil? || given >= wanted.size))
             return @findings.leave_unjudged if call.method.nil? || call.guarded || @classes.words.include?(name) ||
                                                !@classes.settled?(call.owner)
             return if @elsewhere.framework_method?(name)
             return @findings.leave_unjudged if @elsewhere.answers?(name)
 
+            span = call.source.span(call.node.message_loc)
+            return too_few(name, wanted, given, span, nil) if wanted
+
+            unknown(name, given ? call.arguments.size : 0, span, nil)
+          end
+
+          # The arguments a call gives a method without keywords, which takes
+          # `page: 2` as one Hash; nil when that is not to be counted.
+          def given_in(call)
             arguments = call.node.arguments&.arguments.to_a
-            given = arguments.any?(Prism::SplatNode) ? 0 : call.arguments.size
-            unknown(name, given, call.source.span(call.node.message_loc), nil)
+            return nil if arguments.any? do |argument|
+              argument.is_a?(Prism::SplatNode) || argument.is_a?(Prism::ForwardingArgumentsNode)
+            end
+
+            arguments.size
           end
 
           def own_method?(owner, name) = !owner.nil? && !@classes.chain(owner).method(name).nil?
@@ -111,12 +127,12 @@ module Cybertrain
             fixes = close.select { |other| segments(other).size <= given }
                          .map { |other| Fix.replace("write #{other}", span, other) }
             fixes << Fix.hint("draw the route in config/routes.rb, or name one it has") if fixes.empty?
-            @findings.add("template-unknown-route", span, "no route has the helper #{name}",
+            @findings.add("route-unknown-helper", span, "no route has the helper #{name}",
                           severity: severity, did_you_mean: close, fixes: fixes)
           end
 
           def too_few(name, wanted, given, span, severity)
-            @findings.add("template-route-arguments", span,
+            @findings.add("route-helper-arguments", span,
                           "#{name} needs #{wanted.size} #{wanted.size == 1 ? "argument" : "arguments"} " \
                           "(#{wanted.join(", ")}), #{given} given",
                           severity: severity, fixes: [Fix.hint("write #{name}(#{wanted.join(", ")})")])

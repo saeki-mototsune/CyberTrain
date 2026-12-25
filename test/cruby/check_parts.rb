@@ -222,7 +222,7 @@ test "every rule has a family, a name of its own and a severity" do
   assert_equal ids.uniq, ids
   assert_equal %w[gen-refused stale-lock stale-gen template-syntax template-missing-partial
                   render-missing-template template-strict-locals template-component template-unknown-helper
-                  template-helper-arguments template-unknown-route template-route-arguments
+                  template-helper-arguments route-unknown-helper route-helper-arguments
                   route-missing-action callback-undefined-method i18n-missing-argument i18n-missing-key
                   unknown-rule unused-disable disable-without-reason], ids
   assert Rules.all.all? { |rule| %w[error warning].include?(rule.severity) && !rule.summary.empty? }

@@ -178,7 +178,7 @@ end
 
 FOUND = "app/views/home/broken.html.erb:2:4: error: 'if' without 'end' [template-syntax]\n" \
         "not checked: template-missing-partial, render-missing-template, template-strict-locals, template-unknown-helper, " \
-        "template-helper-arguments, template-unknown-route, template-route-arguments: app/views/home/broken.html.erb does not parse\n" \
+        "template-helper-arguments, route-unknown-helper, route-helper-arguments: app/views/home/broken.html.erb does not parse\n" \
         "1 error, 0 warnings\n" \
         "stopped by the errors above; --skip-check goes on without checking\n"
 
