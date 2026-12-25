@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: 97e8816d0b0078154b28d2e52da184824bf1d44e48df2c187093ead218d8fcd6
+source_sha256: 9a5ba638a5e5db8bb4a292d44e45cc6d3e94ec547ba5338a464481b6112444a4
 ---
 # インストール
 
@@ -62,7 +62,7 @@ cybertrain doctor
 - `cybertrain server [PORT] [--spinel]` は開発サーバーを起動します（デフォルトはアプリケーションのポート、つまり `PORT` か `c.port`。どちらも設定していなければ 3000）。変更の直後はアプリケーションが CRuby で動き、その間に Spinel がバックグラウンドでビルドし、ビルドが成功するとコンパイル済みのバイナリがポートを引き継ぎます。アプリケーションのレスポンスには `X-Cybertrain-Runtime: cruby` か `spinel` が付きます（[開発ループ](how-it-works.md#the-development-loop)）。`--spinel` はコンパイル版のループだけを実行し、変更のたびにビルドを待ちます（`./build/bin/gen`。`build/bin/NAME` より新しい Ruby ファイルがあれば `spin build NAME -- --incremental`。`spin run NAME`、または `spin run NAME -- PORT`）。
 - `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]` は `app/views/` と `public/` を埋め込んで NAME をビルドし、`dist/`（バイナリ、`public/`、`storage/`、`tmp/`）を組み立てます。`--static` を付けると、共有ライブラリの要らないバイナリになります（[静的バイナリ](how-it-works.md#static-binaries)）。`--target` を付けると、別のシステムで動くバイナリを `dist/NAME-OS-ARCH` に作ります（[別のシステム向けのビルド](how-it-works.md#building-for-another-system)）。`--desktop` を付けると、利用者自身のコンピューターで動くプログラムを 1 つのファイルにします（[利用者自身のコンピューターで動くアプリケーション](how-it-works.md#an-application-for-its-users-own-computer)）。`--no-embed-public` を付けると、`public/` は埋め込みません。最初に `cybertrain check` の規則を実行します。`--skip-check` を付けると実行しません。
 - `cybertrain console` は Fluxpinel でアプリケーションの上に IRB を開きます（[開発環境の Ruby コンソール](background-and-operations.md#a-ruby-console-in-development)）。
-- `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]` は生成し、`test/` 以下のすべてのテストを 1 つのプログラムとして実行し、引数が指定したテストだけを残します。既定では Spinel なしに CRuby で実行し、`--compiled` を付けるとリリースと同じくコンパイルして（何かが変わったときだけ）実行します。変更が完了したと言えるのは後者が通ったときです（[アプリをテストする](testing.md#running-the-tests)を参照）。こちらも最初に `cybertrain check` の規則を実行し、`--skip-check` を付けると実行しません。
+- `cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]` は生成し、`test/` 以下のすべてのテストを 1 つのプログラムとして実行し、引数が指定したテストだけを残します。既定では Spinel なしに CRuby で実行し、`--compiled` を付けるとリリースと同じくコンパイルして（何かが変わったときだけ）実行します。変更が完了したと言えるのは後者が通ったときです。`-O`、`--jobs`、`--split-parts` はそのコンパイルのしかたを選びます（[アプリをテストする](testing.md#running-the-tests)を参照）。こちらも最初に `cybertrain check` の規則を実行し、`--skip-check` を付けると実行しません。
 - `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` は、コードが名前を書いているのに存在しないパーシャル、ヘルパー、ルート、アクション、翻訳を見つけ、`spin.lock` と `gen/` が最新かどうかも、Spinel なしで、ファイルを書かずに答えます。エラーがあれば 1 で終わります。`--format=json` はプログラム向けの出力、`--strict` は警告でも失敗にし、`--enable` は既定で無効の規則を実行します（[アプリケーションを検査する](check.md)）。
 - `cybertrain gen` は、アプリケーションの宣言から `gen/` を書き直します。Spinel は要らず、規則もテストも実行しません。`cybertrain server`、`build`、`test` は自分でこれを行います。
 - `cybertrain port --report RAILS_APP [--full | --json]` は、Rails アプリケーションを実行せずに読み、CyberTrain への移植に何が必要かを出力します（[レポートを出す](migrating-from-rails.md#ask-for-a-report)）。

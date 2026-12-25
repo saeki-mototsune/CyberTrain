@@ -1,6 +1,6 @@
 ---
 description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
-source_sha256: 97e8816d0b0078154b28d2e52da184824bf1d44e48df2c187093ead218d8fcd6
+source_sha256: 9a5ba638a5e5db8bb4a292d44e45cc6d3e94ec547ba5338a464481b6112444a4
 ---
 # 安装
 
@@ -62,7 +62,7 @@ cybertrain doctor
 - `cybertrain server [PORT] [--spinel]` 启动开发服务器（默认是应用的端口，即 `PORT` 或 `c.port`，都没有设置时为 3000）。改动之后应用立即在 CRuby 上运行，同时 Spinel 在后台构建它，构建成功后编译好的二进制文件接管端口；应用的响应带有 `X-Cybertrain-Runtime: cruby` 或 `spinel`（[开发循环](how-it-works.md#the-development-loop)）。`--spinel` 只运行编译版的循环，每次改动都要等它的构建（`./build/bin/gen`；若有 Ruby 文件比 `build/bin/NAME` 新，则 `spin build NAME -- --incremental`；`spin run NAME`，或 `spin run NAME -- PORT`）。
 - `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]` 构建嵌入了 `app/views/` 和 `public/` 的 NAME，并组装 `dist/`（二进制文件、`public/`、`storage/`、`tmp/`）。加上 `--static` 时，二进制文件不需要任何共享库（[静态二进制文件](how-it-works.md#static-binaries)）。加上 `--target` 时，构建的是在其他系统上运行的二进制文件 `dist/NAME-OS-ARCH`（[为其他系统构建](how-it-works.md#building-for-another-system)）。加上 `--desktop` 时，构建的是在用户自己的电脑上运行的程序，只有一个文件（[在用户自己的电脑上运行的应用](how-it-works.md#an-application-for-its-users-own-computer)）。加上 `--no-embed-public` 则不嵌入 `public/`。它会先运行 `cybertrain check` 的规则；加上 `--skip-check` 则不运行。
 - `cybertrain console` 用 Fluxpinel 在应用之上打开 IRB（[开发环境中的 Ruby 控制台](background-and-operations.md#a-ruby-console-in-development)）。
-- `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]` 先生成，再把 `test/` 下的所有测试作为一个程序运行，只保留参数指定的测试：默认用 CRuby，不需要 Spinel；加上 `--compiled` 则像发布版本一样编译（只在有改动时）后运行，这一种通过才说明修改完成（见[测试应用](testing.md#running-the-tests)）。它同样会先运行 `cybertrain check` 的规则，除非加上 `--skip-check`。
+- `cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]` 先生成，再把 `test/` 下的所有测试作为一个程序运行，只保留参数指定的测试：默认用 CRuby，不需要 Spinel；加上 `--compiled` 则像发布版本一样编译（只在有改动时）后运行，这一种通过才说明修改完成；`-O`、`--jobs` 和 `--split-parts` 选择这次编译的方式（见[测试应用](testing.md#running-the-tests)）。它同样会先运行 `cybertrain check` 的规则，除非加上 `--skip-check`。
 - `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` 找出代码中写了名字、而应用中不存在的局部模板、辅助方法、路由、动作和翻译，并说明 `spin.lock` 和 `gen/` 是否最新，不需要 Spinel，也不写任何文件；有错误时以 1 退出。`--format=json` 供程序使用，`--strict` 使警告也算失败，`--enable` 运行默认关闭的规则（[检查应用](check.md)）。
 - `cybertrain gen` 根据应用的声明重新写出 `gen/`，不需要 Spinel，也不运行规则或测试。`cybertrain server`、`build` 和 `test` 会自行完成这一步。
 - `cybertrain port --report RAILS_APP [--full | --json]` 读取一个 Rails 应用（不运行它），并输出移植到 CyberTrain 需要做什么（[先出一份报告](migrating-from-rails.md#ask-for-a-report)）。
