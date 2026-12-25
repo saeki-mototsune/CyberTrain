@@ -143,7 +143,8 @@ def outcome(&action)
     reply = action.call
     return MailerOutcome.new("ok", reply)
   rescue Cybertrain::Mailer::RejectedError => e
-    return MailerOutcome.new("rejected #{e.smtp_code}", e.message).refused_with(e.smtp_step, e.smtp_reply, e.smtp_recipient)
+    refused = MailerOutcome.new("rejected #{e.smtp_code}", e.message)
+    return refused.refused_with(e.smtp_step, e.smtp_reply, e.smtp_recipient)
   rescue Cybertrain::Mailer::TimeoutError => e
     return MailerOutcome.new("timeout", e.message)
   rescue Cybertrain::Mailer::ConnectError => e
@@ -323,27 +324,36 @@ test "a refused MAIL FROM names that step; the sender the server quotes is in sm
   assert_equal "", got.refused_recipient
 end
 
-test "a connection closed, or a deadline passed, during RCPT TO: no address in the message" do
-  head = ["> 220 ready", "<", "> 250 mail.test", "<", "> 250 Ok", "<"]
-  srv = SmtpScript.new(head + ["close"]).start
+test "a connection closed during RCPT TO: no address in the message" do
+  srv = SmtpScript.new(["> 220 ready", "<", "> 250 mail.test", "<", "> 250 Ok", "<", "close"]).start
   got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
   srv.finish
   assert_equal "protocol", got.kind
   assert_equal "127.0.0.1:#{srv.script_port}: the connection closed during RCPT TO", got.text
-  steps = head
-  i = 0
-  while i < 10
-    steps << "> 250-line #{i}"
-    steps << "pause"
-    i += 1
+end
+
+# The message of a RCPT TO whose delivery's deadline has already passed. A
+# whole delivery nearly always ends inside a read ("... passed while
+# reading"), so this drives the client: the check before the command names
+# the step. The socket is never written to.
+def late_recipient(address)
+  sock = Socket.new(Socket::AF_INET, Socket::SOCK_STREAM, 0)
+  client = Cybertrain::Mailer::SmtpClient.new("127.0.0.1", 25, tls: false, starttls: false)
+  client.mail_setup(sock, Cybertrain::Net::Timer.new("mail.test:25", 5.0, 0.2), "mail.test:25")
+  client.start_recipient(address)
+  sleep 0.3
+  begin
+    client.rcptto(address)
+  rescue Cybertrain::Net::TimeoutError => e
+    return e.message
+  ensure
+    sock.close
   end
-  srv2 = SmtpScript.new(steps).start
-  mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: srv2.script_port, tls: "none", from: "app@example.com",
-                                  timeout: 0.5, deadline: 1)
-  late = outcome { mailer.deliver(to: "bob@example.org", subject: "s", body: "b") }
-  srv2.finish
-  assert_equal "timeout", late.kind
-  assert_nil late.text.index("@")
+  "no timeout"
+end
+
+test "a deadline passed before RCPT TO: no address in the message" do
+  assert_equal "mail.test:25: the 0.2s deadline passed while RCPT TO", late_recipient("bob@example.org")
 end
 
 test "a refused DATA, or a refused message, names that step" do

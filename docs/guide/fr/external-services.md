@@ -602,8 +602,8 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   réponse avec un autre code est une `Mailer::RejectedError` dont le
   `smtp_code` est celui du serveur (421, 535, 550, ...) et dont le message
   contient le serveur, l’étape et le code
-  (`smtp.example.com:465: RCPT TO rejected with 550`). La valeur de retour est la réponse
-  du serveur au message (`"250 2.0.0 Ok: queued
+  (`smtp.example.com:465: RCPT TO rejected with 550`). La valeur de retour
+  est la réponse du serveur au message (`"250 2.0.0 Ok: queued
   as ..."`).
 - **Le message d’une erreur ne contient aucune adresse.** C’est le message que
   conservent les journaux, le `last_error` d’un job et les rapports
