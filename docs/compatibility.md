@@ -40,7 +40,7 @@ what to write instead.
 | `layout "x"` declared twice | the last wins | the first declaration that applies wins | template language, "Per-controller layouts"; [example](#layouts) | test/controller_views.rb |
 | `params.expect` | the value itself for `expect(:id)` and `expect(tags: [])`, `Parameters` for a level, an Array for several keys; `[[:body]]` for a list of records; a file by its own key | one key a call; a `Hash` with String keys, also for a bare key (`{"id" => "3"}`) and a list; a form's indexed records take single brackets (`[:body]`), and `[[:body]]`, `article: :title` and a second key raise `ArgumentError`; a file by its own key is read with `params.upload` (`expect` answers 400 for it). No `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; [example](#paramsexpect) | test/params.rb |
 | `session[:key] = value` | any marshalled object | Strings only | requests guide, "Cookies and the session"; [example](#the-session) | test/session.rb |
-| `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively | configuration guide; [example](#filtered-parameters) | test/middleware.rb |
+| `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively, `^` and `$` as anchors | configuration guide; [example](#filtered-parameters) | test/middleware.rb |
 | `Rails.cache.fetch` | any object | Strings; `fetch_hash`, `fetch_array`, `fetch_int` for the rest | operations guide, "The cache store"; D54; [example](#the-cache) | test/cache.rb |
 | `perform_later(args)` | any serializable arguments, GlobalID | one Hash of JSON values; delivered at least once | operations guide; D28, D51, D68; [example](#job-arguments) | test/jobs.rb, test/job_threads.rb |
 | `UserMailer.welcome(user)`, `.with(...).welcome`, `deliver_later` | a lazy `MessageDelivery`: the action runs and renders in the job, from serialised arguments (GlobalID) | the action runs and renders when it is called and answers the `MailMessage`; `deliver_later` queues that finished message, attachments included; an action that returns before `mail` answers a message that sends nothing | external services guide, "Mailer classes"; D98; [example](#mailers) | test/mailer_classes.rb |
@@ -319,8 +319,9 @@ avatar = params.upload(:avatar)                   # nil when none was sent
 # Rails
 config.filter_parameters += [:one_time_pin, /\Acard_number\z/]
 
-# CyberTrain (config/app.rb): a String matches anywhere in the name
-c.filter_parameters = c.filter_parameters + ["one_time_pin", "card_number"]
+# CyberTrain (config/app.rb): a String matches anywhere in the name,
+# ^ and $ hold it to the start and the end
+c.filter_parameters = c.filter_parameters + ["one_time_pin", "^card_number$"]
 ```
 
 ### The cache
