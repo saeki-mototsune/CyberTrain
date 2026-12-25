@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 7b2622c74199a432cb4b27adc7cb6db439318b43c4104eaa22cd8520064b5edd
+source_sha256: 6394a18836a51f610a0a96d13e10b3ed685aa5c2292ce5685654b811a374d0c3
 ---
 # 测试应用
 
@@ -92,6 +92,8 @@ cybertrain test --compiled                              # 编译后运行所有�
 ```text 输出 — cybertrain test 的最后一行
 ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
 ```
+
+无论哪种方式，都会先用大约一秒运行 `cybertrain check` 的规则，有错误时在任何测试之前以退出状态 1 停下；加上 `--skip-check` 则不运行这些规则（[检查应用](check.md#before-a-build-and-a-test)）。
 
 CRuby 无法运行测试时，`cybertrain test` 输出一行原因 `preview unavailable: <reason>`，并以 2 退出：`PATH` 上没有 `ruby` 或它早于 3.2，Ruby 无法加载 `fiddle`，`spin.lock` 中的某个包取不到。它绝不会改为编译测试。
 
@@ -761,6 +763,6 @@ curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
 
 请把 `test` 设为拉取请求必须通过的检查（在仓库的分支保护规则或规则集中）。`compiled` 不能充当这个检查：没有标签时它会被跳过，而 GitHub 把跳过的作业算作通过。标签需要你在仓库中自己创建；给一个打开的拉取请求加上它，就会启动第二阶段。请给修改了类型或元编程的拉取请求，或者合并后想立即发布的拉取请求加上它；否则由 `main` 告诉你结果，或者在推送之前在自己的机器上运行 `cybertrain test --compiled`。`main` 上的 `compiled` 变红，说明有一个无法发布的修改：在合并其他任何东西之前先修好它。
 
-`cybertrain check` 不需要 Spinel，也不写任何文件，它回答 `spin.lock` 是否就是 `spin lock` 会写出的内容，以及 `gen/` 是否就是 gen 会写出的内容。有过时的内容时，它会指出是哪些，并以 1 退出。
+`cybertrain check` 不需要 Spinel，也不写任何文件，它回答 `spin.lock` 是否就是 `spin lock` 会写出的内容，`gen/` 是否就是 gen 会写出的内容，以及代码中写到的局部模板、辅助方法、路由、动作和翻译是否存在。有错误时，它会指出每一处的文件和行，并以 1 退出（[检查应用](check.md)）。
 
 两个作业都调用本仓库的 `setup-cybertrain` 动作（[.github/actions/setup-cybertrain](../../.github/actions/setup-cybertrain/action.yml)），并固定在 CLI 的发布标签上；该动作安装 SQLite、zlib 和 OpenSSL 的头文件以及 Ruby，从 `spin.lock` 中读取应用锁定的框架提交，并取得该提交的框架。像作业 `test` 那样以 `spinel: false` 调用时，它到此为止；否则它会运行该框架的 `cybertrain doctor` 和 `cybertrain setup`（`~/.cybertrain/spinel` 按 Spinel 版本和 runner 镜像缓存）。工具链的步骤变化时，变化的是这个动作，而不是每个应用的副本。提交是从 `spin.lock` 读取的：无论是默认的 git 依赖还是索引中的版本（`--version`），`spin.lock` 里都记有提交；用 `--path` 创建的应用把框架的检出作为 `framework-path` 传给动作。

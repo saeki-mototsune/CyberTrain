@@ -1,0 +1,655 @@
+require "set"
+require "cybertrain/check/classes"
+require "cybertrain/check/template_uses"
+
+module Cybertrain
+  module Check
+    # Every place that renders a template, in templates and in Ruby (tests
+    # aside), and from them what each template is rendered with: which
+    # controllers, which directory its partials are looked up in, which names
+    # it has.
+    #
+    # A partial sees all its caller sees (Template::Helpers#
+    # render_partial_scope copies the environment), so names go from a page
+    # to its partials and to its layout. Every set here may hold too much,
+    # never too little, unless unread or Context#names_read says so: a rule
+    # that finds a name in none of them, or a file in no directory of them,
+    # knows that it is missing.
+    class RenderSites
+      T = Cybertrain::Template
+
+      # One render.
+      #
+      # way: :partial, :template (a controller's `render :x`), :layout or
+      # :component. name: the literal name, nil for a computed one; prefix:
+      # the literal text a computed one starts with. locals: name => value
+      # node; locals_read: whether those are all. as: the local each item of
+      # a collection has, nil without a collection. records: it may render
+      # records (`render @comments`).
+      #
+      # source, target, node: where the name stands, its node and the call's
+      # (the template's nodes or Prism's). from: the calling template's key;
+      # nil in Ruby, where controllers are those whose code calls it and
+      # detached says that it renders with no request (Views.render_partial,
+      # a broadcast). format: of the `format.x` block it stands in, :html
+      # outside one, nil when unknown. judged: whether the framework itself
+      # takes the name.
+      #
+      # sure: whether something surely runs it, for a controller's code a
+      # routed action (ActionRuns); running: those of controllers with one,
+      # nil when that is not known.
+      Site = Struct.new(:way, :name, :prefix, :locals, :locals_read, :as, :records, :source, :target, :node, :from,
+                        :controllers, :detached, :format, :judged, :sure, :running, keyword_init: true) do
+        def ruby? = from.nil?
+
+        # The controllers a fault is judged for.
+        def judged_for = running || controllers
+      end
+
+      # What a template is rendered with, over every site that reaches it.
+      #
+      # dirs: the pairs [directory, format] a partial's bare name is looked
+      # up in, the format "text" in a mail's text part. controllers: the
+      # names of those whose requests render it; detached: whether it is also
+      # rendered without one. names: what it may have as locals, the
+      # instance variables among them; names_read: whether those are all.
+      # certain: some chain of literal names leads to it.
+      Context = Struct.new(:dirs, :controllers, :detached, :names, :names_read, :certain)
+
+      BROADCAST = /\Abroadcast_(?:replace|update|append|prepend|before|after)_to\z/
+      STREAM_ACTIONS = %i[replace update append prepend before after].freeze
+      # Defined by the application's own classes, these change what renders
+      # what.
+      OVERRIDES = %w[render render_template default_render view_assigns view_env controller_path controller_layout
+                     partial_body render_partial respond_to process helper_method? call_helper_method render_with
+                     component_template view_method? call_view_method view_method_with_args? call_view_method_with
+                     turbo_stream mail].freeze
+      # Calls that render below what is read here.
+      INNER = %i[partial_html render_partial_scope render_helper render_component_helper render_detached
+                 render_mailer_view configured_engine render_with_layout render_records render_item render_items
+                 render_collection partial_body page_body render_template default_render helper_call app_helper_call
+                 call_helper_method helpers_builder= component_builder= views_root= view_assigns view_env].freeze
+      PAGE_NAMES = %w[flash params].freeze
+
+      # @return [Array<Site>]
+      attr_reader :sites
+      # Why no set here is complete, nil when they are. One file that does not
+      # parse is enough: what it renders, and with what, is not known.
+      attr_reader :unread
+      # The layouts named by a `layout` line, `render layout:`, a mailer or
+      # the framework, as "admin"; nil when one is computed.
+      # @return [Set<String>, nil]
+      attr_reader :layout_names
+
+      # @param app [App]
+      def initialize(app)
+        @app = app
+        @classes = app.classes
+        @routed = app.routed_controllers
+        @runs = app.action_runs
+        @templates = app.templates.to_h { |source| [source.key, source] }
+        valid = @templates.select { |_, source| source.valid? }
+        @uses = valid.transform_values { |source| TemplateUses.new(source.nodes) }
+        @components = app.components.to_h { |info| [info.component_name, info] }
+        @contexts = {}
+        @sites = []
+        @broken = broken_file
+        @changed = changes
+        @unread = @broken || @changed
+        read_ruby
+        @uses.each { |key, uses| read_template(key, uses) }
+        @layout_names = named_layouts
+        spread
+      end
+
+      # A template's Context, nil when nothing renders it.
+      def context(key) = @contexts[key]
+
+      # The severity of a fault in a template that is otherwise an error: nil,
+      # and "warning" where no chain of literal names leads to it, or the
+      # application changes how one would.
+      def severity(key) = context(key)&.certain && !@changed ? nil : "warning"
+
+      # Leaves alone what these rules would judge by the sets here, which are
+      # not complete, and says so.
+      # @param rules [Array<Rules::Rule>]
+      def leave(findings, rules)
+        findings.leave_unjudged(@sites.size)
+        findings.incomplete(rules.map(&:id), @unread, lasting: @broken.nil?)
+      end
+
+      # A valid template's TemplateUses, nil for one that does not parse.
+      def uses(key) = @uses[key]
+
+      def template?(key) = @templates.key?(key)
+
+      # @return [TemplateSource]
+      def template(key) = @templates[key]
+
+      # The keys of all, sorted.
+      def keys = @templates.keys
+
+      # Those of one directory.
+      def keys_in(dir)
+        @by_dir ||= keys.group_by { |key| File.dirname(key) }
+        @by_dir.fetch(dir, [])
+      end
+
+      # The component whose template key is, nil for another.
+      # @return [Gen::ComponentInfo]
+      def component_of(key) = @components.each_value.find { |info| info.template == key }
+
+      # The files a partial's name may mean, one per pair of dirs.
+      # @return [Array<String>]
+      def self.partial_keys(name, dirs)
+        dirs.map do |dir, format|
+          path = partial_path(dir, name)
+          path.end_with?(".erb") ? path : "#{path}#{format == "text" ? ".text.erb" : ".html.erb"}"
+        end.uniq
+      end
+
+      # Template::Helpers.partial_path: "form" => "posts/_form", "comments/comment"
+      # => "comments/_comment".
+      def self.partial_path(dir, name)
+        slash = name.rindex("/")
+        slash ? "#{name[0, slash]}/_#{name[slash + 1..]}" : "#{dir}/_#{name}"
+      end
+
+      # The dirs a site's partial name is looked up in.
+      def dirs_of(site)
+        return @contexts[site.from]&.dirs.to_a unless site.ruby?
+        return [[detached_dir(site.name), ""]] if site.detached
+
+        site.judged_for.map { |name| [Controllers.path(name), ""] }
+      end
+
+      # A template's files of any format for a controller's `render :name`; a
+      # name that ends in .erb is the file's own (Template::Engine#file_name).
+      def page_keys(dir, name)
+        path = "#{dir}/#{name}"
+        return template?(path) ? [path] : [] if name.end_with?(".erb")
+
+        keys_in(File.dirname(path)).select { |key| key.start_with?("#{path}.") }
+      end
+
+      # The key of the layout a name means.
+      def self.layout_key(name)
+        path = "layouts/#{name.delete_prefix("layouts/")}"
+        path.end_with?(".erb") ? path : "#{path}.html.erb"
+      end
+
+      # Whether some action surely runs a controller's call, and the names of
+      # the controllers with one, nil when they are not known. Of code that is
+      # no controller's nothing says that it does not run.
+      # @return [Array(Boolean, Array<String>)]
+      def surely(call)
+        return [true, nil] unless call.owner && (@classes.controller?(call.owner) || concern?(call.owner))
+
+        names = @runs.controllers(call)
+        [!names.nil?, names]
+      end
+
+      # The controllers whose code a call is, nil when it is none's: it is
+      # made on self, or on the parameter of a callback's block.
+      def controllers_of(call)
+        return nil if call.owner.nil?
+
+        running = running(call.owner)
+        return nil if running.empty? && !@classes.controller?(call.owner) && !concern?(call.owner)
+
+        call.own? || callback_parameter?(call) ? running : nil
+      end
+
+      private
+
+      # --- what cannot be read ----------------------------------------------
+
+      def broken_file
+        broken = @classes.broken.first || @templates.each_value.find { |source| !source.valid? }&.file
+        broken && "#{broken} does not parse"
+      end
+
+      # What the application does to the framework's rendering, nil for nothing.
+      def changes
+        return "the application changes the framework's classes" if @classes.framework_changed?
+
+        @classes.owners.each_value do |owner|
+          name = (OVERRIDES & owner.methods.keys).first
+          next if name.nil? || owner.name == Classes::CONTROLLER || !renders?(owner)
+
+          return "#{owner.name} defines #{name}"
+        end
+        call = @classes.calls.find { |found| inner?(found) }
+        call && "#{call.source.file} calls #{call.name}"
+      end
+
+      # Whether owner's instances may be controllers, components or mailers.
+      def renders?(owner)
+        owner.kind == :module || @classes.controller?(owner) || owner.name.end_with?("Component", "Mailer")
+      end
+
+      def inner?(call)
+        return true if INNER.include?(call.name)
+        return true if %i[configure engine].include?(call.name) && call.node.receiver&.slice.to_s.end_with?("Views")
+        return false unless %i[send __send__ public_send method].include?(call.name)
+
+        name = Classes.literal(call.arguments.first)
+        !name.nil? && (name.start_with?("render") || INNER.include?(name.to_sym))
+      end
+
+      # --- Ruby ---------------------------------------------------------------
+
+      def read_ruby
+        @classes.calls.each do |call|
+          case call.name
+          when :render then render_call(call)
+          when :render_partial, :render_mail then detached_call(call)
+          when :new, :with_collection then component_call(call)
+          else partial_keyword(call)
+          end
+        end
+      end
+
+      def running(owner)
+        @running ||= {}
+        @running[owner.name] ||= @routed.running(owner).map(&:name)
+      end
+
+      def concern?(owner) = owner.kind == :module && @app.controller_concerns.any? { |c| c.concern_name == owner.name }
+
+      def callback_parameter?(call)
+        receiver = call.node.receiver
+        outer = call.blocks.first
+        return false unless receiver.is_a?(Prism::LocalVariableReadNode) && call.method.nil? && outer
+        return false unless %i[before_action after_action rescue_from].include?(outer.name)
+
+        first = outer.block.parameters
+        first = first.parameters if first.is_a?(Prism::BlockParametersNode)
+        first.is_a?(Prism::ParametersNode) && first.requireds.first&.slice == receiver.slice
+      end
+
+      def render_call(call)
+        controllers = controllers_of(call)
+        return other_render(call) if controllers.nil?
+
+        given = call.keywords
+        return @unread ||= "#{call.source.file} gives render computed options" if given == :unread
+
+        locals, read = ruby_locals(given["locals"])
+        sure, running = surely(call)
+        base = { source: call.source, node: call.node, controllers: controllers, detached: false, judged: true,
+                 format: format_of(call), locals: locals, locals_read: read, sure: sure, running: running }
+        add(:partial, given["partial"], base) if given.key?("partial")
+        add(:layout, given["layout"], base) if given.key?("layout") && layout_name?(given["layout"])
+        first = call.arguments.first
+        add(:template, first, base) if first
+      end
+
+      # `render` on another object: a controller perhaps, whose template
+      # then has locals no one reads here.
+      def other_render(call)
+        partial_keyword(call)
+        first = call.arguments.first
+        given = call.keywords
+        return if first.nil? || call.own? || (given != :unread && !given.key?("locals"))
+
+        add(:template, first, source: call.source, node: call.node, controllers: @routed.all.map(&:name),
+                              detached: false, judged: false, format: nil, locals: {}, locals_read: false, sure: false)
+      end
+
+      def layout_name?(node)
+        ![Prism::TrueNode, Prism::FalseNode, Prism::NilNode].include?(node.class)
+      end
+
+      # The format of the `format.x` block a call stands in.
+      def format_of(call)
+        inside = call.blocks.drop_while { |block| block.name != :respond_to }
+        return :html if inside.empty?
+
+        declared = inside.drop(1).find do |block|
+          block.receiver.is_a?(Prism::LocalVariableReadNode) && !block.arguments
+        end
+        %i[html json turbo_stream csv xml text].include?(declared&.name) ? declared.name : nil
+      end
+
+      # Views.render_partial(name, locals) and render_mail.
+      def detached_call(call)
+        name, given = call.node.arguments&.arguments.to_a
+        locals, read = ruby_locals(given)
+        controllers = call.own? && call.name == :render_partial ? controllers_of(call) : nil
+        sure, running = surely(call)
+        add(:partial, name, source: call.source, node: call.node, controllers: controllers || [],
+                            detached: controllers.nil?, judged: !controllers.nil? || views?(call),
+                            locals: locals, locals_read: read, sure: sure, running: controllers && running)
+      end
+
+      def views?(call) = call.node.receiver&.slice.to_s.match?(/(?:\A|::)Views\z/)
+
+      # `turbo_stream.replace(x, partial: "y", locals: {})` in a controller,
+      # a broadcast, and any other call that takes a `partial:`.
+      def partial_keyword(call)
+        given = call.keywords
+        return if given == :unread || !given.key?("partial")
+
+        locals, read = ruby_locals(given["locals"])
+        receiver = call.node.receiver
+        controllers = stream_builder?(receiver) && STREAM_ACTIONS.include?(call.name) ? running_of(call) : nil
+        broadcast = call.name.match?(BROADCAST) && receiver&.slice.to_s.match?(/(?:\A|::)Stream\z/)
+        known = broadcast || !controllers.nil?
+        sure, running = surely(call)
+        base = { source: call.source, node: call.node, locals: locals, locals_read: read && known, judged: known,
+                 sure: sure, running: controllers && running }
+        add(:partial, given["partial"], **base, controllers: controllers || [], detached: controllers.nil?)
+        # Some method of the application's: it may render in a request too.
+        add(:partial, given["partial"], **base, controllers: @routed.all.map(&:name), detached: false) unless known
+      end
+
+      def running_of(call)
+        return nil if call.owner.nil? || !(@classes.controller?(call.owner) || concern?(call.owner))
+
+        running(call.owner)
+      end
+
+      def stream_builder?(receiver)
+        receiver.is_a?(Prism::CallNode) && receiver.name == :turbo_stream &&
+          (receiver.receiver.nil? || receiver.receiver.is_a?(Prism::SelfNode))
+      end
+
+      def component_call(call)
+        receiver = call.node.receiver
+        return unless receiver.is_a?(Prism::ConstantReadNode) || receiver.is_a?(Prism::ConstantPathNode)
+
+        written = receiver.slice.delete_prefix("::")
+        @components.each_value do |info|
+          next unless info.class_name == written || info.class_name.end_with?("::#{written}")
+
+          @sites << Site.new(way: :component, name: info.component_name, prefix: "", locals: {}, locals_read: false,
+                             source: call.source, target: receiver, node: call.node, controllers: [], detached: true,
+                             sure: surely(call).first)
+        end
+      end
+
+      # The value of `locals:` as name => node, and whether that is all.
+      def ruby_locals(node)
+        return [{}, true] if node.nil? || node.is_a?(Prism::NilNode)
+        return [{}, false] unless node.is_a?(Prism::HashNode) || node.is_a?(Prism::KeywordHashNode)
+
+        found = Classes.pairs(node)
+        found == :unread ? [{}, false] : [found, true]
+      end
+
+      def add(way, target, base)
+        name = Classes.literal(target)
+        prefix = ""
+        if target.is_a?(Prism::InterpolatedStringNode) && target.parts.first.is_a?(Prism::StringNode)
+          prefix = target.parts.first.unescaped
+        end
+        @sites << Site.new(way: way, name: name, prefix: prefix, target: target, **base)
+      end
+
+      # --- templates ----------------------------------------------------------
+
+      def read_template(key, uses)
+        uses.calls.each do |call|
+          given = call.kwarg_names.zip(call.kwarg_values).to_h
+          if call.recv.nil? && call.name == "render" then template_render(key, call, given)
+          elsif given.key?("partial")
+            locals, read = template_locals(given["locals"])
+            known = call.recv && stream_name(call.recv) == "turbo_stream" && STREAM_ACTIONS.include?(call.name.to_sym)
+            add_partial(key, call, given["partial"], locals: locals, locals_read: read && known, judged: known)
+          end
+        end
+      end
+
+      def stream_name(node) = (node.is_a?(T::LVar) || (node.is_a?(T::Call) && node.recv.nil?)) && node.name
+
+      def template_render(key, call, given)
+        first = call.args.first
+        if first
+          return if first.is_a?(T::NilLit)
+
+          return add_partial(key, call, first, locals: given, locals_read: true, judged: true,
+                                               records: given.empty? && TemplateUses.literal(first).nil?)
+        end
+        return add_component(key, call, given) if given.key?("component")
+        return unless given.key?("partial")
+
+        locals, read = template_locals(given["locals"])
+        as = nil
+        if given.key?("collection")
+          as = TemplateUses.literal(given["as"] || given["partial"])
+          as = as&.split("/")&.last unless given.key?("as")
+          read &&= !as.nil?
+          spacer = given["spacer_template"]
+          add_partial(key, call, spacer, locals: {}, locals_read: true, judged: true) if spacer
+        end
+        add_partial(key, call, given["partial"], locals: locals, locals_read: read, judged: true, as: as)
+      end
+
+      def template_locals(node)
+        return [{}, true] if node.nil? || node.is_a?(T::NilLit)
+
+        node.is_a?(T::HashLit) ? [node.key_names.zip(node.value_nodes).to_h, true] : [{}, false]
+      end
+
+      def add_partial(key, call, target, **about)
+        @sites << Site.new(way: :partial, name: TemplateUses.literal(target), prefix: prefix_of(target), target: target,
+                           node: call, source: @templates[key], from: key, **about)
+      end
+
+      def add_component(key, call, given)
+        target = given["component"]
+        @sites << Site.new(way: :component, name: TemplateUses.literal(target), prefix: prefix_of(target),
+                           target: target, node: call, source: @templates[key], from: key,
+                           locals: given, locals_read: true)
+      end
+
+      def prefix_of(node)
+        first = node.is_a?(T::Interp) ? node.parts.first : nil
+        first.is_a?(T::StrLit) ? first.str_value : ""
+      end
+
+      # --- layouts ------------------------------------------------------------
+
+      def named_layouts
+        names = Set.new(%w[application mail mailer])
+        @app.mailers.each { |info| names << info.mailer_layout_name }
+        targets = @sites.select { |site| site.way == :layout }.map(&:target)
+        @classes.owners.each_value do |owner|
+          owner.declarations.each { |found| targets.concat(found.arguments.first(1)) if found.name == :layout }
+        end
+        @classes.calls.each { |call| targets.concat(call.arguments) if %i[layout= layout_name=].include?(call.name) }
+        targets.each do |target|
+          next unless layout_name?(target)
+          # `layout :choose` names a method.
+          return nil unless target.is_a?(Prism::StringNode)
+
+          names << self.class.layout_key(target.unescaped).delete_prefix("layouts/")[/\A[^.]*/]
+        end
+        names
+      end
+
+      # --- contexts -----------------------------------------------------------
+
+      def spread
+        start_pages
+        start_mails
+        @sites.select(&:ruby?).each { |site| start_site(site) }
+        left = @contexts.keys
+        until left.empty?
+          key = left.shift
+          callers[key].to_a.each { |site| left |= call_from(@contexts[key], site) }
+          left |= to_layouts(key)
+        end
+      end
+
+      def callers = @callers ||= @sites.reject(&:ruby?).group_by(&:from)
+
+      def start_pages
+        renders = @sites.select { |site| site.way == :template }
+        (@app.controllers.map(&:class_name) | @routed.all.map(&:name)).each do |name|
+          dir = Controllers.path(name)
+          controller = @routed.all.find { |found| found.name == name }
+          names, read = page_names(name)
+          own = renders.select { |site| site.controllers.include?(name) }
+          here = { dirs: [[dir, ""]], controllers: [name] }
+          layouts.each { |key| merge(key, **here, names: names, names_read: read) } if controller
+          keys_in(dir).each do |key|
+            next if File.basename(key).start_with?("_")
+
+            base = File.basename(key)[/\A[^.]*/]
+            sites = own.select { |site| site.name.nil? || site.name[/\A[^.]*/] == base }
+            certain = controller&.actions.to_a.include?(base) ||
+                      sites.any? { |site| site.name && site.judged && surely_for?(site, name) }
+            next unless certain || sites.any?
+
+            merge(key, **here, names: names + sites.flat_map { |site| site.locals.keys },
+                       names_read: read && sites.all?(&:locals_read), certain: certain)
+          end
+        end
+      end
+
+      def surely_for?(site, name) = site.sure && (site.running.nil? || site.running.include?(name))
+
+      # The names a controller's templates have, and whether those are all.
+      def page_names(controller)
+        @page_names ||= {}
+        @page_names[controller] ||= begin
+          info = @app.controllers.find { |found| found.class_name == controller }
+          own = info ? Gen::ControllersEmitter.visible_ivars(info, @app.controllers, @app.controller_concerns) : []
+          [own + PAGE_NAMES, !info.nil?]
+        end
+      end
+
+      def start_mails
+        infos = @app.mailers
+        return if infos.empty?
+
+        named = @classes.calls.any? { |call| call.name == :mail && moved?(call) }
+        names = infos.flat_map(&:mailer_ivars).uniq
+        views = infos.to_h do |info|
+          [Gen::MailerScan.view_path(info.mailer_name), info.mailer_actions.map(&:action_name)]
+        end
+        @templates.each_key do |key|
+          dir = File.dirname(key)
+          base = File.basename(key)
+          next if base.start_with?("_") || key.start_with?("layouts/", "__components/")
+          next unless named || views.key?(dir)
+
+          merge(key, dirs: [[dir, key.end_with?(".text.erb") ? "text" : "html"]], detached: true, names: names,
+                     certain: views[dir].to_a.include?(base[/\A[^.]*/]))
+        end
+      end
+
+      def moved?(call)
+        given = call.keywords
+        given == :unread || given.key?("template_name") || given.key?("template_path")
+      end
+
+      def start_site(site)
+        case site.way
+        when :partial
+          about = { locals: site.locals.keys, read: site.locals_read }
+          if site.detached
+            reach(site, Context.new(dirs_of(site).to_set, Set.new, true, Set.new, true, site.sure), **about)
+          else
+            site.controllers.each do |name|
+              names, read = page_names(name)
+              dirs = Set[[Controllers.path(name), ""]]
+              reach(site, Context.new(dirs, Set[name], false, names.to_set, read, surely_for?(site, name)), **about)
+            end
+          end
+        when :component then reach_component(site, Context.new(Set.new, Set.new, true, Set.new, true, site.sure))
+        end
+      end
+
+      def detached_dir(name) = name&.include?("/") ? name[0, name.rindex("/")] : ""
+
+      # @return [Array<String>] the keys whose context grew
+      def call_from(context, site)
+        return reach_component(site, context) if site.way == :component
+
+        full = context.dup
+        full.names = context.names | @uses[site.from].given
+        added = site.locals.keys + (site.as ? [site.as, "#{site.as}_counter"] : [])
+        reach(site, full, locals: added, read: site.locals_read)
+      end
+
+      def reach(site, context, locals:, read:)
+        targets = computed_partials(site) if site.name.nil?
+        targets ||= self.class.partial_keys(site.name, context.dirs).select { |key| template?(key) }
+        targets.select do |key|
+          own = File.basename(key)[/\A_?([^.]*)/, 1]
+          names = context.names | locals
+          names |= [own, "#{own}_counter"] if site.name.nil?
+          dirs = context.dirs
+          dirs |= [[File.dirname(key), ""]] if site.detached
+          merge(key, dirs: dirs, controllers: context.controllers, detached: context.detached, names: names,
+                     names_read: context.names_read && read,
+                     certain: context.certain && (!site.name.nil? || (site.records && record?(key, own))))
+        end
+      end
+
+      # The partials a computed name may be: those of the directory its
+      # literal start names, else all.
+      def computed_partials(site)
+        dir = site.prefix.include?("/") ? site.prefix[0, site.prefix.rindex("/") + 1] : ""
+        @templates.keys.select { |key| File.basename(key).start_with?("_") && key.start_with?(dir) }
+      end
+
+      # Whether key is where `render @comments` looks for a Comment.
+      def record?(key, name)
+        File.basename(File.dirname(key)) == Inflector.pluralize(name) && File.file?("app/models/#{name}.rb")
+      end
+
+      def reach_component(site, context)
+        infos = site.name ? [@components[site.name]].compact : @components.values
+        infos.filter_map do |info|
+          grown = merge(info.template, dirs: [["__components", ""]], controllers: context.controllers,
+                                       detached: context.detached, names: info.ivars + ["content"],
+                                       certain: context.certain && !site.name.nil?)
+          grown ? info.template : nil
+        end
+      end
+
+      def layouts = @layouts ||= keys.select { |key| key.start_with?("layouts/") && !key.include?("/_") }
+
+      def mail_layouts = @mail_layouts ||= ["mail"] + @app.mailers.map(&:mailer_layout_name)
+
+      # A page's own names reach its layout; so do a mail's.
+      def to_layouts(key)
+        return [] if key.start_with?("layouts/", "__components/")
+
+        context = @contexts[key]
+        partial = File.basename(key).start_with?("_")
+        return [] if partial && !context.detached
+
+        # Rendered with no request, only a mail has one: mail's own
+        # (Views::MAIL_LAYOUT) or its mailer's.
+        reached = layouts
+        reached = reached.select { |name| mail_layouts.include?(name[%r{/([^.]*)}, 1]) } if context.detached
+        reached.select do |layout|
+          merge(layout, dirs: context.dirs, controllers: context.controllers, detached: context.detached,
+                        names: context.names | @uses[key]&.given.to_a, names_read: context.names_read)
+        end
+      end
+
+      # Adds to a template's context; whether that changed it.
+      def merge(key, dirs: [], controllers: [], detached: false, names: [], names_read: true, certain: false)
+        return false unless @templates.key?(key)
+
+        if layouts.include?(key)
+          certain = @layout_names.nil? || @layout_names.include?(key.delete_prefix("layouts/")[/\A[^.]*/])
+        end
+        known = @contexts[key]
+        known ||= Context.new(Set.new, Set.new, false, Set.new, true, false).tap { @contexts[key] = nil }
+        grown = Context.new(known.dirs | dirs, known.controllers | controllers, known.detached || detached,
+                            known.names | names, known.names_read && names_read, known.certain || certain)
+        return false if grown == @contexts[key]
+
+        @contexts[key] = grown
+        true
+      end
+    end
+  end
+end

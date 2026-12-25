@@ -124,7 +124,8 @@ app/controllers/posts_controller.rb:4: helper_method takes the methods' names as
 app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
 ```
 
-Some Ruby is valid and means more than gen can see. It is not reported:
+Some Ruby is valid and means more than gen can see. gen does not report
+it:
 
 - A declaration under an `if`, or with one behind it, is read whatever the
   condition says.
@@ -134,6 +135,11 @@ Some Ruby is valid and means more than gen can see. It is not reported:
   (`instance_variable_set`, an `attr_writer`) does not reach the view.
 - `helper_method` or `layout` called from a class method of your own does
   nothing.
+
+gen does not look whether what a declaration or a template names exists: a
+callback's method, a route's action, a partial, a helper, a translation.
+`cybertrain check` does, before each build and test
+([Checking an application](check.md)).
 
 ## Subsystems
 

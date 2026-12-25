@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: e9b25b4a8031ec6e13180149c1cbee45fdb86aac64d992e1c168f060c085c498
+source_sha256: 307886fcd88ed199766c194766d49e31d06f30a3900b03c3206d01239f9e38c9
 ---
 # 工作原理
 
@@ -79,12 +79,14 @@ app/controllers/posts_controller.rb:4: helper_method takes the methods' names as
 app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
 ```
 
-有些 Ruby 是合法的，但含义超出了 gen 能看到的范围。下列情况不会报告：
+有些 Ruby 是合法的，但含义超出了 gen 能看到的范围。下列情况 gen 不会报告：
 
 - `if` 里面的声明，或后面带 `if` 的声明，无论条件如何都会被读取。
 - `def` 之后的 `private :name` 不会对视图隐藏该方法；`private def name` 或写在上面一行的 `private` 会。
 - 不经过对 `@x` 的赋值而设置的实例变量（`instance_variable_set`、`attr_writer`）不会传到视图。
 - 在你自己的类方法中调用 `helper_method` 或 `layout` 不起任何作用。
+
+声明或模板中写到的名字是否存在（回调的方法、路由的动作、局部模板、辅助方法、翻译），gen 不检查。`cybertrain check` 会检查，并且在每次构建和测试之前运行（[检查应用](check.md)）。
 
 ## 子系统
 

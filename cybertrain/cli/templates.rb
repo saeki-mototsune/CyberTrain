@@ -487,7 +487,8 @@ module Cybertrain
           cybertrain test                             # every test under CRuby: seconds, nothing compiled
           cybertrain test test/models/post_test.rb    # one file; -n /text/ for the tests whose name contains text
           cybertrain test --compiled                  # the same tests compiled by Spinel, as a release is (slow)
-          cybertrain check                            # spin.lock and gen/ are current (no compile)
+          cybertrain check                            # spin.lock, gen/ and the rules, seconds (--format=json for a program)
+          cybertrain gen                              # write gen/ again, without Spinel
           SPIN_DEBUG=1 cybertrain spin run gen        # regenerate gen/ after editing routes, models, controllers or locales
           SPIN_DEBUG=1 cybertrain spin run gen -- --check  # gen/ is current and every view helper has its require line
           cybertrain build                            # the release binary in dist/ (slow: a minute or more)
@@ -1647,9 +1648,10 @@ module Cybertrain
                   spinel: false
 
               # spin.lock and gen/ are committed, spin.lock matches spin.toml, gen/
-              # is fresh (nothing is written), and no view calls a helper whose
-              # require line bin/<app>.rb lacks.
-              - name: spin.lock and gen/ are current
+              # is fresh (nothing is written), no view calls a helper whose
+              # require line bin/<app>.rb lacks, and the partials, helpers, routes,
+              # actions and translations the code names exist.
+              - name: The rules pass, and spin.lock and gen/ are current
                 env:
                   CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
                 run: #{CI_CLI} check

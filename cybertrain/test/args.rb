@@ -13,7 +13,7 @@ module Cybertrain
     # good, else the reason printed under {USAGE}, exit status 2).
     # @api private
     class Args
-      USAGE = "usage: cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]".freeze
+      USAGE = "usage: cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]".freeze
       # What `test/x_test.rb:14` (the place a FAIL line prints) is refused with.
       LINE_FILTER = "line filters are not supported; give the file, and -n for the name".freeze
       # The characters `-n /TEXT/` refuses in TEXT ({pattern_problem}).
