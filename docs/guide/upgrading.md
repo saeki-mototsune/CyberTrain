@@ -322,6 +322,12 @@ the framework as it is, and the procedure above names no release.
   repair what it finds: each error is a line that fails when it runs, or a
   missing text. `--skip-check` goes without the rules, for a deploy that
   cannot wait for a repair.
+- The rules need Prism, which comes with Ruby 3.3. With Ruby 3.2 run
+  `gem install prism` where you develop and in CI: without it `cybertrain
+  check` exits 2, and `cybertrain build` and `cybertrain test` print `rules not
+  checked:` and go on.
+- `cybertrain gen` is new: it writes `gen/` again without Spinel, as
+  `cybertrain check` asks for after a change of a route or a model.
 - `cybertrain test` exits 2 with `preview unavailable: <reason>` when CRuby
   cannot run the tests, for one when Ruby cannot load `fiddle`
   (`cybertrain doctor` says how to get it). `--compiled` does not need it.

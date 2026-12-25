@@ -1,5 +1,5 @@
 ---
-source_sha256: dde09675b2f870e0005467626f2e588b246e7c16dfcf9ecf117640e957f106d8
+source_sha256: 413fc87c0bca69410e6699ef60fb8a893f3f4127582aaaafa525c08c806b8dda
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、翻訳を、コンパイルせずに 1 秒ほどで見つけます。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -25,7 +25,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 1 error, 0 warnings
 ```
 
-行はファイル、行番号、桁で始まり、規則の ID で終わります。問題がなければ、`no problems:` で始まる 1 行を出します。
+行はファイル、行番号、桁で始まり、規則の ID で終わります。問題がなければ、`no problems:` で始まる 1 行を出します。規則が仕事をできなかったときは、代わりに、どの規則がなぜかを `not checked:` の行に、続けて `nothing found, but only N of M rules checked everything` を出します。
 
 | 終了ステータス | 意味 |
 | --- | --- |
@@ -37,7 +37,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 
 **エラー**は、実行されれば失敗する行か、確実に欠けているテキストです。その行が依存するものをすべて読めたときにだけ報告します。
 
-**警告**は、同じ間違いでも、実害があると言い切れないものです。たとえば、どこからもレンダリングされていないように見えるパーシャルの中の間違いや、一部のロケールでだけ値が足りない翻訳です。
+**警告**は、同じ間違いでも、実害があると言い切れないものです。たとえば、どこからもレンダリングされていないように見えるパーシャルの中の間違い、どのルートからも確実には実行されないコントローラーのメソッドの中の間違い、一部のロケールでだけ値が足りない翻訳です。
 
 判断できないところでは何も言わず、その箇所を JSON の `unjudged` に数えます。
 
@@ -45,7 +45,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 
 | 規則 | 重大度 | 見つけるもの |
 | --- | --- | --- |
-| `template-syntax` | エラー | パースできないテンプレート |
+| `ruby-syntax` | エラー | `app/`、`lib/`、`config/`、`bin/` のパースできない Ruby ファイル |
+| `template-syntax` | エラー | パースできないテンプレートと、UTF-8 でないテンプレート |
 | `template-missing-partial` | エラー | 存在しないパーシャルの `render` |
 | `template-strict-locals` | エラー | パーシャルの `locals:` コメントの宣言と合わないローカル変数 |
 | `template-component` | エラー | 存在しないコンポーネント、受け取らないキーワード、足りないキーワード |
@@ -66,7 +67,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `unused-disable` | 警告 | 何も隠していない無効化コメント |
 | `disable-without-reason` | 警告 | 理由のない無効化コメント |
 
-どこからもレンダリングされていないように見えるテンプレートでは、テンプレート、ヘルパー、翻訳についてのエラーは警告になります。`template-syntax` はそこでもエラーです。リリースは起動時にすべてのテンプレートをパースし、壊れたものがあると起動しないからです。
+どこからもレンダリングされていないように見えるテンプレートでは、テンプレート、ヘルパー、翻訳についてのエラーは警告になります。コントローラーがレンダリングするもの（宣言したレイアウトを含む）についてのエラーも、確実にそれを行うアクションがなければ警告になります。`template-syntax` はどこでもエラーです。リリースは起動時にすべてのテンプレートをパースし、壊れたものがあると起動しないからです。
 
 ### テンプレートと、それがレンダリングするもの
 
@@ -92,7 +93,7 @@ new.html.erb: partial articles/form misses article and is given post, which it d
 articles_controller.rb: no template "edti": app/views/articles/edti.html.erb does not exist [render-missing-template]
 ```
 
-この出力と以下の出力では、場所を短くし、`fix:` の行を省いています。パースできないテンプレートがある間は、それが何をレンダリングするか分からないため、パーシャル、ローカル変数、ヘルパーの規則はアプリケーション全体で何も言いません。先に `template-syntax` を直し、もう一度検査してください。
+この出力と以下の出力では、場所を短くし、`fix:` の行を省いています。パースできないテンプレートがある間は、それが何をレンダリングするか分からないため、パーシャル、ローカル変数、ヘルパーの規則はアプリケーション全体で何も言いません。先に `template-syntax` を直し、もう一度検査してください。`ruby-syntax` も同じで、このときは Ruby についての規則も何も言いません。
 
 ### ヘルパーとルートヘルパー
 
@@ -145,13 +146,13 @@ the translation articles.index.count needs %{number}, which the call does not gi
 
 ### 生成されるファイル
 
-`gen-refused` は、`spin run gen` が止まる理由をそのままの言葉で伝えます（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）。拒否された宣言を必要とする規則は実行されず、出力に `not checked:` として並びます。直したらもう一度検査してください。
+`gen-refused` は、`spin run gen` が止まる理由をそのままの言葉で伝えます（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）。拒否された宣言を必要とする規則は実行されず、出力に `not checked:` として並びます。直したらもう一度検査してください。`config/routes.rb` や `db/schema.rb` の中の例外や `exit` も `gen-refused` です。
 
 `stale-lock` と `stale-gen` は、`spin.lock` と `gen/` を、ツールが書くはずの内容と比べます。これらを見るのは `cybertrain check` だけで、ビルドやテストの前の検査では見ません。
 
 ## JSON
 
-`--format=json` は、標準出力に JSON の文書を 1 つだけ出します。次の例では、パーシャルの名前に誤字があり、ルートを変えたあと生成し直していません（改行は詰めてあります）：
+`--format=json` は、標準出力に JSON の文書を 1 つだけ出します。アプリケーションの `config/routes.rb` が出力するものは標準エラー出力に回します。次の例では、パーシャルの名前に誤字があり、ルートを変えたあと生成し直していません（改行は詰めてあります）：
 
 ```json 出力 — cybertrain check --format=json
 {
@@ -196,8 +197,8 @@ the translation articles.index.count needs %{number}, which the call does not gi
       "did_you_mean": [],
       "fixes": [
         {
-          "description": "write gen/ again (`cybertrain test` does, first) and commit it",
-          "command": "cybertrain test",
+          "description": "write gen/ again and commit it",
+          "command": "cybertrain gen",
           "edits": []
         }
       ],
@@ -214,10 +215,10 @@ the translation articles.index.count needs %{number}, which the call does not gi
 | キー | 値 |
 | --- | --- |
 | `version` | 形式のバージョン。1 |
-| `status` | `passed`、`failed`、`unavailable`：終了ステータスの 0、1、2 |
+| `status` | `passed`、`failed`、`unavailable`：終了ステータスの 0、1、2。`incomplete` も 0 で、何も見つからなかったものの、仕事をできなかった規則があることを表します。理由は `skipped` にあります |
 | `reason` | `unavailable` のとき、検査できなかった理由。それ以外は null |
 | `summary` | `errors`、`warnings`、コメントで無効にした検出 `disabled`、判断しなかった箇所 `unjudged` の数 |
-| `skipped` | 実行しなかった規則。それぞれに `rule` と `reason` |
+| `skipped` | 実行しなかった規則と、一部でしか実行しなかった規則。それぞれに `rule` と `reason` |
 | `findings` | 検出結果。ファイル、行、桁の順 |
 
 検出結果：
@@ -227,7 +228,7 @@ the translation articles.index.count needs %{number}, which the call does not gi
 | `rule`, `severity` | 規則の ID と、`error` か `warning` |
 | `file`, `line`, `column` | 場所：アプリケーションのディレクトリからのパスと、1 から数える番号。桁は文字数 |
 | `message` | 何が間違っているか |
-| `did_you_mean` | 意図したと思われる名前。最大 3 つ、可能性の高い順 |
+| `did_you_mean` | 意図したと思われる名前。最大 3 つ、可能性の高い順。近い名前がなければ空 |
 | `fixes` | 直し方 |
 | `disable` | その検出を無効にするコメント。無効にできないものでは null |
 
@@ -237,10 +238,10 @@ the translation articles.index.count needs %{number}, which the call does not gi
 
 1 件の検出の `fixes` は、どれか 1 つを選ぶものです：
 
-1. `edits` のある直し方は、そのまま適用できます。同じファイルに複数あるときは、前の位置がずれないように、後ろから順に適用します。
-2. `command` のある直し方は、アプリケーションのディレクトリで実行します。`stale-gen` のために `cybertrain test` を実行する前に、ほかのエラーを直してください。残っていると、生成する前に止まります。
+1. `edits` のある直し方は、そのまま適用できます。近い名前が 1 つだけのときにだけ付きます。同じファイルに複数あるときは、前の位置がずれないように、後ろから順に適用します。
+2. `command` のある直し方は、アプリケーションのディレクトリで実行します。`stale-gen` では `cybertrain gen` で、ほかの検出結果があっても `gen/` を書き直します。これを止めるのは `gen-refused` だけなので、先にそれを直してください。
 3. どちらもない直し方は指示です。`description` を読んでコードを書きます。
-4. もう一度検査し、`status` が `passed` で `skipped` が空になるまで繰り返します。
+4. もう一度検査し、`status` が `passed` になるまで繰り返します。
 
 `edits` を適用すれば検出は消えますが、それはつづりからの推測で、コードの目的から導いたものではありません。`did_you_mean` に複数の名前があるときは、選ぶ前にその行を読んでください。
 
@@ -259,7 +260,7 @@ before_action :set_article # cybertrain:disable callback-undefined-method -- our
 
 複数の規則はコンマで区切ります。`--` のあとに理由を書いてください。理由のないコメントは警告になり、もう何も隠していないコメントも警告になります。ファイル全体やアプリケーション全体で規則を無効にする方法はありません。
 
-`template-syntax`、`gen-refused`、`stale-lock`、`stale-gen` と、コメント自体についての規則は無効にできません。
+`ruby-syntax`、`template-syntax`、`gen-refused`、`stale-lock`、`stale-gen` と、コメント自体についての規則は無効にできません。
 
 間違った検出は検査の不具合です。コメントで無効にしたうえで、[報告してください](https://github.com/saeki-mototsune/CyberTrain/issues)。
 

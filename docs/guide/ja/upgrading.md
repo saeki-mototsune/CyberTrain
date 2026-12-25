@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 242bdc420db50ac682ad9a2ed72345a90d0c5a0a6edfcacc15b493a461beb848
+source_sha256: 11c7fe199fbc762c768ca255b48b56cf639a09866bb486bda7efda60f1872132
 ---
 # アップグレード
 
@@ -168,6 +168,8 @@ cybertrain build
 - 二段にしたら、リポジトリの必須のチェックにジョブ `test` を指定し、ラベル `ci:compiled` を作ってください。
 - `cybertrain check` が加わりました。`spin.lock` と `gen/` が最新かどうかと、コードが名前を書いているパーシャル、ヘルパー、ルート、アクション、翻訳が存在するかを、Spinel なしで答えます（[アプリケーションを検査する](check.md)）。
 - `cybertrain build` と `cybertrain test` は、最初にその規則を実行し、エラーがあれば終了ステータス 1 で止まります。移したあとに `cybertrain check` を一度実行し、見つかったものを直してください。どのエラーも、実行されれば失敗する行か、欠けているテキストです。修正を待てないデプロイでは、`--skip-check` で規則を省けます。
+- 規則には Prism が要ります。Ruby 3.3 には付属しています。Ruby 3.2 では、開発環境と CI で `gem install prism` を実行してください。ないと `cybertrain check` は 2 で終わり、`cybertrain build` と `cybertrain test` は `rules not checked:` を出して先へ進みます。
+- `cybertrain gen` が加わりました。Spinel なしで `gen/` を書き直します。ルートやモデルを変えたあとに `cybertrain check` が求めるコマンドです。
 - CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
 
 ### 0.6.1 から：環境

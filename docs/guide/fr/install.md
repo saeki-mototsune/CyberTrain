@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: ff6d7d24ce323f8bb0f5869889364a89dfafa0e988c2757fd207ee9cb397a55f
+source_sha256: 126b4f7f7adc9aa8ced791d0b2420159745f7d0be4a7e907134fbac32032f810
 ---
 # Installer cybertrain
 
@@ -205,13 +205,16 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   changé), l’exécution qui dit qu’une modification est terminée (voir
   [Tester une application](testing.md#running-the-tests)). Ici aussi, les
   règles de `cybertrain check` s’exécutent d’abord, sauf avec `--skip-check`.
-- `cybertrain check [--format=json] [--strict] [--enable=RULE,...]` trouve les
+- `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` trouve les
   partiels, helpers, routes, actions et traductions que le code nomme et que
   l’application n’a pas, et dit si `spin.lock` et `gen/` sont à jour, sans
   Spinel et sans écrire de fichier&nbsp;; il sort avec le code 1 en cas
   d’erreur. `--format=json` s’adresse à un programme, avec `--strict` un
   avertissement échoue aussi, et `--enable` exécute une règle désactivée par
   défaut ([Vérifier une application](check.md)).
+- `cybertrain gen` réécrit `gen/` à partir des déclarations de l’application,
+  sans Spinel et sans exécuter ni les règles ni les tests. `cybertrain
+  server`, `build` et `test` le font d’eux-mêmes.
 - `cybertrain update [VERSION] [--skip-test]` fait passer l’application à la version
   de cette commande&nbsp;: elle modifie `spin.toml`, `spin.lock`, le
   `Dockerfile` et le workflow de CI, puis reverrouille et lance les

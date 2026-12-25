@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 242bdc420db50ac682ad9a2ed72345a90d0c5a0a6edfcacc15b493a461beb848
+source_sha256: 11c7fe199fbc762c768ca255b48b56cf639a09866bb486bda7efda60f1872132
 ---
 # Mise à jour
 
@@ -192,6 +192,8 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 - Avec les deux étages, faites du job `test` la vérification obligatoire du dépôt, et créez le label `ci:compiled`.
 - `cybertrain check` est nouveau&nbsp;: il dit si `spin.lock` et `gen/` sont à jour, et si les partiels, helpers, routes, actions et traductions que le code nomme existent, sans Spinel ([Vérifier une application](check.md)).
 - `cybertrain build` et `cybertrain test` exécutent d’abord ses règles, et une erreur les arrête avec le code de sortie 1. Lancez `cybertrain check` une fois après le passage et réparez ce qu’il trouve&nbsp;: chaque erreur est une ligne qui échoue quand elle s’exécute, ou un texte manquant. `--skip-check` se passe des règles, pour un déploiement qui ne peut pas attendre une réparation.
+- Les règles ont besoin de Prism, livré avec Ruby 3.3. Avec Ruby 3.2, lancez `gem install prism` là où vous développez et dans la CI&nbsp;: sans lui, `cybertrain check` sort avec le code 2, et `cybertrain build` et `cybertrain test` affichent `rules not checked:` puis continuent.
+- `cybertrain gen` est nouveau&nbsp;: il réécrit `gen/` sans Spinel, ce que `cybertrain check` demande après une modification d’une route ou d’un modèle.
 - `cybertrain test` sort avec le code 2 et `preview unavailable: <reason>` quand CRuby ne peut pas exécuter les tests, par exemple quand Ruby ne peut pas charger `fiddle` (`cybertrain doctor` dit comment l’obtenir). `--compiled` n’en a pas besoin.
 
 ### Depuis 0.6.1&nbsp;: environnements

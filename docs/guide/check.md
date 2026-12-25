@@ -24,7 +24,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 1 error, 0 warnings
 ```
 
-The line starts with the file, the line and the column, and ends with the rule's id. When nothing is wrong, the command says so in one line that starts with `no problems:`.
+The line starts with the file, the line and the column, and ends with the rule's id. When nothing is wrong, the command says so in one line that starts with `no problems:`. When a rule was kept from its work, it says so instead: which rules and why on a line `not checked:`, and `nothing found, but only N of M rules checked everything`.
 
 | Exit status | Meaning |
 | --- | --- |
@@ -36,7 +36,7 @@ The line starts with the file, the line and the column, and ends with the rule's
 
 An **error** is a line that fails when it runs, or a text that is certain to be missing. The check reports one only when it could read everything the line depends on.
 
-A **warning** is the same mistake where the check cannot be sure that it matters: for example in a partial that nothing seems to render, or a translation that lacks a value in one of the locales only.
+A **warning** is the same mistake where the check cannot be sure that it matters: for example in a partial that nothing seems to render, in a method of a controller that no route is certain to run, or a translation that lacks a value in one of the locales only.
 
 Where it cannot tell, it says nothing, and counts the place as `unjudged` in the JSON.
 
@@ -44,7 +44,8 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 
 | Rule | Severity | What it finds |
 | --- | --- | --- |
-| `template-syntax` | error | a template that does not parse |
+| `ruby-syntax` | error | a Ruby file of `app/`, `lib/`, `config/` or `bin/` that does not parse |
+| `template-syntax` | error | a template that does not parse, or is not UTF-8 |
 | `template-missing-partial` | error | a `render` of a partial that does not exist |
 | `template-strict-locals` | error | locals other than those the partial's `locals:` comment declares |
 | `template-component` | error | a component that does not exist, or a keyword it does not take or needs |
@@ -65,7 +66,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `unused-disable` | warning | a disable comment that hides nothing |
 | `disable-without-reason` | warning | a disable comment without a reason |
 
-In a template that nothing seems to render, the errors about templates, helpers and translations are warnings. `template-syntax` stays an error there: a release parses every template when it starts, and does not start with a broken one.
+In a template that nothing seems to render, the errors about templates, helpers and translations are warnings. So are those about what a controller renders, its declared layout included, where no action is certain to do it. `template-syntax` stays an error everywhere: a release parses every template when it starts, and does not start with a broken one.
 
 ### Templates and what they render
 
@@ -91,7 +92,7 @@ new.html.erb: partial articles/form misses article and is given post, which it d
 articles_controller.rb: no template "edti": app/views/articles/edti.html.erb does not exist [render-missing-template]
 ```
 
-In this output and those below, the places are shortened and the `fix:` lines left out. While a template does not parse, what it renders is not known, so the rules about partials, locals and helpers stay silent everywhere: repair `template-syntax` first and check again.
+In this output and those below, the places are shortened and the `fix:` lines left out. While a template does not parse, what it renders is not known, so the rules about partials, locals and helpers stay silent everywhere: repair `template-syntax` first and check again. After `ruby-syntax` it is the same, for the rules about Ruby too.
 
 ### Helpers and route helpers
 
@@ -144,13 +145,13 @@ A key that only some of the locales miss is not reported. A call with `default:`
 
 ### Generated files
 
-`gen-refused` is what `spin run gen` would stop at, in its words ([What the generator reads](how-it-works.md#what-the-generator-reads)). The rules that need the refused declaration do not run: the output lists them as `not checked:`, so check again after the repair.
+`gen-refused` is what `spin run gen` would stop at, in its words ([What the generator reads](how-it-works.md#what-the-generator-reads)). The rules that need the refused declaration do not run: the output lists them as `not checked:`, so check again after the repair. An exception or an `exit` in `config/routes.rb` or `db/schema.rb` is a `gen-refused` too.
 
 `stale-lock` and `stale-gen` compare `spin.lock` and `gen/` with what the tools would write. Only `cybertrain check` looks at them, not the check before a build or a test.
 
 ## The JSON
 
-`--format=json` prints one JSON document on standard output and nothing else there. This one has a misspelled partial and a route changed without generating again (line breaks shortened):
+`--format=json` prints one JSON document on standard output and nothing else there: what the application's own `config/routes.rb` prints goes to standard error. This one has a misspelled partial and a route changed without generating again (line breaks shortened):
 
 ```json output — cybertrain check --format=json
 {
@@ -195,8 +196,8 @@ A key that only some of the locales miss is not reported. A call with `default:`
       "did_you_mean": [],
       "fixes": [
         {
-          "description": "write gen/ again (`cybertrain test` does, first) and commit it",
-          "command": "cybertrain test",
+          "description": "write gen/ again and commit it",
+          "command": "cybertrain gen",
           "edits": []
         }
       ],
@@ -213,10 +214,10 @@ Every key is always there. `version` changes when a key goes away or changes its
 | Key | Value |
 | --- | --- |
 | `version` | the format's version, 1 |
-| `status` | `passed`, `failed` or `unavailable`: exit status 0, 1 or 2 |
+| `status` | `passed`, `failed` or `unavailable`: exit status 0, 1 or 2. `incomplete`, also 0: nothing found, but something kept a rule from its work, and `skipped` says what |
 | `reason` | why it could not check, when `unavailable`; otherwise null |
 | `summary` | the numbers of `errors`, `warnings`, findings `disabled` by a comment, and places left `unjudged` |
-| `skipped` | the rules that did not run, each with `rule` and `reason` |
+| `skipped` | the rules that did not run or not everywhere, each with `rule` and `reason` |
 | `findings` | the findings, sorted by file, line and column |
 
 A finding:
@@ -226,7 +227,7 @@ A finding:
 | `rule`, `severity` | the rule's id; `error` or `warning` |
 | `file`, `line`, `column` | the place: a path from the application's directory, and numbers from 1, the column in characters |
 | `message` | what is wrong |
-| `did_you_mean` | up to three names that are probably meant, the likeliest first |
+| `did_you_mean` | up to three names that are probably meant, the likeliest first; empty when none is close |
 | `fixes` | ways to repair it |
 | `disable` | the comment that switches the finding off, or null when none does |
 
@@ -236,10 +237,10 @@ A fix has a `description`, a `command` to run or null, and `edits`, which may be
 
 The `fixes` of a finding are alternatives, so apply one:
 
-1. A fix with `edits` can be applied as it is. With several in one file, work from the last place to the first, so that the earlier places stay right.
-2. A fix with a `command` is run in the application's directory. Repair the other errors before you run `cybertrain test` for `stale-gen`: it stops at them before it generates.
+1. A fix with `edits` can be applied as it is. The check gives them only when one name alone is close. With several in one file, work from the last place to the first, so that the earlier places stay right.
+2. A fix with a `command` is run in the application's directory. For `stale-gen` it is `cybertrain gen`, which writes `gen/` again whatever the other findings are; only `gen-refused` stops it, so repair that first.
 3. A fix with neither is an instruction: read the `description` and write the code.
-4. Run the check again, until `status` is `passed` and `skipped` is empty.
+4. Run the check again, until `status` is `passed`.
 
 An edit makes the finding go away; it is a guess from the spelling, not from what the code is for. When `did_you_mean` has several names, read the line before you choose.
 
@@ -258,7 +259,7 @@ before_action :set_article # cybertrain:disable callback-undefined-method -- our
 
 Several rules are separated by commas. Write the reason after `--`: a comment without one is a warning, and so is a comment that hides nothing any more. There is no way to switch a rule off for a file or for the whole application.
 
-`template-syntax`, `gen-refused`, `stale-lock`, `stale-gen` and the rules about the comments themselves cannot be switched off.
+`ruby-syntax`, `template-syntax`, `gen-refused`, `stale-lock`, `stale-gen` and the rules about the comments themselves cannot be switched off.
 
 A finding that is wrong is a fault of the check: switch it off with a comment, and [report it](https://github.com/saeki-mototsune/CyberTrain/issues).
 

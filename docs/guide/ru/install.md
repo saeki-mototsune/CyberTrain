@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: ff6d7d24ce323f8bb0f5869889364a89dfafa0e988c2757fd207ee9cb397a55f
+source_sha256: 126b4f7f7adc9aa8ced791d0b2420159745f7d0be4a7e907134fbac32032f810
 ---
 # Установка
 
@@ -199,13 +199,16 @@ cybertrain doctor
   этот запуск говорит, что изменение готово (см.
   [Тестирование приложения](testing.md#running-the-tests)). И здесь сначала
   выполняются правила `cybertrain check`, если не задан `--skip-check`.
-- `cybertrain check [--format=json] [--strict] [--enable=RULE,...]` находит
+- `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` находит
   партиалы, хелперы, маршруты, действия и переводы, которые код называет, а в
   приложении их нет, и говорит, актуальны ли `spin.lock` и `gen/`, без Spinel и
   не записывая ни одного файла; при ошибке код выхода — 1. `--format=json`
   предназначен для программы, с `--strict` ошибкой считается и предупреждение,
   а `--enable` включает правило, по умолчанию выключенное
   ([Проверка приложения](check.md)).
+- `cybertrain gen` заново записывает `gen/` по объявлениям приложения, без
+  Spinel и не выполняя ни правил, ни тестов. `cybertrain server`, `build` и
+  `test` делают это сами.
 - `cybertrain update [VERSION] [--skip-test]` переводит приложение на релиз этой
   команды: правит `spin.toml`, `spin.lock`, `Dockerfile` и workflow CI,
   затем перефиксирует зависимости и запускает тесты скомпилированными; `--skip-test` только

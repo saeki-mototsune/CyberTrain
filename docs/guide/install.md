@@ -194,13 +194,16 @@ from there, from `cybertrain new` to `cybertrain build`.
   changed), the run that says a change is done (see
   [Testing an app](testing.md#running-the-tests)). The rules of
   `cybertrain check` run first here too, unless `--skip-check` is given.
-- `cybertrain check [--format=json] [--strict] [--enable=RULE,...]` finds
+- `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` finds
   partials, helpers, routes, actions and translations that the code names and
   the application does not have, and says whether `spin.lock` and `gen/` are
   current, without Spinel and without writing a file; it exits 1 for an error.
   `--format=json` is for a program, `--strict` makes a warning fail too, and
   `--enable` runs a rule that is off by default
   ([Checking an application](check.md)).
+- `cybertrain gen` writes `gen/` again from the application's declarations,
+  without Spinel and without running the rules or the tests. `cybertrain
+  server`, `build` and `test` do it by themselves.
 - `cybertrain update [VERSION] [--skip-test]` moves the application to this
   command's release: it edits `spin.toml`, `spin.lock`, the `Dockerfile`
   and the CI workflow, then relocks and runs the tests, compiled; `--skip-test` makes

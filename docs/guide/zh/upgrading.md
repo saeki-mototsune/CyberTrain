@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 242bdc420db50ac682ad9a2ed72345a90d0c5a0a6edfcacc15b493a461beb848
+source_sha256: 11c7fe199fbc762c768ca255b48b56cf639a09866bb486bda7efda60f1872132
 ---
 # 升级
 
@@ -168,6 +168,8 @@ cybertrain build
 - 改成两个阶段后，请把作业 `test` 设为仓库的必需检查，并创建标签 `ci:compiled`。
 - 新增 `cybertrain check`：不需要 Spinel，说明 `spin.lock` 和 `gen/` 是否最新，以及代码中写到的局部模板、辅助方法、路由、动作和翻译是否存在（[检查应用](check.md)）。
 - `cybertrain build` 和 `cybertrain test` 会先运行它的规则，有错误时以退出状态 1 停下。迁移之后请运行一次 `cybertrain check`，并修复它找出的问题：每个错误都是一执行就会失败的代码行，或缺失的文本。部署来不及等待修复时，可用 `--skip-check` 跳过这些规则。
+- 这些规则需要 Prism，Ruby 3.3 自带。使用 Ruby 3.2 时，请在开发环境和 CI 中运行 `gem install prism`：没有它，`cybertrain check` 以 2 退出，`cybertrain build` 和 `cybertrain test` 输出 `rules not checked:` 后继续。
+- 新增 `cybertrain gen`：不需要 Spinel 就能重新写出 `gen/`，改动路由或模型之后 `cybertrain check` 会要求运行它。
 - CRuby 无法运行测试时，例如 Ruby 无法加载 `fiddle` 时（`cybertrain doctor` 会说明如何安装），`cybertrain test` 输出 `preview unavailable: <reason>` 并以 2 退出。`--compiled` 不需要 `fiddle`。
 
 ### 从 0.6.1：环境
