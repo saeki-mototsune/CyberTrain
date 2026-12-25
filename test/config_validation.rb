@@ -90,6 +90,8 @@ test "the first problem in boot's order is the one reported" do
   assert_equal "max_body_bytes must be an Integer of at least 1 (got 0)", c.validation_error
   c.csrf_exempt_prefixes = ["/api"]
   assert_includes c.validation_error, "csrf_exempt_prefixes entry \"/api\""
+  c.session_refresh_interval = -1
+  assert_equal "session_refresh_interval must be an Integer of 0 (off) or more (got -1)", c.validation_error
   c.session_same_site = "lax"
   assert_includes c.validation_error, "session_same_site must be Lax, Strict or None"
   c.log_tags = [:user_agent]
@@ -122,6 +124,22 @@ test "the web limits at their boundaries" do
   assert_equal "filter_path_prefixes entry \"/results\" must start and end with \"/\" and not be \"/\" alone", c.validation_error
   c.filter_path_prefixes = ["/"]
   assert_includes c.validation_error, "filter_path_prefixes entry \"/\""
+end
+
+test "session_refresh_interval must leave session_max_age room for a refresh" do
+  c = Cybertrain::Config.new
+  assert_equal 0, c.session_refresh_interval
+  # Off: session_max_age is not looked at.
+  c.session_max_age = 0
+  assert_equal "", c.validation_error
+  c.session_max_age = 86_400
+  c.session_refresh_interval = 86_399
+  assert_equal "", c.validation_error
+  c.session_refresh_interval = 86_400
+  assert_equal "session_max_age (86400) must be larger than session_refresh_interval (86400), " \
+               "or the session expires before it is refreshed", c.validation_error
+  c.session_max_age = 60
+  assert_includes c.validation_error, "session_max_age (60) must be larger than session_refresh_interval (86400)"
 end
 
 test "the background settings at their boundaries" do
