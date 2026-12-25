@@ -24,6 +24,11 @@ Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
 Cybertrain::DB.connect(":memory:")
 
 class LoginsController < Cybertrain::Controller
+  # In a bundle (script/test-bundle) other files' controllers register their
+  # limits too, so the tests count this file's own from here. In the class
+  # body, because the bundle puts every class above a file's other statements.
+  FIRST_LIMIT = Cybertrain::RateLimit.all.length
+
   rate_limit to: 3, within: 60, only: [:create], store: :memory
 
   def new_action
@@ -180,6 +185,9 @@ end
 # A cache-store limit declared in a parent counts each subclass apart.
 class CountedBase < Cybertrain::Controller
   rate_limit to: 1, within: 60
+
+  # The last limit this file declares.
+  LIMITS_END = Cybertrain::RateLimit.all.length
 end
 
 class GammaController < CountedBase
@@ -192,6 +200,10 @@ class DeltaController < CountedBase
   def create
     render plain: "delta"
   end
+end
+
+def own_limit(index)
+  Cybertrain::RateLimit.all[LoginsController::FIRST_LIMIT + index]
 end
 
 def build_app
@@ -239,34 +251,33 @@ def fill(lim, n, at)
 end
 
 test "rate_limit declarations are registered in order" do
-  assert_equal 12, Cybertrain::RateLimit.all.length
-  first = Cybertrain::RateLimit.all[0]
+  assert_equal 12, CountedBase::LIMITS_END - LoginsController::FIRST_LIMIT
+  first = own_limit(0)
   assert_equal 3, first.limit_count
   assert_equal 60, first.period_seconds
   assert_equal "", first.redirect_path
   refute first.by_remote_addr?
-  assert Cybertrain::RateLimit.all[2].by_remote_addr?
-  assert_equal "/guarded", Cybertrain::RateLimit.all[1].redirect_path
-  assert_equal "Try again later.", Cybertrain::RateLimit.all[1].alert_message
+  assert own_limit(2).by_remote_addr?
+  assert_equal "/guarded", own_limit(1).redirect_path
+  assert_equal "Try again later.", own_limit(1).alert_message
   assert_equal 10_000, first.max_keys
 end
 
 test "a declaration keeps its by:, with:, if:, unless:, name: and store:" do
-  all = Cybertrain::RateLimit.all
-  assert all[0].memory_store?
-  assert_nil all[0].by_method
-  assert_nil all[0].with_method
-  assert_nil all[0].if_method
-  assert_nil all[0].unless_method
-  assert_equal "", all[0].limit_name
-  refute all[4].memory_store?
-  assert_equal :user_key, all[5].by_method
-  refute all[5].by_remote_addr?
-  assert_equal :slow_down, all[6].with_method
-  assert_equal :limited?, all[8].if_method
-  assert_equal :trusted?, all[8].unless_method
-  assert_equal "short", all[9].limit_name
-  assert_equal "long", all[10].limit_name
+  assert own_limit(0).memory_store?
+  assert_nil own_limit(0).by_method
+  assert_nil own_limit(0).with_method
+  assert_nil own_limit(0).if_method
+  assert_nil own_limit(0).unless_method
+  assert_equal "", own_limit(0).limit_name
+  refute own_limit(4).memory_store?
+  assert_equal :user_key, own_limit(5).by_method
+  refute own_limit(5).by_remote_addr?
+  assert_equal :slow_down, own_limit(6).with_method
+  assert_equal :limited?, own_limit(8).if_method
+  assert_equal :trusted?, own_limit(8).unless_method
+  assert_equal "short", own_limit(9).limit_name
+  assert_equal "long", own_limit(10).limit_name
 end
 
 test "requests under the limit pass; the next is a 429 with Retry-After" do
@@ -446,6 +457,7 @@ test "the table never holds more than max_keys keys" do
 end
 
 test "rate_limit refuses a bad to:, within:, store: or name:" do
+  registered = Cybertrain::RateLimit.all.length
   assert_raises("ArgumentError") { LoginsController.rate_limit(to: 0, within: 60) }
   assert_raises("ArgumentError") { LoginsController.rate_limit(to: 1, within: 0) }
   assert_equal "rate_limit store: must be :cache or :memory (got :redis)",
@@ -460,7 +472,7 @@ test "rate_limit refuses a bad to:, within:, store: or name:" do
                assert_raises("ArgumentError") { BurstController.rate_limit(to: 1, within: 60, name: "long") }
   # The parent's unnamed limit counts in each subclass too.
   assert_raises("ArgumentError") { GammaController.rate_limit(to: 1, within: 60) }
-  assert_equal 12, Cybertrain::RateLimit.all.length
+  assert_equal registered, Cybertrain::RateLimit.all.length
 end
 
 test "current_time follows the clock: real time, then a travel" do
@@ -508,7 +520,7 @@ test "store: :memory keeps the per-process counter" do
   4.times { client.post("/login") }
   assert_equal 429, client.response.status
   assert_equal [], counted_rows
-  assert Cybertrain::RateLimit.all[0].tracked?("logins::127.0.0.1")
+  assert own_limit(0).tracked?("logins::127.0.0.1")
 end
 
 test "reset_all! forgets the counts in the cache too" do
