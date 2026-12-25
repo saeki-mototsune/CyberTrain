@@ -340,10 +340,10 @@ NAME_HOMES = {
   "any" => %w[cybertrain/format_collector.rb cybertrain/cli/attachment.rb cybertrain/cli/scaffold.rb],
   "permit" => %w[cybertrain/params.rb],
   # Cache.read (a String or nil), BlobStore.read (a binary String),
-  # PublicFiles.read (a String) and Gen::ImportmapReader.read (the pins, an Array, run only by gen): all
-  # module functions called on their module, never on a shared receiver.
+  # PublicFiles.read (a String), Gen::ImportmapReader.read (the pins, an Array, run only by gen) and
+  # Gen::PermitScan.read (a PermitSet, likewise): all module functions called on their module, never on a shared receiver.
   "read" => %w[cybertrain/cache.rb cybertrain/blob_store.rb cybertrain/generator/importmap_reader.rb
-                cybertrain/public_files.rb],
+                cybertrain/generator/permit_scan.rb cybertrain/public_files.rb],
   # Assets.install and PublicFiles.install (nil; gen/assets.rb and
   # gen/public.rb call them) and CLI::Toolchain.install
   # (true or false; only in the cybertrain command).

@@ -1,0 +1,19 @@
+ok   require, expect and permit alone are read, with lists and nested levels
+ok   expect(key: []) is a list at the top level, as Params#expect answers it
+ok   a permit may run over several lines, with comments between them
+ok   strings, comments and heredocs are not code
+ok   every way to write the method's def is read
+ok   a permit in the action's own body is read, in a call, a condition or a block
+ok   the method is found in a parent, a concern and a concern's parent class, nearest first
+ok   no permit gives an empty set at the action; no such action or controller is refused
+ok   a local variable, a Symbol, a label and another object's method are not calls
+ok   an argument that is no literal is refused at its own line
+ok   a list of records is refused: Params raises for it
+ok   another receiver, permit!, expect of anything but one list and a require alone are refused
+ok   a permit that a condition may skip is refused
+ok   two different permits are refused, the same one twice is not
+ok   a permit a before_action reads for the action is refused, unless it is the action's own
+ok   a callback a parent declares counts, and one the class skips does not
+ok   query names are the literal params[:x] of the action, in order, each once
+ok   the example applications' controllers
+18 tests, 89 assertions, 0 failures
