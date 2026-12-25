@@ -654,7 +654,7 @@ end
 
 test "the rules' exit status, 2 when a signal ended them; in the application's directory" do
   runner = Cybertrain::CLI::TestCommand::Runner.new
-  assert_equal 3, runner.run_rules(APP, "sh -c 'pwd > rules-ran; exit 3'")
+  assert_equal 3, runner.run_rules(APP, "sh -c 'pwd -P > rules-ran; exit 3'")
   assert_equal File.realpath(APP), File.read("#{APP}/rules-ran").chomp
   assert_equal 2, runner.run_rules(APP, "sh -c 'kill -9 $$'")
 end
