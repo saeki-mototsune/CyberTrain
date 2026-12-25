@@ -97,8 +97,9 @@ Other attributes have no variable; `config/app.rb` sets them:
 | `secret_key_path` | `"tmp/secret_key"` | Where development and test keep their generated secret |
 | `log_tags` | `[:request_id]` | The request's tags on each log line: `:remote_ip` adds the client's address, `[]` shows none, anything else stops the boot ([Request ids](logs-and-errors.md#request-ids)) |
 | `session_cookie_name` | `"_cybertrain_session"` | The session cookie's name |
-| `session_max_age` | `1209600` (2 weeks) | The session cookie's `Max-Age` in seconds; it restarts whenever the session changes |
+| `session_max_age` | `1209600` (2 weeks) | The session cookie's `Max-Age` in seconds; it restarts whenever the session changes, and on use with `session_refresh_interval` |
 | `session_absolute_max_age` | `1209600` (2 weeks) | The longest a session lives in seconds, however often it is used: an older cookie loads as an empty session. `0` turns the limit off |
+| `session_refresh_interval` | `0` (off) | Seconds after which a session that is only read gets its cookie again, so `session_max_age` counts from the last visit (see below). Must be smaller than `session_max_age`, or boot fails |
 | `session_secure` | `false` in development and test, `true` elsewhere | Marks the session cookie `Secure`; `SameSite=None` and `Partitioned` add `Secure` anyway |
 | `pool_size` | `4` | SQLite connections in the pool |
 | `static_files` | `true` | Whether `public/` is served; turn it off when a reverse proxy serves it |
@@ -113,6 +114,30 @@ Other attributes have no variable; `config/app.rb` sets them:
 | `max_upload_bytes` | `5242880` (5 MiB) | The largest single uploaded file; it must not exceed `max_body_bytes` |
 | `max_multipart_parts` | `128` | The most parts in one multipart body, text fields included; at most 4096 |
 | `upload_root` | `"storage/uploads"` | Where `Cybertrain::BlobStore` writes; created on the first upload, not at boot |
+
+**Sliding session expiry:** by default `session_max_age` counts from the
+session's last change, so a visitor who only reads pages is signed out that
+long after signing in. To keep a sign-in for 30 days since the last visit,
+and 90 days at most:
+
+```ruby
+c.session_max_age = 30.days
+c.session_absolute_max_age = 90.days
+c.session_refresh_interval = 1.day
+```
+
+A request whose cookie was written at least `session_refresh_interval` ago
+gets it again with a fresh `Max-Age`, never past `session_absolute_max_age`;
+raise that one too, since both are two weeks by default. An empty session
+gets no cookie, and neither does a response a shared cache may store, one
+whose `Cache-Control` has neither `private` nor `no-store` (`public: true`,
+or a `no-cache` of your own): the next request whose response has one of
+them, or no `Cache-Control`, does. A session with a lifetime of its
+own (`session.stamp_lifetime!`, which generated authentication calls at
+every sign-in) does not slide. The cookie holds the session as that request
+read it, so it can undo a change, a sign-out included, that another request
+of the same browser made at the same moment: where a sign-out must hold, end
+the sign-in in the database too.
 
 **CSRF-exempt prefixes:** `csrf_exempt_prefixes` is for an endpoint that
 programs call with a credential of their own, such as `"/api/"`. Each prefix
