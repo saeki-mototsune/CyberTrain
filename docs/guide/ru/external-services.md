@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 98acf90c9babf552cffa191607ebb7454680c2aeea2ccf369132a5dd84efd02c
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -530,7 +530,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # никогда не содержит пароль
+  Cybertrain.logger.warn("mail: #{e.message}")   # никогда не содержит ни пароля, ни адреса
 end
 
 # Или явные настройки, в обход Config:
@@ -572,9 +572,18 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   пользователь (сервер должен предлагать PLAIN), `MAIL FROM`, по одному
   `RCPT TO` на получателя, `DATA`, `QUIT`. Ответ с другим кодом — это
   `Mailer::RejectedError`, чей `smtp_code` — код сервера (421, 535,
-  550, ...), а сообщение содержит шаг и текст сервера. Возвращаемое значение —
+  550, ...), а сообщение содержит сервер, шаг и код
+  (`smtp.example.com:465: RCPT TO rejected with 550`). Возвращаемое значение —
   ответ сервера на сообщение (`"250 2.0.0 Ok: queued
   as ..."`).
+- **В сообщении об ошибке нет адресов.** Именно сообщение остаётся в логах, в
+  `last_error` задачи и в отчётах об ошибках, поэтому ни одна `Mailer::Error`
+  не называет в нём отправителя или получателя. Подробности `RejectedError`
+  доступны только через её методы чтения: `smtp_step` (`"AUTH"`,
+  `"MAIL FROM"`, `"RCPT TO"`, `"DATA"`, ...), `smtp_reply` (текст сервера, в
+  котором часто приводится адрес) и `smtp_recipient` (отвергнутый адрес, `""`,
+  если шаг — не `RCPT TO`). Записывайте последние два только туда, где адрес
+  можно хранить.
 - **Сообщение:** `Date`, `From`, `To`, `Subject`, `MIME-Version: 1.0`,
   `Content-Type: text/plain; charset=UTF-8` (про HTML-письмо — ниже). Тема не в ASCII кодируется по
   RFC 2047 (`=?UTF-8?B?...?=`, с разбиением между символами). Концы строк тела

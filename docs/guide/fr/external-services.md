@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 98acf90c9babf552cffa191607ebb7454680c2aeea2ccf369132a5dd84efd02c
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -555,7 +555,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # ne contient jamais le mot de passe
+  Cybertrain.logger.warn("mail: #{e.message}")   # ne contient jamais ni le mot de passe ni une adresse
 end
 
 # Ou des réglages explicites, sans passer par Config :
@@ -601,9 +601,19 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   PLAIN), `MAIL FROM`, un `RCPT TO` par destinataire, `DATA`, `QUIT`. Une
   réponse avec un autre code est une `Mailer::RejectedError` dont le
   `smtp_code` est celui du serveur (421, 535, 550, ...) et dont le message
-  contient l’étape et le texte du serveur. La valeur de retour est la réponse
+  contient le serveur, l’étape et le code
+  (`smtp.example.com:465: RCPT TO rejected with 550`). La valeur de retour est la réponse
   du serveur au message (`"250 2.0.0 Ok: queued
   as ..."`).
+- **Le message d’une erreur ne contient aucune adresse.** C’est le message que
+  conservent les journaux, le `last_error` d’un job et les rapports
+  d’erreur&nbsp;: aucune `Mailer::Error` n’y nomme donc l’expéditeur ni un
+  destinataire. Une `RejectedError` donne les détails dans ses lecteurs, et là
+  seulement&nbsp;: `smtp_step` (`"AUTH"`, `"MAIL FROM"`, `"RCPT TO"`,
+  `"DATA"`, ...), `smtp_reply` (le texte du serveur, qui cite souvent
+  l’adresse) et `smtp_recipient` (l’adresse refusée, `""` quand l’étape n’est
+  pas `RCPT TO`). Ne journalisez les deux derniers que là où une adresse peut
+  être conservée.
 - **Le message&nbsp;:** `Date`, `From`, `To`, `Subject`, `MIME-Version: 1.0`,
   `Content-Type: text/plain; charset=UTF-8` (pour un message HTML, voir
   plus bas). Un sujet non ASCII est encodé selon

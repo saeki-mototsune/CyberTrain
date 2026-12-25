@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 98acf90c9babf552cffa191607ebb7454680c2aeea2ccf369132a5dd84efd02c
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -211,7 +211,7 @@ require "cybertrain/mailer"
 begin
   Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello #{user.name},\n...")
 rescue Cybertrain::Mailer::Error => e
-  Cybertrain.logger.warn("mail: #{e.message}")   # パスワードは決して含まない
+  Cybertrain.logger.warn("mail: #{e.message}")   # パスワードもアドレスも決して含まない
 end
 
 # または、Config を経由せず明示的に設定する：
@@ -233,8 +233,9 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 - **TLS のモード。** `starttls` は平文で接続し、サーバーが STARTTLS を提供することを求め（なければ `Mailer::TLSError`）、他に何かを話す前にアップグレードします。サーバーが STARTTLS の応答の後に平文で送ってきたバイトが応答として読まれることはありません（ハンドシェイクがそこで失敗し、`Mailer::TLSError` になります）。`tls` は最初のバイトから TLS を話します（ポート 465）。どちらも HTTP クライアントと同じく証明書を `host` に対して検証し（IP アドレスではなくホスト名を指定してください）。`none` は平文で、同じマシン上のリレーやテストサーバー向けです：ユーザーが設定されている場合、ホストがループバックアドレスに解決されない限り拒否し（接続する前に `Mailer::InsecureError`）、解決される場合はそのループバックアドレスにだけ接続します。
 - **パスワードがログに出たり表示されたりすることはない。** 起動バナー、`help`、ログ、どのエラーメッセージにも含まれず、送られるのは TLS 越しに（またはループバックへ）AUTH PLAIN コマンドの中だけです。パスワードを保持している `Mailer` や `Config` を `p` や `inspect` しないでください。
 - **すべての待ちに上限がある。** [外向きの HTTP](#outbound-http) と同じく：接続、TLS の各手順、各応答は最大 `timeout` 秒（デフォルトは 10）待ち、配信全体では最大 `deadline` 秒（デフォルトは 60）待ちます。それを超えると `Mailer::TimeoutError` です。名前解決は呼び出したスレッドをブロックします。
-- **やり取り：** 220 の挨拶、`EHLO`（名前は `helo:`。デフォルトは `localhost`）、`STARTTLS` と再度の `EHLO`、ユーザーが設定されていれば `AUTH PLAIN`（サーバーが PLAIN を提供する必要があります）、`MAIL FROM`、受信者ごとに 1 つの `RCPT TO`、`DATA`、`QUIT`。それ以外のコードの応答は `Mailer::RejectedError` で、その `smtp_code` はサーバーのもの（421、535、550 など）、メッセージには手順とサーバーのテキストが含まれます。戻り値は、メッセージに対するサーバーの応答です（`"250 2.0.0 Ok: queued
+- **やり取り：** 220 の挨拶、`EHLO`（名前は `helo:`。デフォルトは `localhost`）、`STARTTLS` と再度の `EHLO`、ユーザーが設定されていれば `AUTH PLAIN`（サーバーが PLAIN を提供する必要があります）、`MAIL FROM`、受信者ごとに 1 つの `RCPT TO`、`DATA`、`QUIT`。それ以外のコードの応答は `Mailer::RejectedError` で、その `smtp_code` はサーバーのもの（421、535、550 など）、メッセージにはサーバー、手順、コードが含まれます（`smtp.example.com:465: RCPT TO rejected with 550`）。戻り値は、メッセージに対するサーバーの応答です（`"250 2.0.0 Ok: queued
   as ..."`）。
+- **エラーのメッセージにアドレスは入らない。** ログ、ジョブの `last_error`、エラー報告に残るのはメッセージなので、どの `Mailer::Error` も、送信者や受信者をメッセージに書きません。`RejectedError` の詳細は、次のリーダーだけが返します：`smtp_step`（`"AUTH"`、`"MAIL FROM"`、`"RCPT TO"`、`"DATA"` など）、`smtp_reply`（サーバーのテキスト。アドレスが引用されていることがよくあります）、`smtp_recipient`（拒否されたアドレス。手順が `RCPT TO` でなければ `""`）。後の 2 つは、アドレスを残してよい場所にだけ記録してください。
 - **メッセージ：** `Date`、`From`、`To`、`Subject`、`MIME-Version: 1.0`、`Content-Type: text/plain; charset=UTF-8`（HTML のメッセージは下記）。ASCII 以外を含む件名は RFC 2047 でエンコードされます（`=?UTF-8?B?...?=`。文字の境界で分割されます）。本文の改行は CRLF になり、`.` で始まる行はドットスタッフィングされます。`Content-Transfer-Encoding` は、ASCII なら `7bit`、UTF-8 でサーバーが 8BITMIME を広告していれば `8bit`（`MAIL FROM
   ... BODY=8BITMIME` 付き）、それ以外や 998 バイトより長い行がある場合は `base64` です。`Message-ID` は追加しません（サブミッションサーバーが追加します）。
 - **拒否されるもの。** 接続する前に `ArgumentError` で：素の ASCII の `local@domain`（`<>`、空白、カンマ、引用符、CR、LF は不可。最大 254 バイト）でも `Name <local@domain>`（[表示名](#cc-bcc-display-names-interceptors-and-previews)）でもないアドレス、CR、LF、NUL を含む（ヘッダーインジェクション）または 998 バイトを超える件名、有効な UTF-8 でない、または NUL を含む本文、100 を超える受信者。`to:` は 1 つのアドレス、またはカンマで区切った複数のアドレスを受け取ります。

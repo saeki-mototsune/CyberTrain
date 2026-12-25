@@ -48,7 +48,7 @@ module Cybertrain
   #   begin
   #     Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello!\n")
   #   rescue Cybertrain::Mailer::Error => e
-  #     Cybertrain.logger.warn("mail: #{e.message}") # never contains the password
+  #     Cybertrain.logger.warn("mail: #{e.message}") # never contains the password or an address
   #   end
   # @example explicit settings
   #   mailer = Cybertrain::Mailer.new(host: "smtp.example.com", user: "app", password: ENV["SMTP_PASSWORD"].to_s,
@@ -60,7 +60,9 @@ module Cybertrain
   # @api public
   class Mailer
     # The base of every error a delivery raises. Messages name the server
-    # (host:port) and the step, never the password.
+    # (host:port) and the step, never the password and never a sender's or
+    # recipient's address: a message goes into logs, a job's `last_error`
+    # and error reports.
     # @api public
     class Error < StandardError
     end
@@ -97,6 +99,13 @@ module Cybertrain
 
     # The server answered a step with a code other than the one that step
     # needs (a 4xx or 5xx): a greeting of 421, a 535 to AUTH, a 550 to RCPT.
+    # The message is the server, the step and the code
+    # ("smtp.example.com:465: RCPT TO rejected with 550"). The refused
+    # address and the server's text, which often quotes it, are only in
+    # {#smtp_recipient} and {#smtp_reply}.
+    # @example
+    #   rescue Cybertrain::Mailer::RejectedError => e
+    #     user.update(email_bounced: true) if e.smtp_step == "RCPT TO" && e.smtp_code == 550
     # @api public
     class RejectedError < Error
       # The SMTP reply code, e.g. 550.
@@ -104,9 +113,31 @@ module Cybertrain
       # @api public
       attr_reader :smtp_code
 
-      def initialize(message, code)
+      # The step the server refused: "the greeting", "EHLO", "STARTTLS",
+      # "AUTH", "MAIL FROM", "RCPT TO", "DATA" or "the message" (the reply
+      # after its last line).
+      # @return [String]
+      # @api public
+      attr_reader :smtp_step
+
+      # The server's reply, code included, its lines joined with " / ", as
+      # printable ASCII and at most 300 bytes. It may quote an address, so
+      # it is not in the message.
+      # @return [String]
+      # @api public
+      attr_reader :smtp_reply
+
+      # The recipient's address refused at "RCPT TO", "" at another step.
+      # @return [String]
+      # @api public
+      attr_reader :smtp_recipient
+
+      def initialize(message, code, step = "", reply = "", recipient = "")
         super(message)
         @smtp_code = code
+        @smtp_step = step
+        @smtp_reply = reply
+        @smtp_recipient = recipient
       end
     end
 
@@ -117,10 +148,26 @@ module Cybertrain
     # per-wait timeout and the delivery's deadline ({Net::Timer}), and
     # records which step each command is, so an error names it. Internal.
     class SmtpClient < ::Net::SMTP
-      attr_writer :mail_step
+      # The step goes into every error's message, so it never holds an
+      # address: a RCPT TO's is in mail_recipient.
+      def mail_step=(step)
+        @mail_step = step
+        @mail_recipient = ""
+      end
 
       def mail_step
         @mail_step || "the greeting"
+      end
+
+      def start_recipient(address)
+        self.mail_step = "RCPT TO"
+        @mail_recipient = address
+        nil
+      end
+
+      # The address of the RCPT TO under way, "" at another step.
+      def mail_recipient
+        @mail_recipient || ""
       end
 
       def mail_label
@@ -158,7 +205,7 @@ module Cybertrain
       end
 
       def authenticate(user, secret, authtype = :plain)
-        @mail_step = "AUTH (authentication)"
+        @mail_step = "AUTH"
         unless capable_plain_auth?
           raise Mailer::ProtocolError, "#{@mail_label}: the server does not offer AUTH PLAIN"
         end
@@ -524,9 +571,7 @@ module Cybertrain
         raise TLSError, "#{label}: the server does not offer STARTTLS; use tls \"tls\" (port 465) or \"none\""
       rescue ::Net::SMTPAuthenticationError, ::Net::SMTPServerBusy, ::Net::SMTPSyntaxError,
              ::Net::SMTPFatalError => e
-        code = e.response.status.to_i
-        rejection = "#{label}: #{client.mail_step} rejected: #{Mailer.reply_summary(e.response.string)}"
-        raise RejectedError.new(rejection, code)
+        raise Mailer.rejection(client, e.response.status.to_i, e.response.string)
       rescue ::Net::SMTPUnknownError
         raise ProtocolError, "#{label}: the server's reply is not SMTP"
       rescue ::Net::ReadTimeout
@@ -571,7 +616,7 @@ module Cybertrain
       end
       i = 0
       while i < recipients.size
-        client.mail_step = "RCPT TO <#{recipients[i]}>"
+        client.start_recipient(recipients[i])
         Mailer.expect_reply(client, client.rcptto(recipients[i]), 250, 251)
         i += 1
       end
@@ -590,7 +635,16 @@ module Cybertrain
       got = reply.status.to_i
       return nil if got == code || got == also
 
-      raise RejectedError.new("#{client.mail_label}: #{client.mail_step} rejected: #{Mailer.reply_summary(reply.string)}", got)
+      raise Mailer.rejection(client, got, reply.string)
+    end
+
+    # The RejectedError for a reply of `code` to the client's current step.
+    # The message leaves out the address and the server's text, which often
+    # quotes it; both are in the error's readers.
+    def self.rejection(client, code, raw)
+      step = client.mail_step
+      RejectedError.new("#{client.mail_label}: #{step} rejected with #{code}", code, step, Mailer.reply_summary(raw),
+                        client.mail_recipient)
     end
 
     # QUIT, and its 221 if it comes; the message is already accepted, so a
@@ -605,8 +659,8 @@ module Cybertrain
 
     # "550 5.1.1 no such user": a reply's lines, the code and separator of
     # each after the first removed, joined with " / ", at most
-    # MAX_REPLY_SHOWN bytes of printable ASCII (a reply goes into an error
-    # message, which goes into a log).
+    # MAX_REPLY_SHOWN bytes of printable ASCII (an application may log what
+    # {.deliver} answers, or {RejectedError#smtp_reply}).
     def self.reply_summary(raw)
       lines = raw.split("\n")
       text = String.new
