@@ -175,7 +175,7 @@ from there, from `cybertrain new` to `cybertrain build`.
   (`./build/bin/gen`; `spin build NAME -- --incremental` when a Ruby file
   is newer than `build/bin/NAME`; `spin run NAME`, or `spin run NAME --
   PORT`).
-- `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]` builds
+- `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]` builds
   NAME with `app/views/` and `public/` embedded and assembles `dist/` (the
   binary, `public/`, `storage/`, `tmp/`). With `--static` the binary needs no
   shared library ([Static binaries](how-it-works.md#static-binaries)), and
@@ -183,18 +183,35 @@ from there, from `cybertrain new` to `cybertrain build`.
   ([Building for another system](how-it-works.md#building-for-another-system)).
   With `--desktop` it is a program for its user's own computer, as one file
   ([An application for its user's own computer](how-it-works.md#an-application-for-its-users-own-computer)).
-  With `--no-embed-public`, `public/` is not embedded.
+  With `--no-embed-public`, `public/` is not embedded. The rules of
+  `cybertrain check` run first; `--skip-check` goes without them.
 - `cybertrain console` opens IRB over the application, run by Fluxpinel
   ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
+- `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
   generates and runs every test under `test/` as one program, keeping the
   tests the arguments name: under CRuby, without Spinel, or with
   `--compiled` compiled as a release is (again only when something
   changed), the run that says a change is done (see
-  [Testing an app](testing.md#running-the-tests)).
-- `cybertrain check` says whether `spin.lock` and `gen/` are current, without
-  Spinel and without writing a file; it exits 1 when one is stale
-  ([Continuous integration](testing.md#continuous-integration)).
+  [Testing an app](testing.md#running-the-tests)). The rules of
+  `cybertrain check` run first here too, unless `--skip-check` is given.
+- `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` finds
+  partials, helpers, routes, actions and translations that the code names and
+  the application does not have, and says whether `spin.lock` and `gen/` are
+  current, without Spinel and without writing a file; it exits 1 for an error.
+  `--format=json` is for a program, `--strict` makes a warning fail too, and
+  `--enable` runs a rule that is off by default
+  ([Checking an application](check.md)).
+- `cybertrain gen` writes `gen/` again from the application's declarations,
+  without Spinel and without running the rules or the tests. `cybertrain
+  server`, `build` and `test` do it by themselves.
+- `cybertrain port --report RAILS_APP [--full | --json]` reads a Rails
+  application, without running it, and prints what a port to CyberTrain
+  takes ([Ask for a report](migrating-from-rails.md#ask-for-a-report)).
+- `cybertrain port --record RAILS_APP` puts a request recorder into a Rails
+  application, and `cybertrain port --compare RECORDING [--only PATH]
+  [--accept FILE] [--url URL] [--full]` replays the recording on the
+  CyberTrain application in this directory and prints what it answers
+  differently ([Compare the answers](migrating-from-rails.md#compare-the-answers)).
 - `cybertrain update [VERSION] [--skip-test]` moves the application to this
   command's release: it edits `spin.toml`, `spin.lock`, the `Dockerfile`
   and the CI workflow, then relocks and runs the tests, compiled; `--skip-test` makes

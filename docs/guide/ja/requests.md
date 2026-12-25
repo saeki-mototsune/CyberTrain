@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: cd65f4288058f85874b0973b74b503c2da73d9f131577bf9f14a28c1a0db487a
+source_sha256: 7209fb20e2e21a2260eedc57c7cbc5a197b5373bde7f87cfb62d49823cf77b83
 ---
 # リクエスト
 
@@ -408,7 +408,7 @@ class AdminController < ApplicationController
 end
 ```
 
-`skip_after_action :log_response, only: :health` は、`skip_before_action` が before コールバックを外すのと同じように、名前付きの after コールバックを外します。
+`skip_after_action :log_response, only: [:health]` は、`skip_before_action` が before コールバックを外すのと同じように、名前付きの after コールバックを外します。
 
 ## クエリ文字列とボディ
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: cd65f4288058f85874b0973b74b503c2da73d9f131577bf9f14a28c1a0db487a
+source_sha256: 7209fb20e2e21a2260eedc57c7cbc5a197b5373bde7f87cfb62d49823cf77b83
 ---
 # 请求
 
@@ -401,7 +401,7 @@ class AdminController < ApplicationController
 end
 ```
 
-`skip_after_action :log_response, only: :health` 像 `skip_before_action` 移除 before 回调那样，移除一个有名称的 after 回调。
+`skip_after_action :log_response, only: [:health]` 像 `skip_before_action` 移除 before 回调那样，移除一个有名称的 after 回调。
 
 ## 查询字符串与请求体
 

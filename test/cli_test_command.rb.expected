@@ -7,7 +7,9 @@ ok   by default gen and the tests run under CRuby: no toolchain, no compile
 ok   a run that never started (2: the database refused) says nothing of how it ran
 ok   without a CRuby that runs the preview: the reason, exit 2, and no compile instead
 ok   gen's own failure under CRuby exits 1 and runs no test
-ok   --compiled is the command's own word: before `--`, not -n's value
+ok   --compiled and --skip-check are the command's own words: before `--`, not -n's value
+ok   an error of the rules stops either run before anything else, and --skip-check goes without them
+ok   rules that cannot run stop nothing, and one line says why
 ok   --compiled: gen, the compile when stale, then the run with the arguments and its status
 ok   a failed compile exits 1, runs nothing and leaves no binary or record
 ok   from the application's directory, absolute and ./ file arguments
@@ -22,8 +24,12 @@ ok   a path through a symlink means the same as its real spelling
 ok   the compile command
 ok   the run passes each argument as one word and answers the binary's status
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
-error: no spin.toml with a [package] name here; run this inside a cybertrain application
+cannot check: no spin.toml with a [package] name here; run this inside a cybertrain application
+{"version":1,"status":"unavailable","reason":"no spin.toml with a [package] name here; run this inside a cybertrain application","summary":{"errors":0,"warnings":0,"disabled":0,"unjudged":0},"skipped":[],"findings":[]}
 ok   cybertrain test and check outside an application
-ok   check: spin.lock and gen/ under CRuby, each said, 1 when either is stale
-ok   check without a CRuby that runs gen, or with arguments: exit 2
-26 tests, 171 assertions, 0 failures
+ok   check: the framework's program, told what spin.lock is, and its exit status
+ok   gen: the generator's source under CRuby, and its exit status; 2 without a CRuby
+ok   the rules' exit status, 2 when a signal ended them; in the application's directory
+ok   check without a CRuby, packages or a framework that has the rules, or with other arguments: exit 2
+ok   check --format=json without an answer is JSON all the same
+31 tests, 224 assertions, 0 failures

@@ -758,7 +758,7 @@ class AdminController < ApplicationController
 end
 ```
 
-`skip_after_action :log_response, only: :health` removes a named after
+`skip_after_action :log_response, only: [:health]` removes a named after
 callback the way `skip_before_action` removes a before callback.
 
 ## Query strings and bodies

@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: cd65f4288058f85874b0973b74b503c2da73d9f131577bf9f14a28c1a0db487a
+source_sha256: 7209fb20e2e21a2260eedc57c7cbc5a197b5373bde7f87cfb62d49823cf77b83
 ---
 # Requêtes
 
@@ -484,7 +484,7 @@ class AdminController < ApplicationController
 end
 ```
 
-`skip_after_action :log_response, only: :health` retire un callback after nommé comme `skip_before_action` retire un callback before.
+`skip_after_action :log_response, only: [:health]` retire un callback after nommé comme `skip_before_action` retire un callback before.
 
 ## Chaînes de requête et corps
 

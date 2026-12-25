@@ -110,4 +110,31 @@ test "malformed locals comment is a SyntaxError" do
   assert_equal "p/_form:1: bad strict locals entry 'post' (expected name:)", msg
 end
 
+test "a tag's src_at is where its code starts in the source, on its own line" do
+  src = "é\n<p class=\"<%=\n  post.title %>\">\n  <%- if x -%>\nb<%# note %>"
+  tokens = Lexer.tokenize(src, "t").select { |t| t.kind != :text }
+  assert_equal ["post.title", "if x", "note"], tokens.map { |t| src[t.src_at, t.tag_text.length].to_s }
+  # line stays the first line of the tag.
+  assert_equal [2, 4, 5], tokens.map { |t| t.line }
+  texts = Lexer.tokenize("ab<%= x %>cd", "t").select { |t| t.kind == :text }
+  assert_equal [0, 10], texts.map { |t| t.src_at }
+end
+
+# Where the SyntaxError of src is, as the rest of its line from there.
+def fault(src)
+  at = -1
+  begin
+    Lexer.strict_locals(Lexer.tokenize(src, "t"), "t")
+  rescue Cybertrain::Template::SyntaxError => e
+    at = e.src_at
+  end
+  src[at, src.length - at].to_s
+end
+
+test "a lexer error says where it is" do
+  assert_equal "<%= x\n", fault("a\nb <%= x\n")
+  assert_equal "locals: post %>", fault("<%# locals: post %>")
+  assert_equal "locals: (a) %>", fault("<%#  locals: (a) %>")
+end
+
 Cybertrain::Test.run!
