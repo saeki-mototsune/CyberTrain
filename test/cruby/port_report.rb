@@ -331,7 +331,7 @@ class PortDataTest < Cybertrain::Test::Case
 
   test "the gem has every file of the command" do
     listed = Gem::Specification.load("#{ROOT}/cybertrain.gemspec").files.grep(%r{\Acybertrain/cli/port})
-    assert_equal Dir.glob("cybertrain/cli/port{.rb,/**/*.rb}", base: ROOT).sort, listed.sort
+    assert_equal Dir.glob("cybertrain/cli/port{.rb,/**/*.{rb,md}}", base: ROOT).sort, listed.sort
   end
 
   test "the command loads nothing the gem lacks" do

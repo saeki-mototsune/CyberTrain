@@ -39,6 +39,7 @@ module Cybertrain
           def initialize(asset_prefix:, session_cookie:, at: nil)
             @session_cookie = session_cookie.to_s
             @values = [Values.new(asset_prefix, at), Values.new(Values::CYBERTRAIN_ASSETS, at)]
+            @scripts = [[], []]
             @applied = Hash.new(0)
             @bindings = {}
           end
@@ -58,7 +59,7 @@ module Cybertrain
             # Of a failure here nothing else can be the same.
             return found if found.any? && replayed.status.to_i >= 500
 
-            headers = [recorded, replayed].each_with_index.map { |r, i| Headers.new(r.headers, @values[i]) }
+            headers = headers_of([recorded, replayed])
             responses = [recorded, replayed].map { |response| without_redirect_page(response) }
             found + header_differences(method, headers, responses, hosts) + cookie_differences(headers, at) +
               body_differences(responses, headers)
@@ -67,6 +68,16 @@ module Cybertrain
           private
 
           def count(rule, times = 1) = @applied[rule] += times
+
+          # Scripts are told by their place where both answers have some.
+          def headers_of(responses)
+            scripts = responses.map { |response| Headers.inline_scripts(response.body) }
+            @scripts = @scripts.zip(scripts).map { |known, found| known | found }
+            responses.each_with_index.map do |response, side|
+              given = scripts.any?(&:empty?) ? [[], @scripts[side]] : [scripts[side]]
+              Headers.new(response.headers, @values[side], *given)
+            end
+          end
 
           def status(method, recorded, replayed)
             ours = recorded.status.to_i
