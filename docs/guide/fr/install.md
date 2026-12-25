@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: de15cf48ce15fb768ec25f25ff3ebb85f7c644c2093ce60fe9666adaf3b1db9b
+source_sha256: ca8a04e5714d35b7121089ab99160e89057a63f68885fc8c901c623fa336033b
 ---
 # Installer cybertrain
 
@@ -317,8 +317,9 @@ son cache, `~/.cache/spin/packages/`, et épingle le commit dans `spin.lock`) et
 `./build/bin/gen` (compilé d’abord avec `SPIN_DEBUG=1 spin build gen`), un peu comme `rails new` lance `bundle install`, et affiche les
 étapes suivantes. Rien du framework n’est copié dans l’application&nbsp;;
 commitez `spin.toml` et `spin.lock`. `bin/<app>.rb` et `bin/db.rb` requièrent
-`cybertrain/core`, le framework sans ses sous-systèmes optionnels&nbsp;; les
-générateurs qui en demandent un ajoutent sa ligne
+`cybertrain/core`, le framework sans ses sous-systèmes optionnels, et
+contiennent une ligne commentée pour chacun d’eux&nbsp;; les générateurs qui en
+demandent un décommentent sa ligne
 ([Sous-systèmes](how-it-works.md#subsystems)). Elle écrit aussi `AGENTS.md`,
 les instructions destinées aux agents de programmation IA (ce qui distingue
 l’application de Rails et les vérifications à lancer avant de considérer une
