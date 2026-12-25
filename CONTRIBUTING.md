@@ -280,6 +280,7 @@ shard 0: 602 s of CPU instead of several thousand):
 script/test-bundle test/router.rb test/i18n.rb   # these files, as one program
 script/test-bundle --shard 2 10                  # script/test-shard's shard 2 of 10
 script/test-bundle --list --shard 2 10           # which files it bundles, which it leaves to spin test
+script/test-bundle --mysql                       # test/mysql/*.rb, against the server script/mysql-dev starts
 script/test-bundle --check-names                 # class names two bundled tests both define
 ```
 
@@ -297,7 +298,11 @@ runs `--check-names --strict`: a new test's classes need names no other
 bundled test (nor a fixture app it loads) uses, such as the file's name in
 front (`HttpClientGzipOutcome` in test/http_client_gzip.rb). A test that
 loads a fixture app other than gen_app, or reopens one of gen_app's classes,
-is marked standalone, as is one whose generated-shape model or controller
+is marked standalone, or `# cybertrain-test: bundle <name> -- <why>` when other
+tests can share a program with it: the files of one `<name>` (the tests of one
+fixture app, or those that load `cybertrain/test_help`) are built as a program
+of their own, and `script/test-groups` keeps them in one shard. Standalone, too,
+is one whose generated-shape model or controller
 must keep a name another test uses (the framework finds a model's callbacks
 by `model_name`, a controller's templates by its class's name). CI's
 framework-tests shards run `script/test-bundle --fallback --shard I 10`
@@ -358,8 +363,10 @@ server reached by another name. No program creates or drops a database but
 databases of the same server, `cybertrain_tdb_test` and `cybertrain_tdb`
 (the URL with the name swapped), which `script/mysql-dev` and CI's
 `mysql-tests` job create when the server starts. CI's `mysql-tests` job runs
-`script/test-mysql` against a service container of the same image, in three
-shards.
+`script/test-bundle --fallback --mysql --shard I 2` against a service container
+of the same image: each shard's programs are built as one, as
+[above](#one-program-for-many-tests), and those that cannot share it run under
+`script/test-mysql`.
 
 `script/test-mysql --blog` runs examples/blog's tests on MySQL: it copies the
 blog into a temporary directory, makes its `bin/blog.rb` and `bin/db.rb`
@@ -535,7 +542,7 @@ runner's systemd; it changes the machine, so elsewhere run it in a container
 with systemd (`CROSS_E2E_SYSTEMD=1`). CI does not run it for a change of the
 guide alone: run it yourself after one to those files and commands.
 
-Its `mysql-tests` jobs run the MySQL integration tests (`script/test-mysql`,
+Its `mysql-tests` jobs run the MySQL integration tests (`script/test-bundle --mysql`,
 [above](#the-mysql-tests)) against a MySQL server in a service container, and
 its `mysql-blog` job runs examples/blog's tests on MySQL (`script/test-mysql --blog`).
 

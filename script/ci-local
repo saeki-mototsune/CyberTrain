@@ -310,7 +310,7 @@ def full_plan(jobs)
       linux? ? add.("every test under CRuby", "script/preview-parity") : notes << "script/preview-parity runs on Linux only"
     when "api-docs" then add.("the API reference", "script/api-docs")
     when "preview-e2e" then add.("the CRuby preview end to end", "script/preview-e2e") if linux?
-    when "mysql-tests" then add.("test/mysql/*.rb", "script/test-mysql") if mysql
+    when "mysql-tests" then add.("test/mysql/*.rb", "script/test-bundle", "--fallback", "--mysql") if mysql
     when "mysql-blog" then add.("examples/blog on MySQL", "script/test-mysql", "--blog") if mysql
     end
   end

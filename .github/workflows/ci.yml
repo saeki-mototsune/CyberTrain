@@ -644,10 +644,11 @@ jobs:
           key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # The MySQL adapter's integration tests, test/mysql/*.rb, against a MySQL
-  # server in a service container: script/test-mysql compiles the programs
-  # (several at once, reusing the binaries of those whose files did not
-  # change, kept in actions/cache as framework-tests keeps its own) and
-  # compares each one's output with its snapshot (`spin test` and the shards
+  # server in a service container: script/test-bundle --mysql builds a
+  # shard's as one program, as framework-tests does with its own (those it
+  # cannot bundle run under script/test-mysql, several compiled at once; both
+  # reuse what did not change, kept in actions/cache), and compares each
+  # one's output with its snapshot (`spin test` and the shards
   # above glob test/*.rb only; the MySQL unit tests, test/mysql_*.rb, need
   # no server and run there). The server is the one script/mysql-dev starts
   # (the same image tag), with one difference in how: a service container
@@ -665,10 +666,9 @@ jobs:
   # test/mysql/db_cli.rb creates and drops a database, its own
   # cybertrain_cli_test, through the CLI), and cybertrain_blog_test, as
   # script/mysql-dev does.
-  # Three shards, each with its own server (the programs share the tables
-  # of the database they run on, so one server runs them one at a time):
-  # on 96b5508 the twenty programs in one job passed its 30 minutes on a
-  # ubuntu-26.04 runner, compiling. A shard takes the sorted programs at
+  # Two shards, each with its own server (the programs share the tables
+  # of the database they run on, so one server runs them one at a time).
+  # A shard takes the sorted programs at
   # positions shard, shard + job-total, ... The `mysql-blog` job beside it
   # runs examples/blog's tests on MySQL (`script/test-mysql --blog`: a copy
   # whose bin/blog.rb and bin/db.rb require cybertrain/mysql, its test
@@ -687,7 +687,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        shard: [0, 1]
     services:
       mysql:
         image: mysql:8.0.46
@@ -730,8 +730,8 @@ jobs:
       - uses: ./.github/actions/setup-spinel
         id: spinel
 
-      # As framework-tests keeps spin test's binaries: one entry per shard,
-      # script/test-mysql's binaries (build/test-mysql, compiled at -O2).
+      # As framework-tests keeps its own: one entry per shard, the shard's
+      # bundle and script/test-mysql's binaries (all compiled at -O2).
       - name: Name the test binaries' cache
         id: binaries
         env:
@@ -739,7 +739,7 @@ jobs:
           SPINEL: ${{ steps.spinel.outputs.spinel-tag }}
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
-        run: echo "prefix=test-binaries-1-mysql-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
+        run: echo "prefix=test-bundle-1-mysql-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
 
       - name: Restore the test binaries
         if: github.ref_type != 'tag'
@@ -757,19 +757,10 @@ jobs:
           CYBERTRAIN_TEST_BINARIES: ${{ runner.temp }}/test-binaries
         run: |
           spinel --version
-          files=$(printf '%s\n' test/mysql/*.rb | LC_ALL=C sort | awk -v s="$SHARD" -v t="$TOTAL" '(NR - 1) % t == s')
-          # script/test-mysql with no file runs every program, which is not
-          # what an empty shard means (script/test-shard guards the same).
-          if [ -z "$files" ]; then
-            echo "shard $SHARD of $TOTAL has no programs"
-            exit 0
-          fi
-          echo "$files"
-          # shellcheck disable=SC2086
-          script/test-mysql $files
+          script/test-bundle --fallback --mysql --shard "$SHARD" "$TOTAL"
 
       - name: Save the test binaries
-        if: ${{ !cancelled() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
+        if: ${{ always() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-binaries

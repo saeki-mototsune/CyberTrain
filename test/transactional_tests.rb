@@ -1,3 +1,4 @@
+# cybertrain-test: bundle test_help -- it requires cybertrain/test_help, whose reset hooks run before every test of the program (D143)
 require "stringio"
 require "cybertrain"
 require "cybertrain/test_help/all"

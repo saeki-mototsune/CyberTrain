@@ -1,3 +1,4 @@
+# cybertrain-test: bundle test_help -- it requires cybertrain/test_help, whose reset hooks run before every test of the program (D143)
 ENV["CYBERTRAIN_ENV"] = "test"
 ENV.delete("CYBERTRAIN_MAIL_DELIVERY_METHOD")
 require "stringio"

@@ -1,3 +1,4 @@
+# cybertrain-test: bundle test_help -- it requires cybertrain/test_help, whose reset hooks run before every test of the program (D143)
 # The bundle's runner and boot (docs/design.md D83):
 # Cybertrain::Test::Bundle.run! over a hand-written table in the
 # shape gen/tests.rb hands over (two class-form classes and two

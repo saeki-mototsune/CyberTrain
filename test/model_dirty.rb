@@ -273,4 +273,4 @@ end
 
 Cybertrain::Test.run!
 
-# cybertrain-test: standalone -- loads the gen_dirty fixture models (Post), which gen_app defines differently (D143)
+# cybertrain-test: bundle gen_dirty -- the gen_dirty fixture defines Post, which gen_app defines differently (D143)
