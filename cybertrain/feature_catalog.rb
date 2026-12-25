@@ -26,7 +26,7 @@ module Cybertrain
       # HttpClient and TLS).
       ["telemetry", "cybertrain/telemetry", "", "", "", ""],
       # gen/app.rb requires it for an application with `agent:` routes.
-      ["agent", "cybertrain/agent", "", "", "", ""]
+      ["agent", "cybertrain/agent", "", "", "", "rate_limit cache"]
     ].freeze
 
     # Other framework files whose require loads a subsystem: [require

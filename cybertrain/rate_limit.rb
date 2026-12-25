@@ -274,7 +274,8 @@ module Cybertrain
     end
 
     # Forgets every count of every limiter: the `store: :memory` tables,
-    # and, when a limiter counts in the cache, the cache's rate-limit rows.
+    # and, when a limiter (or the framework, for access tokens) counts in the
+    # cache, the cache's rate-limit rows.
     # `cybertrain/test_help` calls it before every test, so that a test
     # suite that signs in in every test never reaches the sign-in limit.
     # @return [nil]
@@ -282,7 +283,8 @@ module Cybertrain
     #   the database is not reachable
     # @api public
     def self.reset_all!
-      shared = false
+      shared = @own_counts
+      @own_counts = false
       i = 0
       while i < ALL.length
         limit = ALL[i]
@@ -305,6 +307,42 @@ module Cybertrain
                   "AND cybertrain_cache.key < 'rate-limit;'")
       end
       nil
+    end
+
+    # What starts the scope of a count the framework keeps for itself, no
+    # controller's path: a space is not in one.
+    OWN_SCOPE = "cybertrain "
+
+    # Whether a count was made in the cache outside a declared limit, for
+    # {.reset_all!}.
+    @own_counts = false
+
+    # Counts one request for `scope` in the cache, in the fixed window of
+    # `within` seconds that {Cache.now} is in.
+    # @param scope [String]
+    # @param limit [Integer] requests allowed per window
+    # @param within [Integer] seconds
+    # @return [Integer] 0 while the scope is within its limit, else the
+    #   seconds until the window closes
+    # @raise [Cybertrain::DB::Error] when the database is not reachable
+    # @api private
+    def self.count_shared(scope, limit, within)
+      @own_counts = true if scope.start_with?(OWN_SCOPE)
+      now = Cache.now
+      count = Cache.increment("rate-limit:#{scope}:#{now / within}", expires_in: within)
+      count > limit ? within - now % within : 0
+    end
+
+    # What `scope` has to wait when its limit is used up, without counting:
+    # 0 while a request is left in the window. For a limit that counts only
+    # some requests ({.count_shared}) and refuses all.
+    # @return [Integer] seconds
+    # @raise [Cybertrain::DB::Error] when the database is not reachable
+    # @api private
+    def self.shared_wait(scope, limit, within)
+      now = Cache.now
+      count = Params.parse_int(Cache.read("rate-limit:#{scope}:#{now / within}").to_s, 0)
+      count >= limit ? within - now % within : 0
     end
 
     # The time the `store: :memory` limiters count with, in epoch seconds:
@@ -467,10 +505,7 @@ module Cybertrain
       if limit.memory_store?
         wait = limit.hit(scope, RateLimit.current_time)
       else
-        now = Cache.now
-        within = limit.period_seconds
-        count = Cache.increment("rate-limit:#{scope}:#{now / within}", expires_in: within)
-        wait = within - now % within if count > limit.limit_count
+        wait = RateLimit.count_shared(scope, limit.limit_count, limit.period_seconds)
       end
       return nil if wait == 0
 

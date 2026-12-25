@@ -1,0 +1,132 @@
+require "json"
+require "cybertrain/agent/tool"
+
+module Cybertrain
+  module Agent
+    # What a program's call came to, before a door (the REST one, Access)
+    # writes it to its response.
+    #
+    # The readers carry a prefix, as Tool's do.
+    # @api private
+    class Result
+      # @return [Integer] the HTTP status
+      attr_reader :result_status
+
+      # @return [Symbol] :json, :html (any text that is not JSON, in
+      #   #result_content_type), :empty, or :error, whose body is JSON
+      attr_reader :result_kind
+
+      # @return [String]
+      attr_reader :result_body
+
+      # @return [String] the id of the record the call was about, "" when it
+      #   is not known
+      attr_accessor :result_record_id
+
+      # The messages of each argument ("title", "slots_attributes[0].id") or
+      # attribute that was refused.
+      # @return [Hash{String => Array<String>}]
+      attr_accessor :result_errors
+
+      # @return [String] what an :error says in a sentence, "" for another kind
+      attr_accessor :result_message
+
+      # @return [Integer] seconds to wait before another call, 0 for none
+      attr_accessor :result_retry_after
+
+      # @return [String] the Content-Type of the body
+      attr_accessor :result_content_type
+
+      # @return [String] where the record is, or where the action redirected
+      #   a read; "" for neither
+      attr_accessor :result_location
+
+      # @return [Hash{String => String}] the action's own headers that go
+      #   with its answer
+      attr_accessor :result_headers
+
+      JSON_TYPE = "application/json; charset=utf-8"
+
+      # @param status [Integer]
+      # @param kind [Symbol]
+      # @param body [String]
+      def initialize(status, kind, body)
+        @result_status = status
+        @result_kind = kind
+        @result_body = body
+        @result_record_id = ""
+        @result_errors = Result.no_errors
+        @result_message = ""
+        @result_retry_after = 0
+        @result_content_type = JSON_TYPE
+        @result_location = ""
+        @result_headers = Result.no_headers
+      end
+
+      # An empty Hash of messages by name (typed: spikes/NOTES.md rule 9).
+      def self.no_errors
+        out = { "" => Field.no_words }
+        out.delete("")
+        out
+      end
+
+      # An empty Hash of headers.
+      def self.no_headers
+        out = { "" => "" }
+        out.delete("")
+        out
+      end
+
+      # A failure with the framework's own body:
+      # `{"error":"...","errors":{"title":["..."]},"retry_after":12}`, the last
+      # two when there are any.
+      # @param status [Integer]
+      # @param message [String]
+      # @param errors [Hash{String => Array<String>}]
+      # @param retry_after [Integer]
+      # @return [Result]
+      def self.failure(status, message, errors = Result.no_errors, retry_after = 0)
+        body = +"{\"error\":"
+        body << JSON.generate(message)
+        body << ",\"errors\":" << JSON.generate(errors) unless errors.empty?
+        body << ",\"retry_after\":" << retry_after.to_s if retry_after > 0
+        body << "}"
+        text = body.to_s
+        out = Result.new(status, :error, text)
+        out.result_message = message
+        out.result_errors = errors
+        out.result_retry_after = retry_after
+        out
+      end
+
+      # {.failure} for refused arguments or a record that is not valid.
+      # @param errors [Hash{String => Array<String>}]
+      # @return [Result]
+      def self.invalid(errors)
+        parts = Field.no_words
+        errors.each_key { |name| errors[name].each { |text| parts << "#{name} #{text}" } }
+        message = parts.join("; ")
+        Result.failure(422, message, errors)
+      end
+
+      # @param seconds [Integer]
+      # @return [Result]
+      def self.limited(seconds)
+        message = "Too many requests: try again in #{seconds} seconds"
+        Result.failure(429, message, Result.no_errors, seconds)
+      end
+
+      # The word the audit log has for the result.
+      # @return [String] "success", "redirected", "limited", "invalid",
+      #   "refused" or "error"
+      def result_word
+        return "error" if @result_status >= 500
+        return "limited" if @result_status == 429
+        return "invalid" if @result_status == 422
+        return "refused" if @result_status >= 400
+
+        @result_kind == :error ? "redirected" : "success"
+      end
+    end
+  end
+end

@@ -499,7 +499,7 @@ module Cybertrain
       app = Features.wrap_endpoints(app, c)
       # A loaded subsystem's entry that sends requests to the router itself
       # (Features.wrap_entry), without the session and the CSRF check.
-      app = Features.wrap_entry(app, @router, c)
+      app = Features.wrap_entry(app, @router, c, @name)
       # Only when a policy exists: an application without one keeps its
       # stack (and sends no CSP header, as in Rails).
       policy = c.content_security_policy_value

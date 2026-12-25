@@ -13,7 +13,8 @@ module Cybertrain
   # CYBERTRAIN_SESSION_PARTITIONED, CYBERTRAIN_MAX_PAGE, CYBERTRAIN_HTTP_ALLOW_PRIVATE,
   # CYBERTRAIN_WORKER, CYBERTRAIN_I18N_DEFAULT_LOCALE, CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS,
   # CYBERTRAIN_AUTH_LOCKOUT_PERIOD, CYBERTRAIN_AUTH_REMEMBER_FOR,
-  # CYBERTRAIN_AUTH_IDLE_TIMEOUT, CYBERTRAIN_TEST_CLOCK); config/app.rb then adjusts them:
+  # CYBERTRAIN_AUTH_IDLE_TIMEOUT, CYBERTRAIN_AGENT_RATE_LIMIT,
+  # CYBERTRAIN_AGENT_FAILURE_LIMIT, CYBERTRAIN_TEST_CLOCK); config/app.rb then adjusts them:
   #
   #   Cybertrain.configure do |c|
   #     c.port = 3000
@@ -1314,6 +1315,22 @@ module Cybertrain
     # @api public
     attr_accessor :auth_idle_timeout
 
+    # Requests a program may make with one access token in a minute
+    # (`agent:` in config/routes.rb), `60`, from
+    # `CYBERTRAIN_AGENT_RATE_LIMIT`; past it the answer is 429. `0` turns the
+    # limit off. A controller's own `rate_limit` counts besides.
+    # @return [Integer]
+    # @api public
+    attr_accessor :agent_rate_limit
+
+    # Requests with an access token that is not valid that one client address
+    # may make in a minute, `20`, from `CYBERTRAIN_AGENT_FAILURE_LIMIT`; past
+    # it every request with an access token from that address is answered 429
+    # until the minute is over. `0` turns the limit off.
+    # @return [Integer]
+    # @api public
+    attr_accessor :agent_failure_limit
+
     # The locales in effect: {#i18n_available_locales}, or just
     # {#i18n_default_locale} when that is empty.
     # @return [Array<Symbol>]
@@ -1689,6 +1706,8 @@ module Cybertrain
       @auth_failure_min_time = -1.0
       @auth_remember_for = Config.env_int("CYBERTRAIN_AUTH_REMEMBER_FOR", 2_592_000)
       @auth_idle_timeout = Config.env_int("CYBERTRAIN_AUTH_IDLE_TIMEOUT", 604_800)
+      @agent_rate_limit = Config.env_int("CYBERTRAIN_AGENT_RATE_LIMIT", 60)
+      @agent_failure_limit = Config.env_int("CYBERTRAIN_AGENT_FAILURE_LIMIT", 20)
     end
 
     # Declares the application's Content Security Policy: yields it to the

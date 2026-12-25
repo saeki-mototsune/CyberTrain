@@ -147,8 +147,9 @@ module Cybertrain
     # @param app [Object] the stack so far
     # @param router [Router] the application's router
     # @param config [Config]
+    # @param name [String] the application's name (Application.new's)
     # @return [Middleware, nil]
-    def feature_entry(app, router, config)
+    def feature_entry(app, router, config, name)
       nil
     end
 
@@ -479,12 +480,13 @@ module Cybertrain
     # @param app [Object]
     # @param router [Router]
     # @param config [Config]
+    # @param name [String] the application's name
     # @return [Object]
-    def self.wrap_entry(app, router, config)
+    def self.wrap_entry(app, router, config, name)
       out = app
       i = 0
       while i < ALL.size
-        wrapped = ALL[ORDER[i]].feature_entry(out, router, config)
+        wrapped = ALL[ORDER[i]].feature_entry(out, router, config, name)
         out = wrapped unless wrapped.nil?
         i += 1
       end

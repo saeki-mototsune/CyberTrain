@@ -514,7 +514,7 @@ class AgentCallFeature < Cybertrain::Feature
     "agent_call_test"
   end
 
-  def feature_entry(app, router, config)
+  def feature_entry(app, router, config, name)
     AgentCallEntry.new(app, router, config.env)
   end
 end

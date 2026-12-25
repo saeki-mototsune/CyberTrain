@@ -294,7 +294,12 @@ module Cybertrain
       add("DELETE", pattern, name, &handler)
     end
 
-    def call(ctx)
+    # The first route that takes the request, its captured segments in
+    # ctx.route_params; nil for none. It runs nothing, so what sends requests
+    # to the router (Context#agent_call) can ask which route one would take.
+    # @param ctx [Context]
+    # @return [Route, nil]
+    def matched_route(ctx)
       request = ctx.request
       segments = request.path_segments
       @routes.each do |route|
@@ -302,6 +307,16 @@ module Cybertrain
         next if captured.nil?
         next unless route.request_allowed?(ctx)
 
+        ctx.route_params = captured
+        return route
+      end
+      nil
+    end
+
+    def call(ctx)
+      request = ctx.request
+      route = matched_route(ctx)
+      unless route.nil?
         # A failed token (CsrfProtection deferred it because a controller
         # declared skip_forgery_protection) reaches only a handler that
         # checks it; any other route still answers 403 before it runs.
@@ -316,9 +331,10 @@ module Cybertrain
           not_found(ctx.response)
           return nil
         end
-        ctx.route_params = captured
-        request.format_extension = route.matched_extension(segments)
-        ctx.params = assemble_params(ctx, request, captured)
+        # An agent's formats are its Accept header's alone: with ".json" an
+        # action that has only HTML would answer 406 after it has saved.
+        request.format_extension = agent.nil? ? route.matched_extension(request.path_segments) : ""
+        ctx.params = assemble_params(ctx, request, ctx.route_params)
         route.handler.call(ctx)
         return nil
       end

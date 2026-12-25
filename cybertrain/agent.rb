@@ -3,9 +3,11 @@
 # gen/agent.rb, which registers a Tool per opted-in action and the
 # application's Store.
 require "cybertrain/feature"
+require "cybertrain/rate_limit"
 require "cybertrain/agent/schema"
 require "cybertrain/agent/tool"
 require "cybertrain/agent/store"
+require "cybertrain/agent/access"
 
 module Cybertrain
   # What programs may do in the application on a user's behalf.
@@ -59,6 +61,13 @@ module Cybertrain
 
     def feature_rank
       60
+    end
+
+    # Nothing to answer, and nothing in the request's way, without a tool.
+    def feature_entry(app, router, config, name)
+      return nil if Agent.tools.empty?
+
+      Agent::Access.new(app, router, name, config.agent_rate_limit, config.agent_failure_limit)
     end
   end
 end
