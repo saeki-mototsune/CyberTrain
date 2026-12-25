@@ -152,6 +152,7 @@ module Cybertrain
         ["Cybertrain::HttpClient::BadResponseError", "http_client"],
         ["Cybertrain::HttpParser::ParseError", "http/parser"],
         ["Cybertrain::InboundMail::TooLarge", "inbound_mail"],
+        ["Cybertrain::InvalidToken", "model/secure_password"],
         ["Cybertrain::Mailer::Error", "mailer"],
         ["Cybertrain::Mailer::TimeoutError", "mailer"],
         ["Cybertrain::Mailer::ConnectError", "mailer"],
@@ -183,6 +184,7 @@ module Cybertrain
         ["Cybertrain::QueryTooDeep", "http/query"],
         ["Cybertrain::QueryTooMany", "http/query"],
         ["Cybertrain::RecordInvalid", "model"],
+        ["Cybertrain::RecordNotDestroyed", "model"],
         ["Cybertrain::RecordNotFound", "model"],
         ["Cybertrain::Server::Rejected", "http/server"],
         ["Cybertrain::Session::CookieOverflow", "session"],
@@ -193,6 +195,7 @@ module Cybertrain
         ["Cybertrain::Template::RuntimeError", "template/ast"],
         ["Cybertrain::Template::CallSyntaxError", "template/ast"],
         ["Cybertrain::Template::MissingTemplate", "template/engine"],
+        ["Cybertrain::UnknownAttributeError", "model"],
         ["Cybertrain::UnknownCallback", "controller"],
         ["Cybertrain::UnsupportedMediaType", "http/multipart_form"],
         ["Cybertrain::Views::NoRoutes", "views"],
@@ -221,8 +224,8 @@ module Cybertrain
       PRELOADED_FILES = [
         "assets", "blob_store", "console", "controller", "db/error", "encryptor",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
-        "migration", "model", "pagination", "params", "rendering", "session", "stale_object_error", "template/ast",
-        "template/engine", "template/interpreter", "validator", "views"
+        "migration", "model", "model/secure_password", "pagination", "params", "rendering", "session",
+        "stale_object_error", "template/ast", "template/engine", "template/interpreter", "validator", "views"
       ]
 
       # The file (under cybertrain/, without .rb) defining a framework

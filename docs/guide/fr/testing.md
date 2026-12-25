@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: 6394a18836a51f610a0a96d13e10b3ed685aa5c2292ce5685654b811a374d0c3
+source_sha256: 29d79f08bc79621177435d65d8f0de476295efad2488272bea4492614bd92192
 ---
 # Tester une application
 
@@ -716,7 +716,8 @@ text:)` vérifie le dernier `render_inline` ou la dernière réponse de ce
 test (sans l’un ni l’autre il échoue&nbsp;: « No response yet ») et renvoie
 les éléments trouvés&nbsp;:
 
-- Sélecteurs&nbsp;: une balise, `.class`, `#id`, `[attr]`, `[attr="v"]`, des
+- Sélecteurs&nbsp;: une balise, `.class`, `#id`, `[attr]`, `[attr="v"]`,
+  `^=`, `$=` et `*=` pour le début, la fin ou une partie de la valeur, des
   composés (`a.btn[href="/x"]`), les combinateurs descendant et enfant
   (`>`), et une liste (`h1, h2`). Les pseudo-classes, `+` et `~`, les autres opérateurs d’attribut, une barre oblique inverse
   (`assert_select: CSS escapes (\) are not supported`) et la forme à bloc

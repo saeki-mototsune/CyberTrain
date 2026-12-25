@@ -93,7 +93,7 @@ test "a method a class, a record, a relation or an Array of records does not hav
      "User.first.sessions.each { |one| one.ip_address }"],
     ["User.normalise_email_address(\"x\")", 'User has no class method "normalise_email_address"',
      "User.normalize_email_address(\"x\")"],
-    ["Article.first.update!(title: \"x\")", 'Article has no method "update!"'],
+    ["Article.first.delete", 'Article has no method "delete"'],
     ["Article.all.to_a.where(title: \"x\")", 'an Array of Article records has no method "where", which is a relation\'s'],
     ["User.all.normalize_email_address(\"x\")", 'a relation of User has no method "normalize_email_address"'],
     ["Article.cover_url", 'Article has no class method "cover_url"']
@@ -152,6 +152,7 @@ test "a column or an association the model does not have" do
     ["Article.where(\"titel\" => \"x\")", article, "Article.where(\"title\" => \"x\")"],
     ["Article.where.not(titel: \"x\")", article, "Article.where.not(title: \"x\")"],
     ["Article.find_by(titel: \"x\")", article, "Article.find_by(title: \"x\")"],
+    ["Article.exists?(titel: \"x\")", article, "Article.exists?(title: \"x\")"],
     ["Article.order(:titel)", article, "Article.order(:title)"],
     ["Article.order(titel: :desc)", article, "Article.order(title: :desc)"],
     ["Article.order(\"id, titel DESC\")", article, "Article.order(\"id, title DESC\")"],
@@ -204,7 +205,6 @@ test "a query written as its method refuses it" do
     ["Article.where(\"id IN (?)\", [1, 2])", "an Array is no value for a `?`: it is not expanded"],
     ["Article.where.not(\"title = 'x'\")", "not takes a Hash of columns, not SQL"],
     ["Article.order(title: :up)", 'order takes :asc or :desc, not "up"'],
-    ["Article.exists?(1)", "exists? takes no argument, not 1"],
     ["Article.count(:title)", "count takes no argument, not 1"]
   ]
 end
@@ -226,22 +226,21 @@ end
 
 # --- model-unassignable-key ------------------------------------------------------------------
 
-test "a key a record drops" do
+test "a key a record has no attribute for" do
   assert_found "model-unassignable-key", [
-    ["Article.new(titel: \"x\")", 'Article has no attribute "titel": new drops it', "Article.new(title: \"x\")"],
-    ["Article.create!(\"titel\" => \"x\")", 'Article has no attribute "titel": create! drops it',
+    ["Article.new(titel: \"x\")", 'Article has no attribute "titel": new raises', "Article.new(title: \"x\")"],
+    ["Article.create!(\"titel\" => \"x\")", 'Article has no attribute "titel": create! raises',
      "Article.create!(\"title\" => \"x\")"],
-    ["Article.first.update(body: \"x\", titel: \"x\")", 'Article has no attribute "titel": update drops it',
+    ["Article.first.update(body: \"x\", titel: \"x\")", 'Article has no attribute "titel": update raises',
      "Article.first.update(body: \"x\", title: \"x\")"],
-    ["Article.first.assign_attributes({ titel: \"x\" })", 'Article has no attribute "titel": assign_attributes drops it',
+    ["Article.first.assign_attributes({ titel: \"x\" })", 'Article has no attribute "titel": assign_attributes raises',
      "Article.first.assign_attributes({ title: \"x\" })"],
-    ["Article.first.comments.create(boddy: \"x\")", 'Comment has no attribute "boddy": create drops it',
+    ["Article.first.comments.create(boddy: \"x\")", 'Comment has no attribute "boddy": create raises',
      "Article.first.comments.create(body: \"x\")"],
-    ["Article.first.update_attribute(:titel, \"x\")", 'Article has no attribute "titel": update_attribute drops it',
+    ["Article.first.update_attribute(:titel, \"x\")", 'Article has no attribute "titel": update_attribute raises',
      "Article.first.update_attribute(:title, \"x\")"],
-    # Written by a method alone, which none of them calls.
-    ["User.new(password: \"x\")", 'User has no attribute "password": new drops it'],
-    ["Sample.new(tag_list: \"x\")", 'Sample has no attribute "tag_list": new drops it']
+    ["Article.first.update!(titel: \"x\")", 'Article has no attribute "titel": update! raises',
+     "Article.first.update!(title: \"x\")"]
   ], SAMPLE
 end
 
@@ -257,6 +256,8 @@ test "silent: queries in every form they may have" do
     "Article.increment_counter(:cover_byte_size, 1, by: 2)", "Article.pluck(:id, :title)", "Article.select(:id, \"title\")",
     "Article.find_each(batch: 10) { |one| one.id }", "Article.where(title: \"x\").or(Article.where(id: 1)).first",
     "Article.first.touch", "Article.count_by(:title)", "Article.recent.page(1, per: 5)", "Article.none.exists?",
+    "Article.exists?(1)", "Article.exists?(title: \"x\")", "Article.recent.any?", "Article.first.update!(title: \"x\")",
+    "Article.first.destroy!",
     "Article.find_or_create_by(title: \"x\") { |one| one.body = \"y\" }", "Article.transaction { Article.count }",
     "Article.where(title: %w[a b]).ids", "Article.all.first.comments.where(body: \"x\").count"
   ]
@@ -268,7 +269,7 @@ test "silent: enums, a subclass, a concern, a store, an attribute, a scope on a 
     "Sample.moods", "Sample.first.calm?", "Sample.first.wild!", "LoudSample.loud.long.first.bark", "LoudSample.all.loud",
     "LoudSample.new(word: \"x\", theme: \"dark\", remember: true, article: Article.first)", "Sample.first.bark",
     "Sample.by_word(\"x\").longest", "Sample.newest_word.to_s.upcase", "Sample.longest.first.shout", "Sample.first.theme",
-    "Sample.first.tag_list = \"x\"", "Sample.first.remember", "Sample.sum_decimal(:price)", "Sample.where(price: \"1.5\")",
+    "Sample.first.tag_list = \"x\"", "Sample.new(tag_list: \"x\")", "User.new(password: \"x\")", "Sample.first.remember", "Sample.sum_decimal(:price)", "Sample.where(price: \"1.5\")",
     "Sample.first.hash_column", "Sample.where(hash: \"x\")", "Sample.first.extras"
   ]
 end

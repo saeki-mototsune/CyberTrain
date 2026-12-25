@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 85e23bac6e52227d2ad06ce9b25d9174a8d86647e3adc68eadb62f0455ffb2f3
+source_sha256: 60be4e92abdfe1184676130aba0b342a98bab745320030de29f3b11588b03073
 ---
 # 从 Rails 迁移
 
@@ -219,7 +219,7 @@ cd shop
 
 ### 用户登录
 
-`cybertrain generate authentication` 以 Rails 8 生成器的形式，把登录、注册、密码重置和账户页面写成应用自己拥有的代码（[认证](authentication.md#generating-it)）。它的迁移会创建 `users` 和 `sessions` 表；如果 Rails 已有同名的表，就把这两个迁移换成只添加生成的模型要用而 Rails 的表缺少的列的迁移。生成的模型读取 `email_address` 和 `password_digest`：如果 Rails 用别的名字保存地址和摘要（Devise 的 `email` 和 `encrypted_password`），就在同一个迁移中把它们复制到新列。只要没有设置 `config.pepper`，Devise 的摘要也是 bcrypt。
+`cybertrain generate authentication` 以 Rails 8 生成器的形式，把登录、注册、密码重置和账户页面写成应用自己拥有的代码（[认证](authentication.md#generating-it)）。它的迁移会创建 `users` 和 `sessions` 表；如果 Rails 已有同名的表，就把这两个迁移换成只添加生成的模型要用而 Rails 的表缺少的列的迁移。生成的模型读取 `email_address` 和 `password_digest`：如果 Rails 用别的名字保存地址和摘要（Devise 的 `email` 和 `encrypted_password`），就在同一个迁移中把它们复制到新列。只要没有设置 `config.pepper`，Devise 的摘要也是 bcrypt。如果要移植 Rails 自己的登录页面，就在 `User` 中保留 `has_secure_password`（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
 
 用户沿用现有密码。`Cybertrain::Password.verify?` 能读取 `has_secure_password` 写下的 bcrypt 摘要，生成的登录逻辑会在每个用户第一次登录时把它换成 PBKDF2 摘要。只要 Rails 应用还在用同一个数据库让用户登录，或者还可能切回 Rails，就设置 `Cybertrain::Password.rehash_bcrypt = false`：Rails 读不了新的摘要。这个设置只阻止这一次重新计算。在 CyberTrain 中注册、修改密码或重置密码仍会写入 PBKDF2 摘要，该用户就无法再登录 Rails，所以在 Rails 停止让用户登录之前，把这些页面留在 Rails 上。
 
@@ -280,7 +280,7 @@ end
 <!-- list: points -->
 - 路由：嵌套的块接收 mapper，`resources :posts do |posts| posts.resources :comments end`；约束用带 `matches?` 的类而不是 lambda 来写，没有 `mount`（[路由](requests.md#routing)）。
 - 控制器：`def new` 写作 `def new_action`；回调块接收控制器，`before_action { |c| c.do_thing }`；concern 放在 `app/controllers/concerns` 中，在构建时展开（[Concern](requests.md#concerns-and-helper_method)）。
-- 模型：列和来自外键的关联来自 `db/schema.rb`，所以模型文件里写的是验证、作用域、回调和方法；`class Article` 不需要父类。返回值的查询有带类型的形式，`pluck_int`、`maximum_int`，Time 范围用 `where_between`（[`where` 之外的查询](models.md#querying-beyond-where)）。
+- 模型：列和来自外键的关联来自 `db/schema.rb`，所以模型文件里写的是验证、作用域、回调和方法；`class Article` 不需要父类。返回值的查询有带类型的形式，`pluck_int`、`maximum_int`，Time 范围用 `where_between`（[`where` 之外的查询](models.md#querying-beyond-where)）。`has_secure_password` 和 `generates_token_for` 保持原样，只是令牌的块以记录为参数（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
 - 视图：ERB 针对一组固定的方法解释执行，所以视图调用的是模型的属性和辅助方法，而不是任意 Ruby；把逻辑移到辅助方法或控制器中（[与 Rails ERB 的差异](template-language.md#differences-from-rails-erb)）。
 - 资源：目录布局与 Propshaft 和 importmap-rails 相同，用 `cybertrain importmap pin` 代替 `bin/importmap pin`（[资源](assets.md)）。
 - 翻译：`config/locales/*.yml` 和 `t(".title")` 保持原有的键（[国际化](i18n.md)）。

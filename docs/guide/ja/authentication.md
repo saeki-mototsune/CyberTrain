@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication が Rails 8 と同じくサインインをアプリのコードとして生成。Devise 相当のパスワード再設定、確認、ロック、管理者も。"
-source_sha256: fc22b91387114a528b0606288a915eaf9a6d5036116186df401a9931a9860f64
+source_sha256: 1eac96e6e7cdb71f2799c10bcc1a14a12aa4ec10d45837886db4ed12e2cb38b8
 ---
 # 認証
 
@@ -172,6 +172,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 | API | 役割 |
 | --- | --- |
 | `Cybertrain::Password` | PBKDF2-HMAC-SHA256 のダイジェスト：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`pad_failure`、`needs_rehash?`、`rehash_bcrypt`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25、D101）。`verify?` は Rails の bcrypt ダイジェストも読みます（D97） |
+| `has_secure_password`、`generates_token_for` | Rails と同じ、モデルのパスワードと署名付きトークン（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)） |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` は `"<id>--<expires>--<hmac>"` を返す。`id_from(token)`、`valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | メーラーのメソッドが返すもの：`deliver_later`（ジョブ）または `deliver_now` |
 | `Session#restart_lifetime!`、`stamp_lifetime!(seconds, persistent)` | サインインごとの有効期間と、ブラウザーセッションのクッキー |

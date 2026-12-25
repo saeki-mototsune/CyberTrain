@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: 60a8f8487f9ea587e0a1c8b048d5a9f5e371130f470c2ccb3fb3eb7706aab3df
+source_sha256: 816ff2417d1ba5c9e3331b0611a82efd58a632b32fd4f320ccf45c3c54a60a0b
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -165,9 +165,9 @@ end
 ```
 
 Le partial est rendu par `Cybertrain::Views.render_partial`, qui rend sans
-requête&nbsp;: les helpers de chemin (`item_path(item)`) fonctionnent, et les
-helpers qui ont besoin d’une requête (`csrf_token`, `params`, `flash`,
-`request_path`, `*_url`) lèvent `Cybertrain::Views::OutsideRequest` (voir
+requête&nbsp;: les helpers de chemin (`item_path(item)`) fonctionnent, un
+`*_url` commence par `Cybertrain.url_root`, et les helpers qui ont besoin d’une
+requête (`csrf_token`, `params`, `flash`, `request_path`) lèvent `Cybertrain::Views::OutsideRequest` (voir
 [Rendre hors d’une requête](template-language.md#rendering-outside-a-request)).
 Un job tourne dans un processus `worker` aussi bien que dans un serveur, et
 la ligne qu’il écrit atteint les pages de tous les serveurs.

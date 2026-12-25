@@ -35,6 +35,28 @@ module Cybertrain
         rec
       end
 
+      # The record a token of `purpose` (Model.generates_token_for) was made
+      # for, while it holds; nil for any other token.
+      def find_by_token_for(purpose, token)
+        text = token.to_s
+        id = Cybertrain::Token.id_from(text)
+        return nil if id == 0
+
+        rec = find_by(id: id)
+        return nil if rec.nil?
+        return nil unless rec.token_for__secure?(purpose.to_s, text)
+
+        rec
+      end
+
+      # find_by_token_for, raising Cybertrain::InvalidToken for nil.
+      def find_by_token_for!(purpose, token)
+        rec = find_by_token_for(purpose, token)
+        raise Cybertrain::InvalidToken, "invalid #{purpose} token" if rec.nil?
+
+        rec
+      end
+
       # A persisted record from a row of the table.
       def from_row(row)
         # The shared empty Hash, not the `{}` default: one Hash less per row.

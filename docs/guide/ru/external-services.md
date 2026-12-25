@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 4d86151f1c4faa9036b6c8efebbedf8bebafc2ba0c3cd310dcddd4abc1ac5281
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -710,10 +710,11 @@ UserMailer.welcome(user).deliver_now
   есть; `layout false` — без макета). Представление и макет `.text.erb`
   выводят `<%= %>` без экранирования, как Rails обращается с text/plain;
   HTML-варианты экранируют. Представления отрисовываются вне запроса:
-  помощники путей работают; помощники, привязанные к запросу (`*_url`,
-  `params`, `flash`, `current_page?`, `csrf_meta_tags` и другие), вызывают
-  `Views::OutsideRequest`, поэтому стройте ссылки из настройки
-  (сгенерированный `PasswordsMailer` принимает URL аргументом). `t(".greeting")` в представлении читает
+  помощники маршрутов работают и в представлениях, и в действиях, а `*_url`
+  начинается с `Cybertrain.url_root`, поэтому задайте его в `config/app.rb`
+  (иначе это `http://localhost:3000`). Помощники, привязанные к запросу
+  (`params`, `flash`, `current_page?`, `csrf_meta_tags` и другие), вызывают
+  `Views::OutsideRequest`. `t(".greeting")` в представлении читает
   `user_mailer.welcome.greeting`.
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
   Пропущенная тема берётся из словаря, `user_mailer.welcome.subject`, иначе

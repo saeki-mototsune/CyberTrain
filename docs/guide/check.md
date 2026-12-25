@@ -170,13 +170,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` is an error although nothing raises: the record drops the key, and the value is never stored. Fix it as you would a misspelled column.
+`model-unassignable-key` is the `Cybertrain::UnknownAttributeError` that the line raises when it runs. Fix it as you would a misspelled column.
 
 To know what `@article` is, the check follows the code that sets it: a model's class, a record, a relation, an Array of records, a String, a Time. It reports a name only when it could read every place that gives the value, and none of the classes it may have there has the name. So it says nothing about a method's parameter whose callers it cannot see, about a variable that an unread method sets, about an Array that code it cannot follow may change, about a method that is defined twice, or about a class that `method_missing`, `class_eval` or an unknown `include` opens. That a value may be nil is not reported.
 

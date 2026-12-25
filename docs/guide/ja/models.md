@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 4e4d8edf1cf9df3e41372ab9ae1542b4059b8d6e80770ef000b68e2ad95e1fba
+source_sha256: 7589bccd956baf542f6bc5fd1b318b3c9b00900e2a5f99305d66f171a2f86a08
 ---
 # モデルとデータベース
 
@@ -293,8 +293,10 @@ Time.current.in_time_zone.hour       # => Time.zone での時
 | `select(:id, :title)` | 同じ。`id` は常に読み込まれる |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | 同じ |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
-| `create!`, `record.update_columns(views: 0)` | 同じ |
+| `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | 同じ |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 同じ。SQL の条件は `where("...").exists?` と書く |
 
+- `new`、`create`、`update`、`assign_attributes` は、モデルに書き込むメソッドのない名前を渡されると `Cybertrain::UnknownAttributeError`（`unknown attribute 'titel' for Article.`）を出します。モデルのファイルに書いた `attr_accessor` や `def headline=(text)` は、書き込むメソッドとして扱われます。
 - `where` の Hash の中の Range は Integer の端を取ります。Time、Date、Float、String の端は `where_between` を通します。その Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じで、Rails が保存するテキストでもあります：[日時と `db normalize`](#datetimes-and-db-normalize)）。
 - String の条件は括弧で囲まれるので、その中の `OR` は中に留まります。バインドはスカラーです：`where("id IN (?)", ids)` は例外を出します。`where(id: ids)` と書いてください。
 - `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があります。
@@ -701,6 +703,34 @@ end
 `length:` の既定は 24 で、それより短くはできません。`on: :initialize` は使えない
 ので、トークンが入るのは `new` ではなく `save` のときです。Rails と同じく重複は
 テーブルで確かめないので、カラムにユニークインデックスを付けてください。
+
+## パスワードと署名付きトークン
+
+```ruby
+# app/models/user.rb
+class User
+  has_secure_password
+
+  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
+    user.email_address
+  end
+end
+```
+
+`has_secure_password` には `password_digest` カラムが必要です。モデルには Rails のものと同じ機能が加わります：
+
+- `password=` は `Cybertrain::Password`（PBKDF2）でハッシュ化してカラムに入れます。空の String は無視し、nil はダイジェストを消します。
+- `user.authenticate(plain)` は true か false を返します。Rails はレコードか false を返します。Rails が書いた bcrypt のダイジェストも検証し、`Cybertrain::Password.rehash_bcrypt = false` でなければ、最初に成功したときに置き換えます。
+- `User.authenticate_by(email_address: address, password: plain)` はレコードか nil を返し、登録のないアドレスでも同じだけの時間をかけます。
+- パスワードは必須で、1,024 バイトまでです（Rails では 72 バイト）。`password_confirmation` を渡したときはそれと一致しなければならず、`password_challenge` を渡したときは現在のパスワードでなければなりません。`validations: false` はこれらを省きます。
+- `user.password_reset_token` と `User.find_by_password_reset_token(token)` のトークンは、15 分間、パスワードが変わるまで有効です。`reset_token: false` はこの 2 つを省きます。
+- `has_secure_password :pin` は `pin_digest` を使い、`authenticate_pin` を加えます。`authenticate_by` とリセット用のトークンは加えません。
+
+この宣言は 1 行で、オプションはリテラルで書きます。モデルのファイルに同じ名前のメソッドがあれば、生成されたものの代わりにそれを使います。
+
+`generates_token_for` は、署名付きトークンの種類を宣言します。`user.generate_token_for(:email_confirmation)` は URL にそのまま使えるトークンを作り、`User.find_by_token_for(:email_confirmation, token)` はそのレコードを返します。トークンが正しくないとき、期限が切れたとき、ブロックの返す値がその後に変わったときは nil です。`find_by_token_for!` は代わりに `Cybertrain::InvalidToken` を出します。ブロックはレコードを引数に取ります。Rails はブロックをレコード自身として実行します。トークンは `CYBERTRAIN_SECRET_KEY_BASE` で署名されるので、Rails が作ったものはここでは使えません。
+
+`cybertrain generate authentication` は、同じメソッドをアプリケーションの `User` に書き出します（[認証](authentication.md)）。
 
 ## 列挙型（enum）
 

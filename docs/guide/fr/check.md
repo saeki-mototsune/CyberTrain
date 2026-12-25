@@ -1,5 +1,5 @@
 ---
-source_sha256: 7ba80345972cf40d148c37a9a5736d688156056c43426a3ecac879b6db53be0b
+source_sha256: e719f5073ed71eb6c2b74d41c396eb096ea72e2c347ba985fda869124945ad65
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -171,13 +171,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` est une erreur bien que rien ne lève d’exception&nbsp;: l’enregistrement écarte la clé, et la valeur n’est jamais enregistrée. Corrigez-la comme une colonne mal orthographiée.
+`model-unassignable-key` est l’erreur `Cybertrain::UnknownAttributeError` que la ligne lève à l’exécution. Corrigez-la comme une colonne mal orthographiée.
 
 Pour savoir ce qu’est `@article`, la vérification suit le code qui l’affecte&nbsp;: la classe d’un modèle, un enregistrement, une relation, un Array d’enregistrements, une String, un Time. Elle ne signale un nom que si elle a pu lire tous les endroits qui donnent la valeur, et si aucune des classes possibles à cet endroit n’a ce nom. Elle ne dit donc rien du paramètre d’une méthode dont elle ne voit pas les appelants, d’une variable qu’affecte une méthode non lue, d’un Array que du code impossible à suivre peut modifier, d’une méthode définie deux fois, ni d’une classe ouverte par `method_missing`, `class_eval` ou un `include` inconnu. Qu’une valeur puisse être nil n’est pas signalé.
 

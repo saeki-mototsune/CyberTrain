@@ -191,6 +191,7 @@ class Post < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

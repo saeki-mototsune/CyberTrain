@@ -1,5 +1,5 @@
 ---
-source_sha256: 7ba80345972cf40d148c37a9a5736d688156056c43426a3ecac879b6db53be0b
+source_sha256: e719f5073ed71eb6c2b74d41c396eb096ea72e2c347ba985fda869124945ad65
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけます。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -171,13 +171,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` は、例外にならなくてもエラーです。レコードはそのキーを捨て、値は保存されません。カラム名の誤字と同じように直してください。
+`model-unassignable-key` は、その行が実行されたときに出る `Cybertrain::UnknownAttributeError` です。カラム名の誤字と同じように直してください。
 
 `@article` が何であるかを知るために、検査はそれを設定するコードをたどります。モデルのクラス、レコード、リレーション、レコードの Array、String、Time などです。名前を報告するのは、値を与える箇所をすべて読めて、そこでありうるどのクラスにもその名前がないときだけです。ですから、呼び出し元の見えないメソッドの引数、読めないメソッドが設定する変数、追えないコードが変更するかもしれない Array、2 回定義されたメソッド、`method_missing`、`class_eval`、不明な `include` で開かれたクラスについては何も言いません。値が nil かもしれないことも報告しません。
 

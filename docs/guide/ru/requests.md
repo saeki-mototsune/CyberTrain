@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 29dd2b34b50d52e8726f80a11e550867a740f977abb6b6be6027c46cde62ef8a
+source_sha256: 97c283babca008c825fb790040d68ad454cf4e4ff3530f32a4d011f1944cef77
 ---
 # Запросы
 
@@ -171,7 +171,7 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 after_action { |c| c.response.drop_header("Vary") }
 ```
 
-Без `respond_to` действие рендерит `<action>.<format>.erb`, если он есть (`create.turbo_stream.erb`, без лейаута, с типом содержимого формата), и отвечает 406, если его нет; для html оно рендерит `<action>.html.erb` в лейауте. Действие отвечает JSON через `render json:`. Внутри блока `render :edit` рендерит шаблон формата, с которым совпал этот блок (`edit.turbo_stream.erb` в `format.turbo_stream`).
+Без `respond_to` действие рендерит `<action>.<format>.erb`, если он есть (`create.turbo_stream.erb`, без лейаута, с типом содержимого формата), и отвечает 406, если его нет; для html оно рендерит `<action>.html.erb` в лейауте. Действие отвечает JSON через `render json:`. Внутри блока `render :edit` рендерит шаблон формата, с которым совпал этот блок (`edit.turbo_stream.erb` в `format.turbo_stream`). `render "sessions/new"` рендерит шаблон из другого каталога `app/views`; партиал, который он рендерит по имени без каталога, ищется в каталоге этого контроллера.
 
 Контроллер собирает ответы Turbo Stream через `turbo_stream` (построитель turbo-rails: `replace`, `update`, `append`, `prepend`, `before`, `after` — каждый с целью и одним из `partial:` с `locals:` или `html:`, — и `remove`):
 
@@ -318,6 +318,25 @@ Docker по умолчанию; измените его, если ваши се�
 передаёт заголовок клиента. Указывайте только сети, из которых не могут
 подключаться клиенты: любой внутри указанной сети может выбрать адрес, который
 засчитывает ограничение частоты.
+
+## Старые браузеры: `allow_browser`
+
+```ruby
+class ApplicationController < Cybertrain::Controller
+  allow_browser versions: :modern
+end
+```
+
+Как и в Rails, браузер старше, чем допускает `versions:`, получает
+`public/406-unsupported-browser.html` со статусом 406 или строку простого
+текста, если файла нет. `:modern` — это Safari 17.2, Chrome 120, Firefox 121 и
+Opera 106 или новее и никакого Internet Explorer. Hash называет версии сам:
+`versions: { safari: 16.4, firefox: 121, ie: false }`, где `false` отклоняет все
+версии. Браузер, который не назван, бот и клиент без `User-Agent` пропускаются.
+
+`only:` и `except:` выбирают действия. `block: :old_browser` называет метод
+контроллера, который ответит вместо страницы; лямбда, как в Rails, не
+принимается.
 
 ## Идентификатор запроса
 

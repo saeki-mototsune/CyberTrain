@@ -154,9 +154,9 @@ end
 ```
 
 The partial is rendered by `Cybertrain::Views.render_partial`, which renders
-with no request: path helpers (`item_path(item)`) work, and the helpers that
-need a request (`csrf_token`, `params`, `flash`, `request_path`, `*_url`)
-raise `Cybertrain::Views::OutsideRequest` (see [Rendering outside a
+with no request: path helpers (`item_path(item)`) work, a `*_url` starts with
+`Cybertrain.url_root`, and the helpers that need a request (`csrf_token`,
+`params`, `flash`, `request_path`) raise `Cybertrain::Views::OutsideRequest` (see [Rendering outside a
 request](template-language.md#rendering-outside-a-request)). A job runs in a
 `worker` process as well as in a server, and the row it writes reaches every
 server's pages.

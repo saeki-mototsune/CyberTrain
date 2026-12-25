@@ -257,7 +257,9 @@ exists (`create.turbo_stream.erb`, no layout, the format's content type)
 and answers 406 when it does not; for html it renders `<action>.html.erb` in
 the layout. An action answers JSON with `render json:`. Inside a block,
 `render :edit` renders the template of the format that block matched
-(`edit.turbo_stream.erb` in `format.turbo_stream`).
+(`edit.turbo_stream.erb` in `format.turbo_stream`). `render "sessions/new"`
+renders a template of another directory of `app/views`; a partial it renders
+by a bare name is looked up in this controller's directory.
 
 A controller builds Turbo Stream answers with `turbo_stream` (turbo-rails'
 builder: `replace`, `update`, `append`, `prepend`, `before`, `after`, each
@@ -541,6 +543,25 @@ Kamal's `proxy.forward_headers` unset: with `ssl: true`, kamal-proxy sets
 `X-Forwarded-For` itself rather than passing on the client's. List only
 networks that clients cannot connect from: anyone inside a listed network
 can choose the address a rate limit counts.
+
+## Old browsers: `allow_browser`
+
+```ruby
+class ApplicationController < Cybertrain::Controller
+  allow_browser versions: :modern
+end
+```
+
+As in Rails, a browser older than `versions:` allows gets
+`public/406-unsupported-browser.html` with the status 406, or a line of plain
+text when the file does not exist. `:modern` is Safari 17.2, Chrome 120,
+Firefox 121 and Opera 106 or later, and no Internet Explorer. A Hash names the
+versions itself, `versions: { safari: 16.4, firefox: 121, ie: false }`, where
+`false` refuses every version. A browser that is not named, a bot and a client
+without a `User-Agent` are let in.
+
+`only:` and `except:` choose the actions. `block: :old_browser` names a method
+of the controller that answers instead; Rails' lambda is not taken.
 
 ## The request id
 

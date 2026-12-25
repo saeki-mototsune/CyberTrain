@@ -45,7 +45,9 @@ module Cybertrain
       # The keywords turbo_frame_tag and time_tag take.
       TURBO_FRAME_KEYWORDS = %w[src loading target class data]
       TIME_TAG_KEYWORDS = %w[format zone class id title data]
-      # The keywords of the asset tag helpers (docs/design.md D63).
+      # The keywords the asset tag helpers write themselves (docs/design.md
+      # D63); stylesheet_link_tag and javascript_include_tag write any other
+      # as an attribute.
       STYLESHEET_KEYWORDS = %w[media nonce]
       JAVASCRIPT_INCLUDE_KEYWORDS = %w[nonce]
       IMAGE_TAG_KEYWORDS = %w[alt size class]
@@ -239,7 +241,8 @@ module Cybertrain
             return controller.call_helper_method(name, args, kwargs)
           end
 
-          request_bound!(name) if name.end_with?("_url")
+          # A `*_url` needs no request either: it starts with
+          # Cybertrain.url_root, so a mail's view can write one.
           return route(name, args, kwargs) if name.end_with?("_path") || name.end_with?("_url")
 
           app_helper_call(name, args, kwargs, block, interp, env)
@@ -620,7 +623,8 @@ module Cybertrain
       end
 
       # _method for verbs HTML forms cannot send, then the CSRF token for
-      # anything but GET (omitted without a session to take it from). Tag
+      # anything but GET (omitted without a session to take it from, and
+      # where config/app.rb sets `csrf` to false). Tag
       # builders append what these return rather than passing their buffer
       # down: a method that appends to a String it was given (`buf << ...`
       # on a parameter) makes Spinel run the GC write barrier on the
@@ -630,7 +634,7 @@ module Cybertrain
         return "" if verb == "get"
 
         method_field = verb == "post" ? "" : "<input type=\"hidden\" name=\"_method\" value=\"#{Html.escape(verb)}\">"
-        token = session_csrf_token
+        token = Cybertrain.config.csrf_declined? ? "" : session_csrf_token
         return method_field if token.empty?
 
         "#{method_field}<input type=\"hidden\" name=\"authenticity_token\" value=\"#{Html.escape(token)}\">"
@@ -1992,10 +1996,12 @@ module Cybertrain
       # The request-bound readers below raise Views::OutsideRequest when
       # these helpers render outside a request (request_bound!), whether a
       # template or a Ruby helper calls them; a nil controller otherwise
-      # answers "" and empty values.
+      # answers "" and empty values. csrf_meta_tags is "" where
+      # config/app.rb sets `csrf` to false too, as Rails' without forgery
+      # protection.
       def csrf_meta_tags
         request_bound!("csrf_meta_tags")
-        token = session_csrf_token
+        token = Cybertrain.config.csrf_declined? ? "" : session_csrf_token
         return SafeString.of("") if token.empty?
 
         SafeString.of("<meta name=\"csrf-param\" content=\"authenticity_token\">\n<meta name=\"csrf-token\" content=\"#{Html.escape(token)}\">")
@@ -2107,6 +2113,16 @@ module Cybertrain
         false
       end
 
+      # An asset tag's other attributes, as Rails writes them: `id:`,
+      # `crossorigin:`, `data: { turbo_track: "reload" }` and
+      # `"data-turbo-track": "reload"`. `own` holds the keywords the tag
+      # writes itself.
+      def asset_attrs(kwargs, own)
+        return "" if kwargs.empty?
+
+        FormBuilder.attrs_html(kwargs, own, "")
+      end
+
       # The nonce attribute: ` nonce="..."` when nonce is true and a policy
       # applies, else "".
       def nonce_attr(nonce)
@@ -2121,12 +2137,12 @@ module Cybertrain
       # media="print" nonce="...">` (".css" added when missing).
       def stylesheet_link_tag(args, kwargs)
         helper_arity!("stylesheet_link_tag", args, 1, 1)
-        helper_keywords!("stylesheet_link_tag", kwargs, STYLESHEET_KEYWORDS, 0)
         href = asset_source(text_arg(args, 0, "stylesheet_link_tag"), ".css")
         out = +"<link rel=\"stylesheet\""
         out << FormBuilder.attr_html("href", href)
         out << FormBuilder.text_attr("media", kwargs["media"]) unless FormBuilder.value_text(kwargs["media"]).empty?
         out << nonce_attr(kwargs["nonce"])
+        out << asset_attrs(kwargs, STYLESHEET_KEYWORDS)
         out << ">"
         SafeString.of(out)
       end
@@ -2136,11 +2152,11 @@ module Cybertrain
       # (".js" added when missing).
       def javascript_include_tag(args, kwargs)
         helper_arity!("javascript_include_tag", args, 1, 1)
-        helper_keywords!("javascript_include_tag", kwargs, JAVASCRIPT_INCLUDE_KEYWORDS, 0)
         src = asset_source(text_arg(args, 0, "javascript_include_tag"), ".js")
         out = +"<script"
         out << FormBuilder.attr_html("src", src)
         out << nonce_attr(kwargs["nonce"])
+        out << asset_attrs(kwargs, JAVASCRIPT_INCLUDE_KEYWORDS)
         out << "></script>"
         SafeString.of(out)
       end

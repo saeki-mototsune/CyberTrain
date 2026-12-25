@@ -295,6 +295,39 @@ module Cybertrain
     # always queries.
     def size = records_preloaded? ? @preloaded.size : count
     def empty? = records_preloaded? ? @preloaded.empty? : !exists?
+
+    # `Post.exists?(5)`, `Post.exists?(slug: "x")`: exists? of the relation
+    # with that id or those conditions added, on a copy, as Rails.
+    def exists?(conditions = nil)
+      return row_found__sql? if conditions.nil?
+
+      rel = same_relation
+      copy_chain_to(rel)
+      case conditions
+      when Hash then rel.where(conditions)
+      when false then return false
+      when Array
+        message = "exists? takes an id or a Hash of columns: write where(...).exists? for SQL"
+        raise ArgumentError, message
+      else rel.where(id: conditions)
+      end
+      rel.row_found__sql?
+    end
+
+    # With a block, over the records (Enumerable's).
+    def any?(&blk)
+      return !empty? if blk.nil?
+
+      to_a.any?(&blk)
+    end
+
+    def none?(&blk)
+      return empty? if blk.nil?
+
+      to_a.none?(&blk)
+    end
+
+    def many? = size > 1
   end
 
   # The model class's query methods (D43's class delegations): each is the
@@ -326,6 +359,9 @@ module Cybertrain
     def last(...) = all.last(...)
     def count(...) = all.count(...)
     def exists?(...) = all.exists?(...)
+    def any?(...) = all.any?(...)
+    def none?(...) = all.none?(...)
+    def many?(...) = all.many?(...)
     def update_all(...) = all.update_all(...)
     def delete_all(...) = all.delete_all(...)
     def destroy_all(...) = all.destroy_all(...)

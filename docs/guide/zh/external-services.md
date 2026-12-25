@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 4d86151f1c4faa9036b6c8efebbedf8bebafc2ba0c3cd310dcddd4abc1ac5281
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -297,7 +297,7 @@ UserMailer.with(user: user).digest.deliver_later(wait: 1.hour)
 UserMailer.welcome(user).deliver_now
 ```
 
-- **视图。** `mail` 会用动作的实例变量渲染 `app/views/user_mailer/welcome.html.erb` 和 `welcome.text.erb`：两者都有则生成 `multipart/alternative` 邮件，只有一个则只生成那一部分，都没有则抛出 `Cybertrain::Template::MissingTemplate`。每个视图都包在该类的布局中（`layout "mailer"`：`app/views/layouts/mailer.html.erb` 和 `mailer.text.erb`，各自存在时才用；`layout false` 表示不用布局）。`.text.erb` 视图和布局不转义 `<%= %>` 的输出，与 Rails 对待 text/plain 的方式一致；HTML 的则会转义。视图在请求之外渲染：路径辅助方法可用，依赖请求的辅助方法（`*_url` 辅助方法、`params`、`flash`、`current_page?`、`csrf_meta_tags` 等）会抛出 `Views::OutsideRequest`，所以请根据某个设置来构造链接（生成的 `PasswordsMailer` 把 URL 作为参数）。视图中的 `t(".greeting")` 读取 `user_mailer.welcome.greeting`。
+- **视图。** `mail` 会用动作的实例变量渲染 `app/views/user_mailer/welcome.html.erb` 和 `welcome.text.erb`：两者都有则生成 `multipart/alternative` 邮件，只有一个则只生成那一部分，都没有则抛出 `Cybertrain::Template::MissingTemplate`。每个视图都包在该类的布局中（`layout "mailer"`：`app/views/layouts/mailer.html.erb` 和 `mailer.text.erb`，各自存在时才用；`layout false` 表示不用布局）。`.text.erb` 视图和布局不转义 `<%= %>` 的输出，与 Rails 对待 text/plain 的方式一致；HTML 的则会转义。视图在请求之外渲染：路由辅助方法在视图和动作中都可用，`*_url` 以 `Cybertrain.url_root` 开头，所以请在 `config/app.rb` 中设置它（否则为 `http://localhost:3000`）。依赖请求的辅助方法（`params`、`flash`、`current_page?`、`csrf_meta_tags` 等）会抛出 `Views::OutsideRequest`。视图中的 `t(".greeting")` 读取 `user_mailer.welcome.greeting`。
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`。** 省略主题时，取词典中的 `user_mailer.welcome.subject`，否则取动作名的人性化形式（"Welcome"）。省略发件人时，取该类的 `default from:`（一行，可继承），否则取 `CYBERTRAIN_SMTP_FROM`。`body:` 直接给出文本，不读取任何视图。
 - **邮件在调用动作时构建。** `UserMailer.welcome(user)` 会立即运行动作并渲染，返回 `Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）；`deliver_later` 把这封完成的邮件入队，所以作业既不需要记录也不需要视图。Rails 则是在作业中，根据它序列化的参数来渲染。在 `mail` 之前就返回的动作会返回一封 `deliver_now` 和 `deliver_later` 都不会发送的邮件（`mail_skipped?`）。
 - **`with(params)`** 给动作提供 `params`（键为 Symbol 的 Hash：`params[:user]`）。动作的参数是具名的，可以有默认值和关键字参数（`def welcome(user, greeting = "Hi", copy: false)`）；`*`、`**` 和 `&` 会被拒绝，因为 gen 要写出把它们传下去的类方法。

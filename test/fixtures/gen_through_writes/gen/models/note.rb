@@ -168,6 +168,7 @@ class Note < Cybertrain::Model
     when :post_id then @post_id = Cybertrain::Cast.int_or_nil(value)
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
     when :post then self.post = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

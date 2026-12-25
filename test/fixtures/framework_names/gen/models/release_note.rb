@@ -105,6 +105,7 @@ class ReleaseNote < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :request_id then @request_id = Cybertrain::Cast.str(value)
     when :release then @release = Cybertrain::Cast.binary_or_nil(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

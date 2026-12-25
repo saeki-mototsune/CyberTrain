@@ -1,5 +1,5 @@
 ---
-source_sha256: 7ba80345972cf40d148c37a9a5736d688156056c43426a3ecac879b6db53be0b
+source_sha256: e719f5073ed71eb6c2b74d41c396eb096ea72e2c347ba985fda869124945ad65
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -171,13 +171,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` 虽然不会抛出异常，仍然是错误：记录会丢弃这个键，值永远不会保存。请像修正拼错的列名那样修正它。
+`model-unassignable-key` 就是该行运行时会抛出的 `Cybertrain::UnknownAttributeError`。请像修正拼错的列名那样修正它。
 
 为了知道 `@article` 是什么，检查会追踪给它赋值的代码：模型的类、记录、关系、记录的 Array、String、Time。只有读到了给出这个值的每一处，而且它在那里可能属于的类都没有这个名字时，才会报告。所以，对于看不到调用者的方法参数、由读不到的方法赋值的变量、可能被无法追踪的代码改动的 Array、定义了两次的方法，以及被 `method_missing`、`class_eval` 或未知的 `include` 打开的类，它什么也不说。值可能为 nil 也不会报告。
 

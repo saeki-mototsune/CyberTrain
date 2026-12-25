@@ -137,7 +137,8 @@ test "mailers and mailboxes" do
 
         def welcome(user, name: nil)
           @path = user_path(user)
-          @url = user_url(user) #! mailers.url
+          @url = user_url(user)
+          @edit = url_for([:edit, user]) #! mailers.url
           mail to: user.email, subject: "Hello", cc: "a@example.com"
         end
 

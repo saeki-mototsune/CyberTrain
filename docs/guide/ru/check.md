@@ -1,5 +1,5 @@
 ---
-source_sha256: 7ba80345972cf40d148c37a9a5736d688156056c43426a3ecac879b6db53be0b
+source_sha256: e719f5073ed71eb6c2b74d41c396eb096ea72e2c347ba985fda869124945ad65
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -171,13 +171,13 @@ Article has no class method "recnt" [model-undefined-method]
 a relation of Article has no method "map" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
 pluck takes two or more columns [query-unsupported]
-Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
 each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
 ```
 
-`model-unassignable-key` — ошибка, хотя исключения нет: запись отбрасывает ключ, и значение никогда не сохраняется. Исправляйте её так же, как опечатку в имени столбца.
+`model-unassignable-key` — это `Cybertrain::UnknownAttributeError`, которую строка бросает при выполнении. Исправляйте её так же, как опечатку в имени столбца.
 
 Чтобы узнать, что такое `@article`, проверка идёт по коду, который его задаёт: класс модели, запись, отношение, Array записей, String, Time. Она сообщает об имени, только если смогла прочитать все места, дающие значение, и ни у одного из возможных там классов этого имени нет. Поэтому она молчит о параметре метода, если не видит всех, кто его вызывает, о переменной, которую задаёт непрочитанный метод, об Array, который может изменить код, за которым она не уследила, о методе, определённом дважды, и о классе, открытом через `method_missing`, `class_eval` или неизвестный `include`. О том, что значение может быть nil, не сообщается.
 

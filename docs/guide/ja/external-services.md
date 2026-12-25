@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 4d86151f1c4faa9036b6c8efebbedf8bebafc2ba0c3cd310dcddd4abc1ac5281
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -297,7 +297,7 @@ UserMailer.with(user: user).digest.deliver_later(wait: 1.hour)
 UserMailer.welcome(user).deliver_now
 ```
 
-- **ビュー。** `mail` は `app/views/user_mailer/welcome.html.erb` と `welcome.text.erb` を、アクションのインスタンス変数とともにレンダーします。両方あれば `multipart/alternative` のメッセージに、片方だけならその部分だけになり、どちらもなければ `Cybertrain::Template::MissingTemplate` を出します。それぞれ、クラスのレイアウトで包まれます（`layout "mailer"`：`app/views/layouts/mailer.html.erb` と `mailer.text.erb`、それぞれ存在すれば。レイアウトなしは `layout false`）。`.text.erb` のビューとレイアウトは、Rails が text/plain を扱うのと同じく `<%= %>` をエスケープせずに出力し、HTML のものはエスケープします。ビューはリクエストの外でレンダーされます。パスヘルパーは使えますが、リクエストに依存するヘルパー（`*_url` ヘルパー、`params`、`flash`、`current_page?`、`csrf_meta_tags` など）は `Views::OutsideRequest` を出すので、リンクは設定から組み立ててください（生成される `PasswordsMailer` は URL を引数で受け取ります）。ビューの中の `t(".greeting")` は `user_mailer.welcome.greeting` を読みます。
+- **ビュー。** `mail` は `app/views/user_mailer/welcome.html.erb` と `welcome.text.erb` を、アクションのインスタンス変数とともにレンダーします。両方あれば `multipart/alternative` のメッセージに、片方だけならその部分だけになり、どちらもなければ `Cybertrain::Template::MissingTemplate` を出します。それぞれ、クラスのレイアウトで包まれます（`layout "mailer"`：`app/views/layouts/mailer.html.erb` と `mailer.text.erb`、それぞれ存在すれば。レイアウトなしは `layout false`）。`.text.erb` のビューとレイアウトは、Rails が text/plain を扱うのと同じく `<%= %>` をエスケープせずに出力し、HTML のものはエスケープします。ビューはリクエストの外でレンダーされます。ルートのヘルパーはビューでもアクションでも使え、`*_url` は `Cybertrain.url_root` で始まるので、`config/app.rb` で設定してください（設定しなければ `http://localhost:3000`）。リクエストに依存するヘルパー（`params`、`flash`、`current_page?`、`csrf_meta_tags` など）は `Views::OutsideRequest` を出します。ビューの中の `t(".greeting")` は `user_mailer.welcome.greeting` を読みます。
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`。** 件名を省くと、辞書の `user_mailer.welcome.subject`、なければアクション名を人間向けにしたもの（"Welcome"）になります。送信者を省くと、クラスの `default from:`（1 行、継承される）、なければ `CYBERTRAIN_SMTP_FROM` になります。`body:` はテキストを与え、ビューは読みません。
 - **メッセージはアクションを呼んだときに作られる。** `UserMailer.welcome(user)` はアクションを実行してすぐにレンダーし、`Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）を返します。`deliver_later` はそのできあがったメッセージをキューに入れるので、ジョブにはレコードもビューも要りません。Rails は代わりに、シリアライズした引数からジョブの中でレンダーします。`mail` の前で戻るアクションは、`deliver_now` と `deliver_later` が送らないメッセージを返します（`mail_skipped?`）。
 - **`with(params)`** はアクションに `params`（Symbol をキーにした Hash：`params[:user]`）を渡します。アクションの引数は、デフォルト値とキーワードを持てる名前付きのものです（`def welcome(user, greeting = "Hi", copy: false)`）。`*`、`**`、`&` は、gen がそれらを渡していくクラスメソッドを書くため、拒否されます。

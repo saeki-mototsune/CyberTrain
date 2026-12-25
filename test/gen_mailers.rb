@@ -63,11 +63,11 @@ test "the fixture's mailer classes in load order, the module left out" do
   assert_equal "", notice.mailer_layout_name
   assert_equal ["module"], notice.mailer_scopes
   user = infos[2]
-  assert_equal ["welcome", "reset", "plain_note", "empty_note", "html_partial_only"], user.mailer_actions.map { |a| a.action_name }
+  assert_equal ["welcome", "reset", "plain_note", "empty_note", "signin", "html_partial_only"], user.mailer_actions.map { |a| a.action_name }
   assert_equal "user, greeting = \"Hello\", copy: false", user.mailer_actions[0].action_params
   assert_equal "user, greeting, copy: copy", user.mailer_actions[0].action_args
   assert_equal "", user.mailer_actions[1].action_params
-  assert_equal ["name", "greeting", "logo", "user", "url"], user.mailer_ivars
+  assert_equal ["name", "greeting", "logo", "user", "url", "link"], user.mailer_ivars
 end
 
 test "the emitter writes the fixture's checked-in gen/mailers.rb" do
@@ -76,7 +76,8 @@ end
 
 test "view_assigns takes the ancestors' instance variables after the class's own" do
   out = Cybertrain::Gen::MailersEmitter.emit(scan(FIXTURE))
-  assert out.include?("    { \"name\" => @name, \"greeting\" => @greeting, \"logo\" => @logo, \"user\" => @user, \"url\" => @url, \"footer\" => @footer }\n")
+  assert out.include?("    { \"name\" => @name, \"greeting\" => @greeting, \"logo\" => @logo, \"user\" => @user, \"url\" => @url, " \
+                      "\"link\" => @link, \"footer\" => @footer }\n")
   assert out.include?("  def self.welcome(user, greeting = \"Hello\", copy: false)\n    with({}).welcome(user, greeting, copy: copy)\n  end\n")
 end
 

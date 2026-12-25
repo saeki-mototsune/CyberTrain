@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 6394a18836a51f610a0a96d13e10b3ed685aa5c2292ce5685654b811a374d0c3
+source_sha256: 29d79f08bc79621177435d65d8f0de476295efad2488272bea4492614bd92192
 ---
 # 测试应用
 
@@ -348,7 +348,7 @@ end
 
 `assert_select(selector, equality = nil, count:, minimum:, maximum:, text:)` 检查本测试中最后一次 `render_inline` 或最后一个响应（两者都没有时失败：“No response yet”），并返回匹配的元素：
 
-- 选择器：标签、`.class`、`#id`、`[attr]`、`[attr="v"]`、它们的组合（`a.btn[href="/x"]`）、后代和子代（`>`）组合符，以及列表（`h1, h2`）。伪类、`+` 和 `~`、其他属性运算符、反斜杠（`assert_select: CSS escapes (\) are not supported`）以及嵌套块形式会以 `assert_select: <feature> is not supported` 失败。
+- 选择器：标签、`.class`、`#id`、`[attr]`、`[attr="v"]`、匹配值的开头、结尾或任意部分的 `^=`、`$=`、`*=`、它们的组合（`a.btn[href="/x"]`）、后代和子代（`>`）组合符，以及列表（`h1, h2`）。伪类、`+` 和 `~`、其他属性运算符、反斜杠（`assert_select: CSS escapes (\) are not supported`）以及嵌套块形式会以 `assert_select: <feature> is not supported` 失败。
 - `text:` 是与每个元素的文本比较的 String，或对该文本进行匹配的 Regexp。文本中连续的空白会合并为一个空格，两端会被去掉（Rails 只去掉两端）。第二个参数可以是 Rails 的位置参数形式：文本（String 或 Regexp）、数量（Integer）或 `true` / `false`；数量也可以是 `2..3` 这样的 Range；在这里给出数量的同时又给出 `count:`、`minimum:` 或 `maximum:` 会被拒绝，负的、反向的或缺少两端的 Range 也会被拒绝（`assert_select: a Range count needs both ends (got 2..)`）。
 - HTML 按书写的样子读取，不会像浏览器（以及 Rails 的 `assert_select` 背后的 Nokogiri）那样修复：`table > tr` 能匹配不写 `<tbody>` 的表格，`p > div` 能匹配 `<p><div>`，而省略的结束标签（`<li>a<li>b`、`<p>a<p>b`）或自闭合的 `<div/>` 会让断言失败并给出位置。框架自身的模板都能读取。
 

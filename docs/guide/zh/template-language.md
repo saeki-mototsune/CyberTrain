@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 1ebddc89c8b507b203e097aa8a39f1525b78899587e3590437e9bfe4a17815f6
+source_sha256: 9ed0a4f1d55b61c1ccbeb20e480a6d559b98f281c86778a0a0753ee937778a37
 ---
 # Cybertrain 模板语言参考
 
@@ -309,8 +309,8 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `csp_meta_tag` / `content_security_policy_nonce` | | `<meta name="csp-nonce" content="...">` / 只有 nonce，即本次请求的 [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) nonce；没有策略生效时为 `""` |
 | `javascript_tag` | `javascript_tag(nonce: true) do ... end`, `javascript_tag(js)` | 把内容放进 `<script>`（与 Rails 一样不转义：绝不要把请求数据放进去），`nonce: true` 且有策略生效时带上 nonce；`id:`、`type:`、`data:` 是属性 |
 | `asset_path` | `asset_path("logo.svg")` | `/assets/logo-1a2b3c4d.svg`（参见[资源](assets.md#helpers)）；URL 或以 `/` 开头的路径原样返回 |
-| `stylesheet_link_tag` | `stylesheet_link_tag("application", media:, nonce:)` | `<link rel="stylesheet" href="/assets/application-1a2b3c4d.css">`（缺少时加上 `.css`） |
-| `javascript_include_tag` | `javascript_include_tag("legacy", nonce:)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>`（缺少时加上 `.js`） |
+| `stylesheet_link_tag` | `stylesheet_link_tag("application", media:, nonce:, data: {...})` | `<link rel="stylesheet" href="/assets/application-1a2b3c4d.css">`（缺少时加上 `.css`）；其他选项写成属性 |
+| `javascript_include_tag` | `javascript_include_tag("legacy", nonce:, defer: true)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>`（缺少时加上 `.js`）；其他选项写成属性 |
 | `image_tag` | `image_tag(source, alt:, size:, class:)` | `size: "16x16"`（或 `"16"`）时为 `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">`；不会自行生成 `alt`，`alt: ""` 会被写出 |
 | `javascript_importmap_tags` | `javascript_importmap_tags(entry = "application")` | import map、每个预加载 pin 的 `modulepreload` 链接以及 `import "application"`，有策略生效时每个都带 nonce（[资源](assets.md#the-import-map)）；需要请求 |
 | `flash` | | 类似 `Hash`：`flash[:notice]` |
@@ -450,7 +450,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-两者都会使用应用的辅助方法，以 String 返回 HTML。路径辅助方法可以使用（`article_path(article)`），strict locals 会被检查，表单（`form_with`、`button_to`）渲染时不带真实性令牌（Turbo 页面会提交来自 `csrf_meta_tags` 的令牌）。需要请求的辅助方法会抛出 `Cybertrain::Views::OutsideRequest`（`"csrf_token needs a request"`）：`csrf_token`、`csrf_meta_tags`、`params`、`flash`、`request_path`、`current_page?`、`content_security_policy_nonce`（因此还有 `csp_meta_tag` 和传入 `nonce: true` 的标签辅助方法）、`javascript_importmap_tags`、任何 `*_url` 辅助方法，以及 `turbo_stream_from ... ws: true`。`paginate` 的链接只带路径自身的查询字符串。（单元测试可能构造的裸 `Cybertrain::Template::Helpers.new(nil)` 则对它们不抛出异常：返回空值，但 `javascript_importmap_tags` 仍会渲染其标签，`*_url` 辅助方法仍会调用 `Cybertrain::Views.url_resolver`；`turbo_stream_from ... ws: true` 在那里同样抛出 `OutsideRequest`。）
+两者都会使用应用的辅助方法，以 String 返回 HTML。路径辅助方法可以使用（`article_path(article)`），`*_url` 辅助方法以 `Cybertrain.url_root` 开头（`config/app.rb` 未设置时为 `http://localhost:3000`），strict locals 会被检查，表单（`form_with`、`button_to`）渲染时不带真实性令牌（Turbo 页面会提交来自 `csrf_meta_tags` 的令牌）。需要请求的辅助方法会抛出 `Cybertrain::Views::OutsideRequest`（`"csrf_token needs a request"`）：`csrf_token`、`csrf_meta_tags`、`params`、`flash`、`request_path`、`current_page?`、`content_security_policy_nonce`（因此还有 `csp_meta_tag` 和传入 `nonce: true` 的标签辅助方法）、`javascript_importmap_tags`，以及 `turbo_stream_from ... ws: true`。`paginate` 的链接只带路径自身的查询字符串。（单元测试可能构造的裸 `Cybertrain::Template::Helpers.new(nil)` 则对它们不抛出异常：返回空值，但 `javascript_importmap_tags` 仍会渲染其标签；`turbo_stream_from ... ws: true` 在那里同样抛出 `OutsideRequest`。）
 
 ## 布局、`yield`、`content_for`、局部模板
 

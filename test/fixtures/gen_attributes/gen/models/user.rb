@@ -182,6 +182,7 @@ class User < Cybertrain::Model
     when :note then @note = Cybertrain::Cast.str_or_nil(value)
     when :theme then self.theme = value
     when :locale then self.locale = value
+    else unknown_attribute__write!(name)
     end
     nil
   end

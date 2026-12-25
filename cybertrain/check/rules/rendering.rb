@@ -180,21 +180,21 @@ module Cybertrain
             dir = Controllers.path(controller)
             return @sites.page_keys(dir, name).first if site.format.nil? || site.format == :html
 
-            key = "#{dir}/#{name}.#{site.format}.erb"
+            key = "#{RenderSites.page_path(dir, name)}.#{site.format}.erb"
             @sites.template?(key) ? key : nil
           end
 
           def missing_page(site, dir, controllers)
-            file = "app/views/#{dir}/#{site.name}"
+            path = RenderSites.page_path(dir, site.name)
+            file = "app/views/#{path}"
             named = site.name.end_with?(".erb") && [nil, :html].include?(site.format)
             file += ".#{site.format || :html}.erb" unless named
-            names = @sites.keys_in(dir).filter_map { |key| File.basename(key)[/\A[^._][^.]*/] }.uniq
+            elsewhere = site.name.include?("/")
+            names = @sites.keys_in(File.dirname(path)).filter_map { |key| File.basename(key)[/\A[^._][^.]*/] }.uniq
+            names.map! { |name| "#{File.dirname(path)}/#{name}" } if elsewhere
             names.select! { |name| controllers.all? { |controller| page_file(controller, site, name) } }
             near = Check.similar(site.name, names)
             message = "no template \"#{site.name}\": #{file} does not exist"
-            if site.name.include?("/") && @sites.keys.any? { |key| key.start_with?("#{site.name}.") }
-              message += " (render looks below the controller's own app/views/#{dir})"
-            end
             @findings.add("render-missing-template", name_span(site), message,
                           severity: severity(site), did_you_mean: near, fixes: rename_fixes(site, near) + [Fix.hint("create #{file}")])
           end

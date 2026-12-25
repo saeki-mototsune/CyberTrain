@@ -37,7 +37,7 @@ with two names, and its `name` answers the real one
 
 | You write | Reference |
 | --- | --- |
-| `class ArticlesController < ApplicationController` | {Cybertrain::Controller}: `before_action`, `skip_before_action`, `rate_limit` ({Cybertrain::RateLimit}), `rescue_from`, `render`, `redirect_to`, `head` |
+| `class ArticlesController < ApplicationController` | {Cybertrain::Controller}: `before_action`, `skip_before_action`, `allow_browser`, `rate_limit` ({Cybertrain::RateLimit}), `rescue_from`, `render`, `redirect_to`, `head` |
 | `user.password = ...`, `user.authenticate(...)` (from `cybertrain generate authentication`) | {Cybertrain::Password}: `hash`, `verify?`, `needs_rehash?`, `iterations=` |
 | `params[:id]`, `params.require(:article).permit(...)` | {Cybertrain::Params} |
 | `session[...]`, `flash[...]` | {Cybertrain::Session}, {Cybertrain::Flash} |
@@ -78,7 +78,10 @@ with two names, and its `name` answers the real one
 | Exception | Raised by | Unhandled, the request gets |
 | --- | --- | --- |
 | {Cybertrain::RecordNotFound} | `find`, {Cybertrain::Model#reload} | 500; the generated `ApplicationController` rescues it to a 404 |
-| {Cybertrain::RecordInvalid} | {Cybertrain::Model#save!} | 500 |
+| {Cybertrain::RecordInvalid} | {Cybertrain::Model#save!}, {Cybertrain::Model#update!} | 500 |
+| {Cybertrain::RecordNotDestroyed} | {Cybertrain::Model#destroy!} | 500 |
+| {Cybertrain::UnknownAttributeError} | `new`, `create` or {Cybertrain::Model#update} given a name that is neither an attribute nor a writer | 500 |
+| {Cybertrain::InvalidToken} | `find_by_token_for!` | 500 |
 | {Cybertrain::Params::ParameterMissing} | {Cybertrain::Params#require} | 400 |
 | {Cybertrain::CursorInvalid} | {Cybertrain::Relation#keyset_page} on an `after:` that is not a cursor of its order | 400 |
 | {Cybertrain::BodyUndecodable}, {Cybertrain::BodyTooLarge} | {Cybertrain::Request#decoded_body} on a corrupt or unsupported `Content-Encoding`, or a body that would inflate past its size limit | 400 |

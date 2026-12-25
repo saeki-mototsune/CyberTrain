@@ -1,5 +1,5 @@
 ---
-source_sha256: 5ddc02f37a18ba7e67a45e67bd638da32875d1b03faa16867f3b586cdc1f749f
+source_sha256: 237b1ee81b0f4501e10c4755d2aa06226b3a9be18e8c496da0c3c6809be1d974
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -399,7 +399,7 @@ class ArticlesController < ApplicationController
 > [!RULE] has_secure_password 被逐一写出
 > ### `has_secure_password` 被逐一写出
 >
-> CyberTrain 没有 `has_secure_password` 宏。生成器把它本该定义的方法写进 `User` 模型，成为应用自己拥有的代码：`password=`、`authenticate` 和 `User.authenticate_by(email_address:, password:)`。密码由 `Cybertrain::Password` 做哈希：它是用 Ruby 实现的 PBKDF2-HMAC-SHA256，默认迭代 10 万次（编译后约 0.2 秒）；它也能校验 Rails 应用写入的 bcrypt 摘要，但不会写入新的 bcrypt 摘要。可以在 `config/app.rb` 里用 `Cybertrain::Password.iterations = 600_000` 提高成本，`User#authenticate` 会在每个用户登录时重新计算哈希。
+> CyberTrain 有 `has_secure_password` 宏（[密码与签名令牌](models.md#passwords-and-signed-tokens)），但生成器把它本该定义的方法写进 `User` 模型，成为应用自己拥有、可以修改的代码：`password=`、`authenticate` 和 `User.authenticate_by(email_address:, password:)`。密码由 `Cybertrain::Password` 做哈希：它是用 Ruby 实现的 PBKDF2-HMAC-SHA256，默认迭代 10 万次（编译后约 0.2 秒）；它也能校验 Rails 应用写入的 bcrypt 摘要，但不会写入新的 bcrypt 摘要。可以在 `config/app.rb` 里用 `Cybertrain::Password.iterations = 600_000` 提高成本，`User#authenticate` 会在每个用户登录时重新计算哈希。
 
 ### 更新测试
 

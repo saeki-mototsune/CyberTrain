@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: a18ce6bd646475238a831a34d5a94d6e9f97ed36a032fb080d35390aef8e6226
+source_sha256: f56538ab98ee1a45199254e51f1a9efc8d45612eb349d7fa49356e2aff27bf97
 ---
 # 升级
 
@@ -186,6 +186,17 @@ cybertrain build
 2. 您在模型文件中自己写的 `def article=` 仍然取代生成的写方法，而上述四个方法现在也会调用它，值为 nil 时也一样。请在 app/models 中搜索 `def <association>=`，确认每一个都能接受记录和 nil。
 3. 写在 concern 中的 `def article=` 现在会被生成的写方法遮盖。请把它移到模型文件中。
 4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
+
+`new`、`create`、`update` 和 `assign_attributes` 遇到模型没有写方法的名称时，现在会抛出 `Cybertrain::UnknownAttributeError`；0.6.1 会丢弃该名称，值也就丢失了。`cybertrain check` 能找出它读得到的名称。放行的名称比模型拥有的还多的 `params.permit`，它不一定都能发现：请运行测试，把该名称从 `permit` 中去掉，或者给模型加上 `attr_accessor`。模型文件中自己写的写方法（`def handle=(text)`）现在会按其名称被调用，而 0.6.1 会忽略它。
+
+模型中自己写的名为 `update!`、`destroy!`、`generate_token_for` 或 `find_by_token_for` 的方法，现在会取代框架的同名方法。
+
+### 从 0.6.1：视图
+
+- 控制器中的 `render "bits/part"` 与 Rails 一样指 `app/views/bits/part.html.erb`。0.6.1 在控制器自己的目录下查找它：那种情况请写 `render "articles/bits/part"`。
+- 在 `config/app.rb` 中设置 `c.csrf = false` 时，表单和 `csrf_meta_tags` 不再写出令牌。
+- 邮件或广播中的 `*_url` 辅助方法以 `Cybertrain.url_root` 开头，不再抛出 `Cybertrain::Views::OutsideRequest`。在那里使用之前，请在 `config/app.rb` 中设置它。
+- `stylesheet_link_tag` 和 `javascript_include_tag` 把以前忽略的选项写成属性。
 
 ### 从 0.6.1：部署
 

@@ -313,6 +313,7 @@ class Comment < Cybertrain::Model
     when :post_id then @post_id = Cybertrain::Cast.int(value)
     when :body then @body = Cybertrain::Cast.str(value)
     when :post then self.post = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

@@ -17,8 +17,7 @@ module Cybertrain
         MACROS = {
           "default_scope" => "models.default_scope", "store" => "models.store", "serialize" => "models.store",
           "has_json" => "models.has_json", "has_delegated_json" => "models.has_json",
-          "encrypts" => "models.encrypts", "has_secure_password" => "models.secure_password",
-          "generates_token_for" => "models.token", "with_options" => "models.with_options",
+          "encrypts" => "models.encrypts", "with_options" => "models.with_options",
           "alias_attribute" => "models.alias_attribute", "attr_readonly" => "models.other_macro",
           "composed_of" => "models.other_macro",
           "broadcasts" => "models.broadcasts", "broadcasts_to" => "models.broadcasts",
@@ -50,7 +49,8 @@ module Cybertrain
                                before_commit define_model_callbacks define_callbacks].freeze
         ATTACHMENTS = %w[has_one_attached has_many_attached has_rich_text].freeze
         # What gen reads in a model besides associations and callbacks.
-        TAKEN = %w[accepts_nested_attributes_for attribute delegated_type enum has_secure_token normalizes scope
+        TAKEN = %w[accepts_nested_attributes_for attribute delegated_type enum generates_token_for
+                   has_secure_password has_secure_token normalizes scope
                    store_accessor validate validates validates_associated validates_each validates_with] + ATTACHMENTS
         # Ruby's own class-level calls, and what the other rules report.
         PLAIN_RUBY = %w[include extend prepend included class_methods prepended attr_accessor attr_reader attr_writer
@@ -74,7 +74,7 @@ module Cybertrain
         ATTRIBUTE_TYPES = %w[string integer float decimal boolean date datetime].freeze
 
         # Declarations that belong to a table's class, not to an STI subclass.
-        BASE_ONLY = (ModelIndex::ASSOCIATIONS + TAKEN + %w[encrypts has_secure_password] - %w[scope validates]).freeze
+        BASE_ONLY = (ModelIndex::ASSOCIATIONS + TAKEN + %w[encrypts] - %w[scope validates]).freeze
 
         # Modules of Ruby's own.
         RUBY_MODULES = %w[Comparable Enumerable Singleton Forwardable ObjectSpace Kernel ERB::Util].freeze
@@ -247,6 +247,15 @@ module Cybertrain
           [other(entry, call, name)].compact
         end
 
+        def secure_password?(call)
+          Ast.keywords(call).all? do |name, value|
+            %w[validations reset_token].include?(name) &&
+              (value.is_a?(Prism::TrueNode) || value.is_a?(Prism::FalseNode))
+          end
+        end
+
+        def takes_record?(block) = !block.is_a?(Prism::BlockNode) || !block.parameters.nil?
+
         def other(entry, call, name)
           case name
           when "validates" then validates(call)
@@ -256,6 +265,8 @@ module Cybertrain
             end
           when "scope" then scope_rule(entry, call)
           when "enum" then enum(call)
+          when "has_secure_password" then "models.secure_password" unless secure_password?(call)
+          when "generates_token_for" then "models.token_block" if call.block && !takes_record?(call.block)
           when "normalizes" then "models.normalizes" unless normalizes?(call)
           when "attribute" then "models.attribute" unless attribute?(call)
           when "store_accessor" then "models.store" if Ast.keywords(call).any?

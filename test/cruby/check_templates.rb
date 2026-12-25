@@ -163,10 +163,13 @@ test "render of a template there is not, and its edit" do
   assert_equal [], app.repair.findings
 end
 
-test "render of another controller's template is looked up below its own" do
-  assert_equal ["#{ARTICLES}:#{ACTION} error render-missing-template: no template \"accounts/edit\": " \
-                "app/views/articles/accounts/edit.html.erb does not exist " \
-                "(render looks below the controller's own app/views/articles)"], action('render "accounts/edit"').findings
+test "render of another controller's template: there, and misspelled" do
+  assert_silent action('render "accounts/edit"')
+  app = action('render "accounts/edti", status: 422')
+  assert_equal ["#{ARTICLES}:#{ACTION} error render-missing-template: no template \"accounts/edti\": " \
+                "app/views/accounts/edti.html.erb does not exist"], app.findings
+  assert_equal ["accounts/edit"], one(app).did_you_mean
+  assert_equal [], app.repair.findings
 end
 
 test "render action: and template:, which it does not take" do
@@ -206,7 +209,7 @@ test "templates that are there, in each format and by every way to name one" do
   assert_silent action(<<~RUBY, "app/views/articles/feed.json.erb" => "{}\n", "app/views/articles/bits/part.html.erb" => "x\n",
                     respond_to do |format|
                       format.json { render :feed }
-                      format.html { render "bits/part", locals: { a: 1 }, layout: false }
+                      format.html { render "articles/bits/part", locals: { a: 1 }, layout: false }
                     end
                     render "edit", status: 422, layout: "application"
                     render plain: "x"

@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: 1ebddc89c8b507b203e097aa8a39f1525b78899587e3590437e9bfe4a17815f6
+source_sha256: 9ed0a4f1d55b61c1ccbeb20e480a6d559b98f281c86778a0a0753ee937778a37
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -309,8 +309,8 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `csp_meta_tag` / `content_security_policy_nonce` | | `<meta name="csp-nonce" content="...">` / сам nonce — nonce [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) этого запроса; `""`, когда политика не действует |
 | `javascript_tag` | `javascript_tag(nonce: true) do ... end`, `javascript_tag(js)` | содержимое в `<script>` (без экранирования, как в Rails: никогда не помещайте туда данные запроса), с nonce при `nonce: true`, когда действует политика; `id:`, `type:`, `data:` — атрибуты |
 | `asset_path` | `asset_path("logo.svg")` | `/assets/logo-1a2b3c4d.svg` (см. [Ассеты](assets.md#helpers)); URL или путь, начинающийся с `/`, возвращается как есть |
-| `stylesheet_link_tag` | `stylesheet_link_tag("application", media:, nonce:)` | `<link rel="stylesheet" href="/assets/application-1a2b3c4d.css">` (`.css` добавляется, если его нет) |
-| `javascript_include_tag` | `javascript_include_tag("legacy", nonce:)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>` (`.js` добавляется, если его нет) |
+| `stylesheet_link_tag` | `stylesheet_link_tag("application", media:, nonce:, data: {...})` | `<link rel="stylesheet" href="/assets/application-1a2b3c4d.css">` (`.css` добавляется, если его нет); любой другой параметр пишется как атрибут |
+| `javascript_include_tag` | `javascript_include_tag("legacy", nonce:, defer: true)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>` (`.js` добавляется, если его нет); любой другой параметр пишется как атрибут |
 | `image_tag` | `image_tag(source, alt:, size:, class:)` | `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">` при `size: "16x16"` (или `"16"`); `alt` не придумывается, `alt: ""` записывается |
 | `javascript_importmap_tags` | `javascript_importmap_tags(entry = "application")` | import map, ссылка `modulepreload` на каждый предзагружаемый pin и `import "application"`, каждый с nonce, когда действует политика ([Ассеты](assets.md#the-import-map)); нужен запрос |
 | `flash` | | похож на `Hash`: `flash[:notice]` |
@@ -450,7 +450,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-Оба возвращают HTML в виде String, с хелперами приложения. Хелперы путей работают (`article_path(article)`), strict locals проверяются, а формы (`form_with`, `button_to`) отрисовываются без токена подлинности (страница с Turbo отправляет токен из `csrf_meta_tags`). Хелпер, которому нужен запрос, возбуждает `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (а значит, `csp_meta_tag` и теговый хелпер с `nonce: true`), `javascript_importmap_tags`, любой хелпер `*_url` и `turbo_stream_from ... ws: true`. Ссылки `paginate` несут только собственную строку запроса пути. (Голый `Cybertrain::Template::Helpers.new(nil)`, какой может построить модульный тест, отвечает на них без исключения: пустыми значениями, только `javascript_importmap_tags` всё равно выводит свои теги, а хелпер `*_url` всё равно обращается к `Cybertrain::Views.url_resolver`; `turbo_stream_from ... ws: true` и там возбуждает `OutsideRequest`.)
+Оба возвращают HTML в виде String, с хелперами приложения. Хелперы путей работают (`article_path(article)`), хелпер `*_url` начинается с `Cybertrain.url_root` (`http://localhost:3000`, если его не задаёт `config/app.rb`), strict locals проверяются, а формы (`form_with`, `button_to`) отрисовываются без токена подлинности (страница с Turbo отправляет токен из `csrf_meta_tags`). Хелпер, которому нужен запрос, возбуждает `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (а значит, `csp_meta_tag` и теговый хелпер с `nonce: true`), `javascript_importmap_tags` и `turbo_stream_from ... ws: true`. Ссылки `paginate` несут только собственную строку запроса пути. (Голый `Cybertrain::Template::Helpers.new(nil)`, какой может построить модульный тест, отвечает на них без исключения: пустыми значениями, только `javascript_importmap_tags` всё равно выводит свои теги; `turbo_stream_from ... ws: true` и там возбуждает `OutsideRequest`.)
 
 ## Макеты, `yield`, `content_for`, партиалы
 

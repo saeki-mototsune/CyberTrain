@@ -148,6 +148,19 @@ test "the excerpt is the first 500 characters" do
                assert_raises("AssertionFailed") { assert_select "p" }
 end
 
+test "an attribute's beginning, end and middle" do
+  Cybertrain::Test.last_html = "<a href=\"/x/1\">1</a><a href=\"/x/2\">2</a><a href=\"/y/12\">3</a><a>4</a><a href=\"\">5</a>"
+  assert_equal 2, assert_select("a[href^=\"/x\"]").size
+  assert_equal 2, assert_select("a[href$='2']").size
+  assert_equal 2, assert_select("a[href*=\"/1\"], a[href*=y]").size
+  assert_select "a[href^=\"/x\"][href$=\"2\"]", text: "2", count: 1
+  # An empty value matches nothing, as in CSS.
+  assert_select "a[href^=\"\"]", count: 0
+  assert_select "a[href*=\"\"]", count: 0
+  assert_equal "assert_select: invalid selector \"a[href^]\"", assert_raises("AssertionFailed") { assert_select "a[href^]" }
+  assert_equal "assert_select: invalid selector \"a[href$x]\"", assert_raises("AssertionFailed") { assert_select "a[href$x]" }
+end
+
 test "each unsupported form fails with its message" do
   html!
   assert_equal "assert_select: pseudo-classes are not supported (selector: \"li:first-child\")", assert_raises("AssertionFailed") { assert_select "li:first-child" }
@@ -156,15 +169,9 @@ test "each unsupported form fails with its message" do
   assert_equal "assert_select: sibling combinators (+ and ~) are not supported (selector: \"h2 + ul\")", assert_raises("AssertionFailed") { assert_select "h2 + ul" }
   assert_equal "assert_select: sibling combinators (+ and ~) are not supported (selector: \"h2+ul\")", assert_raises("AssertionFailed") { assert_select "h2+ul" }
   assert_equal "assert_select: sibling combinators (+ and ~) are not supported (selector: \"h2 ~ ul\")", assert_raises("AssertionFailed") { assert_select "h2 ~ ul" }
-  assert_equal "assert_select: attribute operators other than = are not supported (selector: \"a[href^=\\\"/x\\\"]\")",
-               assert_raises("AssertionFailed") { assert_select "a[href^=\"/x\"]" }
-  assert_equal "assert_select: attribute operators other than = are not supported (selector: \"a[href*=\\\"x\\\"]\")",
-               assert_raises("AssertionFailed") { assert_select "a[href*=\"x\"]" }
-  assert_equal "assert_select: attribute operators other than = are not supported (selector: \"a[class~=btn]\")",
+  assert_equal "assert_select: attribute operators other than =, ^=, $= and *= are not supported (selector: \"a[class~=btn]\")",
                assert_raises("AssertionFailed") { assert_select "a[class~=btn]" }
-  assert_equal "assert_select: attribute operators other than = are not supported (selector: \"a[href$=\\\"2\\\"]\")",
-               assert_raises("AssertionFailed") { assert_select "a[href$=\"2\"]" }
-  assert_equal "assert_select: attribute operators other than = are not supported (selector: \"a[lang|=en]\")",
+  assert_equal "assert_select: attribute operators other than =, ^=, $= and *= are not supported (selector: \"a[lang|=en]\")",
                assert_raises("AssertionFailed") { assert_select "a[lang|=en]" }
   assert_equal "assert_select: attribute flags are not supported (selector: \"a[class=\\\"BTN\\\" i]\")",
                assert_raises("AssertionFailed") { assert_select "a[class=\"BTN\" i]" }

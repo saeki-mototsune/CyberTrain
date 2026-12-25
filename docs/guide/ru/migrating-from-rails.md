@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 85e23bac6e52227d2ad06ce9b25d9174a8d86647e3adc68eadb62f0455ffb2f3
+source_sha256: 60be4e92abdfe1184676130aba0b342a98bab745320030de29f3b11588b03073
 ---
 # Переход с Rails
 
@@ -219,7 +219,7 @@ cd shop
 
 ### Вход пользователей
 
-`cybertrain generate authentication` пишет страницы входа, регистрации, сброса пароля и учётной записи как код, которым владеет приложение, в форме генератора Rails 8 ([Аутентификация](authentication.md#generating-it)). Его миграции создают таблицы `users` и `sessions`; если в Rails уже есть таблицы с такими именами, замените эти две миграциями, которые добавляют колонки, нужные сгенерированным моделям и отсутствующие в таблицах Rails. Сгенерированные модели читают `email_address` и `password_digest`: если Rails хранит адрес и дайджест под другими именами (`email` и `encrypted_password` у Devise), скопируйте их в новые колонки в той же миграции. Дайджесты Devise — тоже bcrypt, если не задан `config.pepper`.
+`cybertrain generate authentication` пишет страницы входа, регистрации, сброса пароля и учётной записи как код, которым владеет приложение, в форме генератора Rails 8 ([Аутентификация](authentication.md#generating-it)). Его миграции создают таблицы `users` и `sessions`; если в Rails уже есть таблицы с такими именами, замените эти две миграциями, которые добавляют колонки, нужные сгенерированным моделям и отсутствующие в таблицах Rails. Сгенерированные модели читают `email_address` и `password_digest`: если Rails хранит адрес и дайджест под другими именами (`email` и `encrypted_password` у Devise), скопируйте их в новые колонки в той же миграции. Дайджесты Devise — тоже bcrypt, если не задан `config.pepper`. Чтобы вместо этого перенести страницы входа самого Rails, оставьте в `User` `has_secure_password` ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)).
 
 Пользователи сохраняют свои пароли. `Cybertrain::Password.verify?` читает bcrypt-дайджесты, записанные `has_secure_password`, а сгенерированный вход заменяет каждый из них дайджестом PBKDF2 при первом входе пользователя. Установите `Cybertrain::Password.rehash_bcrypt = false`, пока приложение Rails ещё выполняет вход пользователей из той же базы или на него могут переключиться обратно: новые дайджесты Rails прочитать не может. Настройка останавливает только это перехеширование. Регистрация, смена или сброс пароля в CyberTrain всё равно пишут дайджест PBKDF2, и такой пользователь больше не войдёт в Rails, поэтому держите эти страницы в Rails, пока Rails не перестанет выполнять вход.
 
@@ -280,7 +280,7 @@ end
 <!-- list: points -->
 - Маршруты: вложенные блоки получают mapper, `resources :posts do |posts| posts.resources :comments end`; ограничение — класс с `matches?`, а не лямбда, и нет `mount` ([Маршрутизация](requests.md#routing)).
 - Контроллеры: `def new` — это `def new_action`; блок колбэка получает контроллер, `before_action { |c| c.do_thing }`; concerns лежат в `app/controllers/concerns` и разворачиваются при сборке ([Concerns](requests.md#concerns-and-helper_method)).
-- Модели: колонки и связи по внешним ключам берутся из `db/schema.rb`, поэтому в файле модели — валидации, скоупы, колбэки и методы; `class Article` не нужен суперкласс. У запросов, возвращающих значение, есть типизированная форма, `pluck_int`, `maximum_int`, а диапазон Time — это `where_between` ([Запросы помимо `where`](models.md#querying-beyond-where)).
+- Модели: колонки и связи по внешним ключам берутся из `db/schema.rb`, поэтому в файле модели — валидации, скоупы, колбэки и методы; `class Article` не нужен суперкласс. У запросов, возвращающих значение, есть типизированная форма, `pluck_int`, `maximum_int`, а диапазон Time — это `where_between` ([Запросы помимо `where`](models.md#querying-beyond-where)). `has_secure_password` и `generates_token_for` остаются как есть, только блок токена принимает запись ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)).
 - Представления: ERB интерпретируется против фиксированного набора методов, поэтому представление вызывает атрибуты моделей и хелперы, а не произвольный Ruby; переносите логику в хелперы или контроллер ([Отличия от ERB в Rails](template-language.md#differences-from-rails-erb)).
 - Ассеты: структура — как у Propshaft и importmap-rails, `cybertrain importmap pin` вместо `bin/importmap pin` ([Ассеты](assets.md)).
 - Переводы: `config/locales/*.yml` и `t(".title")` сохраняют свои ключи ([Интернационализация](i18n.md)).

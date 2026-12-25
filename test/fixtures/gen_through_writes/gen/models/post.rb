@@ -437,6 +437,7 @@ class Post < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :author then self.author = value if parent_value__assoc?(value)
     when :tag_ids then assign_tag_ids__assoc(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

@@ -8,12 +8,13 @@
 #   assert_select "li", 2
 #   assert_select "table", false
 #
-# Selectors: a tag (or `*`), `#id`, `.class`, `[attr]`, `[attr="v"]`
-# (single quotes or none too), compounds of them, the descendant (` `) and
+# Selectors: a tag (or `*`), `#id`, `.class`, `[attr]`, `[attr="v"]`,
+# `[attr^="v"]`, `[attr$="v"]` and `[attr*="v"]` (single quotes or none too),
+# compounds of them, the descendant (` `) and
 # child (`>`) combinators, and a list (`h1, h2`). Every other form is
 # refused with `assert_select: <feature> is not supported (selector: "...")`
 # rather than matching nothing: pseudo-classes and pseudo-elements, the
-# sibling combinators `+` and `~`, attribute operators other than `=`,
+# sibling combinators `+` and `~`, the attribute operators `~=` and `|=`,
 # namespaces, CSS escapes, `?` substitution values and the nested block
 # form. A test that has neither requested a page nor called render_inline
 # fails ("No response yet"), never searching an earlier test's HTML.
@@ -33,7 +34,7 @@ module Cybertrain
       # the compound before it in its chain.
       # @api private
       class Compound
-        attr_reader :sel_tag, :sel_ids, :sel_classes, :sel_attr_names, :sel_attr_values, :sel_attr_valued
+        attr_reader :sel_tag, :sel_ids, :sel_classes, :sel_attr_names, :sel_attr_values, :sel_attr_operators
         attr_accessor :sel_combinator
 
         def initialize
@@ -43,7 +44,8 @@ module Cybertrain
           @sel_classes = Array.new(0) { "" }
           @sel_attr_names = Array.new(0) { "" }
           @sel_attr_values = Array.new(0) { "" }
-          @sel_attr_valued = Array.new(0) { false }
+          # "" for `[attr]`; else "=", "^=", "$=" or "*=".
+          @sel_attr_operators = Array.new(0) { "" }
           # " " (descendant) or ">" (child) of the compound before it; ""
           # for the first of a chain.
           @sel_combinator = ""
@@ -79,11 +81,30 @@ module Cybertrain
           k = 0
           while k < @sel_attr_names.length
             return false unless node.node_attr?(@sel_attr_names[k])
-            return false if @sel_attr_valued[k] && node.node_attr(@sel_attr_names[k]) != @sel_attr_values[k]
+            held = node.node_attr(@sel_attr_names[k])
+            return false unless Selector.attr_value?(held, @sel_attr_operators[k], @sel_attr_values[k])
 
             k += 1
           end
           true
+        end
+      end
+
+      # Whether an attribute's value `held` is what `operator` and `value`
+      # ask for. An empty value matches nothing with `^=`, `$=` and `*=`, as
+      # CSS has it.
+      # @api private
+      def self.attr_value?(held, operator, value)
+        return true if operator == ""
+
+        text = held.to_s
+        return text == value if operator == "="
+        return false if value.empty?
+
+        case operator
+        when "^=" then text.start_with?(value)
+        when "$=" then text.end_with?(value)
+        else text.include?(value)
         end
       end
 
@@ -197,15 +218,21 @@ module Cybertrain
         if c == 93 # ]
           current.sel_attr_names << name
           current.sel_attr_values << ""
-          current.sel_attr_valued << false
+          current.sel_attr_operators << ""
           return i + 1
         end
+        operator = "="
         if c == 94 || c == 42 || c == 126 || c == 36 || c == 124 || c == 33 # ^ * ~ $ | !
-          refuse_selector(s, "attribute operators other than = are") if i + 1 < n && s.getbyte(i + 1) == 61
+          equals = i + 1 < n && s.getbyte(i + 1) == 61
+          if equals && c != 94 && c != 42 && c != 36
+            refuse_selector(s, "attribute operators other than =, ^=, $= and *= are")
+          end
           refuse_selector(s, "namespaces are") if c == 124
-          invalid_selector(s)
+          invalid_selector(s) unless equals
+          operator = "#{s.byteslice(i, 1)}="
+          i += 1
         end
-        invalid_selector(s) unless c == 61
+        invalid_selector(s) unless s.getbyte(i) == 61
         i += 1
         i += 1 while i < n && HtmlReader.html_space?(s.getbyte(i))
         invalid_selector(s) if i >= n
@@ -241,7 +268,7 @@ module Cybertrain
         invalid_selector(s) unless s.getbyte(i) == 93
         current.sel_attr_names << name
         current.sel_attr_values << value
-        current.sel_attr_valued << true
+        current.sel_attr_operators << operator
         i + 1
       end
 

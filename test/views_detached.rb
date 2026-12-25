@@ -82,6 +82,7 @@ Cybertrain::Views.url_resolver = lambda do |name, args, options|
     when Cybertrain::Model then id = args[0].to_param
     end
     Cybertrain::Gen.with_options("/articles/#{id}", options)
+  when "article_url" then "#{Cybertrain.url_root}/articles/12"
   else raise "no route #{name}"
   end
 end
@@ -95,7 +96,7 @@ FILES = {
   "app/views/articles/_flash.html.erb" => "<%= flash[:notice] %>",
   "app/views/articles/_path.html.erb" => "<%= request_path %>",
   "app/views/articles/_paged.html.erb" => "<%# locals: (article:) %>\n<%= article_path(article, page: 2, anchor: 'x') %>",
-  "app/views/articles/_url.html.erb" => "<%= article_url(1) %>",
+  "app/views/articles/_url.html.erb" => "<%# locals: (article:) %>\n<%= article_url(article) %>",
   "app/views/articles/_button.html.erb" => "<%= button_to 'Go', '/go' %>",
   "app/views/_top.html.erb" => "top <%= n %>",
   "app/views/_where.html.erb" => "<%= where_am_i %>",
@@ -154,7 +155,11 @@ test "request-bound helpers raise OutsideRequest" do
   assert_equal "OutsideRequest: params needs a request", outside_error("articles/params")
   assert_equal "OutsideRequest: flash needs a request", outside_error("articles/flash")
   assert_equal "OutsideRequest: request_path needs a request", outside_error("articles/path")
-  assert_equal "OutsideRequest: article_url needs a request", outside_error("articles/url")
+end
+
+test "a *_url helper needs no request: it starts with Cybertrain.url_root" do
+  article = ViewsDetachedArticle.new(12, "A")
+  assert_equal "http://localhost:3000/articles/12", Cybertrain::Views.render_partial("articles/url", article: article)
 end
 
 test "a Ruby helper reading the request raises OutsideRequest too" do

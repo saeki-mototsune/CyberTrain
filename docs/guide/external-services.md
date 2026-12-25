@@ -688,10 +688,11 @@ UserMailer.welcome(user).deliver_now
   and `mailer.text.erb`, each when it exists; `layout false` for none). A
   `.text.erb` view and layout print `<%= %>` unescaped, as Rails treats
   text/plain; the HTML ones escape. The views render outside a request:
-  path helpers work; the request-bound helpers (the `*_url` helpers,
-  `params`, `flash`, `current_page?`, `csrf_meta_tags`, ...) raise
-  `Views::OutsideRequest`, so build links from a setting (the generated
-  `PasswordsMailer` takes the URL as an argument). `t(".greeting")` in a view reads `user_mailer.welcome.greeting`.
+  the route helpers work in the views and in the actions, and a `*_url` starts
+  with `Cybertrain.url_root`, so set that in `config/app.rb`
+  (`http://localhost:3000` otherwise). The request-bound helpers (`params`,
+  `flash`, `current_page?`, `csrf_meta_tags`, ...) raise
+  `Views::OutsideRequest`. `t(".greeting")` in a view reads `user_mailer.welcome.greeting`.
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
   A subject left out is the dictionary's `user_mailer.welcome.subject`, else
   the action's name humanized ("Welcome"). A sender left out is the

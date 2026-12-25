@@ -132,12 +132,11 @@ module Cybertrain
           found: "`image_tag` with `aria:` and other attributes",
           write: "one `icon` helper, or `tag.img src: asset_path(\"x.svg\"), aria: { ... }`"
         define "views.stylesheet", :rewrite, :S, doc: assets,
-          found: "`stylesheet_link_tag` with `:app`, several names or `\"data-turbo-track\"`",
-          write: "`stylesheet_link_tag \"application\"`, one per file; for `data-turbo-track`, " \
-                 "`<link rel=\"stylesheet\" href=\"<%= asset_path \"x.css\" %>\" data-turbo-track=\"reload\">`"
+          found: "`stylesheet_link_tag` with `:app` or several names",
+          write: "`stylesheet_link_tag \"application\"`, one per file"
         define "views.script_options", :rewrite, :S, doc: assets,
-          found: "`javascript_include_tag` with `defer:`, `type:` and others, or several names",
-          write: "`<script src=\"<%= asset_path \"x.js\" %>\" defer></script>`"
+          found: "`javascript_include_tag` with several names",
+          write: "one tag per file"
         define "views.frame", :rewrite, :S, doc: template,
           found: "`turbo_frame_tag` with a suffix or other attributes",
           write: "`turbo_frame_tag dom_id(record, :suffix)`; `<turbo-frame id=...>` by hand for other attributes"
@@ -225,8 +224,8 @@ module Cybertrain
           write: "an `@variable` that the mailer's action sets"
 
         define "views.mail_url", :rewrite, :S, doc: "docs/guide/external-services.md",
-          found: "`*_url`, `params`, `flash` and other request helpers in a mail's view",
-          write: "the full address from the mailer: a configured base URL before the path helper"
+          found: "`params`, `flash` and other request helpers in a mail's view",
+          write: "an `@variable` that the mailer's action sets"
 
         # --- render ----------------------------------------------------------
 

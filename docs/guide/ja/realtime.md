@@ -1,6 +1,6 @@
 ---
 description: "開いているページをリロードなしで更新。Server-Sent Events か WebSocket で流す Turbo Streams を、アクション・ジョブ・フィードからブロードキャスト。"
-source_sha256: 60a8f8487f9ea587e0a1c8b048d5a9f5e371130f470c2ccb3fb3eb7706aab3df
+source_sha256: 816ff2417d1ba5c9e3331b0611a82efd58a632b32fd4f320ccf45c3c54a60a0b
 ---
 # リアルタイム：ブラウザーへのストリーム
 
@@ -89,7 +89,7 @@ Cybertrain::Job.handle("price_refresh") do |payload|
 end
 ```
 
-パーシャルは `Cybertrain::Views.render_partial` がレンダリングします。これはリクエストなしでレンダリングします：パスヘルパー（`item_path(item)`）は動き、リクエストを必要とするヘルパー（`csrf_token`、`params`、`flash`、`request_path`、`*_url`）は `Cybertrain::Views::OutsideRequest` を投げます（[リクエストの外でのレンダリング](template-language.md#rendering-outside-a-request)を参照）。ジョブはサーバーでも `worker` プロセスでも動き、ジョブが書いた行はすべてのサーバーのページに届きます。
+パーシャルは `Cybertrain::Views.render_partial` がレンダリングします。これはリクエストなしでレンダリングします：パスヘルパー（`item_path(item)`）は動き、`*_url` は `Cybertrain.url_root` で始まり、リクエストを必要とするヘルパー（`csrf_token`、`params`、`flash`、`request_path`）は `Cybertrain::Views::OutsideRequest` を投げます（[リクエストの外でのレンダリング](template-language.md#rendering-outside-a-request)を参照）。ジョブはサーバーでも `worker` プロセスでも動き、ジョブが書いた行はすべてのサーバーのページに届きます。
 
 ## JavaScript から Server-Sent Events を使う
 

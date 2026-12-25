@@ -249,6 +249,7 @@ class User < Cybertrain::Model
     when :name then @name = Cybertrain::Cast.str(value)
     when :role then role__enum_assign(value)
     when :status then status__enum_assign(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

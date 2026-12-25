@@ -264,6 +264,8 @@ class Article < Cybertrain::Model
     when :cover_content_type then @cover_content_type = Cybertrain::Cast.str(value)
     when :cover_byte_size then @cover_byte_size = Cybertrain::Cast.int(value)
     when :cover_checksum then @cover_checksum = Cybertrain::Cast.str(value)
+    when :cover_file then self.cover_file = value
+    else unknown_attribute__write!(name)
     end
     nil
   end

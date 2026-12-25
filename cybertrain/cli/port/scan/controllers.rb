@@ -163,7 +163,7 @@ module Cybertrain
 
         # Calls without a receiver whose name alone decides.
         BARE = {
-          allow_browser: "allow_browser", stale_when_importmap_changes: "importmap_etag",
+          stale_when_importmap_changes: "importmap_etag",
           protect_from_forgery: "csrf", wrap_parameters: "wrap_parameters", with_options: "with_options",
           render_to_string: "render_to_string", render_to_body: "render_to_string", send_file: "send_file",
           reset_session: "reset_session", no_store: "no_store", http_cache_forever: "no_store",
@@ -548,6 +548,8 @@ module Cybertrain
           when :included, :class_methods, :prepended then concern_block(call)
           when :rescue_from then on_rescue_from(call, options)
           when :rate_limit then on_rate_limit(call, options)
+          when :allow_browser
+            add("allow_browser", call) unless options["block"].nil? || options["block"].is_a?(Prism::SymbolNode)
           when :helper_method then on_helper_method(call)
           when :layout then on_layout(call, options)
           when :etag then add("etag_block", call) if call.block
@@ -655,7 +657,7 @@ module Cybertrain
           unknown = options.keys - RENDER_HAS - RENDER_OPTIONS.keys
           add("render_option", call) if unknown.any?
           if value
-            add("render_template", call) if Ast.literal(value)&.include?("/")
+            add("render_template", call) if Ast.literal(value)&.start_with?("/")
             add("render_object", call) if value.is_a?(Prism::InstanceVariableReadNode) || made?(value)
           elsif (options.keys - %w[status content_type locals layout]).empty? && !Ast.block?(call)
             add("render_nothing_named", call)
@@ -890,7 +892,6 @@ module Cybertrain
           case call.name
           when :permit then on_permit(call)
           when :permit! then add("permit_any", call)
-          when :destroy!, :update! then add("bang_write", call) unless @index.all_methods.key?(call.name)
           when :paginate then add("pagination", call) if Ast.keywords(call).key?("page")
           when :per then add("pagination", call) if root.is_a?(Prism::CallNode) && root.name == :page
           when :timeout then add("timeout", call) if root.slice == "Timeout"

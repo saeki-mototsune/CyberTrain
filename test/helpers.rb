@@ -165,6 +165,18 @@ test "csrf_meta_tags and csrf_token read the session token" do
   assert_equal "", render_inline("<%= csrf_meta_tags %>")
 end
 
+test "with config.csrf off, the tags leave the token out and csrf_token still answers it" do
+  helpers = Cybertrain::Template::Helpers.new(controller_with_session)
+  Cybertrain.config.csrf_unless_given(false)
+  assert render_with(helpers, "<%= csrf_meta_tags %>").include?("csrf-token"), "off in the test environment alone"
+  Cybertrain.config.csrf = false
+  assert_equal "", render_with(helpers, "<%= csrf_meta_tags %>")
+  assert_equal "tok&lt;en&gt;", render_with(helpers, "<%= csrf_token %>")
+  refute render_with(helpers, "<%= button_to \"Go\", \"/go\" %>").include?("authenticity_token")
+ensure
+  Cybertrain.config.restore_csrf(true, false)
+end
+
 test "flash, params and request_path come from the controller" do
   helpers = Cybertrain::Template::Helpers.new(controller_with_session)
   assert_equal "Saved!|ruby|/posts/7", render_with(helpers, "<%= flash[:notice] %>|<%= params[:q] %>|<%= request_path %>")

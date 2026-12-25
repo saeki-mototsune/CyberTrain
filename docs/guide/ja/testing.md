@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: 6394a18836a51f610a0a96d13e10b3ed685aa5c2292ce5685654b811a374d0c3
+source_sha256: 29d79f08bc79621177435d65d8f0de476295efad2488272bea4492614bd92192
 ---
 # アプリをテストする
 
@@ -348,7 +348,7 @@ end
 
 `assert_select(selector, equality = nil, count:, minimum:, maximum:, text:)` は、このテストの最後の `render_inline` かレスポンスを検査し（どちらもなければ「No response yet」で失敗します）、一致した要素を返します：
 
-- セレクター：タグ、`.class`、`#id`、`[attr]`、`[attr="v"]`、それらの組み合わせ（`a.btn[href="/x"]`）、子孫と子（`>`）の結合子、リスト（`h1, h2`）。疑似クラス、`+` と `~`、ほかの属性演算子、バックスラッシュ（`assert_select: CSS escapes (\) are not supported`）、入れ子のブロックの形は `assert_select: <feature> is not supported` で失敗します。
+- セレクター：タグ、`.class`、`#id`、`[attr]`、`[attr="v"]`、値の先頭、末尾、一部を調べる `^=`、`$=`、`*=`、それらの組み合わせ（`a.btn[href="/x"]`）、子孫と子（`>`）の結合子、リスト（`h1, h2`）。疑似クラス、`+` と `~`、ほかの属性演算子、バックスラッシュ（`assert_select: CSS escapes (\) are not supported`）、入れ子のブロックの形は `assert_select: <feature> is not supported` で失敗します。
 - `text:` は各要素のテキストと比べる String か、そのテキストに当てる Regexp です。テキストは、空白の連続を 1 つのスペースにし、両端を取り除いたものです（Rails は両端を取り除くだけです）。2 つ目の引数は Rails の位置引数の形にでき、テキスト（String か Regexp）、件数（Integer）、`true` / `false` を取ります。件数には `2..3` のような Range も使えます。そこで件数を渡しつつ `count:`、`minimum:`、`maximum:` も渡すと拒否され、負の Range、逆向きの Range、両端のない Range も拒否されます（`assert_select: a Range count needs both ends (got 2..)`）。
 - HTML は書かれたとおりに読まれ、ブラウザー（と、Rails の `assert_select` の裏にある Nokogiri）のように修復はされません：`<tbody>` なしで書かれた表には `table > tr` が一致し、`<p><div>` には `p > div` が一致し、省略された終了タグ（`<li>a<li>b`、`<p>a<p>b`）や自己終了の `<div/>` は、その位置を示してアサーションを失敗させます。フレームワーク自身のテンプレートはすべて読めます。
 

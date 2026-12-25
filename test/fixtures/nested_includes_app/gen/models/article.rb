@@ -209,6 +209,7 @@ class Article < Cybertrain::Model
     when :author_id then @author_id = Cybertrain::Cast.int(value)
     when :title then @title = Cybertrain::Cast.str(value)
     when :author then self.author = value if parent_value__assoc?(value)
+    else unknown_attribute__write!(name)
     end
     nil
   end

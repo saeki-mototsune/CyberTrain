@@ -105,7 +105,8 @@ module Cybertrain
                found: "view paths, URL options and delivery settings of a mailer class",
                write: "`template_path:` in `mail(...)`; SMTP by `CYBERTRAIN_SMTP_*`"
         define "mailers.url", :rewrite, :S, doc: services,
-               found: "`*_url` in a mailer", write: "a base address from a setting, and the `*_path` helper"
+               found: "`url_for` in a mailer",
+               write: "the route's helper, `post_url(post)`; its host is `Cybertrain.url_root`"
         define "mailers.mail_options", :rewrite, :S, doc: "cybertrain/mailer/base.rb",
                found: "`mail(...)` with other options, a list of addresses or a block",
                write: "`mail(to:, subject:, from:, cc:, bcc:, reply_to:, template_name:, template_path:)`; " \

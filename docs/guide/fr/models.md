@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 4e4d8edf1cf9df3e41372ab9ae1542b4059b8d6e80770ef000b68e2ad95e1fba
+source_sha256: 7589bccd956baf542f6bc5fd1b318b3c9b00900e2a5f99305d66f171a2f86a08
 ---
 # Modèles et base de données
 
@@ -573,8 +573,14 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 | `select(:id, :title)` | La même chose, et `id` est toujours chargé |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | La même chose |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
-| `create!`, `record.update_columns(views: 0)` | La même chose |
+| `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | La même chose |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | La même chose&nbsp;; une condition SQL s’écrit `where("...").exists?` |
 
+- `new`, `create`, `update` et `assign_attributes` lèvent
+  `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
+  Article.`) pour un nom que le modèle ne sait pas écrire. Un `attr_accessor`
+  ou un `def headline=(text)` dans le fichier du modèle suffit à le rendre
+  accessible en écriture.
 - Une Range dans un Hash de `where` prend des bornes Integer. Les
   bornes Time, Date, Float et String passent par `where_between`, dont les
   bornes Time et Date sont comparées comme le texte stocké (qui se trie
@@ -1221,6 +1227,56 @@ renvoie un nouveau jeton sans enregistrement. `length:` vaut 24 par défaut et n
 peut pas être plus petit ; `on: :initialize` n'est pas disponible, le jeton
 apparaît donc au `save` et non au `new`. Comme dans Rails, rien ne vérifie les
 doublons dans la table : donnez à la colonne un index unique.
+
+## Mots de passe et jetons signés
+
+```ruby
+# app/models/user.rb
+class User
+  has_secure_password
+
+  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
+    user.email_address
+  end
+end
+```
+
+`has_secure_password` a besoin d’une colonne `password_digest` et donne au
+modèle ce que donne celui de Rails&nbsp;:
+
+- `password=` hache dans la colonne avec `Cybertrain::Password` (PBKDF2). Une
+  String vide est ignorée, et nil efface le condensat.
+- `user.authenticate(plain)` répond true ou false, là où Rails répond
+  l’enregistrement ou false. Un condensat bcrypt écrit par Rails est vérifié
+  aussi, et remplacé à la première réussite, sauf avec
+  `Cybertrain::Password.rehash_bcrypt = false`.
+- `User.authenticate_by(email_address: address, password: plain)` répond
+  l’enregistrement ou nil, et prend autant de temps pour une adresse inconnue.
+- Un mot de passe doit être présent, tenir en 1&nbsp;024 octets (72 dans Rails)
+  et être égal à `password_confirmation` quand elle est donnée.
+  `password_challenge`, quand il est donné, doit être le mot de passe actuel.
+  `validations: false` supprime ces validations.
+- `user.password_reset_token` et `User.find_by_password_reset_token(token)`
+  fonctionnent pendant 15 minutes et tant que le mot de passe ne change pas.
+  `reset_token: false` les supprime.
+- `has_secure_password :pin` travaille sur `pin_digest`, avec
+  `authenticate_pin`, et sans `authenticate_by` ni le jeton de réinitialisation.
+
+Écrivez la déclaration sur une seule ligne, avec des options littérales. Une
+méthode du même nom dans le fichier du modèle remplace celle qui est générée.
+
+`generates_token_for` déclare une sorte de jeton signé.
+`user.generate_token_for(:email_confirmation)` en fait un qui peut figurer dans
+une URL, et `User.find_by_token_for(:email_confirmation, token)` répond
+l’enregistrement, ou nil si le jeton est faux ou expiré, ou si ce que répond le
+bloc a changé depuis. `find_by_token_for!` lève à la place
+`Cybertrain::InvalidToken`. Le bloc reçoit l’enregistrement, là où Rails
+l’exécute dans l’enregistrement. Les jetons sont signés avec
+`CYBERTRAIN_SECRET_KEY_BASE`&nbsp;: ceux que Rails a faits ne fonctionnent donc
+pas ici.
+
+`cybertrain generate authentication` écrit les mêmes méthodes en toutes lettres
+dans le `User` de l’application ([Authentification](authentication.md)).
 
 ## Énumérations
 

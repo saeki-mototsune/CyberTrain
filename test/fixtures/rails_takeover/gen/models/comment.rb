@@ -343,6 +343,7 @@ class Comment < Cybertrain::Model
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :commentable then self.commentable = value
     when :subject then self.subject = value
+    else unknown_attribute__write!(name)
     end
     nil
   end

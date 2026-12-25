@@ -264,6 +264,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         when :updated_at
           @updated_at = Cybertrain::Cast.time_or_nil(value)
           malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+        else unknown_attribute__write!(name)
         end
         nil
       end
@@ -788,6 +789,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
           @updated_at = Cybertrain::Cast.time_or_nil(value)
           malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
         when :post then self.post = value if parent_value__assoc?(value)
+        else unknown_attribute__write!(name)
         end
         nil
       end
@@ -1238,6 +1240,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         when :active then @active = Cybertrain::Cast.bool(value)
         when :score then @score = Cybertrain::Cast.float_or_nil(value)
         when :group then @group = Cybertrain::Cast.str_or_nil(value)
+        else unknown_attribute__write!(name)
         end
         nil
       end
@@ -2034,7 +2037,7 @@ test "the model class delegates every DELEGATED query method to all, and has cre
   flag = emit_for("flags")
   names = Cybertrain::Gen::ModelsEmitter::DELEGATED
   assert_equal %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
-                  find_or_create_by find_or_initialize_by first last count exists? update_all delete_all
+                  find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
                   destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
                   maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                   maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by

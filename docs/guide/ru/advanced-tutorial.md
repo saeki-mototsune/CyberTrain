@@ -1,5 +1,5 @@
 ---
-source_sha256: 5ddc02f37a18ba7e67a45e67bd638da32875d1b03faa16867f3b586cdc1f749f
+source_sha256: 237b1ee81b0f4501e10c4755d2aa06226b3a9be18e8c496da0c3c6809be1d974
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -516,8 +516,10 @@ class ArticlesController < ApplicationController
 > [!RULE] has_secure_password расписан явно
 > ### `has_secure_password` расписан явно
 >
-> Макроса `has_secure_password` в CyberTrain нет. То, что он определил бы,
-> генератор записывает в модель `User` как код, которым владеет приложение:
+> Макрос `has_secure_password` в CyberTrain есть
+> ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)), но то,
+> что он определил бы, генератор записывает в модель `User` как код, которым
+> владеет приложение и который оно может менять:
 > `password=`, `authenticate` и
 > `User.authenticate_by(email_address:, password:)`. Пароли
 > хеширует `Cybertrain::Password` — PBKDF2-HMAC-SHA256 на Ruby, по умолчанию 100
