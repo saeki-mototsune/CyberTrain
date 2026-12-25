@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 98acf90c9babf552cffa191607ebb7454680c2aeea2ccf369132a5dd84efd02c
+source_sha256: fa6fdcf786b33506c26831956eddb05395fbff581074f215285f1b3e77e68c12
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -70,6 +70,22 @@ client.close                                               # 保っている接�
 - **`keep_alive: true`** は、レスポンスの後も接続を開いたままにし、同じオリジン（スキーム、ホスト、ポート）への次のリクエストをその接続で送ります。デフォルトの `false` は今までどおりで、リクエストごとに接続は 1 つ、`Connection: close` です。接続を保つのは、`Connection: close` のない HTTP/1.1 のレスポンスで、本文が `Content-Length` かチャンク形式の区切りどおりに終わったときだけです。接続が閉じるまで読んだ本文、たどるリダイレクト、そしてどのエラーも接続を閉じます。`pool_size:`（デフォルトは 1）はオリジンごとに保つ空き接続の数です。いくつかのスレッドから同時に出したリクエストはそれぞれ接続を持ち、返された接続のうち `pool_size` を超えるものは閉じられます。
 - **サーバーが閉じた接続**（サーバー側のアイドルタイムアウト）には、リクエストを書く前に気づき、メソッドにかかわらず新しい接続を開きます。リクエストを書いた後、レスポンスの最初のバイトより前に閉じられた場合、GET と HEAD は新しい接続でもう一度だけ送ります。POST、PUT、PATCH、DELETE は `HttpClient::RefusedError`（「... is not sent again」）になり、繰り返しません。サーバーがすでに処理したかもしれないからです。そうしたリクエストをもう一度送るかは呼び出し側が決めます。
 - `timeout`、`deadline`（2 本目の接続も含めたリクエスト全体）、`max_body` の意味は keep-alive なしのときと同じです。`close` は空き接続を閉じ、クライアントはそのまま使えます。残った接続はプロセスの終了で閉じられます。設計：[docs/design.md](../design.md) D105。
+
+### 1 回の呼び出しの制限
+
+`get`、`post`、`request`、`get_to_file` には、その呼び出しにだけ効く `timeout:` と `deadline:` を渡せます。使える時間がリクエストごとに違っても、1 つのクライアントと、それが保っている接続を使い回せます：
+
+```ruby
+CLIENT = Cybertrain::HttpClient.new(timeout: 5, deadline: 15, keep_alive: true, pool_size: 4)
+
+# ends_at：このリクエストが応答を終えていなければならない時刻（単調時計）
+seconds = ends_at - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+CLIENT.post(url, body, timeout: seconds, deadline: seconds) if seconds > 0
+```
+
+- 省略したとき（または `nil` のとき）は、`new` に渡した値が使われます。クライアントの値より短くても長くてもかまいません。0 以下は `new` と同じく `ArgumentError` です。
+- 新しい接続を開くときも、保っている接続を使うときも、その呼び出しに効きます。`redirects:` があるとき、`deadline:` はすべてのホップを合わせた時間です。
+- クライアント自体は変わりません。同じクライアントを使うスレッドが、それぞれ別の値を渡せます。
 
 ### ストリーミングと大きなレスポンス
 

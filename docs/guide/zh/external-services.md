@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 98acf90c9babf552cffa191607ebb7454680c2aeea2ccf369132a5dd84efd02c
+source_sha256: fa6fdcf786b33506c26831956eddb05395fbff581074f215285f1b3e77e68c12
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -70,6 +70,22 @@ client.close                                               # 关闭保持的连�
 - **`keep_alive: true`** 在响应之后保持连接打开，并在该连接上发送发往同一源（协议、主机和端口）的下一个请求。默认的 `false` 不变：每个请求一个连接，`Connection: close`。只有当 HTTP/1.1 响应没有 `Connection: close`，并且响应体在 `Content-Length` 或分块编码所指的位置结束时，连接才会被保持；读到连接关闭为止的响应体、正在跟随的重定向以及任何错误都会关闭连接。`pool_size:`（默认 1）是每个源保持的空闲连接数；多个线程同时发出的请求各自使用一个连接，归还时超过 `pool_size` 的连接会被关闭。
 - **服务器已关闭的连接**（服务器的空闲超时）会在写入请求之前被发现，无论是什么方法都会改为打开一个新连接。如果连接在请求写入之后、响应的第一个字节到达之前关闭，GET 或 HEAD 会在新连接上再发送一次；POST、PUT、PATCH 或 DELETE 会抛出 `HttpClient::RefusedError`（“... is not sent again”），不会重复，因为服务器可能已经处理了它。是否再次发送这样的请求由调用方决定。
 - `timeout`、`deadline`（整个请求，包括第二个连接）和 `max_body` 的含义与不使用 keep-alive 时相同。`close` 关闭空闲连接，客户端仍可继续使用；剩下的连接在进程退出时关闭。设计：[docs/design.md](../design.md) D105。
+
+### 单次调用的限制
+
+`get`、`post`、`request` 和 `get_to_file` 接受只对该次调用生效的 `timeout:` 和 `deadline:`，因此即使各个请求的时间预算不同，也可以共用一个客户端及其保持的连接：
+
+```ruby
+CLIENT = Cybertrain::HttpClient.new(timeout: 5, deadline: 15, keep_alive: true, pool_size: 4)
+
+# ends_at：本次请求必须完成应答的时刻（单调时钟）
+seconds = ends_at - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+CLIENT.post(url, body, timeout: seconds, deadline: seconds) if seconds > 0
+```
+
+- 省略（或为 `nil`）时，使用传给 `new` 的值。可以比客户端的值短，也可以更长；零或负数会抛出 `ArgumentError`，与 `new` 相同。
+- 无论该次调用是打开新连接还是复用保持的连接，它们都生效。使用 `redirects:` 时，`deadline:` 涵盖所有跳转的总时间。
+- 客户端本身不会改变：共用它的多个线程可以各自传入自己的值。
 
 ### 流式响应与大响应
 
