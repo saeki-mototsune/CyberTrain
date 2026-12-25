@@ -81,6 +81,51 @@ module Cybertrain
               assert_equal start.to_i + 60, AgentToken.first.last_used_at.to_i
             end
 
+            test "a new password ends the user's tokens, however it is set" do
+              token_for(users(:two))
+              user = User.find(users(:one).id)
+              token_for(user)
+              user.password = "an0ther-s3cr3t"
+              assert user.save
+              assert_equal [users(:two).id], AgentToken.all.to_a.map { |t| t.user_id }
+              # The same record saved again: the password it was given is not new.
+              token_for(user)
+              user.email_address = "ann@example.com"
+              assert user.save
+              assert_equal 2, AgentToken.count
+              # A digest written as it is, as an import does.
+              user = User.find(user.id)
+              user.password_digest = Cybertrain::Password.hash("imp0rted-s3cr3t")
+              assert user.save
+              assert_equal 1, AgentToken.count
+            end
+
+            test "a password that is refused ends nothing" do
+              user = User.find(users(:one).id)
+              token_for(user)
+              user.password = "short"
+              refute user.save
+              assert_equal 1, AgentToken.count
+            end
+
+            # User#authenticate saves a new hash of the same password once the
+            # cost was raised.
+            test "a new hash of the same password ends nothing" do
+              user = User.find(users(:one).id)
+              token_for(user)
+              digest = user.password_digest
+              begin
+                Cybertrain::Password.iterations = Cybertrain::Password::TEST_ITERATIONS + 1
+                assert user.authenticate("password")
+              ensure
+                Cybertrain::Password.iterations = Cybertrain::Password::TEST_ITERATIONS
+              end
+              refute user.password_digest == digest
+              user.email_address = "ann@example.com"
+              assert user.save
+              assert_equal 1, AgentToken.count
+            end
+
             # A user the test makes: a fixture of the application's own may point at
             # users(:one), and the database keeps a user that rows point at.
             test "deleting the user deletes the tokens" do
@@ -251,12 +296,34 @@ module Cybertrain
               assert_equal 90, days
             end
 
+            # The clock held still, so that the attempts share one window.
             test "the eleventh attempt is refused for a while" do
-              sign_in_as users(:one)
-              10.times { ask_for_token("laptop", "90", "wrong-password") }
-              ask_for_token("laptop", "90", "password")
-              assert_redirected_to "/account/agent_tokens"
-              assert_equal 0, AgentToken.count
+              travel_to(Time.at(2_000_000_000)) do
+                sign_in_as users(:one)
+                10.times { ask_for_token("laptop", "90", "wrong-password") }
+                ask_for_token("laptop", "90", "password")
+                assert_redirected_to "/account/agent_tokens"
+                assert_equal 0, AgentToken.count
+                travel 3.minutes
+                ask_for_token("laptop", "90", "password")
+                assert_equal 1, AgentToken.count
+              end
+            end
+
+            # A browser left open guesses the password no more often on two pages
+            # than on one.
+            test "guesses here and on the account page count together" do
+              travel_to(Time.at(2_000_000_000)) do
+                sign_in_as users(:one)
+                5.times { patch "/account", params: { user: { current_password: "wrong-password" } } }
+                5.times { ask_for_token("laptop", "90", "wrong-password") }
+                assert_response :unprocessable_entity
+                ask_for_token("laptop", "90", "password")
+                assert_redirected_to "/account/agent_tokens"
+                assert_equal 0, AgentToken.count
+                patch "/account", params: { user: { current_password: "wrong-password" } }
+                assert_redirected_to "/account/edit"
+              end
             end
 
             test "a user sees and revokes only their own tokens" do
@@ -280,12 +347,27 @@ module Cybertrain
               AgentToken.issue(users(:one), "ones token", 90)
               AgentToken.issue(users(:two), "twos token", 90)
               sign_in_as users(:one)
-              patch "/account", params: { user: { current_password: "password", email_address: "one@example.com" } }
-              assert_equal 2, AgentToken.count
               fields = { current_password: "password", password: "n3w-s3cr3t", password_confirmation: "n3w-s3cr3t" }
               patch "/account", params: { user: fields }
               assert_equal 1, AgentToken.count
               assert_equal "twos token", AgentToken.first.name
+            end
+
+            # Also when the page's check saved a new hash of the password (the cost
+            # raised: User#authenticate).
+            test "a new address alone keeps the user's tokens" do
+              AgentToken.issue(users(:one), "ones token", 90)
+              sign_in_as users(:one)
+              patch "/account", params: { user: { current_password: "password", email_address: "ann@example.com" } }
+              assert_redirected_to "/account/edit"
+              begin
+                Cybertrain::Password.iterations = Cybertrain::Password::TEST_ITERATIONS + 1
+                patch "/account", params: { user: { current_password: "password", email_address: "bea@example.com" } }
+              ensure
+                Cybertrain::Password.iterations = Cybertrain::Password::TEST_ITERATIONS
+              end
+              assert_redirected_to "/account/edit"
+              assert_equal 1, AgentToken.count
             end
 
             test "a password reset revokes the user's tokens" do

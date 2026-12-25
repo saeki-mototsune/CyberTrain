@@ -23,9 +23,10 @@
 # As with `generate authentication`, a file is written once and an edit
 # made once, so a second run changes nothing; a file that exists with other
 # content is left alone and its diff printed, or overwritten with --force.
-# An edited file where a line's place is gone is left alone too: the diff of
-# the file as `generate authentication` writes it is printed, and the
-# command exits with 1, since the application is not whole without it.
+# app/models/user.rb and the Authentication concern need their lines: when
+# one is not there, or has no place for them, the diff of the file as
+# `generate authentication` writes it is printed and the command exits with
+# 1. The account page's link is left out with a note.
 #
 # The texts are in the bundled dictionaries (cybertrain/locales/*.yml).
 require "cybertrain/cli/templates"
@@ -47,6 +48,8 @@ module Cybertrain
                "post \"/account/agent_tokens\", to: \"agent_tokens#create\"\n" \
                "delete \"/account/agent_tokens/:id\", to: \"agent_tokens#destroy\", as: \"account_agent_token\"\n"
       BLOCKED_NOTE = "the place for these lines is gone: add them by hand " \
+                     "(the diff is of the file as generate authentication writes it)"
+      MISSING_NOTE = "there is no such file: add these lines where its code is " \
                      "(the diff is of the file as generate authentication writes it)"
 
       # What generate_agent_tokens did: `files` as `generate authentication`
@@ -112,14 +115,9 @@ module Cybertrain
         nil
       end
 
-      # What the tokens stand on: the User model, the Authentication concern
-      # and its include.
+      # What the tokens stand on: a controller that includes the
+      # Authentication concern.
       def self.require_authentication!(root)
-        ["app/models/user.rb", AgentTokenEdits::CONCERN].each do |path|
-          next if File.exist?(File.join(root, path))
-
-          raise InvalidArgument, "#{File.join(root, path)} not found: run cybertrain generate authentication first"
-        end
         path = File.join(root, "app/controllers/application_controller.rb")
         return nil if File.exist?(path) && Authentication.included?(File.read(path))
 
@@ -128,32 +126,36 @@ module Cybertrain
       end
 
       # Whether the application asks users to confirm their address
-      # (`generate authentication --confirmable`).
+      # (`generate authentication --confirmable`): its user model says so, or
+      # its confirmations controller when the model is not there.
       def self.confirmable?(root)
-        !File.read(File.join(root, "app/models/user.rb")).index("def confirmed?").nil?
+        model = File.join(root, AgentTokenEdits::USER_MODEL)
+        return File.exist?(File.join(root, "app/controllers/confirmations_controller.rb")) unless File.exist?(model)
+
+        !File.read(model).index("def confirmed?").nil?
       end
 
       # AgentTokenEdits' lines in the application's file, once.
       def self.edit_file(outcome, root, path, app, confirmable)
         full = File.join(root, path)
-        unless File.exist?(full)
-          puts "skip #{path} (not there)"
-          return nil
-        end
-
-        source = LineDiff.as_utf8(File.read(full))
-        edited = AgentTokenEdits.edit(path, source)
-        if edited.empty?
+        there = File.exist?(full)
+        source = there ? LineDiff.as_utf8(File.read(full)) : ""
+        edited = there ? AgentTokenEdits.edit(path, source) : ""
+        if there && !edited.empty? && edited == source
+          puts "identical #{path} (agent tokens)"
+        elsif !edited.empty?
+          File.write(full, edited)
+          puts "insert #{path} (agent tokens)"
+        elsif AgentTokenEdits::REQUIRED_FILES.include?(path)
           puts "manual  #{path} (diff below)"
           standard = standard_text(root, path, app, confirmable)
           wanted = AgentTokenEdits.edit(path, standard)
-          outcome.files.manual << Authentication.manual_change(path, standard, wanted, BLOCKED_NOTE)
+          note = there ? BLOCKED_NOTE : MISSING_NOTE
+          outcome.files.manual << Authentication.manual_change(path, standard, wanted, note)
           outcome.blocked << path
-        elsif edited == source
-          puts "identical #{path} (agent tokens)"
-        else
-          File.write(full, edited)
-          puts "insert #{path} (agent tokens)"
+        elsif path == AgentTokenEdits::ACCOUNT_VIEW
+          puts "skip #{path} (no place for the link to /account/agent_tokens): " \
+               "add #{AgentTokenEdits::ACCOUNT_VIEW_LINK} to a page"
         end
         nil
       end
@@ -162,31 +164,71 @@ module Cybertrain
       # which a diff is made of when the application's own has no place for
       # the lines.
       def self.standard_text(root, path, app, confirmable)
-        case path
-        when AgentTokenEdits::CONCERN then Authentication.authentication_concern(app, confirmable)
-        when AgentTokenEdits::ACCOUNTS_CONTROLLER then Authentication.accounts_controller(confirmable)
-        when AgentTokenEdits::PASSWORDS_CONTROLLER then Authentication.passwords_controller(confirmable)
-        when AgentTokenEdits::ACCOUNT_VIEW then Authentication.accounts_edit_view(confirmable)
-        else
-          invite_only = File.exist?(File.join(root, "app/controllers/setup_controller.rb"))
-          adapter = Gen::Dialect.in_source(File.read(File.join(root, "bin/#{app}.rb")))
-          Authentication.user_command(app, invite_only, confirmable, adapter)
-        end
+        return Authentication.authentication_concern(app, confirmable) if path == AgentTokenEdits::CONCERN
+
+        adapter = Gen::Dialect.in_source(File.read(File.join(root, "bin/#{app}.rb")))
+        Authentication.user_model(app, confirmable, adapter)
       end
 
       # The page's routes, after the account page's (or the draw line), once.
       def self.add_routes(path)
         source = File.read(path)
-        unless source.index(ROUTE_MARK).nil?
+        if code_line_with(source, ROUTE_MARK) >= 0
           puts "identical route #{ROUTE_MARK}"
           return false
         end
 
-        mark = Authentication::ACCOUNT_ROUTE_MARK
-        mark = Scaffold::DRAW_LINE if source.index(mark).nil?
-        File.write(path, SourceEdit.insert_after_line(source, mark, SourceEdit.indent(ROUTES)))
+        at = code_line_with(source, Authentication::ACCOUNT_ROUTE_MARK)
+        updated = if at < 0
+                    SourceEdit.insert_after_line(source, Scaffold::DRAW_LINE, SourceEdit.indent(ROUTES))
+                  else
+                    pad = margin_at(source, at)
+                    AgentTokenEdits.inserted(source, statement_end(source, at), SourceEdit.margin(ROUTES, pad))
+                  end
+        File.write(path, updated)
         puts "route #{ROUTE_MARK}"
         true
+      end
+
+      # Where the first line of source that holds mark, and is no comment,
+      # starts; -1 when there is none.
+      def self.code_line_with(source, mark)
+        at = 0
+        found = -1
+        source.each_line do |line|
+          found = at if found < 0 && !line.strip.start_with?("#") && !line.index(mark).nil?
+          at += line.size
+        end
+        found
+      end
+
+      # How many spaces the line that starts at `at` begins with.
+      def self.margin_at(source, at)
+        count = 0
+        count += 1 while source[at + count, 1] == " "
+        count
+      end
+
+      # Where the line after the route drawn at `at` starts: after its last
+      # line when it goes on (a comma at the end), and after its `end` when
+      # it opens a block.
+      def self.statement_end(source, at)
+        code = ","
+        stop = at - 1
+        while code.end_with?(",")
+          start = stop + 1
+          stop = source.index("\n", start)
+          return source.size if stop.nil?
+
+          line = source[start, stop - start].to_s
+          comment = line.index(" #")
+          code = comment.nil? ? line.rstrip : line[0, comment].to_s.rstrip
+        end
+        return stop + 1 unless code.end_with?(" do")
+
+        closing = "\n#{" " * margin_at(source, at)}end"
+        found = source.index("#{closing}\n", stop)
+        found.nil? ? stop + 1 : found + closing.size + 1
       end
 
       # ---- the migrations -----------------------------------------------
@@ -366,10 +408,13 @@ module Cybertrain
           #
           # Written by the generator; it is yours to change.
           class AgentTokensController < ApplicationController
-            # Ten attempts per client address every three minutes and ten per user, as
-            # on the account page: the current password is guessed no faster here.
-            rate_limit to: 10, within: 3 * 60, only: [:create], with: :rate_limited
-            rate_limit to: 10, within: 3 * 60, only: [:create], by: :account_key, name: "user", with: :rate_limited
+            GUESSES = 10
+            GUESS_WINDOW = 3 * 60
+
+            # Ten attempts per client address every three minutes, and ten per user,
+            # counted with those on the account page (limit_password_guesses).
+            rate_limit to: GUESSES, within: GUESS_WINDOW, only: [:create], with: :rate_limited
+            before_action :limit_password_guesses, only: [:create]
 
             # GET /account/agent_tokens
             def index
@@ -446,10 +491,15 @@ module Cybertrain
               raw
             end
 
-            # The second rate limit's key: the signed-in user's id
-            # (require_authentication has run first).
-            def account_key
-              @current_user.id.to_s
+            # Counts this attempt in the row AccountsController's rate_limit named
+            # "user" keeps for the user (Cybertrain::RateLimit says how its key is
+            # made), so that whoever holds the user's browser guesses the password
+            # no more often on two pages than on one. Give both the same window.
+            def limit_password_guesses
+              window = Cybertrain::Cache.now / GUESS_WINDOW
+              key = "rate-limit:accounts:user:#{@current_user.id}:#{window}"
+              rate_limited if Cybertrain::Cache.increment(key, expires_in: GUESS_WINDOW) > GUESSES
+              nil
             end
 
             # What a client past the rate limit gets (the key is create's).

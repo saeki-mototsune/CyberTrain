@@ -141,10 +141,10 @@ module Cybertrain
             `generate authentication`: tokens a user issues and revokes at
             /account/agent_tokens (or `./NAME agent_token:issue EMAIL NAME
             [DAYS]`, agent_token:list, :revoke), stored as digests, a log of
-            what programs did, tests, and the lines in the Authentication
-            concern and its controllers. They open the routes marked
+            what programs did, tests, and the lines in the User model and
+            the Authentication concern. They open the routes marked
             `agent:` in config/routes.rb, and no others. Exits with 1, the
-            diff printed, when a file has no place left for its lines.
+            diff printed, when one of the two has no place for its lines.
             --force: overwrite the files it writes whole.
         cybertrain generate helper NAME [--force]
             Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
@@ -865,7 +865,7 @@ module Cybertrain
     end
 
     # What `generate agent_tokens` prints after its files, and the exit
-    # status: 1 when a file had no place left for its lines, since programs
+    # status: 1 when a file had no place for its lines, since programs
     # are refused, or tokens outlive a password, until they are added.
     def self.report_agent_tokens(outcome)
       outcome.files.manual.each { |diff| puts diff }
@@ -878,7 +878,7 @@ module Cybertrain
       return 0 if outcome.blocked.empty?
 
       puts ""
-      puts "error: not finished: add the lines of the diffs above to #{outcome.blocked.join(", ")}, then run this again"
+      puts "error: not finished: add the lines of the diffs above to #{outcome.blocked.join(", ")}"
       1
     end
 

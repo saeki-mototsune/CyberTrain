@@ -548,10 +548,10 @@ Usage:
       `generate authentication`: tokens a user issues and revokes at
       /account/agent_tokens (or `./NAME agent_token:issue EMAIL NAME
       [DAYS]`, agent_token:list, :revoke), stored as digests, a log of
-      what programs did, tests, and the lines in the Authentication
-      concern and its controllers. They open the routes marked
+      what programs did, tests, and the lines in the User model and
+      the Authentication concern. They open the routes marked
       `agent:` in config/routes.rb, and no others. Exits with 1, the
-      diff printed, when a file has no place left for its lines.
+      diff printed, when one of the two has no place for its lines.
       --force: overwrite the files it writes whole.
   cybertrain generate helper NAME [--force]
       Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
@@ -809,10 +809,10 @@ Usage:
       `generate authentication`: tokens a user issues and revokes at
       /account/agent_tokens (or `./NAME agent_token:issue EMAIL NAME
       [DAYS]`, agent_token:list, :revoke), stored as digests, a log of
-      what programs did, tests, and the lines in the Authentication
-      concern and its controllers. They open the routes marked
+      what programs did, tests, and the lines in the User model and
+      the Authentication concern. They open the routes marked
       `agent:` in config/routes.rb, and no others. Exits with 1, the
-      diff printed, when a file has no place left for its lines.
+      diff printed, when one of the two has no place for its lines.
       --force: overwrite the files it writes whole.
   cybertrain generate helper NAME [--force]
       Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
@@ -1069,10 +1069,10 @@ Usage:
       `generate authentication`: tokens a user issues and revokes at
       /account/agent_tokens (or `./NAME agent_token:issue EMAIL NAME
       [DAYS]`, agent_token:list, :revoke), stored as digests, a log of
-      what programs did, tests, and the lines in the Authentication
-      concern and its controllers. They open the routes marked
+      what programs did, tests, and the lines in the User model and
+      the Authentication concern. They open the routes marked
       `agent:` in config/routes.rb, and no others. Exits with 1, the
-      diff printed, when a file has no place left for its lines.
+      diff printed, when one of the two has no place for its lines.
       --force: overwrite the files it writes whole.
   cybertrain generate helper NAME [--force]
       Add app/helpers/NAME_helper.rb (an empty module NameHelper, which

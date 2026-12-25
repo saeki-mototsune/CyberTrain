@@ -34,9 +34,10 @@ TOKEN_FILES = [
   "test/tasks/agent_token_test.rb"
 ]
 CONCERN = Cybertrain::CLI::AgentTokenEdits::CONCERN
-ACCOUNTS = Cybertrain::CLI::AgentTokenEdits::ACCOUNTS_CONTROLLER
-PASSWORDS = Cybertrain::CLI::AgentTokenEdits::PASSWORDS_CONTROLLER
-USER_TASKS = Cybertrain::CLI::AgentTokenEdits::USER_TASKS
+USER_MODEL = "app/models/user.rb"
+ACCOUNTS = "app/controllers/accounts_controller.rb"
+PASSWORDS = "app/controllers/passwords_controller.rb"
+USER_TASKS = "lib/tasks/user.rake"
 ACCOUNT_VIEW = Cybertrain::CLI::AgentTokenEdits::ACCOUNT_VIEW
 
 def read(path)
@@ -107,10 +108,18 @@ test "it adds its lines to the authentication's files" do
   assert_includes concern, "    @current_user = user\n    nil\n  end\n\n  # A program's request with a user's token"
   assert_includes concern, "  def resume_agent\n    user = User.find_by(id: agent_user_id)\n    if user.nil?\n      head :forbidden\n    else\n" \
                            "      @current_user = user\n    end\n    nil\n  end\n\n  # Sends a visitor to the sign-in page"
-  assert_includes read("shop/#{ACCOUNTS}"), "    Session.where(user_id: @user.id).delete_all\n    AgentToken.where(user_id: @user.id).delete_all\n"
-  assert_includes read("shop/#{PASSWORDS}"), "        Session.where(user_id: user.id).delete_all\n        AgentToken.where(user_id: user.id).delete_all\n"
-  assert_includes read("shop/#{USER_TASKS}"), "    user.clear_failed_attempts!\n    AgentToken.where(user_id: user.id).delete_all\n"
+  user = read("shop/#{USER_MODEL}")
+  assert_includes user, "\n  before_update { |user| user.revoke_agent_tokens_on_new_password }\n"
+  assert_includes user, "\n  after_rollback { |user| nil }\n\n  MIN_PASSWORD_LENGTH = 8\n"
+  assert user.end_with?("    AgentToken.where(user_id: id).delete_all if replaced == 1\n    nil\n  end\nend\n")
   assert_includes read("shop/#{ACCOUNT_VIEW}"), "<p><%= link_to t(\".agent_tokens\"), account_agent_tokens_path %></p>\n\n<h2><%= t(\".delete_title\") %></h2>\n"
+end
+
+test "the token rows are deleted by the user's hook alone, and the comments say what ends" do
+  [ACCOUNTS, PASSWORDS, USER_TASKS].each { |f| assert(read("shop/#{f}").index("AgentToken").nil?, f) }
+  assert_includes read("shop/#{ACCOUNTS}"), "  # A new password ends every other session and every agent token of the user\n"
+  assert_includes read("shop/#{PASSWORDS}"), "  # password. The user's agent tokens end too (app/models/user.rb).\n"
+  assert_includes read("shop/#{USER_TASKS}"), "ends their agent tokens"
 end
 
 test "the page answers the form with the token and lets nothing keep it" do
@@ -160,6 +169,15 @@ test "--confirmable refuses a user whose address is not confirmed, in the model 
   TOKEN_FILES.each { |f| assert(read("confirm/#{f}").index("@UNCONFIRMED").nil?, f) }
 end
 
+test "the concern's comment is no wider than the file's" do
+  ["signup", "confirm"].each do |name|
+    concern = read("#{name}/#{CONCERN}")
+    start = concern.index("  # A program's request with a user's token").to_i
+    comment = concern[start, concern.index("  def resume_agent\n").to_i - start].to_s
+    comment.each_line { |line| assert(line.size <= 81, line) }
+  end
+end
+
 test "an edited concern gets the hook after the lines that reset it" do
   authenticated_app("edited", false, false)
   source = read("edited/#{CONCERN}")
@@ -170,34 +188,93 @@ end
 
 test "a file whose place is gone is left alone, its diff printed and the command failed" do
   authenticated_app("gone", false, false)
-  source = read("gone/#{CONCERN}")
-  mine = source.sub("  def resume_session\n", "  def resume_session(strict = true)\n")
-  File.write("gone/#{CONCERN}", mine)
-  File.write("gone/#{PASSWORDS}", read("gone/#{PASSWORDS}").sub("Session.where(user_id: user.id).delete_all", "user.sign_out_everywhere"))
+  concern = read("gone/#{CONCERN}").sub("    @current_user = nil\n", "    forget_user\n")
+  model = read("gone/#{USER_MODEL}").sub("class User\n", "class Person\n")
+  File.write("gone/#{CONCERN}", concern)
+  File.write("gone/#{USER_MODEL}", model)
   outcome = generate("gone")
-  assert_equal [CONCERN, PASSWORDS], outcome.blocked
-  assert_equal mine, read("gone/#{CONCERN}")
+  assert_equal [USER_MODEL, CONCERN], outcome.blocked
+  assert_equal concern, read("gone/#{CONCERN}")
+  assert_equal model, read("gone/#{USER_MODEL}")
   assert_equal 2, outcome.files.manual.size
-  assert outcome.files.manual[0].start_with?("manual  #{CONCERN}: the place for these lines is gone")
-  assert_includes outcome.files.manual[0], "\n+    return resume_agent if agent_request?\n"
-  assert_includes outcome.files.manual[0], "\n+  def resume_agent\n"
-  assert_includes outcome.files.manual[1], "\n+        AgentToken.where(user_id: user.id).delete_all\n"
+  assert outcome.files.manual[0].start_with?("manual  #{USER_MODEL}: the place for these lines is gone")
+  assert_includes outcome.files.manual[0], "\n+  before_update { |user| user.revoke_agent_tokens_on_new_password }\n"
+  assert_includes outcome.files.manual[0], "\n+  def revoke_agent_tokens_on_new_password\n"
+  assert_includes outcome.files.manual[1], "\n+    return resume_agent if agent_request?\n"
+  assert_includes outcome.files.manual[1], "\n+  def resume_agent\n"
   # The rest is written, and the command says it is not finished.
-  assert_includes read("gone/#{ACCOUNTS}"), "AgentToken.where"
+  assert File.exist?("gone/app/models/agent_token.rb")
   assert_equal 1, command_status("gone", ["agent_tokens"])
-  # Added by hand, wherever: done.
-  File.write("gone/#{CONCERN}", mine.sub("    id = session[:session_id]\n", "    return resume_agent if agent_request? # agents\n    id = session[:session_id]\n") +
-                                "\ndef resume_agent\nend\n")
-  File.write("gone/#{PASSWORDS}", "#{read("gone/#{PASSWORDS}")}\nAgentToken.where(user_id: user.id).delete_all\n")
+  # Added by hand, in the method and the class they belong to: done.
+  edits = Cybertrain::CLI::AgentTokenEdits
+  File.write("gone/#{USER_MODEL}", edits.edit(USER_MODEL, model.sub("class Person\n", "class User\n")))
+  File.write("gone/#{CONCERN}", concern.sub("    id = session[:session_id]\n", "    return resume_agent if agent_request? # agents\n    id = session[:session_id]\n"))
   assert_equal [], generate("gone").blocked
   assert_equal 0, command_status("gone", ["agent_tokens"])
 end
 
-test "a line in a comment does not count as added" do
+test "a missing user model or concern blocks; a missing link is only noted" do
+  [USER_MODEL, CONCERN].each_with_index do |path, i|
+    name = "missing#{i}"
+    authenticated_app(name, false, true)
+    File.rename("#{name}/#{path}", "#{name}/#{path}.old")
+    outcome = generate(name)
+    assert_equal [path], outcome.blocked
+    assert_equal 1, outcome.files.manual.size
+    assert outcome.files.manual[0].start_with?("manual  #{path}: there is no such file")
+    assert_includes outcome.files.manual[0], "\n+  "
+    refute File.exist?("#{name}/#{path}")
+    # The mode is known without the user model.
+    assert_includes read("#{name}/app/models/agent_token.rb"), "!user.confirmed?"
+    assert_equal 1, command_status(name, ["agent_tokens"])
+  end
+  authenticated_app("unlinked", false, false)
+  File.write("unlinked/#{ACCOUNT_VIEW}", "<h1>Mine</h1>\n")
+  assert_equal [], generate("unlinked").blocked
+  assert_equal "<h1>Mine</h1>\n", read("unlinked/#{ACCOUNT_VIEW}")
+  [ACCOUNT_VIEW, ACCOUNTS, PASSWORDS, USER_TASKS].each { |path| File.delete("unlinked/#{path}") }
+  assert_equal 0, command_status("unlinked", ["agent_tokens"])
+end
+
+test "lines go into the module, class and method they belong to, wherever else their text is" do
   edits = Cybertrain::CLI::AgentTokenEdits
-  assert_equal "x\nuser.clear_failed_attempts!\nAgentToken.where(user_id: user.id).delete_all\n# AgentToken.where(user_id: user.id).delete_all\n",
-               edits.edit(USER_TASKS, "x\nuser.clear_failed_attempts!\n# AgentToken.where(user_id: user.id).delete_all\n")
-  assert_equal "", edits.edit(USER_TASKS, "x\n")
+  source = Cybertrain::CLI::Authentication.authentication_concern("shop", false)
+  # Another module with a resume_session and a resume_agent, and another
+  # method of the concern with the hook's line.
+  other = "module Kiosk\n  def resume_session\n    @current_user = nil\n    nil\n  end\n\n  def resume_agent\n    nil\n  end\nend\n\n"
+  method = "  def resume_kiosk\n    return resume_agent if agent_request?\n    nil\n  end\n\n"
+  mine = other + source.sub("  # Sends a visitor to the sign-in page", "#{method}  # Sends a visitor to the sign-in page")
+  refute mine == other + source
+  edited = edits.edit(CONCERN, mine)
+  assert edited.start_with?(other)
+  assert_includes edited, "    @current_session = nil\n    @current_user = nil\n    return resume_agent if agent_request?\n    id = session[:session_id]\n"
+  assert_equal 2, edited.split("  def resume_agent\n").size - 1
+  assert_equal edited, edits.edit(CONCERN, edited)
+
+  model = "class User\n  validates :name\nend\n"
+  # The same text in another class, and in a comment of this one.
+  before = edits.edit(USER_MODEL, model).sub("class User\n", "class UserImport\n") + "\n"
+  hooked = edits.edit(USER_MODEL, before + model)
+  assert_equal before + edits.edit(USER_MODEL, model), hooked
+  commented = "class User\n  # before_update { |user| user.revoke_agent_tokens_on_new_password }\nend\n"
+  assert_includes edits.edit(USER_MODEL, commented), "\n  before_update { |user| user.revoke_agent_tokens_on_new_password }\n"
+  assert_includes edits.edit(USER_MODEL, "class User < Cybertrain::Model\nend\n"), "\n  def revoke_agent_tokens_on_new_password\n"
+  assert_equal "", edits.edit(USER_MODEL, "module Shop\n  class User\n  end\nend\n")
+end
+
+test "the routes go after the account's block, not into it" do
+  authenticated_app("block", false, false)
+  routes = read("block/config/routes.rb")
+  resource = "  resource :account, only: [:edit, :update, :destroy]"
+  nested = "  # resource :account and /account/agent_tokens\n#{resource} do\n    resource :avatar do\n      get :crop\n    end\n  end\n"
+  File.write("block/config/routes.rb", routes.sub("#{resource}\n", nested))
+  generate("block")
+  assert_includes read("block/config/routes.rb"), "#{nested}  get \"/account/agent_tokens\", to: "
+  # A route written over two lines.
+  long = "  resource :account, # the user's\n           only: [:edit, :update, :destroy]\n"
+  File.write("block/config/routes.rb", routes.sub("#{resource}\n", long))
+  generate("block")
+  assert_includes read("block/config/routes.rb"), "#{long}  get \"/account/agent_tokens\", to: "
 end
 
 test "a file it wrote that was edited is left alone, or overwritten with --force" do
