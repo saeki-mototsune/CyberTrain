@@ -205,6 +205,9 @@ module Cybertrain
         call.own? || callback_parameter?(call) ? running : nil
       end
 
+      # Whether a module is a concern of the controllers.
+      def concern?(owner) = owner.kind == :module && @app.controller_concerns.any? { |c| c.concern_name == owner.name }
+
       private
 
       # --- what cannot be read ----------------------------------------------
@@ -259,8 +262,6 @@ module Cybertrain
         @running ||= {}
         @running[owner.name] ||= @routed.running(owner).map(&:name)
       end
-
-      def concern?(owner) = owner.kind == :module && @app.controller_concerns.any? { |c| c.concern_name == owner.name }
 
       def callback_parameter?(call)
         receiver = call.node.receiver
