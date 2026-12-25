@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: 7354e85facbbd31e5b3eb146633f560183bd2f1863703da4b3732cbd1077cba4
+source_sha256: 65da0b04aa0e9623caf4a5d15874f1b5ebaa6084700e67cad16be9e70f594d34
 ---
 # 附加文件与富文本
 
@@ -15,7 +15,7 @@ cybertrain db migrate
 
 ```ruby
 # app/models/user.rb
-class User < ApplicationRecord
+class User
   has_one_attached :avatar
   has_many_attached :photos
 end
@@ -191,7 +191,7 @@ import "trix"
 
 ```ruby
 # app/models/article.rb
-class Article < ApplicationRecord
+class Article
   has_rich_text :content
 end
 ```

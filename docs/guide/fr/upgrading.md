@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
+source_sha256: a18ce6bd646475238a831a34d5a94d6e9f97ed36a032fb080d35390aef8e6226
 ---
 # Mise à jour
 
@@ -190,7 +190,10 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 - **Changez chaque script qui compte sur `cybertrain test` pour compiler**&nbsp;: un script de déploiement, un hook pre-push, une CI autre que celle de GitHub, une tâche Rake. Écrivez-y `cybertrain test --compiled`. Une application passée à 0.7.0 à la main, sans `cybertrain update`, garde son ancien `.github/workflows/ci.yml`, dont le `cybertrain test` passe dès lors **sans rien compiler**&nbsp;: ajoutez-y `--compiled`, ou lancez `cybertrain update`.
 - `cybertrain update` fait passer `.github/workflows/ci.yml` à deux étages&nbsp;: les tests sous CRuby, sans Spinel, sur chaque pull request, et compilés sur chaque push sur `main` et sur une pull request qui porte le label `ci:compiled` ([Intégration continue](testing.md#continuous-integration)). Il remplace un fichier resté tel que `cybertrain new` l’a écrit. Dans un fichier que vous avez modifié, il ajoute `--compiled` à la ligne `cybertrain test`, pour qu’il continue de tester ce qu’il testait, et affiche le diff vers les deux étages&nbsp;: appliquez-le avec `patch -p1`, ou copiez-en des parties. Un fichier où il ne trouve pas cette ligne reste tel quel, avec un avertissement.
 - Avec les deux étages, faites du job `test` la vérification obligatoire du dépôt, et créez le label `ci:compiled`.
-- `cybertrain check` est nouveau&nbsp;: il dit si `spin.lock` et `gen/` sont à jour, sans Spinel.
+- `cybertrain check` est nouveau&nbsp;: il dit si `spin.lock` et `gen/` sont à jour, et si les partiels, helpers, routes, actions et traductions que le code nomme existent, sans Spinel ([Vérifier une application](check.md)).
+- `cybertrain build` et `cybertrain test` exécutent d’abord ses règles, et une erreur les arrête avec le code de sortie 1. Lancez `cybertrain check` une fois après le passage et réparez ce qu’il trouve&nbsp;: chaque erreur est une ligne qui échoue quand elle s’exécute, ou un texte manquant. `--skip-check` se passe des règles, pour un déploiement qui ne peut pas attendre une réparation.
+- Les règles ont besoin de Prism, livré avec Ruby 3.3. Avec Ruby 3.2, lancez `gem install prism` là où vous développez et dans la CI&nbsp;: sans lui, `cybertrain check` sort avec le code 2, et `cybertrain build` et `cybertrain test` affichent `rules not checked:` puis continuent.
+- `cybertrain gen` est nouveau&nbsp;: il réécrit `gen/` sans Spinel, ce que `cybertrain check` demande après une modification d’une route ou d’un modèle.
 - `cybertrain test` sort avec le code 2 et `preview unavailable: <reason>` quand CRuby ne peut pas exécuter les tests, par exemple quand Ruby ne peut pas charger `fiddle` (`cybertrain doctor` dit comment l’obtenir). `--compiled` n’en a pas besoin.
 
 ### Depuis 0.6.1&nbsp;: environnements

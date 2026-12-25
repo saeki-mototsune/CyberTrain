@@ -1,0 +1,231 @@
+require "prism"
+require "cybertrain/cli/port/source"
+require "cybertrain/cli/port/rules/models"
+require "cybertrain/cli/port/rules/ruby"
+
+module Cybertrain
+  module CLI
+    module Port
+      # Plain Ruby of the application's classes and of lib/: what Spinel or
+      # the missing core extensions of Active Support make a line to change
+      # or to check. What a class does as a model, a controller or a job is
+      # the other scans'. A receiver has no type here, so only a name that
+      # Ruby itself does not have decides.
+      class RubyScan < Scan
+        FILES = ["app/**/*.rb", "lib/**/*.rb"].freeze
+
+        # Methods that Active Support adds to Ruby's own classes and that
+        # neither Ruby nor the framework has.
+        EXTENSIONS = %w[
+          present? blank? presence presence_in compact_blank compact_blank! in? exclude? index_by index_with many?
+          squish squish! truncate truncate_words truncate_bytes inquiry humanize titleize titlecase pluralize
+          singularize underscore camelize camelcase dasherize demodulize deconstantize parameterize classify
+          tableize ordinalize ordinal strip_heredoc starts_with? ends_with? to_sentence to_fs to_formatted_s
+          deep_dup deep_merge deep_merge! deep_transform_values deep_transform_keys deep_symbolize_keys
+          deep_symbolize_keys! deep_stringify_keys deep_stringify_keys! symbolize_keys symbolize_keys!
+          stringify_keys stringify_keys! with_indifferent_access reverse_merge reverse_merge! with_defaults
+          assert_valid_keys extract_options! in_groups_of in_groups try try! kilobyte kilobytes megabyte
+          megabytes gigabyte gigabytes terabyte terabytes before? after? past? future? today? tomorrow?
+          yesterday? all_day all_week all_month all_quarter all_year beginning_of_hour end_of_hour
+          beginning_of_minute end_of_minute beginning_of_quarter end_of_quarter at_beginning_of_day
+          at_beginning_of_week at_beginning_of_month at_end_of_day at_end_of_month midnight next_occurring
+          prev_occurring next_week prev_week last_week last_month to_query instance_values
+          duplicable? in_milliseconds multiple_of? seconds_since_midnight
+        ].to_h { |name| [name, "ruby.core_extension"] }.freeze
+
+        METHODS = {
+          "months" => "ruby.calendar_duration", "years" => "ruby.calendar_duration",
+          "fortnight" => "ruby.calendar_duration", "fortnights" => "ruby.calendar_duration",
+          "constantize" => "ruby.metaprogramming", "safe_constantize" => "ruby.metaprogramming",
+          "instance_eval" => "ruby.metaprogramming", "instance_exec" => "ruby.metaprogramming",
+          "class_eval" => "ruby.metaprogramming", "class_exec" => "ruby.metaprogramming",
+          "module_eval" => "ruby.metaprogramming",
+          "unicode_normalize" => "ruby.unicode_normalize", "unicode_normalize!" => "ruby.unicode_normalize",
+          "popen" => "ruby.process", "mktmpdir" => "ruby.tempfile"
+        }.merge(EXTENSIONS).freeze
+
+        # Calls without a receiver.
+        MACROS = {
+          "delegate" => "ruby.delegate", "delegate_missing_to" => "ruby.delegate",
+          "class_attribute" => "ruby.class_macro", "mattr_accessor" => "ruby.class_macro",
+          "mattr_reader" => "ruby.class_macro", "mattr_writer" => "ruby.class_macro",
+          "cattr_accessor" => "ruby.class_macro", "cattr_reader" => "ruby.class_macro",
+          "cattr_writer" => "ruby.class_macro", "thread_mattr_accessor" => "ruby.class_macro",
+          "eval" => "ruby.eval", "refine" => "ruby.refinement", "using" => "ruby.refinement"
+        }.freeze
+
+        # A call that asks for a method, a constant or a variable by name: a
+        # literal name can be written out, a computed one cannot.
+        BY_NAME = {
+          "send" => "ruby.computed_send", "public_send" => "ruby.computed_send", "__send__" => "ruby.computed_send",
+          "const_get" => "ruby.metaprogramming", "instance_variable_get" => "ruby.metaprogramming",
+          "instance_variable_set" => "ruby.metaprogramming"
+        }.freeze
+
+        CONSTANTS = {
+          "Tempfile" => "ruby.tempfile", "Timeout" => "ruby.timeout", "IPAddr" => "ruby.ipaddr",
+          "YAML" => "ruby.yaml", "Psych" => "ruby.yaml", "URI" => "ruby.uri", "Open3" => "ruby.process",
+          "HashWithIndifferentAccess" => "ruby.active_support"
+        }.freeze
+
+        # Reported by the scan of the class that uses it: a concern is
+        # a model's or a controller's, a test case is the tests'.
+        ACTIVE_SUPPORT_ELSEWHERE = /\AActiveSupport::(Concern|TestCase|Testing)\b/
+
+        RAILS = /\A(::)?(Rails|Turbo|Active(Record|Model|Support|Storage|Job)|
+                         Action(Controller|Dispatch|View|Text|Mailer|Cable|Pack|Mailbox))\b/x
+
+        CORE_CLASSES = %w[Array Hash String Struct].freeze
+        ZONE_PARTS = %w[now today parse local at strptime iso8601 yesterday tomorrow].freeze
+        # What a Cybertrain::ZonedTime does not answer.
+        ZONED_MATH = %w[+ - change advance ago since beginning_of_day end_of_day beginning_of_week end_of_week
+                        beginning_of_month end_of_month beginning_of_year end_of_year strftime].freeze
+
+        private
+
+        def scan
+          @source.each_file(*FILES) do |path|
+            tree = @source.ruby(path)
+            next unless tree
+
+            walk(tree, path, in_method: false)
+          end
+        end
+
+        # The names the application defines itself. A call of one of them may
+        # reach that method; the four that nearly every file calls on plain
+        # values stay reported.
+        def own_methods
+          @own_methods ||= @source.files(*FILES).flat_map do |path|
+            Ast.each(@source.ruby(path)).grep(Prism::DefNode).map { |node| node.name.to_s }
+          end.uniq - %w[present? blank? presence in?]
+        end
+
+        def walk(node, path, in_method:)
+          visit(node, path, in_method)
+          # The path of a constant is one name.
+          return if node.is_a?(Prism::ConstantPathNode) && !node.parent.is_a?(Prism::CallNode)
+
+          in_method ||= node.is_a?(Prism::DefNode)
+          node.compact_child_nodes.each { |child| walk(child, path, in_method: in_method) }
+        end
+
+        def visit(node, path, in_method)
+          case node
+          when Prism::CallNode then call(node, path, in_method)
+          when Prism::BlockArgumentNode then symbol_block(node, path)
+          when Prism::ClassNode then core_subclass(node, path)
+          when Prism::DefNode then method_definition(node, path)
+          when Prism::ConstantReadNode, Prism::ConstantPathNode then constant(node, path)
+          when Prism::SingletonClassNode then class_self(node, path)
+          when Prism::DefinedNode
+            hit("ruby.defined_variable", path, node) if node.value.is_a?(Prism::InstanceVariableReadNode)
+          when Prism::XStringNode, Prism::InterpolatedXStringNode then hit("ruby.process", path, node)
+          when Prism::NumberedReferenceReadNode, Prism::BackReferenceReadNode
+            hit("ruby.match_globals", path, node)
+          when Prism::GlobalVariableReadNode then hit("ruby.match_globals", path, node) if node.name == :$~
+          when Prism::RegularExpressionNode, Prism::InterpolatedRegularExpressionNode
+            hit("ruby.lookbehind", path, node) if node.slice.match?(/\(\?<[!=]/)
+          when Prism::LocalVariableReadNode
+            hit("ruby.block_it", path, node) if node.name.match?(/\A_[1-9]\z/)
+          else
+            # Prism has a node of its own for `it` from the syntax of Ruby 3.4.
+            hit("ruby.block_it", path, node) if node.type == :it_local_variable_read_node
+          end
+        end
+
+        def call(node, path, in_method)
+          name = node.name.to_s
+          rule = node.receiver ? METHODS[name] : MACROS[name]
+          rule = nil if rule == "ruby.core_extension" && own_methods.include?(name)
+          rule ||= by_name(node, name) || other_call(node, name, in_method)
+          hit(rule, path, node, name_or_line(rule, node, name)) if rule
+        end
+
+        # `names.reject(&:blank?)`
+        def symbol_block(node, path)
+          name = node.expression && Ast.literal(node.expression)
+          rule = METHODS[name]
+          hit(rule, path, node, name) if rule && !own_methods.include?(name)
+        end
+
+        def name_or_line(rule, node, name)
+          rule == "ruby.core_extension" ? name : Ast.snippet(node)
+        end
+
+        def by_name(node, name)
+          argument = Ast.positional(node).first
+          BY_NAME[name] if argument && !Ast.literal(argument)
+        end
+
+        def other_call(node, name, in_method)
+          case name
+          when "it" then "ruby.block_it" if node.variable_call?
+          when "define_method" then "ruby.metaprogramming" if in_method
+          when "method" then "ruby.method_object" if node.receiver.nil? && Ast.positional(node).any?
+          when "spawn" then "ruby.process" if [nil, "Process"].include?(Ast.receiver(node)) && node.arguments
+          when "define" then "ruby.data_define" if Ast.receiver(node) == "Data"
+          when "month", "year" then "ruby.calendar_duration" if node.receiver.is_a?(Prism::IntegerNode)
+          when "on_load" then "ruby.rails_patch" if Ast.receiver(node) == "ActiveSupport"
+          when "prepend", "include" then "ruby.rails_patch" if Ast.receiver(node)&.match?(RAILS)
+          else zoned(node, name)
+          end
+        end
+
+        def zoned(node, name)
+          receiver = node.receiver
+          return unless receiver.is_a?(Prism::CallNode)
+
+          "ruby.zoned_time" if (ZONE_PARTS.include?(name) && receiver.slice == "Time.zone") ||
+                               (ZONED_MATH.include?(name) && receiver.name == :in_time_zone)
+        end
+
+        def core_subclass(node, path)
+          parent = node.superclass or return
+          parent = parent.receiver if parent.is_a?(Prism::CallNode) && parent.name == :new
+          hit("ruby.core_subclass", path, node) if CORE_CLASSES.include?(parent&.slice)
+        end
+
+        def method_definition(node, path)
+          hit("ruby.metaprogramming", path, node) if %i[method_missing respond_to_missing?].include?(node.name)
+          frozen_literals(node, path)
+        end
+
+        # `s = ""` followed by `s << x` in one method.
+        def frozen_literals(definition, path)
+          nodes = Ast.each(definition.body).to_a
+          writes = nodes.grep(Prism::LocalVariableWriteNode).group_by(&:name)
+          nodes.grep(Prism::CallNode).each do |call|
+            next unless call.name == :<< && call.receiver.is_a?(Prism::LocalVariableReadNode)
+
+            values = writes.fetch(call.receiver.name, []).map(&:value)
+            next unless values.any? && values.all?(Prism::StringNode)
+
+            hit("ruby.frozen_literal", path, writes[call.receiver.name].first)
+            writes.delete(call.receiver.name)
+          end
+        end
+
+        # In a model it is ModelScan's (models.class_self).
+        def class_self(node, path)
+          hit("ruby.class_self", path, node) unless path.start_with?("app/models/")
+        end
+
+        # In app/models it is ModelScan's.
+        def current_attributes(node, path)
+          hit("models.current", path, node) unless path.start_with?("app/models/")
+        end
+
+        def constant(node, path)
+          name = node.slice.delete_prefix("::")
+          return current_attributes(node, path) if name == "ActiveSupport::CurrentAttributes"
+          return if name.match?(ACTIVE_SUPPORT_ELSEWHERE)
+
+          rule = name.start_with?("ActiveSupport::") ? "ruby.active_support" : CONSTANTS[name[/\A\w+/]]
+          # An error class follows the call that raises it.
+          hit(rule, path, node) if rule && !name.match?(/Error\z/)
+        end
+      end
+    end
+  end
+end

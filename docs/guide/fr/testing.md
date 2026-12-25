@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: 7b2622c74199a432cb4b27adc7cb6db439318b43c4104eaa22cd8520064b5edd
+source_sha256: 6394a18836a51f610a0a96d13e10b3ed685aa5c2292ce5685654b811a374d0c3
 ---
 # Tester une application
 
@@ -136,6 +136,11 @@ La dernière ligne de la sortie dit laquelle c’était.
 ```text sortie — la dernière ligne de cybertrain test
 ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
 ```
+
+Dans les deux cas, les règles de `cybertrain check` s’exécutent d’abord, en une
+seconde environ, et une erreur arrête la commande avec le code de sortie 1
+avant tout test&nbsp;; `--skip-check` s’en passe
+([Vérifier une application](check.md#before-a-build-and-a-test)).
 
 Quand CRuby ne peut pas exécuter les tests, `cybertrain test` affiche une ligne
 qui dit pourquoi, `preview unavailable: <reason>`, et sort avec le code
@@ -1400,9 +1405,10 @@ est une modification qui ne peut pas être livrée&nbsp;: corrigez-la avant de
 fusionner quoi que ce soit d’autre.
 
 `cybertrain check` répond, sans Spinel et sans écrire de fichier, si
-`spin.lock` est ce que `spin lock` écrirait et si `gen/` est ce que gen
-écrirait. S’il trouve quelque chose de périmé, il le nomme et sort avec le code
-1.
+`spin.lock` est ce que `spin lock` écrirait, si `gen/` est ce que gen
+écrirait, et si les partiels, helpers, routes, actions et traductions que le
+code nomme existent. En cas d’erreur, il donne le fichier et la ligne de
+chacune et sort avec le code 1 ([Vérifier une application](check.md)).
 
 Les deux jobs appellent l’action `setup-cybertrain` de ce dépôt
 ([.github/actions/setup-cybertrain](../../.github/actions/setup-cybertrain/action.yml)),

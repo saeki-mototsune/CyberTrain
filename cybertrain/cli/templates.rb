@@ -487,7 +487,8 @@ module Cybertrain
           cybertrain test                             # every test under CRuby: seconds, nothing compiled
           cybertrain test test/models/post_test.rb    # one file; -n /text/ for the tests whose name contains text
           cybertrain test --compiled                  # the same tests compiled by Spinel, as a release is (slow)
-          cybertrain check                            # spin.lock and gen/ are current (no compile)
+          cybertrain check                            # spin.lock, gen/ and the rules, seconds (--format=json for a program)
+          cybertrain gen                              # write gen/ again, without Spinel
           SPIN_DEBUG=1 cybertrain spin run gen        # regenerate gen/ after editing routes, models, controllers or locales
           SPIN_DEBUG=1 cybertrain spin run gen -- --check  # gen/ is current and every view helper has its require line
           cybertrain build                            # the release binary in dist/ (slow: a minute or more)
@@ -578,7 +579,8 @@ module Cybertrain
             call it by that name); the route and the view are still `new`.
           - Nested routes take the mapper:
             `resources :posts do |posts| posts.resources :comments end`.
-            No `constraints`, `mount` or glob segments.
+            A constraint is a Hash or an object with `matches?`, not a lambda;
+            there is no `mount`.
           - Session values are Strings only.
           - JSON is `render json:` with Hashes and Arrays (no jbuilder).
           - An API that authenticates its callers itself skips CSRF with
@@ -603,7 +605,8 @@ module Cybertrain
             allowlist.
           - `decimal` columns are Floats: keep money in an integer column of
             minor units.
-          - No STI; a `has_many :through` is read-only. Enums are Rails'
+          - STI is a class whose superclass is a model, and a `type` column. A
+            `has_many :through` takes `<<` and `tag_ids=`, not `tags=`. Enums are Rails'
             `enum`, written on one line.
             Associations come from foreign keys or one-line `has_many`,
             `has_one`, `belongs_to` declarations; `includes` nests
@@ -1640,9 +1643,10 @@ module Cybertrain
                   spinel: false
 
               # spin.lock and gen/ are committed, spin.lock matches spin.toml, gen/
-              # is fresh (nothing is written), and no view calls a helper whose
-              # require line bin/<app>.rb lacks.
-              - name: spin.lock and gen/ are current
+              # is fresh (nothing is written), no view calls a helper whose
+              # require line bin/<app>.rb lacks, and the partials, helpers, routes,
+              # actions and translations the code names exist.
+              - name: The rules pass, and spin.lock and gen/ are current
                 env:
                   CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
                 run: #{CI_CLI} check

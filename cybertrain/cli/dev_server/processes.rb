@@ -8,6 +8,7 @@ require_relative "../build"
 require_relative "../dev_server"
 require_relative "holding"
 require_relative "watch"
+require_relative "rule_check"
 require "cybertrain/dev/supervision"
 require "cybertrain/dev/state_file"
 
@@ -32,9 +33,14 @@ module Cybertrain
       # build is never reported. After the machine's stop (which cancels the
       # build and stops the child) nothing is owned and nothing is reported.
       #
+      # A CRuby child that is ready also starts the application's rules
+      # (RuleCheck), which are this runner's alone: the machine hears nothing
+      # of them.
+      #
       # The files, all under tmp/cybertrain-dev/: state (the only channel
       # to the child), ready and failure (the child's answers), child.pid,
-      # build.pid (the build's process group, while it runs) and
+      # build.pid (the build's process group, while it runs), check (the
+      # rules' output) and
       # supervisor.pid (so that the next `cybertrain server` can find what a
       # killed supervisor left). #close removes them; ffi/ (the
       # preview's compiled libraries) stays.
@@ -43,7 +49,7 @@ module Cybertrain
       # #build_command, which a test overrides with stand-in scripts. CRuby
       # only, never compiled by Spinel.
       class Processes
-        FILES = ["state", "ready", "failure", "child.pid", "build.pid", "supervisor.pid"].freeze
+        FILES = ["state", "ready", "failure", "child.pid", "build.pid", "supervisor.pid", RuleCheck::FILE].freeze
         # The files of FILES that name a process this runner started.
         PROCESS_FILES = ["child.pid", "build.pid"].freeze
 
@@ -127,6 +133,7 @@ module Cybertrain
           @hold = nil
           @desk = Holding::Desk.new
           @watch = nil
+          @rules = RuleCheck.new(root, dev_path(RuleCheck::FILE))
         end
 
         # --- the commands ----------------------------------------------------
@@ -144,6 +151,12 @@ module Cybertrain
 
         def gen_command
           ruby_prefix + ["bin/gen.rb"]
+        end
+
+        # The application's rules, [] with a framework that has none.
+        def check_command
+          dir = @load_path.find { |path| File.file?(File.join(path, "cybertrain/check.rb")) }
+          dir.nil? ? [] : ruby_prefix + [File.join(dir, "cybertrain/check.rb")]
         end
 
         # gen has already run under CRuby: spin only compiles. Given spinel
@@ -387,6 +400,7 @@ module Cybertrain
           poll_spawn_failure(machine)
           poll_child(machine)
           poll_build(machine)
+          print_findings
           if holding?
             @desk.accept(@listener)
             @desk.serve(holding_page)
@@ -403,6 +417,7 @@ module Cybertrain
         # stops it through them (DevServer.stop_leftover_child and
         # stop_leftover_build).
         def close
+          @rules.stop
           @watch&.close
           @desk.close
           FILES.each do |file|
@@ -544,6 +559,7 @@ module Cybertrain
           if !child.ready && ready?(child)
             child.ready = true
             machine.on_child_ready(child.kind, child.generation)
+            @rules.start(child_env, check_command) if child.kind == :cruby
             return unless @child.equal?(child)
           end
           status = reap(child.pid)
@@ -555,6 +571,16 @@ module Cybertrain
             stop_child
             machine.on_child_exit(child.kind, child.generation, "did not become ready in #{seconds_text(@ready_timeout)} s")
           end
+        end
+
+        def print_findings
+          text = @rules.news
+          return if text.empty?
+
+          @err.write("=> cybertrain check:\n#{text}")
+          @err.flush
+        rescue IOError, SystemCallError
+          nil
         end
 
         # Spawns the build; a spin that cannot be started at all is a failed

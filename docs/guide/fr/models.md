@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 07c5cf20232ddec492f1903f89d626aa24c902dec92ba72db44dcf9b5cf15030
+source_sha256: 2504639e50e533c41c85c50cc5d664bffb11ef96011f1127660970f1fedf1b0b
 ---
 # Modèles et base de données
 
@@ -1325,8 +1325,9 @@ une fenêtre et affiche les liens&nbsp;:
 ```ruby
 # app/controllers/articles_controller.rb
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.page(params.page_number, per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.page(params.page_number, per: 20)
+  @articles = articles.to_a
 end
 ```
 
@@ -1354,8 +1355,8 @@ sorte que l’offset ne dépasse jamais `(max_page - 1) * per`, et renvoie un
 `Cybertrain::Page`&nbsp;: `number`, `per`, `row_offset`, `next?` (déterminé par
 un seul `SELECT 1 ... LIMIT per + 1` sur la fenêtre, sans `COUNT(*)`), `prev?`,
 `next_number`, `prev_number`. Les lignes restent sur la relation, donc
-`@articles.each` produit des `Article` typés&nbsp;; un `per` hors de 1..1000 est
-une `ArgumentError`.
+`articles.to_a` les donne en `Article` typés, le tableau que le template
+parcourt&nbsp;; un `per` hors de 1..1000 est une `ArgumentError`.
 
 `paginate @page, path` rend `<nav class="pager">` avec un
 lien «&nbsp;Newer&nbsp;» (`rel="prev"`), «&nbsp;Page N&nbsp;» et un lien
@@ -1365,7 +1366,7 @@ remplaçant `page` (la page 1 le supprime), réencodée et échappée, de sorte
 qu’une recherche ou un filtre survit à la pagination, et un chemin avec sa
 propre chaîne de requête (`"/search?q=x"`) utilise plutôt celle-ci.
 
-La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les trois
+La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les quatre
 lignes ci-dessus pour la paginer.
 
 Quand `page` a déjà un autre sens, ou qu’une page affiche deux listes, donnez un
@@ -1396,8 +1397,9 @@ affichée&nbsp;:
 
 ```ruby
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.keyset_page(after: params[:after], per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.keyset_page(after: params[:after], per: 20)
+  @articles = articles.to_a
 end
 ```
 
@@ -1638,11 +1640,13 @@ Un fichier SQLite créé par une application Rails 8 se lit tel quel&nbsp;:
    qu’utilise `db migrate`, affiche `wrote .../db/schema.rb from <path>`, et
    ne fait rien d’autre. `cybertrain db migrate` ne trouve ensuite rien à
    appliquer et génère les modèles.
-3. Ne copiez pas les `db/migrate/*.rb` de Rails&nbsp;: les nouvelles
-   migrations partent d’ici. Les versions Rails déjà présentes dans
-   `schema_migrations` (la même table des deux côtés) n’ont pas de fichier
-   ici, donc le migrateur ne les exécute ni ne les annule, et `db status` les
-   liste comme `applied (no file)`.
+3. Copiez les `db/migrate/*.rb` de Rails pour les tests&nbsp;:
+   `cybertrain test` construit sa base à partir de `db/migrate` seulement.
+   Gardez les noms de fichier, avec `Cybertrain::Migration::Base` pour
+   superclasse. Les versions Rails déjà présentes dans `schema_migrations`
+   (la même table des deux côtés) ne s’exécutent pas de nouveau. Une version
+   sans fichier ici n’est ni exécutée ni annulée, et `db status` la liste
+   comme `applied (no file)`.
 4. Ce qui ne demande aucune conversion&nbsp;: les dates-heures (le format de
    Rails est celui qui est stocké), les booléens (`1` / `0`), les
    décimaux (des cellules REAL, ou INTEGER pour les valeurs entières&nbsp;;
