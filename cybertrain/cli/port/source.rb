@@ -1,3 +1,4 @@
+require "prism"
 require "cybertrain/cli/port/rule"
 
 module Cybertrain
@@ -36,7 +37,7 @@ module Cybertrain
         # The text of +path+ as UTF-8, or "" (and an entry in #unread) for a
         # file that cannot be read as text.
         def text(path)
-          @text[path] ||= read(path)
+          @text[path] ||= load_text(path)
         end
 
         def lines(path) = text(path).count("\n")
@@ -61,7 +62,7 @@ module Cybertrain
           false
         end
 
-        def read(path)
+        def load_text(path)
           full = File.join(@root, path)
           return skip(path, "larger than #{MAX_BYTES / 1_000_000} MB") if File.size(full) > MAX_BYTES
 
@@ -98,10 +99,21 @@ module Cybertrain
           pos = 0
           while (tag = TAG.match(source, pos))
             out << ("\n" * source[pos...tag.begin(0)].count("\n"))
-            out << code(tag[1].to_s, tag[2])
+            out << code(tag[1].to_s, without_comment(tag[2]))
             pos = tag.end(0)
           end
           out << ("\n" * source[pos..].count("\n"))
+        end
+
+        # A comment that ends a tag would hide the code that follows the tag
+        # on its line.
+        def self.without_comment(text)
+          return text unless text.include?("#")
+
+          last = Prism.parse(text).comments.last
+          return text unless last && text.byteslice(last.location.end_offset..).strip.empty?
+
+          text.byteslice(0, last.location.start_offset) + ("\n" * text.byteslice(last.location.start_offset..).count("\n"))
         end
 
         def self.code(kind, text)
