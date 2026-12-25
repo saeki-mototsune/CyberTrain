@@ -276,7 +276,8 @@ association when the records load (`Comment.where(article_id: ids)` for a
 [through association](#through-associations)), so a loop
 over `article.comments` or `comment.article` runs no query of its own. A
 record with no children gets an empty list and a missing parent is nil, with
-no further query. On a preloaded `has_many`, `to_a`, `each`, `first`, `last`,
+no further query. `first`, `last`, `find`, `find_by` and `find_by!` preload
+for the record they load, and `find_each` for each batch. On a preloaded `has_many`, `to_a`, `each`, `first`, `last`,
 `size` and `empty?` answer from memory (the children in id order); `count`
 and `exists?` still query, and a chain method (`where`, `order`, ...) drops
 the preload and queries as usual. A preloaded child does not have its
