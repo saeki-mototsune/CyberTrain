@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 39ebcf2ca788c1e766e972b5aca628426367a79b4caaf2401f6af9af4b738bf6
+source_sha256: df6aca7638644b45e9ca002fa9231fb726e48e270c4cce07c4c43c192c3b0622
 ---
 # Установка
 
@@ -217,6 +217,9 @@ cybertrain doctor
 - `cybertrain port --report RAILS_APP [--full | --json]` читает приложение
   Rails, не запуская его, и выводит, чего потребует перенос на CyberTrain
   ([Получить отчёт](migrating-from-rails.md#ask-for-a-report)).
+- `cybertrain port --setup RAILS_APP` записывает в приложение CyberTrain в этом
+  каталоге инструкцию и рабочие листы, по которым ИИ-агент переносит приложение
+  Rails ([Поручить перенос агенту](migrating-from-rails.md#hand-the-port-to-an-agent)).
 - `cybertrain port --record RAILS_APP` добавляет в приложение Rails запись
   запросов, а `cybertrain port --compare RECORDING [--only PATH]
   [--accept FILE] [--url URL] [--full]` воспроизводит запись на приложении

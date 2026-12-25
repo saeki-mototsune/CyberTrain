@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: 39ebcf2ca788c1e766e972b5aca628426367a79b4caaf2401f6af9af4b738bf6
+source_sha256: df6aca7638644b45e9ca002fa9231fb726e48e270c4cce07c4c43c192c3b0622
 ---
 # インストール
 
@@ -66,6 +66,7 @@ cybertrain doctor
 - `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` は、コードが名前を書いているのに存在しないパーシャル、ヘルパー、ルート、アクション、翻訳を見つけ、`spin.lock` と `gen/` が最新かどうかも、Spinel なしで、ファイルを書かずに答えます。エラーがあれば 1 で終わります。`--format=json` はプログラム向けの出力、`--strict` は警告でも失敗にし、`--enable` は既定で無効の規則を実行します（[アプリケーションを検査する](check.md)）。
 - `cybertrain gen` は、アプリケーションの宣言から `gen/` を書き直します。Spinel は要らず、規則もテストも実行しません。`cybertrain server`、`build`、`test` は自分でこれを行います。
 - `cybertrain port --report RAILS_APP [--full | --json]` は、Rails アプリケーションを実行せずに読み、CyberTrain への移植に何が必要かを出力します（[レポートを出す](migrating-from-rails.md#ask-for-a-report)）。
+- `cybertrain port --setup RAILS_APP` は、AI コーディングエージェントが Rails アプリケーションを移植するための手順書と作業票を、このディレクトリの CyberTrain アプリケーションに書きます（[移植をエージェントに任せる](migrating-from-rails.md#hand-the-port-to-an-agent)）。
 - `cybertrain port --record RAILS_APP` は Rails アプリケーションにリクエストの記録を組み込み、`cybertrain port --compare RECORDING [--only PATH] [--accept FILE] [--url URL] [--full]` はその記録をこのディレクトリの CyberTrain アプリケーションで再生して、応答の違いを出力します（[応答を比べる](migrating-from-rails.md#compare-the-answers)）。
 - `cybertrain update [VERSION] [--skip-test]` はアプリケーションをこのコマンドのリリースに移します。`spin.toml`、`spin.lock`、`Dockerfile`、CI ワークフローを編集し、再ロックして、テストをコンパイルして実行します。`--skip-test` は編集だけを行い、`VERSION` は移す先の別のリリースを指定します（[アップグレード](upgrading.md#change-the-version)）。
 - `cybertrain importmap pin NAME[@VERSION] [--download]` は、npm パッケージ NAME を jsDelivr から `config/importmap.rb` にピン留めします。`--download` はファイルを `vendor/javascript/NAME.js` として保存し、それをピン留めします（[インポートマップ](assets.md#the-import-map)）。

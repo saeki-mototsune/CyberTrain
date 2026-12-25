@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 39ebcf2ca788c1e766e972b5aca628426367a79b4caaf2401f6af9af4b738bf6
+source_sha256: df6aca7638644b45e9ca002fa9231fb726e48e270c4cce07c4c43c192c3b0622
 ---
 # Installer cybertrain
 
@@ -224,6 +224,9 @@ partir de là, de `cybertrain new` à `cybertrain build`.
 - `cybertrain port --report RAILS_APP [--full | --json]` lit une application
   Rails, sans l’exécuter, et affiche ce que demande un portage vers
   CyberTrain ([Demander un rapport](migrating-from-rails.md#ask-for-a-report)).
+- `cybertrain port --setup RAILS_APP` écrit dans l’application CyberTrain de ce
+  répertoire ce dont un agent de programmation IA a besoin pour porter
+  l’application Rails ([Confier le portage à un agent](migrating-from-rails.md#hand-the-port-to-an-agent)).
 - `cybertrain port --record RAILS_APP` place un enregistreur de requêtes dans
   une application Rails, et `cybertrain port --compare RECORDING [--only PATH]
   [--accept FILE] [--url URL] [--full]` rejoue l’enregistrement sur

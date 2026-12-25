@@ -24,7 +24,7 @@ class Message
   # its author.
   def webhook_recipients
     ids = Membership.where(room_id: room_id).pluck_int(:user_id)
-    bots = User.bot.where(id: ids).to_a.reject { |bot| bot.id == user_id }
+    bots = User.bot.where(id: ids).includes(:webhook).to_a.reject { |bot| bot.id == user_id }
     return bots if room.direct?
 
     bots.select { |bot| mentions?(bot) }

@@ -70,6 +70,8 @@ Cybertrain::Schema.define(version: "20261225070647") do |s|
   s.add_index "agent_events", ["created_at"], name: "index_agent_events_on_created_at"
   s.add_index "agent_tokens", ["token_digest"], unique: true, name: "index_agent_tokens_on_token_digest"
   s.add_index "agent_tokens", ["user_id"], name: "index_agent_tokens_on_user_id"
+  s.add_index "articles", ["created_at"], name: "index_articles_on_created_at"
+  s.add_index "articles", ["title"], unique: true, name: "index_articles_on_title"
   s.add_index "comments", ["article_id"], name: "index_comments_on_article_id"
   s.add_index "sessions", ["user_id"], name: "index_sessions_on_user_id"
   s.add_index "users", ["email_address"], unique: true, name: "index_users_on_email_address"
