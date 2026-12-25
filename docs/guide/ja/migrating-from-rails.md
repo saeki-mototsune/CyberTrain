@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: ac38c6658eb427a55e64dce59e20268fb745185ff449ee89c7e65da3cc02fa33
+source_sha256: 620c7fc8d2bb548e10099d35c01e03db8c052c5eeb9f4845c0a0137396dbc843
 ---
 # Rails からの移行
 
@@ -27,7 +27,23 @@ Rails アプリケーションを CyberTrain に移す方法です。[cybertrain
 <!-- list: points -->
 - CyberTrain のコードは、CyberTrain の API に対して Spinel の Ruby サブセットで書くもので、Rails のコードをそのまま動かすものではありません。`eval` も、実行中のメソッドから呼ぶ `define_method` もなく、実行時に使える gem は Spinel 自身のパッケージだけです。コントローラー、モデル、ビューは 1 つずつ書き直しますが、たいていは 1 行ずつ対応します（[コードの移植](#porting-the-code)）。
 - データベースは SQLite か MySQL 8.0 です。PostgreSQL のデータベースは共有も引き継ぎもできません。先にデータをどちらかに移すか、それが必要な部分を Rails に残します。
-- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `mount`、Active Storage のバリアントとダイレクトアップロードです。
+- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `mount` です。
+
+### レポートを出す
+
+`cybertrain port --report` は Rails アプリケーションを読み、移植に何が必要かを Markdown で出力します。ファイルをテキストとして読むだけで、アプリケーションは起動せず、その中に何も書きません。
+
+```shell ターミナル — どのディレクトリでも
+cybertrain port --report ~/src/shop > report.md
+```
+
+<!-- list: points -->
+- すべてのファイルと本番用の gem を *as is*（そのまま）、*rewrite*（書き換え）、*unsupported*（未対応）、*check*（人の判断が必要）に分けて数えます。見つかったものごとに、代わりの書き方と大きさ（1 行、局所的な書き換え、判断が必要）が付きます。大きさは時間ではありません。
+- エラーにならないまま違う答えを返す変更には **Silent** が付きます。
+- 最後に、1 リソースずつ進める作業順と、それぞれで比べるルートを示します。
+- 移植後のメモリ、起動時間、サイズは推定です。[docs/benchmark.md](../benchmark.md) の 2 つのアプリケーションで測った比率から出したもので、あなたのアプリケーションの実測ではありません。`--rails-rss MB`、`--rails-boot SECONDS`、`--rails-size MB` を付けると、あなたのアプリケーションの数値に比率を当てはめます。
+
+`--full` はすべての場所をファイルと行番号付きで示し、`--json` は同じ内容をプログラム向けに書きます。`--json` にはソースの行がそのまま入るので、秘密の値が含まれることがあります。計算した名前でのメソッド呼び出しのように、実行時にしか起きないことはレポートには現れません。Ruby の読み取りには Prism を使います。Ruby 3.3 以降には含まれています。Ruby 3.2 では先に `gem install prism` を実行してください。
 
 ## 段階移行
 
@@ -180,7 +196,7 @@ cd shop
 
 ### データベースを引き継ぐ
 
-Rails の SQLite データベースを新しいアプリケーションのデータベースのパスにコピーし（MySQL なら `DATABASE_URL` をそのデータベースに向け）、`cybertrain db schema` を実行します。コピーは SQLite のバックアップ（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`）で取るか、Rails を止めてから取ります。動いている Rails の下でファイルをコピーしてはいけません。コミット済みの書き込みがまだ `-wal` ファイルにあることがあります。これはデータベースから `db/schema.rb` を書き、モデルはそこから生成されます。Rails のマイグレーションファイルはコピーしません。新しいマイグレーションはここから始まり、`cybertrain db status` は Rails のものを `applied (no file)` と表示します。何がそのまま使えて何が使えないか（結合テーブルや整数でないキーなど）は [Rails が作ったデータベースの引き継ぎ](models.md#taking-over-a-database-rails-created) にあります。
+Rails の SQLite データベースを新しいアプリケーションのデータベースのパスにコピーし（MySQL なら `DATABASE_URL` をそのデータベースに向け）、`cybertrain db schema` を実行します。コピーは SQLite のバックアップ（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`）で取るか、Rails を止めてから取ります。動いている Rails の下でファイルをコピーしてはいけません。コミット済みの書き込みがまだ `-wal` ファイルにあることがあります。これはデータベースから `db/schema.rb` を書き、モデルはそこから生成されます。`cybertrain test` は `db/migrate` だけからデータベースを作るので、Rails のマイグレーションも同じファイル名でコピーし、スーパークラスを `Cybertrain::Migration::Base` にします。そのバージョンはすでにデータベースにあるので、そこで再び実行されることはありません。何がそのまま使えて何が使えないか（結合テーブルや整数でないキーなど）は [Rails が作ったデータベースの引き継ぎ](models.md#taking-over-a-database-rails-created) にあります。
 
 ### ユーザーのサインイン
 
@@ -253,3 +269,48 @@ end
 - Rake タスク：`lib/tasks/*.rake` の `namespace`、`desc`、`task` の行はそのまま使え、`rails runner` のスクリプトはタスクになります。引数は `args.email` ではなく `args[:email]` で読み、タスクの外のコードは `def`、モジュール、定数にとどめ、タスクは `./<app> user:admin EMAIL` のように実行します（[タスク](background-and-operations.md#tasks)）。
 
 移植している間は `cybertrain server` を動かしておきます。Ruby の変更は CRuby のプレビューからすぐに応答し、Spinel がコンパイルできない変更は、プレビューが応答を続けたままコンパイラの出力をページに表示します（[開発ループ](how-it-works.md#the-development-loop)）。
+
+## 応答を比べる
+
+移植が終わったと言えるのは、Rails と同じ答えを返すようになったときです。`cybertrain port` は、Rails アプリケーションが受けたリクエストを記録し、それを CyberTrain アプリケーションに送って、違いをすべて示します。
+
+### Rails で記録する
+
+```shell ターミナル — どのディレクトリでも
+cybertrain port --record ~/src/shop
+cd ~/src/shop && CYBERTRAIN_RECORD=first bin/rails server
+```
+
+最初のコマンドは、Rails アプリケーションにイニシャライザーを 1 つ書きます。`CYBERTRAIN_RECORD` がなければ何もせず、本番環境では動きません。ポート 3000 のアプリケーションをブラウザのプライベートウィンドウで開き、サインインして、移植後も必要なページとフォームをすべて使います。記録は `tmp/cybertrain_record/first` にでき、最初のリクエストの前の SQLite データベースのコピーも入ります。
+
+<!-- list: points -->
+- 応答は、表示された個人情報も含めてそのまま保存されます。開発用のデータで記録してください。このディレクトリは Git の対象外です。
+- パスワードなど、`filter_parameters` が隠す値は `[FILTERED]` と記録されますが、サインインの再生には元の値が要ります。記録の中の `secrets.json` に `{"password": "..."}` のように書くか、サーバーの起動時に `CYBERTRAIN_RECORD_SECRETS=1` も付けて、このファイルを書かせます。
+- サーバーは 1 プロセスで動かします。複数あると記録するのは 1 つだけなので、その記録は再生できません。
+- 終わったら `config/initializers/cybertrain_recorder.rb` を削除します。
+
+### CyberTrain で再生する
+
+```shell ターミナル — CyberTrain アプリケーションのディレクトリ
+cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
+```
+
+アプリケーションを CRuby のテスト環境で、記録したデータベースのコピーを使って動かし、リクエストを記録の順に、それぞれ記録された時刻で送ります。応答のたびに変わる値（CSRF トークン、アセットのダイジェスト、署名付き ID）と、意味が同じで書き方だけが違うものは等しいとみなし、その件数をレポートの最後に示します。一度も記録されていないルートと、リダイレクトか失敗しか記録されていないルートも一覧にします。再生中のアップロードやメールは外に出ず、アプリケーション自身のファイルには触れません。
+
+違いは 1 つずつアプリケーションで直します。500 の応答の原因になった例外は `tmp/port-compare.log` にあります。残すと決めた違いは、レポートに出たままの形に理由を付けて `port/accepted.yml` に書きます：
+
+```yaml port/accepted.yml
+- request: "*"
+  difference: header x-xss-protection
+  rails: '0'
+  cybertrain: ''
+  reason: 0 turns off a filter that browsers no longer have
+```
+
+説明のない違いがなくなると、終了ステータスは 0 です。どの違いにも当てはまらなくなった項目があるときも失敗します。次の違いを隠さないためです。`--only '/articles*'` は一部だけを比べるので、1 リソースずつ移植するときに使います。後のリクエストは前の書き込みに依存するので、送るのはいつもすべてです。`--full` は、レポートが省いた部分もすべて表示します。
+
+<!-- list: points -->
+- MySQL ではデータベースのコピーは作られません。記録前の状態のコピーを復元し、それを使うアプリケーションを `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` で起動して、そのアドレスを `--url` に渡します。この場合は、そのアプリケーションに設定されたファイルとメールサーバーが使われます。
+- コピーするのはデータベースだけです。Active Storage のファイルはコピーしません。
+- `*_url` が書くリンクは `Cybertrain.url_root` で始まります。設定しなければ `http://localhost:3000` なので、別のポートで記録すると違いになります。
+- WebSocket、イベントストリーム、ジョブ、メール、ブラウザでのスクリプトの動作は比べません。CSS と JavaScript のファイルの中身も比べません。これらはテストで確かめます（[テスト](testing.md)）。

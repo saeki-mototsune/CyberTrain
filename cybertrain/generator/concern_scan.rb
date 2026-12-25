@@ -110,8 +110,9 @@ module Cybertrain
 
       # Every concern under dir (an app/controllers): the files of
       # dir/concerns, then each other file under dir that defines no
-      # controller class, sorted by file within each group.
-      def self.scan_dir(dir)
+      # controller class, sorted by file within each group. controller_files:
+      # the files a scan already found a controller class in, not read again.
+      def self.scan_dir(dir, controller_files = Array.new(0) { "" })
         infos = ConcernScan.no_concern_infos
         concerns_dir = "#{dir}/concerns/"
         files = SourceText.ruby_files(dir)
@@ -122,7 +123,7 @@ module Cybertrain
           infos << info unless info.nil?
         end
         files.each do |path|
-          next if path.start_with?(concerns_dir)
+          next if path.start_with?(concerns_dir) || controller_files.include?(path)
 
           source = File.read(path)
           next unless ControllerScan.scan_source(path, source).nil?

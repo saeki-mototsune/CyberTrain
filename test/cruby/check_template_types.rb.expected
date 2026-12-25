@@ -1,0 +1,9 @@
+ok   a method the value does not have in a template, on every kind
+ok   a relation, which a template does not read: its Array, made where it is set
+ok   in a partial, a component and a mail, by what they are given
+ok   a disable comment, and a partial nothing renders: a warning
+ok   silent: what records, lists and values answer
+ok   silent: a value that may be more than one thing, and one of which nothing is known
+ok   misspelled calls are found in an application that fills Strings, Hashes and Arrays of its own
+ok   an action or a method of a name the framework has for others leaves the rules as they are
+8 tests, 39 assertions, 0 failures

@@ -334,7 +334,7 @@ NAME_HOMES = {
   # 2026.12.14.16721), which keeps it compiled.
   "text" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/template/ast.rb cybertrain/template/lexer.rb
                cybertrain/test/system.rb
-               cybertrain/dev/indicator.rb],
+               cybertrain/dev/indicator.rb cybertrain/cli/port/source.rb],
   # cli/attachment.rb's and cli/scaffold.rb's are the --any option
   # (attr_reader, a Boolean) of the generators' name records.
   "any" => %w[cybertrain/format_collector.rb cybertrain/cli/attachment.rb cybertrain/cli/scaffold.rb],
@@ -611,6 +611,18 @@ spinel_http = SpinelHttpPath.root
 program_files = Dir.glob(File.join(root, "cybertrain", "**", "*.rb")).sort.map { |f| [f, f.delete_prefix("#{root}/")] } +
                 ([File.join(spinel_http, "spinel-http.rb")] + Dir.glob(File.join(spinel_http, "spinel-http", "**", "*.rb")).sort)
                 .map { |f| [f, f.delete_prefix("#{spinel_http}/")] }
+# `cybertrain check`'s program (cybertrain/check.rb, cybertrain/check/) runs
+# under CRuby alone and is in no program Spinel compiles, so its methods
+# share a name with nobody. That holds while nothing else requires it, which
+# is checked first.
+check_file = %r{\Acybertrain/check(?:\.rb\z|/)}
+check_files, program_files = program_files.partition { |_, rel| rel.match?(check_file) }
+abort "check-reserved-names: cybertrain/check.rb is gone: drop its exemption here" if check_files.empty?
+program_files.each do |file, rel|
+  next unless File.read(file, encoding: "UTF-8").match?(%r{^\s*(?:require|load)\b.*\bcybertrain/check\b})
+
+  abort "check-reserved-names: #{rel} requires cybertrain/check, which only CRuby runs and this script does not read"
+end
 homeless = []
 # `def x`, `def self.x`, `private def x` and `protected def x`; an
 # attr_reader, attr_accessor or attr_writer line defines each name it lists
