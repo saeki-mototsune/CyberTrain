@@ -41,7 +41,9 @@ done
 # `@example` (`#   @page = ...`) is left as written. spinel-http 0.1.1
 # rewords its one such line (response.rb's drop_header comment), but the
 # reference documents the commit spin.lock pins, which still has it, and
-# a later one may add another: the rewrite stays.
+# a later one may add another: the rewrite stays. A method that
+# cybertrain/params.rb replaces (page_number) is left out of the copy: YARD
+# reads the copy last and would show its comment over the replacement's.
 http=$(ruby script/spinel_http_path.rb) || exit 1
 copy=tmp/api-docs/spinel-http
 rm -rf site/api "$copy"
@@ -52,6 +54,10 @@ ruby -ryard -e '
     text = File.read(path).gsub("SpinelHttp", "Cybertrain")
     text = text.gsub(/^(\s*# )@(\w+)/) do
       YARD::Tags::Library.instance.has_tag?($2) ? $& : "#{$1}`@#{$2}`"
+    end
+    if File.basename(path) == "params.rb"
+      replaced = /(?:^ +#[^\n]*\n)+ +def page_number\n.*?^    end\n/m
+      text.sub!(replaced, "") || abort("script/api-docs: no page_number in #{path}")
     end
     File.write(File.join(dst, File.basename(path)), text)
   end' "$http" "$copy" || exit 1

@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: a43d4c48be1e3d27a485e495875bbf5116e4cb4aa7e83fe139198bdb3275e0b7
+source_sha256: 9bd4b97513bd1c98a069e75da3463dd20db9ae741daaf6f5271b8e28b4b2824a
 ---
 # Modèles et base de données
 
@@ -1370,6 +1370,24 @@ propre chaîne de requête (`"/search?q=x"`) utilise plutôt celle-ci.
 La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les quatre
 lignes ci-dessus pour la paginer.
 
+Quand `page` a déjà un autre sens, ou qu’une page affiche deux listes, donnez un
+autre nom au paramètre aux deux endroits, sous forme de String ou de Symbol&nbsp;:
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+Chaque `paginate` ne remplace que son propre paramètre et conserve les autres,
+si bien que parcourir une liste laisse l’autre où elle était. Le nom est celui
+d’un paramètre de premier niveau&nbsp;: `param: "list[page]"` est une
+`ArgumentError`.
+
 ### Pagination par clé
 
 Avec `page`, la base de données lit et écarte toutes les lignes qui précèdent la
@@ -1400,7 +1418,8 @@ end
   nil ou `""` est la première page. `paginate @page, articles_path` rend un lien
   «&nbsp;First&nbsp;», sauf sur la première page, et un lien
   «&nbsp;Older&nbsp;» avec `after=` s’il y a une page suivante, en conservant le
-  reste de la chaîne de requête.
+  reste de la chaîne de requête. `param: "older_than"` renomme `after` dans les
+  liens&nbsp;; lisez-le avec `after: params[:older_than]`.
 - **L’ordre.** Les colonnes propres à la relation, chacune croissante ou
   décroissante (`order("views DESC, title")`), par id quand il n’y en a pas. L’id
   est ajouté en dernière colonne, dans le sens de celle qui le précède, de sorte

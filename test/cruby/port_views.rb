@@ -71,6 +71,7 @@ AS_IS = <<~'ERB'.lines(chomp: true)
   <%= @article.author %><%= @article.starts_at.strftime("%Y") %>
   <%= @article.draft? %><%= @article.kind_note? %><%= @article.titled? %><%= @article.persisted? %>
   <%= @article.image.filename %><%= @page.next_number %><%= article_url(@article) %>
+  <%= paginate @page, articles_path %><%= paginate @comments, articles_path, param: :comments_page %>
 ERB
 
 # rule => a template that holds it, and nothing else that needs a change.
@@ -134,7 +135,7 @@ HITS = {
   "views.turbo_tag" => "<% turbo_exempts_page_from_cache %>",
   "views.missing_helper" => "<%= token_list(\"a\", b: true) %>",
   "views.unknown_helper" => "<%= gem_widget(@article) %>",
-  "views.paginate" => "<%= paginate @articles %>",
+  "views.paginate" => "<%= paginate @articles, articles_path, param_name: :p %>",
   "views.render_layout" => "<%= render layout: \"t/box\", locals: { a: 1 } do %>x<% end %>",
   "views.render_block" => "<%= render \"box\" do %>x<% end %>",
   "views.render_options" => "<%= render partial: \"a\", collection: @a, cached: true %>",

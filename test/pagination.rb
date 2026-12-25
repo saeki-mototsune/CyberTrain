@@ -194,6 +194,21 @@ test "params.page_number reads ?page= safely" do
   assert_equal "item21", rel.to_a[0].name
 end
 
+test "params.page_number reads another parameter, a String or a Symbol" do
+  params = Cybertrain::Query.parse("page=about&p=3&comments_page=999999999&bad=x&zero=0&huge=99999999999999999999")
+  assert_equal 3, params.page_number("p")
+  assert_equal 3, params.page_number(:p)
+  # `page` itself means something else here.
+  assert_equal 1, params.page_number
+  assert_equal 1, params.page_number(:page)
+  # The bounds are those of `page`.
+  assert_equal 10_000, params.page_number(:comments_page)
+  assert_equal 1, params.page_number(:bad)
+  assert_equal 1, params.page_number(:zero)
+  assert_equal 1, params.page_number(:huge)
+  assert_equal 1, params.page_number(:missing)
+end
+
 test "Config#max_page comes from CYBERTRAIN_MAX_PAGE, bounded" do
   assert_equal 10_000, Cybertrain::Config.new.max_page
   ENV["CYBERTRAIN_MAX_PAGE"] = "250"
