@@ -987,8 +987,9 @@ module Cybertrain
     #   default that does not exist
     # @api private
     def render_template(name, locals = {}, layout: controller_layout(@action_name), format: :html)
-      # A program reads the page's content, not the menus around it.
-      layout = "" if agent_request?
+      # A program reads the page's content, not the menus around it. Asked of
+      # the context: an application may have an agent_request? of its own.
+      layout = "" unless @ctx.agent_call.nil?
       env = view_env(Rendering.stringify_locals(locals))
       helpers = Views.helpers_builder.call(self)
       body = Rendering.page_body(self.class.name, controller_path, name, env, helpers, layout, format)

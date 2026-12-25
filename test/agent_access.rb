@@ -12,8 +12,16 @@ require "cybertrain/test/client"
 require "cybertrain/agent"
 require_relative "fixtures/gen_agent/gen/models/article"
 require_relative "fixtures/gen_agent/gen/models/comment"
+require_relative "fixtures/gen_agent/gen/models/badge"
+require_relative "fixtures/gen_agent/gen/models/event"
+require_relative "fixtures/gen_agent/gen/models/slot"
+require_relative "fixtures/gen_agent/gen/models/venue"
 require_relative "fixtures/gen_agent/app/models/article"
 require_relative "fixtures/gen_agent/app/models/comment"
+require_relative "fixtures/gen_agent/app/models/badge"
+require_relative "fixtures/gen_agent/app/models/event"
+require_relative "fixtures/gen_agent/app/models/slot"
+require_relative "fixtures/gen_agent/app/models/venue"
 
 # The REST door for programs (Cybertrain::Agent::Access and Dispatcher): a
 # request with an access token runs the application's own action as the
@@ -34,6 +42,11 @@ Cybertrain::DB.with do |c|
             "created_at TEXT, updated_at TEXT)")
   c.execute("CREATE TABLE comments (id INTEGER PRIMARY KEY AUTOINCREMENT, article_id INTEGER, commenter TEXT, " \
             "body TEXT, created_at TEXT, updated_at TEXT)")
+  c.execute("CREATE TABLE venues (id INTEGER PRIMARY KEY, name TEXT)")
+  c.execute("CREATE TABLE badges (id INTEGER PRIMARY KEY, event_id INTEGER, color TEXT)")
+  c.execute("CREATE TABLE slots (id INTEGER PRIMARY KEY, event_id INTEGER, title TEXT, minutes INTEGER)")
+  c.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, venue_id INTEGER, name TEXT, state TEXT, seats INTEGER, " \
+            "rows INTEGER, score REAL, price REAL, open_to_all INTEGER, held_on TEXT, doors_at TEXT, extras TEXT)")
 end
 
 GOOD = "ctat_good"
@@ -121,8 +134,14 @@ class ArticlesController < BaseController
     end
   end
 
+  # Deletes, archives or keeps the article, as its title has it.
   def destroy
-    @article.destroy
+    case @article.title
+    when "Published" then flash[:notice] = "It is published."
+    when "Archived" then @article.update({ "body" => "archived, not deleted" })
+    when "Queued" then return render(json: '{"queued":true}', status: 202)
+    else @article.destroy
+    end
     redirect_to "/articles"
   end
 
@@ -227,6 +246,9 @@ class OutcomesController < BaseController
     when "own json"
       @article.assign_attributes(sent)
       return render(json: '{"queued":true}', status: 202)
+    when "hidden"
+      @article = nil
+      return redirect_to("/articles")
     when "untracked"
       @article = UntrackedArticle.new({ "title" => "Untracked" })
       return redirect_to("/articles")
@@ -254,6 +276,11 @@ class OutcomesController < BaseController
   # Creates, and has no instance variable that says so.
   def silent = redirect_to("/articles")
 
+  def crashed
+    @article = Article.create({ "title" => "Saved", "body" => "long enough body" })
+    raise "secret detail"
+  end
+
   def handled = render(plain: "sorry", status: :bad_request)
 
   def slow_down = redirect_to("/slow")
@@ -272,6 +299,21 @@ class OutcomesController < BaseController
 
   def view_assigns
     { "article" => @article, "draft" => @draft }
+  end
+end
+
+# An event and its slots.
+class EventsController < BaseController
+  def update
+    @event = Event.find(params[:id])
+    @event.update(params.expect(event: [:name, { slots_attributes: [:title] }]))
+    return head(:not_acceptable) if @event.name == "Stream only"
+
+    redirect_to "/articles"
+  end
+
+  def view_assigns
+    { "event" => @event }
   end
 end
 
@@ -329,6 +371,9 @@ def access_router
   outcome_route(r, "POST", "records") { |ctx| OutcomesController.new(ctx).process(:records) { |c| c.records } }
   outcome_route(r, "POST", "unsaved") { |ctx| OutcomesController.new(ctx).process(:unsaved) { |c| c.unsaved } }
   outcome_route(r, "POST", "silent") { |ctx| OutcomesController.new(ctx).process(:silent) { |c| c.silent } }
+  outcome_route(r, "POST", "crashed") { |ctx| OutcomesController.new(ctx).process(:crashed) { |c| c.crashed } }
+  r.add_action("PATCH", "/events/:id") { |ctx| EventsController.new(ctx).process(:update) { |c| c.update } }
+   .agent_tool = "events_update"
   r.add_action("PATCH", "/quiet/:id") { |ctx| OutcomesController.new(ctx).process(:quiet) { |c| c.quiet } }
    .agent_tool = "quiet"
   # A get tool two segments below the collection, of another record.
@@ -350,6 +395,15 @@ add_tool("articles_delete", :delete, "DELETE", "/articles/:id")
 add_tool("alerted", :create, "POST", "/alerted")
 add_tool("unsaved", :create, "POST", "/unsaved", "", [Field.scalar_field("how", :string, false, "")])
 add_tool("silent", :create, "POST", "/silent")
+add_tool("crashed", :create, "POST", "/crashed")
+Cybertrain::Agent.register_tool(
+  Cybertrain::Agent::Tool.new(
+    "events_update", :update, "PATCH", "/events/:id", "event", "event", ["Event"],
+    [Field.scalar_field("name", :string, false, ""),
+     Field.nested_field("slots_attributes", :object_list, ["Slot"], [Field.scalar_field("title", :string, true, nil)])],
+    Field.no_words, ""
+  )
+)
 add_tool("quiet", :update, "PATCH", "/quiet/:id", "article", article_fields)
 Cybertrain::Agent.register_tool(
   Cybertrain::Agent::Tool.new("drafts_create", :create, "POST", "/drafts", "article", "draft", ["Article"],
@@ -533,11 +587,14 @@ test "a write that saves and has no format for programs is a success, once" do
   assert_equal 1, Article.count
 end
 
+MAYBE_SAVED = '406 {"error":"The action has no answer in a format a program reads; it may have saved its changes"}'
+
 test "an update without a format is a success only when the record shows the save" do
   reset
   id = an_article.id
   path = "/quiet/#{id}"
-  assert_equal '406 {"error":"Not Acceptable"}', told(write("PATCH", path, '{"article":{"title":"forgotten"}}'))
+  assert_equal MAYBE_SAVED, told(write("PATCH", path, '{"article":{"title":"forgotten"}}'))
+  assert MemoryStore::LINES[0].end_with?("(id title) unconfirmed 406 127.0.0.1")
   assert_equal "First", Article.find(id).title
   sent = '{"article":{"title":"New"}}'
   assert_equal "200 {\"id\":#{id},\"title\":\"New\"}", told(write("PATCH", path, sent))
@@ -560,16 +617,70 @@ test "an update that leaves the record changed and unsaved is a 422, whatever pa
   assert_equal 200, write("PATCH", path, '{"article":{"title":"untracked"}}').status
 end
 
-test "a create whose record was not saved is a 422; without a record the action is believed" do
+test "a create whose record was not saved is a 422" do
   reset
   assert_equal '422 {"error":"The record was not saved"}', told(write("POST", "/unsaved", "{}"))
   assert_equal '422 {"error":"The record was not saved"}', told(write("POST", "/unsaved", '{"how":"406"}'))
   assert MemoryStore::LINES[0].end_with?("invalid 422 127.0.0.1")
   # In JSON of its own the action says what it did.
   assert_equal '202 {"queued":true}', told(write("POST", "/unsaved", '{"how":"json"}'))
+end
+
+test "a write whose record cannot be found is not called a success" do
+  reset
+  unconfirmed = '200 {"message":"The action finished, but its record could not be read: nothing confirms that it was saved."}'
   res = write("POST", "/silent", "{}")
-  assert_equal "201 {}", told(res)
+  assert_equal unconfirmed, told(res)
+  assert_equal "application/json; charset=utf-8", res.header("Content-Type")
   assert_nil res.header("Location")
+  assert_equal unconfirmed, told(write("PATCH", "/quiet/#{an_article.id}", '{"article":{"title":"hidden"}}'))
+  assert MemoryStore::LINES[0].end_with?("unconfirmed 200 127.0.0.1")
+  assert MemoryStore::LINES[1].end_with?("unconfirmed 200 127.0.0.1")
+end
+
+test "a delete that did not happen is a 422; one that archives the record is a success" do
+  reset
+  delete = ->(title) { Cybertrain::Test::Client.new(APP).request("DELETE", "/articles/#{an_article(title).id}", "", AUTH) }
+  assert_equal '422 {"error":"The record was not deleted"}', told(delete.call("Published"))
+  assert MemoryStore::LINES[0].end_with?("invalid 422 127.0.0.1")
+  assert_equal "204 ", told(delete.call("Archived"))
+  # In JSON of its own the action says what it did.
+  assert_equal '202 {"queued":true}', told(delete.call("Queued"))
+  assert_equal 3, Article.count
+end
+
+def an_event
+  Event.create({ "name" => "Fair", "venue_id" => Venue.create({ "name" => "Hall" }).id })
+end
+
+test "an empty list of nested records changes nothing" do
+  reset
+  Slot.delete_all
+  path = "/events/#{an_event.id}"
+  assert_equal 200, write("PATCH", path, '{"event":{"name":"New","slots_attributes":[]}}').status
+  assert_equal 0, Slot.count
+  assert_equal "New", Event.last.name
+  assert_equal 200, write("PATCH", path, '{"event":{"slots_attributes":[{"title":"a"}]}}').status
+  assert_equal ["a"], Slot.all.to_a.map { |slot| slot.title }
+  # Nothing else was sent: the action finds no event in its parameters.
+  assert_equal 400, write("PATCH", path, '{"event":{"slots_attributes":[]}}').status
+  assert_equal 1, Slot.count
+end
+
+test "an update without a format that wrote nested records says that it may have saved" do
+  reset
+  Slot.delete_all
+  path = "/events/#{an_event.id}"
+  assert_equal 200, write("PATCH", path, '{"event":{"name":"Stream only"}}').status
+  assert_equal MAYBE_SAVED, told(write("PATCH", path, '{"event":{"slots_attributes":[{"title":"a"}]}}'))
+  assert_equal 1, Slot.count
+  assert MemoryStore::LINES[1].end_with?("(id slots_attributes) unconfirmed 406 127.0.0.1")
+end
+
+test "an action that raises after its save leaves the record's id in the audit log" do
+  reset
+  assert_equal '500 {"error":"Internal server error"}', told(write("POST", "/crashed", "{}"))
+  assert_equal ["laptop:7 [crashed] POST /crashed ##{Article.last.id} () error 500 127.0.0.1"], MemoryStore::LINES
 end
 
 test "a created record with no path of its own has no Location" do

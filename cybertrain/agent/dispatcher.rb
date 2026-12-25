@@ -24,6 +24,8 @@ module Cybertrain
     # the controller's assigns.
     # @api private
     class RecordState
+      # @return [Boolean] whether the controller made the record known
+      attr_accessor :state_found
       # @return [String] the id and the to_param; "" when no stored record was
       #   found
       attr_accessor :state_id, :state_param
@@ -34,7 +36,8 @@ module Cybertrain
       # @return [Boolean] whether the database holds it
       attr_accessor :state_stored
       # @return [Boolean] whether the record itself shows that the write did
-      #   not take place: a create's is not stored, an update's waits to be
+      #   not take place: a create's is not stored, an update's waits to be,
+      #   a delete's is stored as it was
       attr_accessor :state_unsaved
       # @return [Boolean] whether the record itself shows that the write took
       #   place, whatever the action answered
@@ -43,6 +46,7 @@ module Cybertrain
       attr_accessor :state_json
 
       def initialize
+        @state_found = false
         @state_id = ""
         @state_param = ""
         @state_errors = Result.no_errors
@@ -107,6 +111,9 @@ module Cybertrain
 
       # The longest id of a record in the audit log: a path may hold anything.
       MAX_RECORD_ID = 255
+
+      UNREAD_RECORD = "The action finished, but its record could not be read: nothing confirms that it was saved."
+      NO_FORMAT = "The action has no answer in a format a program reads; it may have saved its changes"
 
       # @param router [Router]
       def initialize(router)
@@ -356,7 +363,7 @@ module Cybertrain
         scope = Logger.current_scope
         where = scope.scope_where
         fault = route_action(ctx)
-        fault.nil? ? result_of(tool, ctx, members) : fault
+        fault.nil? ? result_of(tool, ctx, members) : with_record(fault, tool, ctx)
       ensure
         I18n.locale = locale
         scope.scope_where = where
@@ -368,6 +375,23 @@ module Cybertrain
         nil
       rescue StandardError => e
         Dispatcher.fault(e, RequestId.where_for(ctx))
+      end
+
+      # What a write that raised answers, with the id of its record: it may
+      # have saved before that.
+      def with_record(fault, tool, ctx)
+        call = ctx.agent_call
+        return fault if call.nil? || tool.tool_verb == "GET"
+
+        fault.result_record_id = stored_id(call.agent_assigns[tool.tool_record_name])
+        fault
+      end
+
+      def stored_id(value)
+        case value
+        when Cybertrain::Model then value.persisted? ? value.id.to_s : ""
+        else ""
+        end
       end
 
       def result_of(tool, ctx, members)
@@ -412,9 +436,14 @@ module Cybertrain
         # has not: only the record tells.
         no_format = write && status == 406
         if state.state_unsaved && (status < 400 || no_format) && !own_json?(response)
-          return Result.failure(422, "The record was not saved")
+          return Result.failure(422, "The record was not #{tool.tool_kind == :delete ? "deleted" : "saved"}")
         end
         return written(tool, ctx, state) if no_format && state.state_proven
+        if no_format && !json_body?(response)
+          out = Result.failure(status, NO_FORMAT)
+          out.result_unconfirmed = true
+          return out
+        end
         return refused_by_action(response) if status >= 400
 
         write ? written(tool, ctx, state) : read_answer(response)
@@ -441,6 +470,7 @@ module Cybertrain
         out = RecordState.new
         case value
         when Cybertrain::Model
+          out.state_found = true
           out.state_stored = value.persisted?
           errors = value.errors
           errors.keys.each { |name| out.state_errors[Key.string_of(name)] = errors[name].dup }
@@ -457,7 +487,10 @@ module Cybertrain
           when :create
             out.state_unsaved = !out.state_stored
             out.state_proven = out.state_stored
-          when :delete then out.state_proven = !out.state_stored
+          when :delete
+            # A record that is kept and marked as deleted was saved.
+            out.state_unsaved = out.state_stored && !value.saved_changes?
+            out.state_proven = !out.state_unsaved
           else
             out.state_unsaved = value.changed?
             out.state_proven = out.state_stored && update_saved?(value, tool, members, sent)
@@ -489,7 +522,7 @@ module Cybertrain
         status = response.status
         type = response.header("Content-Type").to_s
         body = response.body
-        if json_type?(type) && !body.empty?
+        if json_body?(response)
           out = Result.new(status, :error, body)
           out.result_content_type = type
           out.result_headers = own_headers(response)
@@ -529,11 +562,17 @@ module Cybertrain
 
       def written(tool, ctx, state)
         response = ctx.response
-        return Result.new(204, :empty, "") if tool.tool_kind == :delete
+        # The JSON of a delete that did not take place (yet) says why.
+        return Result.new(204, :empty, "") if tool.tool_kind == :delete && !state.state_unsaved
 
         if own_json?(response)
           out = answer_of(response)
           out.result_location = response.header("Location").to_s
+          return out
+        end
+        unless state.state_found
+          out = Result.new(200, :json, "{\"message\":#{JSON.generate(UNREAD_RECORD)}}")
+          out.result_unconfirmed = true
           return out
         end
         out = Result.new(tool.tool_kind == :create ? 201 : 200, :json, state.state_json)
@@ -546,7 +585,11 @@ module Cybertrain
 
       # Whether the action answered a success in JSON of its own.
       def own_json?(response)
-        response.status < 300 && json_type?(response.header("Content-Type").to_s) && !response.body.empty?
+        response.status < 300 && json_body?(response)
+      end
+
+      def json_body?(response)
+        json_type?(response.header("Content-Type").to_s) && !response.body.empty?
       end
 
       # Whether some GET route takes the path, a browser's page included.

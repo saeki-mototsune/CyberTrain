@@ -67,7 +67,7 @@ add_tool("articles_create", :create, "POST", "/articles", "article", "article", 
          "Create one article.")
 add_tool("articles_get", :get, "GET", "/articles/:id", "", "article", Field.no_fields, Field.no_words, "Get one article.")
 add_tool("articles_update", :update, "PATCH", "/articles/:id", "article", "article", article_fields, Field.no_words,
-         "Update one article; what is left out stays as it is.")
+         "Update one article.")
 add_tool("articles_delete", :delete, "DELETE", "/articles/:id", "", "article", Field.no_fields, Field.no_words,
          "Delete one article.")
 add_tool("comments_create", :create, "POST", "/articles/:article_id/comments", "comment", "comment", comment_fields,

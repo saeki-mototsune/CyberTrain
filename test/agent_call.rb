@@ -137,6 +137,24 @@ end
 class AgentCallTooMany < StandardError
 end
 
+# A support desk's own agent_request?: whether the visitor asked for a person.
+class AgentCallSupportController < AgentCallBaseController
+  def agent_request? = true
+
+  def resume_session
+    @title = "Hello"
+    @user_id = agent_user_id
+  end
+
+  def index
+    @title = "Hello"
+  end
+
+  def view_assigns
+    { "title" => @title }
+  end
+end
+
 # Its before callbacks never ask who the agent acts for.
 class AgentCallUnhookedController < Cybertrain::Controller
   before_action :look_around
@@ -284,6 +302,8 @@ def agent_call_router
    .agent_tool = "handled"
   r.add_action("GET", "/unhandled") { |ctx| AgentCallArticlesController.new(ctx).process(:unhandled) { |c| c.unhandled } }
    .agent_tool = "unhandled"
+  r.add_action("GET", "/support") { |ctx| AgentCallSupportController.new(ctx).process(:index) { |c| c.index } }
+   .agent_tool = "support"
   r.add_action("GET", "/unhooked") { |ctx| AgentCallUnhookedController.new(ctx).process(:index) { |c| c.index } }
    .agent_tool = "unhooked"
   r.add_action("GET", "/plain") { |ctx| AgentCallLimitedController.new(ctx).process(:plain) { |c| c.plain } }
@@ -472,6 +492,15 @@ test "a template renders without its layout for an agent only" do
   assert_equal "<p>Index</p>", agent.response.body.strip
   assert_equal "<p>Hello</p>", named.response.body.strip
   assert browser.response.body.start_with?("<html class=\"wrap\">")
+end
+
+test "an application's own agent_request? does not take its layout away" do
+  Cybertrain::Views.layout_name = "layouts/wrap"
+  browser = agent_call_browse("GET", "/support")
+  agent = agent_call_send("GET", "/support")
+  Cybertrain::Views.layout_name = "layouts/application"
+  assert browser.response.body.start_with?("<html class=\"wrap\">")
+  assert_equal "<p>Index</p>", agent.response.body.strip
 end
 
 test "without an agent call, marked and unmarked routes behave as before" do

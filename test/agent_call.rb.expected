@@ -12,6 +12,7 @@ ok   a by: method that answers the request itself is :halted
 ok   an exception is :raised, whether rescue_from answers it or it goes on
 ok   a finished action is :done and its instance variables are kept
 ok   a template renders without its layout for an agent only
+ok   an application's own agent_request? does not take its layout away
 ok   without an agent call, marked and unmarked routes behave as before
 ok   a feature's entry has the router and sits outside the session and the CSRF check
-16 tests, 110 assertions, 0 failures
+17 tests, 112 assertions, 0 failures

@@ -12,7 +12,12 @@ ok   an exception is a 500 that does not repeat the message, reported as the err
 ok   a write that saves and has no format for programs is a success, once
 ok   an update without a format is a success only when the record shows the save
 ok   an update that leaves the record changed and unsaved is a 422, whatever page it answers
-ok   a create whose record was not saved is a 422; without a record the action is believed
+ok   a create whose record was not saved is a 422
+ok   a write whose record cannot be found is not called a success
+ok   a delete that did not happen is a 422; one that archives the record is a success
+ok   an empty list of nested records changes nothing
+ok   an update without a format that wrote nested records says that it may have saved
+ok   an action that raises after its save leaves the record's id in the audit log
 ok   a created record with no path of its own has no Location
 ok   the action's own answer keeps its status, headers and JSON
 ok   a list of records reaches the action keyed by index, and its own JSON comes back
@@ -36,4 +41,4 @@ ok   what cannot be read is a 400 in JSON, with a line
 ok   the dispatcher runs a named tool with a body of its own
 ok   a call leaves the caller's locale and log scope as they were
 ok   no token is in the log
-38 tests, 178 assertions, 0 failures
+43 tests, 201 assertions, 0 failures

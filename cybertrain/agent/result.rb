@@ -45,6 +45,10 @@ module Cybertrain
       #   with its answer
       attr_accessor :result_headers
 
+      # Whether nothing shows that a write took place.
+      # @return [Boolean]
+      attr_accessor :result_unconfirmed
+
       JSON_TYPE = "application/json; charset=utf-8"
 
       # @param status [Integer]
@@ -61,6 +65,7 @@ module Cybertrain
         @result_content_type = JSON_TYPE
         @result_location = ""
         @result_headers = Result.no_headers
+        @result_unconfirmed = false
       end
 
       # An empty Hash of messages by name (typed: spikes/NOTES.md rule 9).
@@ -117,9 +122,11 @@ module Cybertrain
       end
 
       # The word the audit log has for the result.
-      # @return [String] "success", "redirected", "limited", "invalid",
+      # @return [String] "success", "unconfirmed" (the action finished, and
+      #   nothing shows whether it saved), "redirected", "limited", "invalid",
       #   "refused" or "error"
       def result_word
+        return "unconfirmed" if @result_unconfirmed
         return "error" if @result_status >= 500
         return "limited" if @result_status == 429
         return "invalid" if @result_status == 422

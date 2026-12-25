@@ -194,6 +194,16 @@ test "the action gets a list of records keyed by its indexes, as from a form" do
   assert_equal '{"nickname":"x"}', JSON.generate(Arguments.action_body(BARE, members('{"nickname":"x"}')))
 end
 
+test "an empty list of records is left out at every level; an empty list of values is not" do
+  assert_equal '{"event":{"name":"x","slot_ids":[]}}',
+               JSON.generate(Arguments.action_body(UPDATE, members('{"event":{"name":"x","slot_ids":[],"slots_attributes":[]}}')))
+  parts = Field.nested_field("parts_attributes", :object_list, ["Part"], [Field.scalar_field("name", :string, false, nil)])
+  lines_field = Field.nested_field("lines_attributes", :object_list, ["Line"], [Field.scalar_field("text", :string, true, nil), parts])
+  tool = Cybertrain::Agent::Tool.new("t", :update, "PATCH", "/t", "", "t", Field.no_words, [lines_field], Field.no_words, "")
+  assert_equal '{"lines_attributes":{"0":{"text":"a"}}}',
+               JSON.generate(Arguments.action_body(tool, members('{"lines_attributes":[{"text":"a","parts_attributes":[]}]}')))
+end
+
 test "the audit log gets the names the tool has, no other" do
   assert_equal "name,rows", Arguments.body_names(UPDATE, members('{"event":{"rows":"s3cret","name":"x","s3cret":1}}')).join(",")
   assert_equal "", Arguments.body_names(UPDATE, members('{"event":"s3cret"}')).join(",")

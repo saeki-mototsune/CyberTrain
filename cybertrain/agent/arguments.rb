@@ -140,6 +140,9 @@ module Cybertrain
           when :object_list
             rows = Cast.empty_hash
             items = Cast.array(members[name])
+            # Params reads an empty Hash as one record without values.
+            next if items.empty?
+
             i = 0
             while i < items.size
               rows[i.to_s] = shaped(field.field_children, Cast.hash(items[i]))

@@ -35,8 +35,14 @@ module Cybertrain
             },
             "Written": {
               "type": "object",
-              "description": "The record's id and the columns that were sent, as they are stored. Empty when the action does not make its record known.",
+              "description": "The record's id and the columns that were sent, as they are stored.",
               "properties": { "id": { "type": "integer" } }
+            },
+            "Unconfirmed": {
+              "type": "object",
+              "description": "The action finished, and nothing shows whether it saved: read the record before trying again.",
+              "properties": { "message": { "type": "string" } },
+              "required": ["message"]
             },
             "Error": {
               "type": "object",
@@ -78,18 +84,31 @@ module Cybertrain
               }
             },
             "Updated": {
-              "description": "The record was updated.",
+              "description": "The record was updated, or, with a message, the action finished without making its record known: nothing confirms that it was saved.",
               "content": {
                 "application/json": {
                   "schema": {
-                    "anyOf": [{ "$ref": "#/components/schemas/Written" }, { "$ref": "#/components/schemas/OwnJson" }]
+                    "anyOf": [
+                      { "$ref": "#/components/schemas/Written" },
+                      { "$ref": "#/components/schemas/Unconfirmed" },
+                      { "$ref": "#/components/schemas/OwnJson" }
+                    ]
                   }
                 }
               }
             },
-            "WrittenInOwnJson": {
-              "description": "The action succeeded and answered JSON of its own with this status.",
-              "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OwnJson" } } }
+            "CreateFinished": {
+              "description": "The action answered JSON of its own with this status, or, with a message, it finished without making its record known: nothing confirms that it was saved.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      { "$ref": "#/components/schemas/Unconfirmed" },
+                      { "$ref": "#/components/schemas/OwnJson" }
+                    ]
+                  }
+                }
+              }
             },
             "Deleted": {
               "description": "The record was deleted."
@@ -113,7 +132,7 @@ module Cybertrain
               "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
             },
             "Invalid": {
-              "description": "The arguments, or the record they would make, are not valid, or the action refused with a message; errors has the messages by name when they are known.",
+              "description": "The arguments, or the record they would make, are not valid, the record was not saved or deleted, or the action refused with a message; errors has the messages by name when they are known.",
               "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
             },
             "TooManyRequests": {
@@ -127,7 +146,7 @@ module Cybertrain
               "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
             },
             "Other": {
-              "description": "Any other answer: 400 for a request that cannot be read, 415 for a body that is not application/json, 500 for a failure of the application, 503 for a write the audit log cannot take, a redirect with its Location, or a status of the action's own.",
+              "description": "Any other answer: 400 for a request that cannot be read, 406 for an action that has no answer in a format a program reads and may have saved its changes, 415 for a body that is not application/json, 500 for a failure of the application, 503 for a write the audit log cannot take, a redirect with its Location, or a status of the action's own.",
               "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
             }
           }
@@ -288,7 +307,7 @@ module Cybertrain
         out = Schema.empty_schema
         case kind
         when :create
-          out["200"] = response_ref("WrittenInOwnJson")
+          out["200"] = response_ref("CreateFinished")
           out["201"] = response_ref("Created")
         when :update then out["200"] = response_ref("Updated")
         when :delete then out["204"] = response_ref("Deleted")
