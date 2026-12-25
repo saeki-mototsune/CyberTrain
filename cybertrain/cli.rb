@@ -271,6 +271,14 @@ module Cybertrain
             the pin names it instead, so the application serves it itself.
             A pin of the same name is replaced. A package that imports
             other packages can only be pinned by URL.
+        cybertrain port --report RAILS_APP [--full | --json]
+            Read a Rails application, without running it, and print what a
+            port to CyberTrain takes: what moves as it is, what to write
+            instead, what has no counterpart, and an estimate of memory,
+            start and size afterwards. --full: every place, with file and
+            line. --json: the same for a program. --rails-rss MB,
+            --rails-boot SECONDS and --rails-size MB: the application's own
+            figures under Rails, for the estimate.
         --unpinned (with generate, db, migration, server, build, test or check)
             A command run from a checkout of cybertrain (ruby -I.
             exe/cybertrain) warns when the application's spin.lock pins the
@@ -352,6 +360,9 @@ module Cybertrain
         0
       when "setup" then Toolchain.setup(argv[1, argv.size - 1])
       when "doctor" then run_doctor(argv)
+      when "port"
+        puts "error: cybertrain port needs the command installed as a gem (gem install cybertrain)"
+        1
       when "version", "--version", "-v"
         puts "cybertrain #{Cybertrain::VERSION}"
         0

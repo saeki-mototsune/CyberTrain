@@ -1,0 +1,16 @@
+ok   the report on bench/rails_app is the recorded one
+ok   twice the same bytes, and nothing written into the application
+ok   a path that is no Rails application
+ok   arguments that are missing or make no sense
+ok   a file that cannot be read is named, and the rest is reported
+ok   a link out of the application is not followed
+ok   PostgreSQL is said first
+ok   RSpec is named, and its examples are counted
+ok   text of the application stays in its cell
+ok   the application's own figures give a range
+ok   --json names each finding's rule and class
+ok   --full gives every place
+ok   every rule names a file of this repository
+ok   the estimate's figures are the recorded runs'
+ok   the gem has every file of the command
+15 tests, 45 assertions, 0 failures

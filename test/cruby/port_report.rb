@@ -1,0 +1,177 @@
+require "cybertrain/test"
+require "fileutils"
+require "json"
+require "open3"
+require "rbconfig"
+require "tmpdir"
+require "cybertrain/cli/port"
+
+# `cybertrain port --report` (docs/design.md D239) as a process: the report on
+# bench/rails_app, which test/fixtures/port/rails_app.md holds, and small
+# applications with what a report must not trip over. The rules of each area
+# are in the other test/cruby/port_*.rb. In script/test-cruby because the
+# command reads Ruby with Prism.
+#
+# After a change of the wording:
+#   ruby -I. exe/cybertrain port --report bench/rails_app |
+#     sed -E 's/ cybertrain [0-9.]+ / cybertrain VERSION /' > test/fixtures/port/rails_app.md
+
+ROOT = File.expand_path("../..", __dir__)
+
+# The output, errors and exit status of the command.
+def port(*args)
+  out, err, status = Open3.capture3(RbConfig.ruby, "-I#{ROOT}", "#{ROOT}/exe/cybertrain", "port", *args)
+  [out.force_encoding("UTF-8"), err, status.exitstatus]
+end
+
+# A Rails application of +files+ (path => text) in a temporary directory.
+def app(files)
+  Dir.mktmpdir do |dir|
+    root = File.join(dir, "shop")
+    base = { "config/routes.rb" => "Rails.application.routes.draw do\n  resources :orders\nend\n",
+             "app/models/order.rb" => "class Order < ApplicationRecord\nend\n" }
+    base.merge(files).each do |path, text|
+      FileUtils.mkdir_p(File.dirname(File.join(root, path)))
+      File.binwrite(File.join(root, path), text)
+    end
+    yield root
+  end
+end
+
+def tree(root) = Dir.glob("#{root}/**/*", File::FNM_DOTMATCH).select { |f| File.file?(f) }.to_h { |f| [f, File.binread(f)] }
+
+class PortReportTest < Cybertrain::Test::Case
+  test "the report on bench/rails_app is the recorded one" do
+    out, err, status = port("--report", "#{ROOT}/bench/rails_app")
+    assert_equal "", err
+    assert_equal 0, status
+    expected = File.read("#{ROOT}/test/fixtures/port/rails_app.md")
+    assert_equal expected, out.sub(/ cybertrain [0-9.]+ /, " cybertrain VERSION ")
+  end
+
+  test "twice the same bytes, and nothing written into the application" do
+    app({}) do |root|
+      before = tree(root)
+      assert_equal port("--report", root), port("--report", root)
+      assert_equal before, tree(root)
+    end
+  end
+
+  test "a path that is no Rails application" do
+    Dir.mktmpdir do |dir|
+      assert_equal ["", "error: #{dir} is not a Rails application: it has no app/ or no config/routes.rb\n", 1],
+                   port("--report", dir)
+      assert_equal ["", "error: #{dir}/none is not a directory\n", 1], port("--report", "#{dir}/none")
+    end
+  end
+
+  test "arguments that are missing or make no sense" do
+    [[], ["--report"], ["--report", "x", "--full", "--json"], ["--report", "x", "--fast"]].each do |args|
+      _, err, status = port(*args)
+      assert err.start_with?("error: usage: cybertrain port --report RAILS_APP"), args.inspect
+      assert_equal 1, status
+    end
+    assert_equal "error: --rails-rss takes a number above 0\n", port("--report", "x", "--rails-rss", "many")[1]
+  end
+
+  test "a file that cannot be read is named, and the rest is reported" do
+    app("app/models/broken.rb" => "class Broken\n  def x(\nend\n", "app/models/latin.rb" => "# caf\xE9\n".b) do |root|
+      out, err, status = port("--report", root)
+      assert_equal ["", 0], [err, status]
+      assert_includes out, "- `app/models/broken.rb`: not read (line "
+      assert_includes out, "- `app/models/latin.rb`: not read (not UTF-8)."
+      assert_includes out, " | app/models/order.rb:1 | `class Article` | S |"
+      assert_includes out, "| Models (3 files, 5 lines) | 0 | 1 | 0 | 2 |"
+    end
+  end
+
+  test "a link out of the application is not followed" do
+    app({}) do |root|
+      outside = File.join(File.dirname(root), "secret.rb")
+      File.write(outside, "class Secret < ApplicationRecord\nend\n")
+      File.symlink(outside, File.join(root, "app/models/secret.rb"))
+      assert_not_includes port("--report", root, "--json")[0], "secret.rb"
+    end
+  end
+
+  test "PostgreSQL is said first" do
+    app("config/database.yml" => "production:\n  adapter: postgresql\n") do |root|
+      assert_includes port("--report", root)[0], "## Summary\n\n**The database comes first: it is PostgreSQL**"
+    end
+  end
+
+  test "RSpec is named, and its examples are counted" do
+    app("spec/models/order_spec.rb" => "RSpec.describe Order do\n  it(\"adds\") { }\n  it(\"ships\") { }\nend\n") do |root|
+      assert_includes port("--report", root)[0], "2 tests (RSpec)."
+    end
+  end
+
+  test "text of the application stays in its cell" do
+    app("app/models/a|b\e[31m.rb" => "class Order < ApplicationRecord\nend\n") do |root|
+      out, = port("--report", root)
+      assert_not_includes out, "\e"
+      assert_includes out, "app/models/a\\|b"
+    end
+  end
+
+  test "the application's own figures give a range" do
+    app({}) do |root|
+      out, = port("--report", root, "--rails-rss", "420")
+      assert_includes out, "| Memory after load (RSS) | 6.4x to 7.5x | 24 to 30 MB | 420 MB | 56 to 66 MB |"
+      assert_includes out, "**These are estimates, not measurements of this application.**"
+    end
+  end
+
+  test "--json names each finding's rule and class" do
+    app({}) do |root|
+      report = JSON.parse(port("--report", root, "--json", "--rails-boot", "2")[0])
+      assert_equal 1, report["format"]
+      finding = report["findings"].find { |entry| entry["path"] == "app/models/order.rb" }
+      rule = report["rules"].fetch(finding["rule"])
+      assert_equal ["rewrite", "S"], rule.values_at("class", "size")
+      assert File.file?(File.join(ROOT, rule["doc"])), rule["doc"]
+      assert_equal 2.0, report["estimate"]["start"]["rails"]
+      assert_equal ["orders", "shared"], report["resources"].map { |entry| entry["name"] }.sort
+    end
+  end
+
+  test "--full gives every place" do
+    files = (1..5).to_h { |n| ["app/models/order#{n}.rb", "class Order#{n} < ApplicationRecord\nend\n"] }
+    app(files) do |root|
+      assert_includes port("--report", root)[0], " and 3 more files"
+      assert_not_includes port("--report", root, "--full")[0], " more file"
+    end
+  end
+end
+
+class PortDataTest < Cybertrain::Test::Case
+  Cybertrain::CLI::Port.load_prism
+  require "cybertrain/cli/port/report"
+  Port = Cybertrain::CLI::Port
+
+  test "every rule names a file of this repository" do
+    missing = Port::Rules::ALL.values.reject { |rule| File.file?(File.join(ROOT, rule.doc.to_s)) }
+    assert_equal [], missing.map { |rule| [rule.id, rule.doc] }
+  end
+
+  test "the estimate's figures are the recorded runs'" do
+    { "2026-11-24-scaffold.json" => Port::Estimate::SCAFFOLD, "2026-11-24.json" => Port::Estimate::BLOG }.each do |file, known|
+      run = JSON.parse(File.read("#{ROOT}/bench/results/#{file}"))
+      sides = run["configs"]["1cpu"]["frameworks"]
+      memory = known[:memory]
+      { "rails" => memory.rails, "cybertrain" => memory.cybertrain }.each do |side, value|
+        assert_in_delta sides[side]["memory_kb"]["after_load"]["rss"] / 1024.0, value, 0.06
+      end
+      bytes = %w[rails cybertrain].map { |side| run["sizes"][side].sum { |key, value| key.end_with?("_bytes") ? value : 0 } }
+      assert_in_delta bytes[0] / 1e6, known[:size].rails, 0.06
+      assert_in_delta bytes[1] / 1e6, known[:size].cybertrain, 0.06
+    end
+  end
+
+  test "the gem has every file of the command" do
+    listed = Gem::Specification.load("#{ROOT}/cybertrain.gemspec").files.grep(%r{\Acybertrain/cli/port})
+    assert_equal Dir.glob("cybertrain/cli/port{.rb,/**/*.rb}", base: ROOT).sort, listed.sort
+  end
+end
+
+Cybertrain::Test.run!
