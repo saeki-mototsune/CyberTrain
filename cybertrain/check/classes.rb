@@ -258,6 +258,9 @@ module Cybertrain
       # Whether some object may answer names no source holds.
       def loose? = @loose
 
+      # Whether some class of the application's has methods no source names.
+      def answers_by_code? = wild?
+
       # @api private
       def loose! = @loose = true
 

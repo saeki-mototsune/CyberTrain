@@ -12,7 +12,7 @@ SUPPORT = File.expand_path("support", __dir__)
 PIECES = File.read("#{SUPPORT}/unfollowed.rb", encoding: "UTF-8").split(/^# == (\w+): .*\n/).drop(1).each_slice(2).to_h.freeze
 # What these do may keep the check from looking at the rest of an application,
 # so that each is looked at alone.
-ALONE = /eval|exec|\bsend|const_set|define_|Class\.new|instance_variable_set|method\(|extend\b|refine|<<|map!|replace|swap/
+ALONE = /eval|exec|\bsend|const_set|define_|Class\.new|instance_variable_set|method\(|extend\b|refine|<<|map!|replace|swap|unshift|\] \+?= /
 
 # The pages: file => text.
 PAGES = File.read("#{SUPPORT}/unfollowed_app.txt", encoding: "UTF-8").split(/^== (\S+)\n/).drop(1).each_slice(2).to_h.merge(
@@ -20,22 +20,28 @@ PAGES = File.read("#{SUPPORT}/unfollowed_app.txt", encoding: "UTF-8").split(/^==
     root "articles#index"
     get "/words", to: "words#index"
     get "/words/two", to: "words#two"
+    get "/words/over", to: "words#over"
     get "/words/form", to: "words#form"
     get "/words/mail", to: "words#mail_it"
     get "/words/stream", to: "words#stream"
     get "/notes", to: "notes#index"
     get "/lines", to: "lines#index"
   RUBY
-  "app/models/article.rb" => ->(text) { text.sub(/^end\s*\z/, <<~RUBY) }
+  "app/models/article.rb" => ->(text) { text.sub(/^end\s*\z/, <<~RUBY) },
     \x20 accepts_nested_attributes_for :comments
+
+      def comments = Comment.where(article_id: id)
 
       def tell
         Cybertrain::Stream.broadcast_append_to(self, target: "x", partial: "words/bit", locals: { bit: self, full: false })
       end
     end
   RUBY
+  # A template reads the column itself, and never the method over its reader; a
+  # has_many it takes as an Array, whoever gives it.
+  "app/models/comment.rb" => ->(text) { text.sub(/^end\s*\z/, "\n  def updated_at = \"now\"\nend\n") }
 ).freeze
-PATHS = %w[/words /words/two /words/form /words/mail /words/stream /notes /lines].freeze
+PATHS = %w[/words /words/two /words/over /words/form /words/mail /words/stream /notes /lines].freeze
 
 # A column that is not there, where nothing asks for it: line => why.
 UNASKED = {

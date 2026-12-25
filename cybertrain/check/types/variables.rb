@@ -91,11 +91,18 @@ module Cybertrain
         attr_reader :asked
         # @return [Hash{String => Array<Write>}] by the name, "@post"
         attr_reader :instance
-        # The names of the instance variables that hold a changed Array, and of
-        # those code asks the class of.
-        attr_reader :changed, :tested
+        # The instance variables that hold a changed Array: name => the names
+        # of the classes that change it, nil for any.
+        # @return [Hash{String => Set<String, nil>}]
+        attr_reader :changed
+        # The names of the instance variables code asks the class of.
+        attr_reader :tested
         # The full names of the constants given a value.
         attr_reader :constants
+        # The nodes that constants, class and global variables are given, by
+        # the last name ("RATES", "@@rates", "$rates"), nil for what is not one.
+        # @return [Hash{String => Array<Prism::Node, nil>}]
+        attr_reader :shared
         # Every Symbol and String.
         attr_reader :symbols
         # The last names of the classes and modules used as values, and not
@@ -106,7 +113,7 @@ module Cybertrain
         def initialize(app)
           @locals = {}.compare_by_identity
           @instance = Hash.new { |all, name| all[name] = [] }
-          @changed = Set.new
+          @changed = Hash.new { |all, name| all[name] = Set.new }
           @tested = Set.new
           @constants = Set.new
           @symbols = Set.new
@@ -117,6 +124,8 @@ module Cybertrain
           @given = {}
           @indexed = []
           @asked = Set.new
+          @shared = {}
+          @members = Set.new
           app.ruby_files.each do |file|
             next if file.start_with?("test/")
 
@@ -124,6 +133,14 @@ module Cybertrain
             source.tree.accept(Reader.new(self, source)) if source.valid?
           end
         end
+
+        # Whether objects made of a list of names (`Struct.new(:rows)`,
+        # `def_delegator :@list, :rows`) may answer the name; a nil among the
+        # members is a computed one.
+        def member?(name) = @members.include?(name) || @members.include?(nil)
+
+        # @api private
+        attr_reader :members
 
         # Fills a Variables from one file.
         class Reader < Prism::Visitor
@@ -178,7 +195,7 @@ module Cybertrain
             note(node)
             here(node) if node.receiver.nil?
             receiver(node)
-            visit(node.arguments)
+            node.name == :scope && node.receiver.nil? && @method.nil? ? scope(node) : visit(node.arguments)
             block = node.block
             return visit(block) unless block.is_a?(Prism::BlockNode)
 
@@ -192,6 +209,17 @@ module Cybertrain
 
           # Calls whose blocks go on with the class's body.
           FOLLOWED = %i[included class_methods with_options].freeze
+
+          # In the lambda of `scope :recent, -> { ... }` self is a relation,
+          # wherever the line stands.
+          def scope(node)
+            saved = @nest
+            @nest = [].freeze
+            node.arguments&.arguments.to_a.each do |each|
+              each.is_a?(Prism::LambdaNode) ? block(each, nil) : visit(each)
+            end
+            @nest = saved
+          end
 
           def visit_lambda_node(node) = nested(node, nil)
 
@@ -213,16 +241,42 @@ module Cybertrain
 
           def visit_constant_write_node(node)
             constant(node.name.to_s)
+            shared(node.name, node.value)
             super
           end
           alias visit_constant_or_write_node visit_constant_write_node
 
-          def visit_constant_target_node(node) = constant(node.name.to_s)
+          def visit_constant_target_node(node)
+            constant(node.name.to_s)
+            shared(node.name, nil)
+          end
 
           def visit_constant_path_write_node(node)
             constant(node.target.slice.delete_prefix("::"))
+            shared(node.target.slice[/\w+\z/], node.value)
             super
           end
+          alias visit_constant_path_or_write_node visit_constant_path_write_node
+
+          # `@@rates = {}`, `$rates ||= {}`.
+          def visit_class_variable_write_node(node)
+            shared(node.name, node.value)
+            super
+          end
+          alias visit_class_variable_or_write_node visit_class_variable_write_node
+          alias visit_class_variable_and_write_node visit_class_variable_write_node
+          alias visit_global_variable_write_node visit_class_variable_write_node
+          alias visit_global_variable_or_write_node visit_class_variable_write_node
+          alias visit_global_variable_and_write_node visit_class_variable_write_node
+
+          def visit_class_variable_target_node(node) = shared(node.name, nil)
+          alias visit_global_variable_target_node visit_class_variable_target_node
+
+          def visit_class_variable_operator_write_node(node)
+            shared(node.name, nil)
+            super
+          end
+          alias visit_global_variable_operator_write_node visit_class_variable_operator_write_node
 
           # --- locals ---------------------------------------------------------------
 
@@ -291,7 +345,7 @@ module Cybertrain
 
           def visit_index_target_node(node)
             changed(node.receiver)
-            @variables.indexed << node.receiver
+            @variables.indexed << node.receiver unless keeps?(node)
             if node.receiver.is_a?(Prism::LocalVariableReadNode)
               kept = node.is_a?(Prism::IndexOrWriteNode) || node.is_a?(Prism::IndexAndWriteNode)
               local(node.receiver.name, node.receiver.depth).stored << (node.value if kept)
@@ -335,6 +389,19 @@ module Cybertrain
           private
 
           def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
+
+          # Whether `x[at] += y` leaves the kinds of an Array's items as they
+          # are: with a name between the brackets it is none, and a number more
+          # makes a number of a number, a time of a time.
+          def keeps?(node)
+            at = node.arguments&.arguments.to_a
+            return true if at.size == 1 && Classes.literal(at.first)
+
+            node.is_a?(Prism::IndexOperatorWriteNode) && node.value.is_a?(Prism::IntegerNode) &&
+              %i[+ - *].include?(node.respond_to?(:binary_operator) ? node.binary_operator : node.operator)
+          end
+
+          def shared(name, value) = (@variables.shared[name.to_s] ||= []) << value
 
           def constant(written) = @variables.constants << [*@names.first, written].join("::")
 
@@ -485,12 +552,27 @@ module Cybertrain
             tested(node.receiver) if TESTS.include?(node.name)
             given = node.arguments&.arguments.to_a
             changed(node.receiver) if Variables.changes?(node)
+            members(node, given)
             asks(given) if ASKING.include?(node.name) || (node.name == :== && named?(node.receiver))
             asks([node.receiver]) if %i[& - intersect? intersection].include?(node.name)
             @variables.passed << "" if BY_NAME.include?(node.name)
             tested(given.first) if node.name == :===
             # What it is given to may put something in it.
             given.each { |argument| changed(argument) }
+          end
+
+          # Calls that make methods of the names they are given.
+          MEMBERS = %i[def_delegator def_delegators def_instance_delegator def_instance_delegators].freeze
+
+          def members(node, given)
+            return unless MEMBERS.include?(node.name) ||
+                          (node.receiver&.slice.to_s.match?(/(?:\A|::)(?:Struct|Data|OpenStruct)\z/) &&
+                           %i[new define].include?(node.name))
+
+            given.flat_map { |each| each.is_a?(Prism::KeywordHashNode) ? each.elements : [each] }.each do |each|
+              each = each.key if each.is_a?(Prism::AssocNode)
+              @variables.members << Classes.literal(each) unless Classes.literal(each) == "keyword_init"
+            end
           end
 
           def asks(given)
@@ -526,10 +608,10 @@ module Cybertrain
           def changed(node)
             case node
             when Prism::LocalVariableReadNode then local(node.name, node.depth).changed = true
-            when Prism::InstanceVariableReadNode then @variables.changed << node.name.to_s
+            when Prism::InstanceVariableReadNode then @variables.changed[node.name.to_s] << @names.first
             when Prism::LocalVariableWriteNode then local(node.name, node.depth).changed = true
             when Prism::InstanceVariableWriteNode, Prism::InstanceVariableOrWriteNode
-              @variables.changed << node.name.to_s
+              @variables.changed[node.name.to_s] << @names.first
             when Prism::ParenthesesNode then changed(node.body)
             when Prism::StatementsNode then changed(node.body.last)
             end

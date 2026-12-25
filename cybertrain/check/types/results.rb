@@ -101,6 +101,16 @@ module Cybertrain
           end
         end
 
+        # What a column of a record holds, whatever method the application
+        # writes over its reader.
+        def column(model, name)
+          column = @models.column_of(model, name) or return UNKNOWN
+          table = @models.table(model)
+          named = table.attribute_decls.map(&:name) + table.enums.map(&:enum_attr)
+          kind = COLUMNS[@models.columns(model)[column]]
+          kind.nil? || named.include?(column) ? UNKNOWN : Types.maybe(Types.plain(kind))
+        end
+
         # Whether a block gives a value by `next`, or ends its call.
         def leaves?(node, returns: false)
           return false if node.nil?
@@ -166,14 +176,6 @@ module Cybertrain
 
           many = plan.kind == :has_many && !plan.singular?
           many ? Types.of(:relation, plan.model) : Types.maybe(Types.of(:record, plan.model))
-        end
-
-        def column(model, name)
-          column = @models.column_of(model, name) or return UNKNOWN
-          table = @models.table(model)
-          named = table.attribute_decls.map(&:name) + table.enums.map(&:enum_attr)
-          kind = COLUMNS[@models.columns(model)[column]]
-          kind.nil? || named.include?(column) ? UNKNOWN : Types.maybe(Types.plain(kind))
         end
 
         # --- arrays -----------------------------------------------------------------

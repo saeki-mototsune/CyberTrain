@@ -42,10 +42,6 @@ module Cybertrain
           @classes = app.classes
           @given = {}
           @calls = @classes.calls.to_h { |call| [call.node, call] }.compare_by_identity
-          @moved_mails = @classes.calls.any? do |call|
-            given = call.name == :mail ? call.keywords : {}
-            given == :unread || given.key?("template_name") || given.key?("template_path")
-          end
         end
 
         # The Type of an expression of the template of the key.
@@ -161,7 +157,7 @@ module Cybertrain
         end
 
         def from_mailer(name, key)
-          return UNKNOWN if @moved_mails
+          return UNKNOWN if @sites.moved_mails?
 
           info = @app.mailers.find { |found| Gen::MailerScan.view_path(found.mailer_name) == File.dirname(key) }
           owner = info && @classes.owners[info.mailer_name]
@@ -327,6 +323,7 @@ module Cybertrain
           name = node.name
           return plain(:bool) if %w[nil? present? blank?].include?(name)
           return plain(:string) if name == "to_s"
+          return NOTHING if refused?(atom, name)
 
           case atom.kind
           when :array
@@ -341,13 +338,33 @@ module Cybertrain
 
         def table(kinds, name) = kinds[name] ? plain(kinds[name]) : UNKNOWN
 
-        # A record's associations are read as Arrays (read_association).
-        def record(model, name)
-          type = @inference.result(Types.of(:record, model), name)
-          return type if type.unknown? || @models.association(model, name).nil? || @models.own_method(model, name)
+        # Whether the interpreter raises at the call: its value is none then.
+        def refused?(atom, name)
+          %i[string integer float time].include?(atom.kind) && !Framework.template_methods(atom.kind).include?(name)
+        end
 
-          Types.join(type.atoms.map do |atom|
-            atom.kind == :relation ? Types.array(Types.of(:record, atom.of)) : Type.new([atom])
+        # The interpreter reads the column itself, whatever method the
+        # application writes over its reader; of an association it takes what
+        # the reader gives, a has_many's as an Array (read_attribute,
+        # read_association).
+        def record(model, name)
+          called = @inference.result(Types.of(:record, model), name)
+          if @models.column_of(model, name)
+            return called if @models.own_method(model, name).nil?
+
+            viewed = @models.own?(model, *Models::VIEWED) || @models.opened?(Atom.new(:record, model))
+            return viewed ? UNKNOWN : @inference.column(model, name)
+          end
+          plan = @models.association(model, name)
+          return called if called.unknown? || plan.nil? || plan.kind != :has_many || plan.singular?
+
+          Types.join(called.atoms.map do |atom|
+            case atom.kind
+            when :relation then Types.array(Types.of(:record, atom.of))
+            when :array then Type.new([atom])
+            when :nil then Types.array(NOTHING)
+            else UNKNOWN
+            end
           end)
         end
 

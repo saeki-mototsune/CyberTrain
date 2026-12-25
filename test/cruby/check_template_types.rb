@@ -190,4 +190,103 @@ test "silent: a value that may be more than one thing, and one of which nothing 
                 "app/models/article.rb" => ->(text) { text.sub(/^end\s*\z/, "  def read_attribute(name) = name.to_s\nend\n") }
 end
 
+# Misspells in every template of the application the calls whose value nothing
+# but the page takes, one a line, and gives the number of them, and that of
+# those that are found.
+def misspelled(app)
+  read = Dir.chdir(app.dir) { Cybertrain::Check::App.new(app.dir) }
+  seeds = Dir.chdir(app.dir) { read.templates.flat_map { |source| last_calls(source.nodes).map { |call| [source, call] } } }
+  places = seeds.filter_map do |source, call|
+    span = source.name_span(call.src_at, call.name)
+    [source.file, span.from.line, span.from.column, call.name] if span
+  end.uniq { |file, line, _| [file, line] }
+  places.each do |file, line, column, name|
+    app.change(file, lambda { |text|
+      text.lines.each_with_index.map { |each, at| at + 1 == line ? each.dup.tap { |row| row[column - 1, name.size] = name.sub(/\w+/, "\\0qz") } : each }.join
+    })
+  end
+  found = app.report.findings.select { |finding| finding.rule == "template-unknown-method" }
+  [places.size, found.count { |finding| finding.message.match?(/qz\??"/) }]
+end
+
+def last_calls(value)
+  case value
+  when Array then value.flat_map { |each| last_calls(each) }
+  when Cybertrain::Template::Call then value.recv ? [value] : last_calls(value.args)
+  when Cybertrain::Template::Node then last_calls(value.instance_variables.map { |name| value.instance_variable_get(name) })
+  else []
+  end
+end
+
+# What applications do with Strings, Hashes and Arrays of their own, and with
+# the framework's objects, by names that say nothing of what they are.
+FILLERS = {
+  "app/controllers/messages_controller.rb" => lambda { |text|
+    text.sub("turbo_stream.remove(target) }", "turbo_stream.append(\"log\", target) }")
+        .sub("    @new_message = Message.new\n", <<~RUBY.gsub(/^/, "    "))
+          @new_message = Message.new
+          @new_message.errors.add(:body, "is odd")
+          %w[X-One X-Two].each { |name| response.headers[name] = "1" }
+          session[@room.id.to_s] = 1
+          cookies[@room.name] = "x"
+        RUBY
+  },
+  "app/forms/signup_form.rb" => <<~RUBY,
+    class SignupForm
+      attr_reader :errors, :rows
+
+      SEEN = {}
+
+      def initialize(name)
+        @name = name
+        @errors = []
+        @rows = []
+        @users = User.by_name.to_a
+        @users << User.new
+      end
+
+      def valid?
+        errors << "name is blank" if @name.blank?
+        self.errors << "name is taken" if User.where(name: @name).exists?
+        rows << @name
+        SEEN[@name] = self
+        errors.empty?
+      end
+
+      def to_text(out, counts, day)
+        out << "Name: \#{@name}\\n"
+        counts[day.to_s] = @name
+        counts[day] += 1
+        out
+      end
+    end
+  RUBY
+  "app/helpers/names_helper.rb" => <<~RUBY
+    module NamesHelper
+      def add_names(out, names) = names.each { |name| out << "<\#{name}>" }
+    end
+  RUBY
+}.freeze
+
+test "misspelled calls are found in an application that fills Strings, Hashes and Arrays of its own" do
+  sown, found = misspelled(CheckApp.of("chat"))
+  assert found * 10 >= sown * 8, "#{found} of #{sown}"
+  assert sown > 60, sown.to_s
+  FILLERS.each { |file, change| assert_equal [file, sown, found], [file, *misspelled(CheckApp.of("chat", file => change))] }
+end
+
+test "an action or a method of a name the framework has for others leaves the rules as they are" do
+  typo = { VIEW => "<%= @article.titel %>\n" }
+  %w[mail render_with layout render_item engine].each do |name|
+    app = CheckApp.of("blog", FILES.merge(typo).merge(
+      CONTROLLER => FILES[CONTROLLER].sub(/^end$/, "\n  def #{name}\n    @sent = true\n  end\nend"),
+      "lib/sheet.rb" => "class Sheet\n  def #{name}(row) = row.to_s\n  def all(rows) = rows.map { |row| #{name}(row) }\nend\n"
+    ))
+    assert_equal [name, ["template-unknown-method"]], [name, app.report.findings.map(&:rule)]
+  end
+  # A mailer's own `mail` may render anything.
+  app = page(["<%= @article.titel %>"], "app/mailers/odd_mailer.rb" => "class OddMailer < Cybertrain::Mailer::Base\n  def mail(**all) = super\nend\n")
+  refute app.findings.any? { |line| line.include?("template-unknown-method") && line.include?("titel") }
+end
+
 Cybertrain::Test.run!

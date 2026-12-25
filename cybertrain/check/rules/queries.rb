@@ -379,7 +379,8 @@ module Cybertrain
             end
             return unless first.is_a?(Prism::StringNode)
 
-            binds = binds.first.elements if name != "where" && binds.first.is_a?(Prism::ArrayNode)
+            # The others take one list of them, which only a literal shows.
+            binds = binds.first.is_a?(Prism::ArrayNode) ? binds.first.elements : [] unless name == "where"
             array = binds.find { |bind| array?(bind) }
             return if array.nil?
 
