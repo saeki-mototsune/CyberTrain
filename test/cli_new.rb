@@ -104,6 +104,7 @@ test "bin/blog.rb is the app's one binary: server, migrate, db; it requires the 
     # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
     # require "cybertrain/cache"         # Cybertrain::Cache
     # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
+    # require "cybertrain/agent"         # tokens with which programs act for users
     # require "cybertrain/telemetry"     # error reports to a collector (this file only)
     require_relative "../gen/views"      # embedded build: sets CYBERTRAIN_ENV=production by default
     require_relative "../config/app"     # so it comes before the config
@@ -145,6 +146,7 @@ test "bin/db.rb runs migrations in development without the app's models" do
     # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
     # require "cybertrain/cache"         # Cybertrain::Cache
     # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
+    # require "cybertrain/agent"         # tokens with which programs act for users
     require_relative "../config/app"
     require_relative "../gen/migrations"
 

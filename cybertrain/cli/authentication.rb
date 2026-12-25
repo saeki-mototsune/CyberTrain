@@ -44,7 +44,9 @@
 # or overwritten with --force. 0.4's authentication block in
 # ApplicationController (LEGACY_APPLICATION_CONTROLLER_BLOCKS) becomes
 # `include Authentication` the same way, --force replacing it only as 0.4
-# wrote it, and the jobs page's route follows it.
+# wrote it, and the jobs page's route follows it. In an application with
+# agent tokens (`generate agent_tokens`, cli/agent_tokens.rb) the files
+# keep the lines that generator added (AgentTokenEdits).
 #
 # Every word the screens show goes through t(): lazy keys
 # (`t(".title")`, sessions.new.title) in the views and the actions,
@@ -133,6 +135,7 @@ require "cybertrain/cli/templates"
 require "cybertrain/cli/scaffold"
 require "cybertrain/cli/build"
 require "cybertrain/cli/line_diff"
+require "cybertrain/cli/agent_token_edits"
 require "cybertrain/cli/authentication_tests"
 require "cybertrain/generator/dialect"
 
@@ -517,8 +520,11 @@ module Cybertrain
       end
 
       # write_or_diff, and what it did put into result; `warning`, when
-      # given, is a second heading line above the diff.
+      # given, is a second heading line above the diff. The lines `generate
+      # agent_tokens` added to the file are part of the content
+      # (AgentTokenEdits.kept).
       def self.record_file(result, root, path, content, force = false, warning = "")
+        content = AgentTokenEdits.kept(root, path, content)
         status = write_or_diff(root, path, content, force)
         if status == "create"
           result.created << path

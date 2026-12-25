@@ -87,7 +87,9 @@ compiled binary serves it; its background build logs to
   (`Job.handle("touch")`) and the first-run warning. `bin/db.rb` must
   require the same subsystems.
 - `lib/tasks/*.rake`: tasks in Rake's DSL (`touch`, `user`,
-  `user:admin`, `user:unadmin`), run as `./blog NAME ARGS...`;
+  `user:admin`, `user:unadmin`, `agent_token:issue`,
+  `agent_token:list`, `agent_token:revoke`, `agent_token:prune`), run
+  as `./blog NAME ARGS...`;
   `./blog -T` lists them. gen rewrites them into `gen/tasks/`.
 - `gen/`: **generated, never edit by hand.** Change the source and
   run `SPIN_DEBUG=1 cybertrain spin run gen`. It is committed because
@@ -136,6 +138,9 @@ Controllers and routes
 - An API that authenticates its callers itself skips CSRF with
   `skip_forgery_protection` in its controller (or by path, with
   `c.csrf_exempt_prefixes = ["/api/"]` in `config/app.rb`).
+- An action opened with `agent:` needs its `permit` written out in
+  literal names, in the action or a method it calls. Authorization
+  belongs in a `before_action`.
 - `GET /up` is built in; do not route it.
 
 Models
@@ -216,6 +221,7 @@ text):
 - `require "cybertrain/mailer"` / `"cybertrain/mailer/later"`: mail, `deliver_later`
 - `require "cybertrain/cache"`: `Cybertrain::Cache`
 - `require "cybertrain/rate_limit"`: `rate_limit` in controllers
+- `require "cybertrain/agent"`: tokens with which programs act for users (`cybertrain generate agent_tokens`)
 - `require "cybertrain/telemetry"`: error reports to a collector (in `bin/blog.rb` only)
 
 The generators add the lines their code needs. The blog also requires

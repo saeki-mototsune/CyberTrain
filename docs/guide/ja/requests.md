@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: ab8aa303cf32aba6ec742e2a9807c50c6b0d65c0c88c0b1a50fe323add004a50
+source_sha256: 81f21c8fe4dbc1dcc3464aae67e67b90ad484eb782ae8b63b67e895949ad87a1
 ---
 # リクエスト
 
@@ -398,7 +398,7 @@ request.header_params("prefer").key?("respond-async")   # => true
 
 `,` と `;` はどちらもパラメーターを区切り、同じ名前が複数あれば最初のものが優先されます。引用符で囲まれた値は引用符が外され（`\"` と `\\` も元に戻されます）、囲まれていない値は前後の空白が取り除かれ、`=` のない名前は `""` に対応します。先頭のスキームの単語（`Digest`、`Bearer`）はパラメーターではありません：`request.header_scheme(name)` がそれを返します（ない場合は `""`）。ヘッダーがない、または 8 KiB より長い場合は `{}` になります。値は送られたままのバイト列で、パーセントデコードされることはなく、有効な UTF-8 でない場合もあります。`Bearer <token>` や `Basic <base64>` の資格情報はパラメーターではありません：スキームを確認してから、`request.header("authorization")` から資格情報を読んでください。
 
-トークンは、コントローラが Rails と同じように読みます。`authenticate_or_request_with_http_token { |token, options| ... }` は `Authorization: Bearer <token>`（または `Token token="<token>", k="v"`。`k` は `options` に入ります）のトークンをブロックに渡し、ブロックの値を返します。トークンがない場合や、ブロックが nil か false を返した場合は、`WWW-Authenticate: Token realm="Application"` を付けて 401 を返し、`before_action` の連鎖はそこで止まります。`authenticate_with_http_token` も同じようにブロックに渡し、トークンがなければ nil を返します。`request_http_token_authentication(realm, message)` は 401 だけを返します。設計：[docs/design.md](../design.md) D132。
+トークンは、コントローラが Rails と同じように読みます。`authenticate_or_request_with_http_token { |token, options| ... }` は `Authorization: Bearer <token>`（または `Token token="<token>", k="v"`。`k` は `options` に入ります）のトークンをブロックに渡し、ブロックの値を返します。トークンがない場合や、ブロックが nil か false を返した場合は、`WWW-Authenticate: Token realm="Application"` を付けて 401 を返し、`before_action` の連鎖はそこで止まります。`authenticate_with_http_token` も同じようにブロックに渡し、トークンがなければ nil を返します。`request_http_token_authentication(realm, message)` は 401 だけを返します。設計：[docs/design.md](../design.md) D132。 `ctat_` で始まるトークンはフレームワーク自身のもので、コントローラーには届きません（[AI エージェントとほかのプログラム](agents.md#tokens)）。
 
 ```ruby
 class Api::MessagesController < ApplicationController

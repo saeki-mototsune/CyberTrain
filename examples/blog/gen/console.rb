@@ -3,11 +3,13 @@ require "cybertrain/console"
 
 module Gen
   module Console
-    MODEL_NAMES = ["Article", "Comment", "Session", "User"]
+    MODEL_NAMES = ["AgentEvent", "AgentToken", "Article", "Comment", "Session", "User"]
 
     # Article -> Article.all, as a Cybertrain::Relation.
     def self.scope(name)
       case name
+      when "AgentEvent" then AgentEvent.all
+      when "AgentToken" then AgentToken.all
       when "Article" then Article.all
       when "Comment" then Comment.all
       when "Session" then Session.all
@@ -20,6 +22,8 @@ module Gen
     def self.records(relation)
       out = Array.new(0) { Cybertrain::Model.new }
       case relation
+      when AgentEventRelation then relation.to_a.each { |r| out << r }
+      when AgentTokenRelation then relation.to_a.each { |r| out << r }
       when ArticleRelation then relation.to_a.each { |r| out << r }
       when CommentRelation then relation.to_a.each { |r| out << r }
       when SessionRelation then relation.to_a.each { |r| out << r }
@@ -31,6 +35,8 @@ module Gen
     # Article.create(attrs); attrs: Hash<Symbol, polymorphic>.
     def self.create(name, attrs)
       case name
+      when "AgentEvent" then AgentEvent.create(attrs)
+      when "AgentToken" then AgentToken.create(attrs)
       when "Article" then Article.create(attrs)
       when "Comment" then Comment.create(attrs)
       when "Session" then Session.create(attrs)

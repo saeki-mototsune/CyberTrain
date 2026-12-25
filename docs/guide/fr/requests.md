@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: ab8aa303cf32aba6ec742e2a9807c50c6b0d65c0c88c0b1a50fe323add004a50
+source_sha256: 81f21c8fe4dbc1dcc3464aae67e67b90ad484eb782ae8b63b67e895949ad87a1
 ---
 # Requêtes
 
@@ -481,7 +481,9 @@ jeton, ou si le bloc renvoie nil ou false, il répond 401 avec
 `before_action`. `authenticate_with_http_token` passe le jeton de la même
 façon et renvoie nil sans jeton, et `request_http_token_authentication(realm,
 message)` envoie le 401 seul. Conception&nbsp;:
-[docs/design.md](../design.md) D132.
+[docs/design.md](../design.md) D132. Les jetons qui commencent par
+`ctat_` sont ceux du framework et n’atteignent jamais un contrôleur
+([Agents IA et autres programmes](agents.md#tokens)).
 
 ```ruby
 class Api::MessagesController < ApplicationController

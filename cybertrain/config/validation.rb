@@ -23,7 +23,7 @@ module Cybertrain
     # reported them, after the log settings: the session cookie and CSRF,
     # the test clock, the request and upload limits, the time zone, the background work, pagination, the
     # proxies, the health check, the feeds, the stream endpoint, the
-    # locales, the authentication limits, the mail delivery method, error
+    # locales, the authentication and access token limits, the mail delivery method, error
     # reporting, the security headers, the files origin and the encryption keys.
     # Reads only; safe to call from a test or a
     # `--check`-style command with no database and no writable disk.
@@ -88,6 +88,9 @@ module Cybertrain
       return problem unless problem.empty?
 
       problem = auth_error
+      return problem unless problem.empty?
+
+      problem = agent_error
       return problem unless problem.empty?
 
       problem = mail_delivery_error
@@ -495,6 +498,26 @@ module Cybertrain
       return "auth_lockout_period must be at least 1 second (got #{@auth_lockout_period})" if @auth_lockout_period < 1
       return "auth_remember_for must be at least 1 second (got #{@auth_remember_for})" if @auth_remember_for < 1
       return "auth_idle_timeout must be 0 (off) or more (got #{@auth_idle_timeout})" if @auth_idle_timeout < 0
+
+      ""
+    end
+
+    # The error Application#boot reports when agent_rate_limit or
+    # agent_failure_limit is below 0 (0 is off), or openapi_path is neither
+    # "" nor a path of its own starting with "/" (the document is answered
+    # before the health check and the stream endpoint, and would hide them);
+    # "" when all are fine.
+    def agent_error
+      return "agent_rate_limit must be 0 (off) or more (got #{@agent_rate_limit})" if @agent_rate_limit < 0
+      return "agent_failure_limit must be 0 (off) or more (got #{@agent_failure_limit})" if @agent_failure_limit < 0
+
+      path = @openapi_path
+      return "" if path.empty?
+      unless path.start_with?("/")
+        return "openapi_path must start with \"/\" (or be \"\" to turn the document off), got #{path.inspect}"
+      end
+      return "openapi_path must differ from health_path (both are #{path.inspect})" if path == @health_path
+      return "openapi_path must differ from stream_path (both are #{path.inspect})" if path == @stream_path
 
       ""
     end

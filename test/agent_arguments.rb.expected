@@ -1,0 +1,18 @@
+ok   a value of every type passes
+ok   an empty string clears what may be null, and only that
+ok   a value of another type is refused, not converted
+ok   a number no column can hold is refused
+ok   an unknown name is told in short
+ok   null is refused, and says what clears the value
+ok   nested values are checked at every level, under their full name
+ok   a name the tool does not have is refused, _destroy among them
+ok   an update of the one nested record names it by its id
+ok   a json column takes its text
+ok   every problem is told at once, up to a limit
+ok   the body has the tool's key and nothing beside it
+ok   side by side, the path's arguments are there too, as text or a number
+ok   a query string has only the names the action reads, each one value
+ok   the action gets a list of records keyed by its indexes, as from a form
+ok   an empty list of records is left out at every level; an empty list of values is not
+ok   the audit log gets the names the tool has, no other
+17 tests, 77 assertions, 0 failures

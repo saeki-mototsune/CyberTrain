@@ -707,7 +707,11 @@ module Cybertrain
             unless in_private || hidden_def
               name = view_method_name(line)
               methods << name if name != "" && !methods.include?(name)
-              writers_on(line).each { |w| writers << w } if def_indent < 0
+              if def_indent < 0
+                # An attr_accessor's names may go on over the next lines.
+                whole = line.start_with?("attr_") ? view.text_of(lineno - 1, view.statement_end(lineno - 1)) : line
+                writers_on(whole.strip).each { |w| writers << w }
+              end
             end
           end
           def_indent = indent if class_name != "" && def_indent < 0 && skip_indent < 0 && def_opens_body?(line)

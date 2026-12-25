@@ -798,6 +798,52 @@ test "auth settings and their checks" do
   clear_i18n_auth_env
 end
 
+test "agent settings and their checks" do
+  names = ["CYBERTRAIN_AGENT_RATE_LIMIT", "CYBERTRAIN_AGENT_FAILURE_LIMIT"]
+  names.each { |name| ENV[name] = "" }
+  ENV.delete("CYBERTRAIN_OPENAPI_PATH")
+  conf = Cybertrain::Config.new
+  assert_equal "/openapi.json", conf.openapi_path
+  assert_equal 60, conf.agent_rate_limit
+  assert_equal 20, conf.agent_failure_limit
+  assert_equal "", conf.agent_error
+
+  ENV["CYBERTRAIN_AGENT_RATE_LIMIT"] = "0"
+  ENV["CYBERTRAIN_AGENT_FAILURE_LIMIT"] = "5"
+  conf = Cybertrain::Config.new
+  assert_equal 0, conf.agent_rate_limit
+  assert_equal 5, conf.agent_failure_limit
+  assert_equal "", conf.agent_error
+  names.each { |name| ENV[name] = "" }
+
+  conf.agent_rate_limit = -1
+  assert_equal "agent_rate_limit must be 0 (off) or more (got -1)", conf.agent_error
+  assert_equal "agent_rate_limit must be 0 (off) or more (got -1)", conf.validation_error
+  conf.agent_rate_limit = 1
+  conf.agent_failure_limit = -2
+  assert_equal "agent_failure_limit must be 0 (off) or more (got -2)", conf.agent_error
+end
+
+test "openapi_path and its checks" do
+  ENV["CYBERTRAIN_OPENAPI_PATH"] = ""
+  conf = Cybertrain::Config.new
+  assert_equal "", conf.openapi_path
+  assert_equal "", conf.agent_error
+  ENV["CYBERTRAIN_OPENAPI_PATH"] = "/api/schema"
+  conf = Cybertrain::Config.new
+  assert_equal "/api/schema", conf.openapi_path
+  assert_equal "", conf.agent_error
+  ENV.delete("CYBERTRAIN_OPENAPI_PATH")
+
+  conf.openapi_path = "openapi.json"
+  assert_equal "openapi_path must start with \"/\" (or be \"\" to turn the document off), got \"openapi.json\"",
+               conf.agent_error
+  conf.openapi_path = conf.health_path
+  assert_equal "openapi_path must differ from health_path (both are \"/up\")", conf.agent_error
+  conf.openapi_path = conf.stream_path
+  assert_equal "openapi_path must differ from stream_path (both are \"/cybertrain/stream\")", conf.agent_error
+end
+
 Cybertrain::Test.run!
 
 # cybertrain-test: standalone -- prints the settings table, which lists every setting the program declares, other tests' included (D143)

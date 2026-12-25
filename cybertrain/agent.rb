@@ -1,0 +1,82 @@
+# Cybertrain::Agent -- the actions a program may call with a user's access
+# token (`agent:` in config/routes.rb). gen/app.rb requires this file and
+# gen/agent.rb, which registers a Tool per opted-in action and the
+# application's Store.
+require "cybertrain/feature"
+require "cybertrain/middleware/static"
+require "cybertrain/rate_limit"
+require "cybertrain/agent/schema"
+require "cybertrain/agent/tool"
+require "cybertrain/agent/store"
+require "cybertrain/agent/access"
+
+module Cybertrain
+  # What programs may do in the application on a user's behalf.
+  # @api private
+  module Agent
+    # Constants, which Spinel roots for the collector (spikes/NOTES.md rule
+    # 64), seeded with the element type and emptied (rule 9).
+    TOOLS = Array.new(0) { Tool.new("", :list, "", "", "", "", [""], Field.no_fields, [""], "") }
+
+    @store = Store.new
+
+    # The tools, in the order config/routes.rb draws them.
+    # @return [Array<Tool>]
+    def self.tools
+      TOOLS
+    end
+
+    # The tool named `name`, nil for none.
+    # @param name [String]
+    # @return [Tool, nil]
+    def self.tool_named(name)
+      TOOLS.each { |tool| return tool if tool.tool_name == name }
+      nil
+    end
+
+    # Adds a tool; gen/agent.rb calls it.
+    # @param tool [Tool]
+    # @return [nil]
+    def self.register_tool(tool)
+      TOOLS << tool
+      nil
+    end
+
+    # @return [Store]
+    def self.store
+      @store
+    end
+
+    # @param store [Store]
+    def self.store=(store)
+      @store = store
+    end
+  end
+
+  # The agent subsystem's place among the features.
+  # @api private
+  class AgentFeature < Feature
+    def feature_name
+      "agent"
+    end
+
+    def feature_rank
+      60
+    end
+
+    def boot_problem(config)
+      Agent::OpenApi.path_problem(config.openapi_path)
+    end
+
+    # Nothing to answer, and nothing in the request's way, without a tool.
+    def feature_entry(app, router, config, name)
+      return nil if Agent.tools.empty?
+
+      files = config.static_files ? Static.new(app, config.public_root) : nil
+      openapi = Agent::OpenApi.new(config.openapi_path, name, config.release, router, files)
+      Agent::Access.new(app, router, name, config.agent_rate_limit, config.agent_failure_limit, openapi)
+    end
+  end
+end
+
+Cybertrain::Features.register_feature(Cybertrain::AgentFeature.new)

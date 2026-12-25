@@ -80,6 +80,10 @@ reactions, search and a bot API, in one compiled binary.
   `cybertrain generate authentication` writes sign-in, sign-up or
   invite-only, password reset, confirmation, lockout, remember me, an
   account page and admin users into the application.
+- **AI agents and other programs** ([guide](https://www.cybertrain.dev/guide/agents.html)):
+  `agent: true` on a route lets a program call its actions with a token of
+  one of the app's users, under the same `before_action`s and validations as
+  the browser, with an OpenAPI document and a log of every call.
 - **Other generators**: scaffold, file upload
   ([advanced tutorial](https://www.cybertrain.dev/guide/advanced-tutorial.html#attachments)),
   helper, component, job, mailer, mailbox and task, and the migrations of
@@ -149,7 +153,8 @@ the realtime endpoint (`turbo_stream_from @article` on a page,
 database; jobs are delivered at least once), `./blog feeds` for WebSocket
 subscriptions, and `./blog console` for a prompt over the models. A new
 app's `bin/blog.rb` requires only the core; jobs, Turbo Streams, feeds, the
-mailer, the cache, rate limiting and sending error reports to a collector are one `require` line each, so an app
+mailer, the cache, rate limiting, access tokens for programs and sending
+error reports to a collector are one `require` line each, so an app
 compiles only what it uses
 ([subsystems](https://www.cybertrain.dev/guide/how-it-works.html#subsystems)).
 
@@ -177,6 +182,7 @@ file), in about a seventh of the memory, in the run of 2026-11-24
 | [Attached files and rich text](https://www.cybertrain.dev/guide/attachments.html) | `has_one_attached` and `has_many_attached` on Rails' Active Storage tables, S3-compatible storage, `has_rich_text` |
 | [Requests](https://www.cybertrain.dev/guide/requests.html) | Routing, formats and `respond_to`, concerns, strong parameters, HTTP caching, cookies and the session, rate limiting, CSP, `force_ssl` and hosts, headers, query strings and request bodies |
 | [Authentication](https://www.cybertrain.dev/guide/authentication.html) | `generate authentication`: sign-in, sign-up or invite-only, password reset, confirmation, lockout, remember me, the account page, admin users |
+| [AI agents and other programs](https://www.cybertrain.dev/guide/agents.html) | `agent: true` on a route, `generate agent_tokens`, what a program can send and what it gets back, the log of calls, the OpenAPI document |
 | [Assets](https://www.cybertrain.dev/guide/assets.html) | Digested stylesheets, images and JavaScript, CSS `url()`, the helpers, the import map, serving |
 | [Internationalization](https://www.cybertrain.dev/guide/i18n.html) | Dictionaries in `config/locales`, `t` and `l`, lazy lookup, plural forms, the locale per request, translated validation messages |
 | [Configuration](https://www.cybertrain.dev/guide/configuration.html) | `config/app.rb`, environment variables, time zones |

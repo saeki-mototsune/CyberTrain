@@ -1,7 +1,8 @@
 # `./blog user EMAIL [PASSWORD]` (cybertrain generate authentication --invite-only):
 # creates the user with this address, or sets the password of the one
 # that has it (which signs that user's browsers out: their sessions'
-# password key no longer matches; and clears a lockout, User#locked?).
+# password key no longer matches; ends their agent tokens; and clears a
+# lockout, User#locked?).
 # Without PASSWORD it is read from
 # standard input, one line, so that it stays out of `ps` and the shell
 # history:

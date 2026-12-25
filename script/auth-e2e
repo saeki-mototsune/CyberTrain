@@ -20,6 +20,10 @@
 #                link confirms the address (the sign-in refused until then),
 #                and a new address that takes effect once its own link is
 #                opened
+#   agent-tokens generate authentication, then generate agent_tokens: a token
+#                issued on the served page, used by a program with curl,
+#                listed and revoked by the command, and issued by it (the
+#                probes of the variants above are not repeated)
 #   upgrade04    the four below, one after another. Each starts from its
 #                own copy of test/fixtures/auth_04_app (a sign-up app v0.4.1
 #                generated), so each also runs on its own:
@@ -65,7 +69,8 @@
 # (`+Ns`), so a CI log shows where the minutes go.
 #
 # The scenarios are in script/e2e.d/: auth_served.sh (signup, invite,
-# confirmable, one function a part of what is served), auth_upgrade04.sh
+# confirmable, one function a part of what is served), auth_agent_tokens.sh
+# (agent-tokens), auth_upgrade04.sh
 # (the four upgrades), auth.sh (what they share: build_and_test, the SMTP
 # receiver, the fixture's copies), on lib.sh (what every end-to-end script
 # shares: progress lines, failures, the CLI, the server).
@@ -89,14 +94,14 @@ set -euo pipefail
 e2e_init auth-e2e
 SECRET=auth-e2e-secret-auth-e2e-secret-auth-e2e
 
-VARIANTS="signup, invite, confirmable, upgrade04, upgrade04-patch, upgrade04-force, upgrade04-backstop, upgrade04-confirmable"
+VARIANTS="signup, invite, confirmable, agent-tokens, upgrade04, upgrade04-patch, upgrade04-force, upgrade04-backstop, upgrade04-confirmable"
 if [ $# -eq 0 ]; then
   echo "usage: script/auth-e2e VARIANT... ($VARIANTS)" >&2
   exit 2
 fi
 for variant in "$@"; do
   case "$variant" in
-    signup | invite | confirmable | upgrade04 | upgrade04-patch | upgrade04-force | upgrade04-backstop | upgrade04-confirmable) ;;
+    signup | invite | confirmable | agent-tokens | upgrade04 | upgrade04-patch | upgrade04-force | upgrade04-backstop | upgrade04-confirmable) ;;
     *)
       echo "auth-e2e: unknown variant $variant ($VARIANTS)" >&2
       exit 2
@@ -110,6 +115,8 @@ e2e_use_cli
 . "$ROOT/script/e2e.d/auth.sh"
 # shellcheck source=script/e2e.d/auth_served.sh
 . "$ROOT/script/e2e.d/auth_served.sh"
+# shellcheck source=script/e2e.d/auth_agent_tokens.sh
+. "$ROOT/script/e2e.d/auth_agent_tokens.sh"
 # shellcheck source=script/e2e.d/auth_upgrade04.sh
 . "$ROOT/script/e2e.d/auth_upgrade04.sh"
 
@@ -152,10 +159,32 @@ run_served() {
   step "PASS"
 }
 
+# agent-tokens: the app with both generators, built and tested, then served
+# (script/e2e.d/auth_agent_tokens.sh).
+run_agent_tokens() {
+  local flag="" base port jar mails reset_mail raw
+  WORK=$(e2e_workdir "auth-e2e-$VARIANT")
+  E2E_LEFT=$WORK
+  SERVER_LOG=""
+  served_generate
+  tokens_generate
+  build_and_test
+  served_start
+  tokens_page
+  tokens_program
+  tokens_command
+  stop_server
+  unset CYBERTRAIN_SECRET_KEY_BASE
+  cd "$ROOT"
+  rm -rf "$WORK"
+  step "PASS"
+}
+
 run_variant() {
   e2e_scenario "$VARIANT"
   case "$VARIANT" in
     upgrade04) run_upgrade04 patch force backstop confirmable ;;
+    agent-tokens) run_agent_tokens ;;
     upgrade04-*) run_upgrade04 "${VARIANT#upgrade04-}" ;;
     *) run_served ;;
   esac

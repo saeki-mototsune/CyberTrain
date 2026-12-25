@@ -844,7 +844,11 @@ jobs:
   #                `cybertrain test`, the binary served and probed with
   #                curl and the user command, the mails (reset; with
   #                --confirmable the confirmations) through an SMTP
-  #                receiver, the account page. auth-upgrade04: the
+  #                receiver, the account page. auth-agent-tokens: the
+  #                sign-up app with `generate agent_tokens` over it, a
+  #                token issued on the served page and by the command, and a
+  #                program's requests with it.
+  #                auth-upgrade04: the
   #                generator over test/fixtures/auth_04_app (an app v0.4.1
   #                generated), its diffs applied with patch, built and
   #                every test passing; then --force over another copy,

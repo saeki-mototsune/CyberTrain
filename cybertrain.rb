@@ -19,6 +19,7 @@ require "cybertrain/mailer/later"
 require "cybertrain/mailer/base"
 require "cybertrain/cache"
 require "cybertrain/rate_limit"
+require "cybertrain/agent"
 # The telemetry sender: CYBERTRAIN_TELEMETRY_DSN sends each error report
 # to a collector (it loads spinel-telemetry, HttpClient and TLS).
 require "cybertrain/telemetry"

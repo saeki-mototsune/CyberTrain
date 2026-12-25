@@ -22,6 +22,8 @@ module Cybertrain
       ["mailer/later", "cybertrain/mailer/later", "", "", "", "mailer jobs"],
       ["cache", "cybertrain/cache", "", "", "", ""],
       ["rate_limit", "cybertrain/rate_limit", "", "", "", "cache"],
+      # gen/app.rb requires it for an application with `agent:` routes.
+      ["agent", "cybertrain/agent", "", "", "", "rate_limit cache"],
       # The error reporter's telemetry sender (loads spinel-telemetry,
       # HttpClient and TLS).
       ["telemetry", "cybertrain/telemetry", "", "", "", ""]

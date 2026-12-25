@@ -13,6 +13,7 @@
 #   require "cybertrain/mailer"      # Mailer.deliver ("cybertrain/mailer/later": deliver_later, with jobs)
 #   require "cybertrain/cache"       # Cache
 #   require "cybertrain/rate_limit"  # Controller.rate_limit (with the cache)
+#   require "cybertrain/agent"       # the actions a program may call (gen/app.rb requires it for `agent:` routes)
 #   require "cybertrain/telemetry"   # the telemetry sender (loads HttpClient and TLS); bin/NAME.rb only
 #
 # `require "cybertrain"` is the core and every subsystem. No file this one

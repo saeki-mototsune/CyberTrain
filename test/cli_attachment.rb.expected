@@ -2408,7 +2408,7 @@ error: usage: cybertrain generate attachment MODEL FIELD [--any] [--show-checks-
 error: usage: cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]
 error: usage: cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]
 error: usage: cybertrain generate scaffold NAME field:type ... [--any]
-error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
+error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate agent_tokens`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
 ok   the command line: usage, --any, and the unknown generator message
 create spin.toml
 create .gitignore

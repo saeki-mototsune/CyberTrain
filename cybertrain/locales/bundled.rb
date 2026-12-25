@@ -7,6 +7,7 @@ module Cybertrain
       h["en.accounts.destroy.deleted"] = "Your account has been deleted."
       h["en.accounts.destroy.not_deleted"] = "Your account could not be deleted. Nothing has changed."
       h["en.accounts.destroy.wrong_password"] = "That is not your current password."
+      h["en.accounts.edit.agent_tokens"] = "Agent tokens"
       h["en.accounts.edit.cancel_pending"] = "Cancel this change"
       h["en.accounts.edit.delete"] = "Delete account"
       h["en.accounts.edit.delete_intro"] = "This deletes your account and signs you out everywhere. It cannot be undone."
@@ -21,6 +22,7 @@ module Cybertrain
       h["en.accounts.update.rate_limited"] = "Try again later."
       h["en.accounts.update.updated"] = "Your account has been updated."
       h["en.accounts.update.wrong_password"] = "That is not your current password."
+      h["en.activerecord.attributes.agent_token.name"] = "Name"
       h["en.activerecord.attributes.user.current_password"] = "Current password"
       h["en.activerecord.attributes.user.email_address"] = "Email address"
       h["en.activerecord.attributes.user.password"] = "Password"
@@ -28,7 +30,33 @@ module Cybertrain
       h["en.activerecord.errors.messages.record_invalid"] = "Validation failed: %{errors}"
       h["en.activerecord.errors.messages.restrict_dependent_destroy.has_many"] = "Cannot delete record because dependent %{record} exist"
       h["en.activerecord.errors.messages.restrict_dependent_destroy.has_one"] = "Cannot delete record because a dependent %{record} exists"
+      h["en.agent_tokens.create.rate_limited"] = "Try again later."
+      h["en.agent_tokens.create.wrong_password"] = "That is not your current password."
+      h["en.agent_tokens.destroy.revoked"] = "The token has been revoked."
+      h["en.agent_tokens.index.back"] = "Back to your account"
+      h["en.agent_tokens.index.days"] = "Works for"
+      h["en.agent_tokens.index.days_30"] = "30 days"
+      h["en.agent_tokens.index.days_365"] = "365 days"
+      h["en.agent_tokens.index.days_90"] = "90 days"
+      h["en.agent_tokens.index.expired"] = "(expired)"
+      h["en.agent_tokens.index.expires_at"] = "Expires"
+      h["en.agent_tokens.index.intro"] = "A token lets a program use this application as you. Give each program its own, and revoke it when you no longer use the program. A new password revokes them all."
+      h["en.agent_tokens.index.last_used_at"] = "Last used"
+      h["en.agent_tokens.index.model"] = "token"
+      h["en.agent_tokens.index.name_hint"] = "What the token is for, such as the name of the program."
+      h["en.agent_tokens.index.never"] = "Never"
+      h["en.agent_tokens.index.new"] = "New token"
+      h["en.agent_tokens.index.none"] = "You have no tokens."
+      h["en.agent_tokens.index.revoke"] = "Revoke"
+      h["en.agent_tokens.index.shown_once"] = "Copy your new token now. It will not be shown again:"
+      h["en.agent_tokens.index.submit"] = "Create token"
+      h["en.agent_tokens.index.title"] = "Agent tokens"
+      h["en.agent_tokens.index.token"] = "Token"
       h["en.confirmations.create.rate_limited"] = "Try again later."
+      nil
+    end
+
+    def self.fill_texts_01(h)
       h["en.confirmations.create.sent"] = "If that address is registered and not confirmed yet, a link to confirm it was sent to it."
       h["en.confirmations.new.intro"] = "If the address is waiting for its confirmation, a new link is mailed to it."
       h["en.confirmations.new.sign_in"] = "Sign in"
@@ -53,10 +81,6 @@ module Cybertrain
       h["en.cybertrain.jobs_page.columns.jobs"] = "Jobs"
       h["en.cybertrain.jobs_page.columns.kind"] = "Kind"
       h["en.cybertrain.jobs_page.columns.run_at"] = "Run at"
-      nil
-    end
-
-    def self.fill_texts_01(h)
       h["en.cybertrain.jobs_page.columns.state"] = "State"
       h["en.cybertrain.jobs_page.columns.updated"] = "Updated"
       h["en.cybertrain.jobs_page.empty.discarded"] = "No discarded jobs."
@@ -83,6 +107,10 @@ module Cybertrain
       h["en.cybertrain.jobs_page.tabs.failed"] = "Failed (%{count})"
       h["en.cybertrain.jobs_page.tabs.running"] = "Running (%{count})"
       h["en.cybertrain.jobs_page.title"] = "Jobs"
+      nil
+    end
+
+    def self.fill_texts_02(h)
       h["en.cybertrain.pager.first"] = "First"
       h["en.cybertrain.pager.newer"] = "Newer"
       h["en.cybertrain.pager.older"] = "Older"
@@ -107,10 +135,6 @@ module Cybertrain
       h["en.datetime.distance_in_words.over_x_years.other"] = "over %{count} years"
       h["en.datetime.distance_in_words.x_days.one"] = "%{count} day"
       h["en.datetime.distance_in_words.x_days.other"] = "%{count} days"
-      nil
-    end
-
-    def self.fill_texts_02(h)
       h["en.datetime.distance_in_words.x_minutes.one"] = "%{count} minute"
       h["en.datetime.distance_in_words.x_minutes.other"] = "%{count} minutes"
       h["en.datetime.distance_in_words.x_months.one"] = "%{count} month"
@@ -137,6 +161,10 @@ module Cybertrain
       h["en.errors.messages.model_invalid"] = "Validation failed: %{errors}"
       h["en.errors.messages.not_a_number"] = "is not a number"
       h["en.errors.messages.not_an_integer"] = "must be an integer"
+      nil
+    end
+
+    def self.fill_texts_03(h)
       h["en.errors.messages.odd"] = "must be odd"
       h["en.errors.messages.other_than"] = "must be other than %{count}"
       h["en.errors.messages.password_too_long"] = "is too long"
@@ -161,10 +189,6 @@ module Cybertrain
       h["en.mail.confirmation.link"] = "Confirm my email address"
       h["en.mail.password_reset.greeting"] = "Hello %{email_address},"
       h["en.mail.password_reset.ignore"] = "If you did not ask for this, ignore this mail: your password stays as it is."
-      nil
-    end
-
-    def self.fill_texts_03(h)
       h["en.mail.password_reset.intro"] = "You can choose a new password within the next 15 minutes at this address:"
       h["en.mail.password_reset.link"] = "Choose a new password"
       h["en.number.currency.format.delimiter"] = ","
@@ -191,6 +215,10 @@ module Cybertrain
       h["en.number.human.format.delimiter"] = ""
       h["en.number.human.format.precision"] = "3"
       h["en.number.human.format.significant"] = "true"
+      nil
+    end
+
+    def self.fill_texts_04(h)
       h["en.number.human.format.strip_insignificant_zeros"] = "true"
       h["en.number.human.storage_units.format"] = "%n %u"
       h["en.number.human.storage_units.units.byte.one"] = "Byte"
@@ -215,10 +243,6 @@ module Cybertrain
       h["en.passwords.new.title"] = "Forgot your password?"
       h["en.passwords.update.updated"] = "Your password has been reset. Sign in with the new one."
       h["en.passwords_mailer.reset.subject"] = "Reset your password"
-      nil
-    end
-
-    def self.fill_texts_04(h)
       h["en.registrations.create.confirm"] = "Welcome! A link to confirm your email address was sent to it. Open it, then sign in."
       h["en.registrations.create.rate_limited"] = "Try again later."
       h["en.registrations.create.welcome"] = "Welcome! You have signed up."
@@ -245,6 +269,10 @@ module Cybertrain
       h["en.setup.new.intro"] = "Create the first account. This page is only shown on this machine, with the link the server printed when it started, and only until an account exists."
       h["en.setup.new.model"] = "account"
       h["en.setup.new.submit"] = "Create account"
+      nil
+    end
+
+    def self.fill_texts_05(h)
       h["en.setup.new.title"] = "Set up"
       h["en.support.array.last_word_connector"] = ", and "
       h["en.support.array.two_words_connector"] = " and "
@@ -258,6 +286,7 @@ module Cybertrain
       h["ja.accounts.destroy.deleted"] = "アカウントを削除しました。"
       h["ja.accounts.destroy.not_deleted"] = "アカウントを削除できませんでした。何も変更していません。"
       h["ja.accounts.destroy.wrong_password"] = "現在のパスワードが違います。"
+      h["ja.accounts.edit.agent_tokens"] = "エージェント用トークン"
       h["ja.accounts.edit.cancel_pending"] = "この変更を取り消す"
       h["ja.accounts.edit.delete"] = "アカウントを削除する"
       h["ja.accounts.edit.delete_intro"] = "アカウントを削除し、すべての端末からログアウトします。元に戻すことはできません。"
@@ -269,13 +298,10 @@ module Cybertrain
       h["ja.accounts.edit.submit"] = "変更を保存"
       h["ja.accounts.edit.title"] = "アカウント"
       h["ja.accounts.update.confirm"] = "新しいメールアドレスに確認用のリンクを送りました。リンクを開くと、メールアドレスが変わります。"
-      nil
-    end
-
-    def self.fill_texts_05(h)
       h["ja.accounts.update.rate_limited"] = "しばらくしてからもう一度お試しください。"
       h["ja.accounts.update.updated"] = "アカウントを更新しました。"
       h["ja.accounts.update.wrong_password"] = "現在のパスワードが違います。"
+      h["ja.activerecord.attributes.agent_token.name"] = "名前"
       h["ja.activerecord.attributes.user.current_password"] = "現在のパスワード"
       h["ja.activerecord.attributes.user.email_address"] = "メールアドレス"
       h["ja.activerecord.attributes.user.password"] = "パスワード"
@@ -283,6 +309,32 @@ module Cybertrain
       h["ja.activerecord.errors.messages.record_invalid"] = "バリデーションに失敗しました: %{errors}"
       h["ja.activerecord.errors.messages.restrict_dependent_destroy.has_many"] = "%{record}が存在しているので削除できません"
       h["ja.activerecord.errors.messages.restrict_dependent_destroy.has_one"] = "%{record}が存在しているので削除できません"
+      h["ja.agent_tokens.create.rate_limited"] = "しばらくしてからもう一度お試しください。"
+      h["ja.agent_tokens.create.wrong_password"] = "現在のパスワードが違います。"
+      h["ja.agent_tokens.destroy.revoked"] = "トークンを失効させました。"
+      h["ja.agent_tokens.index.back"] = "アカウントに戻る"
+      h["ja.agent_tokens.index.days"] = "有効期間"
+      h["ja.agent_tokens.index.days_30"] = "30日"
+      h["ja.agent_tokens.index.days_365"] = "365日"
+      h["ja.agent_tokens.index.days_90"] = "90日"
+      h["ja.agent_tokens.index.expired"] = "（期限切れ）"
+      h["ja.agent_tokens.index.expires_at"] = "期限"
+      h["ja.agent_tokens.index.intro"] = "トークンを渡したプログラムは、あなたとしてこのアプリケーションを操作できます。プログラムごとに別のトークンを作り、使わなくなったら失効させてください。パスワードを変えると、すべて失効します。"
+      h["ja.agent_tokens.index.last_used_at"] = "最終使用"
+      h["ja.agent_tokens.index.model"] = "トークン"
+      h["ja.agent_tokens.index.name_hint"] = "プログラムの名前など、トークンの用途を入力してください。"
+      nil
+    end
+
+    def self.fill_texts_06(h)
+      h["ja.agent_tokens.index.never"] = "なし"
+      h["ja.agent_tokens.index.new"] = "新しいトークン"
+      h["ja.agent_tokens.index.none"] = "トークンはありません。"
+      h["ja.agent_tokens.index.revoke"] = "失効させる"
+      h["ja.agent_tokens.index.shown_once"] = "新しいトークンです。今すぐ控えてください。二度と表示されません。"
+      h["ja.agent_tokens.index.submit"] = "トークンを作成"
+      h["ja.agent_tokens.index.title"] = "エージェント用トークン"
+      h["ja.agent_tokens.index.token"] = "トークン"
       h["ja.confirmations.create.rate_limited"] = "しばらくしてからもう一度お試しください。"
       h["ja.confirmations.create.sent"] = "そのメールアドレスが登録されていて未確認であれば、確認用のリンクを送りました。"
       h["ja.confirmations.new.intro"] = "確認を待っているメールアドレスであれば、新しいリンクをメールで送ります。"
@@ -323,12 +375,12 @@ module Cybertrain
       h["ja.cybertrain.jobs_page.notices.not_retried"] = "ジョブ %{id} は再実行できません。失敗または破棄済みの状態ではありません。"
       h["ja.cybertrain.jobs_page.notices.retried"] = "ジョブ %{id} を再びキューに入れました。"
       h["ja.cybertrain.jobs_page.notices.retried_all"] = "失敗したジョブ %{count}件を再びキューに入れました。"
+      h["ja.cybertrain.jobs_page.queued.next"] = "待機中 %{count}件。次の実行予定は %{time} です。"
+      h["ja.cybertrain.jobs_page.queued.none"] = "待機中のジョブはありません。"
       nil
     end
 
-    def self.fill_texts_06(h)
-      h["ja.cybertrain.jobs_page.queued.next"] = "待機中 %{count}件。次の実行予定は %{time} です。"
-      h["ja.cybertrain.jobs_page.queued.none"] = "待機中のジョブはありません。"
+    def self.fill_texts_07(h)
       h["ja.cybertrain.jobs_page.states.discarded"] = "破棄済み"
       h["ja.cybertrain.jobs_page.states.done"] = "完了"
       h["ja.cybertrain.jobs_page.states.failed"] = "失敗"
@@ -377,12 +429,12 @@ module Cybertrain
       h["ja.errors.messages.not_a_number"] = "は数値で入力してください"
       h["ja.errors.messages.not_an_integer"] = "は整数で入力してください"
       h["ja.errors.messages.odd"] = "は奇数にしてください"
+      h["ja.errors.messages.other_than"] = "は%{count}以外の値にしてください"
+      h["ja.errors.messages.password_too_long"] = "が長すぎます"
       nil
     end
 
-    def self.fill_texts_07(h)
-      h["ja.errors.messages.other_than"] = "は%{count}以外の値にしてください"
-      h["ja.errors.messages.password_too_long"] = "が長すぎます"
+    def self.fill_texts_08(h)
       h["ja.errors.messages.present"] = "は入力しないでください"
       h["ja.errors.messages.required"] = "を入力してください"
       h["ja.errors.messages.taken"] = "はすでに存在します"
@@ -431,12 +483,12 @@ module Cybertrain
       h["ja.number.human.storage_units.units.byte"] = "バイト"
       h["ja.number.human.storage_units.units.eb"] = "EB"
       h["ja.number.human.storage_units.units.gb"] = "GB"
+      h["ja.number.human.storage_units.units.kb"] = "KB"
+      h["ja.number.human.storage_units.units.mb"] = "MB"
       nil
     end
 
-    def self.fill_texts_08(h)
-      h["ja.number.human.storage_units.units.kb"] = "KB"
-      h["ja.number.human.storage_units.units.mb"] = "MB"
+    def self.fill_texts_09(h)
       h["ja.number.human.storage_units.units.pb"] = "PB"
       h["ja.number.human.storage_units.units.tb"] = "TB"
       h["ja.number.human.storage_units.units.zb"] = "ZB"
@@ -485,12 +537,12 @@ module Cybertrain
       h["ja.support.array.words_connector"] = "、"
       h["ja.time.am"] = "午前"
       h["ja.time.formats.default"] = "%Y年%m月%d日(%a) %H時%M分%S秒 %z"
+      h["ja.time.formats.long"] = "%Y/%m/%d %H:%M"
+      h["ja.time.formats.short"] = "%m/%d %H:%M"
       nil
     end
 
-    def self.fill_texts_09(h)
-      h["ja.time.formats.long"] = "%Y/%m/%d %H:%M"
-      h["ja.time.formats.short"] = "%m/%d %H:%M"
+    def self.fill_texts_10(h)
       h["ja.time.pm"] = "午後"
       nil
     end
@@ -508,6 +560,7 @@ module Cybertrain
       fill_texts_07(h)
       fill_texts_08(h)
       fill_texts_09(h)
+      fill_texts_10(h)
       h
     end
 

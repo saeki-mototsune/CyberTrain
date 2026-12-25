@@ -35,6 +35,7 @@ module Authentication
   def resume_session
     @current_session = nil
     @current_user = nil
+    return resume_agent if agent_request?
     id = session[:session_id]
     return nil if id.nil? || id.empty? || id.size > 18
 
@@ -67,6 +68,23 @@ module Authentication
     found.update_columns(last_active_at: Time.current) if now - active >= 60
     @current_session = found
     @current_user = user
+    nil
+  end
+
+  # A program's request with a user's token (AgentToken, cybertrain
+  # generate agent_tokens): its user is the current user, so every
+  # before_action judges them as it does in their browser. No
+  # @current_session: there is no sign-in to end or to restart. A user who
+  # is gone is refused here rather than taken for a visitor. A lockout
+  # (User#locked?) refuses new sign-ins and ends none, so the user's tokens
+  # keep working as their browsers do.
+  def resume_agent
+    user = User.find_by(id: agent_user_id)
+    if user.nil?
+      head :forbidden
+    else
+      @current_user = user
+    end
     nil
   end
 

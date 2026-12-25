@@ -2,6 +2,7 @@ require "cybertrain/http/request"
 require "cybertrain/http/response"
 require "cybertrain/params"
 require "cybertrain/content_security_policy"
+require "cybertrain/agent_call"
 require "base64"
 require "securerandom"
 
@@ -37,6 +38,9 @@ module Cybertrain
     # when the body parsed or there was none. Controller#params raises it,
     # where the action's rescue_from sees it (docs/design.md D162).
     attr_accessor :params_error_class, :params_error_message
+    # The AgentCall of a request a program makes for a user, set by what
+    # sends it to the Router; nil for a browser's.
+    attr_accessor :agent_call
 
     def initialize(request)
       @request = request
@@ -53,6 +57,7 @@ module Cybertrain
       @forgery_failed = false
       @params_error_class = ""
       @params_error_message = ""
+      @agent_call = nil
     end
 
     # This request's CSP nonce: 16 bytes from SecureRandom, strict Base64,
