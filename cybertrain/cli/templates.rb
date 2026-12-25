@@ -1690,7 +1690,7 @@ module Cybertrain
         start_new_session_for session_limit terminate_session after_authentication_url mail_link_base
         send_confirmation_mail
         cookies
-        turbo_stream partial_body
+        turbo_stream partial_body agent_user_id
         t translate
       ]
 

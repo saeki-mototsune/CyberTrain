@@ -471,6 +471,10 @@ module Cybertrain
       end
       return nil if wait == 0
 
+      # Before the answer: a with: method or a redirect does not say that a
+      # limit was reached.
+      agent = @ctx.agent_call
+      agent.limited(wait) unless agent.nil?
       with = limit.with_method
       unless with.nil?
         run_callback(with)

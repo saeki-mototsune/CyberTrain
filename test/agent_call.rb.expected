@@ -1,0 +1,15 @@
+ok   a new call has recorded nothing
+ok   a marked route is taken, by any call and by its own tool's
+ok   a route without a tool answers 404, and no later route is tried
+ok   a route of another tool answers 404
+ok   the controller knows the agent's user, and asking marks the call resumed
+ok   before callbacks that never asked for the user: 403, and the action does not run
+ok   a before callback that answers is :halted
+ok   a rate limit is :limited with the seconds, however it answers
+ok   a by: method that answers the request itself is :halted
+ok   an exception is :raised, whether rescue_from answers it or it goes on
+ok   a finished action is :done and its instance variables are kept
+ok   a template renders without its layout for an agent only
+ok   without an agent call, marked and unmarked routes behave as before
+ok   a feature's entry has the router and sits outside the session and the CSRF check
+14 tests, 93 assertions, 0 failures

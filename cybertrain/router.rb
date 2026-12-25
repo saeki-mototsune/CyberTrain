@@ -24,6 +24,10 @@ module Cybertrain
     # skip_forgery_protection, or Router.redirect_to). The Router answers
     # 403 to such a request for any other route (D127).
     attr_accessor :checks_forgery
+    # The tool a program calls this route as ("articles_list"), "" for a
+    # route no program may take: the Router answers 404 to an agent's
+    # request (Context#agent_call) for such a route or for another tool's.
+    attr_accessor :agent_tool
 
     # Whether a request check (a `constraints` block's subdomain:, host:
     # or object, D155) must pass before the route is taken.
@@ -36,6 +40,7 @@ module Cybertrain
       @handler = handler
       @takes_format = takes_format
       @checks_forgery = false
+      @agent_tool = ""
       # The `*name` segment's index (-1 for none): it takes one or more
       # segments, joined with "/" (D155).
       @glob = -1
@@ -125,6 +130,16 @@ module Cybertrain
         end
       end
       constraints_met?(captured) ? captured : nil
+    end
+
+    # Whether an agent's call may take this route: it has a tool, and the
+    # call is for that one or for any ("").
+    # @param call [AgentCall]
+    # @return [Boolean]
+    def takes_agent?(call)
+      return false if @agent_tool.empty?
+
+      call.tool.empty? || call.tool == @agent_tool
     end
 
     # Whether each constrained capture matches its pattern.
@@ -292,6 +307,13 @@ module Cybertrain
         # checks it; any other route still answers 403 before it runs.
         if ctx.forgery_failed && !route.checks_forgery
           CsrfProtection.reject(ctx.response)
+          return nil
+        end
+        # The first match decides for an agent too: a later route would be
+        # one the same request from a browser never reaches.
+        agent = ctx.agent_call
+        if !agent.nil? && !route.takes_agent?(agent)
+          not_found(ctx.response)
           return nil
         end
         ctx.route_params = captured

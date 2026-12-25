@@ -139,6 +139,19 @@ module Cybertrain
       nil
     end
 
+    # A middleware of the subsystem's that sends requests of its own to the
+    # router (a program's call of an action: Context#agent_call), at the
+    # place of #feature_middleware's, just outside those: before the
+    # session and the CSRF check, neither of which a request it sends
+    # passes. nil to add none.
+    # @param app [Object] the stack so far
+    # @param router [Router] the application's router
+    # @param config [Config]
+    # @return [Middleware, nil]
+    def feature_entry(app, router, config)
+      nil
+    end
+
     # A middleware of the subsystem's that sees requests after the session
     # and the CSRF check, just before the router (Application#build_stack):
     # with cybertrain/storage, the direct upload endpoint (a POST from the
@@ -455,6 +468,23 @@ module Cybertrain
       i = 0
       while i < ALL.size
         wrapped = ALL[ORDER[i]].feature_middleware(out, config)
+        out = wrapped unless wrapped.nil?
+        i += 1
+      end
+      out
+    end
+
+    # `app` wrapped in each feature's entry middleware (Feature#feature_entry),
+    # in rank order (the last outermost); `app` itself when none adds one.
+    # @param app [Object]
+    # @param router [Router]
+    # @param config [Config]
+    # @return [Object]
+    def self.wrap_entry(app, router, config)
+      out = app
+      i = 0
+      while i < ALL.size
+        wrapped = ALL[ORDER[i]].feature_entry(out, router, config)
         out = wrapped unless wrapped.nil?
         i += 1
       end

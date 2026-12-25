@@ -987,6 +987,8 @@ module Cybertrain
     #   default that does not exist
     # @api private
     def render_template(name, locals = {}, layout: controller_layout(@action_name), format: :html)
+      # A program reads the page's content, not the menus around it.
+      layout = "" if agent_request?
       env = view_env(Rendering.stringify_locals(locals))
       helpers = Views.helpers_builder.call(self)
       body = Rendering.page_body(self.class.name, controller_path, name, env, helpers, layout, format)
@@ -1701,6 +1703,41 @@ module Cybertrain
       @response.performed?
     end
 
+    # Whether a program makes this request for a user, with a token of that
+    # user's instead of a session. {#agent_user_id} has the user.
+    # @return [Boolean]
+    # @api public
+    def agent_request?
+      !@ctx.agent_call.nil?
+    end
+
+    # The id of the user a program makes this request for; 0 when the
+    # request is a browser's ({#agent_request?}).
+    #
+    # Reading it marks the call resumed: the application's `resume_session`
+    # reads it to set the current user, so that the before callbacks judge
+    # that user. When the before callbacks finish and none has read it, the
+    # action does not run and the answer is 403, since they judged a
+    # visitor who is not signed in.
+    # @example
+    #   def resume_session
+    #     @current_user = nil
+    #     if agent_request?
+    #       @current_user = User.find_by(id: agent_user_id)
+    #       return nil
+    #     end
+    #     # ... the session's user
+    #   end
+    # @return [Integer]
+    # @api public
+    def agent_user_id
+      agent = @ctx.agent_call
+      return 0 if agent.nil?
+
+      agent.resume!
+      agent.user_id
+    end
+
     private
 
     def run_action(action, body)
@@ -1729,13 +1766,28 @@ module Cybertrain
       Controller.assign_csp_policy(@ctx, self.class)
       # Built once per request and walked by both passes.
       chain = Controller.chain_for(self.class)
+      agent = @ctx.agent_call
       begin
         if run_before_callbacks(chain, action)
+          # The callbacks let a visitor pass, not the agent's user
+          # (#agent_user_id): refused even where anyone may run the action.
+          if !agent.nil? && !agent.resumed?
+            agent.finish(:refused)
+            head :forbidden
+            return nil
+          end
           body.call(self)
           default_render(action) unless performed?
           run_after_callbacks(chain, action)
+          agent.finish(:done) unless agent.nil?
         end
+        agent.keep_assigns(view_assigns) unless agent.nil?
       rescue StandardError => e
+        # Before the handler, which may raise again.
+        unless agent.nil?
+          agent.finish(:raised)
+          agent.keep_assigns(view_assigns)
+        end
         # An action's bad JSON.parse goes through rescue_with_handler
         # like any other exception: a `rescue_from JSON::ParserError`
         # handler is found by the class's name, and with none the
@@ -1760,7 +1812,12 @@ module Cybertrain
         cb = chain[i]
         if cb.kind == :before && cb.applies?(action) && !Controller.skipped?(skips, cb, action)
           run_one(cb)
-          return false if performed?
+          if performed?
+            agent = @ctx.agent_call
+            # A rate limit that was reached has recorded itself.
+            agent.finish(:halted) unless agent.nil? || agent.outcome == :limited
+            return false
+          end
         end
         i += 1
       end
