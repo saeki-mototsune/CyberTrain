@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 620c7fc8d2bb548e10099d35c01e03db8c052c5eeb9f4845c0a0137396dbc843
+source_sha256: 85e23bac6e52227d2ad06ce9b25d9174a8d86647e3adc68eadb62f0455ffb2f3
 ---
 # Migrer depuis Rails
 
@@ -44,6 +44,25 @@ cybertrain port --report ~/src/shop > report.md
 - La mémoire, le temps de démarrage et la taille après le portage sont des estimations, tirées des rapports mesurés sur les deux applications de [docs/benchmark.md](../benchmark.md), et non des mesures de la vôtre. `--rails-rss MB`, `--rails-boot SECONDS` et `--rails-size MB` appliquent ces rapports aux chiffres de votre application.
 
 `--full` nomme chaque endroit avec son fichier et sa ligne, et `--json` écrit la même chose pour un programme, avec les lignes du code source, qui peuvent contenir des secrets. Le rapport ne voit pas ce qui n’arrive qu’à l’exécution, comme une méthode appelée par un nom calculé. Il lit Ruby avec Prism, inclus dans Ruby 3.3 et suivants&nbsp;; avec Ruby 3.2, lancez d’abord `gem install prism`.
+
+### Confier le portage à un agent
+
+`cybertrain port --setup` prépare une application CyberTrain pour qu’un agent de programmation IA fasse l’essentiel du portage, une ressource à la fois&nbsp;:
+
+```shell terminal — n’importe quel répertoire
+cybertrain new shop && cd shop
+cybertrain port --setup ~/src/shop-rails
+```
+
+La commande écrit `port/`, et dans `AGENTS.md` une section qui y renvoie&nbsp;:
+
+<!-- list: points -->
+- `RUNBOOK.md`&nbsp;: comment porter et vérifier une ressource, du modèle aux tests, et ce que l’agent doit vous demander au lieu d’en décider.
+- `progress.md`&nbsp;: les décisions qui vous reviennent, et les ressources dans l’ordre où les porter. L’agent le tient à jour&nbsp;; relancer la commande n’y touche pas et met le reste à jour.
+- `resources/`&nbsp;: pour chaque ressource, ses fichiers, ses routes et ce qu’il faut écrire à la place de chaque ligne trouvée.
+- `report.md`&nbsp;: le rapport ci-dessus.
+
+Dites ensuite à l’agent&nbsp;: «&nbsp;Porte l’application Rails en suivant `port/RUNBOOK.md`.&nbsp;» Une ressource est terminée quand elle répond aux requêtes enregistrées ce que répondait Rails ([Comparer les réponses](#compare-the-answers))&nbsp;; il faut donc d’abord un enregistrement à l’agent. C’est vous qui décidez de ce qui est abandonné et des différences qui peuvent rester. Pour une migration progressive, lancez la commande dans `app/ctrain` de l’application Rails.
 
 ## Migration progressive
 
@@ -313,4 +332,5 @@ La commande se termine avec 0 quand il ne reste aucune différence inexpliquée.
 - Avec MySQL, il n’y a pas de copie de la base. Restaurez-en une d’avant l’enregistrement, démarrez l’application dessus avec `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` et passez son adresse à `--url`. Celle-ci utilise les fichiers et le serveur de mail de sa configuration.
 - Seule la base est copiée&nbsp;: les fichiers que conserve Active Storage ne le sont pas.
 - Les liens qu’écrit `*_url` commencent par `Cybertrain.url_root`, soit `http://localhost:3000` si l’application ne le définit pas. Enregistrés sur un autre port, ils diffèrent.
+- Une requête que Rails a refusée à cause de son jeton CSRF n’est pas envoyée&nbsp;: l’environnement de test n’en demande pas. Si votre application traite elle-même ce refus (`rescue_from`, `:null_session`), laissez cette requête hors de l’enregistrement.
 - Les WebSockets, les flux d’événements, les jobs, les mails et ce que fait un script dans le navigateur ne sont pas comparés, ni le contenu des fichiers CSS et JavaScript. Testez-les ([Tests](testing.md)).

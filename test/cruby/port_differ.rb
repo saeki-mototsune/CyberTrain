@@ -118,6 +118,37 @@ class PortDifferTest < Cybertrain::Test::Case
                  headers(ours, [["content-security-policy", "script-src 'self'; default-src 'none'"]])
   end
 
+  test "the hash of an inline script stands for the script, when the page has it" do
+    page = lambda do |script, hashed = script, status: 200, body: "<script>#{script}</script>"|
+      policy = "script-src 'self' 'sha256-#{Digest::SHA256.base64digest(hashed)}'"
+      response(body, status: status, headers: [["content-security-policy", policy]])
+    end
+    assert_equal ["body"], compare(page["a()"], page["b()"]).map(&:first)
+    assert_equal 1, differ.applied["inline script hash"]
+    # One that fits no script of the page blocks the script: it is reported.
+    kinds = compare(page["a()"], page["a()", "b()"]).map(&:first)
+    assert_equal ["header content-security-policy"], kinds
+    none = response("<script>a()</script>", headers: [["content-security-policy", "script-src 'self'"]])
+    assert_equal ["header content-security-policy"], compare(page["a()"], none).map(&:first)
+    # A redirect has the pages' policy and no script.
+    assert_equal [], compare(page["a()", status: 302, body: ""], page["a()", status: 302, body: ""])
+    unknown = page["a()", "c()", status: 302, body: ""]
+    assert_equal ["header content-security-policy"], compare(page["a()", status: 302, body: ""], unknown).map(&:first)
+  end
+
+  test "the hash of another script, of one with a src or of a comment is not that of the script" do
+    page = lambda do |hashed, body|
+      policy = "script-src 'sha256-#{Digest::SHA256.base64digest(hashed)}'"
+      response(body, headers: [["content-security-policy", policy]])
+    end
+    two = "<script>a()</script><script>b()</script>"
+    linked = "<script src=\"/x.js\"></script><script type=\"importmap\">{}</script>"
+    comment = "<!-- <script>a()</script> --><script>b()</script>"
+    [["a()", "b()", two], ["{}", "", linked], ["b()", "a()", comment]].each do |rails, ours, body|
+      assert_equal ["header content-security-policy"], compare(page[rails, body], page[ours, body]).map(&:first)
+    end
+  end
+
   test "Location: the application's own host is left out, another host, scheme, path or query is not" do
     here = { hosts: ["localhost:3000", "localhost:3000"] }
     at = ->(url) { [["location", url]] }

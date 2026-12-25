@@ -78,7 +78,7 @@ module Cybertrain
           differ = Differ.new(asset_prefix: recording.asset_prefix, session_cookie: recording.session_cookie,
                               at: recording.exchanges.first.at)
           replayer = Replayer.new(url, differ.bindings, rails_cookies: recording.cookie_names)
-          results = recording.exchanges.filter_map do |exchange|
+          results = recording.exchanges.reject(&:refused_token?).filter_map do |exchange|
             answer = replayer.send_again(exchange)
             next result(exchange, answer, differ, accepted) if Report.covers?(options[:only] || "*", exchange.path)
 

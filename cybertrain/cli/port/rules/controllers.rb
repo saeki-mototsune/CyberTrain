@@ -189,7 +189,7 @@ module Cybertrain
         define "controllers.allow_browser", :unsupported, :S, doc: design,
           found: "`allow_browser`",
           write: "drop it with public/406-unsupported-browser.html, or write a `before_action` that reads " \
-                 "`request.header(\"user-agent\")`"
+                 "`request.header(\"user-agent\")` (`:modern` is Safari 17.2, Chrome 120, Firefox 121, Opera 106)"
         define "controllers.importmap_etag", :rewrite, :S, doc: routing,
           found: "`stale_when_importmap_changes`",
           write: "delete: ETags already include the build"
@@ -348,7 +348,8 @@ module Cybertrain
           write: "`Cybertrain.url_root` in config/app.rb, one for the application; any other option at each call"
         define "controllers.render_location", :rewrite, :M, doc: controller,
           found: "`render :show, location: @article`",
-          write: "`response.set_header(\"Location\", article_url(@article))`, then `render`"
+          write: "`response.set_header(\"Location\", article_url(@article))`, then `render`",
+          silent: "the host of `article_url` is `Cybertrain.url_root`, not the request's"
         define "controllers.render_action", :rewrite, :S, doc: controller,
           found: "`render action:`",
           write: "`render :name`"
@@ -372,7 +373,7 @@ module Cybertrain
           write: "`status:`, `content_type:`, `locals:` and `layout:` are the options; set the rest on `response`"
         define "controllers.render_errors", :rewrite, :S, doc: "cybertrain/rendering.rb",
           found: "`render json: @article.errors`",
-          write: "a Hash of the same shape: `{ \"title\" => @article.errors[:title] }`",
+          write: "a Hash of the same shape: `{ \"title\" => @article.errors[:title] }`, without the attributes that have no message",
           silent: "the body is not the errors"
         define "controllers.render_json_value", :check, :S, doc: "cybertrain/rendering.rb",
           found: "`render json:` with an object",
