@@ -51,6 +51,9 @@ module Cybertrain
       problem = max_body_bytes_error
       return problem unless problem.empty?
 
+      problem = body_limits_error
+      return problem unless problem.empty?
+
       problem = connection_limits_error
       return problem unless problem.empty?
 
@@ -431,15 +434,26 @@ module Cybertrain
     end
 
     # The error Application#boot reports when mail_delivery_method is
-    # neither :smtp nor :test (from CYBERTRAIN_MAIL_DELIVERY_METHOD or an
-    # assignment); "" when it is one of them.
+    # not :smtp, :test or :log (from CYBERTRAIN_MAIL_DELIVERY_METHOD or an
+    # assignment), or is :log outside development and test ({#local?}); ""
+    # otherwise.
     # @return [String]
     # @api public
     def mail_delivery_error
       delivery = @mail_delivery_method
       return "" if delivery == :smtp || delivery == :test
+      return "mail_delivery_method must be :smtp, :test or :log (got #{delivery.inspect})" unless delivery == :log
 
-      "mail_delivery_method must be :smtp or :test (got #{delivery.inspect})"
+      local? ? "" : "mail_delivery_method #{mail_log_refusal}"
+    end
+
+    # Why :log is refused in this environment, for {#mail_delivery_error}
+    # and Mailer.new, each of which names the setting in front.
+    # @return [String]
+    # @api private
+    def mail_log_refusal
+      ":log is for development and test only (env #{@env}): " \
+        "it would write the sign-in and reset links mail carries to the log"
     end
 
     # The warning Application#boot logs (and boots on) when
@@ -568,6 +582,57 @@ module Cybertrain
       "max_body_bytes must be an Integer of at least 1 (got #{value.inspect})"
     end
 
+    # The error Application#boot reports when a body_limits entry could match
+    # no request's path (the server compares plain paths, so a route's
+    # `:name` or a percent-encoded path would leave its limit unused without
+    # a word), its limit is not a positive Integer, or two entries are one
+    # path (`/a` and `/a/`), where one limit would go unused; "" when all are
+    # fine.
+    def body_limits_error
+      problem = ""
+      seen = Array.new(0) { "" }
+      @body_limits.each do |path, limit|
+        next unless problem.empty?
+
+        if !Config.limit_path?(path)
+          problem = "body_limits entry #{path.inspect} must be a path that starts with \"/\", is not \"/\" alone " \
+                    "and holds no \":name\", \"*name\", \"%\" or \"?\""
+        elsif !Config.positive_limit?(limit)
+          problem = "body_limits: the limit of #{path.inspect} must be an Integer of at least 1 (got #{limit.inspect})"
+        else
+          plain = Config.limit_segments(path).join("/")
+          if seen.include?(plain)
+            problem = "body_limits entry #{path.inspect} is the path of another entry too: keep one"
+          end
+          seen << plain
+        end
+      end
+      problem
+    end
+
+    # Whether path can be a body_limits entry.
+    # @api private
+    def self.limit_path?(path)
+      return false if !path.start_with?("/") || path.include?("%") || path.include?("?")
+
+      segments = Config.limit_segments(path)
+      !segments.empty? && segments.none? { |segment| segment.start_with?(":") || segment.start_with?("*") }
+    end
+
+    # @api private
+    def self.limit_segments(path)
+      path.split("/").reject(&:empty?)
+    end
+
+    # @api private
+    def self.positive_limit?(limit)
+      case limit
+      when Integer
+        return limit >= 1
+      end
+      false
+    end
+
     # The error Application#boot reports when body_timeout, max_connections
     # or max_streams is not a positive Integer (a cap of 0 would refuse
     # every connection or every HTTP/2 stream); "" when all three are.
@@ -610,8 +675,10 @@ module Cybertrain
     # The error Application#boot reports (and exits 1 on) when the upload
     # settings are unusable; "" when they are fine. A file larger than the
     # body limit could never arrive, so max_upload_bytes over max_body_bytes
-    # is a mistake worth saying (checked only when both are Integers: a bad
-    # max_body_bytes has its own message).
+    # and every body_limits entry is a mistake worth saying (checked only
+    # when both are Integers: a bad max_body_bytes has its own message). It
+    # is one setting for every path: where a path's limit is lower, that
+    # limit is what bounds the file.
     def upload_limits_error
       limit = @max_upload_bytes
       case limit
@@ -621,7 +688,12 @@ module Cybertrain
         body_limit = @max_body_bytes
         case body_limit
         when Integer
-          return "max_upload_bytes (#{limit}) must not exceed max_body_bytes (#{body_limit})" if limit > body_limit
+          highest = body_limit
+          @body_limits.each_value { |bytes| highest = bytes if bytes > highest }
+          if limit > highest
+            setting = highest > body_limit ? "the highest of body_limits" : "max_body_bytes"
+            return "max_upload_bytes (#{limit}) must not exceed #{setting} (#{highest})"
+          end
         end
       else
         return "max_upload_bytes must be an Integer of at least 1 (got #{limit.inspect})"

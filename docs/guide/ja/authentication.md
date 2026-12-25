@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication が Rails 8 と同じくサインインをアプリのコードとして生成。Devise 相当のパスワード再設定、確認、ロック、管理者も。"
-source_sha256: fc22b91387114a528b0606288a915eaf9a6d5036116186df401a9931a9860f64
+source_sha256: 5ccd712da058bca7fc5688a0290b95fa5c163ace0d3969a4344abe620e1d5623
 ---
 # 認証
 
@@ -109,7 +109,7 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 サインインページは `/passwords/new` にリンクしています。アドレスのフォームは常に "If that address is registered, a link to reset the password was sent to it." と答え、未知のアドレスでも送信の手前まで同じ処理をします。メール（`PasswordsMailer.reset(user, url).deliver_later`、リクエストの言語で）は `/passwords/<token>/edit` を含みます。トークンは 15 分間、かつパスワードとアドレスが変わらない間だけ有効なので、使えるのは 1 回です。新しいパスワードを設定するとロックアウトが解除され、そのユーザーのすべてのセッションが終わります。`--confirmable` では、待っている新しいアドレスも取り消します（[アドレスの確認](#confirming-addresses)）。
 
 <!-- list: points -->
-- メールは `CYBERTRAIN_SMTP_*` の設定でジョブスレッドが送ります（[メールの送信](external-services.md#sending-e-mail)）：ジョブを実行するプロセスとデータベースが必要です。
+- メールは `CYBERTRAIN_SMTP_*` の設定でジョブスレッドが送ります（[メールの送信](external-services.md#sending-e-mail)）：ジョブを実行するプロセスとデータベースが必要です。SMTP ホストのない開発環境では、メールは送られず、リンクも含めてログに書かれます（[メールをログに書く](external-services.md#mail-in-the-log-in-development)）。その場合も送信者（`CYBERTRAIN_SMTP_FROM`）は必要です。
 - リンクのページは `Referrer-Policy: no-referrer` を返し、フレームワークのリクエストログはトークンを `[FILTERED]` と書きます。
 - クライアントのアドレスごとに 3 分間で 10 リクエストまで。
 

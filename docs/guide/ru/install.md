@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: ab8ebccba02d2cde49dda2f924a458b2037ea8236d7af0372061e55b42858ce2
+source_sha256: aa3893491fd6f1e07be28a9ef7f0842654aab200a753d0c284135364a49dfb44
 ---
 # Установка
 
@@ -154,7 +154,7 @@ cybertrain doctor
   почтовый ящик с `process`
   ([Приём почты](external-services.md#receiving-e-mail)).
 - `cybertrain generate NAME ...` с любым другим именем запускает генератор
-  установленного гема, а `cybertrain generate --help` перечисляет их все
+  из пакета приложения или из установленного гема, а `cybertrain generate --help` перечисляет их все
   ([Генераторы из гемов](generator-gems.md)).
 - `cybertrain db migrate` выполняет генерацию, применяет ожидающие миграции и
   генерирует снова (`./build/bin/gen; ./build/bin/db migrate;
@@ -192,11 +192,12 @@ cybertrain doctor
   правила `cybertrain check`; с `--skip-check` — без них.
 - `cybertrain console` открывает IRB над приложением, запущенный Fluxpinel
   ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]` выполняет
+- `cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]` выполняет
   генерацию и запускает все тесты из `test/` одной программой, оставляя тесты,
   названные аргументами: под CRuby, без Spinel, а с `--compiled` —
   скомпилированной, как релиз (заново, только когда что-то изменилось); именно
-  этот запуск говорит, что изменение готово (см.
+  этот запуск говорит, что изменение готово; `-O`, `--jobs` и `--split-parts`
+  выбирают, как идёт эта компиляция (см.
   [Тестирование приложения](testing.md#running-the-tests)). И здесь сначала
   выполняются правила `cybertrain check`, если не задан `--skip-check`.
 - `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` находит

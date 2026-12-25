@@ -149,8 +149,9 @@ from there, from `cybertrain new` to `cybertrain build`.
   `generate active_storage` first, for the raw messages are blobs.
   `cybertrain generate mailbox NAME` adds `app/mailboxes/NAME_mailbox.rb`, a
   mailbox with `process` ([Receiving e-mail](external-services.md#receiving-e-mail)).
-- `cybertrain generate NAME ...` with any other name runs a generator of an
-  installed gem, and `cybertrain generate --help` lists them all
+- `cybertrain generate NAME ...` with any other name runs a generator of
+  one of the application's packages or of an installed gem, and `cybertrain
+  generate --help` lists them all
   ([Generators from gems](generator-gems.md)).
 - `cybertrain db migrate` generates, applies pending migrations, and
   generates again (`./build/bin/gen; ./build/bin/db migrate;
@@ -187,11 +188,12 @@ from there, from `cybertrain new` to `cybertrain build`.
   `cybertrain check` run first; `--skip-check` goes without them.
 - `cybertrain console` opens IRB over the application, run by Fluxpinel
   ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
+- `cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
   generates and runs every test under `test/` as one program, keeping the
   tests the arguments name: under CRuby, without Spinel, or with
   `--compiled` compiled as a release is (again only when something
-  changed), the run that says a change is done (see
+  changed), the run that says a change is done; `-O`, `--jobs` and
+  `--split-parts` choose how that compile is made (see
   [Testing an app](testing.md#running-the-tests)). The rules of
   `cybertrain check` run first here too, unless `--skip-check` is given.
 - `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` finds

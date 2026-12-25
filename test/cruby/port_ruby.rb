@@ -37,6 +37,8 @@ PORT_RUBY = {
         date.year
         summarize(value)
         value.squish #> ruby.core_extension
+        value.truncate_bytes(9) #> ruby.truncate_bytes
+        value.truncate_bytes(9, omission: "")
       end
 
       # The application's own method of that name.
@@ -70,7 +72,15 @@ PORT_RUBY = {
       def times
         Time.zone.now #> ruby.zoned_time
         Time.now
-        starts_at.in_time_zone("UTC").beginning_of_day #> ruby.zoned_time
+        starts_at.in_time_zone("UTC").beginning_of_day
+        starts_at.in_time_zone("UTC").advance(days: -1)
+        starts_at.in_time_zone("UTC").beginning_of_week(:sunday) #> ruby.zoned_time
+        starts_at.in_time_zone("UTC") + 60 #> ruby.zoned_time
+        starts_at.in_time_zone("UTC").strftime("%H") #> ruby.zoned_time
+        starts_at.in_time_zone("UTC").beginning_of_day.hour #> ruby.zoned_time
+        starts_at.in_time_zone("UTC").end_of_day.advance(days: 1) #> ruby.zoned_time
+        starts_at.in_time_zone("UTC").end_of_day.advance(days: 1, zone: "UTC")
+        starts_at.in_time_zone("UTC").end_of_day.to_i
         starts_at.beginning_of_day
       end
 
@@ -80,6 +90,9 @@ PORT_RUBY = {
         Timeout.timeout(1) { true } #> ruby.timeout
         IPAddr.new("::1") #> ruby.ipaddr
         YAML.load("a: 1") #> ruby.yaml
+        CSV.generate { |csv| csv << [1] } #> ruby.csv
+        [1, 2].to_csv #> ruby.csv
+        Cybertrain::Csv.generate { |out| out << [1] }
         `ls` #> ruby.process
         ActiveSupport::JSON.decode("1") #> ruby.active_support
       rescue URI::InvalidURIError

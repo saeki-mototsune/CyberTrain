@@ -233,7 +233,10 @@ test "with_attached_* preloads every record's attachments in one statement per n
   assert_equal "p2", users[0].photos.blobs[1].download
   assert_equal 0, statements - before
   # A where on the relation keeps the preload.
-  assert_equal 1, User.where(name: "pa").with_attached_avatar.first.avatar.byte_size
+  found = User.where(name: "pa").with_attached_avatar.first
+  assert_equal 2, statements - before
+  assert_equal 1, found.avatar.byte_size
+  assert_equal 2, statements - before
 end
 
 test "a preloaded record sees what is attached, assigned or purged after the preload" do

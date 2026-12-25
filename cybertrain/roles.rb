@@ -11,12 +11,15 @@
 #                         (loaded by cybertrain/feeds, not by the core)
 #
 # This module holds only what the three really share: the stop flag of the
-# roles without a port, their banner, and the `error:` line. There is no
-# runner base class: the roles share a shape, not code, and a base method
-# that calls subclass hooks is what NOTES rules 3 and 88 warn about.
+# roles without a port, their banner, the application's before_start
+# lambdas, and the `error:` line. There is no runner base class: the roles
+# share a shape, not code, and a base method that calls subclass hooks is
+# what NOTES rules 3 and 88 warn about.
 require "cybertrain/config"
 require "cybertrain/runtime"
 require "cybertrain/feature"
+require "cybertrain/db/base"
+require "cybertrain/error_reporter"
 # Only this file of cybertrain/dev: fail_boot leaves its message for a
 # supervisor, and production never loads the rest.
 require "cybertrain/dev/supervision"
@@ -72,6 +75,45 @@ module Cybertrain
       puts "=> #{what}"
       STDOUT.flush
       nil
+    end
+
+    # Calls Config#before_start's lambdas in order (docs/design.md D250).
+    # Each runner calls this once every check that can refuse the role has
+    # passed, SPINEL_WORKERS is set (a lambda may start a thread: NOTES rule
+    # 22) and the role is claimed, and before it starts anything. The first
+    # that raises ends the process through .fail_boot, the later ones not
+    # called: the queued error reports are waited for as at a role's end,
+    # the role is given back and the pool closed, whoever connected it,
+    # since the process ends here.
+    # @param config [Config]
+    # @param role [String] "server", "worker" or "feeds"
+    # @return [nil]
+    def self.run_before_start(config, role)
+      hooks = config.before_start
+      i = 0
+      while i < hooks.size
+        problem = before_start_problem(hooks[i], role)
+        unless problem.empty?
+          Cybertrain.error.drain_reports(2.0)
+          Runtime.leave_role
+          DB.disconnect
+          fail_boot(problem)
+        end
+        i += 1
+      end
+      nil
+    end
+
+    # The rescue sits in a plain method that is handed the Proc and calls it
+    # there (NOTES rules 32/45).
+    # @param hook [Proc]
+    # @param role [String]
+    # @return [String] "" when the lambda returned, else what it raised
+    def self.before_start_problem(hook, role)
+      hook.call(role)
+      ""
+    rescue StandardError => e
+      "before_start raised #{e.class.name}: #{e.message}"
     end
 
     # A role's refusal to start: `error: MESSAGE`, exit status 1 (returned,

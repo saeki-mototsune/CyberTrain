@@ -1,3 +1,4 @@
+ok   the server has the application's max_body_bytes and body_limits
 ok   driven_by takes the window size and refuses another browser
 ok   a system test is never transactional
 ok   fill_in, check, uncheck, choose, select and attach_file fill a form that click_on submits
@@ -6,4 +7,4 @@ ok   find, all, first and the element they answer; the has_ predicates and field
 ok   each test has a page of its own: cookies do not carry over
 ok   a locator nothing matches, or two things match, is an error
 ok   a failed assertion leaves a screenshot of the page
-8 tests, 83 assertions, 0 failures
+9 tests, 85 assertions, 0 failures

@@ -10,6 +10,7 @@ module Cybertrain
     # their jobs, for at most Config#job_drain_timeout seconds. No port, no
     # HTTP. The Application has booted before #run_worker is called.
     #
+    #   first    Config#before_start's lambdas (Roles.run_before_start)
     #   starts   Scheduler, Job
     #   waits    Roles.wait_stop (TERM, INT)
     #   stops    Job, Scheduler; waits up to 2 s for the queued error
@@ -31,10 +32,13 @@ module Cybertrain
         threads = config.job_threads
         tasks = Scheduler::TASKS.size
         jobs = Job.handlers? ? "#{threads} job thread#{threads == 1 ? "" : "s"}" : "no job handler"
-        Roles.print_banner(config, "worker: #{jobs}, #{tasks} scheduled task#{tasks == 1 ? "" : "s"}")
         busy = Runtime.enter_role("worker")
         return Roles.refuse(busy) unless busy.empty?
 
+        # Before the banner: a lambda that raises answers `error: ...` in its
+        # place.
+        Roles.run_before_start(config, "worker")
+        Roles.print_banner(config, "worker: #{jobs}, #{tasks} scheduled task#{tasks == 1 ? "" : "s"}")
         # INT as TERM: a worker run in a terminal and stopped with Ctrl-C
         # drains its jobs too, rather than dying with its rows left
         # `running` until job_heartbeat_stale. Both handlers are given back

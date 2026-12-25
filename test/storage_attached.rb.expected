@@ -19,4 +19,4 @@ ok   purge_unattached purges the blobs no record holds, older than the age given
 ok   a blob is served in ranges: 206, 416, or whole when the Range is ignored (D193)
 ok   a slice that starts like an image is not shown as one (D193)
 ok   a blob's ETag answers If-None-Match without the file, and If-Range (D193)
-21 tests, 332 assertions, 0 failures
+21 tests, 334 assertions, 0 failures

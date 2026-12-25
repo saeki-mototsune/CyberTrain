@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: b5a898c3947d6eb46b5654053e12c122c8cd3e4cc848c8173fac65f4c231d619
+source_sha256: 9e6aa7bbc42756d4f646e7b54ac838e68584d2655b2bc6381b312791fb3b73b9
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -285,7 +285,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `h`、`escape` | `h(text)` | エスケープする。`SafeString` はエスケープされずにそのまま通る |
 | `raw` | `raw(text)` | テキストを `SafeString` で包む（エスケープせずに出力される） |
 | `pluralize` | `pluralize(count, singular, plural = nil)` | `pluralize(1, "comment")` → `"1 comment"`、`pluralize(2, "mouse")` → `"2 mice"`（`Cybertrain::Inflector` による Rails のデフォルトの英語の語形変化。英語のページだけで、ほかのロケールでは語はそのまま。アプリが定義する語形変化はサポートされない）。明示的な 3 つ目の引数が常に優先される |
-| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."` |
+| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."`。文字数で数える。バイト数で制限する場合は、Ruby のコードで `String#truncate_bytes(limit, omission: "")` を使う。最大 `limit` バイトで、UTF-8 の文字を途中で切らない（omission は指定しない限り付かない。Rails は "…" を付け、書記素クラスタを分割しない） |
 | `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | Rails の許可リスト（`b`、`i`、`a`、`p`、`ul`、`img` …と `href`、`src`、`class`、`title` …）。ほかのタグはテキストを残して外し、`script`、`style`、`iframe` などは中身ごと、コメントも消します。`href`/`src` は、文字参照を解いてから読んで `http`、`https`、`mailto`、`tel`、`ftp` か相対 URL のときだけ残します（`java&#x09;script:` は消えます）。閉じていないタグは閉じます |
 | `strip_tags`、`strip_links` | `strip_tags(html)`、`strip_links(html)` | タグを除いたテキスト（`script` と `form` の要素も除く）／`<a>` タグだけを外した HTML |
 | `simple_format` | `simple_format(text, sanitize: true, wrapper_tag: "p", **attributes)` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`。テキストは先に sanitize します（`sanitize: false` は Rails と同じくそのまま出力）。ほかのキーワードは包むタグの属性です |
@@ -318,7 +318,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `request_path` | | 現在のパス。コントローラーがなければ `""` |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` はそのまま、`Model` → メンバーのルート、`[parent, child]` → ネストしたルート、`[:admin, record]` → namespace のルート。キーワードはパスヘルパーと同じように付く（`url_for("/x", format: :csv)` → `/x.csv`） |
 | `current_page?` | `current_page?(path)` | この GET か HEAD のリクエストが `path` へのものか（末尾のスラッシュは問わない。`path` にクエリがあればクエリも一致する必要がある）。レコードや Array は `url_for` を通す。ほかのメソッドなら false。リクエストが必要 |
-| `paginate` | `paginate(page, path)` | `page` は `Cybertrain::Page`（`Relation#page` から）。`<nav class="pager">` をレンダリングし、「Newer」（`rel="prev"`）、`<span class="pager-current">Page N</span>`、「Older」（`rel="next"`）を含める。該当するページがなければリンクは省かれる。各リンクは `path` に、`page` を置き換えた（1 ページ目では取り除いた）現在のリクエストのクエリ文字列を付けたもので、再エンコードされ HTML エスケープされる。独自の `?query` を持つ `path` では代わりにそれを使う。`Page` はテンプレートの中で `number`、`per`、`row_offset`、`next?`、`prev?`、`next_number`、`prev_number` にも応える（`<% if @page.next? %>`）。`Cybertrain::KeysetPage`（`Relation#keyset_page` から）では、最初のページ以外で「First」、次のページがあれば `page` の代わりに `after` を付けた「Older」をレンダリングする。`per`、`next?`、`next_cursor`、`first?` に応える |
+| `paginate` | `paginate(page, path, param:)` | `page` は `Cybertrain::Page`（`Relation#page` から）。`<nav class="pager">` をレンダリングし、「Newer」（`rel="prev"`）、`<span class="pager-current">Page N</span>`、「Older」（`rel="next"`）を含める。該当するページがなければリンクは省かれる。各リンクは `path` に、`page` を置き換えた（1 ページ目では取り除いた）現在のリクエストのクエリ文字列を付けたもので、再エンコードされ HTML エスケープされる。独自の `?query` を持つ `path` では代わりにそれを使う。`Page` はテンプレートの中で `number`、`per`、`row_offset`、`next?`、`prev?`、`next_number`、`prev_number` にも応える（`<% if @page.next? %>`）。`Cybertrain::KeysetPage`（`Relation#keyset_page` から）では、最初のページ以外で「First」、次のページがあれば `page` の代わりに `after` を付けた「Older」をレンダリングする。`per`、`next?`、`next_cursor`、`first?` に応える。`param:`（String か Symbol）は `page` や `after` の代わりに使うパラメーター名を指定する。その名前がすでに使われているページや、2 つの一覧を持つページのためのもの（[ページネーション](models.md#pagination)） |
 | `*_path` / `*_url` | 例： `post_path(post)`, `posts_path(page: 2, format: :json)` | アプリが生成し、`Cybertrain::Views.url_resolver` 経由で解決される。キーワードはクエリ文字列になり、`format:` は拡張子を、`anchor:` はフラグメントを付ける（[リダイレクトとクエリ文字列](requests.md#redirects-and-query-strings)） |
 | `tag` | `tag.div(content, attrs) do ... end` | tag ビルダー：[tag ビルダー](#the-tag-builder)を参照 |
 | `content_tag` | `content_tag(name, content = nil, attrs)`、または `do` のブロック付き | `content_tag "p", "<i>", class: "n"` → `<p class="n">&lt;i&gt;</p>`。規則は `tag` と同じ |

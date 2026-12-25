@@ -58,7 +58,7 @@ module Cybertrain
         gems %w[sqlite3], :rewrite, :M,
              "built in, with its pragmas; SQL functions written in Ruby have no counterpart", config
         gems %w[puma], :rewrite, :M,
-             "the server is built in; what config/puma.rb runs at boot goes into config/app.rb", config
+             "the server is built in; what config/puma.rb runs at boot goes into `c.before_start`", config
         gems %w[unicorn falcon passenger], :as_is, :S, "the server is built in", how
         gems %w[bootsnap], :as_is, :S, "not needed: a binary starts at once", how
         gems %w[tzinfo-data], :as_is, :S, "not needed: the system's time zones", config
@@ -196,6 +196,8 @@ module Cybertrain
              decide: "Keep in Rails, or read what you need by hand"
         gems %w[pdf-reader prawn prawn-table wicked_pdf grover pdfkit hexapdf caxlsx caxlsx_rails axlsx roo rubyXL],
              :unsupported, :L, "no PDF or spreadsheet library", moving, decide: "Keep in Rails, or drop"
+        gems %w[csv], :check, :S,
+             "`Cybertrain::Csv.generate` writes an export; to read CSV, `csv` is a library Spinel ships", requests
         gems %w[commonmarker redcarpet kramdown rouge], :unsupported, :L,
              "no Markdown or highlighting library", moving,
              decide: "Keep in Rails, render in the page, or write the part of Markdown you need"
@@ -219,9 +221,12 @@ module Cybertrain
 
         # Development and tests
 
-        gems %w[debug byebug pry pry-rails pry-byebug web-console letter_opener letter_opener_web mailbin
-                better_errors binding_of_caller annotate annotaterb], :rewrite, :S,
+        gems %w[debug byebug pry pry-rails pry-byebug web-console better_errors
+                binding_of_caller annotate annotaterb], :rewrite, :S,
              "`./<app> console`, the error page and `/cybertrain/mailers`", jobs
+        gems %w[letter_opener letter_opener_web mailbin], :rewrite, :S,
+             "not needed: in development, mail is written to the log while no SMTP host is set " \
+             "(`c.mail_delivery_method = :log` with one); previews at `/cybertrain/mailers`", services
         gems %w[capybara selenium-webdriver cuprite webdrivers], :rewrite, :S,
              "system tests drive Chrome with the same methods", "docs/guide/testing.md"
         gems %w[rspec-rails rspec shoulda-matchers rspec-sidekiq], :rewrite, :L,

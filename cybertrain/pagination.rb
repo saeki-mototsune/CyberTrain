@@ -20,7 +20,8 @@ module Cybertrain
   #
   # In a template, `<%= paginate @page, articles_path %>` renders the
   # Newer / Older links; `@page.number`, `@page.next?`, `@page.prev?`,
-  # `@page.per` and `@page.row_offset` can be read too.
+  # `@page.per` and `@page.row_offset` can be read too. `param: "p"` names
+  # another parameter than `page`, which {Params#page_number} takes too.
   # @api public
   class Page
     # The largest `per:` {Relation#page} takes.
@@ -98,7 +99,8 @@ module Cybertrain
   #
   # In a template, `<%= paginate @page, articles_path %>` renders the
   # First / Older links; `@page.next?`, `@page.next_cursor`, `@page.first?`
-  # and `@page.per` can be read too.
+  # and `@page.per` can be read too. `param: "older_than"` names another
+  # parameter than `after`.
   # @api public
   class KeysetPage
     # @return [Integer] the most rows on one page

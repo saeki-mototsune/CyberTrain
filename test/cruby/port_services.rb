@@ -129,6 +129,7 @@ test "mailers and mailboxes" do
         layout :choose #! mailers.layout
         helper RoomsHelper #! mailers.helper
         append_view_path "app/mail" #! mailers.setting
+        self.delivery_method = :letter_opener #! mailers.setting
       end
     RUBY
     "app/mailers/user_mailer.rb" => <<~RUBY,
@@ -277,7 +278,8 @@ test "configuration" do
         config.active_job.queue_adapter = :solid_queue
         config.middleware.use Guard #! config.middleware
         config.middleware.delete Rack::Runtime
-        config.after_initialize { Room.start } #! config.after_boot
+        config.after_initialize { Room.start } #! config.after_initialize
+        config.to_prepare { Room.patch } #! config.to_prepare
       end
     RUBY
     "config/environments/development.rb" => "Rails.application.configure do\n  config.hosts = []\nend\n",
@@ -454,6 +456,7 @@ GEMFILE = <<~RUBY
   gem "image_processing"
   gem "devise", github: "heartcombo/devise" #! gems.devise
   gem "left_pad" #! gems.unknown
+  gem "csv" #! gems.csv
   gem "billing", path: "engines/billing" #! gems.local
   path "engines" do
     gem "shop" #! gems.local
@@ -466,6 +469,7 @@ GEMFILE = <<~RUBY
   group :development, :test do
     gem "brakeman"
     gem "mocha"
+    gem "letter_opener"
   end
   gem "webmock", group: :test
   gem "redis", group: [:production, :test] #! gems.redis
@@ -484,9 +488,10 @@ test "gems" do
   facts = assert_marks("Gemfile" => GEMFILE, "Gemfile.lock" => LOCK).facts
   assert_equal "8.1.2", facts[:rails]
   assert_equal "3.4.1", facts[:ruby]
-  assert_equal %w[brakeman mocha webmock], facts[:gems].select { |gem| gem[:group] == "development" }.map { |gem| gem[:name] }
+  assert_equal %w[brakeman mocha letter_opener webmock], facts[:gems].select { |gem| gem[:group] == "development" }.map { |gem| gem[:name] }
   kinds = facts[:gems].to_h { |gem| [gem[:name], gem[:kind]] }
   assert_equal %w[propshaft puma sqlite3 jbuilder image_processing], kinds.select { |_, kind| kind == :as_is }.keys
+  assert_includes facts[:gems].find { |gem| gem[:name] == "letter_opener" }[:after], "written to the log"
   assert_equal "no rule for this gem", facts[:gems].find { |gem| gem[:name] == "left_pad" }[:after]
 end
 

@@ -56,7 +56,7 @@ class CliUpdateStubRunner < Cybertrain::CLI::Update::Runner
 
   # The bundle as built: a compile would run `spin flags`, which fetches.
   # The compile step is test/cli_test_command.rb's.
-  def stale?(root)
+  def stale?(root, build)
     false
   end
 

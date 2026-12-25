@@ -189,7 +189,7 @@ file), in about a seventh of the memory, in the run of 2026-11-24
 | [Checking an application](https://www.cybertrain.dev/guide/check.html) | `cybertrain check`: missing partials, helpers, routes, actions, columns, methods and translations found in a second, with warnings of N+1 queries, missing indexes and dropped form fields, for people and as JSON for a program or an AI agent |
 | [Migrating from Rails](https://www.cybertrain.dev/guide/migrating-from-rails.html) | Moving a Rails application over, one route at a time with the cybertrain-rails gem or all at once, and what each file needs when it is ported |
 | [Upgrading](https://www.cybertrain.dev/guide/upgrading.html) | Moving an application to a newer release: the procedure, step by step, and the notes of each release |
-| [Generators from gems](https://www.cybertrain.dev/guide/generator-gems.html) | Using a generator an installed gem adds to `cybertrain generate`, and writing one: a gem paired with a spin package |
+| [Generators from gems](https://www.cybertrain.dev/guide/generator-gems.html) | Using a generator a spin package or an installed gem adds to `cybertrain generate`, and writing one |
 | [Deploying](https://www.cybertrain.dev/deploy.html) | To a server with systemd, or with Kamal |
 | [API reference](https://www.cybertrain.dev/api/) | Every class and method an application uses; also [the template language](https://www.cybertrain.dev/guide/template-language.html) |
 | [Design record](docs/design.md) · [benchmark](docs/benchmark.md) · [spikes](spikes/NOTES.md) | Why it is built this way, and the Spinel constraints behind it |
