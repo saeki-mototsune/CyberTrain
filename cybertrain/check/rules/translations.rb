@@ -64,7 +64,7 @@ module Cybertrain
             @classes.calls.each do |call|
               next unless %i[t translate].include?(call.name)
 
-              in_ruby(call) if call.own? || call.node.receiver.slice.delete_prefix("::") == "I18n"
+              in_ruby(call) if call.own? || call.node.receiver&.slice.to_s.delete_prefix("::") == "I18n"
             end
           end
 

@@ -247,4 +247,58 @@ test "what a template is rendered with" do
   end
 end
 
+# --- code of another object inside a controller -------------------------------------
+
+test "silent: a method a block gives another class, or one object, is not the controller's" do
+  assert_silent articles(<<~'RUBY'), 1
+    Row = Struct.new(:id) do
+      def cover = id
+      def html = render("row")
+      def card = render(partial: "nowhere")
+      def article_card_path = id
+      def link = article_card_path
+    end
+
+    def labelled
+      row = Object.new
+      def row.text = t("no.such.key")
+      def row.html = render("nowhere")
+      row
+    end
+
+    class << Article
+      def html = render("list")
+    end
+  RUBY
+end
+
+test "silent: an action that is defined twice, or under a class made in a block" do
+  report = <<~'RUBY'
+    class ReportsController < ApplicationController
+      allow_unauthenticated_access
+
+      if ENV["PLAIN"].nil?
+        def index = render(plain: "ok")
+      else
+        def index = nil
+      end
+
+      def show
+        head 404
+      end
+
+      Row = Struct.new(:id) do
+        def show = nil
+      end
+    end
+  RUBY
+  assert_silent routed('get "/reports", to: "reports#index"', "app/controllers/reports_controller.rb" => report)
+  assert_silent routed('get "/reports/:id", to: "reports#show"', "app/controllers/reports_controller.rb" => report)
+end
+
+test "a class method defined by the class's name is its own" do
+  found = articles("def ArticlesController.kind\n  no_such_path\nend\n").findings
+  assert_equal ["#{ARTICLES}:5 error route-unknown-helper: no route has the helper no_such_path"], found
+end
+
 Cybertrain::Test.run!

@@ -58,7 +58,7 @@ module Cybertrain
 
       # The pairs of `of` by the controller's name, those without left out.
       def by_controller(call)
-        return nil unless call.in_instance?
+        return nil if !call.in_instance? || @classes.unsure.include?(call.method.name)
 
         key = [call.owner.name, call.method.name]
         @found ||= {}

@@ -392,6 +392,7 @@ module Cybertrain
           # calls. bare: only calls no condition guards count.
           def answers?(controller, method, seen, bare: false)
             return false if seen.include?(method.name)
+            return true if @app.classes.unsure.include?(method.name)
             return true if method.owner.name == Classes::CONTROLLER && !QUIET.include?(method.name)
             return false if method.owner.name == Classes::CONTROLLER
             return false unless method.node.is_a?(Prism::DefNode) && method.body
