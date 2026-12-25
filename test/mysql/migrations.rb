@@ -11,6 +11,8 @@ require_relative "../../examples/blog/db/migrate/20260925174943_create_comments"
 require_relative "../../examples/blog/db/migrate/20261112102827_create_users"
 require_relative "../../examples/blog/db/migrate/20261112102828_create_sessions"
 require_relative "../../examples/blog/db/migrate/20261112174320_add_cover_to_articles"
+require_relative "../../examples/blog/db/migrate/20261225070646_create_agent_tokens"
+require_relative "../../examples/blog/db/migrate/20261225070647_create_agent_events"
 
 # The Migrator, MySQL's DDL (cybertrain/db/mysql/ddl.rb) and SchemaDumper on
 # MySQL, against the server CYBERTRAIN_TEST_MYSQL_URL names
@@ -55,9 +57,9 @@ if URL.empty?
   exit 2
 end
 
-BLOG_TABLES = ["articles", "comments", "sessions", "users"]
-OWN_TABLES = ["articles", "comments", "sessions", "users", "schema_migrations", "mig_parents", "mig_children",
-              "mig_items"]
+BLOG_TABLES = ["agent_events", "agent_tokens", "articles", "comments", "sessions", "users"]
+OWN_TABLES = ["agent_events", "agent_tokens", "articles", "comments", "sessions", "users", "schema_migrations",
+              "mig_parents", "mig_children", "mig_items"]
 
 def fresh_db
   conn = DB::Connection.new(URL)
@@ -68,7 +70,8 @@ end
 def blog_migrations
   [["20260925174942", CreateArticles.new], ["20260925174943", CreateComments.new],
    ["20261112102827", CreateUsers.new], ["20261112102828", CreateSessions.new],
-   ["20261112174320", AddCoverToArticles.new]]
+   ["20261112174320", AddCoverToArticles.new], ["20261225070646", CreateAgentTokens.new],
+   ["20261225070647", CreateAgentEvents.new]]
 end
 
 # The dump of `tables` alone, as db/schema.rb's text.
@@ -95,7 +98,7 @@ end
 test "examples/blog/db/migrate applied on MySQL dumps examples/blog/db/schema.rb" do
   conn = fresh_db
   migrator = DB::Migrator.new(conn)
-  assert_equal 5, migrator.migrate(blog_migrations)
+  assert_equal 7, migrator.migrate(blog_migrations)
   assert_equal File.read("examples/blog/db/schema.rb"), dump_of(conn, BLOG_TABLES)
   conn.close
 end
@@ -127,12 +130,12 @@ test "rollback and status, step by step" do
   migrations = blog_migrations
   migrator.migrate(migrations)
   print_status(migrator, migrations)
-  assert_equal 2, migrator.rollback(migrations, 2)
+  assert_equal 4, migrator.rollback(migrations, 4)
   print_status(migrator, migrations)
   assert_equal ["20260925174942", "20260925174943", "20261112102827"], versions(conn)
   refute Dialect.table_exists?(conn, "sessions")
   assert_equal ["id", "title", "body", "created_at", "updated_at"], Dialect.column_names(conn, "articles")
-  assert_equal 2, migrator.migrate(migrations)
+  assert_equal 4, migrator.migrate(migrations)
   print_status(migrator, migrations)
   assert_equal File.read("examples/blog/db/schema.rb"), dump_of(conn, BLOG_TABLES)
   conn.close

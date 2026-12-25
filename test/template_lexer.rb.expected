@@ -14,4 +14,6 @@ ok   locals comment on line 1 declares strict locals
 ok   empty locals comment means no locals are allowed
 ok   no locals comment is not strict
 ok   malformed locals comment is a SyntaxError
-16 tests, 32 assertions, 0 failures
+ok   a tag's src_at is where its code starts in the source, on its own line
+ok   a lexer error says where it is
+18 tests, 38 assertions, 0 failures
