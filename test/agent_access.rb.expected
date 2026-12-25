@@ -11,6 +11,7 @@ ok   a rate limit is a 429 with the seconds, also one that redirects
 ok   an exception is a 500 that does not repeat the message, reported as the error pages do
 ok   a write that saves and has no format for programs is a success, once
 ok   an update without a format is a success only when the record shows the save
+ok   an update that leaves the record changed and unsaved is a 422, whatever page it answers
 ok   a create whose record was not saved is a 422; without a record the action is believed
 ok   a created record with no path of its own has no Location
 ok   the action's own answer keeps its status, headers and JSON
@@ -35,4 +36,4 @@ ok   what cannot be read is a 400 in JSON, with a line
 ok   the dispatcher runs a named tool with a body of its own
 ok   a call leaves the caller's locale and log scope as they were
 ok   no token is in the log
-37 tests, 174 assertions, 0 failures
+38 tests, 178 assertions, 0 failures

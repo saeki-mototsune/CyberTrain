@@ -143,6 +143,11 @@ class ArticlesController < BaseController
   end
 end
 
+# Tells nothing of its changes, as a model written by hand.
+class UntrackedArticle < Article
+  def changed_names__dirty(saved) = Cybertrain::Dirty::UNTRACKED
+end
+
 # One action per outcome.
 class OutcomesController < BaseController
   before_action :send_away, only: [:sent_away]
@@ -213,6 +218,18 @@ class OutcomesController < BaseController
     case sent["title"]
     when "forgotten" then nil
     when "assigned" then @article.assign_attributes(sent)
+    when "redirected"
+      @article.assign_attributes(sent)
+      return redirect_to("/articles")
+    when "refused"
+      @article.assign_attributes(sent)
+      return head(:conflict)
+    when "own json"
+      @article.assign_attributes(sent)
+      return render(json: '{"queued":true}', status: 202)
+    when "untracked"
+      @article = UntrackedArticle.new({ "title" => "Untracked" })
+      return redirect_to("/articles")
     when "half"
       @article.update({ "body" => "another long body" })
       @article.assign_attributes(sent)
@@ -521,14 +538,26 @@ test "an update without a format is a success only when the record shows the sav
   id = an_article.id
   path = "/quiet/#{id}"
   assert_equal '406 {"error":"Not Acceptable"}', told(write("PATCH", path, '{"article":{"title":"forgotten"}}'))
-  assert_equal 406, write("PATCH", path, '{"article":{"title":"assigned"}}').status
-  # A save of something else is not a save of what was sent.
-  assert_equal 406, write("PATCH", path, '{"article":{"title":"half"}}').status
   assert_equal "First", Article.find(id).title
   sent = '{"article":{"title":"New"}}'
   assert_equal "200 {\"id\":#{id},\"title\":\"New\"}", told(write("PATCH", path, sent))
   # The same again: nothing to write, and the record holds what was sent.
   assert_equal 200, write("PATCH", path, sent).status
+end
+
+test "an update that leaves the record changed and unsaved is a 422, whatever page it answers" do
+  reset
+  path = "/quiet/#{an_article.id}"
+  unsaved = '422 {"error":"The record was not saved"}'
+  assert_equal unsaved, told(write("PATCH", path, '{"article":{"title":"redirected"}}'))
+  assert_equal unsaved, told(write("PATCH", path, '{"article":{"title":"assigned"}}'))
+  # A save of something else is not a save of what was sent.
+  assert_equal unsaved, told(write("PATCH", path, '{"article":{"title":"half"}}'))
+  # A refusal of the action's own, and JSON of its own, say more.
+  assert_equal '409 {"error":"Conflict"}', told(write("PATCH", path, '{"article":{"title":"refused"}}'))
+  assert_equal '202 {"queued":true}', told(write("PATCH", path, '{"article":{"title":"own json"}}'))
+  # A model that tracks no changes cannot tell: the action is believed.
+  assert_equal 200, write("PATCH", path, '{"article":{"title":"untracked"}}').status
 end
 
 test "a create whose record was not saved is a 422; without a record the action is believed" do

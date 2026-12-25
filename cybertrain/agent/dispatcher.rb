@@ -31,10 +31,11 @@ module Cybertrain
       attr_accessor :state_errors
       # @return [String] the messages as sentences
       attr_accessor :state_message
-      # @return [Boolean] whether the controller has a record of the tool's
-      attr_accessor :state_found
       # @return [Boolean] whether the database holds it
       attr_accessor :state_stored
+      # @return [Boolean] whether the record itself shows that the write did
+      #   not take place: a create's is not stored, an update's waits to be
+      attr_accessor :state_unsaved
       # @return [Boolean] whether the record itself shows that the write took
       #   place, whatever the action answered
       attr_accessor :state_proven
@@ -46,8 +47,8 @@ module Cybertrain
         @state_param = ""
         @state_errors = Result.no_errors
         @state_message = ""
-        @state_found = false
         @state_stored = false
+        @state_unsaved = false
         @state_proven = false
         @state_json = "{}"
       end
@@ -410,8 +411,8 @@ module Cybertrain
         # The action has no format to answer in. It has saved by then, or it
         # has not: only the record tells.
         no_format = write && status == 406
-        if tool.tool_kind == :create && state.state_found && !state.state_stored && (status < 400 || no_format)
-          return Result.failure(422, "The record was not saved") unless own_json?(response)
+        if state.state_unsaved && (status < 400 || no_format) && !own_json?(response)
+          return Result.failure(422, "The record was not saved")
         end
         return written(tool, ctx, state) if no_format && state.state_proven
         return refused_by_action(response) if status >= 400
@@ -440,7 +441,6 @@ module Cybertrain
         out = RecordState.new
         case value
         when Cybertrain::Model
-          out.state_found = true
           out.state_stored = value.persisted?
           errors = value.errors
           errors.keys.each { |name| out.state_errors[Key.string_of(name)] = errors[name].dup }
@@ -454,9 +454,13 @@ module Cybertrain
           sent.each { |name| names << name }
           out.state_json = value.to_json(only: names) if out.state_stored
           case tool.tool_kind
-          when :create then out.state_proven = out.state_stored
+          when :create
+            out.state_unsaved = !out.state_stored
+            out.state_proven = out.state_stored
           when :delete then out.state_proven = !out.state_stored
-          else out.state_proven = out.state_stored && update_saved?(value, tool, members, sent)
+          else
+            out.state_unsaved = value.changed?
+            out.state_proven = out.state_stored && update_saved?(value, tool, members, sent)
           end
         end
         out
