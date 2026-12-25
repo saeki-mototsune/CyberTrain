@@ -1,0 +1,336 @@
+ok   only POST is answered, before the token is asked for
+ok   a request without a valid access token is a 401, whatever else it has
+ok   an Origin is taken when its host is configured, another is a 403 before the token
+ok   without configured hosts no Origin is taken, the request's own Host least of all
+ok   a forwarded host is not believed for the Origin
+ok   a body that is not JSON is refused by its type, then by its text
+400 -32600 id=none A batch is not taken: send one message in each request
+400 -32600 id=none A batch is not taken: send one message in each request
+400 -32600 id=none The body must be a JSON-RPC message, an object
+400 -32600 id=none The body must be a JSON-RPC message, an object
+400 -32600 id=4 jsonrpc must be "2.0"
+400 -32600 id="x" jsonrpc must be "2.0"
+400 -32600 id=none method must be a string
+400 -32600 id=none method must be a string
+400 -32600 id=4 method must be a string
+400 -32600 id=4 params must be an object
+400 -32602 id=4 params._meta must be an object
+ok   a message that is not a single request or notification is refused
+ok   an id is a string or a 64-bit integer, and comes back as it was sent
+ok   a notification is taken without an answer, a request without an id is not run
+400 -32020 id=1 The header MCP-Protocol-Version is missing
+400 -32020 id=1 MCP-Protocol-Version is not the version in params._meta
+400 -32020 id=1 The header Mcp-Method is missing
+400 -32020 id=1 Mcp-Method is not the method of the body
+400 -32020 id=1 Mcp-Method is not the method of the body
+400 -32020 id=1 The header Mcp-Name is missing
+400 -32020 id=1 Mcp-Name is not params.name
+400 -32020 id=1 Mcp-Name is not params.name
+ok   the version, the method and the name in the headers have to be the body's
+ok   Mcp-Name may be Base64 between markers
+400 -32602 id=1 params._meta needs io.modelcontextprotocol/protocolVersion, a string
+400 -32602 id=1 params._meta needs io.modelcontextprotocol/clientCapabilities, an object
+400 -32602 id=1 params._meta needs io.modelcontextprotocol/protocolVersion and io.modelcontextprotocol/clientCapabilities
+400 -32602 id=1 params._meta needs io.modelcontextprotocol/clientCapabilities, an object
+{"jsonrpc":"2.0","id":1,"error":{"code":-32022,"message":"Unsupported protocol version","data":{"supported":["2026-07-28","2025-11-25","2025-06-18"],"requested":"2027-01-01"}}}
+ok   _meta needs its version and its capabilities, and a version the server has
+200 {"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","supportedVersions":["2026-07-28","2025-11-25","2025-06-18"],"capabilities":{"tools":{}},"ttlMs":300000,"cacheScope":"private","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"blog","version":"v12"}}}}
+ok   server/discover says what the server is
+ok   an unknown method is a 404, and so are those the protocol dropped
+{
+  "resultType": "complete",
+  "tools": [
+    {
+      "name": "articles_list",
+      "title": "List articles",
+      "description": "List articles.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "articles_create",
+      "title": "Create one article",
+      "description": "Create one article.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Must be unique."
+          },
+          "body": {
+            "type": "string",
+            "minLength": 10
+          }
+        },
+        "required": [
+          "title",
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "articles_get",
+      "title": "Get one article",
+      "description": "Get one article.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "articles_update",
+      "title": "Update one article",
+      "description": "Update one article. The application also checks: title_is_polite.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Must be unique."
+          },
+          "body": {
+            "type": "string",
+            "minLength": 10
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "articles_delete",
+      "title": "Delete one article",
+      "description": "Delete one article.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "schedules_update",
+      "title": "Update one schedule",
+      "description": "Update one schedule.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slots_attributes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "limited_list",
+      "title": "List limited",
+      "description": "List limited.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "pages_get",
+      "title": "Get one page",
+      "description": "Get one page.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "quiet_create",
+      "title": "Create one quiet",
+      "description": "Create one quiet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "how": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    }
+  ],
+  "ttlMs": 300000,
+  "cacheScope": "private",
+  "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+      "name": "blog",
+      "version": "v12"
+    }
+  }
+}
+ok   tools/list has every tool, in the order of the routes, on one page
+200 {"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","content":[{"type":"text","text":"{\"articles\":[{\"id\":1,\"title\":\"a \\\"b\\\" é\"}]}"}],"isError":false,"structuredContent":{"articles":[{"id":1,"title":"a \"b\" é"}]},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"blog","version":"v12"}}}}
+ok   a read answers its JSON as an object and as text
+ok   writes answer the record, and each call leaves one line
+ok
+{"message":"The action finished, but its record could not be read: nothing confirms that it was saved."}
+ok   a write that shows no record says that nothing confirms it
+ok   a page is a text, cut when it is long, and bytes are not repeated
+ok   JSON of any encoding is answered, and what JSON does not allow is not repeated
+ok   a long refusal is cut and says so, and bytes that are no text are cleaned
+ok   a failure after the action is a result that says it may have saved
+ok   a read whose answer cannot be made says nothing of a save
+ok   a failure of the server itself is an error of the protocol, without its text
+error
+The call was refused. Correct this and call again:
+title: can't be blank
+body: is too short (minimum is 10 characters)
+error
+The call was refused. Correct this and call again:
+title: must be a string
+s3cret: is not an argument of this tool
+error
+There is nothing to write: give at least one of title, body.
+error
+Not Found. Check the id.
+error
+Conflict.
+The application answered: {"reason":"it is locked"}
+error
+Editors only. The owner of the access token may not do this: the same call will be refused again.
+error
+Internal server error.
+error
+Redirected to /articles.
+[articles_create] POST /articles # (title body) invalid 422
+[articles_create] POST /articles # (title) invalid 422
+[articles_create] POST /articles # () invalid 422
+[articles_get] GET /articles/:id #999 (id) refused 404
+[pages_get] GET /pages/:id #refused (id) refused 409
+[pages_get] GET /pages/:id #forbidden (id) refused 403
+[pages_get] GET /pages/:id #broken (id) error 500
+[pages_get] GET /pages/:id #elsewhere (id) redirected 302
+ok   a refusal is a result the model can act on
+error
+Internal server error. Read the records before you try again: it may have saved.
+error
+The action has no answer in a format a program reads; it may have saved its changes. Read the records before you try again: it may have saved.
+error
+Service Unavailable. Wait 7 seconds before you call again.
+The application answered: {"error":"busy"}
+ok   a write that failed says what may have been saved
+ok   a limit of the action is a result, the token's own a 429
+ok   an unknown tool and params without a name are errors of the protocol
+ok   arguments that are no object leave one line, without a value
+ok   a call without arguments is a call with none
+ok   the path is a setting, and an empty one leaves it to the application
+agent_path ("/mcp") is the path of the route GET /mcp: give the MCP server another path (CYBERTRAIN_AGENT_PATH, or "" to turn it off)
+ok   a route of the application's at the path is refused at boot
+ok   the paths of the server and the document are their own, where there are tools
+ok   without a tool the application may have those paths
+ok   boot stops at such a route, and goes on with another path
+35 tests, 212 assertions, 0 failures

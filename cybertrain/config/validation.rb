@@ -503,23 +503,25 @@ module Cybertrain
     end
 
     # The error Application#boot reports when agent_rate_limit or
-    # agent_failure_limit is below 0 (0 is off), or openapi_path is neither
-    # "" nor a path of its own starting with "/" (the document is answered
-    # before the health check and the stream endpoint, and would hide them);
-    # "" when all are fine.
+    # agent_failure_limit is below 0 (0 is off), or openapi_path or
+    # agent_path is neither "" nor starts with "/"; "" when all are fine.
+    # That they are no other path of the framework is AgentFeature's to say:
+    # without an `agent:` route neither is served.
     def agent_error
       return "agent_rate_limit must be 0 (off) or more (got #{@agent_rate_limit})" if @agent_rate_limit < 0
       return "agent_failure_limit must be 0 (off) or more (got #{@agent_failure_limit})" if @agent_failure_limit < 0
 
-      path = @openapi_path
-      return "" if path.empty?
-      unless path.start_with?("/")
-        return "openapi_path must start with \"/\" (or be \"\" to turn the document off), got #{path.inspect}"
-      end
-      return "openapi_path must differ from health_path (both are #{path.inspect})" if path == @health_path
-      return "openapi_path must differ from stream_path (both are #{path.inspect})" if path == @stream_path
+      problem = agent_path_problem("openapi_path", @openapi_path, "document")
+      return problem unless problem.empty?
 
-      ""
+      agent_path_problem("agent_path", @agent_path, "MCP server")
+    end
+
+    # What is wrong with a path of agent_error's, whose setting is `name`.
+    def agent_path_problem(name, path, what)
+      return "" if path.empty? || path.start_with?("/")
+
+      "#{name} must start with \"/\" (or be \"\" to turn the #{what} off), got #{path.inspect}"
     end
 
     # The error Application#boot reports when feed_status_interval,

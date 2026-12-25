@@ -21,7 +21,8 @@
 #                and a new address that takes effect once its own link is
 #                opened
 #   agent-tokens generate authentication, then generate agent_tokens: a token
-#                issued on the served page, used by a program with curl,
+#                issued on the served page, used by a program with curl and
+#                by the official MCP SDK's client (which needs Node.js),
 #                listed and revoked by the command, and issued by it (the
 #                probes of the variants above are not repeated)
 #   upgrade04    the four below, one after another. Each starts from its
@@ -70,7 +71,7 @@
 #
 # The scenarios are in script/e2e.d/: auth_served.sh (signup, invite,
 # confirmable, one function a part of what is served), auth_agent_tokens.sh
-# (agent-tokens), auth_upgrade04.sh
+# (agent-tokens), mcp_client.sh (its MCP client), auth_upgrade04.sh
 # (the four upgrades), auth.sh (what they share: build_and_test, the SMTP
 # receiver, the fixture's copies), on lib.sh (what every end-to-end script
 # shares: progress lines, failures, the CLI, the server).
@@ -117,6 +118,8 @@ e2e_use_cli
 . "$ROOT/script/e2e.d/auth_served.sh"
 # shellcheck source=script/e2e.d/auth_agent_tokens.sh
 . "$ROOT/script/e2e.d/auth_agent_tokens.sh"
+# shellcheck source=script/e2e.d/mcp_client.sh
+. "$ROOT/script/e2e.d/mcp_client.sh"
 # shellcheck source=script/e2e.d/auth_upgrade04.sh
 . "$ROOT/script/e2e.d/auth_upgrade04.sh"
 
@@ -172,6 +175,7 @@ run_agent_tokens() {
   served_start
   tokens_page
   tokens_program
+  tokens_mcp
   tokens_command
   stop_server
   unset CYBERTRAIN_SECRET_KEY_BASE

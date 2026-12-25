@@ -2,6 +2,7 @@ ok   an action with JSON answers it as it is
 ok   an action without JSON answers its page, without the layout
 ok   HEAD runs the GET tool
 ok   a create that redirects is a 201 with the record and its place
+ok   a create under a glob names the record's place with the segment that was sent
 ok   an update that redirects is a 200 with what was sent
 ok   a delete is a 204
 ok   a record with errors is a 422 with them, whether the action rendered or redirected
@@ -42,4 +43,4 @@ ok   what cannot be read is a 400 in JSON, with a line
 ok   the dispatcher runs a named tool with a body of its own
 ok   a call leaves the caller's locale and log scope as they were
 ok   no token is in the log
-44 tests, 207 assertions, 0 failures
+45 tests, 210 assertions, 0 failures

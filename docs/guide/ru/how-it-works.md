@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 219401d487adfa5038db2569ea4736d4f09aaa6c42d41b2d1e6fdb2b75160815
+source_sha256: e072d5302e91723ee1bfc94b84ee09ba2210c9d124ca255f8ed0536c4655eeed
 ---
 
 # Как это работает
@@ -147,7 +147,7 @@ Spinel анализирует каждый файл, который требуе
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`; загружает почту и задачи |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` в контроллерах; загружает кэш |
-| `require "cybertrain/agent"` | токены доступа для ИИ-агентов и других программ и `/openapi.json` ([ИИ-агенты и другие программы](agents.md)); загружает `rate_limit` и кэш |
+| `require "cybertrain/agent"` | токены доступа для ИИ-агентов и других программ, сервер MCP на `/mcp` и `/openapi.json` ([ИИ-агенты и другие программы](agents.md)); загружает `rate_limit` и кэш |
 | `require "cybertrain/telemetry"` | отправитель телеметрии: `CYBERTRAIN_TELEMETRY_DSN` отправляет каждый отчёт об ошибке в сборщик, который принимает протокол конвертов, GlitchTip или сервис, совместимый с Sentry ([Отчёты об ошибках](logs-and-errors.md#error-reporting)); загружает `HttpClient` и TLS. Только в `bin/<app>.rb` |
 | `require "cybertrain"` | все строки выше (а значит, через отправитель телеметрии, и `HttpClient` с TLS); `cybertrain/websocket` и `cybertrain/sse` остаются отдельными строками |
 

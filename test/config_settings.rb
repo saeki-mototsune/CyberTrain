@@ -838,12 +838,35 @@ test "openapi_path and its checks" do
   conf.openapi_path = "openapi.json"
   assert_equal "openapi_path must start with \"/\" (or be \"\" to turn the document off), got \"openapi.json\"",
                conf.agent_error
+  # With an `agent:` route this one stops the boot (test/agent_mcp.rb).
   conf.openapi_path = conf.health_path
-  assert_equal "openapi_path must differ from health_path (both are \"/up\")", conf.agent_error
-  conf.openapi_path = conf.stream_path
-  assert_equal "openapi_path must differ from stream_path (both are \"/cybertrain/stream\")", conf.agent_error
+  assert_equal "", conf.agent_error
+end
+
+test "agent_path and its checks" do
+  ENV.delete("CYBERTRAIN_AGENT_PATH")
+  assert_equal "/mcp", Cybertrain::Config.new.agent_path
+  ENV["CYBERTRAIN_AGENT_PATH"] = ""
+  conf = Cybertrain::Config.new
+  assert_equal "", conf.agent_path
+  assert_equal "", conf.agent_error
+  ENV["CYBERTRAIN_AGENT_PATH"] = "/api/mcp"
+  conf = Cybertrain::Config.new
+  assert_equal "/api/mcp", conf.agent_path
+  assert_equal "", conf.agent_error
+  ENV.delete("CYBERTRAIN_AGENT_PATH")
+
+  conf.agent_path = "mcp"
+  assert_equal "agent_path must start with \"/\" (or be \"\" to turn the MCP server off), got \"mcp\"", conf.agent_error
+  # An application without an `agent:` route has its own use for the path.
+  conf.agent_path = "/mcp"
+  conf.health_path = "/mcp"
+  assert_equal "", conf.agent_error
+  # Without the document the MCP server's path is checked all the same.
+  conf.openapi_path = ""
+  assert_equal "", conf.agent_error
+  conf.agent_path = "mcp"
+  assert conf.agent_error.start_with?("agent_path must start")
 end
 
 Cybertrain::Test.run!
-
-# cybertrain-test: standalone -- prints the settings table, which lists every setting the program declares, other tests' included (D143)

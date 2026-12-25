@@ -1,5 +1,5 @@
 ---
-source_sha256: 219401d487adfa5038db2569ea4736d4f09aaa6c42d41b2d1e6fdb2b75160815
+source_sha256: e072d5302e91723ee1bfc94b84ee09ba2210c9d124ca255f8ed0536c4655eeed
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -102,7 +102,7 @@ Spinel は、プログラムが require したすべてのファイルを解析�
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`。メーラーとジョブも読み込む |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | コントローラーの `rate_limit`。キャッシュも読み込む |
-| `require "cybertrain/agent"` | AI エージェントなどのプログラム用のアクセストークンと `/openapi.json`（[AI エージェントとほかのプログラム](agents.md)）。`rate_limit` とキャッシュを読み込みます |
+| `require "cybertrain/agent"` | AI エージェントなどのプログラム用のアクセストークン、`/mcp` の MCP サーバー、`/openapi.json`（[AI エージェントとほかのプログラム](agents.md)）。`rate_limit` とキャッシュを読み込みます |
 | `require "cybertrain/telemetry"` | テレメトリーの送信側：`CYBERTRAIN_TELEMETRY_DSN` で各エラー報告を、エンベロープのプロトコルを受け付けるコレクター（GlitchTip や Sentry 互換のサービス）に送る（[エラー報告](logs-and-errors.md#error-reporting)）。`HttpClient` と TLS を読み込む。`bin/<app>.rb` だけに書く |
 | `require "cybertrain"` | 上のすべての行（テレメトリーの送信側を通じて `HttpClient` と TLS も）。`cybertrain/websocket` と `cybertrain/sse` は別の行のまま |
 

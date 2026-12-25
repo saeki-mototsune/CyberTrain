@@ -1,13 +1,14 @@
 ---
-description: "Let AI agents and other programs call your app's existing actions as one of its users: agent: true on a route, a token per program, OpenAPI and an audit log."
+description: "Let AI agents and other programs call your app's existing actions as one of its users: agent: true on a route, a token per program, MCP, OpenAPI and an audit log."
 ---
 # AI agents and other programs
 
 An AI agent, a script or another service can call the actions your application
 already has, as one of its users. You mark a route with `agent: true`, a user
-issues a token, and the program sends it with each request. This page covers
-the setup, what a program can send and what it gets back, the tokens, and the
-log of what programs did.
+issues a token, and the program sends it with each request, over plain HTTP or
+as an MCP client. This page covers the setup, what a program can send and what
+it gets back, connecting an AI agent, the tokens, and the log of what programs
+did.
 
 ## Setting it up
 
@@ -48,7 +49,9 @@ Content-Type: application/json; charset=utf-8
 ```
 
 The scaffold's `create` answered a redirect, as it does for a browser, and the
-framework turned that into the 201. The controller has not changed.
+framework turned that into the 201. The controller has not changed. To give
+the same to Claude Code or another agent, see [Connecting an AI
+agent](#connecting-an-ai-agent).
 
 ### What the generator writes
 
@@ -82,8 +85,8 @@ Nothing, until a route says so. `agent:` is an option of `resources` and
   resources :drafts,   agent: [:index, :show, :update, :destroy]   # a delete only when it is named
 ```
 
-Each action opened this way is a *tool* with a name, which the log and the
-OpenAPI document use:
+Each action opened this way is a *tool* with a name, which agents, the log and
+the OpenAPI document use:
 
 | Action | Request | Tool |
 | --- | --- | --- |
@@ -296,6 +299,129 @@ that says so, and the log has `unconfirmed`:
 
 Keep the record in `@article`, as the scaffold does.
 
+## Connecting an AI agent
+
+Claude Code, Cursor, Copilot in VS Code and other agents call tools over the
+Model Context Protocol (MCP). An application with `agent:` routes answers it
+at `/mcp`, in the same binary, with the [tools](#what-a-program-can-call)
+those routes open. The agent needs the address and a token:
+
+```console terminal — any directory
+$ export BLOG_TOKEN=ctat_...
+$ claude mcp add --transport http blog http://127.0.0.1:3000/mcp \
+    --header "Authorization: Bearer $BLOG_TOKEN"
+$ claude mcp list
+Checking MCP server health…
+
+blog: http://127.0.0.1:3000/mcp (HTTP) - √ Connected
+```
+
+Ask for something in plain words, such as "write an article about our new
+office", and Claude Code calls `articles_create`. The shell puts the token
+itself into that command, and Claude Code keeps it in its settings in your
+home directory. The other clients below read it from the environment.
+
+### Other clients
+
+Cursor reads `~/.cursor/mcp.json`, or `.cursor/mcp.json` in a project:
+
+```json ~/.cursor/mcp.json
+{
+  "mcpServers": {
+    "blog": {
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "Authorization": "Bearer ${env:BLOG_TOKEN}" }
+    }
+  }
+}
+```
+
+Copilot in VS Code reads `~/.copilot/mcp-config.json`, or `.mcp.json` at the
+root of a workspace. `.vscode/mcp.json` has another format and belongs to an
+older kind of session.
+
+```json ~/.copilot/mcp-config.json
+{
+  "mcpServers": {
+    "blog": {
+      "type": "http",
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "Authorization": "Bearer ${BLOG_TOKEN}" },
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+Both editors see the variable only when it was set before they started. Never
+commit a token itself.
+
+A program of your own can use an official SDK. This is the TypeScript one, `npm
+install @modelcontextprotocol/client@2.6.0`:
+
+```js agent.mjs
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+
+const headers = { Authorization: `Bearer ${process.env.BLOG_TOKEN}` };
+const url = new URL("http://127.0.0.1:3000/mcp");
+const client = new Client({ name: "reporter", version: "1.0.0" }, { versionNegotiation: { mode: "auto" } });
+await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }));
+
+const made = await client.callTool({
+  name: "articles_create",
+  arguments: { title: "From an agent", body: "Written over MCP." },
+});
+console.log(made.isError, made.structuredContent);
+await client.close();
+```
+
+CyberTrain's own tests call an application with this SDK, and Claude Code has
+been tried by hand. The formats for Cursor and VS Code come from their
+documentation in December 2026.
+
+### What the agent sees
+
+<!-- list: points -->
+- The arguments stand side by side, without the level a form has: `{"id": 1,
+  "title": "..."}`.
+- An answer in JSON comes as fields and as text, a list under its name:
+  `{"articles": [...]}`. A page without JSON is its HTML, cut after 40,000
+  characters, so [answer reads with JSON](#answer-reads-with-json).
+- What is a 403, 404 or 422 for other programs is a result marked as an
+  error, with a text the agent can act on.
+- Each tool says whether it only reads and whether it destroys something. An
+  update counts as destroying, since the old value is gone. Many clients ask
+  before such a call.
+- The list has every tool, also those a `before_action` refuses to the
+  token's owner.
+
+```text
+The call was refused. Correct this and call again:
+title: can't be blank
+body: is too short (minimum is 10 characters)
+```
+
+The address takes `POST` only. It speaks the protocol's versions 2026-07-28,
+2025-11-25 and 2025-06-18, with a JSON answer to each request and no event
+stream.
+
+### Clients that cannot connect
+
+<!-- list: points -->
+- **ChatGPT** signs in with OAuth or not at all, and takes no fixed token.
+- **claude.ai, Claude Desktop and the mobile apps** add a server through
+  OAuth. A fixed header is a beta for some organizations, and it is one token
+  for all members, so the log would name the same user for everyone.
+- **A web page** sends an `Origin`. It is accepted only while the
+  host check is on (in development, and wherever
+  [`CYBERTRAIN_HOSTS`](requests.md#content-security-policy-force_ssl-and-hosts)
+  is set), and only for a host in that variable or for `localhost`,
+  `127.0.0.1` and `[::1]`; otherwise the answer is a 403. There are no CORS
+  headers either, so the page has to come from the application itself.
+  The variable turns on the host check for the whole application: name every
+  host it is reached under. Agents outside a browser send no `Origin` and need
+  none of this.
+
 ## Tokens
 
 A token is `ctat_` and 32 characters. The database keeps its SHA-256 digest,
@@ -356,8 +482,8 @@ user.id).order(id: :desc)` lists what programs did for a user.
 
 A write gets its row before the action runs. If the row cannot be written, the
 write is refused with a 503. A row outlives its token and its user. Requests
-with an invalid token, those past the limit of the token, and those for
-`/openapi.json` leave no row.
+with an invalid token, those past the limit of the token, those for
+`/openapi.json` and an agent's request for the list of tools leave no row.
 
 The table grows with every call, so prune it now and then:
 
@@ -414,6 +540,7 @@ token, also those whose `before_action` would refuse the owner.
 | `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60` requests a minute per token |
 | `CYBERTRAIN_AGENT_FAILURE_LIMIT` | `agent_failure_limit` | `20` requests a minute with an invalid token per client address. After that a valid token from the address waits too |
 | `CYBERTRAIN_OPENAPI_PATH` | `openapi_path` | `"/openapi.json"`; an empty value turns the document off |
+| `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`; an empty value turns the MCP server off. A route of your own at the path stops the boot |
 
 `0` turns a limit off. The `rate_limit` of a controller counts as well, for
 programs and browsers alike. Behind a proxy, set the [trusted
@@ -433,7 +560,8 @@ so serve the application over https.
 - There are no bulk operations and no uploads.
 - An action that streams its answer is a 406.
 - There is no OAuth: a service that connects only by OAuth cannot use these
-  tokens.
+  tokens ([Clients that cannot connect](#clients-that-cannot-connect)).
+- The MCP server has tools only: no resources, prompts or notifications.
 - Reads go to the primary database, also with
   [replicas](models.md#read-replicas).
 
@@ -443,6 +571,9 @@ so serve the application over https.
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | The generator has not run, or `app/models/agent_token.rb` or `agent_event.rb` is gone |
 | 401 `The access token is not valid` | The token expired, was revoked or went with an old password: `./blog agent_token:list EMAIL`. Some proxies drop the `Authorization` header |
+| 401 `An access token is required` at `/mcp` | The client sent no `Authorization` header. When its configuration names a variable, the variable was not set where the client started |
+| 403 `This Origin may not use the MCP server` | The client runs in a web page whose host is not in `CYBERTRAIN_HOSTS` |
+| `agent_path ("/mcp") is the path of the route ...` at boot | The application has a route there: move the MCP server with `CYBERTRAIN_AGENT_PATH` |
 | A 303 to `/session/new`, or a 403 `Invalid authenticity token` on a write | No `Authorization` header arrived, so the request was a browser's |
 | 403 `This action is not open to access tokens` | `resume_session` lacks the line `return resume_agent if agent_request?`: run `cybertrain generate agent_tokens` again |
 | 403 `Not allowed` | A `before_action` redirected the token's owner. Set `flash[:alert]` there to say why |

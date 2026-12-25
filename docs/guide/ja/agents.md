@@ -1,10 +1,10 @@
 ---
-description: "AI エージェントなどのプログラムが、アプリの既存のアクションをユーザーとして呼べるようにします。ルートの agent: true、プログラムごとのトークン、OpenAPI、監査ログ。"
-source_sha256: beb4adf64c54bfb92a7c718dedef6c845ffa2a017837a33bb33f51e57d2266bc
+description: "AI エージェントなどのプログラムが、アプリの既存のアクションをユーザーとして呼べるようにします。ルートの agent: true、プログラムごとのトークン、MCP、OpenAPI、監査ログ。"
+source_sha256: e91561f6b25759413c15bc9a6c4c893b63045dea5cfca0329fed9c36221ebe05
 ---
 # AI エージェントとほかのプログラム
 
-AI エージェント、スクリプト、ほかのサービスは、アプリケーションがすでに持つアクションを、そのユーザーの一人として呼び出せます。ルートに `agent: true` を付け、ユーザーがトークンを発行し、プログラムはそれをリクエストごとに送ります。このページでは、準備のしかた、プログラムが送れるものと受け取るもの、トークン、プログラムが行ったことの記録を説明します。
+AI エージェント、スクリプト、ほかのサービスは、アプリケーションがすでに持つアクションを、そのユーザーの一人として呼び出せます。ルートに `agent: true` を付け、ユーザーがトークンを発行し、プログラムはそれをリクエストごとに、普通の HTTP で、または MCP クライアントとして送ります。このページでは、準備のしかた、プログラムが送れるものと受け取るもの、AI エージェントのつなぎ方、トークン、プログラムが行ったことの記録を説明します。
 
 ## 準備する
 
@@ -39,7 +39,7 @@ Content-Type: application/json; charset=utf-8
 {"id":1,"title":"From a program","body":"Written with a token."}
 ```
 
-スキャフォールドの `create` は、ブラウザーに対するときと同じくリダイレクトで答えました。それをフレームワークが 201 に変えています。コントローラーは変わっていません。
+スキャフォールドの `create` は、ブラウザーに対するときと同じくリダイレクトで答えました。それをフレームワークが 201 に変えています。コントローラーは変わっていません。同じことを Claude Code などのエージェントにさせるには、[AI エージェントをつなぐ](#connecting-an-ai-agent)を見てください。
 
 ### ジェネレーターが書き出すもの
 
@@ -61,7 +61,7 @@ Content-Type: application/json; charset=utf-8
   resources :drafts,   agent: [:index, :show, :update, :destroy]   # 削除は指定したときだけ
 ```
 
-こうして開いたアクションは、それぞれ名前を持つ*ツール*になります。名前は記録と OpenAPI 文書で使われます：
+こうして開いたアクションは、それぞれ名前を持つ*ツール*になります。名前はエージェント、記録、OpenAPI 文書で使われます：
 
 | アクション | リクエスト | ツール |
 | --- | --- | --- |
@@ -233,6 +233,98 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 
 スキャフォールドと同じく、レコードは `@article` に入れてください。
 
+## AI エージェントをつなぐ
+
+Claude Code、Cursor、VS Code の Copilot などのエージェントは、Model Context Protocol（MCP）でツールを呼び出します。`agent:` の付いたルートがあるアプリケーションは、同じバイナリのまま `/mcp` でこれに応え、そのルートが開いた[ツール](#what-a-program-can-call)を提供します。エージェントに渡すのは、アドレスとトークンです：
+
+```console ターミナル — 任意のディレクトリ
+$ export BLOG_TOKEN=ctat_...
+$ claude mcp add --transport http blog http://127.0.0.1:3000/mcp \
+    --header "Authorization: Bearer $BLOG_TOKEN"
+$ claude mcp list
+Checking MCP server health…
+
+blog: http://127.0.0.1:3000/mcp (HTTP) - √ Connected
+```
+
+あとは「新しいオフィスについて記事を書いて」のように普通の言葉で頼めば、Claude Code が `articles_create` を呼び出します。このコマンドにはシェルがトークンそのものを埋め込み、Claude Code はそれをホームディレクトリの設定に保存します。次に挙げるほかのクライアントは、トークンを環境変数から読みます。
+
+### ほかのクライアント
+
+Cursor は `~/.cursor/mcp.json`、またはプロジェクトの `.cursor/mcp.json` を読みます：
+
+```json ~/.cursor/mcp.json
+{
+  "mcpServers": {
+    "blog": {
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "Authorization": "Bearer ${env:BLOG_TOKEN}" }
+    }
+  }
+}
+```
+
+VS Code の Copilot は `~/.copilot/mcp-config.json`、またはワークスペース直下の `.mcp.json` を読みます。`.vscode/mcp.json` は書式が違い、古い種類のセッションのためのものです。
+
+```json ~/.copilot/mcp-config.json
+{
+  "mcpServers": {
+    "blog": {
+      "type": "http",
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "Authorization": "Bearer ${BLOG_TOKEN}" },
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+どちらのエディターも、起動する前に設定された変数しか読めません。トークンそのものは決してコミットしないでください。
+
+自作のプログラムからは公式の SDK を使えます。これは TypeScript のもので、`npm install @modelcontextprotocol/client@2.6.0` で入ります：
+
+```js agent.mjs
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+
+const headers = { Authorization: `Bearer ${process.env.BLOG_TOKEN}` };
+const url = new URL("http://127.0.0.1:3000/mcp");
+const client = new Client({ name: "reporter", version: "1.0.0" }, { versionNegotiation: { mode: "auto" } });
+await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }));
+
+const made = await client.callTool({
+  name: "articles_create",
+  arguments: { title: "From an agent", body: "Written over MCP." },
+});
+console.log(made.isError, made.structuredContent);
+await client.close();
+```
+
+CyberTrain 自身のテストはこの SDK でアプリケーションを呼び出していて、Claude Code は手作業で接続を確かめました。Cursor と VS Code の書式は、2026 年 12 月時点のそれぞれのドキュメントによるものです。
+
+### エージェントから見えるもの
+
+<!-- list: points -->
+- 引数は、フォームにある階層を省いて並べます：`{"id": 1, "title": "..."}`。
+- JSON の応答は、フィールドとテキストの両方で届きます。一覧は名前の下に入ります：`{"articles": [...]}`。JSON のないページは HTML のまま届き、40,000 文字で切られるので、[読み取りには JSON で答えて](#answer-reads-with-json)ください。
+- ほかのプログラムなら 403、404、422 になるものは、エラーの印が付いた結果として届きます。エージェントが次の手を決められる文章が付きます。
+- どのツールも、読み取るだけか、何かを壊すかを示します。更新は、元の値が失われるので壊すほうに入ります。そうした呼び出しの前に確認を求めるクライアントは多くあります。
+- 一覧にはすべてのツールが並びます。`before_action` がトークンの持ち主を拒否するツールも同じです。
+
+```text
+The call was refused. Correct this and call again:
+title: can't be blank
+body: is too short (minimum is 10 characters)
+```
+
+このアドレスが受け付けるのは `POST` だけです。プロトコルの版は 2026-07-28、2025-11-25、2025-06-18 に対応し、リクエストごとに 1 つの JSON で答えます。イベントストリームはありません。
+
+### 接続できないクライアント
+
+<!-- list: points -->
+- **ChatGPT** の認証は OAuth か、認証なしかのどちらかで、固定のトークンを受け付けません。
+- **claude.ai、Claude Desktop、モバイルアプリ**は OAuth でサーバーを追加します。固定のヘッダーは一部の組織向けのベータで、全員が 1 つのトークンを共有するため、誰が使っても記録には同じユーザーが残ります。
+- **ウェブページ**は `Origin` を送ります。受け付けるのは、ホストの検査が働いているとき（開発環境と、[`CYBERTRAIN_HOSTS`](requests.md#content-security-policy-force_ssl-and-hosts) を設定した環境）に、この変数にあるホストか `localhost`、`127.0.0.1`、`[::1]` から来たものだけで、それ以外は 403 です。CORS ヘッダーも返さないので、ページはアプリケーション自身が配信するものに限られます。この変数を設定するとアプリケーション全体でホストの検査が始まるため、使われるホスト名をすべて書いてください。ブラウザーの外で動くエージェントは `Origin` を送らないので、どれも必要ありません。
+
 ## トークン
 
 トークンは `ctat_` と 32 文字です。データベースにあるのはその SHA-256 ダイジェストだけなので、なくしたトークンをもう一度表示することはできません。失効させて、新しく発行してください。プログラムごとに別のトークンを使えば、1 つだけを失効させられます。
@@ -278,7 +370,7 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 
 `AgentEvent` は普通のモデルです：`AgentEvent.where(user_id: user.id).order(id: :desc)` で、プログラムがあるユーザーとして行ったことを一覧できます。
 
-書き込みの行は、アクションが動く前に書かれます。行を書けなければ、書き込みは 503 で拒否されます。行は、トークンやユーザーがなくなっても残ります。無効なトークンのリクエスト、トークンの上限を超えたリクエスト、`/openapi.json` へのリクエストは行を残しません。
+書き込みの行は、アクションが動く前に書かれます。行を書けなければ、書き込みは 503 で拒否されます。行は、トークンやユーザーがなくなっても残ります。無効なトークンのリクエスト、トークンの上限を超えたリクエスト、`/openapi.json` へのリクエスト、エージェントがツールの一覧を求めるリクエストは行を残しません。
 
 テーブルは呼び出しのたびに大きくなるので、ときどき古い行を削除してください：
 
@@ -327,6 +419,7 @@ JSON Schema で表せない規則（`uniqueness`、正規表現の `format:`、`
 | `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | トークンごとに毎分 `60` リクエスト |
 | `CYBERTRAIN_AGENT_FAILURE_LIMIT` | `agent_failure_limit` | 無効なトークンのリクエストを、クライアントのアドレスごとに毎分 `20`。それを超えると、そのアドレスからは有効なトークンも待たされます |
 | `CYBERTRAIN_OPENAPI_PATH` | `openapi_path` | `"/openapi.json"`。空にすると文書を出しません |
+| `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`。空にすると MCP サーバーを出しません。そのパスに自分のルートがあると、起動が止まります |
 
 `0` で制限を外します。コントローラーの `rate_limit` も、プログラムとブラウザーの両方に働きます。プロキシの後ろでは、[信頼するプロキシ](requests.md#rate-limiting-and-the-client-address)を設定してください。設定しなければ、すべてのクライアントが 1 つのアドレスとして数えられます。
 
@@ -339,7 +432,8 @@ JSON Schema で表せない規則（`uniqueness`、正規表現の `format:`、`
 - `POST /articles/1/publish` のような自作のアクションは開けません。カラムの `update` で代えられることがあります。
 - 一括操作とアップロードはありません。
 - 応答をストリーミングするアクションは 406 になります。
-- OAuth はありません。OAuth でしか接続できないサービスは、このトークンを使えません。
+- OAuth はありません。OAuth でしか接続できないサービスは、このトークンを使えません（[接続できないクライアント](#clients-that-cannot-connect)）。
+- MCP サーバーが持つのはツールだけです。リソース、プロンプト、通知はありません。
 - [レプリカ](models.md#read-replicas)があっても、読み取りは主データベースに行きます。
 
 ## トラブルシューティング
@@ -348,6 +442,9 @@ JSON Schema で表せない規則（`uniqueness`、正規表現の `format:`、`
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | ジェネレーターを実行していないか、`app/models/agent_token.rb` か `agent_event.rb` がありません |
 | 401 `The access token is not valid` | トークンが期限切れか、失効したか、古いパスワードと一緒になくなりました：`./blog agent_token:list EMAIL`。プロキシが `Authorization` ヘッダーを落とすこともあります |
+| `/mcp` での 401 `An access token is required` | クライアントが `Authorization` ヘッダーを送っていません。設定が変数を参照している場合は、クライアントを起動した環境にその変数がありません |
+| 403 `This Origin may not use the MCP server` | クライアントがウェブページの中で動いていて、そのホストが `CYBERTRAIN_HOSTS` にありません |
+| 起動時の `agent_path ("/mcp") is the path of the route ...` | アプリケーションのルートがそのパスを使っています：`CYBERTRAIN_AGENT_PATH` で MCP サーバーを移します |
 | `/session/new` への 303、または書き込みの 403 `Invalid authenticity token` | `Authorization` ヘッダーが届かず、ブラウザーのリクエストとして扱われました |
 | 403 `This action is not open to access tokens` | `resume_session` に `return resume_agent if agent_request?` の行がありません：`cybertrain generate agent_tokens` をもう一度実行します |
 | 403 `Not allowed` | `before_action` がトークンの持ち主をリダイレクトしました。理由を伝えるには、そこで `flash[:alert]` を設定します |

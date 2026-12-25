@@ -1,15 +1,15 @@
 ---
-description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, OpenAPI et un journal."
-source_sha256: beb4adf64c54bfb92a7c718dedef6c845ffa2a017837a33bb33f51e57d2266bc
+description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, MCP, OpenAPI et un journal."
+source_sha256: e91561f6b25759413c15bc9a6c4c893b63045dea5cfca0329fed9c36221ebe05
 ---
 # Agents IA et autres programmes
 
 Un agent IA, un script ou un autre service peut appeler les actions que votre
 application a déjà, comme l’un de ses utilisateurs. Vous marquez une route
 avec `agent: true`, un utilisateur émet un jeton, et le programme l’envoie
-avec chaque requête. Cette page décrit la mise en place, ce qu’un programme
-peut envoyer et ce qu’il reçoit, les jetons, et le journal de ce que les
-programmes ont fait.
+avec chaque requête, en simple HTTP ou comme client MCP. Cette page décrit la
+mise en place, ce qu’un programme peut envoyer et ce qu’il reçoit, la connexion
+d’un agent IA, les jetons, et le journal de ce que les programmes ont fait.
 
 ## Mise en place
 
@@ -51,6 +51,8 @@ Content-Type: application/json; charset=utf-8
 
 Le `create` du scaffold a répondu par une redirection, comme il le fait pour
 un navigateur, et le framework en a fait ce 201. Le contrôleur n’a pas changé.
+Pour offrir la même chose à Claude Code ou à un autre agent, voyez [Connecter un
+agent IA](#connecting-an-ai-agent).
 
 ### Ce qu’écrit le générateur
 
@@ -86,8 +88,8 @@ et `resource`&nbsp;:
   resources :drafts,   agent: [:index, :show, :update, :destroy]   # une suppression seulement si elle est nommée
 ```
 
-Chaque action ouverte ainsi est un *outil* qui porte un nom, employé par le
-journal et le document OpenAPI&nbsp;:
+Chaque action ouverte ainsi est un *outil* qui porte un nom, employé par les
+agents, le journal et le document OpenAPI&nbsp;:
 
 | Action | Requête | Outil |
 | --- | --- | --- |
@@ -315,6 +317,134 @@ le journal porte `unconfirmed`&nbsp;:
 
 Gardez l’enregistrement dans `@article`, comme le fait le scaffold.
 
+## Connecter un agent IA
+
+Claude Code, Cursor, Copilot dans VS Code et d’autres agents appellent des
+outils par le Model Context Protocol (MCP). Une application qui a des routes
+`agent:` y répond à `/mcp`, dans le même binaire, avec les
+[outils](#what-a-program-can-call) que ces routes ouvrent. Il faut à l’agent
+l’adresse et un jeton&nbsp;:
+
+```console terminal — n’importe quel répertoire
+$ export BLOG_TOKEN=ctat_...
+$ claude mcp add --transport http blog http://127.0.0.1:3000/mcp \
+    --header "Authorization: Bearer $BLOG_TOKEN"
+$ claude mcp list
+Checking MCP server health…
+
+blog: http://127.0.0.1:3000/mcp (HTTP) - √ Connected
+```
+
+Demandez ensuite avec vos mots, par exemple «&nbsp;écris un article sur nos
+nouveaux bureaux&nbsp;», et Claude Code appelle `articles_create`. Le shell met
+le jeton lui-même dans cette commande, et Claude Code le garde dans ses
+réglages, dans votre répertoire personnel. Les autres clients ci-dessous le
+lisent dans l’environnement.
+
+### Autres clients
+
+Cursor lit `~/.cursor/mcp.json`, ou `.cursor/mcp.json` dans un projet&nbsp;:
+
+```json ~/.cursor/mcp.json
+{
+  "mcpServers": {
+    "blog": {
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "Authorization": "Bearer ${env:BLOG_TOKEN}" }
+    }
+  }
+}
+```
+
+Copilot dans VS Code lit `~/.copilot/mcp-config.json`, ou `.mcp.json` à la
+racine d’un espace de travail. `.vscode/mcp.json` a un autre format et concerne
+un type de session plus ancien.
+
+```json ~/.copilot/mcp-config.json
+{
+  "mcpServers": {
+    "blog": {
+      "type": "http",
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "Authorization": "Bearer ${BLOG_TOKEN}" },
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+Les deux éditeurs ne voient la variable que si elle était définie avant leur
+démarrage. Ne committez jamais le jeton lui-même.
+
+Un programme à vous peut utiliser un SDK officiel. Voici celui de TypeScript,
+`npm install @modelcontextprotocol/client@2.6.0`&nbsp;:
+
+```js agent.mjs
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+
+const headers = { Authorization: `Bearer ${process.env.BLOG_TOKEN}` };
+const url = new URL("http://127.0.0.1:3000/mcp");
+const client = new Client({ name: "reporter", version: "1.0.0" }, { versionNegotiation: { mode: "auto" } });
+await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }));
+
+const made = await client.callTool({
+  name: "articles_create",
+  arguments: { title: "From an agent", body: "Written over MCP." },
+});
+console.log(made.isError, made.structuredContent);
+await client.close();
+```
+
+Les tests de CyberTrain appellent une application avec ce SDK, et la connexion
+de Claude Code a été essayée à la main. Les formats de Cursor et de VS Code
+viennent de leur documentation de décembre 2026.
+
+### Ce que voit l’agent
+
+<!-- list: points -->
+- Les arguments sont côte à côte, sans le niveau qu’a un formulaire&nbsp;:
+  `{"id": 1, "title": "..."}`.
+- Une réponse en JSON arrive à la fois en champs et en texte, une liste sous son
+  nom&nbsp;: `{"articles": [...]}`. Une page sans JSON arrive en HTML, coupée
+  après 40&nbsp;000 caractères&nbsp;; mieux vaut donc [répondre aux lectures en
+  JSON](#answer-reads-with-json).
+- Ce qui est un 403, un 404 ou un 422 pour les autres programmes est ici un
+  résultat marqué comme erreur, avec un texte qui dit à l’agent quoi faire.
+- Chaque outil dit s’il ne fait que lire et s’il détruit quelque chose. Une mise
+  à jour compte comme destructrice, car l’ancienne valeur est perdue. Beaucoup
+  de clients demandent confirmation avant un tel appel.
+- La liste contient tous les outils, même ceux dont le `before_action` refuse le
+  propriétaire du jeton.
+
+```text
+The call was refused. Correct this and call again:
+title: can't be blank
+body: is too short (minimum is 10 characters)
+```
+
+L’adresse n’accepte que `POST`. Elle parle les versions 2026-07-28, 2025-11-25
+et 2025-06-18 du protocole, avec une réponse JSON à chaque requête et sans flux
+d’événements.
+
+### Les clients qui ne peuvent pas se connecter
+
+<!-- list: points -->
+- **ChatGPT** se connecte par OAuth ou sans authentification, et n’accepte pas
+  de jeton fixe.
+- **claude.ai, Claude Desktop et les applications mobiles** ajoutent un serveur
+  par OAuth. Un en-tête fixe existe en bêta pour certaines organisations, mais
+  c’est un seul jeton pour tous les membres&nbsp;: le journal nommerait le même
+  utilisateur pour tout le monde.
+- **Une page web** envoie un `Origin`. Il n’est accepté que si le contrôle de
+  l’hôte est actif (en développement, et partout où
+  [`CYBERTRAIN_HOSTS`](requests.md#content-security-policy-force_ssl-and-hosts)
+  est définie), et seulement pour un hôte de cette variable ou pour `localhost`,
+  `127.0.0.1` et `[::1]`&nbsp;; sinon la réponse est un 403. Il n’y a pas non plus d’en-têtes CORS&nbsp;: la page doit donc venir de
+  l’application elle-même. Cette variable active le contrôle de l’hôte pour toute
+  l’application&nbsp;: indiquez chaque nom par lequel on y accède. Les agents
+  hors d’un navigateur n’envoient pas d’`Origin` et n’ont besoin de rien de tout
+  cela.
+
 ## Les jetons
 
 Un jeton est `ctat_` suivi de 32 caractères. La base garde son empreinte
@@ -380,8 +510,8 @@ utilisateur.
 Une écriture reçoit sa ligne avant que l’action s’exécute. Si la ligne ne peut
 pas être écrite, l’écriture est refusée par un 503. Une ligne survit à son
 jeton et à son utilisateur. Les requêtes avec un jeton non valide, celles qui
-dépassent la limite du jeton et celles pour `/openapi.json` ne laissent pas de
-ligne.
+dépassent la limite du jeton, celles pour `/openapi.json` et la demande de la
+liste des outils par un agent ne laissent pas de ligne.
 
 La table grandit à chaque appel&nbsp;; élaguez-la donc de temps en
 temps&nbsp;:
@@ -441,6 +571,7 @@ refuserait le propriétaire.
 | `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60` requêtes par minute et par jeton |
 | `CYBERTRAIN_AGENT_FAILURE_LIMIT` | `agent_failure_limit` | `20` requêtes par minute avec un jeton non valide par adresse cliente. Au-delà, un jeton valide venant de cette adresse attend aussi |
 | `CYBERTRAIN_OPENAPI_PATH` | `openapi_path` | `"/openapi.json"`&nbsp;; une valeur vide désactive le document |
+| `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`&nbsp;; une valeur vide désactive le serveur MCP. Une route à vous à ce chemin arrête le démarrage |
 
 `0` désactive une limite. Le `rate_limit` d’un contrôleur compte aussi, pour
 les programmes comme pour les navigateurs. Derrière un proxy, réglez les
@@ -460,7 +591,10 @@ utilisateur&nbsp;: servez donc l’application en https.
 - Il n’y a ni opérations en masse ni envoi de fichiers.
 - Une action qui diffuse sa réponse en flux donne un 406.
 - Il n’y a pas d’OAuth&nbsp;: un service qui ne se connecte que par OAuth ne
-  peut pas utiliser ces jetons.
+  peut pas utiliser ces jetons ([Les clients qui ne peuvent pas se
+  connecter](#clients-that-cannot-connect)).
+- Le serveur MCP n’a que des outils&nbsp;: ni ressources, ni prompts, ni
+  notifications.
 - Les lectures vont à la base principale, même avec des
   [réplicas](models.md#read-replicas).
 
@@ -470,6 +604,9 @@ utilisateur&nbsp;: servez donc l’application en https.
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | Le générateur n’a pas été lancé, ou `app/models/agent_token.rb` ou `agent_event.rb` a disparu |
 | 401 `The access token is not valid` | Le jeton a expiré, a été révoqué ou est parti avec un ancien mot de passe&nbsp;: `./blog agent_token:list EMAIL`. Certains proxys suppriment l’en-tête `Authorization` |
+| Un 401 `An access token is required` sur `/mcp` | Le client n’a pas envoyé d’en-tête `Authorization`. Si sa configuration nomme une variable, elle n’était pas définie là où le client a démarré |
+| Un 403 `This Origin may not use the MCP server` | Le client s’exécute dans une page web dont l’hôte n’est pas dans `CYBERTRAIN_HOSTS` |
+| `agent_path ("/mcp") is the path of the route ...` au démarrage | L’application a une route à ce chemin&nbsp;: déplacez le serveur MCP avec `CYBERTRAIN_AGENT_PATH` |
 | Un 303 vers `/session/new`, ou un 403 `Invalid authenticity token` sur une écriture | Aucun en-tête `Authorization` n’est arrivé, la requête était donc celle d’un navigateur |
 | 403 `This action is not open to access tokens` | Il manque à `resume_session` la ligne `return resume_agent if agent_request?`&nbsp;: relancez `cybertrain generate agent_tokens` |
 | 403 `Not allowed` | Un `before_action` a redirigé le propriétaire du jeton. Posez-y `flash[:alert]` pour dire pourquoi |

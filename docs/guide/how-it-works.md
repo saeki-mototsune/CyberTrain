@@ -159,7 +159,7 @@ lists railties:
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`; loads the mailer and jobs |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` in controllers; loads the cache |
-| `require "cybertrain/agent"` | Access tokens for AI agents and other programs, and `/openapi.json` ([AI agents and other programs](agents.md)); loads `rate_limit` and the cache |
+| `require "cybertrain/agent"` | Access tokens for AI agents and other programs, the MCP server at `/mcp`, and `/openapi.json` ([AI agents and other programs](agents.md)); loads `rate_limit` and the cache |
 | `require "cybertrain/telemetry"` | the telemetry sender: `CYBERTRAIN_TELEMETRY_DSN` sends each error report to a collector that takes the envelope protocol, GlitchTip or a Sentry-compatible service ([Error reporting](logs-and-errors.md#error-reporting)); loads `HttpClient` and TLS. In `bin/<app>.rb` only |
 | `require "cybertrain"` | every line above (so `HttpClient` and TLS too, through the telemetry sender); `cybertrain/websocket` and `cybertrain/sse` stay lines of their own |
 

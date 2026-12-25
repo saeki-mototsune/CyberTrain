@@ -1,10 +1,10 @@
 ---
-description: "让 AI 代理和其他程序以某个用户的身份调用应用已有的动作：路由上的 agent: true、每个程序一个令牌、OpenAPI 文档和审计日志。"
-source_sha256: beb4adf64c54bfb92a7c718dedef6c845ffa2a017837a33bb33f51e57d2266bc
+description: "让 AI 代理和其他程序以某个用户的身份调用应用已有的动作：路由上的 agent: true、每个程序一个令牌、MCP、OpenAPI 文档和审计日志。"
+source_sha256: e91561f6b25759413c15bc9a6c4c893b63045dea5cfca0329fed9c36221ebe05
 ---
 # AI 代理与其他程序
 
-AI 代理、脚本或其他服务可以作为应用的一个用户，调用应用已有的动作。你给路由加上 `agent: true`，用户签发一个令牌，程序在每次请求中带上它。本页介绍如何设置、程序能发送什么和会收到什么、令牌，以及程序所做事情的记录。
+AI 代理、脚本或其他服务可以作为应用的一个用户，调用应用已有的动作。你给路由加上 `agent: true`，用户签发一个令牌，程序在每次请求中带上它，可以用普通的 HTTP，也可以作为 MCP 客户端。本页介绍如何设置、程序能发送什么和会收到什么、如何连接 AI 代理、令牌，以及程序所做事情的记录。
 
 ## 设置
 
@@ -39,7 +39,7 @@ Content-Type: application/json; charset=utf-8
 {"id":1,"title":"From a program","body":"Written with a token."}
 ```
 
-脚手架的 `create` 像回应浏览器那样回应了一个重定向，框架把它变成了 201。控制器没有任何改动。
+脚手架的 `create` 像回应浏览器那样回应了一个重定向，框架把它变成了 201。控制器没有任何改动。要让 Claude Code 或其他代理做同样的事，请看[连接 AI 代理](#connecting-an-ai-agent)。
 
 ### 生成器写出的内容
 
@@ -61,7 +61,7 @@ Content-Type: application/json; charset=utf-8
   resources :drafts,   agent: [:index, :show, :update, :destroy]   # 只有指明时才能删除
 ```
 
-这样开放的每个动作都是一个有名字的*工具*，日志和 OpenAPI 文档使用这个名字：
+这样开放的每个动作都是一个有名字的*工具*，代理、日志和 OpenAPI 文档使用这个名字：
 
 | 动作 | 请求 | 工具 |
 | --- | --- | --- |
@@ -233,6 +233,98 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 
 请像脚手架那样把记录放在 `@article` 中。
 
+## 连接 AI 代理
+
+Claude Code、Cursor、VS Code 中的 Copilot 等代理通过 Model Context Protocol（MCP）调用工具。带有 `agent:` 路由的应用用同一个二进制文件在 `/mcp` 上应答，提供这些路由开放的[工具](#what-a-program-can-call)。代理需要的是地址和一个令牌：
+
+```console 终端 — 任意目录
+$ export BLOG_TOKEN=ctat_...
+$ claude mcp add --transport http blog http://127.0.0.1:3000/mcp \
+    --header "Authorization: Bearer $BLOG_TOKEN"
+$ claude mcp list
+Checking MCP server health…
+
+blog: http://127.0.0.1:3000/mcp (HTTP) - √ Connected
+```
+
+然后用日常语言提出要求，例如“写一篇介绍新办公室的文章”，Claude Code 就会调用 `articles_create`。shell 会把令牌本身放进这条命令，Claude Code 把它保存在你主目录下的设置中。下面的其他客户端则从环境变量读取令牌。
+
+### 其他客户端
+
+Cursor 读取 `~/.cursor/mcp.json`，或项目中的 `.cursor/mcp.json`：
+
+```json ~/.cursor/mcp.json
+{
+  "mcpServers": {
+    "blog": {
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "Authorization": "Bearer ${env:BLOG_TOKEN}" }
+    }
+  }
+}
+```
+
+VS Code 中的 Copilot 读取 `~/.copilot/mcp-config.json`，或工作区根目录的 `.mcp.json`。`.vscode/mcp.json` 的格式不同，属于较旧的一类会话。
+
+```json ~/.copilot/mcp-config.json
+{
+  "mcpServers": {
+    "blog": {
+      "type": "http",
+      "url": "http://127.0.0.1:3000/mcp",
+      "headers": { "Authorization": "Bearer ${BLOG_TOKEN}" },
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+这两个编辑器都只能看到在它们启动之前设置的变量。绝不要提交令牌本身。
+
+你自己的程序可以使用官方 SDK。下面是 TypeScript 版，用 `npm install @modelcontextprotocol/client@2.6.0` 安装：
+
+```js agent.mjs
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+
+const headers = { Authorization: `Bearer ${process.env.BLOG_TOKEN}` };
+const url = new URL("http://127.0.0.1:3000/mcp");
+const client = new Client({ name: "reporter", version: "1.0.0" }, { versionNegotiation: { mode: "auto" } });
+await client.connect(new StreamableHTTPClientTransport(url, { requestInit: { headers } }));
+
+const made = await client.callTool({
+  name: "articles_create",
+  arguments: { title: "From an agent", body: "Written over MCP." },
+});
+console.log(made.isError, made.structuredContent);
+await client.close();
+```
+
+CyberTrain 自己的测试用这个 SDK 调用应用，Claude Code 则经过手动连接验证。Cursor 和 VS Code 的格式来自它们 2026 年 12 月的文档。
+
+### 代理看到什么
+
+<!-- list: points -->
+- 参数并列给出，没有表单中的那一层：`{"id": 1, "title": "..."}`。
+- JSON 回应同时以字段和文本的形式送达，列表放在它的名字之下：`{"articles": [...]}`。没有 JSON 的页面就是它的 HTML，超过 40,000 个字符会被截断，所以请[用 JSON 回应读取](#answer-reads-with-json)。
+- 对其他程序来说是 403、404 或 422 的情况，在这里是标记为错误的结果，并附有代理能据以行动的文字。
+- 每个工具都说明自己是否只读、是否会破坏内容。更新算作破坏，因为旧值不复存在。许多客户端会在这类调用之前先询问。
+- 列表中有全部工具，包括 `before_action` 会拒绝令牌主人的那些。
+
+```text
+The call was refused. Correct this and call again:
+title: can't be blank
+body: is too short (minimum is 10 characters)
+```
+
+这个地址只接受 `POST`。它支持协议的 2026-07-28、2025-11-25 和 2025-06-18 版本，对每个请求回应一份 JSON，没有事件流。
+
+### 无法连接的客户端
+
+<!-- list: points -->
+- **ChatGPT** 要么用 OAuth 登录，要么不登录，不接受固定令牌。
+- **claude.ai、Claude Desktop 和移动应用**通过 OAuth 添加服务器。固定请求头是面向部分组织的测试功能，而且全体成员共用一个令牌，因此无论谁使用，记录中都是同一个用户。
+- **网页**会发送 `Origin`。只有在主机检查开启时（开发环境，以及设置了 [`CYBERTRAIN_HOSTS`](requests.md#content-security-policy-force_ssl-and-hosts) 的环境），并且主机在该变量中，或者是 `localhost`、`127.0.0.1`、`[::1]`，它才会被接受，否则回应是 403。这里也没有 CORS 头，所以页面必须来自应用本身。这个变量会为整个应用打开主机检查：请写上访问它所用的每个主机名。浏览器之外的代理不发送 `Origin`，不需要这些设置。
+
 ## 令牌
 
 令牌是 `ctat_` 加 32 个字符。数据库只保存它的 SHA-256 摘要，因此丢失的令牌无法再次显示：请撤销它并另签发一个。给每个程序各自的令牌，就能单独撤销。
@@ -278,7 +370,7 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 
 `AgentEvent` 是普通的模型：`AgentEvent.where(user_id: user.id).order(id: :desc)` 列出程序以某个用户身份做过的事。
 
-写操作的行在动作运行之前写入。如果这一行写不进去，写操作会以 503 被拒绝。行在令牌和用户消失之后仍然保留。令牌无效的请求、超出令牌上限的请求，以及对 `/openapi.json` 的请求，都不留下行。
+写操作的行在动作运行之前写入。如果这一行写不进去，写操作会以 503 被拒绝。行在令牌和用户消失之后仍然保留。令牌无效的请求、超出令牌上限的请求、对 `/openapi.json` 的请求，以及代理索取工具列表的请求，都不留下行。
 
 表随每次调用增长，所以请不时清理：
 
@@ -327,6 +419,7 @@ JSON Schema 无法表达的规则（`uniqueness`、带正则表达式的 `format
 | `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | 每个令牌每分钟 `60` 个请求 |
 | `CYBERTRAIN_AGENT_FAILURE_LIMIT` | `agent_failure_limit` | 每个客户端地址每分钟 `20` 个带无效令牌的请求。超过之后，该地址的有效令牌也要等待 |
 | `CYBERTRAIN_OPENAPI_PATH` | `openapi_path` | `"/openapi.json"`；空值关闭该文档 |
+| `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`；空值关闭 MCP 服务器。如果你自己的路由占用了该路径，启动会中止 |
 
 `0` 关闭限制。控制器的 `rate_limit` 同样计数，对程序和浏览器都一样。在代理服务器之后，请设置[受信任的代理](requests.md#rate-limiting-and-the-client-address)，否则所有客户端都算作一个地址。
 
@@ -339,7 +432,8 @@ JSON Schema 无法表达的规则（`uniqueness`、带正则表达式的 `format
 - 你自己的动作，例如 `POST /articles/1/publish`，无法开放。可以用对某列的 `update` 代替。
 - 没有批量操作，也没有上传。
 - 以流方式回应的动作得到 406。
-- 没有 OAuth：只能通过 OAuth 连接的服务无法使用这些令牌。
+- 没有 OAuth：只能通过 OAuth 连接的服务无法使用这些令牌（[无法连接的客户端](#clients-that-cannot-connect)）。
+- MCP 服务器只有工具：没有资源、提示词或通知。
 - 即使有[副本](models.md#read-replicas)，读取也走主数据库。
 
 ## 故障排查
@@ -348,6 +442,9 @@ JSON Schema 无法表达的规则（`uniqueness`、带正则表达式的 `format
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | 没有运行生成器，或者 `app/models/agent_token.rb` 或 `agent_event.rb` 不见了 |
 | 401 `The access token is not valid` | 令牌已过期、被撤销，或随旧密码一起消失：`./blog agent_token:list EMAIL`。有些代理服务器会去掉 `Authorization` 头 |
+| 在 `/mcp` 得到 401 `An access token is required` | 客户端没有发送 `Authorization` 头。如果它的配置引用了一个变量，那么启动客户端的环境中没有设置该变量 |
+| 403 `This Origin may not use the MCP server` | 客户端运行在网页中，而该网页的主机不在 `CYBERTRAIN_HOSTS` 中 |
+| 启动时出现 `agent_path ("/mcp") is the path of the route ...` | 应用在该路径上有路由：用 `CYBERTRAIN_AGENT_PATH` 移动 MCP 服务器 |
 | 到 `/session/new` 的 303，或写操作得到 403 `Invalid authenticity token` | 没有收到 `Authorization` 头，所以请求被当作浏览器的 |
 | 403 `This action is not open to access tokens` | `resume_session` 缺少 `return resume_agent if agent_request?` 这一行：再次运行 `cybertrain generate agent_tokens` |
 | 403 `Not allowed` | 某个 `before_action` 把令牌的主人重定向了。请在那里设置 `flash[:alert]` 说明原因 |

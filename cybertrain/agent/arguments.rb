@@ -110,6 +110,47 @@ module Cybertrain
         out
       end
 
+      # The action's own arguments among those side by side, as the REST
+      # request's body has them: under the tool's key.
+      # @param tool [Tool]
+      # @param members [Hash{String => Object}] checked by {.check_flat}
+      # @return [Hash{String => Object}]
+      def self.wrapped_body(tool, members)
+        level = Cast.empty_hash
+        members.each_key do |name|
+          next if tool.tool_path_names.include?(name) || tool.tool_query_names.include?(name)
+
+          level[name] = members[name]
+        end
+        return level if tool.tool_key.empty?
+
+        out = Cast.empty_hash
+        out[tool.tool_key] = level
+        out
+      end
+
+      # Whether the action would find nothing under the tool's key, and raise
+      # for it: no argument was sent, or only empty lists of records.
+      # @param tool [Tool]
+      # @param body [Hash{String => Object}]
+      # @return [Boolean]
+      def self.nothing_to_write?(tool, body)
+        key = tool.tool_key
+        !key.empty? && Cast.hash(action_body(tool, body)[key]).empty?
+      end
+
+      # The names of the arguments side by side that the tool has.
+      # @param tool [Tool]
+      # @param members [Hash{String => Object}]
+      # @return [Array<String>]
+      def self.flat_names(tool, members)
+        names = Field.no_words
+        tool.tool_path_names.each { |name| names << name }
+        tool.tool_query_names.each { |name| names << name }
+        tool.tool_fields.each { |field| names << field.field_name unless names.include?(field.field_name) }
+        names.select { |name| members.key?(name) }
+      end
+
       # The names of a body's arguments that the tool has: what the audit log
       # may keep, as a name a client made up could hold anything.
       # @param tool [Tool]

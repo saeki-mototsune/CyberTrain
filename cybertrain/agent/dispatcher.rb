@@ -61,6 +61,14 @@ module Cybertrain
     # A call made ready for its action, or refused.
     # @api private
     class Preparation
+      # @return [String] the only tool that may answer; "" leaves it to the
+      #   route
+      attr_accessor :ready_name
+      # @return [Hash{String => String}] what the segments of the path have to
+      #   be read as; empty when only the path is known
+      attr_accessor :ready_captures
+      # @return [String] the path, with its query string
+      attr_accessor :ready_path
       # @return [Tool, nil]
       attr_accessor :ready_tool
       # @return [Hash{String => Object}] the body, parsed
@@ -70,7 +78,12 @@ module Cybertrain
       # @return [Result, nil] why the action does not run
       attr_accessor :ready_refusal
 
-      def initialize
+      # @param name [String]
+      # @param path [String]
+      def initialize(name, path)
+        @ready_name = name
+        @ready_captures = Result.no_headers
+        @ready_path = path
         @ready_tool = nil
         @ready_members = Cast.empty_hash
         @ready_body = ""
@@ -112,6 +125,9 @@ module Cybertrain
       # The longest id of a record in the audit log: a path may hold anything.
       MAX_RECORD_ID = 255
 
+      # The longest name of an unknown tool that the audit log keeps.
+      MAX_TOOL_NAME = 64
+
       UNREAD_RECORD = "The action finished, but its record could not be read: nothing confirms that it was saved."
       NO_FORMAT = "The action has no answer in a format a program reads; it may have saved its changes"
 
@@ -135,7 +151,46 @@ module Cybertrain
       #   action sees
       # @return [Result]
       def run(tool_name, verb, path, json_body, grant, outer_request)
-        perform(tool_name, verb, path, json_body, nil, grant, outer_request)
+        entry = entry_for(verb, grant, outer_request)
+        perform(entry, Preparation.new(tool_name, path), verb, json_body, grant, outer_request)
+      end
+
+      # Runs the tool `name` with its arguments side by side. Whatever refuses
+      # the call, an unknown name included, leaves a line in the audit log.
+      # @param name [String] as the client sent it
+      # @param members [Hash{String => Object}] the arguments, parsed JSON
+      # @param grant [Grant]
+      # @param request [Request] the client's, whose address, id and headers
+      #   the action sees
+      # @return [Result]
+      def run_tool(name, members, grant, request)
+        entry = entry_for("", grant, request)
+        tool = Agent.tool_named(name)
+        if tool.nil?
+          entry.agent_tool = Dispatcher.loggable_name(name)
+          return record_refusal(entry, Result.failure(404, "There is no such tool"))
+        end
+
+        name_tool(entry, tool)
+        ready = Preparation.new(tool.tool_name, "")
+        failure = arguments_fault(ready, entry, tool, members)
+        problem = failure.nil? ? ready.ready_refusal : failure
+        return record_refusal(entry, problem) unless problem.nil?
+
+        perform(entry, ready, tool.tool_verb, ready.ready_body, grant, request)
+      end
+
+      # Writes the line of a call to `tool` that a door refuses itself, as
+      # what came with it cannot be arguments.
+      # @param tool [Tool]
+      # @param message [String] without anything the client sent
+      # @param grant [Grant]
+      # @param request [Request]
+      # @return [Result]
+      def refuse_tool(tool, message, grant, request)
+        entry = entry_for("", grant, request)
+        name_tool(entry, tool)
+        record_refusal(entry, Result.failure(400, message))
       end
 
       # Runs the action the request itself names.
@@ -147,7 +202,32 @@ module Cybertrain
         path = query.empty? ? request.path : "#{request.path}?#{query}"
         refusal = body_refusal(request)
         text = refusal.nil? && !read_verb?(request.method) ? request.decoded_body : ""
-        perform("", request.method, path, text, refusal, grant, request)
+        entry = entry_for(request.method, grant, request)
+        ready = Preparation.new("", path)
+        ready.ready_refusal = refusal
+        perform(entry, ready, request.method, text, grant, request)
+      end
+
+      # An unknown tool's name as the audit log keeps it: a client may send
+      # anything as one, its access token included, so "" for what does not
+      # look like a name, is too long for one or holds the prefix of a token. Read
+      # by bytes: it may not be UTF-8.
+      # @param name [String]
+      # @return [String]
+      def self.loggable_name(name)
+        text = name.to_s # a fresh local for the byte scan (spikes/NOTES.md rule 62)
+        return "" if text.bytesize > MAX_TOOL_NAME
+
+        i = 0
+        while i < text.bytesize
+          byte = text.getbyte(i).to_i
+          letter = (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
+          return "" unless letter || (byte >= 48 && byte <= 57) || byte == 95
+          return "" if TokenGate.prefix_at?(text, i)
+
+          i += 1
+        end
+        text
       end
 
       # The answer to an exception, reported as the error pages report it. A
@@ -184,15 +264,68 @@ module Cybertrain
         Dispatcher.fault(e, "agent")
       end
 
-      # `refusal` is what the caller found wrong with the request already;
-      # a path no tool has is reported before it.
-      def perform(tool_name, verb, path, text, refusal, grant, outer)
+      # The line of a call, as far as it is known before its route. `verb` is
+      # "" where the request's says nothing of the action.
+      def entry_for(verb, grant, outer)
         entry = Entry.new(grant)
+        entry.agent_route = verb if VERBS.include?(verb)
         entry.agent_request_id = outer.request_id
         entry.agent_client_ip = outer.client_ip
-        entry.agent_route = verb if VERBS.include?(verb)
-        ready = Preparation.new
-        ready.ready_refusal = refusal
+        entry
+      end
+
+      def name_tool(entry, tool)
+        entry.agent_tool = tool.tool_name
+        entry.agent_route = "#{tool.tool_verb} #{tool.tool_pattern}"
+        nil
+      end
+
+      # Turns the arguments of run_tool into a path and a body; the answer to
+      # what that raised (text that is not UTF-8), nil when nothing did.
+      def arguments_fault(ready, entry, tool, members)
+        place_arguments(ready, entry, tool, members)
+        nil
+      rescue StandardError => e
+        Dispatcher.fault(e, "agent")
+      end
+
+      def place_arguments(ready, entry, tool, members)
+        entry.agent_arguments = Arguments.flat_names(tool, members).join(" ")
+        captures = ready.ready_captures
+        tool.tool_path_names.each do |name|
+          value = members[name]
+          captures[name] = Cast.str(value) if Arguments.path_problem(value).empty?
+        end
+        entry.agent_record_id = captures["id"].to_s[0, MAX_RECORD_ID].to_s
+        errors = Arguments.check_flat(tool, members)
+        unless errors.empty?
+          ready.ready_refusal = Result.invalid(errors)
+          return nil
+        end
+
+        query = Result.no_headers
+        tool.tool_query_names.each { |name| query[name] = Cast.str(members[name]) if members.key?(name) }
+        path = filled_path(tool.tool_pattern, captures, "")
+        ready.ready_path = query.empty? ? path : "#{path}?#{Query.encode(query)}"
+        return nil unless tool.tool_body?
+
+        body = Arguments.wrapped_body(tool, members)
+        if Arguments.nothing_to_write?(tool, body)
+          names = tool.tool_fields.map { |field| field.field_name }
+          way = names.empty? ? "this tool has no arguments that are written" : "give at least one of #{names.join(", ")}"
+          ready.ready_refusal = Result.failure(422, "There is nothing to write: #{way}")
+          return nil
+        end
+        ready.ready_body = JSON.generate(body)
+        nil
+      end
+
+      # The entry has what the caller knows of the call. A refusal in `ready`
+      # is what it found wrong with the request already; a path no tool has is
+      # reported before it.
+      def perform(entry, ready, verb, text, grant, outer)
+        tool_name = ready.ready_name
+        path = ready.ready_path
         probe = new_context(verb, path, "", grant, tool_name, outer)
         failure = preparation_fault(ready, entry, probe, text)
         problem = failure.nil? ? ready.ready_refusal : failure
@@ -225,7 +358,7 @@ module Cybertrain
         query = probe.request.query_string
         route = @router.matched_route(probe)
         entry.agent_route = "#{probe.request.method} #{route.path_pattern}" unless route.nil?
-        tool = tool_of(route, probe)
+        tool = tool_of(route, probe, ready.ready_captures)
         if tool.nil?
           ready.ready_refusal = Result.failure(404, "Not found")
           return nil
@@ -257,12 +390,14 @@ module Cybertrain
       # The tool of the route that takes the request, nil when a program may
       # not have it. The router would answer the same; asked here, the
       # arguments are checked before the action runs.
-      def tool_of(route, probe)
+      def tool_of(route, probe, captures)
         call = probe.agent_call
         return nil if route.nil? || call.nil? || !route.takes_agent?(call)
 
         extension = route.matched_extension(probe.request.path_segments)
         return nil unless extension.empty? || extension == "json"
+        # An id with a dot ("3.json") is not the record before the dot.
+        return nil unless captures.keys.all? { |name| probe.route_params[name].to_s == captures[name] }
 
         Agent.tool_named(route.agent_tool)
       end
@@ -544,7 +679,7 @@ module Cybertrain
           out.result_message = Response.status_text(status)
         else
           plain = type.empty? || type.start_with?("text/plain")
-          text = plain ? body.strip : ""
+          text = plain ? Result.clean_text(body).strip : ""
           out = Result.failure(status, text.empty? ? Response.status_text(status) : text)
         end
         out.result_retry_after = Params.parse_int(response.header("Retry-After").to_s, 0)
@@ -620,19 +755,25 @@ module Cybertrain
       # Where a created record is read: the pattern of the tool that gets it,
       # filled with the create's own segments and the record.
       def record_path(tool, captured, param)
-        pattern = reading_pattern(tool, captured)
+        filled_path(reading_pattern(tool, captured), captured, param)
+      end
+
+      # The pattern with the values of its segments, each escaped so that it
+      # stays one segment. `param` is the last one's, "" when `captured` has
+      # that one too.
+      def filled_path(pattern, captured, param)
         out = +""
         segments = pattern.split("/")
         i = 0
         while i < segments.size
           segment = segments[i].to_s
           out << "/" if i > 0
-          if !segment.start_with?(":")
-            out << segment
-          else
+          if segment.start_with?(":") || segment.start_with?("*")
             name = segment[1, segment.size - 1].to_s
-            value = i == segments.size - 1 ? param : captured[name].to_s
+            value = i == segments.size - 1 && !param.empty? ? param : captured[name].to_s
             out << Router.escape_segment(value)
+          else
+            out << segment
           end
           i += 1
         end
