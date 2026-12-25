@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 2fe7261058235091ee3290b01f534b9c30da6d2021269e6d0d2962f0bbeb814d
+source_sha256: 788e897852b87dfc58a346bf99853b39ccfc39ec42cd6a386ebc9728c155a5d5
 ---
 # Configuration
 
@@ -108,14 +108,43 @@ Les autres attributs n’ont pas de variable&nbsp;; `config/app.rb` les définit
 | `csrf` | `true`&nbsp;; `false` dans l’environnement de test sauf si `config/app.rb` le règle | Si une requête autre que GET doit porter le jeton CSRF (403 sans lui) |
 | `csrf_exempt_prefixes` | `[]` | Des préfixes de chemin dont les requêtes autres que GET sautent la vérification CSRF (voir plus bas) |
 | `max_body_bytes` | `10485760` (10&nbsp;Mio) | Un corps de requête plus long, tel qu’envoyé, reçoit une 413 avant d’être lu&nbsp;; augmentez-le pour les gros envois de fichiers. La taille décompressée d’un corps gzip est bornée séparément, par `request.decoded_body(limit)` |
+| `body_limits` | `{}` | Des limites de corps propres à certains chemins, plus basses ou plus hautes que `max_body_bytes` (voir plus bas) |
 | `body_timeout` | `120` | Secondes que peut prendre tout le corps de la requête, à partir de la fin de l’en-tête&nbsp;; au-delà, la requête reçoit une 408 et la connexion est fermée, si régulièrement que le client envoie (slowloris). Augmentez-le pour de gros envois sur des liaisons lentes |
 | `max_connections` | `1024` | Connexions ouvertes à la fois, connexions de flux comprises&nbsp;; la suivante reçoit une 503 et est fermée. Chaque connexion tient un descripteur de fichier&nbsp;: gardez-le nettement sous la limite du processus (`ulimit -n`), en laissant de la place pour le socket d’écoute, les journaux, la base de données et les autres fichiers ouverts&nbsp;; une fois la limite atteinte, le serveur ne peut même plus accepter une connexion pour répondre 503 |
 | `http2` | `true` | Si le serveur parle aussi HTTP/2 en TCP clair sur le même port, à un client qui ouvre avec la préface HTTP/2 (un proxy en h2c vers l’amont, `curl --http2-prior-knowledge`)&nbsp;; les navigateurs passent par HTTP/1.1 ou par le proxy. `false` répond 400 à la préface |
-| `max_streams` | `100` | Flux ouverts à la fois sur une connexion HTTP/2&nbsp;; le suivant est refusé et le client le renvoie. Chacun peut tenir un corps jusqu’à `max_body_bytes`&nbsp;: baissez-le si c’est trop de mémoire pour un seul client |
+| `max_streams` | `100` | Flux ouverts à la fois sur une connexion HTTP/2&nbsp;; le suivant est refusé et le client le renvoie. Chacun peut tenir un corps jusqu’à `max_body_bytes`, ou jusqu’à la valeur de son chemin dans `body_limits`&nbsp;: baissez-le si c’est trop de mémoire pour un seul client |
 | `max_render_depth` | `12` | Rendus ouverts à la fois, la page et ses partiels&nbsp;: la page est à la profondeur 1, les partiels s’imbriquent donc sur 11 niveaux (le layout est rendu après la page et ne s’imbrique pas). Au-delà, c’est une erreur de template&nbsp;; au moins 1, sinon le démarrage échoue |
-| `max_upload_bytes` | `5242880` (5&nbsp;Mio) | La taille maximale d’un fichier envoyé&nbsp;; ne doit pas dépasser `max_body_bytes` |
+| `max_upload_bytes` | `5242880` (5&nbsp;Mio) | La taille maximale d’un fichier envoyé&nbsp;; ne doit pas dépasser `max_body_bytes`, ou la plus haute valeur de `body_limits` si elle est supérieure |
 | `max_multipart_parts` | `128` | Le nombre maximal de parties d’un corps multipart, champs texte compris&nbsp;; au plus 4096 |
 | `upload_root` | `"storage/uploads"` | Où écrit `Cybertrain::BlobStore`&nbsp;; créé au premier envoi, pas au démarrage |
+
+**Limites de corps par chemin&nbsp;:** `body_limits` donne à certains chemins
+une limite à eux&nbsp;: une petite pour un webhook public, une grande pour la
+seule route qui reçoit de gros fichiers.
+
+```ruby
+c.body_limits = { "/webhooks/" => 8_192, "/uploads/" => 52_428_800 }
+```
+
+Une entrée vaut pour son chemin et tout ce qui se trouve dessous
+(`/webhooks` et `/webhooks/stripe`, pas `/webhooksy`)&nbsp;; un `/` final n’y
+change rien, l’entrée la plus longue qui correspond l’emporte, et tout autre
+chemin garde `max_body_bytes`. Un corps plus long reçoit une 413 avant d’être
+lu, d’après son `Content-Length`&nbsp;; en HTTP/2, où une requête peut
+l’omettre, aussi dès que ce qui est arrivé dépasse la limite. Le chemin est
+comparé tel que le routeur le lit&nbsp;: `/%77ebhooks/stripe`,
+`//webhooks/stripe` et `/webhooks/stripe.json` ont donc la même limite que
+`/webhooks/stripe`. Écrivez une entrée en texte simple&nbsp;: un `:name`, un
+`*name`, un `%` ou un `?`, l’absence du premier `/`, ou `/` seul arrêtent le
+démarrage.
+
+Le réglage est une liste de chemins, et non une ligne dans le contrôleur,
+parce que le serveur lit le corps avant de connaître l’action&nbsp;: le
+routage vient après, et le champ `_method`, qui change un POST en PATCH ou en
+DELETE, se trouve dans le corps lui-même. `max_upload_bytes` borne toujours
+chaque fichier, quel que soit le chemin&nbsp;: augmentez-le aussi pour de plus
+gros fichiers. Un chemin dont la limite de corps est plus basse garde cette
+limite.
 
 **Préfixes exemptés de CSRF&nbsp;:** `csrf_exempt_prefixes` sert à un point
 d’accès que des programmes appellent avec un identifiant qui leur est propre,

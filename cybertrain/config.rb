@@ -586,10 +586,29 @@ module Cybertrain
     # (10 MiB); a longer one is answered 413 before the body is read. Raise
     # it for an endpoint that receives large uploads or compressed payloads
     # (the limit is on the bytes on the wire; see {Request#decoded_body} for
-    # the decoded size).
+    # the decoded size). {#body_limits} sets another limit for some paths.
     # @return [Integer]
     # @api public
     attr_accessor :max_body_bytes
+
+    # Body limits of their own for some paths, in bytes, lower or higher than
+    # {#max_body_bytes}, `{}`: a small one for a public webhook, a large one
+    # for the one route that takes uploads. An entry holds for its path and
+    # everything below it (`"/webhooks/"` for `/webhooks` and
+    # `/webhooks/stripe`, not for `/webhooksy`), a final slash changes
+    # nothing, and the longest entry that matches wins; any other path has
+    # {#max_body_bytes}. A longer body is answered 413 before it is read.
+    #
+    # The path is compared as the Router reads it (percent-decoded, doubled
+    # slashes and an extension such as `.json` ignored), so another spelling
+    # of a route's path has the route's limit. Entries go by path, not by
+    # controller and action: the server reads the body before the Router
+    # runs, and the `_method` field that can change the verb is in it.
+    # @example config/app.rb
+    #   c.body_limits = { "/webhooks/" => 8_192, "/uploads/" => 52_428_800 }
+    # @return [Hash{String => Integer}]
+    # @api public
+    attr_accessor :body_limits
 
     # Seconds the whole request body may take to arrive, counted from the
     # end of the head, `120`; past it the request is answered 408 and the
@@ -623,18 +642,19 @@ module Cybertrain
 
     # The most streams open at once on one HTTP/2 connection, `100`; one
     # more is refused (`REFUSED_STREAM`) and the client retries it. Each
-    # may buffer a body of up to {#max_body_bytes}, so one connection can
-    # hold this many bodies: lower it where that is too much memory for one
-    # client. At least 1.
+    # may buffer a body of up to {#max_body_bytes} (or its path's
+    # {#body_limits} entry), so one connection can hold this many bodies:
+    # lower it where that is too much memory for one client. At least 1.
     # @return [Integer]
     # @api public
     attr_accessor :max_streams
 
     # The largest single uploaded file in a `multipart/form-data` body, in
     # bytes, `5242880` (5 MiB); a bigger file part is answered 400. Boot
-    # refuses a value over {#max_body_bytes}, which bounds the whole body
-    # (raise both for bigger files). The server buffers the whole body, so
-    # memory use is about three times the body per request in flight.
+    # refuses a value over {#max_body_bytes}, which bounds the whole body,
+    # and over every {#body_limits} entry (raise it and one of those for
+    # bigger files). The server buffers the whole body, so memory use is
+    # about three times the body per request in flight.
     # @return [Integer]
     # @api public
     attr_accessor :max_upload_bytes
@@ -1572,6 +1592,9 @@ module Cybertrain
       # The same number as Server.new's default (spinel-http/server.rb), kept
       # as a literal here: the HTTP layer must not be required by Config.
       @max_body_bytes = 10_485_760
+      # Emptied, for the type (spikes/NOTES.md rule 9).
+      @body_limits = { "" => 0 }
+      @body_limits.delete("")
       # Server.new's body_timeout (as an Integer) and max_connections defaults.
       @body_timeout = 120
       @max_connections = 1024

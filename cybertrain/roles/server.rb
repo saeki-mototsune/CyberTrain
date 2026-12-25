@@ -66,6 +66,7 @@ module Cybertrain
           @handler = handler
           built = Server.new(handler, host: config.host, port: config.port,
                                       max_body_bytes: config.max_body_bytes,
+                                      body_limits: config.body_limits,
                                       body_timeout: config.body_timeout.to_f,
                                       max_connections: config.max_connections,
                                       http2: config.http2, max_streams: config.max_streams,

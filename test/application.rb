@@ -103,6 +103,7 @@ test "config defaults in development" do
   assert c.csrf
   assert c.csrf_exempt_prefixes.empty?
   assert_equal 10_485_760, c.max_body_bytes
+  assert c.body_limits.empty?
   assert_equal 120, c.body_timeout
   assert_equal 1024, c.max_connections
   assert c.http2
@@ -224,6 +225,20 @@ test "max_body_bytes_error names a value that is not a positive Integer" do
   assert_includes c.max_body_bytes_error, "at least 1 (got 0)"
 end
 
+test "body_limits_error names an entry no request path could match, or a limit that is not a positive Integer" do
+  c = Cybertrain::Config.new
+  assert_equal "", c.body_limits_error
+  c.body_limits = { "/webhooks/" => 8_192, "/webhooks/stripe" => 1, "/up loads/v1.0" => 50_000_000 }
+  assert_equal "", c.body_limits_error
+  ["", "/", "//", "webhooks/", "/shops/:id/hooks", "/files/*path", "/web%20hooks", "/webhooks?a=1"].each do |path|
+    c.body_limits = { "/ok" => 1, path => 8_192 }
+    assert_equal "body_limits entry #{path.inspect} must be a path that starts with \"/\", is not \"/\" alone " \
+                 "and holds no \":name\", \"*name\", \"%\" or \"?\"", c.body_limits_error
+  end
+  c.body_limits = { "/webhooks/" => 0 }
+  assert_equal "body_limits: the limit of \"/webhooks/\" must be an Integer of at least 1 (got 0)", c.body_limits_error
+end
+
 test "connection_limits_error names a body_timeout, max_connections or max_streams that is not a positive Integer" do
   c = Cybertrain::Config.new
   assert_equal "", c.connection_limits_error
@@ -247,7 +262,16 @@ test "upload_limits_error names a setting that is unusable" do
   assert_equal "", c.upload_limits_error
   c.max_upload_bytes = c.max_body_bytes + 1
   assert_equal "max_upload_bytes (10485761) must not exceed max_body_bytes (10485760)", c.upload_limits_error
-  c.max_body_bytes = 20_000_000
+  # a path with a higher limit may receive the file; one with a lower limit
+  # does not make room for it
+  c.body_limits = { "/hooks/" => 10 }
+  assert_equal "max_upload_bytes (10485761) must not exceed max_body_bytes (10485760)", c.upload_limits_error
+  c.body_limits = { "/hooks/" => 10, "/uploads/" => 20_000_000 }
+  assert_equal "", c.upload_limits_error
+  c.max_upload_bytes = 20_000_001
+  assert_equal "max_upload_bytes (20000001) must not exceed the highest of body_limits (20000000)", c.upload_limits_error
+  c.body_limits = { "/hooks/" => 10 }
+  c.max_body_bytes = 30_000_000
   assert_equal "", c.upload_limits_error
   c.max_upload_bytes = 0
   assert_equal "max_upload_bytes must be an Integer of at least 1 (got 0)", c.upload_limits_error
@@ -841,6 +865,52 @@ test "max_body_bytes reaches the server: a longer Content-Length is 413 before t
   sock.close
   server.stop
   assert_includes raw, "HTTP/1.1 413"
+end
+
+# The status line a request answers whose head announces `length` bytes and
+# whose body, when the server asks for it by reading on, is `body`.
+def limited_status(port, target, length, body)
+  sock = TCPSocket.new("127.0.0.1", port)
+  sock.write("POST #{target} HTTP/1.1\r\nHost: localhost\r\nContent-Length: #{length}\r\nConnection: close\r\n\r\n#{body}")
+  raw = +""
+  while true
+    break if sock.wait_readable(5).nil?
+    begin
+      raw << sock.readpartial(4096)
+    rescue EOFError
+      break
+    end
+  end
+  sock.close
+  raw.split("\r\n")[0].to_s
+end
+
+test "body_limits reaches the server: every spelling the router takes to a route has that route's limit" do
+  c = Cybertrain::Config.new
+  c.log_level = :none
+  c.csrf = false
+  c.max_body_bytes = 16
+  c.body_limits = { "/api/notes" => 4, "/api/upload/" => 32 }
+  c.secret_key_base = "small-secret"
+  limited_app = Cybertrain::Application.new(router: router, url_resolver: ->(name, args, options) { "/" }, config: c)
+  server = limited_app.server
+  server.start
+  port = server.port
+  ["/api/notes", "/api/notes/", "//api//notes", "/%61pi/note%73", "/api/notes.json", "/api/notes?title=x"].each do |target|
+    # within the limit the router does take it to the route ...
+    assert_equal "HTTP/1.1 201 Created", limited_status(port, target, 4, "abcd")
+    # ... and past it the body is not read
+    assert_equal "HTTP/1.1 413 Content Too Large", limited_status(port, target, 5, "")
+  end
+  # what the router does not take there has max_body_bytes
+  ["/api/notesy", "/./api/notes", "/api%2Fnotes", "http://localhost/api/notes"].each do |target|
+    assert_equal "HTTP/1.1 404 Not Found", limited_status(port, target, 16, "a" * 16)
+    assert_equal "HTTP/1.1 413 Content Too Large", limited_status(port, target, 17, "")
+  end
+  # a limit above max_body_bytes
+  assert_equal "HTTP/1.1 201 Created", limited_status(port, "/api/upload", 32, "a" * 32)
+  assert_equal "HTTP/1.1 413 Content Too Large", limited_status(port, "/api/upload", 33, "")
+  server.stop
 end
 
 test "max_connections reaches the server: a connection past it is 503" do

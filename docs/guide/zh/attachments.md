@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: 7354e85facbbd31e5b3eb146633f560183bd2f1863703da4b3732cbd1077cba4
+source_sha256: 55d5b9e654486df8c5ab8befa39ced108d966adda7003b2c6ed281cc4ee15849
 ---
 # 附加文件与富文本
 
@@ -129,7 +129,7 @@ ActiveStorage.start()
 开启直接上传后，Rails 自己的 `@rails/activestorage` JavaScript 会在表单提交前把选中的文件发送到存储，表单只携带新 blob 的签名 id。端点与 Rails 相同：
 
 - `POST /rails/active_storage/direct_uploads` 接收文件的名称、类型、大小和 MD5，创建 blob 行，并返回包含 `signed_id` 和字节发送地址的 blob JSON。它在会话和 CSRF 检查之后运行，因此请求需要页面的令牌（JavaScript 从 `csrf_meta_tags` 读取并发送）。没有文件名、大小不是整数或超过 `Cybertrain::Storage.direct_upload_max_bytes`（100 MiB）、或校验和不是 MD5 的描述会以 422 拒绝。
-- 使用磁盘服务时，字节通过 PUT 发送到应用的 `/rails/active_storage/disk/<token>`，令牌为该 blob 签名，五分钟后过期。请求体的大小、MD5 和 Content-Type 必须与描述 blob 时一致（否则 422），并且必须在 `c.max_body_bytes` 之内。保存的内容类型与表单上传一样，取字节所显示的类型。
+- 使用磁盘服务时，字节通过 PUT 发送到应用的 `/rails/active_storage/disk/<token>`，令牌为该 blob 签名，五分钟后过期。请求体的大小、MD5 和 Content-Type 必须与描述 blob 时一致（否则 422），并且必须在 `c.max_body_bytes`（或其路径在 `c.body_limits` 中的值）之内。保存的内容类型与表单上传一样，取字节所显示的类型。
 - 使用 `S3Service` 时，浏览器用签名了长度、MD5 和类型的预签名 URL（在 `url_expires_in:` 期间有效）PUT 到存储桶，因此存储桶只接受这些字节。存储桶需要一条 CORS 规则，允许来自应用源的、带 `Content-Type` 和 `Content-MD5` 头的 PUT。
 - `params.attachable(:avatar)` 返回上传的文件，或一个通过表单发送的签名 id 指向 blob 的文件；保存时附加它而不复制字节。无法验证的签名 id 会在保存时抛出 `Cybertrain::Storage::Error`。原样发回时（编辑表单），已附加的 blob 保持不变。
 - 与路由始终存在的 Rails 不同，这些端点默认关闭：一旦开启，任何能打开表单的人都能创建 blob。表单从未提交的 blob 会一直保持未附加状态，直到被清除（[附加文件](#attached-files)介绍 `Cybertrain::Storage.purge_unattached`）。
