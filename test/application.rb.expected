@@ -20,6 +20,7 @@ ok   DB::CLI.database_path follows Cybertrain.config once it is loaded
 ok   the stack is RequestId, RequestLogger, Stream::Endpoint, HealthCheck, Static, MethodOverride, SessionStore, CsrfProtection, Router
 ok   log_level :none, static_files and csrf switch their middleware off
 ok   the stack's session cookie follows session_same_site and session_partitioned
+ok   the stack's session cookie is re-issued every session_refresh_interval
 2026-11-11T12:00:00.000Z WARN Blocked host: "rebind.example" for "/"
 2026-11-11T12:00:00.000Z WARN Blocked host: "rebind.example" for "/robots.txt"
 2026-11-11T12:00:00.000Z WARN Blocked host: "rebind.example" for "/visit"
@@ -52,4 +53,4 @@ ok   every request starts at the default locale, also one no controller action a
 ok   the server listens on the configured host and port
 ok   http2 reaches the server: a request over HTTP/2 goes through the stack
 ok   http2 = false reaches the server: the HTTP/2 preface is answered 400
-49 tests, 244 assertions, 0 failures
+50 tests, 247 assertions, 0 failures
