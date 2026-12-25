@@ -1,6 +1,6 @@
 ---
 description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, OpenAPI et un journal."
-source_sha256: 097ab413d2772977353bb19082ade3b02c342735021f1d398b52f71e07df1429
+source_sha256: d4e751a7ca545fa86e4bd9591ecbb5ecb1487d34d36f6f80e06941d366d3519c
 ---
 # Agents IA et autres programmes
 
@@ -55,12 +55,15 @@ un navigateur, et le framework en a fait ce 201. Le contrôleur n’a pas chang�
 ### Ce qu’écrit le générateur
 
 - Deux tables, `agent_tokens` et `agent_events`, avec leurs modèles.
-- La page `/account/agent_tokens`, et les tâches `agent_token:issue`, `:list`,
-  `:revoke` et `:prune`.
-- Une ligne dans `resume_session` du concern `Authentication`, et sa méthode
-  `resume_agent`. Elles font du propriétaire du jeton le `@current_user`.
-- Un callback dans `app/models/user.rb` qui met fin aux jetons d’un
-  utilisateur avec son mot de passe.
+- La page `/account/agent_tokens`, ses trois routes en tête de
+  `config/routes.rb` et un lien vers elle sur la page de compte&nbsp;; les
+  tâches `agent_token:issue`, `:list`, `:revoke` et `:prune`.
+- Dans votre concern `Authentication`, une ligne dans `resume_session` et la
+  méthode `resume_agent`. Elles font du propriétaire du jeton le
+  `@current_user`.
+- Dans votre `app/models/user.rb`, un callback qui met fin aux jetons d’un
+  utilisateur avec son mot de passe. Des commentaires dans les contrôleurs du
+  compte et des mots de passe et dans `lib/tasks/user.rake` le disent aussi.
 - `require "cybertrain/agent"` dans `bin/<app>.rb` et `bin/db.rb`
   ([Sous-systèmes](how-it-works.md#subsystems)), et des tests.
 
@@ -68,7 +71,9 @@ Relancez-le et rien ne change. Un fichier que vous avez modifié reste tel quel
 et son diff s’affiche, sauf avec `--force`. Quand le concern ou le modèle
 `User` n’a pas de place pour ses lignes, la commande les affiche et sort avec
 1&nbsp;: ajoutez-les à la main, car sans elles les programmes sont refusés, ou
-les jetons survivent au mot de passe.
+les jetons survivent au mot de passe. Elle n’écrit rien quand un de vos
+contrôleurs définit `agent_request?` ou `agent_user_id`, que les contrôleurs
+du framework possèdent&nbsp;: renommez d’abord les vôtres.
 
 ## Ce qu’un programme peut appeler
 
@@ -150,12 +155,16 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 - Pour vider une colonne qui peut être NULL, envoyez une chaîne vide, comme le
   fait un formulaire.
 - Les enregistrements imbriqués sont une liste (`"comments_attributes":
-  [{"body": "..."}]`) pour un `has_many`, un objet pour un `has_one`.
+  [{"body": "..."}]`) pour un `has_many`, un objet pour un `has_one`. Une
+  liste vide ne change rien.
 - Un `_destroy` imbriqué, ou une liste d’ids qui supprimerait les
   enregistrements qu’elle omet, n’est un argument que si le `:destroy` de la
   ressource est ouvert aussi.
 - Un fichier attaché ne peut pas être envoyé. Il ne figure pas parmi les
   arguments.
+- Un nom omis n’arrive pas à l’action. Une action écrite pour un formulaire
+  complet peut y lire un vide (une liste d’ids de membres, une case à cocher),
+  si bien qu’un programme qui met à jour un champ peut en vider un autre.
 
 Qu’une valeur soit présente et assez longue reste l’affaire du modèle, et les
 messages sont les siens.
@@ -164,8 +173,13 @@ messages sont les siens.
 
 `index` prend ce que son propre corps lit par `params[:name]`, et `page` quand
 il appelle `params.page_number`. Ce sont des chaînes facultatives dans la
-requête (`GET /articles?page=2`). Un nom que l’action ne lit pas donne un 422,
-si bien qu’un filtre mal orthographié n’est pas ignoré en silence.
+requête (`GET /articles?page=2`). Tout autre nom donne un 422, si bien qu’un
+filtre mal orthographié n’est pas ignoré en silence.
+
+Seule cette écriture est trouvée. Un filtre lu par `params.fetch(:sort)` ou
+`params.permit(:q)`, ou dans une méthode privée, est inconnu de gen, et un
+programme qui l’envoie reçoit le 422&nbsp;: lisez-le par `params[:sort]` dans
+l’action.
 
 Un `params[:name]` dans `create` ou `update` n’est pas trouvé de cette façon.
 Mettez le nom dans un `permit`, sinon le programme ne peut pas l’envoyer.
@@ -210,15 +224,20 @@ et répond par un statut et du JSON&nbsp;:
 | `index` ou `show` n’a pas de JSON | 200 et la page en HTML, sans le layout |
 | `create` a enregistré | 201 avec l’`id` et les colonnes envoyées, et `Location` |
 | `update` a enregistré | 200 avec l’`id` et les colonnes envoyées |
-| `destroy` s’est exécuté | 204 |
-| Les arguments ont été refusés, l’enregistrement a des erreurs ou n’a pas été enregistré, ou l’action a posé `flash[:alert]` | 422 |
+| `create` ou `update` s’est terminé sans JSON, et son enregistrement n’est pas dans `@article` | 200 avec un `message`&nbsp;: rien ne confirme l’enregistrement |
+| `destroy` a supprimé l’enregistrement | 204 |
+| Les arguments ont été refusés, l’enregistrement a des erreurs, n’a pas été enregistré ou pas été supprimé, ou l’action a posé `flash[:alert]` | 422 |
 | Un `before_action` a redirigé | 403, avec le `flash[:alert]` pour message |
 | Un `before_action` a répondu 403 ou 404 | Le même statut |
 | Aucun outil ne répond à la requête | 404 |
 | Un `rate_limit` est atteint, même s’il redirige, ou une limite du jeton | 429 avec `Retry-After` |
-| Pas de jeton valide | 401 avec `WWW-Authenticate` |
+| Un jeton `ctat_` non valide | 401 avec `WWW-Authenticate` |
 | Le corps n’est pas du JSON | 400, ou 415 pour un autre `Content-Type` |
 | L’action a levé une exception | 500, signalée comme toute autre ([Rapports d’erreur](logs-and-errors.md#error-reporting)) |
+
+Une requête sans jeton est celle d’un navigateur, comme avant&nbsp;: une page
+publique répond 200, une page derrière la connexion 303 vers `/session/new`,
+et une écriture 403 `Invalid authenticity token`.
 
 Un échec dit dans `error` ce qui n’a pas marché. S’il concerne des arguments
 précis, `errors` contient leurs messages&nbsp;:
@@ -280,9 +299,16 @@ Dans l’action elle-même, `flash[:alert]` avant la redirection suffit&nbsp;:
 c’est un 422 avec son texte.
 
 L’enregistrement est trouvé par son nom&nbsp;: `@article` dans
-`ArticlesController`, ou le nom sous lequel se trouve le `permit`. Une action
-qui garde son enregistrement ailleurs répond `{}` en cas de succès, et ses
-erreurs ne peuvent pas être lues.
+`ArticlesController`, ou le nom sous lequel se trouve le `permit`. Quand une
+action garde son enregistrement ailleurs, ses erreurs ne peuvent pas être lues
+et rien ne montre s’il a été enregistré. La réponse est un 200 qui le dit, et
+le journal porte `unconfirmed`&nbsp;:
+
+```json
+{"message":"The action finished, but its record could not be read: nothing confirms that it was saved."}
+```
+
+Gardez l’enregistrement dans `@article`, comme le fait le scaffold.
 
 ## Les jetons
 
@@ -330,15 +356,15 @@ par jeton](requests.md#parameterised-headers)).
 
 ## Le journal des appels
 
-Chaque appel avec un jeton valide laisse une ligne dans `agent_events`, qu’il
-ait réussi ou été refusé&nbsp;:
+Chaque appel d’une action avec un jeton valide laisse une ligne dans
+`agent_events`, qu’il ait réussi ou été refusé&nbsp;:
 
 | Colonne | Contenu |
 | --- | --- |
 | `agent_token_id`, `token_name`, `user_id` | de qui était l’appel |
 | `tool_name`, `tool_route`, `record_key` | `articles_update`, `PATCH /articles/:id` et l’id de l’enregistrement |
 | `argument_names` | les noms envoyés, comme `id title`&nbsp;; jamais les valeurs |
-| `result`, `status` | `success`, `invalid`, `refused`, `limited`, `redirected` ou `error`, et le statut HTTP |
+| `result`, `status` | `success`, `unconfirmed`, `invalid`, `refused`, `limited`, `redirected` ou `error`, et le statut HTTP |
 | `request_id`, `ip_address` | pour retrouver la requête dans le [journal du serveur](logs-and-errors.md#request-ids) |
 | `created_at`, `finished_at` | quand il a commencé et fini |
 
@@ -348,8 +374,9 @@ utilisateur.
 
 Une écriture reçoit sa ligne avant que l’action s’exécute. Si la ligne ne peut
 pas être écrite, l’écriture est refusée par un 503. Une ligne survit à son
-jeton et à son utilisateur. Les requêtes avec un jeton non valide, et celles
-qui dépassent la limite du jeton, ne laissent pas de ligne.
+jeton et à son utilisateur. Les requêtes avec un jeton non valide, celles qui
+dépassent la limite du jeton et celles pour `/openapi.json` ne laissent pas de
+ligne.
 
 La table grandit à chaque appel&nbsp;; élaguez-la donc de temps en
 temps&nbsp;:
@@ -376,10 +403,17 @@ caractères&nbsp;:
 {
   "type": "object",
   "properties": {
-    "title": { "type": "string", "minLength": 1, "maxLength": 100 },
-    "body": { "type": "string", "minLength": 10 }
+    "article": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "body": { "type": "string", "minLength": 10 }
+      },
+      "required": ["title", "body"],
+      "additionalProperties": false
+    }
   },
-  "required": ["title", "body"],
+  "required": ["article"],
   "additionalProperties": false
 }
 ```
@@ -431,10 +465,10 @@ utilisateur&nbsp;: servez donc l’application en https.
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | Le générateur n’a pas été lancé, ou `app/models/agent_token.rb` ou `agent_event.rb` a disparu |
 | 401 `The access token is not valid` | Le jeton a expiré, a été révoqué ou est parti avec un ancien mot de passe&nbsp;: `./blog agent_token:list EMAIL`. Certains proxys suppriment l’en-tête `Authorization` |
-| Un 303 vers `/session/new` | Aucun en-tête `Authorization` n’est arrivé, la requête était donc celle d’un visiteur |
+| Un 303 vers `/session/new`, ou un 403 `Invalid authenticity token` sur une écriture | Aucun en-tête `Authorization` n’est arrivé, la requête était donc celle d’un navigateur |
 | 403 `This action is not open to access tokens` | Il manque à `resume_session` la ligne `return resume_agent if agent_request?`&nbsp;: relancez `cybertrain generate agent_tokens` |
 | 403 `Not allowed` | Un `before_action` a redirigé le propriétaire du jeton. Posez-y `flash[:alert]` pour dire pourquoi |
 | 404 pour une action qui existe | L’action n’est pas dans `agent:`&nbsp;; `destroy` doit être nommé |
 | 415 sur une écriture | Il manque à la requête `Content-Type: application/json` |
-| 422 `The record was not saved` | L’action a répondu par un succès, mais son enregistrement n’a pas été enregistré |
+| 422 `The record was not saved` ou `The record was not deleted` | L’action a répondu par un succès, mais son enregistrement montre que rien n’a été écrit |
 | 200, et rien n’a changé | L’action a refusé par une redirection à elle ([Refuser dans un before_action](#refuse-in-a-before_action)) |

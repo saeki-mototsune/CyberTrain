@@ -1,6 +1,6 @@
 ---
 description: "AI エージェントなどのプログラムが、アプリの既存のアクションをユーザーとして呼べるようにします。ルートの agent: true、プログラムごとのトークン、OpenAPI、監査ログ。"
-source_sha256: 097ab413d2772977353bb19082ade3b02c342735021f1d398b52f71e07df1429
+source_sha256: d4e751a7ca545fa86e4bd9591ecbb5ecb1487d34d36f6f80e06941d366d3519c
 ---
 # AI エージェントとほかのプログラム
 
@@ -44,12 +44,12 @@ Content-Type: application/json; charset=utf-8
 ### ジェネレーターが書き出すもの
 
 - `agent_tokens` と `agent_events` の 2 つのテーブルと、そのモデル。
-- `/account/agent_tokens` のページと、タスク `agent_token:issue`、`:list`、`:revoke`、`:prune`。
-- `Authentication` コンサーンの `resume_session` への 1 行と、メソッド `resume_agent`。トークンの持ち主を `@current_user` にします。
-- `app/models/user.rb` のコールバック。パスワードが変わると、そのユーザーのトークンを終わらせます。
+- `/account/agent_tokens` のページ、`config/routes.rb` の先頭に入るその 3 つのルート、アカウントページからのリンク。それと、タスク `agent_token:issue`、`:list`、`:revoke`、`:prune`。
+- あなたの `Authentication` コンサーンに、`resume_session` の 1 行とメソッド `resume_agent`。トークンの持ち主を `@current_user` にします。
+- あなたの `app/models/user.rb` に、コールバック。パスワードが変わると、そのユーザーのトークンを終わらせます。アカウントとパスワードのコントローラー、`lib/tasks/user.rake` のコメントにも、そのことが書かれます。
 - `bin/<app>.rb` と `bin/db.rb` の `require "cybertrain/agent"`（[サブシステム](how-it-works.md#subsystems)）と、テスト。
 
-もう一度実行しても何も変わりません。編集したファイルはそのまま残り、差分が表示されます。`--force` を付けると上書きします。コンサーンや `User` モデルに行を入れる場所がないときは、その行を表示して 1 で終了します。手で書き足してください。なければ、プログラムが拒否されるか、パスワードを変えてもトークンが残ります。
+もう一度実行しても何も変わりません。編集したファイルはそのまま残り、差分が表示されます。`--force` を付けると上書きします。コンサーンや `User` モデルに行を入れる場所がないときは、その行を表示して 1 で終了します。手で書き足してください。なければ、プログラムが拒否されるか、パスワードを変えてもトークンが残ります。あなたのコントローラーが `agent_request?` か `agent_user_id` を定義しているときは、何も書き出しません。フレームワークのコントローラーが持つ名前なので、先に自分のほうの名前を変えてください。
 
 ## プログラムが呼び出せるもの
 
@@ -108,15 +108,18 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 
 <!-- list: points -->
 - NULL になれるカラムを空にするには、フォームと同じく空文字列を送ります。
-- ネストしたレコードは、`has_many` ではリスト（`"comments_attributes": [{"body": "..."}]`）、`has_one` ではオブジェクトです。
+- ネストしたレコードは、`has_many` ではリスト（`"comments_attributes": [{"body": "..."}]`）、`has_one` ではオブジェクトです。空のリストは何も変えません。
 - ネストした `_destroy` と、含まれないレコードを削除する id のリストは、そのリソースの `:destroy` も開いているときだけ引数になります。
 - 添付ファイルは送れません。引数にも含まれません。
+- 送らなかった名前は、アクションに届きません。フォーム全体を前提に書いたアクションは、それを空と読むことがあります（メンバーの id のリスト、チェックボックス）。1 つのフィールドを更新するプログラムが、ほかのフィールドを空にしてしまう場合があります。
 
 値があるか、長さが足りるかは、これまでどおりモデルが決め、メッセージもモデルのものです。
 
 ### 一覧の引数
 
-`index` が受け取るのは、その本体が `params[:name]` として読むものと、`params.page_number` を呼ぶ場合の `page` です。どれもクエリの省略可能な文字列です（`GET /articles?page=2`）。アクションが読まない名前は 422 になるので、つづりを間違えた絞り込みが黙って無視されることはありません。
+`index` が受け取るのは、その本体が `params[:name]` として読むものと、`params.page_number` を呼ぶ場合の `page` です。どれもクエリの省略可能な文字列です（`GET /articles?page=2`）。ほかの名前は 422 になるので、つづりを間違えた絞り込みが黙って無視されることはありません。
+
+見つかるのはこの書き方だけです。`params.fetch(:sort)` や `params.permit(:q)`、private メソッドの中で読む絞り込みは gen に分からず、それを送るプログラムは 422 を受け取ります。アクションの中で `params[:sort]` と読んでください。
 
 `create` と `update` の中の `params[:name]` は、こうしては見つかりません。その名前を `permit` に入れてください。入れなければ、プログラムは送れません。
 
@@ -154,15 +157,18 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `index` か `show` に JSON がない | 200 と、レイアウトを除いた HTML のページ |
 | `create` がレコードを保存した | 201 と、`id` と送られたカラム、`Location` |
 | `update` がレコードを保存した | 200 と、`id` と送られたカラム |
-| `destroy` が動いた | 204 |
-| 引数が拒否された、レコードにエラーがあるか保存されなかった、またはアクションが `flash[:alert]` を設定した | 422 |
+| `create` か `update` が JSON なしで終わり、レコードが `@article` にない | 200 と `message`：保存を確かめるものがない |
+| `destroy` がレコードを削除した | 204 |
+| 引数が拒否された、レコードにエラーがある、保存または削除されなかった、またはアクションが `flash[:alert]` を設定した | 422 |
 | `before_action` がリダイレクトした | 403。メッセージは `flash[:alert]` |
 | `before_action` が 403 か 404 を返した | 同じステータス |
 | リクエストに答えるツールがない | 404 |
 | `rate_limit`（リダイレクトするものも）か、トークンの上限に達した | 429 と `Retry-After` |
-| 有効なトークンがない | 401 と `WWW-Authenticate` |
+| `ctat_` トークンが無効 | 401 と `WWW-Authenticate` |
 | 本文が JSON でない | 400。`Content-Type` が違えば 415 |
 | アクションが例外を起こした | 500。ほかの例外と同じく報告されます（[エラー報告](logs-and-errors.md#error-reporting)） |
+
+トークンのないリクエストは、これまでどおりブラウザーのものとして扱われます。公開のページは 200、サインインの必要なページは `/session/new` への 303、書き込みは 403 `Invalid authenticity token` です。
 
 失敗の応答は、何が悪かったかを `error` で伝えます。個々の引数についてのものなら、`errors` にそのメッセージがあります：
 
@@ -216,7 +222,13 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 
 アクションの中では、リダイレクトの前に `flash[:alert]` を設定すれば足ります。そのテキストの付いた 422 になります。
 
-レコードは名前で探します：`ArticlesController` なら `@article`、または `permit` のキーの名前です。レコードをほかの名前で持つアクションは、成功すると `{}` を返し、そのエラーは読み取れません。
+レコードは名前で探します：`ArticlesController` なら `@article`、または `permit` のキーの名前です。アクションがレコードをほかの名前で持つと、そのエラーは読み取れず、保存されたかどうかも分かりません。応答はそれを伝える 200 になり、記録には `unconfirmed` と残ります：
+
+```json
+{"message":"The action finished, but its record could not be read: nothing confirms that it was saved."}
+```
+
+スキャフォールドと同じく、レコードは `@article` に入れてください。
 
 ## トークン
 
@@ -250,20 +262,20 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 
 ## 呼び出しの記録
 
-有効なトークンによる呼び出しは、成功しても拒否されても、`agent_events` に 1 行を残します：
+有効なトークンによるアクションの呼び出しは、成功しても拒否されても、`agent_events` に 1 行を残します：
 
 | カラム | 内容 |
 | --- | --- |
 | `agent_token_id`、`token_name`、`user_id` | 誰の呼び出しか |
 | `tool_name`、`tool_route`、`record_key` | `articles_update`、`PATCH /articles/:id`、レコードの id |
 | `argument_names` | 送られた名前。たとえば `id title`。値は決して残しません |
-| `result`、`status` | `success`、`invalid`、`refused`、`limited`、`redirected`、`error` のどれかと、HTTP ステータス |
+| `result`、`status` | `success`、`unconfirmed`、`invalid`、`refused`、`limited`、`redirected`、`error` のどれかと、HTTP ステータス |
 | `request_id`、`ip_address` | [ログ](logs-and-errors.md#request-ids)でリクエストを探すため |
 | `created_at`、`finished_at` | 始まりと終わりの時刻 |
 
 `AgentEvent` は普通のモデルです：`AgentEvent.where(user_id: user.id).order(id: :desc)` で、プログラムがあるユーザーとして行ったことを一覧できます。
 
-書き込みの行は、アクションが動く前に書かれます。行を書けなければ、書き込みは 503 で拒否されます。行は、トークンやユーザーがなくなっても残ります。無効なトークンのリクエストと、トークンの上限を超えたリクエストは行を残しません。
+書き込みの行は、アクションが動く前に書かれます。行を書けなければ、書き込みは 503 で拒否されます。行は、トークンやユーザーがなくなっても残ります。無効なトークンのリクエスト、トークンの上限を超えたリクエスト、`/openapi.json` へのリクエストは行を残しません。
 
 テーブルは呼び出しのたびに大きくなるので、ときどき古い行を削除してください：
 
@@ -286,10 +298,17 @@ $ curl -s http://127.0.0.1:3000/openapi.json -H "Authorization: Bearer $TOKEN"
 {
   "type": "object",
   "properties": {
-    "title": { "type": "string", "minLength": 1, "maxLength": 100 },
-    "body": { "type": "string", "minLength": 10 }
+    "article": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "body": { "type": "string", "minLength": 10 }
+      },
+      "required": ["title", "body"],
+      "additionalProperties": false
+    }
   },
-  "required": ["title", "body"],
+  "required": ["article"],
   "additionalProperties": false
 }
 ```
@@ -326,10 +345,10 @@ JSON Schema で表せない規則（`uniqueness`、正規表現の `format:`、`
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | ジェネレーターを実行していないか、`app/models/agent_token.rb` か `agent_event.rb` がありません |
 | 401 `The access token is not valid` | トークンが期限切れか、失効したか、古いパスワードと一緒になくなりました：`./blog agent_token:list EMAIL`。プロキシが `Authorization` ヘッダーを落とすこともあります |
-| `/session/new` への 303 | `Authorization` ヘッダーが届かず、訪問者のリクエストになりました |
+| `/session/new` への 303、または書き込みの 403 `Invalid authenticity token` | `Authorization` ヘッダーが届かず、ブラウザーのリクエストとして扱われました |
 | 403 `This action is not open to access tokens` | `resume_session` に `return resume_agent if agent_request?` の行がありません：`cybertrain generate agent_tokens` をもう一度実行します |
 | 403 `Not allowed` | `before_action` がトークンの持ち主をリダイレクトしました。理由を伝えるには、そこで `flash[:alert]` を設定します |
 | 存在するアクションの 404 | アクションが `agent:` にありません。`destroy` は名前を書く必要があります |
 | 書き込みの 415 | リクエストに `Content-Type: application/json` がありません |
-| 422 `The record was not saved` | アクションは成功を返しましたが、レコードは保存されていません |
+| 422 `The record was not saved` か `The record was not deleted` | アクションは成功を返しましたが、レコードを見ると何も書き込まれていません |
 | 200 なのに何も変わらない | アクションが自分のリダイレクトで拒否しました（[拒否は before_action で](#refuse-in-a-before_action)） |

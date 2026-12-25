@@ -1,6 +1,6 @@
 ---
 description: "ИИ-агенты и другие программы вызывают готовые действия приложения от имени пользователя: agent: true в маршруте, токен на программу, OpenAPI и журнал."
-source_sha256: 097ab413d2772977353bb19082ade3b02c342735021f1d398b52f71e07df1429
+source_sha256: d4e751a7ca545fa86e4bd9591ecbb5ecb1487d34d36f6f80e06941d366d3519c
 ---
 # ИИ-агенты и другие программы
 
@@ -53,12 +53,14 @@ Content-Type: application/json; charset=utf-8
 ### Что пишет генератор
 
 - Две таблицы, `agent_tokens` и `agent_events`, с их моделями.
-- Страницу `/account/agent_tokens` и задачи `agent_token:issue`, `:list`,
-  `:revoke` и `:prune`.
-- Одну строку в `resume_session` concern `Authentication` и его метод
+- Страницу `/account/agent_tokens`, три её маршрута в начале
+  `config/routes.rb` и ссылку на неё на странице учётной записи, а также
+  задачи `agent_token:issue`, `:list`, `:revoke` и `:prune`.
+- В вашем concern `Authentication`: одну строку в `resume_session` и метод
   `resume_agent`. Они делают владельца токена `@current_user`.
-- Колбэк в `app/models/user.rb`, который завершает токены пользователя вместе
-  с паролем.
+- В вашем `app/models/user.rb`: колбэк, который завершает токены пользователя
+  вместе с паролем. Об этом говорят и комментарии в контроллерах учётной
+  записи и паролей и в `lib/tasks/user.rake`.
 - `require "cybertrain/agent"` в `bin/<app>.rb` и `bin/db.rb`
   ([Подсистемы](how-it-works.md#subsystems)) и тесты.
 
@@ -66,7 +68,9 @@ Content-Type: application/json; charset=utf-8
 есть, а его diff печатается, если не указан `--force`. Когда в concern или в
 модели `User` нет места для этих строк, команда печатает их и завершается с
 кодом 1: добавьте их вручную, иначе программы получат отказ или токены
-переживут смену пароля.
+переживут смену пароля. Команда ничего не пишет, если какой-то ваш контроллер
+определяет `agent_request?` или `agent_user_id`, которые есть у контроллеров
+фреймворка: сначала переименуйте свой метод.
 
 ## Что программа может вызвать
 
@@ -142,11 +146,14 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 - Чтобы очистить столбец, допускающий NULL, пошлите пустую строку, как это
   делает форма.
 - Вложенные записи это список (`"comments_attributes": [{"body": "..."}]`) для
-  `has_many` и объект для `has_one`.
+  `has_many` и объект для `has_one`. Пустой список ничего не меняет.
 - Вложенный `_destroy` и список id, который удалил бы не попавшие в него
   записи, становятся аргументами, только когда открыт и `:destroy` этого
   ресурса.
 - Прикреплённый файл послать нельзя. Среди аргументов его нет.
+- Непосланное имя до действия не доходит. Действие, написанное для полной
+  формы, может прочесть это как пустое значение (список id участников,
+  флажок), и программа, обновляя одно поле, очистит другое.
 
 Есть ли значение и достаточно ли оно длинное, по-прежнему решает модель, и
 сообщения тоже её.
@@ -155,8 +162,13 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 
 `index` принимает то, что его собственное тело читает как `params[:name]`, и
 `page`, если вызывает `params.page_number`. Всё это необязательные строки в
-запросе (`GET /articles?page=2`). Имя, которое действие не читает, даёт 422,
-поэтому фильтр с опечаткой не будет молча пропущен.
+запросе (`GET /articles?page=2`). Любое другое имя даёт 422, поэтому фильтр с
+опечаткой не будет молча пропущен.
+
+Находится только такая запись. Фильтр, прочитанный через
+`params.fetch(:sort)`, `params.permit(:q)` или в приватном методе, gen
+неизвестен, и пославшая его программа получит 422: читайте его в действии как
+`params[:sort]`.
 
 `params[:name]` в `create` или `update` так не находится. Внесите это имя в
 `permit`, иначе программа не сможет его послать.
@@ -200,15 +212,20 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | У `index` или `show` нет JSON | 200 и страница в HTML без макета |
 | `create` сохранил запись | 201 с `id` и посланными столбцами, и `Location` |
 | `update` сохранил запись | 200 с `id` и посланными столбцами |
-| `destroy` выполнен | 204 |
-| Аргументы отклонены, у записи есть ошибки или она не сохранена, или действие задало `flash[:alert]` | 422 |
+| `create` или `update` завершился без JSON, а его записи нет в `@article` | 200 с `message`: сохранение ничем не подтверждено |
+| `destroy` удалил запись | 204 |
+| Аргументы отклонены, у записи есть ошибки, она не сохранена или не удалена, или действие задало `flash[:alert]` | 422 |
 | `before_action` перенаправил | 403 с сообщением из `flash[:alert]` |
 | `before_action` ответил 403 или 404 | Тот же код |
 | На запрос не отвечает ни один инструмент | 404 |
 | Достигнут `rate_limit`, в том числе с перенаправлением, или лимит токена | 429 с `Retry-After` |
-| Нет действительного токена | 401 с `WWW-Authenticate` |
+| Токен `ctat_` недействителен | 401 с `WWW-Authenticate` |
 | Тело не JSON | 400, а при другом `Content-Type` 415 |
 | В действии возникло исключение | 500, с отчётом, как о любом другом ([Отчёты об ошибках](logs-and-errors.md#error-reporting)) |
+
+Запрос без токена, как и прежде, считается запросом браузера: открытая
+страница отвечает 200, страница за входом 303 на `/session/new`, а запись 403
+`Invalid authenticity token`.
 
 При неудаче `error` говорит, что пошло не так. Если дело в отдельных
 аргументах, их сообщения в `errors`:
@@ -269,8 +286,15 @@ respond_to](requests.md#formats-and-respond_to)).
 его текстом.
 
 Запись находится по имени: `@article` в `ArticlesController` или имя, под
-которым стоит `permit`. Действие, которое держит запись в другом месте, при
-успехе отвечает `{}`, и её ошибки прочесть нельзя.
+которым стоит `permit`. Если действие держит запись в другом месте, её ошибки
+прочесть нельзя и не видно, сохранена ли она. Ответом будет 200, где об этом
+сказано, а в журнале `unconfirmed`:
+
+```json
+{"message":"The action finished, but its record could not be read: nothing confirms that it was saved."}
+```
+
+Держите запись в `@article`, как это делает скаффолд.
 
 ## Токены
 
@@ -311,20 +335,19 @@ respond_to](requests.md#formats-and-respond_to)).
 Запрос с недействительным токеном `ctat_` получает 401. Он никогда не сводится
 к сессии браузера или к посетителю. Bearer-токен другого вида доходит до
 приложения как прежде, поэтому `authenticate_with_http_token` продолжает
-работать ([Аутентификация по токену
-HTTP](requests.md#parameterised-headers)).
+работать ([Аутентификация по токену HTTP](requests.md#parameterised-headers)).
 
 ## Журнал вызовов
 
-Каждый вызов с действительным токеном оставляет строку в `agent_events`,
-удался он или получил отказ:
+Каждый вызов действия с действительным токеном оставляет строку в
+`agent_events`, удался он или получил отказ:
 
 | Столбец | Что в нём |
 | --- | --- |
 | `agent_token_id`, `token_name`, `user_id` | чей это был вызов |
 | `tool_name`, `tool_route`, `record_key` | `articles_update`, `PATCH /articles/:id` и id записи |
 | `argument_names` | посланные имена, например `id title`; значения никогда |
-| `result`, `status` | `success`, `invalid`, `refused`, `limited`, `redirected` или `error` и код состояния HTTP |
+| `result`, `status` | `success`, `unconfirmed`, `invalid`, `refused`, `limited`, `redirected` или `error` и код состояния HTTP |
 | `request_id`, `ip_address` | чтобы найти запрос в [логе](logs-and-errors.md#request-ids) |
 | `created_at`, `finished_at` | когда он начался и закончился |
 
@@ -333,8 +356,8 @@ HTTP](requests.md#parameterised-headers)).
 
 Строка о записи появляется до запуска действия. Если её не удаётся записать,
 запись отклоняется с 503. Строка переживает свой токен и своего пользователя.
-Запросы с недействительным токеном и запросы сверх лимита токена строк не
-оставляют.
+Запросы с недействительным токеном, запросы сверх лимита токена и запросы к
+`/openapi.json` строк не оставляют.
 
 Таблица растёт с каждым вызовом, поэтому время от времени чистите её:
 
@@ -359,10 +382,17 @@ $ curl -s http://127.0.0.1:3000/openapi.json -H "Authorization: Bearer $TOKEN"
 {
   "type": "object",
   "properties": {
-    "title": { "type": "string", "minLength": 1, "maxLength": 100 },
-    "body": { "type": "string", "minLength": 10 }
+    "article": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "body": { "type": "string", "minLength": 10 }
+      },
+      "required": ["title", "body"],
+      "additionalProperties": false
+    }
   },
-  "required": ["title", "body"],
+  "required": ["article"],
   "additionalProperties": false
 }
 ```
@@ -412,10 +442,10 @@ $ curl -s http://127.0.0.1:3000/openapi.json -H "Authorization: Bearer $TOKEN"
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | Генератор не запускался, или пропал `app/models/agent_token.rb` либо `agent_event.rb` |
 | 401 `The access token is not valid` | Токен истёк, отозван или ушёл вместе со старым паролем: `./blog agent_token:list EMAIL`. Некоторые прокси отбрасывают заголовок `Authorization` |
-| 303 на `/session/new` | Заголовок `Authorization` не дошёл, и запрос стал запросом посетителя |
+| 303 на `/session/new` или 403 `Invalid authenticity token` при записи | Заголовок `Authorization` не дошёл, и запрос счёлся запросом браузера |
 | 403 `This action is not open to access tokens` | В `resume_session` нет строки `return resume_agent if agent_request?`: запустите `cybertrain generate agent_tokens` ещё раз |
 | 403 `Not allowed` | `before_action` перенаправил владельца токена. Задайте там `flash[:alert]`, чтобы объяснить причину |
 | 404 для существующего действия | Действия нет в `agent:`; `destroy` нужно назвать |
 | 415 при записи | В запросе нет `Content-Type: application/json` |
-| 422 `The record was not saved` | Действие ответило успехом, но его запись не сохранена |
+| 422 `The record was not saved` или `The record was not deleted` | Действие ответило успехом, но по его записи видно, что ничего не записано |
 | 200, и ничего не изменилось | Действие отказало собственным перенаправлением ([Отказывайте в before_action](#refuse-in-a-before_action)) |

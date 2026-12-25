@@ -53,12 +53,14 @@ framework turned that into the 201. The controller has not changed.
 ### What the generator writes
 
 - Two tables, `agent_tokens` and `agent_events`, with their models.
-- The page at `/account/agent_tokens`, and the tasks `agent_token:issue`,
-  `:list`, `:revoke` and `:prune`.
-- One line in `resume_session` of the `Authentication` concern, and its method
-  `resume_agent`. They make the token's owner `@current_user`.
-- A callback in `app/models/user.rb` that ends a user's tokens with the
-  password.
+- The page at `/account/agent_tokens`, its three routes at the top of
+  `config/routes.rb` and a link to it on the account page; the tasks
+  `agent_token:issue`, `:list`, `:revoke` and `:prune`.
+- In your `Authentication` concern, one line in `resume_session` and the
+  method `resume_agent`. They make the token's owner `@current_user`.
+- In your `app/models/user.rb`, a callback that ends a user's tokens with the
+  password. Comments in the accounts and passwords controllers and in
+  `lib/tasks/user.rake` say so too.
 - `require "cybertrain/agent"` in `bin/<app>.rb` and `bin/db.rb`
   ([Subsystems](how-it-works.md#subsystems)), and tests.
 
@@ -66,6 +68,8 @@ Run it again and nothing changes. A file you edited is left alone and its diff
 printed, unless you give `--force`. When the concern or the `User` model has
 no place for its lines, the command prints them and exits with 1: add them by
 hand, since without them programs are refused, or tokens outlive a password.
+It writes nothing when a controller of yours defines `agent_request?` or
+`agent_user_id`, which the framework's controllers have: rename yours first.
 
 ## What a program can call
 
@@ -139,11 +143,14 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 <!-- list: points -->
 - To clear a column that may be NULL, send an empty string, as a form does.
 - Nested records are a list (`"comments_attributes": [{"body": "..."}]`) for a
-  `has_many`, an object for a `has_one`.
+  `has_many`, an object for a `has_one`. An empty list changes nothing.
 - A nested `_destroy`, or a list of ids that would delete the records it
   leaves out, is an argument only when the resource's `:destroy` is open as
   well.
 - An attached file cannot be sent. It is left out of the arguments.
+- A name that is left out does not reach the action. An action written for a
+  full form may read that as empty (a list of member ids, a checkbox), so a
+  program that updates one field can clear another.
 
 Whether a value is present and long enough stays with the model, and so do its
 messages.
@@ -152,8 +159,12 @@ messages.
 
 `index` takes what its own body reads as `params[:name]`, and `page` when it
 calls `params.page_number`. Both are optional strings in the query (`GET
-/articles?page=2`). A name the action does not read is a 422, so a misspelt
-filter is not silently ignored.
+/articles?page=2`). Any other name is a 422, so a misspelt filter is not
+silently ignored.
+
+Only that spelling is found. A filter read with `params.fetch(:sort)` or
+`params.permit(:q)`, or in a private method, is unknown to gen, and a program
+that sends it gets the 422: read it as `params[:sort]` in the action.
 
 A `params[:name]` in `create` or `update` is not found this way. Put the name
 in a `permit`, or the program cannot send it.
@@ -196,15 +207,20 @@ with a status and JSON:
 | `index` or `show` has no JSON | 200 and the page as HTML, without the layout |
 | `create` saved the record | 201 with the `id` and the columns that were sent, and `Location` |
 | `update` saved the record | 200 with the `id` and the columns that were sent |
-| `destroy` ran | 204 |
-| The arguments were refused, the record has errors or was not saved, or the action set `flash[:alert]` | 422 |
+| `create` or `update` finished without JSON, and its record is not in `@article` | 200 with a `message`: nothing confirms the save |
+| `destroy` deleted the record | 204 |
+| The arguments were refused, the record has errors, was not saved or was not deleted, or the action set `flash[:alert]` | 422 |
 | A `before_action` redirected | 403, with the `flash[:alert]` as the message |
 | A `before_action` answered 403 or 404 | The same status |
 | No tool answers the request | 404 |
 | A `rate_limit` was reached, also one that redirects, or a limit of the token | 429 with `Retry-After` |
-| No valid token | 401 with `WWW-Authenticate` |
+| A `ctat_` token that is not valid | 401 with `WWW-Authenticate` |
 | The body is not JSON | 400, or 415 for another `Content-Type` |
 | The action raised | 500, reported like any other ([Error reporting](logs-and-errors.md#error-reporting)) |
+
+A request without a token is a browser's, as before: a public page answers
+200, a page behind the sign-in 303 to `/session/new`, and a write 403 `Invalid
+authenticity token`.
 
 A failure says what went wrong in `error`. When it concerns single arguments,
 `errors` has their messages:
@@ -265,8 +281,15 @@ In the action itself, `flash[:alert]` before the redirect is enough: that is a
 422 with its text.
 
 The record is found by its name: `@article` in `ArticlesController`, or the
-name the `permit` is under. An action that keeps its record elsewhere answers
-`{}` on success, and its errors cannot be read.
+name the `permit` is under. When an action keeps its record elsewhere, its
+errors cannot be read and nothing shows whether it saved. The answer is a 200
+that says so, and the log has `unconfirmed`:
+
+```json
+{"message":"The action finished, but its record could not be read: nothing confirms that it was saved."}
+```
+
+Keep the record in `@article`, as the scaffold does.
 
 ## Tokens
 
@@ -307,20 +330,19 @@ new sign-ins.
 A request with a `ctat_` token that is not valid is a 401. It never falls back
 to the browser's session or to a visitor. A bearer token of another kind goes
 to the application as before, so `authenticate_with_http_token` keeps working
-([HTTP token
-authentication](requests.md#parameterised-headers)).
+([HTTP token authentication](requests.md#parameterised-headers)).
 
 ## The log of calls
 
-Every call with a valid token leaves a row in `agent_events`, whether it
-succeeded or was refused:
+Every call of an action with a valid token leaves a row in `agent_events`,
+whether it succeeded or was refused:
 
 | Column | Holds |
 | --- | --- |
 | `agent_token_id`, `token_name`, `user_id` | whose call it was |
 | `tool_name`, `tool_route`, `record_key` | `articles_update`, `PATCH /articles/:id` and the record's id |
 | `argument_names` | the names that were sent, such as `id title`; never the values |
-| `result`, `status` | `success`, `invalid`, `refused`, `limited`, `redirected` or `error`, and the HTTP status |
+| `result`, `status` | `success`, `unconfirmed`, `invalid`, `refused`, `limited`, `redirected` or `error`, and the HTTP status |
 | `request_id`, `ip_address` | to find the request in the [log](logs-and-errors.md#request-ids) |
 | `created_at`, `finished_at` | when it started and ended |
 
@@ -329,7 +351,8 @@ user.id).order(id: :desc)` lists what programs did for a user.
 
 A write gets its row before the action runs. If the row cannot be written, the
 write is refused with a 503. A row outlives its token and its user. Requests
-with an invalid token, and those past the limit of the token, leave no row.
+with an invalid token, those past the limit of the token, and those for
+`/openapi.json` leave no row.
 
 The table grows with every call, so prune it now and then:
 
@@ -354,10 +377,17 @@ The body of `articles_create` in it, for a title of at most 100 characters:
 {
   "type": "object",
   "properties": {
-    "title": { "type": "string", "minLength": 1, "maxLength": 100 },
-    "body": { "type": "string", "minLength": 10 }
+    "article": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "body": { "type": "string", "minLength": 10 }
+      },
+      "required": ["title", "body"],
+      "additionalProperties": false
+    }
   },
-  "required": ["title", "body"],
+  "required": ["article"],
   "additionalProperties": false
 }
 ```
@@ -399,7 +429,8 @@ so serve the application over https.
 - An action that streams its answer is a 406.
 - There is no OAuth: a service that connects only by OAuth cannot use these
   tokens.
-- Reads go to the primary database, also with [replicas](models.md#read-replicas).
+- Reads go to the primary database, also with
+  [replicas](models.md#read-replicas).
 
 ## Troubleshooting
 
@@ -407,10 +438,10 @@ so serve the application over https.
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | The generator has not run, or `app/models/agent_token.rb` or `agent_event.rb` is gone |
 | 401 `The access token is not valid` | The token expired, was revoked or went with an old password: `./blog agent_token:list EMAIL`. Some proxies drop the `Authorization` header |
-| A 303 to `/session/new` | No `Authorization` header arrived, so the request was a visitor's |
+| A 303 to `/session/new`, or a 403 `Invalid authenticity token` on a write | No `Authorization` header arrived, so the request was a browser's |
 | 403 `This action is not open to access tokens` | `resume_session` lacks the line `return resume_agent if agent_request?`: run `cybertrain generate agent_tokens` again |
 | 403 `Not allowed` | A `before_action` redirected the token's owner. Set `flash[:alert]` there to say why |
 | 404 for an action that exists | The action is not in `agent:`; `destroy` has to be named |
 | 415 on a write | The request lacks `Content-Type: application/json` |
-| 422 `The record was not saved` | The action answered a success, but its record was not saved |
+| 422 `The record was not saved` or `The record was not deleted` | The action answered a success, but its record shows that nothing was written |
 | 200, and nothing changed | The action refused with a redirect of its own ([Refuse in a before_action](#refuse-in-a-before_action)) |

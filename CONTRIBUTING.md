@@ -357,8 +357,8 @@ shards.
 `script/test-mysql --blog` runs examples/blog's tests on MySQL: it copies the
 blog into a temporary directory, makes its `bin/blog.rb` and `bin/db.rb`
 require `cybertrain/mysql`, runs `generate authentication --invite-only
---force` there (after checking that the generator forces nothing on the
-SQLite copy) and then `cybertrain test --compiled`, on the database `cybertrain_blog_test`
+--force` and `generate agent_tokens --force` there (after checking that
+neither changes a file of the SQLite copy) and then `cybertrain test --compiled`, on the database `cybertrain_blog_test`
 of the same server, which `script/mysql-dev` creates. Without arguments it
 then compiles what a MySQL application ships, `cybertrain build` (the
 release binary) and `cybertrain db status` (bin/db.rb, which only reads),

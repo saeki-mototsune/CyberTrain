@@ -1,6 +1,6 @@
 ---
 description: "让 AI 代理和其他程序以某个用户的身份调用应用已有的动作：路由上的 agent: true、每个程序一个令牌、OpenAPI 文档和审计日志。"
-source_sha256: 097ab413d2772977353bb19082ade3b02c342735021f1d398b52f71e07df1429
+source_sha256: d4e751a7ca545fa86e4bd9591ecbb5ecb1487d34d36f6f80e06941d366d3519c
 ---
 # AI 代理与其他程序
 
@@ -44,12 +44,12 @@ Content-Type: application/json; charset=utf-8
 ### 生成器写出的内容
 
 - 两个表 `agent_tokens` 和 `agent_events`，以及它们的模型。
-- 页面 `/account/agent_tokens`，以及任务 `agent_token:issue`、`:list`、`:revoke` 和 `:prune`。
-- `Authentication` 关注点的 `resume_session` 中的一行，以及它的方法 `resume_agent`。它们把令牌的主人设为 `@current_user`。
-- `app/models/user.rb` 中的一个回调，密码一变，就结束该用户的令牌。
+- 页面 `/account/agent_tokens`、它在 `config/routes.rb` 顶部的三条路由，以及账户页面上的链接；还有任务 `agent_token:issue`、`:list`、`:revoke` 和 `:prune`。
+- 在你的 `Authentication` 关注点中，`resume_session` 里的一行和方法 `resume_agent`。它们把令牌的主人设为 `@current_user`。
+- 在你的 `app/models/user.rb` 中，一个回调，密码一变，就结束该用户的令牌。账户和密码控制器以及 `lib/tasks/user.rake` 的注释也会说明这一点。
 - `bin/<app>.rb` 和 `bin/db.rb` 中的 `require "cybertrain/agent"`（[子系统](how-it-works.md#subsystems)），以及测试。
 
-再次运行不会改变任何东西。你编辑过的文件保持原样，只打印差异，除非加上 `--force`。如果关注点或 `User` 模型里没有放这些行的位置，命令会打印出它们并以 1 退出：请手动加上，否则程序会被拒绝，或者改了密码令牌仍然有效。
+再次运行不会改变任何东西。你编辑过的文件保持原样，只打印差异，除非加上 `--force`。如果关注点或 `User` 模型里没有放这些行的位置，命令会打印出它们并以 1 退出：请手动加上，否则程序会被拒绝，或者改了密码令牌仍然有效。如果你的某个控制器定义了 `agent_request?` 或 `agent_user_id`，它什么也不写：框架的控制器已有这两个名字，请先给你的改名。
 
 ## 程序能调用什么
 
@@ -108,15 +108,18 @@ $ curl http://127.0.0.1:3000/articles -H "Authorization: Bearer $TOKEN" \
 
 <!-- list: points -->
 - 要清空一个可为 NULL 的列，请像表单那样发送空字符串。
-- 嵌套记录对 `has_many` 是列表（`"comments_attributes": [{"body": "..."}]`），对 `has_one` 是对象。
+- 嵌套记录对 `has_many` 是列表（`"comments_attributes": [{"body": "..."}]`），对 `has_one` 是对象。空列表不改变任何东西。
 - 嵌套的 `_destroy`，或者会删除未列出记录的 id 列表，只有当该资源的 `:destroy` 也开放时才是参数。
 - 不能发送附件。它不在参数之中。
+- 没有发送的名字不会到达动作。为完整表单写的动作可能把它当作空（成员 id 列表、复选框），因此只更新一个字段的程序可能清空另一个。
 
 值是否存在、是否够长，仍由模型判断，消息也是模型的。
 
 ### 列表的参数
 
-`index` 接受它自己的方法体以 `params[:name]` 读取的内容，调用 `params.page_number` 时还有 `page`。它们都是查询串中可选的字符串（`GET /articles?page=2`）。动作不读取的名字得到 422，因此拼错的过滤条件不会被悄悄忽略。
+`index` 接受它自己的方法体以 `params[:name]` 读取的内容，调用 `params.page_number` 时还有 `page`。它们都是查询串中可选的字符串（`GET /articles?page=2`）。其他名字得到 422，因此拼错的过滤条件不会被悄悄忽略。
+
+只有这种写法会被找到。用 `params.fetch(:sort)`、`params.permit(:q)` 或在 private 方法中读取的过滤条件，gen 并不知道，发送它的程序会得到 422：请在动作中写成 `params[:sort]`。
 
 `create` 或 `update` 中的 `params[:name]` 不会这样被找到。请把这个名字写进 `permit`，否则程序无法发送它。
 
@@ -154,15 +157,18 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `index` 或 `show` 没有 JSON | 200 和不带布局的 HTML 页面 |
 | `create` 保存了记录 | 201，附 `id` 和发送过的列，以及 `Location` |
 | `update` 保存了记录 | 200，附 `id` 和发送过的列 |
-| `destroy` 运行了 | 204 |
-| 参数被拒绝、记录有错误或没有保存，或动作设置了 `flash[:alert]` | 422 |
+| `create` 或 `update` 没有给出 JSON 就结束，而记录不在 `@article` 中 | 200 和 `message`：没有什么能证实已保存 |
+| `destroy` 删除了记录 | 204 |
+| 参数被拒绝、记录有错误、没有保存或没有删除，或动作设置了 `flash[:alert]` | 422 |
 | 某个 `before_action` 重定向了 | 403，消息是 `flash[:alert]` |
 | 某个 `before_action` 回应了 403 或 404 | 相同的状态码 |
 | 没有工具回应该请求 | 404 |
 | 达到了 `rate_limit`（重定向的也算）或令牌的上限 | 429 和 `Retry-After` |
-| 没有有效的令牌 | 401 和 `WWW-Authenticate` |
+| `ctat_` 令牌无效 | 401 和 `WWW-Authenticate` |
 | 主体不是 JSON | 400；`Content-Type` 不对则为 415 |
 | 动作抛出了异常 | 500，像其他异常一样上报（[错误上报](logs-and-errors.md#error-reporting)） |
+
+没有令牌的请求照旧算作浏览器的请求：公开页面回应 200，需要登录的页面回应到 `/session/new` 的 303，写操作回应 403 `Invalid authenticity token`。
 
 失败的回应在 `error` 中说明出了什么问题。涉及单个参数时，`errors` 中有各自的消息：
 
@@ -216,7 +222,13 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 
 在动作本身中，重定向之前设置 `flash[:alert]` 就够了：结果是带该文本的 422。
 
-记录是按名字找到的：`ArticlesController` 中的 `@article`，或 `permit` 所用的键名。把记录放在别处的动作成功时回应 `{}`，它的错误也读不到。
+记录是按名字找到的：`ArticlesController` 中的 `@article`，或 `permit` 所用的键名。如果动作把记录放在别处，它的错误就读不到，也看不出是否已保存。回应是说明这一点的 200，日志中记为 `unconfirmed`：
+
+```json
+{"message":"The action finished, but its record could not be read: nothing confirms that it was saved."}
+```
+
+请像脚手架那样把记录放在 `@article` 中。
 
 ## 令牌
 
@@ -250,20 +262,20 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 
 ## 调用记录
 
-每次用有效令牌进行的调用，无论成功还是被拒绝，都在 `agent_events` 中留下一行：
+每次用有效令牌调用动作，无论成功还是被拒绝，都在 `agent_events` 中留下一行：
 
 | 列 | 内容 |
 | --- | --- |
 | `agent_token_id`、`token_name`、`user_id` | 是谁的调用 |
 | `tool_name`、`tool_route`、`record_key` | `articles_update`、`PATCH /articles/:id` 和记录的 id |
 | `argument_names` | 发送的名字，例如 `id title`；绝不保存值 |
-| `result`、`status` | `success`、`invalid`、`refused`、`limited`、`redirected` 或 `error`，以及 HTTP 状态码 |
+| `result`、`status` | `success`、`unconfirmed`、`invalid`、`refused`、`limited`、`redirected` 或 `error`，以及 HTTP 状态码 |
 | `request_id`、`ip_address` | 用来在[日志](logs-and-errors.md#request-ids)中找到该请求 |
 | `created_at`、`finished_at` | 开始和结束的时间 |
 
 `AgentEvent` 是普通的模型：`AgentEvent.where(user_id: user.id).order(id: :desc)` 列出程序以某个用户身份做过的事。
 
-写操作的行在动作运行之前写入。如果这一行写不进去，写操作会以 503 被拒绝。行在令牌和用户消失之后仍然保留。令牌无效的请求，以及超出令牌上限的请求，不留下行。
+写操作的行在动作运行之前写入。如果这一行写不进去，写操作会以 503 被拒绝。行在令牌和用户消失之后仍然保留。令牌无效的请求、超出令牌上限的请求，以及对 `/openapi.json` 的请求，都不留下行。
 
 表随每次调用增长，所以请不时清理：
 
@@ -286,10 +298,17 @@ $ curl -s http://127.0.0.1:3000/openapi.json -H "Authorization: Bearer $TOKEN"
 {
   "type": "object",
   "properties": {
-    "title": { "type": "string", "minLength": 1, "maxLength": 100 },
-    "body": { "type": "string", "minLength": 10 }
+    "article": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "body": { "type": "string", "minLength": 10 }
+      },
+      "required": ["title", "body"],
+      "additionalProperties": false
+    }
   },
-  "required": ["title", "body"],
+  "required": ["article"],
   "additionalProperties": false
 }
 ```
@@ -326,10 +345,10 @@ JSON Schema 无法表达的规则（`uniqueness`、带正则表达式的 `format
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | 没有运行生成器，或者 `app/models/agent_token.rb` 或 `agent_event.rb` 不见了 |
 | 401 `The access token is not valid` | 令牌已过期、被撤销，或随旧密码一起消失：`./blog agent_token:list EMAIL`。有些代理服务器会去掉 `Authorization` 头 |
-| 到 `/session/new` 的 303 | 没有收到 `Authorization` 头，所以请求被当作访客的 |
+| 到 `/session/new` 的 303，或写操作得到 403 `Invalid authenticity token` | 没有收到 `Authorization` 头，所以请求被当作浏览器的 |
 | 403 `This action is not open to access tokens` | `resume_session` 缺少 `return resume_agent if agent_request?` 这一行：再次运行 `cybertrain generate agent_tokens` |
 | 403 `Not allowed` | 某个 `before_action` 把令牌的主人重定向了。请在那里设置 `flash[:alert]` 说明原因 |
 | 存在的动作却是 404 | 该动作不在 `agent:` 中；`destroy` 必须指明 |
 | 写操作得到 415 | 请求缺少 `Content-Type: application/json` |
-| 422 `The record was not saved` | 动作回应了成功，但它的记录没有保存 |
+| 422 `The record was not saved` 或 `The record was not deleted` | 动作回应了成功，但它的记录表明什么也没有写入 |
 | 200，却什么也没变 | 动作用自己的重定向拒绝了（[在 before_action 中拒绝](#refuse-in-a-before_action)） |
