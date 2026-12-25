@@ -1,7 +1,8 @@
 #!/bin/sh
 # One shard of the framework tests: `spin test` on the test/*.rb that
-# script/test-binaries assigns to shard <index> of <total> (a hash of the
-# file's name, so that adding a program moves no other). CI runs the shards
+# script/test-binaries assigns to shard <index> of <total> (by
+# script/test-groups.txt, else a hash of the file's name, so that adding a
+# program moves no other). CI runs the shards
 # as parallel jobs (.github/workflows/ci.yml, jobs framework-tests and
 # framework-tests-macos); the same command reproduces one of them locally.
 #
