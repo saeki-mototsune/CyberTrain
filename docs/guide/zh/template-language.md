@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 1ebddc89c8b507b203e097aa8a39f1525b78899587e3590437e9bfe4a17815f6
+source_sha256: f1fc4903abc04d450a2df7350ad09d30dd1dbeaa9e844cbbb3bc20cc2e87caaa
 ---
 # Cybertrain 模板语言参考
 
@@ -285,7 +285,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `h`、`escape` | `h(text)` | 进行转义；`SafeString` 不经转义直接通过 |
 | `raw` | `raw(text)` | 把文本包装为 `SafeString`（不转义输出） |
 | `pluralize` | `pluralize(count, singular, plural = nil)` | `pluralize(1, "comment")` → `"1 comment"`；`pluralize(2, "mouse")` → `"2 mice"`（Rails 默认的英语词形变化规则，经由 `Cybertrain::Inflector`，仅在英语页面中：其他语言区域中词保持不变；不支持应用自定义的词形变化）；显式给出的第三个参数总是优先 |
-| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."` |
+| `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."`；按字符数计算。如需按字节数限制，Ruby 代码可使用 `String#truncate_bytes(limit, omission: "")`：结果最多 `limit` 字节，不会把一个 UTF-8 字符切开（除非指定，否则不加省略符；Rails 会追加 "…" 并保持字素簇完整） |
 | `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | Rails 的允许列表（`b`、`i`、`a`、`p`、`ul`、`img` …以及 `href`、`src`、`class`、`title` …）：其他标签被去掉但保留文本，`script`、`style`、`iframe` 等连同内容一起去掉，注释也去掉；`href`/`src` 在解码字符引用后读取，只保留 `http`、`https`、`mailto`、`tel`、`ftp` 或相对 URL（`java&#x09;script:` 被去掉）；未闭合的标签会被闭合 |
 | `strip_tags`、`strip_links` | `strip_tags(html)`、`strip_links(html)` | 去掉所有标签后的文本（`script` 和 `form` 元素也去掉）；只去掉 `<a>` 标签的 HTML |
 | `simple_format` | `simple_format(text, sanitize: true, wrapper_tag: "p", **attributes)` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`，文本先经过 sanitize（`sanitize: false` 与 Rails 一样原样输出）；其他关键字是包裹标签的属性 |
@@ -318,7 +318,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `request_path` | | 当前路径，没有控制器时为 `""` |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` 原样返回，`Model` → 成员路由，`[parent, child]` → 嵌套路由，`[:admin, record]` → 命名空间路由；关键字按路径辅助方法的方式附加（`url_for("/x", format: :csv)` → `/x.csv`） |
 | `current_page?` | `current_page?(path)` | 这个 GET 或 HEAD 请求是否针对 `path`（不计末尾的斜杠；`path` 中有查询时，查询也必须一致）；记录或 Array 会经过 `url_for`；其他方法一律为 false；需要请求 |
-| `paginate` | `paginate(page, path)` | `page` 是一个 `Cybertrain::Page`（来自 `Relation#page`）；渲染 `<nav class="pager">`，其中有 “Newer”（`rel="prev"`）、`<span class="pager-current">Page N</span>` 和 “Older”（`rel="next"`），没有对应页面时省略相应链接。每个链接都是 `path` 加上当前请求的查询字符串，其中 `page` 被替换（第 1 页时去掉），并重新编码和进行 HTML 转义；带有自己 `?query` 的 `path` 则改用它自己的查询字符串。在模板中，`Page` 还响应 `number`、`per`、`row_offset`、`next?`、`prev?`、`next_number`、`prev_number`（`<% if @page.next? %>`）。对于 `Cybertrain::KeysetPage`（来自 `Relation#keyset_page`），在第一页以外渲染 “First”，在还有下一页时渲染 “Older”，用 `after` 代替 `page`；它响应 `per`、`next?`、`next_cursor` 和 `first?` |
+| `paginate` | `paginate(page, path, param:)` | `page` 是一个 `Cybertrain::Page`（来自 `Relation#page`）；渲染 `<nav class="pager">`，其中有 “Newer”（`rel="prev"`）、`<span class="pager-current">Page N</span>` 和 “Older”（`rel="next"`），没有对应页面时省略相应链接。每个链接都是 `path` 加上当前请求的查询字符串，其中 `page` 被替换（第 1 页时去掉），并重新编码和进行 HTML 转义；带有自己 `?query` 的 `path` 则改用它自己的查询字符串。在模板中，`Page` 还响应 `number`、`per`、`row_offset`、`next?`、`prev?`、`next_number`、`prev_number`（`<% if @page.next? %>`）。对于 `Cybertrain::KeysetPage`（来自 `Relation#keyset_page`），在第一页以外渲染 “First”，在还有下一页时渲染 “Older”，用 `after` 代替 `page`；它响应 `per`、`next?`、`next_cursor` 和 `first?`。`param:`（String 或 Symbol）指定代替 `page` 或 `after` 的参数名，用于该名字已被占用或含有两个列表的页面（[分页](models.md#pagination)） |
 | `*_path` / `*_url` | 例如 `post_path(post)`, `posts_path(page: 2, format: :json)` | 由应用生成，通过 `Cybertrain::Views.url_resolver` 解析；关键字进入查询字符串，`format:` 添加扩展名，`anchor:` 添加片段（[重定向与查询字符串](requests.md#redirects-and-query-strings)） |
 | `tag` | `tag.div(content, attrs) do ... end` | tag 构建器：参见[tag 构建器](#the-tag-builder) |
 | `content_tag` | `content_tag(name, content = nil, attrs)`，或带 `do` 块 | `content_tag "p", "<i>", class: "n"` → `<p class="n">&lt;i&gt;</p>`；规则与 `tag` 相同 |

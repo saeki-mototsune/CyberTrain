@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 6d90500ab7bd5272a1356c50249d756f117d770b5653b1b1c0110d903b00dc82
+source_sha256: 8156c94faf69d954e08b7134d0607e462ec635b1970b481fa92c613db487714d
 ---
 # 升级
 
@@ -187,6 +187,13 @@ cybertrain build
 2. 您在模型文件中自己写的 `def article=` 仍然取代生成的写方法，而上述四个方法现在也会调用它，值为 nil 时也一样。请在 app/models 中搜索 `def <association>=`，确认每一个都能接受记录和 nil。
 3. 写在 concern 中的 `def article=` 现在会被生成的写方法遮盖。请把它移到模型文件中。
 4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
+
+### 从 0.6.1：邮件
+
+- **在开发环境中，没有 SMTP 主机时邮件会写入日志**，而不再抛出 `no SMTP host`（[把邮件写入日志](external-services.md#mail-in-the-log-in-development)）。要保留这个错误，请设置 `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`。其他环境不变。
+- **`Mailer::RejectedError` 的消息不再包含收件人地址和服务器的应答。** 现在是 `smtp.example.com:465: RCPT TO rejected with 550`，而 0.6.1 写的是 `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`。请搜索拆分该消息或在其中查找应答的代码和测试，改为读取 `smtp_step`、`smtp_reply` 和 `smtp_recipient`（[发送电子邮件](external-services.md#sending-e-mail)）。
+- `deliver_later` 的作业留在 `last_error`、日志和错误报告中的也是这条消息：它们不再说明服务器拒绝的原因，只有步骤和代码。如果需要服务器的文本，请在自己的作业类中用 `deliver` 发送，rescue 该错误并保存 `smtp_reply`；其中常常引用地址。
+- `TimeoutError`、`ConnectError` 和 `ProtocolError` 的消息给出步骤时同样不带地址，步骤 `AUTH (authentication)` 现在写作 `AUTH`。
 
 ### 从 0.6.1：部署
 

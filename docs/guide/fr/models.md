@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 4e4d8edf1cf9df3e41372ab9ae1542b4059b8d6e80770ef000b68e2ad95e1fba
+source_sha256: a2d1d1bab5ef17038e80869c89b9ad05b10b6de911ad3bf3cd8469f632f3f384
 ---
 # Modèles et base de données
 
@@ -543,15 +543,53 @@ Time.current.in_time_zone.hour       # => l’heure dans Time.zone
   février&nbsp;; les heures à secondes ajoutent ensuite du temps écoulé)&nbsp;;
   `months_ago`, `months_since`, `years_ago`, `years_since`, `yesterday`,
   `tomorrow`. Une heure murale qu’un passage à l’heure d’été saute avance&nbsp;;
-  une qui arrive deux fois prend l’instant le plus tôt.
+  une qui arrive deux fois prend l’instant le plus tôt. Les méthodes de
+  bornes et `advance` acceptent `zone:`, pour un fuseau autre que
+  `Time.zone` ([ci-dessous](#a-zone-for-each-record)).
 - `Time.zone` est le `Cybertrain::TimeZone` configuré&nbsp;; son nom est
   `Time.zone.zone_name`. `time.in_time_zone` (ou
   `in_time_zone("Europe/London")`) renvoie un `Cybertrain::ZonedTime`, une
   valeur avec `year`, `month`, `day`, `hour`, `min`, `sec`, `wday`,
-  `yday`, `utc_offset`, `zone` (l’abréviation), `to_time` et `to_date`&nbsp;;
-  elle n’a pas d’arithmétique et n’est pas stockée. `Time.find_zone!(name)`
+  `yday`, `utc_offset`, `zone` (l’abréviation), `to_time` et `to_date`,
+  et les méthodes de bornes et `advance` dans son propre fuseau, qui
+  renvoient des Time UTC&nbsp;; elle n’a pas d’autre arithmétique et n’est
+  pas stockée. `Time.find_zone!(name)`
   lève `ArgumentError` pour un nom inconnu.
 - Les colonnes contiennent toujours du texte UTC, quel que soit le fuseau.
+
+### Un fuseau par enregistrement
+
+`Time.zone` est un seul fuseau pour toute l’application, partagé par toutes
+les requêtes&nbsp;: ne le modifiez pas le temps d’un calcul. Quand chaque
+compte a son propre fuseau (une colonne `time_zone` contenant un nom IANA),
+passez ce fuseau aux méthodes de bornes ou à `advance`. «&nbsp;Aujourd’hui&nbsp;»
+pour un compte&nbsp;:
+
+```ruby
+now = Time.current
+from = now.beginning_of_day(zone: account.time_zone)   # minuit dans le fuseau du compte, en Time UTC
+to = now.end_of_day(zone: account.time_zone)
+account.orders.where_between(:created_at, from, to)    # les commandes du jour, selon son calendrier
+
+week_ago = now.advance(days: -7, zone: account.time_zone)   # la même heure murale, sept jours plus tôt
+week_ago.beginning_of_day(zone: account.time_zone)          # minuit de ce jour-là
+```
+
+`zone:` accepte un nom ou un `Cybertrain::TimeZone`, et un nom inconnu (un
+nom vide aussi) lève `ArgumentError`, comme `in_time_zone`. Les jours de 23
+ou 25 heures sont pris en compte&nbsp;: sept jours avant un minuit, ce n’est
+pas toujours 7 * 86&nbsp;400 secondes.
+
+`now.in_time_zone(account.time_zone).beginning_of_day` est le même instant.
+C’est aussi un Time UTC, et non un `ZonedTime` (Rails renvoie un
+TimeWithZone)&nbsp;; une méthode de calendrier appelée sur le résultat suit
+donc de nouveau `Time.zone`&nbsp;: passez-lui `zone:`, comme à la dernière
+ligne ci-dessus.
+
+Les autres méthodes de calendrier (`months_ago`, `months_since`, `years_ago`,
+`years_since`, `yesterday`, `tomorrow`) n’acceptent pas `zone:` et restent
+dans `Time.zone`. Hier, pour un compte, s’écrit
+`now.advance(days: -1, zone: account.time_zone)`.
 
 ## Conditions et recherches
 
@@ -1369,6 +1407,24 @@ propre chaîne de requête (`"/search?q=x"`) utilise plutôt celle-ci.
 La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les quatre
 lignes ci-dessus pour la paginer.
 
+Quand `page` a déjà un autre sens, ou qu’une page affiche deux listes, donnez un
+autre nom au paramètre aux deux endroits, sous forme de String ou de Symbol&nbsp;:
+
+```ruby
+@page = @articles.page(params.page_number, per: 20)
+@comments_page = @comments.page(params.page_number(:comments_page), per: 20)
+```
+
+```erb
+<%= paginate @page, articles_path %>
+<%= paginate @comments_page, articles_path, param: :comments_page %>
+```
+
+Chaque `paginate` ne remplace que son propre paramètre et conserve les autres,
+si bien que parcourir une liste laisse l’autre où elle était. Le nom est celui
+d’un paramètre de premier niveau&nbsp;: `param: "list[page]"` est une
+`ArgumentError`.
+
 ### Pagination par clé
 
 Avec `page`, la base de données lit et écarte toutes les lignes qui précèdent la
@@ -1399,7 +1455,8 @@ end
   nil ou `""` est la première page. `paginate @page, articles_path` rend un lien
   «&nbsp;First&nbsp;», sauf sur la première page, et un lien
   «&nbsp;Older&nbsp;» avec `after=` s’il y a une page suivante, en conservant le
-  reste de la chaîne de requête.
+  reste de la chaîne de requête. `param: "older_than"` renomme `after` dans les
+  liens&nbsp;; lisez-le avec `after: params[:older_than]`.
 - **L’ordre.** Les colonnes propres à la relation, chacune croissante ou
   décroissante (`order("views DESC, title")`), par id quand il n’y en a pas. L’id
   est ajouté en dernière colonne, dans le sens de celle qui le précède, de sorte

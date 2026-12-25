@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 6d90500ab7bd5272a1356c50249d756f117d770b5653b1b1c0110d903b00dc82
+source_sha256: 8156c94faf69d954e08b7134d0607e462ec635b1970b481fa92c613db487714d
 ---
 # Mise à jour
 
@@ -224,6 +224,17 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 2. Votre propre `def article=` dans le fichier du modèle remplace toujours celui qui est généré, et ces quatre méthodes l’appellent désormais, avec nil aussi. Cherchez `def <association>=` dans app/models, et vérifiez que chacun accepte un enregistrement et nil.
 3. Un `def article=` dans un concern est maintenant masqué par l’écrivain généré. Déplacez-le dans le fichier du modèle.
 4. Un `belongs_to` obligatoire dont la clé est une colonne de type string refuse désormais la clé `"0"` avec «&nbsp;can't be blank&nbsp;», comme il refusait 0 dans une colonne entière&nbsp;: `"0"` n’est l’id d’aucun enregistrement sauvegardé. Donnez à la ligne l’id de son parent, ou déclarez l’association `optional: true`.
+
+### Depuis 0.6.1&nbsp;: e-mails
+
+- **En développement, un e-mail sans hôte SMTP est écrit dans le journal** au
+  lieu de lever `no SMTP host`
+  ([Les e-mails dans le journal](external-services.md#mail-in-the-log-in-development)).
+  Pour garder l’erreur, définissez `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`. Les
+  autres environnements ne changent pas.
+- **Le message de `Mailer::RejectedError` ne contient plus l’adresse du destinataire ni la réponse du serveur.** C’est `smtp.example.com:465: RCPT TO rejected with 550`, là où 0.6.1 écrivait `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Cherchez le code et les tests qui découpent le message ou y cherchent la réponse, et lisez à la place `smtp_step`, `smtp_reply` et `smtp_recipient` ([Envoyer des e-mails](external-services.md#sending-e-mail)).
+- C’est aussi ce message qu’un job `deliver_later` laisse dans `last_error`, dans le journal et dans un rapport d’erreur&nbsp;: ils ne disent plus pourquoi le serveur a refusé, seulement l’étape et le code. S’il vous faut le texte du serveur, envoyez avec `deliver` depuis votre propre classe de job, interceptez l’erreur et conservez `smtp_reply`&nbsp;; il cite souvent l’adresse.
+- Les messages de `TimeoutError`, `ConnectError` et `ProtocolError` nomment eux aussi l’étape sans l’adresse, et l’étape `AUTH (authentication)` s’appelle maintenant `AUTH`.
 
 ### Depuis 0.6.1&nbsp;: déploiement
 

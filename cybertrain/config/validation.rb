@@ -434,15 +434,26 @@ module Cybertrain
     end
 
     # The error Application#boot reports when mail_delivery_method is
-    # neither :smtp nor :test (from CYBERTRAIN_MAIL_DELIVERY_METHOD or an
-    # assignment); "" when it is one of them.
+    # not :smtp, :test or :log (from CYBERTRAIN_MAIL_DELIVERY_METHOD or an
+    # assignment), or is :log outside development and test ({#local?}); ""
+    # otherwise.
     # @return [String]
     # @api public
     def mail_delivery_error
       delivery = @mail_delivery_method
       return "" if delivery == :smtp || delivery == :test
+      return "mail_delivery_method must be :smtp, :test or :log (got #{delivery.inspect})" unless delivery == :log
 
-      "mail_delivery_method must be :smtp or :test (got #{delivery.inspect})"
+      local? ? "" : "mail_delivery_method #{mail_log_refusal}"
+    end
+
+    # Why :log is refused in this environment, for {#mail_delivery_error}
+    # and Mailer.new, each of which names the setting in front.
+    # @return [String]
+    # @api private
+    def mail_log_refusal
+      ":log is for development and test only (env #{@env}): " \
+        "it would write the sign-in and reset links mail carries to the log"
     end
 
     # The warning Application#boot logs (and boots on) when

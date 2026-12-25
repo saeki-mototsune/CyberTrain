@@ -67,7 +67,7 @@ end
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""`; a secret, never logged, never in the boot banner or an error message |
 | `CYBERTRAIN_SMTP_FROM` | `smtp_from` | `""`: the sender `Mailer.deliver` uses when it is not given `from:` |
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`; also `tls` (implicit TLS) or `none` (plain text, credentials to loopback only); both TLS modes work with `cybertrain/mailer` alone ([Sending e-mail](external-services.md#sending-e-mail)) |
-| `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | `:test` in the test environment, `:smtp` in every other: `:test` keeps each mail in `Cybertrain::Mailer.deliveries` instead of sending it ([Testing mail](testing.md#testing-mail)); outside the test environment it boots with a warning and sends nothing; anything else stops the boot. `cybertrain test` uses `:test` unless `config/app.rb` sets it, whatever the variable says |
+| `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | `:test` in the test environment, `:smtp` in every other, but in development mail is logged, as with `:log`, while there is no SMTP host: `:test` keeps each mail in `Cybertrain::Mailer.deliveries` instead of sending it ([Testing mail](testing.md#testing-mail)); outside the test environment it boots with a warning and sends nothing; `:log` writes each mail to the log, its text body included ([Mail in the log](external-services.md#mail-in-the-log-in-development)), and stops the boot outside development and test; anything else stops the boot. `cybertrain test` uses `:test` unless `config/app.rb` sets it, whatever the variable says |
 | `CYBERTRAIN_TEST_DATABASE` | — | `""`: the file `cybertrain test` deletes, migrates and runs the tests on, instead of `storage/test.sqlite3`; a file path (not `:memory:` or a `file:` URI). An existing file is deleted only when `cybertrain test` created it (it marks its databases), is this application's own `storage/test.sqlite3` or is empty; any other, and the development or production database, is refused with exit status 2 and nothing deleted ([Running the tests](testing.md#running-the-tests)) |
 | `CYBERTRAIN_TEST_CLOCK` | `test_clock` | `false`; `1` or `true` runs a request that carries `X-Cybertrain-Test-Time: <seconds since the epoch>` at that instant, for a server another test suite drives ([Driving the server from another test suite](testing.md#driving-the-server-from-another-test-suite)); test environment only: anywhere else it stops the boot |
 | `CYBERTRAIN_I18N_DEFAULT_LOCALE` | `i18n_default_locale` | `:en`: the locale every request starts in, a name such as `ja` or `pt-BR` (see [Locales](#locales)); anything else stops the boot |
@@ -115,6 +115,7 @@ Other attributes have no variable; `config/app.rb` sets them:
 | `max_upload_bytes` | `5242880` (5 MiB) | The largest single uploaded file; it must not exceed `max_body_bytes`, or the highest of `body_limits` when that is higher |
 | `max_multipart_parts` | `128` | The most parts in one multipart body, text fields included; at most 4096 |
 | `upload_root` | `"storage/uploads"` | Where `Cybertrain::BlobStore` writes; created on the first upload, not at boot |
+| `before_start` | `[]` | Lambdas called with the role before the server, the worker or the feeds start; see [Code that runs before the start](#code-that-runs-before-the-start) |
 
 **Body limits by path:** `body_limits` gives some paths a limit of their
 own: a small one for a public webhook, a large one for the one route that
@@ -477,6 +478,42 @@ running, `/up` answers `503 health check timed out` without starting
 another. With
 no check added, `/up` behaves exactly as before.
 
+### Code that runs before the start
+
+Work the application must do with the database before it serves (bring rows
+in line with what `config/app.rb` declares, load a lookup table the feeds
+read from memory) goes into `before_start`: while `config/app.rb` is read,
+the database is not connected yet.
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.before_start << ->(role) { MyApp::Boot.prepare(role) }
+end
+```
+
+Each lambda is called with the role the process starts in, `"server"`,
+`"worker"` or `"feeds"`, and its answer is not used. Name the receiver of
+the call, as above. They are called once each, in the order they were
+added, after the configuration has been checked and the database connected,
+and before the listener, the jobs, the scheduler and the feeds start. A
+lambda that raises a `StandardError` stops the start: the later ones are not
+called, the database is disconnected, and the process prints
+`error: before_start raised ArgumentError: ...` with the exception's class
+and message, and exits with status 1.
+
+- **Every process that starts calls them.** Several servers, or a server and
+  a worker, may do so at the same moment, and under `cybertrain server` each
+  restart after a change does it again. So the work must be safe to repeat:
+  an upsert, not an insert.
+- **No request is answered until the last one has returned.** Leave long
+  work to a [job](background-and-operations.md). Under `cybertrain server`
+  a process that is not ready within 30 seconds is stopped.
+- **Commands do not call them**: not `migrate`, `db`, `console`, `dbconsole`,
+  `jobs`, `feeds status` or a task of `lib/tasks`, and not the program
+  `cybertrain test` runs. Nor does `./NAME feeds` when no subscription is
+  registered: it has nothing to run, says so and exits.
+
 ## MySQL
 
 An application is built for one database: SQLite, the default, or MySQL
@@ -721,7 +758,10 @@ instants: a column, `Time.current` and the calendar methods answer a UTC
 display: `l(time)` and `time_tag(time)` show a Time in it, `%z` and `%Z`
 included, and `time_tag`'s `datetime` is ISO 8601 with the zone's offset
 (`2026-11-12T05:00:00+09:00`). `l(time, zone: "America/New_York")` and
-`time_tag(time, zone: "...")` show one value in another zone. A Time at
+`time_tag(time, zone: "...")` show one value in another zone, and
+`time.beginning_of_day(zone: "...")` and its kin take a boundary in one, for
+records with zones of their own
+([A zone for each record](models.md#a-zone-for-each-record)). A Time at
 offset 0, which is every Time the framework hands out, is shown in the
 zone; a Time that carries another offset of its own
 (`time.getlocal("+05:30")`) keeps it unless `zone:` is given; a Date is
