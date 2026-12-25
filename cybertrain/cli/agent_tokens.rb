@@ -521,7 +521,7 @@ module Cybertrain
 
           <p><%= t(".intro") %></p>
 
-          <% unless @raw_token.empty? %>
+          <% if @raw_token != "" %>
             <div class="agent-token" data-turbo-temporary>
               <p><%= t(".shown_once") %></p>
               <p><code><%= @raw_token %></code></p>
