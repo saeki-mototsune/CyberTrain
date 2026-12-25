@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 1b388f27d14d07aa77a8c377acbb4d50e2908504c230bd74abe07b34deb3c89c
+source_sha256: cae112c78fe62ddff361a8873f843920b88c837a155f87a78b588a4dfed3c49e
 ---
 # 設定
 
@@ -91,8 +91,9 @@ end
 | `secret_key_path` | `"tmp/secret_key"` | 開発環境とテスト環境が、生成した秘密の値を保存する場所 |
 | `log_tags` | `[:request_id]` | 各ログ行に付くリクエストのタグ：`:remote_ip` でクライアントのアドレスを足し、`[]` で何も付けず、それ以外では起動が止まる（[リクエスト ID](logs-and-errors.md#request-ids)） |
 | `session_cookie_name` | `"_cybertrain_session"` | セッションの cookie の名前 |
-| `session_max_age` | `1209600`（2 週間） | セッションの cookie の `Max-Age`（秒）。セッションが変わるたびに数え直す |
+| `session_max_age` | `1209600`（2 週間） | セッションの cookie の `Max-Age`（秒）。セッションが変わるたびに数え直し、`session_refresh_interval` を設定すれば使われている間も数え直す |
 | `session_absolute_max_age` | `1209600`（2 週間） | どれだけ使われていても、セッションが続く最長の秒数：これより古い cookie は空のセッションとして読み込まれる。`0` で制限なし |
+| `session_refresh_interval` | `0`（無効） | 読まれるだけのセッションの cookie を送り直す間隔（秒）。`session_max_age` を最後の訪問から数えるようになる（下を参照）。`session_max_age` より小さくなければ起動に失敗する |
 | `session_secure` | 開発環境とテスト環境では `false`、それ以外では `true` | セッションの cookie に `Secure` を付ける。`SameSite=None` と `Partitioned` はいずれにしても `Secure` を追加する |
 | `pool_size` | `4` | プール内の SQLite 接続の数 |
 | `static_files` | `true` | `public/` を配信するかどうか。リバースプロキシが配信するなら無効にする |
@@ -107,6 +108,16 @@ end
 | `max_upload_bytes` | `5242880`（5 MiB） | アップロードされるファイル 1 つの最大サイズ。`max_body_bytes` を超えてはならない |
 | `max_multipart_parts` | `128` | 1 つのマルチパートボディのパートの最大数（テキストフィールドを含む）。最大 4096 |
 | `upload_root` | `"storage/uploads"` | `Cybertrain::BlobStore` が書き込む場所。起動時ではなく最初のアップロードで作られる |
+
+**最後の訪問から数えるセッションの期限：** 既定では `session_max_age` はセッションが最後に変わったときから数えるので、ページを読むだけの訪問者は、サインインからその時間がたつとサインアウトされます。最後の訪問から 30 日、最長でも 90 日サインインを保つには、次のようにします：
+
+```ruby
+c.session_max_age = 30.days
+c.session_absolute_max_age = 90.days
+c.session_refresh_interval = 1.day
+```
+
+cookie が書かれてから `session_refresh_interval` 以上たったリクエストには、`Max-Age` を数え直した cookie がもう一度送られます。`session_absolute_max_age` を超えることはありません。どちらも既定は 2 週間なので、こちらも延ばしてください。空のセッションには cookie を送りません。共有キャッシュが保存できる応答、つまり `Cache-Control` に `private` も `no-store` もない応答（`public: true` や、自分で付けた `no-cache` だけのもの）にも付けません。どちらかがあるか、`Cache-Control` のない応答を返す次のリクエストで送ります。独自の期限を持つセッション（`session.stamp_lifetime!`。生成された認証はサインインのたびに呼びます）の期限は延びません。送り直す cookie の中身は、そのリクエストが読んだ時点のセッションです。そのため、同じブラウザーの別のリクエストが同時に行った変更を、サインアウトも含めて打ち消すことがあります。サインアウトを確実にしたい場合は、データベース側でもサインインを終わらせてください。
 
 **CSRF を除外するプレフィックス：** `csrf_exempt_prefixes` は、`"/api/"` のように、プログラムが独自の資格情報で呼び出すエンドポイントのためのものです。各プレフィックスは `/` で始まって `/` で終わり、`/` だけであってはならず、そうでなければ起動に失敗します。プレフィックスは送られたままのパスに対して照合されるので、パーセントエンコードした綴りも引き続きチェックされます。他のルートがプレフィックス以下のパスに一致してはならず、除外されたコントローラーは認証をセッションに頼ってはなりません。そこでもセッションは読み込まれるためです。
 
