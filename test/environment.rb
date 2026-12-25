@@ -5,6 +5,7 @@ require "cybertrain/core/common"
 # application does: config/app.rb requires gen/environments.rb, which runs
 # the file of the current environment alone (docs/design.md D236). The
 # fixture's test.rb raises, so reading every file would stop this program.
+# cybertrain-test: standalone -- the fixture's gen/environments.rb declares the environments, and a program that declares any refuses to start a test that sets none of them (D143)
 ENV["CYBERTRAIN_ENV"] = "staging"
 require_relative "fixtures/environments_app/config/app"
 

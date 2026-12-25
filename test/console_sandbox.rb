@@ -13,6 +13,7 @@ require_relative "support/schema_tables"
 # show the transaction callbacks (COMMIT_LOG). test/main_console.rb runs
 # the command itself. SQLite is FFI, so the snapshot comes from the compiled
 # binary (NOTES rule 23).
+# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
 require_relative "fixtures/gen_commit/db/schema"
 require_relative "fixtures/gen_commit/gen/models/commit_message"
 require_relative "fixtures/gen_commit/gen/models/commit_note"

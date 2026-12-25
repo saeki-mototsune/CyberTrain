@@ -226,11 +226,18 @@ reproduce a failing job `framework-tests (2)`, run its shard, either way:
 
 ```sh
 script/test-bundle --fallback --shard 2 10   # as CI runs it: one program for the shard
-script/test-shard 2 10                 # the test/*.rb whose name hashes to shard 2 of 10
+script/test-shard 2 10                 # shard 2 of 10's test/*.rb, one program each
 script/test-shard --list 2 10          # which programs those are
 script/test-shard --list --macos 0 2   # framework-tests-macos (0)'s programs
 script/test-bundle --fallback --shard --macos 0 2   # framework-tests-macos (0), as CI runs it
 ```
+
+[script/test-groups.txt](script/test-groups.txt) says which test runs in which
+of the ten shards, so that tests that load the same framework files share a
+program and a change recompiles fewer of the ten. A new test needs no line
+there: its name's hash picks its shard. `script/test-groups` writes the list
+again (it needs the pinned Spinel); do that when many tests are new, best with
+a new Spinel pin, since a test that moves is compiled again.
 
 A shard reuses the binaries an earlier run compiled for the programs none of
 whose files changed ([script/test-binaries](script/test-binaries): the key is

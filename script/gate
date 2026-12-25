@@ -32,7 +32,7 @@
 #     script/spinel_http_path.rb), script/ci-changes --self-test,
 #     script/code-changes --self-test, script/ci-evidence --self-test,
 #     script/ci-local --self-test and
-#     script/test-bundle --self-test, and script/test-bundle --check-names
+#     script/test-bundle --self-test, script/test-groups --self-test, and script/test-bundle --check-names
 #     --strict finds no class or module name two bundled tests both define;
 #   * script/bundle-locales --check passes (cybertrain/locales/bundled.rb is
 #     what cybertrain/locales/*.yml give), and script/jis-table --check
@@ -361,6 +361,8 @@ else
   # How script/test-bundle carries a test file into one program (D143), and
   # no two bundled tests defining one top-level class or module name.
   run_check("script/test-bundle --self-test", "script/test-bundle --self-test", "ruby", "script/test-bundle", "--self-test")
+  # Which shard runs which test (D34).
+  run_check("script/test-groups --self-test", "script/test-groups --self-test", "ruby", "script/test-groups", "--self-test")
   run_check("test class names unique", "script/test-bundle --check-names --strict", "ruby", "script/test-bundle", "--check-names", "--strict")
 
   run_check("bundled dictionaries fresh", "script/bundle-locales --check", "ruby", "script/bundle-locales", "--check", note: "script/bundle-locales --check")

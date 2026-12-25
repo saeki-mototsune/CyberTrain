@@ -19,6 +19,7 @@ require_relative "support/schema_tables"
 # PullTradesJob, whose retry_on names Counterparties::FetchError, a class
 # of the fixture's lib/ that its config/app.rb requires (loaded first, as
 # bin/<app>.rb loads config/app.rb before gen/app.rb).
+# cybertrain-test: standalone -- its fixture's gen/app.rb makes every bundled test that boots an application need an encryption key (D143)
 require_relative "fixtures/gen_app/app/jobs/admin/report_job"
 require_relative "fixtures/gen_app/app/jobs/digest_job"
 require_relative "fixtures/gen_app/app/jobs/welcome_job"

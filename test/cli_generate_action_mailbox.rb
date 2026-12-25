@@ -7,6 +7,7 @@ require_relative "support/file_tree"
 # `cybertrain generate action_mailbox` and `generate mailbox NAME`
 # (docs/design.md D170), then gen: gen/mailboxes.rb and the manifest.
 ENV["CYBERTRAIN_TIMESTAMP"] = "20260925120000"
+# cybertrain-test: standalone -- it runs the generator with no schema loaded, and a bundled fixture's db/schema.rb adds models to what gen writes (D143)
 TMP = Dir.mktmpdir("cybertrain-cli-generate-action-mailbox")
 Dir.chdir(TMP)
 

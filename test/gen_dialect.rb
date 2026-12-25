@@ -11,6 +11,7 @@ require "cybertrain/cli"
 # gen/tests.rb's requires). SQLite's output is what it always was. MySQL is
 # only generated text here (the driver is not built yet). Text only:
 # CRuby-portable.
+# cybertrain-test: standalone -- it generates from examples/blog's schema, and a bundled fixture's db/schema.rb would replace it (D143)
 require_relative "support/file_tree"
 require_relative "../examples/blog/db/schema"
 
