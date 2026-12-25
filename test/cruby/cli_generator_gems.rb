@@ -67,6 +67,9 @@ class Bench
 
   def run(*args, chdir: @app, env: {})
     out, status = Open3.capture2e(@env.merge(env), *args, chdir: chdir)
+    # The first command on a machine fetches the framework's own packages, and
+    # says so on stderr: no test here is about that.
+    out = out.gsub(/^fetching spinel-\S+ \h{12} from .*\n/, "")
     [out.gsub(@dir, "DIR").gsub(REPO, "REPO"), status.exitstatus]
   end
 
