@@ -41,7 +41,7 @@ class PasswordsController < ApplicationController
   # PUT /passwords/:token
   # Sets the password, clears a lockout and ends every session of the
   # user (their Session rows): each browser signs in again, with the new
-  # password.
+  # password. The user's agent tokens end too (app/models/user.rb).
   def update
     token = params[:token].to_s
     user = User.find_by_password_reset_token(token)

@@ -85,6 +85,20 @@ module Admin
   end
 end
 
+class AgentTokensController < ApplicationController
+  def view_assigns
+    { "current_session" => @current_session, "current_user" => @current_user, "agent_token" => @agent_token, "agent_tokens" => @agent_tokens, "days" => @days, "raw_token" => @raw_token }
+  end
+
+  def run_callback(name)
+    case name
+    when :rate_limited then rate_limited
+    when :limit_password_guesses then limit_password_guesses
+    else super
+    end
+  end
+end
+
 class ArticlesController < ApplicationController
   def view_assigns
     { "current_session" => @current_session, "current_user" => @current_user, "from" => @from, "to" => @to, "order" => @order, "articles" => @articles, "article_count" => @article_count, "comment" => @comment, "article" => @article }

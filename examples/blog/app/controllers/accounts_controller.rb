@@ -19,9 +19,10 @@ class AccountsController < ApplicationController
   # PATCH/PUT /account
   # The current password first, for any change.
   # A new address takes effect at once.
-  # A new password ends every other session of the user and starts this
-  # browser's again (restart_sessions). A new password or address ends
-  # every password reset link sent before (they are bound to both).
+  # A new password ends every other session and every agent token of the user
+  # (app/models/user.rb), and starts this browser's session again
+  # (restart_sessions). A new password or address ends every password reset
+  # link sent before (they are bound to both).
   def update
     fields = params.expect(user: [:current_password, :email_address, :password, :password_confirmation])
     digest = @user.password_digest
