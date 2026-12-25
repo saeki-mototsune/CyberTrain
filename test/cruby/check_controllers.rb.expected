@@ -18,4 +18,7 @@ ok   a parent's callback that only its children define
 ok   a callback of a controller not read to its end is left alone
 ok   what a controller is made of
 ok   what a template is rendered with
-20 tests, 70 assertions, 0 failures
+ok   silent: a method a block gives another class, or one object, is not the controller's
+ok   silent: an action that is defined twice, or under a class made in a block
+ok   a class method defined by the class's name is its own
+23 tests, 75 assertions, 0 failures

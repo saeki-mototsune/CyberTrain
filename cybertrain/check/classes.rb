@@ -90,22 +90,34 @@ module Cybertrain
       # The constants given a method from outside (`def I18n.t`).
       # @return [Set<String>]
       attr_reader :patched
+      # The names of methods that a call may reach another definition of than
+      # the one its class seems to have: defined twice, in a block that makes
+      # a class or on one object, or by a module that is prepended or extended.
+      # @return [Set<String>]
+      attr_reader :unsure
+      # The names of the modules that are prepended, or extend an object.
+      # @return [Set<String>]
+      attr_reader :mixed
 
       # A call anywhere: owner and method are where it stands (nil outside
       # one), blocks the calls whose blocks it stands in, outermost first.
       # guarded: a NameError or an ArgumentError there is rescued by name;
       # rescued: some error is, whichever.
-      Call = Struct.new(:node, :source, :owner, :method, :blocks, :guarded, :rescued) do
+      # stray: self there is not the owner's, but some other object's
+      # (`Struct.new(:id) do def label = ... end`, `def article.shout`).
+      Call = Struct.new(:node, :source, :owner, :method, :blocks, :guarded, :rescued, :stray) do
         def name = node.name
 
         # Whether it is called on self.
-        def own? = node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
+        def own? = !stray && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode))
 
         def arguments = node.arguments&.arguments.to_a.grep_v(Prism::KeywordHashNode)
 
         # Whether it stands in a method of its owner's instances, the one that
         # a call of the name reaches there.
-        def in_instance? = !owner.nil? && !method.nil? && owner.methods[method.name]&.node.equal?(method.node)
+        def in_instance?
+          !stray && !owner.nil? && !method.nil? && owner.methods[method.name]&.node.equal?(method.node)
+        end
 
         # The keyword arguments, name => value node; :unread when one is
         # splatted or has a computed name.
@@ -150,6 +162,10 @@ module Cybertrain
         @words = Set.new
         @rewritten = Set.new
         @patched = Set.new
+        @unsure = Set.new
+        @mixed = Set.new
+        @mixing = []
+        @strays = []
         @elsewhere = app.elsewhere
         read_framework
         app.ruby_files.each do |file|
@@ -165,6 +181,10 @@ module Cybertrain
           owner = find(written, nesting)
           owner ? owner.unread ||= reason : unread!(reason)
         end
+        # A method that a block defines may be the class's after all
+        # (`%w[a b].each { def ... }`), but never in place of its own.
+        @strays.each { |owner, own, method| (own ? owner.class_methods : owner.methods)[method.name] ||= method }
+        mix_modules
       end
 
       # The Owner a constant written in nesting names, nil for none of the
@@ -241,6 +261,15 @@ module Cybertrain
       # @api private
       def loose! = @loose = true
 
+      # @api private: a module that is prepended, or extends an object.
+      def mixing(written, nesting) = @mixing << [written, nesting]
+
+      # @api private: a method defined where self is not known to be the owner.
+      def stray(owner, own, method)
+        @unsure << method.name
+        @strays << [owner, own, method] if owner
+      end
+
       # @api private: a class named by a constant is changed from outside it.
       def changed(written, nesting, reason) = @changed << [written, nesting, reason]
 
@@ -260,7 +289,19 @@ module Cybertrain
         @changed = []
         @unread = nil
         @loose = false
-        [@words, @rewritten, @patched].each(&:clear)
+        [@words, @rewritten, @patched, @unsure, @mixing, @strays].each(&:clear)
+      end
+
+      def mix_modules
+        @mixing.each do |written, nesting|
+          found = find(written, nesting) or next
+          chain(found).owners.each do |owner|
+            next if owner.kind == :class && !owner.equal?(found)
+
+            @mixed << owner.name
+            @unsure.merge(owner.methods.keys, owner.class_methods.keys)
+          end
+        end
       end
 
       # Whether some class or module may have methods that were not read.
@@ -357,6 +398,10 @@ module Cybertrain
           @rescued = false
           # Whether a call here is the class body's.
           @body = false
+          # Whether a `def` here is the owner's no more than perhaps, and
+          # whether self is another object than the owner's.
+          @aside = false
+          @stray = false
         end
 
         def visit_class_node(node)
@@ -369,7 +414,14 @@ module Cybertrain
         def visit_module_node(node) = enter(node.constant_path, :module, nil) { visit(node.body) }
 
         def visit_singleton_class_node(node)
-          within(singleton: true, visibility: :public) { visit(node.body) }
+          return within(singleton: true, visibility: :public) { visit(node.body) } if itself?(node.expression)
+
+          # `class << article`.
+          visit(node.expression)
+          changed = written(node.expression)
+          within(singleton: true, visibility: :public, aside: true, stray: true, body: false, other: changed) do
+            visit(node.body)
+          end
         end
 
         # `PostsController = Class.new(ApplicationController)`.
@@ -383,21 +435,21 @@ module Cybertrain
         end
 
         def visit_def_node(node)
-          own = node.receiver.is_a?(Prism::SelfNode) || (node.receiver.nil? && @singleton)
+          own = itself?(node.receiver) || (node.receiver.nil? && @singleton)
           name = node.name.to_s
           @classes.words << name
+          method = Method.new(name, node, @source, @owner, @visibility)
           if node.receiver && !own
             @classes.patched << node.receiver.slice.delete_prefix("::")
-            return super
+            @classes.stray(nil, false, method)
+            return within(method: method, body: false, aside: true, stray: true) { super }
           end
 
-          method = Method.new(name, node, @source, @owner, @visibility)
-          if @owner.nil? then @classes.object_methods << name
-          elsif own then @owner.class_methods[name] ||= method
-          else define(name, node)
+          if @owner.nil? && !@aside then @classes.object_methods << name
+          else define(name, node, own: own)
           end
           @owner.unread ||= "#{@owner.name} has method_missing" if @owner && name == "method_missing"
-          within(method: method, body: false) { super }
+          within(method: method, body: false, stray: @stray || @aside) { super }
         end
 
         def visit_alias_method_node(node)
@@ -409,8 +461,9 @@ module Cybertrain
         def visit_call_node(node)
           own = node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
           @classes.calls << Call.new(node, @source, @owner, @method, @blocks.dup, @guarded,
-                                     @rescued)
+                                     @rescued, @stray)
           @classes.loose! if LOOSE.include?(node.name) || (node.name == :extend && !own)
+          singleton(node.arguments&.arguments.to_a.first) if node.name == :define_singleton_method
           @owner.declarations << Declaration.new(node, @source, @owner) if own && @body && !@singleton
           own ? change_self(node) : change_other(node)
           visit(node.receiver)
@@ -484,12 +537,27 @@ module Cybertrain
         # The class body goes on in the block of `included do`, and of a loop;
         # the block of a macro (`before_action { }`) runs later, elsewhere.
         def block_state(node, own)
-          return {} unless @body && own
+          return { body: false, aside: true } unless @body && own
           return { singleton: true, visibility: :public } if node.name == :class_methods
           return { visibility: :public } if node.name == :included
           return {} if node.name == :with_options
 
-          { body: false }
+          { body: false, aside: true }
+        end
+
+        # Whether a receiver is the class itself: `self`, or its own name.
+        def itself?(node)
+          return true if node.is_a?(Prism::SelfNode)
+
+          name = written(node) unless node.nil?
+          !@owner.nil? && name.is_a?(String) && !@aside && @method.nil? &&
+            (name.delete_prefix("::") == @owner.name || @owner.name.end_with?("::#{name}"))
+        end
+
+        # `article.define_singleton_method(:shout) { }`.
+        def singleton(given)
+          name = Classes.literal(given)
+          name ? @classes.unsure << name : @classes.loose!
         end
 
         def enter(path, kind, superclass)
@@ -498,7 +566,8 @@ module Cybertrain
           owner.superclass ||= superclass
           saved = @nesting
           @nesting = owner.nesting
-          within(owner: owner, method: nil, singleton: false, visibility: :public, body: true) { yield }
+          within(owner: owner, method: nil, singleton: false, visibility: :public, body: true, aside: false,
+                 stray: false, other: nil) { yield }
           @nesting = saved
         end
 
@@ -527,11 +596,15 @@ module Cybertrain
           node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode) ? node.slice : :unread
         end
 
-        def define(name, node)
+        def define(name, node, own: @singleton)
+          method = Method.new(name, node, @source, @owner, @visibility)
+          return @classes.stray(@stray ? nil : @owner, own, method) if @aside
           return if @owner.nil?
 
-          table = @singleton ? @owner.class_methods : @owner.methods
-          table[name] = Method.new(name, node, @source, @owner, @visibility)
+          table = own ? @owner.class_methods : @owner.methods
+          @classes.unsure << name if table.key?(name)
+          # A class's own first one is kept.
+          own && node.is_a?(Prism::DefNode) ? table[name] ||= method : table[name] = method
         end
 
         def owner_name = @owner ? @owner.name : @source.file
@@ -542,6 +615,7 @@ module Cybertrain
           arguments = node.arguments&.arguments.to_a
           case node.name
           when *VISIBILITIES then @body && set_visibility(node.name, arguments)
+          when :module_function then @owner && @classes.mixing(@owner.name, [])
           when :eval, :class_eval, :class_exec, :module_eval, :module_exec, :define_singleton_method
             unread!("#{owner_name} calls #{node.name}")
           when *SENDS
@@ -553,16 +627,25 @@ module Cybertrain
         end
 
         def mix(kind, arguments)
+          modules = arguments.map do |argument|
+            argument.is_a?(Prism::SelfNode) && @owner ? @owner.name : written(argument)
+          end
+          mixed(modules) if kind != :include || @singleton || @aside || @method
           # `extend` adds no instance method, except to self in a method.
-          if @owner.nil? || @method then unread!("#{owner_name} calls #{kind} while it runs")
-          elsif kind == :extend then @owner.extends.concat(arguments.map { |argument| written(argument) })
-          elsif !@singleton
-            @owner.mixins.concat(arguments.map { |argument| written(argument) }.reverse)
+          if @stray && !@method
+            @other.is_a?(String) && @classes.changed(@other, @nesting, "#{@source.file} opens #{@other}")
+          elsif @owner.nil? || @method then unread!("#{owner_name} calls #{kind} while it runs")
+          elsif kind == :extend || @singleton then @owner.extends.concat(modules)
+          # In a block, perhaps the owner's: looked at last.
+          elsif @aside then @owner.mixins.unshift(*modules)
+          else @owner.mixins.concat(modules.reverse)
           end
         end
 
+        def mixed(modules) = modules.each { |written| @classes.mixing(written, @nesting) }
+
         def define_all(node, arguments)
-          return unread!("#{owner_name} calls #{node.name} while it runs") if @owner.nil? || @method
+          return unread!("#{owner_name} calls #{node.name} while it runs") if (@owner.nil? && !@stray) || @method
 
           arguments = arguments.first(1) if %i[define_method alias_method].include?(node.name)
           arguments.each do |argument|
@@ -601,16 +684,20 @@ module Cybertrain
         # variable could be any class.
         def change_other(node)
           name = node.name
+          given = node.arguments&.arguments.to_a.dup
           if SENDS.include?(name)
-            sent = Classes.literal(node.arguments&.arguments.to_a.first)
+            sent = Classes.literal(given.shift)
             return if sent.nil?
 
             name = sent.to_sym
           end
+          modules = given.map { |argument| written(argument) } - [:unread]
+          mixed(modules) if %i[include prepend extend].include?(name)
           return unless CHANGES.include?(name)
           # `names.prepend("x")` is a String's or an Array's.
-          modules = node.arguments&.arguments.to_a.map { |argument| written(argument) } - [:unread]
           return if %i[include prepend].include?(name) && modules.empty?
+
+          given.each { |argument| Classes.literal(argument)&.then { |each| @classes.unsure << each } } if modules.empty?
 
           reason = "#{@source.file} calls #{name} on #{node.receiver.slice.lines.first.strip}"
           constant = written(node.receiver)
