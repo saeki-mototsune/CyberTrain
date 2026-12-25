@@ -495,4 +495,30 @@ test "a value read by its key is no longer the permitted attributes" do
                used_params("tags = Tag.build(post_params)\n    tags.select { |t| t }")
 end
 
+# The refusal of create, whose own line 3 on is `code`, when post_params
+# permits meta: [:a, inner: [:b]], tags: [] and title. "" when it is read.
+def nested_params(code)
+  dir = posts_dir("  def create\n    #{code}\n  end\n" \
+                  "  def post_params = params.expect(post: [:title, tags: [], meta: [:a, inner: [:b]]])")
+  permits_refusal(dir, "PostsController", "create").delete_prefix("app/controllers/posts_controller.rb:")
+end
+
+test "a method that takes names from a permitted nested level is refused, one on a scalar or a list is not" do
+  why = "after permit drops some of the names gen would list; permit only what the action takes"
+  assert_equal "3: except #{why}", nested_params("Meta.new(post_params[\"meta\"].except(\"a\"))")
+  assert_equal "3: except #{why}", nested_params("Meta.new(post_params.fetch(\"meta\", {}).except(\"a\"))")
+  assert_equal "3: delete #{why}", nested_params("post_params.dig(\"meta\", \"inner\").delete(\"b\")")
+  assert_equal "3: slice #{why}", nested_params("post_params[key].slice(\"a\")")
+  assert_equal "3: except #{why}", action_refusal("params.permit(post: [:title])[\"post\"].except(\"title\")")
+  unsure = "gen cannot tell whether"
+  assert_includes nested_params("post_params[\"meta\"][\"inner\"].delete(\"b\")"), "3: #{unsure} delete"
+  assert_includes nested_params("meta = post_params[\"meta\"]\n    meta.delete(\"a\")"), "4: #{unsure} delete"
+  assert_includes nested_params("post_params[\"meta\"].values.each { |m| m.delete(\"a\") }"), "3: #{unsure} delete"
+  assert_includes nested_params("clean(post_params[\"meta\"])\n  end\n  def clean(meta)\n    meta.slice(\"a\")"), "6: #{unsure} slice"
+  assert_equal "", nested_params("Meta.new(post_params[\"meta\"].merge(x: 1))\n    post_params[\"meta\"].each { |k, v| log(k, v) }")
+  assert_equal "", nested_params("post_params[\"tags\"].reject { |t| t }\n    post_params.fetch(\"title\").delete(\" \")")
+  assert_equal "", nested_params("post_params.dig(\"meta\", \"a\").slice(0, 5)\n    post_params[\"meta\"][\"a\"].slice(0, 5)")
+  assert_includes nested_params("post_params[\"meta\"][\"0\"].delete(\"a\")"), "3: #{unsure} delete"
+end
+
 Cybertrain::Test.run!

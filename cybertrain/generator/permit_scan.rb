@@ -220,12 +220,14 @@ module Cybertrain
       ALIAS_METHOD = /\A\s*alias_method\b/
       ALIAS_NAMES = /\Aalias_method\s*\(?\s*:?["']?([a-z_]\w*[?!]?)["']?\s*,\s*:?["']?([a-z_]\w*[?!]?)/
 
-      attr_reader :reach_scopes, :kept_ivars, :loose_ivars
+      # nested_names are the keys a permit gives a nested level.
+      attr_reader :reach_scopes, :kept_ivars, :loose_ivars, :nested_names
 
       def initialize(scopes)
         @reach_scopes = scopes
         @kept_ivars = Array.new(0) { "" }
         @loose_ivars = Array.new(0) { "" }
+        @nested_names = Array.new(0) { "" }
         @walk_keys = Array.new(0) { "" }
         @walks = PermitScan.no_walks
         @active = Array.new(0) { "" }
@@ -256,6 +258,16 @@ module Cybertrain
         @walk_keys << key
         @walks << walk
         walk
+      end
+
+      def note_nested(fields)
+        fields.each do |f|
+          next unless f.shape == :nested
+
+          @nested_names << f.name unless @nested_names.include?(f.name)
+          note_nested(f.children)
+        end
+        nil
       end
 
       # PermitWalk#walk_level of body, 0 while it is being walked (a method
@@ -337,9 +349,13 @@ module Cybertrain
       # Methods that only look at them.
       READS = %w[fetch dig values_at key? has_key? include? member? empty? any? present? blank? nil? is_a? size length
                  count keys values inspect to_s store].freeze
+      # Those of them that answer what a key holds.
+      KEY_READS = %w[fetch dig values_at].freeze
       SENDS = %w[send __send__ public_send method try].freeze
       # What may follow `params.nested(:key)` without reading a name gen lists.
-      NESTED_USES = %w[permit permit! expect require upload uploads attachable attachables].freeze
+      # Quoted: CLI::ToolBinary reads this file by lines, and takes the bare
+      # word in a %w list for a require it cannot follow.
+      NESTED_USES = ["permit", "permit!", "expect", "require", "upload", "uploads", "attachable", "attachables"].freeze
       TAKES = "gen reads literal names, key: [] and key: [...]".freeze
       SENT = /\A:?["']?([a-z_]\w*[?!]?)/
       LITERAL = /\A(?::([A-Za-z_]\w*)|"([A-Za-z_]\w*)"|'([A-Za-z_]\w*)')\z/
@@ -357,6 +373,8 @@ module Cybertrain
         @reach = reach
         @handed = handed
         @walk_sets = PermitScan.no_sets
+        # Whether the value `follow` came from is still the permitted names'.
+        @followed_kept = false
         # Where each set stands, for a condition found after it.
         @set_ats = Array.new(0) { 0 }
         @walk_bodies = PermitScan.no_bodies
@@ -631,13 +649,45 @@ module Cybertrain
 
       # Whether what token k names is read by a key there (`attrs["x"]`), so
       # that the permitted names themselves go no further.
+      # A nested level read so still holds names gen lists.
       def read_out?(k)
         close = k
         close = @body.closing(k + 1) if @body.word(k + 1) == "(" && @body.joined?(k)
-        return false if close < 0
+        return false if close < 0 || nested_read(close) > 0
         return true if @body.word(close + 1) == "[" && @body.joined?(close)
 
         (@body.word(close + 1) == "." || @body.word(close + 1) == "&.") && READS.include?(@body.word(close + 2))
+      end
+
+      # The last token of a read, right after token `at`, of a key that is a
+      # permitted nested level or may be one, 0 for anything else: `["meta"]`,
+      # `.fetch("meta")`, `.dig("meta")`, `.values_at("meta")`.
+      def nested_read(at)
+        return 0 if @reach.nested_names.empty?
+
+        open = at + 1
+        name = ""
+        if @body.word(open) == "." || @body.word(open) == "&."
+          name = @body.word(at + 2)
+          open = at + 3
+          return 0 unless KEY_READS.include?(name) && @body.word(open) == "("
+        elsif @body.word(open) != "["
+          return 0
+        end
+        return 0 unless @body.joined?(open - 1)
+
+        close = @body.closing(open)
+        return 0 if close < 0
+
+        keys = split(@body.token_ats[open] + 1, @body.token_ats[close])
+        # `fetch(key, default)`, and `dig(outer, key)`.
+        keys = [keys[0].to_s] if name == "fetch"
+        keys = [keys[keys.size - 1].to_s] if name == "dig" && !keys.empty?
+        keys.each do |key|
+          literal = literal_name(key)
+          return close if literal == "" || @reach.nested_names.include?(literal)
+        end
+        0
       end
 
       # Whether the name at i is the target of an assignment, alone or in
@@ -695,7 +745,7 @@ module Cybertrain
         at = follow(stop, kept)
         return nil if at < 0
 
-        kept = false unless direct?(start)
+        kept = false unless @followed_kept && direct?(start)
         give_receiver(start)
         level = @open_ats.size
         assigned = false
@@ -709,6 +759,7 @@ module Cybertrain
           give_receiver(open)
           return nil if close < 0 || follow(close, kept) < 0
 
+          kept = false unless @followed_kept
           level -= 1
         end
         k = 0
@@ -785,12 +836,24 @@ module Cybertrain
       # token it goes on to, -1 once it is something else.
       def follow(stop, kept)
         at = stop
+        @followed_kept = kept
+        # Still true of a nested level.
+        names = kept
         while true
+          inner = nested_read(at)
+          if inner > 0
+            # A nested level is made of listed names as well.
+            refuse_drop(inner, kept)
+            kept = false
+            @followed_kept = false
+            at = inner
+            next
+          end
           after = @body.word(at + 1)
           if after == "[" && @body.joined?(at)
-            # What a permitted name holds is not the names; what a Hash made
+            # What another permitted name holds is no names; what a Hash made
             # from them holds may be.
-            refuse_drop(@body.closing(at + 1), false) unless kept
+            refuse_drop(@body.closing(at + 1), false) unless names
             return -1
           end
           return at unless after == "." || after == "&."
@@ -1083,7 +1146,7 @@ module Cybertrain
         key = ""
         start = i - 2
         open = @body.word(start) == ")" ? @body.opening(start) : -1
-        if open > 0 && @body.word(open - 2) == "." && %w[require nested].include?(@body.word(open - 1))
+        if open > 0 && @body.word(open - 2) == "." && ["require", "nested"].include?(@body.word(open - 1))
           key = literal_name(text_between(@body.token_ats[open] + 1, @body.token_ats[start]))
           start = key == "" ? start : open - 3
         end
@@ -1126,6 +1189,7 @@ module Cybertrain
       def add_set(key, fields, start, close)
         at = @body.token_ats[start]
         refuse_condition(at) if conditional? || modifier_after?(close)
+        @reach.note_nested(fields)
         @walk_sets << PermitSet.new(key, fields, @body.body_path, @body.line_at(at))
         @set_ats << at
         raise_level(1)

@@ -31,4 +31,5 @@ ok   a call inside a default's brackets is a call
 ok   a callback that hands params on whole is refused for create and update without a permit
 ok   send and alias_method with Strings are refused as with Symbols
 ok   a value read by its key is no longer the permitted attributes
-33 tests, 201 assertions, 0 failures
+ok   a method that takes names from a permitted nested level is refused, one on a scalar or a list is not
+34 tests, 214 assertions, 0 failures
