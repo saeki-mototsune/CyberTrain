@@ -4,4 +4,4 @@ ok   the omission counts toward the limit
 ok   a limit that cannot hold the omission, or is negative, is refused
 ok   bytes that were invalid before the cut are left alone
 ok   a String out of a mixed Hash is cut the same way
-6 tests, 26 assertions, 0 failures
+6 tests, 27 assertions, 0 failures

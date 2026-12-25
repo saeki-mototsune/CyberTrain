@@ -15,6 +15,8 @@ test "a string that fits is returned as is" do
   assert_equal "料金表", text.truncate_bytes(100, omission: "…")
   assert text.truncate_bytes(9).equal?(text)
   assert_equal "", "".truncate_bytes(0)
+  # The omission is only measured when there is something to cut.
+  assert_equal "a", "a".truncate_bytes(1, omission: "…")
 end
 
 test "a cut never splits a character" do

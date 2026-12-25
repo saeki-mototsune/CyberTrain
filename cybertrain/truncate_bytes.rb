@@ -9,13 +9,16 @@ module Cybertrain
     # no further than 3 bytes back, so bytes that are not valid UTF-8 stay as
     # they are.
     def self.utf8_boundary(text, limit)
-      return text.bytesize if limit >= text.bytesize
+      # A local of one type: openssl's Ruby `getbyte` would break the scan of
+      # a boxed String (spikes/NOTES.md rule 62).
+      s = text.to_s
+      return s.bytesize if limit >= s.bytesize
 
       start = limit
-      while start > 0 && limit - start < 3 && (text.getbyte(start) & 0xC0) == 0x80
+      while start > 0 && limit - start < 3 && (s.getbyte(start) & 0xC0) == 0x80
         start -= 1
       end
-      lead = text.getbyte(start)
+      lead = s.getbyte(start)
       width = 1
       if lead >= 0xF0
         width = 4
