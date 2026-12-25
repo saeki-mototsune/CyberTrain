@@ -60,4 +60,5 @@ ok   content_security_policy builds the policy once and yields it
 ok   i18n settings from the environment and their checks
 ok   auth settings and their checks
 ok   agent settings and their checks
-35 tests, 269 assertions, 0 failures
+ok   openapi_path and its checks
+36 tests, 277 assertions, 0 failures

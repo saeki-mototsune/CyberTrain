@@ -67,7 +67,8 @@ module Cybertrain
     def feature_entry(app, router, config, name)
       return nil if Agent.tools.empty?
 
-      Agent::Access.new(app, router, name, config.agent_rate_limit, config.agent_failure_limit)
+      openapi = Agent::OpenApi.new(config.openapi_path, name, config.release)
+      Agent::Access.new(app, router, name, config.agent_rate_limit, config.agent_failure_limit, openapi)
     end
   end
 end
