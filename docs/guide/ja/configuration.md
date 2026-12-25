@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: caea5708069e34fdbae5706bfa9c1d3aa2e2ed9dac896434745d9694c272ae2a
+source_sha256: b7892404caffc5de6ae202479d23dd6099becc9c8d80fc75e7bc16ac19fed7f8
 ---
 # 設定
 
@@ -91,8 +91,9 @@ end
 | `secret_key_path` | `"tmp/secret_key"` | 開発環境とテスト環境が、生成した秘密の値を保存する場所 |
 | `log_tags` | `[:request_id]` | 各ログ行に付くリクエストのタグ：`:remote_ip` でクライアントのアドレスを足し、`[]` で何も付けず、それ以外では起動が止まる（[リクエスト ID](logs-and-errors.md#request-ids)） |
 | `session_cookie_name` | `"_cybertrain_session"` | セッションの cookie の名前 |
-| `session_max_age` | `1209600`（2 週間） | セッションの cookie の `Max-Age`（秒）。セッションが変わるたびに数え直す |
+| `session_max_age` | `1209600`（2 週間） | セッションの cookie の `Max-Age`（秒）。セッションが変わるたびに数え直し、`session_refresh_interval` を設定すれば使われている間も数え直す |
 | `session_absolute_max_age` | `1209600`（2 週間） | どれだけ使われていても、セッションが続く最長の秒数：これより古い cookie は空のセッションとして読み込まれる。`0` で制限なし |
+| `session_refresh_interval` | `0`（無効） | 読まれるだけのセッションの cookie を送り直す間隔（秒）。`session_max_age` を最後の訪問から数えるようになる（下を参照）。`session_max_age` より小さくなければ起動に失敗する |
 | `session_secure` | 開発環境とテスト環境では `false`、それ以外では `true` | セッションの cookie に `Secure` を付ける。`SameSite=None` と `Partitioned` はいずれにしても `Secure` を追加する |
 | `pool_size` | `4` | プール内の SQLite 接続の数 |
 | `static_files` | `true` | `public/` を配信するかどうか。リバースプロキシが配信するなら無効にする |
@@ -120,6 +121,16 @@ c.body_limits = { "/webhooks/" => 8_192, "/uploads/" => 52_428_800 }
 エンコードされたスラッシュ（`%2F`）と拡張子は 2 通りに読めるので、その場合は小さいほうの上限を使います。そのため `/webhooks/stripe.json` には `/webhooks/stripe` の小さな上限がそのまま効きますが、`/uploads.json` に `/uploads/` の大きな上限は効きません。そこにもボディが送られてくるなら、`"/uploads.json"` のエントリを加えてください。エンコードされたスラッシュを含むパスでは、最も長いエントリだけでなく、その上にあるすべてのエントリを見ます。そのため、小さな上限のパスの内側に設けた大きな上限は、そこでは効きません。それ以外のエントリは拡張子なしで書いてください。`"/feed.json"` が制限するのはその書き方だけで、同じアクションに届く `/feed` は `max_body_bytes` のままだからです。
 
 コントローラーに 1 行書くのではなくパスの一覧にしているのは、サーバーがアクションを知る前にボディを読むからです。ルーティングはその後で行われ、POST を PATCH や DELETE に変える `_method` フィールドはボディの中にあります。`max_upload_bytes` はどのパスでもファイル 1 つごとの上限のままなので、より大きなファイルを受け取るならこちらも引き上げてください。ボディの上限が小さいパスは、その上限のままです。
+
+**最後の訪問から数えるセッションの期限：** 既定では `session_max_age` はセッションが最後に変わったときから数えるので、ページを読むだけの訪問者は、サインインからその時間がたつとサインアウトされます。最後の訪問から 30 日、最長でも 90 日サインインを保つには、次のようにします：
+
+```ruby
+c.session_max_age = 30.days
+c.session_absolute_max_age = 90.days
+c.session_refresh_interval = 1.day
+```
+
+cookie が書かれてから `session_refresh_interval` 以上たったリクエストには、`Max-Age` を数え直した cookie がもう一度送られます。`session_absolute_max_age` を超えることはありません。どちらも既定は 2 週間なので、こちらも延ばしてください。空のセッションには cookie を送りません。共有キャッシュが保存できる応答、つまり `Cache-Control` に `private` も `no-store` もない応答（`public: true` や、自分で付けた `no-cache` だけのもの）にも付けません。どちらかがあるか、`Cache-Control` のない応答を返す次のリクエストで送ります。独自の期限を持つセッション（`session.stamp_lifetime!`。生成された認証はサインインのたびに呼びます）の期限は延びません。送り直す cookie の中身は、そのリクエストが読んだ時点のセッションです。そのため、同じブラウザーの別のリクエストが同時に行った変更を、サインアウトも含めて打ち消すことがあります。サインアウトを確実にしたい場合は、データベース側でもサインインを終わらせてください。
 
 **CSRF を除外するプレフィックス：** `csrf_exempt_prefixes` は、`"/api/"` のように、プログラムが独自の資格情報で呼び出すエンドポイントのためのものです。各プレフィックスは `/` で始まって `/` で終わり、`/` だけであってはならず、そうでなければ起動に失敗します。プレフィックスは送られたままのパスに対して照合されるので、パーセントエンコードした綴りも引き続きチェックされます。他のルートがプレフィックス以下のパスに一致してはならず、除外されたコントローラーは認証をセッションに頼ってはなりません。そこでもセッションは読み込まれるためです。
 

@@ -224,7 +224,8 @@ test "every rule has a family, a name of its own and a severity" do
   assert_equal %w[gen-refused stale-lock stale-gen ruby-syntax template-syntax template-missing-partial
                   render-missing-template template-strict-locals template-component template-unknown-helper
                   template-helper-arguments route-unknown-helper route-helper-arguments
-                  route-missing-action callback-undefined-method i18n-missing-argument i18n-missing-key
+                  route-missing-action callback-undefined-method model-undefined-method model-unknown-column
+                  query-unsupported model-unassignable-key template-unknown-method i18n-missing-argument i18n-missing-key
                   unknown-rule unused-disable disable-without-reason], ids
   assert Rules.all.all? { |rule| %w[error warning].include?(rule.severity) && !rule.summary.empty? }
 end

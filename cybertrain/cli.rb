@@ -304,6 +304,18 @@ module Cybertrain
             which may hold secrets. --rails-rss MB, --rails-boot SECONDS
             and --rails-size MB: the application's own figures under Rails,
             for the estimate.
+        cybertrain port --record RAILS_APP
+            Put a recorder into a Rails application: started with
+            CYBERTRAIN_RECORD=NAME, it writes down the requests it gets
+            and its answers.
+        cybertrain port --compare RECORDING [--only PATH] [--accept FILE]
+                                            [--url URL] [--full]
+            Replay a recording on the CyberTrain application in this
+            directory, on a copy of the recorded database, and print every
+            answer that differs; exit status 1 when one is not explained
+            in port/accepted.yml (--accept: another file). --only: compare
+            the paths that match, * for any text. --url: a server you
+            started. --full: nothing is cut.
         --unpinned (with generate, db, migration, server, build, test or check)
             A command run from a checkout of cybertrain (ruby -I.
             exe/cybertrain) warns when the application's spin.lock pins the

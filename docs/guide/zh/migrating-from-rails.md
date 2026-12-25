@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 997afcbec568d870d21d2ea5571b431101b221ac65319d9213fc8bb44bc41b56
+source_sha256: 620c7fc8d2bb548e10099d35c01e03db8c052c5eeb9f4845c0a0137396dbc843
 ---
 # 从 Rails 迁移
 
@@ -269,3 +269,48 @@ end
 - Rake 任务：`lib/tasks/*.rake` 中的 `namespace`、`desc` 和 `task` 行保持不变，`rails runner` 脚本则变成任务。用 `args[:email]` 而不是 `args.email` 读取参数，任务之外的代码只放 `def`、模块和常量，并以 `./<app> user:admin EMAIL` 的形式运行任务（[任务](background-and-operations.md#tasks)）。
 
 移植期间让 `cybertrain server` 一直运行：Ruby 的改动会立即由 CRuby 预览应答；Spinel 无法编译的改动会在页面中显示编译器输出，同时预览继续提供服务（[开发循环](how-it-works.md#the-development-loop)）。
+
+## 比较响应
+
+当移植后的应用给出与 Rails 相同的回答时，移植才算完成。`cybertrain port` 记录 Rails 应用收到的请求，把它们发给 CyberTrain 应用，并列出所有差异。
+
+### 在 Rails 上记录
+
+```shell 终端 — 任意目录
+cybertrain port --record ~/src/shop
+cd ~/src/shop && CYBERTRAIN_RECORD=first bin/rails server
+```
+
+第一条命令在 Rails 应用中写入一个初始化文件；没有 `CYBERTRAIN_RECORD` 时它什么也不做，并且拒绝在生产环境中运行。在浏览器的隐私窗口中打开 3000 端口上的应用，登录，并使用移植后必须保留的每个页面和表单。记录保存在 `tmp/cybertrain_record/first` 中，其中包含第一个请求之前的 SQLite 数据库副本。
+
+<!-- list: points -->
+- 响应按原样保存，包括其中显示的个人数据：请用开发数据来记录。Git 会忽略这个目录。
+- `filter_parameters` 隐藏的值（例如密码）记录为 `[FILTERED]`，而重放登录需要这些值。把它们写进记录中的 `secrets.json`，如 `{"password": "..."}`；或者启动服务器时再加上 `CYBERTRAIN_RECORD_SECRETS=1`，由它写出这个文件。
+- 让服务器以单个进程运行：有多个进程时只有一个会记录，重放会拒绝这样的记录。
+- 最后删除 `config/initializers/cybertrain_recorder.rb`。
+
+### 在 CyberTrain 上重放
+
+```shell 终端 — CyberTrain 应用的目录
+cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
+```
+
+它在 CRuby 下以测试环境运行应用，使用所记录数据库的副本，并按顺序发送请求，每个请求都处于它被记录的时刻。每次响应都会变化的值（CSRF 令牌、资源摘要、签名 ID）以及含义相同的不同写法视为相等，报告末尾给出它们的数量。报告还会列出从未记录过的路由，以及只记录到重定向或失败的路由。重放中的上传和邮件不会外流，也不会触及应用自己的文件。
+
+在应用中逐一修正差异；导致 500 响应的异常在 `tmp/port-compare.log` 中。决定保留的差异，按报告打印的样子加上理由，写入 `port/accepted.yml`：
+
+```yaml port/accepted.yml
+- request: "*"
+  difference: header x-xss-protection
+  rails: '0'
+  cybertrain: ''
+  reason: 0 turns off a filter that browsers no longer have
+```
+
+没有未说明的差异时，命令以 0 退出。不再匹配任何差异的条目也会导致失败，以免它掩盖下一个差异。`--only '/articles*'` 只比较一部分，适合一次移植一个资源；所有请求仍会发送，因为后面的请求依赖前面的写入。`--full` 打印报告省略的全部内容。
+
+<!-- list: points -->
+- 使用 MySQL 时没有数据库副本。请恢复一份记录之前的副本，用 `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` 在其上启动应用，并把它的地址传给 `--url`。这时使用的是该应用自己配置的文件和邮件服务器。
+- 只复制数据库：Active Storage 保存的文件不会复制。
+- `*_url` 写出的链接以 `Cybertrain.url_root` 开头，应用不设置时为 `http://localhost:3000`。在其他端口上记录时，它们会不同。
+- WebSocket、事件流、作业、邮件以及脚本在浏览器中的行为都不比较，CSS 和 JavaScript 文件的内容也不比较。请用测试来检查它们（[测试](testing.md)）。

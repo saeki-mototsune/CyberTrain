@@ -1,9 +1,9 @@
 ---
-description: "cybertrain check finds missing partials, helpers, routes, actions and translations in a second, without compiling: every rule, the JSON a program or an AI agent repairs from, and what it does not prove."
+description: "cybertrain check finds missing partials, helpers, routes, actions, columns, methods and translations in a second, without compiling: every rule, the JSON a program or an AI agent repairs from, and what it does not prove."
 ---
 # Checking an application
 
-`cybertrain check` reads an application's code and finds what it names and does not have: a partial, a helper, a route, an action, a translation. It takes about a second on examples/blog, compiles nothing and runs none of the application's requests, so a person or an AI agent can run it after every edit.
+`cybertrain check` reads an application's code and finds what it names and does not have: a partial, a helper, a route, an action, a column, a method of a model, a translation. It takes about a second on examples/blog and seven to nine on an application of 300 controllers and 3,000 actions, compiles nothing and runs none of the application's requests, so a person or an AI agent can run it after every edit.
 
 ## Running it
 
@@ -34,9 +34,9 @@ The line starts with the file, the line and the column, and ends with the rule's
 
 ### Errors and warnings
 
-An **error** is a line that fails when it runs, or a text that is certain to be missing. The check reports one only when it could read everything the line depends on.
+An **error** is a line that fails when it runs, or a text or a value that is certain to be lost. The check reports one only when it could read everything the line depends on.
 
-A **warning** is the same mistake where the check cannot be sure that it matters: for example in a partial that nothing seems to render, in a method of a controller that no route is certain to run, or a translation that lacks a value in one of the locales only.
+A **warning** is the same mistake where the check cannot be sure that it matters: for example in a partial that nothing seems to render, in a method of a controller that no route is certain to run, a misspelled column in a query that never asks the database for it, or a translation that lacks a value in one of the locales only.
 
 Where it cannot tell, it says nothing, and counts the place as `unjudged` in the JSON.
 
@@ -53,10 +53,15 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `render-missing-template` | warning | an action that answers nothing and has no template |
 | `template-unknown-helper` | error | a name in a template that is no local and no helper |
 | `template-helper-arguments` | error | a helper called with arguments it does not take |
+| `template-unknown-method` | error | a method in a template that its value does not have there |
 | `route-unknown-helper` | error | a `_path` or `_url` helper that no route has |
 | `route-helper-arguments` | error | a route helper without a value for each segment |
 | `route-missing-action` | error | a route to a controller or an action that does not exist |
 | `callback-undefined-method` | error | a callback that names a method the controller does not have |
+| `model-undefined-method` | error | a method that a model, a record or a relation does not have |
+| `model-unknown-column` | error | a query that names a column or an association the model does not have |
+| `model-unassignable-key` | error | a key in `new`, `create` or `update` that no column or writer takes |
+| `query-unsupported` | error | a query written in a way its method refuses |
 | `i18n-missing-key` | error | a translation that no dictionary has |
 | `i18n-missing-argument` | error | a translation whose `%{name}` the call does not give |
 | `gen-refused` | error | a declaration the generator does not accept |
@@ -66,7 +71,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `unused-disable` | warning | a disable comment that hides nothing |
 | `disable-without-reason` | warning | a disable comment without a reason |
 
-In a template that nothing seems to render, the errors about templates, helpers and translations are warnings. So are those about what a controller renders, its declared layout included, where no action is certain to do it. `template-syntax` stays an error everywhere: a release parses every template when it starts, and does not start with a broken one.
+In a template that nothing seems to render, the errors about templates, helpers, methods and translations are warnings. So are those about what a controller renders, its declared layout included, where no action is certain to do it. `template-syntax` stays an error everywhere: a release parses every template when it starts, and does not start with a broken one.
 
 ### Templates and what they render
 
@@ -142,6 +147,43 @@ the translation articles.index.count needs %{number}, which the call does not gi
 ```
 
 A key that only some of the locales miss is not reported. A call with `default:` or `locale:`, or with a computed key, is left alone.
+
+### Models, columns and queries
+
+```ruby app/controllers/articles_controller.rb
+@latest = Article.recnt.first
+@titles = Article.recent.map { |article| article.title }
+@hello = Article.find_by(titel: "Hello")
+@names = Article.pluck(:title)
+@draft = Article.new(titel: "Draft")
+@others = Article.recent.limit(5)
+```
+
+```erb app/views/articles/show.html.erb
+<%= @article.titel %>
+<%= @article.created_at.ago %>
+<% @others.each do |other| %>
+```
+
+```text output — cybertrain check
+Article has no class method "recnt" [model-undefined-method]
+a relation of Article has no method "map" [model-undefined-method]
+Article has no column "titel" [model-unknown-column]
+pluck takes two or more columns [query-unsupported]
+Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no column, association or method "titel" [template-unknown-method]
+a Time has no method "ago" in a template [template-unknown-method]
+each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
+```
+
+`model-unassignable-key` is an error although nothing raises: the record drops the key, and the value is never stored. Fix it as you would a misspelled column.
+
+To know what `@article` is, the check follows the code that sets it: a model's class, a record, a relation, an Array of records, a String, a Time. It reports a name only when it could read every place that gives the value, and none of the classes it may have there has the name. So it says nothing about a method's parameter whose callers it cannot see, about a variable that an unread method sets, about an Array that code it cannot follow may change, about a method that is defined twice, or about a class that `method_missing`, `class_eval` or an unknown `include` opens. That a value may be nil is not reported.
+
+A call in a `begin` whose `rescue` takes the error is a warning, and one that rescues `NoMethodError` or `ArgumentError` by name is left alone. So is a name the application asks for anywhere, as with `respond_to?`, `defined?` or `column_names.include?`.
+
+`Article.order(:titel).count` counts without looking at the order, and `Article.where(titel: [])` matches no row without looking at the column. Nothing raises there, so a name that is wrong in such a query is a warning, and the message says why nothing fails.
+When a migration that `db/schema.rb` does not have yet names the missing column, the first `fix:` is the command `cybertrain db migrate`. Migrations and `test/` are not judged by these rules.
 
 ### Generated files
 
@@ -237,7 +279,7 @@ A fix has a `description`, a `command` to run or null, and `edits`, which may be
 
 The `fixes` of a finding are alternatives, so apply one:
 
-1. A fix with `edits` can be applied as it is. The check gives them only when one name alone is close. With several in one file, work from the last place to the first, so that the earlier places stay right.
+1. A fix with `edits` can be applied as it is. The check gives them only when one name alone is close, and the value the name is called on is of one kind. With several in one file, work from the last place to the first, so that the earlier places stay right.
 2. A fix with a `command` is run in the application's directory. For `stale-gen` it is `cybertrain gen`, which writes `gen/` again whatever the other findings are; only `gen-refused` stops it, so repair that first.
 3. A fix with neither is an instruction: read the `description` and write the code.
 4. Run the check again, until `status` is `passed`.
@@ -283,8 +325,9 @@ In CI, the workflow `cybertrain new` writes runs `cybertrain check` on every pul
 A clean check means that the names above exist. It does not mean that the application works:
 
 - **Values.** A variable that is nil, a record that is not there, a wrong condition. A misspelled `@ivar` in a template is nil too, and is not reported.
-- **Models and the database.** Whether a column, a scope or an association that the code uses exists, permitted parameters, slow queries and missing indexes: no rule looks at them.
+- **Models and the database.** Parameters that `permit` lets through or leaves out, slow queries and missing indexes: no rule looks at them.
+- **What a value is, where the code does not show it.** A template's method on a value of unknown type counts as `unjudged`; in Ruby such a call is not counted, because most of them are on values the rules do not know.
 - **Computed names.** `render @kind`, `t("status.#{state}")`, `define_method` and `method_missing` are not followed, and a class that uses them may be left alone as a whole.
-- **Whether it compiles.** The check runs under CRuby and reads names, not types. Spinel refuses code that Ruby accepts ([What the CRuby run does not find](testing.md#what-the-cruby-run-does-not-find)).
+- **Whether it compiles.** The check runs under CRuby and compiles nothing: it follows the types of models and their values only, to find names. Spinel refuses code that Ruby accepts ([What the CRuby run does not find](testing.md#what-the-cruby-run-does-not-find)).
 
 So it comes before the tests, not instead of them: check after each edit, run `cybertrain test` for the behaviour, and `cybertrain test --compiled` before you call a change done.

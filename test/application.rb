@@ -95,6 +95,7 @@ test "config defaults in development" do
   assert_equal :info, c.log_level
   assert_equal "_cybertrain_session", c.session_cookie_name
   assert_equal 1209600, c.session_max_age
+  assert_equal 0, c.session_refresh_interval
   assert_equal 4, c.pool_size
   refute c.session_secure
   assert_equal "Lax", c.session_same_site
@@ -492,6 +493,23 @@ test "the stack's session cookie follows session_same_site and session_partition
   ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/visit", { "host" => "localhost" }, ""))
   framed.call(ctx)
   assert ctx.response.cookies[0].end_with?("; SameSite=None; Max-Age=1209600; Secure; Partitioned")
+end
+
+test "the stack's session cookie is re-issued every session_refresh_interval" do
+  c = Cybertrain::Config.new
+  c.log_level = :none
+  c.static_files = false
+  c.csrf = false
+  c.secret_key_base = "refreshed-secret"
+  c.session_refresh_interval = 86_400
+  app = Cybertrain::Application.new(router: router, url_resolver: ->(name, args, options) { "/refreshed/#{name}" }, config: c)
+  sealed = Cybertrain::Session.dump(Cybertrain::Session.new({ "user" => "alice", "_issued_at" => "1700000000" }),
+                                    Cybertrain::Crypto.derive_key("refreshed-secret", "cybertrain session"))
+  travel_to(Time.at(1_700_086_400))
+  client = Cybertrain::Test::Client.new(app)
+  first = client.get("/locale", { "host" => "localhost", "cookie" => "_cybertrain_session=#{sealed}" })
+  assert_equal 1, first.cookies.length
+  assert_includes first.cookies[0], "; Max-Age=1123200"
 end
 
 test "development rejects hostile hosts before pages, static files, sessions and writes" do

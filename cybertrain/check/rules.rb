@@ -55,13 +55,17 @@ require "cybertrain/check/rules/components"
 require "cybertrain/check/rules/helper_calls"
 require "cybertrain/check/rules/route_helpers"
 require "cybertrain/check/rules/actions"
+require "cybertrain/check/rules/model_calls"
+require "cybertrain/check/rules/queries"
+require "cybertrain/check/rules/assignments"
+require "cybertrain/check/rules/template_types"
 require "cybertrain/check/rules/translations"
 
 module Cybertrain
   module Check
     module Rules
       @families = [Generated, RubySyntax, TemplateSyntax, Rendering, Components, HelperCalls, RouteHelpers, Actions,
-                   Translations]
+                   ModelCalls, Queries, Assignments, TemplateTypes, Translations]
     end
   end
 end

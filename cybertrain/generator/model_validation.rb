@@ -1709,13 +1709,14 @@ module Cybertrain
       # model's own file.
       def self.counter_columns_on(table, definition, infos)
         out = Array.new(0) { "" }
+        model = ModelNaming.model_class_name(table.name)
         infos.each do |info|
-          child = table_for_model(definition, info.class_name)
-          next if child.nil?
-
           info.associations.each do |a|
-            next unless a.kind == :belongs_to && a.counter_cache &&
-              declared_class(a) == ModelNaming.model_class_name(table.name)
+            next unless a.kind == :belongs_to && a.counter_cache && declared_class(a) == model
+
+            # Looked up last: it reads every table's name.
+            child = table_for_model(definition, info.class_name)
+            next if child.nil?
 
             name = counter_column(child, declared_key(a, child), table, infos)
             out << name unless table.column(name).nil? || out.include?(name)
