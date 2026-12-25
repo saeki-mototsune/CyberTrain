@@ -7,8 +7,12 @@ module Cybertrain
       module Actions
         RULES = [
           Rule.new("route-missing-action", "error", "a route to a controller or an action that does not exist"),
-          Rule.new("callback-undefined-method", "error", "a callback naming a method the controller does not have")
+          Rule.new("callback-undefined-method", "error",
+                   "a callback naming a method the controller does not have, or with an option it does not take")
         ].freeze
+
+        FILTERS = %i[before_action after_action skip_before_action skip_after_action].freeze
+        FILTER_OPTIONS = %w[only except].freeze
 
         def self.run(app, findings)
           Run.new(app, findings).run
@@ -29,6 +33,7 @@ module Cybertrain
             end
             routes
             callbacks
+            options
           end
 
           private
@@ -134,6 +139,36 @@ module Cybertrain
                           "#{callback.declaration.name} names #{callback.name}, which #{controller.name} " \
                           "does not define",
                           did_you_mean: near, fixes: fixes)
+          end
+
+          # `before_action :x, if: :y` raises as the class is read.
+          def options
+            seen = Set.new.compare_by_identity
+            @routed.all.each do |controller|
+              @routed.declarations(controller).each do |declared|
+                next unless FILTERS.include?(declared.name) && seen.add?(declared.node)
+
+                given = @routed.keywords(declared)
+                next if given == :unread || (given.keys - FILTER_OPTIONS).empty?
+                # A method of the application's own by that name, or a package's.
+                name = declared.name.to_s
+                own = controller.chain.owners.any? do |owner|
+                  owner.name != Classes::CONTROLLER && owner.class_methods.key?(name)
+                end
+                next @findings.leave_unjudged if own || controller.unread || added_elsewhere?(controller, name)
+
+                option(declared, (given.keys - FILTER_OPTIONS).first)
+              end
+            end
+          end
+
+          def option(declared, name)
+            pair = declared.node.arguments.arguments.last.elements.find { |each| Classes.literal(each.key) == name }
+            other = { "if" => "unless", "unless" => "if" }[name]
+            hint = other ? "ask it in the method: return #{other} ..." : "drop it"
+            @findings.add("callback-undefined-method", declared.source.span(pair.key),
+                          "#{declared.name} takes only: and except:, not #{name}: it raises as the class is read",
+                          fixes: [Fix.hint(hint)])
           end
 
           # Whether some action of the controller surely runs the callback.

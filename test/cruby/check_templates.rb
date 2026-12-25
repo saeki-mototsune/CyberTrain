@@ -5,6 +5,8 @@ require_relative "support/check_app"
 # examples: each mistake is found once, at its place, and what only looks
 # like one is not found at all.
 
+CheckApp.leave_out "template-unassigned-ivar"
+
 SHOW = "app/views/articles/show.html.erb"
 FORM = "app/views/comments/_form.html.erb"
 EDIT = "app/views/articles/edit.html.erb"

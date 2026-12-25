@@ -53,15 +53,17 @@ def edit(dir, file)
 end
 
 SHOW = "app/views/articles/show.html.erb"
+# The rules that run only when they are asked for.
+OFF = %w[params-never-sent index-where].map { |rule| { "rule" => rule, "reason" => "off unless --enable=#{rule}" } }.freeze
 KEYS = %w[version status reason summary skipped findings].freeze
 
 %w[blog chat].each do |example|
   test "examples/#{example} as it is: no finding, with every rule on" do
     dir = copy(example)
     assert_equal [0, "", ""], check(dir)
-    count = Cybertrain::Check::Rules.all.size
+    count = Cybertrain::Check::Rules.all.size - OFF.size
     assert_equal [0, "no problems: spin.lock and gen/ are current, #{count} rules checked\n", ""], check(dir, "--freshness")
-    enable = "--enable=#{%w[gen-refused template-syntax unknown-rule].join(",")}"
+    enable = "--enable=#{(%w[gen-refused template-syntax unknown-rule] + OFF.map { |skip| skip["rule"] }).join(",")}"
     status, report = json(dir, "--freshness", "--strict", enable)
     assert_equal 0, status
     assert_equal KEYS, report.keys
@@ -103,10 +105,10 @@ test "the JSON of a finding has every key" do
   # other render is left alone, and the report says so.
   assert report["summary"].delete("unjudged").positive?
   assert_equal({ "errors" => 1, "warnings" => 0, "disabled" => 0 }, report["summary"])
-  assert_equal [{ "rule" => "stale-lock", "reason" => "only `cybertrain check` looks" },
-                { "rule" => "stale-gen", "reason" => "only `cybertrain check` looks" }], report["skipped"].first(2)
+  assert_equal OFF + [{ "rule" => "stale-lock", "reason" => "only `cybertrain check` looks" },
+                      { "rule" => "stale-gen", "reason" => "only `cybertrain check` looks" }], report["skipped"].first(4)
   assert_equal [["#{SHOW} does not parse"], true],
-               [report["skipped"].drop(2).map { |skip| skip["reason"] }.uniq,
+               [report["skipped"].drop(4).map { |skip| skip["reason"] }.uniq,
                 report["skipped"].any? { |skip| skip["rule"] == "template-missing-partial" }]
   assert_equal [{ "rule" => "template-syntax", "severity" => "error", "file" => SHOW, "line" => last, "column" => 4,
                   "message" => "'if' without 'end'", "did_you_mean" => [], "fixes" => [], "disable" => nil }], report["findings"]
@@ -149,7 +151,7 @@ test "spin.lock and gen/ out of date: a finding each, with the command that repa
     2 errors, 0 warnings
   TEXT
   _, report = json(dir, "--freshness", "--lock=stale")
-  assert_equal [], report["skipped"]
+  assert_equal OFF, report["skipped"]
   assert_equal ["cybertrain gen", "cybertrain spin lock"], report["findings"].map { |f| f["fixes"][0]["command"] }
   # Without --freshness neither is looked at.
   assert_equal [0, "", ""], check(dir)
@@ -198,7 +200,7 @@ test "a rule stopped by what should not be so: never passed, never `no problems`
   status, out, = check(dir, "--freshness", packages: [])
   assert_equal 0, status
   refute out.include?("no problems")
-  assert_includes out, "not checked: i18n-missing-argument, i18n-missing-key: "
+  assert_includes out, "not checked: i18n-missing-argument, i18n-missing-key, i18n-locale-gap, i18n-argument-mismatch: "
   assert_match(/nothing found, but only \d+ of \d+ rules checked everything\n\z/, out)
 end
 
@@ -303,7 +305,8 @@ test "without the framework's packages, the translations alone are not checked, 
   edit(dir, SHOW) { |text| "<%= render component: \"nope\" %><%= t(\"nope.gone\") %>\n#{text}" }
   status, report = json(dir, packages: [])
   assert_equal [1, ["template-component"], "failed"], [status, report["findings"].map { |f| f["rule"] }, report["status"]]
-  assert_equal %w[i18n-missing-argument i18n-missing-key], report["skipped"].map { |skip| skip["rule"] } - %w[stale-lock stale-gen]
+  assert_equal %w[i18n-missing-argument i18n-missing-key i18n-locale-gap i18n-argument-mismatch],
+               report["skipped"].map { |skip| skip["rule"] } - %w[stale-lock stale-gen] - OFF.map { |skip| skip["rule"] }
 end
 
 Cybertrain::Test.run!

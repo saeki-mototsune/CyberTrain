@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 9ed0a4f1d55b61c1ccbeb20e480a6d559b98f281c86778a0a0753ee937778a37
+source_sha256: e3c8379dccf055f02868ccb684f7633395e98a71b507705ca747dc607021e6c2
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -271,7 +271,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 
 | ヘルパー | シグネチャ | 注記と例 |
 | --- | --- | --- |
-| `link_to` | `link_to(text, href, class:, id:, data_confirm:, data: {})` | `text` はすでに `SafeString` でなければエスケープされる。**`method:` はない** — 例外を出し、`button_to` を使うよう伝える（rails-ujs/turbo による DELETE リンクの偽装はない）。`link_to`、`button_to`、`form_with` が書き出すのはシグネチャのキーワードだけで、ほかのもの（`title:`、`target:`）はエラーなしに捨てられます |
+| `link_to` | `link_to(text, href, class:, id:, title:, data_confirm:, data: {})` | `text` はすでに `SafeString` でなければエスケープされる。**`method:` はない** — 例外を出し、`button_to` を使うよう伝える（rails-ujs/turbo による DELETE リンクの偽装はない）。`link_to`、`button_to`、`form_with` が書き出すのはシグネチャのキーワードだけで、ほかのもの（`target:`、`rel:`）はエラーなしに捨てられます |
 | `button_to` | `button_to(text, action, method: :post, class:, data: {})` | ボタン 1 つの `<form class="button_to">`。`get`/`post` 以外のメソッドには hidden の `_method`、セッションがあれば CSRF のフィールドも付く |
 | `form_with` | `form_with(model:, url:, scope:, method:, class:, data:, multipart:, local:) do \|f\| ... end` | ブロックが必要。`model:` が新規 → コレクションのルートと POST、保存済み → メンバーのルートと PATCH。ネストしたルートには `[parent, child]`、namespace のルートには `[:admin, @article]`。`url:`/`method:` は導かれたアクションやメソッドを上書きする。`scope: :q` はフィールドを `q[term]` と名付ける（`model:` と一緒ならモデルのプレフィックスを置き換える）。`data: { turbo_frame: "f" }` は `data-` 属性を書く。`local:` は受け付けるが何も変えない。`multipart: true` は `enctype="multipart/form-data"` を追加する（`f.file_field` に必須。ブロックから推測されることはなく、GET のフォームでは `ArgumentError` を出す） |
 | `select_tag` | `select_tag(name, option_tags = nil, include_blank:, prompt:, multiple:)` | `select_tag "order", options_for_select([["Newest", "new"], ["Oldest", "old"]], "old")` → `<select name="order" id="order">...</select>`。`SafeString` でない `option_tags` はエスケープされる。`multiple: true` で名前は `order[]` になる。ほかのキーワードは属性になる |

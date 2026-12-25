@@ -929,7 +929,9 @@ and writes a message on `:base` alone.
   `only_integer`, as in Rails.
 - `uniqueness` asks the database for another row with the value
   (`LOWER(col) = LOWER(?)` with `case_sensitive: false`, `IS NULL` for nil),
-  scoped by `scope:`. It cannot be used on an encrypted column.
+  scoped by `scope:`. It cannot be used on an encrypted column. Two requests
+  at once may both pass it, so add a unique index as well: `add_index "posts",
+  ["title"], unique: true`.
 - `allow_nil:` and `allow_blank:` skip a nil or blank value for every rule on
   their line, `presence` included; `on: :create` or `on: :update` runs the
   line for a new or a saved record only (other contexts below).

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 9ed0a4f1d55b61c1ccbeb20e480a6d559b98f281c86778a0a0753ee937778a37
+source_sha256: e3c8379dccf055f02868ccb684f7633395e98a71b507705ca747dc607021e6c2
 ---
 # Cybertrain 模板语言参考
 
@@ -271,7 +271,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 
 | 辅助方法 | 签名 | 说明 / 示例 |
 | --- | --- | --- |
-| `link_to` | `link_to(text, href, class:, id:, data_confirm:, data: {})` | `text` 会被转义，除非它已经是 `SafeString`；**没有 `method:`**——使用它会抛出异常，提示你改用 `button_to`（不用 rails-ujs/turbo 伪造 DELETE 链接）；`link_to`、`button_to` 和 `form_with` 只写出签名中的关键字，其他的（`title:`、`target:`）会被丢弃而不报错 |
+| `link_to` | `link_to(text, href, class:, id:, title:, data_confirm:, data: {})` | `text` 会被转义，除非它已经是 `SafeString`；**没有 `method:`**——使用它会抛出异常，提示你改用 `button_to`（不用 rails-ujs/turbo 伪造 DELETE 链接）；`link_to`、`button_to` 和 `form_with` 只写出签名中的关键字，其他的（`target:`、`rel:`）会被丢弃而不报错 |
 | `button_to` | `button_to(text, action, method: :post, class:, data: {})` | 只有一个按钮的 `<form class="button_to">`；`get`/`post` 以外的任何动词都带隐藏的 `_method`，存在会话时还带 CSRF 字段 |
 | `form_with` | `form_with(model:, url:, scope:, method:, class:, data:, multipart:, local:) do \|f\| ... end` | 需要一个块；`model:` 为新记录 → 集合路由 + POST，已持久化 → 成员路由 + PATCH；嵌套路由用 `[parent, child]`，命名空间路由用 `[:admin, @article]`；`url:`/`method:` 会覆盖推导出的动作/动词；`scope: :q` 把字段命名为 `q[term]`（与 `model:` 一起使用时替换模型的前缀）；`data: { turbo_frame: "f" }` 写出 `data-` 属性；`local:` 会被接受但不起作用；`multipart: true` 会加上 `enctype="multipart/form-data"`（`f.file_field` 需要它；它从不根据块推断，在 GET 表单上会抛出 `ArgumentError`） |
 | `select_tag` | `select_tag(name, option_tags = nil, include_blank:, prompt:, multiple:)` | `select_tag "order", options_for_select([["Newest", "new"], ["Oldest", "old"]], "old")` → `<select name="order" id="order">...</select>`；不是 `SafeString` 的 `option_tags` 会被转义；`multiple: true` 把名称变为 `order[]`；其他关键字作为属性 |

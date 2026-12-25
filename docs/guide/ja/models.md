@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 7589bccd956baf542f6bc5fd1b318b3c9b00900e2a5f99305d66f171a2f86a08
+source_sha256: e29b768987c01234a751e6ca3a9c4a9812fd398b12996f19d7d83e3f5334009f
 ---
 # モデルとデータベース
 
@@ -517,7 +517,7 @@ end
 - `length` は `minimum`、`maximum`、`is`、`in`（Integer の Range）を取ります。
 - `inclusion` と `exclusion` は Array か Integer の Range を取ります（それ以外の Range は `in: takes a Range of Integers only` で拒否されます）。Rails と同じく、`1...5` は float カラムの 4.5 を通します。
 - `numericality` はまず String をパースします（`"12"` は通ります）。Float は Rails と同じく `only_integer` に通りません。
-- `uniqueness` は、その値を持つ別の行があるかをデータベースに問い合わせます（`case_sensitive: false` なら `LOWER(col) = LOWER(?)`、nil なら `IS NULL`）。`scope:` で範囲を絞ります。暗号化されたカラムには使えません。
+- `uniqueness` は、その値を持つ別の行があるかをデータベースに問い合わせます（`case_sensitive: false` なら `LOWER(col) = LOWER(?)`、nil なら `IS NULL`）。`scope:` で範囲を絞ります。暗号化されたカラムには使えません。同時に来た 2 つのリクエストはどちらも通ることがあるので、一意インデックスも付けてください：`add_index "posts", ["title"], unique: true`。
 - `allow_nil:` と `allow_blank:` は、その行のすべてのルール（`presence` も含む）で nil や空の値を飛ばします。`on: :create` か `on: :update` は、新しいレコードか保存済みのレコードのときだけその行を実行します（ほかのコンテキストは後述）。
 - 未知のオプションや種類の違う値は、モデルの読み込み時に `ArgumentError` を出します。
 
