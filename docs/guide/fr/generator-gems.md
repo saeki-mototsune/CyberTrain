@@ -1,10 +1,33 @@
 ---
-source_sha256: 4ac9ba4ba60e992bf3828209e74c81ff0face657c3fd8f2ec174f2c4ff55c392
+source_sha256: 65a49d00e20a3b0a12b74aa50ef1296fe76e2b87a151a6de2805aba56be22a92
 description: "Écrire un gem qui ajoute un générateur à cybertrain generate, et l’associer à un paquet spin : le nom de fichier qui l’enregistre, la classe de base, les versions prises en charge et la façon dont il est trouvé."
 ---
 # Générateurs venant de gems
 
-`cybertrain generate NAME` exécute aussi les générateurs que contiennent les gems installés. Cette page explique comment en utiliser un, et comment en écrire un, en général avec un paquet spin qui contient le code qu’appellent les fichiers générés.
+`cybertrain generate NAME` exécute aussi les générateurs que contiennent les paquets spin de l’application et les gems installés. Cette page explique comment en utiliser un, et comment en écrire un, en général avec un paquet spin qui contient le code qu’appellent les fichiers générés.
+
+## Utiliser le générateur d’un paquet
+
+Un paquet spin peut lui aussi contenir un générateur. Une application l’a dès que le paquet est dans son `spin.toml` et son `spin.lock`, et les autres applications ne l’ont pas&nbsp;:
+
+```shell terminal — my_app/
+cybertrain spin add spinel-my-lib --git https://github.com/me/spinel-my-lib --ref v1.0.0
+cybertrain generate --help
+cybertrain generate payments LineItem
+```
+
+`cybertrain generate --help` le liste, avec le paquet d’où il vient. Les paquets dont dépend un paquet comptent aussi.
+
+## Écrire le générateur d’un paquet
+
+Placez le fichier dans `cybertrain/generators/payments_generator.rb` du paquet, à côté de la bibliothèque. Il s’écrit comme [celui d’un gem](#writing-the-generator), avec ces différences&nbsp;:
+
+- Le paquet n’a pas besoin de gemspec, et il n’y a aucun gem à publier ni à installer.
+- L’application a déjà le paquet&nbsp;: avec `add_package`, le générateur n’ajoute que les autres dont il a besoin.
+- Il charge ses propres fichiers avec `require_relative`, et rien d’autre que la bibliothèque standard de Ruby. Terminez par autre chose que `.rb` le nom des modèles qui ne sont pas du Ruby valide.
+- Rien ne vérifie avec quelles versions du framework il fonctionne. Dites-le dans le README du paquet.
+
+Spinel ne compile que ce qu’un programme requiert&nbsp;: le générateur n’arrive donc pas dans le binaire de l’application. Un gem convient mieux à un générateur qui a besoin d’autres gems, ou qui ne concerne pas un paquet en particulier.
 
 ## Utiliser le générateur d’un gem
 
@@ -33,7 +56,7 @@ Une application n’a pas besoin de `Gemfile`. Il sert à fixer la version d’u
 
 ### Quand un nom est déjà pris
 
-Les générateurs de la commande passent d’abord&nbsp;: le `scaffold` d’un gem ne s’exécute jamais. Quand deux gems installés portent le même nom de générateur, la commande nomme les deux et n’exécute ni l’un ni l’autre.
+Les générateurs de la commande passent d’abord, puis ceux des paquets de l’application, puis ceux des gems&nbsp;: le `scaffold` d’un gem ne s’exécute jamais. Quand deux paquets, ou deux gems installés, portent le même nom de générateur, la commande nomme les deux et n’exécute ni l’un ni l’autre.
 
 ## Les deux paquets
 

@@ -2957,7 +2957,7 @@ ok   insert_before_line inserts at the start of the line
 ok   insert_after_line keeps the rest of the file
 error: ./config/routes.rb not found: run this inside a cybertrain app
 error: usage: cybertrain generate authentication [--invite-only] [--confirmable] [--force]
-error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a gem's generator needs the cybertrain that `gem install cybertrain` installs)
+error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
 create spin.toml
 create .gitignore
 create .env.example

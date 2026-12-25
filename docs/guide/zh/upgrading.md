@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 320be70b664c6a3105506b1915e9e9938d6e379a2a047a31c4cbb0416463c920
+source_sha256: cc500e1f0113f9dad268818307d5709f1b9727e636b05c45e91fe444f45b5970
 ---
 # 升级
 
@@ -186,6 +186,8 @@ cybertrain build
 2. 您在模型文件中自己写的 `def article=` 仍然取代生成的写方法，而上述四个方法现在也会调用它，值为 nil 时也一样。请在 app/models 中搜索 `def <association>=`，确认每一个都能接受记录和 nil。
 3. 写在 concern 中的 `def article=` 现在会被生成的写方法遮盖。请把它移到模型文件中。
 4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
+
+`includes`、`preload` 和 `with_attached_*` 现在在 `first`、`last`、`find`、`find_by`、`find_by!` 和 `find_each` 中也会预加载（[用 `includes` 预加载](associations.md#preloading-with-includes)）。0.6.1 只在 `to_a` 和 `each` 中预加载，关联在读取时才查询。无需任何改动。如果这样取得的记录很少读取其关联，请去掉 `includes`：它的查询现在每次都会执行。
 
 ### 从 0.6.1：邮件
 
