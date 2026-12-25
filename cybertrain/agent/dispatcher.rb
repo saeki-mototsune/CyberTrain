@@ -210,19 +210,20 @@ module Cybertrain
 
       # An unknown tool's name as the audit log keeps it: a client may send
       # anything as one, its access token included, so "" for what does not
-      # look like a name, is too long for one or begins as a token does. Read
+      # look like a name, is too long for one or holds the prefix of a token. Read
       # by bytes: it may not be UTF-8.
       # @param name [String]
       # @return [String]
       def self.loggable_name(name)
         text = name.to_s # a fresh local for the byte scan (spikes/NOTES.md rule 62)
-        return "" if text.bytesize > MAX_TOOL_NAME || TokenGate.prefix_at?(text, 0)
+        return "" if text.bytesize > MAX_TOOL_NAME
 
         i = 0
         while i < text.bytesize
           byte = text.getbyte(i).to_i
           letter = (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
           return "" unless letter || (byte >= 48 && byte <= 57) || byte == 95
+          return "" if TokenGate.prefix_at?(text, i)
 
           i += 1
         end

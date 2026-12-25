@@ -822,10 +822,9 @@ test "openapi_path and its checks" do
   conf.openapi_path = "openapi.json"
   assert_equal "openapi_path must start with \"/\" (or be \"\" to turn the document off), got \"openapi.json\"",
                conf.agent_error
+  # With an `agent:` route this one stops the boot (test/agent_mcp.rb).
   conf.openapi_path = conf.health_path
-  assert_equal "openapi_path must differ from health_path (both are \"/up\")", conf.agent_error
-  conf.openapi_path = conf.stream_path
-  assert_equal "openapi_path must differ from stream_path (both are \"/cybertrain/stream\")", conf.agent_error
+  assert_equal "", conf.agent_error
 end
 
 test "agent_path and its checks" do
@@ -843,12 +842,10 @@ test "agent_path and its checks" do
 
   conf.agent_path = "mcp"
   assert_equal "agent_path must start with \"/\" (or be \"\" to turn the MCP server off), got \"mcp\"", conf.agent_error
-  conf.agent_path = conf.health_path
-  assert_equal "agent_path must differ from health_path (both are \"/up\")", conf.agent_error
-  conf.agent_path = conf.stream_path
-  assert_equal "agent_path must differ from stream_path (both are \"/cybertrain/stream\")", conf.agent_error
-  conf.agent_path = conf.openapi_path
-  assert_equal "agent_path must differ from openapi_path (both are \"/openapi.json\")", conf.agent_error
+  # An application without an `agent:` route has its own use for the path.
+  conf.agent_path = "/mcp"
+  conf.health_path = "/mcp"
+  assert_equal "", conf.agent_error
   # Without the document the MCP server's path is checked all the same.
   conf.openapi_path = ""
   assert_equal "", conf.agent_error

@@ -62,4 +62,4 @@ ok   auth settings and their checks
 ok   agent settings and their checks
 ok   openapi_path and its checks
 ok   agent_path and its checks
-37 tests, 288 assertions, 0 failures
+37 tests, 285 assertions, 0 failures

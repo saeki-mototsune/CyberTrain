@@ -83,6 +83,10 @@ module Cybertrain
       # only when the application is deployed.
       LIST_TTL_MS = 300_000
 
+      # The largest number an id may be. A longer one is no id a client keeps,
+      # and writing a million digits out again takes seconds.
+      MAX_ID = 9_223_372_036_854_775_807
+
       # What marks a Base64 value in a header.
       BASE64_START = "=?base64?"
       BASE64_END = "?="
@@ -235,7 +239,7 @@ module Cybertrain
         unless message.mcp_notice
           message.mcp_id = id_text(members["id"])
           if message.mcp_id.empty?
-            return failure(400, message, INVALID_REQUEST, "id must be a string or an integer")
+            return failure(400, message, INVALID_REQUEST, "id must be a string or a 64-bit integer")
           end
         end
         return failure(400, message, INVALID_REQUEST, "jsonrpc must be \"2.0\"") unless members["jsonrpc"] == "2.0"
@@ -259,11 +263,11 @@ module Cybertrain
         nil
       end
 
-      # A string or an integer as JSON, "" for what may not be an id.
+      # A string or a 64-bit integer as JSON, "" for what may not be an id.
       def id_text(value)
         case value
         when String then JSON.generate(value)
-        when Integer then value.to_s
+        when Integer then value > MAX_ID || value < -MAX_ID - 1 ? "" : value.to_s
         else ""
         end
       end

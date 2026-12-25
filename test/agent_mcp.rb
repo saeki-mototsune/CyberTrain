@@ -163,15 +163,16 @@ test "a message that is not a single request or notification is refused" do
   puts fault_of(post('{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"_meta":3}}'))
 end
 
-test "an id is a string or an integer, and comes back as it was sent" do
+test "an id is a string or a 64-bit integer, and comes back as it was sent" do
   reset
   headers = modern_headers("tools/nothing")
-  ["7", "0", "-3", "123456789012345678901234567890", '"a b"', '"7"', '""', '"日本 \"q\""'].each do |id|
+  ["7", "0", "-3", "9223372036854775807", "-9223372036854775808", '"a b"', '"7"', '""', '"日本 \"q\""'].each do |id|
     res = post(message("tools/nothing", "", id), headers)
     assert_equal "404 -32601 id=#{JSON.generate(JSON.parse(id))} Unknown method: tools/nothing", fault_of(res)
   end
-  ["null", "1.5", "true", "{}", "[1]"].each do |id|
-    assert_equal "400 -32600 id=none id must be a string or an integer",
+  # The last would take seconds to write out again.
+  ["null", "1.5", "true", "{}", "[1]", "9223372036854775808", "-9223372036854775809", "9" * 100_000].each do |id|
+    assert_equal "400 -32600 id=none id must be a string or a 64-bit integer",
                  fault_of(post(message("tools/nothing", "", id), headers))
   end
 end
@@ -458,6 +459,47 @@ test "a route of the application's at the path is refused at boot" do
   assert Cybertrain::Features.route_problem(router, config).start_with?("agent_path")
   config.agent_path = ""
   assert_equal "", Cybertrain::Features.route_problem(router, config)
+end
+
+# What is answered before the health check and the stream endpoint would hide
+# them.
+test "the paths of the server and the document are their own, where there are tools" do
+  config = Cybertrain::Config.new
+  router = mcp_router
+  config.agent_path = config.health_path
+  assert_equal "agent_path must differ from health_path (both are \"/up\")",
+               Cybertrain::Features.route_problem(router, config)
+  config.agent_path = config.stream_path
+  assert_equal "agent_path must differ from stream_path (both are \"/cybertrain/stream\")",
+               Cybertrain::Features.route_problem(router, config)
+  config.agent_path = config.openapi_path
+  assert_equal "agent_path must differ from openapi_path (both are \"/openapi.json\")",
+               Cybertrain::Features.route_problem(router, config)
+  config.agent_path = ""
+  config.openapi_path = config.health_path
+  assert_equal "openapi_path must differ from health_path (both are \"/up\")",
+               Cybertrain::Features.route_problem(router, config)
+  config.openapi_path = config.stream_path
+  assert_equal "openapi_path must differ from stream_path (both are \"/cybertrain/stream\")",
+               Cybertrain::Features.route_problem(router, config)
+  config.openapi_path = ""
+  config.health_path = ""
+  assert_equal "", Cybertrain::Features.route_problem(router, config)
+end
+
+test "without a tool the application may have those paths" do
+  config = Cybertrain::Config.new
+  router = mcp_router
+  router.add_action("GET", "/mcp") { |ctx| ctx.response.body = "about us" }
+  config.health_path = "/mcp"
+  tools = Cybertrain::Agent.tools
+  kept = tools.dup
+  tools.clear
+  problem = Cybertrain::Features.route_problem(router, config)
+  kept.each { |tool| Cybertrain::Agent.register_tool(tool) }
+  assert_equal "", problem
+  assert_equal "agent_path must differ from health_path (both are \"/mcp\")",
+               Cybertrain::Features.route_problem(router, config)
 end
 
 def boot_child(path)

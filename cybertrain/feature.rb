@@ -58,8 +58,8 @@ module Cybertrain
     end
 
     # A reason the application must not boot with its routes
-    # (Application#validate_boot): with an `agent:` route, one of them at the
-    # path of the MCP server. "" when there is none.
+    # (Application#validate_boot): with an `agent:` route, the MCP server or
+    # the OpenAPI document at a path that has another use. "" when there is none.
     # @param router [Router] the application's router
     # @param config [Config]
     # @return [String]

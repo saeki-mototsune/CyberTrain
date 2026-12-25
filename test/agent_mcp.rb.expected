@@ -16,7 +16,7 @@ ok   a body that is not JSON is refused by its type, then by its text
 400 -32600 id=4 params must be an object
 400 -32602 id=4 params._meta must be an object
 ok   a message that is not a single request or notification is refused
-ok   an id is a string or an integer, and comes back as it was sent
+ok   an id is a string or a 64-bit integer, and comes back as it was sent
 ok   a notification is taken without an answer, a request without an id is not run
 400 -32020 id=1 The header MCP-Protocol-Version is missing
 400 -32020 id=1 MCP-Protocol-Version is not the version in params._meta
@@ -330,5 +330,7 @@ ok   a call without arguments is a call with none
 ok   the path is a setting, and an empty one leaves it to the application
 agent_path ("/mcp") is the path of the route GET /mcp: give the MCP server another path (CYBERTRAIN_AGENT_PATH, or "" to turn it off)
 ok   a route of the application's at the path is refused at boot
+ok   the paths of the server and the document are their own, where there are tools
+ok   without a tool the application may have those paths
 ok   boot stops at such a route, and goes on with another path
-33 tests, 200 assertions, 0 failures
+35 tests, 212 assertions, 0 failures

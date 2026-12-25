@@ -264,9 +264,9 @@ test "an unknown tool leaves a line, with its name when it looks like one" do
   assert_equal '404 {"error":"There is no such tool"}', told(call_tool("articles_publish", '{"title":"s3cret"}'))
   ["", "a b", "日本", "drop-table", "x\n"].each { |name| assert_equal 404, call_tool(name, "{}").result_status }
   # The longest name, a longer one, and an access token in the wrong place.
-  ["a" * 64, "a" * 65, "ctat_#{"a" * 32}", "ctat_"].each { |name| assert_equal 404, call_tool(name, "{}").result_status }
+  ["a" * 64, "a" * 65, "ctat_#{"a" * 32}", "ctat_", "Bearer_ctat_#{"a" * 32}", "x_ctat_"].each { |name| assert_equal 404, call_tool(name, "{}").result_status }
   assert_equal ["[articles_publish]  # () refused 404"] + ["[]  # () refused 404"] * 5 +
-               ["[#{"a" * 64}]  # () refused 404"] + ["[]  # () refused 404"] * 3, MemoryStore::LINES
+               ["[#{"a" * 64}]  # () refused 404"] + ["[]  # () refused 404"] * 5, MemoryStore::LINES
 end
 
 test "missing and wrong arguments leave a line with the tool's names alone" do

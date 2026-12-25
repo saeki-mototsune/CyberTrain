@@ -71,10 +71,23 @@ module Cybertrain
       Agent::OpenApi.path_problem(config.openapi_path)
     end
 
-    # The MCP server takes every request to its path, so a route there would
-    # never run.
+    # The document and the MCP server are answered before the health check,
+    # the stream endpoint and the routes, and would hide what has their path.
     def feature_route_problem(router, config)
-      Agent.tools.empty? ? "" : Agent::Mcp.path_problem(config.agent_path, router)
+      return "" if Agent.tools.empty?
+
+      problem = path_clash("openapi_path", config.openapi_path, config)
+      return problem unless problem.empty?
+
+      problem = path_clash("agent_path", config.agent_path, config)
+      return problem unless problem.empty?
+
+      path = config.agent_path
+      if !path.empty? && path == config.openapi_path
+        return "agent_path must differ from openapi_path (both are #{path.inspect})"
+      end
+
+      Agent::Mcp.path_problem(path, router)
     end
 
     # Nothing to answer, and nothing in the request's way, without a tool.
@@ -92,6 +105,17 @@ module Cybertrain
       dispatcher = Agent::Dispatcher.new(router)
       mcp = Agent::Mcp.new(config.agent_path, name, config.release, dispatcher, gate, hosts)
       Agent::Access.new(app, dispatcher, gate, openapi, mcp)
+    end
+
+    private
+
+    # Which of the framework's own paths the one of the setting `name` hides.
+    def path_clash(name, path, config)
+      return "" if path.empty?
+      return "#{name} must differ from health_path (both are #{path.inspect})" if path == config.health_path
+      return "#{name} must differ from stream_path (both are #{path.inspect})" if path == config.stream_path
+
+      ""
     end
   end
 end

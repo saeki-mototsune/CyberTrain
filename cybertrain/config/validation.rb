@@ -490,9 +490,9 @@ module Cybertrain
 
     # The error Application#boot reports when agent_rate_limit or
     # agent_failure_limit is below 0 (0 is off), or openapi_path or
-    # agent_path is neither "" nor a path of its own starting with "/" (both
-    # are answered before the health check and the stream endpoint, and would
-    # hide them); "" when all are fine.
+    # agent_path is neither "" nor starts with "/"; "" when all are fine.
+    # That they are no other path of the framework is AgentFeature's to say:
+    # without an `agent:` route neither is served.
     def agent_error
       return "agent_rate_limit must be 0 (off) or more (got #{@agent_rate_limit})" if @agent_rate_limit < 0
       return "agent_failure_limit must be 0 (off) or more (got #{@agent_failure_limit})" if @agent_failure_limit < 0
@@ -500,23 +500,14 @@ module Cybertrain
       problem = agent_path_problem("openapi_path", @openapi_path, "document")
       return problem unless problem.empty?
 
-      problem = agent_path_problem("agent_path", @agent_path, "MCP server")
-      return problem unless problem.empty?
-      return "" if @agent_path.empty? || @agent_path != @openapi_path
-
-      "agent_path must differ from openapi_path (both are #{@agent_path.inspect})"
+      agent_path_problem("agent_path", @agent_path, "MCP server")
     end
 
     # What is wrong with a path of agent_error's, whose setting is `name`.
     def agent_path_problem(name, path, what)
-      return "" if path.empty?
-      unless path.start_with?("/")
-        return "#{name} must start with \"/\" (or be \"\" to turn the #{what} off), got #{path.inspect}"
-      end
-      return "#{name} must differ from health_path (both are #{path.inspect})" if path == @health_path
-      return "#{name} must differ from stream_path (both are #{path.inspect})" if path == @stream_path
+      return "" if path.empty? || path.start_with?("/")
 
-      ""
+      "#{name} must start with \"/\" (or be \"\" to turn the #{what} off), got #{path.inspect}"
     end
 
     # The error Application#boot reports when feed_status_interval,
