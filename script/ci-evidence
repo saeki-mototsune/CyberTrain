@@ -355,7 +355,7 @@ module CiEvidence
       end
       gate = ->(w) { runs(w).find { |run| run["path"] == GATE } }
       expect("the Gate failed", []) { |w| gate[w]["conclusion"] = "failure" }
-      expect("no Gate", []) { |w| gate[w]["path"] = ".github/workflows/codeql.yml" }
+      expect("no Gate", []) { |w| gate[w]["path"] = ".github/workflows/pages.yml" }
       image = ->(w) { runs(w).find { |run| run["path"].include?("image") } }
       expect("an image workflow failed", []) { |w| image[w]["conclusion"] = "failure" }
       expect("an image workflow skipped", ALL) { |w| image[w]["conclusion"] = "skipped" }
