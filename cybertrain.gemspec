@@ -83,6 +83,8 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/port/analysis.rb",
     "cybertrain/cli/port/estimate.rb",
     "cybertrain/cli/port/json_report.rb",
+    "cybertrain/cli/port/record.rb",
+    "cybertrain/cli/port/recorder.rb",
     "cybertrain/cli/port/report.rb",
     "cybertrain/cli/port/resources.rb",
     "cybertrain/cli/port/rule.rb",
