@@ -11,6 +11,7 @@ require_relative "../../examples/blog/db/migrate/20260925174943_create_comments"
 require_relative "../../examples/blog/db/migrate/20261112102827_create_users"
 require_relative "../../examples/blog/db/migrate/20261112102828_create_sessions"
 require_relative "../../examples/blog/db/migrate/20261112174320_add_cover_to_articles"
+require_relative "../../examples/blog/db/migrate/20261224090000_index_articles_on_title_and_created_at"
 
 # The Migrator, MySQL's DDL (cybertrain/db/mysql/ddl.rb) and SchemaDumper on
 # MySQL, against the server CYBERTRAIN_TEST_MYSQL_URL names
@@ -68,7 +69,7 @@ end
 def blog_migrations
   [["20260925174942", CreateArticles.new], ["20260925174943", CreateComments.new],
    ["20261112102827", CreateUsers.new], ["20261112102828", CreateSessions.new],
-   ["20261112174320", AddCoverToArticles.new]]
+   ["20261112174320", AddCoverToArticles.new], ["20261224090000", IndexArticlesOnTitleAndCreatedAt.new]]
 end
 
 # The dump of `tables` alone, as db/schema.rb's text.
@@ -95,7 +96,7 @@ end
 test "examples/blog/db/migrate applied on MySQL dumps examples/blog/db/schema.rb" do
   conn = fresh_db
   migrator = DB::Migrator.new(conn)
-  assert_equal 5, migrator.migrate(blog_migrations)
+  assert_equal 6, migrator.migrate(blog_migrations)
   assert_equal File.read("examples/blog/db/schema.rb"), dump_of(conn, BLOG_TABLES)
   conn.close
 end
@@ -127,12 +128,12 @@ test "rollback and status, step by step" do
   migrations = blog_migrations
   migrator.migrate(migrations)
   print_status(migrator, migrations)
-  assert_equal 2, migrator.rollback(migrations, 2)
+  assert_equal 3, migrator.rollback(migrations, 3)
   print_status(migrator, migrations)
   assert_equal ["20260925174942", "20260925174943", "20261112102827"], versions(conn)
   refute Dialect.table_exists?(conn, "sessions")
   assert_equal ["id", "title", "body", "created_at", "updated_at"], Dialect.column_names(conn, "articles")
-  assert_equal 2, migrator.migrate(migrations)
+  assert_equal 3, migrator.migrate(migrations)
   print_status(migrator, migrations)
   assert_equal File.read("examples/blog/db/schema.rb"), dump_of(conn, BLOG_TABLES)
   conn.close

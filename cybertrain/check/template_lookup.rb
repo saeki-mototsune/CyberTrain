@@ -51,6 +51,9 @@ module Cybertrain
         @answered = ANSWERS.any? { |name| app.classes.defines?(name) }
       end
 
+      # Whether the application answers a template's names itself.
+      def answered? = @answered
+
       # Whether name is a local of the template: nil when its locals are not
       # all known.
       def local?(key, name)

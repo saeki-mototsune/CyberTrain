@@ -253,6 +253,22 @@ messages such as "Title can't be blank", "Title has already been taken" and
 (`format`, `inclusion`, `numericality`, ...) are in
 [Validations](models.md#validations).
 
+`uniqueness: true` asks the database whether another article has the title. Of
+two requests at once both may be told no, so a unique index keeps the rule.
+Write its migration by hand, with a number above that of `create_articles`:
+
+```ruby db/migrate/20260925180000_index_articles_on_title.rb
+class IndexArticlesOnTitle < Cybertrain::Migration::Base
+  def change
+    add_index "articles", ["title"], unique: true
+  end
+end
+```
+
+```sh
+cybertrain db migrate
+```
+
 <!-- step 06 #articles-controller stage: You write · `app/controllers/` -->
 ## The ArticlesController
 

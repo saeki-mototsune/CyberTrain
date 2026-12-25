@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 2504639e50e533c41c85c50cc5d664bffb11ef96011f1127660970f1fedf1b0b
+source_sha256: 9bd4b97513bd1c98a069e75da3463dd20db9ae741daaf6f5271b8e28b4b2824a
 ---
 # 模型与数据库
 
@@ -515,7 +515,7 @@ end
 - `length` 接受 `minimum`、`maximum`、`is` 和 `in`（Integer 的 Range）。
 - `inclusion` 和 `exclusion` 接受 Array 或 Integer 的 Range（其他 Range 会被拒绝：`in: takes a Range of Integers only`）；与 Rails 一样，`1...5` 接受 float 列上的 4.5。
 - `numericality` 先解析 String（`"12"` 通过）；Float 不通过 `only_integer`，与 Rails 相同。
-- `uniqueness` 向数据库查询是否有另一行具有该值（`case_sensitive: false` 时为 `LOWER(col) = LOWER(?)`，nil 时为 `IS NULL`），并按 `scope:` 限定范围。不能用于加密列。
+- `uniqueness` 向数据库查询是否有另一行具有该值（`case_sensitive: false` 时为 `LOWER(col) = LOWER(?)`，nil 时为 `IS NULL`），并按 `scope:` 限定范围。不能用于加密列。同时到来的两个请求可能都通过，所以还要加上唯一索引：`add_index "posts", ["title"], unique: true`。
 - `allow_nil:` 和 `allow_blank:` 对其所在行的每条规则（包括 `presence`）跳过 nil 或空白值；`on: :create` 或 `on: :update` 只对新记录或已保存的记录运行该行（其他上下文见下文）。
 - 未知选项或类型不对的值会在模型加载时抛出 `ArgumentError`。
 

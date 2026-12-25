@@ -103,7 +103,7 @@ HITS = {
   "views.syntax" => "<%= @a <=> @b %>",
   "views.strict_locals_default" => "<%# locals: (title:, size: 1) %>x",
   "views.link_block" => "<%= link_to @article do %>x<% end %>",
-  "views.link_options" => "<%= link_to \"x\", @article, title: \"y\" %>",
+  "views.link_options" => "<%= link_to \"x\", @article, target: \"y\" %>",
   "views.link_method" => "<%= link_to \"x\", @article, method: :delete %>",
   "views.button_options" => "<%= button_to \"x\", @article, params: { a: 1 } %>",
   "views.form_options" => "<%= form_with model: @article, id: \"x\" do |f| %>x<% end %>",

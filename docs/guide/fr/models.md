@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 2504639e50e533c41c85c50cc5d664bffb11ef96011f1127660970f1fedf1b0b
+source_sha256: 9bd4b97513bd1c98a069e75da3463dd20db9ae741daaf6f5271b8e28b4b2824a
 ---
 # Modèles et base de données
 
@@ -931,7 +931,8 @@ donne «&nbsp;Author&nbsp;»), et écrit seul un message sur `:base`.
 - `uniqueness` demande à la base s’il existe une autre ligne avec la valeur
   (`LOWER(col) = LOWER(?)` avec `case_sensitive: false`, `IS NULL` pour
   nil), restreinte par `scope:`. Elle ne peut pas s’utiliser sur une colonne
-  chiffrée.
+  chiffrée. Deux requêtes simultanées peuvent la passer toutes les deux&nbsp;:
+  ajoutez aussi un index unique, `add_index "posts", ["title"], unique: true`.
 - `allow_nil:` et `allow_blank:` sautent une valeur nil ou vide pour chaque
   règle de leur ligne, `presence` comprise&nbsp;; `on: :create` ou
   `on: :update` n’exécute la ligne que pour un enregistrement nouveau ou
