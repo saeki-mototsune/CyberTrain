@@ -208,6 +208,9 @@ from there, from `cybertrain new` to `cybertrain build`.
 - `cybertrain port --report RAILS_APP [--full | --json]` reads a Rails
   application, without running it, and prints what a port to CyberTrain
   takes ([Ask for a report](migrating-from-rails.md#ask-for-a-report)).
+- `cybertrain port --setup RAILS_APP` writes into the CyberTrain application
+  in this directory what an AI coding agent ports the Rails application by
+  ([Hand the port to an agent](migrating-from-rails.md#hand-the-port-to-an-agent)).
 - `cybertrain port --record RAILS_APP` puts a request recorder into a Rails
   application, and `cybertrain port --compare RECORDING [--only PATH]
   [--accept FILE] [--url URL] [--full]` replays the recording on the

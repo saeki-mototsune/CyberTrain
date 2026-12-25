@@ -72,6 +72,35 @@ same for a program, with the source lines, which may hold secrets. The report do
 such as a method called by a computed name. It reads Ruby with Prism, which
 Ruby 3.3 and later include; on Ruby 3.2, run `gem install prism` first.
 
+### Hand the port to an agent
+
+`cybertrain port --setup` prepares a CyberTrain application so that an AI
+coding agent can do most of the port, one resource at a time:
+
+```shell terminal — any directory
+cybertrain new shop && cd shop
+cybertrain port --setup ~/src/shop-rails
+```
+
+It writes `port/`, and a section in `AGENTS.md` that points there:
+
+<!-- list: points -->
+- `RUNBOOK.md`: how to port and check one resource, from its model to its
+  tests, and what the agent has to ask you instead of deciding.
+- `progress.md`: the decisions that are yours, and the resources in the order
+  to port them. The agent keeps it; running the command again does not touch
+  it, and brings the rest up to date.
+- `resources/`: for each resource its files, its routes and what to write
+  instead of each line found.
+- `report.md`: the report above.
+
+Then tell the agent: "Port the Rails application, following
+`port/RUNBOOK.md`." A resource is done when its recorded requests are
+answered as Rails answered them ([Compare the answers](#compare-the-answers)),
+so the agent needs a recording first. You decide what is dropped, and which
+differences may stay. For an incremental migration, run the command in the
+Rails application's `app/ctrain`.
+
 ## Incremental migration
 
 [cybertrain-rails](https://github.com/saeki-mototsune/cybertrain-rails)
@@ -513,8 +542,8 @@ report prints it and with its reason, into `port/accepted.yml`:
 The command exits with 0 when no difference is left unexplained. An entry
 that matches nothing any more fails too, so that it cannot hide the next
 difference. `--only '/articles*'` compares a part, for porting one resource
-at a time; every request is still sent, as later ones depend on earlier
-writes. `--full` prints everything the report cuts.
+at a time; every other request is still sent, as later ones depend on
+earlier writes. `--full` prints everything the report cuts.
 
 <!-- list: points -->
 - With MySQL there is no copy of the database. Restore one from before the
@@ -525,6 +554,9 @@ writes. `--full` prints everything the report cuts.
 - Links that `*_url` writes start with `Cybertrain.url_root`,
   `http://localhost:3000` unless the application sets it. Recorded on another
   port, they differ.
+- A request that Rails refused for its CSRF token is not sent, as the test
+  environment does not ask for one. Leave it out of the recording when your
+  application handles the refusal itself (`rescue_from`, `:null_session`).
 - WebSockets, event streams, jobs, mail and what a script does in the browser
   are not compared, nor is the content of CSS and JavaScript files. Test
   those ([Testing](testing.md)).
