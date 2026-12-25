@@ -1,5 +1,5 @@
 ---
-source_sha256: 74288973b54acee55be7e3d9386aeb852035e1998d9c5bd9cfb909d232ad3129
+source_sha256: 16e8f10945ae7c81cf00cc6786d1eaf8ad5429d3f7f76669dfc29f6a8672725d
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -172,6 +172,20 @@ end
 ```
 
 `class Article` 没有写超类：`Cybertrain::Model` 超类、列和查找方法都来自 `gen/models/article.rb`。保存失败时会报告诸如 “Title can't be blank”、“Title has already been taken” 和 “Body is too short (minimum is 10 characters)” 这样的消息。其他校验器（`format`、`inclusion`、`numericality` 等）见[校验](models.md#validations)。
+
+`uniqueness: true` 向数据库询问是否已有别的文章用了这个标题。两个请求同时到来时，可能都得到“没有”的回答，所以要用唯一索引来保证。迁移由你手写，编号要大于 `create_articles` 的编号：
+
+```ruby db/migrate/20260925180000_index_articles_on_title.rb
+class IndexArticlesOnTitle < Cybertrain::Migration::Base
+  def change
+    add_index "articles", ["title"], unique: true
+  end
+end
+```
+
+```sh
+cybertrain db migrate
+```
 
 <!-- step 06 #articles-controller stage: 你编写 · `app/controllers/` -->
 ## ArticlesController

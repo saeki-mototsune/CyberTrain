@@ -87,6 +87,16 @@ module Cybertrain
           (line(name) + heirs(name)).flat_map { |each| instance_keys(each, "write_attribute").to_a }.to_set
         end
 
+        # The names a validation reads (`read_attribute`): columns and declared
+        # attributes, no associations and no methods. nil when a method of the
+        # application's answers them.
+        # @return [Set<String>, nil]
+        def attributes(name)
+          return nil if own?(name, "read_attribute")
+
+          (line(name) + heirs(name)).flat_map { |each| instance_keys(each, "read_attribute").to_a }.to_set
+        end
+
         # Whether the application defines one of these methods for the model's
         # records, its class or its relation, which then does as it likes.
         def own?(name, *methods)

@@ -1,6 +1,8 @@
 module RoomsHelper
   # The room's name; a direct room is named after its other members, as
-  # the viewer sees it ("Ann, Bob"), or after the viewer when alone.
+  # the viewer sees it ("Ann, Bob"), or after the viewer when alone. The
+  # members are sorted here, not by the query, so that a list of rooms
+  # loaded with their users runs none for each.
   def room_title(room, viewer)
     case room
     when Room
@@ -8,7 +10,7 @@ module RoomsHelper
 
       names = Array.new(0) { "" }
       me = ""
-      room.users.by_name.to_a.each do |user|
+      room.users.to_a.sort_by { |u| u.name.to_s }.each do |user|
         if user.id == viewer_id(viewer)
           me = user.name.to_s
         else

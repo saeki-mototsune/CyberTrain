@@ -181,6 +181,27 @@ client.close                                               # closes the kept con
   idle connections and leaves the client usable; the process's exit closes
   any that are left. The design: [docs/design.md](../design.md) D105.
 
+### Limits for one call
+
+`get`, `post`, `request` and `get_to_file` take `timeout:` and `deadline:` for
+that call only, so one client, and the connections it keeps, serves requests
+whose time budgets differ:
+
+```ruby
+CLIENT = Cybertrain::HttpClient.new(timeout: 5, deadline: 15, keep_alive: true, pool_size: 4)
+
+# ends_at: when this request must have answered, on the monotonic clock
+seconds = ends_at - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+CLIENT.post(url, body, timeout: seconds, deadline: seconds) if seconds > 0
+```
+
+- Left out (or `nil`), the values given to `new` apply. A value may be
+  shorter or longer than the client's; zero or less raises `ArgumentError`,
+  as in `new`.
+- They bound the call whether it opens a connection or reuses a kept one.
+  With `redirects:`, `deadline:` covers all the hops together.
+- The client is not changed: threads that share it can each give their own.
+
 ### Streaming and large responses
 
 With a block, the body is not kept: each piece is yielded as it arrives (a
