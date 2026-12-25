@@ -1,0 +1,150 @@
+require_relative "support/check_app"
+
+# The rules template-unknown-route and template-route-arguments of
+# `cybertrain check` (cybertrain/check/rules/route_helpers.rb) on broken
+# copies of the examples.
+
+SHOW = "app/views/articles/show.html.erb"
+CONTROLLER = "app/controllers/articles_controller.rb"
+HELPER = "app/helpers/links_helper.rb"
+UNKNOWN = "error template-unknown-route: no route has the helper"
+
+# The blog, with this line first in the article's page.
+def page(line, files = {}) = CheckApp.of("blog", { SHOW => ->(text) { "#{line}\n#{text}" } }.merge(files))
+
+# The blog with a helper module of this body, from line 2 on.
+def helper(body, files = {}) = CheckApp.of("blog", { HELPER => "module LinksHelper\n#{body}\nend\n" }.merge(files))
+
+test "a helper no route has, in a template: its place, the one meant, and the edit" do
+  app = page('<%= link_to "All", articels_path %>')
+  assert_equal ["#{SHOW}:1 #{UNKNOWN} articels_path"], app.findings
+  finding = app.report.findings[0]
+  assert_equal "articels_path", app.text(SHOW)[finding.column - 1, 13]
+  assert_equal "articles_path", finding.did_you_mean.first
+  assert_equal [], app.repair.findings
+end
+
+test "called with arguments, in a block, in a condition, as _url" do
+  app = page("<% if true %>\n<%= form_with url: artcle_url(@article, page: 2) do |f| %>\n<% end %>\n<% end %>")
+  assert_equal ["#{SHOW}:2 #{UNKNOWN} artcle_url"], app.findings
+  assert_equal [], app.repair.findings
+end
+
+test "too few arguments, called or by its bare name" do
+  message = "error template-route-arguments: article_path needs 1 argument (article), 0 given"
+  assert_equal ["#{SHOW}:1 #{message}"], page('<%= link_to "x", article_path %>').findings
+  assert_equal ["#{SHOW}:1 #{message}"], page('<%= link_to "x", article_path(format: :json) %>').findings
+  app = page('<%= link_to "x", article_comment_path(@article) %>')
+  assert_equal ["#{SHOW}:1 error template-route-arguments: article_comment_path needs 2 arguments (article, comment), 1 given"],
+               app.findings
+  assert_equal ["write article_comment_path(article, comment)"], app.report.findings[0].fixes.map(&:description)
+end
+
+test "in a controller, a helper, a mailer and a component" do
+  app = CheckApp.of("blog", CONTROLLER => ["  def index\n", "  def index\n    return redirect_to(root_pth_path) if params[:x]\n"])
+  line = app.text(CONTROLLER).lines.index { |text| text.include?("root_pth_path") } + 1
+  assert_equal ["#{CONTROLLER}:#{line} #{UNKNOWN} root_pth_path"], app.findings
+  app = helper("  def all_link = link_to_path(\"All\", articels_path)")
+  assert_equal ["#{HELPER}:2 #{UNKNOWN} articels_path"], app.findings
+  assert_equal [], app.repair.findings
+  app = CheckApp.of("blog", "app/components/comment_component.rb" => ["  def initialize", "  def home = homes_path\n\n  def initialize"],
+                            "app/mailers/news_mailer.rb" => "class NewsMailer < ApplicationMailer\n  def news = mail(to: homes_url)\nend\n",
+                            "app/mailers/application_mailer.rb" => "class ApplicationMailer < Cybertrain::Mailer::Base\nend\n",
+                            "app/views/news_mailer/news.text.erb" => "news\n")
+  assert_equal ["#{UNKNOWN} homes_path", "#{UNKNOWN} homes_url"], app.findings.map { |found| found[/error.*/] }
+end
+
+test "a disable comment, in a template and in Ruby" do
+  assert_equal [], page("<%# cybertrain:disable template-unknown-route -- drawn later %>\n<%= articels_path %>").findings
+  assert_equal [], page("<%= article_path %><%# cybertrain:disable template-route-arguments -- later %>").findings
+  assert_equal [], helper("  # cybertrain:disable template-unknown-route -- later\n  def x = articels_path").findings
+end
+
+test "a template nothing renders: a warning" do
+  app = CheckApp.of("blog", "app/views/articles/_forgotten.html.erb" => "<%= articels_path %>\n")
+  assert_equal ["app/views/articles/_forgotten.html.erb:1 warning template-unknown-route: no route has the helper articels_path"],
+               app.findings
+end
+
+test "silent: every kind of helper a route has, extra arguments, and the framework's own names" do
+  routes = ["Cybertrain::Routes.draw do\n", "Cybertrain::Routes.draw do\n  direct(:homepage) { \"https://example.com/\" }\n" \
+                                            "  get \"/files/*path\", to: \"articles#index\", as: \"files\"\n" \
+                                            "  namespace(:staff) { |staff| staff.resources :articles, only: [:show] }\n"]
+  app = page("<%= homepage_path %><%= homepage_url %><%= files_path(\"a/b\") %><%= staff_article_path(1) %>" \
+             "<%= article_path(@article, 2) %><%= articles_url(page: 2) %><%= request_path %><%= asset_path(\"logo.svg\") %>",
+             "config/routes.rb" => routes, "app/controllers/staff/articles_controller.rb" => <<~RUBY)
+               class Staff::ArticlesController < ApplicationController
+                 def show = redirect_to(staff_article_path(1))
+               end
+             RUBY
+  assert_equal [[], 0], [app.findings, app.unjudged]
+end
+
+test "silent: a bare name that is a local, whoever gives it" do
+  bare = '<%= link_to "Back", back_path %>'
+  { "assigned in the template" => page("<% back_path = \"/\" %>#{bare}"),
+    "a block's parameter" => page("<% [\"/\"].each do |back_path| %>#{bare}<% end %>"),
+    "an instance variable" => page(bare, CONTROLLER => ["  def show\n", "  def show\n    @back_path = \"/\"\n"]),
+    "locals: of a controller" => page(bare, CONTROLLER => ["  def index\n", "  def index\n    return render(:show, locals: { back_path: \"/\" }) if params[:x]\n"]),
+    "a keyword of render" => CheckApp.of("blog", SHOW => ->(text) { "<%= render \"articles/back\", back_path: \"/\" %>\n#{text}" },
+                                         "app/views/articles/_back.html.erb" => "#{bare}\n"),
+    "strict locals" => CheckApp.of("blog", SHOW => ->(text) { "<%= render \"articles/back\", @given %>\n#{text}" },
+                                   "app/views/articles/_back.html.erb" => "<%# locals: (back_path:) %>\n#{bare}\n"),
+    "locals: nobody can read, in Ruby" => page(bare, CONTROLLER => ["  def index\n", "  def index\n    return render(:show, locals: given) if params[:x]\n"]),
+    "locals: nobody can read, in a template" => page("#{bare}<%= render partial: \"articles/form\", locals: @given %>") }
+    .each do |what, app|
+    assert_equal [what, []], [what, app.findings]
+    assert_equal [what, true], [what, app.unjudged.positive?]
+  end
+end
+
+test "a name with arguments is no local" do
+  app = page('<% back_path = "/" %><%= back_path(1) %>')
+  assert_equal ["#{SHOW}:1 #{UNKNOWN} back_path"], app.findings
+end
+
+test "silent: what else answers a template's names" do
+  call = '<%= link_to "Back", back_path(1) %>'
+  { "a component's method" => CheckApp.of("blog", "app/components/comment_component.html.erb" => "#{call}\n",
+                                                  "app/components/comment_component.rb" => ["  def initialize", "  def back_path(n) = \"/\"\n\n  def initialize"]),
+    "a package" => page(call, "spin.toml" => ->(text) { "#{text}links = { git = \"https://example.com/links\" }\n" }),
+    "a feature of the application's" => page(call, "lib/links.rb" => "class Links < Cybertrain::Feature\n  def feature_helper?(name) = true\nend\n"),
+    "a resolver of its own" => page(call, "lib/links.rb" => "Cybertrain::Views.url_resolver = Links.new\n") }
+    .each do |what, app|
+    assert_equal [what, []], [what, app.findings]
+    assert_equal [what, true], [what, app.unjudged.positive?]
+  end
+end
+
+test "silent, in Ruby: whatever else could answer the name" do
+  use = "  def back = link_to_path(\"Back\", back_path)\n"
+  assert_equal ["#{HELPER}:2 #{UNKNOWN} back_path"], helper(use).findings
+  { "a method" => helper(use, "lib/x.rb" => "module X\n  def back_path = \"/\"\nend\n"),
+    "attr_reader" => helper(use, "lib/x.rb" => "class X\n  attr_reader :back_path\nend\n"),
+    "delegate" => helper(use, "lib/x.rb" => "class X\n  delegate :back_path, to: :y\nend\n"),
+    "Struct" => helper(use, "lib/x.rb" => "X = Struct.new(:back_path)\n"),
+    "define_method" => helper(use, "lib/x.rb" => "class X\n  %w[a].each { |n| define_method(\"\#{n}_path\") { n } }\nend\n"),
+    "method_missing" => helper(use, "lib/x.rb" => "module X\n  def method_missing(name, *) = name\nend\n"),
+    "class_eval" => helper(use, "lib/x.rb" => "X.class_eval(File.read(\"x\"))\n"),
+    "an include nobody can read" => helper(use, "lib/x.rb" => "class X\n  include Links::Helpers\nend\n"),
+    "a file of vendor/" => helper(use, "lib/x.rb" => "require_relative \"../vendor/links\"\n", "vendor/links.rb" => "class Object\n  def back_path = 1\nend\n"),
+    "extend of an object" => helper(use, "lib/x.rb" => "X.extend(Y)\n"),
+    "a parent nobody can read" => helper(use, "lib/x.rb" => "class X < SimpleDelegator\nend\n"),
+    "a rescued NameError" => helper("  def back\n    back_path\n  rescue NameError\n    \"/\"\n  end"),
+    "a file Ruby cannot parse" => helper(use, "lib/x.rb" => "class X\n  def\nend\n"),
+    "a package" => helper(use, "spin.toml" => ->(text) { "#{text}links = \"1.0\"\n" }) }
+    .each do |what, app|
+    assert_equal [what, []], [what, app.findings]
+    assert_equal [what, true], [what, app.unjudged.positive?]
+  end
+end
+
+test "silent, in Ruby: a local variable, defined?, a receiver, the framework's methods, and test/" do
+  app = helper("  def a\n    back_path = \"/\"\n    back_path\n  end\n\n  def b(back_path) = back_path\n\n" \
+               "  def c = defined?(other_path) ? 1 : 2\n\n  def d(x) = x.other_path\n\n  def e = blob_path",
+               "app/models/shelf.rb" => "module Shelf\n  def self.x = other_path\nend\n",
+               "test/x_test.rb" => "nope_path\n")
+  assert_equal [[], 0], [app.findings, app.unjudged]
+end
+
+Cybertrain::Test.run!

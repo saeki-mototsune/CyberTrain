@@ -1,0 +1,13 @@
+ok   a helper no route has, in a template: its place, the one meant, and the edit
+ok   called with arguments, in a block, in a condition, as _url
+ok   too few arguments, called or by its bare name
+ok   in a controller, a helper, a mailer and a component
+ok   a disable comment, in a template and in Ruby
+ok   a template nothing renders: a warning
+ok   silent: every kind of helper a route has, extra arguments, and the framework's own names
+ok   silent: a bare name that is a local, whoever gives it
+ok   a name with arguments is no local
+ok   silent: what else answers a template's names
+ok   silent, in Ruby: whatever else could answer the name
+ok   silent, in Ruby: a local variable, defined?, a receiver, the framework's methods, and test/
+12 tests, 74 assertions, 0 failures
