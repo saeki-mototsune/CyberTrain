@@ -5,4 +5,4 @@ ok   found all the same: what each of them would get wrong, written plainly
 ok   silent: a name the application asks for first, however it asks
 ok   a warning where the name is wrong and nothing raises, an error where something does
 ok   code that nests deeper than it is followed is no fault, nor one of the check's
-7 tests, 49 assertions, 0 failures
+7 tests, 61 assertions, 0 failures

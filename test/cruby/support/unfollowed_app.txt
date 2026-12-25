@@ -35,6 +35,10 @@ class WordsController < ApplicationController
   def form
     @article = Article.first
   end
+  def over
+    @article = Article.first
+    @comment = Comment.first
+  end
   def mail_it
     m = NoteMailer.hello(Comment.first)
     n = NoteMailer.with(who: Article.first).second
@@ -67,7 +71,9 @@ class LinesController < ApplicationController
   def index
     @article = Article.first
     @thing = @article
-    @page = Article.order(:id).page(1)
+    articles = Article.all.order("created_at DESC")
+    @page = articles.page(params.page_number, per: 20)
+    @articles = articles.to_a
   end
 end
 
@@ -148,11 +154,16 @@ end
 @@b <%= fields_for(:person, @article) do |f| %><%= f.text_field :title %><% end %>
 @@c <%= form_with url: "/x", scope: :q do |g| %><%= g.text_field :title %><%= g.check_box :a %><%= g.fields_for :sub, @article do |h| %><%= h.text_field :title %><%= h.fields_for :deep, @article do |i| %><%= i.text_field :title %><% end %><% end %><% end %>
 
+== app/views/words/over.html.erb
+@@a <% @article.comments.each do |c| %><%= c.commenter %><% end %><%= @article.comments.size %>
+@@b <%= @comment.updated_at.strftime("%Y") %> <%= @comment.article.title %>
+
 == app/views/notes/index.html.erb
 @@a <%= @article.commenter %> <%= @thing.commenter %> <%= current_thing.commenter %>
 
 == app/views/lines/index.html.erb
 @@a <%= @article.title %> <%= @page.number %><%= @page.next? %>
+@@b <% @articles.each do |article| %><%= link_to article.title, article %><% end %><%= paginate @page, articles_path %>
 
 == app/views/layouts/notes.html.erb
 <html><body>@@l <% if @article %><%= @article.id %><% end %> <%= @thing&.created_at %> <%= @page ? @page.number : "none" %>

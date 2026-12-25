@@ -1009,3 +1009,192 @@ class PMapbang
     h.first.title
   end
 end
+
+# == binds: the values of a SQL text in a variable
+
+class PBinds
+  RANGE = [0, 9_999].freeze
+  def initialize = @binds = ["One", 0]
+  def ivar = Article.where_sql("title = ? AND id > ?", @binds).count
+  def self.given(binds) = Article.where_sql("id IN (?, ?)", binds).count
+  def self.run
+    binds = ["One", 0]
+    all = %w[One Two]
+    [Article.where_sql("title = ? AND id > ?", binds).count, Article.where_sql("id BETWEEN ? AND ?", RANGE).count,
+     Article.where_sql("title IN (?, ?)", all.map(&:to_s)).to_a.size, given(Article.all.ids), new.ivar,
+     Comment.having_sql("COUNT(*) >= ?", Article.all.ids.first(1)).count_by(:article_id),
+     Article.where_sql("title = ?", [all.first]).count, Article.all.update_all_sql("body = ?", all.last(1))]
+  end
+end
+
+# == hashalias: an Array changed through the Hash that holds it
+
+class PHashalias
+  def self.run
+    list = Article.recent.to_a
+    held = { rows: list }
+    held[:rows].unshift(Comment.first)
+    other = [Article.first]
+    all = Hash.new { |hash, key| hash[key] = [] }
+    all[:x] = other
+    all[:x].unshift(Comment.first)
+    more = [Article.first]
+    lists = {}
+    lists[:a] ||= more
+    lists[:a].insert(0, Comment.first)
+    [list.first.commenter, other.first.commenter, more.first.commenter]
+  end
+end
+
+# == parenalias: an Array changed by names given in parentheses and conditions
+
+class PParenalias
+  def one
+    list = [Article.first]
+    @rows = (list)
+    @rows.unshift(Comment.first)
+    list.first.commenter
+  end
+  def two(yes = true)
+    list = [Article.first]
+    other = (yes ? list : [])
+    other[0] = Comment.first
+    list.first.commenter
+  end
+  def three
+    list = [Article.first]
+    (list).unshift(Comment.first) << Comment.last
+    begin list end.unshift(Comment.last)
+    list.first.commenter
+  end
+  def self.run = [new.one, new.two, new.three]
+end
+
+# == readeralias: an Array changed through a reader that several have
+
+class PReaderalias
+  class Own
+    attr_reader :entries_of
+    def initialize = @entries_of = []
+  end
+  class Lent
+    attr_reader :entries_of
+    def initialize(list) = @entries_of = list
+  end
+  def self.run
+    list = [Article.first]
+    Own.new.entries_of << Comment.first
+    Lent.new(list).entries_of.unshift(Comment.first)
+    list.first.commenter
+  end
+end
+
+# == structalias: an Array changed through a member of a Struct
+
+class PStructalias
+  Bag = Struct.new(:goods, :errors)
+  class Own
+    attr_reader :goods
+    def initialize = @goods = []
+  end
+  def self.run
+    list = [Article.first]
+    bad = [Article.first]
+    Own.new.goods << 1
+    bag = Bag.new(list, bad)
+    bag.goods.unshift(Comment.first)
+    bag.errors.unshift(Comment.first)
+    [list.first.commenter, bad.first.commenter]
+  end
+end
+
+# == writeralias: an Array changed by the reader of a variable set from outside
+
+class PWriteralias
+  class Bag
+    attr_accessor :parcels
+    def initialize = @parcels = []
+    def put = @parcels.unshift(Comment.first)
+  end
+  def self.run
+    list = [Article.first]
+    bag = Bag.new
+    bag.parcels = list
+    bag.put
+    list.first.commenter
+  end
+end
+
+# == constalias: an Array changed by the name of a constant or a class variable
+
+class PConstalias
+  LIST = [Article]
+  KEPT = LIST
+  @@rows = nil
+  def self.run
+    KEPT.unshift(Comment)
+    list = [Article.first]
+    @@rows = list
+    @@rows.unshift(Comment.first)
+    others = [Article.first]
+    $probe_rows = others
+    $probe_rows.unshift(Comment.first)
+    [LIST.first.first.commenter, list.first.commenter, others.first.commenter]
+  end
+end
+
+# == spliced: the items of an Array put in the place of another's
+
+class PSpliced
+  def self.splice(rows, at, others) = rows[at] = others
+  def self.run
+    list = Article.recent.to_a
+    splice([list].first, 0..0, [Comment.first])
+    list.first.commenter
+  end
+end
+
+# == queried: rows of a query changed under another name
+
+class PQueried
+  def self.keep(rows) = (@kept = rows)
+  def self.run
+    list = Article.recent.to_a
+    keep(list)
+    @kept.to_a.unshift(Comment.first)
+    same = list.to_a
+    same.unshift(Comment.last)
+    list.first.commenter
+  end
+end
+
+# == ownscope: a method named like a scope that gives what it holds
+
+class POwnscope
+  class Shelf
+    def initialize(rows) = @rows = rows
+    def recent = @rows
+  end
+  def self.run
+    list = [Article.first]
+    Shelf.new(list).recent.to_a.unshift(Comment.first)
+    list.first.commenter
+  end
+end
+
+# == numbers: numbers and names counted on the way
+
+class PNumbers
+  def self.add(counts, days)
+    days.each { |day| counts[day] += 1 }
+    counts["all"] += 1
+  end
+  def self.run
+    dates = [Date.new(2026, 1, 1), nil]
+    held = dates
+    held[0] += 1
+    counts = Hash.new(0)
+    add(counts, dates.compact)
+    [dates.first.iso8601, counts.size]
+  end
+end

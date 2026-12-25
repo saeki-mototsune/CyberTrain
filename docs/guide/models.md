@@ -1324,8 +1324,9 @@ renders the links:
 ```ruby
 # app/controllers/articles_controller.rb
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.page(params.page_number, per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.page(params.page_number, per: 20)
+  @articles = articles.to_a
 end
 ```
 
@@ -1350,8 +1351,8 @@ the same way, so the offset never passes `(max_page - 1) * per`, and returns a
 `Cybertrain::Page`: `number`, `per`, `row_offset`, `next?` (asked with one
 `SELECT 1 ... LIMIT per + 1` over the window, no `COUNT(*)`), `prev?`,
 `next_number`, `prev_number`. The rows stay on the relation, so
-`@articles.each` yields typed `Article`s; `per` outside 1..1000 is an
-`ArgumentError`.
+`articles.to_a` gives them as typed `Article`s, the Array a template loops
+over; `per` outside 1..1000 is an `ArgumentError`.
 
 `paginate @page, path` renders `<nav class="pager">` with a
 "Newer" link (`rel="prev"`), "Page N" and an "Older" link (`rel="next"`),
@@ -1360,7 +1361,7 @@ string with `page` replaced (page 1 drops it), re-encoded and escaped, so a
 search or filter survives paging, and a path with its own query string
 (`"/search?q=x"`) uses that one instead.
 
-The scaffold's index view lists every record; add the three lines above to
+The scaffold's index view lists every record; add the four lines above to
 page it.
 
 ### Keyset pagination
@@ -1372,8 +1373,9 @@ the rows after the last one shown:
 
 ```ruby
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.keyset_page(after: params[:after], per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.keyset_page(after: params[:after], per: 20)
+  @articles = articles.to_a
 end
 ```
 
