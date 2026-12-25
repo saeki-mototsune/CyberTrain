@@ -19,9 +19,11 @@ module Cybertrain
                       "where only a length is meant",
                doc: "docs/guide/models.md"
         define "ruby.zoned_time", :rewrite, :M,
-               found: "`Time.zone.now`, `Time.zone.parse` and arithmetic on `in_time_zone`",
-               write: "`Time.current`, `Date.current`, `Time.at(n)`, `Time.iso8601(text)`; `in_time_zone` answers " \
-                      "wall-clock fields only, so compute on the UTC Time (`advance`, `beginning_of_day`)",
+               found: "`Time.zone.now`, `Time.zone.parse` and other arithmetic on `in_time_zone` than its boundaries",
+               write: "`Time.current`, `Date.current`, `Time.at(n)`, `Time.iso8601(text)`; `in_time_zone` has " \
+                      "the wall-clock fields, `beginning_of_day` and its kin, and `advance`, which answer a UTC Time: " \
+                      "compute on with `zone:` (`advance(days: -1, zone: name)`), and read or print it after another " \
+                      "`in_time_zone` or by `l(time, zone: name)`",
                doc: "docs/guide/models.md"
         define "ruby.delegate", :rewrite, :S,
                found: "`delegate`, `delegate_missing_to`",
