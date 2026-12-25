@@ -517,6 +517,11 @@ run the one you changed. Each line they print carries the seconds elapsed
 (progress lines, failures, the CLI, the server) is in `script/e2e.d/`,
 which they source.
 
+`script/oauth-e2e` (`sign-up`, `confirmable`, `invite-only`) does the same
+for `cybertrain generate oauth`. It is not a leg of CI yet: run it yourself
+after changing `cybertrain/cli/oauth.rb`, its templates or
+`generate authentication`.
+
 `cybertrain build --target` has two jobs of its own, which run when the
 `static` leg does: `cross-build` builds examples/blog for each target
 (`script/cross-e2e build TARGET DIR`), and `cross-run` starts each binary on

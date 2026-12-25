@@ -176,7 +176,7 @@ file), in about a seventh of the memory, in the run of 2026-11-24
 | [Associations and inheritance](https://www.cybertrain.dev/guide/associations.html) | `belongs_to`, `has_many`, `has_one`, through and polymorphic associations, delegated types, `includes`, nested attributes, single table inheritance |
 | [Attached files and rich text](https://www.cybertrain.dev/guide/attachments.html) | `has_one_attached` and `has_many_attached` on Rails' Active Storage tables, S3-compatible storage, `has_rich_text` |
 | [Requests](https://www.cybertrain.dev/guide/requests.html) | Routing, formats and `respond_to`, concerns, strong parameters, HTTP caching, cookies and the session, rate limiting, CSP, `force_ssl` and hosts, headers, query strings and request bodies |
-| [Authentication](https://www.cybertrain.dev/guide/authentication.html) | `generate authentication`: sign-in, sign-up or invite-only, password reset, confirmation, lockout, remember me, the account page, admin users |
+| [Authentication](https://www.cybertrain.dev/guide/authentication.html) | `generate authentication`: sign-in, sign-up or invite-only, password reset, confirmation, lockout, remember me, the account page, admin users; `generate oauth`: X, Facebook, LINE |
 | [Assets](https://www.cybertrain.dev/guide/assets.html) | Digested stylesheets, images and JavaScript, CSS `url()`, the helpers, the import map, serving |
 | [Internationalization](https://www.cybertrain.dev/guide/i18n.html) | Dictionaries in `config/locales`, `t` and `l`, lazy lookup, plural forms, the locale per request, translated validation messages |
 | [Configuration](https://www.cybertrain.dev/guide/configuration.html) | `config/app.rb`, environment variables, time zones |

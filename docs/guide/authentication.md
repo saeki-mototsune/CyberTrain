@@ -281,6 +281,55 @@ it was. Account changes and deletions (so also wrong current passwords)
 are limited to ten every three minutes per client address and per user,
 and a wrong current password does not count toward lockout.
 
+## Sign-in with X, Facebook or LINE
+
+```shell terminal — blog/
+cybertrain generate oauth x facebook line    # one or more of them
+cybertrain spin lock
+cybertrain db migrate
+```
+
+`cybertrain generate oauth` adds the providers' buttons to the sign-in
+page, over the sign-in this page describes. It writes an `Identity` model,
+three controllers with their views and tests, and dictionaries in English
+and Japanese, all the application's to change. Run again with another
+provider, it adds that one.
+
+Each provider needs a client id and a secret, from its developer console,
+and has to be told the callback URL. One without both values has no
+button. Outside development, set the application's base URL
+(`<APP>_BASE_URL`) too: the callback URL starts with it.
+
+| Provider | Variables | Callback URL |
+| --- | --- | --- |
+| [X](https://github.com/saeki-mototsune/spinel-oauth-x#readme) | `X_CLIENT_ID`, `X_CLIENT_SECRET` | `https://blog.example.com/auth/x/callback` |
+| [Facebook](https://github.com/saeki-mototsune/spinel-oauth-facebook#readme) | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` | `https://blog.example.com/auth/facebook/callback` |
+| [LINE](https://github.com/saeki-mototsune/spinel-oauth-line#readme) | `LINE_CLIENT_ID`, `LINE_CLIENT_SECRET` | `https://blog.example.com/auth/line/callback` |
+
+What a sign-in does:
+
+| The provider's account | What happens |
+| --- | --- |
+| is linked to a user | that user is signed in |
+| is not linked, and a signed-in user started | it is linked to that user |
+| is not linked, and the provider gives a verified address (X) | a user is made and signed in |
+| is not linked, and there is no verified address (Facebook, LINE) | the person enters one and the six-digit code mailed to it, then a user is made |
+| is not linked, and a user already has the address | nothing is linked: that user signs in as before and links it on `/connections` |
+| is not linked, with `--invite-only` | it is refused |
+
+A user made this way has no password. They set one with a password reset;
+until then they cannot unlink an account, change their address or delete
+themselves, which all ask for it.
+
+A Content Security Policy with `form-action` has to list the providers'
+hosts: each button is a form whose answer redirects there.
+
+Another provider is a spin package named `spinel-oauth-NAME`
+([how to write one](https://github.com/saeki-mototsune/spinel-oauth#writing-a-provider)):
+`cybertrain generate oauth NAME --package https://github.com/me/spinel-oauth-NAME@v1.0.0`.
+The `cybertrain` that `spin install` builds does not have this generator;
+the one `gem install cybertrain` installs does.
+
 ## Admin users and the jobs page
 
 `users.admin` (false) is set with `./<app> user:admin EMAIL`. The concern's

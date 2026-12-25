@@ -1,0 +1,4 @@
+<%# locals: () %>
+<% oauth_provider_names.each do |name| %>
+  <%= button_to t(".sign_in", provider: oauth_provider_label(name)), oauth_start_path(name), data: { turbo: false } %>
+<% end %>

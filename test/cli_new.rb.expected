@@ -543,6 +543,16 @@ Usage:
       file it would change, to apply by hand (patch -p1 applies them).
       --force: overwrite those files instead (and replace 0.4's
       authentication block in ApplicationController, unless edited).
+  cybertrain generate oauth PROVIDER... [--force]
+  cybertrain generate oauth NAME --package GIT_URL@REF [--force]
+      Add sign-in with x, facebook or line, or with another
+      provider's spin package, to an application that has
+      `generate authentication`: the providers' packages in spin.toml,
+      their client ids and secrets in config/app.rb, the identities
+      table, controllers, views, dictionaries (en, ja) and tests. Run
+      again with another provider, it adds that one. Only the
+      cybertrain that Ruby runs has it, not the one `spin install`
+      builds.
   cybertrain generate helper NAME [--force]
       Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
       `spin run gen` makes callable from every template) and a test.
@@ -829,6 +839,16 @@ Usage:
       file it would change, to apply by hand (patch -p1 applies them).
       --force: overwrite those files instead (and replace 0.4's
       authentication block in ApplicationController, unless edited).
+  cybertrain generate oauth PROVIDER... [--force]
+  cybertrain generate oauth NAME --package GIT_URL@REF [--force]
+      Add sign-in with x, facebook or line, or with another
+      provider's spin package, to an application that has
+      `generate authentication`: the providers' packages in spin.toml,
+      their client ids and secrets in config/app.rb, the identities
+      table, controllers, views, dictionaries (en, ja) and tests. Run
+      again with another provider, it adds that one. Only the
+      cybertrain that Ruby runs has it, not the one `spin install`
+      builds.
   cybertrain generate helper NAME [--force]
       Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
       `spin run gen` makes callable from every template) and a test.
@@ -1114,6 +1134,16 @@ Usage:
       file it would change, to apply by hand (patch -p1 applies them).
       --force: overwrite those files instead (and replace 0.4's
       authentication block in ApplicationController, unless edited).
+  cybertrain generate oauth PROVIDER... [--force]
+  cybertrain generate oauth NAME --package GIT_URL@REF [--force]
+      Add sign-in with x, facebook or line, or with another
+      provider's spin package, to an application that has
+      `generate authentication`: the providers' packages in spin.toml,
+      their client ids and secrets in config/app.rb, the identities
+      table, controllers, views, dictionaries (en, ja) and tests. Run
+      again with another provider, it adds that one. Only the
+      cybertrain that Ruby runs has it, not the one `spin install`
+      builds.
   cybertrain generate helper NAME [--force]
       Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
       `spin run gen` makes callable from every template) and a test.

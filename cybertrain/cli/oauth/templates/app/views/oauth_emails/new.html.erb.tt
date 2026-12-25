@@ -1,0 +1,14 @@
+<h1><%= t(".title") %></h1>
+
+<p><%= t(".intro", provider: @provider) %></p>
+
+<%= form_with(url: oauth_email_path) do |f| %>
+  <div class="field">
+    <%= f.label :email_address, t("activerecord.attributes.user.email_address") %>
+    <%= f.email_field :email_address, value: @email, autocomplete: "email", autofocus: true, required: true %>
+  </div>
+
+  <div class="actions">
+    <%= f.submit t(".submit") %>
+  </div>
+<% end %>

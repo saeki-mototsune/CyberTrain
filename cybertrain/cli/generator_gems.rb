@@ -1,7 +1,8 @@
-# `cybertrain generate NAME` for a generator an installed gem holds, and
+# `cybertrain generate NAME` for a generator an installed gem holds, or one
+# of the command's own that only Ruby runs (CLI::RUBY_GENERATORS), and
 # `cybertrain generate --help` (docs/design.md D226). CRuby only, like
-# dev_server.rb: exe/cybertrain loads this file when NAME is none of the
-# command's own generators, and the CLI that spin builds never does.
+# dev_server.rb: exe/cybertrain loads this file when NAME is in none of
+# CLI::GENERATOR_NAMES, and the CLI that spin builds never does.
 #
 # A gem registers a generator by holding, under its require path,
 # cybertrain/generators/NAME_generator.rb. RubyGems' index of installed gems
@@ -17,11 +18,12 @@ module Cybertrain
     module GeneratorGems
       GLOB = "cybertrain/generators/*_generator.rb"
 
-      # A generator file: the generator's name, the file, and the gem.
+      # A generator file: the generator's name, the file, and the gem (nil
+      # for the command's own).
       Found = Struct.new(:name, :file, :spec) do
         # @return [String] "my-gem 1.0.0"
         def gem_name
-          "#{spec.name} #{spec.version}"
+          spec.nil? ? "cybertrain #{Cybertrain::VERSION}" : "#{spec.name} #{spec.version}"
         end
 
         # What spec requires of cybertrain, nil when it does not say.
@@ -79,10 +81,13 @@ module Cybertrain
         end
       end
 
-      # The one usable generator called name; raises InvalidArgument when
-      # there is none, or more than one.
+      # The command's own generator called name, else the one usable one of
+      # the installed gems; raises InvalidArgument when there is none, or
+      # more than one.
       # @return [Found]
       def self.find(name)
+        return Found.new(name, "cybertrain/cli/#{name}", nil) if CLI::RUBY_GENERATORS.include?(name)
+
         named = all.select { |found| found.name == name }
         usable = named.select(&:usable?)
         return usable[0] if usable.size == 1
@@ -125,11 +130,7 @@ module Cybertrain
       # Activates the gem and loads the generator's file.
       # @return [Class]
       def self.load_class(found)
-        # Run from a checkout, no cybertrain gem is active, and activating a
-        # gem that depends on it would look for an installed one (another
-        # release, or none): this command is the cybertrain it gets.
-        Gem.loaded_specs["cybertrain"] ||= Gem::Specification.new("cybertrain", Cybertrain::VERSION)
-        found.spec.activate
+        activate(found.spec) unless found.spec.nil?
         require found.file
         name = "#{Inflector.camelize(found.name)}Generator"
         klass = Generators.const_get(name, false) if Generators.const_defined?(name, false)
@@ -137,6 +138,14 @@ module Cybertrain
 
         raise InvalidArgument, "#{found.file} (#{found.gem_name}) does not define " \
                                "class Cybertrain::Generators::#{name} < Cybertrain::Generators::Base"
+      end
+
+      # Run from a checkout, no cybertrain gem is active, and activating a
+      # gem that depends on it would look for an installed one (another
+      # release, or none): this command is the cybertrain it gets.
+      def self.activate(spec)
+        Gem.loaded_specs["cybertrain"] ||= Gem::Specification.new("cybertrain", Cybertrain::VERSION)
+        spec.activate
       end
 
       # The gems' part of `cybertrain generate --help`, from their
@@ -148,7 +157,7 @@ module Cybertrain
 
         lines = found.map do |one|
           same = found.select { |other| other.name == one.name && other.usable? }
-          note = if CLI::GENERATOR_NAMES.include?(one.name)
+          note = if CLI::GENERATOR_NAMES.include?(one.name) || CLI::RUBY_GENERATORS.include?(one.name)
                    "not used: cybertrain's own generator has this name"
                  elsif !one.usable?
                    "not used: it is for cybertrain #{one.requirement}"

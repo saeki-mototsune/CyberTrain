@@ -38,8 +38,8 @@ end
 # (cybertrain/cli/dev_server.rb), which traps INT itself once its socket is
 # bound and stops its children; before that, Interrupt ends it here too.
 # `cybertrain generate NAME` with a NAME that is not the command's own is a
-# generator of an installed gem (cybertrain/cli/generator_gems.rb), which the
-# command spin builds cannot load.
+# generator of an installed gem, or `oauth`, written as one
+# (cybertrain/cli/generator_gems.rb), which the command spin builds cannot load.
 # `cybertrain port` reads Ruby with Prism, which that command lacks too.
 generate = %w[generate g].include?(ARGV[0])
 generator = (ARGV - [Cybertrain::CLI::FrameworkVersion::UNPINNED_FLAG])[1]

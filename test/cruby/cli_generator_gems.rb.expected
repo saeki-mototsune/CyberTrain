@@ -6,4 +6,4 @@ ok   the installed cybertrain gem finds them, and under Bundler only the bundle'
 create lib/admin/line_item.rb
 ok   a gem's own test runs its generator on a directory
 ok   the command's own generators are the ones its help names
-7 tests, 54 assertions, 0 failures
+7 tests, 55 assertions, 0 failures

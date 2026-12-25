@@ -104,10 +104,12 @@ module Cybertrain
         gems %w[devise clearance sorcery authlogic rodauth-rails], :rewrite, :L,
              "`cybertrain generate authentication`", auth
         gems %w[bcrypt], :rewrite, :S, "`Cybertrain::Password`; bcrypt digests still verify", auth
-        gems %w[omniauth omniauth-rails_csrf_protection omniauth-oauth2 omniauth-google-oauth2 omniauth-github
-                omniauth_openid_connect doorkeeper oauth oauth2 devise-jwt], :unsupported, :L,
-             "no OAuth: keep sign-in with others in Rails, or write the exchange with `HttpClient`", "docs/design.md",
-             decide: "Keep sign-in with others in Rails, or write the exchange with `Cybertrain::HttpClient`"
+        gems %w[omniauth omniauth-rails_csrf_protection omniauth-oauth2 omniauth-twitter2 omniauth-facebook omniauth-line
+                omniauth-google-oauth2 omniauth-github omniauth_openid_connect], :rewrite, :L,
+             "`cybertrain generate oauth` for X, Facebook and LINE; another provider needs a spin package", auth
+        gems %w[doorkeeper oauth oauth2 devise-jwt], :unsupported, :L,
+             "no OAuth server and no general client: keep it in Rails, or write the exchange with `HttpClient`", "docs/design.md",
+             decide: "Keep OAuth in Rails, or write the exchange with `Cybertrain::HttpClient`"
         gems %w[rotp devise-two-factor], :unsupported, :M,
              "no two-factor authentication: write the code check", "docs/design.md"
         gems %w[pundit cancancan action_policy rolify], :rewrite, :M,

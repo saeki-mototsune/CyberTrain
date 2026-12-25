@@ -1,0 +1,15 @@
+ok   it connects the files it writes
+ok   no template mark is left
+ok   run again it changes nothing
+ok   run again with another provider it adds that one
+ok   an edited providers file stays and the lines are printed
+ok   an edit without its place is printed
+ok   an application that invites gets no sign up
+ok   an application with confirmed addresses
+ok   another one's package
+ok   a file of the application's own is not overwritten
+ok   what it refuses
+ok   it finds every place in what new and generate authentication write
+ok   the command runs it, names it in its help and wants an application
+ok   the gem holds every template
+14 tests, 107 assertions, 0 failures

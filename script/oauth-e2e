@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# `cybertrain generate oauth` in a new application, and that application's
+# own tests (test/integration/oauth_test.rb among them), which take each
+# case of a sign-in with a provider that connects nowhere.
+#
+#   sign-up       a public sign-up page: the tests under Ruby and compiled,
+#                 then `cybertrain build`
+#   confirmable   generate authentication --confirmable: under Ruby
+#   invite-only   generate authentication --invite-only: under Ruby
+#
+# The packages are the releases cybertrain/cli/oauth.rb names, or with
+# OAUTH_PACKAGES=DIR the checkouts spinel-oauth, spinel-oauth-x,
+# spinel-oauth-facebook and spinel-oauth-line in DIR. Not one of
+# script/e2e-legs yet: a workflow must be able to fetch the releases first.
+#
+# usage: script/oauth-e2e [sign-up | confirmable | invite-only]...   (default: all)
+set -euo pipefail
+
+# shellcheck source=script/e2e.d/lib.sh
+. "$(dirname "$0")/e2e.d/lib.sh"
+e2e_init oauth-e2e
+
+[ "$#" -gt 0 ] || set -- sign-up confirmable invite-only
+for mode in "$@"; do
+  case "$mode" in
+    sign-up | confirmable | invite-only) ;;
+    *) echo "usage: script/oauth-e2e [sign-up | confirmable | invite-only]..." >&2; exit 2 ;;
+  esac
+done
+
+e2e_use_cli
+
+# `quiet NAME CMD...`: CMD with its output in $WORK/NAME.log, shown (the end
+# of it) when it fails.
+quiet() {
+  local log="$WORK/$1.log"
+  shift
+  "$@" > "$log" 2>&1 || { tail -n 60 "$log" >&2; fail "$*"; }
+}
+
+scenario() {
+  local mode=$1 flags=() name
+  e2e_scenario "$mode"
+  WORK=$(e2e_workdir "oauth-$mode")
+  E2E_LEFT=$WORK/shop
+  [ "$mode" = sign-up ] || flags=("--$mode")
+  cd "$WORK"
+  step "new, generate authentication ${flags[*]-}, generate oauth"
+  quiet new cybertrain new shop --path "$ROOT"
+  cd shop
+  quiet authentication cybertrain generate authentication ${flags[@]+"${flags[@]}"}
+  # The generator leaves a package that is in spin.toml as it is.
+  if [ -n "${OAUTH_PACKAGES:-}" ]; then
+    for name in spinel-oauth spinel-oauth-x spinel-oauth-facebook spinel-oauth-line; do
+      echo "$name = { path = \"$(cd "$OAUTH_PACKAGES/$name" && pwd)\" }" >> spin.toml
+    done
+  fi
+  quiet oauth cybertrain generate oauth x facebook line
+  quiet lock cybertrain spin lock
+  step "db migrate"
+  quiet migrate cybertrain db migrate
+  step "check"
+  quiet check cybertrain check
+  step "test"
+  quiet test cybertrain test
+  grep -q '^test/integration/oauth_test.rb$' "$WORK/test.log" || fail "no test of oauth_test.rb ran"
+  tail -n 2 "$WORK/test.log"
+  if [ "$mode" = sign-up ]; then
+    step "test --compiled"
+    quiet compiled cybertrain test --compiled
+    tail -n 2 "$WORK/compiled.log"
+    step "build"
+    quiet build cybertrain build
+  fi
+  step "PASS"
+  cd "$ROOT"
+  rm -rf "$WORK"
+}
+
+for mode in "$@"; do scenario "$mode"; done

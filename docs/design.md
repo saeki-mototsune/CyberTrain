@@ -2368,6 +2368,17 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Not chosen: replaying Rails' own test suite as the source of requests (each test rolls its rows back, so no two start from one database); a proxy in front of both (it cannot copy the database at the right moment nor name the route).
 - Tests: test/cruby/port_record.rb, port_differ.rb, port_compare.rb; the leg `blog` of script/e2e-legs runs the command on examples/blog. By hand: bench/rails_app on Rails 8.1 against its port, 20 requests without an unexplained difference, and 12 faults put into the port, each reported; the sign-in that `rails generate authentication` writes, 12 requests of two clients.
 
+### D255. `cybertrain generate oauth`: sign-in with X, Facebook, LINE or another provider
+
+- Two parts, as D226 has it for a gem: the flow (state, PKCE, the token and the profile request) is in the spin package `spinel-oauth`, with a package per provider (`spinel-oauth-x`, `-facebook`, `-line`), and everything an application may want to change is generated into it (`cybertrain/cli/oauth/templates/`). A provider nobody signs in with is not compiled.
+- The generator is the framework's own, not a gem's: a gem would be one more thing to install and to release for the same templates. It is written on `Cybertrain::Generators::Base` and run by `GeneratorGems` (`CLI::RUBY_GENERATORS`), so by Ruby alone; the command Spinel compiles names the other one. The releases of the packages it writes into `spin.toml` are constants of `cybertrain/cli/oauth.rb`.
+- An account at a provider signs in the user it is linked to (`identities`, unique by provider and uid). An address never links one: whoever registers somebody's address at a provider would sign in as them. A visitor whose address belongs to a user is told to sign in as before and link the account on `/connections`.
+- An address the provider does not document as verified (Facebook's and LINE's) is only a suggestion: a six-digit code mailed to it comes before the user is made. The code is kept in the cache on the server, for ten minutes and five tries, because a session cookie can be sent again.
+- A user made this way has the password digest `!`, which no password matches. Unlinking, changing the address and deleting the account ask for the password, so they need one set with a reset mail first.
+- Names, pictures and access tokens are not stored; `OauthController#callback` has them.
+- The callback URL starts with the `base_url` setting, or in production with a checked Host over https, never with one a request made up. The provider's `code` is hidden in the log (D31).
+- Tests: test/cruby/cli_oauth.rb for the generator; script/oauth-e2e makes an application of each kind and runs the tests it got (test/integration/oauth_test.rb there), compiled too.
+
 ## 5. Request flow
 
 1. `Server` (spinel-http's, aliased in `cybertrain/http/server.rb`) parses HTTP/1.1 on the accepted socket, and `ContextHandler` builds the `Context` around the `Request` and runs the middleware stack on it.
@@ -2417,7 +2428,7 @@ What the check does not see is whatever reaches gen's binary without changing it
 - `./<app> console` evaluates the template expression language over the generated models; it is not a Ruby prompt (`cybertrain/main.rb` `run_console`, `cybertrain/console.rb`); IRB over the application is `cybertrain console`, in development with Fluxpinel (D142). `./<app> dbconsole` opens the database's own client, `sqlite3` or `mysql` (`cybertrain/main.rb` `run_dbconsole`).
 - A release build's backtrace holds the raise point's frame alone, and none for an exception a builtin method raised; the development error page and error reports show what it holds (`cybertrain/dev/error_page.rb`, `cybertrain/error_reporter.rb`, test/dev_error_page.rb).
 - Production views are embedded in `gen/views.rb` (written by `spin run gen -- --embed-views`), and production refuses to boot without them (`cybertrain/application.rb` `embedded_views_missing?`). The files of `public/` are embedded too (D231), so the distribution is one file, but not a self-contained one: the binary links the system's SQLite (`cybertrain/db/sqlite_ffi.rb` `ffi_lib "sqlite3"`), OpenSSL, zlib and libc (spikes/NOTES.md, "What a built binary still depends on"), so a release is built with `spin build` on the target's OS and CPU. `cybertrain build --static` puts those libraries in the binary, and `--target` does it for another system (D232, D233).
-- No Rack interface, no `mount` in the routes, no jbuilder (JSON is `render json:`, `cybertrain/cli/templates.rb`), no `allow_browser`, no OAuth or two-factor authentication: none of these exists in `cybertrain/`.
+- No Rack interface, no `mount` in the routes, no jbuilder (JSON is `render json:`, `cybertrain/cli/templates.rb`), no `allow_browser`, no OAuth server and no two-factor authentication: none of these exists in `cybertrain/` (sign-in with an OAuth provider: D255).
 
 ## 11. Repository layout
 

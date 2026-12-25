@@ -1,0 +1,14 @@
+<h1><%= t(".title") %></h1>
+
+<%= form_with(url: oauth_email_path, method: :patch) do |f| %>
+  <div class="field">
+    <%= f.label :code, t(".code") %>
+    <%= f.text_field :code, autocomplete: "one-time-code", inputmode: "numeric", autofocus: true, required: true %>
+  </div>
+
+  <div class="actions">
+    <%= f.submit t(".submit") %>
+  </div>
+<% end %>
+
+<p><%= link_to t(".again"), new_oauth_email_path %></p>

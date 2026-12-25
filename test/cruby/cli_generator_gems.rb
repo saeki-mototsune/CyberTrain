@@ -291,10 +291,11 @@ end
 
 test "the command's own generators are the ones its help names" do
   names = Cybertrain::CLI::GENERATE_HELP.scan(/^  (\w+)/).flatten
-  assert_equal Cybertrain::CLI::GENERATOR_NAMES, names
+  assert_equal Cybertrain::CLI::GENERATOR_NAMES, names - Cybertrain::CLI::RUBY_GENERATORS
+  assert_equal Cybertrain::CLI::RUBY_GENERATORS, names - Cybertrain::CLI::GENERATOR_NAMES
   source = File.read(File.join(REPO, "cybertrain/cli.rb"))
   cases = source[source.index("def self.run_generate")..].scan(/^      when "(\w+)"/).flatten
-  assert_equal names, cases
+  assert_equal Cybertrain::CLI::GENERATOR_NAMES, cases
 end
 
 Cybertrain::Test.run!

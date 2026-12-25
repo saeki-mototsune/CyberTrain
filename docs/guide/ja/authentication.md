@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication が Rails 8 と同じくサインインをアプリのコードとして生成。Devise 相当のパスワード再設定、確認、ロック、管理者も。"
-source_sha256: 3a45e83cbfd04c97da60ef02e823a9c8056b0e38fda3a1b14109ea45970a5ab3
+source_sha256: 08acf52694e6d49926bc9d8f1fa9ae6158ad9aaa0e92dab422cba3f07a154e25
 ---
 # 認証
 
@@ -126,6 +126,41 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 ## アカウントページ
 
 `/account/edit`（nav の "Account"）は、現在のパスワードがあるときに限ってアドレスかパスワードを変更し、パスワードがあるときに限ってアカウントを（そのセッションとともに 1 つのトランザクションで）削除します。新しいパスワードはそのユーザーのすべてのセッションを終わらせ、このブラウザーを元の「ログインしたまま」の状態で再びサインインさせます。アカウントの変更と削除は（したがって現在のパスワードの間違いも）、クライアントのアドレスごととユーザーごとに 3 分間で 10 回までに制限され、現在のパスワードの間違いはロックアウトには数えられません。
+
+## X、Facebook、LINE でのサインイン
+
+```shell terminal — blog/
+cybertrain generate oauth x facebook line    # 1 つでも複数でも
+cybertrain spin lock
+cybertrain db migrate
+```
+
+`cybertrain generate oauth` は、このページで説明しているサインインに、プロバイダーのボタンを加えます。`Identity` モデル、3 つのコントローラーとそのビューとテスト、英語と日本語の辞書を書き出し、どれもアプリケーションが自由に変えられます。別のプロバイダーを指定してもう一度実行すると、それが追加されます。
+
+プロバイダーごとに、開発者コンソールで発行されるクライアント ID とシークレットが必要で、コンソールにはコールバック URL を登録します。両方の値がそろっていないプロバイダーのボタンは出ません。開発環境以外では、アプリケーションのベース URL（`<APP>_BASE_URL`）も設定してください：コールバック URL はそれで始まります。
+
+| プロバイダー | 環境変数 | コールバック URL |
+| --- | --- | --- |
+| [X](https://github.com/saeki-mototsune/spinel-oauth-x#readme) | `X_CLIENT_ID`, `X_CLIENT_SECRET` | `https://blog.example.com/auth/x/callback` |
+| [Facebook](https://github.com/saeki-mototsune/spinel-oauth-facebook#readme) | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` | `https://blog.example.com/auth/facebook/callback` |
+| [LINE](https://github.com/saeki-mototsune/spinel-oauth-line#readme) | `LINE_CLIENT_ID`, `LINE_CLIENT_SECRET` | `https://blog.example.com/auth/line/callback` |
+
+サインインの動き：
+
+| プロバイダーのアカウント | 起こること |
+| --- | --- |
+| ユーザーと連携済み | そのユーザーがサインインする |
+| 未連携で、サインイン中のユーザーが始めた | そのユーザーと連携する |
+| 未連携で、プロバイダーが確認済みのアドレスを渡す（X） | ユーザーが作られ、サインインする |
+| 未連携で、確認済みのアドレスがない（Facebook、LINE） | 本人がアドレスと、そこにメールされた 6 桁のコードを入力し、ユーザーが作られる |
+| 未連携で、そのアドレスのユーザーがすでにいる | 連携しない：そのユーザーはこれまでどおりサインインし、`/connections` で連携する |
+| 未連携で、`--invite-only` | 拒否される |
+
+こうして作られたユーザーにはパスワードがありません。パスワードリセットで設定します。それまでは、パスワードを求める操作である連携の解除、アドレスの変更、アカウントの削除はできません。
+
+`form-action` のある Content Security Policy には、プロバイダーのホストを加えてください：ボタンはフォームで、その応答がプロバイダーへリダイレクトします。
+
+ほかのプロバイダーは、`spinel-oauth-NAME` という名前の spin パッケージです（[書き方](https://github.com/saeki-mototsune/spinel-oauth#writing-a-provider)）：`cybertrain generate oauth NAME --package https://github.com/me/spinel-oauth-NAME@v1.0.0`。`spin install` がビルドする `cybertrain` にこのジェネレーターはなく、`gem install cybertrain` でインストールしたものにはあります。
 
 ## 管理者ユーザーとジョブページ
 

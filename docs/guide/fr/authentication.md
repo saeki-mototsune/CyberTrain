@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication écrit la connexion dans l’app comme Rails 8, plus l’apport de Devise : mot de passe oublié, confirmation, verrouillage."
-source_sha256: 3a45e83cbfd04c97da60ef02e823a9c8056b0e38fda3a1b14109ea45970a5ab3
+source_sha256: 08acf52694e6d49926bc9d8f1fa9ae6158ad9aaa0e92dab422cba3f07a154e25
 ---
 # Authentification
 
@@ -128,6 +128,41 @@ Une nouvelle adresse sur la page de compte attend dans `unconfirmed_email`, et p
 ## La page de compte
 
 `/account/edit` («&nbsp;Account&nbsp;» dans la navigation) change l’adresse ou le mot de passe, chacun seulement avec le mot de passe actuel, et supprime le compte (avec ses sessions, dans une transaction) seulement avec le mot de passe. Un nouveau mot de passe met fin à toutes les sessions de l’utilisateur et reconnecte ce navigateur, mémorisé comme il l’était. Les modifications et suppressions du compte (donc aussi les mauvais mots de passe actuels) sont limitées à dix toutes les trois minutes par adresse cliente et par utilisateur, et un mauvais mot de passe actuel ne compte pas pour le verrouillage.
+
+## Se connecter avec X, Facebook ou LINE
+
+```shell terminal — blog/
+cybertrain generate oauth x facebook line    # un ou plusieurs
+cybertrain spin lock
+cybertrain db migrate
+```
+
+`cybertrain generate oauth` ajoute les boutons des fournisseurs à la connexion que décrit cette page. Il écrit un modèle `Identity`, trois contrôleurs avec leurs vues et leurs tests, et des dictionnaires en anglais et en japonais, que l’application peut tous modifier. Relancé avec un autre fournisseur, il ajoute celui-ci.
+
+Chaque fournisseur demande un identifiant client et un secret, donnés par sa console de développement, où il faut enregistrer l’URL de rappel. Un fournisseur sans ces deux valeurs n’a pas de bouton. Hors du développement, définissez aussi l’URL de base de l’application (`<APP>_BASE_URL`)&nbsp;: l’URL de rappel commence par elle.
+
+| Fournisseur | Variables | URL de rappel |
+| --- | --- | --- |
+| [X](https://github.com/saeki-mototsune/spinel-oauth-x#readme) | `X_CLIENT_ID`, `X_CLIENT_SECRET` | `https://blog.example.com/auth/x/callback` |
+| [Facebook](https://github.com/saeki-mototsune/spinel-oauth-facebook#readme) | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` | `https://blog.example.com/auth/facebook/callback` |
+| [LINE](https://github.com/saeki-mototsune/spinel-oauth-line#readme) | `LINE_CLIENT_ID`, `LINE_CLIENT_SECRET` | `https://blog.example.com/auth/line/callback` |
+
+Ce que fait une connexion&nbsp;:
+
+| Le compte chez le fournisseur | Ce qui se passe |
+| --- | --- |
+| est lié à un utilisateur | cet utilisateur est connecté |
+| n’est pas lié, et un utilisateur connecté a commencé | il est lié à cet utilisateur |
+| n’est pas lié, et le fournisseur donne une adresse vérifiée (X) | un utilisateur est créé et connecté |
+| n’est pas lié, et il n’y a pas d’adresse vérifiée (Facebook, LINE) | la personne saisit une adresse et le code à six chiffres qui y est envoyé, puis un utilisateur est créé |
+| n’est pas lié, et un utilisateur a déjà l’adresse | rien n’est lié&nbsp;: cet utilisateur se connecte comme avant et le lie sur `/connections` |
+| n’est pas lié, avec `--invite-only` | il est refusé |
+
+Un utilisateur créé ainsi n’a pas de mot de passe. Il en définit un par une réinitialisation&nbsp;; d’ici là il ne peut ni délier un compte, ni changer d’adresse, ni supprimer son compte, ce qui demande chaque fois le mot de passe.
+
+Une Content Security Policy avec `form-action` doit lister les hôtes des fournisseurs&nbsp;: chaque bouton est un formulaire dont la réponse y redirige.
+
+Un autre fournisseur est un paquet spin nommé `spinel-oauth-NAME` ([comment en écrire un](https://github.com/saeki-mototsune/spinel-oauth#writing-a-provider))&nbsp;: `cybertrain generate oauth NAME --package https://github.com/me/spinel-oauth-NAME@v1.0.0`. Le `cybertrain` que construit `spin install` n’a pas ce générateur&nbsp;; celui qu’installe `gem install cybertrain` l’a.
 
 ## Les administrateurs et la page des jobs
 

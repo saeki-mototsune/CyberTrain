@@ -1,0 +1,59 @@
+# `cybertrain generate oauth` のページの文言。
+ja:
+  oauth:
+    sign_in:
+      sign_in: "%{provider}でログイン"
+    account:
+      connections: "連携中のアカウント"
+    start:
+      unavailable: "現在、この方法ではログインできません。"
+      rate_limited: "試行回数が多すぎます。しばらくしてからもう一度お試しください。"
+    callback:
+      denied: "ログインをキャンセルしました。"
+      failed: "ログインを完了できませんでした。もう一度お試しください。"
+      linked: "%{provider}のアカウントを連携しました。"
+      linked_elsewhere: "この%{provider}のアカウントは、別のユーザーに連携されています。"
+@IF sign_up@
+      welcome: "登録が完了しました。"
+      address_in_use: "このメールアドレスは登録済みです。これまでの方法でログインしてから、「連携中のアカウント」で%{provider}を連携してください。"
+@END@
+@IF invite_only@
+      not_linked: "この%{provider}のアカウントは、どのユーザーにも連携されていません。これまでの方法でログインしてから、「連携中のアカウント」で連携してください。"
+@END@
+@IF sign_up@
+  oauth_emails:
+    new:
+      title: "メールアドレスの確認"
+      intro: "%{provider}での登録を完了するには、メールアドレスの確認が必要です。入力したアドレスに確認コードを送ります。"
+      submit: "確認コードを送る"
+    create:
+      sent: "%{email_address}に確認コードを送りました。10分間有効です。"
+      invalid: "メールアドレスの形式が正しくありません。"
+    edit:
+      title: "確認コードの入力"
+      code: "6桁の確認コード"
+      submit: "確認する"
+      again: "確認コードを送り直す"
+    update:
+      wrong: "確認コードが違います。"
+      expired: "この確認コードは使えなくなりました。もう一度送ってください。"
+  oauth_mailer:
+    confirmation_code:
+      subject: "確認コードのお知らせ"
+  mail:
+    oauth_code:
+      intro: "メールアドレスを確認するため、次のコードを入力してください。10分間有効です。"
+      ignore: "心当たりがない場合は、このメールを無視してください。"
+@END@
+  connections:
+    index:
+      title: "連携中のアカウント"
+      no_password: "パスワードが設定されていません。メールアドレスの変更、連携の解除、アカウントの削除には、パスワードの設定が必要です。"
+      set_password: "パスワードを設定するリンクをメールで受け取る"
+      link: "%{provider}を連携する"
+      unlink: "連携を解除"
+      account: "アカウント"
+    destroy:
+      unlinked: "%{provider}の連携を解除しました。"
+      not_found: "そのアカウントは連携されていません。"
+      password_first: "先にパスワードを設定してください。設定しないと、もう一度ログインできなくなります。"

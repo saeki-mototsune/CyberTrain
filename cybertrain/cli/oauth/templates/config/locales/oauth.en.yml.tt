@@ -1,0 +1,59 @@
+# The words of `cybertrain generate oauth`'s pages.
+en:
+  oauth:
+    sign_in:
+      sign_in: "Sign in with %{provider}"
+    account:
+      connections: "Connected accounts"
+    start:
+      unavailable: "Signing in this way is not available now."
+      rate_limited: "Too many attempts. Try again later."
+    callback:
+      denied: "The sign-in was cancelled."
+      failed: "The sign-in did not finish. Try again."
+      linked: "Your %{provider} account is connected."
+      linked_elsewhere: "That %{provider} account is connected to another user."
+@IF sign_up@
+      welcome: "Welcome! You have signed up."
+      address_in_use: "That email address already has an account. Sign in as you did before, then connect %{provider} under Connected accounts."
+@END@
+@IF invite_only@
+      not_linked: "That %{provider} account is not connected to a user. Sign in as you did before, then connect it under Connected accounts."
+@END@
+@IF sign_up@
+  oauth_emails:
+    new:
+      title: "Your email address"
+      intro: "To finish signing up with %{provider}, confirm your email address. We will send a code to it."
+      submit: "Send the code"
+    create:
+      sent: "A code was sent to %{email_address}. It works for 10 minutes."
+      invalid: "That is not an email address."
+    edit:
+      title: "Enter the code"
+      code: "6-digit code"
+      submit: "Confirm"
+      again: "Send another code"
+    update:
+      wrong: "That code is wrong."
+      expired: "That code no longer works. Ask for another."
+  oauth_mailer:
+    confirmation_code:
+      subject: "Your confirmation code"
+  mail:
+    oauth_code:
+      intro: "Enter this code to confirm your email address. It works for 10 minutes."
+      ignore: "If you did not ask for it, ignore this mail."
+@END@
+  connections:
+    index:
+      title: "Connected accounts"
+      no_password: "You have no password. Set one to change your email address, disconnect an account or delete yours."
+      set_password: "Mail me a link to set a password"
+      link: "Connect %{provider}"
+      unlink: "Disconnect"
+      account: "Account"
+    destroy:
+      unlinked: "Your %{provider} account is disconnected."
+      not_found: "That account is not connected."
+      password_first: "Set a password first: without one you could not sign in again."

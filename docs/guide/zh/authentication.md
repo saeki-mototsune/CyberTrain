@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
-source_sha256: 3a45e83cbfd04c97da60ef02e823a9c8056b0e38fda3a1b14109ea45970a5ab3
+source_sha256: 08acf52694e6d49926bc9d8f1fa9ae6158ad9aaa0e92dab422cba3f07a154e25
 ---
 # 认证
 
@@ -126,6 +126,41 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 ## 账户页面
 
 `/account/edit`（nav 中的 "Account"）只在给出当前密码时修改地址或密码，只在给出密码时删除账户（连同其会话，在一个事务中）。新密码会结束该用户的所有会话，并让这个浏览器按原来的“保持登录”状态重新登录。账户的修改和删除（因而也包括当前密码的错误）按客户端地址和按用户分别限制为每三分钟十次，当前密码的错误不计入锁定。
+
+## 用 X、Facebook 或 LINE 登录
+
+```shell terminal — blog/
+cybertrain generate oauth x facebook line    # 可以是一个或多个
+cybertrain spin lock
+cybertrain db migrate
+```
+
+`cybertrain generate oauth` 在本页所述的登录之上加入各提供方的按钮。它写出 `Identity` 模型、三个控制器及其视图和测试，以及英文和日文词典，全部可由应用修改。以另一个提供方再次运行时，会把它加上。
+
+每个提供方都需要其开发者控制台给出的客户端 ID 和密钥，并要在那里登记回调 URL。两个值不齐全的提供方没有按钮。在开发环境之外，还要设置应用的基础 URL（`<APP>_BASE_URL`）：回调 URL 以它开头。
+
+| 提供方 | 环境变量 | 回调 URL |
+| --- | --- | --- |
+| [X](https://github.com/saeki-mototsune/spinel-oauth-x#readme) | `X_CLIENT_ID`, `X_CLIENT_SECRET` | `https://blog.example.com/auth/x/callback` |
+| [Facebook](https://github.com/saeki-mototsune/spinel-oauth-facebook#readme) | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET` | `https://blog.example.com/auth/facebook/callback` |
+| [LINE](https://github.com/saeki-mototsune/spinel-oauth-line#readme) | `LINE_CLIENT_ID`, `LINE_CLIENT_SECRET` | `https://blog.example.com/auth/line/callback` |
+
+登录的行为：
+
+| 提供方的账户 | 结果 |
+| --- | --- |
+| 已关联到用户 | 该用户登录 |
+| 未关联，由已登录的用户发起 | 关联到该用户 |
+| 未关联，提供方给出已验证的地址（X） | 创建用户并登录 |
+| 未关联，没有已验证的地址（Facebook、LINE） | 本人输入地址和发往该地址的六位验证码，然后创建用户 |
+| 未关联，已有用户使用该地址 | 不关联：该用户照常登录，再在 `/connections` 上关联 |
+| 未关联，使用 `--invite-only` | 拒绝 |
+
+这样创建的用户没有密码，可通过密码重置来设置。在此之前，不能取消关联、修改地址或删除账户，这些操作都要求密码。
+
+带有 `form-action` 的 Content Security Policy 必须列出各提供方的主机：每个按钮都是一个表单，其响应会重定向到那里。
+
+其他提供方是名为 `spinel-oauth-NAME` 的 spin 包（[编写方法](https://github.com/saeki-mototsune/spinel-oauth#writing-a-provider)）：`cybertrain generate oauth NAME --package https://github.com/me/spinel-oauth-NAME@v1.0.0`。`spin install` 构建的 `cybertrain` 没有这个生成器；`gem install cybertrain` 安装的则有。
 
 ## 管理员用户与作业页面
 

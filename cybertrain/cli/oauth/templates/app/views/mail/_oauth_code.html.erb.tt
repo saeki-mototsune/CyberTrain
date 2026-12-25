@@ -1,0 +1,4 @@
+<%# locals: (code:) %>
+<p><%= t(".intro") %></p>
+<p><strong><%= code %></strong></p>
+<p><%= t(".ignore") %></p>

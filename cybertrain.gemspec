@@ -41,6 +41,8 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/source_edit.rb",
     "cybertrain/cli/authentication.rb",
     "cybertrain/cli/authentication_tests.rb",
+    "cybertrain/cli/oauth.rb",
+    *Dir.glob("cybertrain/cli/oauth/templates/**/*.tt", base: __dir__),
     "cybertrain/cli/line_diff.rb",
     "cybertrain/cli/attachment.rb",
     "cybertrain/cli/active_storage.rb",

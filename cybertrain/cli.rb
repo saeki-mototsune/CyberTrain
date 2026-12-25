@@ -135,6 +135,16 @@ module Cybertrain
             file it would change, to apply by hand (patch -p1 applies them).
             --force: overwrite those files instead (and replace 0.4's
             authentication block in ApplicationController, unless edited).
+        cybertrain generate oauth PROVIDER... [--force]
+        cybertrain generate oauth NAME --package GIT_URL@REF [--force]
+            Add sign-in with x, facebook or line, or with another
+            provider's spin package, to an application that has
+            `generate authentication`: the providers' packages in spin.toml,
+            their client ids and secrets in config/app.rb, the identities
+            table, controllers, views, dictionaries (en, ja) and tests. Run
+            again with another provider, it adds that one. Only the
+            cybertrain that Ruby runs has it, not the one `spin install`
+            builds.
         cybertrain generate helper NAME [--force]
             Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
             `spin run gen` makes callable from every template) and a test.
@@ -351,6 +361,10 @@ module Cybertrain
     GENERATOR_NAMES = ["scaffold", "attachment", "active_storage", "action_text", "action_mailbox", "mailbox",
                        "authentication", "helper", "component", "job", "mailer", "task"].freeze
 
+    # Its own too, written as a gem's are and run by GeneratorGems, so by
+    # Ruby alone: cybertrain/cli/NAME.rb.
+    RUBY_GENERATORS = ["oauth"].freeze
+
     GENERATE_HELP = <<~TEXT
       usage: cybertrain generate NAME ...   (cybertrain help has each one's arguments)
 
@@ -361,6 +375,7 @@ module Cybertrain
         action_mailbox  the table and ApplicationMailbox for incoming mail
         mailbox         a mailbox
         authentication  sign-in, sign-up, password reset, account
+        oauth           sign-in with X, Facebook, LINE or another provider
         helper          a helper module
         component       a view component
         job             a background job
@@ -911,7 +926,7 @@ module Cybertrain
       else
         raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, " \
                                "`generate component`, `generate job`, `generate mailer` and `generate task` are supported here " \
-                               "(a gem's generator needs the cybertrain that `gem install cybertrain` installs)"
+                               "(`generate oauth` and a gem's generator need the cybertrain that `gem install cybertrain` installs)"
       end
       0
     end
