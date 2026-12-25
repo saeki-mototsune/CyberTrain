@@ -227,11 +227,13 @@ module Cybertrain
     # The parameter names whose values are replaced with `[FILTERED]` in the
     # request log's `Started` line and on the development error page
     # (Rails' `filter_parameters`): `password`, `password_confirmation`,
-    # `token`, `secret`, `secret_key_base`, `session_key`, `api_key` and
-    # `authorization`, or the comma-separated names in
+    # `token`, `secret`, `secret_key_base`, `session_key`, `api_key`,
+    # `authorization` and `^code$`, or the comma-separated names in
     # `CYBERTRAIN_FILTER_PARAMETERS` instead. A parameter is filtered when
     # its name contains one of them, ASCII case-insensitively (`password`
-    # filters `user[password]`). `[]` turns filtering off.
+    # filters `user[password]`); `^` and `$` hold it to the start and the end
+    # of the name (`^code$`, an OAuth callback's code, leaves `postal_code`
+    # alone). `[]` turns filtering off.
     # @example config/app.rb
     #   config.filter_parameters = config.filter_parameters + ["otp", "ssn"]
     # @return [Array<String>]
@@ -1371,7 +1373,7 @@ module Cybertrain
       return list_from(configured) unless configured.empty?
 
       ["password", "password_confirmation", "token", "secret", "secret_key_base",
-       "session_key", "api_key", "authorization"]
+       "session_key", "api_key", "authorization", "^code$"]
     end
 
     # CYBERTRAIN_MAX_PAGE read without to_i on unbounded text (NOTES rule

@@ -59,7 +59,7 @@ test "before any boot the settings are the modules' own defaults" do
   assert_equal "views=none layout=layouts/application assets_raise=true assets_kept=0 " \
                "max_upload_bytes=5242880 max_parts=128 upload_root=storage/uploads max_page=10000 " \
                "trusted_proxy=false trusted_proxies= " \
-               "filter_parameters=password,password_confirmation,token,secret,secret_key_base,session_key,api_key,authorization " \
+               "filter_parameters=password,password_confirmation,token,secret,secret_key_base,session_key,api_key,authorization,^code$ " \
                "filter_path_prefixes= error_page_headers=Referrer-Policy " \
                "permissions_policy=camera=(), microphone=(), geolocation=() log_level=info log_format=text time_zone=UTC", PRISTINE
 end
