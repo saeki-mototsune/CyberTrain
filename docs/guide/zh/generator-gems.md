@@ -1,10 +1,33 @@
 ---
-source_sha256: 4ac9ba4ba60e992bf3828209e74c81ff0face657c3fd8f2ec174f2c4ff55c392
+source_sha256: 65a49d00e20a3b0a12b74aa50ef1296fe76e2b87a151a6de2805aba56be22a92
 description: "编写一个为 cybertrain generate 添加生成器的 gem，并与 spin 包配对：用于注册的文件名、基类、适用的版本，以及命令如何找到它。"
 ---
 # 来自 gem 的生成器
 
-`cybertrain generate NAME` 也会运行已安装的 gem 所带的生成器。本页说明如何使用这样的生成器，以及如何编写一个；编写时通常还会配一个 spin 包，存放生成的文件所调用的代码。
+`cybertrain generate NAME` 也会运行应用的 spin 包和已安装的 gem 所带的生成器。本页说明如何使用这样的生成器，以及如何编写一个；编写时通常还会配一个 spin 包，存放生成的文件所调用的代码。
+
+## 使用包的生成器
+
+spin 包也可以带有生成器。包写入应用的 `spin.toml` 和 `spin.lock` 之后，该应用就能使用它，其他应用则不能：
+
+```shell terminal — my_app/
+cybertrain spin add spinel-my-lib --git https://github.com/me/spinel-my-lib --ref v1.0.0
+cybertrain generate --help
+cybertrain generate payments LineItem
+```
+
+`cybertrain generate --help` 会列出它，并注明来自哪个包。包所依赖的包也算在内。
+
+## 编写包的生成器
+
+把文件放在包中的 `cybertrain/generators/payments_generator.rb`，与库并列。写法与 [gem 的生成器](#writing-the-generator)相同，区别如下：
+
+- 包不需要 gemspec，也没有需要发布或安装的 gem。
+- 应用已经有了这个包，所以生成器只用 `add_package` 添加它需要的其他包。
+- 它用 `require_relative` 加载自己的文件，除此之外只能使用 Ruby 标准库。不是合法 Ruby 的模板，文件名不要以 `.rb` 结尾。
+- 没有任何机制检查它适用于框架的哪些版本。请在包的 README 中说明。
+
+Spinel 只编译程序 require 的内容，所以生成器不会进入应用的二进制文件。如果生成器需要其他 gem，或者不只针对某一个包，放在 gem 中更合适。
 
 ## 使用 gem 的生成器
 
@@ -33,7 +56,7 @@ cybertrain generate payments LineItem
 
 ### 名称冲突时
 
-命令自带的生成器优先：gem 的 `scaffold` 永远不会运行。当两个已安装的 gem 带有相同的名称时，命令会指出这两个 gem，并且都不运行。
+命令自带的生成器优先，其次是应用的包，最后是 gem：gem 的 `scaffold` 永远不会运行。当两个包或两个已安装的 gem 带有相同的名称时，命令会指出这两者，并且都不运行。
 
 ## 两个包
 

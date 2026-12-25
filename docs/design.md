@@ -648,7 +648,7 @@ Each entry describes what the framework does about its subject and the invariant
 - A declared `belongs_to` without `optional: true` emits `validates_foreign_key :x_id` ("can't be blank" while the key is nil, blank or 0, or `"0"` in a string column).
 - `dependent:` `:destroy`, `:delete_all` or `:nullify` runs inside `destroy`, before the parent's DELETE, in one `DB.transaction`. `on_delete:` is the schema side (D50).
 - `counter_cache: true` (on `belongs_to` only): `after_create` increments and `after_destroy` decrements `<children>_count`; a moved child is counted on both sides by a generated `before_update`; the parent's own save leaves the counter out of its UPDATE.
-- `includes(*names)` / `preload`: `to_a` runs one query per name, the ids chunked at the variable limit, and fills every record's slot. A preloaded `has_many` Relation answers `to_a`, `each`, `first`, `last`, `size`, `empty?` from memory; `count` and `exists?` query; a chain method drops the preload.
+- `includes(*names)` / `preload`: `to_a` runs one query per name, the ids chunked at the variable limit, and fills every record's slot; `first` and `last` (so `find`, `find_by`, `find_by!`, `find_or_create_by`) do it for their one record and `find_each` for each batch (`TypedRelation#preload_included`). A preloaded `has_many` Relation answers `to_a`, `each`, `first`, `last`, `size`, `empty?` from memory; `count` and `exists?` query; a chain method drops the preload.
 - Constraints: no custom `x_id=` writer on a generated model (NOTES rule 43), hence the key comparison; a stored callback block called with a base-class receiver runs the base stub (rule 88), so the generated counter-cache hooks have no stub on `Model`; literal option text only (rule 1).
 - Verification: `test/associations.rb`, `test/includes.rb`, `test/gen_models.rb`, `test/gen_models_compiles.rb`, examples/blog.
 
@@ -2201,7 +2201,7 @@ Request-path code keeps its allocations down by three patterns, which new code t
 
 - The pattern for a third party's library is the framework's own (D15): primitives in a spin package, and the application's code written by a generator in a gem. docs/guide/generator-gems.md documents the pair.
 - Registration: a gem holds `cybertrain/generators/NAME_generator.rb` under its require path. When NAME is not one of the command's own (`CLI::GENERATOR_NAMES`), exe/cybertrain loads cybertrain/cli/generator_gems.rb, which looks for that path in `Gem::Specification.stubs`: the installed gems, or the bundle's under `bundle exec`. That reads directories and gemspecs. Only the gem that has NAME is activated and its file required; `generate --help` lists every gem's generators and loads none.
-- Names: the command's own generators win. Two gems with one name are an error naming both.
+- Names: the command's own generators win, then those of the application's packages (D255). Two gems with one name are an error naming both.
 - Versions: the gem's dependency on `cybertrain` in its gemspec says which releases it works with. The command runs the newest installed version of the gem whose dependency allows the command's own version (under Bundler, the bundle's), and refuses when none does; a gem without the dependency is not checked. A command run from a checkout registers itself as the active cybertrain before it activates the gem, so that RubyGems does not look for an installed one.
 - API: the file defines `Cybertrain::Generators::NameGenerator < Cybertrain::Generators::Base` with `generate` (cybertrain/cli/generator_base.rb, `@api public`). `create_files` checks every path before it writes any and overwrites only with `--force`; `migration_path` gives a new migration's path, or that of the one already there; `add_route` and `add_subsystem` edit the application once; `add_package` puts the pair's spin package into spin.toml. Options other than `--force` reach the generator in `args`.
 - The application's framework release is checked before any code of the gem is loaded. An exception is reported with the gem's name, version and backtrace, and exit status 1; files written before it stay.
@@ -2407,6 +2407,16 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - `cybertrain gen` or `check` in the runbook's loop is not enough: only the replay shows a Rails option that is ignored without an error.
 - Not chosen: a generator that writes the ported files (D239: a rewrite that is right for most lines leaves the wrong ones unmarked); a skill file for one agent (the others would not see it).
 - Tests: test/cruby/port_setup.rb. By hand, an agent given nothing but the runbook: bench/rails_app whole, 46 requests without an unexplained difference and the same for 20 requests recorded apart from it; and the sign-in of basecamp/once-campfire (11 routes), adapted to Rails 8.1, 63 requests, where what is left is the links that Rails signed. What each of them stumbled over is in the runbook.
+
+### D255. A spin package can hold a generator
+
+- An optional part of an application is a spin package plus code a generator writes. With the generator in a gem (D226), that is two things to release and to install, and the gem is on the machine whether an application uses it or not. In the package, one line of `spin.toml` brings both, and `cybertrain generate NAME` is there only in the applications that have the line, as a gem's generators are in Rails. The framework then need not hold the generators of parts few applications use.
+- Registration: the package holds `cybertrain/generators/NAME_generator.rb`, written on `Cybertrain::Generators::Base` as a gem's is. Nothing requires it, so Spinel does not compile it.
+- Finding: `Packages.resolve` (D228) answers the directories of the packages `spin.lock` pins, those that packages depend on included, without spin; one that is locked but not on this machine is fetched. When a package is not locked, and nothing else has NAME, the error says which.
+- Names: the command's own generators win, then the packages', then the gems': the application names its packages, while a gem is only installed. Two packages with one name are an error naming both.
+- Trust: the package is compiled into the application anyway. `generate --help` lists the generators and loads none.
+- Versions: a package does not say which releases of the framework its generator writes for. Its `ref` in `spin.toml` is the application's choice.
+- Tests: test/cruby/cli_generator_gems.rb (packages by path, by way of another package, and from git at the locked commit).
 
 ## 5. Request flow
 

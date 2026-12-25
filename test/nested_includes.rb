@@ -153,6 +153,23 @@ test "has_many three deep: Author.includes(articles: { comments: :likes })" do
   assert_equal 4, statements - before
 end
 
+test "first, find and find_each preload nested paths, one statement per level" do
+  seed
+  id = Article.where(title: "a1").first.id
+  before = statements
+  article = Article.includes(:author, comments: [:author, :likes]).find(id)
+  assert_equal 5, statements - before
+  assert_equal "ann", article.author.name
+  assert_equal ["a1/c1 by bob", "a1/c2 by -"], comment_authors([article])
+  assert_equal ["c1:x,y", "c2:"], comment_likes([article])
+  assert_equal "bob's", Comment.order(id: :asc).includes(author: :profile).first.author.profile.bio
+  assert_equal 8, statements - before
+  seen = Array.new(0) { "" }
+  Article.includes(comments: :author).find_each { |a| seen << comment_authors([a]).join(", ") }
+  assert_equal ["a1/c1 by bob, a1/c2 by -", "", "b1/c3 by ann, b1/c4 by bob"], seen
+  assert_equal 11, statements - before
+end
+
 test "a nil parent or an empty level stops the path there without a statement" do
   seed
   before = statements

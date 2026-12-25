@@ -1,20 +1,21 @@
-# Cybertrain::Generators::Base -- what a generator in a gem subclasses
-# (docs/design.md D226, docs/guide/generator-gems.md). CRuby only: Spinel
-# never compiles this file, which generator_gems.rb and a gem's own tests
-# load.
+# Cybertrain::Generators::Base -- what a generator in a spin package or a
+# gem subclasses (docs/design.md D226, D255, docs/guide/generator-gems.md). CRuby only: Spinel
+# never compiles this file, which generator_gems.rb and a generator's own
+# tests load.
 require "cybertrain/cli"
 
 module Cybertrain
-  # The generators installed gems add to `cybertrain generate`.
+  # The generators packages and installed gems add to `cybertrain generate`.
   # @api public
   module Generators
-    # The base class of a gem's generator. The gem holds
+    # The base class of a package's or gem's generator. A spin package holds
+    # `cybertrain/generators/payments_generator.rb`, a gem
     # `lib/cybertrain/generators/payments_generator.rb`, which defines
     # `Cybertrain::Generators::PaymentsGenerator < Base` with a `generate`
     # method, and `cybertrain generate payments ARGS...` runs it in the
     # application's directory.
     #
-    # @example lib/cybertrain/generators/payments_generator.rb
+    # @example cybertrain/generators/payments_generator.rb
     #   class Cybertrain::Generators::PaymentsGenerator < Cybertrain::Generators::Base
     #     usage "usage: cybertrain generate payments MODEL [--force]"
     #
