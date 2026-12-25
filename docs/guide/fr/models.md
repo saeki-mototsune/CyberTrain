@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: e8c676e3f5b550bda7b1526ea8bb228b36b1afb108b630e4c154d17ce9b313e7
+source_sha256: 4e4d8edf1cf9df3e41372ab9ae1542b4059b8d6e80770ef000b68e2ad95e1fba
 ---
 # Modèles et base de données
 
@@ -1325,8 +1325,9 @@ une fenêtre et affiche les liens&nbsp;:
 ```ruby
 # app/controllers/articles_controller.rb
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.page(params.page_number, per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.page(params.page_number, per: 20)
+  @articles = articles.to_a
 end
 ```
 
@@ -1354,8 +1355,8 @@ sorte que l’offset ne dépasse jamais `(max_page - 1) * per`, et renvoie un
 `Cybertrain::Page`&nbsp;: `number`, `per`, `row_offset`, `next?` (déterminé par
 un seul `SELECT 1 ... LIMIT per + 1` sur la fenêtre, sans `COUNT(*)`), `prev?`,
 `next_number`, `prev_number`. Les lignes restent sur la relation, donc
-`@articles.each` produit des `Article` typés&nbsp;; un `per` hors de 1..1000 est
-une `ArgumentError`.
+`articles.to_a` les donne en `Article` typés, le tableau que le template
+parcourt&nbsp;; un `per` hors de 1..1000 est une `ArgumentError`.
 
 `paginate @page, path` rend `<nav class="pager">` avec un
 lien «&nbsp;Newer&nbsp;» (`rel="prev"`), «&nbsp;Page N&nbsp;» et un lien
@@ -1365,7 +1366,7 @@ remplaçant `page` (la page 1 le supprime), réencodée et échappée, de sorte
 qu’une recherche ou un filtre survit à la pagination, et un chemin avec sa
 propre chaîne de requête (`"/search?q=x"`) utilise plutôt celle-ci.
 
-La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les trois
+La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les quatre
 lignes ci-dessus pour la paginer.
 
 ### Pagination par clé
@@ -1378,8 +1379,9 @@ affichée&nbsp;:
 
 ```ruby
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.keyset_page(after: params[:after], per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.keyset_page(after: params[:after], per: 20)
+  @articles = articles.to_a
 end
 ```
 

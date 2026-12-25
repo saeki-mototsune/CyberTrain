@@ -22,8 +22,9 @@ module Cybertrain
       # `included` block too. unread: why more may be defined in it than was
       # read, nil when nothing is. made: whether it is a constant given the
       # value of a call, most often no class at all (`SIZES = [1, 2].freeze`).
+      # extends: the modules whose methods the class itself has, as written.
       Owner = Struct.new(:name, :kind, :superclass, :mixins, :nesting, :methods, :class_methods, :declarations, :unread,
-                         :made)
+                         :made, :extends)
 
       # A method. node: the `def`, or the call or alias that defines it.
       # visibility: :public or :hidden (private, protected).
@@ -100,10 +101,11 @@ module Cybertrain
 
       # A call anywhere: owner and method are where it stands (nil outside
       # one), blocks the calls whose blocks it stands in, outermost first.
-      # guarded: a NameError or an ArgumentError there is rescued by name.
+      # guarded: a NameError or an ArgumentError there is rescued by name;
+      # rescued: some error is, whichever.
       # stray: self there is not the owner's, but some other object's
       # (`Struct.new(:id) do def label = ... end`, `def article.shout`).
-      Call = Struct.new(:node, :source, :owner, :method, :blocks, :guarded, :stray) do
+      Call = Struct.new(:node, :source, :owner, :method, :blocks, :guarded, :rescued, :stray) do
         def name = node.name
 
         # Whether it is called on self.
@@ -253,7 +255,13 @@ module Cybertrain
         @unread ||= reason
       end
 
-      # @api private: some object may answer names no source holds.
+      # Whether some object may answer names no source holds.
+      def loose? = @loose
+
+      # Whether some class of the application's has methods no source names.
+      def answers_by_code? = wild?
+
+      # @api private
       def loose! = @loose = true
 
       # @api private: a module that is prepended, or extends an object.
@@ -375,7 +383,8 @@ module Cybertrain
         CHANGES = %i[class_eval class_exec module_eval module_exec include prepend define_method alias_method
                      attr_reader attr_writer attr_accessor remove_method undef_method].freeze
         SENDS = %i[send __send__ public_send].freeze
-        ATTRIBUTES = %i[attr_reader attr_accessor delegate].freeze
+        ATTRIBUTES = %i[attr_reader attr_writer attr_accessor delegate].freeze
+        WRITERS = %i[attr_writer attr_accessor].freeze
         VISIBILITIES = %i[private protected public].freeze
 
         def initialize(classes, source)
@@ -389,6 +398,7 @@ module Cybertrain
           @visibility = :public
           @blocks = []
           @guarded = false
+          @rescued = false
           # Whether a call here is the class body's.
           @body = false
           # Whether a `def` here is the owner's no more than perhaps, and
@@ -453,7 +463,8 @@ module Cybertrain
 
         def visit_call_node(node)
           own = node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
-          @classes.calls << Call.new(node, @source, @owner, @method, @blocks.dup, @guarded, @stray)
+          @classes.calls << Call.new(node, @source, @owner, @method, @blocks.dup, @guarded,
+                                     @rescued, @stray)
           @classes.loose! if LOOSE.include?(node.name) || (node.name == :extend && !own)
           singleton(node.arguments&.arguments.to_a.first) if node.name == :define_singleton_method
           @owner.declarations << Declaration.new(node, @source, @owner) if own && @body && !@singleton
@@ -467,6 +478,9 @@ module Cybertrain
           within(**block_state(node, own)) { visit(block) }
           @blocks.pop
         end
+
+        # `scope :recent, -> { order(:id) }`: no call of the class body's.
+        def visit_lambda_node(_node) = within(body: false) { super }
 
         def visit_symbol_node(node) = @classes.words << node.unescaped
 
@@ -509,15 +523,15 @@ module Cybertrain
             # Its name in the Prism of Ruby 3.3 is consequent.
             clause = clause.respond_to?(:subsequent) ? clause.subsequent : clause.consequent
           end
-          return super unless names.intersect?(EXPECTED)
+          return super if node.rescue_clause.nil?
 
-          within(guarded: true) { visit(node.statements) }
+          within(guarded: @guarded || names.intersect?(EXPECTED), rescued: true) { visit(node.statements) }
           [node.rescue_clause, node.else_clause, node.ensure_clause].compact.each { |part| visit(part) }
         end
 
         # `x rescue y`.
         def visit_rescue_modifier_node(node)
-          within(guarded: true) { visit(node.expression) }
+          within(guarded: true, rescued: true) { visit(node.expression) }
           visit(node.rescue_expression)
         end
 
@@ -561,7 +575,8 @@ module Cybertrain
         end
 
         def owner_of(full, kind)
-          @classes.owners[full] ||= Owner.new(full, kind, nil, [], [full, *@nesting], {}, {}, [], nil)
+          @classes.owners[full] ||= Owner.new(full, kind, nil, [], [full, *@nesting], {}, {}, [], nil,
+                                               nil, [])
         end
 
         # Runs the block with these of the reader's variables set.
@@ -578,6 +593,14 @@ module Cybertrain
           return nil if node.arguments&.arguments.to_a.any? { |argument| argument.is_a?(Prism::SplatNode) }
 
           node.slice
+        end
+
+        def visit_undef_node(node) = node.names.each { |each| gone(each) }
+
+        # `undef show`, `remove_method :show`: another method may answer then.
+        def gone(node)
+          name = Classes.literal(node)
+          name ? @classes.unsure << name : unread!("#{owner_name} takes a method away with a computed name")
         end
 
         def written(node)
@@ -611,6 +634,7 @@ module Cybertrain
             unread!("#{owner_name} sends #{name}") if name && CHANGES.include?(name.to_sym)
           when :include, :prepend, :extend then mix(node.name, arguments)
           when :define_method, :alias_method, *ATTRIBUTES then define_all(node, arguments)
+          when :remove_method, :undef_method then arguments.each { |argument| gone(argument) }
           end
         end
 
@@ -623,7 +647,7 @@ module Cybertrain
           if @stray && !@method
             @other.is_a?(String) && @classes.changed(@other, @nesting, "#{@source.file} opens #{@other}")
           elsif @owner.nil? || @method then unread!("#{owner_name} calls #{kind} while it runs")
-          elsif kind == :extend || @singleton then nil
+          elsif kind == :extend || @singleton then @owner.extends.concat(modules)
           # In a block, perhaps the owner's: looked at last.
           elsif @aside then @owner.mixins.unshift(*modules)
           else @owner.mixins.concat(modules.reverse)
@@ -640,7 +664,10 @@ module Cybertrain
             next if argument.is_a?(Prism::KeywordHashNode) && node.name == :delegate && !named?(argument, "prefix")
 
             name = Classes.literal(argument)
-            name ? define(name, node) : unread!("#{owner_name} calls #{node.name} with a computed name")
+            next unread!("#{owner_name} calls #{node.name} with a computed name") if name.nil?
+
+            define(name, node) unless node.name == :attr_writer
+            define("#{name}=", node) if WRITERS.include?(node.name)
           end
         end
 

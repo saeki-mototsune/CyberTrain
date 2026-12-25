@@ -170,7 +170,9 @@ module Cybertrain
         findings
       rescue App::Unavailable => e
         skip(ids, e.message)
-      rescue StandardError, SystemStackError, NotImplementedError => e
+      rescue SystemStackError
+        skip(ids, "some of the code nests too deeply to be followed")
+      rescue StandardError, NotImplementedError => e
         skip(ids, crash(e))
       end
 

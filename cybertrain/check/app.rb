@@ -9,6 +9,7 @@ require "cybertrain/check/route_places"
 require "cybertrain/check/ruby_source"
 require "cybertrain/check/template_lookup"
 require "cybertrain/check/template_source"
+require "cybertrain/check/types/inference"
 require "cybertrain/check/yaml_source"
 
 module Cybertrain
@@ -167,6 +168,11 @@ module Cybertrain
       # What a template's names mean (TemplateLookup).
       def template_lookup
         fact(:template_lookup, "app/helpers") { TemplateLookup.new(self) }
+      end
+
+      # What the values of the application's Ruby are (Types::Inference).
+      def types
+        fact(:types, "app/models") { Types::Inference.new(self) }
       end
 
       # The Ruby no other fact reads (Elsewhere).
