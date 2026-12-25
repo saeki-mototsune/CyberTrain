@@ -403,7 +403,7 @@ module Cybertrain
     # {.skip_before_action} for a named after callback (Rails'
     # skip_after_action, D149).
     # @example
-    #   skip_after_action :log_response, only: :health
+    #   skip_after_action :log_response, only: [:health]
     # @param name [Symbol]
     # @param only [Array<Symbol>]
     # @param except [Array<Symbol>]

@@ -1,0 +1,29 @@
+ok   the report on bench/rails_app is the recorded one
+ok   twice the same bytes, and nothing written into the application
+ok   a path that is no Rails application
+ok   arguments that are missing or make no sense
+ok   a file that cannot be read is named, and the rest is reported
+ok   a link out of the application is not followed
+ok   a line that names a class of Rails has a finding, though no other rule knows it
+ok   an application without a schema is not called ready
+ok   structure.sql is said to be read for its tables only
+ok   bcrypt is replaced by Cybertrain::Password
+ok   a linked directory out of the application is not followed
+ok   a file whose analysis fails is named and counts as to check, and the rest is reported
+ok   a file whose name is not UTF-8 is named
+ok   a directory with a name outside ASCII, whatever the locale
+ok   a gem's name that is not UTF-8
+ok   without prism, the command says what to install
+ok   PostgreSQL is said first
+ok   RSpec is named, and its examples are counted
+ok   text of the application stays in its cell
+ok   names of the application are no Markdown, HTML or terminal codes
+ok   the application's own figures give a range
+ok   --json names each finding's rule and class
+ok   --full gives every place
+ok   every rule names a file of this repository
+ok   the estimate's figures are the recorded runs'
+ok   a scan that fails outside a file keeps its findings and the other scans
+ok   the gem has every file of the command
+ok   the command loads nothing the gem lacks
+28 tests, 85 assertions, 0 failures

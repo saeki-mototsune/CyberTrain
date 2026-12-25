@@ -195,6 +195,9 @@ from there, from `cybertrain new` to `cybertrain build`.
 - `cybertrain check` says whether `spin.lock` and `gen/` are current, without
   Spinel and without writing a file; it exits 1 when one is stale
   ([Continuous integration](testing.md#continuous-integration)).
+- `cybertrain port --report RAILS_APP [--full | --json]` reads a Rails
+  application, without running it, and prints what a port to CyberTrain
+  takes ([Ask for a report](migrating-from-rails.md#ask-for-a-report)).
 - `cybertrain update [VERSION] [--skip-test]` moves the application to this
   command's release: it edits `spin.toml`, `spin.lock`, the `Dockerfile`
   and the CI workflow, then relocks and runs the tests, compiled; `--skip-test` makes
