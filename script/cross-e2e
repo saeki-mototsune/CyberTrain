@@ -493,6 +493,9 @@ systemd() {
   [ "$(starts_of globex)" -gt $((before + 1)) ] || fail "it never ended in between"
 
   step "the binary is replaced and the running processes restarted under requests"
+  # From a new process: one near the end of its idle time could be stopping
+  # when try-restart comes, which leaves a stopped unit alone.
+  ends globex
   expect_equal "globex" 200 "$(status_of 4002)"
   before=$(starts_of globex)
   (for i in $(seq 200); do status_of 4001 /up; echo; done) > "$WORK/statuses" &
