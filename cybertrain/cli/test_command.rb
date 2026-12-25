@@ -1,4 +1,5 @@
-# `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
+# `cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N]
+# [FILE|DIR ...] [-n NAME|-n /TEXT/]`
 # (docs/design.md D83, D228): every test of the application in one program.
 # The arguments are checked first (Test::Args, the same parser the program
 # filters with), and the application's rules with it unless --skip-check says
@@ -7,7 +8,8 @@
 # gen/test/** (Build.run_tool: build/bin/gen as it is while its sources are
 # unchanged, else built first), gen/tests.rb is compiled into
 # build/test/tests only when an input changed since that binary, and the
-# binary runs with the arguments: a filter never recompiles. gen's and the
+# binary runs with the arguments: a filter never recompiles. -O, --jobs and
+# --split-parts (TestBuild) are spinel's, for that compile. gen's and the
 # compiler's output go to stderr, so stdout is the test run's and, last,
 # the line that says how it ran. Plain Ruby: runs under CRuby (the gem) and
 # compiles under Spinel (bin/cybertrain.rb).
@@ -19,6 +21,7 @@ require "cybertrain/cli/templates"
 require "cybertrain/cli/toolchain"
 require "cybertrain/cli/build"
 require "cybertrain/cli/cruby_test"
+require "cybertrain/cli/test_build"
 require "cybertrain/cli/packages"
 
 module Cybertrain
@@ -67,8 +70,8 @@ module Cybertrain
           system("cd #{Shell.quote(root)} && #{command} 1>&2")
         end
 
-        def stale?(root)
-          TestCommand.stale?(root, "#{root}/#{BINARY}")
+        def stale?(root, build)
+          TestCommand.stale?(root, "#{root}/#{BINARY}", build)
         end
 
         # Runs build/test/tests in root with argv; its exit status.
@@ -155,7 +158,13 @@ module Cybertrain
       def self.run(root, argv, runner = Runner.new)
         compiled = option?(argv, COMPILED_FLAG)
         checked = !option?(argv, CrubyTest::SKIP_CHECK)
-        argv = without_option(without_option(argv, COMPILED_FLAG), CrubyTest::SKIP_CHECK)
+        build = TestBuild.parse(without_option(without_option(argv, COMPILED_FLAG), CrubyTest::SKIP_CHECK))
+        problem = build.build_problem(compiled)
+        unless problem.empty?
+          runner.say("#{Cybertrain::Test::Args::USAGE}\n#{problem}")
+          return 2
+        end
+        argv = build.build_argv
         files = TestFiles.list(root)
         # Before any step: a compile takes minutes. Parsed against the
         # absolute root, as the bundle parses against Dir.pwd, so an
@@ -171,12 +180,12 @@ module Cybertrain
         end
         return 1 if checked && !CrubyTest.precheck(root, runner)
 
-        compiled ? run_compiled(root, argv, runner) : CrubyTest.run(root, argv, runner)
+        compiled ? run_compiled(root, argv, build, runner) : CrubyTest.run(root, argv, runner)
       end
 
       # The tests as Spinel compiles them (--compiled, and `cybertrain
       # update`); the exit status as {run}'s.
-      def self.run_compiled(root, argv, runner)
+      def self.run_compiled(root, argv, build, runner)
         return 1 unless runner.ready?
         return 1 unless Build.run_tool(root, "gen", "", runner)
 
@@ -185,8 +194,8 @@ module Cybertrain
           runner.say(problem)
           return 1
         end
-        if runner.stale?(root)
-          return 1 unless compile_bundle(root, runner)
+        if runner.stale?(root, build)
+          return 1 unless compile_bundle(root, build, runner)
         end
         finish(runner.run_tests(root, argv), RAN, runner)
       end
@@ -231,15 +240,15 @@ module Cybertrain
       # mtime is the start: a source edited during the compile is newer
       # than it. The old binary and record go first, so an interrupted or
       # failed compile leaves nothing that looks fresh.
-      def self.compile_bundle(root, runner)
+      def self.compile_bundle(root, build, runner)
         binary = "#{root}/#{BINARY}"
         record = "#{binary}#{RECORD}"
         pending = "#{record}.tmp"
         Templates.mkdir_p("#{root}/build/test")
         File.delete(binary) if File.exist?(binary)
         File.delete(record) if File.exist?(record)
-        File.write(pending, inputs_record(root, spin_flags_in(root)))
-        unless runner.run_step(root, compile_command(root))
+        File.write(pending, inputs_record(root, spin_flags_in(root), build))
+        unless runner.run_step(root, compile_command(root, build))
           File.delete(pending) if File.exist?(pending)
           return false
         end
@@ -266,12 +275,16 @@ module Cybertrain
       # repointed dependency, a file under test/ added or deleted, which
       # no mtime shows: a test's `require_relative` of a deleted file must
       # fail the compile, not reuse the binary) means a compile, whatever
-      # the mtimes say.
+      # the mtimes say. The compile's options are in it by what they change
+      # in the binary (TestBuild#record_line), not as they were given: the
+      # command is the one without any.
       # @param root [String]
       # @param flags [String] the `spin flags` output
+      # @param build [Cybertrain::CLI::TestBuild]
       # @return [String]
-      def self.inputs_record(root, flags)
+      def self.inputs_record(root, flags, build = TestBuild.new)
         out = +"compile: #{compile_command(root)}\nflags: #{flags.strip}\n"
+        out << build.record_line
         framework_roots(root, flags).each do |dir|
           out << "framework: #{dir}\n" << file_text("#{dir}/cybertrain/version.rb")
         end
@@ -319,19 +332,20 @@ module Cybertrain
       # test, so a top-level-form file's `require "test_helper"` finds the
       # copy the bundle already loaded. `$(spin flags)` is split by
       # the shell, as spin prints it: a path with a space in it cannot be
-      # passed through it. No `-O`: the program is optimised as
-      # `cybertrain build` optimises the application (spinel's default,
-      # `-O2`), so the tests run the code the release runs. That is
-      # affordable because gen writes each class-form test as a method of
-      # its own (Gen::Tests.case_<i>), not as one arm of a single
-      # run_case, which gcc took about 27 minutes over for examples/blog
+      # passed through it. No `-O` unless the command was given one: the
+      # program is optimised as `cybertrain build` optimises the application
+      # (spinel's default, `-O2`), so the tests run the code the release
+      # runs. That is affordable because gen writes each class-form test as
+      # a method of its own (Gen::Tests.case_<i>), not as one arm of a
+      # single run_case, which gcc took about 27 minutes over for examples/blog
       # (docs/design.md D83, amended 2026-11-24). The command is in the
       # build record ({inputs_record}), so a binary another command built
       # is compiled again.
       # @param root [String]
+      # @param build [Cybertrain::CLI::TestBuild]
       # @return [String]
-      def self.compile_command(root)
-        "spinel gen/tests.rb $(spin flags) -I gen/test -I test -o #{BINARY}"
+      def self.compile_command(root, build = TestBuild.new)
+        "spinel gen/tests.rb $(spin flags) -I gen/test -I test#{build.build_words} -o #{BINARY}"
       end
 
       # Whether binary must be compiled again: it or its record
@@ -345,13 +359,14 @@ module Cybertrain
       # application), or a toolchain file of `spin flags --deps`.
       # @param root [String]
       # @param binary [String]
+      # @param build [Cybertrain::CLI::TestBuild]
       # @return [Boolean]
-      def self.stale?(root, binary)
+      def self.stale?(root, binary, build = TestBuild.new)
         record = "#{binary}#{RECORD}"
         return true unless File.file?(binary) && File.file?(record)
 
         flags = spin_flags_in(root)
-        return true unless File.read(record) == inputs_record(root, flags)
+        return true unless File.read(record) == inputs_record(root, flags, build)
 
         built = mtime_ns(record)
         return true if newer_under?(root, "", built, true)

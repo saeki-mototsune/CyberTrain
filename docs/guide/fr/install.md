@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: d91c9d2761170fd1d3fc7b8de31cca8d145678f40bf0d3f9efad5d18e72c8d66
+source_sha256: aa3893491fd6f1e07be28a9ef7f0842654aab200a753d0c284135364a49dfb44
 ---
 # Installer cybertrain
 
@@ -198,11 +198,12 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   `cybertrain check` s’exécutent d’abord&nbsp;; `--skip-check` s’en passe.
 - `cybertrain console` ouvre IRB sur l’application, exécuté par Fluxpinel
   ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère et
+- `cybertrain test [--compiled] [--skip-check] [-O LEVEL] [--jobs=N] [--split-parts=N] [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère et
   exécute tous les tests de `test/` en un seul programme, en gardant les tests
   que les arguments désignent&nbsp;: sous CRuby, sans Spinel, ou avec
   `--compiled` compilé comme une version livrée (seulement quand quelque chose a
-  changé), l’exécution qui dit qu’une modification est terminée (voir
+  changé), l’exécution qui dit qu’une modification est terminée&nbsp;; `-O`,
+  `--jobs` et `--split-parts` choisissent comment se fait cette compilation (voir
   [Tester une application](testing.md#running-the-tests)). Ici aussi, les
   règles de `cybertrain check` s’exécutent d’abord, sauf avec `--skip-check`.
 - `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` trouve les
