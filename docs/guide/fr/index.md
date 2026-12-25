@@ -1,5 +1,5 @@
 ---
-source_sha256: 05da6e16d21720a0b879d7ba22301ecd267e98663cbaf987fab2d547160574c6
+source_sha256: 96f890f08335e08fbba57d1291498c83be7486c0675315c8fb4d6af5fb5f0474
 title: Guides
 description: "Les guides de CyberTrain : le tutoriel qui construit un blog pas à pas, le tutoriel avancé et un guide par domaine du framework, des modèles aux tests."
 ---
@@ -26,6 +26,7 @@ Tout ce que la documentation de CyberTrain couvre au-delà de la référence de 
 - [**Temps réel**](realtime.md) — Turbo Streams sur Server-Sent Events ou WebSocket, diffusions depuis les actions, les jobs et les flux, noms de flux signés, santé des flux
 - [**HTTP sortant, flux WebSocket et e-mail**](external-services.md) — `HttpClient` avec flux, gzip et Server-Sent Events, `WebSocket.subscribe` avec minuteries et redémarrages, `Mailer` avec mail HTML et `deliver_later`, boîtes aux lettres pour le courrier entrant
 - [**Tests**](testing.md) — Écrire les tests d’une application, appels sortants, jobs, journaux et rapports d’erreur, CI
+- [**Vérifier une application**](check.md) — `cybertrain check`&nbsp;: les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, trouvés en une seconde, pour les personnes et en JSON pour un programme ou un agent IA
 - [**Migrer depuis Rails**](migrating-from-rails.md) — Faire passer une application Rails, une route à la fois avec la gem cybertrain-rails ou d’un seul coup, et ce que demande chaque fichier une fois porté
 - [**Mise à jour**](upgrading.md) — Passer une application à une version plus récente&nbsp;: la procédure, étape par étape avec ses commandes, et les notes de chaque version
 - [**Générateurs venant de gems**](generator-gems.md) — Utiliser un générateur qu’un gem installé ajoute à `cybertrain generate`, et en écrire un&nbsp;: un gem associé à un paquet spin

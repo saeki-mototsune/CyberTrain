@@ -1,0 +1,3 @@
+ok   each line of plain Ruby gets the rules it is marked with, and no other line gets one
+ok   every rule about plain Ruby has a line in the application above
+2 tests, 4 assertions, 0 failures

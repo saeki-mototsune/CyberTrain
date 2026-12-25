@@ -1,0 +1,24 @@
+ok   a route to an action there is not
+ok   one a resources line draws, misspelled in the controller
+ok   def new, which routes call new_action
+ok   a template alone is no action
+ok   a route to a controller there is not
+ok   a disable comment above the route
+ok   actions from a parent, a concern, a module of lib/, and by other names
+ok   a controller not read to its end is left alone
+ok   a private method, and one of every object, are not called missing
+ok   a class reopened in another file
+ok   a callback naming a method there is not, and its edit
+ok   after_action, rescue_from, and a concern's
+ok   one line in a parent of every controller is one finding
+ok   a disable comment beside the callback
+ok   callbacks that are right, or never run
+ok   a controller of a module whose parent has its own name
+ok   a parent's callback that only its children define
+ok   a callback of a controller not read to its end is left alone
+ok   what a controller is made of
+ok   what a template is rendered with
+ok   silent: a method a block gives another class, or one object, is not the controller's
+ok   silent: an action that is defined twice, or under a class made in a block
+ok   a class method defined by the class's name is its own
+23 tests, 75 assertions, 0 failures

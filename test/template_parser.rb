@@ -182,4 +182,112 @@ test "quoted keys: \"k\": v and \"k\" => v, in Hashes and keyword arguments" do
   assert_includes message, "a quoted key takes no interpolation"
 end
 
+# The first node src's tag makes, its expression.
+def first_expr(src)
+  found = Cybertrain::Template::Node.new
+  Parser.parse(Cybertrain::Template::Lexer.tokenize(src, "t"), "t").each do |n|
+    case n
+    when Cybertrain::Template::OutputNode then found = n.expr
+    when Cybertrain::Template::BlockCallNode then found = n.call_expr
+    when Cybertrain::Template::IfNode then found = n.cond
+    end
+  end
+  found
+end
+
+# The word of src each src_at of its first expression points at: a call's
+# name, its keywords, then its arguments' own.
+def places(src)
+  out = Array.new(0) { "" }
+  e = first_expr(src)
+  case e
+  when Cybertrain::Template::Call
+    out << word_at(src, e.src_at)
+    e.kwarg_ats.each { |at| out << word_at(src, at) }
+    e.args.each { |a| out << word_at(src, literal_at(a)) }
+  end
+  out
+end
+
+def literal_at(node)
+  case node
+  when Cybertrain::Template::StrLit then return node.src_at
+  when Cybertrain::Template::Interp then return node.src_at
+  when Cybertrain::Template::SymLit then return node.src_at
+  when Cybertrain::Template::IntLit then return node.src_at
+  when Cybertrain::Template::FloatLit then return node.src_at
+  when Cybertrain::Template::NilLit then return node.src_at
+  when Cybertrain::Template::TrueLit then return node.src_at
+  when Cybertrain::Template::IVar then return node.src_at
+  when Cybertrain::Template::LVar then return node.src_at
+  when Cybertrain::Template::ArrayLit then return node.src_at
+  when Cybertrain::Template::HashLit then return node.key_ats[0]
+  when Cybertrain::Template::Call then return node.src_at
+  end
+  -1
+end
+
+def word_at(src, at)
+  return "none" if at < 0
+
+  word = src[at, src.length - at].to_s
+  stop = word.index(" ")
+  stop.nil? ? word : word[0, stop]
+end
+
+test "nodes say where they are written, past the first line of a tag too" do
+  assert_equal ["link_to", "class:", "\"data-id\":", "\"Show\"", "post"],
+               places("é\n<%=\n  link_to \"Show\" , post , class: 1 , \"data-id\": 2 %>")
+  assert_equal ["f", ":a", "-1", "-2.5", "nil", "true", "@post", "[1", "k:", "g", "\"x\#{y}\""],
+               places("<%= f :a , -1 , -2.5 , nil , true , @post , [1 ] , { k: 1 } , g ( 1 ) , \"x\#{y}\" %>".sub("g ( 1 )", "g"))
+  assert_equal ["titel"], places("<% if  post.titel  %>x<% end %>")
+  assert_equal ["form_with", "model:"], places("<%= form_with model: @post  do |f| %><% end %>")
+  assert_equal ["content_for"], places("<%= content_for  do %><% end %>")
+end
+
+test "the expression inside a String's interpolation is placed in the template" do
+  src = "<%= t \"a \#{ post.titel } b\" %>"
+  e = first_expr(src)
+  at = -1
+  case e
+  when Cybertrain::Template::Call
+    s = e.args[0]
+    case s
+    when Cybertrain::Template::Interp
+      s.parts.each do |part|
+        case part
+        when Cybertrain::Template::Call then at = part.src_at
+        end
+      end
+    end
+  end
+  assert_equal "titel", word_at(src, at)
+end
+
+# Where the SyntaxError of src is, as the rest of the source from there.
+def fault(src)
+  at = -1
+  begin
+    Parser.parse(Cybertrain::Template::Lexer.tokenize(src, "t"), "t")
+  rescue Cybertrain::Template::SyntaxError => e
+    at = e.src_at
+  end
+  src[at, src.length - at].to_s
+end
+
+test "a syntax error says where it is, whatever line its message names" do
+  assert_equal "$ 1 %>", fault("a\n<%= foo(1,\n  $ 1 %>")
+  assert_equal ") %>", fault("<%= foo(1)) %>")
+  assert_equal " %>", fault("<%= a + %>")
+  assert_equal "Time.now %>", fault("<%= Time.now %>")
+  assert_equal "\"abc %>", fault("<%= \"abc %>")
+  assert_equal "while x %>", fault("<% while x %>")
+  assert_equal "Foo %>x<% end %>", fault("<% if  Foo %>x<% end %>")
+  assert_equal "Foo %><% end %>", fault("<% case a %><% when 1, Foo %><% end %>")
+  assert_equal "Foo} \" %>", fault("<%= \"a \#{ Foo} \" %>")
+  assert_equal "if x %>\n<% y %>", fault("<p>\n<% if x %>\n<% y %>")
+  assert_equal "end %>", fault("a <% end %>")
+  assert_equal "case a %><% end %>", fault("<% case a %><% end %>")
+end
+
 Cybertrain::Test.run!

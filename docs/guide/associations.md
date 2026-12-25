@@ -314,7 +314,7 @@ nests like any other, at two queries for its level.
 
 ```ruby
 # app/models/post.rb
-class Post < ApplicationRecord
+class Post
   has_many :comments
   has_one :summary
   accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
