@@ -1,0 +1,13 @@
+ok   a template's positions are characters of its file, on the right line
+ok   a tag's %%> is three characters of the file
+ok   an error at the end of the template, and one with no place
+ok   a template that is not UTF-8 is not judged
+ok   Ruby's positions count characters
+ok   disabled in a template: on the tag's line, above it, and beside a tag of several lines
+ok   disabled in Ruby and in YAML
+ok   what is wrong with a comment
+ok   a rule off by default runs with enable alone
+ok   a family that crashes is skipped with the reason; the others go on and the status is theirs
+ok   a fact gen refuses skips the rules that ask for it
+ok   every rule has a family, a name of its own and a severity
+12 tests, 32 assertions, 0 failures

@@ -46,7 +46,8 @@
 #     (test/cruby/parity/, the recorded gaps of script/preview-parity, holds
 #     snapshots that are not tests and is not looked into);
 #   * `ruby bin/gen.rb --check` in examples/blog and examples/chat exits 0 under CRuby (the
-#     generator writes the files the compiled one wrote).
+#     generator writes the files the compiled one wrote);
+#   * the rules of `cybertrain check` (cybertrain/check.rb) find nothing in either.
 # When docs/deploy.md, docs/deploy.en.md, docs/deploy-kamal.md or the script
 # that compares them is in the set:
 #   * script/check-docs-i18n passes (the English tutorial matches the Japanese).
@@ -486,6 +487,15 @@ else
   %w[examples/blog examples/chat].each do |app|
     gen_out, gen_status = Open3.capture2e("ruby", "-E", "UTF-8", "-I", ROOT, "-I", ".", "bin/gen.rb", "--check", chdir: File.join(ROOT, app))
     gen_status.success? ? ok("gen under CRuby leaves #{app} unchanged") : fail!("gen under CRuby changes #{app}", gen_out.lines.first(10).map(&:chomp))
+  end
+
+  # The rules of `cybertrain check` find nothing in the examples, warnings
+  # included: a finding there is a false one, or a fault of the example.
+  %w[examples/blog examples/chat].each do |app|
+    found, status = Open3.capture2e("ruby", "-E", "UTF-8", "-I", ROOT, "-I", ".", File.join(ROOT, "cybertrain/check.rb"), "--strict",
+                                    chdir: File.join(ROOT, app))
+    clean = status.success? && found.empty?
+    clean ? ok("cybertrain check finds nothing in #{app}") : fail!("cybertrain check in #{app}", found.lines.first(10).map(&:chomp))
   end
 end
 
