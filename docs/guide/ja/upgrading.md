@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 36942416a6ec974f7cd6211286c9a8ed21c0835ae2d5c5d0dfe440569b5a1bb9
+source_sha256: d16c84d98383a438e45198b2d8b1eca14d82b17b2be25dfd1fb3533615cda6c2
 ---
 # アップグレード
 
@@ -186,6 +186,8 @@ cybertrain build
 2. モデルのファイルに自分で書いた `def article=` は、これまでどおり生成されたものに代わりますが、上の四つのメソッドからも、nil のときも含めて呼ばれるようになりました。app/models で `def <association>=` を検索し、それぞれがレコードと nil を受け取れることを確かめてください。
 3. concern に書いた `def article=` は、生成されたライターに隠れるようになりました。モデルのファイルに移してください。
 4. キーが文字列のカラムである必須の `belongs_to` は、整数のカラムの 0 と同じく、キー `"0"` を「can't be blank」で拒むようになりました。`"0"` は、保存済みのどのレコードの id でもありません。行に親の id を入れるか、関連付けを `optional: true` と宣言してください。
+
+`includes`、`preload`、`with_attached_*` は、`first`、`last`、`find`、`find_by`、`find_by!`、`find_each` でも先読みするようになりました（[`includes` による先読み](associations.md#preloading-with-includes)）。0.6.1 が先読みしたのは `to_a` と `each` だけで、関連付けは読んだときにクエリを実行していました。変更は必要ありません。そうしたレコードの関連付けをめったに読まないところでは、`includes` を外してください。そのクエリが毎回実行されるようになったためです。
 
 ### 0.6.1 から：メール
 

@@ -1,10 +1,33 @@
 ---
-source_sha256: 4ac9ba4ba60e992bf3828209e74c81ff0face657c3fd8f2ec174f2c4ff55c392
+source_sha256: 65a49d00e20a3b0a12b74aa50ef1296fe76e2b87a151a6de2805aba56be22a92
 description: "cybertrain generate にジェネレータを追加する gem を書き、spin パッケージと組にする方法。登録に使うファイル名、基底クラス、対応するバージョン、見つけ方。"
 ---
 # gem のジェネレータ
 
-`cybertrain generate NAME` は、インストールされた gem が持つジェネレータも実行します。このページは、それを使う人と書く人のためのものです。書く場合は、生成されるファイルが呼び出すコードを持つ spin パッケージと組にするのが普通です。
+`cybertrain generate NAME` は、アプリケーションの spin パッケージとインストールされた gem が持つジェネレータも実行します。このページは、それを使う人と書く人のためのものです。書く場合は、生成されるファイルが呼び出すコードを持つ spin パッケージと組にするのが普通です。
+
+## パッケージのジェネレータを使う
+
+spin パッケージもジェネレータを持てます。パッケージがアプリケーションの `spin.toml` と `spin.lock` に入ると、そのアプリケーションでだけ使えるようになります。
+
+```shell terminal — my_app/
+cybertrain spin add spinel-my-lib --git https://github.com/me/spinel-my-lib --ref v1.0.0
+cybertrain generate --help
+cybertrain generate payments LineItem
+```
+
+`cybertrain generate --help` は、それをパッケージの名前とともに一覧に出します。パッケージが依存するパッケージのジェネレータも使えます。
+
+## パッケージのジェネレータを書く
+
+パッケージの中の、ライブラリと並ぶ `cybertrain/generators/payments_generator.rb` にファイルを置きます。書き方は [gem のもの](#writing-the-generator)と同じで、違うのは次の点です。
+
+- gemspec は要りません。リリースやインストールをする gem もありません。
+- パッケージはすでにアプリケーションに入っているので、`add_package` で足すのは、ほかに必要なものだけです。
+- 自分のファイルは `require_relative` で読み込み、ほかに使えるのは Ruby の標準ライブラリだけです。Ruby として正しくないテンプレートの名前は、`.rb` 以外で終わらせてください。
+- フレームワークのどのリリースで動くかは確かめられません。パッケージの README に書いてください。
+
+Spinel がコンパイルするのはプログラムが require するものだけなので、ジェネレータはアプリケーションのバイナリに入りません。ほかの gem を必要とするジェネレータや、一つのパッケージのためのものではないジェネレータには、gem のほうが向いています。
 
 ## gem のジェネレータを使う
 
@@ -33,7 +56,7 @@ cybertrain generate payments LineItem
 
 ### 名前が重なったとき
 
-コマンド自身のジェネレータが優先です。gem の `scaffold` が動くことはありません。インストールされた二つの gem が同じ名前を持つとき、コマンドは両方の名前を示し、どちらも実行しません。
+コマンド自身のジェネレータが最優先で、次がアプリケーションのパッケージ、最後が gem です。gem の `scaffold` が動くことはありません。二つのパッケージ、またはインストールされた二つの gem が同じ名前を持つとき、コマンドは両方の名前を示し、どちらも実行しません。
 
 ## 二つのパッケージ
 

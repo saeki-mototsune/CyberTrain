@@ -8,8 +8,13 @@ ok   includes of an unknown association raises ArgumentError
 ok   includes with no names, or a name twice, changes nothing
 ok   an empty result runs only its own statement
 ok   includes leaves the other readers alone
+ok   first, last, find, find_by and find_by! preload for the record they load
+ok   a reader that finds no record, or has no includes, runs its own statement alone
+ok   find_or_create_by and find_or_initialize_by preload for the record they find
+ok   find_each preloads batch by batch
+ok   first and last of a preloaded association run nothing more
 ok   read_association(:comments) on a preloaded post answers the Array without a statement
 ok   reload drops the preloaded comments
 ok   the Array to_a hands out from a preload is a copy: mutating it leaves the association alone
 ok   preloaded first and last are the queried ones: children come in id order
-14 tests, 58 assertions, 0 failures
+19 tests, 83 assertions, 0 failures
