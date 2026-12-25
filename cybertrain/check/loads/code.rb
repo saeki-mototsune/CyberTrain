@@ -425,7 +425,7 @@ module Cybertrain
           return on_model(own.name, node, name) if own && @models.model?(own.name)
 
           method = reached(name)
-          return elsewhere(node) if method.nil?
+          return elsewhere(node) if method.nil? || method.owner.name == Classes::CONTROLLER
 
           given, named = arguments(node)
           value = run(method, @frame.self, given, named, own: @frame.own, ivars: @frame.ivars, dir: @frame.dir)

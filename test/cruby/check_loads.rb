@@ -140,6 +140,16 @@ test "through a template, a partial, a component and a helper: each include of t
   end
 end
 
+test "a list for the page an action renders by name" do
+  bots = "app/controllers/admin/bots_controller.rb"
+  made = "        @bots = User.bot.by_name.includes(:webhook).to_a\n        render :index"
+  app = CheckApp.of("chat", bots => [made, made.sub(".includes(:webhook)", "")])
+  line = app.text(bots).lines.index("        @bots = User.bot.by_name.to_a\n") + 1
+  assert_equal ["n-plus-one"], app.report.findings.map(&:rule)
+  assert_includes app.report.findings.first.message, "#{bots}:#{line}"
+  assert_equal [], app.repair.findings
+end
+
 test "a disable comment stands beside the read" do
   line = "Message.all.to_a.each do |m|\n      # cybertrain:disable n-plus-one -- never more than a few\n      m.user.name\n    end"
   assert_equal [], probe([line]).findings

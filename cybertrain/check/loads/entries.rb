@@ -7,12 +7,17 @@ module Cybertrain
       class Entries
         # Whose methods are read. A migration and db/seeds.rb run once.
         DIRS = %w[app/ lib/].freeze
+        # A callback above the controllers does the same before each action:
+        # read this often, it leaves what it left the last time.
+        ENOUGH = 20
 
         def initialize(loads, app)
           @loads = loads
           @app = app
           @classes = app.classes
           @routed = app.routed_controllers
+          @left = Hash.new { |all, method| all[method] = [] }.compare_by_identity
+          @called = {}.compare_by_identity
         end
 
         def run
@@ -37,15 +42,54 @@ module Cybertrain
             frame = Code::Frame.new(NONE, controller.owner, false, {}, {}, nil, nil, [], 0, controller.path)
             before = callbacks.select { |callback| callback.kind == :before && callback.applies?(spec.action) }
             before.reject! { |callback| @routed.skipped?(controller, callback, spec.action) }
-            [*before.map { |callback| chain.method(callback.name) }, method].compact.each do |each|
-              code.run(each, NONE, [], {}, ivars: frame.ivars, dir: controller.path)
-            end
+            before.filter_map { |callback| chain.method(callback.name) }
+                  .each { |each| callback(controller, each, frame) }
+            code.run(method, NONE, [], {}, ivars: frame.ivars, dir: controller.path) if method
             code.within(frame) do
               @loads.pages.page(spec.action, {}, frame)
               pages = @app.render_sites.page_keys(controller.path, spec.action)
               @loads.pages.layout(layout_of(controller), frame) if pages.any?
             end
           end
+        end
+
+        def callback(controller, method, frame)
+          had = frame.ivars.keys
+          left = @left[method].find { |each| each[:had] == had && each[:times] >= ENOUGH }
+          return frame.ivars.merge!(left[:ivars]) if left && !redefines?(controller, method)
+
+          code.run(method, NONE, [], {}, ivars: frame.ivars, dir: controller.path)
+          return if redefines?(controller, method)
+
+          left = @left[method].find { |each| each[:had] == had }
+          @left[method] << (left = { had: had, times: 0 }) if left.nil?
+          left[:times] += 1
+          left[:ivars] = frame.ivars.except(*had)
+        end
+
+        # Whether a class below the callback's defines something that the
+        # methods from there on up call on themselves.
+        def redefines?(controller, method)
+          at = controller.chain.owners.index { |owner| owner.equal?(method.owner) } || 0
+          below = controller.chain.owners.first(at).flat_map { |owner| owner.methods.keys }
+          return at.zero? if below.empty?
+
+          controller.chain.owners.drop(at).any? do |owner|
+            called = @called[owner] ||= called(owner)
+            below.any? { |name| called.include?(name) }
+          end
+        end
+
+        def called(owner)
+          rest = owner.methods.values.map(&:node)
+          names = Set.new
+          while (node = rest.pop)
+            rest.concat(node.compact_child_nodes)
+            next unless node.is_a?(Prism::CallNode)
+
+            names << node.name.to_s if node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
+          end
+          names
         end
 
         # The layout its controllers name last, else the application's.

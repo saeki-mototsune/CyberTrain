@@ -1,6 +1,7 @@
 ok   a query for each record: found, and run, and its fix
 ok   no query for each record: nothing found, and none run
 ok   through a template, a partial, a component and a helper: each include of the room's page
+ok   a list for the page an action renders by name
 ok   a disable comment stands beside the read
 ok   silent: a cached fragment, a list that is not followed, and a search beside a write
 ok   a belongs_to without an index
@@ -8,4 +9,4 @@ ok   a uniqueness that only the validation keeps
 ok   the first rows in the order of a column without an index
 ok   a condition on a column without an index, when asked for
 ok   a disable comment above each
-10 tests, 100 assertions, 0 failures
+11 tests, 103 assertions, 0 failures
