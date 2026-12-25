@@ -1,5 +1,5 @@
 ---
-source_sha256: 74288973b54acee55be7e3d9386aeb852035e1998d9c5bd9cfb909d232ad3129
+source_sha256: 16e8f10945ae7c81cf00cc6786d1eaf8ad5429d3f7f76669dfc29f6a8672725d
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -260,6 +260,23 @@ end
 been taken» и «Body is too short (minimum is 10 characters)». Остальные
 валидаторы (`format`, `inclusion`, `numericality`, ...) описаны в
 [Валидациях](models.md#validations).
+
+`uniqueness: true` спрашивает базу, есть ли у другой статьи такой заголовок. Из
+двух одновременных запросов оба могут получить ответ «нет», поэтому правило
+держит уникальный индекс. Напишите его миграцию вручную, с номером больше, чем
+у `create_articles`:
+
+```ruby db/migrate/20260925180000_index_articles_on_title.rb
+class IndexArticlesOnTitle < Cybertrain::Migration::Base
+  def change
+    add_index "articles", ["title"], unique: true
+  end
+end
+```
+
+```sh
+cybertrain db migrate
+```
 
 <!-- step 06 #articles-controller stage: Вы пишете · `app/controllers/` -->
 ## ArticlesController
