@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 17b91e43b798ea689d4cacf200cdd1c132bd1532c1b30f53b3dfd85ea444ac87
+source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
 ---
 # Обновление
 
@@ -189,6 +189,24 @@ cybertrain build
 - С двумя ступенями сделайте задание `test` обязательной проверкой репозитория и создайте метку `ci:compiled`.
 - Новая команда `cybertrain check` говорит, актуальны ли `spin.lock` и `gen/`, без Spinel.
 - `cybertrain test` завершается с кодом 2 и строкой `preview unavailable: <reason>`, когда CRuby не может запустить тесты, например когда Ruby не может загрузить `fiddle` (`cybertrain doctor` подскажет, как его получить). Для `--compiled` он не нужен.
+
+### С 0.6.1: окружения
+
+- **Окружение, отличное от development и test, получает значения production по
+  умолчанию.** При `CYBERTRAIN_ENV=staging` версия 0.6.1 читала шаблоны с диска,
+  не ставила `Secure` на cookie сессии и сама создавала секрет. Теперь такому
+  процессу, как и в production, нужны бинарный файл из `cybertrain build` и
+  `CYBERTRAIN_SECRET_KEY_BASE`. Если staging работает по обычному http, задайте
+  для него `c.session_secure = false`.
+- Пустая `CYBERTRAIN_ENV` считается незаданной.
+- `Cybertrain.env` отвечает на `production?`, `local?` и подобные вопросы, а
+  `config/environments/*.rb` хранит настройки одного окружения
+  ([Окружения](configuration.md#environments)). Пока вы не добавите такой файл,
+  ничего не меняется. Чтобы ими пользоваться, добавьте
+  `require_relative "../gen/environments"` после блока `configure` в
+  `config/app.rb` и создайте файл для **каждого** используемого окружения,
+  включая development и test: если есть хотя бы один файл, окружение без файла
+  останавливает программу.
 
 ### С 0.6.1: модели и база данных
 

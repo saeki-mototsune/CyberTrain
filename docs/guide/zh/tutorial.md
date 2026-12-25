@@ -1,5 +1,5 @@
 ---
-source_sha256: adff7d3cbb6b2f86fb3e7fdc05cfcca00f70ac154f3421eb52c61a4c3489ca6f
+source_sha256: 74288973b54acee55be7e3d9386aeb852035e1998d9c5bd9cfb909d232ad3129
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -92,7 +92,7 @@ cybertrain = { git = "https://github.com/saeki-mototsune/cybertrain", ref = "vX.
 
 ```text blog/
 blog/
-  spin.toml  config/app.rb  config/routes.rb  config/locales/en.yml  .env.example
+  spin.toml  config/app.rb  config/environments/  config/routes.rb  config/locales/en.yml  .env.example
   db/schema.rb  db/migrate/
   app/controllers/application_controller.rb  app/models/  app/views/  app/helpers/  app/jobs/
   app/assets/stylesheets/application.css  app/assets/images/

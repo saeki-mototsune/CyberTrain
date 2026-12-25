@@ -137,7 +137,7 @@ generated tree:
 
 ```text blog/
 blog/
-  spin.toml  config/app.rb  config/routes.rb  config/locales/en.yml  .env.example
+  spin.toml  config/app.rb  config/environments/  config/routes.rb  config/locales/en.yml  .env.example
   db/schema.rb  db/migrate/
   app/controllers/application_controller.rb  app/models/  app/views/  app/helpers/  app/jobs/
   app/assets/stylesheets/application.css  app/assets/images/

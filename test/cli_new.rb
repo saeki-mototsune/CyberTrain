@@ -18,7 +18,8 @@ end
 
 EXPECTED_FILES = [
   "spin.toml", ".gitignore", ".env.example", "README.md", "AGENTS.md", "CLAUDE.md",
-  "config/app.rb", "config/routes.rb", "config/locales/en.yml",
+  "config/app.rb", "config/environments/development.rb", "config/environments/test.rb",
+  "config/environments/production.rb", "config/routes.rb", "config/locales/en.yml",
   "db/schema.rb", "db/migrate/.keep",
   "app/controllers/application_controller.rb", "app/models/.keep", "app/helpers/.keep", "app/jobs/.keep", "lib/tasks/.keep",
   "app/assets/stylesheets/application.css", "app/assets/images/.keep", "app/javascript/application.js",
@@ -76,6 +77,15 @@ test "config/app.rb documents the i18n settings, commented" do
   assert(text.include?("  # c.i18n_default_locale = :en\n"))
   assert(text.include?("  # c.i18n_available_locales = [:en, :ja]\n"))
   assert(text.include?("docs/guide/i18n.md"))
+end
+
+test "config/app.rb ends its settings with the environment's file, and each environment has one" do
+  assert_includes read("blog/config/app.rb"), "end\n\n# Then config/environments/<CYBERTRAIN_ENV>.rb"
+  assert_includes read("blog/config/app.rb"), "\nrequire_relative \"../gen/environments\"\n"
+  %w[development test production].each do |name|
+    assert_includes read("blog/config/environments/#{name}.rb"), "Cybertrain.configure do |c|\n"
+  end
+  assert_includes read("blog/config/environments/production.rb"), "  # c.session_secure = false\n"
 end
 
 test "bin/blog.rb is the app's one binary: server, migrate, db; it requires the core alone" do
@@ -533,13 +543,15 @@ LOGGING_BLOCKS = [
   TEXT
   ["blog/config/app.rb", indented(<<~TEXT, 2)],
 
-    # Log lines as JSON objects (one per line) in production, for a
-    # log collector; text otherwise. CYBERTRAIN_LOG_FORMAT sets the
-    # format too, but an assignment here wins over the variable.
-    # c.log_format = :json if c.production?
     # The request's tags on every log line it causes: :request_id (the
     # default) and :remote_ip (personal data, so off by default).
     # c.log_tags = [:request_id]
+  TEXT
+  ["blog/config/environments/production.rb", indented(<<~TEXT, 2)],
+    # Log lines as JSON objects (one per line), for a log collector.
+    # CYBERTRAIN_LOG_FORMAT sets the format too, but an assignment here
+    # wins over the variable.
+    # c.log_format = :json
   TEXT
   ["blog/config/app.rb", <<~TEXT],
     # Error reports go to a collector's DSN (CYBERTRAIN_TELEMETRY_DSN,

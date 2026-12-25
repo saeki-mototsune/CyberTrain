@@ -1,5 +1,5 @@
 ---
-source_sha256: adff7d3cbb6b2f86fb3e7fdc05cfcca00f70ac154f3421eb52c61a4c3489ca6f
+source_sha256: 74288973b54acee55be7e3d9386aeb852035e1998d9c5bd9cfb909d232ad3129
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -152,7 +152,7 @@ et commencent par une lettre. L’arborescence générée&nbsp;:
 
 ```text blog/
 blog/
-  spin.toml  config/app.rb  config/routes.rb  config/locales/en.yml  .env.example
+  spin.toml  config/app.rb  config/environments/  config/routes.rb  config/locales/en.yml  .env.example
   db/schema.rb  db/migrate/
   app/controllers/application_controller.rb  app/models/  app/views/  app/helpers/  app/jobs/
   app/assets/stylesheets/application.css  app/assets/images/

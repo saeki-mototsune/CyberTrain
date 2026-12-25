@@ -60,9 +60,9 @@ module Cybertrain
     # @api private
     def self.apply(config)
       # The digests public/assets/.manifest keeps are served immutable too
-      # (Static); an unknown asset name raises outside production.
+      # (Static); an unknown asset name raises in development and test.
       Assets.load_kept(config.public_root)
-      Assets.raise_on_unknown = !config.production?
+      Assets.raise_on_unknown = config.local?
       # The parser and the blob store are reached from places that have no
       # Config. The upload directory is made by the first write, not here,
       # so a read-only deploy still boots.
@@ -82,7 +82,7 @@ module Cybertrain
       I18n.default_locale = config.i18n_default_locale
       I18n.available_locales = config.i18n_available_locales
       I18n.raise_on_missing = config.i18n_raise_on_missing
-      I18n.mark_missing = !config.production?
+      I18n.mark_missing = config.local?
       # Time.zone: the calendar methods, Date.current, l and time_tag read
       # it. validation_error has refused an unknown name before this runs.
       apply_zone(config)

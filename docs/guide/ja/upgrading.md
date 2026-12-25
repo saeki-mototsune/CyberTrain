@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 17b91e43b798ea689d4cacf200cdd1c132bd1532c1b30f53b3dfd85ea444ac87
+source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
 ---
 # アップグレード
 
@@ -168,6 +168,12 @@ cybertrain build
 - 二段にしたら、リポジトリの必須のチェックにジョブ `test` を指定し、ラベル `ci:compiled` を作ってください。
 - `cybertrain check` が加わりました。`spin.lock` と `gen/` が最新かどうかを、Spinel なしで答えます。
 - CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
+
+### 0.6.1 から：環境
+
+- **開発とテスト以外の環境は、本番と同じデフォルトになります。** `CYBERTRAIN_ENV=staging` のとき、0.6.1 はビューをディスクから読み、セッション cookie に `Secure` を付けず、シークレットを自動で作っていました。これからは本番と同じく、`cybertrain build` で作ったバイナリと `CYBERTRAIN_SECRET_KEY_BASE` が必要です。ステージングを平文の http で配信している場合は、その環境で `c.session_secure = false` を設定してください。
+- 空の `CYBERTRAIN_ENV` は、未設定として扱います。
+- `Cybertrain.env` が `production?` や `local?` などに答え、`config/environments/*.rb` に環境ごとの設定を書けます（[環境](configuration.md#environments)）。ファイルを足すまでは何も変わりません。使うには、`config/app.rb` の `configure` ブロックの後に `require_relative "../gen/environments"` を足し、開発とテストを含めて、動かす環境の**それぞれ**にファイルを書きます。1 つでもあれば、ファイルのない環境ではプログラムが止まるからです。
 
 ### 0.6.1 から：モデルとデータベース
 

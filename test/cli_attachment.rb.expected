@@ -5,6 +5,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -144,6 +147,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -262,6 +268,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -332,6 +341,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -433,6 +445,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -539,6 +554,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -653,6 +671,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -755,6 +776,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -856,6 +880,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -945,6 +972,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -1034,6 +1064,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -1123,6 +1156,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -1212,6 +1248,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -1302,6 +1341,9 @@ identical README.md
 identical AGENTS.md
 identical CLAUDE.md
 exist config/app.rb
+identical config/environments/development.rb
+identical config/environments/test.rb
+identical config/environments/production.rb
 exist config/routes.rb
 identical config/locales/en.yml
 identical db/schema.rb
@@ -1416,6 +1458,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -1531,6 +1576,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -1647,6 +1695,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -1719,6 +1770,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -1821,6 +1875,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -1924,6 +1981,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -2027,6 +2087,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -2067,6 +2130,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -2210,6 +2276,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -2287,6 +2356,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -2345,6 +2417,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -2409,6 +2484,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -2492,6 +2570,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -2592,6 +2673,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb

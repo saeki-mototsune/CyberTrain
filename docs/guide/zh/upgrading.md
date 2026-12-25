@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 17b91e43b798ea689d4cacf200cdd1c132bd1532c1b30f53b3dfd85ea444ac87
+source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
 ---
 # 升级
 
@@ -168,6 +168,12 @@ cybertrain build
 - 改成两个阶段后，请把作业 `test` 设为仓库的必需检查，并创建标签 `ci:compiled`。
 - 新增 `cybertrain check`：不需要 Spinel，说明 `spin.lock` 和 `gen/` 是否最新。
 - CRuby 无法运行测试时，例如 Ruby 无法加载 `fiddle` 时（`cybertrain doctor` 会说明如何安装），`cybertrain test` 输出 `preview unavailable: <reason>` 并以 2 退出。`--compiled` 不需要 `fiddle`。
+
+### 从 0.6.1：环境
+
+- **开发和测试以外的环境采用生产环境的默认值。** 设置 `CYBERTRAIN_ENV=staging` 时，0.6.1 从磁盘读取视图，会话 cookie 不带 `Secure`，并自动生成密钥。现在这样的进程与生产环境一样，需要用 `cybertrain build` 构建的二进制文件和 `CYBERTRAIN_SECRET_KEY_BASE`。如果预发布环境通过明文 http 提供服务，请为它设置 `c.session_secure = false`。
+- 空的 `CYBERTRAIN_ENV` 视为未设置。
+- `Cybertrain.env` 可以回答 `production?`、`local?` 等提问，`config/environments/*.rb` 存放单个环境的设置（[环境](configuration.md#environments)）。在添加这样的文件之前，一切不变。要使用它们，请在 `config/app.rb` 的 `configure` 块之后加上 `require_relative "../gen/environments"`，并为要运行的**每个**环境写一个文件，包括开发和测试：只要有一个文件，没有对应文件的环境就会让程序停止。
 
 ### 从 0.6.1：模型与数据库
 
