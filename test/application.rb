@@ -235,6 +235,8 @@ test "body_limits_error names an entry no request path could match, or a limit t
     assert_equal "body_limits entry #{path.inspect} must be a path that starts with \"/\", is not \"/\" alone " \
                  "and holds no \":name\", \"*name\", \"%\" or \"?\"", c.body_limits_error
   end
+  c.body_limits = { "/webhooks" => 1, "/webhooks/" => 2 }
+  assert_equal "body_limits entry \"/webhooks/\" is the path of another entry too: keep one", c.body_limits_error
   c.body_limits = { "/webhooks/" => 0 }
   assert_equal "body_limits: the limit of \"/webhooks/\" must be an Integer of at least 1 (got 0)", c.body_limits_error
 end
@@ -902,14 +904,18 @@ test "body_limits reaches the server: every spelling the router takes to a route
     # ... and past it the body is not read
     assert_equal "HTTP/1.1 413 Content Too Large", limited_status(port, target, 5, "")
   end
+  # read as /api/notes too, though this router has no route that does
+  assert_equal "HTTP/1.1 413 Content Too Large", limited_status(port, "/api%2Fnotes", 5, "")
   # what the router does not take there has max_body_bytes
-  ["/api/notesy", "/./api/notes", "/api%2Fnotes", "http://localhost/api/notes"].each do |target|
+  ["/api/notesy", "/./api/notes", "http://localhost/api/notes"].each do |target|
     assert_equal "HTTP/1.1 404 Not Found", limited_status(port, target, 16, "a" * 16)
     assert_equal "HTTP/1.1 413 Content Too Large", limited_status(port, target, 17, "")
   end
   # a limit above max_body_bytes
   assert_equal "HTTP/1.1 201 Created", limited_status(port, "/api/upload", 32, "a" * 32)
   assert_equal "HTTP/1.1 413 Content Too Large", limited_status(port, "/api/upload", 33, "")
+  # an extension does not carry it along (test/body_limits_routes.rb)
+  assert_equal "HTTP/1.1 413 Content Too Large", limited_status(port, "/api/upload.json", 17, "")
   server.stop
 end
 

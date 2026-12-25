@@ -129,10 +129,17 @@ longest entry that matches wins, and every other path has `max_body_bytes`.
 A longer body is answered 413 before it is read, from its `Content-Length`;
 over HTTP/2, where a request may leave that out, also as soon as what has
 arrived is over the limit. The path is compared as the router reads it, so
-`/%77ebhooks/stripe`, `//webhooks/stripe` and `/webhooks/stripe.json` have
-the same limit as `/webhooks/stripe`. Write an entry as plain text: a
-`:name`, `*name`, `%` or `?` in it, a missing first `/`, or `/` alone stops
-boot.
+`/%77ebhooks/stripe` and `//webhooks/stripe` have the same limit as
+`/webhooks/stripe`. Write an entry as plain text: a `:name`, `*name`, `%` or
+`?` in it, a missing first `/`, or `/` alone stops boot, and so do two
+entries for one path (`/webhooks` and `/webhooks/`).
+
+An encoded slash (`%2F`) and an extension can be read two ways, and then the
+lower limit applies. `/webhooks/stripe.json` therefore keeps the small limit
+of `/webhooks/stripe`, but `/uploads.json` does not get the large one of
+`/uploads/`: add an entry `"/uploads.json"` if clients send bodies there.
+Write every other entry without an extension, since `"/feed.json"` limits
+that spelling only and leaves `/feed`, the same action, at `max_body_bytes`.
 
 The setting is a list of paths, not a line in the controller, because the
 server reads the body before it knows the action: routing comes later, and

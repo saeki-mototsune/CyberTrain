@@ -54,4 +54,4 @@ ok   every request starts at the default locale, also one no controller action a
 ok   the server listens on the configured host and port
 ok   http2 reaches the server: a request over HTTP/2 goes through the stack
 ok   http2 = false reaches the server: the HTTP/2 preface is answered 400
-51 tests, 281 assertions, 0 failures
+51 tests, 282 assertions, 0 failures

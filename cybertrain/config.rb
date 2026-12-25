@@ -599,9 +599,13 @@ module Cybertrain
     # nothing, and the longest entry that matches wins; any other path has
     # {#max_body_bytes}. A longer body is answered 413 before it is read.
     #
-    # The path is compared as the Router reads it (percent-decoded, doubled
-    # slashes and an extension such as `.json` ignored), so another spelling
-    # of a route's path has the route's limit. Entries go by path, not by
+    # The path is compared as the Router reads it: percent-decoded, doubled
+    # slashes ignored. An encoded slash (`%2F`) and an extension such as
+    # `.json` can be read two ways, and then the lower limit applies:
+    # `/webhooks.json` has the low limit of `/webhooks`, but `/uploads.json`
+    # needs an entry of its own to have the high one of `/uploads`. Write
+    # other entries without an extension: `"/feed.json"` does not limit
+    # `/feed`, which reaches the same action. Entries go by path, not by
     # controller and action: the server reads the body before the Router
     # runs, and the `_method` field that can change the verb is in it.
     # @example config/app.rb

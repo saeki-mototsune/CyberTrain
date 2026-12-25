@@ -1,0 +1,4 @@
+ok   no spelling reaches an action with more than the action's limit
+ok   a path spelled plainly has exactly its action's limit
+ok   the spellings a raised limit does not follow
+3 tests, 21 assertions, 0 failures

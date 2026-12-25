@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 788e897852b87dfc58a346bf99853b39ccfc39ec42cd6a386ebc9728c155a5d5
+source_sha256: c76cfc9a06489717a10a2c217adf050aafc2b809014b2b977dbf1c0a8c8a3888
 ---
 # Configuration
 
@@ -132,11 +132,20 @@ change rien, l’entrée la plus longue qui correspond l’emporte, et tout autr
 chemin garde `max_body_bytes`. Un corps plus long reçoit une 413 avant d’être
 lu, d’après son `Content-Length`&nbsp;; en HTTP/2, où une requête peut
 l’omettre, aussi dès que ce qui est arrivé dépasse la limite. Le chemin est
-comparé tel que le routeur le lit&nbsp;: `/%77ebhooks/stripe`,
-`//webhooks/stripe` et `/webhooks/stripe.json` ont donc la même limite que
-`/webhooks/stripe`. Écrivez une entrée en texte simple&nbsp;: un `:name`, un
-`*name`, un `%` ou un `?`, l’absence du premier `/`, ou `/` seul arrêtent le
-démarrage.
+comparé tel que le routeur le lit&nbsp;: `/%77ebhooks/stripe` et
+`//webhooks/stripe` ont donc la même limite que `/webhooks/stripe`. Écrivez
+une entrée en texte simple&nbsp;: un `:name`, un `*name`, un `%` ou un `?`,
+l’absence du premier `/`, ou `/` seul arrêtent le démarrage, tout comme deux
+entrées pour un même chemin (`/webhooks` et `/webhooks/`).
+
+Une barre oblique encodée (`%2F`) et une extension peuvent se lire de deux
+façons&nbsp;: c’est alors la limite la plus basse qui s’applique.
+`/webhooks/stripe.json` garde donc la petite limite de `/webhooks/stripe`,
+mais `/uploads.json` ne reçoit pas la grande limite de `/uploads/`&nbsp;:
+ajoutez une entrée `"/uploads.json"` si des clients y envoient des corps.
+Écrivez toute autre entrée sans extension, car `"/feed.json"` ne limite que
+cette écriture et laisse `/feed`, qui mène à la même action, à
+`max_body_bytes`.
 
 Le réglage est une liste de chemins, et non une ligne dans le contrôleur,
 parce que le serveur lit le corps avant de connaître l’action&nbsp;: le

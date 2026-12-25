@@ -84,6 +84,7 @@ module Cybertrain
         handler = Cybertrain::ContextHandler.new(app.stack)
         quiet = Cybertrain::Logger.new(nil, :error)
         server = Cybertrain::Server.new(handler, host: "127.0.0.1", port: 0,
+                                                 max_body_bytes: app.config.max_body_bytes,
                                                  body_limits: app.config.body_limits, logger: quiet)
         server.start
         @server = server

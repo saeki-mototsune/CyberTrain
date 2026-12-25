@@ -571,9 +571,12 @@ module Cybertrain
     # The error Application#boot reports when a body_limits entry could match
     # no request's path (the server compares plain paths, so a route's
     # `:name` or a percent-encoded path would leave its limit unused without
-    # a word), or its limit is not a positive Integer; "" when all are fine.
+    # a word), its limit is not a positive Integer, or two entries are one
+    # path (`/a` and `/a/`), where one limit would go unused; "" when all are
+    # fine.
     def body_limits_error
       problem = ""
+      seen = Array.new(0) { "" }
       @body_limits.each do |path, limit|
         next unless problem.empty?
 
@@ -582,6 +585,12 @@ module Cybertrain
                     "and holds no \":name\", \"*name\", \"%\" or \"?\""
         elsif !Config.positive_limit?(limit)
           problem = "body_limits: the limit of #{path.inspect} must be an Integer of at least 1 (got #{limit.inspect})"
+        else
+          plain = Config.limit_segments(path).join("/")
+          if seen.include?(plain)
+            problem = "body_limits entry #{path.inspect} is the path of another entry too: keep one"
+          end
+          seen << plain
         end
       end
       problem
@@ -592,8 +601,13 @@ module Cybertrain
     def self.limit_path?(path)
       return false if !path.start_with?("/") || path.include?("%") || path.include?("?")
 
-      segments = path.split("/").reject(&:empty?)
+      segments = Config.limit_segments(path)
       !segments.empty? && segments.none? { |segment| segment.start_with?(":") || segment.start_with?("*") }
+    end
+
+    # @api private
+    def self.limit_segments(path)
+      path.split("/").reject(&:empty?)
     end
 
     # @api private
