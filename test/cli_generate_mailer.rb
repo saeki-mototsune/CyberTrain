@@ -81,10 +81,11 @@ test "gen reads what the generator wrote" do
   assert_includes out, "  def view_assigns\n    { \"greeting\" => @greeting }\n  end\n"
 end
 
-test "generate mailer adds the mailer's two lines to bin/shop.rb and bin/db.rb, once" do
+test "generate mailer uncomments the mailer's two lines in bin/shop.rb and bin/db.rb, once" do
   bin = File.read("shop/bin/shop.rb")
-  assert_includes bin, "require \"cybertrain/core\"\nrequire \"cybertrain/mailer\"\nrequire \"cybertrain/mailer/later\"\n"
-  assert_includes File.read("shop/bin/db.rb"), "require \"cybertrain/mailer\"\nrequire \"cybertrain/mailer/later\"\n"
+  required = ["cybertrain/core", "cybertrain/mailer", "cybertrain/mailer/later"]
+  assert_equal required, Cybertrain::Gen::Dialect.framework_requires(bin)
+  assert_equal required, Cybertrain::Gen::Dialect.framework_requires(File.read("shop/bin/db.rb"))
   assert_includes File.read("shop/config/deploy.yml"), "\n  worker:\n    hosts:\n"
 end
 
@@ -98,7 +99,7 @@ test "a second mailer leaves the application mailer and the layouts alone, a nam
   assert File.exist?("shop/app/views/admin/notice_mailer/daily_summary.text.erb")
   assert_includes File.read("shop/test/mailers/admin/notice_mailer_test.rb"),
                   "    assert_equal \"Daily summary\", mail.mail_subject\n"
-  assert_equal 1, File.read("shop/bin/shop.rb").scan("require \"cybertrain/mailer\"\n").size
+  assert_equal 1, File.read("shop/bin/shop.rb").scan("require \"cybertrain/mailer\"").size
 end
 
 test "refusals: a reserved action, a bad name, an existing file without --force" do

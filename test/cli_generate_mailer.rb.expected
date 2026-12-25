@@ -57,7 +57,7 @@ ok   generate mailer user welcome writes the class with one action ending in mai
 ok   the views, the application mailer and the layouts
 ok   the test is an ActionMailer::TestCase reading the message back
 ok   gen reads what the generator wrote
-ok   generate mailer adds the mailer's two lines to bin/shop.rb and bin/db.rb, once
+ok   generate mailer uncomments the mailer's two lines in bin/shop.rb and bin/db.rb, once
 create app/mailers/admin/notice_mailer.rb
 create app/views/admin/notice_mailer/report.html.erb
 create app/views/admin/notice_mailer/report.text.erb

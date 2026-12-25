@@ -294,8 +294,9 @@ into its cache, `~/.cache/spin/packages/`, and pins the commit in
 build gen`), much as `rails new` runs
 `bundle install`, and prints the next steps. Nothing of the framework is copied into the app;
 commit `spin.toml` and `spin.lock`. `bin/<app>.rb` and `bin/db.rb` require
-`cybertrain/core`, the framework without its optional subsystems; the
-generators that need one add its line
+`cybertrain/core`, the framework without its optional subsystems, and
+hold a commented line for each of those; the generators that need one
+uncomment its line
 ([Subsystems](how-it-works.md#subsystems)). It also writes `AGENTS.md`,
 instructions for AI coding agents (where the application differs from
 Rails, and the checks to run before a change is done), and `CLAUDE.md`,

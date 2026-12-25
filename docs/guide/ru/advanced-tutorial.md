@@ -1,5 +1,5 @@
 ---
-source_sha256: 7c4e2b10f22bb28b71cb45011cde06ee5bb79db3b54f00f0484aec5081ba583b
+source_sha256: 5ddc02f37a18ba7e67a45e67bd638da32875d1b03faa16867f3b586cdc1f749f
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -163,8 +163,8 @@ import "@hotwired/turbo"
 `import "application"`, так что теперь Turbo работает на каждой странице
 ([Import map](assets.md#the-import-map)).
 
-Серверная часть Turbo Streams — подсистема: добавьте её строку под строкой
-ядра в `bin/blog.rb` и ту же строку в `bin/db.rb`. Без неё `spin run gen`
+Серверная часть Turbo Streams — подсистема: раскомментируйте её строку
+под строкой ядра в `bin/blog.rb` и ту же строку в `bin/db.rb`. Без неё `spin run gen`
 остановится на `turbo_stream_from` ниже и назовёт нужную строку.
 
 ```ruby bin/blog.rb (фрагмент)

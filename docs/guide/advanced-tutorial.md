@@ -159,8 +159,8 @@ The layout's `javascript_importmap_tags` writes the import map and
 `import "application"`, so every page now runs Turbo
 ([The import map](assets.md#the-import-map)).
 
-The server side of Turbo Streams is a subsystem: add its line under the
-core's in `bin/blog.rb`, and the same line in `bin/db.rb`. Without it,
+The server side of Turbo Streams is a subsystem: uncomment its line
+under the core's in `bin/blog.rb`, and the same line in `bin/db.rb`. Without it,
 `spin run gen` stops at the `turbo_stream_from` below and names the line.
 
 ```ruby bin/blog.rb (excerpt)

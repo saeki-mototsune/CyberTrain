@@ -1102,7 +1102,7 @@ create app/views/members/_form.html.erb
 create test/controllers/members_controller_test.rb
 route resources :members
 ok   a user scaffold without authentication signs nobody in; with authentication it does
-ok   bin/shop.rb and bin/db.rb get the jobs, mailer, mailer/later and rate_limit lines after the core's
+ok   bin/shop.rb and bin/db.rb get the jobs, mailer, mailer/later and rate_limit lines uncommented
 identical db/migrate/20260925120000_create_users.rb
 identical db/migrate/20260925120001_create_sessions.rb
 identical app/models/user.rb
