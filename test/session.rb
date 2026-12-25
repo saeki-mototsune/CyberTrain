@@ -682,4 +682,143 @@ test "restart_lifetime! clears the stamp" do
   assert_equal LIFE_START + 10 * DAY, restarted.issued_at
 end
 
+# ---- re-issuing the cookie while it is in use (SessionStore refresh_interval) ----
+
+# Reads the session and answers with `cache_control`, as an action that
+# called expires_in.
+class SessionRefreshReader < Cybertrain::Middleware
+  attr_reader :seen
+
+  def initialize(cache_control)
+    super(nil)
+    @cache_control = cache_control
+  end
+
+  def call(ctx)
+    @seen = ctx.session["user"]
+    ctx.response.set_header("Cache-Control", @cache_control) unless @cache_control.empty?
+    nil
+  end
+end
+
+# Signs out as an application without generated authentication does.
+class SessionRefreshClearer < Cybertrain::Middleware
+  def call(ctx)
+    ctx.session.clear
+    nil
+  end
+end
+
+# The context after a read-only request with `cookie` at `now`: max_age two
+# weeks, refreshed at most once a day.
+def refresh_read(cookie, now, absolute_max_age, cache_control = "")
+  store = Cybertrain::SessionStore.new(SessionRefreshReader.new(cache_control), secret: SECRET,
+                                       absolute_max_age: absolute_max_age, refresh_interval: DAY)
+  travel_to(Time.at(now))
+  ctx = lifetime_ctx(cookie)
+  store.call(ctx)
+  ctx
+end
+
+# The Cookie header after `app` ran at `now` on a request with `cookie`.
+def refresh_write(app, cookie, now, absolute_max_age)
+  store = Cybertrain::SessionStore.new(app, secret: SECRET, absolute_max_age: absolute_max_age, refresh_interval: DAY)
+  travel_to(Time.at(now))
+  ctx = lifetime_ctx(cookie)
+  store.call(ctx)
+  cookie_header_from(ctx.response)
+end
+
+test "refresh_interval re-issues a cookie in use, once per interval, without moving its start" do
+  cookie = refresh_write(SessionWriter.new, "", LIFE_START, 3 * MONTH)
+  assert refresh_read(cookie, LIFE_START + DAY - 1, 3 * MONTH).response.cookies.empty?
+
+  ctx = refresh_read(cookie, LIFE_START + DAY, 3 * MONTH)
+  assert_equal 1, ctx.response.cookies.length
+  assert_includes ctx.response.cookies[0], "; Max-Age=1209600"
+  again = lifetime_written(ctx)
+  assert_equal "alice", again["user"]
+  assert_equal LIFE_START, again.issued_at
+  assert_equal LIFE_START + DAY, again.written_at
+
+  # The new cookie counts its own interval.
+  cookie = cookie_header_from(ctx.response)
+  assert refresh_read(cookie, LIFE_START + 2 * DAY - 1, 3 * MONTH).response.cookies.empty?
+  assert_equal 1, refresh_read(cookie, LIFE_START + 2 * DAY, 3 * MONTH).response.cookies.length
+end
+
+test "a write restarts the refresh interval" do
+  cookie = refresh_write(SessionWriter.new, "", LIFE_START, 3 * MONTH)
+  cookie = refresh_write(LifetimeToucher.new, cookie, LIFE_START + 20 * 3600, 3 * MONTH)
+  assert refresh_read(cookie, LIFE_START + 30 * 3600, 3 * MONTH).response.cookies.empty?
+  assert_equal 1, refresh_read(cookie, LIFE_START + 44 * 3600, 3 * MONTH).response.cookies.length
+end
+
+test "a refreshed cookie never outlasts the absolute lifetime" do
+  cookie = refresh_write(SessionWriter.new, "", LIFE_START, MONTH)
+  ctx = refresh_read(cookie, LIFE_START + 20 * DAY, MONTH)
+  assert_includes ctx.response.cookies[0], "; Max-Age=864000"
+  cookie = cookie_header_from(ctx.response)
+  over = refresh_read(cookie, LIFE_START + MONTH, MONTH)
+  assert_nil over.session["user"]
+  assert over.response.cookies.empty?
+end
+
+test "a cookie from before the setting was on is refreshed on its first request" do
+  legacy = lifetime_cookie({ "user" => "alice" })
+  ctx = refresh_read(legacy, LIFE_START, 0)
+  assert_includes ctx.response.cookies[0], "; Max-Age=1209600"
+  written = lifetime_written(ctx)
+  assert_equal LIFE_START, written.written_at
+  assert_equal 0, written.issued_at
+  assert refresh_read(cookie_header_from(ctx.response), LIFE_START + 60, 0).response.cookies.empty?
+end
+
+test "an empty session, and one that holds only the framework's stamps, is not refreshed" do
+  assert refresh_read("", LIFE_START, 3 * MONTH).response.cookies.empty?
+  cookie = refresh_write(SessionWriter.new, "", LIFE_START, 3 * MONTH)
+  signed_out = refresh_write(SessionRefreshClearer.new, cookie, LIFE_START + 60, 3 * MONTH)
+  assert refresh_read(signed_out, LIFE_START + 3 * DAY, 3 * MONTH).response.cookies.empty?
+end
+
+test "a browser-session cookie and a remembered one are not refreshed" do
+  browser = refresh_write(LifetimeBrowser.new, "", LIFE_START, 0)
+  assert refresh_read(browser, LIFE_START + 2 * DAY, 0).response.cookies.empty?
+  remembered = refresh_write(LifetimeRememberer.new, "", LIFE_START, 0)
+  assert refresh_read(remembered, LIFE_START + 2 * DAY, 0).response.cookies.empty?
+end
+
+test "a response a shared cache may store is left without the refreshed cookie" do
+  cookie = refresh_write(SessionWriter.new, "", LIFE_START, 0)
+  later = LIFE_START + 2 * DAY
+  assert refresh_read(cookie, later, 0, "max-age=300, public").response.cookies.empty?
+  assert refresh_read(cookie, later, 0, "max-age=300").response.cookies.empty?
+  assert_equal 1, refresh_read(cookie, later, 0, "max-age=0, Private, must-revalidate").response.cookies.length
+  assert_equal 1, refresh_read(cookie, later, 0, "no-store").response.cookies.length
+end
+
+test "a session the write stamp would push past 4096 bytes is left as it is, not refused" do
+  # Under the limit as written without the setting, over it with the stamp.
+  full = lifetime_cookie({ "user" => "alice", "blob" => "x" * 3000 })
+  size = full.bytesize
+  assert size <= 4096
+  assert size > 4070
+  ctx = refresh_read(full, LIFE_START, 0)
+  assert_equal "alice", ctx.session["user"]
+  assert ctx.response.cookies.empty?
+end
+
+test "refresh_interval 0 (SessionStore's default) writes no stamp and refreshes nothing" do
+  store = Cybertrain::SessionStore.new(SessionWriter.new, secret: SECRET)
+  travel_to(Time.at(LIFE_START))
+  ctx = lifetime_ctx("")
+  store.call(ctx)
+  assert_equal "user=alice", lifetime_pairs(lifetime_written(ctx))
+  reading = Cybertrain::SessionStore.new(SessionReader.new, secret: SECRET)
+  travel_to(Time.at(LIFE_START + 10 * DAY))
+  read_ctx = lifetime_ctx(cookie_header_from(ctx.response))
+  reading.call(read_ctx)
+  assert read_ctx.response.cookies.empty?
+end
+
 Cybertrain::Test.run!

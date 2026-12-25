@@ -24,13 +24,15 @@ module Cybertrain
   # cookie) loads as an empty session, and so does one over 4096 bytes,
   # without being decrypted. A session whose cookie would pass 4096 bytes
   # raises {CookieOverflow} when SessionStore writes it: nothing is cut
-  # short. It is sent only when the session changed, as
+  # short. It is sent only when the session changed (or, with
+  # {Config#session_refresh_interval}, while it is in use), as
   # `_cybertrain_session` with `Path=/; HttpOnly; SameSite=Lax`, `Secure`
   # in production or under `force_ssl` ({Config#secure_cookies?}) and a
   # two-week Max-Age (the name, the Max-Age and `Secure` are {Config}
   # settings), unless {#stamp_lifetime!} gave the session its own lifetime
   # or made it a browser-session cookie. `"_csrf_token"`, `"_flash"`,
-  # `"_issued_at"`, `"_lifetime"` and `"_browser"` are the framework's keys.
+  # `"_issued_at"`, `"_written_at"`, `"_lifetime"` and `"_browser"` are the
+  # framework's keys.
   # @example
   #   session[:user_id] = user.id
   #   User.find(session[:user_id]) if session.key?(:user_id)
@@ -264,6 +266,37 @@ module Cybertrain
 
       self[ISSUED_AT_KEY] = now
       nil
+    end
+
+    # When SessionStore last wrote this session's cookie, in seconds since
+    # the epoch (recorded only while `Config#session_refresh_interval` is on).
+    WRITTEN_AT_KEY = "_written_at"
+
+    # The recorded time of the last write, or 0 when there is none.
+    # @return [Integer]
+    def written_at
+      Session.epoch_seconds(@data[WRITTEN_AT_KEY])
+    end
+
+    # Records `now` as the time of the write SessionStore is about to make.
+    def stamp_written_at!(now)
+      self[WRITTEN_AT_KEY] = now
+      nil
+    end
+
+    # Whether the cookie is due to be sent again although nothing changed:
+    # it was written at least `interval` seconds before `now` (or before
+    # writes were recorded). Never for a session that holds nothing but
+    # the start and the last write, which is what a sign-out leaves, nor for
+    # one with a stamp of {#stamp_lifetime!}: its Max-Age is the time left
+    # of a fixed lifetime, or absent, and a new cookie would change neither.
+    def refresh_due?(now, interval)
+      return false if browser_session? || lifetime_limit > 0
+
+      used = @data.size
+      used -= 1 if @data.key?(ISSUED_AT_KEY)
+      used -= 1 if @data.key?(WRITTEN_AT_KEY)
+      used > 0 && now >= written_at + interval
     end
 
     # The Integer in an `"_issued_at"` value: 1 to 18 decimal digits (to_i
