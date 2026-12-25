@@ -216,7 +216,7 @@ test "templates that are there, in each format and by every way to name one" do
 end
 
 test "render on another object, and by a class nothing routes to" do
-  assert_silent action("PageRenderer.new.render(:gone)\n@article.render :gone",
+  assert_silent action("PageRenderer.new.render(:gone)\n@other.render :gone",
                        "app/controllers/unrouted_controller.rb" => <<~RUBY)
                          class UnroutedController < ApplicationController
                            def index
@@ -317,7 +317,7 @@ test "locals that are right, or not to be read" do
   assert_silent show(<<~ERB.chomp, "app/views/comments/_row.html.erb" => "<%# locals: (row:, row_counter:) %>\n<%= row_counter %>\n",
     <%= render partial: "comments/form", collection: @article.comments, as: :comment %>
     <%= render partial: "comments/row", collection: @article.comments %>
-    <%= render partial: "comments/form", locals: @article.locals %>
+    <%= render partial: "comments/form", locals: @locals %>
   ERB
                                    "app/views/comments/_comment.html.erb" => "<%# locals: (comment:) %>\n<%= comment.body %>\n")
   assert_silent action("given = { comment: 1 }\nrender partial: \"comments/form\", locals: given\n" \
@@ -368,7 +368,7 @@ end
 test "locals that are not literal, at any render: that partial's bare names are left alone" do
   partial = { "app/views/comments/_loose.html.erb" => "<%= zebra %><%= lion() %>\n" }
   found = ["app/views/comments/_loose.html.erb:1 error template-unknown-helper: no helper \"lion\""]
-  assert_equal found, show('<%= render partial: "comments/loose", locals: @article.locals %>', partial).findings
+  assert_equal found, show('<%= render partial: "comments/loose", locals: @locals %>', partial).findings
   assert_equal found, action("render partial: \"comments/loose\", locals: given", partial).findings
   assert_equal found, action('draw(partial: "comments/loose")', partial).findings
 end

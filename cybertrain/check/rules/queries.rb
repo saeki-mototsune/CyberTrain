@@ -1,0 +1,433 @@
+require "cybertrain/check/pending_migrations"
+require "cybertrain/check/rules/queries/arguments"
+
+module Cybertrain
+  module Check
+    module Rules
+      # What a query names and how it is written: a column or an association
+      # the model does not have, and forms the query methods refuse. Only
+      # names that stand in the source are judged; SQL text is not read.
+      module Queries
+        RULES = [
+          Rule.new("model-unknown-column", "error", "a query on a column or an association the model does not have"),
+          Rule.new("query-unsupported", "error", "a query written in a way its method refuses")
+        ].freeze
+
+        # What every table of SQLite has besides.
+        ROWID = %w[rowid _rowid_ oid].freeze
+
+        def self.run(app, findings)
+          types = app.types
+          types.uses.each do |use|
+            atom = use.model
+            next if atom.nil? || use.call.guarded || types.models.unread
+
+            node = types.models.definition(atom, use.name)
+            next if node.nil? || !Types::Framework.query?(use.name, atom.kind)
+            next findings.leave_unjudged if types.models.opened?(atom)
+
+            Query.new(app, findings, use, atom, node).judge
+          end
+        end
+
+        # One call of a query method.
+        class Query
+          def initialize(app, findings, use, atom, node)
+            @app = app
+            @findings = findings
+            @use = use
+            @models = app.types.models
+            @model = atom.of
+            @on = atom.kind
+            @given = Arguments.new(use.call.node)
+            @method = node
+          end
+
+          def judge
+            name = @use.name
+            problem = @given.misfit(@method)
+            return misfit(problem) if problem
+            return if @given.splat?
+
+            forms(name)
+            keys(name)
+            Types::Framework.columns(name, @on, @given.positional.size).each { |at| column(@given.positional[at]) }
+            order if name == "order"
+            associations(name) if ASSOCIATIONS.key?(name)
+          end
+
+          private
+
+          ASSOCIATIONS = {
+            "includes" => :included, "preload" => :included, "joins" => :joined, "left_joins" => :joined,
+            "left_outer_joins" => :joined, "missing" => :joined, "associated" => :joined
+          }.freeze
+          # Methods that take a Hash whose keys are columns.
+          KEYED = %w[where not find_by find_by! find_or_create_by find_or_initialize_by order update_all update_counters
+                     update_columns].freeze
+          # Those that compare an encrypted column, or write one.
+          ENCRYPTED = %w[where not find_by find_by! find_or_create_by find_or_initialize_by where_like where_between
+                         increment update_all update_counters].freeze
+          JSON = %w[where not find_by find_by! find_or_create_by find_or_initialize_by where_between].freeze
+          # Those that read an exact_decimal column's cells as numbers.
+          INEXACT = /\A(?:where_like|(?:pluck|sum|minimum|maximum)_(?:int|float|time)(?:_by)?|average(?:_by)?)\z/
+          PLUCKS = { string: "pluck_str", text: "pluck_str", integer: "pluck_int", bigint: "pluck_int",
+                     float: "pluck_float", decimal: "pluck_float" }.freeze
+
+          def span(place) = @use.source.span(place)
+
+          def unknown(place, message, near, fixes)
+            @findings.add("model-unknown-column", place, message,
+                          severity: @use.severity, did_you_mean: near, fixes: fixes)
+          end
+
+          def unsupported(place, message, fixes)
+            @findings.add("query-unsupported", span(place), message, severity: @use.severity, fixes: fixes)
+          end
+
+          # --- columns ----------------------------------------------------------------
+
+          def columns = @models.columns(@model)
+
+          def keys(name)
+            return unless KEYED.include?(name)
+
+            pairs = @given.pairs(name == "update_counters" && @on == :class ? 1 : 0)
+            return if pairs.nil?
+
+            pairs.each do |pair|
+              key = pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
+              next @findings.leave_unjudged unless key
+              next if key == "touch" && name == "update_counters"
+
+              key(pair.key, key, pair.value, name)
+            end
+          end
+
+          def key(node, key, value, name)
+            return joined(node, key, value) if table_of?(key, value, name)
+
+            column(node, value)
+            return direction(value) if name == "order"
+
+            label(key, value) unless name == "update_counters" || name == "update_columns"
+          end
+
+          # The label of an enum, or an Array of them.
+          def label(key, value)
+            enum = @models.table(@model).enums.find { |found| found.enum_attr == key } or return
+            return value.elements.each { |each| label(key, each) } if value.is_a?(Prism::ArrayNode)
+
+            word = Classes.literal(value)
+            return if word.nil? || word.match?(/\A-?\d+\z/) || enum.enum_labels.include?(word) ||
+                      enum.enum_values.any? { |stored| stored.to_s.delete(%q("')) == word }
+
+            close = Check.nearest(word, Check.similar(word, enum.enum_labels))
+            place = name_span(value, word)
+            fixes = close && place ? [Fix.replace("use #{close}", place, close)] : []
+            unsupported(value, "\"#{word}\" is no value of the enum #{key} (#{enum.enum_labels.join(", ")})",
+                        fixes + [Fix.hint("name one it has")])
+          end
+
+          # `where(comments: { approved: true })`: a joined table's column.
+          def table_of?(key, value, name)
+            return false if name == "order" || columns.key?(key)
+
+            value.is_a?(Prism::HashNode) || (!literal?(value) && !@app.schema.table(key).nil?)
+          end
+
+          def joined(_node, key, value)
+            table = @app.schema.table(key)
+            return @findings.leave_unjudged if table.nil? || !value.is_a?(Prism::HashNode)
+
+            names = table.columns.map(&:name) + ["id"]
+            value.elements.grep(Prism::AssocNode).each do |pair|
+              name = Classes.literal(pair.key)
+              next if name.nil? || known?(name, names)
+
+              missing(pair.key, name, names, "the table #{key} has no column \"#{name}\"")
+            end
+          end
+
+          def literal?(node)
+            [Prism::StringNode, Prism::SymbolNode, Prism::IntegerNode, Prism::FloatNode, Prism::TrueNode,
+             Prism::FalseNode, Prism::NilNode, Prism::ArrayNode, Prism::RangeNode].include?(node.class)
+          end
+
+          def known?(name, names) = ROWID.include?(name.downcase) || names.any? { |other| other.casecmp?(name) }
+
+          # A Symbol or a String that names a column, given as value's key or
+          # alone.
+          def column(node, value = nil)
+            name = Classes.literal(node)
+            return @findings.leave_unjudged if name.nil?
+            # Not a name at all: the method refuses it, in words of its own.
+            return unless name.match?(/\A[A-Za-z_]\w*\z/)
+            return refused_column(node, name) if known?(name, columns.keys)
+            return association_key(node, name) if value && @models.association(@model, name)
+
+            missing(node, name, columns.keys, "#{@model} has no column \"#{name}\"")
+          end
+
+          def missing(node, name, names, message)
+            near = Check.similar(name, names)
+            fixes = PendingMigrations.fixes(@app, name)
+            # The names of its records' readers.
+            real = @models.columns(@model).keys.find { |column| Gen::ModelNaming.reader_name(column) == name }
+            close = real || Check.nearest(name, near)
+            fixes << Fix.replace("use #{close}", name_span(node, name), close) if close && name_span(node, name)
+            fixes << Fix.hint("add the column with a migration, or name one it has") unless real
+            unknown(name_span(node, name) || span(node), message, real ? [real] : near, fixes)
+          end
+
+          # The span of the name alone: not of `:`, of quotes or of a key's end.
+          def name_span(node, name)
+            place = node.is_a?(Prism::SymbolNode) ? node.value_loc : node.content_loc
+            place && place.slice == name ? span(place) : nil
+          end
+
+          def association_key(node, name)
+            plan = @models.association(@model, name)
+            words = "#{name} is an association of #{@model}, not a column"
+            hint = if plan.kind == :belongs_to
+                     "write #{plan.foreign_key}: with the record's id"
+                   else
+                     "write joins(:#{name}).where(#{plan.target_table}: { ... })"
+                   end
+            unknown(name_span(node, name) || span(node), words, [], [Fix.hint(hint)])
+          end
+
+          # --- columns a method refuses ---------------------------------------------------
+
+          def refused_column(node, name)
+            method = @use.name
+            type = columns[name]
+            if type == :json && JSON.include?(method)
+              unsupported(node, "#{method} on the json column #{name}: its stored text is no value to compare",
+                          [Fix.hint("keep what you search by in a column of its own")])
+            elsif @models.table(@model).encrypted_columns.include?(name) && ENCRYPTED.include?(method)
+              unsupported(node, "#{method} on the encrypted column #{name}: no two of its cells are alike",
+                          [Fix.hint("keep a digest of it in a column of its own, and look that up")])
+            elsif type == :exact_decimal && method.match?(INEXACT)
+              unsupported(node, "#{method} on the exact_decimal column #{name}",
+                          [Fix.hint("use where, where_between, sum_decimal, minimum_decimal, maximum_decimal or " \
+                                    "pluck_decimal")])
+            end
+          end
+
+          # --- order --------------------------------------------------------------------
+
+          def order
+            node = @given.positional.first
+            return column(node) if node.is_a?(Prism::SymbolNode)
+            return if node.nil? || node.is_a?(Prism::KeywordHashNode) || node.is_a?(Prism::HashNode)
+            return @findings.leave_unjudged unless node.is_a?(Prism::StringNode)
+
+            text = node.unescaped
+            bad = text.split(",").map(&:strip).find { |term| !term.match?(/\A[A-Za-z_]\w*(?: +(?:asc|desc))?\z/i) }
+            bad = text if bad.nil? && text.strip.end_with?(",")
+            return bad_order(node, text, bad) if bad && !text.strip.empty?
+
+            text.split(",").each { |term| order_column(node, term.strip.split(" ").first) }
+          end
+
+          def bad_order(node, _text, term)
+            fixes = [Fix.replace("use order_sql, which takes SQL", span(@use.node.message_loc), "order_sql")]
+            unsupported(node, "order takes `column [ASC|DESC]`, not \"#{term}\"", fixes)
+          end
+
+          def order_column(node, name)
+            return if known?(name, columns.keys)
+
+            at = node.content_loc.slice.index(/(?<!\w)#{name}(?!\w)/)
+            near = Check.similar(name, columns.keys)
+            close = Check.nearest(name, near)
+            fixes = PendingMigrations.fixes(@app, name)
+            if at && close && !node.content_loc.slice.include?("\n")
+              fixes << Fix.replace("use #{close}", part(node.content_loc, at, name.length), close)
+            end
+            unknown(span(node), "#{@model} has no column \"#{name}\"", near,
+                    fixes << Fix.hint("add the column with a migration, or name one it has"))
+          end
+
+          def part(location, at, length)
+            from = span(location).from
+            Span.new(@use.source.file, Position.new(from.line, from.column + at),
+                     Position.new(from.line, from.column + at + length))
+          end
+
+          def direction(node)
+            word = Classes.literal(node)
+            return if word.nil? || %w[ASC DESC].include?(word.upcase)
+
+            unsupported(node, "order takes :asc or :desc, not \"#{word}\"", [Fix.hint("write :asc or :desc")])
+          end
+
+          # --- associations ---------------------------------------------------------------
+
+          def associations(name)
+            @given.positional.each do |node|
+              # A JOIN clause.
+              next if node.is_a?(Prism::StringNode) && name.end_with?("joins")
+
+              specs(node, @model, ASSOCIATIONS[name], name)
+            end
+          end
+
+          def specs(node, model, table, method)
+            case node
+            when Prism::SymbolNode, Prism::StringNode then association(node, model, table, method)
+            when Prism::ArrayNode then node.elements.each { |each| specs(each, model, table, method) }
+            when Prism::HashNode, Prism::KeywordHashNode
+              node.elements.each do |pair|
+                next @findings.leave_unjudged unless pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
+
+                target = association(pair.key, model, table, method)
+                specs(pair.value, target, table, method) if target
+              end
+            else @findings.leave_unjudged
+            end
+          end
+
+          # The model the association leads to, nil when none is known.
+          def association(node, model, table, method)
+            name = Classes.literal(node)
+            return nil if name.include?(".")
+
+            known = @models.public_send(table, model)
+            if known.include?(name)
+              plan = @models.association(model, name)
+              return plan && !plan.polymorphic? && @models.model?(plan.model) ? plan.model : nil
+            end
+            no_association(node, name, model, known, method)
+            nil
+          end
+
+          def no_association(node, name, model, known, method)
+            near = Check.similar(name, known)
+            close = Check.nearest(name, near)
+            place = name_span(node, name)
+            fixes = []
+            fixes << Fix.replace("use #{close}", place, close) if close && place
+            plan = @models.association(model, name)
+            fixes << Fix.hint(plan ? "#{name} may be a record of several models" : "declare it in #{model}")
+            unknown(place || span(node), "#{model} has no association \"#{name}\" that #{method} takes", near, fixes)
+          end
+
+          # --- forms ------------------------------------------------------------------------
+
+          def forms(name)
+            case name
+            when "pluck", "pick" then few_columns(name)
+            when "where", "where_sql", "having_sql" then condition(name)
+            when "not" then sql_text(name, "where_sql with a NOT in it")
+            when "select" then empty_select
+            when "update_all" then sql_update
+            end
+          end
+
+          def few_columns(name)
+            given = @given.positional
+            return if given.size > 1
+
+            column = given.first && Classes.literal(given.first)
+            rename = name == "pluck" && pluck(column)
+            fixes = []
+            if rename == "ids" && @use.node.closing_loc
+              from = span(@use.node.message_loc).from
+              fixes << Fix.replace("use ids", Span.new(@use.source.file, from, span(@use.node.closing_loc).to), "ids")
+            elsif rename
+              fixes << Fix.replace("use #{rename}", span(@use.node.message_loc), rename)
+            end
+            fixes << Fix.hint("use pluck_str, pluck_int, pluck_float or ids for one column") if fixes.empty?
+            unsupported(@use.node.message_loc, "#{name} takes two or more columns", fixes)
+          end
+
+          def pluck(column)
+            return nil if column.nil?
+            return "ids" if column == "id"
+            return "pluck_str" if @models.table(@model).enums.any? { |enum| enum.enum_attr == column }
+
+            PLUCKS[columns[column]]
+          end
+
+          def condition(name)
+            first, *binds = @given.positional
+            if name == "where" && [Prism::ArrayNode, Prism::SymbolNode, Prism::IntegerNode].include?(first.class)
+              return unsupported(first, "where takes a Hash or a SQL String",
+                                 [Fix.hint("write where(\"title = ?\", title) or where(title: title)")])
+            end
+            return unless first.is_a?(Prism::StringNode)
+
+            binds = binds.first.elements if name != "where" && binds.first.is_a?(Prism::ArrayNode)
+            array = binds.find { |bind| array?(bind) }
+            return if array.nil?
+
+            unsupported(array, "an Array is no value for a `?`: it is not expanded",
+                        [Fix.hint("write where(column: [...]), which makes the IN")])
+          end
+
+          def array?(node)
+            node.is_a?(Prism::ArrayNode) || @app.types.type_of(node, @use.place).only&.kind == :array
+          end
+
+          def sql_text(name, instead)
+            first = @given.positional.first
+            return unless first.is_a?(Prism::StringNode) || first.is_a?(Prism::InterpolatedStringNode)
+
+            unsupported(first, "#{name} takes a Hash of columns, not SQL", [Fix.hint("use #{instead}")])
+          end
+
+          def empty_select
+            return if @given.positional.any?
+
+            fixes = [Fix.hint("name the columns to load")]
+            if @use.node.block && @use.node.call_operator_loc
+              at = span(@use.node.call_operator_loc).from
+              how = @on == :class ? ".all.to_a" : ".to_a"
+              fixes = [Fix.replace("choose among the loaded records", Span.new(@use.source.file, at, at), how)]
+            end
+            unsupported(@use.node.message_loc, "select takes the names of columns, not a block", fixes)
+          end
+
+          def sql_update
+            first = @given.positional.first
+            return unless first.is_a?(Prism::StringNode) || first.is_a?(Prism::InterpolatedStringNode)
+
+            unsupported(first, "update_all takes a Hash of columns, not SQL",
+                        [Fix.replace("use update_all_sql", span(@use.node.message_loc), "update_all_sql")])
+          end
+
+          # --- arguments the method has no place for ----------------------------------------
+
+          def misfit(problem)
+            name = @use.name
+            place = problem.node || @use.node.message_loc
+            unsupported(place, "#{name} #{problem.words}", [instead(name, problem)])
+          end
+
+          def instead(name, problem)
+            given = @given.positional
+            if problem.keyword == "batch_size" && name == "find_each"
+              return Fix.replace("it is named batch:", span(problem.node.key.value_loc), "batch")
+            end
+            if name == "first" && given.size == 1 && @use.node.closing_loc
+              at = span(@use.node.closing_loc).to
+              return Fix.new("use limit(...).to_a", nil,
+                             [Edit.new(span(@use.node.message_loc), "limit"),
+                              Edit.new(Span.new(@use.source.file, at, at), ".to_a")])
+            end
+            Fix.hint(INSTEAD.fetch(name, "call it with the arguments it takes"))
+          end
+
+          INSTEAD = {
+            "last" => "use order(id: :desc).limit(n).to_a", "order" => "write order(\"title, id\") or order(title: :asc, id: :desc)",
+            "exists?" => "write where(...).exists?", "find_by" => "write where(\"title = ?\", title).first",
+            "find" => "write where(id: ids).to_a", "count" => "write where(...).count, or count_by(:column)",
+            "destroy_all" => "write where(...).destroy_all", "delete_all" => "write where(...).delete_all"
+          }.freeze
+        end
+      end
+    end
+  end
+end

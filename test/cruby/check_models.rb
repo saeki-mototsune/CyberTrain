@@ -1,0 +1,436 @@
+require_relative "support/check_app"
+
+# model-undefined-method, model-unknown-column, query-unsupported and
+# model-unassignable-key: each on copies of examples/blog with lines added
+# (support/check_app.rb). What the rules take a value to be is held to the
+# framework by test/cruby/check_types.rb.
+
+PROBE = "lib/probe.rb"
+SCHEMA = <<~RUBY
+  s.create_table "samples" do |t|
+    t.string "type"
+    t.string "word"
+    t.text "secret"
+    t.integer "number"
+    t.integer "mood", null: false, default: "0"
+    t.exact_decimal "price", precision: 8, scale: 2
+    t.json "extras"
+    t.integer "article_id"
+    t.string "hash"
+  end
+
+RUBY
+SAMPLE = {
+  "db/schema.rb" => ["  s.add_index", "#{SCHEMA.gsub(/^(?=.)/, "  ")}  s.add_index"],
+  "app/models/sample.rb" => <<~RUBY,
+    class Sample
+      include Wordy
+      encrypts :secret
+      enum :mood, { calm: 0, wild: 1 }
+      attribute :remember, :boolean, default: false
+      store_accessor :extras, :theme
+      belongs_to :article, optional: true
+      scope :long, -> { where("number > ?", 1) }
+      scope :longest, -> { long.order(number: :desc) }
+
+      def tag_list=(words)
+        @tag_list = words
+      end
+    end
+  RUBY
+  "app/models/loud_sample.rb" => "class LoudSample < Sample\n  scope :loud, -> { where(word: \"!\") }\n  def bark = word.to_s\nend\n",
+  "app/models/concerns/wordy.rb" => <<~RUBY
+    module Wordy
+      extend ActiveSupport::Concern
+
+      class_methods do
+        def by_word(word) = where(word: word)
+        def newest_word = order(id: :desc).first&.word
+      end
+
+      def shout = word.to_s.upcase
+    end
+  RUBY
+}.freeze
+
+# The blog with these lines, each a method of its own of lib/probe.rb.
+def probe(lines, files = {})
+  body = lines.each_with_index.map { |line, at| "  def self.m#{at} = #{line}\n" }.join
+  CheckApp.of("blog", files.merge(PROBE => "class Probe\n#{body}end\n"))
+end
+
+# Each line's finding: the message, and the line after the first fix, nil when
+# that is no edit.
+def assert_found(rule, table, files = {})
+  app = probe(table.map(&:first), files)
+  found = table.each_with_index.map { |(_, message, _), at| "#{PROBE}:#{at + 2} error #{rule}: #{message}" }
+  assert_equal found, app.findings
+  app.repair
+  table.each_with_index do |(line, _, repaired), at|
+    assert_equal "  def self.m#{at} = #{repaired || line}", app.text(PROBE).lines[at + 1].chomp
+  end
+  assert_equal table.count { |row| row[2].nil? }, app.findings.size
+end
+
+def assert_silent(lines, files = SAMPLE)
+  assert_equal [], probe(lines, files).findings
+end
+
+# --- model-undefined-method ------------------------------------------------------------
+
+test "a method a class, a record, a relation or an Array of records does not have" do
+  assert_found "model-undefined-method", [
+    ["Article.recnt.to_a", 'Article has no class method "recnt"', "Article.recent.to_a"],
+    ["Article.first.titel", 'Article has no method "titel"', "Article.first.title"],
+    ["Article.first.titel = 1", 'Article has no method "titel="', "Article.first.title = 1"],
+    ["Article.recent.new(title: \"x\")", 'a relation of Article has no method "new"', "Article.recent.build(title: \"x\")"],
+    ["Article.recent.map { |one| one.id }", 'a relation of Article has no method "map"',
+     "Article.recent.to_a.map { |one| one.id }"],
+    ["Article.map { |one| one.id }", 'Article has no class method "map"', "Article.all.to_a.map { |one| one.id }"],
+    ["Article.find_by_title(\"x\")", 'Article has no class method "find_by_title"', "Article.find_by(title: \"x\")"],
+    ["Article.first.comments.first.boddy", 'Comment has no method "boddy"', "Article.first.comments.first.body"],
+    ["User.first.sessions.each { |one| one.ip_adress }", 'Session has no method "ip_adress"',
+     "User.first.sessions.each { |one| one.ip_address }"],
+    ["User.normalise_email_address(\"x\")", 'User has no class method "normalise_email_address"',
+     "User.normalize_email_address(\"x\")"],
+    ["Article.first.update!(title: \"x\")", 'Article has no method "update!"'],
+    ["Article.all.to_a.where(title: \"x\")", 'an Array of Article records has no method "where", which is a relation\'s'],
+    ["User.all.normalize_email_address(\"x\")", 'a relation of User has no method "normalize_email_address"'],
+    ["Article.cover_url", 'Article has no class method "cover_url"']
+  ]
+end
+
+test "in a model's own code, a controller's, a job's and a task's" do
+  app = CheckApp.of("blog", "app/models/comment.rb" => ["  belongs_to :article\n", "  belongs_to :article\n  def head = boddy\n"],
+                            "app/controllers/articles_controller.rb" => ["    @comment = Comment.new\n",
+                                                                         "    @comment = Comment.new\n    @article.titel\n"],
+                            "app/jobs/sweep_job.rb" => <<~RUBY,
+                              class SweepJob < Cybertrain::Job
+                                def perform(_id) = Article.old.delete_all
+                              end
+                            RUBY
+                            "lib/tasks/tidy.rake" => "task :tidy do\n  Article.old\nend\n")
+  assert_equal ["app/controllers/articles_controller.rb:60 error model-undefined-method: Article has no method \"titel\"",
+                "app/jobs/sweep_job.rb:2 error model-undefined-method: Article has no class method \"old\"",
+                "app/models/comment.rb:10 error model-undefined-method: Comment has no method \"boddy\"",
+                "lib/tasks/tidy.rake:2 error model-undefined-method: Article has no class method \"old\""], app.findings
+end
+
+test "one that is rescued is a warning, and one that expects NoMethodError nothing" do
+  app = CheckApp.of("blog", PROBE => <<~RUBY)
+    class Probe
+      def self.one
+        Article.first.titel
+      rescue StandardError
+        nil
+      end
+
+      def self.two
+        Article.first.titel
+      rescue NoMethodError
+        nil
+      end
+    end
+  RUBY
+  assert_equal ["#{PROBE}:3 warning model-undefined-method: Article has no method \"titel\""], app.findings
+end
+
+test "a disable comment above each" do
+  { "model-undefined-method" => "Article.recnt", "model-unknown-column" => "Article.where(titel: 1)",
+    "query-unsupported" => "Article.pluck(:title)", "model-unassignable-key" => "Article.new(titel: 1)" }.each do |rule, line|
+    text = "class Probe\n  # cybertrain:disable #{rule} -- a test\n  def self.one = #{line}\nend\n"
+    assert_equal [rule, []], [rule, CheckApp.of("blog", PROBE => text).findings]
+  end
+end
+
+# --- model-unknown-column ----------------------------------------------------------------
+
+test "a column or an association the model does not have" do
+  article = 'Article has no column "titel"'
+  assert_found "model-unknown-column", [
+    ["Article.where(titel: \"x\")", article, "Article.where(title: \"x\")"],
+    ["Article.where(\"titel\" => \"x\")", article, "Article.where(\"title\" => \"x\")"],
+    ["Article.where.not(titel: \"x\")", article, "Article.where.not(title: \"x\")"],
+    ["Article.find_by(titel: \"x\")", article, "Article.find_by(title: \"x\")"],
+    ["Article.order(:titel)", article, "Article.order(:title)"],
+    ["Article.order(titel: :desc)", article, "Article.order(title: :desc)"],
+    ["Article.order(\"id, titel DESC\")", article, "Article.order(\"id, title DESC\")"],
+    ["Article.pluck_str(:titel)", article, "Article.pluck_str(:title)"],
+    ["Article.pluck(:id, :titel)", article, "Article.pluck(:id, :title)"],
+    ["Article.select(:id, :titel)", article, "Article.select(:id, :title)"],
+    ["Article.where_like(:titel, \"x\")", article, "Article.where_like(:title, \"x\")"],
+    ["Article.where(id: 1).update_all(titel: \"x\")", article, "Article.where(id: 1).update_all(title: \"x\")"],
+    ["Article.first.update_columns(titel: \"x\")", article, "Article.first.update_columns(title: \"x\")"],
+    ["Article.first.update_column(:titel, \"x\")", article, "Article.first.update_column(:title, \"x\")"],
+    ["Article.includes(:coments)", 'Article has no association "coments" that includes takes', "Article.includes(:comments)"],
+    ["Article.includes(comments: :artcle)", 'Comment has no association "artcle" that includes takes',
+     "Article.includes(comments: :article)"],
+    ["Article.joins(:coments)", 'Article has no association "coments" that joins takes', "Article.joins(:comments)"],
+    ["Article.where.missing(:coments)", 'Article has no association "coments" that missing takes',
+     "Article.where.missing(:comments)"],
+    ["Article.joins(:comments).where(comments: { boddy: \"x\" })", 'the table comments has no column "boddy"',
+     "Article.joins(:comments).where(comments: { body: \"x\" })"],
+    ["Article.first.touch(:read_at)", 'Article has no column "read_at"'],
+    ["Comment.where(article: 1)", "article is an association of Comment, not a column"]
+  ]
+end
+
+test "with a migration that has not run, the first fix is to run it" do
+  migration = "class AddSlug < Cybertrain::Migration::Base\n  def change\n    add_column \"articles\", \"slug\", :string\n  end\nend\n"
+  app = probe(["Article.where(slug: \"x\")", "Article.first.slug", "Article.new(slug: \"x\")", "Article.where(slag: \"x\")"],
+              "db/migrate/20991231000000_add_slug.rb" => migration)
+  commands = app.report.findings.map { |finding| finding.fixes.first.command }
+  assert_equal ["cybertrain db migrate", "cybertrain db migrate", "cybertrain db migrate", nil], commands
+end
+
+# --- query-unsupported ---------------------------------------------------------------------
+
+test "a query written as its method refuses it" do
+  assert_found "query-unsupported", [
+    ["Article.pluck(:title)", "pluck takes two or more columns", "Article.pluck_str(:title)"],
+    ["Article.pluck(:id)", "pluck takes two or more columns", "Article.ids"],
+    ["Article.where(id: 1).pluck(:cover_byte_size)", "pluck takes two or more columns",
+     "Article.where(id: 1).pluck_int(:cover_byte_size)"],
+    ["Article.first(3)", "first takes no argument, not 1", "Article.limit(3).to_a"],
+    ["Article.order(\"LOWER(title)\")", 'order takes `column [ASC|DESC]`, not "LOWER(title)"', "Article.order_sql(\"LOWER(title)\")"],
+    ["Article.select { |one| one.id }", "select takes the names of columns, not a block",
+     "Article.all.to_a.select { |one| one.id }"],
+    ["Article.where(id: 1).update_all(\"title = 'x'\")", "update_all takes a Hash of columns, not SQL",
+     "Article.where(id: 1).update_all_sql(\"title = 'x'\")"],
+    ["Article.find_each(batch_size: 10) { |one| one.id }", "find_each has no keyword batch_size:, only batch:",
+     "Article.find_each(batch: 10) { |one| one.id }"],
+    ["Article.last(3)", "last takes no argument, not 1"],
+    ["Article.where([\"title = ?\", \"x\"])", "where takes a Hash or a SQL String"],
+    ["Article.where(\"id IN (?)\", [1, 2])", "an Array is no value for a `?`: it is not expanded"],
+    ["Article.where.not(\"title = 'x'\")", "not takes a Hash of columns, not SQL"],
+    ["Article.order(title: :up)", 'order takes :asc or :desc, not "up"'],
+    ["Article.exists?(1)", "exists? takes no argument, not 1"],
+    ["Article.count(:title)", "count takes no argument, not 1"]
+  ]
+end
+
+test "an enum's label, and a json, an encrypted and an exact_decimal column" do
+  assert_found "query-unsupported", [
+    ["Sample.where(mood: :clam)", '"clam" is no value of the enum mood (calm, wild)', "Sample.where(mood: :calm)"],
+    ["Sample.where(mood: [:calm, \"wield\"])", '"wield" is no value of the enum mood (calm, wild)',
+     "Sample.where(mood: [:calm, \"wild\"])"],
+    ["Sample.where(extras: {})", "where on the json column extras: its stored text is no value to compare"],
+    ["Sample.where(secret: \"x\")", "where on the encrypted column secret: no two of its cells are alike"],
+    ["Sample.sum_float(:price)", "sum_float on the exact_decimal column price"]
+  ], SAMPLE
+end
+
+# --- model-unassignable-key ------------------------------------------------------------------
+
+test "a key a record drops" do
+  assert_found "model-unassignable-key", [
+    ["Article.new(titel: \"x\")", 'Article has no attribute "titel": new drops it', "Article.new(title: \"x\")"],
+    ["Article.create!(\"titel\" => \"x\")", 'Article has no attribute "titel": create! drops it',
+     "Article.create!(\"title\" => \"x\")"],
+    ["Article.first.update(body: \"x\", titel: \"x\")", 'Article has no attribute "titel": update drops it',
+     "Article.first.update(body: \"x\", title: \"x\")"],
+    ["Article.first.assign_attributes({ titel: \"x\" })", 'Article has no attribute "titel": assign_attributes drops it',
+     "Article.first.assign_attributes({ title: \"x\" })"],
+    ["Article.first.comments.create(boddy: \"x\")", 'Comment has no attribute "boddy": create drops it',
+     "Article.first.comments.create(body: \"x\")"],
+    ["Article.first.update_attribute(:titel, \"x\")", 'Article has no attribute "titel": update_attribute drops it',
+     "Article.first.update_attribute(:title, \"x\")"],
+    # Written by a method alone, which none of them calls.
+    ["User.new(password: \"x\")", 'User has no attribute "password": new drops it'],
+    ["Sample.new(tag_list: \"x\")", 'Sample has no attribute "tag_list": new drops it']
+  ], SAMPLE
+end
+
+# --- code that is right -----------------------------------------------------------------------
+
+test "silent: queries in every form they may have" do
+  assert_silent [
+    "Article.where(id: [1, 2]).where(id: 1..5).where(title: nil).where(\"id\" => 1)", "Article.where(rowid: 1).order(\"ROWID desc\")",
+    "Article.where(\"title = ? AND id > ?\", \"x\", 1)", "Article.where_sql(\"id > ?\", [1])", "Article.where(TITLE: \"x\")",
+    "Article.joins(:comments).where(comments: { commenter: \"x\", id: 1 })", "Article.order(\"title, id DESC\").order(id: \"DESC\")",
+    "Article.joins(\"JOIN comments ON comments.article_id = articles.id\")", "Article.includes(comments: { article: [:comments] })",
+    "Article.update_counters(1, cover_byte_size: 1)", "Article.where(id: 1).update_counters({ cover_byte_size: 1, touch: true })",
+    "Article.increment_counter(:cover_byte_size, 1, by: 2)", "Article.pluck(:id, :title)", "Article.select(:id, \"title\")",
+    "Article.find_each(batch: 10) { |one| one.id }", "Article.where(title: \"x\").or(Article.where(id: 1)).first",
+    "Article.first.touch", "Article.count_by(:title)", "Article.recent.page(1, per: 5)", "Article.none.exists?",
+    "Article.find_or_create_by(title: \"x\") { |one| one.body = \"y\" }", "Article.transaction { Article.count }",
+    "Article.where(title: %w[a b]).ids", "Article.all.first.comments.where(body: \"x\").count"
+  ]
+end
+
+test "silent: enums, a subclass, a concern, a store, an attribute, a scope on a scope" do
+  assert_silent [
+    "Sample.where(mood: :calm)", "Sample.where(mood: [0, \"wild\", 1])", "Sample.where(mood: \"1\")", "Sample.calm.wild.long",
+    "Sample.moods", "Sample.first.calm?", "Sample.first.wild!", "LoudSample.loud.long.first.bark", "LoudSample.all.loud",
+    "LoudSample.new(word: \"x\", theme: \"dark\", remember: true, article: Article.first)", "Sample.first.bark",
+    "Sample.by_word(\"x\").longest", "Sample.newest_word.to_s.upcase", "Sample.longest.first.shout", "Sample.first.theme",
+    "Sample.first.tag_list = \"x\"", "Sample.first.remember", "Sample.sum_decimal(:price)", "Sample.where(price: \"1.5\")",
+    "Sample.first.hash_column", "Sample.where(hash: \"x\")", "Sample.first.extras"
+  ]
+end
+
+test "silent: a value that may be more than one thing, or is asked what it is" do
+  assert_equal [], CheckApp.of("blog", SAMPLE.merge(PROBE => <<~RUBY)).findings
+    class Probe
+      Row = Struct.new(:article, :note)
+
+      def self.either(flag)
+        return "none" if flag.zero?
+        return Article.first if flag == 1
+
+        [Article.first]
+      end
+
+      def self.uses
+        either(0).upcase
+        either(1).title
+        either(2).size
+      end
+
+      def self.narrowed
+        thing = [Article.first, "text", 1].sample
+        case thing
+        when Article then thing.title
+        when String then thing.upcase
+        else thing + 1
+        end
+        other = Article.first || "none"
+        other.is_a?(String) ? other.upcase : other.title
+        animal = Sample.first
+        animal.bark if animal.respond_to?(:bark)
+      end
+
+      def self.reassigned
+        article = Article.first
+        article = article.title
+        article.upcase
+        list = Article.recent
+        list = list.where(title: "a") if list.count > 100
+        list = list.to_a
+        list.sort_by(&:id).map(&:title).join(", ")
+      end
+
+      def self.loops
+        Article.all.to_a.to_h { |one| [one.id, one] }.fetch(1).title
+        Article.all.to_a.group_by(&:title).each { |title, articles| [title.upcase, articles.first.title] }
+        Article.all.to_a.each_slice(2) { |pair| pair.first.title }
+        Article.all.to_a.partition { |one| one.id > 1 }.last.size
+        Article.all.to_a.zip([1, 2]).each { |one, at| [one.title, at + 1] }
+        Article.all.to_a.reduce(0) { |sum, one| sum + one.id } + 1
+        rows = Article.all.to_a.map { |one| Row.new(one, "n") }
+        rows.first.article.title
+        first, *rest = Article.all.to_a
+        [first.title, rest.size]
+        memo = nil
+        Article.all.each { |one| memo = one.title if memo.nil? }
+        memo.to_s.upcase
+      end
+
+      def self.found
+        result = begin
+          Article.find(0)
+        rescue Cybertrain::RecordNotFound
+          nil
+        end
+        result.nil? ? "no" : result.title
+        Article.first&.comments&.first&.commenter
+        [Article, Sample, User].each { |model| model.count }
+        model = Object.const_get("Article")
+        model.anything
+        (rand > 0.5 ? Article : Comment).first.id
+      end
+
+      def self.memo = @memo ||= Article.first
+      def self.told = memo.title
+    end
+  RUBY
+end
+
+test "silent: another class of a model's name, a method defined while it runs, a class reopened" do
+  assert_equal [], CheckApp.of("blog", PROBE => <<~RUBY).findings
+    module Reports
+      Comment = Struct.new(:words)
+
+      class Article
+        attr_reader :shape
+
+        def self.build_all = [new]
+        def headline = "h"
+      end
+
+      class Printer
+        def self.run = [Article.build_all, Article.new.headline, Article.new.shape, Comment.new("w").words]
+      end
+    end
+  RUBY
+  app = CheckApp.of("blog", PROBE => "class Probe\n  def self.one = Article.first.audit_tag\nend\n",
+                            "lib/audit.rb" => "class Cybertrain::Model\n  def audit_tag = \"x\"\nend\n")
+  assert_equal [], app.findings
+  app = CheckApp.of("blog", PROBE => "class Probe\n  def self.one = Article.first.shiny\nend\n",
+                            "lib/audit.rb" => "Article.class_eval do\n  define_method(:shiny) { 1 }\nend\n")
+  assert_equal [], app.findings
+end
+
+test "silent: a class body's other ways to define a method, and a class extended from outside" do
+  assert_equal [], CheckApp.of("blog", "app/models/comment.rb" => <<~RUBY, PROBE => <<~PROBE_RUBY).findings
+    class Comment
+      belongs_to :article
+      attr_accessor :nickname
+      alias_method :writer, :commenter
+      alias author_name commenter
+      scope :by, ->(name) { name ? where(commenter: name) : where(id: 1) }
+      scope :chained, -> { by("Ann").order(:id) }
+
+      class << self
+        attr_accessor :setting
+
+        def default_name = "Ann"
+        alias_method :other_name, :default_name
+        def recentish = where("id > 0").chained
+      end
+
+      def self.build_for(article) = new(article: article, commenter: default_name)
+      def later = tap { |one| one.nickname = "n" }.nickname
+      def siblings = self.class.where(article_id: article_id)
+      def older?(other = Comment.first) = other.id > id
+    end
+  RUBY
+    module Audited
+      def audited = where(id: 1)
+    end
+
+    Session.extend(Audited)
+
+    class User
+      %w[shiny dull].each { |word| define_method("\#{word}?") { true } }
+    end
+
+    class Probe
+      def self.one
+        Comment.setting = Comment.other_name.upcase
+        Comment.recentish.by("x").first.writer.to_s + Comment.first.author_name.to_s
+        Comment.build_for(Article.first).later.upcase
+        Comment.first.siblings.count
+        Session.audited
+        User.first.shiny?
+      end
+    end
+  PROBE_RUBY
+end
+
+test "still judged beside another class of a model's name" do
+  app = probe(["Article.recnt"], "lib/reports.rb" => "module Reports\n  class Article\n    def self.recnt = 1\n  end\nend\n")
+  assert_equal ["#{PROBE}:2 error model-undefined-method: Article has no class method \"recnt\""], app.findings
+end
+
+test "silent: a migration, which has the tables of its time, and test/" do
+  app = CheckApp.of("blog", "db/migrate/20200101000000_fill.rb" => <<~RUBY,
+    class Fill < Cybertrain::Migration::Base
+      def up = Article.where(old_name: "x").update_all(older: 1)
+    end
+  RUBY
+                            "test/models/probe_test.rb" => "require \"test_helper\"\nArticle.first.titel\n")
+  assert_equal [], app.findings
+end
+
+Cybertrain::Test.run!

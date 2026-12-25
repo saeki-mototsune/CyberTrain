@@ -87,13 +87,15 @@ test "silent: names and components as they may be written" do
                                 "app/components/banner_component.rb" => "class BannerComponent < ApplicationComponent\nend\n",
                                 "app/components/banner_component.html.erb" => "<%= content %>\n"))
     assert_equal [], app.findings
-    assert_equal 0, app.unjudged
+    # The two calls on a comment, of which nothing is known then.
+    assert_equal call.match?(/collection|component: nil/) ? 2 : 0, app.unjudged
   end
 end
 
 test "silent, and counted: a computed name, and a builder of the application's own" do
   app = show('render component: @kind, comment: comment')
-  assert_equal [[], 1], [app.findings, app.unjudged]
+  # The name, and the two calls on a comment that may be any component's.
+  assert_equal [[], 3], [app.findings, app.unjudged]
   app = show('render component: "nope"', "lib/builder.rb" => "Cybertrain::Views.component_builder = ->(name, kwargs) { nil }\n")
   assert_equal [], app.findings
   assert_equal true, app.unjudged.positive?
