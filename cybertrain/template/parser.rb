@@ -32,12 +32,15 @@ module Cybertrain
     # which separates `foo (x)`/`foo [x]` from `foo(x)`/`foo[x]` and marks
     # the start of a parenthesis-free argument list (`link_to "Show", post`).
     class ExprToken
-      attr_reader :tok_kind, :tok_text, :spaced   # tok_kind: :int :float :str :dstr :sym :ivar :ident :label :op :eof
+      # tok_kind: :int :float :str :dstr :sym :ivar :ident :label :op :eof
+      # tok_at: its first character (a quote, `@` or `:` included), as src_at.
+      attr_reader :tok_kind, :tok_text, :spaced, :tok_at
 
-      def initialize(tok_kind, tok_text, spaced)
+      def initialize(tok_kind, tok_text, spaced, tok_at)
         @tok_kind = tok_kind
         @tok_text = tok_text
         @spaced = spaced
+        @tok_at = tok_at
       end
     end
 
@@ -46,12 +49,16 @@ module Cybertrain
 
       # constants: true turns a capitalised name into a ConstRef (the
       # console); false, the default, refuses it as templates always have.
-      def initialize(source, name, line, constants: false)
+      # src_at: where source starts in the template (ast.rb).
+      def initialize(source, name, line, src_at: 0, constants: false)
         @src = source
+        @src_at = src_at
+        # What an error is reported at: the character or token being read.
+        @fault_at = src_at
         @name = name
         @line = line
         @constants = constants
-        @toks = Array.new(0) { ExprToken.new(:eof, "", false) }
+        @toks = Array.new(0) { ExprToken.new(:eof, "", false, 0) }
         @pos = 0
         @command_depth = 0
         tokenize_source
@@ -87,10 +94,11 @@ module Cybertrain
       private
 
       def error(message)
-        raise SyntaxError, "#{@name}:#{@line}: #{message}"
+        raise SyntaxError.new("#{@name}:#{@line}: #{message}", @fault_at)
       end
 
       def unexpected(tok)
+        @fault_at = tok.tok_at
         if tok.tok_kind == :eof
           error("unexpected end of expression in '#{@src}'")
         else
@@ -105,7 +113,7 @@ module Cybertrain
       def ident_char?(c) = ident_start?(c) || digit?(c)
 
       def push(kind, text, spaced)
-        @toks << ExprToken.new(kind, text, spaced)
+        @toks << ExprToken.new(kind, text, spaced, @fault_at)
         nil
       end
 
@@ -121,6 +129,7 @@ module Cybertrain
             i += 1
             next
           end
+          @fault_at = @src_at + i
           if digit?(c)
             j = i
             j += 1 while j < n && (digit?(s[j]) || s[j] == "_")
@@ -199,7 +208,9 @@ module Cybertrain
           end
           spaced = false
         end
+        @fault_at = @src_at + n
         push(:eof, "", spaced)
+        @fault_at = @src_at
       end
 
       # Whether the `:` at i, right after a closing quote, makes the string
@@ -271,7 +282,8 @@ module Cybertrain
       end
 
       # "text #{expr} more" -> StrLit, or Interp of StrLit pieces and expressions.
-      def string_node(raw)
+      # raw starts right after the quote at src_at.
+      def string_node(raw, src_at)
         parts = Node.list
         buf = +""
         interpolated = false
@@ -290,7 +302,8 @@ module Cybertrain
             end
             buf = +""
             inner = raw[i + 2, close - i - 3].to_s
-            parts << ExprParser.new(inner, @name, @line, constants: @constants).parse_all
+            inner_at = src_at + i + 3
+            parts << ExprParser.new(inner, @name, @line, src_at: inner_at, constants: @constants).parse_all
             interpolated = true
             i = close
           else
@@ -299,10 +312,10 @@ module Cybertrain
           end
         end
         tail = "#{buf}"
-        return StrLit.new(tail) unless interpolated
+        return StrLit.new(tail, src_at) unless interpolated
 
         parts << StrLit.new(tail) unless tail.empty?
-        Interp.new(parts)
+        Interp.new(parts, src_at)
       end
 
       def unescape(c)
@@ -323,6 +336,7 @@ module Cybertrain
 
       def advance
         t = @toks[@pos]
+        @fault_at = t.tok_at
         @pos += 1 if @pos < @toks.size - 1
         t
       end
@@ -401,14 +415,15 @@ module Cybertrain
         return NotNode.new(parse_unary) if accept_op("!")
         return parse_postfix(parse_primary) unless accept_op("-")
 
+        minus_at = @fault_at
         t = peek
         if t.tok_kind == :int && !t.spaced
           advance
-          return parse_postfix(IntLit.new(-t.tok_text.to_i))
+          return parse_postfix(IntLit.new(-t.tok_text.to_i, minus_at))
         end
         if t.tok_kind == :float && !t.spaced
           advance
-          return parse_postfix(FloatLit.new(-t.tok_text.to_f))
+          return parse_postfix(FloatLit.new(-t.tok_text.to_f, minus_at))
         end
         BinOp.new("-", IntLit.new(0), parse_unary, @line)
       end
@@ -420,7 +435,7 @@ module Cybertrain
             safe = advance.tok_text == "&."
             t = advance
             unexpected(t) unless t.tok_kind == :ident
-            e = parse_call(e, t.tok_text, safe)
+            e = parse_call(e, t.tok_text, safe, t.tok_at)
           elsif op_token?(peek, "[") && !peek.spaced
             advance
             index = parse_ternary
@@ -436,13 +451,13 @@ module Cybertrain
       def parse_primary
         t = advance
         case t.tok_kind
-        when :int then IntLit.new(t.tok_text.to_i)
-        when :float then FloatLit.new(t.tok_text.to_f)
-        when :str then StrLit.new(t.tok_text)
-        when :dstr then string_node(t.tok_text)
-        when :sym then SymLit.new(t.tok_text)
-        when :ivar then IVar.new(t.tok_text)
-        when :ident then identifier(t.tok_text)
+        when :int then IntLit.new(t.tok_text.to_i, t.tok_at)
+        when :float then FloatLit.new(t.tok_text.to_f, t.tok_at)
+        when :str then StrLit.new(t.tok_text, t.tok_at)
+        when :dstr then string_node(t.tok_text, t.tok_at)
+        when :sym then SymLit.new(t.tok_text, t.tok_at)
+        when :ivar then IVar.new(t.tok_text, t.tok_at)
+        when :ident then identifier(t.tok_text, t.tok_at)
         when :op then bracketed(t)
         else
           unexpected(t)
@@ -450,11 +465,11 @@ module Cybertrain
         end
       end
 
-      def identifier(word)
+      def identifier(word, src_at)
         case word
-        when "nil" then return NilLit.new
-        when "true" then return TrueLit.new
-        when "false" then return FalseLit.new
+        when "nil" then return NilLit.new(src_at)
+        when "true" then return TrueLit.new(src_at)
+        when "false" then return FalseLit.new(src_at)
         end
         if word[0] >= "A" && word[0] <= "Z"
           return ConstRef.new(word, @line) if @constants
@@ -465,9 +480,9 @@ module Cybertrain
         t = peek
         no_receiver_block! if op_token?(t, "{")
         if word == "yield" || (op_token?(t, "(") && !t.spaced) || command_arg_start?(t) || cache_array_start?(word, t)
-          return parse_call(nil, word, false)
+          return parse_call(nil, word, false, src_at)
         end
-        LVar.new(word, @line)
+        LVar.new(word, @line, src_at)
       end
 
       def bracketed(t)
@@ -483,20 +498,22 @@ module Cybertrain
             items << parse_ternary while accept_op(",")
             expect_op("]")
           end
-          return ArrayLit.new(items)
+          return ArrayLit.new(items, t.tok_at)
         end
         if t.tok_text == "{"
           keys = Array.new(0) { "" }
           values = Node.list
+          key_ats = Array.new(0) { 0 }
           unless accept_op("}")
             loop do
+              key_ats << peek.tok_at
               keys << parse_key
               values << parse_ternary
               break unless accept_op(",")
             end
             expect_op("}")
           end
-          return HashLit.new(keys, values)
+          return HashLit.new(keys, values, key_ats, t.tok_at)
         end
         unexpected(t)
         NilLit.new
@@ -524,17 +541,18 @@ module Cybertrain
         word == "cache" || word == "cache_if" || word == "cache_unless"
       end
 
-      def parse_call(recv, name, safe)
+      def parse_call(recv, name, safe, src_at)
         args = Node.list
         kw_names = Array.new(0) { "" }
         kw_values = Node.list
+        kw_ats = Array.new(0) { 0 }
         t = peek
         if op_token?(t, "(") && !t.spaced
           advance
           @command_depth += 1
           unless accept_op(")")
             loop do
-              parse_argument(args, kw_names, kw_values)
+              parse_argument(args, kw_names, kw_values, kw_ats)
               break unless accept_op(",")
             end
             expect_op(")")
@@ -543,12 +561,12 @@ module Cybertrain
         elsif command_arg_start?(t) || (recv.nil? && cache_array_start?(name, t))
           @command_depth += 1
           loop do
-            parse_argument(args, kw_names, kw_values)
+            parse_argument(args, kw_names, kw_values, kw_ats)
             break unless accept_op(",")
           end
           @command_depth -= 1
         end
-        call = Call.new(recv, name, args, kw_names, kw_values, safe, @line)
+        call = Call.new(recv, name, args, kw_names, kw_values, safe, @line, kw_ats, src_at)
         if op_token?(peek, "{")
           no_receiver_block! if recv.nil?
           advance
@@ -604,8 +622,9 @@ module Cybertrain
         BlockNode.new(params, true, body, @line)
       end
 
-      def parse_argument(args, kw_names, kw_values)
+      def parse_argument(args, kw_names, kw_values, kw_ats)
         if peek.tok_kind == :label || rocket_key?
+          kw_ats << peek.tok_at
           kw_names << parse_key
           kw_values << parse_ternary
         else
@@ -619,13 +638,15 @@ module Cybertrain
     # An open block while building the tree: what opened it and the node
     # list that tags are currently appended to (then/elsif/else bodies).
     class Frame
-      attr_reader :opener, :word, :line
+      attr_reader :opener, :word, :line, :frame_at
       attr_accessor :frame_target, :in_else
 
-      def initialize(opener, word, line, target)
+      # frame_at: where the opening tag's code starts, as src_at.
+      def initialize(opener, word, line, target, frame_at)
         @opener = opener
         @word = word
         @line = line
+        @frame_at = frame_at
         @frame_target = target
         @in_else = false
       end
@@ -634,13 +655,16 @@ module Cybertrain
     class TreeBuilder
       def initialize(name)
         @name = name
+        # Where the code of the tag being read starts, as src_at.
+        @tag_at = 0
         @root = Node.list
-        @stack = Array.new(0) { Frame.new(Node.new, "", 0, Node.list) }
-        @stack << Frame.new(Node.new, "root", 0, @root)
+        @stack = Array.new(0) { Frame.new(Node.new, "", 0, Node.list, 0) }
+        @stack << Frame.new(Node.new, "root", 0, @root, 0)
       end
 
       def build(tokens)
         tokens.each do |t|
+          @tag_at = t.src_at
           case t.kind
           when :text then @stack.last.frame_target << TextNode.new(t.tag_text)
           when :output then output(t.tag_text, false, t.line)
@@ -650,6 +674,7 @@ module Cybertrain
         end
         if @stack.size > 1
           open = @stack.last
+          @tag_at = open.frame_at
           error(open.line, "'#{open.word}' without 'end'")
         end
         @root
@@ -658,10 +683,13 @@ module Cybertrain
       private
 
       def error(line, message)
-        raise SyntaxError, "#{@name}:#{line}: #{message}"
+        raise SyntaxError.new("#{@name}:#{line}: #{message}", @tag_at)
       end
 
-      def expression(source, line) = ExprParser.new(source, @name, line).parse_all
+      # skip: how far into the tag's code source starts.
+      def expression(source, line, skip)
+        ExprParser.new(source, @name, line, src_at: @tag_at + skip).parse_all
+      end
 
       def output(code, raw, line)
         error(line, raw ? "empty <%== %> tag" : "empty <%= %> tag") if code.empty?
@@ -669,7 +697,7 @@ module Cybertrain
         if at >= 0
           open_block(code, at, true, raw, line)
         else
-          @stack.last.frame_target << OutputNode.new(expression(code, line), raw, line)
+          @stack.last.frame_target << OutputNode.new(expression(code, line, 0), raw, line)
         end
       end
 
@@ -682,7 +710,9 @@ module Cybertrain
 
         space = code.index(" ")
         word = space.nil? ? code : code[0, space]
-        rest = space.nil? ? "" : code[space + 1, code.length - space - 1].strip
+        after = space.nil? ? "" : code[space + 1, code.length - space - 1].to_s
+        rest = after.strip
+        skip = code.length - after.length + Lexer.leading_blanks(after)
         top = @stack.last
         if code == "end"
           error(line, "'end' without an opening block") if @stack.size == 1
@@ -691,34 +721,34 @@ module Cybertrain
         elsif code == "else"
           start_else(top, line)
         elsif word == "elsif"
-          start_elsif(top, rest, line)
+          start_elsif(top, rest, line, skip)
         elsif word == "case"
           error(line, "'case' without a subject") if rest.empty?
-          node = CaseNode.new(expression(rest, line), line)
+          node = CaseNode.new(expression(rest, line, skip), line)
           top.frame_target << node
           # Until the first `when`, tags land in a scratch list that
           # start_when checks holds only blank text (and drops).
-          @stack << Frame.new(node, "case", line, Node.list)
+          @stack << Frame.new(node, "case", line, Node.list, @tag_at)
         elsif word == "when"
-          start_when(top, rest, line)
+          start_when(top, rest, line, skip)
         elsif word == "if" || word == "unless"
           error(line, "'#{word}' without a condition") if rest.empty?
-          cond = expression(rest, line)
+          cond = expression(rest, line, skip)
           if word == "if"
             node = IfNode.new(cond, line)
             top.frame_target << node
-            @stack << Frame.new(node, "if", line, node.then_nodes)
+            @stack << Frame.new(node, "if", line, node.then_nodes, @tag_at)
           else
             node = UnlessNode.new(cond, line)
             top.frame_target << node
-            @stack << Frame.new(node, "unless", line, node.then_nodes)
+            @stack << Frame.new(node, "unless", line, node.then_nodes, @tag_at)
           end
         else
           at = do_index(code)
           if at >= 0
             open_block(code, at, false, false, line)
           else
-            parsed = ExprParser.new(code, @name, line).parse_statement
+            parsed = ExprParser.new(code, @name, line, src_at: @tag_at).parse_statement
             case parsed
             when AssignNode then top.frame_target << parsed
             else top.frame_target << StatementNode.new(parsed, line)
@@ -744,7 +774,7 @@ module Cybertrain
       # `when a, b`: a new branch of the innermost open `case`. Blank text
       # between `case` and its first `when` (indentation, newlines) is
       # dropped; anything else there is an error.
-      def start_when(top, rest, line)
+      def start_when(top, rest, line, skip)
         op = top.opener
         case op
         when CaseNode
@@ -756,11 +786,12 @@ module Cybertrain
               case n
               when TextNode then blank = n.text.strip.empty?
               end
+              @tag_at = top.frame_at unless blank
               error(top.line, "text between 'case' and its first 'when'") unless blank
             end
           end
           body = Node.list
-          op.when_values << ExprParser.new(rest, @name, line).parse_list
+          op.when_values << ExprParser.new(rest, @name, line, src_at: @tag_at + skip).parse_list
           op.when_bodies << body
           top.frame_target = body
         else
@@ -773,19 +804,22 @@ module Cybertrain
         op = top.opener
         case op
         when CaseNode
-          error(top.line, "'case' without 'when'") if op.when_values.empty?
+          if op.when_values.empty?
+            @tag_at = top.frame_at
+            error(top.line, "'case' without 'when'")
+          end
         end
         nil
       end
 
-      def start_elsif(top, rest, line)
+      def start_elsif(top, rest, line, skip)
         op = top.opener
         case op
         when IfNode
           error(line, "'elsif' after 'else'") if top.in_else
           error(line, "'elsif' without a condition") if rest.empty?
           body = Node.list
-          op.elsif_conds << expression(rest, line)
+          op.elsif_conds << expression(rest, line, skip)
           op.elsif_bodies << body
           top.frame_target = body
         else
@@ -812,17 +846,17 @@ module Cybertrain
         each_word = "each" if head.end_with?(".each")
         each_word = "each_with_index" if head.end_with?(".each_with_index")
         unless each_word.empty?
-          iter = expression(head[0, head.length - each_word.length - 1], line)
+          iter = expression(head[0, head.length - each_word.length - 1], line, 0)
           error(line, "'#{each_word}' takes one or two block parameters") if params.empty? || params.size > 2
           node = EachNode.new(iter, params, each_word == "each_with_index", line)
           top.frame_target << node
-          @stack << Frame.new(node, each_word, line, node.body_nodes)
+          @stack << Frame.new(node, each_word, line, node.body_nodes, @tag_at)
           return
         end
 
         # `<% total = items.sum do |x| %>`: the block belongs to the call
         # on the right of the assignment.
-        stmt = ExprParser.new(head, @name, line).parse_statement
+        stmt = ExprParser.new(head, @name, line, src_at: @tag_at).parse_statement
         assign_name = ""
         call = stmt
         case stmt
@@ -833,7 +867,8 @@ module Cybertrain
         end
         case call
         when LVar
-          call = Call.new(nil, call.name, Node.list, Array.new(0) { "" }, Node.list, false, line)
+          call = Call.new(nil, call.name, Node.list, Array.new(0) { "" }, Node.list, false, line,
+                          Array.new(0) { 0 }, call.src_at)
         end
         case call
         when Call
@@ -841,7 +876,7 @@ module Cybertrain
             error(line, "a helper call with a block cannot be assigned: '#{head}'") unless assign_name.empty?
             node = BlockCallNode.new(call, params, output, line)
             top.frame_target << node
-            @stack << Frame.new(node, call.name, line, node.body_nodes)
+            @stack << Frame.new(node, call.name, line, node.body_nodes, @tag_at)
             return
           end
           error(line, "'#{call.name}' already has a { } block") unless call.call_block.nil?
@@ -852,7 +887,7 @@ module Cybertrain
             error(line, "'each_slice' takes one or two block parameters") if params.empty?
             node = EachNode.new(call, params, false, line)
             top.frame_target << node
-            @stack << Frame.new(node, "each_slice", line, node.body_nodes)
+            @stack << Frame.new(node, "each_slice", line, node.body_nodes, @tag_at)
             return
           end
           # A value block (map, select ...) or an output block (tag.div):
@@ -866,7 +901,7 @@ module Cybertrain
           else
             top.frame_target << StatementNode.new(call, line)
           end
-          @stack << Frame.new(block, call.name, line, block.body_nodes)
+          @stack << Frame.new(block, call.name, line, block.body_nodes, @tag_at)
         else
           error(line, "a do block needs a method call: '#{head}'")
         end

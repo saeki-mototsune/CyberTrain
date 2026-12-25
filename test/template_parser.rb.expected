@@ -21,4 +21,7 @@ ok   syntax error: unknown token
 ok   syntax error: stray end, else and elsif
 ok   syntax error: unsupported constructs
 ok   quoted keys: "k": v and "k" => v, in Hashes and keyword arguments
-23 tests, 101 assertions, 0 failures
+ok   nodes say where they are written, past the first line of a tag too
+ok   the expression inside a String's interpolation is placed in the template
+ok   a syntax error says where it is, whatever line its message names
+26 tests, 119 assertions, 0 failures
