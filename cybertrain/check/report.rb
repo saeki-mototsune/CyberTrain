@@ -9,9 +9,10 @@ module Cybertrain
       # change that takes one away, or changes what one means, raises it.
       VERSION = 1
 
-      # A rule that did not run, or not everywhere. expected: off, or not part of this command,
-      # which the text output does not mention.
-      Skip = Struct.new(:rule, :reason, :expected)
+      # A rule that did not run, or not everywhere. expected: off, or not part
+      # of this command, which the text output does not mention. lasting: that
+      # is how the application is meant to be, and no mistake in it.
+      Skip = Struct.new(:rule, :reason, :expected, :lasting)
 
       attr_reader :findings, :disabled, :unjudged, :skipped
 
@@ -28,6 +29,10 @@ module Cybertrain
       def errors = @findings.count(&:error?)
       def warnings = @findings.size - errors
 
+      # Whether some rule was stopped by what should not be so: finding
+      # nothing is then no answer for it.
+      def incomplete? = @skipped.any? { |skip| !skip.expected && !skip.lasting }
+
       # The exit status: 0, 1 for an error (or, strict, a warning), 2 for no
       # answer.
       def exit_status
@@ -37,7 +42,7 @@ module Cybertrain
       end
 
       def to_json(*)
-        status = { 0 => "passed", 1 => "failed", 2 => "unavailable" }.fetch(exit_status)
+        status = { 0 => incomplete? ? "incomplete" : "passed", 1 => "failed", 2 => "unavailable" }.fetch(exit_status)
         JSON.pretty_generate(
           version: VERSION, status: status, reason: @failure,
           summary: { errors: errors, warnings: warnings, disabled: @disabled, unjudged: @unjudged },

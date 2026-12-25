@@ -63,7 +63,7 @@ module Cybertrain
           def unknown(name)
             close = Check.similar(name, @components.keys)
             span = @source.name_span(@component.src_at, name)
-            fixes = close.filter_map do |other|
+            fixes = [Check.nearest(name, close)].compact.filter_map do |other|
               next Fix.hint("render #{other}") if span.nil? || (@component.is_a?(T::SymLit) && !other.match?(/\A\w+\z/))
               next unless takes?(@components[other])
 
@@ -99,7 +99,8 @@ module Cybertrain
               close = (Check.similar(keyword, missing) + Check.similar(keyword, free)).uniq
               missing -= close.first(1)
               span = keyword_span(keyword)
-              fixes = close.first(1).map { |other| Fix.replace("write #{other}:", span, other) }
+              meant = Check.nearest(keyword, close)
+              fixes = meant ? [Fix.replace("write #{meant}:", span, meant)] : []
               fixes << Fix.hint("take #{keyword}: out, or add it to the component's initialize") if fixes.empty?
               add(span, "component #{name} takes no keyword #{keyword}:", close, fixes)
             end

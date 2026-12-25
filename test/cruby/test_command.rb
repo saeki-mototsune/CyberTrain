@@ -154,15 +154,67 @@ test "check: spin.lock missing, current and edited; gen/ current and edited" do
                    ))
   # The stand-in for the MySQL driver has no version of its own.
   File.write(File.join(ROOT, "spinel-mysql", "spin.toml"), "[package]\nversion = #{File.read(LOCK)[/spinel-mysql\]\nversion = (".*")/, 1]}\n") if File.directory?(File.join(ROOT, "spinel-mysql"))
-  assert_equal [0, "no problems: spin.lock and gen/ are current, 19 rules checked\n", ""], cybertrain("check")
+  assert_equal [0, "no problems: spin.lock and gen/ are current, 20 rules checked\n", ""], cybertrain("check")
 
   File.write(LOCK, "#{File.read(LOCK)}\n")
   File.write(File.join(APP, "gen/routes.rb"), "# edited\n")
   status, out, = cybertrain("check")
   assert_equal [1, "gen/routes.rb:1:1: error: not what gen would write [stale-gen]\n" \
-                   "  fix: write gen/ again (`cybertrain test` does, first) and commit it (cybertrain test)\n" \
+                   "  fix: write gen/ again and commit it (cybertrain gen)\n" \
                    "#{STALE_LOCK}2 errors, 0 warnings\n"], [status, out]
   assert_equal "# edited\n", File.read(File.join(APP, "gen/routes.rb"))
+end
+
+test "gen: writes gen/ again, with no test/ and with a rule's error in the way" do
+  broken_view = File.join(APP, "app/views/layouts/application.html.erb")
+  view = File.read(broken_view)
+  FileUtils.mv(File.join(APP, "test"), File.join(ROOT, "test-aside"))
+  File.write(broken_view, "#{view}<%= render \"shared/gone\" %>\n")
+  begin
+    status, out, err = cybertrain("gen")
+    assert_equal [0, ""], [status, err]
+    assert_includes out, "gen/routes.rb"
+    refute File.read(File.join(APP, "gen/routes.rb")) == "# edited\n"
+    status, out, = cybertrain("check", "--format=text")
+    assert_equal 1, status
+    refute out.include?("[stale-gen]")
+    assert_includes out, "[template-missing-partial]"
+  ensure
+    File.write(broken_view, view)
+    FileUtils.mv(File.join(ROOT, "test-aside"), File.join(APP, "test"))
+  end
+  assert_equal 0, cybertrain("gen")[0]
+end
+
+test "TERM to check ends the program that checks" do
+  routes = File.join(APP, "config/routes.rb")
+  text = File.read(routes)
+  noted = File.join(ROOT, "rules-pid")
+  File.write(routes, "File.write(#{noted.inspect}, Process.pid.to_s)\nsleep 60\n#{text}")
+  begin
+    env = { "PATH" => "#{BIN}:#{SYSTEM_PATH}", "CYBERTRAIN_HOME" => HOME, "XDG_CACHE_HOME" => File.join(ROOT, "cache"), "RUBYOPT" => nil }
+    [%w[check], %w[test]].each do |args|
+      FileUtils.rm_f(noted)
+      pid = Process.spawn(env, RUBY, "-I", REPO, File.join(REPO, "exe/cybertrain"), *args, chdir: APP, %i[out err] => File::NULL)
+      now = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+      deadline = now.call + 30
+      sleep 0.02 until (File.file?(noted) && !File.empty?(noted)) || now.call > deadline
+      rules = File.read(noted).to_i
+      Process.kill(:TERM, pid)
+      _, status = Process.wait2(pid)
+      refute status.success?
+      gone = lambda do
+        Process.kill(0, rules)
+        File.read("/proc/#{rules}/stat").match?(/\) Z/) # ended, and not yet collected
+      rescue Errno::ESRCH, Errno::ENOENT
+        true
+      end
+      sleep 0.02 until gone.call || now.call > deadline
+      assert_equal [args, true], [args, gone.call]
+    end
+  ensure
+    File.write(routes, text)
+  end
 end
 
 BROKEN = File.join(APP, "app/views/home/broken.html.erb")

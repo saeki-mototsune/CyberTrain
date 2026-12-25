@@ -70,7 +70,9 @@ module Cybertrain
           end
 
           def missing_partial(site, dirs, keys)
-            near = near_partials(site.name, dirs.map(&:first))
+            near = near_partials(site.name, dirs.map(&:first)).select do |name|
+              name != site.name && RenderSites.partial_keys(name, dirs).all? { |key| @sites.template?(key) }
+            end
             file = "app/views/#{keys.first}"
             shown = file
             shown += " (nor in any other directory it is looked up in)" if keys.size > 1 && !site.name.include?("/")
@@ -119,8 +121,9 @@ module Cybertrain
             partial = "#{File.dirname(key)}/#{File.basename(key)[/\A_([^.]*)/, 1]}"
             near = unknown.size == 1 ? Check.similar(unknown.first, missing) : []
             fixes = []
-            if near.any? && missing.size == 1 && (span = local_span(site, unknown.first))
-              fixes << Fix.replace("rename the local #{unknown.first} to #{near.first}", span, near.first)
+            close = unknown.size == 1 && missing.size == 1 ? Check.nearest(unknown.first, near) : nil
+            if close && (span = local_span(site, unknown.first))
+              fixes << Fix.replace("rename the local #{unknown.first} to #{close}", span, close)
             end
             fixes << Fix.hint("give it exactly #{declared.empty? ? "no locals" : list(declared)}, " \
                               "or change the locals: comment of #{@sites.template(key).file}")
@@ -160,38 +163,40 @@ module Cybertrain
           # --- a controller's own templates ---------------------------------------
 
           def page(site)
-            return if site.controllers.empty?
+            controllers = site.judged_for
+            return if controllers.empty?
             return @findings.leave_unjudged if site.name.nil? || site.name.match?(ODD_NAME) || !site.judged
             return @findings.leave_unjudged if site.node.block || inside_unknown_block?(site)
 
-            missing = site.controllers.select { |name| page_file(name, site).nil? }
+            missing = controllers.select { |name| page_file(name, site).nil? }
             return if missing.empty?
-            return @findings.leave_unjudged if missing.size < site.controllers.size
+            return @findings.leave_unjudged if missing.size < controllers.size
 
-            missing_page(site, Controllers.path(missing.first))
+            missing_page(site, Controllers.path(missing.first), controllers)
           end
 
           # The template `render :x` finds for the controller, nil for none.
-          def page_file(controller, site)
+          def page_file(controller, site, name = site.name)
             dir = Controllers.path(controller)
-            return @sites.page_keys(dir, site.name).first if site.format.nil? || site.format == :html
+            return @sites.page_keys(dir, name).first if site.format.nil? || site.format == :html
 
-            key = "#{dir}/#{site.name}.#{site.format}.erb"
+            key = "#{dir}/#{name}.#{site.format}.erb"
             @sites.template?(key) ? key : nil
           end
 
-          def missing_page(site, dir)
-            file = "app/views/#{dir}/#{site.name}.#{site.format || :html}.erb"
-            names = @sites.keys.filter_map do |key|
-              File.basename(key)[/\A[^._][^.]*/] if File.dirname(key) == dir
-            end
-            near = Check.similar(site.name, names.uniq)
+          def missing_page(site, dir, controllers)
+            file = "app/views/#{dir}/#{site.name}"
+            named = site.name.end_with?(".erb") && [nil, :html].include?(site.format)
+            file += ".#{site.format || :html}.erb" unless named
+            names = @sites.keys_in(dir).filter_map { |key| File.basename(key)[/\A[^._][^.]*/] }.uniq
+            names.select! { |name| controllers.all? { |controller| page_file(controller, site, name) } }
+            near = Check.similar(site.name, names)
             message = "no template \"#{site.name}\": #{file} does not exist"
             if site.name.include?("/") && @sites.keys.any? { |key| key.start_with?("#{site.name}.") }
               message += " (render looks below the controller's own app/views/#{dir})"
             end
             @findings.add("render-missing-template", name_span(site), message,
-                          did_you_mean: near, fixes: rename_fixes(site, near) + [Fix.hint("create #{file}")])
+                          severity: severity(site), did_you_mean: near, fixes: rename_fixes(site, near) + [Fix.hint("create #{file}")])
           end
 
           # A block such as instance_eval's may run the render on another
@@ -228,7 +233,7 @@ module Cybertrain
               fixes.unshift(Fix.replace("drop #{name}:", call.source.span(pair), pair.value.slice))
             end
             @findings.add("render-missing-template", call.source.span(pair), "render has no keyword #{name}:",
-                          fixes: fixes)
+                          severity: @sites.surely(call).first ? nil : "warning", fixes: fixes)
           end
 
           # --- layouts ------------------------------------------------------------
@@ -238,7 +243,7 @@ module Cybertrain
             return @findings.leave_unjudged if site.name.nil? || site.name.match?(ODD_NAME)
             return if site.node.arguments.arguments.first.is_a?(Prism::KeywordHashNode)
 
-            missing_layout(site.target, site.source) unless layout?(site.name)
+            missing_layout(site.target, site.source, severity: severity(site)) unless layout?(site.name)
           end
 
           def declared_layouts
@@ -258,17 +263,53 @@ module Cybertrain
           end
 
           # Whether some page of the controller surely takes the layout the
-          # declaration names.
+          # declaration names: one an action renders without a word about the
+          # layout.
           def always?(controller, declaration)
             return false unless declaration.node.arguments.arguments.size == 1
             return false unless @routed.declarations(controller).count { |found| found.name == :layout } == 1
 
-            controller.actions.any? { |action| @sites.template?("#{controller.path}/#{action}.html.erb") }
+            plain_render?(controller) || controller.actions.any? { |action| own_page?(controller, action) }
+          end
+
+          # `render :x` with no `layout:`, that some action runs.
+          def plain_render?(controller)
+            @sites.sites.any? do |site|
+              next false unless site.way == :template && site.judged && site.format == :html && site.name
+              next false unless site.running&.include?(controller.name) && page_file(controller.name, site)
+
+              !keywords_below(site.node).include?("layout")
+            end
+          end
+
+          def keywords_below(call)
+            Classes.pairs(call.arguments.arguments.grep(Prism::KeywordHashNode).first).keys
+          end
+
+          # Whether the action renders its own page by itself: it answers
+          # nothing, or `format.html` alone.
+          def own_page?(controller, action)
+            return false if controller.unread || !@sites.template?("#{controller.path}/#{action}.html.erb")
+
+            method = action_method(controller, action)
+            return false unless method && !answered_before?(controller, action)
+
+            !answers?(controller, method, []) || bare_html?(method.node)
+          end
+
+          # `format.html` without a block, in a respond_to.
+          def bare_html?(node, inside = false)
+            if node.is_a?(Prism::CallNode)
+              inside ||= node.name == :respond_to
+              return true if inside && node.name == :html && !node.block &&
+                             node.receiver.is_a?(Prism::LocalVariableReadNode)
+            end
+            node.compact_child_nodes.any? { |child| bare_html?(child, inside) }
           end
 
           def layout?(name)
-            name = name.delete_prefix("layouts/")
-            @sites.template?("layouts/#{name}.html.erb") || default_layouts.nil? || default_layouts.include?(name)
+            @sites.template?(RenderSites.layout_key(name)) || default_layouts.nil? ||
+              default_layouts.include?(name.delete_prefix("layouts/"))
           end
 
           # The default layout may be missing. nil when its name is computed.
@@ -286,14 +327,13 @@ module Cybertrain
           # node: the literal that names it.
           def missing_layout(node, source, severity: nil)
             name = Classes.literal(node)
-            file = "app/views/layouts/#{name.delete_prefix("layouts/")}.html.erb"
+            file = "app/views/#{RenderSites.layout_key(name)}"
             span = literal_span(source, node)
             names = @sites.keys.filter_map { |key| key[%r{\Alayouts/([^_].*)\.html\.erb\z}, 1] }
             near = Check.similar(name.delete_prefix("layouts/"), names)
             fixes = [Fix.hint("create #{file}")]
-            if near.any? && span && node.is_a?(Prism::StringNode)
-              fixes.unshift(Fix.replace("use #{near.first}", span, near.first))
-            end
+            close = Check.nearest(name.delete_prefix("layouts/"), near)
+            fixes.unshift(Fix.replace("use #{close}", span, close)) if close && span && node.is_a?(Prism::StringNode)
             @findings.add("render-missing-template", span || source.span(node),
                           "no layout \"#{name}\": #{file} does not exist",
                           severity: severity, did_you_mean: near, fixes: fixes)
@@ -308,15 +348,22 @@ module Cybertrain
               next if controller.unread
 
               controller.actions.each do |action|
-                method = controller.chain.method(action) || (action == "new" && controller.chain.method("new_action"))
-                next unless method && method.node.is_a?(Prism::DefNode) && method.visibility == :public
-                next if method.owner.name == Classes::CONTROLLER
+                method = action_method(controller, action)
+                next if method.nil?
                 next if @sites.page_keys(controller.path, action).any? || answers?(controller, method, [])
                 next if answered_before?(controller, action)
 
                 silent_action(controller, action, method)
               end
             end
+          end
+
+          # The application's `def` an action runs, nil for none.
+          def action_method(controller, action)
+            method = controller.chain.method(action) || (action == "new" && controller.chain.method("new_action"))
+            return nil unless method && method.node.is_a?(Prism::DefNode) && method.visibility == :public
+
+            method.owner.name == Classes::CONTROLLER ? nil : method
           end
 
           def silent_action(controller, action, method)
@@ -402,7 +449,9 @@ module Cybertrain
           # --- places -------------------------------------------------------------
 
           def severity(site)
-            site.ruby? ? nil : @sites.severity(site.from)
+            return @sites.severity(site.from) unless site.ruby?
+
+            site.sure ? nil : "warning"
           end
 
           def name_span(site)
@@ -420,16 +469,20 @@ module Cybertrain
             place && place.slice == node.unescaped ? source.span(place) : nil
           end
 
+          # The edit for the one that is clearly meant: a slip away, or the
+          # only partial of that name, in another directory.
           def rename_fixes(site, near)
-            return [] if near.empty?
+            same = near.select { |name| name.split("/").last == site.name.split("/").last }
+            name = same.empty? ? Check.nearest(site.name, near) : (same.first if same.size == 1)
+            return [] if name.nil?
 
             symbol = site.target.is_a?(Prism::SymbolNode) || site.target.is_a?(Template::SymLit)
             span = literal_span(site.source, site.target) if site.ruby?
             span ||= site.source.name_span(site.target.src_at, site.name) unless site.ruby?
-            fits = !symbol || near.first.match?(/\A[a-z_]\w*\z/)
-            return [Fix.hint("render \"#{near.first}\"")] if span.nil? || !fits
+            fits = !symbol || name.match?(/\A[a-z_]\w*\z/)
+            return [Fix.hint("render \"#{name}\"")] if span.nil? || !fits
 
-            [Fix.replace("render \"#{near.first}\"", span, near.first)]
+            [Fix.replace("render \"#{name}\"", span, name)]
           end
         end
       end

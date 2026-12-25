@@ -154,7 +154,9 @@ module Cybertrain
           next if file.start_with?("test/")
 
           source = app.ruby(file)
-          source.valid? ? Reader.new(self, source).visit(source.tree) : @broken << file
+          if source.valid? then Reader.new(self, source).visit(source.tree)
+          elsif !file.match?(App::TEXTS) then @broken << file
+          end
         end
         unread!("#{@broken.first} does not parse") if @broken.any?
         @changed.each do |written, nesting, reason|
@@ -164,13 +166,16 @@ module Cybertrain
       end
 
       # The Owner a constant written in nesting names, nil for none of the
-      # application's.
-      def find(written, nesting = [])
+      # application's; never the one given as but, which is not yet there
+      # when its own superclass is looked up.
+      def find(written, nesting = [], but: nil)
         return nil if written == :unread
 
         name = written.delete_prefix("::")
         scopes = written.start_with?("::") ? [] : nesting
-        (scopes.map { |scope| "#{scope}::#{name}" } + [name]).each { |full| return @owners[full] if @owners.key?(full) }
+        (scopes.map { |scope| "#{scope}::#{name}" } + [name]).each do |full|
+          return @owners[full] if @owners.key?(full) && full != but
+        end
         nil
       end
 
@@ -277,7 +282,7 @@ module Cybertrain
         end
         parents = owner.mixins.reverse + [owner.superclass].compact
         parents.each do |written|
-          parent = find(written, owner.nesting)
+          parent = find(written, owner.nesting, but: owner.name)
           next climb(parent, found, reasons, beyond) if parent
           next if RUBY_OWNERS.include?(written)
 
@@ -428,8 +433,16 @@ module Cybertrain
           end
         end
 
-        # `defined?(x)` calls nothing.
-        def visit_defined_node(node); end
+        # `defined?(x)` calls nothing, and code that asks it knows that x may
+        # not be there: x is a word.
+        def visit_defined_node(node)
+          left = [node.value]
+          while (each = left.pop)
+            @classes.words << each.name.to_s if each.is_a?(Prism::CallNode)
+            @classes.words << each.unescaped if each.is_a?(Prism::SymbolNode) || each.is_a?(Prism::StringNode)
+            left.concat(each.compact_child_nodes)
+          end
+        end
 
         # The errors whose rescue makes a call of a name that is not there,
         # or one short of an argument, no fault.

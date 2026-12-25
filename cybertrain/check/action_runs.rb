@@ -33,22 +33,53 @@ module Cybertrain
       #   controller's path and an action, as the routes name them; nil when
       #   they are not all known, or none runs it
       def of(call)
-        return nil unless call.in_instance?
+        found = by_controller(call)
+        found && found.values.flatten(1).uniq
+      end
 
-        found = @routed.running(call.owner).map do |controller|
-          runs = runs?(controller, call.method)
-          return nil if runs.nil?
+      # The names of the controllers whose requests run the call, in a method
+      # or in the block of a callback; nil as of's.
+      # @return [Array<String>, nil]
+      def controllers(call)
+        return by_controller(call)&.keys unless call.method.nil?
 
-          pairs = runs ? pairs(controller, call.method.name) : []
-          return nil if pairs.nil?
+        declared = call.owner&.declarations.to_a.find { |found| found.node.equal?(call.blocks.first) }
+        return nil unless declared && (declared.name == :rescue_from || Controllers::CALLBACKS.key?(declared.name))
 
-          pairs
+        only, except = declared.name == :rescue_from ? [[], []] : @routed.actions_of(declared)
+        callback = Controllers::Callback.new(nil, nil, nil, only, except, declared)
+        found = @routed.running(call.owner).select do |controller|
+          controller.actions.any? { |action| callback.applies?(action) }
         end
-        found = found.flatten(1).uniq
-        found.empty? ? nil : found
+        found.empty? ? nil : found.map(&:name)
       end
 
       private
+
+      # The pairs of `of` by the controller's name, those without left out.
+      def by_controller(call)
+        return nil unless call.in_instance?
+
+        key = [call.owner.name, call.method.name]
+        @found ||= {}
+        return @found[key] if @found.key?(key)
+
+        @found[key] = find_pairs(call.owner, call.method)
+      end
+
+      def find_pairs(owner, method)
+        found = @routed.running(owner).to_h do |controller|
+          runs = runs?(controller, method)
+          return nil if runs.nil?
+
+          pairs = runs ? pairs(controller, method.name) : []
+          return nil if pairs.nil?
+
+          [controller.name, pairs]
+        end
+        found.reject! { |_, pairs| pairs.empty? }
+        found.empty? ? nil : found
+      end
 
       # Whether the controller's method of that name is this one: nil when it
       # may be, through `super`.

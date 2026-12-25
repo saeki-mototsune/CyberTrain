@@ -124,8 +124,8 @@ module Cybertrain
           def unknown(name, given, span, severity)
             suffix = name[/_(?:path|url)\z/]
             close = Check.similar(name, @helpers.keys.map { |helper| "#{helper}#{suffix}" })
-            fixes = close.select { |other| segments(other).size <= given }
-                         .map { |other| Fix.replace("write #{other}", span, other) }
+            near = Check.nearest(name, close.select { |other| segments(other).size <= given })
+            fixes = near ? [Fix.replace("write #{near}", span, near)] : []
             fixes << Fix.hint("draw the route in config/routes.rb, or name one it has") if fixes.empty?
             @findings.add("route-unknown-helper", span, "no route has the helper #{name}",
                           severity: severity, did_you_mean: close, fixes: fixes)

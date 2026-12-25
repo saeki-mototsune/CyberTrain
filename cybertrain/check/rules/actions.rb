@@ -128,7 +128,8 @@ module Cybertrain
             near = Check.similar(callback.name, names)
             place = callback.target.value_loc
             fixes = [Fix.hint("define #{callback.name} in #{callback.declaration.owner.name}, or drop the line")]
-            fixes.unshift(Fix.replace("use #{near.first}", source.span(place), near.first)) if near.any?
+            close = Check.nearest(callback.name, near)
+            fixes.unshift(Fix.replace("use #{close}", source.span(place), close)) if close
             @findings.add("callback-undefined-method", source.span(place),
                           "#{callback.declaration.name} names #{callback.name}, which #{controller.name} " \
                           "does not define",

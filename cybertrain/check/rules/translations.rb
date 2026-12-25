@@ -196,7 +196,8 @@ module Cybertrain
             return [Fix.hint("give it count:")] if kind == :plural && use.count.nil?
             return [Fix.hint("name one of its keys, or add the text")] if kind
 
-            fixes = close.filter_map do |written, full|
+            nearest = Check.nearest(use.key, close.map(&:first))
+            fixes = close.select { |written, _| written == nearest }.filter_map do |written, full|
               next unless use.key_span && everywhere?(written, full, use) && (!use.symbol || written.match?(/\A\w+\z/))
 
               Fix.replace("write #{written}", use.key_span, written)
@@ -204,14 +205,13 @@ module Cybertrain
             fixes << Fix.hint("add #{keys.join(", ")} to config/locales, in every locale")
           end
 
-          # The keys closest to a missing one, as the call would write them
-          # and in full; for a lazy key, those of its own scope.
+          # The keys a missing one may be a slip of, as the call would write
+          # them and in full, at most three; for a lazy key, those of its own
+          # scope. Only slips: a dictionary has many short keys alike.
           def similar(use, key)
-            return Check.similar(key, @dictionary.keys).map { |found| [found, found] } unless use.key.start_with?(".")
-
-            scope = key.delete_suffix(use.key)
-            near = @dictionary.keys.select { |other| other.start_with?("#{scope}.") }
-            Check.similar(key, near).map { |found| [found.delete_prefix(scope), found] }
+            scope = use.key.start_with?(".") ? key.delete_suffix(use.key) : ""
+            near = scope.empty? ? @dictionary.keys : @dictionary.keys.select { |other| other.start_with?("#{scope}.") }
+            Check.misspelled(key, near).first(3).map { |_, found| [found.delete_prefix(scope), found] }
           end
 
           # Whether the call, its key written so, is right in every scope.
@@ -243,7 +243,7 @@ module Cybertrain
 
             used = texts.each_value.flat_map(&:values).flatten.compact.join
             unused = use.names.reject { |name| used.include?("%{#{name}}") || %w[count count_text].include?(name) }
-            close = missing.size == 1 ? Check.similar(missing.first, unused).first(1) : []
+            close = missing.size == 1 ? [Check.nearest(missing.first, unused)].compact : []
             fixes = close.filter_map do |name|
               use.name_spans[name] && Fix.replace("write #{missing.first}:", use.name_spans[name], missing.first)
             end

@@ -34,9 +34,16 @@ module Cybertrain
       # a broadcast). format: of the `format.x` block it stands in, :html
       # outside one, nil when unknown. judged: whether the framework itself
       # takes the name.
+      #
+      # sure: whether something surely runs it, for a controller's code a
+      # routed action (ActionRuns); running: those of controllers with one,
+      # nil when that is not known.
       Site = Struct.new(:way, :name, :prefix, :locals, :locals_read, :as, :records, :source, :target, :node, :from,
-                        :controllers, :detached, :format, :judged, keyword_init: true) do
+                        :controllers, :detached, :format, :judged, :sure, :running, keyword_init: true) do
         def ruby? = from.nil?
+
+        # The controllers a fault is judged for.
+        def judged_for = running || controllers
       end
 
       # What a template is rendered with, over every site that reaches it.
@@ -79,6 +86,7 @@ module Cybertrain
         @app = app
         @classes = app.classes
         @routed = app.routed_controllers
+        @runs = app.action_runs
         @templates = app.templates.to_h { |source| [source.key, source] }
         valid = @templates.select { |_, source| source.valid? }
         @uses = valid.transform_values { |source| TemplateUses.new(source.nodes) }
@@ -121,6 +129,12 @@ module Cybertrain
       # The keys of all, sorted.
       def keys = @templates.keys
 
+      # Those of one directory.
+      def keys_in(dir)
+        @by_dir ||= keys.group_by { |key| File.dirname(key) }
+        @by_dir.fetch(dir, [])
+      end
+
       # The component whose template key is, nil for another.
       # @return [Gen::ComponentInfo]
       def component_of(key) = @components.each_value.find { |info| info.template == key }
@@ -146,11 +160,34 @@ module Cybertrain
         return @contexts[site.from]&.dirs.to_a unless site.ruby?
         return [[detached_dir(site.name), ""]] if site.detached
 
-        site.controllers.map { |name| [Controllers.path(name), ""] }
+        site.judged_for.map { |name| [Controllers.path(name), ""] }
       end
 
-      # A template's files of any format for a controller's `render :name`.
-      def page_keys(dir, name) = keys.select { |key| key.match?(%r{\A#{Regexp.escape("#{dir}/#{name}")}\.[^/]*erb\z}) }
+      # A template's files of any format for a controller's `render :name`; a
+      # name that ends in .erb is the file's own (Template::Engine#file_name).
+      def page_keys(dir, name)
+        path = "#{dir}/#{name}"
+        return template?(path) ? [path] : [] if name.end_with?(".erb")
+
+        keys_in(File.dirname(path)).select { |key| key.start_with?("#{path}.") }
+      end
+
+      # The key of the layout a name means.
+      def self.layout_key(name)
+        path = "layouts/#{name.delete_prefix("layouts/")}"
+        path.end_with?(".erb") ? path : "#{path}.html.erb"
+      end
+
+      # Whether some action surely runs a controller's call, and the names of
+      # the controllers with one, nil when they are not known. Of code that is
+      # no controller's nothing says that it does not run.
+      # @return [Array(Boolean, Array<String>)]
+      def surely(call)
+        return [true, nil] unless call.owner && (@classes.controller?(call.owner) || concern?(call.owner))
+
+        names = @runs.controllers(call)
+        [!names.nil?, names]
+      end
 
       # The controllers whose code a call is, nil when it is none's: it is
       # made on self, or on the parameter of a callback's block.
@@ -239,8 +276,9 @@ module Cybertrain
         return @unread ||= "#{call.source.file} gives render computed options" if given == :unread
 
         locals, read = ruby_locals(given["locals"])
+        sure, running = surely(call)
         base = { source: call.source, node: call.node, controllers: controllers, detached: false, judged: true,
-                 format: format_of(call), locals: locals, locals_read: read }
+                 format: format_of(call), locals: locals, locals_read: read, sure: sure, running: running }
         add(:partial, given["partial"], base) if given.key?("partial")
         add(:layout, given["layout"], base) if given.key?("layout") && layout_name?(given["layout"])
         first = call.arguments.first
@@ -256,7 +294,7 @@ module Cybertrain
         return if first.nil? || call.own? || (given != :unread && !given.key?("locals"))
 
         add(:template, first, source: call.source, node: call.node, controllers: @routed.all.map(&:name),
-                              detached: false, judged: false, format: nil, locals: {}, locals_read: false)
+                              detached: false, judged: false, format: nil, locals: {}, locals_read: false, sure: false)
       end
 
       def layout_name?(node)
@@ -279,9 +317,10 @@ module Cybertrain
         name, given = call.node.arguments&.arguments.to_a
         locals, read = ruby_locals(given)
         controllers = call.own? && call.name == :render_partial ? controllers_of(call) : nil
+        sure, running = surely(call)
         add(:partial, name, source: call.source, node: call.node, controllers: controllers || [],
                             detached: controllers.nil?, judged: !controllers.nil? || views?(call),
-                            locals: locals, locals_read: read)
+                            locals: locals, locals_read: read, sure: sure, running: controllers && running)
       end
 
       def views?(call) = call.node.receiver&.slice.to_s.match?(/(?:\A|::)Views\z/)
@@ -297,7 +336,9 @@ module Cybertrain
         controllers = stream_builder?(receiver) && STREAM_ACTIONS.include?(call.name) ? running_of(call) : nil
         broadcast = call.name.match?(BROADCAST) && receiver&.slice.to_s.match?(/(?:\A|::)Stream\z/)
         known = broadcast || !controllers.nil?
-        base = { source: call.source, node: call.node, locals: locals, locals_read: read && known, judged: known }
+        sure, running = surely(call)
+        base = { source: call.source, node: call.node, locals: locals, locals_read: read && known, judged: known,
+                 sure: sure, running: controllers && running }
         add(:partial, given["partial"], **base, controllers: controllers || [], detached: controllers.nil?)
         # Some method of the application's: it may render in a request too.
         add(:partial, given["partial"], **base, controllers: @routed.all.map(&:name), detached: false) unless known
@@ -323,7 +364,8 @@ module Cybertrain
           next unless info.class_name == written || info.class_name.end_with?("::#{written}")
 
           @sites << Site.new(way: :component, name: info.component_name, prefix: "", locals: {}, locals_read: false,
-                             source: call.source, target: receiver, node: call.node, controllers: [], detached: true)
+                             source: call.source, target: receiver, node: call.node, controllers: [], detached: true,
+                             sure: surely(call).first)
         end
       end
 
@@ -422,7 +464,7 @@ module Cybertrain
           # `layout :choose` names a method.
           return nil unless target.is_a?(Prism::StringNode)
 
-          names << target.unescaped.delete_prefix("layouts/")
+          names << self.class.layout_key(target.unescaped).delete_prefix("layouts/")[/\A[^.]*/]
         end
         names
       end
@@ -452,12 +494,13 @@ module Cybertrain
           own = renders.select { |site| site.controllers.include?(name) }
           here = { dirs: [[dir, ""]], controllers: [name] }
           layouts.each { |key| merge(key, **here, names: names, names_read: read) } if controller
-          @templates.each_key do |key|
-            next unless File.dirname(key) == dir && !File.basename(key).start_with?("_")
+          keys_in(dir).each do |key|
+            next if File.basename(key).start_with?("_")
 
             base = File.basename(key)[/\A[^.]*/]
             sites = own.select { |site| site.name.nil? || site.name[/\A[^.]*/] == base }
-            certain = controller&.actions.to_a.include?(base) || sites.any? { |site| site.name && site.judged }
+            certain = controller&.actions.to_a.include?(base) ||
+                      sites.any? { |site| site.name && site.judged && surely_for?(site, name) }
             next unless certain || sites.any?
 
             merge(key, **here, names: names + sites.flat_map { |site| site.locals.keys },
@@ -465,6 +508,8 @@ module Cybertrain
           end
         end
       end
+
+      def surely_for?(site, name) = site.sure && (site.running.nil? || site.running.include?(name))
 
       # The names a controller's templates have, and whether those are all.
       def page_names(controller)
@@ -506,15 +551,15 @@ module Cybertrain
         when :partial
           about = { locals: site.locals.keys, read: site.locals_read }
           if site.detached
-            reach(site, Context.new(dirs_of(site).to_set, Set.new, true, Set.new, true, true), **about)
+            reach(site, Context.new(dirs_of(site).to_set, Set.new, true, Set.new, true, site.sure), **about)
           else
             site.controllers.each do |name|
               names, read = page_names(name)
               dirs = Set[[Controllers.path(name), ""]]
-              reach(site, Context.new(dirs, Set[name], false, names.to_set, read, true), **about)
+              reach(site, Context.new(dirs, Set[name], false, names.to_set, read, surely_for?(site, name)), **about)
             end
           end
-        when :component then reach_component(site, Context.new(Set.new, Set.new, true, Set.new, true, true))
+        when :component then reach_component(site, Context.new(Set.new, Set.new, true, Set.new, true, site.sure))
         end
       end
 

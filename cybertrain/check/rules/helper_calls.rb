@@ -74,7 +74,8 @@ module Cybertrain
 
             near = Check.similar(name, dictionary(use))
             span = @source.name_span(use.node.src_at, name) || @source.span(use.node.src_at)
-            fixes = near.any? && span.from != span.to ? [Fix.replace("use #{near.first}", span, near.first)] : []
+            close = Check.nearest(name, near)
+            fixes = close && span.from != span.to ? [Fix.replace("use #{close}", span, close)] : []
             @findings.add("template-unknown-helper", span, message(use),
                           severity: @sites.severity(@key), did_you_mean: near,
                           fixes: fixes + [Fix.hint(remedy(use))])
@@ -151,7 +152,8 @@ module Cybertrain
             if keyword && use.node.is_a?(Template::Call)
               place = @source.name_span(use.node.kwarg_ats[use.node.kwarg_names.index(keyword)], keyword)
               span = place || span
-              fixes << Fix.replace("use #{near.first}:", place, near.first) if place && near.any?
+              close = Check.nearest(keyword, near)
+              fixes << Fix.replace("use #{close}:", place, close) if place && close
             end
             fixes << Fix.hint("call it as #{signature(method)}")
             @findings.add("template-helper-arguments", span, words,

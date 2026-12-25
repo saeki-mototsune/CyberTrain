@@ -20,7 +20,10 @@ module Cybertrain
             known = refusals.map(&:message)
             refusals += app.gen_check.result.refusals.reject { |refusal| known.include?(refusal.message) }
           end
-          refusals.uniq.each { |refusal| findings.add("gen-refused", refusal.span, refusal.message) }
+          # One mistake, one finding: ruby-syntax has a file's own.
+          broken = app.broken_ruby.map(&:file)
+          refusals = refusals.uniq.reject { |refusal| broken.include?(refusal.file) }
+          refusals.each { |refusal| findings.add("gen-refused", refusal.span, refusal.message) }
           return unless app.freshness?
 
           if app.lock == "stale"
@@ -29,8 +32,7 @@ module Cybertrain
           end
           app.gen_check.result.stale.each do |file|
             findings.add("stale-gen", Span.line(file, 1), "not what gen would write",
-                         fixes: [Fix.run("write gen/ again (`cybertrain test` does, first) and commit it",
-                                         "cybertrain test")])
+                         fixes: [Fix.run("write gen/ again and commit it", "cybertrain gen")])
           end
         end
       end

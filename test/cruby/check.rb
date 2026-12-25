@@ -143,14 +143,14 @@ test "spin.lock and gen/ out of date: a finding each, with the command that repa
   assert_equal 1, status
   assert_equal <<~TEXT, out
     gen/routes.rb:1:1: error: not what gen would write [stale-gen]
-      fix: write gen/ again (`cybertrain test` does, first) and commit it (cybertrain test)
+      fix: write gen/ again and commit it (cybertrain gen)
     spin.lock:1:1: error: not what `cybertrain spin lock` would write [stale-lock]
       fix: write it again and commit it (cybertrain spin lock)
     2 errors, 0 warnings
   TEXT
   _, report = json(dir, "--freshness", "--lock=stale")
   assert_equal [], report["skipped"]
-  assert_equal ["cybertrain test", "cybertrain spin lock"], report["findings"].map { |f| f["fixes"][0]["command"] }
+  assert_equal ["cybertrain gen", "cybertrain spin lock"], report["findings"].map { |f| f["fixes"][0]["command"] }
   # Without --freshness neither is looked at.
   assert_equal [0, "", ""], check(dir)
 end
@@ -191,6 +191,84 @@ test "a Ruby without prism: exit 2 and the reason, in both formats" do
   assert_equal [2, KEYS, "unavailable", reason], [status, report.keys, report["status"], report["reason"]]
 end
 
+test "a rule stopped by what should not be so: never passed, never `no problems`" do
+  dir = copy("blog")
+  status, report = json(dir, packages: [])
+  assert_equal [0, "incomplete", []], [status, report["status"], report["findings"]]
+  status, out, = check(dir, "--freshness", packages: [])
+  assert_equal 0, status
+  refute out.include?("no problems")
+  assert_includes out, "not checked: i18n-missing-argument, i18n-missing-key: "
+  assert_match(/nothing found, but only \d+ of \d+ rules checked everything\n\z/, out)
+end
+
+test "Ruby that does not parse, in app, lib, config and bin; not a template of a generator's, nor a test" do
+  dir = copy("blog")
+  files = %w[app/models/tag.rb bin/tool.rb config/more.rb lib/x.rb]
+  (files + %w[lib/tasks/templates/x.rb test/x_test.rb]).each { |file| edit(dir, file) { "x = 1\ndef x(\n" } }
+  status, report = json(dir)
+  assert_equal [1, "failed"], [status, report["status"]]
+  assert_equal files.map { |file| [file, "ruby-syntax", "error", nil] }.sort,
+               report["findings"].map { |f| f.values_at("file", "rule", "severity", "disable") }.sort
+end
+
+test "what config/routes.rb and db/schema.rb print goes to stderr" do
+  dir = copy("blog")
+  edit(dir, "config/routes.rb") { |text| "puts \"drawing\"\nSTDOUT.puts \"it\"\nsystem \"echo out\"\n#{text}" }
+  status, out, err = check(dir, "--format=json")
+  assert_equal [0, "passed"], [status, JSON.parse(out)["status"]]
+  assert_equal %w[drawing it out], err.lines.map(&:chomp).uniq
+end
+
+test "an exit, an abort or any error there: gen refuses it, at its line" do
+  { "exit" => "it calls exit, which ends gen", "abort \"no\"" => "it ends gen: no", "throw :x" => "uncaught throw :x",
+    "raise NotImplementedError, \"later\"" => "later" }.each do |code, message|
+    dir = copy("blog")
+    edit(dir, "config/routes.rb") { |text| "#{code}\n#{text}" }
+    [[], ["--freshness"]].map { |args| Thread.new { json(dir, *args) } }.map(&:value).each do |status, report|
+      assert_equal [1, [["gen-refused", "config/routes.rb", 1, message]]],
+                   [status, report["findings"].map { |f| f.values_at("rule", "file", "line", "message") }]
+    end
+  end
+end
+
+test "a link to nowhere: refused as gen does, or no matter to it" do
+  runs = %w[app/models/gone.rb app/views/articles/gone.html.erb config/locales/gone.yml].map do |file|
+    dir = copy("blog")
+    File.symlink("/nowhere/x", File.join(dir, file))
+    Thread.new { [file, *json(dir, "--freshness")] }
+  end
+  runs.map(&:value).each do |file, status, report|
+    assert_equal [], report["skipped"].map { |skip| skip["reason"] }.grep(/bug/)
+    assert_equal [file, []], [file, report["findings"].map { |f| f.values_at("rule", "file") } - [["gen-refused", file]]]
+    assert_equal report["findings"].size, status
+  end
+end
+
+test "TERM ends it, and the gen it runs" do
+  dir = copy("blog")
+  # Loaded by the check's gen too, a process of its own.
+  edit(dir, "config/routes.rb") { |text| "File.write(\"pid-\#{Process.pid}\", \"\")\nsleep 60 if Dir.glob(\"pid-*\").size > 1\n#{text}" }
+  pid = Process.spawn({ "RUBYOPT" => nil }, RbConfig.ruby, "-E", "UTF-8", "-I#{REPO}", *PACKAGES, "-I#{dir}",
+                      File.join(REPO, "cybertrain/check.rb"), "--freshness", chdir: dir, %i[out err] => File::NULL)
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
+  now = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+  sleep 0.02 until Dir.glob("#{dir}/pid-*").size > 1 || now.call > deadline
+  pids = Dir.glob("#{dir}/pid-*").map { |file| file[/\d+\z/].to_i }
+  assert_equal [2, true], [pids.size, pids.include?(pid)]
+  Process.kill(:TERM, pid)
+  _, status = Process.wait2(pid)
+  assert_equal 143, status.exitstatus
+  gone = lambda do |one|
+    Process.kill(0, one)
+    File.read("/proc/#{one}/stat").match?(/\) Z/) # ended, and not yet collected
+  rescue Errno::ESRCH, Errno::ENOENT
+    true
+  end
+  sleep 0.02 until pids.all?(&gone) || now.call > deadline
+  assert pids.all?(&gone), "gen's process ended too"
+end
+
 test "a failure of its own is 2, never 1" do
   dir = copy("blog")
   broken = File.join(ROOT, "broken")
@@ -198,13 +276,15 @@ test "a failure of its own is 2, never 1" do
   File.write(File.join(broken, "cybertrain/check/report.rb"), "raise \"broken\"\n")
   status, out, err = check(dir, ruby: ["-I#{broken}"])
   assert_equal [2, "", "rules not checked: RuntimeError: broken\n"], [status, out, err]
+  status, report = json(dir, ruby: ["-I#{broken}"])
+  assert_equal [2, KEYS, "unavailable", "RuntimeError: broken"], [status, report.keys, report["status"], report["reason"]]
 end
 
 test "without the framework's packages, the translations alone are not checked, and nothing fails" do
   dir = copy("blog")
   edit(dir, SHOW) { |text| "<%= render component: \"nope\" %><%= t(\"nope.gone\") %>\n#{text}" }
   status, report = json(dir, packages: [])
-  assert_equal [1, ["template-component"]], [status, report["findings"].map { |f| f["rule"] }]
+  assert_equal [1, ["template-component"], "failed"], [status, report["findings"].map { |f| f["rule"] }, report["status"]]
   assert_equal %w[i18n-missing-argument i18n-missing-key], report["skipped"].map { |skip| skip["rule"] } - %w[stale-lock stale-gen]
 end
 

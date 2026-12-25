@@ -13,8 +13,9 @@ ok   after_action, rescue_from, and a concern's
 ok   one line in a parent of every controller is one finding
 ok   a disable comment beside the callback
 ok   callbacks that are right, or never run
+ok   a controller of a module whose parent has its own name
 ok   a parent's callback that only its children define
 ok   a callback of a controller not read to its end is left alone
 ok   what a controller is made of
 ok   what a template is rendered with
-19 tests, 69 assertions, 0 failures
+20 tests, 70 assertions, 0 failures

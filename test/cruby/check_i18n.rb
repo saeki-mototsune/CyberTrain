@@ -72,6 +72,14 @@ test "a lazy key: by the template's own name, partials and components too" do
                app.findings.map { |found| found[/error.*/] }.sort
 end
 
+test "a key only a little like others: no name suggested, no edit; like two alike: both, no edit" do
+  finding = page('<%= t("words.hat") %>').report.findings[0]
+  assert_equal [[], []], [finding.did_you_mean, finding.fixes.flat_map(&:edits)]
+  words = { "config/locales/more.en.yml" => "en:\n  words:\n    card_a: \"1\"\n    card_b: \"2\"\n" }
+  finding = page('<%= t("words.card_c") %>', words).report.findings[0]
+  assert_equal [%w[words.card_a words.card_b], []], [finding.did_you_mean, finding.fixes.flat_map(&:edits)]
+end
+
 test "a key that is no text: plural forms without count:, a group, a list" do
   message = "#{SHOW}:1 error i18n-missing-key: "
   assert_equal ["#{message}words.items holds plural forms, and the call gives no count:"], page('<%= t("words.items") %>').findings

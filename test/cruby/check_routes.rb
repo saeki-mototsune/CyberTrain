@@ -168,7 +168,7 @@ test "a file that does not parse: silent, and said" do
     report = page("<%= back_path(1) %>", HELPER => "module LinksHelper\n#{use}end\n", file => text).report
     found = report.findings.map { |finding| [finding.rule, finding.file] }
     # A template does not hide what the Ruby does.
-    assert_equal file.end_with?(".rb") ? [] : [["route-unknown-helper", HELPER], ["template-syntax", file]], found
+    assert_equal file.end_with?(".rb") ? [["ruby-syntax", file]] : [["route-unknown-helper", HELPER], ["template-syntax", file]], found
     assert report.unjudged.positive?
     assert report.skipped.any? { |skip| skip.rule == "route-unknown-helper" && skip.reason == "#{file} does not parse" }
   end
@@ -176,10 +176,10 @@ end
 
 test "silent, in Ruby: a local variable, defined?, a receiver, the framework's methods, and test/" do
   app = helper("  def a\n    back_path = \"/\"\n    back_path\n  end\n\n  def b(back_path) = back_path\n\n" \
-               "  def c = defined?(other_path) ? 1 : 2\n\n  def d(x) = x.other_path\n\n  def e = blob_path",
+               "  def c = defined?(other_path) ? other_path : 2\n\n  def d(x) = x.other_path\n\n  def e = blob_path",
                "app/models/shelf.rb" => "module Shelf\n  def self.x = other_path\nend\n",
                "test/x_test.rb" => "nope_path\n")
-  assert_equal [[], 0], [app.findings, app.unjudged]
+  assert_equal [[], 1], [app.findings, app.unjudged]
 end
 
 Cybertrain::Test.run!

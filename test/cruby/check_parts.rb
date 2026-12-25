@@ -200,6 +200,7 @@ test "a family that crashes is skipped with the reason; the others go on and the
   found = report({ "app/models/post.rb" => "x = 1 # cybertrain:disable crashing -- not judged\n" }, families: [Crashing, Marked])
   assert_equal [], lines(found)
   assert_equal 0, found.exit_status
+  assert_equal "incomplete", JSON.parse(found.to_json)["status"]
   assert found.to_text.start_with?("not checked: crashing: a bug in the check, please report it: NoMethodError: ")
   found = report({ "app/models/post.rb" => "marked!\n" }, families: [Crashing, Marked])
   assert_equal ["app/models/post.rb:1:1 error marked: marked"], lines(found)
@@ -220,7 +221,7 @@ end
 test "every rule has a family, a name of its own and a severity" do
   ids = Rules.all.map(&:id)
   assert_equal ids.uniq, ids
-  assert_equal %w[gen-refused stale-lock stale-gen template-syntax template-missing-partial
+  assert_equal %w[gen-refused stale-lock stale-gen ruby-syntax template-syntax template-missing-partial
                   render-missing-template template-strict-locals template-component template-unknown-helper
                   template-helper-arguments route-unknown-helper route-helper-arguments
                   route-missing-action callback-undefined-method i18n-missing-argument i18n-missing-key

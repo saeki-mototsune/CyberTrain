@@ -77,6 +77,15 @@ test "a disable comment beside it" do
   app = show('<%# cybertrain:disable template-missing-partial -- written tomorrow %><%= render "gone" %>')
   assert_equal [], app.findings
   assert_equal 1, app.report.disabled
+  app = show('<% # cybertrain:disable template-missing-partial -- written tomorrow %><%= render "gone" %>')
+  assert_equal [[], 1], [app.findings, app.report.disabled]
+end
+
+test "a template that is not UTF-8: said at its place" do
+  app = CheckApp.of("blog", "app/views/articles/_old.html.erb" => "ok\ncaf\xE9\n")
+  found = app.report.findings
+  assert_equal [["template-syntax", "error", "app/views/articles/_old.html.erb", 2, 4]],
+               found.map { |one| [one.rule, one.severity, one.file, one.line, one.column] }
 end
 
 test "partials that are there, by every way to name one" do
@@ -139,6 +148,8 @@ test "in a mail's text part, a partial's text file" do
   app = CheckApp.of("blog", mail.merge("app/views/news_mailer/_foot.text.erb" => nil))
   assert_equal ["app/views/news_mailer/weekly.text.erb:1 error template-missing-partial: no partial \"foot\": " \
                 "app/views/news_mailer/_foot.text.erb does not exist"], app.findings
+  # _foot.html.erb is there, which is no help: no edit to the name it has.
+  assert_equal [[], []], [one(app).did_you_mean, one(app).fixes.flat_map(&:edits)]
 end
 
 # --- render-missing-template ----------------------------------------------------
@@ -228,6 +239,56 @@ test "a parent's render, judged for the controllers that run it" do
   assert_silent CheckApp.of("blog", files), 1
   assert_equal ["#{parent}:3 error render-missing-template: no template \"page\": app/views/helps/page.html.erb does not exist"],
                CheckApp.of("blog", files.merge("app/views/helps/page.html.erb" => nil)).findings
+end
+
+# TagsController, whose routes draw index alone, with these files besides.
+def tags(code, files = {})
+  CheckApp.of("blog", { "app/controllers/tags_controller.rb" => "class TagsController < ApplicationController\n#{code}end\n",
+                        "config/routes.rb" => ["  root ", "  resources :tags, only: [:index]\n  root "] }.merge(files))
+end
+TAGS = "app/controllers/tags_controller.rb"
+INDEX = "  def index = render(plain: \"tags\")\n"
+
+def severities(app) = app.report.findings.map { |found| [found.rule, found.severity] }
+
+test "what no routed action surely runs: warnings, and errors once one does" do
+  strict = { "app/views/tags/_row.html.erb" => "<%# locals: (tag:) %>\n<%= tag %>\n",
+             "app/views/tags/page.html.erb" => "page\n" }
+  { "render :gone" => "render-missing-template", "render partial: \"gone\"" => "template-missing-partial",
+    "render partial: \"row\", locals: {}" => "template-strict-locals",
+    "render :page, layout: \"gone\"" => "render-missing-template" }.each do |call, rule|
+    made = "  def answer_gone\n    #{call}\n  end\n"
+    assert_equal [call, [[rule, "warning"]]], [call, severities(tags(INDEX + made, strict))]
+    assert_equal [call, [[rule, "error"]]], [call, severities(tags("  before_action :answer_gone\n#{INDEX}#{made}", strict))]
+    assert_equal [call, [[rule, "error"]]], [call, severities(tags("  before_action { #{call} }\n#{INDEX}", strict))]
+  end
+end
+
+test "a parent's action its only routed child overrides: a warning" do
+  crud = { "app/controllers/crud_controller.rb" => "class CrudController < ApplicationController\n  def index\n    render :gone\n  end\nend\n" }
+  code = "class TagsController < CrudController\n"
+  own = tags("", crud.merge(TAGS => "#{code}#{INDEX}end\n"))
+  assert_equal [["render-missing-template", "warning"]], severities(own)
+  assert_equal [["render-missing-template", "error"]], severities(own.change(TAGS, "#{code}end\n"))
+end
+
+test "a declared layout there is not: an error only where an action uses it" do
+  declared = "  layout \"gone\"\n"
+  page = { "app/views/tags/page.html.erb" => "page\n" }
+  assert_equal [["render-missing-template", "error"]], severities(tags("#{declared}  def index = render(:page)\n", page))
+  ["render(html: \"x\", layout: false)", "render(html: \"x\", layout: \"application\")", "render(plain: \"x\")"].each do |call|
+    assert_equal [call, [["render-missing-template", "warning"]]], [call, severities(tags("#{declared}  def index = #{call}\n"))]
+  end
+end
+
+test "pages and layouts named with their .erb" do
+  page = { "app/views/tags/row.html.erb" => "row\n", "app/views/tags/feed.turbo_stream.erb" => "feed\n",
+           "app/views/layouts/print.html.erb" => "<%= yield %>\n" }
+  assert_silent tags("  layout \"print.html.erb\"\n  def index\n    return render(\"feed.turbo_stream.erb\", layout: false) if params[:x]\n\n" \
+                     "    render \"row.html.erb\", layout: \"print.html.erb\"\n  end\n", page)
+  app = tags("  def index = render(\"rwo.html.erb\")\n", page)
+  assert_equal ["#{TAGS}:2 error render-missing-template: no template \"rwo.html.erb\": app/views/tags/rwo.html.erb does not exist"],
+               app.findings
 end
 
 # --- template-strict-locals -------------------------------------------------------
@@ -376,14 +437,14 @@ test "nothing is judged while something cannot be read, or changes how rendering
     { "lib/patch.rb" => "Cybertrain::Views.views_root = \"other\"\n" }
   ].each do |files|
     report = show(wrong, files).report
-    assert_equal [], report.findings.reject { |finding| finding.rule == "template-syntax" }
+    assert_equal [], report.findings.reject { |finding| finding.rule.end_with?("-syntax") }
     # It is said, and no comment for a rule is called unused meanwhile.
     skipped = report.skipped.select { |skip| skip.rule == "template-unknown-helper" }
     broken = files.keys.first.match?(/broken|bad/)
     assert_equal [broken ? "#{files.keys.first} does not parse" : skipped[0].reason, !broken], [skipped[0].reason, skipped[0].expected]
     assert report.unjudged.positive?
     comment = "<%# cybertrain:disable template-unknown-helper -- x %>\n<%= zebra %>"
-    assert_equal [], show(comment, files).report.findings.reject { |finding| finding.rule == "template-syntax" }
+    assert_equal [], show(comment, files).report.findings.reject { |finding| finding.rule.end_with?("-syntax") }
   end
   # A feature of the application's own, whose helpers no list has.
   assert_silent show("<%= zebra(1) %>", "lib/zoo.rb" => "class Zoo < Cybertrain::Feature\n  def feature_helper?(name) = name.size > 4\nend\n")

@@ -35,6 +35,17 @@ module Cybertrain
         @result ||= read
       end
 
+      # Ends it, when nobody waits for what it finds: it only reads.
+      def stop
+        return nil if @result
+
+        Process.kill(:KILL, @pid)
+        Process.wait(@pid)
+        nil
+      rescue SystemCallError
+        nil
+      end
+
       private
 
       def run(output, failure)
@@ -46,11 +57,13 @@ module Cybertrain
         status = 0
         begin
           load File.join(@root, "bin/gen.rb")
-        rescue SystemExit => e
-          status = e.status
         rescue Exception => e # whatever stops gen: `cybertrain test` would stop on it too
-          status = 1
-          failure.write([e.message.to_s.scrub[0, LIMIT], *e.backtrace.to_a.first(20)].join("\0"))
+          status = e.is_a?(SystemExit) ? e.status : 1
+          # gen exits by itself; anything else that does stops it.
+          unless e.is_a?(SystemExit) && Refusal.place(e.backtrace.to_a, @root).nil?
+            status = 1
+            failure.write([Refusal.text(e, @root).scrub[0, LIMIT], *e.backtrace.to_a.first(20)].join("\0"))
+          end
         end
         failure.close
         exit!(status)
@@ -67,7 +80,10 @@ module Cybertrain
         # gen prints some refusals instead of raising them.
         if !ok && message.nil? && stale.empty?
           printed, notes = notes.partition { |line| line.match?(Refusal::PLACED) }
-          printed, notes = [[notes.join("\n")], []] if printed.empty?
+          if printed.empty?
+            printed, notes = [[notes.join("\n")], []]
+            printed = ["gen ends with an error and does not say why"] if printed[0].empty?
+          end
           refusals = printed.map { |line| Refusal.read(line, [], @root, "bin/gen.rb") }
         end
         Result.new(stale, refusals, notes)

@@ -12,13 +12,22 @@ module Cybertrain
       # The application's directories that hold no source of its own.
       NOT_SOURCE = %w[gen build dist tmp log storage public test node_modules].freeze
 
+      # The names of the framework's methods, of any class.
+      def self.framework_methods
+        @framework_methods ||= Dir.glob("#{FRAMEWORK}/cybertrain/**/*.rb").flat_map do |file|
+          text = File.read(file, encoding: "UTF-8")
+          text.scan(/\bdef (?:self\.)?([a-zA-Z_]\w*[?!=]?)/).flatten +
+            text.scan(/^\s*attr_\w+ ([^#\n]*)/).flat_map { |(names)| names.scan(/:(\w+)/).flatten }
+        end.to_set
+      end
+
       # @param root [String] the application's directory
       def initialize(root)
         @root = root
       end
 
       # Whether a method of the framework, of any class, is named name.
-      def framework_method?(name) = framework_methods.include?(name)
+      def framework_method?(name) = Elsewhere.framework_methods.include?(name)
 
       # Whether one of them may answer name: the word stands there, or a
       # package or a file of the application's answers names by code.
@@ -58,14 +67,6 @@ module Cybertrain
       def own_texts
         named = package_dirs.select { |dir| dependencies.any? { |name| package?(dir, name) } }
         (package_files(named) + other_files).uniq.map { |file| text(file) }
-      end
-
-      def framework_methods
-        @framework_methods ||= Dir.glob("#{FRAMEWORK}/cybertrain/**/*.rb").flat_map do |file|
-          text = File.read(file, encoding: "UTF-8")
-          text.scan(/\bdef (?:self\.)?([a-zA-Z_]\w*[?!=]?)/).flatten +
-            text.scan(/^\s*attr_\w+ ([^#\n]*)/).flat_map { |(names)| names.scan(/:(\w+)/).flatten }
-        end.to_set
       end
 
       def missing_package?

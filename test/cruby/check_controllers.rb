@@ -180,6 +180,13 @@ test "callbacks that are right, or never run" do
   RUBY
 end
 
+test "a controller of a module whose parent has its own name" do
+  admin = "app/controllers/admin/articles_controller.rb"
+  app = CheckApp.of("blog", admin => "module Admin\n  class ArticlesController < ArticlesController\n" \
+                                     "    before_action :set_article, only: [:destroy]\n  end\nend\n")
+  assert_silent app
+end
+
 test "a parent's callback that only its children define" do
   assert_silent CheckApp.of("blog", {
     "app/controllers/pages_controller.rb" => "class PagesController < ApplicationController\n  before_action :load_page\nend\n",

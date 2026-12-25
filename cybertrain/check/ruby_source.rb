@@ -16,9 +16,37 @@ module Cybertrain
       # Prism's ProgramNode; of a file that is not valid?, only a guess.
       def tree = @result.value
 
-      # A rule passes over a file that is not: Ruby and Spinel both say so
-      # themselves.
+      # A rule passes over a file that is not (ruby-syntax reports it).
       def valid? = @result.errors.empty? && @text.valid_encoding?
+
+      # Whether the Ruby that runs this does not take the file either: a
+      # Prism as old as Ruby 3.3's refuses some code that is right.
+      def refused?
+        return false if valid?
+        return true unless defined?(RubyVM::InstructionSequence)
+
+        verbose = $VERBOSE
+        $VERBOSE = nil
+        RubyVM::InstructionSequence.compile(@text, @file)
+        false
+      rescue SyntaxError, ArgumentError, EncodingError
+        true
+      ensure
+        $VERBOSE = verbose
+      end
+
+      # The place and the words of the first error of a file that is not valid?.
+      def error_span
+        return Check.encoding_span(@file, @text) unless @text.valid_encoding?
+
+        span(@result.errors.first.location)
+      end
+
+      def error_message
+        return Check::NOT_UTF8 unless @text.valid_encoding?
+
+        "it does not parse: #{@result.errors.first.message}"
+      end
 
       # The span of a Prism node, or of one of its locations (`message_loc`).
       def span(place)

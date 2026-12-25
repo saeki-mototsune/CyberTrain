@@ -64,9 +64,9 @@ module Cybertrain
       # The disable comments' places (Disables): the comment tags.
       # @return [Array<Array(String, Span)>] the text and the whole tag
       def comments
-        @tokens.select { |token| token.kind == :comment }.map do |token|
+        @tokens.select { |token| comment?(token) }.map do |token|
           from = @text.rindex("<%", source_offset(token.src_at))
-          [token.tag_text, Span.new(@file, position(from), position(tag_end(token)))]
+          [token.tag_text.sub(/\A#+\s*/, ""), Span.new(@file, position(from), position(tag_end(token)))]
         end
       end
 
@@ -77,6 +77,11 @@ module Cybertrain
       end
 
       private
+
+      # `<%# x %>`, and `<% # x %>`, whose code is a Ruby comment alone.
+      def comment?(token)
+        token.kind == :comment || (token.kind == :code && token.tag_text.match?(/\A#.*\z/))
+      end
 
       def tag_lines
         @tag_lines ||= @tokens.reject { |token| token.kind == :text }.map do |token|

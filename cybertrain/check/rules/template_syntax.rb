@@ -10,6 +10,10 @@ module Cybertrain
 
         def self.run(app, findings)
           app.templates.each do |source|
+            unless source.text.valid_encoding?
+              findings.add("template-syntax", Check.encoding_span(source.file, source.text), NOT_UTF8)
+              next
+            end
             error = source.error
             next if error.nil?
 

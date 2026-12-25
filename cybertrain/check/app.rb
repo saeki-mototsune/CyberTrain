@@ -29,8 +29,10 @@ module Cybertrain
       # Raised by a fact gen refuses to give; a family lets it pass.
       Unavailable = Class.new(StandardError)
 
-      # Every way gen says no, besides a printed line.
-      REFUSALS = [ArgumentError, Gen::ComponentScan::Error, Gen::HelperScan::Error, Gen::JobScan::Error,
+      # Every way gen says no, besides a printed line; a SystemCallError is
+      # that of a file it cannot read.
+      REFUSALS = [ArgumentError, SystemCallError,
+                  Gen::ComponentScan::Error, Gen::HelperScan::Error, Gen::JobScan::Error,
                   Gen::MailboxScan::Error, Gen::MailerScan::Error, Gen::ModelScan::Error, Gen::TaskScan::Error].freeze
 
       # What gen checks that no rule reads: gen-refused asks for each.
@@ -38,6 +40,9 @@ module Cybertrain
 
       # The directories whose Ruby is the application's, gen/ not among them.
       RUBY_DIRS = %w[app lib config db bin test].freeze
+      # Files of theirs that may be text for a program of the application's,
+      # by their names: what does not parse there is no mistake.
+      TEXTS = %r{\Alib/(?:.*/)?templates/}
 
       # @return [Array<Refusal>]
       attr_reader :refusals
@@ -91,6 +96,7 @@ module Cybertrain
       def controllers
         fact(:controllers, "app/controllers") do
           found = Gen::ControllerScan.scan_dir("./app/controllers")
+          @controller_files = found.map(&:file)
           Gen::ControllerValidation.validate_controllers(found, controller_concerns, helpers)
           found
         end
@@ -98,7 +104,9 @@ module Cybertrain
 
       # The concerns of app/controllers.
       def controller_concerns
-        fact(:controller_concerns, "app/controllers") { Gen::ConcernScan.scan_dir("./app/controllers") }
+        fact(:controller_concerns, "app/controllers") do
+          Gen::ConcernScan.scan_dir("./app/controllers", @controller_files || [])
+        end
       end
 
       # The modules of app/helpers.
@@ -168,6 +176,7 @@ module Cybertrain
       # A refusal does not end it; anything else a scanner raises does not
       # either, and is left to the family that needs the fact.
       def read_declarations
+        templates
         ([:routes, :schema, :controllers, :components, :models] + OTHER_DECLARATIONS).each do |name|
           OTHER_DECLARATIONS.include?(name) && name != :locales ? other_declaration(name) : public_send(name)
         rescue StandardError
@@ -184,8 +193,12 @@ module Cybertrain
         @templates ||= [["app/views", ""], ["app/components", "__components/"]].flat_map do |dir, prefix|
           Gen::ViewsEmitter.view_files(dir).map do |name|
             TemplateSource.new("#{prefix}#{name}", "#{dir}/#{name}", File.read("#{dir}/#{name}", encoding: "UTF-8"))
+          rescue SystemCallError => e
+            # A dangling link: no template, and a build stops at it.
+            @refusals << Refusal.read(Refusal.text(e, @root), [], @root, "#{dir}/#{name}")
+            nil
           end
-        end
+        end.compact
       end
 
       # The paths of the application's Ruby files, sorted.
@@ -199,11 +212,19 @@ module Cybertrain
         @sources[file] ||= RubySource.new(file, File.read(file, encoding: "UTF-8"))
       end
 
+      # Those that do not parse, the tests aside.
+      # @return [Array<RubySource>]
+      def broken_ruby
+        @broken_ruby ||= ruby_files.reject { |file| file.start_with?("test/") || file.match?(TEXTS) }
+                                   .map { |file| ruby(file) }.select(&:refused?)
+      end
+
       # The sources that hold a disable comment, or the word at least: the
       # others are not parsed for it.
       def commented_sources
         ruby = ruby_files.select { |file| mentions?(file) }.map { |file| ruby(file) }
-        yaml = Gen::LocaleScan.locale_files(".", Gen::LocaleScan::DIR).select { |file| mentions?(file) }
+        yaml = Gen::LocaleScan.locale_files(".", Gen::LocaleScan::DIR)
+                               .select { |file| File.file?(file) && mentions?(file) }
         templates.select { |source| source.text.b.include?(Disables::WORD) } + ruby +
           yaml.map { |file| YamlSource.new(file, File.read(file, encoding: "UTF-8")) }
       end
@@ -220,7 +241,7 @@ module Cybertrain
           begin
             known = [yield, nil]
           rescue *REFUSALS => e
-            @refusals << Refusal.read(e.message, e.backtrace.to_a, @root, place)
+            @refusals << Refusal.read(Refusal.text(e, @root), e.backtrace.to_a, @root, place)
             known = [nil, "gen refuses #{place}"]
           end
           @facts[name] = known
@@ -230,12 +251,14 @@ module Cybertrain
         known[0]
       end
 
-      # Runs one of the data files. Whatever its code raises is the
-      # application's mistake, gen's to refuse.
+      # Runs one of the data files. Whatever its code raises, `exit` too, is
+      # the application's mistake, gen's to refuse.
       def load_data(file)
         load(File.join(@root, file)) if File.file?(file)
-      rescue ScriptError, StandardError => e
-        refused = ArgumentError.new(e.message)
+      rescue SignalException, NoMemoryError
+        raise
+      rescue Exception => e
+        refused = ArgumentError.new(Refusal.text(e, @root))
         refused.set_backtrace(e.backtrace)
         raise refused
       end

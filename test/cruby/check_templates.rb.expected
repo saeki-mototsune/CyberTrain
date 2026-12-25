@@ -2,6 +2,7 @@ ok   a partial there is not, and its one edit
 ok   a partial of another directory: the name it is there by
 ok   missing partials in a collection's spacer, a stream tag and Ruby
 ok   a disable comment beside it
+ok   a template that is not UTF-8: said at its place
 ok   partials that are there, by every way to name one
 ok   a computed name is left alone, and what it may name is not called missing
 ok   a partial only a computed name may reach: warnings
@@ -16,6 +17,10 @@ ok   an action that answers nothing: a warning, only where nothing could answer
 ok   templates that are there, in each format and by every way to name one
 ok   render on another object, and by a class nothing routes to
 ok   a parent's render, judged for the controllers that run it
+ok   what no routed action surely runs: warnings, and errors once one does
+ok   a parent's action its only routed child overrides: a warning
+ok   a declared layout there is not: an error only where an action uses it
+ok   pages and layouts named with their .erb
 ok   a misspelled local: one finding, repaired by its edit
 ok   locals missing and unknown, from Ruby and in locals:
 ok   locals that are right, or not to be read
@@ -35,4 +40,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-37 tests, 138 assertions, 0 failures
+42 tests, 163 assertions, 0 failures

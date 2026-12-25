@@ -43,6 +43,7 @@ module CheckApp
     def text(file) = File.read(path(file), encoding: "UTF-8")
 
     def change(file, change)
+      @report = nil
       return FileUtils.rm_f(path(file)) if change.nil?
 
       before = File.file?(path(file)) ? text(file) : +""
@@ -59,8 +60,10 @@ module CheckApp
       self
     end
 
+    # What the rules find in it as it is now: a test may ask for it many
+    # times, and they run again only once a file is changed.
     def report
-      Dir.chdir(@dir) do
+      @report ||= Dir.chdir(@dir) do
         Cybertrain::Check::Session.new(Cybertrain::Check::App.new(@dir)).report
       end
     end
@@ -88,6 +91,7 @@ module CheckApp
         end
         File.write(path(file), lines.join)
       end
+      @report = nil
       self
     end
   end

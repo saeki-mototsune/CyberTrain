@@ -111,6 +111,10 @@ module Cybertrain
         return @helper_methods[class_name] if @helper_methods.key?(class_name)
 
         info = Gen::ConcernScan.controller_named(@infos, class_name)
+        # `class ArticlesController < ArticlesController` in a module: gen
+        # takes it for its own parent.
+        return @helper_methods[class_name] = nil if info && info.superclass_name == class_name
+
         own = info && Gen::ControllerValidation.helper_defs_of(info, @infos, @concerns, @helpers)
         above = info && (helper_methods(info.superclass_name) || {})
         @helper_methods[class_name] = own && above.merge(own.to_h { |found| [found.name, found] })

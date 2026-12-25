@@ -103,11 +103,16 @@ module Cybertrain
         report = Session.new(app, enable: @enable, strict: @strict).report
         gen_check&.result&.notes&.each { |line| @err.puts line }
         report
+      ensure
+        gen_check&.stop
       end
 
       def clean_line(report)
-        count = Rules.all.size - report.skipped.size
-        line = "no problems: spin.lock and gen/ are current, #{count} rules checked"
+        all = Rules.all.size
+        count = all - report.skipped.size
+        line = if report.incomplete? then "nothing found, but only #{count} of #{all} rules checked everything"
+               else "no problems: spin.lock and gen/ are current, #{count} rules checked"
+               end
         line += " (#{report.disabled} disabled)" if report.disabled.positive?
         line
       end
@@ -147,7 +152,7 @@ module Cybertrain
           findings.gaps.uniq(&:rule).each do |gap|
             @enabled.delete(gap.rule)
             # `build` and `test` do not say each time what is no mistake.
-            @skipped << Report::Skip.new(gap.rule, gap.reason, gap.lasting && !@app.freshness?)
+            @skipped << Report::Skip.new(gap.rule, gap.reason, gap.lasting && !@app.freshness?, gap.lasting)
           end
         end
         left, disabled = apply_comments(found)

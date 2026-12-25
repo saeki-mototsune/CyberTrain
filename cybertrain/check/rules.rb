@@ -48,6 +48,7 @@ end
 
 require "cybertrain/check/disables"
 require "cybertrain/check/rules/generated"
+require "cybertrain/check/rules/ruby_syntax"
 require "cybertrain/check/rules/template_syntax"
 require "cybertrain/check/rules/rendering"
 require "cybertrain/check/rules/components"
@@ -59,7 +60,8 @@ require "cybertrain/check/rules/translations"
 module Cybertrain
   module Check
     module Rules
-      @families = [Generated, TemplateSyntax, Rendering, Components, HelperCalls, RouteHelpers, Actions, Translations]
+      @families = [Generated, RubySyntax, TemplateSyntax, Rendering, Components, HelperCalls, RouteHelpers, Actions,
+                   Translations]
     end
   end
 end

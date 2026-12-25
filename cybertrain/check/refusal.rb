@@ -18,10 +18,35 @@ module Cybertrain
         placed = text.match(PLACED)
         return new(placed[1], placed[2].to_i, placed[3].strip) if placed
 
-        own = frames.filter_map { |frame| frame.delete_prefix("#{root}/").match(/\A(?:\.\/)?((?:config|db|lib|bin)\/[^:]+):(\d+)/) }.first
+        own = place(frames, root)
         return new(own[1], own[2].to_i, text.strip) if own
 
         new(fallback, 1, text.strip)
+      end
+
+      # What stopped gen, in words, for an exception that is none of gen's
+      # own refusals: a file it cannot read (a dangling link), or an `exit`
+      # in one of the application's.
+      def self.text(error, root)
+        case error
+        when SystemExit
+          error.message == "exit" ? "it calls exit, which ends gen" : "it ends gen: #{error.message}"
+        when SystemCallError
+          path = error.message[/ - (.+)\z/m, 1].to_s.delete_prefix("#{root}/").delete_prefix("./")
+          return error.message if path.empty? || place(error.backtrace.to_a, root)
+
+          "#{path}:1: cannot be read: #{error.message[/\A[^@]+/].strip}"
+        else error.message
+        end
+      end
+
+      # The first of the frames that is in the application, but for bin/gen.rb,
+      # which every one of gen's own passes through.
+      def self.place(frames, root)
+        places = frames.filter_map do |frame|
+          frame.delete_prefix("#{root}/").match(/\A(?:\.\/)?((?:config|db|lib|bin)\/[^:]+):(\d+)/)
+        end
+        places.find { |found| found[1] != "bin/gen.rb" }
       end
 
       def span = Span.line(file, line)
