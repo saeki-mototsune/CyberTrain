@@ -13,7 +13,9 @@ module Cybertrain
   # CYBERTRAIN_SESSION_PARTITIONED, CYBERTRAIN_MAX_PAGE, CYBERTRAIN_HTTP_ALLOW_PRIVATE,
   # CYBERTRAIN_WORKER, CYBERTRAIN_I18N_DEFAULT_LOCALE, CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS,
   # CYBERTRAIN_AUTH_LOCKOUT_PERIOD, CYBERTRAIN_AUTH_REMEMBER_FOR,
-  # CYBERTRAIN_AUTH_IDLE_TIMEOUT, CYBERTRAIN_TEST_CLOCK); config/app.rb then adjusts them:
+  # CYBERTRAIN_AUTH_IDLE_TIMEOUT, CYBERTRAIN_AGENT_RATE_LIMIT,
+  # CYBERTRAIN_AGENT_FAILURE_LIMIT, CYBERTRAIN_OPENAPI_PATH,
+  # CYBERTRAIN_TEST_CLOCK); config/app.rb then adjusts them:
   #
   #   Cybertrain.configure do |c|
   #     c.port = 3000
@@ -1422,6 +1424,43 @@ module Cybertrain
     # @api public
     attr_accessor :auth_idle_timeout
 
+    # Requests a program may make with one access token in a minute
+    # (`agent:` in config/routes.rb), `60`, from
+    # `CYBERTRAIN_AGENT_RATE_LIMIT`; past it the answer is 429. `0` turns the
+    # limit off. A controller's own `rate_limit` counts besides.
+    # @return [Integer]
+    # @api public
+    attr_accessor :agent_rate_limit
+
+    # Requests with an access token that is not valid that one client address
+    # may make in a minute, `20`, from `CYBERTRAIN_AGENT_FAILURE_LIMIT`; past
+    # it every request with an access token from that address is answered 429
+    # until the minute is over. `0` turns the limit off.
+    # @return [Integer]
+    # @api public
+    attr_accessor :agent_failure_limit
+
+    # The path of the OpenAPI document of what a program may call (`agent:`
+    # in config/routes.rb), `"/openapi.json"`, from `CYBERTRAIN_OPENAPI_PATH`
+    # (an empty value, or `c.openapi_path = ""`, turns it off). Only a
+    # request with a valid access token gets it. Without a token, a route or
+    # a public/ file of the application's at that path answers as ever, and
+    # where there is none the answer is 401. Must start with "/" and not be
+    # the path of an action a program may call.
+    # @return [String]
+    # @api public
+    attr_accessor :openapi_path
+
+    # The path of the MCP server, where an AI agent finds the actions a
+    # program may call (`agent:` in config/routes.rb) as its tools,
+    # `"/mcp"`, from `CYBERTRAIN_AGENT_PATH` (an empty value, or
+    # `c.agent_path = ""`, turns it off). Every request to it needs a valid
+    # access token. Must start with "/" and not be the path of a route of
+    # the application's.
+    # @return [String]
+    # @api public
+    attr_accessor :agent_path
+
     # The locales in effect: {#i18n_available_locales}, or just
     # {#i18n_default_locale} when that is empty.
     # @return [Array<Symbol>]
@@ -1806,6 +1845,11 @@ module Cybertrain
       @auth_failure_min_time = -1.0
       @auth_remember_for = Config.env_int("CYBERTRAIN_AUTH_REMEMBER_FOR", 2_592_000)
       @auth_idle_timeout = Config.env_int("CYBERTRAIN_AUTH_IDLE_TIMEOUT", 604_800)
+      @agent_rate_limit = Config.env_int("CYBERTRAIN_AGENT_RATE_LIMIT", 60)
+      @agent_failure_limit = Config.env_int("CYBERTRAIN_AGENT_FAILURE_LIMIT", 20)
+      # An empty variable turns either off, as for health_path.
+      @openapi_path = ENV["CYBERTRAIN_OPENAPI_PATH"] || "/openapi.json"
+      @agent_path = ENV["CYBERTRAIN_AGENT_PATH"] || "/mcp"
     end
 
     # Declares the application's Content Security Policy: yields it to the

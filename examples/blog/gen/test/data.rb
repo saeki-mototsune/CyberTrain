@@ -7,6 +7,8 @@ require "cybertrain/test/database"
 module Gen
   module TestData
     TABLES = [
+      "agent_events",
+      "agent_tokens",
       "articles",
       "comments",
       "sessions",

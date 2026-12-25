@@ -1,0 +1,19 @@
+200 {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"blog","version":"v12"}}}
+200 {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"params.protocolVersion must be a string"}}
+ok   initialize agrees on a version, and opens no session
+ok   notifications/initialized is a 202 without a body
+ok   ping is answered with nothing
+ok   a client that sends no version header after initialize is served
+200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{\"articles\":[{\"id\":1,\"title\":\"a \\\"b\\\" é\"}]}"}],"isError":false,"structuredContent":{"articles":[{"id":1,"title":"a \"b\" é"}]}}}
+200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Not Found. Check the id."}],"isError":true}}
+200 {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Unknown tool: nothing"}}
+ok   a tool is called without the headers of the later protocol
+400 {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"params._meta needs io.modelcontextprotocol/protocolVersion and io.modelcontextprotocol/clientCapabilities"}}
+400 {"jsonrpc":"2.0","id":1,"error":{"code":-32020,"message":"MCP-Protocol-Version is 2026-07-28, which has no initialize"}}
+ok   a version the server does not have is a 400
+ok   _meta that names an earlier version is served as that version
+200 {"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Unknown method: resources/list"}}
+200 {"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Unknown method: server/discover"}}
+400 {"jsonrpc":"2.0","error":{"code":-32600,"message":"A batch is not taken: send one message in each request"}}
+ok   an unknown method is an error of the protocol, a batch is not taken
+8 tests, 23 assertions, 0 failures

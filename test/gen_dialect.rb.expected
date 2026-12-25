@@ -70,4 +70,4 @@ wrote gen/app.rb
 ok   gen on a MySQL app stops at a partial index, writing nothing; on SQLite it goes on
 ok   the generated account test makes its notes table in the adapter's DDL
 ok   the generated lockout UPDATE sets the lock first on MySQL, which assigns left to right
-25 tests, 109 assertions, 0 failures
+25 tests, 111 assertions, 0 failures

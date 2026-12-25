@@ -10,6 +10,12 @@
 # `has_secure_password` would define, written out here so that you
 # can change them.
 class User
+  # A new password, whatever sets it, ends the user's agent tokens.
+  before_update { |user| user.revoke_agent_tokens_on_new_password }
+  # A model with this callback saves in one transaction: the old password
+  # and the tokens end together, or neither does.
+  after_rollback { |user| nil }
+
   MIN_PASSWORD_LENGTH = 8
 
   validates :email_address, presence: true
@@ -269,6 +275,21 @@ class User
       attribute = I18n.human_attribute_name("user", :password)
       errors.add(:password_confirmation, I18n.error_message("user", :password_confirmation, :confirmation, { attribute: attribute }))
     end
+    nil
+  end
+
+  # Deletes the user's agent tokens when this save replaces the password the
+  # row holds. The UPDATE locks the row first: a token being issued for the
+  # old password (AgentTokensController#issue_token) is there to be deleted,
+  # or is not issued. When `authenticate` has already saved a new hash of
+  # the same password, the UPDATE finds no row and the tokens stay.
+  # Public, as the validate_ methods are, for the callback.
+  def revoke_agent_tokens_on_new_password
+    return nil unless password_digest_changed?
+
+    others = User.where(id: id).where_sql("password_digest != ?", [password_digest])
+    replaced = others.update_all(password_digest: password_digest)
+    AgentToken.where(user_id: id).delete_all if replaced == 1
     nil
   end
 end

@@ -111,6 +111,7 @@ module Cybertrain
     # FilesOrigin (when files_origin is set) ->
     # ContentSecurityPolicyHeader (when config/app.rb or a controller
     # declared a policy) ->
+    # a loaded subsystem's entry (Features.wrap_entry) ->
     # Stream::Endpoint (unless stream_path is "") -> HealthCheck (unless
     # health_path is "") -> Static (if static_files) -> MethodOverride -> SessionStore ->
     # CsrfProtection (if csrf, which a test environment's boot turns off
@@ -180,6 +181,8 @@ module Cybertrain
       # raises the same message; here it is a boot error before the banner).
       feature_problem = Features.boot_problem(c)
       fail_boot(feature_problem) unless feature_problem.empty?
+      route_problem = Features.route_problem(@router, c)
+      fail_boot(route_problem) unless route_problem.empty?
       sender_problem = Application.sender_problem(c, @name)
       fail_boot(sender_problem) unless sender_problem.empty?
       nil
@@ -497,6 +500,9 @@ module Cybertrain
       # Config#stream_path is ""), also before the session: its
       # authorisation is the signed token, and it sets no cookie.
       app = Features.wrap_endpoints(app, c)
+      # A loaded subsystem's entry that sends requests to the router itself
+      # (Features.wrap_entry), without the session and the CSRF check.
+      app = Features.wrap_entry(app, @router, c, @name)
       # Only when a policy exists: an application without one keeps its
       # stack (and sends no CSP header, as in Rails).
       policy = c.content_security_policy_value

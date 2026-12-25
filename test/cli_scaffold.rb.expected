@@ -150,7 +150,7 @@ error: 'hash' would shadow a method of the generated model (Cybertrain::Model); 
 error: 'raise' would shadow a method of the generated model (Cybertrain::Model); pick another resource
 error: ./config/routes.rb not found: run this inside a cybertrain app
 error: usage: cybertrain generate scaffold NAME field:type ... [--any]
-error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
+error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate agent_tokens`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
 ok   bad input is rejected before anything is written
 create spin.toml
 create .gitignore

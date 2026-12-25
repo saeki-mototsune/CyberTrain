@@ -591,6 +591,9 @@ module Cybertrain
           - An API that authenticates its callers itself skips CSRF with
             `skip_forgery_protection` in its controller (or by path, with
             `c.csrf_exempt_prefixes = ["/api/"]` in `config/app.rb`).
+          - An action opened with `agent:` needs its `permit` written out in
+            literal names, in the action or a method it calls. Authorization
+            belongs in a `before_action`.
           - `GET /up` is built in; do not route it.
 
           Models
@@ -669,6 +672,7 @@ module Cybertrain
           - `require "cybertrain/mailer"` / `"cybertrain/mailer/later"`: mail, `deliver_later`
           - `require "cybertrain/cache"`: `Cybertrain::Cache`
           - `require "cybertrain/rate_limit"`: `rate_limit` in controllers
+          - `require "cybertrain/agent"`: tokens with which programs act for users (`cybertrain generate agent_tokens`)
           - `require "cybertrain/telemetry"`: error reports to a collector (in `bin/#{package}.rb` only)
 
           The generators uncomment the lines their code needs.
@@ -1036,6 +1040,7 @@ module Cybertrain
           # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
           # require "cybertrain/cache"         # Cybertrain::Cache
           # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
+          # require "cybertrain/agent"         # tokens with which programs act for users
         RUBY
       end
 
@@ -1786,11 +1791,11 @@ module Cybertrain
         http_basic_authenticate_or_request_with redirect_back redirect_back_or_to
 
         apply_rate_limit rate_limit_key
-        record_not_found resume_session require_authentication require_admin
+        record_not_found resume_session resume_agent require_authentication require_admin
         start_new_session_for session_limit terminate_session after_authentication_url mail_link_base
         send_confirmation_mail
         cookies
-        turbo_stream partial_body
+        turbo_stream partial_body agent_user_id
         t translate
       ]
 

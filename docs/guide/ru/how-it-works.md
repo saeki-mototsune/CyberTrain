@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 0f5e5064f8a384fde5f52b733227b497341fd4c88466c72c518cb1be4c88e8e0
+source_sha256: e072d5302e91723ee1bfc94b84ee09ba2210c9d124ca255f8ed0536c4655eeed
 ---
 
 # Как это работает
@@ -66,6 +66,7 @@ Regexp или heredoc объявлением не является.
 | Где | Что читает gen | На нескольких строках |
 | --- | --- | --- |
 | `app/controllers/**/*.rb` | `before_action`, `after_action`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, `include` concern’а и каждое `@x =` в методе, включая каждую цель множественного присваивания | да, кроме `include` |
+| `app/controllers/**/*.rb`, действия, которые маршрут открывает через `agent:` | имена в их `permit` или `expect` ([Что gen отклоняет](agents.md#what-gen-refuses)) | да |
 | `app/controllers/concerns`, `app/models/concerns` | блок `included do` с объявлениями включающего класса, блок `class_methods do` и методы | как в классе |
 | `app/models/*.rb` | ассоциации, `scope`, `enum`, `validates` и родственные ему, `attribute` и другие макросы уровня класса, а также публичные `def` без параметров | только `validates` |
 | `app/models/current.rb` | `attribute` | да |
@@ -146,6 +147,7 @@ Spinel анализирует каждый файл, который требуе
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`; загружает почту и задачи |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` в контроллерах; загружает кэш |
+| `require "cybertrain/agent"` | токены доступа для ИИ-агентов и других программ, сервер MCP на `/mcp` и `/openapi.json` ([ИИ-агенты и другие программы](agents.md)); загружает `rate_limit` и кэш |
 | `require "cybertrain/telemetry"` | отправитель телеметрии: `CYBERTRAIN_TELEMETRY_DSN` отправляет каждый отчёт об ошибке в сборщик, который принимает протокол конвертов, GlitchTip или сервис, совместимый с Sentry ([Отчёты об ошибках](logs-and-errors.md#error-reporting)); загружает `HttpClient` и TLS. Только в `bin/<app>.rb` |
 | `require "cybertrain"` | все строки выше (а значит, через отправитель телеметрии, и `HttpClient` с TLS); `cybertrain/websocket` и `cybertrain/sse` остаются отдельными строками |
 
@@ -168,7 +170,8 @@ Spinel анализирует каждый файл, который требуе
 а `generate authentication` — четыре строки, которые использует его код
 (`cybertrain/jobs`, `cybertrain/mailer`, `cybertrain/mailer/later` и
 `cybertrain/rate_limit`: страница заданий, письма через `deliver_later`, вход
-с ограничением частоты); остальные строки раскомментируете вы. В файл
+с ограничением частоты), `generate agent_tokens` раскомментирует
+`cybertrain/agent`; остальные строки раскомментируете вы. В файл
 без закомментированных строк (приложение, созданное до 0.7.0) генераторы
 добавляют свои. Приложение, созданное через `cybertrain new
 --database=mysql`, вместо этого подключает `cybertrain/mysql`, который

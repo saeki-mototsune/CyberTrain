@@ -1,0 +1,13 @@
+ok   the action's arguments reach it under its key, the path's in the path
+ok   a list's arguments reach it whatever they hold
+ok   an id stays one segment, whatever it holds
+ok   an id that the path would read as another record or route finds nothing
+ok   an unknown tool leaves a line, with its name when it looks like one
+ok   missing and wrong arguments leave a line with the tool's names alone
+ok   a write with nothing to write is told so in the arguments' own names
+ok   a rate limit's refusal leaves its line
+ok   a write that the audit log cannot take is not run
+ok   the gate tells a request without a token, with another kind, a bad one and a good one apart
+ok   the gate counts a token's requests and an address's wrong tokens
+ok   a token that cannot be looked up is a 500 in JSON
+12 tests, 118 assertions, 0 failures

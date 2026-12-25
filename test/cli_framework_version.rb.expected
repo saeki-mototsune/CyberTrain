@@ -80,6 +80,7 @@ usage: cybertrain generate NAME ...   (cybertrain help has each one's arguments)
   action_mailbox  the table and ApplicationMailbox for incoming mail
   mailbox         a mailbox
   authentication  sign-in, sign-up, password reset, account
+  agent_tokens    tokens with which programs act for users
   helper          a helper module
   component       a view component
   job             a background job
@@ -91,14 +92,14 @@ warning: this cybertrain command runs from the checkout /src/cybertrain at commi
 Its templates and generators are the checkout's, and may call framework API the pinned commit does not have (the application then fails only when it compiles); its Spinel release is the checkout's too. Either
   ruby -I ./vendor/packages/cybertrain-0.6.1 ./vendor/packages/cybertrain-0.6.1/exe/cybertrain ...    # the pinned commit's command
 or check out 0123456789ab in /src/cybertrain, or pass --unpinned to use this checkout on purpose (no warning).
-error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
+error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate agent_tokens`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
 warning: this cybertrain command runs from the checkout /src/cybertrain at commit fedcba987654, but spin.lock pins the framework at commit 0123456789ab (cybertrain 0.6.1).
 Its templates and generators are the checkout's, and may call framework API the pinned commit does not have (the application then fails only when it compiles); its Spinel release is the checkout's too. Either
   ruby -I ./vendor/packages/cybertrain-0.6.1 ./vendor/packages/cybertrain-0.6.1/exe/cybertrain ...    # the pinned commit's command
 or check out 0123456789ab in /src/cybertrain, or pass --unpinned to use this checkout on purpose (no warning).
 usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|backup|vacuum|normalize|drop)
 -- --unpinned
-error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
+error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate agent_tokens`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
 usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|backup|vacuum|normalize|drop)
 ok   the application commands warn and go on; --unpinned, after the command, silences them
 20 tests, 93 assertions, 0 failures

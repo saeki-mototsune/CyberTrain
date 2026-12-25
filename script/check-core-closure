@@ -22,7 +22,7 @@
 #       file calling one compiles only with the subsystem), word boundary,
 #       case-sensitive, outside comments; inside strings too, since a
 #       string is code to this check (a header name such as "Cache-Control"
-#       inside a string literal is the one exception).
+#       or "User-Agent" inside a string literal is the one exception).
 # A require of `cybertrain` itself from the core is (a) too: it is every
 # subsystem. Run by script/gate, which runs the self-test first.
 #
@@ -105,6 +105,11 @@ SUBSYSTEMS = {
     constants: %w[RateLimit RateLimitFeature],
     # Controller.rate_limit, .rate_limit_named?, #apply_rate_limit.
     methods: %w[rate_limit rate_limit_named? apply_rate_limit]
+  },
+  "agent" => {
+    files: %w[cybertrain/agent.rb cybertrain/agent/**],
+    constants: %w[Agent AgentFeature],
+    methods: %w[]
   },
   # The error reporter's telemetry sender: the core reaches it only through ErrorReporter::Sender#sender_name.
   "telemetry" => {
@@ -283,10 +288,10 @@ end
 
 # The subsystem names `code` (with its lex mask) uses: [[subsystem, name]],
 # for each constant and reopened method of SUBSYSTEMS at a word boundary.
-# A constant followed by a header name's tail ("Cache-Control") inside a
-# string literal is a header, not the constant; outside a string,
-# `Cache-Control` is a subtraction and counts. A method counts where it
-# can be a call: not inside a literal (`"unknown rate_limit by:"` is a
+# A constant followed by a header name's tail ("Cache-Control") or preceded
+# by its head ("User-Agent") inside a string literal is a header, not the
+# constant; outside a string, `Cache-Control` is a subtraction and counts.
+# A method counts where it can be a call: not inside a literal (`"unknown rate_limit by:"` is a
 # message), not as a symbol (`:turbo_stream`), a keyword or hash key
 # (`turbo_stream:`) or a definition (`def rate_limit`, the concern's
 # no-op of active_support.rb). RECEIVER_ONLY methods count only as
@@ -297,7 +302,8 @@ def names_in(code, mask)
     row[:constants].each do |constant|
       code.scan(/(?<![A-Za-z0-9_])#{constant}(?![A-Za-z0-9_])/) do
         m = Regexp.last_match
-        header = code[m.end(0)..].match?(/\A-[A-Z][a-z]/) && mask[m.begin(0)]
+        header = mask[m.begin(0)] &&
+                 (code[m.end(0)..].match?(/\A-[A-Z][a-z]/) || code[0, m.begin(0)].match?(/[A-Z][a-z]+-\z/))
         found << [name, constant] unless header
       end
     end
@@ -359,6 +365,9 @@ SELF_TEST = [
   ['x = "Cache-1"', [], ["cache:Cache"]],
   ['headers["Cache-Control"] = "no-store"', [], []],
   ["headers['Cache-Control'] = 'no-store'", [], []],
+  ['request.headers["User-Agent"]', [], []],
+  ['x = User-Agent', [], ["agent:Agent"]],
+  ['x = "#{Agent.tools}"', [], ["agent:Agent"]],
   ['app.run_worker(argv)', [], ["jobs:run_worker"]],
   ['Main.run_jobs(args)', [], ["jobs:run_jobs"]],
   ['run_feeds(names)', [], ["feeds:run_feeds"]],

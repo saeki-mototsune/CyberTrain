@@ -10,6 +10,10 @@ done
 done
 == 20261224090000 IndexArticlesOnTitleAndCreatedAt: migrating
 done
+== 20261225070646 CreateAgentTokens: migrating
+done
+== 20261225070647 CreateAgentEvents: migrating
+done
 ok   examples/blog/db/migrate applied on MySQL dumps examples/blog/db/schema.rb
 ok   the CREATE TABLE has the BIGINT id, BIGINT references and the table options
 == 20260925174942 CreateArticles: migrating
@@ -24,12 +28,22 @@ done
 done
 == 20261224090000 IndexArticlesOnTitleAndCreatedAt: migrating
 done
+== 20261225070646 CreateAgentTokens: migrating
+done
+== 20261225070647 CreateAgentEvents: migrating
+done
   up 20260925174942 CreateArticles
   up 20260925174943 CreateComments
   up 20261112102827 CreateUsers
   up 20261112102828 CreateSessions
   up 20261112174320 AddCoverToArticles
   up 20261224090000 IndexArticlesOnTitleAndCreatedAt
+  up 20261225070646 CreateAgentTokens
+  up 20261225070647 CreateAgentEvents
+== 20261225070647 CreateAgentEvents: reverting
+done
+== 20261225070646 CreateAgentTokens: reverting
+done
 == 20261224090000 IndexArticlesOnTitleAndCreatedAt: reverting
 done
 == 20261112174320 AddCoverToArticles: reverting
@@ -42,11 +56,17 @@ done
   down 20261112102828 CreateSessions
   down 20261112174320 AddCoverToArticles
   down 20261224090000 IndexArticlesOnTitleAndCreatedAt
+  down 20261225070646 CreateAgentTokens
+  down 20261225070647 CreateAgentEvents
 == 20261112102828 CreateSessions: migrating
 done
 == 20261112174320 AddCoverToArticles: migrating
 done
 == 20261224090000 IndexArticlesOnTitleAndCreatedAt: migrating
+done
+== 20261225070646 CreateAgentTokens: migrating
+done
+== 20261225070647 CreateAgentEvents: migrating
 done
   up 20260925174942 CreateArticles
   up 20260925174943 CreateComments
@@ -54,6 +74,8 @@ done
   up 20261112102828 CreateSessions
   up 20261112174320 AddCoverToArticles
   up 20261224090000 IndexArticlesOnTitleAndCreatedAt
+  up 20261225070646 CreateAgentTokens
+  up 20261225070647 CreateAgentEvents
 ok   rollback and status, step by step
 ok   a version failing at its second statement says what was applied and is not recorded
 ok   a version failing at its first statement says nothing was applied

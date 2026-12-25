@@ -118,15 +118,18 @@ cybertrain test --compiled                       # all of them, compiled
   post!") and `articles(:two)`, `users(:one)` (an admin) and `users(:two)`
   (a writer who is not one), whose password is `"password"`. The jobs,
   cache and Turbo messages tables are empty.
-- `test/models/` (Article, Comment, User), `test/controllers/` (articles,
-  comments, `admin/articles`, and the generated sessions, passwords and
-  accounts tests), `test/components/comment_component_test.rb`
+- `test/models/` (Article, Comment, User, and the generated AgentToken
+  and AgentEvent), `test/controllers/` (articles, comments,
+  `admin/articles`, and the generated sessions, passwords, accounts and
+  agent tokens tests), `test/components/comment_component_test.rb`
   (`render_inline` and `assert_select`), `test/jobs/` (NotifyCommentJob and
   the scheduled prune of done jobs) and `test/integration/` (the jobs page,
   the two languages, the assets and the CSP, the live comments with
   `assert_broadcasts` and `assert_turbo_stream`, the cover image, the
   request ids in the log and the error reports, and the generated
-  first-run, remember-me, lockout and admin tests).
+  first-run, remember-me, lockout, admin and agent-identity tests).
+  `test/integration/agent_access_test.rb` calls the articles with a token,
+  as a program does.
 - Forgery protection is off in tests, as in Rails' test environment; the
   CSRF tests turn it on for their requests with `with_forgery_protection`.
   Time moves with `travel_to`, `travel` and `freeze_time`.
@@ -291,6 +294,16 @@ fixtures (`test/fixtures/users.yml`), `sign_in_as`
   `kamal app exec --reuse "./blog user:admin ann@example.com"`. More
   writers are made the same way, with `./blog user EMAIL`; only the ones you
   make admins see `/admin`.
+- **Programs.** `cybertrain generate agent_tokens` added
+  `/account/agent_tokens` (linked from the account page), where a user issues
+  a token for an AI agent or a script. `agent: true` on `resources :articles`
+  in `config/routes.rb` lets it list, read, write and edit articles as that
+  user, under the same `before_action`s; an admin's token also reads
+  `/admin/articles` (`agent: [:index]`). Nothing can be deleted this way.
+  `AgentEvent` logs each call, `/openapi.json` describes the calls to whoever
+  has a token, and `./blog agent_token:issue EMAIL NAME` issues one from the
+  command line
+  ([AI agents and other programs](../../docs/guide/agents.md)).
 - **Mail.** The password reset mails a link (`deliver_later`, so the
   process that runs jobs sends it) through the `CYBERTRAIN_SMTP_*` settings.
   Set `BLOG_BASE_URL` (as in `https://blog.example.com`, `config/app.rb`)

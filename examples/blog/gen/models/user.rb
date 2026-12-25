@@ -30,6 +30,7 @@ class UserRelation < Cybertrain::Relation
   def self.check_include_path(path)
     rest = Cybertrain::Relation.path_rest(path)
     case Cybertrain::Relation.path_head(path)
+    when "agent_tokens" then AgentTokenRelation.check_include_path(rest) unless rest == ""
     when "sessions" then SessionRelation.check_include_path(rest) unless rest == ""
     else raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for User"
     end
@@ -38,6 +39,7 @@ class UserRelation < Cybertrain::Relation
 
   def include_path(path)
     case Cybertrain::Relation.path_head(path)
+    when "agent_tokens" then add_include(:agent_tokens)
     when "sessions" then add_include(:sessions)
     end
     add_nested_include(path) if path.include?(".")
@@ -47,6 +49,10 @@ class UserRelation < Cybertrain::Relation
   def self.join_path(path, kind, joins, tables)
     rest = Cybertrain::Relation.path_rest(path)
     case Cybertrain::Relation.path_head(path)
+    when "agent_tokens"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "agent_tokens", Cybertrain::Relation.join_on("agent_tokens", "user_id", "users", "id"))
+      return joined if rest == ""
+      return AgentTokenRelation.join_path(rest, kind, joins, tables)
     when "sessions"
       joined = Cybertrain::Relation.add_join(joins, tables, kind, "sessions", Cybertrain::Relation.join_on("sessions", "user_id", "users", "id"))
       return joined if rest == ""
@@ -61,6 +67,39 @@ class UserRelation < Cybertrain::Relation
 
     step = Cybertrain::DB.with { |c| c.variable_limit }
     case name
+    when :agent_tokens
+      ids = Array.new(0) { 0 }
+      loaded = Array.new(0) { AgentToken.new }
+      groups = { 0 => Array.new(0) { AgentToken.new } }
+      groups.delete(0)
+      i = 0
+      while i < records.size
+        ids << records[i].id
+        groups[records[i].id] = Array.new(0) { AgentToken.new }
+        i += 1
+      end
+      start = 0
+      while start < ids.size
+        found = AgentTokenRelation.new("agent_tokens").where(user_id: ids[start, step]).order(id: :asc).to_a
+        j = 0
+        while j < found.size
+          key = found[j].user_id
+          list = groups[key]
+          unless list.nil?
+            list << found[j]
+            loaded << found[j]
+          end
+          j += 1
+        end
+        start += step
+      end
+      i = 0
+      while i < records.size
+        records[i].agent_tokens_preload!(groups[records[i].id])
+        i += 1
+      end
+      subs = nested_include_paths("agent_tokens")
+      AgentTokenRelation.new("agent_tokens").preload_nested(loaded, subs) unless subs.empty?
     when :sessions
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Session.new }
@@ -171,6 +210,7 @@ class User < Cybertrain::Model
     @created_at__saved_was = @created_at__was
     @updated_at__was = @updated_at
     @updated_at__saved_was = @updated_at__was
+    @agent_tokens_preloaded = nil
     @sessions_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
   end
@@ -566,6 +606,19 @@ class User < Cybertrain::Model
                                   ENCRYPTED_COLUMNS)
   end
 
+  def agent_tokens
+    rel = AgentTokenRelation.new("agent_tokens").where(user_id: @id)
+    rel.association_owner!(self, "agent_tokens", false)
+    return rel if @agent_tokens_preloaded.nil?
+
+    rel.preloaded(@agent_tokens_preloaded)
+  end
+
+  def agent_tokens_preload!(records)
+    @agent_tokens_preloaded = records
+    nil
+  end
+
   def sessions
     rel = SessionRelation.new("sessions").where(user_id: @id)
     rel.association_owner!(self, "sessions", false)
@@ -580,12 +633,14 @@ class User < Cybertrain::Model
   end
 
   def reset_association_caches
+    @agent_tokens_preloaded = nil
     @sessions_preloaded = nil
     nil
   end
 
   def read_association(name)
     case name
+    when :agent_tokens then self.agent_tokens.to_a
     when :sessions then self.sessions.to_a
     else nil
     end
@@ -603,6 +658,7 @@ class User < Cybertrain::Model
     when :validate_email_address_format then self.validate_email_address_format
     when :validate_email_address_taken then self.validate_email_address_taken
     when :validate_password then self.validate_password
+    when :revoke_agent_tokens_on_new_password then self.revoke_agent_tokens_on_new_password
     else nil
     end
   end
@@ -610,8 +666,8 @@ class User < Cybertrain::Model
   def attribute_or_method?(name)
     case name
     when :id, :email_address, :password_digest, :admin, :failed_attempts, :locked_until, :created_at, :updated_at then true
-    when :sessions then true
-    when :password, :password_confirmation, :admin?, :locked?, :count_failed_attempt!, :clear_failed_attempts!, :password_reset_binding, :validate_email_address_format, :validate_email_address_taken, :validate_password then true
+    when :agent_tokens, :sessions then true
+    when :password, :password_confirmation, :admin?, :locked?, :count_failed_attempt!, :clear_failed_attempts!, :password_reset_binding, :validate_email_address_format, :validate_email_address_taken, :validate_password, :revoke_agent_tokens_on_new_password then true
     else false
     end
   end
@@ -634,10 +690,15 @@ class User < Cybertrain::Model
     false
   end
 
+  def agent_token_ids = self.agent_tokens.ids
+
   def session_ids = self.sessions.ids
 
   def collection_delete__assoc(name, id)
     case name
+    when "agent_tokens"
+      AgentTokenRelation.new("agent_tokens").where(user_id: @id).where(id: id).update_all(user_id: nil)
+      @agent_tokens_preloaded = nil
     when "sessions"
       SessionRelation.new("sessions").where(user_id: @id).where(id: id).update_all(user_id: nil)
       @sessions_preloaded = nil

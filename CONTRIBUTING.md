@@ -371,8 +371,8 @@ of the same image: each shard's programs are built as one, as
 `script/test-mysql --blog` runs examples/blog's tests on MySQL: it copies the
 blog into a temporary directory, makes its `bin/blog.rb` and `bin/db.rb`
 require `cybertrain/mysql`, runs `generate authentication --invite-only
---force` there (after checking that the generator forces nothing on the
-SQLite copy) and then `cybertrain test --compiled`, on the database `cybertrain_blog_test`
+--force` and `generate agent_tokens --force` there (after checking that
+neither changes a file of the SQLite copy) and then `cybertrain test --compiled`, on the database `cybertrain_blog_test`
 of the same server, which `script/mysql-dev` creates. Without arguments it
 then compiles what a MySQL application ships, `cybertrain build` (the
 release binary) and `cybertrain db status` (bin/db.rb, which only reads),
@@ -865,6 +865,7 @@ change in someone else's code arrives as a pull request, not as a surprise:
 | spinel-mysql, the MySQL driver | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-mysql release ([spinel-mysql](#spinel-mysql)) |
 | spinel-telemetry, the error reports' sender | `ref` (a `vX.Y.Z` tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-telemetry release ([spinel-telemetry](#spinel-telemetry)) |
 | Gems a workflow installs (`yard`, `kramdown`, `kramdown-parser-gfm`, `rouge`, `kamal`) | `-v "~> X.Y"`: a fixed minor, the newest patch | By hand, in every workflow that installs the gem and in [docs/guide/README.md](docs/guide/README.md) |
+| `@modelcontextprotocol/client`, the MCP client of the end-to-end leg `auth-agent-tokens` | The exact version in [script/e2e.d/mcp_client/package.json](script/e2e.d/mcp_client/package.json), its dependencies with their checksums in the `package-lock.json` beside it | By hand (`npm install --package-lock-only --save-exact` in that directory), with the version that [docs/guide/agents.md](docs/guide/agents.md) and its translations name |
 | `prism`, for building Spinel | The exact version Spinel's Makefile names | With Spinel |
 | Ruby for the scripts and the CLI | `ruby-version: "3.3"` | By hand |
 | Runners and base images | GitHub-hosted runners: `ubuntu-26.04` for Linux jobs and `macos-latest` for macOS jobs; `ubuntu:24.04` images. `macos-latest` is not pinned: it follows the current macOS image. A `framework-tests` shard peaks near 7.5 GB of memory, which fits the 16 GB of GitHub's standard Linux runner for a public repository | By hand |

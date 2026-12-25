@@ -75,6 +75,10 @@ end
 | `CYBERTRAIN_AUTH_LOCKOUT_PERIOD` | `auth_lockout_period` | `3600`: seconds a lockout lasts; at least 1 |
 | `CYBERTRAIN_AUTH_REMEMBER_FOR` | `auth_remember_for` | `2592000` (30 days): seconds a "keep me signed in" sign-in lasts; at least 1 |
 | `CYBERTRAIN_AUTH_IDLE_TIMEOUT` | `auth_idle_timeout` | `604800` (7 days): seconds without a request after which a sign-in ends; `0` turns it off |
+| `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60`: requests a minute with one access token; `0` turns the limit off. This and the next three need `cybertrain/agent` ([AI agents and other programs](agents.md#settings)) |
+| `CYBERTRAIN_AGENT_FAILURE_LIMIT` | `agent_failure_limit` | `20`: requests a minute with an invalid access token per client address, before all with a token from it are answered 429; `0` turns the limit off |
+| `CYBERTRAIN_OPENAPI_PATH` | `openapi_path` | `"/openapi.json"`: where the OpenAPI document is; an empty value turns it off. It must start with `/` and be no other path of the framework or of a tool |
+| `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`: where AI agents find the MCP server ([Connecting an AI agent](agents.md#connecting-an-ai-agent)); an empty value turns it off. It must start with `/` and be no other path of the framework or of a route |
 
 `cybertrain test` gives its tests values of its own for some of these, unless
 `config/app.rb` assigns them. Besides the four rows that say so, `force_ssl`

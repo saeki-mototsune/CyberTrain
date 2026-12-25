@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: aa3893491fd6f1e07be28a9ef7f0842654aab200a753d0c284135364a49dfb44
+source_sha256: 9a5ba638a5e5db8bb4a292d44e45cc6d3e94ec547ba5338a464481b6112444a4
 ---
 # インストール
 
@@ -46,6 +46,7 @@ cybertrain doctor
   [--database sqlite|mysql] [--skip-spin]` は NAME にアプリケーションを作成し、その中で `spin lock` と `./build/bin/gen` を実行します。必要なら先に Spinel をインストールします。CLI は `build/bin/gen` と `build/bin/db` を自分で実行し、前回のビルドの後でそのコンパイル元のファイルが変わったときだけ、先に spin にビルドさせます（`SPIN_DEBUG=1 spin build gen`。spin のデバッグモードです）。以下の生成を行うコマンドはどれもこの方法で生成します。`--database mysql` は SQLite ではなく MySQL 向けのアプリケーションを書き出します（[設定の「MySQL」](configuration.md#mysql)）。
 - `cybertrain generate scaffold NAME field:type ... [parent:references] [--any]`（エイリアスは `g scaffold`）は、カレントディレクトリのアプリケーションにリソースを追加します。`parent:references` のフィールドは `parent_id` カラムになり、`--any` は添付ファイルのフィールド（後述）に対するものです。
 - `cybertrain generate authentication [--invite-only] [--confirmable] [--force]` は、そのアプリケーションにメールアドレスとパスワードによるサインインを追加します：users と sessions のテーブル、`User` と `Session` のモデル、`ApplicationController` が include する `Authentication` コンサーン、サインイン、サインアップ、パスワードリセット、アカウントのコントローラーとビュー、ルート、`require_admin` で保護されたジョブページ、`bin/<app>.rb` と `bin/db.rb` に必要なサブシステムの行、そしてテストです。`--invite-only` はサインアップのページを省き、`--confirmable` は新しいアカウントに、サインインの前にメールでアドレスを確認させます。もう一度実行したとき、変更されるファイルについては差分を表示するだけですが、`--force` を付けると上書きします（[認証](authentication.md)）。
+- `cybertrain generate agent_tokens [--force]` は、`agent:` の付いたルートのアクションを、AI エージェントなどのプログラムが、トークンを発行したユーザーとして呼べるようにします：2 つのテーブルとそのモデル、ページ `/account/agent_tokens`、`agent_token` のタスク、テストです。先に `generate authentication` が必要です（[AI エージェントとほかのプログラム](agents.md)）。
 - `cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]` は、スキャフォールド済みのモデルにファイルアップロードを追加します：5 つのメタデータカラム、モデルのメソッドとコールバック、ダウンロードのアクション、ルート、フォームのフィールド、そしてテストです（[カバー画像を追加する](advanced-tutorial.md#attachments)を参照）。スキャフォールドのフィールド `cover:attachment` も同じことを行います。ダウンロードは `def show` の中のコードを実行しないので、独自のコードを持つ `show` は、空にするか、`--show-checks-nothing` でそのコードが誰も制限しないと示さない限り拒否されます。`show` が行うチェックは、先に `before_action` に移します。
 - `cybertrain generate helper NAME [--force]` は `app/helpers/NAME_helper.rb` とテストを追加します。このモジュールのメソッドは、`spin run gen` を実行すればどのテンプレートからも呼べます（[アプリケーションのヘルパー](template-language.md#application-helpers)）。
 - `cybertrain generate component NAME [attr[:type] ...] [--force]` はビューコンポーネントを追加します：`app/components/NAME_component.rb`、そのテンプレート、そしてテストです（[コンポーネント](template-language.md#components)）。

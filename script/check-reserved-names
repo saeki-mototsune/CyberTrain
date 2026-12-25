@@ -112,7 +112,8 @@ controller_source = File.read(File.expand_path("../cybertrain/controller.rb", __
 end
 # The concern as --confirmable writes it, which has every method the
 # other modes' has and send_confirmation_mail.
-app_source = Cybertrain::CLI::Templates.application_controller + Cybertrain::CLI::Authentication.authentication_concern("app", true)
+app_source = Cybertrain::CLI::Templates.application_controller + Cybertrain::CLI::Authentication.authentication_concern("app", true) +
+             Cybertrain::CLI::AgentTokenEdits.resume_agent_method(true)
 action_names = []
 [controller_source, app_source].each do |text|
   text.scan(/^\s*def\s+(?!self\.)([A-Za-z_][A-Za-z0-9_]*)\b(?![?!=])/) { |(m)| action_names << m }
@@ -340,10 +341,10 @@ NAME_HOMES = {
   "any" => %w[cybertrain/format_collector.rb cybertrain/cli/attachment.rb cybertrain/cli/scaffold.rb],
   "permit" => %w[cybertrain/params.rb],
   # Cache.read (a String or nil), BlobStore.read (a binary String),
-  # PublicFiles.read (a String) and Gen::ImportmapReader.read (the pins, an Array, run only by gen): all
-  # module functions called on their module, never on a shared receiver.
+  # PublicFiles.read (a String), Gen::ImportmapReader.read (the pins, an Array, run only by gen) and
+  # Gen::PermitScan.read (a PermitSet, likewise): all module functions called on their module, never on a shared receiver.
   "read" => %w[cybertrain/cache.rb cybertrain/blob_store.rb cybertrain/generator/importmap_reader.rb
-                cybertrain/public_files.rb],
+                cybertrain/generator/permit_scan.rb cybertrain/public_files.rb],
   # Assets.install and PublicFiles.install (nil; gen/assets.rb and
   # gen/public.rb call them) and CLI::Toolchain.install
   # (true or false; only in the cybertrain command).
@@ -429,7 +430,10 @@ NAME_HOMES = {
                    cybertrain/cli/mailer.rb cybertrain/cli/task.rb cybertrain/cli/active_storage.rb
                    cybertrain/cli/action_text.rb cybertrain/cli/action_mailbox.rb
                    cybertrain/cli/generator_base.rb cybertrain/csv.rb],
-  "issue" => %w[cybertrain/token.rb],
+  # cli/agent_tokens.rb's is the generated AgentToken.issue ([record, token]),
+  # a class method called on its class, as Token.issue is on its module; the
+  # generated application compiles both.
+  "issue" => %w[cybertrain/token.rb cybertrain/cli/agent_tokens.rb],
   "generate_with_result" => %w[cybertrain/cli/authentication.rb],
   # The Turbo Stream actions: Turbo.x (SafeString), TurboStreams#x
   # (SafeString, the controller's builder). Model#update returns a Boolean

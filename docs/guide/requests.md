@@ -745,7 +745,9 @@ or the block answers nil or false, it answers 401 with `WWW-Authenticate:
 Token realm="Application"`, which stops a `before_action` chain.
 `authenticate_with_http_token` yields the same way and answers nil without a
 token, and `request_http_token_authentication(realm, message)` sends the 401
-alone. Design: [docs/design.md](../design.md) D132.
+alone. Design: [docs/design.md](../design.md) D132. Tokens that start with
+`ctat_` are the framework's own and never reach a controller
+([AI agents and other programs](agents.md#tokens)).
 
 ```ruby
 class Api::MessagesController < ApplicationController

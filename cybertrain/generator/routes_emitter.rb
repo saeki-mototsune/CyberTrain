@@ -25,8 +25,10 @@ module Cybertrain
                       "Cybertrain::Router.redirect_to(ctx, #{quote(s.redirect_location)}, #{s.redirect_code})"
                     end
           check = s.request_check_source.empty? ? "" : ".check_request { |ctx| #{s.request_check_source} }"
+          # Last: an assignment does not answer the Route.
+          tool = s.agent_tool.empty? ? "" : ".agent_tool = #{quote(s.agent_tool)}"
           out << "      router.add_action(\"#{s.verb}\", #{quote(s.pattern)}, \"#{s.name}\"#{takes}) { |ctx| #{handler} }" \
-                 "#{s.constraint_source}#{check}\n"
+                 "#{s.constraint_source}#{check}#{tool}\n"
         end
         resolves(named).each { |pair| out << "      Cybertrain::Gen.resolve_route(#{quote(pair[0])}, #{quote(pair[1])})\n" }
         out << "      router\n"

@@ -57,6 +57,16 @@ module Cybertrain
       ""
     end
 
+    # A reason the application must not boot with its routes
+    # (Application#validate_boot): with an `agent:` route, the MCP server or
+    # the OpenAPI document at a path that has another use. "" when there is none.
+    # @param router [Router] the application's router
+    # @param config [Config]
+    # @return [String]
+    def feature_route_problem(router, config)
+      ""
+    end
+
     # A reason the server role must not start (Roles::ServerRunner#run_server,
     # before the port is bound; the worker and feeds roles do not ask):
     # with cybertrain/feeds, a WebSocket subscription without on_message.
@@ -136,6 +146,20 @@ module Cybertrain
     # @param config [Config]
     # @return [Middleware, nil]
     def feature_middleware(app, config)
+      nil
+    end
+
+    # A middleware of the subsystem's that sends requests of its own to the
+    # router (a program's call of an action: Context#agent_call), at the
+    # place of #feature_middleware's, just outside those: before the
+    # session and the CSRF check, neither of which a request it sends
+    # passes. nil to add none.
+    # @param app [Object] the stack so far
+    # @param router [Router] the application's router
+    # @param config [Config]
+    # @param name [String] the application's name (Application.new's)
+    # @return [Middleware, nil]
+    def feature_entry(app, router, config, name)
       nil
     end
 
@@ -350,6 +374,21 @@ module Cybertrain
       ""
     end
 
+    # The first feature's problem with the routes; "" when none has one.
+    # @param router [Router]
+    # @param config [Config]
+    # @return [String]
+    def self.route_problem(router, config)
+      i = 0
+      while i < ALL.size
+        problem = ALL[ORDER[i]].feature_route_problem(router, config)
+        return problem unless problem.empty?
+
+        i += 1
+      end
+      ""
+    end
+
     # @param config [Config]
     # @return [nil]
     def self.start_features(config)
@@ -455,6 +494,24 @@ module Cybertrain
       i = 0
       while i < ALL.size
         wrapped = ALL[ORDER[i]].feature_middleware(out, config)
+        out = wrapped unless wrapped.nil?
+        i += 1
+      end
+      out
+    end
+
+    # `app` wrapped in each feature's entry middleware (Feature#feature_entry),
+    # in rank order (the last outermost); `app` itself when none adds one.
+    # @param app [Object]
+    # @param router [Router]
+    # @param config [Config]
+    # @param name [String] the application's name
+    # @return [Object]
+    def self.wrap_entry(app, router, config, name)
+      out = app
+      i = 0
+      while i < ALL.size
+        wrapped = ALL[ORDER[i]].feature_entry(out, router, config, name)
         out = wrapped unless wrapped.nil?
         i += 1
       end

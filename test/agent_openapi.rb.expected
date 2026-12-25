@@ -1,0 +1,589 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "blog",
+    "version": "unversioned"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/articles": {
+      "get": {
+        "operationId": "articles_list",
+        "description": "List articles.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Read"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "default": {
+            "$ref": "#/components/responses/Other"
+          }
+        }
+      },
+      "post": {
+        "operationId": "articles_create",
+        "description": "Create one article.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "article": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Must be unique."
+                      },
+                      "body": {
+                        "type": "string",
+                        "minLength": 10
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "body"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "article"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/CreateFinished"
+          },
+          "201": {
+            "$ref": "#/components/responses/Created"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "default": {
+            "$ref": "#/components/responses/Other"
+          }
+        }
+      }
+    },
+    "/articles/{id}": {
+      "get": {
+        "operationId": "articles_get",
+        "description": "Get one article.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Read"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "default": {
+            "$ref": "#/components/responses/Other"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "articles_update",
+        "description": "Update one article.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "article": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Must be unique."
+                      },
+                      "body": {
+                        "type": "string",
+                        "minLength": 10
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "article"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Updated"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "default": {
+            "$ref": "#/components/responses/Other"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "articles_delete",
+        "description": "Delete one article.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Deleted"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "default": {
+            "$ref": "#/components/responses/Other"
+          }
+        }
+      }
+    },
+    "/articles/{article_id}/comments": {
+      "post": {
+        "operationId": "comments_create",
+        "description": "Create one comment.",
+        "parameters": [
+          {
+            "name": "article_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "comment": {
+                    "type": "object",
+                    "properties": {
+                      "commenter": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "body": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "commenter",
+                      "body"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "comment"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/CreateFinished"
+          },
+          "201": {
+            "$ref": "#/components/responses/Created"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "default": {
+            "$ref": "#/components/responses/Other"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An access token of the application (ctat_...). An operation runs as the token's owner."
+      }
+    },
+    "schemas": {
+      "OwnJson": {
+        "description": "JSON of the action's own, in the shape the application gives it."
+      },
+      "Written": {
+        "type": "object",
+        "description": "The record's id and the columns that were sent, as they are stored.",
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        }
+      },
+      "Unconfirmed": {
+        "type": "object",
+        "description": "The action finished, and nothing shows whether it saved: read the record before trying again.",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "What went wrong, in a sentence."
+          },
+          "errors": {
+            "type": "object",
+            "description": "The messages of each argument or attribute that was refused.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "retry_after": {
+            "type": "integer",
+            "description": "Seconds to wait before another call."
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Refusal": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "$ref": "#/components/schemas/OwnJson"
+          }
+        ]
+      }
+    },
+    "responses": {
+      "Read": {
+        "description": "What the action answers: its JSON when it has some, else the page a browser is shown, without the layout. An action may also answer another type, such as text/csv.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/OwnJson"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "type": "string"
+            }
+          },
+          "*/*": {}
+        }
+      },
+      "Created": {
+        "description": "The record was created.",
+        "headers": {
+          "Location": {
+            "description": "The record's path, when it is known.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Written"
+                },
+                {
+                  "$ref": "#/components/schemas/OwnJson"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "Updated": {
+        "description": "The record was updated, or, with a message, the action finished without making its record known: nothing confirms that it was saved.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Written"
+                },
+                {
+                  "$ref": "#/components/schemas/Unconfirmed"
+                },
+                {
+                  "$ref": "#/components/schemas/OwnJson"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "CreateFinished": {
+        "description": "The action answered JSON of its own with this status, or, with a message, it finished without making its record known: nothing confirms that it was saved.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Unconfirmed"
+                },
+                {
+                  "$ref": "#/components/schemas/OwnJson"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "Deleted": {
+        "description": "The record was deleted."
+      },
+      "Unauthorized": {
+        "description": "There is no access token, it is wrong, expired or revoked, or the action answers 401 itself.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Bearer, with the application's name as the realm, when the token is refused.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The token's owner may not do this.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "There is no such record or path.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      },
+      "Invalid": {
+        "description": "The arguments, or the record they would make, are not valid, the record was not saved, or is still there after a delete, or the action refused with a message; errors has the messages by name when they are known.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "A limit is reached, the token's or the action's own.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before another call.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      },
+      "Other": {
+        "description": "Any other answer: 400 for a request that cannot be read, 406 for an action that has no answer in a format a program reads and may have saved its changes, 415 for a body that is not application/json, 500 for a failure of the application, 503 for a write the audit log cannot take, a redirect with its Location, or a status of the action's own.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      }
+    }
+  }
+}
+ok   the document of two resources
+ok   the document's version is the release, when there is one
+ok   the document needs a valid access token
+ok   without an access token the application's own answer at the path stands
+ok   a path that is a tool's own is refused at boot
+ok   HEAD is answered, another method is a 405
+ok   reading the document counts in the token's limit and writes no line of the audit log
+ok   the path is a setting, and an empty one leaves it to the application
+ok   the document is built once, with one operation for a method and a path
+9 tests, 40 assertions, 0 failures

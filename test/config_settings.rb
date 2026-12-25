@@ -798,6 +798,75 @@ test "auth settings and their checks" do
   clear_i18n_auth_env
 end
 
-Cybertrain::Test.run!
+test "agent settings and their checks" do
+  names = ["CYBERTRAIN_AGENT_RATE_LIMIT", "CYBERTRAIN_AGENT_FAILURE_LIMIT"]
+  names.each { |name| ENV[name] = "" }
+  ENV.delete("CYBERTRAIN_OPENAPI_PATH")
+  conf = Cybertrain::Config.new
+  assert_equal "/openapi.json", conf.openapi_path
+  assert_equal 60, conf.agent_rate_limit
+  assert_equal 20, conf.agent_failure_limit
+  assert_equal "", conf.agent_error
 
-# cybertrain-test: standalone -- prints the settings table, which lists every setting the program declares, other tests' included (D143)
+  ENV["CYBERTRAIN_AGENT_RATE_LIMIT"] = "0"
+  ENV["CYBERTRAIN_AGENT_FAILURE_LIMIT"] = "5"
+  conf = Cybertrain::Config.new
+  assert_equal 0, conf.agent_rate_limit
+  assert_equal 5, conf.agent_failure_limit
+  assert_equal "", conf.agent_error
+  names.each { |name| ENV[name] = "" }
+
+  conf.agent_rate_limit = -1
+  assert_equal "agent_rate_limit must be 0 (off) or more (got -1)", conf.agent_error
+  assert_equal "agent_rate_limit must be 0 (off) or more (got -1)", conf.validation_error
+  conf.agent_rate_limit = 1
+  conf.agent_failure_limit = -2
+  assert_equal "agent_failure_limit must be 0 (off) or more (got -2)", conf.agent_error
+end
+
+test "openapi_path and its checks" do
+  ENV["CYBERTRAIN_OPENAPI_PATH"] = ""
+  conf = Cybertrain::Config.new
+  assert_equal "", conf.openapi_path
+  assert_equal "", conf.agent_error
+  ENV["CYBERTRAIN_OPENAPI_PATH"] = "/api/schema"
+  conf = Cybertrain::Config.new
+  assert_equal "/api/schema", conf.openapi_path
+  assert_equal "", conf.agent_error
+  ENV.delete("CYBERTRAIN_OPENAPI_PATH")
+
+  conf.openapi_path = "openapi.json"
+  assert_equal "openapi_path must start with \"/\" (or be \"\" to turn the document off), got \"openapi.json\"",
+               conf.agent_error
+  # With an `agent:` route this one stops the boot (test/agent_mcp.rb).
+  conf.openapi_path = conf.health_path
+  assert_equal "", conf.agent_error
+end
+
+test "agent_path and its checks" do
+  ENV.delete("CYBERTRAIN_AGENT_PATH")
+  assert_equal "/mcp", Cybertrain::Config.new.agent_path
+  ENV["CYBERTRAIN_AGENT_PATH"] = ""
+  conf = Cybertrain::Config.new
+  assert_equal "", conf.agent_path
+  assert_equal "", conf.agent_error
+  ENV["CYBERTRAIN_AGENT_PATH"] = "/api/mcp"
+  conf = Cybertrain::Config.new
+  assert_equal "/api/mcp", conf.agent_path
+  assert_equal "", conf.agent_error
+  ENV.delete("CYBERTRAIN_AGENT_PATH")
+
+  conf.agent_path = "mcp"
+  assert_equal "agent_path must start with \"/\" (or be \"\" to turn the MCP server off), got \"mcp\"", conf.agent_error
+  # An application without an `agent:` route has its own use for the path.
+  conf.agent_path = "/mcp"
+  conf.health_path = "/mcp"
+  assert_equal "", conf.agent_error
+  # Without the document the MCP server's path is checked all the same.
+  conf.openapi_path = ""
+  assert_equal "", conf.agent_error
+  conf.agent_path = "mcp"
+  assert conf.agent_error.start_with?("agent_path must start")
+end
+
+Cybertrain::Test.run!

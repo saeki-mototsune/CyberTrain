@@ -17,21 +17,24 @@ module Gen
       router.add_action("PATCH", "/account", "account") { |ctx| AccountsController.new(ctx).process(:update) { |c| c.update } }
       router.add_action("PUT", "/account", "") { |ctx| AccountsController.new(ctx).process(:update) { |c| c.update } }
       router.add_action("DELETE", "/account", "") { |ctx| AccountsController.new(ctx).process(:destroy) { |c| c.destroy } }
+      router.add_action("GET", "/account/agent_tokens", "account_agent_tokens") { |ctx| AgentTokensController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("POST", "/account/agent_tokens", "") { |ctx| AgentTokensController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("DELETE", "/account/agent_tokens/:id", "account_agent_token") { |ctx| AgentTokensController.new(ctx).process(:destroy) { |c| c.destroy } }
       router.add_action("GET", "/setup", "setup") { |ctx| SetupController.new(ctx).process(:new) { |c| c.new_action } }
       router.add_action("POST", "/setup", "") { |ctx| SetupController.new(ctx).process(:create) { |c| c.create } }
       router.add_action("POST", "/quit", "quit") { |ctx| DesktopController.new(ctx).process(:quit) { |c| c.quit } }
       router.add_action("GET", "/", "root") { |ctx| ArticlesController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("POST", "/articles/:article_id/comments", "article_comments") { |ctx| CommentsController.new(ctx).process(:create) { |c| c.create } }
       router.add_action("DELETE", "/articles/:article_id/comments/:id", "article_comment") { |ctx| CommentsController.new(ctx).process(:destroy) { |c| c.destroy } }
-      router.add_action("GET", "/articles", "articles") { |ctx| ArticlesController.new(ctx).process(:index) { |c| c.index } }
-      router.add_action("POST", "/articles", "") { |ctx| ArticlesController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("GET", "/articles", "articles") { |ctx| ArticlesController.new(ctx).process(:index) { |c| c.index } }.agent_tool = "articles_list"
+      router.add_action("POST", "/articles", "") { |ctx| ArticlesController.new(ctx).process(:create) { |c| c.create } }.agent_tool = "articles_create"
       router.add_action("GET", "/articles/new", "new_article") { |ctx| ArticlesController.new(ctx).process(:new) { |c| c.new_action } }
       router.add_action("GET", "/articles/:id/edit", "edit_article") { |ctx| ArticlesController.new(ctx).process(:edit) { |c| c.edit } }
-      router.add_action("GET", "/articles/:id", "article") { |ctx| ArticlesController.new(ctx).process(:show) { |c| c.show } }
-      router.add_action("PATCH", "/articles/:id", "") { |ctx| ArticlesController.new(ctx).process(:update) { |c| c.update } }
-      router.add_action("PUT", "/articles/:id", "") { |ctx| ArticlesController.new(ctx).process(:update) { |c| c.update } }
+      router.add_action("GET", "/articles/:id", "article") { |ctx| ArticlesController.new(ctx).process(:show) { |c| c.show } }.agent_tool = "articles_get"
+      router.add_action("PATCH", "/articles/:id", "") { |ctx| ArticlesController.new(ctx).process(:update) { |c| c.update } }.agent_tool = "articles_update"
+      router.add_action("PUT", "/articles/:id", "") { |ctx| ArticlesController.new(ctx).process(:update) { |c| c.update } }.agent_tool = "articles_update"
       router.add_action("DELETE", "/articles/:id", "") { |ctx| ArticlesController.new(ctx).process(:destroy) { |c| c.destroy } }
-      router.add_action("GET", "/admin/articles", "admin_articles") { |ctx| Admin::ArticlesController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/admin/articles", "admin_articles") { |ctx| Admin::ArticlesController.new(ctx).process(:index) { |c| c.index } }.agent_tool = "admin_articles_list"
       router.add_action("DELETE", "/admin/articles/:id", "admin_article") { |ctx| Admin::ArticlesController.new(ctx).process(:destroy) { |c| c.destroy } }
       router.add_action("GET", "/admin/jobs", "") { |ctx| CybertrainJobsController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("POST", "/admin/jobs/retry_all", "") { |ctx| CybertrainJobsController.new(ctx).process(:retry_all) { |c| c.retry_all_action } }
@@ -63,6 +66,10 @@ module Gen
       when "edit_account_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account/edit", options)
       when "account_path" then Cybertrain::Gen.with_options("/account", options)
       when "account_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account", options)
+      when "account_agent_tokens_path" then Cybertrain::Gen.with_options("/account/agent_tokens", options)
+      when "account_agent_tokens_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account/agent_tokens", options)
+      when "account_agent_token_path" then Cybertrain::Gen.with_options("/account/agent_tokens/#{Cybertrain::Gen.segment(args[0])}", options)
+      when "account_agent_token_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account/agent_tokens/#{Cybertrain::Gen.segment(args[0])}", options)
       when "setup_path" then Cybertrain::Gen.with_options("/setup", options)
       when "setup_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/setup", options)
       when "quit_path" then Cybertrain::Gen.with_options("/quit", options)
@@ -166,6 +173,22 @@ module Gen
 
     def account_url(options = {})
       Cybertrain.url_root + account_path(options)
+    end
+
+    def account_agent_tokens_path(options = {})
+      Cybertrain::Gen.with_options("/account/agent_tokens", options)
+    end
+
+    def account_agent_tokens_url(options = {})
+      Cybertrain.url_root + account_agent_tokens_path(options)
+    end
+
+    def account_agent_token_path(agent_token, options = {})
+      Cybertrain::Gen.with_options("/account/agent_tokens/#{Cybertrain::Gen.segment(agent_token)}", options)
+    end
+
+    def account_agent_token_url(agent_token, options = {})
+      Cybertrain.url_root + account_agent_token_path(agent_token, options)
     end
 
     def setup_path(options = {})

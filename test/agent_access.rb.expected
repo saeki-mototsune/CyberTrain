@@ -1,0 +1,46 @@
+ok   an action with JSON answers it as it is
+ok   an action without JSON answers its page, without the layout
+ok   HEAD runs the GET tool
+ok   a create that redirects is a 201 with the record and its place
+ok   a create under a glob names the record's place with the segment that was sent
+ok   an update that redirects is a 200 with what was sent
+ok   a delete is a 204
+ok   a record with errors is a 422 with them, whether the action rendered or redirected
+ok   a flash alert is a 422 with its text
+ok   a before callback that redirects is a 403, one that answers keeps its status
+ok   a rate limit is a 429 with the seconds, also one that redirects
+ok   an exception is a 500 that does not repeat the message, reported as the error pages do
+ok   a write that saves and has no format for programs is a success, once
+ok   an update without a format is a success only when the record shows the save
+ok   an update that leaves the record changed and unsaved is a 422, whatever page it answers
+ok   a create whose record was not saved is a 422
+ok   a write whose record cannot be found is not called a success
+ok   a delete that did not happen is a 422; one that archives the record is a success
+ok   a delete that the record in hand does not know of is a success
+ok   an empty list of nested records changes nothing
+ok   an update without a format that wrote nested records says that it may have saved
+ok   an action that raises after its save leaves the record's id in the audit log
+ok   a created record with no path of its own has no Location
+ok   the action's own answer keeps its status, headers and JSON
+ok   a list of records reaches the action keyed by index, and its own JSON comes back
+ok   a token that is not valid is a 401, with no line in the audit log
+ok   a token in any spelling of the header keeps the cookie out
+ok   an access token anywhere in the header keeps the cookie out
+ok   a header without an access token reaches the application, whatever its bytes
+ok   another Bearer token, or none, goes on to the application
+ok   _method changes nothing
+ok   what no tool answers is a 404 with a line
+ok   a .json path is the same call
+ok   an application that does not ask for the user is refused
+ok   a write needs a JSON body and no query string
+ok   arguments are checked before the action, and only names are kept
+ok   a write that the audit log cannot take is not run; a read is
+ok   the cookies and the session the action writes do not get out
+ok   a token has its number of calls a minute, and past it no line
+ok   an address has its number of wrong tokens a minute
+ok   the error pages leave the JSON alone
+ok   what cannot be read is a 400 in JSON, with a line
+ok   the dispatcher runs a named tool with a body of its own
+ok   a call leaves the caller's locale and log scope as they were
+ok   no token is in the log
+45 tests, 210 assertions, 0 failures

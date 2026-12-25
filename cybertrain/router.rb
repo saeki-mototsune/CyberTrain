@@ -24,6 +24,10 @@ module Cybertrain
     # skip_forgery_protection, or Router.redirect_to). The Router answers
     # 403 to such a request for any other route (D127).
     attr_accessor :checks_forgery
+    # The tool a program calls this route as ("articles_list"), "" for a
+    # route no program may take: the Router answers 404 to an agent's
+    # request (Context#agent_call) for such a route or for another tool's.
+    attr_accessor :agent_tool
 
     # Whether a request check (a `constraints` block's subdomain:, host:
     # or object, D155) must pass before the route is taken.
@@ -36,6 +40,7 @@ module Cybertrain
       @handler = handler
       @takes_format = takes_format
       @checks_forgery = false
+      @agent_tool = ""
       # The `*name` segment's index (-1 for none): it takes one or more
       # segments, joined with "/" (D155).
       @glob = -1
@@ -125,6 +130,16 @@ module Cybertrain
         end
       end
       constraints_met?(captured) ? captured : nil
+    end
+
+    # Whether an agent's call may take this route: it has a tool, and the
+    # call is for that one or for any ("").
+    # @param call [AgentCall]
+    # @return [Boolean]
+    def takes_agent?(call)
+      return false if @agent_tool.empty?
+
+      call.agent_tool.empty? || call.agent_tool == @agent_tool
     end
 
     # Whether each constrained capture matches its pattern.
@@ -279,7 +294,12 @@ module Cybertrain
       add("DELETE", pattern, name, &handler)
     end
 
-    def call(ctx)
+    # The first route that takes the request, its captured segments in
+    # ctx.route_params; nil for none. It runs nothing, so what sends requests
+    # to the router (Context#agent_call) can ask which route one would take.
+    # @param ctx [Context]
+    # @return [Route, nil]
+    def matched_route(ctx)
       request = ctx.request
       segments = request.path_segments
       @routes.each do |route|
@@ -287,6 +307,16 @@ module Cybertrain
         next if captured.nil?
         next unless route.request_allowed?(ctx)
 
+        ctx.route_params = captured
+        return route
+      end
+      nil
+    end
+
+    def call(ctx)
+      request = ctx.request
+      route = matched_route(ctx)
+      unless route.nil?
         # A failed token (CsrfProtection deferred it because a controller
         # declared skip_forgery_protection) reaches only a handler that
         # checks it; any other route still answers 403 before it runs.
@@ -294,9 +324,17 @@ module Cybertrain
           CsrfProtection.reject(ctx.response)
           return nil
         end
-        ctx.route_params = captured
-        request.format_extension = route.matched_extension(segments)
-        ctx.params = assemble_params(ctx, request, captured)
+        # The first match decides for an agent too: a later route would be
+        # one the same request from a browser never reaches.
+        agent = ctx.agent_call
+        if !agent.nil? && !route.takes_agent?(agent)
+          not_found(ctx.response)
+          return nil
+        end
+        # An agent's formats are its Accept header's alone: with ".json" an
+        # action that has only HTML would answer 406 after it has saved.
+        request.format_extension = agent.nil? ? route.matched_extension(request.path_segments) : ""
+        ctx.params = assemble_params(ctx, request, ctx.route_params)
         route.handler.call(ctx)
         return nil
       end

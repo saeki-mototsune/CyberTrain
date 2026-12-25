@@ -1,0 +1,2583 @@
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/shop.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (SHOP_BASE_URL)
+insert bin/shop.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/shop.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+ok   generate agent_tokens writes the tables, models, page, commands and tests
+ok   it draws the page's routes and requires the subsystem
+ok   it adds its lines to the authentication's files
+ok   the token rows are deleted by the user's hook alone, and the comments say what ends
+ok   the page answers the form with the token and lets nothing keep it
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/signup.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (SIGNUP_BASE_URL)
+insert bin/signup.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/signup.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/signup.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120000_create_users.rb
+identical db/migrate/20261225120001_create_sessions.rb
+identical app/models/user.rb
+identical app/models/session.rb
+identical app/controllers/concerns/authentication.rb
+identical app/controllers/sessions_controller.rb
+identical app/controllers/registrations_controller.rb
+identical app/controllers/passwords_controller.rb
+identical app/controllers/accounts_controller.rb
+identical app/mailers/passwords_mailer.rb
+identical lib/tasks/user.rake
+identical app/views/sessions/new.html.erb
+identical app/views/sessions/_nav.html.erb
+identical app/views/registrations/new.html.erb
+identical app/views/passwords/new.html.erb
+identical app/views/passwords/edit.html.erb
+identical app/views/mail/_password_reset.html.erb
+identical app/views/accounts/edit.html.erb
+identical test/fixtures/users.yml
+identical test/support/session_test_helper.rb
+identical test/models/user_test.rb
+identical test/controllers/sessions_controller_test.rb
+identical test/controllers/registrations_controller_test.rb
+identical test/controllers/passwords_controller_test.rb
+identical test/controllers/accounts_controller_test.rb
+identical test/integration/remember_me_test.rb
+identical test/integration/lockout_test.rb
+identical test/integration/admin_test.rb
+identical app/controllers/application_controller.rb (include Authentication)
+identical route resource :session, resources :passwords, resource :account
+identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
+identical app/views/layouts/application.html.erb (nav already rendered)
+identical test/test_helper.rb (includes SessionTestHelper)
+identical config/app.rb (base_url already declared)
+identical bin/signup.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical config/deploy.yml (the worker role)
+identical db/migrate/20261225120000_create_users.rb
+identical db/migrate/20261225120001_create_sessions.rb
+identical app/models/user.rb
+identical app/models/session.rb
+identical app/controllers/concerns/authentication.rb
+identical app/controllers/sessions_controller.rb
+identical app/controllers/registrations_controller.rb
+identical app/controllers/passwords_controller.rb
+identical app/controllers/accounts_controller.rb
+identical app/mailers/passwords_mailer.rb
+identical lib/tasks/user.rake
+identical app/views/sessions/new.html.erb
+identical app/views/sessions/_nav.html.erb
+identical app/views/registrations/new.html.erb
+identical app/views/passwords/new.html.erb
+identical app/views/passwords/edit.html.erb
+identical app/views/mail/_password_reset.html.erb
+identical app/views/accounts/edit.html.erb
+identical test/fixtures/users.yml
+identical test/support/session_test_helper.rb
+identical test/models/user_test.rb
+identical test/controllers/sessions_controller_test.rb
+identical test/controllers/registrations_controller_test.rb
+identical test/controllers/passwords_controller_test.rb
+identical test/controllers/accounts_controller_test.rb
+identical test/integration/remember_me_test.rb
+identical test/integration/lockout_test.rb
+identical test/integration/admin_test.rb
+identical app/controllers/application_controller.rb (include Authentication)
+identical route resource :session, resources :passwords, resource :account
+identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
+identical app/views/layouts/application.html.erb (nav already rendered)
+identical test/test_helper.rb (includes SessionTestHelper)
+identical config/app.rb (base_url already declared)
+identical bin/signup.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical config/deploy.yml (the worker role)
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/invite.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/setup_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/setup/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/integration/first_run_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /setup
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert bin/invite.rb (the first-run warning)
+insert config/app.rb (INVITE_BASE_URL)
+insert config/app.rb (INVITE_SETUP_OPEN)
+insert bin/invite.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/invite.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/invite.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120000_create_users.rb
+identical db/migrate/20261225120001_create_sessions.rb
+identical app/models/user.rb
+identical app/models/session.rb
+identical app/controllers/concerns/authentication.rb
+identical app/controllers/sessions_controller.rb
+identical app/controllers/setup_controller.rb
+identical app/controllers/passwords_controller.rb
+identical app/controllers/accounts_controller.rb
+identical app/mailers/passwords_mailer.rb
+identical lib/tasks/user.rake
+identical app/views/sessions/new.html.erb
+identical app/views/sessions/_nav.html.erb
+identical app/views/setup/new.html.erb
+identical app/views/passwords/new.html.erb
+identical app/views/passwords/edit.html.erb
+identical app/views/mail/_password_reset.html.erb
+identical app/views/accounts/edit.html.erb
+identical test/fixtures/users.yml
+identical test/support/session_test_helper.rb
+identical test/models/user_test.rb
+identical test/controllers/sessions_controller_test.rb
+identical test/integration/first_run_test.rb
+identical test/controllers/passwords_controller_test.rb
+identical test/controllers/accounts_controller_test.rb
+identical test/integration/remember_me_test.rb
+identical test/integration/lockout_test.rb
+identical test/integration/admin_test.rb
+identical app/controllers/application_controller.rb (include Authentication)
+identical route resource :session, resources :passwords, resource :account
+identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
+identical app/views/layouts/application.html.erb (nav already rendered)
+identical test/test_helper.rb (includes SessionTestHelper)
+identical bin/invite.rb (the first-run warning already there)
+identical config/app.rb (base_url already declared)
+identical config/app.rb (setup_open already declared)
+identical bin/invite.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical config/deploy.yml (the worker role)
+identical db/migrate/20261225120000_create_users.rb
+identical db/migrate/20261225120001_create_sessions.rb
+identical app/models/user.rb
+identical app/models/session.rb
+identical app/controllers/concerns/authentication.rb
+identical app/controllers/sessions_controller.rb
+identical app/controllers/setup_controller.rb
+identical app/controllers/passwords_controller.rb
+identical app/controllers/accounts_controller.rb
+identical app/mailers/passwords_mailer.rb
+identical lib/tasks/user.rake
+identical app/views/sessions/new.html.erb
+identical app/views/sessions/_nav.html.erb
+identical app/views/setup/new.html.erb
+identical app/views/passwords/new.html.erb
+identical app/views/passwords/edit.html.erb
+identical app/views/mail/_password_reset.html.erb
+identical app/views/accounts/edit.html.erb
+identical test/fixtures/users.yml
+identical test/support/session_test_helper.rb
+identical test/models/user_test.rb
+identical test/controllers/sessions_controller_test.rb
+identical test/integration/first_run_test.rb
+identical test/controllers/passwords_controller_test.rb
+identical test/controllers/accounts_controller_test.rb
+identical test/integration/remember_me_test.rb
+identical test/integration/lockout_test.rb
+identical test/integration/admin_test.rb
+identical app/controllers/application_controller.rb (include Authentication)
+identical route resource :session, resources :passwords, resource :account
+identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
+identical app/views/layouts/application.html.erb (nav already rendered)
+identical test/test_helper.rb (includes SessionTestHelper)
+identical bin/invite.rb (the first-run warning already there)
+identical config/app.rb (base_url already declared)
+identical config/app.rb (setup_open already declared)
+identical bin/invite.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical config/deploy.yml (the worker role)
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/confirm.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/confirmations_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create app/mailers/confirmations_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/confirmations/new.html.erb
+create app/views/mail/_confirmation.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/controllers/confirmations_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resources :confirmations, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (CONFIRM_BASE_URL)
+insert bin/confirm.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/confirm.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/confirm.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120000_create_users.rb
+identical db/migrate/20261225120001_create_sessions.rb
+identical app/models/user.rb
+identical app/models/session.rb
+identical app/controllers/concerns/authentication.rb
+identical app/controllers/sessions_controller.rb
+identical app/controllers/registrations_controller.rb
+identical app/controllers/passwords_controller.rb
+identical app/controllers/confirmations_controller.rb
+identical app/controllers/accounts_controller.rb
+identical app/mailers/passwords_mailer.rb
+identical app/mailers/confirmations_mailer.rb
+identical lib/tasks/user.rake
+identical app/views/sessions/new.html.erb
+identical app/views/sessions/_nav.html.erb
+identical app/views/registrations/new.html.erb
+identical app/views/passwords/new.html.erb
+identical app/views/passwords/edit.html.erb
+identical app/views/mail/_password_reset.html.erb
+identical app/views/confirmations/new.html.erb
+identical app/views/mail/_confirmation.html.erb
+identical app/views/accounts/edit.html.erb
+identical test/fixtures/users.yml
+identical test/support/session_test_helper.rb
+identical test/models/user_test.rb
+identical test/controllers/sessions_controller_test.rb
+identical test/controllers/registrations_controller_test.rb
+identical test/controllers/passwords_controller_test.rb
+identical test/controllers/accounts_controller_test.rb
+identical test/controllers/confirmations_controller_test.rb
+identical test/integration/remember_me_test.rb
+identical test/integration/lockout_test.rb
+identical test/integration/admin_test.rb
+identical app/controllers/application_controller.rb (include Authentication)
+identical route resource :session, resources :passwords, resources :confirmations, resource :account
+identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
+identical app/views/layouts/application.html.erb (nav already rendered)
+identical test/test_helper.rb (includes SessionTestHelper)
+identical config/app.rb (base_url already declared)
+identical bin/confirm.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical config/deploy.yml (the worker role)
+identical db/migrate/20261225120000_create_users.rb
+identical db/migrate/20261225120001_create_sessions.rb
+identical app/models/user.rb
+identical app/models/session.rb
+identical app/controllers/concerns/authentication.rb
+identical app/controllers/sessions_controller.rb
+identical app/controllers/registrations_controller.rb
+identical app/controllers/passwords_controller.rb
+identical app/controllers/confirmations_controller.rb
+identical app/controllers/accounts_controller.rb
+identical app/mailers/passwords_mailer.rb
+identical app/mailers/confirmations_mailer.rb
+identical lib/tasks/user.rake
+identical app/views/sessions/new.html.erb
+identical app/views/sessions/_nav.html.erb
+identical app/views/registrations/new.html.erb
+identical app/views/passwords/new.html.erb
+identical app/views/passwords/edit.html.erb
+identical app/views/mail/_password_reset.html.erb
+identical app/views/confirmations/new.html.erb
+identical app/views/mail/_confirmation.html.erb
+identical app/views/accounts/edit.html.erb
+identical test/fixtures/users.yml
+identical test/support/session_test_helper.rb
+identical test/models/user_test.rb
+identical test/controllers/sessions_controller_test.rb
+identical test/controllers/registrations_controller_test.rb
+identical test/controllers/passwords_controller_test.rb
+identical test/controllers/accounts_controller_test.rb
+identical test/controllers/confirmations_controller_test.rb
+identical test/integration/remember_me_test.rb
+identical test/integration/lockout_test.rb
+identical test/integration/admin_test.rb
+identical app/controllers/application_controller.rb (include Authentication)
+identical route resource :session, resources :passwords, resources :confirmations, resource :account
+identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
+identical app/views/layouts/application.html.erb (nav already rendered)
+identical test/test_helper.rb (includes SessionTestHelper)
+identical config/app.rb (base_url already declared)
+identical bin/confirm.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical config/deploy.yml (the worker role)
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/both.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/setup_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/confirmations_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create app/mailers/confirmations_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/setup/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/confirmations/new.html.erb
+create app/views/mail/_confirmation.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/integration/first_run_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/controllers/confirmations_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resources :confirmations, resource :account, get/post /setup
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert bin/both.rb (the first-run warning)
+insert config/app.rb (BOTH_BASE_URL)
+insert config/app.rb (BOTH_SETUP_OPEN)
+insert bin/both.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/both.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/both.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120000_create_users.rb
+identical db/migrate/20261225120001_create_sessions.rb
+identical app/models/user.rb
+identical app/models/session.rb
+identical app/controllers/concerns/authentication.rb
+identical app/controllers/sessions_controller.rb
+identical app/controllers/setup_controller.rb
+identical app/controllers/passwords_controller.rb
+identical app/controllers/confirmations_controller.rb
+identical app/controllers/accounts_controller.rb
+identical app/mailers/passwords_mailer.rb
+identical app/mailers/confirmations_mailer.rb
+identical lib/tasks/user.rake
+identical app/views/sessions/new.html.erb
+identical app/views/sessions/_nav.html.erb
+identical app/views/setup/new.html.erb
+identical app/views/passwords/new.html.erb
+identical app/views/passwords/edit.html.erb
+identical app/views/mail/_password_reset.html.erb
+identical app/views/confirmations/new.html.erb
+identical app/views/mail/_confirmation.html.erb
+identical app/views/accounts/edit.html.erb
+identical test/fixtures/users.yml
+identical test/support/session_test_helper.rb
+identical test/models/user_test.rb
+identical test/controllers/sessions_controller_test.rb
+identical test/integration/first_run_test.rb
+identical test/controllers/passwords_controller_test.rb
+identical test/controllers/accounts_controller_test.rb
+identical test/controllers/confirmations_controller_test.rb
+identical test/integration/remember_me_test.rb
+identical test/integration/lockout_test.rb
+identical test/integration/admin_test.rb
+identical app/controllers/application_controller.rb (include Authentication)
+identical route resource :session, resources :passwords, resources :confirmations, resource :account
+identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
+identical app/views/layouts/application.html.erb (nav already rendered)
+identical test/test_helper.rb (includes SessionTestHelper)
+identical bin/both.rb (the first-run warning already there)
+identical config/app.rb (base_url already declared)
+identical config/app.rb (setup_open already declared)
+identical bin/both.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical config/deploy.yml (the worker role)
+identical db/migrate/20261225120000_create_users.rb
+identical db/migrate/20261225120001_create_sessions.rb
+identical app/models/user.rb
+identical app/models/session.rb
+identical app/controllers/concerns/authentication.rb
+identical app/controllers/sessions_controller.rb
+identical app/controllers/setup_controller.rb
+identical app/controllers/passwords_controller.rb
+identical app/controllers/confirmations_controller.rb
+identical app/controllers/accounts_controller.rb
+identical app/mailers/passwords_mailer.rb
+identical app/mailers/confirmations_mailer.rb
+identical lib/tasks/user.rake
+identical app/views/sessions/new.html.erb
+identical app/views/sessions/_nav.html.erb
+identical app/views/setup/new.html.erb
+identical app/views/passwords/new.html.erb
+identical app/views/passwords/edit.html.erb
+identical app/views/mail/_password_reset.html.erb
+identical app/views/confirmations/new.html.erb
+identical app/views/mail/_confirmation.html.erb
+identical app/views/accounts/edit.html.erb
+identical test/fixtures/users.yml
+identical test/support/session_test_helper.rb
+identical test/models/user_test.rb
+identical test/controllers/sessions_controller_test.rb
+identical test/integration/first_run_test.rb
+identical test/controllers/passwords_controller_test.rb
+identical test/controllers/accounts_controller_test.rb
+identical test/controllers/confirmations_controller_test.rb
+identical test/integration/remember_me_test.rb
+identical test/integration/lockout_test.rb
+identical test/integration/admin_test.rb
+identical app/controllers/application_controller.rb (include Authentication)
+identical route resource :session, resources :passwords, resources :confirmations, resource :account
+identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
+identical app/views/layouts/application.html.erb (nav already rendered)
+identical test/test_helper.rb (includes SessionTestHelper)
+identical bin/both.rb (the first-run warning already there)
+identical config/app.rb (base_url already declared)
+identical config/app.rb (setup_open already declared)
+identical bin/both.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical config/deploy.yml (the worker role)
+ok   a second run, and generate authentication again, change nothing in any mode
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/forced.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (FORCED_BASE_URL)
+insert bin/forced.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/forced.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120000_create_users.rb
+identical db/migrate/20261225120001_create_sessions.rb
+identical app/models/user.rb
+identical app/models/session.rb
+force  app/controllers/concerns/authentication.rb
+identical app/controllers/sessions_controller.rb
+identical app/controllers/registrations_controller.rb
+identical app/controllers/passwords_controller.rb
+identical app/controllers/accounts_controller.rb
+identical app/mailers/passwords_mailer.rb
+identical lib/tasks/user.rake
+identical app/views/sessions/new.html.erb
+identical app/views/sessions/_nav.html.erb
+identical app/views/registrations/new.html.erb
+identical app/views/passwords/new.html.erb
+identical app/views/passwords/edit.html.erb
+identical app/views/mail/_password_reset.html.erb
+identical app/views/accounts/edit.html.erb
+identical test/fixtures/users.yml
+identical test/support/session_test_helper.rb
+identical test/models/user_test.rb
+identical test/controllers/sessions_controller_test.rb
+identical test/controllers/registrations_controller_test.rb
+identical test/controllers/passwords_controller_test.rb
+identical test/controllers/accounts_controller_test.rb
+identical test/integration/remember_me_test.rb
+identical test/integration/lockout_test.rb
+identical test/integration/admin_test.rb
+identical app/controllers/application_controller.rb (include Authentication)
+identical route resource :session, resources :passwords, resource :account
+identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
+identical app/views/layouts/application.html.erb (nav already rendered)
+identical test/test_helper.rb (includes SessionTestHelper)
+identical config/app.rb (base_url already declared)
+identical bin/forced.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+identical config/deploy.yml (the worker role)
+ok   generate authentication --force puts an edited file back with the lines
+ok   --confirmable refuses a user whose address is not confirmed, in the model and the concern
+ok   the concern's comment is no wider than the file's
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/edited.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (EDITED_BASE_URL)
+insert bin/edited.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/edited.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+ok   an edited concern gets the hook after the lines that reset it
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/gone.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (GONE_BASE_URL)
+insert bin/gone.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+manual  app/models/user.rb (diff below)
+manual  app/controllers/concerns/authentication.rb (diff below)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/gone.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+manual  app/models/user.rb (diff below)
+manual  app/controllers/concerns/authentication.rb (diff below)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/gone.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+manual  app/models/user.rb: the place for these lines is gone: add them by hand (the diff is of the file as generate authentication writes it)
+--- a/app/models/user.rb
++++ b/app/models/user.rb
+@@ -10,6 +10,12 @@
+ # `has_secure_password` would define, written out here so that you
+ # can change them.
+ class User
++  # A new password, whatever sets it, ends the user's agent tokens.
++  before_update { |user| user.revoke_agent_tokens_on_new_password }
++  # A model with this callback saves in one transaction: the old password
++  # and the tokens end together, or neither does.
++  after_rollback { |user| nil }
++
+   MIN_PASSWORD_LENGTH = 8
+ 
+   validates :email_address, presence: true
+@@ -269,6 +275,21 @@
+       attribute = I18n.human_attribute_name("user", :password)
+       errors.add(:password_confirmation, I18n.error_message("user", :password_confirmation, :confirmation, { attribute: attribute }))
+     end
++    nil
++  end
++
++  # Deletes the user's agent tokens when this save replaces the password the
++  # row holds. The UPDATE locks the row first: a token being issued for the
++  # old password (AgentTokensController#issue_token) is there to be deleted,
++  # or is not issued. When `authenticate` has already saved a new hash of
++  # the same password, the UPDATE finds no row and the tokens stay.
++  # Public, as the validate_ methods are, for the callback.
++  def revoke_agent_tokens_on_new_password
++    return nil unless password_digest_changed?
++
++    others = User.where(id: id).where_sql("password_digest != ?", [password_digest])
++    replaced = others.update_all(password_digest: password_digest)
++    AgentToken.where(user_id: id).delete_all if replaced == 1
+     nil
+   end
+ end
+manual  app/controllers/concerns/authentication.rb: the place for these lines is gone: add them by hand (the diff is of the file as generate authentication writes it)
+--- a/app/controllers/concerns/authentication.rb
++++ b/app/controllers/concerns/authentication.rb
+@@ -35,6 +35,7 @@
+   def resume_session
+     @current_session = nil
+     @current_user = nil
++    return resume_agent if agent_request?
+     id = session[:session_id]
+     return nil if id.nil? || id.empty? || id.size > 18
+ 
+@@ -67,6 +68,23 @@
+     found.update_columns(last_active_at: Time.current) if now - active >= 60
+     @current_session = found
+     @current_user = user
++    nil
++  end
++
++  # A program's request with a user's token (AgentToken, cybertrain
++  # generate agent_tokens): its user is the current user, so every
++  # before_action judges them as it does in their browser. No
++  # @current_session: there is no sign-in to end or to restart. A user who
++  # is gone is refused here rather than taken for a visitor. A lockout
++  # (User#locked?) refuses new sign-ins and ends none, so the user's tokens
++  # keep working as their browsers do.
++  def resume_agent
++    user = User.find_by(id: agent_user_id)
++    if user.nil?
++      head :forbidden
++    else
++      @current_user = user
++    end
+     nil
+   end
+ 
+
+next:
+  resources :articles, agent: true  # in config/routes.rb: the actions programs may call
+  cybertrain db migrate
+  cybertrain server      # then sign in and open /account/agent_tokens
+  cybertrain test        # test/controllers/agent_tokens_controller_test.rb among the others
+
+error: not finished: add the lines of the diffs above to app/models/user.rb, app/controllers/concerns/authentication.rb
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/gone.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/gone.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+
+next:
+  resources :articles, agent: true  # in config/routes.rb: the actions programs may call
+  cybertrain db migrate
+  cybertrain server      # then sign in and open /account/agent_tokens
+  cybertrain test        # test/controllers/agent_tokens_controller_test.rb among the others
+ok   a file whose place is gone is left alone, its diff printed and the command failed
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/missing0.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/confirmations_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create app/mailers/confirmations_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/confirmations/new.html.erb
+create app/views/mail/_confirmation.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/controllers/confirmations_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resources :confirmations, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (MISSING0_BASE_URL)
+insert bin/missing0.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+manual  app/models/user.rb (diff below)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/missing0.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+manual  app/models/user.rb (diff below)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/missing0.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+manual  app/models/user.rb: there is no such file: add these lines where its code is (the diff is of the file as generate authentication writes it)
+--- a/app/models/user.rb
++++ b/app/models/user.rb
+@@ -11,6 +11,12 @@
+ # `has_secure_password` would define, written out here so that you
+ # can change them.
+ class User
++  # A new password, whatever sets it, ends the user's agent tokens.
++  before_update { |user| user.revoke_agent_tokens_on_new_password }
++  # A model with this callback saves in one transaction: the old password
++  # and the tokens end together, or neither does.
++  after_rollback { |user| nil }
++
+   MIN_PASSWORD_LENGTH = 8
+   # How long a confirmation link works: three days (--confirmable).
+   CONFIRMATION_TOKEN_TTL = 3 * 24 * 3600
+@@ -371,6 +377,21 @@
+     elsif User.where(email_address: requested).where_sql("id != ?", [id]).exists?
+       errors.add(:email_address, I18n.error_message("user", :email_address, :taken))
+     end
++    nil
++  end
++
++  # Deletes the user's agent tokens when this save replaces the password the
++  # row holds. The UPDATE locks the row first: a token being issued for the
++  # old password (AgentTokensController#issue_token) is there to be deleted,
++  # or is not issued. When `authenticate` has already saved a new hash of
++  # the same password, the UPDATE finds no row and the tokens stay.
++  # Public, as the validate_ methods are, for the callback.
++  def revoke_agent_tokens_on_new_password
++    return nil unless password_digest_changed?
++
++    others = User.where(id: id).where_sql("password_digest != ?", [password_digest])
++    replaced = others.update_all(password_digest: password_digest)
++    AgentToken.where(user_id: id).delete_all if replaced == 1
+     nil
+   end
+ end
+
+next:
+  resources :articles, agent: true  # in config/routes.rb: the actions programs may call
+  cybertrain db migrate
+  cybertrain server      # then sign in and open /account/agent_tokens
+  cybertrain test        # test/controllers/agent_tokens_controller_test.rb among the others
+
+error: not finished: add the lines of the diffs above to app/models/user.rb
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/missing1.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/confirmations_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create app/mailers/confirmations_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/confirmations/new.html.erb
+create app/views/mail/_confirmation.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/controllers/confirmations_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resources :confirmations, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (MISSING1_BASE_URL)
+insert bin/missing1.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+manual  app/controllers/concerns/authentication.rb (diff below)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/missing1.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+manual  app/controllers/concerns/authentication.rb (diff below)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/missing1.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+manual  app/controllers/concerns/authentication.rb: there is no such file: add these lines where its code is (the diff is of the file as generate authentication writes it)
+--- a/app/controllers/concerns/authentication.rb
++++ b/app/controllers/concerns/authentication.rb
+@@ -35,6 +35,7 @@
+   def resume_session
+     @current_session = nil
+     @current_user = nil
++    return resume_agent if agent_request?
+     id = session[:session_id]
+     return nil if id.nil? || id.empty? || id.size > 18
+ 
+@@ -67,6 +68,23 @@
+     found.update_columns(last_active_at: Time.current) if now - active >= 60
+     @current_session = found
+     @current_user = user
++    nil
++  end
++
++  # A program's request with a user's token (AgentToken, cybertrain
++  # generate agent_tokens): its user is the current user, so every
++  # before_action judges them as it does in their browser. No
++  # @current_session: there is no sign-in to end or to restart. A user who
++  # is gone, or whose address is not confirmed yet, is refused here rather
++  # than taken for a visitor. A lockout (User#locked?) refuses new sign-ins
++  # and ends none, so the user's tokens keep working as their browsers do.
++  def resume_agent
++    user = User.find_by(id: agent_user_id)
++    if user.nil? || !user.confirmed?
++      head :forbidden
++    else
++      @current_user = user
++    end
+     nil
+   end
+ 
+
+next:
+  resources :articles, agent: true  # in config/routes.rb: the actions programs may call
+  cybertrain db migrate
+  cybertrain server      # then sign in and open /account/agent_tokens
+  cybertrain test        # test/controllers/agent_tokens_controller_test.rb among the others
+
+error: not finished: add the lines of the diffs above to app/controllers/concerns/authentication.rb
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/unlinked.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (UNLINKED_BASE_URL)
+insert bin/unlinked.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+skip app/views/accounts/edit.html.erb (no place for the link to /account/agent_tokens): add <p><%= link_to t(".agent_tokens"), account_agent_tokens_path %></p> to a page
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/unlinked.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+skip app/views/accounts/edit.html.erb (no place for the link to /account/agent_tokens): add <p><%= link_to t(".agent_tokens"), account_agent_tokens_path %></p> to a page
+identical route /account/agent_tokens
+identical bin/unlinked.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+
+next:
+  resources :articles, agent: true  # in config/routes.rb: the actions programs may call
+  cybertrain db migrate
+  cybertrain server      # then sign in and open /account/agent_tokens
+  cybertrain test        # test/controllers/agent_tokens_controller_test.rb among the others
+ok   a missing user model or concern blocks; a missing link is only noted
+ok   lines go into the module, class and method they belong to, wherever else their text is
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/block.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (BLOCK_BASE_URL)
+insert bin/block.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/block.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+identical app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/block.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+ok   the routes go right after the draw line, however the account's route is written
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/taken.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (TAKEN_BASE_URL)
+insert bin/taken.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+insert bin/taken.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+ok   a controller's own agent_request? or agent_user_id stops it before writing
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+manual  app/models/agent_event.rb (diff below)
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/shop.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+identical db/migrate/20261225120002_create_agent_tokens.rb
+identical db/migrate/20261225120003_create_agent_events.rb
+identical app/models/agent_token.rb
+force  app/models/agent_event.rb
+identical app/controllers/agent_tokens_controller.rb
+identical app/views/agent_tokens/index.html.erb
+identical lib/tasks/agent_token.rake
+identical test/models/agent_token_test.rb
+identical test/models/agent_event_test.rb
+identical test/controllers/agent_tokens_controller_test.rb
+identical test/integration/agent_identity_test.rb
+identical test/tasks/agent_token_test.rb
+identical app/models/user.rb (agent tokens)
+identical app/controllers/concerns/authentication.rb (agent tokens)
+identical app/views/accounts/edit.html.erb (agent tokens)
+identical app/controllers/accounts_controller.rb (agent tokens)
+identical app/controllers/passwords_controller.rb (agent tokens)
+identical lib/tasks/user.rake (agent tokens)
+identical route /account/agent_tokens
+identical bin/shop.rb (require "cybertrain/agent")
+identical bin/db.rb (require "cybertrain/agent")
+ok   a file it wrote that was edited is left alone, or overwritten with --force
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/bare.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/apart.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (APART_BASE_URL)
+insert bin/apart.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
+insert config/deploy.yml (the worker role, uncommented)
+ok   it refuses an application without the authentication, before writing
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/fleet.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20261225120000_create_users.rb
+create db/migrate/20261225120001_create_sessions.rb
+create app/models/user.rb
+create app/models/session.rb
+create app/controllers/concerns/authentication.rb
+create app/controllers/sessions_controller.rb
+create app/controllers/registrations_controller.rb
+create app/controllers/passwords_controller.rb
+create app/controllers/accounts_controller.rb
+create app/mailers/passwords_mailer.rb
+create lib/tasks/user.rake
+create app/views/sessions/new.html.erb
+create app/views/sessions/_nav.html.erb
+create app/views/registrations/new.html.erb
+create app/views/passwords/new.html.erb
+create app/views/passwords/edit.html.erb
+create app/views/mail/_password_reset.html.erb
+create app/views/accounts/edit.html.erb
+create test/fixtures/users.yml
+create test/support/session_test_helper.rb
+create test/models/user_test.rb
+create test/controllers/sessions_controller_test.rb
+create test/controllers/registrations_controller_test.rb
+create test/controllers/passwords_controller_test.rb
+create test/controllers/accounts_controller_test.rb
+create test/integration/remember_me_test.rb
+create test/integration/lockout_test.rb
+create test/integration/admin_test.rb
+insert app/controllers/application_controller.rb (include Authentication)
+route resource :session, resources :passwords, resource :account, get/post /sign_up
+route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
+insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
+insert test/test_helper.rb (include SessionTestHelper)
+insert config/app.rb (FLEET_BASE_URL)
+identical bin/fleet.rb (require "cybertrain/mysql" loads cybertrain/jobs, cybertrain/mailer, cybertrain/mailer/later, cybertrain/rate_limit)
+identical bin/db.rb (require "cybertrain/mysql" loads cybertrain/jobs, cybertrain/mailer, cybertrain/mailer/later, cybertrain/rate_limit)
+insert config/deploy.yml (the worker role, uncommented)
+create db/migrate/20261225120002_create_agent_tokens.rb
+create db/migrate/20261225120003_create_agent_events.rb
+create app/models/agent_token.rb
+create app/models/agent_event.rb
+create app/controllers/agent_tokens_controller.rb
+create app/views/agent_tokens/index.html.erb
+create lib/tasks/agent_token.rake
+create test/models/agent_token_test.rb
+create test/models/agent_event_test.rb
+create test/controllers/agent_tokens_controller_test.rb
+create test/integration/agent_identity_test.rb
+create test/tasks/agent_token_test.rb
+insert app/models/user.rb (agent tokens)
+insert app/controllers/concerns/authentication.rb (agent tokens)
+insert app/views/accounts/edit.html.erb (agent tokens)
+insert app/controllers/accounts_controller.rb (agent tokens)
+insert app/controllers/passwords_controller.rb (agent tokens)
+insert lib/tasks/user.rake (agent tokens)
+route /account/agent_tokens
+identical bin/fleet.rb (require "cybertrain/mysql" loads cybertrain/agent)
+identical bin/db.rb (require "cybertrain/mysql" loads cybertrain/agent)
+identical db/migrate/20261225120000_create_users.rb
+identical db/migrate/20261225120001_create_sessions.rb
+identical app/models/user.rb
+identical app/models/session.rb
+identical app/controllers/concerns/authentication.rb
+identical app/controllers/sessions_controller.rb
+identical app/controllers/registrations_controller.rb
+identical app/controllers/passwords_controller.rb
+identical app/controllers/accounts_controller.rb
+identical app/mailers/passwords_mailer.rb
+identical lib/tasks/user.rake
+identical app/views/sessions/new.html.erb
+identical app/views/sessions/_nav.html.erb
+identical app/views/registrations/new.html.erb
+identical app/views/passwords/new.html.erb
+identical app/views/passwords/edit.html.erb
+identical app/views/mail/_password_reset.html.erb
+identical app/views/accounts/edit.html.erb
+identical test/fixtures/users.yml
+identical test/support/session_test_helper.rb
+identical test/models/user_test.rb
+identical test/controllers/sessions_controller_test.rb
+identical test/controllers/registrations_controller_test.rb
+identical test/controllers/passwords_controller_test.rb
+identical test/controllers/accounts_controller_test.rb
+identical test/integration/remember_me_test.rb
+identical test/integration/lockout_test.rb
+identical test/integration/admin_test.rb
+identical app/controllers/application_controller.rb (include Authentication)
+identical route resource :session, resources :passwords, resource :account
+identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
+identical app/views/layouts/application.html.erb (nav already rendered)
+identical test/test_helper.rb (includes SessionTestHelper)
+identical config/app.rb (base_url already declared)
+identical bin/fleet.rb (require "cybertrain/mysql" loads cybertrain/jobs, cybertrain/mailer, cybertrain/mailer/later, cybertrain/rate_limit)
+identical bin/db.rb (require "cybertrain/mysql" loads cybertrain/jobs, cybertrain/mailer, cybertrain/mailer/later, cybertrain/rate_limit)
+identical config/deploy.yml (the worker role)
+ok   an application on MySQL gets the same files
+ok   every text of the page is in the en and ja dictionaries
+19 tests, 241 assertions, 0 failures

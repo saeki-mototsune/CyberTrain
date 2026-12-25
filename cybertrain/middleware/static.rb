@@ -89,6 +89,20 @@ module Cybertrain
       super
     end
 
+    # Whether {#call} would answer the request with a file.
+    # @param request [Request]
+    # @return [Boolean]
+    # @api private
+    def serves?(request)
+      return false unless request.get? || request.head?
+
+      segments = request.path_segments
+      return false unless servable?(segments)
+
+      path = segments.join("/")
+      !embedded_file(path).empty? || !disk_file(path).empty?
+    end
+
     private
 
     # Whether a request's path may name a file, embedded or on the disk. Path

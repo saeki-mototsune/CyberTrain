@@ -23,6 +23,7 @@ en:
       not_deleted: Your account could not be deleted. Nothing has changed.
       wrong_password: That is not your current password.
     edit:
+      agent_tokens: Agent tokens
       cancel_pending: Cancel this change
       delete: Delete account
       delete_intro: This deletes your account and signs you out everywhere. It cannot be undone.
@@ -40,6 +41,8 @@ en:
       wrong_password: That is not your current password.
   activerecord:
     attributes:
+      agent_token:
+        name: Name
       user:
         current_password: Current password
         email_address: Email address
@@ -51,6 +54,32 @@ en:
         restrict_dependent_destroy:
           has_one: Cannot delete record because a dependent %{record} exists
           has_many: Cannot delete record because dependent %{record} exist
+  agent_tokens:
+    create:
+      rate_limited: Try again later.
+      wrong_password: That is not your current password.
+    destroy:
+      revoked: The token has been revoked.
+    index:
+      back: Back to your account
+      days: Works for
+      days_30: 30 days
+      days_365: 365 days
+      days_90: 90 days
+      expired: "(expired)"
+      expires_at: Expires
+      intro: A token lets a program use this application as you. Give each program its own, and revoke it when you no longer use the program. A new password revokes them all.
+      last_used_at: Last used
+      model: token
+      name_hint: What the token is for, such as the name of the program.
+      never: Never
+      new: New token
+      none: You have no tokens.
+      revoke: Revoke
+      shown_once: 'Copy your new token now. It will not be shown again:'
+      submit: Create token
+      title: Agent tokens
+      token: Token
   confirmations:
     create:
       rate_limited: Try again later.
