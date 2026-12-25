@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 9b4fa3c7390499149fd5c1cb08a0861cde469979831168c765967b822f4038af
+source_sha256: cd65f4288058f85874b0973b74b503c2da73d9f131577bf9f14a28c1a0db487a
 ---
 # 请求
 
@@ -225,7 +225,9 @@ def export
 end
 ```
 
-字段可以是 nil（空字段）、String、Symbol、数字、`true` 或 `false`、Date、Time，按其 `to_s` 写出。以 `=`、`+`、`-`、`@`、制表符或 CR 开头的文本会在前面加上 `'`：否则电子表格会把它当作公式执行，而这类文本往往来自访客。数字从不改动，所以 Integer `-5` 仍是 `-5`，String `"-5"` 则变成 `'-5`。对于再读取该文件的程序来说，这个标记改变了数据；如果文件不会用电子表格打开，请给 `generate` 传入 `escape_formulas: false`。
+字段可以是 nil（空字段）、String、Symbol、数字、`true` 或 `false`、Date、Time，按其 `to_s` 写出。以 `=`、`+`、`-`、`@`（以及全角的 `＝`、`＋`、`－`、`＠`）、制表符、CR 或 LF 开头的文本会在前面加上 `'`：否则电子表格可能把它当作公式执行，而这类文本往往来自访客。数字从不改动，所以 Integer `-5` 仍是 `-5`，String `"-5"` 则变成 `'-5`。对于再读取该文件的程序来说，这个标记改变了数据；如果文件不会用电子表格打开，请给 `generate` 传入 `escape_formulas: false`。
+
+这种保护以文件按逗号分隔来读取为前提。如果电子表格改用 `;` 或制表符分隔（Excel 是否使用 `;` 取决于区域设置），新的单元格可能从字段中间开始。`generate` 会给含有这两种字符的字段加上引号，这有帮助，但不能覆盖所有情况。另外，Excel 重新保存文件时可能会去掉 `'`。
 
 ```ruby
 def show

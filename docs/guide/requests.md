@@ -388,11 +388,18 @@ end
 
 A field is nil (an empty field), a String, a Symbol, a number, `true` or
 `false`, a Date or a Time, written as its `to_s`. Text that starts with `=`,
-`+`, `-`, `@`, a tab or a CR gets a leading `'`: a spreadsheet would run it
-as a formula, and such text often comes from visitors. Numbers are never
-changed, so the Integer `-5` stays `-5` and the String `"-5"` becomes `'-5`.
-The mark changes the data for a program that reads the file back; pass
-`escape_formulas: false` to `generate` for a file that no spreadsheet opens.
+`+`, `-`, `@` (or the full-width `＝`, `＋`, `－`, `＠`), a tab, a CR or an LF
+gets a leading `'`: a spreadsheet may run it as a formula, and such text
+often comes from visitors. Numbers are never changed, so the Integer `-5`
+stays `-5` and the String `"-5"` becomes `'-5`. The mark changes the data for
+a program that reads the file back; pass `escape_formulas: false` to
+`generate` for a file that no spreadsheet opens.
+
+The protection assumes a file read with the comma as its separator. A
+spreadsheet that splits at `;` or a tab instead (in Excel, `;` depends on the
+regional settings) can start a cell in the middle of a field. `generate`
+quotes fields that hold one, which helps but does not cover every case.
+Excel may also drop the `'` when it saves the file again.
 
 ```ruby
 def show

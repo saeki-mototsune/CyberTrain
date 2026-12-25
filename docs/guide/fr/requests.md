@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 9b4fa3c7390499149fd5c1cb08a0861cde469979831168c765967b822f4038af
+source_sha256: cd65f4288058f85874b0973b74b503c2da73d9f131577bf9f14a28c1a0db487a
 ---
 # Requêtes
 
@@ -237,7 +237,9 @@ def export
 end
 ```
 
-Un champ est nil (un champ vide), une String, un Symbol, un nombre, `true` ou `false`, une Date ou un Time, écrit selon son `to_s`. Un texte qui commence par `=`, `+`, `-`, `@`, une tabulation ou un CR reçoit un `'` en tête&nbsp;: un tableur l’exécuterait comme une formule, et ce genre de texte vient souvent des visiteurs. Les nombres ne sont jamais modifiés&nbsp;: l’Integer `-5` reste `-5`, la String `"-5"` devient `'-5`. Cette marque change les données pour un programme qui relit le fichier&nbsp;; passez `escape_formulas: false` à `generate` pour un fichier qu’aucun tableur n’ouvrira.
+Un champ est nil (un champ vide), une String, un Symbol, un nombre, `true` ou `false`, une Date ou un Time, écrit selon son `to_s`. Un texte qui commence par `=`, `+`, `-`, `@` (ou leurs formes pleine chasse `＝`, `＋`, `－`, `＠`), une tabulation, un CR ou un LF reçoit un `'` en tête&nbsp;: un tableur pourrait l’exécuter comme une formule, et ce genre de texte vient souvent des visiteurs. Les nombres ne sont jamais modifiés&nbsp;: l’Integer `-5` reste `-5`, la String `"-5"` devient `'-5`. Cette marque change les données pour un programme qui relit le fichier&nbsp;; passez `escape_formulas: false` à `generate` pour un fichier qu’aucun tableur n’ouvrira.
+
+Cette protection suppose un fichier lu avec la virgule comme séparateur. Un tableur qui découpe plutôt sur `;` ou sur une tabulation (dans Excel, le `;` dépend des paramètres régionaux) peut commencer une cellule au milieu d’un champ. `generate` met entre guillemets les champs qui en contiennent, ce qui aide mais ne couvre pas tous les cas. Excel peut aussi supprimer le `'` quand il enregistre de nouveau le fichier.
 
 ```ruby
 def show

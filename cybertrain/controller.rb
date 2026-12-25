@@ -1419,7 +1419,7 @@ module Cybertrain
     # The bytes are served under whatever `type` says, so this is for data
     # the application made (a CSV export, a generated PDF); bytes a user
     # uploaded go through {#send_blob}, which never lets a browser run them.
-    # {Csv.generate} builds a CSV, safe to open in a spreadsheet.
+    # {Csv.generate} builds a CSV and marks text a spreadsheet would run.
     # @example
     #   csv = Cybertrain::Csv.generate do |out|
     #     out << ["Page", "Visitors"]

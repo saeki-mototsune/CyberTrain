@@ -73,7 +73,7 @@ test "a comma, a quote, CR or LF puts the field in quotes" do
   assert_equal "\"a,b\",c\r\n", csv_line(["a,b", "c"])
   assert_equal "\"say \"\"hi\"\"\",c\r\n", csv_line(["say \"hi\"", "c"])
   assert_equal "\"a\nb\",\"c\rd\",\"e\r\nf\"\r\n", csv_line(["a\nb", "c\rd", "e\r\nf"])
-  assert_equal " a ,b c,d;e,日本\r\n", csv_line([" a ", "b c", "d;e", "日本"])
+  assert_equal " a ,b c,日本\r\n", csv_line([" a ", "b c", "日本"])
 end
 
 test "a field with bytes that are not UTF-8 is quoted like any other" do
@@ -83,6 +83,8 @@ end
 test "each type is written as its text" do
   assert_equal ",word,1,-5,2.5,-0.5,true,false\r\n", csv_line([nil, :word, 1, -5, 2.5, -0.5, true, false])
   assert_equal "2026-12-25,2026-12-25 01:02:03 UTC\r\n", csv_line([Date.new(2026, 12, 25), Time.utc(2026, 12, 25, 1, 2, 3)])
+  assert_equal "-3/1,-1+2i,-Infinity,-Infinity\r\n",
+               csv_line([Rational(-3, 1), Complex(-1, 2), -Float::INFINITY, BigDecimal("-Infinity")])
   assert_equal "19.99,-19.99\r\n",
                csv_line([Cybertrain::ExactDecimal.cast("19.99", 2), Cybertrain::ExactDecimal.cast("-19.99", 2)])
 end
@@ -100,11 +102,17 @@ test "one empty field is not a blank line" do
 end
 
 test "text a spreadsheet would run starts with a quote mark" do
-  assert_equal "'=1+1,'+1,'-1,'@SUM(A1),'\ta\r\n", csv_line(["=1+1", "+1", "-1", "@SUM(A1)", "\ta"])
-  assert_equal "\"'\ra\",x\r\n", csv_line(["\ra", "x"])
+  assert_equal "'=1+1,'+1,'-1,'@SUM(A1)\r\n", csv_line(["=1+1", "+1", "-1", "@SUM(A1)"])
+  assert_equal "'＝1,'＋1,'－1,'＠a,a＝1\r\n", csv_line(["＝1", "＋1", "－1", "＠a", "a＝1"])
+  assert_equal "'＝1\r\n".b, csv_line(["＝1".b]).b
+  assert_equal "\"'\ta\",\"'\ra\",\"'\n=1\"\r\n", csv_line(["\ta", "\ra", "\n=1"])
   assert_equal "\"'=HYPERLINK(\"\"http://a.test\"\",\"\"b\"\")\"\r\n", csv_line(["=HYPERLINK(\"http://a.test\",\"b\")"])
   assert_equal "'=a,x\r\n", csv_line([:"=a", "x"])
   assert_equal "a=1,1-2,a@b.test\r\n", csv_line(["a=1", "1-2", "a@b.test"])
+end
+
+test "a field another separator would split goes in quotes" do
+  assert_equal "\"a;=1+1\",\"b\t=1\",\"'=1;2\"\r\n", csv_line(["a;=1+1", "b\t=1", "=1;2"])
 end
 
 test "an object's text is protected as a String is" do
@@ -115,6 +123,7 @@ end
 test "escape_formulas: false writes the text as given, quoted when it must be" do
   assert_equal "=1+1,-1,-5\r\n", csv_raw_line(["=1+1", "-1", -5])
   assert_equal "\"=a,b\",\"\rc\"\r\n", csv_raw_line(["=a,b", "\rc"])
+  assert_equal "＝1,a;=1,b\tc\r\n", csv_raw_line(["＝1", "a;=1", "b\tc"])
 end
 
 test "an action sends it as a download" do
