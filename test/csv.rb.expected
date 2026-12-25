@@ -1,0 +1,14 @@
+ok   every row ends in CRLF
+ok   no row is an empty String
+ok   << answers the writer, so rows chain
+ok   a comma, a quote, CR or LF puts the field in quotes
+ok   a field with bytes that are not UTF-8 is quoted like any other
+ok   each type is written as its text
+ok   a row of one type is written like a mixed one
+ok   one empty field is not a blank line
+ok   text a spreadsheet would run starts with a quote mark
+ok   a field another separator would split goes in quotes
+ok   an object's text is protected as a String is
+ok   escape_formulas: false writes the text as given, quoted when it must be
+ok   an action sends it as a download
+13 tests, 34 assertions, 0 failures

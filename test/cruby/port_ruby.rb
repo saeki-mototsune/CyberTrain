@@ -80,6 +80,9 @@ PORT_RUBY = {
         Timeout.timeout(1) { true } #> ruby.timeout
         IPAddr.new("::1") #> ruby.ipaddr
         YAML.load("a: 1") #> ruby.yaml
+        CSV.generate { |csv| csv << [1] } #> ruby.csv
+        [1, 2].to_csv #> ruby.csv
+        Cybertrain::Csv.generate { |out| out << [1] }
         `ls` #> ruby.process
         ActiveSupport::JSON.decode("1") #> ruby.active_support
       rescue URI::InvalidURIError
