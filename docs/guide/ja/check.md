@@ -1,10 +1,10 @@
 ---
-source_sha256: 413fc87c0bca69410e6699ef60fb8a893f3f4127582aaaafa525c08c806b8dda
-description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、翻訳を、コンパイルせずに 1 秒ほどで見つけます。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
+source_sha256: 4fef41384cdd1f7be049fb44bbe069ab34a6bc4f07d9f1a8faa574429ca73803
+description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけます。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
 
-`cybertrain check` はアプリケーションのコードを読み、名前が書かれているのに存在しないものを見つけます。パーシャル、ヘルパー、ルート、アクション、翻訳です。examples/blog で 1 秒ほどしかかからず、何もコンパイルせず、アプリケーションのリクエストも実行しないので、人も AI エージェントも編集のたびに実行できます。
+`cybertrain check` はアプリケーションのコードを読み、名前が書かれているのに存在しないものを見つけます。パーシャル、ヘルパー、ルート、アクション、カラム、モデルのメソッド、翻訳です。examples/blog で 1 秒ほどしかかからず、何もコンパイルせず、アプリケーションのリクエストも実行しないので、人も AI エージェントも編集のたびに実行できます。
 
 ## 実行する
 
@@ -35,7 +35,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 
 ### エラーと警告
 
-**エラー**は、実行されれば失敗する行か、確実に欠けているテキストです。その行が依存するものをすべて読めたときにだけ報告します。
+**エラー**は、実行されれば失敗する行か、確実に失われるテキストや値です。その行が依存するものをすべて読めたときにだけ報告します。
 
 **警告**は、同じ間違いでも、実害があると言い切れないものです。たとえば、どこからもレンダリングされていないように見えるパーシャルの中の間違い、どのルートからも確実には実行されないコントローラーのメソッドの中の間違い、一部のロケールでだけ値が足りない翻訳です。
 
@@ -54,10 +54,15 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `render-missing-template` | 警告 | 何も応答せず、テンプレートもないアクション |
 | `template-unknown-helper` | エラー | テンプレートの中の、ローカル変数でもヘルパーでもない名前 |
 | `template-helper-arguments` | エラー | 受け取らない引数でのヘルパーの呼び出し |
+| `template-unknown-method` | エラー | テンプレートの中の、その値にないメソッド |
 | `route-unknown-helper` | エラー | どのルートにもない `_path` や `_url` のヘルパー |
 | `route-helper-arguments` | エラー | セグメントの値が足りないルートヘルパー |
 | `route-missing-action` | エラー | 存在しないコントローラーやアクションへのルート |
 | `callback-undefined-method` | エラー | コントローラーにないメソッドを指すコールバック |
+| `model-undefined-method` | エラー | モデル、レコード、リレーションにないメソッド |
+| `model-unknown-column` | エラー | モデルにないカラムや関連を指すクエリー |
+| `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
+| `query-unsupported` | エラー | そのメソッドが拒否する書き方のクエリー |
 | `i18n-missing-key` | エラー | どの辞書にもない翻訳 |
 | `i18n-missing-argument` | エラー | テキストの `%{name}` に、呼び出しが値を渡していない翻訳 |
 | `gen-refused` | エラー | ジェネレーターが受け付けない宣言 |
@@ -67,7 +72,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `unused-disable` | 警告 | 何も隠していない無効化コメント |
 | `disable-without-reason` | 警告 | 理由のない無効化コメント |
 
-どこからもレンダリングされていないように見えるテンプレートでは、テンプレート、ヘルパー、翻訳についてのエラーは警告になります。コントローラーがレンダリングするもの（宣言したレイアウトを含む）についてのエラーも、確実にそれを行うアクションがなければ警告になります。`template-syntax` はどこでもエラーです。リリースは起動時にすべてのテンプレートをパースし、壊れたものがあると起動しないからです。
+どこからもレンダリングされていないように見えるテンプレートでは、テンプレート、ヘルパー、メソッド、翻訳についてのエラーは警告になります。コントローラーがレンダリングするもの（宣言したレイアウトを含む）についてのエラーも、確実にそれを行うアクションがなければ警告になります。`template-syntax` はどこでもエラーです。リリースは起動時にすべてのテンプレートをパースし、壊れたものがあると起動しないからです。
 
 ### テンプレートと、それがレンダリングするもの
 
@@ -143,6 +148,42 @@ the translation articles.index.count needs %{number}, which the call does not gi
 ```
 
 一部のロケールにだけないキーは報告しません。`default:` や `locale:` の付いた呼び出しと、キーを計算する呼び出しは対象外です。
+
+### モデル、カラム、クエリー
+
+```ruby app/controllers/articles_controller.rb
+@latest = Article.recnt.first
+@titles = Article.recent.map { |article| article.title }
+@hello = Article.find_by(titel: "Hello")
+@names = Article.pluck(:title)
+@draft = Article.new(titel: "Draft")
+@others = Article.recent.limit(5)
+```
+
+```erb app/views/articles/show.html.erb
+<%= @article.titel %>
+<%= @article.created_at.ago %>
+<% @others.each do |other| %>
+```
+
+```text 出力 — cybertrain check
+Article has no class method "recnt" [model-undefined-method]
+a relation of Article has no method "map" [model-undefined-method]
+Article has no column "titel" [model-unknown-column]
+pluck takes two or more columns [query-unsupported]
+Article has no attribute "titel": new drops it [model-unassignable-key]
+Article has no column, association or method "titel" [template-unknown-method]
+a Time has no method "ago" in a template [template-unknown-method]
+each loops over an Array or a Hash, not a relation of Article [template-unknown-method]
+```
+
+`model-unassignable-key` は、例外にならなくてもエラーです。レコードはそのキーを捨て、値は保存されません。カラム名の誤字と同じように直してください。
+
+`@article` が何であるかを知るために、検査はそれを設定するコードをたどります。モデルのクラス、レコード、リレーション、レコードの Array、String、Time などです。名前を報告するのは、値を与える箇所をすべて読めて、そこでありうるどのクラスにもその名前がないときだけです。ですから、呼び出し元の見えないメソッドの引数、読めないメソッドが設定する変数、`method_missing`、`class_eval`、不明な `include` で開かれたクラスについては何も言いません。値が nil かもしれないことも報告しません。
+
+エラーを `rescue` が受け止める `begin` の中の呼び出しは警告になり、`NoMethodError` や `ArgumentError` を名指しで受け止めるものは対象外です。アプリケーションが `respond_to?` で尋ねるメソッドも対象外です。
+
+足りないカラムを、`db/schema.rb` にまだないマイグレーションが挙げているときは、最初の `fix:` がコマンド `cybertrain db migrate` になります。マイグレーションと `test/` は、これらの規則の対象外です。
 
 ### 生成されるファイル
 
@@ -284,8 +325,9 @@ CI では、`cybertrain new` が書くワークフローがすべてのプルリ
 検査に通ることは、上に挙げた名前が存在することを意味します。アプリケーションが正しく動くことは意味しません：
 
 - **値。** nil の変数、存在しないレコード、間違った条件。テンプレートの中で誤字のある `@ivar` も nil になるだけで、報告されません。
-- **モデルとデータベース。** コードが使うカラム、スコープ、関連が存在するか、許可するパラメーター、遅いクエリー、足りないインデックス。これらを見る規則はありません。
+- **モデルとデータベース。** `permit` が通すパラメーターや落とすパラメーター、遅いクエリー、足りないインデックス。これらを見る規則はありません。
+- **コードに現れない、値の型。** テンプレートの中の、型の分からない値へのメソッドは `unjudged` に数えます。Ruby の中のそうした呼び出しは数えません。大半が、規則の知らない値への呼び出しだからです。
 - **計算される名前。** `render @kind`、`t("status.#{state}")`、`define_method`、`method_missing` は追いません。これらを使うクラスは、全体が対象外になることがあります。
-- **コンパイルできるか。** 検査は CRuby で動き、型ではなく名前を読みます。Spinel は、Ruby が受け付けるコードを拒否することがあります（[CRuby の実行では見つからないもの](testing.md#what-the-cruby-run-does-not-find)）。
+- **コンパイルできるか。** 検査は CRuby で動き、何もコンパイルしません。型は、名前を見つけるために、モデルとその値についてだけたどります。Spinel は、Ruby が受け付けるコードを拒否することがあります（[CRuby の実行では見つからないもの](testing.md#what-the-cruby-run-does-not-find)）。
 
 ですから、検査はテストの代わりではなく、その前に行うものです。編集のたびに検査し、動作は `cybertrain test` で確かめ、変更を完了とする前に `cybertrain test --compiled` を実行してください。
