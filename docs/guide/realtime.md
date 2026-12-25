@@ -325,8 +325,8 @@ whose `Last-Event-ID` is above the head (the database was recreated, or the
 id came from another environment) should get the current state at once:
 `clamp_cursor` brings it to the head of the whole table, so it receives
 nothing until the next broadcast. This suits streams where each message
-carries the whole state. In the action above, in place of the `cursor = ...`
-line:
+carries the whole state. In the action above, in place of its first two
+lines:
 
 ```ruby app/controllers/feeds_controller.rb (excerpt)
 last = request.header("last-event-id").to_s

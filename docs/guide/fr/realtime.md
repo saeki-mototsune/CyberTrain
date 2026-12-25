@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: bbaff85e29c7eac3b705344662e741417d0e5a5577faf0413113d2a260894351
+source_sha256: b7a291def5d2125954ca26fa0e3f525996fb789d98f36a25bb05c3ee28f6c29b
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -346,7 +346,8 @@ comme `Stream.replay`. Préférez-le à `clamp_cursor` quand un client dont le
 environnement) doit recevoir aussitôt l’état courant&nbsp;: `clamp_cursor` le
 ramène à la tête de toute la table, et il ne reçoit donc rien avant la
 diffusion suivante. Cela convient aux flux dont chaque message porte l’état
-complet. Dans l’action ci-dessus, à la place de la ligne `cursor = ...`&nbsp;:
+complet. Dans l’action ci-dessus, à la place de ses deux premières
+lignes&nbsp;:
 
 ```ruby app/controllers/feeds_controller.rb (extrait)
 last = request.header("last-event-id").to_s
