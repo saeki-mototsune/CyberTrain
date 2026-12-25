@@ -1669,6 +1669,13 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - `Params#permit` (and `expect`, through `permitted_by`) puts `k(1i)`..`k(6i)` back together (`Params.multiparameter`) as `"YYYY-MM-DD"` or `"YYYY-MM-DD HH:MM:SS"`, nil when a date part is blank or not digits.
 - Tests: test/text_helper.rb, test/view_helpers_more.rb, test/params.rb; script/check-reserved-names.
 
+### D257. String#truncate_bytes: a byte limit that keeps characters whole
+
+- `String#truncate_bytes(limit, omission: "")` (cybertrain/truncate_bytes.rb, loaded by the core and by the mailer) answers at most `limit` bytes, the omission included: the String itself when it fits, else its head up to a UTF-8 code point boundary followed by the omission. `omission: nil` is `""`. A negative limit, or an omission longer than the limit for a String that has to be cut, raises `ArgumentError`. Unlike ActiveSupport's, the default omission is none and grapheme clusters are not kept whole.
+- `Cybertrain::Utf8.utf8_boundary(text, limit)` is the one boundary scan, shared with the RFC 2047 encoded words of the mailer's subject and display names. Only a lead byte that claims the byte at `limit` moves the cut, and it is looked for at most 3 bytes back, so invalid bytes are left as they are.
+- Templates cannot call it: their String methods are a fixed table.
+- Tests: test/truncate_bytes.rb, test/mailer.rb.
+
 ### D151. accepts_nested_attributes_for, as Rails'
 
 - ModelScan reads `accepts_nested_attributes_for :a, :b, allow_destroy:, reject_if: :all_blank, update_only:` (any other option or value is refused with the file and line); ModelValidation refuses an unknown association, a belongs_to, a through: association and update_only: on a has_many.

@@ -645,6 +645,12 @@ test "subjects: plain ASCII as it is, anything else as RFC 2047 encoded words" d
   assert_equal "Subject: =?UTF-8?B?UHJpY2UgPT94?=\r\n", Cybertrain::Mailer.subject_header("Price =?x")
 end
 
+test "encoded words end for text that is not UTF-8" do
+  # More continuation bytes than a word holds: there is no character to keep whole.
+  assert_equal 2, Cybertrain::Mailer.subject_header("\x80" * 50).scan("=?UTF-8?B?").size
+  assert_equal 2, Cybertrain::Mailer.header_name("\x80" * 50).scan("=?UTF-8?B?").size
+end
+
 test "the message: headers, line endings, encodings, folding" do
   text = Cybertrain::Mailer.normalize_body("café\n")
   assert_equal "café\r\n".bytes, text.bytes
