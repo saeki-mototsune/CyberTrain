@@ -5,6 +5,7 @@ require "cybertrain/generator/model_naming"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
 require "cybertrain/generator/enum_emitter"
+require "cybertrain/generator/collection_emitter"
 
 module Cybertrain
   module Gen
@@ -223,7 +224,7 @@ module Cybertrain
 
         case field.shape
         when :list
-          return "" if change == :update && list_deletes?(name, model)
+          return "" if ids_unwritten?(name, model) || (change == :update && list_deletes?(name, model))
 
           "Field.list_field(#{quote(name)}, :#{list_type(name, model)})"
         when :nested then nested_source(field, model, models, change, indent)
@@ -301,6 +302,17 @@ module Cybertrain
       def self.list_deletes?(name, model)
         plan = ids_plan(name, model)
         plan.kind == :has_many && !plan.through? && (plan.dependent == :destroy || plan.dependent == :delete_all)
+      end
+
+      # Whether the name is a has_many's ids that nothing writes: gen has the
+      # writer of a has_many through: alone, and the model may define one.
+      def self.ids_unwritten?(name, model)
+        table_model = model.agent_table_model
+        plan = ids_plan(name, model)
+        return false if plan.kind != :has_many || table_model.own_methods.include?("#{name}=")
+        return false if table_model.source_table.columns.any? { |column| column.name == name }
+
+        !CollectionEmitter.writable_through?(plan)
       end
 
       def self.ids_plan(name, model)
@@ -404,7 +416,7 @@ module Cybertrain
                when :list then "List #{Inflector.pluralize(noun)}"
                when :get then "Get #{one}"
                when :create then "Create #{one}"
-               when :update then "Update #{one}; what is left out stays as it is"
+               when :update then "Update #{one}"
                else "Delete #{one}"
                end
         areas = spec.controller.split("/")

@@ -62,7 +62,7 @@ module Gen
           Field.scalar_field("body", :string, true, nil)
         ],
         Field.no_words,
-        "Update one article; what is left out stays as it is."
+        "Update one article."
       )
     end
 

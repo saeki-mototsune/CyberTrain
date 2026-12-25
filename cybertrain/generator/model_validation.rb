@@ -305,7 +305,7 @@ module Cybertrain
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
                   :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors,
-                  :sti_subclasses, :attachments, :rich_texts
+                  :sti_subclasses, :attachments, :rich_texts, :own_methods
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -330,6 +330,14 @@ module Cybertrain
         @sti_subclasses = StiSubclass.none
         @attachments = AttachmentInfo.none
         @rich_texts = AttachmentInfo.none
+        @own_methods = Array.new(0) { "" }
+      end
+
+      # The instance methods the model file and its concerns define, a writer
+      # with its "=" (ModelInfo#defined_methods).
+      def assign_own_methods(names)
+        @own_methods = names
+        nil
       end
 
       # The model's has_rich_text lines (D168), checked
@@ -600,16 +608,19 @@ module Cybertrain
         encrypted = encrypted_columns(model, table, infos)
         names = Array.new(0) { "" }
         validations = no_validations
+        own = Array.new(0) { "" }
         infos.each do |info|
           next unless info.class_name == model
 
           check_validation_methods(model, table, info, plans)
           names = info.condition_methods
           validations = info.custom_validations
+          own = info.defined_methods
         end
         validated = ValidatedModel.new(table, model, plans, encrypted, scopes,
                                        dispatched_view_methods(table, plans, view_methods),
                                        names, validations, counter_columns_on(table, definition, infos))
+        validated.assign_own_methods(own)
         validated.assign_secure_tokens(secure_token_columns(model, table, infos))
         validated.assign_locking_column(locking_column_of(model, table, infos))
         validated.assign_nested(nested_of(model, plans, infos))

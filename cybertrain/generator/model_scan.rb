@@ -670,6 +670,9 @@ module Cybertrain
           else
             defined_name = def_name(line)
             defined << defined_name if def_indent < 0 && defined_name != "" && !defined.include?(defined_name)
+            # A writer counts under its own name too: `def tag_ids=(ids)` is
+            # "tag_ids" and "tag_ids=".
+            defined << "#{defined_name}=" if def_indent < 0 && writer_def?(line, defined_name)
             if Unread.include_line?(code)
               ConcernScan.refuse_unread_include("#{lineno} #{view.code_of(lineno - 1, view.statement_end(lineno - 1))}",
                                                 concerns, ControllerScan.app_path(file))
@@ -1634,6 +1637,11 @@ module Cybertrain
 
         name = method_name_at(rest, 0)
         name == "initialize" ? "" : name
+      end
+
+      # Whether the line is the `def name=(value)` of a writer.
+      def self.writer_def?(line, name)
+        name != "" && line[4, line.size - 4].to_s.lstrip.start_with?("#{name}=")
       end
 
       # "has_many", "has_one" or "belongs_to" when the line calls that macro

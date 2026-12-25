@@ -152,7 +152,6 @@ test "a create's columns of every type, and its nested records" do
                '"price":{"type":"number"},"open_to_all":{"type":"boolean"},' \
                '"held_on":{"type":"string","format":"date"},"doors_at":{"type":"string","format":"date-time"},' \
                '"extras":{"type":"string","description":"JSON as text."},"notify":{"type":"boolean"},"nickname":{"type":"string"},' \
-               '"slot_ids":{"type":"array","items":{"type":"integer"}},' \
                '"labels":{"type":"array","items":{"type":"string"}},' \
                '"slots_attributes":{"type":"array","items":{"type":"object","properties":{' \
                '"title":{"type":"string","minLength":1},"minutes":{"type":"integer","exclusiveMinimum":0}},' \
@@ -472,11 +471,9 @@ end
 
 test "without the delete an update cannot delete rows of its associations" do
   assert_includes input("tickets_create"), '"tag_ids":{"type":"array","items":{"type":"integer"}}'
-  assert_includes input("tickets_create"), '"parcel_ids":{"type":"array","items":{"type":"integer"}}'
   # The tags themselves stay.
   assert_includes input("tickets_update"),
                   '"tag_ids":{"type":"array","items":{"type":"integer"},"description":"Replaces the whole list."}'
-  assert !input("tickets_update").include?("parcel_ids")
   assert_includes input("tickets_update"),
                   '"receipt_attributes":{"type":"object","properties":{"id":{"type":"integer","minimum":1},' \
                   '"number":{"type":"string","minLength":1},"ticket_id":{"type":"integer"}},"required":["id"]'

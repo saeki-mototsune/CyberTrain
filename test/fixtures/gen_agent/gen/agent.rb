@@ -75,7 +75,7 @@ module Gen
           Field.scalar_field("body", :string, false, "")
         ],
         Field.no_words,
-        "Update one article; what is left out stays as it is."
+        "Update one article."
       )
     end
 
@@ -97,7 +97,6 @@ module Gen
           Field.scalar_field("extras", :json, false, :given),
           Field.scalar_field("notify", :boolean, false, false),
           Field.scalar_field("nickname", :string, false, nil),
-          Field.list_field("slot_ids", :integer),
           Field.list_field("labels", :string),
           Field.nested_field("slots_attributes", :object_list, ["Slot"], [
             Field.scalar_field("title", :string, true, nil),
@@ -133,7 +132,6 @@ module Gen
           Field.scalar_field("extras", :json, false, :given),
           Field.scalar_field("notify", :boolean, false, false),
           Field.scalar_field("nickname", :string, false, nil),
-          Field.list_field("slot_ids", :integer),
           Field.list_field("labels", :string),
           Field.nested_field("slots_attributes", :object_list, ["Slot"], [
             Field.scalar_field("id", :integer, false, nil),
@@ -149,7 +147,7 @@ module Gen
           ])
         ],
         Field.no_words,
-        "Update one event; what is left out stays as it is. The application also checks: doors open in time."
+        "Update one event. The application also checks: doors open in time."
       )
     end
 
@@ -181,7 +179,7 @@ module Gen
           Field.scalar_field("nickname", :string, false, nil)
         ],
         Field.no_words,
-        "Update the profile; what is left out stays as it is."
+        "Update the profile."
       )
     end
 
@@ -222,7 +220,6 @@ module Gen
           Field.not_null_field("ends_at", :datetime),
           Field.scalar_field("source", :string, false, nil, ["web", "desk"]),
           Field.scalar_field("until_on", :date, false, :given),
-          Field.list_field("parcel_ids", :integer),
           Field.list_field("tag_ids", :integer),
           Field.nested_field("receipt_attributes", :object, ["Receipt"], [
             Field.scalar_field("number", :string, false, ""),
@@ -269,7 +266,7 @@ module Gen
           ])
         ],
         Field.no_words,
-        "Update one ticket; what is left out stays as it is."
+        "Update one ticket."
       )
     end
 
@@ -297,7 +294,7 @@ module Gen
           Field.not_null_field("written_at", :datetime)
         ],
         Field.no_words,
-        "Update one memo; what is left out stays as it is."
+        "Update one memo."
       )
     end
 
@@ -323,7 +320,7 @@ module Gen
           Field.scalar_field("created_at", :datetime, false, nil)
         ],
         Field.no_words,
-        "Update one visit; what is left out stays as it is."
+        "Update one visit."
       )
     end
   end

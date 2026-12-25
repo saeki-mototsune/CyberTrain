@@ -25,4 +25,4 @@ ok   without the delete an update cannot delete rows of its associations
 ok   the generated Store calls the application's models
 ok   the base Store knows no token
 ok   the subsystem is a registered feature
-27 tests, 140 assertions, 0 failures
+27 tests, 138 assertions, 0 failures

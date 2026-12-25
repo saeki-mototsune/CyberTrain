@@ -180,7 +180,25 @@ def tool_text(name)
   rest[0, rest.index("\n    end\n").to_i].to_s
 end
 
+test "ids of a has_many are an argument only where the model has their writer" do
+  path = "#{ROOT}/app/models/ticket.rb"
+  source = File.read(path)
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw { resources :tickets, only: [:create], agent: true }
+  assert_equal 0, run_gen
+  # gen writes tag_ids=, of a has_many through:, and no parcel_ids=.
+  assert_includes tool_text("tickets_create"), "Field.list_field(\"tag_ids\", :integer)"
+  assert !tool_text("tickets_create").include?("parcel_ids")
+  File.write(path, source.sub("enum :stage,", "def parcel_ids=(ids)\n    @wanted = ids\n  end\n\n  enum :stage,"))
+  assert_equal 0, run_gen
+  assert_includes tool_text("tickets_create"), "Field.list_field(\"parcel_ids\", :integer)"
+  File.write(path, source)
+end
+
 test "an update deletes rows of its associations only with the delete opened too" do
+  path = "#{ROOT}/app/models/ticket.rb"
+  source = File.read(path)
+  File.write(path, source.sub("enum :stage,", "def parcel_ids=(ids)\n    @wanted = ids\n  end\n\n  enum :stage,"))
   destroy = "Field.scalar_field(\"_destroy\", :boolean, false, nil)"
   Cybertrain::Routes.reset!
   Cybertrain::Routes.draw { resources :tickets, only: [:create, :update, :destroy], agent: [:create, :update, :destroy] }
@@ -202,6 +220,7 @@ test "an update deletes rows of its associations only with the delete opened too
   assert !text.include?("parcel_ids")
   assert_includes text, "Field.needed_id"
   assert_includes tool_text("tickets_create"), "parcel_ids"
+  File.write(path, source)
 end
 
 test "accepts_nested_attributes_for decides what an update may do to a record" do
