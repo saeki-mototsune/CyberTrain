@@ -24,7 +24,9 @@ module Cybertrain
       ["rate_limit", "cybertrain/rate_limit", "", "", "", "cache"],
       # The error reporter's telemetry sender (loads spinel-telemetry,
       # HttpClient and TLS).
-      ["telemetry", "cybertrain/telemetry", "", "", "", ""]
+      ["telemetry", "cybertrain/telemetry", "", "", "", ""],
+      # gen/app.rb requires it for an application with `agent:` routes.
+      ["agent", "cybertrain/agent", "", "", "", ""]
     ].freeze
 
     # Other framework files whose require loads a subsystem: [require

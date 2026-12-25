@@ -1,0 +1,19 @@
+ok   the tools are in the routes' order, an update once and as PATCH
+ok   a tool's readers
+ok   the blog's Article: create requires title and body, update only the id
+ok   the REST body has the arguments under the key, without the path's
+ok   the arguments of a read, a delete and a nested resource
+ok   a create's columns of every type, and its nested records
+ok   an update says what an empty string clears, and requires nothing of a nested record
+ok   a schema is built once
+ok   presence
+ok   length
+ok   inclusion
+ok   numericality, the tighter of two limits
+ok   the other rules are sentences
+ok   a rule with if: or unless: is a sentence and requires nothing
+ok   a rule with on: counts where it runs
+ok   the generated Store calls the application's models
+ok   the base Store knows no token
+ok   the subsystem is a registered feature
+18 tests, 76 assertions, 0 failures

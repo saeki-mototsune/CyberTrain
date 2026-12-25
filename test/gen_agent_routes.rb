@@ -192,6 +192,67 @@ test "two resources giving one tool name are refused" do
   assert_equal ["GET /articles articles_list", "GET /articles/:id articles_get"], tool_lines
 end
 
+test "agent: true with nothing to open is refused" do
+  Cybertrain::Routes.reset!
+  message = assert_raises("ArgumentError") do
+    Cybertrain::Routes.draw { resources :articles, only: [:destroy], agent: true }
+  end
+  assert_equal "resources :articles: agent: true opens :index, :show, :create, :update, and none of them is drawn " \
+               "(see its only: or except:); name what to open, as in agent: [:destroy]", message
+  Cybertrain::Routes.reset!
+  message = assert_raises("ArgumentError") do
+    Cybertrain::Routes.draw { resource :profile, only: [:edit], agent: true }
+  end
+  assert message.start_with?("resource :profile: agent: true opens :show, :create, :update, and none of them is drawn")
+end
+
+test "a route an earlier one hides cannot be opened" do
+  Cybertrain::Routes.reset!
+  message = assert_raises("ArgumentError") do
+    Cybertrain::Routes.draw do
+      get "/articles/:slug", to: "pages#show"
+      resources :articles, agent: [:index, :show]
+    end
+  end
+  assert_equal "resources :articles: agent: GET /articles/:id would be the tool articles_get, but the earlier " \
+               "GET /articles/:slug (pages#show) takes its requests; draw this one first, or leave the action " \
+               "out of agent:", message
+  ["/*path", "/articles", "/:page"].each do |path|
+    Cybertrain::Routes.reset!
+    message = assert_raises("ArgumentError") do
+      Cybertrain::Routes.draw do |m|
+        m.get path, to: "pages#show", as: "earlier"
+        m.resources :articles, only: [:index], agent: true
+      end
+    end
+    assert_includes message, "GET /articles would be the tool articles_list, but the earlier GET "
+  end
+end
+
+test "an earlier route that leaves some requests to a marked one does not hide it" do
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw do
+    get "/articles/search", to: "pages#show"
+    get "/:page/about", to: "pages#show"
+    get "/*path/edit", to: "pages#show"
+    post "/articles/:id", to: "pages#show"
+    get "/articles/:id", to: "pages#show", as: "numbered", constraints: { id: /\d+/ }
+    constraints(subdomain: "old") { |c| c.get "/articles", to: "pages#show", as: "old" }
+    resources :articles, only: [:index, :show], agent: true
+  end
+  assert_equal ["GET /articles articles_list", "GET /articles/:id articles_get"], tool_lines
+end
+
+test "a concern's routes do not inherit agent:, and may have their own" do
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw do
+    concern(:commentable) { |c| c.resources :comments, only: [:index] }
+    concern(:rated) { |c| c.resources :ratings, only: [:index], agent: true }
+    resources :articles, only: [:index], concerns: [:commentable, :rated], agent: true
+  end
+  assert_equal ["GET /articles/:article_id/ratings ratings_list", "GET /articles articles_list"], tool_lines
+end
+
 test "a marked route's line sets agent_tool after its constraints" do
   Cybertrain::Routes.reset!
   Cybertrain::Routes.draw do

@@ -144,6 +144,9 @@ module Cybertrain
       AGENT_TOOL_WORDS = {
         "index" => "list", "show" => "get", "create" => "create", "update" => "update", "destroy" => "delete"
       }
+      # Those `resources` draws, and those `resource` does.
+      RESOURCES_AGENT_ACTIONS = ["index", "show", "create", "update", "destroy"]
+      RESOURCE_AGENT_ACTIONS = ["show", "create", "update", "destroy"]
 
       def initialize(specs)
         @specs = specs
@@ -497,7 +500,9 @@ module Cybertrain
       # @return [nil]
       # @raise [ArgumentError] for a `param:` that is not a lowercase name,
       #   an `agent:` naming an action that is not drawn or that a program
-      #   cannot call (`:new`, `:edit`), or a tool name another route has
+      #   cannot call (`:new`, `:edit`), an `agent: true` with nothing to
+      #   open, a tool name another route has, or a route that an earlier
+      #   one keeps every request from
       # @api public
       def resources(name, only: nil, except: nil, controller: "", param: :id, format: true, constraints: nil,
                     concerns: nil, agent: false, &block)
@@ -584,7 +589,7 @@ module Cybertrain
                                           member_args, format)
           end
         end
-        open_to_agents(agent, first, plural, "resources :#{plural}", ["index", "show", "create", "update", "destroy"])
+        open_to_agents(agent, first, plural, "resources :#{plural}", RESOURCES_AGENT_ACTIONS)
         nil
       end
 
@@ -678,7 +683,7 @@ module Cybertrain
           when :destroy then add_standard(used, "DELETE", path, target, "destroy", route_name, args, format)
           end
         end
-        open_to_agents(agent, first, singular, "resource :#{singular}", ["show", "create", "update", "destroy"])
+        open_to_agents(agent, first, singular, "resource :#{singular}", RESOURCE_AGENT_ACTIONS)
         nil
       end
 
@@ -843,12 +848,19 @@ module Cybertrain
           if chosen.include?(action)
             tool = "#{@tool_prefix}#{name}_#{AGENT_TOOL_WORDS.fetch(action, "")}"
             check_tool_name(tool, spec, first, where)
+            check_reachable(tool, k, where)
             spec.agent_tool = tool
           end
           k += 1
         end
-        # true takes what is drawn; a name in an Array has to be.
-        return nil unless given.is_a?(Array)
+        unless given.is_a?(Array)
+          # true takes what is drawn, but not nothing at all.
+          return nil if chosen.empty? || chosen.any? { |action| drawn.include?(action) }
+
+          list = chosen.map { |action| ":#{action}" }.join(", ")
+          raise ArgumentError, "#{where}: agent: true opens #{list}, and none of them is drawn " \
+                               "(see its only: or except:); name what to open, as in agent: [:destroy]"
+        end
 
         chosen.each do |action|
           next if drawn.include?(action)
@@ -896,6 +908,49 @@ module Cybertrain
           k += 1
         end
         nil
+      end
+
+      # The Router takes the first route that matches, for a program too, so
+      # a tool whose route (@specs[at]) an earlier one hides could only
+      # answer 404.
+      def check_reachable(tool, at, where)
+        spec = @specs[at]
+        k = 0
+        while k < at
+          other = @specs[k]
+          if hides?(other, spec)
+            raise ArgumentError, "#{where}: agent: #{spec.verb} #{spec.pattern} would be the tool #{tool}, but the " \
+                                 "earlier #{other.verb} #{other.pattern} (#{other.controller}##{other.action}) " \
+                                 "takes its requests; draw this one first, or leave the action out of agent:"
+          end
+          k += 1
+        end
+        nil
+      end
+
+      # Whether every request for `spec` matches `earlier`: the same verb, a
+      # path that covers it, and no constraint `spec` does not have.
+      def hides?(earlier, spec)
+        return false unless earlier.verb == spec.verb
+        unless earlier.constraint_source == "" || earlier.constraint_source == spec.constraint_source
+          return false
+        end
+        unless earlier.request_check_source == "" || earlier.request_check_source == spec.request_check_source
+          return false
+        end
+
+        covers?(earlier.pattern.split("/"), spec.pattern.split("/"))
+      end
+
+      # Whether the segments `wide` match every path that `narrow` does.
+      def covers?(wide, narrow)
+        wide.each_with_index do |segment, i|
+          return false if i >= narrow.size
+          return i == wide.size - 1 if segment.start_with?("*")
+          next if segment.start_with?(":") && !narrow[i].to_s.start_with?("*")
+          return false unless segment == narrow[i]
+        end
+        wide.size == narrow.size
       end
 
       def within(mode, block)
@@ -1445,6 +1500,12 @@ module Cybertrain
 
     def self.specs
       @specs
+    end
+
+    # Whether a program may call any of the routes (`agent:`).
+    # @return [Boolean]
+    def self.agent_routes?
+      @specs.any? { |spec| spec.agent_tool != "" }
     end
 
     # The jobs page drawn (`jobs_path` "" when none).

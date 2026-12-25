@@ -635,6 +635,225 @@ module Cybertrain
       nil
     end
 
+    # What this rule says about its attribute as a JSON Schema: keywords go
+    # into `out` (the property's so far, `enum` included), and what no
+    # keyword says, or not in every case, into `notes` as a sentence.
+    # @param out [Hash{String => Object}]
+    # @param notes [Array<String>]
+    # @param type [Symbol] the value's (Agent::Field#field_type), :none for
+    #   an Array or an object
+    # @param context [Symbol] :create or :update, as Model#valid? has it, or
+    #   :any when the record may be either
+    # @return [Boolean] whether the rule refuses a record without the value
+    # @api private
+    def add_schema_keywords(out, notes, type, context)
+      runs = schema_context(context)
+      return false if runs == :never
+
+      limits = Array.new(0) { "" }
+      limits << "when #{runs}" unless runs == :always
+      cond = @condition_if
+      limits << "if #{cond}" unless cond.nil?
+      cond = @condition_unless
+      limits << "unless #{cond}" unless cond.nil?
+      if limits.empty?
+        # allow_blank leaves presence nothing to refuse.
+        return !@allow_nil && !@allow_blank if @kind == :foreign_key
+        if @kind == :presence
+          return false if @allow_blank
+
+          Validator.raise_schema_floor(out, "minLength", 1) if type == :string && !out.key?("enum")
+          return !@allow_nil
+        end
+        return false if keywords_say_all?(out, type)
+      end
+      text = schema_sentence
+      return false if text == ""
+
+      text += ", or blank" if @allow_blank
+      text += " (#{limits.join(", ")})" unless limits.empty?
+      notes << "#{text}."
+      false
+    end
+
+    # When the rule runs (on:) for a record `context` stands for: :always,
+    # :never, or in one half of :any, :created or :updated.
+    def schema_context(context)
+      return :always if @on_list.empty? || @on_list.include?(context)
+      return :never unless context == :any
+
+      created = @on_list.include?(:create)
+      updated = @on_list.include?(:update)
+      return :always if created && updated
+      return :created if created
+
+      updated ? :updated : :never
+    end
+
+    # Writes the rule as keywords for a value of `type`; false when they
+    # leave something for a sentence to say.
+    def keywords_say_all?(out, type)
+      case @kind
+      when :length
+        # A blank value may be shorter than the minimum.
+        return false if type != :string || (@allow_blank && (@minimum > 0 || @exact_length > 0))
+
+        Validator.raise_schema_floor(out, "minLength", @minimum) if @minimum > 0
+        Validator.lower_schema_ceiling(out, "maxLength", @maximum) if @maximum >= 0
+        if @exact_length >= 0
+          Validator.raise_schema_floor(out, "minLength", @exact_length)
+          Validator.lower_schema_ceiling(out, "maxLength", @exact_length)
+        end
+        true
+      when :inclusion then @has_range ? range_keywords?(out, type) : list_keywords?(out, type)
+      when :numericality
+        return false unless type == :integer || type == :number
+
+        number_keywords(out)
+        !@limit_texts.key?(:other_than) && !(@only_integer && type == :number)
+      else false
+      end
+    end
+
+    def range_keywords?(out, type)
+      return false unless type == :integer || type == :number
+
+      Validator.raise_schema_floor(out, "minimum", @range_min) if @range_has_min
+      if @range_has_max && @range_exclusive
+        Validator.lower_schema_ceiling(out, "exclusiveMaximum", @range_max)
+      elsif @range_has_max
+        Validator.lower_schema_ceiling(out, "maximum", @range_max)
+      end
+      true
+    end
+
+    # `enum`: the listed values of the attribute's own type (listed? matches
+    # no other), those an earlier `enum` has as well.
+    def list_keywords?(out, type)
+      return false unless type == :string || type == :integer
+
+      kept = Array.new(0) { [0, ""][0] }
+      @in_list.each do |item|
+        case item
+        when String then kept << item if type == :string && Validator.schema_enum_has?(out, item)
+        when Integer then kept << item if type == :integer
+        end
+      end
+      return false if kept.empty?
+
+      kept << "" if type == :string && @allow_blank && !kept.include?("")
+      # Boxed before it is stored: with the Array itself, Spinel's type
+      # inference does not converge in a program on the core alone.
+      out["enum"] = [nil, "", 0, kept][3]
+      true
+    end
+
+    def number_keywords(out)
+      @limit_texts.each do |check, text|
+        limit = text.include?(".") || text.include?("e") ? text.to_f : text.to_i
+        case check
+        when :greater_than then Validator.raise_schema_floor(out, "exclusiveMinimum", limit)
+        when :greater_than_or_equal_to then Validator.raise_schema_floor(out, "minimum", limit)
+        when :less_than then Validator.lower_schema_ceiling(out, "exclusiveMaximum", limit)
+        when :less_than_or_equal_to then Validator.lower_schema_ceiling(out, "maximum", limit)
+        when :equal_to
+          Validator.raise_schema_floor(out, "minimum", limit)
+          Validator.lower_schema_ceiling(out, "maximum", limit)
+        end
+      end
+      nil
+    end
+
+    # The rule in words, without its final period; "" for none.
+    def schema_sentence
+      case @kind
+      when :presence, :foreign_key then "Must not be blank"
+      when :absence then "Must be blank"
+      when :length then "Must have #{length_words} characters"
+      when :inclusion then "Must be #{list_words}"
+      when :exclusion then "Must not be #{list_words}"
+      when :format then "Must #{format_words}"
+      when :numericality then "Must be #{number_words}"
+      when :comparison then "Must be #{comparison_words}"
+      when :confirmation then "Must equal #{@confirm_attr} when that is given"
+      when :acceptance then "Must be one of #{@accept_list.join(", ")}"
+      when :uniqueness
+        sa = @scope_attr
+        sa.nil? ? "Must be unique" : "Must be unique for each #{sa}"
+      when :each then "Checked by the application"
+      else ""
+      end
+    end
+
+    def length_words
+      return @exact_length.to_s if @exact_length >= 0
+      return "#{@minimum} to #{@maximum}" if @minimum >= 0 && @maximum >= 0
+
+      @minimum >= 0 ? "at least #{@minimum}" : "at most #{@maximum}"
+    end
+
+    def list_words
+      return "one of #{@in_list.map { |item| item.to_s }.join(", ")}" unless @has_range
+
+      words = Array.new(0) { "" }
+      words << "#{@range_min} or more" if @range_has_min
+      words << (@range_exclusive ? "less than #{@range_max}" : "#{@range_max} or less") if @range_has_max
+      words.join(" and ")
+    end
+
+    def format_words
+      words = Array.new(0) { "" }
+      re = @pattern
+      words << "match /#{re.source}/" unless re.nil?
+      re = @without
+      words << "not match /#{re.source}/" unless re.nil?
+      words.join(" and ")
+    end
+
+    def number_words
+      words = [@only_integer ? "a whole number" : "a number"]
+      COMPARISONS.each do |check|
+        words << "#{check.to_s.gsub("_", " ")} #{@limit_texts[check]}" if @limit_texts.key?(check)
+      end
+      words.join(", ")
+    end
+
+    def comparison_words
+      words = Array.new(0) { "" }
+      COMPARISONS.each do |check|
+        name = check.to_s.gsub("_", " ")
+        words << "#{name} #{@compare_attrs[check]}" if @compare_attrs.key?(check)
+        words << "#{name} #{Cast.str(@compare_values[check])}" if @compare_values.key?(check)
+      end
+      words.join(", ")
+    end
+
+    # Whether a property's `enum` has `text`; true without one.
+    def self.schema_enum_has?(out, text)
+      return true unless out.key?("enum")
+
+      found = false
+      listed = out["enum"]
+      case listed
+      when Array then listed.each { |item| found = true if Cast.str(item) == text }
+      end
+      found
+    end
+
+    # Puts a lower limit into a schema unless it has a higher one. Boxed
+    # before it is stored, here and below: with the number itself, Spinel's
+    # type inference does not converge in a program on every subsystem.
+    def self.raise_schema_floor(out, key, limit)
+      out[key] = [nil, "", 0, limit][3] if !out.key?(key) || Validator.number_of(out[key]) < Validator.number_of(limit)
+      nil
+    end
+
+    # Puts an upper limit into a schema unless it has a lower one.
+    def self.lower_schema_ceiling(out, key, limit)
+      out[key] = [nil, "", 0, limit][3] if !out.key?(key) || Validator.number_of(out[key]) > Validator.number_of(limit)
+      nil
+    end
+
     # The message: message: when the line gives one, else type's text in
     # the dictionaries (I18n.error_message, Rails' key chain),
     # looked up now, in the current locale. options carry the limit:

@@ -42,7 +42,7 @@ test "require \"cybertrain\" registers the features in a fixed order" do
   # jobs before feeds: `help` lists worker before feeds, `/up` checks the
   # worker before the feeds, and the server role stops Job and Scheduler
   # before Background (cybertrain.rb's order).
-  assert_equal "jobs,feeds,streams,cache,rate_limit", Features.feature_names.join(",")
+  assert_equal "jobs,feeds,streams,cache,rate_limit,agent", Features.feature_names.join(",")
 end
 
 test "with jobs, the scheduler owns the cache prune and a write does not prune" do
