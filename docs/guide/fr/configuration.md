@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: df064a3cb3622d27e0973645f6b7ca1e547a638b9085298a63e47d4d72774274
+source_sha256: bd94e3414bfc9ed3b3f5d8ec6bf34523d3f952e7f260861be520f0954b4cc82c
 ---
 # Configuration
 
@@ -69,7 +69,7 @@ dernier mot&nbsp;:
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""`&nbsp;; un secret, jamais journalisé, jamais dans la bannière de démarrage ni dans un message d’erreur |
 | `CYBERTRAIN_SMTP_FROM` | `smtp_from` | `""`&nbsp;: l’expéditeur qu’utilise `Mailer.deliver` quand `from:` n’est pas fourni |
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`&nbsp;; aussi `tls` (TLS implicite) ou `none` (texte en clair, identifiants vers le loopback uniquement)&nbsp;; les deux modes TLS fonctionnent avec `cybertrain/mailer` seul ([Envoyer des e-mails](external-services.md#sending-e-mail)) |
-| `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | `:test` dans l’environnement de test, `:smtp` dans tous les autres&nbsp;: `:test` garde chaque courriel dans `Cybertrain::Mailer.deliveries` au lieu de l’envoyer ([Tester les courriels](testing.md#testing-mail))&nbsp;; hors de l’environnement de test il démarre avec un avertissement et n’envoie rien&nbsp;; toute autre valeur arrête le démarrage&nbsp;; `cybertrain test` utilise `:test` sauf si `config/app.rb` le règle, quoi que dise la variable. |
+| `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | `:test` dans l’environnement de test, `:smtp` dans tous les autres, mais en développement, tant qu’il n’y a pas d’hôte SMTP, les e-mails sont écrits dans le journal comme avec `:log`&nbsp;: `:test` garde chaque courriel dans `Cybertrain::Mailer.deliveries` au lieu de l’envoyer ([Tester les courriels](testing.md#testing-mail))&nbsp;; hors de l’environnement de test il démarre avec un avertissement et n’envoie rien&nbsp;; `:log` écrit chaque e-mail dans le journal, corps en texte compris ([Les e-mails dans le journal](external-services.md#mail-in-the-log-in-development)), et arrête le démarrage hors du développement et du test&nbsp;; toute autre valeur arrête le démarrage&nbsp;; `cybertrain test` utilise `:test` sauf si `config/app.rb` le règle, quoi que dise la variable. |
 | `CYBERTRAIN_TEST_DATABASE` | — | `""`&nbsp;: le fichier que `cybertrain test` supprime, migre et sur lequel il exécute les tests, à la place de `storage/test.sqlite3`&nbsp;; un chemin de fichier (pas `:memory:` ni une URI `file:`). Un fichier existant n’est supprimé que si `cybertrain test` l’a créé (il marque ses bases), s’il est le `storage/test.sqlite3` de cette application ou s’il est vide&nbsp;; tout autre, et la base de développement ou de production, est refusé avec le code de sortie 2 sans rien supprimer ([Exécuter les tests](testing.md#running-the-tests)) |
 | `CYBERTRAIN_TEST_CLOCK` | `test_clock` | `false`&nbsp;; `1` ou `true` exécute une requête qui porte `X-Cybertrain-Test-Time: <secondes depuis l’époque>` à cet instant, pour un serveur qu’une autre suite de tests pilote ([Piloter le serveur depuis une autre suite de tests](testing.md#driving-the-server-from-another-test-suite))&nbsp;; environnement de test seulement&nbsp;: ailleurs, il arrête le démarrage |
 | `CYBERTRAIN_I18N_DEFAULT_LOCALE` | `i18n_default_locale` | `:en`&nbsp;: la locale dans laquelle commence chaque requête, un nom comme `ja` ou `pt-BR` (voir [Locales](#locales))&nbsp;; toute autre valeur arrête le démarrage |
@@ -117,6 +117,7 @@ Les autres attributs n’ont pas de variable&nbsp;; `config/app.rb` les définit
 | `max_upload_bytes` | `5242880` (5&nbsp;Mio) | La taille maximale d’un fichier envoyé&nbsp;; ne doit pas dépasser `max_body_bytes` |
 | `max_multipart_parts` | `128` | Le nombre maximal de parties d’un corps multipart, champs texte compris&nbsp;; au plus 4096 |
 | `upload_root` | `"storage/uploads"` | Où écrit `Cybertrain::BlobStore`&nbsp;; créé au premier envoi, pas au démarrage |
+| `before_start` | `[]` | Des lambdas appelées avec le rôle avant que le serveur, le worker ou les flux ne démarrent&nbsp;; voir [Du code exécuté avant le démarrage](#code-that-runs-before-the-start) |
 
 **Expiration glissante de la session&nbsp;:** par défaut, `session_max_age` compte à partir du dernier changement de la session&nbsp;; un visiteur qui ne fait que lire des pages est donc déconnecté une fois ce délai écoulé après sa connexion. Pour garder une connexion 30 jours après la dernière visite, et 90 jours au plus&nbsp;:
 
@@ -439,6 +440,47 @@ appels. Au plus 8 vérifications s’exécutent à la fois dans le processus ;
 tant qu’elles tournent toutes, `/up` répond `503 health check timed out`
 sans en lancer une autre. Sans vérification ajoutée, `/up` se comporte exactement comme
 avant.
+
+### Du code exécuté avant le démarrage
+
+Le travail que l’application doit faire avec la base de données avant de
+servir (aligner des lignes sur ce que déclare `config/app.rb`, charger une
+table de correspondance que les flux lisent en mémoire) va dans
+`before_start`&nbsp;: pendant la lecture de `config/app.rb`, la base de données
+n’est pas encore connectée.
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.before_start << ->(role) { MyApp::Boot.prepare(role) }
+end
+```
+
+Chaque lambda est appelée avec le rôle dans lequel le processus démarre,
+`"server"`, `"worker"` ou `"feeds"`, et sa réponse n’est pas utilisée. Nommez
+le receveur de l’appel, comme ci-dessus. Elles sont appelées une fois
+chacune, dans l’ordre où elles ont été ajoutées, après la vérification de la
+configuration et la connexion à la base de données, et avant le démarrage du
+socket d’écoute, des jobs, du planificateur et des flux. Une lambda qui lève
+une `StandardError` arrête le démarrage&nbsp;: les suivantes ne sont pas
+appelées, la base de données est déconnectée, et le processus affiche
+`error: before_start raised ArgumentError: ...`, avec la classe et le message
+de l’exception, puis se termine avec le statut 1.
+
+- **Chaque processus qui démarre les appelle.** Plusieurs serveurs, ou un
+  serveur et un worker, peuvent le faire au même moment, et sous
+  `cybertrain server` chaque redémarrage après une modification le refait.
+  Ce travail doit donc pouvoir être répété sans risque&nbsp;: un upsert, pas un
+  insert.
+- **Aucune requête ne reçoit de réponse avant la fin de la dernière.**
+  Laissez un long travail à un [job](background-and-operations.md). Sous
+  `cybertrain server`, un processus qui n’est pas prêt en 30 secondes est
+  arrêté.
+- **Les commandes ne les appellent pas**&nbsp;: ni `migrate`, `db`, `console`,
+  `dbconsole`, `jobs`, `feeds status` ou une tâche de `lib/tasks`, ni le
+  programme que lance `cybertrain test`. `./NAME feeds` ne les appelle pas
+  non plus quand aucun abonnement n’est enregistré&nbsp;: il n’a rien à
+  exécuter, le dit et se termine.
 
 ## MySQL
 

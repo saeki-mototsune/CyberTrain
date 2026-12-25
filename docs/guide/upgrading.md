@@ -370,6 +370,29 @@ for a polymorphic `belongs_to` only. What to look for, after `spin run gen`:
    no saved record. Give the row its parent's id, or declare the association
    `optional: true`.
 
+### From 0.6.1: mail
+
+- **In development, a mail without an SMTP host is written to the log**
+  instead of raising `no SMTP host`
+  ([Mail in the log](external-services.md#mail-in-the-log-in-development)).
+  To keep the error, set `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`. Other
+  environments are unchanged.
+- **The message of `Mailer::RejectedError` no longer has the recipient's
+  address or the server's reply.** It is
+  `smtp.example.com:465: RCPT TO rejected with 550`, where 0.6.1 wrote
+  `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`.
+  Search for code and tests that cut the message apart or look for the reply in
+  it, and read `smtp_step`, `smtp_reply` and `smtp_recipient` instead
+  ([Sending e-mail](external-services.md#sending-e-mail)).
+- The message is also what a `deliver_later` job leaves in `last_error`, in
+  the log and in an error report: these no longer say why the server refused,
+  only the step and the code. Where you need the server's text, send with
+  `deliver` from a job class of your own, rescue the error and keep
+  `smtp_reply`; it often quotes the address.
+- The messages of `TimeoutError`, `ConnectError` and `ProtocolError` name the
+  step without the address too, and the step `AUTH (authentication)` is now
+  `AUTH`.
+
 ### From 0.6.1: deployment
 
 - **`cybertrain build` puts the files of `public/` in the binary**, which
