@@ -19,6 +19,7 @@ module Gen
       router.add_action("DELETE", "/account", "") { |ctx| AccountsController.new(ctx).process(:destroy) { |c| c.destroy } }
       router.add_action("GET", "/setup", "setup") { |ctx| SetupController.new(ctx).process(:new) { |c| c.new_action } }
       router.add_action("POST", "/setup", "") { |ctx| SetupController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("POST", "/quit", "quit") { |ctx| DesktopController.new(ctx).process(:quit) { |c| c.quit } }
       router.add_action("GET", "/", "root") { |ctx| ArticlesController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("POST", "/articles/:article_id/comments", "article_comments") { |ctx| CommentsController.new(ctx).process(:create) { |c| c.create } }
       router.add_action("DELETE", "/articles/:article_id/comments/:id", "article_comment") { |ctx| CommentsController.new(ctx).process(:destroy) { |c| c.destroy } }
@@ -64,6 +65,8 @@ module Gen
       when "account_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/account", options)
       when "setup_path" then Cybertrain::Gen.with_options("/setup", options)
       when "setup_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/setup", options)
+      when "quit_path" then Cybertrain::Gen.with_options("/quit", options)
+      when "quit_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/quit", options)
       when "root_path" then Cybertrain::Gen.with_options("/", options)
       when "root_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/", options)
       when "article_comments_path" then Cybertrain::Gen.with_options("/articles/#{Cybertrain::Gen.segment(args[0])}/comments", options)
@@ -171,6 +174,14 @@ module Gen
 
     def setup_url(options = {})
       Cybertrain.url_root + setup_path(options)
+    end
+
+    def quit_path(options = {})
+      Cybertrain::Gen.with_options("/quit", options)
+    end
+
+    def quit_url(options = {})
+      Cybertrain.url_root + quit_path(options)
     end
 
     def root_path(options = {})

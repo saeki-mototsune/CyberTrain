@@ -34,6 +34,11 @@ en:
       brand: "Blog"
       english: "English"
       japanese: "日本語"
+  desktop:
+    quit:
+      button: "Quit"
+      title: "Blog has quit"
+      next: "You can close this window. Open the application again to come back."
   articles:
     index:
       title: "Articles"

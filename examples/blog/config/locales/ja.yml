@@ -28,6 +28,11 @@ ja:
       brand: "ブログ"
       english: "English"
       japanese: "日本語"
+  desktop:
+    quit:
+      button: "終了"
+      title: "ブログを終了しました"
+      next: "このウィンドウは閉じてかまいません。もう一度使うときは、アプリを開き直してください。"
   articles:
     index:
       title: "記事"
