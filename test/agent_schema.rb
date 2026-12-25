@@ -3,12 +3,22 @@ require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/agent"
 require_relative "fixtures/gen_agent/gen/models/article"
+require_relative "fixtures/gen_agent/gen/models/memo"
+require_relative "fixtures/gen_agent/gen/models/receipt"
+require_relative "fixtures/gen_agent/gen/models/tag"
+require_relative "fixtures/gen_agent/gen/models/tagging"
+require_relative "fixtures/gen_agent/gen/models/ticket"
 require_relative "fixtures/gen_agent/gen/models/badge"
 require_relative "fixtures/gen_agent/gen/models/comment"
 require_relative "fixtures/gen_agent/gen/models/event"
 require_relative "fixtures/gen_agent/gen/models/slot"
 require_relative "fixtures/gen_agent/gen/models/venue"
 require_relative "fixtures/gen_agent/app/models/article"
+require_relative "fixtures/gen_agent/app/models/memo"
+require_relative "fixtures/gen_agent/app/models/receipt"
+require_relative "fixtures/gen_agent/app/models/tag"
+require_relative "fixtures/gen_agent/app/models/tagging"
+require_relative "fixtures/gen_agent/app/models/ticket"
 require_relative "fixtures/gen_agent/app/models/badge"
 require_relative "fixtures/gen_agent/app/models/comment"
 require_relative "fixtures/gen_agent/app/models/event"
@@ -23,6 +33,13 @@ require_relative "fixtures/gen_agent/gen/agent"
 # compares it with the emitter), then every rule of `validates` on models of
 # this file. Model links SQLite through FFI, so the snapshot comes from the
 # compiled binary (spikes/NOTES.md rule 23).
+
+# The uniqueness rules read the tables.
+Cybertrain::DB.connect(":memory:", size: 1)
+Cybertrain::DB.with do |c|
+  c.execute("CREATE TABLE articles (id INTEGER PRIMARY KEY, title TEXT, body TEXT, created_at TEXT, updated_at TEXT)")
+  c.execute("CREATE TABLE tickets (id INTEGER PRIMARY KEY, code TEXT, account INTEGER)")
+end
 
 Field = Cybertrain::Agent::Field
 
@@ -46,7 +63,7 @@ def rules(model, field, kind = :create)
 end
 
 def text_field(name, nullable = false)
-  Field.scalar_field(name, :string, nullable, false)
+  Field.scalar_field(name, :string, nullable, "")
 end
 
 test "the tools are in the routes' order, an update once and as PATCH" do
@@ -61,7 +78,11 @@ test "the tools are in the routes' order, an update once and as PATCH" do
                 "events_delete delete DELETE /events/:id",
                 "profile_get get GET /profile",
                 "profile_update update PATCH /profile",
-                "admin_articles_list list GET /admin/articles"], lines
+                "admin_articles_list list GET /admin/articles",
+                "tickets_create create POST /tickets",
+                "tickets_update update PATCH /tickets/:id",
+                "memos_create create POST /memos",
+                "memos_update update PATCH /memos/:id"], lines
 end
 
 test "a tool's readers" do
@@ -119,12 +140,12 @@ test "a create's columns of every type, and its nested records" do
                '"seats":{"type":"integer"},"rows":{"type":"integer"},"score":{"type":"number"},' \
                '"price":{"type":"number"},"open_to_all":{"type":"boolean"},' \
                '"held_on":{"type":"string","format":"date"},"doors_at":{"type":"string","format":"date-time"},' \
-               '"extras":{"type":"string"},"notify":{"type":"boolean"},"nickname":{"type":"string"},' \
+               '"extras":{"type":"string","description":"JSON as text."},"notify":{"type":"boolean"},"nickname":{"type":"string"},' \
                '"slot_ids":{"type":"array","items":{"type":"integer"}},' \
                '"labels":{"type":"array","items":{"type":"string"}},' \
-               '"slots_attributes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"integer"},' \
-               '"title":{"type":"string","minLength":1},"minutes":{"type":"integer","exclusiveMinimum":0},' \
-               '"_destroy":{"type":"boolean"}},"required":["title"],"additionalProperties":false}},' \
+               '"slots_attributes":{"type":"array","items":{"type":"object","properties":{' \
+               '"title":{"type":"string","minLength":1},"minutes":{"type":"integer","exclusiveMinimum":0}},' \
+               '"required":["title"],"additionalProperties":false}},' \
                '"badge_attributes":{"type":"object","properties":{"color":{"type":"string"}},' \
                '"additionalProperties":false},"meta":{"type":"object","properties":{"source":{"type":"string"}},' \
                '"additionalProperties":false}},"required":["name","venue_id"],"additionalProperties":false}',
@@ -133,8 +154,11 @@ end
 
 test "an update says what an empty string clears, and requires nothing of a nested record" do
   text = input("events_update")
-  assert_includes text, '"rows":{"type":"integer","description":"An empty string clears it."}'
-  assert_includes text, '"held_on":{"type":"string","format":"date","description":"An empty string clears it."}'
+  clears = '{"const":""}],"description":"An empty string clears it."}'
+  assert_includes text, "\"rows\":{\"anyOf\":[{\"type\":\"integer\"},#{clears}"
+  assert_includes text, "\"held_on\":{\"anyOf\":[{\"type\":\"string\",\"format\":\"date\"},#{clears}"
+  assert_includes text, "\"minutes\":{\"anyOf\":[{\"type\":\"integer\",\"exclusiveMinimum\":0},#{clears}"
+  assert_includes text, '"title":{"type":"string","minLength":1,"description":"Needed for a new record."}'
   assert_includes text, '"seats":{"type":"integer"}'
   assert_includes text, '"_destroy":{"type":"boolean"}},"additionalProperties":false}}'
   assert text.end_with?('"required":["id"],"additionalProperties":false}')
@@ -170,6 +194,8 @@ end
 
 class AgentSchemaNumber < Cybertrain::Model
   validates :size, inclusion: { in: [1, 2, 3] }
+  validates :step, inclusion: { in: [1, 2, 3] }
+  validates :step, inclusion: { in: [2, 3, 4] }
   validates :rank, inclusion: { in: 1..10 }
   validates :rate, inclusion: { in: 0...5 }
   validates :words, inclusion: { in: ["one"] }
@@ -189,67 +215,83 @@ end
 
 test "presence" do
   assert_equal '{"other":{"type":"string"}}', rules("AgentSchemaText", text_field("other"))
-  assert_equal '{"given":{"type":"string","minLength":1}}', rules("AgentSchemaText", text_field("given"))
+  assert_equal '{"given":{"type":"string","minLength":1}} required', rules("AgentSchemaText", text_field("given"))
+  assert_equal '{"given":{"type":"string","minLength":1}}',
+               rules("AgentSchemaText", Field.scalar_field("given", :string, true, nil))
   assert_equal '{"blankable":{"type":"string"}}', rules("AgentSchemaText", text_field("blankable"))
   assert_equal '{"made":{"type":"string","format":"date"}} required',
-               rules("AgentSchemaContext", Field.scalar_field("made", :date, true, false))
-  # A new record has the column's default.
+               rules("AgentSchemaContext", Field.scalar_field("made", :date, true, nil))
+  # A new record has the column's default, or 0, which is not blank.
   assert_equal '{"made":{"type":"string","minLength":1}}',
-               rules("AgentSchemaContext", Field.scalar_field("made", :string, false, true))
+               rules("AgentSchemaContext", Field.scalar_field("made", :string, false, "x"))
+  assert_equal '{"made":{"type":"integer"}}',
+               rules("AgentSchemaContext", Field.scalar_field("made", :integer, false, 0))
 end
 
 test "length" do
   assert_equal '{"short":{"type":"string","maxLength":5}}', rules("AgentSchemaText", text_field("short"))
-  assert_equal '{"exact":{"type":"string","minLength":8,"maxLength":8}}', rules("AgentSchemaText", text_field("exact"))
-  assert_equal '{"ranged":{"type":"string","minLength":2,"maxLength":4}}', rules("AgentSchemaText", text_field("ranged"))
+  assert_equal '{"exact":{"type":"string","minLength":8,"maxLength":8}} required', rules("AgentSchemaText", text_field("exact"))
+  assert_equal '{"ranged":{"type":"string","minLength":2,"maxLength":4}} required', rules("AgentSchemaText", text_field("ranged"))
   assert_equal '{"loose":{"type":"string","description":"Must have at least 3 characters, or blank."}}',
                rules("AgentSchemaText", text_field("loose"))
   assert_equal '{"short":{"type":"integer","description":"Must have at most 5 characters."}}',
-               rules("AgentSchemaText", Field.scalar_field("short", :integer, false, false))
+               rules("AgentSchemaText", Field.scalar_field("short", :integer, false, 0))
 end
 
 test "inclusion" do
-  assert_equal '{"kind_of":{"type":"string","enum":["memo","letter"]}}', rules("AgentSchemaText", text_field("kind_of"))
+  assert_equal '{"kind_of":{"type":"string","enum":["memo","letter"]}} required', rules("AgentSchemaText", text_field("kind_of"))
   assert_equal '{"kind_or_blank":{"type":"string","enum":["memo","letter",""]}}',
                rules("AgentSchemaText", text_field("kind_or_blank"))
-  labels = Field.scalar_field("kind_of", :string, false, false, ["fax", "letter"])
-  assert_equal '{"kind_of":{"type":"string","enum":["letter"]}}', rules("AgentSchemaText", labels)
-  assert_equal '{"size":{"type":"integer","enum":[1,2,3]}}',
-               rules("AgentSchemaNumber", Field.scalar_field("size", :integer, false, false))
-  assert_equal '{"rank":{"type":"integer","minimum":1,"maximum":10}}',
-               rules("AgentSchemaNumber", Field.scalar_field("rank", :integer, false, false))
+  labels = Field.scalar_field("kind_of", :string, false, "", ["fax", "letter"])
+  assert_equal '{"kind_of":{"type":"string","enum":["letter"]}} required', rules("AgentSchemaText", labels)
+  assert_equal '{"size":{"type":"integer","enum":[1,2,3]}} required',
+               rules("AgentSchemaNumber", Field.scalar_field("size", :integer, false, 0))
+  assert_equal '{"rank":{"type":"integer","minimum":1,"maximum":10}} required',
+               rules("AgentSchemaNumber", Field.scalar_field("rank", :integer, false, 0))
   assert_equal '{"rate":{"type":"number","minimum":0,"exclusiveMaximum":5}}',
-               rules("AgentSchemaNumber", Field.scalar_field("rate", :number, false, false))
-  assert_equal '{"words":{"type":"integer","description":"Must be one of one."}}',
-               rules("AgentSchemaNumber", Field.scalar_field("words", :integer, false, false))
+               rules("AgentSchemaNumber", Field.scalar_field("rate", :number, false, 0.0))
+  assert_equal '{"words":{"type":"integer","description":"Must be one of one."}} required',
+               rules("AgentSchemaNumber", Field.scalar_field("words", :integer, false, 0))
+end
+
+test "two lists of an attribute leave what both have" do
+  assert_equal '{"step":{"type":"integer","enum":[2,3]}} required',
+               rules("AgentSchemaNumber", Field.scalar_field("step", :integer, false, 0))
 end
 
 test "numericality, the tighter of two limits" do
-  assert_equal '{"age":{"type":"number","minimum":21,"exclusiveMaximum":99.5}}',
-               rules("AgentSchemaNumber", Field.scalar_field("age", :number, false, false))
-  assert_equal '{"four":{"type":"integer","minimum":4,"maximum":4}}',
-               rules("AgentSchemaNumber", Field.scalar_field("four", :integer, false, false))
+  assert_equal '{"age":{"type":"number","minimum":21,"exclusiveMaximum":99.5}} required',
+               rules("AgentSchemaNumber", Field.scalar_field("age", :number, false, 0.0))
+  assert_equal '{"four":{"type":"integer","minimum":4,"maximum":4}} required',
+               rules("AgentSchemaNumber", Field.scalar_field("four", :integer, false, 0))
   assert_equal '{"odd":{"type":"integer","maximum":7,"description":' \
                '"Must be a number, less than or equal to 7, other than 3."}}',
-               rules("AgentSchemaNumber", Field.scalar_field("odd", :integer, false, false))
+               rules("AgentSchemaNumber", Field.scalar_field("odd", :integer, false, 0))
   assert_equal '{"whole":{"type":"integer"}}',
-               rules("AgentSchemaNumber", Field.scalar_field("whole", :integer, false, false))
-  assert_equal '{"digits":{"type":"string","description":"Must be a whole number, greater than 0."}}',
+               rules("AgentSchemaNumber", Field.scalar_field("whole", :integer, false, 0))
+  assert_equal '{"digits":{"type":"string","description":"Must be a whole number, greater than 0."}} required',
                rules("AgentSchemaText", text_field("digits"))
 end
 
 test "the other rules are sentences" do
-  assert_equal '{"slug":{"type":"string","description":"Must match /\\\\A[a-z]+\\\\z/. Must not be one of new, edit."}}',
+  assert_equal '{"slug":{"type":"string","description":"Must match /\\\\A[a-z]+\\\\z/. Must not be one of new, edit."}} required',
                rules("AgentSchemaText", text_field("slug"))
-  assert_equal '{"login":{"type":"string","description":"Must be unique for each account_id."}}',
+  assert_equal '{"login":{"type":"string","description":"Must be unique within its scope."}}',
                rules("AgentSchemaText", text_field("login"))
-  assert_equal '{"secret":{"type":"string","description":"Must equal secret_confirmation when that is given."}}',
-               rules("AgentSchemaText", text_field("secret"))
+  assert_equal '{"secret":{"type":"string"}}', rules("AgentSchemaText", text_field("secret"))
   assert_equal '{"terms":{"type":"string","description":"Must be one of 1, true."}}',
-               rules("AgentSchemaText", text_field("terms"))
+               rules("AgentSchemaText", Field.scalar_field("terms", :string, false, nil))
   assert_equal '{"gone":{"type":"string","description":"Must be blank."}}', rules("AgentSchemaText", text_field("gone"))
-  assert_equal '{"ends":{"type":"integer","description":"Must be greater than starts, less than 9."}}',
-               rules("AgentSchemaText", Field.scalar_field("ends", :integer, false, false))
+  assert_equal '{"ends":{"type":"integer","description":"Must be greater than another value of the record, less than 9."}}',
+               rules("AgentSchemaText", Field.scalar_field("ends", :integer, false, 0))
+end
+
+test "a sentence names another attribute only where the program may send it" do
+  fields = [text_field("login"), text_field("account_id"), text_field("secret"), text_field("secret_confirmation")]
+  made = Cybertrain::Agent::Tool.new("t", :create, "POST", "/t", "t", "t", ["AgentSchemaText"], fields, Field.no_words, "")
+  text = JSON.generate(made.tool_input_schema)
+  assert_includes text, "Must be unique for each account_id."
+  assert_includes text, "Must equal secret_confirmation when that is given."
 end
 
 test "a rule with if: or unless: is a sentence and requires nothing" do
@@ -274,8 +316,125 @@ test "a rule with on: counts where it runs" do
   assert_equal '{"items":{"type":"object","properties":{' \
                '"made":{"type":"string","description":"Must not be blank (when created)."},' \
                '"changed":{"type":"string","description":"Must not be blank (when updated)."},' \
-               '"both":{"type":"string","minLength":1},"setup":{"type":"string"}},"additionalProperties":false}}',
+               '"both":{"type":"string","minLength":1,"description":"Needed for a new record."},"setup":{"type":"string"}},"additionalProperties":false}}',
                rules("", nested, :update)
+end
+
+# A value the schema of one property takes, sent as JSON would be.
+def sample(name, property)
+  # No keyword holds a pattern.
+  return "ABC" if name == "code"
+  return Cybertrain::Cast.array(property["enum"])[0] if property.key?("enum")
+
+  case property["type"]
+  when "integer", "number" then 1
+  when "boolean" then true
+  when "string"
+    return "2026-12-25" if property["format"] == "date"
+    return "1" if name == "terms"
+
+    "x" * [Cybertrain::Cast.int(property["minLength"]), 1].max
+  else ""
+  end
+end
+
+# What the tool's schema requires, less `left_out`.
+def least_input(name, left_out = "")
+  schema = tool(name).tool_body_schema
+  level = Cybertrain::Cast.hash(Cybertrain::Cast.hash(schema["properties"])[tool(name).tool_key])
+  properties = Cybertrain::Cast.hash(level["properties"])
+  out = Cybertrain::Cast.empty_hash
+  Cybertrain::Cast.array(level["required"]).each do |item|
+    key = Cybertrain::Cast.str(item)
+    out[key] = sample(key, Cybertrain::Cast.hash(properties[key])) unless key == left_out
+  end
+  out
+end
+
+def required_names(name) = least_input(name).keys
+
+# The attributes with an error, of a record made of `values`.
+def refused_names(name, values, context = :create)
+  out = Array.new(0) { "" }
+  case name
+  when "articles"
+    record = Article.new(values)
+    record.valid?(context)
+    record.errors.each { |attr, _message| out << attr.to_s }
+  when "comments"
+    # article_id comes from the path.
+    record = Comment.new(values)
+    record.article_id = 1
+    record.valid?(context)
+    record.errors.each { |attr, _message| out << attr.to_s }
+  when "events"
+    record = Event.new(values)
+    record.valid?(context)
+    record.errors.each { |attr, _message| out << attr.to_s }
+  when "memos"
+    record = Memo.new(values)
+    record.valid?(context)
+    record.errors.each { |attr, _message| out << attr.to_s }
+  else
+    record = Ticket.new(values)
+    record.valid?(context)
+    record.errors.each { |attr, _message| out << attr.to_s }
+  end
+  out
+end
+
+test "what a create requires is enough for the model, and nothing of it is spare" do
+  assert_equal ["status", "code", "note", "stage", "level", "seat", "due_on", "opened_on", "terms"],
+               required_names("tickets_create")
+  assert_equal ["title", "body"], required_names("articles_create")
+  assert_equal ["commenter", "body"], required_names("comments_create")
+  assert_equal ["name", "venue_id"], required_names("events_create")
+  assert_equal Field.no_words, required_names("memos_create")
+  ["articles", "comments", "events", "memos", "tickets"].each do |name|
+    assert_equal Field.no_words, refused_names(name, least_input("#{name}_create"))
+    required_names("#{name}_create").each do |left_out|
+      assert_equal [left_out], refused_names(name, least_input("#{name}_create", left_out)).uniq
+    end
+  end
+end
+
+test "an empty string clears exactly what the update's schema says it does" do
+  schema = tool("tickets_update").tool_input_schema
+  properties = Cybertrain::Cast.hash(schema["properties"])
+  cleared = Array.new(0) { "" }
+  tool("tickets_update").tool_fields.each do |field|
+    next unless Cybertrain::Agent::Schema.clearable?(field)
+
+    name = field.field_name
+    values = least_input("tickets_create")
+    values[name] = ""
+    property = Cybertrain::Cast.hash(properties[name])
+    said = Cybertrain::Cast.str(property["description"]).include?("An empty string clears it.")
+    assert_equal "#{name} #{said}", "#{name} #{!refused_names("tickets", values, :update).include?(name)}"
+    cleared << name if said
+  end
+  assert_equal ["mood", "rank", "extras", "closed_on"], cleared
+  assert_equal '{"type":"string","enum":["calm","cross",""],"description":"An empty string clears it."}',
+               JSON.generate(properties["mood"])
+  assert_equal '{"type":"string","enum":["triage","work"]}', JSON.generate(properties["stage"])
+  assert_equal '{"type":"string","description":"JSON as text. An empty string clears it."}',
+               JSON.generate(properties["extras"])
+end
+
+test "with a before_validation callback a presence rule is a sentence" do
+  assert_includes input("memos_create"), '"title":{"type":"string","description":"Must not be blank."}'
+  assert !input("memos_create").include?("required")
+end
+
+test "without the delete an update cannot delete rows of its associations" do
+  assert_includes input("tickets_create"), '"tag_ids":{"type":"array","items":{"type":"integer"}}'
+  assert !input("tickets_update").include?("tag_ids")
+  assert_includes input("tickets_update"),
+                  '"receipt_attributes":{"type":"object","properties":{"id":{"type":"integer","minimum":1},' \
+                  '"number":{"type":"string","minLength":1},"ticket_id":{"type":"integer"}},"required":["id"]'
+  assert_includes input("tickets_create"),
+                  '"receipt_attributes":{"type":"object","properties":{"number":{"type":"string","minLength":1},' \
+                  '"ticket_id":{"type":"integer"}},"required":["number"]'
 end
 
 test "the generated Store calls the application's models" do

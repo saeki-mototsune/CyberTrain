@@ -205,7 +205,16 @@ module Cybertrain
       def self.check_object(out, where, field, value)
         return add_problem(out, where, "must be an object") unless object?(value)
 
-        check_level(out, "#{where}.", field.field_children, Cast.hash(value))
+        members = Cast.hash(value)
+        check_level(out, "#{where}.", field.field_children, members)
+        field.field_children.each do |child|
+          next unless child.field_needed
+
+          # An id of 0 is none to the model.
+          name = child.field_name
+          sent = members[name]
+          add_problem(out, "#{where}.#{name}", MISSING) if !members.key?(name) || sent == 0
+        end
         nil
       end
 
@@ -233,7 +242,7 @@ module Cybertrain
         return "" if text.empty? && field.field_nullable
 
         case field.field_type
-        when :string
+        when :string, :json
           labels = field.field_enum
           labels.empty? || labels.include?(text) ? "" : "must be one of #{labels.join(", ")}"
         when :date then Cast.absent?(text) || Cast.malformed_date?(text) ? expected(:date) : ""

@@ -4,10 +4,12 @@ ok   a value of another type is refused, not converted
 ok   null is refused, and says what clears the value
 ok   nested values are checked at every level, under their full name
 ok   a name the tool does not have is refused, _destroy among them
+ok   an update of the one nested record names it by its id
+ok   a json column takes its text
 ok   every problem is told at once, up to a limit
 ok   the body has the tool's key and nothing beside it
 ok   side by side, the path's arguments are there too, as text or a number
 ok   a query string has only the names the action reads, each one value
 ok   the action gets a list of records keyed by its indexes, as from a form
 ok   the audit log gets the names the tool has, no other
-12 tests, 57 assertions, 0 failures
+14 tests, 67 assertions, 0 failures

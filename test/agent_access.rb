@@ -238,7 +238,7 @@ end
 Field = Cybertrain::Agent::Field
 
 def article_fields
-  [Field.scalar_field("title", :string, false, false), Field.scalar_field("body", :string, false, false)]
+  [Field.scalar_field("title", :string, false, ""), Field.scalar_field("body", :string, false, "")]
 end
 
 def add_tool(name, kind, verb, pattern, key = "", fields = Field.no_fields, query = Field.no_words)
@@ -294,7 +294,7 @@ add_tool("alerted", :create, "POST", "/alerted")
 add_tool("csv_only", :create, "POST", "/csv_only")
 add_tool("records", :create, "POST", "/records", "",
          [Field.nested_field("slots_attributes", :object_list, Field.no_words,
-                             [Field.scalar_field("id", :integer, false, false)])])
+                             [Field.scalar_field("id", :integer, false, nil)])])
 
 Cybertrain::Agent.store = MemoryStore.new
 Cybertrain::Views.configure("test/fixtures/views/formats", cache: true)

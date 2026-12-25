@@ -51,6 +51,8 @@ def draw_fixture_routes
       admin.resources :articles, only: [:index, :destroy], agent: true
     end
     resources :notes, only: [:index]
+    resources :tickets, only: [:create, :update], agent: true
+    resources :memos, only: [:create, :update], agent: true
   end
 end
 
@@ -169,18 +171,78 @@ test "a permit gen cannot read stops it only where the action is open" do
   assert_raises(ArgumentError) { emitted_for(source) }
 end
 
-test "a nested record's _destroy needs the delete opened too" do
+# The lines of one tool's method in gen/agent.rb.
+def tool_text(name)
+  text = generated("agent.rb")
+  from = text.index("\"#{name}\"").to_i
+  rest = text[from, text.size - from].to_s
+  rest[0, rest.index("\n    end\n").to_i].to_s
+end
+
+test "an update deletes rows of its associations only with the delete opened too" do
+  destroy = "Field.scalar_field(\"_destroy\", :boolean, false, nil)"
   Cybertrain::Routes.reset!
-  Cybertrain::Routes.draw { resources :items, only: [:update, :destroy], agent: true }
-  source = "class ItemsController < ApplicationController\n" \
-           "  def update\n" \
-           "    @item.update(params.require(:item).permit(:title, parts_attributes: [:id, :name, :_destroy]))\n" \
-           "  end\n" \
-           "end\n"
-  assert !emitted_for(source).include?("_destroy")
+  Cybertrain::Routes.draw { resources :tickets, only: [:create, :update, :destroy], agent: [:create, :update, :destroy] }
+  assert_equal 0, run_gen
+  text = tool_text("tickets_update")
+  assert_includes text, destroy
+  assert_includes text, "Field.list_field(\"tag_ids\", :integer)"
+  assert_includes text, "Field.scalar_field(\"id\", :integer, false, nil)"
+  assert !tool_text("tickets_create").include?("_destroy")
+
   Cybertrain::Routes.reset!
-  Cybertrain::Routes.draw { resources :items, only: [:update, :destroy], agent: [:update, :destroy] }
-  assert_includes emitted_for(source), "Field.scalar_field(\"_destroy\", :boolean, false, false)"
+  Cybertrain::Routes.draw { resources :tickets, only: [:create, :update], agent: true }
+  assert_equal 0, run_gen
+  text = tool_text("tickets_update")
+  assert !text.include?("_destroy")
+  assert !text.include?("tag_ids")
+  assert_includes text, "Field.needed_id"
+  assert_includes tool_text("tickets_create"), "tag_ids"
+end
+
+test "accepts_nested_attributes_for decides what an update may do to a record" do
+  path = "#{ROOT}/app/models/ticket.rb"
+  source = File.read(path)
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw { resources :tickets, only: [:update, :destroy], agent: [:update, :destroy] }
+  File.write(path, source.sub("receipt, allow_destroy: true", "receipt"))
+  assert_equal 0, run_gen
+  assert !tool_text("tickets_update").include?("_destroy")
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw { resources :tickets, only: [:update], agent: true }
+  File.write(path, source.sub("allow_destroy: true", "update_only: true"))
+  assert_equal 0, run_gen
+  assert_includes tool_text("tickets_update"), "Field.scalar_field(\"id\", :integer, false, nil)"
+  File.write(path, source)
+end
+
+test "a one-record association is left out of an update that could only replace it" do
+  path = "#{ROOT}/app/controllers/tickets_controller.rb"
+  source = File.read(path)
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw { resources :tickets, only: [:create, :update], agent: true }
+  File.write(path, source.sub("receipt_attributes: [:id, ", "receipt_attributes: ["))
+  assert_equal 0, run_gen
+  assert !tool_text("tickets_update").include?("receipt_attributes")
+  assert_includes tool_text("tickets_create"), "receipt_attributes"
+  File.write(path, source)
+end
+
+test "a permit gen cannot make a tool from is one line, exit 1 and nothing written" do
+  path = "#{ROOT}/app/controllers/tickets_controller.rb"
+  source = File.read(path)
+  before = generated("agent.rb")
+  File.write("#{ROOT}/gen/mailers.rb", "#{Cybertrain::Gen::MailersEmitter::HEADER}# stale\n")
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw { resources :tickets, only: [:create, :update], agent: true }
+  File.write(path, source.sub("permit(:status,", "permit(*names,"))
+  assert_equal 1, run_gen
+  File.write(path, source.sub("permit(:status,", "permit(:id,"))
+  assert_equal 1, run_gen
+  assert_equal before, generated("agent.rb")
+  assert File.exist?("#{ROOT}/gen/mailers.rb")
+  File.write(path, source)
+  File.delete("#{ROOT}/gen/mailers.rb")
 end
 
 test "a key no model has gives strings without a model" do
@@ -193,14 +255,14 @@ test "a key no model has gives strings without a model" do
            "end\n"
   text = emitted_for(source)
   assert_includes text, "\"search\", \"search\", Field.no_words,\n"
-  assert_includes text, "Field.scalar_field(\"id\", :string, false, false)"
+  assert_includes text, "Field.scalar_field(\"id\", :string, false, nil)"
 end
 
 test "an application without a schema has tools of strings" do
   Cybertrain::Schema.reset!
   draw_fixture_routes
   assert_equal 0, run_gen
-  assert_includes generated("agent.rb"), "Field.scalar_field(\"venue_id\", :string, false, false)"
+  assert_includes generated("agent.rb"), "Field.scalar_field(\"venue_id\", :string, false, nil)"
 end
 
 Cybertrain::Test.run!

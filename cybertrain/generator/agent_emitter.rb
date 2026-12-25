@@ -3,6 +3,9 @@ require "cybertrain/generator/routes_dsl"
 require "cybertrain/generator/permit_scan"
 require "cybertrain/generator/model_naming"
 require "cybertrain/generator/model_validation"
+require "cybertrain/generator/models_emitter"
+require "cybertrain/generator/collection_emitter"
+require "cybertrain/generator/enum_emitter"
 
 module Cybertrain
   module Gen
@@ -40,6 +43,38 @@ module Cybertrain
         return "" if TOKEN_MODELS.all? { |file| File.file?("#{root}/#{file}") }
 
         "config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens"
+      end
+
+      # Why gen cannot make the tools of the specs, in one line: a permit it
+      # cannot read, or one with a name the route's path has too. "" when it
+      # can.
+      # @return [String]
+      def self.permit_refusal(specs, controllers, concerns)
+        specs.each do |spec|
+          next if spec.agent_tool == ""
+
+          permit_of(spec, controllers, concerns)
+          query_names_of(spec, controllers, concerns)
+        end
+        ""
+      rescue ArgumentError => e
+        e.message
+      end
+
+      # What the spec's action permits; nothing for one that takes no body.
+      def self.permit_of(spec, controllers, concerns)
+        kind = KINDS.fetch(spec.action, :list)
+        return PermitSet.new("", PermitScan.no_fields, "", 0) unless kind == :create || kind == :update
+
+        set = PermitScan.read(controllers, concerns, spec.controller_class, spec.action)
+        check_path_names(set, spec, path_names(spec))
+        set
+      end
+
+      def self.query_names_of(spec, controllers, concerns)
+        return Array.new(0) { "" } unless KINDS.fetch(spec.action, :list) == :list
+
+        PermitScan.query_names(controllers, concerns, spec.controller_class, spec.action, path_names(spec))
       end
 
       # @param specs [Array<RouteSpec>]
@@ -104,25 +139,17 @@ module Cybertrain
 
       def self.tool_source(spec, tool_names, controllers, concerns, models)
         kind = KINDS.fetch(spec.action, :list)
-        controller = spec.controller_class
-        segments = path_names(spec)
-        key = ""
-        fields = PermitScan.no_fields
-        if kind == :create || kind == :update
-          set = PermitScan.read(controllers, concerns, controller, spec.action)
-          check_path_names(set, spec, segments)
-          key = set.key
-          fields = set.fields
-        end
-        queries = Array.new(0) { "" }
-        queries = PermitScan.query_names(controllers, concerns, controller, spec.action, segments) if kind == :list
+        set = permit_of(spec, controllers, concerns)
+        key = set.key
+        queries = query_names_of(spec, controllers, concerns)
         record = key == "" ? Inflector.singularize(spec.controller.split("/").last.to_s) : key
         model = model_called(Inflector.camelize(key), models)
+        change = kind == :update && deletes?(spec, tool_names) ? :update_and_delete : kind
         out = +""
         out << "      Cybertrain::Agent::Tool.new(\n"
         out << "        #{quote(spec.agent_tool)}, :#{kind}, #{quote(spec.verb)}, #{quote(spec.pattern)},\n"
         out << "        #{quote(key)}, #{quote(record)}, #{words(model.agent_classes)},\n"
-        out << "        #{fields_source(fields, model, models, deletes?(spec, tool_names), "        ")},\n"
+        out << "        #{fields_source(set.fields, model, models, change, "        ")},\n"
         out << "        #{words(queries)},\n"
         out << "        #{quote(description(spec, kind, record, model))}\n"
         out << "      )\n"
@@ -154,7 +181,7 @@ module Cybertrain
       end
 
       # Whether the resource of an update's spec has its delete opened too, so
-      # that a nested record may be deleted through the update.
+      # that the update may delete records of its associations.
       def self.deletes?(spec, tool_names)
         tool = spec.agent_tool
         cut = tool.rindex("_")
@@ -172,35 +199,78 @@ module Cybertrain
         AgentModel.new(ValidatedModel.placeholder, Array.new(0) { "" }, false)
       end
 
-      # An Array of Fields, one on each line.
-      def self.fields_source(fields, model, models, deletes, indent)
+      # An Array of Fields, one on each line. change is what the tool may do
+      # to the records: :create, :update or :update_and_delete.
+      def self.fields_source(fields, model, models, change, indent)
         lines = Array.new(0) { "" }
         seen = Array.new(0) { "" }
         fields.each do |field|
-          next if seen.include?(field.name) || (field.name == "_destroy" && !deletes)
-          # A file is not an argument a program can send.
-          next if model.agent_table_model.attachments.any? { |a| a.name == field.name }
+          next if seen.include?(field.name)
 
           seen << field.name
-          lines << "#{indent}  #{field_source(field, model, models, deletes, "#{indent}  ")}"
+          line = field_source(field, model, models, change, "#{indent}  ")
+          lines << "#{indent}  #{line}" unless line == ""
         end
         return "Field.no_fields" if lines.empty?
 
         "[\n#{lines.join(",\n")}\n#{indent}]"
       end
 
-      def self.field_source(field, model, models, deletes, indent)
+      # "" for a name the tool leaves out.
+      def self.field_source(field, model, models, change, indent)
+        name = field.name
+        # A file is not an argument a program can send.
+        return "" if model.agent_table_model.attachments.any? { |a| a.name == name }
+
         case field.shape
         when :list
-          "Field.list_field(#{quote(field.name)}, :#{list_type(field.name, model)})"
-        when :nested
-          plan = nested_plan(field.name, model)
-          shape = plan.kind == :has_many ? "object_list" : "object"
-          child = model_called(plan.model, models)
-          "Field.nested_field(#{quote(field.name)}, :#{shape}, #{words(child.agent_classes)}, " \
-            "#{fields_source(field.children, child, models, deletes, indent)})"
-        else scalar_source(field.name, model)
+          return "" if change == :update && list_deletes?(name, model)
+
+          "Field.list_field(#{quote(name)}, :#{list_type(name, model)})"
+        when :nested then nested_source(field, model, models, change, indent)
+        else
+          # A record is deleted by its own tool; nested_source has the marks
+          # of nested ones.
+          name == "_destroy" ? "" : scalar_source(name, model, "")
         end
+      end
+
+      def self.nested_source(field, model, models, change, indent)
+        plan = nested_plan(field.name, model)
+        child = model_called(plan.model, models)
+        # Without its id, a has_one's child is replaced by a new one, which
+        # deletes or unlinks it.
+        needs_id = plan.kind == :has_one && change == :update && !updates_only?(plan.name, model)
+        return "" if needs_id && field.children.none? { |c| c.name == "id" }
+
+        # The save writes these over whatever was sent.
+        written = [plan.foreign_key, plan.type_column]
+        lines = Array.new(0) { "" }
+        seen = Array.new(0) { "" }
+        field.children.each do |part|
+          next if seen.include?(part.name)
+
+          seen << part.name
+          line = if part.name == "_destroy"
+                   removes = change == :update_and_delete && removable?(plan.name, model)
+                   removes ? "Field.scalar_field(\"_destroy\", :boolean, false, nil)" : ""
+                 elsif part.name == "id" && plan.kind != :none
+                   # The children of a new record are new.
+                   if change == :create
+                     ""
+                   else
+                     needs_id ? "Field.needed_id" : "Field.scalar_field(\"id\", :integer, false, nil)"
+                   end
+                 elsif part.shape == :scalar && written.include?(part.name)
+                   scalar_source(part.name, child, ":given")
+                 else
+                   field_source(part, child, models, change, "#{indent}  ")
+                 end
+          lines << "#{indent}  #{line}" unless line == ""
+        end
+        parts = lines.empty? ? "Field.no_fields" : "[\n#{lines.join(",\n")}\n#{indent}]"
+        shape = plan.kind == :has_many ? "object_list" : "object"
+        "Field.nested_field(#{quote(field.name)}, :#{shape}, #{words(child.agent_classes)}, #{parts})"
       end
 
       # The association `comments_attributes` writes; one of no kind when the
@@ -212,58 +282,106 @@ module Cybertrain
                             Array.new(0) { "" })
       end
 
-      # `tag_ids: []` lists ids where the model has tags.
-      def self.list_type(name, model)
-        return :string unless name.end_with?("_ids")
-
-        many = Inflector.pluralize(name.delete_suffix("_ids"))
-        model.agent_table_model.plans.any? { |plan| plan.name == many } ? :integer : :string
+      # accepts_nested_attributes_for's allow_destroy: and update_only:.
+      def self.removable?(association, model)
+        model.agent_table_model.nested.any? { |info| info.name == association && info.allow_destroy }
       end
 
-      def self.scalar_source(name, model)
+      def self.updates_only?(association, model)
+        model.agent_table_model.nested.any? { |info| info.name == association && info.update_only }
+      end
+
+      # `tag_ids: []` lists ids where the model has tags.
+      def self.list_type(name, model)
+        ids_plan(name, model).kind == :none ? :string : :integer
+      end
+
+      # Whether an assigned `tag_ids` deletes the rows it leaves out: the
+      # middle rows of a has_many through:, or by dependent: the records.
+      def self.list_deletes?(name, model)
+        plan = ids_plan(name, model)
+        return false if plan.kind == :none
+
+        CollectionEmitter.writable_through?(plan) || plan.dependent == :destroy || plan.dependent == :delete_all
+      end
+
+      def self.ids_plan(name, model)
+        many = name.end_with?("_ids") ? Inflector.pluralize(name.delete_suffix("_ids")) : ""
+        nested_plan("#{many}_attributes", model)
+      end
+
+      # given: the field_start of a value that is not the program's to send,
+      # "" to read it from the model.
+      def self.scalar_source(name, model, given)
         type = :string
         null = false
-        defaulted = false
+        start = "nil"
         labels = Array.new(0) { "" }
+        checked = false
         table_model = model.agent_table_model
-        # The two names a nested record's level has besides its columns.
         type = :integer if name == "id" && model.agent_known
-        type = :boolean if name == "_destroy"
         table_model.source_table.columns.each do |column|
           next unless column.name == name
 
           type = value_type(column.type)
           null = column.null
-          defaulted = gives_value?(column.default.to_s)
+          start = column_start(column)
         end
         table_model.attribute_decls.each do |decl|
           next unless decl.name == name
 
           type = value_type(decl.type.to_sym)
-          defaulted = gives_value?(decl.default)
+          # attribute takes a literal alone (AttributesScan).
+          start = decl.default == "" ? "nil" : decl.default
         end
         table_model.enums.each do |enum|
           next unless enum.enum_attr == name
 
           type = :string
           labels = enum.enum_labels
-          defaulted = true if enum.enum_default != ""
+          start = enum_start(enum, start)
+          checked = enum.enum_validate && !enum.enum_allow_nil
         end
-        out = "Field.scalar_field(#{quote(name)}, :#{type}, #{null}, #{defaulted}"
+        start = given unless given == ""
+        out = "Field.scalar_field(#{quote(name)}, :#{type}, #{null}, #{start}"
         out += ", #{words(labels)}" unless labels.empty?
+        out += ", true" if checked
         "#{out})"
       end
 
-      # Whether a default leaves a presence rule nothing to refuse.
-      def self.gives_value?(default)
-        text = default.strip
-        text != "" && text != "nil" && text.upcase != "NULL" && text != "''" && text != "\"\""
+      # What a new record's column holds, as source: ModelsEmitter's
+      # initial_value, with :given for a value the schema has no use for.
+      def self.column_start(column)
+        case column.type
+        when :date, :datetime then ModelsEmitter.initial_value(column) == "nil" ? "nil" : ":given"
+        when :json then column.null ? "nil" : ":given"
+        when :exact_decimal
+          text = column.default.to_s.strip
+          return column.null ? "nil" : "0" if text == "" || text.upcase == "NULL"
+
+          ModelsEmitter.integer_text?(text) || ModelsEmitter.float_text?(text) ? text : ":given"
+        else
+          literal = ModelsEmitter.default_literal(column)
+          return literal unless literal == ""
+          return "nil" if column.null
+
+          ModelsEmitter.initial_value(column)
+        end
+      end
+
+      # The label a new record has: the enum's default:, or that of the
+      # column's default.
+      def self.enum_start(enum, column_start)
+        return quote(enum.enum_default) unless enum.enum_default == ""
+
+        enum.enum_values.each_with_index { |value, i| return quote(enum.enum_labels[i].to_s) if value == column_start }
+        "nil"
       end
 
       # A column's type as Agent::Field#field_type has it.
       def self.value_type(type)
         case type
-        when :integer, :boolean, :date, :datetime then type
+        when :integer, :boolean, :date, :datetime, :json then type
         when :float, :decimal, :exact_decimal then :number
         else :string
         end

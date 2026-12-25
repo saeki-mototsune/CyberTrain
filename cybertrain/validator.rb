@@ -638,17 +638,22 @@ module Cybertrain
     # What this rule says about its attribute as a JSON Schema: keywords go
     # into `out` (the property's so far, `enum` included), and what no
     # keyword says, or not in every case, into `notes` as a sentence.
+    # Whether the value has to be there is refuses_value?'s to say.
     # @param out [Hash{String => Object}]
     # @param notes [Array<String>]
     # @param type [Symbol] the value's (Agent::Field#field_type), :none for
     #   an Array or an object
     # @param context [Symbol] :create or :update, as Model#valid? has it, or
     #   :any when the record may be either
-    # @return [Boolean] whether the rule refuses a record without the value
+    # @param names [Array<String>] the names the program knows: no other
+    #   attribute is named in a sentence
+    # @param filled [Boolean] whether the model may put a value in before it
+    #   validates, so that a blank one is no mistake yet
+    # @return [nil]
     # @api private
-    def add_schema_keywords(out, notes, type, context)
+    def add_schema_keywords(out, notes, type, context, names, filled)
       runs = schema_context(context)
-      return false if runs == :never
+      return nil if runs == :never
 
       limits = Array.new(0) { "" }
       limits << "when #{runs}" unless runs == :always
@@ -657,22 +662,93 @@ module Cybertrain
       cond = @condition_unless
       limits << "unless #{cond}" unless cond.nil?
       if limits.empty?
-        # allow_blank leaves presence nothing to refuse.
-        return !@allow_nil && !@allow_blank if @kind == :foreign_key
-        if @kind == :presence
-          return false if @allow_blank
-
-          Validator.raise_schema_floor(out, "minLength", 1) if type == :string && !out.key?("enum")
-          return !@allow_nil
+        if (@kind == :presence || @kind == :foreign_key) && !filled
+          Validator.raise_schema_floor(out, "minLength", 1) if type == :string && !@allow_blank && !out.key?("enum")
+          return nil
         end
-        return false if keywords_say_all?(out, type)
+        return nil if keywords_say_all?(out, type)
       end
-      text = schema_sentence
-      return false if text == ""
+      return nil if @kind == :presence && @allow_blank
+
+      text = schema_sentence(names)
+      return nil if text == ""
 
       text += ", or blank" if @allow_blank
       text += " (#{limits.join(", ")})" unless limits.empty?
       notes << "#{text}."
+      nil
+    end
+
+    # Whether the rule adds an error for `value` in every record that
+    # `context` stands for (as add_schema_keywords has it). False where that
+    # depends on the record: a rule with if:, another attribute, the table's
+    # rows, or `value` :given, which stands for one that is not known.
+    # @param value [Object] as read_attribute gives it
+    # @param context [Symbol]
+    # @return [Boolean]
+    # @api private
+    def refuses_value?(value, context)
+      return false if value == :given || schema_context(context) != :always
+      return false if !@condition_if.nil? || !@condition_unless.nil?
+      return false if value.nil? && @allow_nil
+
+      blank = Validator.blank?(value)
+      return false if blank && @allow_blank
+
+      case @kind
+      when :presence then blank
+      when :foreign_key then blank || value == 0 || value == "0"
+      when :acceptance then !@accept_list.include?(Cast.str(value))
+      when :length then !value.nil? && refuses_length?(Validator.length_of(value))
+      when :inclusion then !listed?(value)
+      when :exclusion then listed?(value)
+      when :format then refuses_text?(value)
+      when :numericality then refuses_number?(value)
+      when :comparison then blank || refuses_compared?(value)
+      else false
+      end
+    end
+
+    def refuses_length?(size)
+      return true if @exact_length >= 0 && size != @exact_length
+
+      (@minimum >= 0 && size < @minimum) || (@maximum >= 0 && size > @maximum)
+    end
+
+    def refuses_text?(value)
+      return !@pattern.nil? if value.nil?
+
+      text = Cast.str(value)
+      re = @pattern
+      return true if !re.nil? && !text.match?(re)
+
+      re = @without
+      !re.nil? && text.match?(re)
+    end
+
+    def refuses_number?(value)
+      return true unless Validator.numeric?(value)
+      return true if @only_integer && !Validator.integer_value?(value)
+
+      number = Validator.number_of(value)
+      NUMBER_LIMITS.each do |check|
+        next unless @limit_texts.key?(check)
+
+        order = Validator.compare(number, @limit_texts[check].to_s.to_f)
+        return true if !order.nil? && Validator.comparison_failed?(check, order)
+      end
+      false
+    end
+
+    # Against the literals of a comparison: only; an attribute's value is
+    # the record's.
+    def refuses_compared?(value)
+      COMPARISONS.each do |check|
+        next unless @compare_values.key?(check)
+
+        order = Validator.compare(value, @compare_values[check])
+        return true if order.nil? || Validator.comparison_failed?(check, order)
+      end
       false
     end
 
@@ -736,7 +812,7 @@ module Cybertrain
       @in_list.each do |item|
         case item
         when String then kept << item if type == :string && Validator.schema_enum_has?(out, item)
-        when Integer then kept << item if type == :integer
+        when Integer then kept << item if type == :integer && Validator.schema_enum_has?(out, item.to_s)
         end
       end
       return false if kept.empty?
@@ -765,7 +841,7 @@ module Cybertrain
     end
 
     # The rule in words, without its final period; "" for none.
-    def schema_sentence
+    def schema_sentence(names)
       case @kind
       when :presence, :foreign_key then "Must not be blank"
       when :absence then "Must be blank"
@@ -774,12 +850,15 @@ module Cybertrain
       when :exclusion then "Must not be #{list_words}"
       when :format then "Must #{format_words}"
       when :numericality then "Must be #{number_words}"
-      when :comparison then "Must be #{comparison_words}"
-      when :confirmation then "Must equal #{@confirm_attr} when that is given"
+      when :comparison then "Must be #{comparison_words(names)}"
+      when :confirmation
+        names.include?(@confirm_attr.to_s) ? "Must equal #{@confirm_attr} when that is given" : ""
       when :acceptance then "Must be one of #{@accept_list.join(", ")}"
       when :uniqueness
         sa = @scope_attr
-        sa.nil? ? "Must be unique" : "Must be unique for each #{sa}"
+        return "Must be unique" if sa.nil?
+
+        names.include?(sa.to_s) ? "Must be unique for each #{sa}" : "Must be unique within its scope"
       when :each then "Checked by the application"
       else ""
       end
@@ -818,11 +897,14 @@ module Cybertrain
       words.join(", ")
     end
 
-    def comparison_words
+    def comparison_words(names)
       words = Array.new(0) { "" }
       COMPARISONS.each do |check|
         name = check.to_s.gsub("_", " ")
-        words << "#{name} #{@compare_attrs[check]}" if @compare_attrs.key?(check)
+        if @compare_attrs.key?(check)
+          other = @compare_attrs[check].to_s
+          words << "#{name} #{names.include?(other) ? other : "another value of the record"}"
+        end
         words << "#{name} #{Cast.str(@compare_values[check])}" if @compare_values.key?(check)
       end
       words.join(", ")
@@ -926,19 +1008,7 @@ module Cybertrain
           add_text(record, @attr, "comparison of #{Validator.type_name(value)} with #{Validator.type_name(other)} failed")
           next
         end
-        failed = if order == UNORDERED
-                   check != :other_than
-                 else
-                   case check
-                   when :greater_than then order <= 0
-                   when :greater_than_or_equal_to then order < 0
-                   when :equal_to then order != 0
-                   when :less_than then order >= 0
-                   when :less_than_or_equal_to then order > 0
-                   else order == 0
-                   end
-                 end
-        add_message(record, check, { count_text: Cast.str(other) }) if failed
+        add_message(record, check, { count_text: Cast.str(other) }) if Validator.comparison_failed?(check, order)
       end
       nil
     end
@@ -999,6 +1069,20 @@ module Cybertrain
 
     # compare's answer for NaN: only other_than passes against it.
     UNORDERED = 2
+
+    # Whether a value that compares as `order` (compare's) fails `check`.
+    def self.comparison_failed?(check, order)
+      return check != :other_than if order == UNORDERED
+
+      case check
+      when :greater_than then order <= 0
+      when :greater_than_or_equal_to then order < 0
+      when :equal_to then order != 0
+      when :less_than then order >= 0
+      when :less_than_or_equal_to then order > 0
+      else order == 0
+      end
+    end
 
     def self.order_of(less, greater)
       return -1 if less

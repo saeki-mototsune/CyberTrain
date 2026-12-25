@@ -25,8 +25,8 @@ module Gen
         "comments_create", :create, "POST", "/articles/:article_id/comments",
         "comment", "comment", ["Comment"],
         [
-          Field.scalar_field("commenter", :string, false, false),
-          Field.scalar_field("body", :string, false, false)
+          Field.scalar_field("commenter", :string, false, ""),
+          Field.scalar_field("body", :string, false, "")
         ],
         Field.no_words,
         "Create one comment."
@@ -48,8 +48,8 @@ module Gen
         "articles_create", :create, "POST", "/articles",
         "article", "article", ["Article"],
         [
-          Field.scalar_field("title", :string, false, false),
-          Field.scalar_field("body", :string, false, false)
+          Field.scalar_field("title", :string, false, ""),
+          Field.scalar_field("body", :string, false, "")
         ],
         Field.no_words,
         "Create one article."
@@ -71,8 +71,8 @@ module Gen
         "articles_update", :update, "PATCH", "/articles/:id",
         "article", "article", ["Article"],
         [
-          Field.scalar_field("title", :string, false, false),
-          Field.scalar_field("body", :string, false, false)
+          Field.scalar_field("title", :string, false, ""),
+          Field.scalar_field("body", :string, false, "")
         ],
         Field.no_words,
         "Update one article; what is left out stays as it is."
@@ -84,32 +84,30 @@ module Gen
         "events_create", :create, "POST", "/events",
         "event", "event", ["Event"],
         [
-          Field.scalar_field("name", :string, false, false),
-          Field.scalar_field("venue_id", :integer, false, false),
-          Field.scalar_field("state", :string, false, true, ["draft", "published"]),
-          Field.scalar_field("seats", :integer, false, true),
-          Field.scalar_field("rows", :integer, true, false),
-          Field.scalar_field("score", :number, true, false),
-          Field.scalar_field("price", :number, true, false),
-          Field.scalar_field("open_to_all", :boolean, false, true),
-          Field.scalar_field("held_on", :date, true, false),
-          Field.scalar_field("doors_at", :datetime, true, false),
-          Field.scalar_field("extras", :string, false, false),
-          Field.scalar_field("notify", :boolean, false, true),
-          Field.scalar_field("nickname", :string, false, false),
+          Field.scalar_field("name", :string, false, ""),
+          Field.scalar_field("venue_id", :integer, false, 0),
+          Field.scalar_field("state", :string, false, "draft", ["draft", "published"]),
+          Field.scalar_field("seats", :integer, false, 10),
+          Field.scalar_field("rows", :integer, true, nil),
+          Field.scalar_field("score", :number, true, nil),
+          Field.scalar_field("price", :number, true, nil),
+          Field.scalar_field("open_to_all", :boolean, false, false),
+          Field.scalar_field("held_on", :date, true, nil),
+          Field.scalar_field("doors_at", :datetime, true, nil),
+          Field.scalar_field("extras", :json, false, :given),
+          Field.scalar_field("notify", :boolean, false, false),
+          Field.scalar_field("nickname", :string, false, nil),
           Field.list_field("slot_ids", :integer),
           Field.list_field("labels", :string),
           Field.nested_field("slots_attributes", :object_list, ["Slot"], [
-            Field.scalar_field("id", :integer, false, false),
-            Field.scalar_field("title", :string, true, false),
-            Field.scalar_field("minutes", :integer, true, false),
-            Field.scalar_field("_destroy", :boolean, false, false)
+            Field.scalar_field("title", :string, true, nil),
+            Field.scalar_field("minutes", :integer, true, nil)
           ]),
           Field.nested_field("badge_attributes", :object, ["Badge"], [
-            Field.scalar_field("color", :string, true, false)
+            Field.scalar_field("color", :string, true, nil)
           ]),
           Field.nested_field("meta", :object, Field.no_words, [
-            Field.scalar_field("source", :string, false, false)
+            Field.scalar_field("source", :string, false, nil)
           ])
         ],
         Field.no_words,
@@ -122,32 +120,32 @@ module Gen
         "events_update", :update, "PATCH", "/events/:id",
         "event", "event", ["Event"],
         [
-          Field.scalar_field("name", :string, false, false),
-          Field.scalar_field("venue_id", :integer, false, false),
-          Field.scalar_field("state", :string, false, true, ["draft", "published"]),
-          Field.scalar_field("seats", :integer, false, true),
-          Field.scalar_field("rows", :integer, true, false),
-          Field.scalar_field("score", :number, true, false),
-          Field.scalar_field("price", :number, true, false),
-          Field.scalar_field("open_to_all", :boolean, false, true),
-          Field.scalar_field("held_on", :date, true, false),
-          Field.scalar_field("doors_at", :datetime, true, false),
-          Field.scalar_field("extras", :string, false, false),
-          Field.scalar_field("notify", :boolean, false, true),
-          Field.scalar_field("nickname", :string, false, false),
+          Field.scalar_field("name", :string, false, ""),
+          Field.scalar_field("venue_id", :integer, false, 0),
+          Field.scalar_field("state", :string, false, "draft", ["draft", "published"]),
+          Field.scalar_field("seats", :integer, false, 10),
+          Field.scalar_field("rows", :integer, true, nil),
+          Field.scalar_field("score", :number, true, nil),
+          Field.scalar_field("price", :number, true, nil),
+          Field.scalar_field("open_to_all", :boolean, false, false),
+          Field.scalar_field("held_on", :date, true, nil),
+          Field.scalar_field("doors_at", :datetime, true, nil),
+          Field.scalar_field("extras", :json, false, :given),
+          Field.scalar_field("notify", :boolean, false, false),
+          Field.scalar_field("nickname", :string, false, nil),
           Field.list_field("slot_ids", :integer),
           Field.list_field("labels", :string),
           Field.nested_field("slots_attributes", :object_list, ["Slot"], [
-            Field.scalar_field("id", :integer, false, false),
-            Field.scalar_field("title", :string, true, false),
-            Field.scalar_field("minutes", :integer, true, false),
-            Field.scalar_field("_destroy", :boolean, false, false)
+            Field.scalar_field("id", :integer, false, nil),
+            Field.scalar_field("title", :string, true, nil),
+            Field.scalar_field("minutes", :integer, true, nil),
+            Field.scalar_field("_destroy", :boolean, false, nil)
           ]),
           Field.nested_field("badge_attributes", :object, ["Badge"], [
-            Field.scalar_field("color", :string, true, false)
+            Field.scalar_field("color", :string, true, nil)
           ]),
           Field.nested_field("meta", :object, Field.no_words, [
-            Field.scalar_field("source", :string, false, false)
+            Field.scalar_field("source", :string, false, nil)
           ])
         ],
         Field.no_words,
@@ -180,7 +178,7 @@ module Gen
         "profile_update", :update, "PATCH", "/profile",
         "", "profile", Field.no_words,
         [
-          Field.scalar_field("nickname", :string, false, false)
+          Field.scalar_field("nickname", :string, false, nil)
         ],
         Field.no_words,
         "Update the profile; what is left out stays as it is."
@@ -194,6 +192,100 @@ module Gen
         Field.no_fields,
         Field.no_words,
         "List articles (admin)."
+      )
+    end
+
+    def self.tool_12
+      Cybertrain::Agent::Tool.new(
+        "tickets_create", :create, "POST", "/tickets",
+        "ticket", "ticket", ["Ticket"],
+        [
+          Field.scalar_field("status", :string, false, ""),
+          Field.scalar_field("code", :string, true, nil),
+          Field.scalar_field("note", :string, false, ""),
+          Field.scalar_field("stage", :string, true, nil, ["triage", "work"], true),
+          Field.scalar_field("mood", :string, true, nil, ["calm", "cross"]),
+          Field.scalar_field("channel", :string, false, "phone", ["mail", "phone"]),
+          Field.scalar_field("level", :integer, false, 0),
+          Field.scalar_field("priority", :integer, false, 0),
+          Field.scalar_field("seat", :integer, true, nil),
+          Field.scalar_field("rank", :integer, true, nil),
+          Field.scalar_field("amount", :number, false, 0.0),
+          Field.scalar_field("urgent", :boolean, false, false),
+          Field.scalar_field("payload", :json, false, :given),
+          Field.scalar_field("extras", :json, true, nil),
+          Field.scalar_field("due_on", :date, false, nil),
+          Field.scalar_field("opened_on", :date, true, nil),
+          Field.scalar_field("closed_on", :date, true, nil),
+          Field.scalar_field("terms", :string, false, nil),
+          Field.list_field("tag_ids", :integer),
+          Field.nested_field("receipt_attributes", :object, ["Receipt"], [
+            Field.scalar_field("number", :string, false, ""),
+            Field.scalar_field("ticket_id", :integer, false, :given)
+          ])
+        ],
+        Field.no_words,
+        "Create one ticket."
+      )
+    end
+
+    def self.tool_13
+      Cybertrain::Agent::Tool.new(
+        "tickets_update", :update, "PATCH", "/tickets/:id",
+        "ticket", "ticket", ["Ticket"],
+        [
+          Field.scalar_field("status", :string, false, ""),
+          Field.scalar_field("code", :string, true, nil),
+          Field.scalar_field("note", :string, false, ""),
+          Field.scalar_field("stage", :string, true, nil, ["triage", "work"], true),
+          Field.scalar_field("mood", :string, true, nil, ["calm", "cross"]),
+          Field.scalar_field("channel", :string, false, "phone", ["mail", "phone"]),
+          Field.scalar_field("level", :integer, false, 0),
+          Field.scalar_field("priority", :integer, false, 0),
+          Field.scalar_field("seat", :integer, true, nil),
+          Field.scalar_field("rank", :integer, true, nil),
+          Field.scalar_field("amount", :number, false, 0.0),
+          Field.scalar_field("urgent", :boolean, false, false),
+          Field.scalar_field("payload", :json, false, :given),
+          Field.scalar_field("extras", :json, true, nil),
+          Field.scalar_field("due_on", :date, false, nil),
+          Field.scalar_field("opened_on", :date, true, nil),
+          Field.scalar_field("closed_on", :date, true, nil),
+          Field.scalar_field("terms", :string, false, nil),
+          Field.nested_field("receipt_attributes", :object, ["Receipt"], [
+            Field.needed_id,
+            Field.scalar_field("number", :string, false, ""),
+            Field.scalar_field("ticket_id", :integer, false, :given)
+          ])
+        ],
+        Field.no_words,
+        "Update one ticket; what is left out stays as it is."
+      )
+    end
+
+    def self.tool_14
+      Cybertrain::Agent::Tool.new(
+        "memos_create", :create, "POST", "/memos",
+        "memo", "memo", ["Memo"],
+        [
+          Field.scalar_field("title", :string, false, ""),
+          Field.scalar_field("size", :integer, true, nil)
+        ],
+        Field.no_words,
+        "Create one memo."
+      )
+    end
+
+    def self.tool_15
+      Cybertrain::Agent::Tool.new(
+        "memos_update", :update, "PATCH", "/memos/:id",
+        "memo", "memo", ["Memo"],
+        [
+          Field.scalar_field("title", :string, false, ""),
+          Field.scalar_field("size", :integer, true, nil)
+        ],
+        Field.no_words,
+        "Update one memo; what is left out stays as it is."
       )
     end
   end
@@ -211,3 +303,7 @@ Cybertrain::Agent.register_tool(Gen::AgentTools.tool_8)
 Cybertrain::Agent.register_tool(Gen::AgentTools.tool_9)
 Cybertrain::Agent.register_tool(Gen::AgentTools.tool_10)
 Cybertrain::Agent.register_tool(Gen::AgentTools.tool_11)
+Cybertrain::Agent.register_tool(Gen::AgentTools.tool_12)
+Cybertrain::Agent.register_tool(Gen::AgentTools.tool_13)
+Cybertrain::Agent.register_tool(Gen::AgentTools.tool_14)
+Cybertrain::Agent.register_tool(Gen::AgentTools.tool_15)

@@ -11,6 +11,8 @@ module Cybertrain
     # @api private
     module Schema
       CLEARS = "An empty string clears it.".freeze
+      FOR_NEW = "Needed for a new record.".freeze
+      JSON_TEXT = "JSON as text.".freeze
 
       # A Hash of keywords, empty (seeded so that its values are typed:
       # spikes/NOTES.md rule 9).
@@ -55,38 +57,82 @@ module Cybertrain
       # context is the record's: :create, :update, or :any for one that a
       # nested level may add or change.
       def self.add_fields(properties, required, fields, models, context)
+        names = Field.no_words
+        fields.each { |field| names << field.field_name }
+        # A before_validation callback may give a value to what was left out,
+        # so nothing is required of a program that the model may do itself.
+        filled = models.any? { |model| callback_before?(model) }
         fields.each do |field|
           notes = Field.no_words
+          notes << JSON_TEXT if field.field_type == :json
           schema = value_schema(field, context)
-          needed = apply_rules(schema, notes, field, models, context)
-          notes << CLEARS if context != :create && !needed && clearing_unsaid?(field)
+          apply_rules(schema, notes, field, models, context, names, filled)
+          missed = !filled && refused?(field, models, context, field.field_start)
+          notes << FOR_NEW if missed && context == :any
+          if context != :create && clearable?(field) && !refused?(field, models, context, nil)
+            schema = clearing(schema, field)
+            notes << CLEARS
+          end
           schema["description"] = notes.join(" ") unless notes.empty?
           properties[field.field_name] = schema
-          required << field.field_name if needed && context == :create && !field.field_defaulted
+          required << field.field_name if field.field_needed || (missed && context == :create)
         end
         nil
       end
 
-      # Whether "" clears the field and its type does not say so.
-      def self.clearing_unsaid?(field)
-        return false unless field.field_nullable
-
-        field.field_type != :string || !field.field_enum.empty?
+      def self.callback_before?(model)
+        list = Model.callbacks_for(model, "before_validation")
+        !list.nil? && !list.empty?
       end
 
-      # The rules the models have for the field; whether one of them refuses
-      # a record without a value.
-      def self.apply_rules(schema, notes, field, models, context)
+      # Whether an empty string makes the field NULL; a text without labels
+      # just holds it.
+      def self.clearable?(field)
+        field.field_nullable && (field.field_type != :string || !field.field_enum.empty?)
+      end
+
+      # The schema with the empty string among what it takes. JSON text is a
+      # string already.
+      def self.clearing(schema, field)
+        return schema if field.field_type == :json
+
+        blank = empty_schema
+        if field.field_type == :string
+          labels = Field.no_words
+          Cast.array(schema["enum"]).each { |label| labels << Cast.str(label) }
+          labels << "" unless labels.include?("")
+          schema["enum"] = [nil, "", 0, labels][3]
+          return schema
+        end
+        blank["const"] = ""
+        out = empty_schema
+        out["anyOf"] = [nil, "", 0, [schema, blank]][3]
+        out
+      end
+
+      # Whether a rule refuses every record of the context that holds
+      # `value`.
+      def self.refused?(field, models, context, value)
+        return true if field.field_enum_checked && value.nil?
+
+        models.any? do |model|
+          Model.validators_for(model).any? do |rule|
+            rule.attr.to_s == field.field_name && rule.refuses_value?(value, context)
+          end
+        end
+      end
+
+      # What the models' rules say of the field, into the schema and notes.
+      def self.apply_rules(schema, notes, field, models, context, names, filled)
         type = field.field_shape == :scalar ? field.field_type : :none
-        needed = false
         models.each do |model|
           Model.validators_for(model).each do |rule|
             next unless rule.attr.to_s == field.field_name
 
-            needed = true if rule.add_schema_keywords(schema, notes, type, context)
+            rule.add_schema_keywords(schema, notes, type, context, names, filled)
           end
         end
-        needed
+        nil
       end
 
       def self.value_schema(field, context)
@@ -100,16 +146,18 @@ module Cybertrain
         else
           out = typed(field.field_type)
           out["enum"] = field.field_enum unless field.field_enum.empty?
+          out["minimum"] = 1 if field.field_needed
         end
         out
       end
 
       # The records under one that is created are new too; under one that is
-      # updated they may be either.
+      # updated they may be either, except the one whose id has to be sent.
       def self.nested_schema(field, context)
         properties = empty_schema
         required = Field.no_words
         inner = context == :create ? :create : :any
+        inner = :update if field.field_children.any? { |child| child.field_needed }
         add_fields(properties, required, field.field_children, field.field_models, inner)
         object_schema(properties, required)
       end
@@ -123,6 +171,7 @@ module Cybertrain
         when :datetime
           out["type"] = "string"
           out["format"] = "date-time"
+        when :json then out["type"] = "string"
         else out["type"] = type.to_s
         end
         out

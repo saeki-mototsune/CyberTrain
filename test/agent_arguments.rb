@@ -14,23 +14,23 @@ Arguments = Cybertrain::Agent::Arguments
 
 def event_fields
   [
-    Field.scalar_field("name", :string, false, false),
-    Field.scalar_field("note", :string, true, false),
-    Field.scalar_field("state", :string, false, true, ["draft", "published"]),
-    Field.scalar_field("seats", :integer, false, true),
-    Field.scalar_field("rows", :integer, true, false),
-    Field.scalar_field("score", :number, true, false),
-    Field.scalar_field("open", :boolean, false, true),
-    Field.scalar_field("held_on", :date, true, false),
-    Field.scalar_field("starts_on", :date, false, false),
-    Field.scalar_field("doors_at", :datetime, true, false),
+    Field.scalar_field("name", :string, false, nil),
+    Field.scalar_field("note", :string, true, nil),
+    Field.scalar_field("state", :string, false, nil, ["draft", "published"]),
+    Field.scalar_field("seats", :integer, false, nil),
+    Field.scalar_field("rows", :integer, true, nil),
+    Field.scalar_field("score", :number, true, nil),
+    Field.scalar_field("open", :boolean, false, nil),
+    Field.scalar_field("held_on", :date, true, nil),
+    Field.scalar_field("starts_on", :date, false, nil),
+    Field.scalar_field("doors_at", :datetime, true, nil),
     Field.list_field("slot_ids", :integer),
     Field.nested_field("slots_attributes", :object_list, ["Slot"], [
-      Field.scalar_field("id", :integer, false, false),
-      Field.scalar_field("title", :string, true, false)
+      Field.scalar_field("id", :integer, false, nil),
+      Field.scalar_field("title", :string, true, nil)
     ]),
     Field.nested_field("badge_attributes", :object, ["Badge"], [
-      Field.scalar_field("color", :string, true, false)
+      Field.scalar_field("color", :string, true, nil)
     ])
   ]
 end
@@ -38,7 +38,7 @@ end
 UPDATE = Cybertrain::Agent::Tool.new("events_update", :update, "PATCH", "/venues/:venue_id/events/:id", "event", "event",
                                      ["Event"], event_fields, Field.no_words, "")
 BARE = Cybertrain::Agent::Tool.new("profile_update", :update, "PATCH", "/profile", "", "profile", Field.no_words,
-                                   [Field.scalar_field("nickname", :string, false, false)], Field.no_words, "")
+                                   [Field.scalar_field("nickname", :string, false, nil)], Field.no_words, "")
 LIST = Cybertrain::Agent::Tool.new("events_list", :list, "GET", "/events", "", "event", Field.no_words,
                                    Field.no_fields, ["from", "page"], "")
 
@@ -108,6 +108,31 @@ test "a name the tool does not have is refused, _destroy among them" do
   assert_equal "nmae: is not an argument of this tool", problems('{"nmae":"Fair"}')
   assert_equal "slots_attributes[0]._destroy: is not an argument of this tool",
                problems('{"slots_attributes":[{"id":1,"_destroy":true}]}')
+end
+
+test "an update of the one nested record names it by its id" do
+  fields = [Field.nested_field("badge_attributes", :object, ["Badge"], [
+    Field.needed_id, Field.scalar_field("color", :string, true, nil)
+  ])]
+  update = Cybertrain::Agent::Tool.new("events_update", :update, "PATCH", "/events/:id", "event", "event", ["Event"],
+                                       fields, Field.no_words, "")
+  check = ->(badge) { lines(Arguments.check_body(update, members("{\"event\":{\"badge_attributes\":#{badge}}}"))) }
+  assert_equal "", check.call('{"id":3,"color":"red"}')
+  assert_equal "badge_attributes.id: is required", check.call('{"color":"red"}')
+  assert_equal "badge_attributes.id: is required", check.call('{"id":0,"color":"red"}')
+  assert_equal "badge_attributes.id: must be an integer", check.call('{"id":"","color":"red"}')
+  assert_equal "badge_attributes.id: must not be null", check.call('{"id":null}')
+  assert_equal "badge_attributes.id: is required",
+               lines(Arguments.check_flat(update, members('{"id":"1","badge_attributes":{"color":"red"}}')))
+  assert_equal "", lines(Arguments.check_body(update, members('{"event":{}}')))
+end
+
+test "a json column takes its text" do
+  tool = Cybertrain::Agent::Tool.new("t", :update, "PATCH", "/t", "", "t", Field.no_words,
+                                     [Field.scalar_field("extras", :json, true, nil)], Field.no_words, "")
+  assert_equal "", lines(Arguments.check_body(tool, members('{"extras":"{\\"a\\":1}"}')))
+  assert_equal "", lines(Arguments.check_body(tool, members('{"extras":""}')))
+  assert_equal "extras: must be a string", lines(Arguments.check_body(tool, members('{"extras":{"a":1}}')))
 end
 
 test "every problem is told at once, up to a limit" do

@@ -15,8 +15,9 @@ module Cybertrain
       attr_reader :field_name
 
       # What a value, or each item of a list, is.
-      # @return [Symbol] :string, :integer, :number, :boolean, :date or
-      #   :datetime; :string for a nested record or records
+      # @return [Symbol] :string, :integer, :number, :boolean, :date,
+      #   :datetime or :json (JSON as text); :string for a nested record or
+      #   records
       attr_reader :field_type
 
       # @return [Boolean] whether the column takes NULL, so that an empty
@@ -37,16 +38,29 @@ module Cybertrain
       #   follows, the table's model first; empty when gen found none
       attr_reader :field_models
 
-      # @return [Boolean] whether a new record has a value without it (a
-      #   column's default), so that no rule makes it required
-      attr_reader :field_defaulted
+      # What a new record holds before anything is assigned: a rule that
+      # refuses it makes the argument required.
+      # @return [Object] nil, a String, a number or a Boolean; :given for a
+      #   value gen does not know, which no rule is held against
+      attr_reader :field_start
 
-      def initialize(name, type, nullable, defaulted, enum, shape, models, children)
+      # @return [Boolean] whether the enum's `validate:` refuses a record
+      #   without a label
+      attr_reader :field_enum_checked
+
+      # @return [Boolean] whether the argument has to be sent whatever the
+      #   models' rules say: the id of the one nested record, without which
+      #   the update would replace it
+      attr_reader :field_needed
+
+      def initialize(name, type, nullable, start, enum, enum_checked, needed, shape, models, children)
         @field_name = name
         @field_type = type
         @field_nullable = nullable
-        @field_defaulted = defaulted
+        @field_start = start
         @field_enum = enum
+        @field_enum_checked = enum_checked
+        @field_needed = needed
         @field_shape = shape
         @field_models = models
         @field_children = children
@@ -54,23 +68,28 @@ module Cybertrain
 
       # The typed empty Arrays the constructor takes.
       def self.no_fields
-        Array.new(0) { Field.new("", :string, false, false, [""], :scalar, [""], []) }
+        Array.new(0) { Field.new("", :string, false, nil, [""], false, false, :scalar, [""], []) }
       end
 
       def self.no_words
         Array.new(0) { "" }
       end
 
-      def self.scalar_field(name, type, nullable, defaulted, enum = Field.no_words)
-        Field.new(name, type, nullable, defaulted, enum, :scalar, Field.no_words, Field.no_fields)
+      def self.scalar_field(name, type, nullable, start, enum = Field.no_words, enum_checked = false)
+        Field.new(name, type, nullable, start, enum, enum_checked, false, :scalar, Field.no_words, Field.no_fields)
+      end
+
+      # The id a nested record's arguments have to hold.
+      def self.needed_id
+        Field.new("id", :integer, false, nil, Field.no_words, false, true, :scalar, Field.no_words, Field.no_fields)
       end
 
       def self.list_field(name, type)
-        Field.new(name, type, false, false, Field.no_words, :list, Field.no_words, Field.no_fields)
+        Field.new(name, type, false, nil, Field.no_words, false, false, :list, Field.no_words, Field.no_fields)
       end
 
       def self.nested_field(name, shape, models, children)
-        Field.new(name, :string, false, false, Field.no_words, shape, models, children)
+        Field.new(name, :string, false, nil, Field.no_words, false, false, shape, models, children)
       end
     end
 

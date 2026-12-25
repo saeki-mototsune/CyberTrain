@@ -68,7 +68,8 @@ module Cybertrain
     # written.
     # gen/agent.rb holds the tools of the routes `agent:` opens to a program
     # (AgentEmitter), only while there is one. Without the access tokens'
-    # models such a route is refused with exit 1 and nothing written.
+    # models such a route is refused with exit 1 and nothing written, and so
+    # is one whose action's permit gen cannot make a tool from.
     # gen/test/data.rb itself (TestDataEmitter: the tables cleared before
     # each test, test/fixtures/*.yml's rows and accessors) is written from
     # the schema branch whenever test/ exists, and removed once it is gone.
@@ -137,6 +138,12 @@ module Cybertrain
         # modules go to the controllers too: a helper_method may not shadow one.
         controllers = ControllerScan.scan_dir("#{root}/app/controllers")
         controller_concerns = ConcernScan.scan_dir("#{root}/app/controllers")
+        # Before a file goes: the permits the agent tools are made from.
+        permits = AgentEmitter.permit_refusal(Cybertrain::Routes.specs, controllers, controller_concerns)
+        unless permits.empty?
+          puts permits
+          return 1
+        end
         helper_modules = HelperScan.scan_dir("#{root}/app/helpers")
         validated_controllers =
           ControllerValidation.validate_controllers(controllers, controller_concerns, helper_modules)

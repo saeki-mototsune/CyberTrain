@@ -8,4 +8,6 @@ Cybertrain::Routes.draw do
     admin.resources :articles, only: [:index, :destroy], agent: true
   end
   resources :notes, only: [:index]
+  resources :tickets, only: [:create, :update], agent: true
+  resources :memos, only: [:create, :update], agent: true
 end
