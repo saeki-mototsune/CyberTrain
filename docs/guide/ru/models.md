@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 4e4d8edf1cf9df3e41372ab9ae1542b4059b8d6e80770ef000b68e2ad95e1fba
+source_sha256: a43d4c48be1e3d27a485e495875bbf5116e4cb4aa7e83fe139198bdb3275e0b7
 ---
 # Модели и база данных
 
@@ -894,7 +894,9 @@ integer», «must be greater than or equal to 0», «has already been taken»,
   проходит `only_integer`, как в Rails.
 - `uniqueness` спрашивает базу о другой строке с этим значением
   (`LOWER(col) = LOWER(?)` при `case_sensitive: false`, `IS NULL` для nil) в
-  пределах `scope:`. На зашифрованном столбце её использовать нельзя.
+  пределах `scope:`. На зашифрованном столбце её использовать нельзя. Два
+  одновременных запроса могут пройти её оба, поэтому добавьте и уникальный
+  индекс: `add_index "posts", ["title"], unique: true`.
 - `allow_nil:` и `allow_blank:` пропускают nil или пустое значение для
   каждого правила своей строки, включая `presence`; `on: :create` или
   `on: :update` выполняет строку только для новой или только для

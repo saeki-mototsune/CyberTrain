@@ -6,7 +6,7 @@ module Admin
     before_action :require_admin
 
     def index
-      @bots = User.bot.by_name.to_a
+      @bots = User.bot.by_name.includes(:webhook).to_a
       @bot = User.new
     end
 
@@ -17,7 +17,7 @@ module Admin
         flash[:notice] = t(".created")
         redirect_to admin_bots_path, status: :see_other
       else
-        @bots = User.bot.by_name.to_a
+        @bots = User.bot.by_name.includes(:webhook).to_a
         render :index, status: :unprocessable_entity
       end
     end

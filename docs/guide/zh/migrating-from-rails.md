@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 620c7fc8d2bb548e10099d35c01e03db8c052c5eeb9f4845c0a0137396dbc843
+source_sha256: 85e23bac6e52227d2ad06ce9b25d9174a8d86647e3adc68eadb62f0455ffb2f3
 ---
 # 从 Rails 迁移
 
@@ -44,6 +44,25 @@ cybertrain port --report ~/src/shop > report.md
 - 移植后的内存、启动时间和体积是估算值，来自 [docs/benchmark.md](../benchmark.md) 中两个应用实测的比率，不是对你的应用的测量。`--rails-rss MB`、`--rails-boot SECONDS` 和 `--rails-size MB` 把这些比率用到你的应用自己的数字上。
 
 `--full` 列出每一处的文件和行号，`--json` 把同样的内容写给程序读，其中带有源代码行，可能含有机密。只在运行时发生的事，例如用计算出的名称调用方法，报告看不到。它用 Prism 读取 Ruby，Ruby 3.3 及以后自带；在 Ruby 3.2 上请先运行 `gem install prism`。
+
+### 把移植交给代理
+
+`cybertrain port --setup` 为 CyberTrain 应用做好准备，让 AI 编码代理能够一次一个资源地完成移植的大部分工作：
+
+```shell 终端 — 任意目录
+cybertrain new shop && cd shop
+cybertrain port --setup ~/src/shop-rails
+```
+
+它写出 `port/`，并在 `AGENTS.md` 中加入指向那里的一节：
+
+<!-- list: points -->
+- `RUNBOOK.md`：如何移植并检查一个资源，从模型到测试，以及代理必须问你、而不能自行决定的事。
+- `progress.md`：由你做的决定，以及按移植顺序排列的资源。它由代理维护；再次运行该命令不会改动它，只更新其余文件。
+- `resources/`：每个资源的文件、路由，以及找到的每一行的替代写法。
+- `report.md`：上面的报告。
+
+然后告诉代理：“按照 `port/RUNBOOK.md` 移植这个 Rails 应用。”当一个资源对记录下来的请求给出与 Rails 相同的回答时，它才算完成（[比较响应](#compare-the-answers)），所以代理首先需要一份记录。舍弃什么、哪些差异可以保留，由你决定。渐进迁移时，请在 Rails 应用的 `app/ctrain` 中运行该命令。
 
 ## 渐进迁移
 
@@ -313,4 +332,5 @@ cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
 - 使用 MySQL 时没有数据库副本。请恢复一份记录之前的副本，用 `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` 在其上启动应用，并把它的地址传给 `--url`。这时使用的是该应用自己配置的文件和邮件服务器。
 - 只复制数据库：Active Storage 保存的文件不会复制。
 - `*_url` 写出的链接以 `Cybertrain.url_root` 开头，应用不设置时为 `http://localhost:3000`。在其他端口上记录时，它们会不同。
+- Rails 因 CSRF 令牌而拒绝的请求不会发送：测试环境不要求令牌。如果你的应用自己处理这种拒绝（`rescue_from`、`:null_session`），请不要把这样的请求录进去。
 - WebSocket、事件流、作业、邮件以及脚本在浏览器中的行为都不比较，CSS 和 JavaScript 文件的内容也不比较。请用测试来检查它们（[测试](testing.md)）。

@@ -10,4 +10,4 @@ ok   a rule off by default runs with enable alone
 ok   a family that crashes is skipped with the reason; the others go on and the status is theirs
 ok   a fact gen refuses skips the rules that ask for it
 ok   every rule has a family, a name of its own and a severity
-12 tests, 33 assertions, 0 failures
+12 tests, 34 assertions, 0 failures

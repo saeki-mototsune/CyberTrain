@@ -482,7 +482,8 @@ module Cybertrain
       app = SessionStore.new(app, secret: c.resolve_secret!, cookie_name: c.session_cookie_name,
                                   max_age: c.session_max_age, secure: c.secure_cookies?,
                                   same_site: c.session_same_site, partitioned: c.session_partitioned,
-                                  absolute_max_age: c.session_absolute_max_age)
+                                  absolute_max_age: c.session_absolute_max_age,
+                                  refresh_interval: c.session_refresh_interval)
       app = MethodOverride.new(app)
       app = Static.new(app, c.public_root) if c.static_files
       # Before Static and the session: no public/ file shadows it, and it

@@ -3,6 +3,8 @@ require_relative "support/check_app"
 # The rule template-component of `cybertrain check`
 # (cybertrain/check/rules/components.rb) on broken copies of the examples.
 
+CheckApp.leave_out "template-unassigned-ivar"
+
 SHOW = "app/views/articles/show.html.erb"
 CALL = 'render component: "comment", comment: comment'
 CARD = {

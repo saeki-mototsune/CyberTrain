@@ -16,7 +16,8 @@ module Cybertrain
   # See the file comment.
   # @api private
   class ReplicaReads < Middleware
-    # The session key holding the last write, in microseconds since the epoch.
+    # The session key holding the last write, in microseconds since the epoch
+    # (Session::LAST_WRITE_KEY is the same text: change both).
     SESSION_KEY = "_last_write"
 
     def initialize(app, delay)
