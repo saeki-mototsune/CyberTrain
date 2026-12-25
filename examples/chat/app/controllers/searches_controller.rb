@@ -10,6 +10,6 @@ class SearchesController < ApplicationController
 
     room_ids = Membership.where(user_id: @current_user.id).pluck_int(:room_id)
     @results = Message.where(room_id: room_ids).where_like(:body, @query).order(id: :desc)
-                      .limit(LIMIT).includes(:user, :room).to_a
+                      .limit(LIMIT).includes(:user, room: :users).to_a
   end
 end
