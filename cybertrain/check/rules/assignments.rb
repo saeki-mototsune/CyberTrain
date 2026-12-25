@@ -53,7 +53,7 @@ module Cybertrain
         def self.judge(app, findings, use, model, node, known)
           name = Classes.literal(node)
           return findings.leave_unjudged if name.nil?
-          return if known.include?(name)
+          return if known.include?(name) || app.types.asked?(name)
 
           near = Check.similar(name, known.to_a)
           place = node.is_a?(Prism::SymbolNode) ? node.value_loc : node.content_loc
@@ -63,9 +63,7 @@ module Cybertrain
           fixes << Fix.replace("use #{close}", span, close) if close && place&.slice == name
           fixes << Fix.hint(remedy(app, model, name))
           findings.add(RULE, span, "#{model} has no attribute \"#{name}\": #{use.name} drops it",
-                       severity: use.severity,
-                                                                                                 did_you_mean: near,
-                                                                                                 fixes: fixes)
+                       severity: use.severity, did_you_mean: near, fixes: fixes)
         end
 
         def self.remedy(app, model, name)

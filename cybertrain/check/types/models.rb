@@ -90,6 +90,9 @@ module Cybertrain
         # Whether the application defines one of these methods for the model's
         # records, its class or its relation, which then does as it likes.
         def own?(name, *methods)
+          # Many a Struct made in a block has an initialize.
+          return true if methods.any? { |method| method != "initialize" && @classes.unsure.include?(method) }
+
           kin(name).any? do |owner|
             methods.any? { |method| owner.methods.key?(method) || owner.class_methods.key?(method) }
           end
@@ -102,6 +105,13 @@ module Cybertrain
         # @param atom [Atom] a :class, :record or :relation
         # @param loosely [Boolean] whether a subclass may stand for the class
         def answers?(atom, name, loosely: false)
+          @answers ||= {}
+          @answers.fetch([atom.kind, atom.of, name, loosely]) do |key|
+            @answers[key] = answer(atom, name, loosely)
+          end
+        end
+
+        def answer(atom, name, loosely)
           case atom.kind
           when :record then record?(atom.of, name)
           when :relation then relation?(atom.of, name)
@@ -109,8 +119,9 @@ module Cybertrain
             return true if class?(atom.of, name)
 
             loosely ? nil_or(heirs(atom.of).any? { |heir| class?(heir, name) }) : false
-          end || (opened?(atom) || added?(atom, name) ? nil : false)
+          end || (@classes.unsure.include?(name) || opened?(atom) || added?(atom, name) ? nil : false)
         end
+        private :answer
 
         # As answers?, of an Array.
         def array_answers?(name)

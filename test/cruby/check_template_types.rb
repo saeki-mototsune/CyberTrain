@@ -120,6 +120,10 @@ test "a relation, which a template does not read: its Array, made where it is se
     assert_equal [line, []], [line, app.repair.findings]
     assert app.text(CONTROLLER).include?("@recent = Article.recent.to_a")
   end
+  # Another use of it may want the relation.
+  app = page(["<% @recent.each do |one| %><%= one.title %><% end %>"],
+             "app/views/pages/other.html.erb" => "<% if @recent %><% end %>\n")
+  assert_equal [], app.report.findings.flat_map { |finding| finding.fixes.flat_map(&:edits) }
   assert_equal ["#{VIEW}:1 error template-unknown-method: each loops over an Array or a Hash, not a relation of Article"],
                page(["<% newest.each do |one| %><%= one.title %><% end %>"]).findings
   assert_equal ["#{VIEW}:1 error template-unknown-method: each loops over an Array or a Hash, not one Article"],

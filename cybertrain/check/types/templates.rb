@@ -329,7 +329,8 @@ module Cybertrain
           return plain(:string) if name == "to_s"
 
           case atom.kind
-          when :array then array(atom.of, node, key)
+          when :array
+            node.call_block.nil? && Results::NEED_BLOCK.include?(name) ? UNKNOWN : array(atom.of, node, key)
           when :record then record(atom.of, name)
           when :errors then name == "full_messages" ? Types.array(plain(:string)) : table(ERRORS, name)
           when :page then table(PAGE, name)
@@ -436,7 +437,10 @@ module Cybertrain
         end
 
         def block(params, call, given)
-          params.each_with_index { |name, at| at.zero? ? (given.blocks[name] ||= []) << call : given.unread << name }
+          # Several take an item apart that is an Array.
+          return given.unread.merge(params) if params.size > 1
+
+          params.each { |name| (given.blocks[name] ||= []) << call }
         end
       end
     end

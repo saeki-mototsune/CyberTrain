@@ -37,6 +37,10 @@ module Cybertrain
                          max_by group_by partition any? all? none? one? count sum each_with_index each_with_object to_h
                          take_while drop_while uniq reverse_each each_entry].to_set.freeze
 
+        # Those that give an Enumerator without a block.
+        NEED_BLOCK = %w[each each_with_index map collect select filter reject find detect sort_by min_by max_by
+                        group_by take_while drop_while partition].to_set.freeze
+
         # Ruby's classes, by name and method.
         CONSTANTS = {
           "Time" => { "now" => :time, "current" => :time, "at" => :time },
@@ -76,7 +80,7 @@ module Cybertrain
         # A value that is no model's.
         def plain(atom, name, node, place)
           return Types.plain(ALWAYS[name]) if ALWAYS.key?(name)
-          return array(atom.of, name, node, place) if atom.kind == :array
+          return array(atom.of, name, node, place) if atom.kind == :array && !enumerator?(name, node)
 
           kind = PLAIN.dig(atom.kind, name)
           kind ? Types.plain(kind) : UNKNOWN
@@ -88,6 +92,7 @@ module Cybertrain
           return Types.plain(ALWAYS[name]) if ALWAYS.key?(name)
 
           return Types.of(atom.kind, atom.of) if %w[tap itself freeze].include?(name)
+          return UNKNOWN if name == "each" && enumerator?(name, node)
 
           case atom.kind
           when :record then record(atom.of, name)
@@ -95,6 +100,17 @@ module Cybertrain
           else relation(atom.of, name)
           end
         end
+
+        # Whether a block gives a value by `next`, or ends its call.
+        def leaves?(node, returns: false)
+          return false if node.nil?
+
+          node.is_a?(Prism::NextNode) || node.is_a?(Prism::BreakNode) || (returns && node.is_a?(Prism::ReturnNode)) ||
+            node.compact_child_nodes.any? { |child| leaves?(child, returns: returns) }
+        end
+
+        # A call the block of which is missing.
+        def enumerator?(name, node) = NEED_BLOCK.include?(name) && node&.block.nil?
 
         private
 
@@ -164,6 +180,8 @@ module Cybertrain
 
         def array(items, name, node, place)
           given = node&.arguments&.arguments.to_a
+          # `sample(random: x)`.
+          return UNKNOWN if given.any? { |each| each.is_a?(Prism::KeywordHashNode) || each.is_a?(Prism::SplatNode) }
           return Types.maybe(items) if ITEM.include?(name) && given.empty?
           return index(items, given) if %w[[] at].include?(name)
           return Types.array(name == "compact" ? items.present : items) if SAME.include?(name)
@@ -201,14 +219,6 @@ module Cybertrain
           return Types.array(UNKNOWN) unless block.is_a?(Prism::BlockNode) && !leaves?(block.body)
 
           Types.array(@inference.type_of(block.body, place))
-        end
-
-        # Whether a block gives a value by `next`, or ends its call.
-        def leaves?(node)
-          return false if node.nil?
-
-          node.is_a?(Prism::NextNode) || node.is_a?(Prism::BreakNode) ||
-            node.compact_child_nodes.any? { |child| leaves?(child) }
         end
       end
     end

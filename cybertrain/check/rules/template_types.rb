@@ -72,11 +72,13 @@ module Cybertrain
             return @findings.leave_unjudged if on.unknown? || on.nothing?
 
             name = node.name
+            return if @app.types.asked?(name)
+
             answers = on.atoms.map { |atom| answers?(atom, name) }
             return if answers.all?(true)
             return @findings.leave_unjudged unless answers.all?(false)
 
-            unknown(node, on.atoms.first)
+            unknown(node, on.atoms.first, several: on.atoms.size > 1)
           end
 
           # Whether the interpreter answers the name on a value of the kind;
@@ -103,14 +105,16 @@ module Cybertrain
             known.nil? || @models.opened?(Types::Atom.new(:record, model)) ? nil : false
           end
 
-          def unknown(node, atom)
+          # several: the value may be of other kinds too, which no edit fits.
+          def unknown(node, atom, several:)
             span = @source.name_span(node.src_at, node.name) || @source.span(node.src_at)
             near = Check.similar(node.name, dictionary(atom))
             near = [] if atom.kind == :relation
-            close = Check.nearest(node.name, near)
+            close = Check.nearest(node.name, near) unless several
             fixes = atom.kind == :record ? PendingMigrations.fixes(@app, node.name) : []
             fixes << Fix.replace("use #{close}", span, close) if close && span.from != span.to
-            add(span, message(node.name, atom), near, fixes + remedies(node, atom))
+            add(span, message(node.name, atom), near,
+                fixes + remedies(node, atom).reject { |fix| several && fix.edits.any? })
           end
 
           def add(span, message, near, fixes)
@@ -169,7 +173,16 @@ module Cybertrain
               owner = @app.classes.owners[name]
               owner ? @app.types.writes_of("@#{node.name}", owner) : []
             end.uniq
-            writes.first if writes.size == 1 && writes.first.value
+            writes.first if writes.size == 1 && writes.first.value && !used_elsewhere?(node.name)
+          end
+
+          # Whether something else than this template reads the variable, which
+          # may want the relation.
+          def used_elsewhere?(name)
+            return true if @app.types.variables.reads.key?("@#{name}")
+
+            texts = @app.templates.select(&:valid?).map(&:text)
+            texts.sum { |text| text.scan(/@#{name}(?!\w)/).size } != 1
           end
 
           # `.to_a` after a call, where the text shows its end.

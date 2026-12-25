@@ -214,6 +214,10 @@ test "an enum's label, and a json, an encrypted and an exact_decimal column" do
     ["Sample.where(mood: :clam)", '"clam" is no value of the enum mood (calm, wild)', "Sample.where(mood: :calm)"],
     ["Sample.where(mood: [:calm, \"wield\"])", '"wield" is no value of the enum mood (calm, wild)',
      "Sample.where(mood: [:calm, \"wild\"])"],
+    ["Sample.where(mood: \"3\")", '"3" is no value of the enum mood (calm, wild)'],
+    ["Sample.where(mood: [0, 7])", "7 is no value of the enum mood (0, 1)"],
+    ["Sample.first.update_columns({})", "update_columns takes at least one attribute"],
+    ["Sample.all.update_all({})", "update_all takes at least one attribute"],
     ["Sample.where(extras: {})", "where on the json column extras: its stored text is no value to compare"],
     ["Sample.where(secret: \"x\")", "where on the encrypted column secret: no two of its cells are alike"],
     ["Sample.sum_float(:price)", "sum_float on the exact_decimal column price"]
@@ -260,7 +264,7 @@ end
 
 test "silent: enums, a subclass, a concern, a store, an attribute, a scope on a scope" do
   assert_silent [
-    "Sample.where(mood: :calm)", "Sample.where(mood: [0, \"wild\", 1])", "Sample.where(mood: \"1\")", "Sample.calm.wild.long",
+    "Sample.where(mood: :calm)", "Sample.where(mood: [0, \"wild\", 1])", "Sample.where(mood: nil)", "Sample.calm.wild.long",
     "Sample.moods", "Sample.first.calm?", "Sample.first.wild!", "LoudSample.loud.long.first.bark", "LoudSample.all.loud",
     "LoudSample.new(word: \"x\", theme: \"dark\", remember: true, article: Article.first)", "Sample.first.bark",
     "Sample.by_word(\"x\").longest", "Sample.newest_word.to_s.upcase", "Sample.longest.first.shout", "Sample.first.theme",

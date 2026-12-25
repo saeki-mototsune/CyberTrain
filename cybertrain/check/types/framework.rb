@@ -1,3 +1,4 @@
+require "json"
 require "cybertrain/check/types/definitions"
 
 module Cybertrain

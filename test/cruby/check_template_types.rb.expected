@@ -4,4 +4,4 @@ ok   in a partial, a component and a mail, by what they are given
 ok   a disable comment, and a partial nothing renders: a warning
 ok   silent: what records, lists and values answer
 ok   silent: a value that may be more than one thing, and one of which nothing is known
-6 tests, 27 assertions, 0 failures
+6 tests, 28 assertions, 0 failures

@@ -1,0 +1,174 @@
+Pages, mails and broadcasts that render what they should, and that the check
+must not object to (test/cruby/check_unfollowed.rb): each part is a file of
+examples/blog.
+
+== app/controllers/concerns/things.rb
+module Things
+  extend ActiveSupport::Concern
+  included do
+    before_action :set_thing
+    helper_method :current_thing
+  end
+  def set_thing = @thing = thing_model.first
+  def thing_model = Article
+  def current_thing = @thing
+end
+
+== app/controllers/words_controller.rb
+class WordsController < ApplicationController
+  allow_unauthenticated_access
+  include Things
+  def index
+    @mixed = [Article.first, Comment.first]
+    @articles = Article.recent.to_a
+    @last = nil
+    @hash = @articles.to_h { |a| [a.title, a.comments.first] }
+    @nested = @articles.map { |a| [a, a.comments.to_a] }
+    @lists = @articles.map { |a| a.comments.to_a }
+  end
+  def two
+    @thing = Comment.first
+    render :index if params[:x]
+    @articles = Article.recent.to_a
+    @mixed = @articles
+  end
+  def form
+    @article = Article.first
+  end
+  def mail_it
+    m = NoteMailer.hello(Comment.first)
+    n = NoteMailer.with(who: Article.first).second
+    o = NoteMailer.third
+    render plain: "@@" + m.mail_html.to_s + n.mail_html.to_s + o.mail_html.to_s
+  end
+  def stream
+    a = Article.first
+    a.tell
+    TellJob.new.perform(a.id)
+    render plain: "@@ok"
+  end
+end
+
+== app/controllers/notes_controller.rb
+class NotesController < ApplicationController
+  allow_unauthenticated_access
+  include Things
+  layout "notes"
+  def thing_model = Comment
+  def index
+    @article = Comment.first
+  end
+end
+
+== app/controllers/lines_controller.rb
+class LinesController < ApplicationController
+  allow_unauthenticated_access
+  layout "notes"
+  def index
+    @article = Article.first
+    @thing = @article
+    @page = Article.order(:id).page(1)
+  end
+end
+
+== app/jobs/tell_job.rb
+class TellJob < Cybertrain::Job::Base
+  def perform(id)
+    a = Article.find(id)
+    Cybertrain::Stream.broadcast_update_to(a, target: "x", partial: "words/bit", locals: { bit: a.comments.first, full: true })
+    Cybertrain::Stream.broadcast_update_to(a, target: "x", partial: "words/bits", locals: bits(a))
+  end
+  def bits(a) = { bits: a.comments.to_a }
+end
+
+== app/mailers/application_mailer.rb
+class ApplicationMailer < Cybertrain::Mailer::Base
+  default from: "a@example.com"
+  layout "plain_mail"
+  def who = @who
+end
+
+== app/mailers/note_mailer.rb
+class NoteMailer < ApplicationMailer
+  def hello(comment)
+    @who = comment
+    @items = [comment]
+    @count = 1
+    mail(to: "x@example.com", subject: "s")
+  end
+  def second
+    @who = params[:who]
+    @items = @who.comments.to_a
+    @count = "two"
+    mail(to: "x@example.com", subject: "s")
+  end
+  def third
+    @who = "me"
+    @items = %w[a b]
+    @count = nil
+    mail(to: "x@example.com", subject: "s", template_name: "other")
+  end
+end
+
+== app/views/words/_bit.html.erb
+<% if full %><%= bit.commenter %><% else %><%= bit.title %><% end %>
+
+== app/views/words/_bits.html.erb
+<% bits.each do |b| %><%= b.commenter %><% end %>
+
+== app/views/words/index.html.erb
+@@a <%= @thing.title %> <%= current_thing.title %>
+@@b <% @mixed.each do |m| %><%= m.id %><% end %>
+@@c <% last = nil %><% @articles.each do |a| %><% if last %><%= last.title %><% end %><% last = a %><% end %>
+@@d <% @hash.each do |k, v| %><%= k.upcase %><%= v.commenter %><% end %>
+@@e <% @nested.each do |a, cs| %><%= a.title %><% cs.each do |c| %><%= c.commenter %><% end %><% end %>
+@@f <% @lists.each do |cs| %><%= cs.first.commenter %><% end %>
+@@g <%= render partial: "words/bit", locals: { bit: @articles.first, full: false } %>
+@@h <% x = @articles.first %><% x = x.comments.first %><%= x.commenter %>
+@@i <%= @nested.map { |a, cs| cs.size }.sum %>
+@@j <% @articles.each_with_index do |a, i| %><%= a.title %><%= i + 1 %><% end %>
+@@k <% content_for :side do %><% y = @articles.first %><%= y.title %><% end %><% y = "s" %><%= y.upcase %>
+@@l <%= @articles.first.comments.first.article.comments.size %>
+
+== app/views/words/two.html.erb
+@@a <%= @thing.commenter %>
+@@b <%= render partial: "words/any", collection: @mixed, as: :one %>
+@@c <%= render partial: "words/any", locals: { one: @thing } %>
+
+== app/views/words/_any.html.erb
+<%= one.id %><%= one.created_at %>
+
+== app/views/words/form.html.erb
+@@a <%= form_with model: @article do |f| %>
+<%= f.text_field :title %>
+<%= f.fields_for :comments do |cf| %><%= cf.text_field :commenter %><%= cf.label :body %><%= cf.text_area :body %><%= cf.hidden_field :id %><% end %>
+<%= f.fields_for :comments, @article.comments.to_a do |cf| %><%= cf.text_field :commenter %><% end %>
+<%= f.submit %>
+<% end %>
+@@b <%= fields_for(:person, @article) do |f| %><%= f.text_field :title %><% end %>
+@@c <%= form_with url: "/x", scope: :q do |g| %><%= g.text_field :title %><%= g.check_box :a %><%= g.fields_for :sub, @article do |h| %><%= h.text_field :title %><%= h.fields_for :deep, @article do |i| %><%= i.text_field :title %><% end %><% end %><% end %>
+
+== app/views/notes/index.html.erb
+@@a <%= @article.commenter %> <%= @thing.commenter %> <%= current_thing.commenter %>
+
+== app/views/lines/index.html.erb
+@@a <%= @article.title %> <%= @page.number %><%= @page.next? %>
+
+== app/views/layouts/notes.html.erb
+<html><body>@@l <% if @article %><%= @article.id %><% end %> <%= @thing&.created_at %> <%= @page ? @page.number : "none" %>
+<%= yield %></body></html>
+
+== app/views/layouts/plain_mail.html.erb
+<div><%= @count.to_s %><%= yield %></div>
+
+== app/views/note_mailer/hello.html.erb
+<%= @who.commenter %><% @items.each do |i| %><%= i.commenter %><% end %><%= @count + 1 %><%= render "note_mailer/who", who: @who %>
+
+== app/views/note_mailer/second.html.erb
+<%= @who.title %><% @items.each do |i| %><%= i.body %><% end %><%= @count.upcase %>
+
+== app/views/note_mailer/other.html.erb
+<%= @who.upcase %><% @items.each do |i| %><%= i.upcase %><% end %>
+
+== app/views/note_mailer/_who.html.erb
+<%= who.commenter %>

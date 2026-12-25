@@ -1,5 +1,6 @@
 require "cybertrain/check/pending_migrations"
 require "cybertrain/check/rules/queries/arguments"
+require "cybertrain/check/rules/queries/unasked"
 
 module Cybertrain
   module Check
@@ -41,6 +42,7 @@ module Cybertrain
             @on = atom.kind
             @given = Arguments.new(use.call.node)
             @method = node
+            @unasked = Unasked.new(app.types, use)
           end
 
           def judge
@@ -76,9 +78,11 @@ module Cybertrain
 
           def span(place) = @use.source.span(place)
 
-          def unknown(place, message, near, fixes)
-            @findings.add("model-unknown-column", place, message,
-                          severity: @use.severity, did_you_mean: near, fixes: fixes)
+          # value: what the name is compared with, nil when nothing is.
+          def unknown(place, message, near, fixes, value: nil)
+            why = @unasked.reason(value)
+            @findings.add("model-unknown-column", place, why ? "#{message}, and nothing fails: #{why}" : message,
+                          severity: why ? "warning" : @use.severity, did_you_mean: near, fixes: fixes)
           end
 
           def unsupported(place, message, fixes)
@@ -110,23 +114,32 @@ module Cybertrain
             column(node, value)
             return direction(value) if name == "order"
 
-            label(key, value) unless name == "update_counters" || name == "update_columns"
+            label(key, value, name) unless name == "update_counters" || name == "update_columns"
           end
 
-          # The label of an enum, or an Array of them.
-          def label(key, value)
+          # The label of an enum, its stored value, or an Array of them.
+          def label(key, value, name)
             enum = @models.table(@model).enums.find { |found| found.enum_attr == key } or return
-            return value.elements.each { |each| label(key, each) } if value.is_a?(Prism::ArrayNode)
+            return value.elements.each { |each| label(key, each, name) } if value.is_a?(Prism::ArrayNode)
+            return number(enum, value) if value.is_a?(Prism::IntegerNode)
 
             word = Classes.literal(value)
-            return if word.nil? || word.match?(/\A-?\d+\z/) || enum.enum_labels.include?(word) ||
-                      enum.enum_values.any? { |stored| stored.to_s.delete(%q("')) == word }
+            return if word.nil? || enum.enum_labels.include?(word) ||
+                      enum.enum_values.include?(Gen::EnumScan.enum_ruby_string(word))
 
             close = Check.nearest(word, Check.similar(word, enum.enum_labels))
             place = name_span(value, word)
             fixes = close && place ? [Fix.replace("use #{close}", place, close)] : []
             unsupported(value, "\"#{word}\" is no value of the enum #{key} (#{enum.enum_labels.join(", ")})",
                         fixes + [Fix.hint("name one it has")])
+          end
+
+          def number(enum, node)
+            return if enum.enum_values.include?(node.value.to_s) || enum.enum_labels.include?(node.value.to_s)
+
+            stored = enum.enum_values.join(", ")
+            unsupported(node, "#{node.value} is no value of the enum #{enum.enum_attr} (#{stored})",
+                        [Fix.hint("name one it has: #{enum.enum_labels.join(", ")}")])
           end
 
           # `where(comments: { approved: true })`: a joined table's column.
@@ -145,7 +158,7 @@ module Cybertrain
               name = Classes.literal(pair.key)
               next if name.nil? || known?(name, names)
 
-              missing(pair.key, name, names, "the table #{key} has no column \"#{name}\"")
+              missing(pair.key, name, names, "the table #{key} has no column \"#{name}\"", pair.value)
             end
           end
 
@@ -164,12 +177,14 @@ module Cybertrain
             # Not a name at all: the method refuses it, in words of its own.
             return unless name.match?(/\A[A-Za-z_]\w*\z/)
             return refused_column(node, name) if known?(name, columns.keys)
-            return association_key(node, name) if value && @models.association(@model, name)
+            return association_key(node, name, value) if value && @models.association(@model, name)
 
-            missing(node, name, columns.keys, "#{@model} has no column \"#{name}\"")
+            missing(node, name, columns.keys, "#{@model} has no column \"#{name}\"", value)
           end
 
-          def missing(node, name, names, message)
+          def missing(node, name, names, message, value)
+            return if @app.types.asked?(name)
+
             near = Check.similar(name, names)
             fixes = PendingMigrations.fixes(@app, name)
             # The names of its records' readers.
@@ -177,7 +192,7 @@ module Cybertrain
             close = real || Check.nearest(name, near)
             fixes << Fix.replace("use #{close}", name_span(node, name), close) if close && name_span(node, name)
             fixes << Fix.hint("add the column with a migration, or name one it has") unless real
-            unknown(name_span(node, name) || span(node), message, real ? [real] : near, fixes)
+            unknown(name_span(node, name) || span(node), message, real ? [real] : near, fixes, value: value)
           end
 
           # The span of the name alone: not of `:`, of quotes or of a key's end.
@@ -186,7 +201,9 @@ module Cybertrain
             place && place.slice == name ? span(place) : nil
           end
 
-          def association_key(node, name)
+          def association_key(node, name, value)
+            return if @app.types.asked?(name)
+
             plan = @models.association(@model, name)
             words = "#{name} is an association of #{@model}, not a column"
             hint = if plan.kind == :belongs_to
@@ -194,7 +211,7 @@ module Cybertrain
                    else
                      "write joins(:#{name}).where(#{plan.target_table}: { ... })"
                    end
-            unknown(name_span(node, name) || span(node), words, [], [Fix.hint(hint)])
+            unknown(name_span(node, name) || span(node), words, [], [Fix.hint(hint)], value: value)
           end
 
           # --- columns a method refuses ---------------------------------------------------
@@ -224,7 +241,7 @@ module Cybertrain
             return @findings.leave_unjudged unless node.is_a?(Prism::StringNode)
 
             text = node.unescaped
-            bad = text.split(",").map(&:strip).find { |term| !term.match?(/\A[A-Za-z_]\w*(?: +(?:asc|desc))?\z/i) }
+            bad = text.split(",").map(&:strip).find { |term| !term.match?(/\A[A-Za-z_]\w*(?:\s+(?:asc|desc))?\z/i) }
             bad = text if bad.nil? && text.strip.end_with?(",")
             return bad_order(node, text, bad) if bad && !text.strip.empty?
 
@@ -237,7 +254,7 @@ module Cybertrain
           end
 
           def order_column(node, name)
-            return if known?(name, columns.keys)
+            return if known?(name, columns.keys) || @app.types.asked?(name)
 
             at = node.content_loc.slice.index(/(?<!\w)#{name}(?!\w)/)
             near = Check.similar(name, columns.keys)
@@ -304,6 +321,8 @@ module Cybertrain
           end
 
           def no_association(node, name, model, known, method)
+            return if @app.types.asked?(name)
+
             near = Check.similar(name, known)
             close = Check.nearest(name, near)
             place = name_span(node, name)
@@ -322,7 +341,8 @@ module Cybertrain
             when "where", "where_sql", "having_sql" then condition(name)
             when "not" then sql_text(name, "where_sql with a NOT in it")
             when "select" then empty_select
-            when "update_all" then sql_update
+            when "update_all" then no_attributes(name) || sql_update
+            when "update_columns" then no_attributes(name)
             end
           end
 
@@ -388,6 +408,13 @@ module Cybertrain
               fixes = [Fix.replace("choose among the loaded records", Span.new(@use.source.file, at, at), how)]
             end
             unsupported(@use.node.message_loc, "select takes the names of columns, not a block", fixes)
+          end
+
+          def no_attributes(name)
+            first = @given.positional.first
+            return unless first.is_a?(Prism::HashNode) && first.elements.empty?
+
+            unsupported(first, "#{name} takes at least one attribute", [Fix.hint("name what it is to write")])
           end
 
           def sql_update

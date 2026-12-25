@@ -29,6 +29,8 @@ module Cybertrain
         # unknown.
         MOST_STEPS = 50_000
         MOST_ROUNDS = 6
+        # How deep: each takes several of Ruby's stack frames.
+        MOST_DEEP = 200
 
         attr_reader :models, :variables
 
@@ -43,6 +45,7 @@ module Cybertrain
           @open = {}
           @lowest = Float::INFINITY
           @steps = 0
+          @deep = 0
         end
 
         # A call of the application's on a value of a known kind.
@@ -61,9 +64,19 @@ module Cybertrain
           def severity = call.rescued ? "warning" : nil
         end
 
-        # Blocks and calls that run with another self.
-        OTHER_SELF = %i[instance_eval instance_exec class_eval class_exec module_eval module_exec included extended
-                        class_methods with_options].freeze
+        # Calls whose block runs with another self.
+        OTHER_SELF = Set[:instance_eval, :instance_exec, :class_eval, :class_exec, :module_eval, :module_exec,
+                         :included, :extended, :class_methods, :with_options, :refine, :define_method,
+                         :define_singleton_method,
+                         Variables::ELSEWHERE].freeze
+        # Those that may hand a block they are given to such a call.
+        EVALS = %i[instance_eval instance_exec class_eval class_exec module_eval module_exec define_method
+                   define_singleton_method].to_set.freeze
+        # Methods of Ruby's own, whose blocks keep their self.
+        PLAIN_BLOCKS = [Array, Hash, Enumerator, Enumerator::Lazy, Integer, Float, String, Range, Struct, Comparable,
+                        Proc, Time, IO, File, Dir, Mutex, Thread, Process].flat_map do |ruby|
+          ruby.instance_methods + ruby.singleton_methods
+        end.to_set.merge(Object.private_instance_methods).subtract(OTHER_SELF).freeze
 
         # The Types of the templates' expressions.
         # @return [Templates]
@@ -99,11 +112,36 @@ module Cybertrain
         # @param node [Prism::Node, nil]
         # @param place [Place]
         def type_of(node, place)
+          read_changes if @wild.nil?
           @steps = 0 if @open.empty?
           @steps += 1
-          return UNKNOWN if @steps > MOST_STEPS
+          return UNKNOWN if @steps > MOST_STEPS || @deep > MOST_DEEP
 
-          read(node, place)
+          @deep += 1
+          type = read(node, place)
+          @deep -= 1
+          type
+        end
+
+        # Whether the application asks somewhere if there is a method, a column
+        # or the like of this name: it then knows that there may be none.
+        def asked?(name) = @variables.asked.include?(name.delete_suffix("="))
+
+        # The calls on what a call gives, each on what the one before it does:
+        # `limit` and `to_a` of `where(...)` in `where(...).limit(2).to_a`.
+        # @return [Array<Prism::CallNode>]
+        def calls_after(node)
+          @on ||= @classes.calls.to_h { |call| [Inference.bare(call.node.receiver), call.node] }.compare_by_identity
+          found = []
+          found << node while (node = @on[node])
+          found
+        end
+
+        # An expression without the parentheses around it.
+        def self.bare(node)
+          node = node.body.body.first while node.is_a?(Prism::ParenthesesNode) &&
+                                            node.body.is_a?(Prism::StatementsNode) && node.body.body.size == 1
+          node
         end
 
         # What a call of the name gives on a value of the type.
@@ -124,7 +162,8 @@ module Cybertrain
         # @param name [String] "@post"
         # @param owner [Classes::Owner]
         def instance_variable(name, owner, own: false)
-          return UNKNOWN if @models.model?(owner.name) || @variables.tested.include?(name) || set_by_name?(name)
+          return UNKNOWN if @models.model?(owner.name) || @variables.tested.include?(name) || set_by_name?(name) ||
+                            shared_otherwise?(name) || evaluated?
 
           settle([:instance, name, owner.name, own]) do
             shared = family(owner)
@@ -132,7 +171,7 @@ module Cybertrain
                             written_outside?(name, shared)
 
             types = shared_writes(name, shared, own).map { |write| value_of(write) }
-            types.empty? ? UNKNOWN : Types.maybe(changed(Types.join(types), @variables.changed.include?(name)))
+            types.empty? ? UNKNOWN : Types.maybe(changed(Types.join(types), instance_changed?(name)))
           end
         end
 
@@ -149,6 +188,8 @@ module Cybertrain
         # @param self_type [Type, nil] of self in it, when a model's
         def method_result(method, self_type: nil, own: false)
           node = method.node
+          return UNKNOWN if @classes.unsure.include?(method.name)
+
           if node.is_a?(Prism::CallNode)
             return UNKNOWN unless %i[attr_reader attr_accessor].include?(node.name) && !method.name.end_with?("=")
 
@@ -170,6 +211,8 @@ module Cybertrain
 
           found = shared.map do |one|
             chain = @classes.chain(one)
+            return nil if own && chain.owners.any? { |each| each.extends.any? }
+
             own ? chain.owners.filter_map { |each| each.class_methods[name] }.first : chain.method(name)
           end
           found.include?(nil) || found.any? { |method| framework?(method) } ? nil : found.uniq(&:node)
@@ -205,6 +248,9 @@ module Cybertrain
         def family(owner)
           @families ||= {}
           @families.fetch(owner.name) do
+            # A class whose parent is computed may inherit from any.
+            next nil if computed_parent?
+
             found = @classes.owners.each_value
                             .select { |one| one.kind == :class && @classes.chain(one).include?(owner) }
             found = [owner] if found.empty?
@@ -217,6 +263,7 @@ module Cybertrain
         # stays the same. One that rests on another's first guess is not kept.
         # @api private
         def settle(key)
+          read_changes if @wild.nil?
           return @known[key] if @known.key?(key)
 
           if (open = @open[key])
@@ -249,8 +296,9 @@ module Cybertrain
 
             place = place(call)
             implicit = call.own?
-            place.self_type = nil if implicit && (call.blocks.any? { |block| OTHER_SELF.include?(block.name) })
             scoped = scope_of(call)
+            next if scoped.nil? && other_self?(call.node.receiver || call.node)
+
             place = Place.new(call.owner, false, Types.of(:relation, scoped), nil) if scoped
             on = implicit ? implicit_type(call, place) : type_of(call.node.receiver, place)
             next if on.nil?
@@ -289,6 +337,166 @@ module Cybertrain
 
         def plain(kind) = Types.plain(kind)
 
+        # --- blocks ------------------------------------------------------------------
+
+        # Whether self is, or may be, another object at the node than in the
+        # method around it: in a block that is given to `instance_eval`, or to a
+        # method that may do so.
+        def other_self?(node) = @variables.nests.fetch(node, []).any? { |name| shifts?(name) }
+
+        def shifts?(name)
+          @shifts ||= {}
+          @shifts.fetch(name) do
+            @shifts[name] = if OTHER_SELF.include?(name) then true
+                            elsif %i[proc lambda new].include?(name) || defined_here?(name.to_s) then evaluates?
+                            else !PLAIN_BLOCKS.include?(name) && !@app.elsewhere.framework_method?(name.to_s)
+                            end
+          end
+        end
+
+        def defined_here?(name)
+          @defined_here ||= @classes.owners.each_value.reject { |owner| owner.name == Classes::CONTROLLER }
+                                    .flat_map { |owner| owner.methods.keys + owner.class_methods.keys }.to_set
+          @defined_here.include?(name) || @classes.unsure.include?(name)
+        end
+
+        # Whether the application gives blocks another self.
+        def evaluates?
+          return @evaluates unless @evaluates.nil?
+
+          @evaluates = @classes.calls.any? { |call| EVALS.include?(call.name) }
+        end
+
+        # Whether code made of text, or a binding, may set any variable.
+        def evaluated?
+          return @evaluated unless @evaluated.nil?
+
+          @evaluated = @classes.calls.any? do |call|
+            %i[eval binding].include?(call.name) || (EVALS.include?(call.name) && call.node.block.nil?)
+          end
+        end
+
+        # --- what changes an Array ------------------------------------------------------
+
+        # Whether some Array that is not followed gets other items: then any
+        # Array something else may hold may. It is true until that is known.
+        def read_changes
+          @wild = true
+          wild = @classes.calls.select do |call|
+            changing?(call) && !(followed?(call.node.receiver) && Variables::CHANGES.include?(call.name)) &&
+              !harmless?(call)
+          end
+          wild += @variables.indexed.reject { |node| followed?(node) }
+          @wild_helpers = wild.any? { |call| !call.is_a?(Classes::Call) || call.source.file.match?(HELPERS) }
+          @wild = wild.any?
+          @known.clear
+          @steps = 0
+        end
+
+        HELPERS = %r{\Aapp/(?:helpers|components)/}
+
+        def changing?(call)
+          return false unless call.node.receiver && Variables.changes?(call.node)
+          # `session[:cart] = x`: a Hash.
+          return false if call.name == :[]= && Classes.literal(call.arguments.first)
+
+          !call.source.file.start_with?("db/migrate/")
+        end
+
+        def harmless?(call)
+          # Of `lists.reduce(:<<)` it is an item that changes.
+          return false if %i[inject reduce].include?(call.name) || call.node.block.is_a?(Prism::BlockArgumentNode)
+
+          type = type_of(call.node.receiver, place(call))
+          !type.unknown? && type.atoms.none? { |atom| atom.kind == :array }
+        end
+
+        # Whether an expression gives an object made there, or a variable that
+        # holds nothing else.
+        def followed?(node)
+          case node
+          when Prism::ArrayNode, Prism::HashNode, Prism::StringNode, Prism::InterpolatedStringNode, Prism::NilNode
+            true
+          when Prism::ParenthesesNode then followed?(node.body)
+          when Prism::StatementsNode then node.body.size == 1 && followed?(node.body.first)
+          when Prism::CallNode
+            fresh?(node.name) || (HANDS_SELF.include?(node.name) && followed?(node.receiver)) ||
+              (node.name == :[] && holder?(node.receiver))
+          when Prism::IndexOrWriteNode then holder?(node.receiver)
+          when Prism::LocalVariableReadNode
+            local = @variables.locals[node]
+            # `Hash.new { |hash, key| hash[key] = [] }`: the Hash itself.
+            return true if local&.writes&.all? { |kind, call| kind == :split && call.receiver&.slice == "Hash" }
+
+            !local.nil? && local.writes.any? && local.writes.all? do |kind, value|
+              %i[value memo].include?(kind) && !value.is_a?(Prism::LocalVariableReadNode) && followed?(value)
+            end
+          when Prism::InstanceVariableReadNode
+            writes = @variables.instance.fetch(node.name.to_s, [])
+            writes.any? && writes.all? do |write|
+              write.value && !write.value.is_a?(Prism::InstanceVariableReadNode) && followed?(write.value)
+            end
+          else false
+          end
+        end
+
+        HANDS_SELF = %i[<< push append concat unshift prepend].to_set.freeze
+
+        # Whether an expression is a Hash made there, all the values of which are
+        # too: `groups = {}`, `groups[key] = []`.
+        def holder?(node)
+          local = @variables.locals[node] if node.is_a?(Prism::LocalVariableReadNode)
+          return false if local.nil? || local.handed || local.writes.empty?
+
+          @holders ||= {}.compare_by_identity
+          return @holders[local] if @holders.key?(local)
+
+          @holders[local] = false
+          @holders[local] = local.writes.all? { |kind, value| kind == :value && filled?(value) } &&
+                            local.stored.all? { |value| !value.nil? && followed?(value) }
+        end
+
+        def filled?(node)
+          return node.elements.all? { |pair| pair.is_a?(Prism::AssocNode) && followed?(pair.value) } if
+            node.is_a?(Prism::HashNode)
+          return false unless node.is_a?(Prism::CallNode) && node.name == :new && node.receiver&.slice == "Hash"
+
+          given = node.block.is_a?(Prism::BlockNode) ? node.block.body&.body&.last : nil
+          given = given.arguments&.arguments.to_a.last if given.is_a?(Prism::CallNode) && given.name == :[]=
+          node.arguments.nil? && (node.block.nil? || (!given.nil? && followed?(given)))
+        end
+
+        def fresh?(name) = name == :new || (FRESH.include?(name) && !defined_here?(name.to_s))
+
+        # Methods that give an object of their own.
+        FRESH = %i[new map collect select filter reject sort sort_by flat_map filter_map dup clone + - & | * +@ split
+                   lines chars keys values to_s join group_by partition uniq reverse zip to_h compact].to_set.freeze
+
+        def instance_changed?(name)
+          @variables.changed.include?(name) || @wild_helpers ||
+            (@wild && (@variables.escaped.include?(name) || @variables.symbols.include?(name) || reader?(name) ||
+                       @variables.given.fetch(name, []).any? { |method| used?(method) }))
+        end
+
+        # Whether something takes what a method gives; as a callback nothing does.
+        def used?(method)
+          @used ||= @classes.calls.flat_map do |call|
+            block = call.node.block
+            sent = block.expression if block.is_a?(Prism::BlockArgumentNode)
+            [call.name, (Classes.literal(call.arguments.first) if SENDING.include?(call.name)), Classes.literal(sent)]
+          end.compact.to_set(&:to_sym)
+          @used.include?(method) || sent?(method.to_s) || in_templates?(method.to_s)
+        end
+
+        def reader?(name)
+          @readers ||= @classes.owners.each_value.flat_map { |owner| [owner.methods, owner.class_methods] }
+                               .flat_map(&:values).select { |method| method.node.is_a?(Prism::CallNode) }
+                               .to_set { |method| "@#{method.name.delete_suffix("=")}" }
+          @readers.include?(name)
+        end
+
+        # --- expressions -----------------------------------------------------------------
+
         def read(node, place)
           case node
           when nil, Prism::NilNode then plain(:nil)
@@ -301,13 +509,14 @@ module Cybertrain
           when Prism::SymbolNode then plain(:symbol)
           when Prism::HashNode then plain(:hash)
           when Prism::ArrayNode then Types.array(UNKNOWN)
-          when Prism::SelfNode then place.self_type || UNKNOWN
+          when Prism::SelfNode then other_self?(node) ? UNKNOWN : place.self_type || UNKNOWN
           when Prism::ConstantReadNode, Prism::ConstantPathNode
             model = model_named(node, place)
             model ? Types.of(:class, model) : UNKNOWN
           when Prism::LocalVariableReadNode then local(@variables.locals[node], place)
           when Prism::LocalVariableWriteNode, Prism::InstanceVariableWriteNode then type_of(node.value, place)
-          when Prism::InstanceVariableReadNode then read_instance(node.name.to_s, place)
+          when Prism::InstanceVariableReadNode
+            other_self?(node) ? UNKNOWN : read_instance(node.name.to_s, place)
           when Prism::InstanceVariableOrWriteNode
             Types.join([read_instance(node.name.to_s, place).present, type_of(node.value, place)])
           when Prism::CallNode then call(node, place)
@@ -351,19 +560,26 @@ module Cybertrain
         # --- variables --------------------------------------------------------------
 
         def local(variable, place)
-          return UNKNOWN if variable.nil? || variable.tested || variable.writes.empty?
+          return UNKNOWN if variable.nil? || variable.tested || variable.writes.empty? || evaluated?
 
           settle([:local, variable.object_id, place.self_type]) do
             types = variable.writes.map do |kind, node|
               case kind
               when :value then type_of(node, place)
               when :block then @results.block_item(node, place)
+              when :split then apart(@results.block_item(node, place))
               when :parameter then parameter(node, place)
               else UNKNOWN
               end
             end
-            changed(Types.join(types), variable.changed)
+            changed(Types.join(types), variable.changed || (@wild && variable.escaped))
           end
+        end
+
+        # The first of several parameters: of an Array, its first item, which
+        # is not known here.
+        def apart(type)
+          type.unknown? || type.atoms.any? { |atom| atom.kind == :array } ? UNKNOWN : type
         end
 
         # What every caller gives a parameter: unknown unless the method is the
@@ -375,6 +591,7 @@ module Cybertrain
 
           calls = called_by_constant(about.method, place) || calls_named(name)
           return UNKNOWN if calls.empty? || calls.size > MOST_CALLS
+          return UNKNOWN if @classes.unsure.include?(name.to_s) || sent?(name.to_s)
           return UNKNOWN if calls.equal?(calls_named(name)) && called_unseen?(name.to_s)
 
           types = calls.map { |call| argument(call, about) }
@@ -396,8 +613,27 @@ module Cybertrain
         # A method called in more places is a common word.
         MOST_CALLS = 40
 
+        # Whether `send` and the like may call a method by a computed name.
+        def sent?(name)
+          @sent ||= @classes.calls.select { |call| SENDING.include?(call.name) && call.arguments.any? }
+                            .filter_map { |call| computed(call.arguments.first) }
+          @sent.any? { |pattern| pattern.match?(name) }
+        end
+
+        SENDING = %i[send __send__ public_send try try! method public_method instance_method].freeze
+
+        # The names a computed one may be, nil for one that is written there.
+        def computed(node)
+          return nil if Classes.literal(node)
+          return // unless node.is_a?(Prism::InterpolatedStringNode) || node.is_a?(Prism::InterpolatedSymbolNode)
+
+          parts = node.parts.map { |part| part.is_a?(Prism::StringNode) ? Regexp.escape(part.unescaped) : ".*" }
+          /\A#{parts.join}\z/m
+        end
+
         # The calls of `PostSearch.run` where nothing but `PostSearch` and code
-        # inside it can call it; nil where something else may.
+        # inside it can call it, and those of the name on what may be it; nil
+        # where something else may.
         def called_by_constant(method, place)
           owner = place.owner
           return nil unless owner && method.receiver.is_a?(Prism::SelfNode) &&
@@ -407,10 +643,11 @@ module Cybertrain
           return nil if owner.superclass || @models.model?(owner.name) || @classes.chain(owner).beyond
           return nil if @variables.passed.include?(last) || @variables.passed.include?("") || holders(last).size > 1
           return nil if @app.elsewhere.mention?(last) || @classes.unread
+          return nil if @variables.symbols.include?(method.name.to_s)
 
           calls_named(method.name).select do |call|
             to = call.node.receiver
-            to.nil? ? call.owner.nil? || call.owner.equal?(owner) : constant?(to) && to.slice[/\w+\z/] == last
+            to.nil? || !constant?(to) || to.slice[/\w+\z/] == last
           end
         end
 
@@ -475,9 +712,16 @@ module Cybertrain
 
         # An Array that is changed may hold anything.
         def changed(type, is_changed)
-          return type if !is_changed || type.unknown? || type.atoms.none? { |atom| atom.kind == :array }
+          return type if type.unknown? || type.atoms.none? { |atom| atom.kind == :array }
+          return Types.join([type, Types.array(UNKNOWN)]) if is_changed
+          return type unless @wild && type.atoms.any? { |atom| nested?(atom) }
 
-          Types.join([type, Types.array(UNKNOWN)])
+          Types.join(type.atoms.map { |atom| nested?(atom) ? Types.array(UNKNOWN) : Type.new([atom]) })
+        end
+
+        # An Array of Arrays, which its items may be taken out of and changed.
+        def nested?(atom)
+          atom.kind == :array && !atom.of.unknown? && atom.of.atoms.any? { |item| item.kind == :array }
         end
 
         def read_instance(name, place)
@@ -496,10 +740,28 @@ module Cybertrain
         # A writer (attr_accessor), or the framework: @params of a controller.
         def written_outside?(name, shared)
           writer = "#{name.delete_prefix("@")}="
-          return true if shared.any? { |one| @classes.chain(one).method(writer)&.node.is_a?(Prism::CallNode) }
+          return true if @classes.unsure.include?(writer)
+          return true if shared.any? do |one|
+            @classes.chain(one).owners.any? do |owner|
+              [owner.methods, owner.class_methods].any? { |all| all[writer]&.node.is_a?(Prism::CallNode) }
+            end
+          end
 
           bases = shared.flat_map { |one| @classes.chain(one).owners.map { |each| each.superclass.to_s } }
           bases.any? { |base| base.include?("Cybertrain::") && Framework.instance_variables(base).include?(name) }
+        end
+
+        # Whether an instance variable of the name is set, or read, where its
+        # object is not the class's: in a module that extends one, in a block
+        # that is run by another.
+        def shared_otherwise?(name)
+          @shared_otherwise ||= {}
+          @shared_otherwise.fetch(name) do
+            writes = @variables.instance.fetch(name, [])
+            owners = writes.map(&:owner) + @variables.reads.fetch(name, [])
+            @shared_otherwise[name] = owners.any? { |owner| @classes.mixed.include?(owner) } ||
+                                      writes.any? { |write| write.nest.any? { |each| shifts?(each) } }
+          end
         end
 
         # `instance_variable_set(:@post, x)`, of any name when it is computed.
@@ -512,7 +774,8 @@ module Cybertrain
         # --- calls --------------------------------------------------------------------
 
         def call(node, place)
-          return own_call(node, place) if node.receiver.nil?
+          return UNKNOWN if broken?(node.block)
+          return other_self?(node) ? UNKNOWN : own_call(node, place) if node.receiver.nil?
 
           on = type_of(node.receiver, place)
           name = node.name.to_s
@@ -520,6 +783,21 @@ module Cybertrain
 
           given = result(on, name, node, place)
           node.safe_navigation? ? Types.maybe(given) : given
+        end
+
+        # Whether a block ends its call with a value: `break post`.
+        def broken?(block)
+          return false unless block.is_a?(Prism::BlockNode)
+
+          @broken ||= {}.compare_by_identity
+          @broken.fetch(block) { @broken[block] = breaks?(block.body) }
+        end
+
+        def breaks?(node)
+          return false if node.nil? || node.is_a?(Prism::DefNode)
+
+          (node.is_a?(Prism::BreakNode) && !node.arguments.nil?) ||
+            node.compact_child_nodes.any? { |child| breaks?(child) }
         end
 
         def constant?(node) = node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode)
@@ -540,7 +818,7 @@ module Cybertrain
           return known && owner.nil? ? plain(known) : UNKNOWN if known || owner.nil?
 
           chain = @classes.chain(owner)
-          return UNKNOWN if chain.beyond || owner.extends.any?
+          return UNKNOWN if chain.beyond || chain.owners.any? { |each| each.extends.any? }
 
           method = chain.owners.filter_map { |each| each.class_methods[node.name.to_s] }.first
           method.nil? || framework?(method) ? UNKNOWN : method_result(method, own: true)
@@ -552,7 +830,7 @@ module Cybertrain
         # gen's or the framework's.
         def result_of(atom, name, node, place)
           return @results.plain(atom, name, node, place) unless atom.model?
-          return UNKNOWN if @models.unread
+          return UNKNOWN if @models.unread || @models.opened?(atom) || @classes.unsure.include?(name)
 
           if atom.kind == :relation
             return UNKNOWN if @models.relation_opened?(atom.of)
@@ -572,11 +850,17 @@ module Cybertrain
           return Types.of(:relation, model) if declared.nil?
 
           body = declared.arguments[1]
-          return UNKNOWN unless body.is_a?(Prism::LambdaNode)
+          return UNKNOWN unless body.is_a?(Prism::LambdaNode) && !@results.leaves?(body.body, returns: true)
 
           settle([:scope, declared.node.object_id, model]) do
             type_of(body.body, Place.new(declared.owner, false, Types.of(:relation, model), nil))
           end
+        end
+
+        def computed_parent?
+          return @computed_parent unless @computed_parent.nil?
+
+          @computed_parent = @classes.owners.each_value.any? { |owner| owner.superclass == :unread }
         end
 
         # --- methods --------------------------------------------------------------------

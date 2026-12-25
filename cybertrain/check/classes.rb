@@ -592,6 +592,14 @@ module Cybertrain
           node.slice
         end
 
+        def visit_undef_node(node) = node.names.each { |each| gone(each) }
+
+        # `undef show`, `remove_method :show`: another method may answer then.
+        def gone(node)
+          name = Classes.literal(node)
+          name ? @classes.unsure << name : unread!("#{owner_name} takes a method away with a computed name")
+        end
+
         def written(node)
           node.is_a?(Prism::ConstantReadNode) || node.is_a?(Prism::ConstantPathNode) ? node.slice : :unread
         end
@@ -623,6 +631,7 @@ module Cybertrain
             unread!("#{owner_name} sends #{name}") if name && CHANGES.include?(name.to_sym)
           when :include, :prepend, :extend then mix(node.name, arguments)
           when :define_method, :alias_method, *ATTRIBUTES then define_all(node, arguments)
+          when :remove_method, :undef_method then arguments.each { |argument| gone(argument) }
           end
         end
 

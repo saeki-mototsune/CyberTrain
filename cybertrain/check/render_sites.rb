@@ -642,6 +642,9 @@ module Cybertrain
           certain = @layout_names.nil? || @layout_names.include?(key.delete_prefix("layouts/")[/\A[^.]*/])
         end
         known = @contexts[key]
+        return false if known && holds?(known, dirs, controllers, names) && (known.detached || !detached) &&
+                        (names_read || !known.names_read) && (known.certain || !certain)
+
         known ||= Context.new(Set.new, Set.new, false, Set.new, true, false).tap { @contexts[key] = nil }
         grown = Context.new(known.dirs | dirs, known.controllers | controllers, known.detached || detached,
                             known.names | names, known.names_read && names_read, known.certain || certain)
@@ -649,6 +652,13 @@ module Cybertrain
 
         @contexts[key] = grown
         true
+      end
+
+      # Whether there is nothing to add: an application's every page leads to
+      # its layouts, which soon have all there is.
+      def holds?(known, dirs, controllers, names)
+        controllers.all? { |name| known.controllers.include?(name) } &&
+          dirs.all? { |dir| known.dirs.include?(dir) } && names.all? { |name| known.names.include?(name) }
       end
     end
   end

@@ -34,7 +34,7 @@ module Cybertrain
           private
 
           def judge(use)
-            return if use.call.guarded || asked?(use.name)
+            return if use.call.guarded || @types.asked?(use.name)
 
             atoms = use.on.atoms
             return unless atoms.any? { |atom| atom.model? || atom.kind == :array }
@@ -44,13 +44,6 @@ module Cybertrain
             return @findings.leave_unjudged unless answers.all?(false)
 
             undefined(use, atoms.first)
-          end
-
-          # Whether the application asks some object for the method first.
-          def asked?(name)
-            @asked ||= @app.classes.calls.select { |call| %i[respond_to? try method_defined?].include?(call.name) }
-                           .to_set { |call| Classes.literal(call.arguments.first) }
-            @asked.include?(name)
           end
 
           # true, false, nil for not known.
@@ -70,8 +63,12 @@ module Cybertrain
 
           def undefined(use, atom)
             near = near(use, atom)
+            fixes = fixes(use, atom, near)
+            # Of a value that may be of several kinds no edit is right for all.
+            fixes = fixes.select { |fix| fix.edits.empty? } if use.on.atoms.size > 1
+            fixes = [Fix.hint("#{use.name} is no method of any value this may be")] if fixes.empty?
             @findings.add(RULE, use.source.span(use.node.message_loc || use.node), message(use, atom),
-                          severity: use.severity, did_you_mean: near, fixes: fixes(use, atom, near))
+                          severity: use.severity, did_you_mean: near, fixes: fixes)
           end
 
           def near(use, atom)
