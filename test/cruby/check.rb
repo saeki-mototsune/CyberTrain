@@ -53,7 +53,7 @@ KEYS = %w[version status reason summary skipped findings].freeze
   test "examples/#{example} as it is: no finding, with every rule on" do
     dir = copy(example)
     assert_equal [0, "", ""], check(dir)
-    assert_equal [0, "no problems: spin.lock and gen/ are current, 7 rules checked\n", ""], check(dir, "--freshness")
+    assert_equal [0, "no problems: spin.lock and gen/ are current, 14 rules checked\n", ""], check(dir, "--freshness")
     enable = "--enable=#{%w[gen-refused template-syntax unknown-rule].join(",")}"
     status, report = json(dir, "--freshness", "--strict", enable)
     assert_equal 0, status
@@ -91,7 +91,10 @@ test "the JSON of a finding has every key" do
   assert_equal 1, status
   assert_equal KEYS, report.keys
   assert_equal [1, "failed", nil], report.values_at("version", "status", "reason")
-  assert_equal({ "errors" => 1, "warnings" => 0, "disabled" => 0, "unjudged" => 0 }, report["summary"])
+  # What renders the template that does not parse is not known, so every
+  # other render is left alone.
+  assert report["summary"].delete("unjudged").positive?
+  assert_equal({ "errors" => 1, "warnings" => 0, "disabled" => 0 }, report["summary"])
   assert_equal [{ "rule" => "stale-lock", "reason" => "only `cybertrain check` looks" },
                 { "rule" => "stale-gen", "reason" => "only `cybertrain check` looks" }], report["skipped"]
   assert_equal [{ "rule" => "template-syntax", "severity" => "error", "file" => SHOW, "line" => last, "column" => 4,

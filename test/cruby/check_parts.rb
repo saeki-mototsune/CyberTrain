@@ -220,7 +220,9 @@ end
 test "every rule has a family, a name of its own and a severity" do
   ids = Rules.all.map(&:id)
   assert_equal ids.uniq, ids
-  assert_equal %w[gen-refused stale-lock stale-gen template-syntax unknown-rule unused-disable disable-without-reason], ids
+  assert_equal %w[gen-refused stale-lock stale-gen template-syntax template-missing-partial render-missing-template
+                  template-strict-locals template-unknown-helper template-helper-arguments route-missing-action
+                  callback-undefined-method unknown-rule unused-disable disable-without-reason], ids
   assert Rules.all.all? { |rule| %w[error warning].include?(rule.severity) && !rule.summary.empty? }
 end
 

@@ -154,7 +154,7 @@ test "check: spin.lock missing, current and edited; gen/ current and edited" do
                    ))
   # The stand-in for the MySQL driver has no version of its own.
   File.write(File.join(ROOT, "spinel-mysql", "spin.toml"), "[package]\nversion = #{File.read(LOCK)[/spinel-mysql\]\nversion = (".*")/, 1]}\n") if File.directory?(File.join(ROOT, "spinel-mysql"))
-  assert_equal [0, "no problems: spin.lock and gen/ are current, 7 rules checked\n", ""], cybertrain("check")
+  assert_equal [0, "no problems: spin.lock and gen/ are current, 14 rules checked\n", ""], cybertrain("check")
 
   File.write(LOCK, "#{File.read(LOCK)}\n")
   File.write(File.join(APP, "gen/routes.rb"), "# edited\n")

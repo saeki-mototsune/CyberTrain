@@ -1,0 +1,94 @@
+require "cybertrain/test"
+require "fileutils"
+require "tmpdir"
+require "cybertrain/check/command"
+require "cybertrain/check/app"
+
+# Copies of the example applications, broken on purpose, and what the rules
+# of `cybertrain check` find in them, for the tests of the rules
+# (test/cruby/check_*.rb). Run in this process, with every rule there is;
+# test/cruby/check.rb runs the program itself.
+module CheckApp
+  REPO = File.expand_path("../../..", __dir__)
+  ROOT = File.realpath(Dir.mktmpdir("cybertrain-check-rules"))
+  at_exit do
+    Dir.chdir("/")
+    FileUtils.rm_rf(ROOT)
+  end
+
+  # A copy of examples/NAME with these files changed: each a String (the
+  # whole text), a Proc given the text there is, or a pair of a text to find
+  # and its replacement, or nil to delete it. Runs the rules, and answers itself.
+  def self.of(example, files = {})
+    dir = File.join(ROOT, "#{example}-#{Dir.children(ROOT).size}")
+    FileUtils.mkdir_p(dir)
+    Dir.children(File.join(REPO, "examples", example)).each do |entry|
+      next if %w[build dist tmp storage log].include?(entry)
+
+      FileUtils.cp_r(File.join(REPO, "examples", example, entry), dir)
+    end
+    copy = Copy.new(dir)
+    files.each { |file, change| copy.change(file, change) }
+    copy
+  end
+
+  class Copy
+    attr_reader :dir
+
+    def initialize(dir)
+      @dir = dir
+    end
+
+    def path(file) = File.join(@dir, file)
+    def text(file) = File.read(path(file), encoding: "UTF-8")
+
+    def change(file, change)
+      return FileUtils.rm_f(path(file)) if change.nil?
+
+      before = File.file?(path(file)) ? text(file) : +""
+      after = case change
+              when Proc then change.call(before)
+              when Array
+                raise "#{change[0].inspect} is not in #{file}" unless before.include?(change[0])
+
+                before.sub(change[0]) { change[1] }
+              else change
+              end
+      FileUtils.mkdir_p(File.dirname(path(file)))
+      File.write(path(file), after)
+      self
+    end
+
+    def report
+      Dir.chdir(@dir) do
+        Cybertrain::Check::Session.new(Cybertrain::Check::App.new(@dir)).report
+      end
+    end
+
+    # "file:line severity rule: message" of each finding, and of each rule
+    # that did not run though it should have.
+    def findings
+      found = report
+      found.findings.map { |f| "#{f.file}:#{f.line} #{f.severity} #{f.rule}: #{f.message}" } +
+        found.skipped.reject(&:expected).map { |skip| "not run: #{skip.rule}: #{skip.reason}" }
+    end
+
+    # How many references were left alone, more than in the example as it is.
+    def unjudged = report.unjudged
+
+    # Makes the edits of each finding's first fix.
+    def repair
+      report.findings.flat_map { |finding| finding.fixes.first.edits }.group_by { |edit| edit.span.file }
+            .each do |file, edits|
+        lines = text(file).lines
+        edits.sort_by { |edit| [edit.span.from.line, edit.span.from.column] }.reverse_each do |edit|
+          raise "an edit over lines" unless edit.span.from.line == edit.span.to.line
+
+          lines[edit.span.from.line - 1][edit.span.from.column - 1...edit.span.to.column - 1] = edit.replacement
+        end
+        File.write(path(file), lines.join)
+      end
+      self
+    end
+  end
+end

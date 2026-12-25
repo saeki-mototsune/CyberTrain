@@ -49,11 +49,14 @@ end
 require "cybertrain/check/disables"
 require "cybertrain/check/rules/generated"
 require "cybertrain/check/rules/template_syntax"
+require "cybertrain/check/rules/rendering"
+require "cybertrain/check/rules/helper_calls"
+require "cybertrain/check/rules/actions"
 
 module Cybertrain
   module Check
     module Rules
-      @families = [Generated, TemplateSyntax]
+      @families = [Generated, TemplateSyntax, Rendering, HelperCalls, Actions]
     end
   end
 end
