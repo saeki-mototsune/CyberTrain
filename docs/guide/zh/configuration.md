@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: c83ec7c1467badaa7baef3ee1a86986c6c32f40ee1455edb18144a4985bd0365
+source_sha256: d5ba1efeabfc645e655264d28e71342c1bcd5de8193bd268d4c3b57acac4488e
 ---
 # 配置
 
@@ -100,15 +100,28 @@ end
 | `csrf` | `true`；在测试环境中为 `false`，除非 `config/app.rb` 设置了它 | 非 GET 请求是否必须带有 CSRF 令牌（没有则为 403） |
 | `csrf_exempt_prefixes` | `[]` | 路径前缀，其下的非 GET 请求跳过 CSRF 检查（见下文） |
 | `max_body_bytes` | `10485760`（10 MiB） | 发送时长度超过此值的请求体，会在读取之前以 413 响应；需要上传大文件时请调高它。gzip 请求体解压后的大小由 `request.decoded_body(limit)` 另行限制 |
+| `body_limits` | `{}` | 为某些路径单独设置的请求体上限，可低于或高于 `max_body_bytes`（见下文） |
 | `body_timeout` | `120` | 从请求头结束算起，整个请求体允许传输的秒数；超过后即使客户端仍在一点点发送（slowloris），也以 408 响应并关闭连接。需要通过慢速网络上传大文件时请调高它 |
 | `max_connections` | `1024` | 同时打开的连接数（包括流式连接）；超出的连接以 503 响应并关闭。每个连接占用一个文件描述符，因此请让它明显低于进程的上限（`ulimit -n`），为监听套接字、日志、数据库及其他打开的文件留出余量：达到上限后，服务器连接都无法接受，也就无法回 503 |
 | `http2` | `true` | 服务器是否也在同一端口上以明文 TCP 讲 HTTP/2，面向以 HTTP/2 连接前言开头的客户端（以 h2c 连接上游的代理、`curl --http2-prior-knowledge`）；浏览器经 HTTP/1.1 或代理到达。设为 `false` 时对前言以 400 响应 |
-| `max_streams` | `100` | 一个 HTTP/2 连接上同时打开的流数；超出的流被拒绝，由客户端重试。每个流可缓存最多 `max_body_bytes` 的请求体：若对单个客户端而言内存过多，请调低 |
+| `max_streams` | `100` | 一个 HTTP/2 连接上同时打开的流数；超出的流被拒绝，由客户端重试。每个流可缓存最多 `max_body_bytes`（或其路径在 `body_limits` 中的值）的请求体：若对单个客户端而言内存过多，请调低 |
 | `max_render_depth` | `12` | 同时打开的渲染层数，即页面及其局部模板：页面是第 1 层，所以局部模板可以嵌套 11 层（布局在页面之后渲染，不算嵌套）。更深则是模板错误；它必须至少为 1，否则启动失败 |
-| `max_upload_bytes` | `5242880`（5 MiB） | 单个上传文件的最大大小；不得超过 `max_body_bytes` |
+| `max_upload_bytes` | `5242880`（5 MiB） | 单个上传文件的最大大小；不得超过 `max_body_bytes`；若 `body_limits` 中的最大值更高，则不得超过该值 |
 | `max_multipart_parts` | `128` | 一个 multipart 请求体中部分的最大数量，包括文本字段；最多 4096 |
 | `upload_root` | `"storage/uploads"` | `Cybertrain::BlobStore` 写入的位置；在第一次上传时创建，而不是在启动时 |
 | `before_start` | `[]` | 在服务器、worker 或数据订阅启动之前以角色为参数调用的 lambda；见[启动前运行的代码](#code-that-runs-before-the-start) |
+
+**按路径设置请求体上限：** `body_limits` 为某些路径单独设置上限：给公开的 webhook 一个较小的上限，给唯一接收大文件的路由一个较大的上限。
+
+```ruby
+c.body_limits = { "/webhooks/" => 8_192, "/uploads/" => 52_428_800 }
+```
+
+每个条目对其路径及其下的所有路径生效（对 `/webhooks` 和 `/webhooks/stripe` 生效，对 `/webhooksy` 不生效）；末尾有没有 `/` 都一样，多个条目匹配时取最长的一个，其他路径仍使用 `max_body_bytes`。超过上限的请求体会根据 `Content-Length` 在读取之前以 413 响应；HTTP/2 的请求可以不带该头，此时已到达的数据一旦超过上限也会以 413 响应。路径按路由器读取的方式比较，因此 `/%77ebhooks/stripe` 和 `//webhooks/stripe` 的上限与 `/webhooks/stripe` 相同。条目要写成普通文本：含有 `:name`、`*name`、`%` 或 `?`，开头缺少 `/`，或只有 `/`，都会使启动失败；同一路径写了两个条目（`/webhooks` 和 `/webhooks/`）也一样。
+
+编码的斜杠（`%2F`）和扩展名都有两种读法，这时采用较低的上限。因此 `/webhooks/stripe.json` 仍受 `/webhooks/stripe` 的小上限约束，而 `/uploads.json` 得不到 `/uploads/` 的大上限：如果客户端会向它发送请求体，请添加条目 `"/uploads.json"`。路径含有编码的斜杠时，其上层的所有条目都会计入，而不只是最长的一个，因此设在小上限路径之内的大上限在这里不起作用。其他条目都不要写扩展名，因为 `"/feed.json"` 只限制这一种写法，而到达同一动作的 `/feed` 仍使用 `max_body_bytes`。
+
+这个设置是一份路径列表，而不是控制器里的一行声明，因为服务器在知道动作之前就要读取请求体：路由在此之后才进行，而把 POST 变成 PATCH 或 DELETE 的 `_method` 字段就在请求体里。`max_upload_bytes` 在所有路径上仍然限制每个文件的大小，所以要接收更大的文件时也请调高它；请求体上限较低的路径仍以该上限为准。
 
 **从最后一次访问算起的会话期限：** 默认情况下，`session_max_age` 从会话最后一次变化算起，因此只浏览页面的访问者会在登录后经过这段时间就被退出。要让登录在最后一次访问后保持 30 天、最长 90 天：
 

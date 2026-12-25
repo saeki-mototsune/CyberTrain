@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: cc500e1f0113f9dad268818307d5709f1b9727e636b05c45e91fe444f45b5970
+source_sha256: f7527dafee830cefcd57e24ac205391c771278680f47a431d119df2dc2583f3a
 ---
 # Mise à jour
 
@@ -195,6 +195,7 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 - Les règles ont besoin de Prism, livré avec Ruby 3.3. Avec Ruby 3.2, lancez `gem install prism` là où vous développez et dans la CI&nbsp;: sans lui, `cybertrain check` sort avec le code 2, et `cybertrain build` et `cybertrain test` affichent `rules not checked:` puis continuent.
 - `cybertrain gen` est nouveau&nbsp;: il réécrit `gen/` sans Spinel, ce que `cybertrain check` demande après une modification d’une route ou d’un modèle.
 - `cybertrain test` sort avec le code 2 et `preview unavailable: <reason>` quand CRuby ne peut pas exécuter les tests, par exemple quand Ruby ne peut pas charger `fiddle` (`cybertrain doctor` dit comment l’obtenir). `--compiled` n’en a pas besoin.
+- Les tests système appliquent maintenant `max_body_bytes` et `body_limits` de l’application&nbsp;; leur serveur acceptait des corps jusqu’à 10&nbsp;Mio, quelle que soit la valeur de `max_body_bytes`. Un test système qui envoie plus que votre réglage reçoit une 413, comme en production&nbsp;: augmentez le réglage, ou envoyez moins.
 
 ### Depuis 0.6.1&nbsp;: environnements
 

@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 2055850b34bdf51c9e42db583a9cc7d08e6330383aef2a3c128cd21c79b42760
+source_sha256: 835a4e458cab69888d683c9a6d62f40c1aedd1610f52dad6b9b3f08aa9e99667
 ---
 # Fichiers attachés et texte riche
 
@@ -262,7 +262,7 @@ ActiveStorage.start()
 Avec les envois directs activés, le JavaScript `@rails/activestorage` de Rails lui-même envoie le fichier choisi au stockage avant que le formulaire ne parte, et le formulaire ne transporte que l’id signé du nouveau blob. Les points d’accès sont ceux de Rails&nbsp;:
 
 - `POST /rails/active_storage/direct_uploads` prend le nom, le type, la taille et le MD5 du fichier, crée la ligne du blob et répond son JSON avec `signed_id` et l’adresse où envoyer les octets. Il passe après la session et la vérification CSRF&nbsp;: la requête a besoin du jeton de la page, que le JavaScript envoie depuis `csrf_meta_tags`. Une description sans nom de fichier, avec une taille qui n’est pas un entier ou qui dépasse `Cybertrain::Storage.direct_upload_max_bytes` (100&nbsp;Mio), ou avec une somme de contrôle qui n’est pas un MD5 est refusée avec 422.
-- Avec le service disque, les octets sont envoyés en PUT à l’application sur `/rails/active_storage/disk/<token>`, un jeton signé pour ce blob qui expire au bout de cinq minutes. Le corps doit avoir la taille, le MD5 et le Content-Type annoncés pour le blob (422 sinon) et tenir dans `c.max_body_bytes`. Le type de contenu enregistré devient celui que montrent les octets, comme pour un envoi par formulaire.
+- Avec le service disque, les octets sont envoyés en PUT à l’application sur `/rails/active_storage/disk/<token>`, un jeton signé pour ce blob qui expire au bout de cinq minutes. Le corps doit avoir la taille, le MD5 et le Content-Type annoncés pour le blob (422 sinon) et tenir dans `c.max_body_bytes` (ou dans la valeur de son chemin dans `c.body_limits`). Le type de contenu enregistré devient celui que montrent les octets, comme pour un envoi par formulaire.
 - Avec `S3Service`, le navigateur fait un PUT vers le bucket avec une URL présignée (valable `url_expires_in:`) qui signe la longueur, le MD5 et le type&nbsp;: le bucket n’accepte que ces octets. Le bucket a besoin d’une règle CORS qui autorise le PUT depuis l’origine de l’application avec les en-têtes `Content-Type` et `Content-MD5`.
 - `params.attachable(:avatar)` répond le fichier envoyé, ou un fichier qui désigne le blob par l’id signé envoyé par le formulaire&nbsp;; l’enregistrement l’attache sans copier les octets. Un id signé qui ne se vérifie pas lève `Cybertrain::Storage::Error` à l’enregistrement. Renvoyé tel quel (un formulaire d’édition), le blob déjà attaché reste.
 - Les points d’accès sont désactivés par défaut, contrairement à Rails où la route existe toujours&nbsp;: une fois activés, quiconque peut ouvrir un formulaire peut créer des blobs. Un blob dont le formulaire n’est jamais envoyé reste non attaché jusqu’à sa suppression ([Fichiers attachés](#attached-files) montre `Cybertrain::Storage.purge_unattached`).

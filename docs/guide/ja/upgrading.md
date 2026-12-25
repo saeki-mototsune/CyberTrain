@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: cc500e1f0113f9dad268818307d5709f1b9727e636b05c45e91fe444f45b5970
+source_sha256: f7527dafee830cefcd57e24ac205391c771278680f47a431d119df2dc2583f3a
 ---
 # アップグレード
 
@@ -171,6 +171,7 @@ cybertrain build
 - 規則には Prism が要ります。Ruby 3.3 には付属しています。Ruby 3.2 では、開発環境と CI で `gem install prism` を実行してください。ないと `cybertrain check` は 2 で終わり、`cybertrain build` と `cybertrain test` は `rules not checked:` を出して先へ進みます。
 - `cybertrain gen` が加わりました。Spinel なしで `gen/` を書き直します。ルートやモデルを変えたあとに `cybertrain check` が求めるコマンドです。
 - CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
+- システムテストに、アプリケーションの `max_body_bytes` と `body_limits` が効くようになりました。これまでテスト用のサーバーは、`max_body_bytes` の値にかかわらず 10 MiB までのボディを受け取っていました。設定より大きなボディを送るシステムテストは、本番と同じく 413 になります。設定を引き上げるか、送る量を減らしてください。
 
 ### 0.6.1 から：環境
 

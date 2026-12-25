@@ -285,6 +285,8 @@ def system_config
   c.secret_key_base = "test-system-secret"
   c.views_root = "tmp/test_system/views"
   c.public_root = "tmp/test_system/public"
+  c.max_body_bytes = 6_000_000
+  c.body_limits = { "/small" => 10 }
   Cybertrain.config = c
   c
 end
@@ -293,6 +295,21 @@ CONFIG = system_config
 APP = Cybertrain::Test::Bundle.boot(build_router, ->(name, args, options) { "/" })
 at_exit do
   [DATABASE, "#{DATABASE}-wal", "#{DATABASE}-shm"].each { |f| File.delete(f) if File.exist?(f) }
+end
+
+# The status line for a request head announcing `length` bytes, none sent.
+def announced(target, length)
+  port = Cybertrain::Test::System.base_url.split(":")[2].to_i
+  sock = TCPSocket.new("127.0.0.1", port)
+  sock.write("POST #{target} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: #{length}\r\n\r\n")
+  line = sock.wait_readable(5).nil? ? "no answer" : sock.readpartial(4096).split("\r\n")[0].to_s
+  sock.close
+  line
+end
+
+test "the server has the application's max_body_bytes and body_limits" do
+  assert_equal "HTTP/1.1 413 Content Too Large", announced("/small", 11)
+  assert_equal "HTTP/1.1 413 Content Too Large", announced("/form", 6_000_001)
 end
 
 test "driven_by takes the window size and refuses another browser" do

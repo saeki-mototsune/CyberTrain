@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: cc500e1f0113f9dad268818307d5709f1b9727e636b05c45e91fe444f45b5970
+source_sha256: f7527dafee830cefcd57e24ac205391c771278680f47a431d119df2dc2583f3a
 ---
 # 升级
 
@@ -171,6 +171,7 @@ cybertrain build
 - 这些规则需要 Prism，Ruby 3.3 自带。使用 Ruby 3.2 时，请在开发环境和 CI 中运行 `gem install prism`：没有它，`cybertrain check` 以 2 退出，`cybertrain build` 和 `cybertrain test` 输出 `rules not checked:` 后继续。
 - 新增 `cybertrain gen`：不需要 Spinel 就能重新写出 `gen/`，改动路由或模型之后 `cybertrain check` 会要求运行它。
 - CRuby 无法运行测试时，例如 Ruby 无法加载 `fiddle` 时（`cybertrain doctor` 会说明如何安装），`cybertrain test` 输出 `preview unavailable: <reason>` 并以 2 退出。`--compiled` 不需要 `fiddle`。
+- 系统测试现在采用应用自己的 `max_body_bytes` 和 `body_limits` 设置；此前无论 `max_body_bytes` 设为多少，测试用的服务器都接受最大 10 MiB 的请求体。发送内容超过设置的系统测试会像生产环境一样得到 413：请调高设置，或减少发送的内容。
 
 ### 从 0.6.1：环境
 

@@ -106,15 +106,50 @@ Other attributes have no variable; `config/app.rb` sets them:
 | `csrf` | `true`; `false` in the test environment unless `config/app.rb` assigns it | Whether a non-GET request must carry the CSRF token (403 without it) |
 | `csrf_exempt_prefixes` | `[]` | Path prefixes whose non-GET requests skip the CSRF check (see below) |
 | `max_body_bytes` | `10485760` (10 MiB) | A longer request body, as sent, is answered 413 before it is read; raise it for large uploads. A gzip body's inflated size is bounded separately, by `request.decoded_body(limit)` |
+| `body_limits` | `{}` | Body limits of their own for some paths, lower or higher than `max_body_bytes` (see below) |
 | `body_timeout` | `120` | Seconds the whole request body may take, from the end of the head; past it the request is answered 408 and the connection closes, however steadily the client sends (slowloris). Raise it for large uploads over slow links |
 | `max_connections` | `1024` | Connections open at once, stream connections included; one more is answered 503 and closed. Each connection holds a file descriptor, so keep it well below the process's limit (`ulimit -n`), leaving room for the listener, logs, the database and other open files: past the limit the server cannot accept a connection even to answer 503 |
 | `http2` | `true` | Whether the server also speaks HTTP/2 over cleartext TCP on the same port, to a client that opens with the HTTP/2 preface (an h2c proxy upstream, `curl --http2-prior-knowledge`); browsers reach it over HTTP/1.1 or through the proxy. `false` answers the preface 400 |
-| `max_streams` | `100` | Streams open at once on one HTTP/2 connection; one more is refused and the client retries it. Each may buffer a body of up to `max_body_bytes`: lower it where that is too much memory for one client |
+| `max_streams` | `100` | Streams open at once on one HTTP/2 connection; one more is refused and the client retries it. Each may buffer a body of up to `max_body_bytes`, or its path's `body_limits` entry: lower it where that is too much memory for one client |
 | `max_render_depth` | `12` | Renders open at once, the page and its partials: the page is depth 1, so partials nest 11 levels (the layout renders after the page and does not nest). Deeper is a template error; at least 1, or boot fails |
-| `max_upload_bytes` | `5242880` (5 MiB) | The largest single uploaded file; it must not exceed `max_body_bytes` |
+| `max_upload_bytes` | `5242880` (5 MiB) | The largest single uploaded file; it must not exceed `max_body_bytes`, or the highest of `body_limits` when that is higher |
 | `max_multipart_parts` | `128` | The most parts in one multipart body, text fields included; at most 4096 |
 | `upload_root` | `"storage/uploads"` | Where `Cybertrain::BlobStore` writes; created on the first upload, not at boot |
 | `before_start` | `[]` | Lambdas called with the role before the server, the worker or the feeds start; see [Code that runs before the start](#code-that-runs-before-the-start) |
+
+**Body limits by path:** `body_limits` gives some paths a limit of their
+own: a small one for a public webhook, a large one for the one route that
+takes big uploads.
+
+```ruby
+c.body_limits = { "/webhooks/" => 8_192, "/uploads/" => 52_428_800 }
+```
+
+An entry holds for its path and everything below it (`/webhooks` and
+`/webhooks/stripe`, not `/webhooksy`); a final `/` changes nothing, the
+longest entry that matches wins, and every other path has `max_body_bytes`.
+A longer body is answered 413 before it is read, from its `Content-Length`;
+over HTTP/2, where a request may leave that out, also as soon as what has
+arrived is over the limit. The path is compared as the router reads it, so
+`/%77ebhooks/stripe` and `//webhooks/stripe` have the same limit as
+`/webhooks/stripe`. Write an entry as plain text: a `:name`, `*name`, `%` or
+`?` in it, a missing first `/`, or `/` alone stops boot, and so do two
+entries for one path (`/webhooks` and `/webhooks/`).
+
+An encoded slash (`%2F`) and an extension can be read two ways, and then the
+lower limit applies. `/webhooks/stripe.json` therefore keeps the small limit
+of `/webhooks/stripe`, but `/uploads.json` does not get the large one of
+`/uploads/`: add an entry `"/uploads.json"` if clients send bodies there. With
+an encoded slash every entry above the path counts, not only the longest, so
+a large limit inside a path with a small one does not hold there.
+Write every other entry without an extension, since `"/feed.json"` limits
+that spelling only and leaves `/feed`, the same action, at `max_body_bytes`.
+
+The setting is a list of paths, not a line in the controller, because the
+server reads the body before it knows the action: routing comes later, and
+the `_method` field that turns a POST into a PATCH or DELETE is in the body
+itself. `max_upload_bytes` still bounds each file on every path, so raise it
+too for bigger files; a path with a lower body limit stays at that limit.
 
 **Sliding session expiry:** by default `session_max_age` counts from the
 session's last change, so a visitor who only reads pages is signed out that

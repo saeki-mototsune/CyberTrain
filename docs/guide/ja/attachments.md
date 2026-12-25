@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: 2055850b34bdf51c9e42db583a9cc7d08e6330383aef2a3c128cd21c79b42760
+source_sha256: 835a4e458cab69888d683c9a6d62f40c1aedd1610f52dad6b9b3f08aa9e99667
 ---
 # 添付ファイルとリッチテキスト
 
@@ -129,7 +129,7 @@ ActiveStorage.start()
 ダイレクトアップロードを有効にすると、Rails 自身の `@rails/activestorage` の JavaScript が、フォームの送信前に選ばれたファイルをストレージへ送り、フォームは新しい blob の署名付き ID だけを運びます。エンドポイントは Rails のものです。
 
 - `POST /rails/active_storage/direct_uploads` はファイルの名前、型、サイズ、MD5 を受け取って blob の行を作り、`signed_id` とバイト列の送り先を含む blob の JSON を返します。セッションと CSRF のチェックの後で動くので、リクエストにはページのトークンが要ります(JavaScript が `csrf_meta_tags` から送ります)。ファイル名がない、サイズが整数でないか `Cybertrain::Storage.direct_upload_max_bytes`(100 MiB)を超える、チェックサムが MD5 でない、のいずれかなら 422 で断ります。
-- ディスクのサービスでは、バイト列をアプリケーションの `/rails/active_storage/disk/<token>` に PUT します。トークンはその blob 用に署名され、5 分で切れます。本文は、blob を説明したときのサイズ、MD5、Content-Type と一致しなければならず(違えば 422)、`c.max_body_bytes` に収まる必要があります。保存される content type は、フォームからのアップロードと同じく、バイト列が示す型になります。
+- ディスクのサービスでは、バイト列をアプリケーションの `/rails/active_storage/disk/<token>` に PUT します。トークンはその blob 用に署名され、5 分で切れます。本文は、blob を説明したときのサイズ、MD5、Content-Type と一致しなければならず(違えば 422)、`c.max_body_bytes`（パスに `c.body_limits` のエントリがあればその値）に収まる必要があります。保存される content type は、フォームからのアップロードと同じく、バイト列が示す型になります。
 - `S3Service` では、ブラウザは長さ、MD5、型を署名した署名付き URL(`url_expires_in:` の間有効)でバケットに PUT するので、バケットはそのバイト列しか受け付けません。バケットには、アプリケーションのオリジンからの PUT を `Content-Type` と `Content-MD5` ヘッダー付きで許す CORS ルールが要ります。
 - `params.attachable(:avatar)` は、アップロードされたファイルか、フォームが送った署名付き ID で blob を指すファイルを返します。保存時にバイト列をコピーせずに添付します。検証できない署名付き ID は保存時に `Cybertrain::Storage::Error` を投げます。そのまま送り返された場合(編集フォーム)、添付済みの blob はそのまま残ります。
 - Rails ではルートが常にありますが、ここではエンドポイントは既定で無効です。有効にすると、フォームを開ける人は誰でも blob を作れます。フォームが送信されなかった blob は添付されないまま、消されるまで残ります([添付ファイル](#attached-files)が `Cybertrain::Storage.purge_unattached` を示します)。
