@@ -10,6 +10,8 @@ require_relative "../db/migrate/20261112102828_create_sessions"
 Cybertrain::Migration.register("20261112102828", CreateSessions.new)
 require_relative "../db/migrate/20261112174320_add_cover_to_articles"
 Cybertrain::Migration.register("20261112174320", AddCoverToArticles.new)
+require_relative "../db/migrate/20261224090000_index_articles_on_title_and_created_at"
+Cybertrain::Migration.register("20261224090000", IndexArticlesOnTitleAndCreatedAt.new)
 require_relative "../db/migrate/20261225070646_create_agent_tokens"
 Cybertrain::Migration.register("20261225070646", CreateAgentTokens.new)
 require_relative "../db/migrate/20261225070647_create_agent_events"

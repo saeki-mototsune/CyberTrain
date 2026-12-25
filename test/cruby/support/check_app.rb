@@ -45,11 +45,24 @@ module CheckApp
     copy
   end
 
+  # The warnings a file of tests is not about, which its code may well earn:
+  # no report has them.
+  def self.leave_out(*rules) = @left_out = rules
+  def self.left_out = @left_out || []
+
   class Copy
     attr_reader :dir
 
     def initialize(dir)
       @dir = dir
+      @enable = []
+    end
+
+    # Turns on rules that are off by default.
+    def enable(*rules)
+      @enable = rules
+      @report = nil
+      self
     end
 
     def path(file) = File.join(@dir, file)
@@ -77,7 +90,9 @@ module CheckApp
     # times, and they run again only once a file is changed.
     def report
       @report ||= Dir.chdir(@dir) do
-        Cybertrain::Check::Session.new(Cybertrain::Check::App.new(@dir)).report
+        Cybertrain::Check::Session.new(Cybertrain::Check::App.new(@dir), enable: @enable).report.tap do |found|
+          found.findings.reject! { |finding| CheckApp.left_out.include?(finding.rule) }
+        end
       end
     end
 

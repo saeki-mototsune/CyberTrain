@@ -8,6 +8,8 @@ done
 done
 == 20261112174320 AddCoverToArticles: migrating
 done
+== 20261224090000 IndexArticlesOnTitleAndCreatedAt: migrating
+done
 == 20261225070646 CreateAgentTokens: migrating
 done
 == 20261225070647 CreateAgentEvents: migrating
@@ -24,6 +26,8 @@ done
 done
 == 20261112174320 AddCoverToArticles: migrating
 done
+== 20261224090000 IndexArticlesOnTitleAndCreatedAt: migrating
+done
 == 20261225070646 CreateAgentTokens: migrating
 done
 == 20261225070647 CreateAgentEvents: migrating
@@ -33,11 +37,14 @@ done
   up 20261112102827 CreateUsers
   up 20261112102828 CreateSessions
   up 20261112174320 AddCoverToArticles
+  up 20261224090000 IndexArticlesOnTitleAndCreatedAt
   up 20261225070646 CreateAgentTokens
   up 20261225070647 CreateAgentEvents
 == 20261225070647 CreateAgentEvents: reverting
 done
 == 20261225070646 CreateAgentTokens: reverting
+done
+== 20261224090000 IndexArticlesOnTitleAndCreatedAt: reverting
 done
 == 20261112174320 AddCoverToArticles: reverting
 done
@@ -48,11 +55,14 @@ done
   up 20261112102827 CreateUsers
   down 20261112102828 CreateSessions
   down 20261112174320 AddCoverToArticles
+  down 20261224090000 IndexArticlesOnTitleAndCreatedAt
   down 20261225070646 CreateAgentTokens
   down 20261225070647 CreateAgentEvents
 == 20261112102828 CreateSessions: migrating
 done
 == 20261112174320 AddCoverToArticles: migrating
+done
+== 20261224090000 IndexArticlesOnTitleAndCreatedAt: migrating
 done
 == 20261225070646 CreateAgentTokens: migrating
 done
@@ -63,6 +73,7 @@ done
   up 20261112102827 CreateUsers
   up 20261112102828 CreateSessions
   up 20261112174320 AddCoverToArticles
+  up 20261224090000 IndexArticlesOnTitleAndCreatedAt
   up 20261225070646 CreateAgentTokens
   up 20261225070647 CreateAgentEvents
 ok   rollback and status, step by step

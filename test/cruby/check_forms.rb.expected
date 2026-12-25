@@ -1,0 +1,17 @@
+ok   a field the action's list does not have
+ok   a field of the first level, of a tag helper and of a search form
+ok   a field of a level, which the action reads outside it
+ok   a list's field and a value's, each permitted as the other
+ok   nested attributes, and those the list leaves out
+ok   fields the action reads in another way
+ok   read by a callback, a parent, a concern or a method of theirs
+ok   fields that no one means to send, or that something else may read
+ok   a field for an attribute the model does not have
+ok   an attribute of its own, a method, a file, and one the controller reads
+ok   a form without the level the action requires
+ok   a level that is not required, or sent by what is not read
+ok   a permitted name the record has no attribute for
+ok   a permitted name that is taken out, or that a setter of the model's takes
+ok   a permitted name no form sends, when asked for
+ok   a disable comment above each
+16 tests, 64 assertions, 0 failures

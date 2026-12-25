@@ -6,6 +6,8 @@ require_relative "support/check_app"
 # examples: each mistake is found once, at its place, and nothing that only
 # looks like one is found.
 
+CheckApp.leave_out "template-unassigned-ivar", "callback-unknown-action"
+
 ROUTES = "config/routes.rb"
 ARTICLES = "app/controllers/articles_controller.rb"
 APPLICATION = "app/controllers/application_controller.rb"
@@ -152,6 +154,23 @@ test "after_action, rescue_from, and a concern's" do
   finding = one(app)
   assert_equal [gate, "before_action names require_boss, which Admin::ArticlesController does not define"],
                [finding.file, finding.message]
+end
+
+test "an option a callback does not take" do
+  assert_equal ["#{ARTICLES}:4 error callback-undefined-method: before_action takes only: and except:, not if: it raises " \
+                "as the class is read"], articles("before_action :set_article, if: :local?").findings
+  assert_equal 1, articles("skip_after_action :set_article, unless: :local?, only: [:show]").findings.size
+  # What the message says.
+  said = CheckApp.of("blog").run("-r", "cybertrain/preview", "-e", <<~RUBY)
+    require "cybertrain"
+    Class.new(Cybertrain::Controller) { before_action :x, if: :y } rescue puts($!.class)
+  RUBY
+  assert_equal "ArgumentError\n", said
+  # A method of the application's own by that name.
+  assert_silent articles("before_action :set_article, if: :local?\n",
+                         APPLICATION => ["  before_action :set_locale\n",
+                                         "  def self.before_action(name = nil, only: [], except: [], if: nil) = super(name, only:, except:)\n" \
+                                         "  before_action :set_locale\n"])
 end
 
 test "one line in a parent of every controller is one finding" do
