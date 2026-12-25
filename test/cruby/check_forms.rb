@@ -1,0 +1,212 @@
+require_relative "support/check_app"
+
+# form-field-dropped, form-missing-scope, form-unknown-field,
+# params-unassignable and, with --enable, params-never-sent: each on copies of
+# examples/blog (support/check_app.rb).
+
+FORM = "app/views/articles/_form.html.erb"
+CONTROLLER = "app/controllers/articles_controller.rb"
+LIST = "params.require(:article).permit(:title, :body)"
+FIELD = "    <%= f.text_area :body %>\n"
+
+# The blog with this written after the form's body field, and the list, if
+# any, instead of the controller's.
+def form(line, list = nil, files = {})
+  files = { CONTROLLER => [LIST, list] }.merge(files) if list
+  CheckApp.of("blog", { FORM => [FIELD, "#{FIELD}#{line}\n"] }.merge(files))
+end
+
+def list(text, files = {}) = CheckApp.of("blog", { CONTROLLER => [LIST, text] }.merge(files))
+
+def assert_silent(app) = assert_equal([], app.findings)
+
+BOTH = "articles#create and articles#update"
+
+# --- form-field-dropped -----------------------------------------------------------------
+
+test "a field the action's list does not have" do
+  app = form("<%= f.text_field :cover_filename %>")
+  assert_equal ["#{FORM}:22 warning form-field-dropped: this field sends article[cover_filename] to #{BOTH}, and " \
+                "nothing there reads it"], app.findings
+  fix = app.report.findings.first.fixes.first
+  assert_equal "add :cover_filename to the list at #{CONTROLLER}:113", fix.description
+  app.change(CONTROLLER, [LIST, "params.require(:article).permit(:title, :body, :cover_filename)"])
+  assert_silent app
+end
+
+test "a field of the first level, of a tag helper and of a search form" do
+  app = CheckApp.of("blog", "app/views/passwords/new.html.erb" => ["f.email_field :email_address", "f.email_field :email_adress"],
+                            "app/views/articles/index.html.erb" => ["<%= f.label :from", "<%= text_field_tag :author %><%= f.label :from"])
+  assert_equal ["this field sends author to articles#index, and nothing there reads it",
+                "this field sends email_adress to passwords#create, and nothing there reads it"], app.report.findings.map(&:message)
+  app.report.findings.select { |found| found.did_you_mean.any? }.each do |found|
+    assert_equal ["email_address"], found.did_you_mean
+  end
+end
+
+test "a list's field and a value's, each permitted as the other" do
+  app = form("<%= f.select :body, [\"a\"], multiple: true %><%= f.text_field :title %>",
+             "params.require(:article).permit(:body, title: [])")
+  assert_equal ["this field sends article[title] to #{BOTH} as one value, and it is permitted as a list: it is dropped",
+                "this field sends article[body][] to #{BOTH} as a list, and it is permitted as one value: it is dropped",
+                "this field sends article[title] to #{BOTH} as one value, and it is permitted as a list: it is dropped"],
+               app.report.findings.map(&:message)
+  assert_equal "write body: [] in the list at #{CONTROLLER}:113", app.report.findings[1].fixes.first.description
+end
+
+test "nested attributes, and those the list leaves out" do
+  nested = "<%= f.fields_for :comments do |c| %><%= c.text_field :commenter %><%= c.text_area :body %><% end %>"
+  model = { "app/models/article.rb" => ["  has_many :comments, dependent: :destroy\n",
+                                        "  has_many :comments, dependent: :destroy\n  accepts_nested_attributes_for :comments\n"] }
+  assert_silent form(nested, "params.require(:article).permit(:title, :body, comments_attributes: [:id, :commenter, :body])", model)
+  assert_silent form(nested, "params.expect(article: [:title, :body, comments_attributes: [:commenter, :body]])", model)
+  app = form(nested, "params.require(:article).permit(:title, :body, comments_attributes: [:id, :body])", model)
+  assert_equal ["this field sends article[comments_attributes][commenter] to #{BOTH}, and nothing there reads it"],
+               app.report.findings.map(&:message)
+end
+
+test "fields the action reads in another way" do
+  name = "<%= f.check_box :cover_byte_size %>"
+  [
+    "params.require(:article).permit(:title, :body, :cover_byte_size)",
+    "params.require(:article).permit(*FIELDS)",
+    "params.require(:article).permit(Article.column_names)",
+    "params.expect(article: [:title, :body, :cover_byte_size])",
+    "Cleaner.clean(params.require(:article))",
+    "clean(params)",
+    "raw = params.require(:article)\n    raw[:cover_byte_size]\n    raw.permit(:title, :body)",
+    "params.nested(:article).list(:cover_byte_size)\n    #{LIST}",
+    "Article.new(params.require(:article).permit(:title)) if params[:x]\n    request.body\n    #{LIST}",
+    "%w[cover_byte_size].each { |key| params.require(:article)[key] }\n    #{LIST}"
+  ].each { |text| assert_equal [text, []], [text, form(name, text).findings] }
+end
+
+test "read by a callback, a parent, a concern or a method of theirs" do
+  name = "<%= f.check_box :cover_byte_size %>"
+  read = "params.nested(:article)[:cover_byte_size]"
+  assert_silent form(name, nil, CONTROLLER => ["  # GET /articles/1/cover", "  before_action { #{read} }\n  # GET /articles/1/cover"])
+  assert_silent form(name, nil, CONTROLLER => ["  # GET /articles/1/cover", "  before_action :size, only: [:create]\n  # GET /articles/1/cover"],
+                                "app/controllers/application_controller.rb" => ["  private\n",
+                                                                                "  private\n\n  def size = #{read}\n"])
+  app = form(name, nil, CONTROLLER => ["  # GET /articles/1/cover", "  before_action :size, only: [:index]\n  # GET /articles/1/cover"],
+                        "app/controllers/application_controller.rb" => ["  private\n", "  private\n\n  def size = #{read}\n"])
+  assert_equal ["form-field-dropped"], app.report.findings.map(&:rule)
+end
+
+test "fields that no one means to send, or that something else may read" do
+  assert_silent form("<%= f.text_field :cover_filename, disabled: true %><%= f.text_field :cover_key, readonly: true %>" \
+                     "<%= f.hidden_field :cover_checksum, data: { sum: true } %><%= hidden_field_tag :commit, 1 %>")
+  assert_silent form("<%= hidden_field_tag :tab, 1 %>", nil, "app/views/articles/new.html.erb" => ->(text) { "#{text}<%= params[:tab] %>" })
+  assert_silent form("<%= hidden_field_tag :tab, 1 %>", nil, "app/helpers/tabs_helper.rb" => "module TabsHelper\n  def tab = params[:tab]\nend\n")
+  assert_silent form("<%= f.text_field :cover_filename %>", nil, FORM => ["form_with(model: article", "form_with(model: article, url: request_path"])
+end
+
+# --- form-unknown-field ------------------------------------------------------------------
+
+test "a field for an attribute the model does not have" do
+  app = CheckApp.of("blog", FORM => ["f.text_field :title", "f.text_field :titel"])
+  assert_equal ["#{FORM}:16 warning form-unknown-field: Article has no attribute \"titel\": the field is always empty, " \
+                "and nothing reads it"], app.findings
+  assert_silent app.repair
+  assert app.text(FORM).include?("f.text_field :title")
+end
+
+test "an attribute of its own, a method, a file, and one the controller reads" do
+  model = { "app/models/article.rb" => ["  validates :title, presence: true\n", <<-RUBY] }
+  validates :title, presence: true
+  attribute :remember, :boolean, default: false
+  attr_accessor :tag_list
+  def headline = title.to_s.upcase
+  has_one_attached :sheet
+  RUBY
+  assert_silent form("<%= f.check_box :remember %>", "params.require(:article).permit(:title, :body, :remember)", model)
+  assert_silent form("<%= f.file_field :sheet %>", "params.require(:article).permit(:title, :body, :sheet)", model)
+  assert_silent form("<%= f.text_field :tags %>", "@tags = params.require(:article)[:tags]\n    #{LIST}")
+  assert_silent form("<%= f.text_field :tags %>", "@tags = params.require(:article).permit(:tags)[\"tags\"]\n    #{LIST}")
+end
+
+# --- form-missing-scope --------------------------------------------------------------------
+
+test "a form without the level the action requires" do
+  app = CheckApp.of("blog", "app/views/comments/_form.html.erb" => ["model: [@article, comment]", "model: [@article, comment], scope: :note"])
+  assert_equal ["app/views/comments/_form.html.erb:2 warning form-missing-scope: comments#create requires comment " \
+                "(app/controllers/comments_controller.rb:58), and this form sends note[...] alone: it is answered 400"], app.findings
+  assert_silent app.repair
+
+  app = CheckApp.of("blog", "app/views/comments/_form.html.erb" => ["form_with(model: [@article, comment])",
+                                                                    "form_with(url: article_comments_path(@article))"])
+  assert_equal ["comments#create requires comment (app/controllers/comments_controller.rb:58), and this form sends " \
+                "no comment[...]: it is answered 400"], app.report.findings.map(&:message)
+end
+
+test "a level that is not required, or sent by what is not read" do
+  comment = "params.require(:comment).permit(:commenter, :body)"
+  plain = { "app/views/comments/_form.html.erb" => ["form_with(model: [@article, comment])",
+                                                    "form_with(url: article_comments_path(@article))"] }
+  controller = "app/controllers/comments_controller.rb"
+  app = CheckApp.of("blog", plain)
+  assert_equal 1, app.findings.size
+  [
+    "params[:commenter] && params[:body] ? {} : #{comment}",
+    "return {} if params[:commenter] || params[:body]\n    #{comment}",
+    "#{comment}\n  rescue Cybertrain::Params::ParameterMissing\n    { \"commenter\" => params[:commenter], \"body\" => params[:body] }"
+  ].each { |text| assert_equal [text, []], [text, app.change(controller, ->(old) { old.sub(/^  def comment_params\n.*?^  end/m) { "  def comment_params\n    #{text}\n  end" } }).findings] }
+  # The fields are a partial's, which is given the builder.
+  assert_silent CheckApp.of("blog", "app/views/comments/_form.html.erb" => <<~ERB, "app/views/comments/_fields.html.erb" => "<%= f.text_field :body %>\n")
+    <%# locals: (comment:) %>
+    <%= form_with(url: article_comments_path(@article)) do |f| %>
+      <%= f.fields_for :comment do |inner| %><%= render "comments/fields", f: inner %><% end %>
+    <% end %>
+  ERB
+end
+
+# --- params-unassignable --------------------------------------------------------------------
+
+test "a permitted name the record has no attribute for" do
+  app = list("params.require(:article).permit(:titel, :body)", FORM => ["    <%= f.text_field :title %>\n", ""])
+  assert_equal ["#{CONTROLLER}:113 warning params-unassignable: Article has no attribute \"titel\": what is permitted " \
+                "here is dropped"], app.findings
+  assert_silent app.repair
+  assert app.text(CONTROLLER).include?("permit(:title, :body)")
+
+  app = list("params.expect(article: [:title, :body, :nickname, comments_attributes: [:body]])")
+  assert_equal ["Article has no attribute \"nickname\": what is permitted here is dropped",
+                "Article has no attribute \"comments_attributes\": what is permitted here is dropped"],
+               app.report.findings.map(&:message)
+  assert_equal "declare accepts_nested_attributes_for :comments in Article", app.report.findings.last.fixes.first.description
+end
+
+test "a permitted name that is taken out, or that a setter of the model's takes" do
+  [
+    "params.require(:article).permit(:title, :body, :nickname).except(\"nickname\")",
+    "given = params.require(:article).permit(:title, :body, :nickname)\n    given.delete(\"nickname\")\n    given",
+    "params.require(:article).permit(:title, :body, :cover_key)",
+    "params.require(:article).permit(:title, :body, :nickname).reject { |key, _| key == \"nickname\" }"
+  ].each { |text| assert_equal [text, []], [text, list(text).findings] }
+  own = { "app/models/article.rb" => ["  validates :title, presence: true\n",
+                                      "  validates :title, presence: true\n  def assign_attributes(given)\n    super\n  end\n"] }
+  assert_silent list("params.require(:article).permit(:title, :body, :nickname)", own)
+end
+
+# --- params-never-sent ------------------------------------------------------------------------
+
+test "a permitted name no form sends, when asked for" do
+  app = list("params.require(:article).permit(:title, :body, :cover_key)")
+  assert_silent app
+  app.enable("params-never-sent")
+  assert_equal ["#{CONTROLLER}:113 warning params-never-sent: no form sends article[cover_key], which is permitted here"],
+               app.findings
+  assert_silent app.change(FORM, ->(text) { "#{text}<form></form>" })
+  assert_silent CheckApp.of("blog").enable("params-never-sent")
+  assert_silent CheckApp.of("chat").enable("params-never-sent")
+end
+
+test "a disable comment above each" do
+  assert_silent form("<%# cybertrain:disable form-field-dropped -- a script reads it %>\n<%= f.text_field :cover_filename %>")
+  assert_silent form("<%# cybertrain:disable form-unknown-field -- a test %>\n<%= f.text_field :titel %>")
+  assert_silent CheckApp.of("blog", "app/views/comments/_form.html.erb" =>
+    ["<%= form_with(model: [@article, comment])", "<%# cybertrain:disable form-missing-scope -- a test %>\n<%= form_with(url: article_comments_path(@article))"])
+  assert_silent list("# cybertrain:disable params-unassignable -- a test\n    params.require(:article).permit(:title, :body, :nickname)")
+end
+
+Cybertrain::Test.run!

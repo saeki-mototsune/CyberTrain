@@ -1,0 +1,199 @@
+require_relative "support/check_app"
+
+# validates-unknown-attribute, callback-unknown-action,
+# template-unassigned-ivar, template-ignored-argument, i18n-locale-gap and
+# i18n-argument-mismatch: each on copies of examples/blog
+# (support/check_app.rb).
+
+ARTICLE = "app/models/article.rb"
+CONTROLLER = "app/controllers/articles_controller.rb"
+INDEX = "app/views/articles/index.html.erb"
+SHOW = "app/views/articles/show.html.erb"
+TITLE = "  validates :title, presence: true\n"
+FILTER = "  before_action :set_article, only: [:show, :edit, :update, :destroy, :cover]\n"
+
+def blog(files) = CheckApp.of("blog", files)
+def model(lines, files = {}) = blog({ ARTICLE => [TITLE, lines] }.merge(files))
+def filter(lines, files = {}) = blog({ CONTROLLER => [FILTER, FILTER + lines] }.merge(files))
+def show(lines, files = {}) = blog({ SHOW => ["<h1>", "#{lines}\n<h1>"] }.merge(files))
+
+# A key of the shared texts, each locale's or nil.
+def words(texts, files = {})
+  blog(texts.to_h { |locale, text| ["config/locales/#{locale}.yml", ->(now) { now + text }] }.merge(files))
+end
+
+def assert_silent(app) = assert_equal([], app.findings)
+
+# --- validates-unknown-attribute --------------------------------------------------------
+
+test "a validation of a name that is no attribute" do
+  app = model("  validates :titel, presence: true\n")
+  assert_equal ["#{ARTICLE}:86 warning validates-unknown-attribute: Article has no attribute \"titel\": validates reads " \
+                "nil for it"], app.findings
+  assert_equal ["title"], app.report.findings.first.did_you_mean
+  assert_silent app.repair
+  assert_silent model("  # cybertrain:disable validates-unknown-attribute -- as it was\n  validates :titel, presence: true\n")
+end
+
+test "a validation of an association and of a method: neither is read" do
+  app = model("#{TITLE}  validates :comments, presence: true\n  validates :cover_url, presence: true\n" \
+              "  validates :title, uniqueness: { scope: :autor_id }\n")
+  assert_equal ["Article has no attribute \"comments\", which is an association: validates reads nil for it",
+                "Article has no attribute \"cover_url\", which is a method: validates reads nil for it",
+                "Article has no attribute \"autor_id\": validates reads nil for it"], app.report.findings.map(&:message)
+  # What the messages say: the record has both, and is refused.
+  app.change(ARTICLE, ["  validates :title, uniqueness: { scope: :autor_id }\n", ""]).migrate
+  said = app.run("-r", "cybertrain/preview", "-e", <<~RUBY)
+    require "cybertrain"
+    require "./gen/views"
+    require "./config/app"
+    require "./gen/app"
+    Cybertrain::DB.connect(Cybertrain::DB::Adapter.connect_target(Cybertrain.config), size: 1)
+    article = Article.new(title: "a", body: "long enough, this", cover_key: "k")
+    article.save(validate: false)
+    Comment.create!(article_id: article.id, commenter: "b", body: "c")
+    puts article.cover_url, article.comments.count, article.valid?, article.errors.full_messages
+  RUBY
+  assert_equal ["/articles/1/cover?v=", "1", "false", "Comments can't be blank", "Cover url can't be blank"], said.lines.last(5).map(&:strip)
+end
+
+test "silent: columns, declared attributes and a concern's" do
+  assert_silent model("#{TITLE}  validates :terms, acceptance: true\n  validates :body, confirmation: true\n  attribute :rating, :integer\n  validates :rating, presence: true\n  validates_each(:title) { |record, name, value| nil }\n  validates :cover_filename, " \
+                      "length: { maximum: 9 }\n  validates \"title\", presence: true\n")
+  concern = "module Rated\n  extend ActiveSupport::Concern\n\n  included do\n    validates :rating, presence: true\n" \
+            "    validates :title, length: { maximum: 90 }\n  end\nend\n"
+  assert_silent model("#{TITLE}  attribute :rating, :integer\n  include Rated\n", "app/models/concerns/rated.rb" => concern)
+end
+
+# --- callback-unknown-action ------------------------------------------------------------
+
+test "an only: and an except: that name no action" do
+  app = blog(CONTROLLER => ["only: [:show, :edit, :update, :destroy, :cover]", "only: [:show, :edit, :updat, :destroy, :cover]"])
+  assert_equal ["#{CONTROLLER}:10 warning callback-unknown-action: only: of before_action names updat, which is no action " \
+                "of ArticlesController"], app.findings
+  assert_silent app.repair
+
+  app = filter("  after_action :set_article, except: [:list]\n")
+  assert_equal ["except: of after_action names list, which is no action of ArticlesController"], app.report.findings.map(&:message)
+  assert_silent filter("  # cybertrain:disable callback-unknown-action -- to come\n  after_action :set_article, except: [:list]\n")
+end
+
+test "the action new is named by its action, not its method" do
+  app = filter("  after_action :set_article, only: [:new_action]\n")
+  assert_equal ["new"], app.report.findings.first.did_you_mean
+  assert_silent app.repair
+end
+
+test "an action outside an Array, and one that is a String" do
+  app = filter("  after_action :set_article, only: :show\n  after_action :set_article, only: [\"show\"]\n" \
+               "  after_action :set_article, except: %w[edit]\n")
+  assert_equal ["only: of after_action takes an Array of actions: one alone raises",
+                "only: of after_action names the String \"show\", which equals no action: actions are Symbols",
+                "except: of after_action names the String \"edit\", which equals no action: actions are Symbols"],
+               app.report.findings.map(&:message)
+  assert_equal ["except: of after_action names the String \"edit\", which equals no action: actions are Symbols"],
+               app.repair.report.findings.map(&:message)
+  # What the messages say.
+  said = app.run("-r", "cybertrain/preview", "-e", <<~RUBY)
+    require "cybertrain"
+    find = ->(only) { Cybertrain::Callback.new(:after, :x, nil, only, []).applies?(:show) }
+    puts find.([:show]), find.(["show"]), (find.(:show) rescue $!.class)
+  RUBY
+  assert_equal "true\nfalse\nNoMethodError\n", said
+end
+
+test "silent: a concern several controllers share, an action of one of them, and names that are computed" do
+  shared = "module Shared\n  extend ActiveSupport::Concern\n\n  included do\n    after_action :noted, only: [:cover, :create]\n  end\n\n" \
+           "  private\n\n  def noted = nil\nend\n"
+  assert_silent filter("  include Shared\n", "app/controllers/concerns/shared.rb" => shared,
+                                              "app/controllers/comments_controller.rb" =>
+                                                ->(now) { now.sub(/^class .*\n/) { "#{_1}  include Shared\n" } })
+  assert_silent filter("  WRITES = %i[create update].freeze\n  after_action :set_article, only: WRITES\n")
+  assert_silent filter("  layout \"application\", only: :show\n  http_basic_authenticate_with name: \"a\", password: \"b\", only: :edit\n")
+  # Of the class above, for the actions of those below.
+  assert_silent blog("app/controllers/application_controller.rb" => ["  before_action :set_locale\n",
+                                                                       "  before_action :set_locale\n  after_action :noted, only: [:cover]\n"],
+                     "app/controllers/concerns/authentication.rb" => ["  private\n", "  private\n\n  def noted = nil\n"])
+end
+
+# --- template-unassigned-ivar -----------------------------------------------------------
+
+test "an instance variable no action assigns" do
+  app = show("<p><%= @artcle&.title %><%= @artcle&.body %></p>")
+  assert_equal ["#{SHOW}:1 warning template-unassigned-ivar: nothing assigns @artcle for this template " \
+                "(ArticlesController): it is always nil"], app.findings
+  assert_equal ["@article", "@articles"], app.report.findings.first.did_you_mean
+  assert_silent app.repair
+  assert_silent show("<%# cybertrain:disable template-unassigned-ivar -- set by a later version %>\n<p><%= @subtitle %></p>")
+end
+
+test "silent: assigned by a filter, a concern, the class above, another action, a component and a mail's own" do
+  assert_silent show("<p><%= @from %><%= @current_user&.id %></p>")
+  assert_silent show("<p><%= @seen %><%= @noted %></p>",
+                     "app/controllers/application_controller.rb" => ["  def set_locale\n", "  def set_locale\n    @seen = 1\n"],
+                     "app/controllers/concerns/authentication.rb" => ["  private\n", "  private\n\n  def note = @noted ||= 1\n"])
+  assert_silent blog("app/views/layouts/application.html.erb" => ["<main>", "<main><%= @current_user&.id %>"])
+  assert_silent blog("app/components/comment_component.html.erb" => ->(now) { "<%= @comment.id %>#{now}" })
+end
+
+# --- template-ignored-argument ----------------------------------------------------------
+
+test "an option the helper does not read" do
+  app = show("<%= link_to \"All\", articles_path, titel: \"All of them\" %>")
+  assert_equal ["#{SHOW}:1 warning template-ignored-argument"], app.findings.map { |found| found[/\A.*?ignored-argument/] }
+  assert_includes app.report.findings.first.message, "link_to ignores titel: (it takes class:,"
+  assert_equal ["title"], app.report.findings.first.did_you_mean
+  assert_silent app.repair
+  assert_silent show("<%# cybertrain:disable template-ignored-argument -- as it was %>\n<%= link_to \"All\", articles_path, rel: \"x\" %>")
+end
+
+test "what is said of an option holds where it runs" do
+  source = "<p id=\"p\"><%= link_to \"All\", articles_path, rel: \"nofollow\", title: \"x\" %><%= pluralize(2, \"ox\", plural: \"oxen\") %></p>"
+  app = show(source)
+  assert_equal ["link_to ignores rel:", "pluralize ignores plural:"],
+               app.report.findings.map { |found| found.message[/\A[^(]*/].strip }.sort
+end
+
+test "silent: the options helpers do read, nil, and any attribute of a tag" do
+  assert_silent show("<%= link_to \"All\", articles_path, class: \"a\", id: \"b\", title: \"c\", data: { turbo: false } %>" \
+                     "<%= link_to \"All\", articles_path, rel: nil %>" \
+                     "<%= text_field_tag :from, \"\", placeholder: \"x\", maxlength: 3, form: \"none\" %>" \
+                     "<%= truncate(\"abc\", length: 2, omission: \"-\") %>" \
+                     "<%= button_to \"x\", articles_path, method: :get, data: { turbo: false }, class: \"b\" %>")
+end
+
+# --- the dictionaries --------------------------------------------------------------------
+
+test "a text one locale does not have" do
+  app = words("en" => "  shared:\n    more: \"More\"\n")
+  assert_equal ["i18n-locale-gap: shared.more is in en, and not in ja"], app.findings.map { |found| found[/i18n.*/] }
+  assert_silent app.change("config/locales/ja.yml", ->(now) { "#{now}  shared:\n    more: \"続き\"\n" })
+  assert_silent words("en" => "  # cybertrain:disable i18n-locale-gap -- to be translated\n  shared: \"More\"\n")
+end
+
+test "a key written otherwise in the other locale" do
+  app = words("en" => "  shared_text: \"More\"\n", "ja" => "  shared_txt: \"続き\"\n")
+  assert_equal [["shared_txt"], ["shared_text"]], app.report.findings.map(&:did_you_mean)
+end
+
+test "texts that take different arguments" do
+  app = words("en" => "  shared: \"%{name} left\"\n", "ja" => "  shared: \"%{user}が退出\"\n")
+  assert_equal ["shared takes %{user} in ja and %{name} in en"], app.report.findings.map(&:message)
+  assert_equal ["i18n-argument-mismatch"], app.report.findings.map(&:rule)
+  assert_silent app.change("config/locales/ja.yml", ["%{user}", "%{name}"])
+end
+
+test "silent: the framework's texts, plural forms, a default:, a region's locale and one that is begun" do
+  assert_silent words("en" => "  activerecord:\n    attributes:\n      user:\n        name: \"Name\"\n".sub("  activerecord:\n", "  helpers:\n") +
+                              "  errors:\n    messages:\n      odd: \"is odd\"\n")
+  assert_silent words("en" => "  shared:\n    one: \"One\"\n    other: \"%{count} of them\"\n", "ja" => "  shared:\n    other: \"多数\"\n")
+  assert_silent words({ "en" => "  shared: \"More\"\n" }, SHOW => ["<h1>", "<%= t(\"shared\", default: \"More\") %><h1>"])
+  assert_silent words({ "en" => "  shared:\n    a: \"More\"\n" }, SHOW => ["<h1>", "<%= t(\"shared.\#{@article.id}\", default: \"\") %><h1>"])
+  assert_silent blog("config/app.rb" => ["[:en, :ja]", "[:en, :ja, :\"en-GB\", :fr]"],
+                     "config/locales/en-GB.yml" => "en-GB:\n  layouts:\n    application:\n      title: \"Blogue\"\n",
+                     "config/locales/fr.yml" => "fr:\n  layouts:\n    application:\n      title: \"Blogue\"\n")
+  # Not one of the locales the application offers.
+  assert_silent blog("config/app.rb" => ["[:en, :ja]", "[:en]"], "config/locales/ja.yml" => "ja:\n  shared: \"続き\"\n")
+end
+
+Cybertrain::Test.run!

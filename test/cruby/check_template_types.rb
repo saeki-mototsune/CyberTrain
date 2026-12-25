@@ -4,6 +4,8 @@ require_relative "support/check_app"
 # lines that call something on what the page is given (support/check_app.rb).
 # The interpreter's own names are held to it by test/cruby/check_types.rb.
 
+CheckApp.leave_out "form-missing-scope", "form-field-dropped", "form-unknown-field"
+
 VIEW = "app/views/pages/show.html.erb"
 CONTROLLER = "app/controllers/pages_controller.rb"
 FILES = {

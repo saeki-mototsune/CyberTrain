@@ -6,6 +6,8 @@ require "json"
 # preview (support/check_run.rb), and `cybertrain check` has to be silent
 # about it. Where a name is wrong but nothing raises, a warning says so.
 
+CheckApp.leave_out "n-plus-one", "form-field-dropped"
+
 SUPPORT = File.expand_path("support", __dir__)
 
 # The parts of support/unfollowed.rb: name => code.

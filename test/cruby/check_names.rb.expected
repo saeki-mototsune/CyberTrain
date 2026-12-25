@@ -1,0 +1,17 @@
+ok   a validation of a name that is no attribute
+ok   a validation of an association and of a method: neither is read
+ok   silent: columns, declared attributes and a concern's
+ok   an only: and an except: that name no action
+ok   the action new is named by its action, not its method
+ok   an action outside an Array, and one that is a String
+ok   silent: a concern several controllers share, an action of one of them, and names that are computed
+ok   an instance variable no action assigns
+ok   silent: assigned by a filter, a concern, the class above, another action, a component and a mail's own
+ok   an option the helper does not read
+ok   what is said of an option holds where it runs
+ok   silent: the options helpers do read, nil, and any attribute of a tag
+ok   a text one locale does not have
+ok   a key written otherwise in the other locale
+ok   texts that take different arguments
+ok   silent: the framework's texts, plural forms, a default:, a region's locale and one that is begun
+16 tests, 49 assertions, 0 failures

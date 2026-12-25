@@ -6,6 +6,8 @@ require_relative "support/check_app"
 # examples: each mistake is found once, at its place, and nothing that only
 # looks like one is found.
 
+CheckApp.leave_out "template-unassigned-ivar", "callback-unknown-action"
+
 ROUTES = "config/routes.rb"
 ARTICLES = "app/controllers/articles_controller.rb"
 APPLICATION = "app/controllers/application_controller.rb"
