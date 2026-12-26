@@ -400,6 +400,15 @@ test "merge of the same model: order adds, reorder replaces, limit wins, the res
   assert_equal [1, 2, 3], film_ids(Film.order(:id).limit(3).offset(1).merge(Film.offset(0)))
   assert_equal [2, 3, 4], film_ids(Film.order(:id).limit(3).offset(1).merge(Film.all))
   assert_equal [1, 2, 3], film_ids(Film.order(:id).limit(3).offset(1).merge(Film.offset(0).dup))
+  second = Film.order(:id)
+  second.page(2, per: 2)
+  assert_equal [3, 4], film_ids(Film.all.merge(second))
+  first = Film.order(:id)
+  first.page(1, per: 2)
+  assert_equal [1, 2], film_ids(Film.offset(1).merge(first))
+  keyset = Film.order(:id)
+  keyset.keyset_page(per: 2)
+  assert_equal [1, 2], film_ids(Film.offset(1).merge(keyset))
   assert_equal "SELECT `id`, `title`, `year` FROM `films`", Film.select(:title).merge(Film.select(:year)).to_sql
   assert_equal [], film_ids(Film.all.merge(Film.none))
   assert_equal "SELECT DISTINCT * FROM `films`", Film.all.merge(Film.distinct).to_sql

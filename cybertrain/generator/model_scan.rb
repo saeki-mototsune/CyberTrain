@@ -425,10 +425,10 @@ module Cybertrain
         take_merged_loads__rewrite take_merged_order__rewrite take_merged_rest__rewrite take_merged_terms__rewrite
         take_merged_window__rewrite take_order__order unscope unscope_column__rewrite unscope_part__rewrite unscoped
         whole_table__rewrite without write_binds__order
-        add_eager_join__rewrite association_joins__rewrite check_joined_as__rewrite check_merged_joins__rewrite
-        check_named_joins__rewrite drop_eager__rewrite from_sql__order merge_eager__rewrite name_join__rewrite
+        add_eager_join__rewrite association_joins__rewrite check_joined_as__rewrite
+        check_named_joins__rewrite drop_eager__rewrite from_sql__order merge_eager__rewrite named_joins__rewrite
         ranked_sql__order record_cells__order? repeats_records__order? set_part__rewrite take_eager__rewrite
-        take_part__rewrite
+        take_part__rewrite take_create_with__rewrite where_joins__where name_terms__where joined_names__where
         hash inspect to_s then raise fail
       ]
 

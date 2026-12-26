@@ -79,6 +79,7 @@ module Cybertrain
       @order = order
       @limit = per
       @offset = 0
+      @offset_given = true
       @keyset_paged = true
       next_cursor = more ? KeysetCursor.dump("#{@table} #{order}", keyset_values(found[per - 1], terms.size)) : ""
       KeysetPage.new(per, cursor == "", next_cursor)

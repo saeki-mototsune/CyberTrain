@@ -37,16 +37,16 @@ module Cybertrain
 
     # add_orders__order of one argument that is no Hash.
     def set_order(order)
-      terms = Array.new(0) { "" }
-      add_order_terms__order("order", terms, order)
-      append_order__order(terms.join(", "))
+      args = Cast.empty_array
+      args << order
+      add_orders__order(args)
     end
 
     # order(views: :desc, name: :asc).
     def set_order_hash(hash)
-      terms = Array.new(0) { "" }
-      add_order_hash__order("order", terms, hash)
-      append_order__order(terms.join(", "))
+      args = Cast.empty_array
+      args << hash
+      add_orders__order(args)
     end
 
     # A raw ORDER BY fragment, added as given: order_sql("lower(title) DESC").
@@ -61,10 +61,14 @@ module Cybertrain
     def set_reorder__order(args)
       raise ArgumentError, "reorder: name at least one column, or nil for no order" if args.empty?
 
+      before = @order_joins.size
       text = order_text__order("reorder", args)
+      joins = @order_joins[before, @order_joins.size - before]
       clear_order__order
       @reordered = true
       append_order__order(text)
+      joins.each { |name| @order_joins << name }
+      nil
     end
 
     # reverse_order: every term turned around, by id descending without one.
@@ -128,6 +132,7 @@ module Cybertrain
       drop_preloaded
       @order = ""
       @order_binds.clear
+      @order_joins.clear
       nil
     end
 
@@ -139,10 +144,17 @@ module Cybertrain
       nil
     end
 
-    # The terms of a list of arguments as one text, "" for none.
+    # The terms of a list of arguments as one text, "" for none. The
+    # associations they go by are added to @order_joins, unless it raises.
     def order_text__order(method, args)
       terms = Array.new(0) { "" }
-      args.each { |arg| add_order_terms__order(method, terms, arg) }
+      joins = @order_joins.size
+      begin
+        args.each { |arg| add_order_terms__order(method, terms, arg) }
+      rescue StandardError
+        @order_joins.pop while @order_joins.size > joins
+        raise
+      end
       terms.join(", ")
     end
 
@@ -286,7 +298,8 @@ module Cybertrain
       table = name if table == ""
       raise ArgumentError, "#{method}: #{name.inspect} is not a table name" unless Ident.column?(table)
       unless table == @table && name != table
-        name_join__rewrite(name)
+        check_joined_as__rewrite(name, @joins, @join_tables)
+        @order_joins << name unless association_table__where(name) == ""
         return table
       end
 

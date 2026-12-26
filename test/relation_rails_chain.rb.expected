@@ -26,4 +26,4 @@ ok   binds stay in step through a subquery, or, a merge and what takes condition
 ok   eager_load preloads and joins, and still reads each record once
 ok   references is a hint that changes nothing
 ok   the class answers each of them
-28 tests, 406 assertions, 0 failures
+28 tests, 409 assertions, 0 failures

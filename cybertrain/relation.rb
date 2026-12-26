@@ -63,6 +63,11 @@ module Cybertrain
       # @binds are its own (add_term__where).
       @where_columns = Array.new(0) { "" }
       @where_bind_counts = Array.new(0) { 0 }
+      # And the associations it goes by, comma-separated, "" for none: their
+      # table must not be joined for another one (check_joined_as__rewrite).
+      # @order_joins are those the order goes by.
+      @where_joins = Array.new(0) { "" }
+      @order_joins = Array.new(0) { "" }
       # Binds hold nil/Integer/Float/String/DB::Blob: Cast.empty_binds is
       # seeded with one of each, so the Array is polymorphic from the start
       # (rule 9).
@@ -79,12 +84,9 @@ module Cybertrain
       # clauses, which start with a space, and its includes paths.
       @rows_joined = false
       @eager_parts = Array.new(0) { "" }
-      # The associations that a condition or the order goes by, whose table
-      # must not be joined for another one (check_joined_as__rewrite).
-      @named_joins = Array.new(0) { "" }
       @limit = -1
       @offset = 0
-      # Whether offset was asked for: a merge brings offset(0) too.
+      # Whether an offset was set: a merge brings an offset of 0 too.
       @offset_given = false
       @distinct = false
       @none = false
@@ -236,6 +238,7 @@ module Cybertrain
       @wheres << sql
       @where_columns << column
       @where_bind_counts << count
+      @where_joins << ""
       nil
     end
 
@@ -245,15 +248,29 @@ module Cybertrain
     # How many of `binds` each condition owns, in their order.
     # @api private
     def where_bind_counts__where = @where_bind_counts
+    # The associations each condition goes by, in their order.
+    # @api private
+    def where_joins__where = @where_joins
+
+    # Notes that the terms from `first` on go by the associations `names`.
+    def name_terms__where(first, names)
+      i = first
+      while i < @where_joins.size
+        @where_joins[i] = names
+        i += 1
+      end
+      nil
+    end
 
     # Makes one term of those from `first` on: joined by `word` between
-    # `open` and `close`, with all their binds. It keeps the column of a
-    # single one.
+    # `open` and `close`, with all their binds and associations. It keeps
+    # the column of a single one.
     def fold_terms__where(first, open, word, close)
       return nil if @wheres.size == first
 
       sql = +""
       column = @wheres.size == first + 1 ? @where_columns[first] : ""
+      names = Relation.joined_names__where(@where_joins[first, @where_joins.size - first])
       count = 0
       i = first
       while i < @wheres.size
@@ -264,6 +281,14 @@ module Cybertrain
       end
       cut_terms__where(first, @binds.size)
       add_term__where(open + sql + close, column, count)
+      name_terms__where(first, names)
+    end
+
+    # The associations of several terms as those of one.
+    def self.joined_names__where(names)
+      out = Array.new(0) { "" }
+      names.each { |list| list.split(",").each { |name| out << name unless out.include?(name) } }
+      out.join(",")
     end
 
     # Drops the terms from `terms` on and the binds from `binds` on.
@@ -272,6 +297,7 @@ module Cybertrain
         @wheres.pop
         @where_columns.pop
         @where_bind_counts.pop
+        @where_joins.pop
       end
       @binds.pop while @binds.size > binds
       nil
@@ -319,17 +345,20 @@ module Cybertrain
     # own. An empty one matches no row, as in Rails.
     def add_joined__where(name, hash, positive)
       table = association_table__where(name)
-      if table == ""
+      association = table != ""
+      if !association
         table = name
       elsif table == @table && name != table
         raise ArgumentError, "where: #{name} is of the table #{table} itself, which a join cannot tell apart; " \
                              "join it with a JOIN clause String and use where_sql"
-      else name_join__rewrite(name)
+      else check_joined_as__rewrite(name, @joins, @join_tables)
       end
       return add_term__where("1 = 0", "", 0) if hash.empty?
 
+      first = @wheres.size
       rel = table == @table ? self : Relation.of_table__where(table)
       hash.each { |key, value| add_condition__where(rel, table, Key.string_of(key), value, positive) }
+      name_terms__where(first, name) if association
       nil
     end
 
@@ -866,6 +895,11 @@ module Cybertrain
       mine = condition_sql
       theirs = other.condition_sql
       column = @none ? "" : common_column__where(other.where_columns__where)
+      theirs_named = Relation.joined_names__where(other.where_joins__where)
+      unless mine == "" || theirs == ""
+        theirs_named.split(",").each { |name| check_joined_as__rewrite(name, @joins, @join_tables) }
+      end
+      named = Relation.joined_names__where([Relation.joined_names__where(@where_joins), theirs_named])
       clear_terms__where
       @none = false
       if mine == "" || theirs == ""
@@ -876,6 +910,7 @@ module Cybertrain
       # `a.or(a)` hands in @binds itself: append_binds reads the size first.
       Relation.append_binds(@binds, other.condition_binds__where)
       add_term__where("((#{mine}) OR (#{theirs}))", column, @binds.size)
+      name_terms__where(0, named)
     end
 
     # The one column that all conditions here and those of `others` are
@@ -894,6 +929,7 @@ module Cybertrain
       @wheres.clear
       @where_columns.clear
       @where_bind_counts.clear
+      @where_joins.clear
       nil
     end
 
@@ -1360,9 +1396,9 @@ module Cybertrain
     # and the included association names and nested paths.
     def copy_chain_to(target)
       target.take_chain(@wheres, @binds, @order, @limit, @offset, @distinct, @none)
-      target.take_order__order(@order_binds, @reordered, @unscoped_parts, @offset_given)
-      target.take_eager__rewrite(@rows_joined, @eager_parts, @named_joins)
-      target.take_terms__where(@where_columns, @where_bind_counts)
+      target.take_order__order(@order_binds, @order_joins, @reordered, @unscoped_parts, @offset_given)
+      target.take_eager__rewrite(@rows_joined, @eager_parts)
+      target.take_terms__where(@where_columns, @where_bind_counts, @where_joins)
       target.take_having(@having, @having_binds, @includes)
       target.take_nested_includes(@include_paths)
       target.take_select(@select_columns, @select_names)
@@ -1372,11 +1408,13 @@ module Cybertrain
       nil
     end
 
-    # The rest of copy_chain_to: the order's binds, whether reorder set it,
-    # what unscope took off and whether offset was asked for.
-    def take_order__order(binds, reordered, parts, offset_given)
+    # The rest of copy_chain_to: the order's binds and associations, whether
+    # reorder set it, what unscope took off and whether an offset was set.
+    def take_order__order(binds, joins, reordered, parts, offset_given)
       @order_binds.clear
       Relation.append_binds(@order_binds, binds)
+      @order_joins.clear
+      joins.each { |name| @order_joins << name }
       @reordered = reordered
       @unscoped_parts.clear
       parts.each { |part| @unscoped_parts << part }
@@ -1385,11 +1423,13 @@ module Cybertrain
     end
 
     # The rest of copy_chain_to: what take_chain's terms are about, copied.
-    def take_terms__where(columns, counts)
+    def take_terms__where(columns, counts, joins)
       @where_columns.clear
       columns.each { |c| @where_columns << c }
       @where_bind_counts.clear
       counts.each { |n| @where_bind_counts << n }
+      @where_joins.clear
+      joins.each { |names| @where_joins << names }
       nil
     end
 
@@ -1670,6 +1710,7 @@ module Cybertrain
       found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
       @limit = per
       @offset = skip
+      @offset_given = true
       Page.new(n, per, found.size > per)
     end
 

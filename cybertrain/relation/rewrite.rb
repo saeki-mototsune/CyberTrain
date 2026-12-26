@@ -41,6 +41,7 @@ module Cybertrain
       wheres = Array.new(0) { "" }
       names = Array.new(0) { "" }
       counts = Array.new(0) { 0 }
+      joins = Array.new(0) { "" }
       binds = Cast.empty_binds
       at = 0
       i = 0
@@ -53,6 +54,7 @@ module Cybertrain
           wheres << @wheres[i]
           names << name
           counts << size
+          joins << @where_joins[i]
           j = at
           while j < at + size
             binds << @binds[j]
@@ -64,7 +66,7 @@ module Cybertrain
       end
       @wheres = wheres
       @binds = binds
-      take_terms__where(names, counts)
+      take_terms__where(names, counts, joins)
     end
 
     # invert_where: the conditions so far, negated as a whole.
@@ -211,7 +213,6 @@ module Cybertrain
         @having_binds.clear
       else unscope_column__rewrite(part[6, part.size - 6].to_s)
       end
-      @named_joins.clear if @wheres.empty? && @order == ""
       nil
     end
 
@@ -319,9 +320,9 @@ module Cybertrain
       out
     end
 
-    # Hands this relation's chain to `target`, a relation of `table`. All
-    # that may be refused comes before the first change; the copies are for
-    # a relation merged into itself.
+    # Hands this relation's chain to `target`, a relation of `table`. It is
+    # put together on a relation of its own, so that a merge that raises
+    # changes nothing, and a relation may be merged into itself.
     def give_merge__rewrite(target, table)
       same = table == @table
       unless same
@@ -333,43 +334,37 @@ module Cybertrain
                                "write includes(association: ...) there"
         end
       end
-      parts = @unscoped_parts.map { |part| part }
-      joins = @joins.map { |join| join }
-      tables = @join_tables.map { |name| name }
-      named = same ? @named_joins.map { |name| name } : Array.new(0) { "" }
-      eager = @eager_parts.map { |part| part }
-      columns_added = @select_columns.map { |name| name }
-      names_added = @select_names.map { |name| name }
-      includes = @includes.map { |name| name }
-      paths = @include_paths.map { |path| path }
-      lock = @lock
-      limit = @limit
-      offset = @offset
-      offset_given = @offset_given
-      rows_joined = @rows_joined
-      having = @having
-      having_binds = Cast.empty_binds
-      Relation.append_binds(having_binds, @having_binds)
-      target.check_merged_joins__rewrite(parts, joins, tables, named)
+      # The associations of another model are not looked up in the target's.
       own = same ? OWN : Relation.quote_ident(@table) + "."
       wheres = @wheres.map { |sql| sql.gsub(OWN, own) }
       columns = @where_columns.map { |name| same ? name : Relation.merged_column__rewrite(@table, table, name) }
-      counts = @where_bind_counts.map { |n| n }
-      binds = Cast.empty_binds
-      Relation.append_binds(binds, @binds)
+      joins = @where_joins.map { |names| same ? names : "" }
+      order_joins = @order_joins.select { |_name| same }
       given = Cast.empty_hash
       @create_with.each { |k, v| given[k] = v } if same
-      order_binds = Cast.empty_binds
-      Relation.append_binds(order_binds, @order_binds)
-      order = @order.gsub(OWN, own)
-      parts.each { |part| target.unscope_part__rewrite(part) }
-      target.take_merged_joins__rewrite(joins, tables, named)
-      target.take_merged_terms__rewrite(wheres, columns, counts, binds, given)
-      target.take_merged_order__rewrite(order, order_binds, @reordered)
-      target.take_merged_window__rewrite(limit, offset, offset_given, @distinct, @none, @keyset_paged)
-      target.take_merged_rest__rewrite(having, having_binds, lock)
-      target.merge_eager__rewrite(rows_joined, eager)
-      target.take_merged_loads__rewrite(columns_added, names_added, includes, paths) if same
+      merged = Relation.new(table)
+      target.copy_chain_to(merged)
+      merged.take_create_with__rewrite(target.create_with_attrs)
+      @unscoped_parts.each { |part| merged.unscope_part__rewrite(part) }
+      merged.take_merged_joins__rewrite(@joins, @join_tables)
+      merged.take_merged_terms__rewrite(wheres, columns, @where_bind_counts, joins, @binds, given)
+      merged.take_merged_order__rewrite(@order.gsub(OWN, own), @order_binds, order_joins, @reordered)
+      merged.take_merged_window__rewrite(@limit, @offset, @offset_given, @distinct, @none, @keyset_paged)
+      merged.take_merged_rest__rewrite(@having, @having_binds, @lock)
+      merged.merge_eager__rewrite(@rows_joined, @eager_parts)
+      merged.take_merged_loads__rewrite(@select_columns, @select_names, @includes, @include_paths) if same
+      merged.named_joins__rewrite.each do |name|
+        target.check_joined_as__rewrite(name, merged.join_fragments, merged.join_table_names)
+      end
+      merged.copy_chain_to(target)
+      target.take_create_with__rewrite(merged.create_with_attrs)
+      nil
+    end
+
+    # What build takes from the conditions, copied.
+    def take_create_with__rewrite(given)
+      @create_with = Cast.empty_hash
+      given.each { |k, v| @create_with[k] = v }
       nil
     end
 
@@ -381,25 +376,9 @@ module Cybertrain
       name.start_with?(table + ".") ? name[table.size + 1, name.size].to_s : name
     end
 
-    # Raises, before anything here changes, where take_merged_joins__rewrite
-    # would once `parts` are off: it is tried on a relation with these joins.
-    def check_merged_joins__rewrite(parts, joins, tables, named)
-      trial = Relation.new(@table)
-      trial.take_joins(@joins, @join_tables)
-      trial.take_eager__rewrite(@rows_joined, @eager_parts, Array.new(0) { "" })
-      parts.each do |part|
-        trial.unscope_part__rewrite(part) if %w[eager_load joins left_outer_joins left_joins].include?(part)
-      end
-      trial.take_merged_joins__rewrite(joins, tables, Array.new(0) { "" })
-      names = @named_joins + named
-      names.each { |name| check_joined_as__rewrite(name, trial.join_fragments, trial.join_table_names) }
-      nil
-    end
-
     # The joins of a merged relation, each once; another join of a table
     # already here raises, as in add_join.
-    def take_merged_joins__rewrite(joins, tables, named)
-      named.each { |name| @named_joins << name unless @named_joins.include?(name) }
+    def take_merged_joins__rewrite(joins, tables)
       return nil if joins.empty?
 
       own = Array.new(0) { "" }
@@ -427,26 +406,28 @@ module Cybertrain
                            "which are not supported; use a JOIN clause String)"
     end
 
-    def take_merged_terms__rewrite(wheres, columns, counts, binds, given)
+    def take_merged_terms__rewrite(wheres, columns, counts, joins, binds, given)
       drop_preloaded
       drop_terms__rewrite(columns, @wheres.size)
       Relation.append_binds(@binds, binds)
       i = 0
       while i < wheres.size
         add_term__where(wheres[i], columns[i], counts[i])
+        name_terms__where(@wheres.size - 1, joins[i])
         i += 1
       end
       given.each { |k, v| @create_with[k] = v }
       nil
     end
 
-    def take_merged_order__rewrite(order, binds, reordered)
+    def take_merged_order__rewrite(order, binds, joins, reordered)
       if reordered
         clear_order__order
         @reordered = true
       end
       append_order__order(order)
       Relation.append_binds(@order_binds, binds)
+      joins.each { |name| @order_joins << name }
       nil
     end
 
@@ -477,14 +458,11 @@ module Cybertrain
       nil
     end
 
-    # The rest of copy_chain_to: what eager_load added, and the associations
-    # named, copied.
-    def take_eager__rewrite(rows_joined, parts, named)
+    # The rest of copy_chain_to: what eager_load added, copied.
+    def take_eager__rewrite(rows_joined, parts)
       @rows_joined = rows_joined
       @eager_parts.clear
       parts.each { |part| @eager_parts << part }
-      @named_joins.clear
-      named.each { |name| @named_joins << name }
       nil
     end
 
@@ -575,17 +553,16 @@ module Cybertrain
       at.nil? ? join : join[at + 4, join.size].to_s
     end
 
-    # Notes that a condition or the order goes by the association `name`.
-    def name_join__rewrite(name)
-      return nil if association_table__where(name) == ""
-
-      check_joined_as__rewrite(name, @joins, @join_tables)
-      @named_joins << name unless @named_joins.include?(name)
-      nil
+    # The associations that a condition or the order goes by.
+    def named_joins__rewrite
+      names = Array.new(0) { "" }
+      @where_joins.each { |list| list.split(",").each { |name| names << name } }
+      @order_joins.each { |name| names << name }
+      names
     end
 
     def check_named_joins__rewrite
-      @named_joins.each { |name| check_joined_as__rewrite(name, @joins, @join_tables) }
+      named_joins__rewrite.each { |name| check_joined_as__rewrite(name, @joins, @join_tables) }
       nil
     end
 
