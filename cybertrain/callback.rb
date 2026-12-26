@@ -18,7 +18,21 @@ module Cybertrain
     # line runs.
     CLOSURE_NAME = /\A(?:prepend_|append_)?(?:before|after|around)_action_l\d+(?:_\d+)?__/
 
+    # Rails' name of the forgery check, the first callback of every chain
+    # (Controller.chain_for): declared again and skipped as any other, and run
+    # by Controller#run_one itself, not through the generated table.
+    FORGERY_CHECK = :verify_authenticity_token
+    # An action no controller has: what an empty `only:` of a skip lists.
+    NO_ACTION = :"no action"
+
     attr_reader :kind, :name, :block, :limit_id, :basic_id, :browser_id
+
+    # What a failed forgery check does: `:exception`, `:null_session` or
+    # `:reset_session` (Controller.protect_from_forgery's `with:`), `:none` on
+    # a line without one, which keeps its parent's, and on every other
+    # callback.
+    # @return [Symbol]
+    attr_reader :forgery_with
 
     # The `if:` and `unless:` methods, dispatched through the controller's
     # generated callback_condition?(name).
@@ -48,6 +62,7 @@ module Cybertrain
       @conditional = false
       @narrowed_by = Array.new(0) { self }
       @replaces = false
+      @forgery_with = :none
     end
 
     # Notes a declaration's name: one by a method's name takes the place of
@@ -56,6 +71,17 @@ module Cybertrain
     def note_name
       @replaces = !@name.to_s.match?(CLOSURE_NAME)
       nil
+    end
+
+    # @return [nil]
+    def note_forgery_with(strategy)
+      @forgery_with = strategy
+      nil
+    end
+
+    # Whether it is the forgery check, or a skip of it.
+    def forgery_check?
+      @kind == :before && @name == FORGERY_CHECK
     end
 
     # Whether declaring it takes an earlier callback of its name out.
@@ -98,6 +124,7 @@ module Cybertrain
     def narrowed(skip)
       copy = Callback.new(@kind, @name, @block, @only, @except, @limit_id, @basic_id, @browser_id)
       copy.add_conditions(@if_names, @unless_names, @conditional)
+      copy.note_forgery_with(@forgery_with)
       @narrowed_by.each { |s| copy.narrowed_by << s }
       copy.narrowed_by << skip
       copy
@@ -156,15 +183,15 @@ module Cybertrain
     end
   end
 
-  # One rescue_from declaration. The exception class is kept by name and
+  # One rescue_from line. The exception classes are kept by name and
   # compared with the names of the raised class and its ancestors
   # (Controller.rescue_index); `exact` limits it to the raised class's own
   # name.
   class RescueHandler
-    attr_reader :class_name, :with, :block, :exact
+    attr_reader :class_names, :with, :block, :exact
 
-    def initialize(class_name, with, block, exact)
-      @class_name = class_name
+    def initialize(class_names, with, block, exact)
+      @class_names = class_names
       @with = with
       @block = block
       @exact = exact

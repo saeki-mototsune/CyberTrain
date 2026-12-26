@@ -29,6 +29,17 @@ module Gen
       router.add_action("GET", "/kids/kept", "kids_kept") { |ctx| RoleKidsController.new(ctx).process(:kept) { |c| c.kept } }
       router.add_action("GET", "/nested", "nested") { |ctx| NestedController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("GET", "/nested/show", "nested_show") { |ctx| NestedController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/forms", "forms") { |ctx| FormsController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("POST", "/forms", "") { |ctx| FormsController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("GET", "/forms/new", "new_form") { |ctx| FormsController.new(ctx).process(:new) { |c| c.new_action } }
+      router.add_action("GET", "/forms/missing", "forms_missing") { |ctx| FormsController.new(ctx).process(:missing) { |c| c.missing } }
+      router.add_action("GET", "/forms/keyed", "forms_keyed") { |ctx| FormsController.new(ctx).process(:keyed) { |c| c.keyed } }
+      router.add_action("GET", "/forms/beyond", "forms_beyond") { |ctx| FormsController.new(ctx).process(:beyond) { |c| c.beyond } }
+      router.add_action("POST", "/forms/open", "forms_open") { |ctx| FormsController.new(ctx).process(:open) { |c| c.open } }
+      router.add_action("POST", "/form_kids", "form_kids") { |ctx| FormKidsController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("GET", "/form_kids/new", "new_form_kid") { |ctx| FormKidsController.new(ctx).process(:new) { |c| c.new_action } }
+      router.add_action("GET", "/old_forms/new", "new_old_form") { |ctx| OldFormsController.new(ctx).process(:new) { |c| c.new_action } }
+      router.add_action("POST", "/hooks", "hooks") { |ctx| HooksController.new(ctx).process(:create) { |c| c.create } }
       router.add_action("GET", "/admin/closures", "admin_closures") { |ctx| Admin::ClosuresController.new(ctx).process(:index) { |c| c.index } }
       router
     end
@@ -86,6 +97,26 @@ module Gen
       when "nested_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/nested", options)
       when "nested_show_path" then Cybertrain::Gen.with_options("/nested/show", options)
       when "nested_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/nested/show", options)
+      when "forms_path" then Cybertrain::Gen.with_options("/forms", options)
+      when "forms_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms", options)
+      when "new_form_path" then Cybertrain::Gen.with_options("/forms/new", options)
+      when "new_form_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms/new", options)
+      when "forms_missing_path" then Cybertrain::Gen.with_options("/forms/missing", options)
+      when "forms_missing_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms/missing", options)
+      when "forms_keyed_path" then Cybertrain::Gen.with_options("/forms/keyed", options)
+      when "forms_keyed_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms/keyed", options)
+      when "forms_beyond_path" then Cybertrain::Gen.with_options("/forms/beyond", options)
+      when "forms_beyond_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms/beyond", options)
+      when "forms_open_path" then Cybertrain::Gen.with_options("/forms/open", options)
+      when "forms_open_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/forms/open", options)
+      when "form_kids_path" then Cybertrain::Gen.with_options("/form_kids", options)
+      when "form_kids_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/form_kids", options)
+      when "new_form_kid_path" then Cybertrain::Gen.with_options("/form_kids/new", options)
+      when "new_form_kid_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/form_kids/new", options)
+      when "new_old_form_path" then Cybertrain::Gen.with_options("/old_forms/new", options)
+      when "new_old_form_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/old_forms/new", options)
+      when "hooks_path" then Cybertrain::Gen.with_options("/hooks", options)
+      when "hooks_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/hooks", options)
       when "admin_closures_path" then Cybertrain::Gen.with_options("/admin/closures", options)
       when "admin_closures_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/closures", options)
       else raise ArgumentError, "unknown route helper '#{name}'"
@@ -297,6 +328,86 @@ module Gen
 
     def nested_show_url(options = {})
       Cybertrain.url_root + nested_show_path(options)
+    end
+
+    def forms_path(options = {})
+      Cybertrain::Gen.with_options("/forms", options)
+    end
+
+    def forms_url(options = {})
+      Cybertrain.url_root + forms_path(options)
+    end
+
+    def new_form_path(options = {})
+      Cybertrain::Gen.with_options("/forms/new", options)
+    end
+
+    def new_form_url(options = {})
+      Cybertrain.url_root + new_form_path(options)
+    end
+
+    def forms_missing_path(options = {})
+      Cybertrain::Gen.with_options("/forms/missing", options)
+    end
+
+    def forms_missing_url(options = {})
+      Cybertrain.url_root + forms_missing_path(options)
+    end
+
+    def forms_keyed_path(options = {})
+      Cybertrain::Gen.with_options("/forms/keyed", options)
+    end
+
+    def forms_keyed_url(options = {})
+      Cybertrain.url_root + forms_keyed_path(options)
+    end
+
+    def forms_beyond_path(options = {})
+      Cybertrain::Gen.with_options("/forms/beyond", options)
+    end
+
+    def forms_beyond_url(options = {})
+      Cybertrain.url_root + forms_beyond_path(options)
+    end
+
+    def forms_open_path(options = {})
+      Cybertrain::Gen.with_options("/forms/open", options)
+    end
+
+    def forms_open_url(options = {})
+      Cybertrain.url_root + forms_open_path(options)
+    end
+
+    def form_kids_path(options = {})
+      Cybertrain::Gen.with_options("/form_kids", options)
+    end
+
+    def form_kids_url(options = {})
+      Cybertrain.url_root + form_kids_path(options)
+    end
+
+    def new_form_kid_path(options = {})
+      Cybertrain::Gen.with_options("/form_kids/new", options)
+    end
+
+    def new_form_kid_url(options = {})
+      Cybertrain.url_root + new_form_kid_path(options)
+    end
+
+    def new_old_form_path(options = {})
+      Cybertrain::Gen.with_options("/old_forms/new", options)
+    end
+
+    def new_old_form_url(options = {})
+      Cybertrain.url_root + new_old_form_path(options)
+    end
+
+    def hooks_path(options = {})
+      Cybertrain::Gen.with_options("/hooks", options)
+    end
+
+    def hooks_url(options = {})
+      Cybertrain.url_root + hooks_path(options)
     end
 
     def admin_closures_path(options = {})

@@ -42,4 +42,6 @@ ok   an allow_browser's and a rate_limit's lambdas are methods; another block: i
 ok   a rate_limit in a concern's included block gives the includer its tables
 ok   a rate_limit naming an undefined method, or a String, is refused with its line
 ok   rate_limit options inside a String are not options, and nil names no method
-44 tests, 182 assertions, 0 failures
+ok   a class with def new gets the new_action the routes call, one with a concern's too
+ok   controllers under ActionController::API defer the CSRF check, and a jobs page under one declares it
+46 tests, 189 assertions, 0 failures

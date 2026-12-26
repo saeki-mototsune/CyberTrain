@@ -1,0 +1,25 @@
+ok   ActionController::Base and ::API are controllers of their own
+ok   protect_from_forgery with: :exception is the protection every controller has
+ok   with: :null_session runs the action without the visitor's session, flash and cookies
+ok   without with: the parent's way stays, and only: leaves the other actions unchecked
+ok   with: :reset_session empties the visitor's session
+ok   the check stands where it is declared; prepend: true puts it first
+ok   the conditions of protect_from_forgery and of a skip decide per request
+ok   skip_before_action :verify_authenticity_token is skip_forgery_protection
+ok   a skip with an empty only: skips nothing
+ok   a rescue_from of InvalidAuthenticityToken answers; one of StandardError is not asked
+ok   ActionController::API has no check unless it declares one
+ok   protect_from_forgery refuses what it cannot honour
+ok   allow_unauthenticated_access only: [] opens no action, nil all of them
+ok   rescue_from takes several classes, and names as Strings
+ok   rescue_from refuses a line without a handler, and what is no class
+ok   an exception with a status of its own answers it when nothing rescues it
+ok   the 404 drops a redirect written before it, and a rescue_from still comes first
+ok   the 404 is logged as a client's error
+ok   a format nothing answers goes to a rescue_from of UnknownFormat
+ok   a reached limit goes to a rescue_from of TooManyRequests
+ok   rate_limit keeps scope: and name:, and refuses what it cannot honour
+ok   allow_browser takes if:
+ok   helper and wrap_parameters false are declarations; the rest is refused
+ok   Rails.env and Rails.logger are CyberTrain's
+24 tests, 80 assertions, 0 failures

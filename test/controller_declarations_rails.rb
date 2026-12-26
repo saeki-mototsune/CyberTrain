@@ -1,0 +1,557 @@
+require "stringio"
+require "cybertrain/db"
+require "cybertrain/test"
+require "cybertrain/test/client"
+require "cybertrain/controller"
+require "cybertrain/rails_names"
+require "cybertrain/rate_limit"
+require "cybertrain/model"
+require "cybertrain/middleware/session_store"
+require "cybertrain/middleware/csrf_protection"
+require "cybertrain/middleware/error_pages"
+require "cybertrain/router"
+
+# The declarations of a Rails controller other than its callbacks: the names
+# of ActionController, rescue_from's forms, protect_from_forgery, skips with
+# an empty only:, rate_limit's scope:, and the statuses of exceptions nothing
+# rescues. The case tables are written by hand here; gen's are tested in
+# test/gen_callbacks.rb. CSRF is driven through the production order
+# (SessionStore -> CsrfProtection -> Router).
+
+# The log lines have the time in them.
+Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
+
+CDR_TRAIL = []
+
+class CdrBase < ActionController::Base
+  def view_assigns = {}
+
+  def token
+    session[:seen] = "yes"
+    flash[:notice] = "hello"
+    cookies[:theme] = "dark"
+    render plain: session.csrf_token!
+  end
+
+  def show
+    render plain: "seen=#{session[:seen]} notice=#{flash[:notice]} theme=#{cookies[:theme]}"
+  end
+
+  def write
+    before = "seen=#{session[:seen]} notice=#{flash[:notice]} theme=#{cookies[:theme]}"
+    session[:seen] = "changed"
+    cookies[:theme] = "light"
+    render plain: before
+  end
+
+  def ping = render(plain: "pong")
+end
+
+# --- forgery ---------------------------------------------------------------
+
+class CdrStrictController < CdrBase
+  protect_from_forgery with: :exception
+end
+
+class CdrNullController < CdrBase
+  protect_from_forgery with: :null_session
+end
+
+# Without with:, the parent's way.
+class CdrNullKidController < CdrNullController
+  protect_from_forgery only: :write
+end
+
+class CdrResetController < CdrBase
+  protect_from_forgery with: :reset_session
+end
+
+# The check stands where the line is written, unless prepended.
+class CdrOrderedController < CdrBase
+  before_action { |_c| CDR_TRAIL << "first" }
+  protect_from_forgery with: :exception
+  before_action { |_c| CDR_TRAIL << "second" }
+end
+
+class CdrPrependedController < CdrBase
+  before_action { |_c| CDR_TRAIL << "first" }
+  protect_from_forgery with: :exception, prepend: true
+end
+
+class CdrConditionController < CdrBase
+  protect_from_forgery with: :exception, unless: :api_key?
+
+  def callback_condition?(name)
+    case name
+    when :api_key? then api_key?
+    else super
+    end
+  end
+
+  private
+
+  def api_key? = request.header("x-key") == "sesame"
+end
+
+class CdrSkipIfController < CdrBase
+  skip_forgery_protection if: :api_key?
+
+  def callback_condition?(name)
+    case name
+    when :api_key? then api_key?
+    else super
+    end
+  end
+
+  private
+
+  def api_key? = request.header("x-key") == "sesame"
+end
+
+class CdrSkipNameController < CdrBase
+  skip_before_action :verify_authenticity_token, only: %i[write]
+end
+
+# A skip whose list turned out empty skips nothing.
+class CdrSkipNoneController < CdrBase
+  skip_before_action :verify_authenticity_token, only: []
+end
+
+class CdrSkipNone2Controller < CdrBase
+  skip_forgery_protection only: []
+end
+
+# Declared again below a skip.
+class CdrAgainController < CdrSkipNameController
+  protect_from_forgery with: :exception
+end
+
+class CdrRescuedController < CdrBase
+  rescue_from ActionController::InvalidAuthenticityToken do |c, e|
+    c.render plain: "stale form: #{e.message}", status: :unprocessable_content
+  end
+end
+
+# A handler of StandardError is not asked for what was never an exception.
+class CdrStandardController < CdrBase
+  rescue_from(StandardError) { |c, e| c.render plain: "standard #{e.class.name}", status: 500 }
+end
+
+class CdrApiController < ActionController::API
+  def view_assigns = {}
+  def write = render(plain: "api wrote")
+end
+
+class CdrApiCheckedController < CdrApiController
+  protect_from_forgery with: :exception
+end
+
+CDR_ROUTER = Cybertrain::Router.new
+
+def cdr_draw(path, &handler)
+  CDR_ROUTER.add_action("GET", path, &handler)
+  CDR_ROUTER.add_action("POST", path, &handler)
+end
+
+cdr_draw("/token") { |ctx| CdrStrictController.new(ctx).process(:token) { |c| c.token } }
+cdr_draw("/show") { |ctx| CdrStrictController.new(ctx).process(:show) { |c| c.show } }
+cdr_draw("/strict") { |ctx| CdrStrictController.new(ctx).process(:write) { |c| c.write } }
+cdr_draw("/null") { |ctx| CdrNullController.new(ctx).process(:write) { |c| c.write } }
+cdr_draw("/null_kid") { |ctx| CdrNullKidController.new(ctx).process(:write) { |c| c.write } }
+cdr_draw("/null_kid_ping") { |ctx| CdrNullKidController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/reset") { |ctx| CdrResetController.new(ctx).process(:show) { |c| c.show } }
+cdr_draw("/ordered") { |ctx| CdrOrderedController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/prepended") { |ctx| CdrPrependedController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/condition") { |ctx| CdrConditionController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/skip_if") { |ctx| CdrSkipIfController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/skip_name") { |ctx| CdrSkipNameController.new(ctx).process(:write) { |c| c.write } }
+cdr_draw("/skip_name_ping") { |ctx| CdrSkipNameController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/skip_none") { |ctx| CdrSkipNoneController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/skip_none2") { |ctx| CdrSkipNone2Controller.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/again") { |ctx| CdrAgainController.new(ctx).process(:write) { |c| c.write } }
+cdr_draw("/rescued") { |ctx| CdrRescuedController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/standard") { |ctx| CdrStandardController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/api") { |ctx| CdrApiController.new(ctx).process(:write) { |c| c.write } }
+cdr_draw("/api_checked") { |ctx| CdrApiCheckedController.new(ctx).process(:write) { |c| c.write } }
+
+CDR_APP = Cybertrain::SessionStore.new(Cybertrain::CsrfProtection.new(CDR_ROUTER), secret: "declarations-secret")
+
+def cdr_client
+  client = Cybertrain::Test::Client.new(CDR_APP)
+  client.get("/token")
+  client
+end
+
+def cdr_post(path, headers = {})
+  res = cdr_client.post(path, {}, headers)
+  "#{res.status} #{res.body}"
+end
+
+REJECTED = "403 Invalid authenticity token"
+
+test "ActionController::Base and ::API are controllers of their own" do
+  assert_equal "Cybertrain::Controller", ActionController::Base.superclass.name
+  assert_equal "Cybertrain::Controller", ActionController::API.superclass.name
+  assert_equal ["CdrStrictController", "CdrBase", "ActionController::Base", "Cybertrain::Controller"],
+               Cybertrain::Controller.lineage(CdrStrictController)
+end
+
+test "protect_from_forgery with: :exception is the protection every controller has" do
+  assert_equal REJECTED, cdr_post("/strict")
+  client = Cybertrain::Test::Client.new(CDR_APP)
+  token = client.get("/token").body
+  assert_equal 200, client.post("/strict", { "authenticity_token" => token }).status
+end
+
+test "with: :null_session runs the action without the visitor's session, flash and cookies" do
+  client = cdr_client
+  res = client.post("/null", {})
+  assert_equal "seen= notice= theme=", res.body
+  assert_equal [], res.cookies
+  # Nothing was written back: the visitor's own are as they were.
+  assert_equal "seen=yes notice=hello theme=dark", client.get("/show").body
+end
+
+test "without with: the parent's way stays, and only: leaves the other actions unchecked" do
+  assert_equal "200 seen= notice= theme=", cdr_post("/null_kid")
+  assert_equal "200 pong", cdr_post("/null_kid_ping")
+end
+
+test "with: :reset_session empties the visitor's session" do
+  client = cdr_client
+  assert_equal "seen= notice= theme=dark", client.post("/reset", {}).body
+  assert_equal "seen= notice= theme=dark", client.get("/show").body
+end
+
+test "the check stands where it is declared; prepend: true puts it first" do
+  CDR_TRAIL.clear
+  assert_equal REJECTED, cdr_post("/ordered")
+  assert_equal ["first"], CDR_TRAIL
+  CDR_TRAIL.clear
+  assert_equal REJECTED, cdr_post("/prepended")
+  assert_equal [], CDR_TRAIL
+end
+
+test "the conditions of protect_from_forgery and of a skip decide per request" do
+  assert_equal REJECTED, cdr_post("/condition")
+  assert_equal "200 pong", cdr_post("/condition", { "x-key" => "sesame" })
+  assert_equal REJECTED, cdr_post("/skip_if")
+  assert_equal "200 pong", cdr_post("/skip_if", { "x-key" => "sesame" })
+end
+
+test "skip_before_action :verify_authenticity_token is skip_forgery_protection" do
+  assert_equal "200 seen=yes notice=hello theme=dark", cdr_post("/skip_name")
+  assert_equal REJECTED, cdr_post("/skip_name_ping")
+  assert_equal REJECTED, cdr_post("/again")
+end
+
+test "a skip with an empty only: skips nothing" do
+  assert_equal REJECTED, cdr_post("/skip_none")
+  assert_equal REJECTED, cdr_post("/skip_none2")
+end
+
+test "a rescue_from of InvalidAuthenticityToken answers; one of StandardError is not asked" do
+  assert_equal "422 stale form: Can't verify CSRF token authenticity.", cdr_post("/rescued")
+  assert_equal REJECTED, cdr_post("/standard")
+end
+
+test "ActionController::API has no check unless it declares one" do
+  assert_equal "200 api wrote", cdr_post("/api")
+  assert_equal REJECTED, cdr_post("/api_checked")
+end
+
+test "protect_from_forgery refuses what it cannot honour" do
+  e = assert_raises("ArgumentError") { CdrBase.protect_from_forgery(with: :nothing) }
+  assert_equal "protect_from_forgery with: takes :exception, :null_session or :reset_session (got :nothing)", e
+  e = assert_raises("ArgumentError") { CdrBase.protect_from_forgery(store: :cookie) }
+  assert_equal "protect_from_forgery store: takes :session, where the token is kept (got :cookie)", e
+end
+
+# --- skips with an empty list ------------------------------------------------
+
+class CdrGuardedController < ActionController::Base
+  before_action :require_authentication
+
+  def view_assigns = {}
+  def index = render(plain: "index")
+
+  def run_callback(name)
+    case name
+    when :require_authentication then require_authentication
+    else super
+    end
+  end
+
+  private
+
+  def require_authentication = head(:unauthorized)
+end
+
+class CdrEmptySkipController < CdrGuardedController
+  skip_before_action :require_authentication, only: []
+end
+
+class CdrEmptyOpenController < CdrGuardedController
+  allow_unauthenticated_access only: []
+end
+
+class CdrNilOpenController < CdrGuardedController
+  allow_unauthenticated_access only: nil, except: []
+end
+
+def cdr_context(path = "/x", headers = {})
+  Cybertrain::Context.new(Cybertrain::Request.new("GET", path, headers, "", ""))
+end
+
+def cdr_status(controller) = controller.response.status
+
+test "allow_unauthenticated_access only: [] opens no action, nil all of them" do
+  c = CdrEmptySkipController.new(cdr_context)
+  c.process(:index) { |x| x.index }
+  assert_equal 401, cdr_status(c)
+  c = CdrEmptyOpenController.new(cdr_context)
+  c.process(:index) { |x| x.index }
+  assert_equal 401, cdr_status(c)
+  c = CdrNilOpenController.new(cdr_context)
+  c.process(:index) { |x| x.index }
+  assert_equal 200, cdr_status(c)
+end
+
+# --- rescue_from ---------------------------------------------------------------
+
+class CdrTeapot < StandardError; end
+class CdrKettle < StandardError; end
+
+class CdrRescuesController < ActionController::Base
+  class Gone < StandardError; end
+
+  rescue_from CdrTeapot, CdrKettle, with: :pot
+  rescue_from "Gone", "::CdrNever", with: :gone
+  rescue_from "ActionController::ParameterMissing", with: :missing
+  rescue_from "Cybertrain::QueryMalformed" do |c, _e|
+    c.render plain: "query", status: :bad_request
+  end
+
+  def view_assigns = {}
+  def teapot = raise(CdrTeapot, "tea")
+  def kettle = raise(CdrKettle, "water")
+  def gone_action = raise(Gone, "bye")
+  def missing_action = params.require(:post)
+  def query = raise(Cybertrain::QueryMalformed, "odd")
+
+  def run_callback(name)
+    case name
+    when :pot then pot(rescued_exception)
+    when :gone then gone
+    when :missing then missing
+    else super
+    end
+  end
+
+  private
+
+  def pot(error) = render(plain: "pot #{error.message}", status: 418)
+  def gone = render(plain: "gone", status: :gone)
+  def missing = render(plain: "missing", status: :bad_request)
+end
+
+def cdr_answer(controller) = "#{controller.response.status} #{controller.response.body}"
+
+test "rescue_from takes several classes, and names as Strings" do
+  c = CdrRescuesController.new(cdr_context)
+  c.process(:teapot) { |x| x.teapot }
+  assert_equal "418 pot tea", cdr_answer(c)
+  c = CdrRescuesController.new(cdr_context)
+  c.process(:kettle) { |x| x.kettle }
+  assert_equal "418 pot water", cdr_answer(c)
+  c = CdrRescuesController.new(cdr_context)
+  c.process(:gone_action) { |x| x.gone_action }
+  assert_equal "410 gone", cdr_answer(c)
+  c = CdrRescuesController.new(cdr_context)
+  c.process(:missing_action) { |x| x.missing_action }
+  assert_equal "400 missing", cdr_answer(c)
+  c = CdrRescuesController.new(cdr_context)
+  c.process(:query) { |x| x.query }
+  assert_equal "400 query", cdr_answer(c)
+end
+
+test "rescue_from refuses a line without a handler, and what is no class" do
+  e = assert_raises("ArgumentError") { CdrRescuesController.rescue_from(CdrTeapot) }
+  assert_equal "Need a handler. Pass the with: keyword argument or provide a block.", e
+  e = assert_raises("ArgumentError") { CdrRescuesController.rescue_from(:teapot, with: :pot) }
+  assert_equal ":teapot must be an Exception class or a String referencing an Exception class", e
+end
+
+# --- statuses of what nothing rescues ---------------------------------------------
+
+class CdrRaisesController < ActionController::Base
+  def view_assigns = {}
+  def record = raise(Cybertrain::RecordNotFound, "Couldn't find Post with id=9")
+  def route = raise(ActionController::RoutingError, "Not Found")
+  def format = raise(ActionController::UnknownFormat, "no")
+  def token = raise(ActionController::InvalidAuthenticityToken, "no")
+  def many = raise(ActionController::TooManyRequests, "no")
+  def bad = raise(ActionController::BadRequest, "odd input")
+  def missing = params.require(:post)
+  def other = raise(CdrTeapot, "tea")
+
+  def redirected
+    redirect_to "/elsewhere"
+    raise Cybertrain::RecordNotFound, "late"
+  end
+end
+
+class CdrFindsController < CdrRaisesController
+  rescue_from(Cybertrain::RecordNotFound) { |c, e| c.render plain: "own: #{e.message}", status: 404 }
+end
+
+def cdr_raise(action, &body)
+  c = CdrRaisesController.new(cdr_context)
+  c.process(action, &body)
+  "#{c.response.status} #{c.response.header("Content-Type")} #{c.response.body}"
+end
+
+test "an exception with a status of its own answers it when nothing rescues it" do
+  assert_equal "404 text/plain; charset=utf-8 Not Found", cdr_raise(:record) { |x| x.record }
+  assert_equal "404 text/plain; charset=utf-8 Not Found", cdr_raise(:route) { |x| x.route }
+  assert_equal "406 text/plain; charset=utf-8 Not Acceptable", cdr_raise(:format) { |x| x.format }
+  assert_equal "403 text/plain; charset=utf-8 Forbidden", cdr_raise(:token) { |x| x.token }
+  assert_equal "429 text/plain; charset=utf-8 Too Many Requests", cdr_raise(:many) { |x| x.many }
+  assert_equal "400 text/plain; charset=utf-8 odd input", cdr_raise(:bad) { |x| x.bad }
+  assert cdr_raise(:missing) { |x| x.missing }.start_with?("400 ")
+  assert_raises("CdrTeapot") { cdr_raise(:other) { |x| x.other } }
+end
+
+test "the 404 drops a redirect written before it, and a rescue_from still comes first" do
+  c = CdrRaisesController.new(cdr_context)
+  c.process(:redirected) { |x| x.redirected }
+  assert_equal "404 Not Found", cdr_answer(c)
+  assert_nil c.response.header("Location")
+  c = CdrFindsController.new(cdr_context)
+  c.process(:record) { |x| x.record }
+  assert_equal "404 own: Couldn't find Post with id=9", cdr_answer(c)
+end
+
+test "the 404 is logged as a client's error" do
+  out = StringIO.new
+  before = Cybertrain.logger
+  Cybertrain.logger = Cybertrain::Logger.new(out)
+  cdr_raise(:record) { |x| x.record }
+  Cybertrain.logger = before
+  assert_includes out.string, "rejected request (404 Not Found): Couldn't find Post with id=9"
+end
+
+# --- UnknownFormat ---------------------------------------------------------------
+
+class CdrFormatsController < ActionController::Base
+  rescue_from(ActionController::UnknownFormat) { |c, _e| c.render plain: "no such format", status: 406 }
+
+  def view_assigns = {}
+
+  def index
+    respond_to { |format| format.json { render json: {} } }
+  end
+end
+
+test "a format nothing answers goes to a rescue_from of UnknownFormat" do
+  c = CdrFormatsController.new(cdr_context("/x", { "accept" => "text/csv" }))
+  c.process(:index) { |x| x.index }
+  assert_equal "406 no such format", cdr_answer(c)
+end
+
+# --- rate_limit -------------------------------------------------------------------
+
+class CdrLimitedController < ActionController::Base
+  rate_limit to: 1, within: 60, store: :memory, name: nil
+  rescue_from(ActionController::TooManyRequests) { |c, e| c.render plain: "slow down: #{e.message}", status: 429 }
+
+  def view_assigns = {}
+  def index = render(plain: "ok")
+end
+
+class CdrScopedController < ActionController::Base
+  rate_limit to: 5, within: 60, scope: "searches"
+  rate_limit to: 9, within: 60, scope: :searches, name: :long
+end
+
+test "a reached limit goes to a rescue_from of TooManyRequests" do
+  c = CdrLimitedController.new(cdr_context)
+  c.process(:index) { |x| x.index }
+  assert_equal "200 ok", cdr_answer(c)
+  c = CdrLimitedController.new(cdr_context)
+  c.process(:index) { |x| x.index }
+  assert_equal "429 slow down: Rate limit exceeded", cdr_answer(c)
+  refute c.response.header("Retry-After").nil?
+end
+
+test "rate_limit keeps scope: and name:, and refuses what it cannot honour" do
+  limits = Cybertrain::RateLimit.all
+  assert_equal ["searches ", "searches long"],
+               limits[limits.size - 2, 2].map { |l| "#{l.limit_scope} #{l.limit_name}" }
+  e = assert_raises("ArgumentError") { CdrScopedController.rate_limit(to: 1, within: 1, scope: "searches") }
+  assert_includes e, "is already taken in CdrScopedController"
+  e = assert_raises("ArgumentError") { CdrScopedController.rate_limit(to: 1, within: 1, scope: "a:b") }
+  assert_equal "rate_limit scope: may not contain \":\" (got \"a:b\")", e
+  e = assert_raises("ArgumentError") { CdrScopedController.rate_limit(to: 1, within: 1, scope: "a", store: :memory) }
+  assert_includes e, "needs store: :cache"
+  e = assert_raises("ArgumentError") { CdrScopedController.rate_limit(to: 1, within: 1, scope: "cybertrain token") }
+  assert_includes e, "is the framework's"
+end
+
+# --- allow_browser ----------------------------------------------------------------
+
+class CdrBrowsersController < ActionController::Base
+  allow_browser versions: :modern, if: :enforced?
+
+  def view_assigns = {}
+  def index = render(plain: "ok")
+
+  def callback_condition?(name)
+    case name
+    when :enforced? then enforced?
+    else super
+    end
+  end
+
+  private
+
+  def enforced? = request.header("x-enforce") == "1"
+end
+
+CDR_OLD = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/80.0.0.0 Safari/537.36"
+
+test "allow_browser takes if:" do
+  c = CdrBrowsersController.new(cdr_context("/x", { "user-agent" => CDR_OLD }))
+  c.process(:index) { |x| x.index }
+  assert_equal 200, cdr_status(c)
+  c = CdrBrowsersController.new(cdr_context("/x", { "user-agent" => CDR_OLD, "x-enforce" => "1" }))
+  c.process(:index) { |x| x.index }
+  assert_equal 406, cdr_status(c)
+end
+
+# --- helper, wrap_parameters, Rails -------------------------------------------------
+
+module CdrHelper
+end
+
+class CdrPlainController < ActionController::Base
+  helper :all
+  helper CdrHelper, :cdr
+  wrap_parameters false
+end
+
+test "helper and wrap_parameters false are declarations; the rest is refused" do
+  assert_nil CdrPlainController.helper("cdr")
+  e = assert_raises("ArgumentError") { CdrPlainController.helper { 1 } }
+  assert_includes e, "helper takes no block"
+  e = assert_raises("ArgumentError") { CdrPlainController.wrap_parameters(:post) }
+  assert_includes e, "wrap_parameters takes false"
+end
+
+test "Rails.env and Rails.logger are CyberTrain's" do
+  assert_equal Cybertrain.env, Rails.env
+  refute Rails.env.production?
+  assert_equal Cybertrain.logger.object_id, Rails.logger.object_id
+end
+
+Cybertrain::Test.run!

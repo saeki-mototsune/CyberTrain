@@ -85,9 +85,16 @@ module ActiveSupport
     def skip_before_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true) = nil
     def skip_after_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true) = nil
     def skip_around_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true) = nil
-    def rate_limit(to:, within:, only: [], except: [], by: :client_ip, with: nil, if: nil, unless: nil, name: "",
-                   store: :cache, redirect_to: "", alert: "") = nil
-    def rescue_from(klass, with: nil, exact: false, &block) = nil
+    def protect_from_forgery(with: nil, store: :session, only: nil, except: nil, if: nil, unless: nil,
+                             prepend: false) = nil
+    def skip_forgery_protection(only: nil, except: nil, if: nil, unless: nil, raise: false) = nil
+    def allow_unauthenticated_access(only: nil, except: nil, if: nil, unless: nil) = nil
+    def allow_browser(versions:, block: nil, only: nil, except: nil, if: nil, unless: nil) = nil
+    def rate_limit(to:, within:, only: nil, except: nil, by: :client_ip, with: nil, if: nil, unless: nil, name: "",
+                   scope: nil, store: :cache, redirect_to: "", alert: "") = nil
+    def rescue_from(*klasses, with: nil, exact: false, &block) = nil
+    def helper(*names, &block) = nil
+    def wrap_parameters(options) = nil
     def helper_method(*names) = nil
     def layout(name = nil, only: [], except: []) = nil
     def content_security_policy(&block) = nil

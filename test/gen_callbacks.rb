@@ -3,7 +3,10 @@ require "cybertrain/test"
 require "cybertrain/test/client"
 require "cybertrain/router"
 require "cybertrain/controller"
+require "cybertrain/rails_names"
 require "cybertrain/rate_limit"
+require "cybertrain/middleware/session_store"
+require "cybertrain/middleware/csrf_protection"
 require "cybertrain/generator"
 require_relative "fixtures/gen_callbacks/config/routes"
 # Rails' spellings of controller callbacks, through gen: closures made
@@ -154,6 +157,39 @@ test "the last layout counts, and a lambda's nil is the parent's" do
   assert_equal "layouts/second", layout_of(plain, "show")
   closures = ClosuresController.new(visit_context("/closures"))
   assert_equal "layouts/application", layout_of(closures, "index")
+end
+
+test "new and new_action are the new action, whichever the parent has" do
+  assert_equal "200 new form | wrap+ block+ first noted last block- wrap-", visit("/forms/new")
+  assert_equal "200 new form | wrap+ block+ first noted last kid block- wrap-", visit("/form_kids/new")
+  assert_equal "200 old new | wrap+ block+ first noted last block- wrap-", visit("/old_forms/new")
+end
+
+test "a rescue_from line's classes, a concern's and a lambda's" do
+  assert visit("/forms/missing").start_with?("400 noted: ")
+  assert_equal "400 noted: KeyError | wrap+ block+ first noted last", visit("/forms/keyed")
+  assert_equal "404 index: i | wrap+ block+ first noted last", visit("/forms/beyond")
+end
+
+# "STATUS body | trail" of a POST without a token, through the CSRF check.
+def send_form(path)
+  router = Gen::Routes.build(Cybertrain::Router.new)
+  app = Cybertrain::SessionStore.new(Cybertrain::CsrfProtection.new(router), secret: "fixture-secret")
+  res = Cybertrain::Test::Client.new(app).post(path, {})
+  "#{res.status} #{res.body} | #{res.header("X-Trail")}"
+end
+
+test "the forgery check runs where it is declared, a concern's callbacks and skip at the include" do
+  assert_equal "403 Invalid authenticity token | wrap+ block+ block- wrap-", send_form("/forms")
+  assert_equal "200 created | wrap+ block+ first noted last block- wrap-", send_form("/forms?key=form")
+  assert_equal "200 created | wrap+ block+ first noted last block- wrap-", send_form("/forms?key=noted")
+  assert_equal "200 opened | wrap+ block+ first noted last block- wrap-", send_form("/forms/open")
+  assert_equal "200 created | wrap+ block+ first noted last block- wrap-", send_form("/form_kids")
+end
+
+test "a controller under ActionController::API checks no token" do
+  assert_equal "401  | ", send_form("/hooks")
+  assert_equal "200 {\"made\":true} | ", send_form("/hooks?token=t")
 end
 
 Cybertrain::Test.run!

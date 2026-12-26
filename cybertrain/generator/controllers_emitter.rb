@@ -55,7 +55,8 @@ module Cybertrain
         validated.each do |v|
           info = v.controller_info
           out << "\n"
-          helpers = around_source(arounds_with_concerns(info, infos, concerns)) +
+          helpers = new_action_source(info, infos, concerns) +
+                    around_source(arounds_with_concerns(info, infos, concerns)) +
                     condition_source(v.callback_conditions) +
                     layout_source(info, infos, concerns) +
                     helper_methods_source(v.helper_method_defs) +
@@ -66,9 +67,42 @@ module Cybertrain
         end
         unless jobs_page.jobs_path.empty?
           out << "\n"
-          out << jobs_controller_source(jobs_page)
+          out << jobs_controller_source(jobs_page, api?("ApplicationController", infos))
         end
+        out << forgery_source(infos)
         out
+      end
+
+      # `new_action`, which the routes call, for a class whose own `new` (or
+      # whose concern's) is the action; "" for any other. On `self`: a bare
+      # `new` reads as the class's.
+      def self.new_action_source(info, infos, concerns)
+        return "" if info.method_names.include?("new_action")
+
+        named = info.method_names.include?("new")
+        ConcernScan.own_concerns(info, infos, concerns).each do |c|
+          c.concern_defs.each { |d| named = true if d.name == "new" }
+        end
+        named ? "\n  def new_action = self.new\n" : ""
+      end
+
+      # Whether the class's topmost parent is ActionController::API.
+      def self.api?(class_name, infos)
+        info = find(infos, class_name)
+        !info.nil? && CallbackScan.ancestry(info, infos)[0].superclass_name == "ActionController::API"
+      end
+
+      # What lets a request without a valid token reach the controllers under
+      # ActionController::API, which do not check it (docs/design.md D127); ""
+      # without one.
+      def self.forgery_source(infos)
+        names = Array.new(0) { "" }
+        infos.each { |info| names << info.class_name if info.superclass_name == "ActionController::API" }
+        return "" if names.empty?
+
+        "\n# #{names.join(", ")}: ActionController::API controllers check no CSRF token,\n" \
+          "# every other one does (docs/design.md D127).\n" \
+          "Cybertrain::CsrfProtection.defer!\n"
       end
 
       # The jobs page's controller: ApplicationController's layout, CSRF
@@ -77,7 +111,9 @@ module Cybertrain
       # back to the page with a flash notice. `retry`, a Ruby keyword, and
       # the others are `<action>_action` methods (the routes say so); their
       # names differ from JobsPage's, which return other types (NOTES rule 10).
-      def self.jobs_controller_source(page)
+      # `api`: ApplicationController is an ActionController::API, which
+      # checks no token; this page's forms are a browser's.
+      def self.jobs_controller_source(page, api = false)
         path = RoutesEmitter.quote(page.jobs_path)
         guard = page.jobs_before_action
         skip = page.jobs_skip_before_action
@@ -88,6 +124,7 @@ module Cybertrain
         out << "# rows in Cybertrain::JobsPage, in the application's layout, behind its\n"
         out << "# before_action and CSRF protection.\n"
         out << "class CybertrainJobsController < ApplicationController\n"
+        out << "  protect_from_forgery with: :exception, prepend: true\n" if api
         unless guard.empty?
           # Only jobs_page's explicit skip_before_action: (which Mapper
           # refuses without a guard or naming the guard itself) leaves an

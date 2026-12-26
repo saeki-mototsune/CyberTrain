@@ -223,8 +223,10 @@ test "a skip of a callback nothing declares is refused with its line" do
                "its parents or its concerns (raise: false allows it)", msg
   kind = scan_controller("  skip_after_action :a\n")
   assert_includes assert_raises("ArgumentError") { scan.check_skips(kind, [app, kind], [gate]) }, "no after_action :a"
+  # Every controller has the forgery check.
   token = scan_controller("  skip_before_action :verify_authenticity_token\n")
-  assert_includes assert_raises("ArgumentError") { scan.check_skips(token, [app, token], [gate]) }, "(write skip_forgery_protection)"
+  assert_nil scan.check_skips(token, [app, token], [gate])
+  assert_nil scan.check_skip_order(token, [app, token], [gate])
   late = scan_controller("  LIST = {\n    a: 1,\n  }\n  skip_before_action :b\n  before_action :b\n")
   assert_includes assert_raises("ArgumentError") { scan.check_skip_order(late, [app, late], [gate]) }, "stands above"
   above = scan_controller("  skip_before_action :b\n  before_action :b\n")
@@ -237,6 +239,65 @@ test "a skip of a callback nothing declares is refused with its line" do
   # Nothing is known of a parent gen did not scan.
   far = scan_controller("  skip_before_action :typo\n", "PostsController", "Engine::BaseController")
   assert_nil scan.check_skips(far, [far], [gate])
+end
+
+test "the forgery check is a before callback, its skip one of that callback" do
+  info = scan_controller(<<~'RUBY')
+    protect_from_forgery
+    protect_from_forgery with: :null_session, store: :session, prepend: true, if: :form?
+    skip_forgery_protection
+    skip_forgery_protection only: :hook, unless: -> { cookie? }
+    before_action :a
+  RUBY
+  name = "verify_authenticity_token"
+  assert_equal ["protect_from_forgery #{name}|",
+                "protect_from_forgery #{name}|with: :null_session, store: :session, prepend: true, if: :form?",
+                "skip_forgery_protection #{name}|raise: false",
+                "skip_forgery_protection #{name}|only: :hook, unless: :skip_forgery_protection_unless_l5__posts_controller, raise: false",
+                "before_action a|"], decl_words(info)
+  scan = Cybertrain::Gen::CallbackScan
+  assert_equal [3, 2], [scan.callback_count(info.callback_decls), scan.skip_count(info.callback_decls)]
+  # The controller runs it itself: no arm of run_callback, no source to read.
+  assert_equal ["a"], info.callbacks
+  assert_equal "a", running(info, [info], no_concerns, "index")
+end
+
+test "what the forgery check, rate_limit, helper and wrap_parameters do not support is refused with its line" do
+  assert_equal "2: protect_from_forgery using: :header_only is not supported: with: takes :exception, :null_session or " \
+               ":reset_session, and the token is kept in the session",
+               refusal_of("  protect_from_forgery using: :header_only, with: :exception\n")
+  assert_includes refusal_of("  protect_from_forgery with: Stamp\n"), "2: protect_from_forgery with: Stamp is not supported"
+  assert_includes refusal_of("  protect_from_forgery store: :cookie\n"), "store: :cookie is not supported"
+  assert_includes refusal_of("  skip_forgery_protection :all\n"), "2: skip_forgery_protection takes options only (got :all)"
+  assert_equal "2: rate_limit store: Rails.cache is not supported: requests are counted in Cybertrain::Cache " \
+               "(store: :cache, the default) or in the process (store: :memory)",
+               refusal_of("  rate_limit to: 1, within: 60, store: Rails.cache\n")
+  assert_includes refusal_of("  helper do\n    def x = 1\n  end\n"), "2: helper takes no block"
+  assert_includes refusal_of("  helper(:posts) { 1 }\n"), "2: helper takes no block"
+  assert_includes refusal_of("  wrap_parameters :post, include: %i[ title ]\n"), "2: a JSON body's keys are not nested"
+  assert_includes refusal_of("  wrap_parameters(format: [:json])\n"), "2: a JSON body's keys are not nested"
+  scan_controller("  helper :all\n  helper PostsHelper, :other\n  wrap_parameters false\n  wrap_parameters(false)\n" \
+                  "  def x = helper.map { |h| h }\n  def y\n    helper { 1 }\n  end\n")
+end
+
+test "a class method whose default only: [] would skip nothing is refused, not read the other way" do
+  old = "  def self.open_to_all(only: [], except: [])\n    skip_before_action :login, only: only, except: except\n  end\n"
+  assert_equal "2: open_to_all skips for no action when only is its default [], as in Rails (up to CyberTrain 0.6 that was " \
+               "every action); write only: nil for every action", refusal_of(old)
+  assert_includes refusal_of("  def self.a(list = []) = skip_before_action(:login, only: list)\n"), "2: a skips for no action when list"
+  assert_includes refusal_of("  def self.a(only: [])\n    allow_unauthenticated_access only: only\n  end\n"), "2: a skips"
+  scan_controller("  def self.a(only: nil) = skip_before_action(:login, only: only)\n" \
+                  "  def self.b(only: []) = before_action(:login, only: only)\n")
+end
+
+test "both spellings of the new action in one class are refused, and a forgery check of its own" do
+  validate = Cybertrain::Gen::ControllerValidation
+  both = scan_controller("  def new = 1\n\n  def new_action = 2\n")
+  assert_equal "#{SCAN_FILE}:2: PostsController has the `new` action twice, def new and def new_action (line 4); keep one",
+               assert_raises("ArgumentError") { validate.check_new_action(both) }
+  assert_nil validate.check_new_action(scan_controller("  def new = 1\n"))
+  own = scan_controller("  private\n\n  def verify_authenticity_token = nil\n")
+  assert_includes assert_raises("ArgumentError") { validate.check_new_action(own) }, "4: def verify_authenticity_token: "
 end
 
 Cybertrain::Test.run!

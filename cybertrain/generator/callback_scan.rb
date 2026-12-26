@@ -141,6 +141,7 @@ module Cybertrain
         refuse_buried(code, place)
         return nil if decl.nil?
 
+        CallbackScan.refuse_empty_default(decl, @view, @path)
         decl.note_maybe(@left || CallbackScan.modifier_at(code) < code.size)
         decl.note_maybe(CallbackScan.branch_lines(@view).include?(number))
         @decls << decl
@@ -205,11 +206,16 @@ module Cybertrain
       SKIPS = %w[skip_before_action skip_after_action skip_around_action].freeze
       # The other declarations with one line in the callback list.
       LIMITS = %w[rate_limit http_basic_authenticate_with allow_browser].freeze
-      # Those whose if: and unless: go through callback_condition? too.
+      # The declarations of the forgery check, a before callback every
+      # controller has (Cybertrain::Callback::FORGERY_CHECK): one more of it
+      # and a skip.
       FORGERY = %w[protect_from_forgery skip_forgery_protection].freeze
+      FORGERY_CHECK = "verify_authenticity_token"
+      # The framework's own class method that skips a callback.
+      OPENS = %w[allow_unauthenticated_access].freeze
       # Every declaration that adds to a controller's callbacks or handlers.
       CALLED = (BEFORE + AFTER + AROUND + SKIPS + LIMITS + FORGERY +
-                %w[rescue_from allow_unauthenticated_access with_options]).freeze
+                OPENS + %w[rescue_from with_options]).freeze
       # The names ClosureLift makes are its own: the controller reads them as
       # a closure's (Cybertrain::Callback::CLOSURE_NAME), which replaces no
       # earlier callback.
@@ -221,6 +227,14 @@ module Cybertrain
       CALL = /\A(?:self\.)?([a-z_]\w*[?!]?)(?:\z|\(|\s+(?![=.,&|+*\/<>-]))/
       # `send(:before_action, :x)`: a declaration gen would not see.
       SENT = /\A(?:self\.)?(?:send|public_send|__send__)\b.*:(?:\w*_action|rescue_from)\b/
+      # `helper do ... end` and `helper { ... }`.
+      HELPER_BLOCK = /\A(?:self\.)?helper(?:\s*\{|\s+do\b|\(.*\)\s*(?:\{|do\b)|\s+[:A-Z"'].*\s(?:do\b|\{))/m
+      WRAP_PARAMETERS = /\A(?:self\.)?wrap_parameters(?:\s*\(|\s+(?=[:a-zA-Z\["'{*]))(?!\s*false\b)/
+      # `only: only`: a class method's parameter handed on.
+      PASSED_ONLY = /\Aonly:\s*([a-z_]\w*)\z/
+      DEF_LINE = /\A\s*(?:(?:private|public|private_class_method)\s+)?def\s/
+      # A declaration of the forgery check without an argument.
+      BARE_FORGERY = /\A(?:self\.)?(protect_from_forgery|skip_forgery_protection)(?:\s*\z|\s+(?:if|unless)\s)/
       # A block ClosureLift left, which would be no declaration of gen's.
       BARE_BLOCK = /\A(?:self\.)?(?:\w+_action|rescue_from|etag)\s*(?:\{|do\b)/
       # The controllers whose own callbacks are none, so that a skip of a
@@ -238,7 +252,7 @@ module Cybertrain
         rules = ClosureLift.no_rules
         rules << LiftRule.new(BEFORE + AFTER, %w[* & if unless], :self)
         rules << LiftRule.new(AROUND, %w[* & if unless], :around)
-        rules << LiftRule.new(SKIPS + FORGERY, %w[if unless], :self)
+        rules << LiftRule.new(SKIPS + FORGERY + OPENS, %w[if unless], :self)
         rules << LiftRule.new(%w[rescue_from], %w[with &], :argument, "with")
         rules << LiftRule.new(%w[rate_limit], %w[with by if unless], :nothing)
         rules << LiftRule.new(%w[allow_browser], %w[block if unless], :nothing)
@@ -350,6 +364,7 @@ module Cybertrain
         return "after" if AFTER.include?(name)
         return "around" if AROUND.include?(name)
         return "limit" if LIMITS.include?(name)
+        return "before" if FORGERY.include?(macro)
 
         name == "rescue_from" ? "rescue" : ""
       end
@@ -363,7 +378,10 @@ module Cybertrain
           msg = "#{place}: gen does not see a declaration made with send; write it out (before_action :name)"
           raise ArgumentError, msg
         end
+        refuse_unsupported(code, place)
         macro = Unread.macro_at(code, ControllerScan::MACROS + LIMITS)
+        bare = code.match(BARE_FORGERY)
+        macro = bare[1].to_s if bare
         if macro == "" && code.match?(BARE_BLOCK)
           raise ArgumentError, "#{place}: gen could not make a method of this block; write a method and give its name"
         end
@@ -380,7 +398,7 @@ module Cybertrain
         if macro == "layout" && within != ""
           raise ArgumentError, "#{place}: gen reads layout in the class body only, not in the class method #{within}"
         end
-        return nil if kind == "" && !FORGERY.include?(macro)
+        return nil if kind == ""
 
         parts = parts_of(text, macro, code)
         names = Array.new(0) { "" }
@@ -391,17 +409,75 @@ module Cybertrain
           m = part.match(SYMBOL)
           if option != ""
             options << option
+          elsif FORGERY.include?(macro)
+            raise ArgumentError, "#{place}: #{macro} takes options only (got #{part}): with:, only:, except:, if:, unless:"
           elsif m && named
             names << m[1].to_s
           elsif named
             refuse_name(macro, place)
           end
         end
+        read_forgery(macro, options, names, place) if FORGERY.include?(macro)
+        check_store(options, place) if macro == "rate_limit"
         ControllerScan.handler_names(text).each { |n| names << n } if kind == "rescue" || kind == "limit"
         conditions = Array.new(0) { "" }
         read_conditions(macro, options, place, conditions) unless macro == "rate_limit" || kind == "rescue"
         CallbackDecl.new(macro, kind, macro.start_with?("skip_") && named, names, options, conditions, number, place,
                          within, text)
+      end
+
+      # Raises ArgumentError for a declaration of Rails' that would change
+      # nothing here although it asks for something.
+      def self.refuse_unsupported(code, place)
+        if code.match?(HELPER_BLOCK)
+          msg = "#{place}: helper takes no block; write its methods in a module of app/helpers, or in the controller " \
+                "with helper_method :name"
+          raise ArgumentError, msg
+        end
+        return nil unless code.match?(WRAP_PARAMETERS)
+
+        msg = "#{place}: a JSON body's keys are not nested under the controller's name here; read them from params " \
+              "(params.permit(:title)) and delete this line (only wrap_parameters false is taken)"
+        raise ArgumentError, msg
+      end
+
+      FORGERY_WITH = %w[:exception :null_session :reset_session nil].freeze
+      FORGERY_OPTIONS = /\A(?:only|except|if|unless):|\A\*\*/
+
+      # What a line of the forgery check declares or skips, into names, and
+      # `raise: false` into a skip's options: it never raises. Raises
+      # ArgumentError for an option the controller would not honour.
+      def self.read_forgery(macro, options, names, place)
+        names << FORGERY_CHECK
+        if macro == "skip_forgery_protection"
+          options << "raise: false"
+          return nil
+        end
+        options.each do |option|
+          next if option.match?(FORGERY_OPTIONS) || option.start_with?("prepend:") || option == "store: :session"
+          next if option.start_with?("with:") && FORGERY_WITH.include?(option[5, option.size - 5].to_s.strip)
+
+          msg = "#{place}: protect_from_forgery #{option} is not supported: with: takes :exception, :null_session or " \
+                ":reset_session, and the token is kept in the session"
+          raise ArgumentError, msg
+        end
+        nil
+      end
+
+      # Raises ArgumentError for a rate_limit's store: that is not one of
+      # CyberTrain's.
+      def self.check_store(options, place)
+        options.each do |option|
+          next unless option.start_with?("store:")
+
+          value = option[6, option.size - 6].to_s.strip
+          next if value == ":cache" || value == ":memory"
+
+          msg = "#{place}: rate_limit store: #{value} is not supported: requests are counted in Cybertrain::Cache " \
+                "(store: :cache, the default) or in the process (store: :memory)"
+          raise ArgumentError, msg
+        end
+        nil
       end
 
       def self.refuse_name(macro, place)
@@ -499,7 +575,8 @@ module Cybertrain
         decls.each do |d|
           next if d.decl_skip || d.decl_kind == "around" || d.decl_kind == "call"
 
-          d.decl_names.each { |n| names << n unless names.include?(n) }
+          # The controller runs the forgery check itself (Controller#run_one).
+          d.decl_names.each { |n| names << n unless names.include?(n) || n == FORGERY_CHECK }
           next unless d.decl_macro == "rate_limit"
 
           ControllerScan.rate_limit_refs_of(d.decl_place, d.decl_text).each do |ref|
@@ -539,6 +616,31 @@ module Cybertrain
         out
       end
 
+      # Raises ArgumentError for a skip in a class method that is given one
+      # of the method's parameters as its only: and an empty Array as that
+      # parameter's default, as allow_unauthenticated_access of CyberTrain
+      # 0.4 did: an empty only: was "every action" then and is "no action"
+      # now, as in Rails, so the default has to say which.
+      def self.refuse_empty_default(decl, view, path)
+        return nil if decl.decl_within == "" || !(decl.decl_skip || base_skip?(decl))
+
+        name = ""
+        decl.decl_options.each do |option|
+          m = option.match(PASSED_ONLY)
+          name = m[1].to_s if m
+        end
+        return nil if name == ""
+
+        at = decl.decl_line - 1
+        at -= 1 while at > 0 && !view.codes[at].to_s.match?(DEF_LINE)
+        line = view.code_of(at, view.statement_end(at))
+        return nil unless line.match?(/[(,\s]#{name}(?::|\s*=)\s*\[\s*\]/)
+
+        msg = "#{path}:#{view.origin_of(at + 1)}: #{decl.decl_within} skips for no action when #{name} is its default " \
+              "[], as in Rails (up to CyberTrain 0.6 that was every action); write #{name}: nil for every action"
+        raise ArgumentError, msg
+      end
+
       # The names of the class methods in `decls` that declare callbacks or
       # rescue handlers, themselves or through another of them.
       def self.declaring_methods(decls)
@@ -566,7 +668,7 @@ module Cybertrain
       end
 
       # allow_unauthenticated_access, the framework's own class method.
-      def self.base_skip?(decl) = decl.decl_macro == "allow_unauthenticated_access"
+      def self.base_skip?(decl) = OPENS.include?(decl.decl_macro)
 
       # The lines a class adds to its callback and rescue lists, in the
       # order they have there: its own, each concern's at the `include`, and
@@ -733,7 +835,7 @@ module Cybertrain
           end
         end
         out = Array.new(0) { "" }
-        names.each_with_index { |name, k| out << name if runs[k] && !out.include?(name) }
+        names.each_with_index { |name, k| out << name if runs[k] && !out.include?(name) && name != FORGERY_CHECK }
         out
       end
 
@@ -760,7 +862,7 @@ module Cybertrain
         chain = ancestry(info, infos)
         return nil unless BASES.include?(chain[0].superclass_name)
 
-        known = Array.new(0) { "" }
+        known = ["before #{FORGERY_CHECK}"]
         chain.each do |klass|
           klass.callback_decls.each { |d| note_names(d, known) }
           ConcernScan.own_concerns(klass, infos, concerns).each do |c|
@@ -773,9 +875,8 @@ module Cybertrain
           d.decl_names.each do |name|
             next if known.include?("#{d.decl_kind} #{name}")
 
-            fix = name == "verify_authenticity_token" ? "write skip_forgery_protection" : "raise: false allows it"
             msg = "#{d.decl_place}: #{d.decl_macro} :#{name} in #{info.class_name}: no #{d.decl_kind}_action :#{name} " \
-                  "in the controller, its parents or its concerns (#{fix})"
+                  "in the controller, its parents or its concerns (raise: false allows it)"
             raise ArgumentError, msg
           end
         end
@@ -788,7 +889,7 @@ module Cybertrain
         chain = ancestry(info, infos)
         return nil unless BASES.include?(chain[0].superclass_name)
 
-        known = Array.new(0) { "" }
+        known = ["before #{FORGERY_CHECK}"]
         chain.each do |klass|
           lines_of(klass, infos, concerns).each { |d| note_names(d, known) } unless klass.class_name == info.class_name
         end

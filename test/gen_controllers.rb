@@ -981,4 +981,33 @@ test "rate_limit options inside a String are not options, and nil names no metho
   assert_equal "x  \"    \" '   '", Cybertrain::Gen::ControllerScan.blank_quoted("x  \"by: \" '\\'z'")
 end
 
+test "a class with def new gets the new_action the routes call, one with a concern's too" do
+  emitter = Cybertrain::Gen::ControllersEmitter
+  scan = Cybertrain::Gen::ControllerScan
+  rails = scan.scan_source("app/controllers/posts_controller.rb", "class PostsController < ApplicationController\n  def new = 1\nend\n")
+  own = scan.scan_source("app/controllers/tags_controller.rb", "class TagsController < ApplicationController\n  def new_action = 1\nend\n")
+  form = Cybertrain::Gen::ConcernScan.scan_source("app/controllers/concerns/form.rb",
+                                                  "module Form\n  extend ActiveSupport::Concern\n\n  def new = 1\nend\n")
+  user = scan.scan_source("app/controllers/users_controller.rb", "class UsersController < ApplicationController\n  include Form\nend\n")
+  none = Cybertrain::Gen::ConcernScan.no_concern_infos
+  assert_equal "\n  def new_action = self.new\n", emitter.new_action_source(rails, [rails], none)
+  assert_equal "", emitter.new_action_source(own, [own], none)
+  assert_equal "\n  def new_action = self.new\n", emitter.new_action_source(user, [user], [form])
+end
+
+test "controllers under ActionController::API defer the CSRF check, and a jobs page under one declares it" do
+  api = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/application_controller.rb",
+                                                    "class ApplicationController < ActionController::API\nend\n")
+  page = Cybertrain::Gen::JobsPageSpec.new("/jobs", "guard")
+  source = Cybertrain::Gen::ControllersEmitter.emit([api], page)
+  assert_includes source, "class CybertrainJobsController < ApplicationController\n  protect_from_forgery with: :exception, prepend: true\n"
+  assert source.end_with?("# ApplicationController: ActionController::API controllers check no CSRF token,\n" \
+                          "# every other one does (docs/design.md D127).\nCybertrain::CsrfProtection.defer!\n")
+  base = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/application_controller.rb",
+                                                     "class ApplicationController < ActionController::Base\nend\n")
+  source = Cybertrain::Gen::ControllersEmitter.emit([base], page)
+  assert !source.include?("protect_from_forgery")
+  assert !source.include?("defer!")
+end
+
 Cybertrain::Test.run!

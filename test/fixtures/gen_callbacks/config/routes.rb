@@ -24,6 +24,14 @@ Cybertrain::Routes.draw do
   get "/kids/kept", to: "role_kids#kept"
   get "/nested", to: "nested#index"
   get "/nested/show", to: "nested#show"
+  resources :forms, only: [:index, :new, :create]
+  get "/forms/missing", to: "forms#missing"
+  get "/forms/keyed", to: "forms#keyed"
+  get "/forms/beyond", to: "forms#beyond"
+  post "/forms/open", to: "forms#open"
+  resources :form_kids, only: [:new, :create]
+  resources :old_forms, only: [:new]
+  resources :hooks, only: [:create]
   namespace :admin do |admin|
     admin.get "/closures", to: "closures#index"
   end

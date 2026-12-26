@@ -394,7 +394,8 @@ NAME_HOMES = {
   "deliver_later" => %w[cybertrain/mailer/later.rb],
   # The Controller class method, and the 0.4 block's own copy inside
   # cli/authentication.rb's ApplicationController text.
-  "allow_unauthenticated_access" => %w[cybertrain/controller.rb cybertrain/cli/authentication.rb],
+  "allow_unauthenticated_access" => %w[cybertrain/controller.rb cybertrain/cli/authentication.rb
+                                       cybertrain/active_support.rb],
   "password_reset_token" => %w[cybertrain/cli/authentication.rb cybertrain/generator/secure_password_emitter.rb],
   # The generated User's token bindings (Strings), --confirmable's
   # User#confirm (a Boolean, as Model#save's), User#confirmation_token

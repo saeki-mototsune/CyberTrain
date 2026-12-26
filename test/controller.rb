@@ -615,11 +615,11 @@ end
 
 test "chain_for and rescues_for walk the class hierarchy" do
   names = Cybertrain::Controller.chain_for(ControllerPostsController).map { |cb| cb.name.to_s }
-  assert_equal ["authenticate", "set_post", "", "stamp", ""], names
+  assert_equal ["verify_authenticity_token", "authenticate", "set_post", "", "stamp", ""], names
   kinds = Cybertrain::Controller.chain_for(ControllerPostsController).map { |cb| cb.kind.to_s }
-  assert_equal ["before", "before", "before", "after", "before"], kinds
-  assert_equal 0, Cybertrain::Controller.chain_for(Cybertrain::Controller).size
-  handlers = Cybertrain::Controller.rescues_for(ControllerPostsController).map { |h| h.class_name }
+  assert_equal ["before", "before", "before", "before", "after", "before"], kinds
+  assert_equal 1, Cybertrain::Controller.chain_for(Cybertrain::Controller).size
+  handlers = Cybertrain::Controller.rescues_for(ControllerPostsController).map { |h| h.class_names.join(",") }
   assert_equal ["RuntimeError", "KeyError"], handlers
 end
 
@@ -651,8 +651,8 @@ end
 
 test "a skip with except: keeps the callback for the listed actions only" do
   chain = Cybertrain::Controller.chain_for(SessionsController)
-  assert_equal ["require_login", "track"], chain.map { |cb| cb.name.to_s }
-  skips = chain[1].narrowed_by
+  assert_equal ["verify_authenticity_token", "require_login", "track"], chain.map { |cb| cb.name.to_s }
+  skips = chain[2].narrowed_by
   assert_equal 1, skips.size
   assert_equal "track", skips[0].name.to_s
   assert skips[0].applies?(:new)
@@ -663,8 +663,8 @@ test "a subclass inherits its parent's skips" do
   c = secure("guest", :new)
   assert_equal "guest sign in", c.response.body
   assert_equal [], SKIPPED
-  assert_equal [1, 1], Cybertrain::Controller.chain_for(GuestSessionsController).map { |cb| cb.narrowed_by.size }
-  assert_equal [0, 0], Cybertrain::Controller.chain_for(SecureController).map { |cb| cb.narrowed_by.size }
+  assert_equal [0, 1, 1], Cybertrain::Controller.chain_for(GuestSessionsController).map { |cb| cb.narrowed_by.size }
+  assert_equal [0, 0, 0], Cybertrain::Controller.chain_for(SecureController).map { |cb| cb.narrowed_by.size }
 end
 
 test "allow_unauthenticated_access skips require_authentication for the listed actions" do
@@ -680,13 +680,13 @@ test "allow_unauthenticated_access skips require_authentication for the listed a
   assert_equal 403, c.response.status
   assert_equal "", c.response.body
   assert_equal ["require_authentication"], SKIPPED
-  skips = Cybertrain::Controller.chain_for(PasswordsController)[0].narrowed_by
+  skips = Cybertrain::Controller.chain_for(PasswordsController)[1].narrowed_by
   assert_equal 1, skips.size
   assert_equal "require_authentication", skips[0].name.to_s
   assert skips[0].applies?(:new)
   assert skips[0].applies?(:create)
   refute skips[0].applies?(:destroy)
-  assert_equal 0, Cybertrain::Controller.chain_for(AuthBaseController)[0].narrowed_by.size
+  assert_equal 0, Cybertrain::Controller.chain_for(AuthBaseController)[1].narrowed_by.size
 end
 
 test "allow_unauthenticated_access with no actions opens all of them; except: keeps the listed ones" do
@@ -708,14 +708,14 @@ test "allow_unauthenticated_access with no actions opens all of them; except: ke
 end
 
 test "allow_unauthenticated_access answers nil and records one skip on the calling class" do
-  assert_equal 0, Cybertrain::Controller.chain_for(LaterOpenedController)[0].narrowed_by.size
+  assert_equal 0, Cybertrain::Controller.chain_for(LaterOpenedController)[1].narrowed_by.size
   assert_nil LaterOpenedController.allow_unauthenticated_access(only: [:show])
-  skips = Cybertrain::Controller.chain_for(LaterOpenedController)[0].narrowed_by
+  skips = Cybertrain::Controller.chain_for(LaterOpenedController)[1].narrowed_by
   assert_equal 1, skips.size
   assert_equal "require_authentication", skips[0].name.to_s
   assert skips[0].applies?(:show)
   refute skips[0].applies?(:index)
-  assert_equal 0, Cybertrain::Controller.chain_for(AuthBaseController)[0].narrowed_by.size
+  assert_equal 0, Cybertrain::Controller.chain_for(AuthBaseController)[1].narrowed_by.size
 end
 
 test "status_code maps symbols and passes integers through" do

@@ -269,6 +269,16 @@ class AgentCallAroundUnhookedController < AgentCallAroundController
   end
 end
 
+# A rate limit inside an around callback, which goes on after the refusal; in
+# late_raise it raises then.
+class AgentCallAroundLimitedController < AgentCallAroundController
+  rate_limit to: 1, within: 60, store: :memory, name: "around"
+end
+
+class AgentCallAroundLimitedLateController < AgentCallAroundLimitedController
+  rescue_from(ArgumentError) { |c, _e| c.render plain: "late", status: :bad_request }
+end
+
 class AgentCallLimitedController < AgentCallBaseController
   rate_limit to: 1, within: 60, only: [:plain], store: :memory, name: "plain"
   rate_limit to: 1, within: 60, only: [:with_method], store: :memory, name: "with", with: :slow_down
@@ -598,6 +608,26 @@ test "a refusal inside around callbacks: 403, no after callback, no assigns, wha
   assert_equal 400, ctx.response.status
   assert_equal :raised, ctx.agent_call.agent_outcome
   assert_equal 0, ctx.agent_call.agent_assigns.size
+end
+
+test "a rate limit reached inside an around callback is :limited, whatever that does next" do
+  travel_to(Time.at(1_800_000_000)) do
+    ctx = agent_call_context
+    assert_equal "wrap+,index,after,wrap-", agent_call_around(AgentCallAroundLimitedController.new(ctx), :index)
+    assert_equal :done, ctx.agent_call.agent_outcome
+    ctx = agent_call_context
+    assert_equal "wrap+,wrap-", agent_call_around(AgentCallAroundLimitedController.new(ctx), :index)
+    assert_equal 429, ctx.response.status
+    assert_equal :limited, ctx.agent_call.agent_outcome
+    assert_equal 60, ctx.agent_call.agent_retry_after
+    # The around callback raises after the refusal it saw, and a rescue_from
+    # answers.
+    agent_call_around(AgentCallAroundLimitedLateController.new(agent_call_context), :index)
+    ctx = agent_call_context
+    assert_equal "wrap+", agent_call_around(AgentCallAroundLimitedLateController.new(ctx), :late_raise)
+    assert_equal 400, ctx.response.status
+    assert_equal :limited, ctx.agent_call.agent_outcome
+  end
 end
 
 test "a by: method that answers the request itself is :halted" do

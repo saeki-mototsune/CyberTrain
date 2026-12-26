@@ -62,7 +62,7 @@ test "the checked-in gen/concerns.rb and gen/concerns/** are fresh" do
 end
 
 test "before_action from a concern runs at the include's position" do
-  assert_equal ["load_viewer", "stamp_response", "set_post", "require_admin", "after_action_l12__admin_gate", "audit",
+  assert_equal ["verify_authenticity_token", "load_viewer", "stamp_response", "set_post", "require_admin", "after_action_l12__admin_gate", "audit",
                 "log_visit"], callback_names(GatedController)
   res = client.get("/gated/1")
   assert_response res, :not_found
@@ -137,7 +137,7 @@ test "a concern included by an ancestor and again is expanded once" do
   # ApplicationController's position.
   names = callback_names(GatedController)
   assert_equal 1, names.select { |n| n == "stamp_response" }.size
-  assert_equal ["load_viewer", "stamp_response", "set_post", "stamp"], callback_names(PostsController)
+  assert_equal ["verify_authenticity_token", "load_viewer", "stamp_response", "set_post", "stamp"], callback_names(PostsController)
   generated = File.read("#{FIXTURE}/gen/concerns.rb")
   assert_equal 1, occurrences(generated, "after_action :stamp_response")
   # Posts, which include nothing, still get Stamped through their parent.

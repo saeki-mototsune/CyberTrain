@@ -11,4 +11,8 @@ ok   gen/concerns.rb counts callback lines, skips and what a called class method
 ok   a class method's call hands its options on; its condition has an arm when it is a method
 ok   the callbacks that may run for an action follow the lines: skipped, declared again, a concern's at its include
 ok   a skip of a callback nothing declares is refused with its line
-13 tests, 142 assertions, 0 failures
+ok   the forgery check is a before callback, its skip one of that callback
+ok   what the forgery check, rate_limit, helper and wrap_parameters do not support is refused with its line
+ok   a class method whose default only: [] would skip nothing is refused, not read the other way
+ok   both spellings of the new action in one class are refused, and a forgery check of its own
+17 tests, 175 assertions, 0 failures

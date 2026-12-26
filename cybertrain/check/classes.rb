@@ -55,6 +55,8 @@ module Cybertrain
       end
 
       CONTROLLER = "Cybertrain::Controller"
+      # The framework's classes an application's controllers may inherit from.
+      CONTROLLER_BASES = [CONTROLLER, "ActionController::Base", "ActionController::API"].freeze
       # Calls that run code with another self, or define methods by names that
       # no source holds, on whatever object.
       LOOSE = %i[instance_eval instance_exec class_eval class_exec module_eval module_exec eval].freeze
@@ -282,12 +284,11 @@ module Cybertrain
       def read_framework
         own = Dir.glob(File.expand_path("../*.rb", __dir__)).sort.filter_map do |file|
           text = File.read(file, encoding: "UTF-8")
-          RubySource.new(file, text) if text.match?(/^  class Controller$/)
+          RubySource.new(file, text) if text.match?(/^  class Controller$|^module ActionController$/)
         end
         own.each { |source| Reader.new(self, source).visit(source.tree) }
-        controller = @owners.fetch(CONTROLLER)
-        controller.unread = nil
-        @owners = { CONTROLLER => controller }
+        @owners = CONTROLLER_BASES.to_h { |name| [name, @owners.fetch(name)] }
+        @owners.each_value { |owner| owner.unread = nil }
         @calls = []
         @changed = []
         @unread = nil
@@ -343,7 +344,7 @@ module Cybertrain
       # The calls of the class body that nothing read defines: macros of some
       # package, which may define methods.
       def unknown_calls(owner)
-        return [] if owner.name == CONTROLLER
+        return [] if CONTROLLER_BASES.include?(owner.name)
 
         names = owner.declarations.map(&:name).uniq - CLASS_CALLS.to_a
         names.map(&:to_s).reject { |name| macro?(name) }

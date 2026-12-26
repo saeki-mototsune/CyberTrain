@@ -50,6 +50,7 @@ module Cybertrain
         ConcernValidation.check_cycles(concerns)
         out = no_validated_controllers
         ControllerScan.parents_first(infos).each do |info|
+          check_new_action(info)
           helpers = helper_defs_of(info, infos, concerns, helper_modules)
           keys = Array.new(0) { "" }
           conditions = Array.new(0) { "" }
@@ -61,6 +62,28 @@ module Cybertrain
                                          exception_handlers(info, infos, concerns))
         end
         out
+      end
+
+      # Raises ArgumentError for a class with both spellings of the `new`
+      # action, of which one would never run, and for one that defines the
+      # method the framework runs as the forgery check.
+      def self.check_new_action(info)
+        old = 0
+        rails = 0
+        info.defs.each do |d|
+          old = d.line if d.name == "new_action"
+          rails = d.line if d.name == "new"
+          next unless d.name == CallbackScan::FORGERY_CHECK
+
+          msg = "#{ControllerScan.app_path(info.file)}:#{d.line}: def #{d.name}: the framework checks the token itself " \
+                "and does not call this method; use protect_from_forgery, or a before_action of another name"
+          raise ArgumentError, msg
+        end
+        return nil if old == 0 || rails == 0
+
+        msg = "#{ControllerScan.app_path(info.file)}:#{rails}: #{info.class_name} has the `new` action twice, def new and " \
+              "def new_action (line #{old}); keep one"
+        raise ArgumentError, msg
       end
 
       # The methods callback_condition? answers for: those the class's

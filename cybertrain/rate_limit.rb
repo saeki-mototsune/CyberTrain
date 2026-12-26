@@ -25,9 +25,9 @@ module Cybertrain
   # application's SQLite database), so every process and thread serving
   # the application counts together, and the counts survive a restart.
   # The windows are fixed and aligned to the epoch: the row's key is
-  # `"rate-limit:<controller_path>:<name>:<key>:<now / within>"`, `key`
-  # being the client's address or the value of the `by:` method, and
-  # `now` {Cache.now}; the `to`-th request of a window is the last one let
+  # `"rate-limit:<controller_path>:<name>:<key>:<now / within>"` (a `scope:`
+  # stands in the path's place), `key` being the client's address or the
+  # value of the `by:` method, and `now` {Cache.now}; the `to`-th request of a window is the last one let
   # through, and an exhausted client's `Retry-After` is the rest of the
   # window, `within - now % within`. Only the part
   # after the name can come from a client, and a name holds no `:`, so a
@@ -115,11 +115,16 @@ module Cybertrain
     # @api public
     attr_reader :limit_name
 
+    # @return [String] the declaration's `scope:`, in the cache key in
+    #   place of the controller's path (`""`: the path)
+    # @api public
+    attr_reader :limit_scope
+
     # The positional form a test uses builds a `store: :memory` counter;
     # {Controller.rate_limit} passes every option.
     def initialize(limit_count, period_seconds, by_remote_addr, redirect_path, alert_message,
                    by_method = nil, with_method = nil, if_method = nil, unless_method = nil,
-                   limit_name = "", memory_store = true)
+                   limit_name = "", memory_store = true, limit_scope = "")
       @limit_count = limit_count
       @period_seconds = period_seconds
       @by_remote_addr = by_remote_addr
@@ -130,6 +135,7 @@ module Cybertrain
       @if_method = if_method
       @unless_method = unless_method
       @limit_name = limit_name
+      @limit_scope = limit_scope
       @memory_store = memory_store
       @max_keys = MAX_KEYS
       # Window start (epoch seconds) and requests so far, by key: typed,
@@ -385,12 +391,19 @@ module Cybertrain
     # `unless:` are called through the tables `spin run gen` writes
     # (gen/controllers.rb).
     #
+    # Lambdas for `by:`, `with:`, `if:` and `unless:` become methods of the
+    # controller when `spin run gen` runs. `scope: "searches"` counts
+    # together the limits of every controller that names that scope (and the
+    # same `name:`), instead of each controller apart.
+    #
+    # Where a `rescue_from ActionController::TooManyRequests` is declared, a
+    # limit without `with:` and `redirect_to:` raises that exception for it,
+    # the `Retry-After` header set.
+    #
     # Differences from Rails: `within:` is an Integer number of seconds
-    # (`3 * 60` or `3.minutes`), `only:`/`except:` take Arrays, `by:`,
-    # `with:`, `if:` and `unless:` take a method's name rather than a
-    # block, `store:` is `:cache` or `:memory` rather than a cache store,
-    # and each limit of a controller (its parents' included) needs its own
-    # `name:`.
+    # (`3 * 60` or `3.minutes`), `store:` is `:cache` or `:memory` rather
+    # than a cache store, and each limit of a controller (its parents'
+    # included) needs its own `name:`, or `scope:`.
     # @example
     #   class SessionsController < ApplicationController
     #     rate_limit to: 10, within: 3 * 60, only: [:create],
@@ -400,8 +413,8 @@ module Cybertrain
     #   rate_limit to: 5, within: 60, by: :account_key, with: :slow_down, name: "account"
     # @param to [Integer] requests allowed per window, at least 1
     # @param within [Integer] the window, in seconds, at least 1
-    # @param only [Array<Symbol>] limit these actions only
-    # @param except [Array<Symbol>] limit every action but these
+    # @param only [Symbol, String, Array, nil] limit these actions only
+    # @param except [Symbol, String, Array, nil] limit every action but these
     # @param by [Symbol] `:client_ip` (the default), `:remote_addr`, or the
     #   name of a controller method answering the key
     # @param with [Symbol, nil] a controller method that answers an
@@ -410,19 +423,22 @@ module Cybertrain
     #   when it answers true
     # @param unless [Symbol, nil] a controller method; the limit applies
     #   only when it answers false
-    # @param name [String] tells the limits of one controller apart (`""`
-    #   by default); no `:`
+    # @param name [String, Symbol, nil] tells the limits of one controller
+    #   apart; no `:`
+    # @param scope [String, Symbol, nil] counts in the place of the
+    #   controller's path; no `:`, and not with `store: :memory`, whose
+    #   limits each count alone
     # @param store [Symbol] `:cache` (the default) or `:memory`
     # @param redirect_to [String] a path to redirect an exhausted client to
     #   (`""`, the default: answer 429 instead)
     # @param alert [String] `flash[:alert]` for that redirect (`""`: none)
     # @return [nil]
     # @raise [ArgumentError] for a `to` or `within` below 1, another
-    #   `store:`, a `name:` with a `:` or one another limit of the
-    #   controller has
+    #   `store:`, a `name:` or `scope:` with a `:`, or a `name:` another
+    #   limit of the controller has in the same scope
     # @api public
-    def self.rate_limit(to:, within:, only: [], except: [], by: :client_ip, with: nil, if: nil, unless: nil, name: "",
-                        store: :cache, redirect_to: "", alert: "")
+    def self.rate_limit(to:, within:, only: nil, except: nil, by: :client_ip, with: nil, if: nil, unless: nil, name: "",
+                        scope: nil, store: :cache, redirect_to: "", alert: "")
       raise ArgumentError, "rate_limit needs to: of at least 1 (got #{to})" if to < 1
       raise ArgumentError, "rate_limit needs within: of at least 1 second (got #{within})" if within < 1
 
@@ -434,12 +450,18 @@ module Cybertrain
         msg = "rate_limit store: must be :cache or :memory (got #{store.inspect})"
         raise ArgumentError, msg
       end
-      if name.include?(":")
-        msg = "rate_limit name: may not contain \":\" (got #{name.inspect})"
+      limit_name = Controller.limit_text__callbacks("name", name)
+      limit_scope = Controller.limit_text__callbacks("scope", scope)
+      if memory_store && !limit_scope.empty?
+        msg = "rate_limit scope: needs store: :cache (a store: :memory limit counts alone)"
         raise ArgumentError, msg
       end
-      if rate_limit_named?(self, name)
-        msg = "rate_limit name: #{name.inspect} is already taken in #{self.name}; give each limit of a controller its own name:"
+      if limit_scope.start_with?(RateLimit::OWN_SCOPE)
+        msg = "rate_limit scope: #{limit_scope.inspect} is the framework's; choose another"
+        raise ArgumentError, msg
+      end
+      if rate_limit_named?(self, limit_name, limit_scope)
+        msg = "rate_limit name: #{limit_name.inspect} is already taken in #{self.name}; give each limit of a controller its own name:"
         raise ArgumentError, msg
       end
       by_remote_addr = false
@@ -453,23 +475,36 @@ module Cybertrain
       if_method = binding.local_variable_get(:if)
       unless_method = binding.local_variable_get(:unless)
       limit = RateLimit.new(to, within, by_remote_addr, redirect_to, alert, by_method, with, if_method, unless_method,
-                            name, memory_store)
+                            limit_name, memory_store, limit_scope)
       id = RateLimit.register(limit)
       add_callback(Callback.new(:before, nil, nil, Controller.action_list(only), Controller.action_list(except), id))
     end
 
-    # Whether a rate_limit of klass or of its parents has this name. The
-    # class is passed in, as to chain_for. Reads the lines, not the chain: a
-    # class body may skip a callback its concern has yet to declare.
+    # A rate_limit's name: or scope: as a String, "" for nil.
     # @api private
-    def self.rate_limit_named?(klass, name)
+    def self.limit_text__callbacks(option, value)
+      text = value.nil? ? "" : value.to_s
+      return text unless text.include?(":")
+
+      msg = "rate_limit #{option}: may not contain \":\" (got #{text.inspect})"
+      raise ArgumentError, msg
+    end
+
+    # Whether a rate_limit of klass or of its parents has this name in this
+    # scope. The class is passed in, as to chain_for. Reads the lines, not
+    # the chain: a class body may skip a callback its concern has yet to
+    # declare.
+    # @api private
+    def self.rate_limit_named?(klass, name, scope)
       lines = Controller.callback_lines(klass)
       i = 0
       while i < lines.size
         callbacks = lines[i].line_callbacks
         id = callbacks.empty? ? -1 : callbacks[0].limit_id
-        return true if id >= 0 && RateLimit.all[id].limit_name == name
-
+        if id >= 0
+          limit = RateLimit.all[id]
+          return true if limit.limit_name == name && limit.limit_scope == scope
+        end
         i += 1
       end
       false
@@ -502,7 +537,8 @@ module Cybertrain
           raise ArgumentError, msg
         end
       end
-      scope = "#{controller_path}:#{limit.limit_name}:#{key}"
+      place = limit.limit_scope.empty? ? controller_path : limit.limit_scope
+      scope = "#{place}:#{limit.limit_name}:#{key}"
       wait = 0
       if limit.memory_store?
         wait = limit.hit(scope, RateLimit.current_time)
@@ -523,9 +559,13 @@ module Cybertrain
       path = limit.redirect_path
       if path.empty?
         r = @response
+        r.set_header("Retry-After", wait.to_s)
+        if with.nil? && Controller.rescues_named__callbacks?(self.class, "Cybertrain::TooManyRequests")
+          raise TooManyRequests, "Rate limit exceeded"
+        end
+
         r.status = 429
         r.content_type = "text/plain; charset=utf-8"
-        r.set_header("Retry-After", wait.to_s)
         r.body = RateLimit::BODY
         r.performed!
       else

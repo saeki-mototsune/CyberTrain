@@ -7,7 +7,7 @@ end
 # The base of the fixture: class methods that declare callbacks, its own and
 # Guarding's, and rescue_from closures. Every callback notes its name in the
 # X-Trail header.
-class ApplicationController < Cybertrain::Controller
+class ApplicationController < ActionController::Base
   include Guarding
 
   rescue_from Gone, with: :rescue_from_l13__application_controller

@@ -11,4 +11,8 @@ ok   a line without the inner with_options block's parameter has the outer block
 ok   a skip above an include does not reach the callback the concern declares again
 ok   rate_limit's and allow_browser's closures answer
 ok   the last layout counts, and a lambda's nil is the parent's
-13 tests, 47 assertions, 0 failures
+ok   new and new_action are the new action, whichever the parent has
+ok   a rescue_from line's classes, a concern's and a lambda's
+ok   the forgery check runs where it is declared, a concern's callbacks and skip at the include
+ok   a controller under ActionController::API checks no token
+17 tests, 60 assertions, 0 failures
