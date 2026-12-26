@@ -31,10 +31,9 @@ module Cybertrain
       # `persisted` -> @errors, @persisted)
       "errors", "persisted", "attributes", "save", "update", "update_columns", "destroy",
       "reload", "model_name", "to_json", "as_json", "to_param", "to_row",
-      "load_row", "set_id", "keep_id__write", "kept_id__write", "run_callbacks", "insert_row", "update_row",
+      "load_row", "set_id", "keep_id__write", "kept_id__write", "insert_row", "update_row",
       "read_attribute", "write_attribute", "assign_attributes",
       "read_association", "call_view_method", "initialize", "json_with", "association_json",
-      "create_with_callbacks", "update_with_callbacks", "destroy_with_callbacks",
       # declared associations: dependent:, the caches reload clears,
       # counter_cache
       "destroy_dependents", "reset_association_caches", "counter_cache_created",
@@ -76,9 +75,16 @@ module Cybertrain
       "unreadable_cell__cast", "unreadable_json__cast", "unreadable_names__cast", "note_unreadable__cast",
       "cell_written__cast",
       # after_commit / after_rollback (docs/design.md D139)
-      "save_valid__transaction", "action__transaction", "row_key__transaction",
+      "action__transaction", "row_key__transaction",
       "inherit_create__transaction", "end__transaction", "restore__transaction",
       "run_callbacks__transaction", "note_write__transaction", "entered_new__transaction",
+      # callbacks (cybertrain/model/callbacks.rb)
+      "run_callback", "run_around", "loaded__callbacks", "run_loaded__callbacks", "run_initialized__callbacks",
+      "run_before_commit__transaction", "callbacks_of_record", "call_one__callbacks", "run_before__callbacks",
+      "run_around__callbacks", "run_chain__callbacks", "run_event__callbacks", "run_event_in__callbacks",
+      "event_body__callbacks", "save_body__callbacks", "create_body__callbacks", "update_body__callbacks",
+      "destroy_body__callbacks", "save_outcome__callbacks", "save_with_callbacks", "write_outcome__callbacks",
+      "validate_rules__callbacks",
       # Object methods Ruby or the framework calls on a record without being
       # asked: string interpolation and templates (to_s), error messages
       # (inspect), Hash keys (hash)

@@ -81,6 +81,7 @@ with two names, and its `name` answers the real one
 | --- | --- | --- |
 | {Cybertrain::RecordNotFound} | `find`, {Cybertrain::Model#reload} | 500; the generated `ApplicationController` rescues it to a 404 |
 | {Cybertrain::RecordInvalid} | {Cybertrain::Model#save!}, {Cybertrain::Model#update!} | 500 |
+| {Cybertrain::RecordNotSaved} | {Cybertrain::Model#save!}, {Cybertrain::Model#update!}, when a callback stopped the save (`throw :abort`) | 500 |
 | {Cybertrain::RecordNotDestroyed} | {Cybertrain::Model#destroy!} | 500 |
 | {Cybertrain::UnknownAttributeError} | `new`, `create` or {Cybertrain::Model#update} given a name that is neither an attribute nor a writer | 500 |
 | {Cybertrain::InvalidToken} | `find_by_token_for!` | 500 |

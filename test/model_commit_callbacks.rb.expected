@@ -1,6 +1,6 @@
 ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
 ok   a save outside a transaction runs in one of its own, and the commit callbacks after it, in declared order
-ok   a model with no transaction callbacks opens no transaction to save
+ok   a model with other callbacks alone saves in a transaction too, as in Rails
 ok   inside a transaction the callbacks wait for its outermost COMMIT
 ok   a rollback runs after_rollback, not after_commit, then puts a created record back to new
 ok   a rolled-back update runs after_rollback(on: :update) and keeps its changes pending

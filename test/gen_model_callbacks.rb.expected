@@ -1,0 +1,10 @@
+ok   every way a line names its methods is read
+ok   a line is read in a class method and under an if, not in an instance method
+ok   what gen cannot read is refused with its place and what to write
+ok   a model names its callbacks in three tables, and one with blocks alone gets nothing
+ok   after_find and after_initialize are called by the models that declare them alone
+ok   a name that nothing answers is refused
+ok   a name gen may generate, or the class may get elsewhere, is let through
+ok   a skip of a callback that no line declares is refused, unless raise: false
+ok   a subclass's names go to a table of its own, and may be its parent's methods
+9 tests, 53 assertions, 0 failures

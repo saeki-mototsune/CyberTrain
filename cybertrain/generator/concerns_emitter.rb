@@ -25,7 +25,7 @@ module Cybertrain
     #
     # Models get the same: per model that
     # includes concerns, the forwarders and each concern's `included` body
-    # between `model_concern_insert_at(validators_index)` and
+    # between `model_concern_insert_at(validators_index, callbacks_index)` and
     # `model_concern_insert_done` (emit_models).
     #
     # The concerns themselves are loaded from gen/concerns/<path under
@@ -92,9 +92,10 @@ module Cybertrain
 
       # The reopening of every model that includes concerns: a forwarder
       # per class method of its concerns, then each concern's `included`
-      # body between `model_concern_insert_at(n)` (n: the model's own
-      # `validates` calls above the `include`) and
-      # `model_concern_insert_done`. A class_methods name that is a
+      # body between `model_concern_insert_at(n, m)` (the model's own
+      # `validates` calls and callback lines above the `include`; no m for a
+      # body without callbacks) and `model_concern_insert_done`. A
+      # class_methods name that is a
       # scope's or a model class method's was refused before this stage
       # (ConcernValidation, docs/design.md D218).
       def self.emit_models(model_infos, concern_infos)
@@ -104,17 +105,22 @@ module Cybertrain
 
           own = ConcernScan.concerns_named(info.concern_names, concern_infos)
           body = +""
+          # As Module#include, which runs `included` once: not again in an STI
+          # subclass of a model that has the concern.
+          above = concerns_above(info, model_infos)
           own.each do |c|
             c.class_method_names.each { |m| body << "def self.#{m}(...) = #{c.concern_name}.#{m}(...)\n" }
           end
           spliced = +""
           where = ControllerScan.app_path(info.file)
           own.each_with_index do |c, n|
-            next if c.included_body.empty?
+            next if c.included_body.empty? || above.include?(c.concern_name)
 
             k = info.concern_from[n]
             spliced << "# #{c.concern_name} (include #{info.includes[k]} at #{where}:#{info.include_lines[k]})\n"
-            spliced << "model_concern_insert_at(#{info.include_validates[k]})\n"
+            place = info.include_validates[k].to_s
+            place += ", #{info.include_callbacks[k]}" if ModelCallbackScan.declares_callbacks?(c.included_body)
+            spliced << "model_concern_insert_at(#{place})\n"
             dedent(c.included_body).each { |line| spliced << line }
             spliced << "model_concern_insert_done\n"
           end
@@ -126,6 +132,20 @@ module Cybertrain
           out << reopened_class(info.class_name, body)
         end
         out
+      end
+
+      # The concerns that the models above an STI subclass include (D164).
+      def self.concerns_above(info, model_infos)
+        names = Array.new(0) { "" }
+        parent = info.superclass
+        while parent != ""
+          found = model_infos.find { |other| other.class_name == parent }
+          break if found.nil?
+
+          found.concern_names.each { |name| names << name }
+          parent = found.superclass
+        end
+        names
       end
 
       # gen/concerns/<path under app/> => the concern's file with its

@@ -1994,6 +1994,7 @@ test "select (issue #358): the relation's select, load_record marking left-out c
     def load_record(row, missing)
       rec = record_from_row(row)
       rec.missing_columns!(missing) unless missing.empty?
+      rec.loaded__callbacks
       rec
     end
   RUBY
@@ -3586,14 +3587,14 @@ end
 test "dependent: destroy, delete_all and nullify become destroy_dependents" do
   user = assoc_emit("user")
   assert_includes user, "  def destroy_dependents\n" \
-                        "    ProfileRelation.new(\"profiles\").where(user_id: @id).destroy_all\n" \
+                        "    ProfileRelation.new(\"profiles\").where(user_id: @id).destroy_dependent__assoc\n" \
                         "    PostRelation.new(\"posts\").where(user_id: @id).update_all(user_id: nil)\n" \
                         "    nil\n  end\n"
   post = assoc_emit("post")
   assert_includes post, "  def destroy_dependents\n" \
                         "    CommentRelation.new(\"comments\").where(post_id: @id).delete_all\n    nil\n  end\n"
   destroying = ASSOC_POST_SOURCE.sub("dependent: :delete_all", "dependent: :destroy")
-  assert_lines(assoc_emit("post", assoc_infos(destroying)), ['CommentRelation.new("comments").where(post_id: @id).destroy_all'])
+  assert_lines(assoc_emit("post", assoc_infos(destroying)), ['CommentRelation.new("comments").where(post_id: @id).destroy_dependent__assoc'])
   # No dependent: no destroy_dependents (Model's stub; the database's key decides).
   refute_line(assoc_emit("comment"), "def destroy_dependents")
 end
@@ -3614,8 +3615,6 @@ test "counter_cache: callbacks in the class body and the four counter_cache meth
                            "  before_destroy { |record| record.counter_cache_was }\n" \
                            "  after_destroy { |record| record.counter_cache_destroyed }\n"
   assert_includes comment, indent_body(<<~'RUBY')
-    def counter_cached? = true
-
     def counter_cache_created
       PostRelation.new("posts").where(id: @post_id).increment(:comments_count, by: 1)
       nil
@@ -3647,7 +3646,7 @@ test "counter_cache: callbacks in the class body and the four counter_cache meth
     end
   RUBY
   assert_lines(comment, ["@post_id_was = 0", "@counter_cache_found = false"])
-  refute_line(assoc_emit("post"), "def counter_cached? = true")
+  refute_line(assoc_emit("post"), "def counter_cache_created")
 end
 
 test "the parent of a counter_cache leaves the counter column out of its own UPDATE" do

@@ -4,6 +4,7 @@ require "cybertrain/ident"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_naming"
 require "cybertrain/generator/model_validation"
+require "cybertrain/generator/model_callback_emitter"
 require "cybertrain/generator/association_emitter"
 require "cybertrain/generator/dialect"
 require "cybertrain/generator/enum_emitter"
@@ -114,6 +115,9 @@ module Cybertrain
         src << CollectionEmitter.methods(table, plans)
         src << AttributesEmitter.methods(model, table, validated.attribute_decls, validated.store_accessors,
                                          validated.normalizes)
+        callbacks = validated.callback_source
+        src << ModelCallbackEmitter.methods(table, callbacks.source_decls)
+        src << ModelCallbackEmitter.loaded_hook if ModelValidation.loads_callbacks?(callbacks)
         keys = emit_custom_validation_keys(validated.custom_validations)
         src << "\n" << keys unless keys == ""
         src << "end\n"
@@ -195,6 +199,7 @@ module Cybertrain
         src << "    super(Cybertrain::Model::NO_ATTRIBUTES)\n"
         src << "    @type = \"#{name}\"\n"
         src << "    assign_attributes(attrs) unless attrs.empty?\n"
+        src << ModelCallbackEmitter.initialize_line if sub.sti_initializes?
         src << "  end\n"
         src << "\n"
         src << "  def self.from_row(row)\n"
@@ -250,6 +255,8 @@ module Cybertrain
           src << "    nil\n"
           src << "  end\n"
         end
+        src << ModelCallbackEmitter.methods(table, sub.sti_callbacks.source_decls)
+        src << ModelCallbackEmitter.loaded_hook if sub.sti_loads?
         src << "end\n"
         src
       end
@@ -756,6 +763,8 @@ module Cybertrain
         # A record loaded from a row (from_row) passes no attributes: skip
         # the each, and the Proc it allocates, for every row of every query.
         src << "    assign_attributes(attrs) unless attrs.empty?\n"
+        initializes = !validated.nil? && validated.callback_source.declares_event?(:initialize)
+        src << ModelCallbackEmitter.initialize_line if initializes
         src << "  end\n"
         src << "\n"
         src << emit_sti_from_row(model, validated.sti_subclasses) unless validated.nil?

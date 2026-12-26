@@ -41,6 +41,12 @@ module Cybertrain
   class RecordNotDestroyed < StandardError
   end
 
+  # Raised by {Model#save!} (and `create!`, `update!`) when a callback
+  # stopped the save of a valid record: "Failed to save the record".
+  # @api public
+  class RecordNotSaved < StandardError
+  end
+
   # Raised by {Model#save!} when validation fails; the message is
   # `"Validation failed: "` plus the record's full messages.
   # @api public
@@ -71,9 +77,15 @@ module Cybertrain
   #       validates :title, presence: true
   #       validates :body, presence: true, length: { minimum: 10 }
   #
-  #       before_save { |article| article.title = article.title.strip }
+  #       before_save :strip_title
   #
   #       def summary = body[0, 80]
+  #
+  #       private
+  #
+  #       def strip_title
+  #         self.title = title.strip
+  #       end
   #     end
   #
   # Re-run `spin run gen` after changing the schema (`cybertrain db migrate`
@@ -82,14 +94,13 @@ module Cybertrain
   # Associations come from the schema's foreign keys and from
   # {.has_many} / {.has_one} / {.belongs_to} lines in the app/models file.
   #
-  # Not available (compared with ActiveRecord): `inverse_of`, around
-  # callbacks,
-  # a one-column `pluck` (relations have `pluck_str` /
-  # `pluck_int` / `pluck_float`; `pluck` takes two or more columns), a
+  # Not available (compared with ActiveRecord): `inverse_of`, a one-column
+  # `pluck` (relations have `pluck_str` / `pluck_int` / `pluck_float`;
+  # `pluck` takes two or more columns), a
   # polymorphic `sum` / `minimum` / `maximum` (they come typed: `sum_int`,
   # `minimum_time`, ...), deterministic encryption, a transaction around
-  # every `save` (only one that needs it opens one: a counter cache, nested
-  # or pending associated records, a commit callback).
+  # every `save` (only one that needs it opens one: a model with callbacks
+  # or a counter cache, nested or pending associated records).
   #
   # Implementation: validations and callbacks are runtime data keyed by model
   # name, since Spinel cannot define methods at runtime.
@@ -103,7 +114,6 @@ module Cybertrain
     # While gen/concerns.rb splices a model concern's `included` body:
     # model name => the index its next validator goes to.
     MODEL_CONCERN_AT = {}
-    CALLBACKS = {}    # "Post:before_save" => Array<Proc>; each block takes the record
     # "" => the blocks of every model's `validates_each` calls, in order
     # (a :each Validator holds its block's index); each takes the record,
     # the attribute and its value.
@@ -192,23 +202,30 @@ module Cybertrain
     # until {.model_concern_insert_done}, the rules its `validates` calls
     # declare go before the model's own call number `validators_index`
     # (the count of the model's `validates` calls above the `include`
-    # line), not to the end, so they run where the `include` was written.
+    # line), not to the end, so they run where the `include` was written;
+    # its callbacks go before the model's own callback line number
+    # `callbacks_index` in the same way. gen writes it around the callbacks
+    # it adds itself too, which are not counted then.
     # Not for application code.
     # @param validators_index [Integer]
+    # @param callbacks_index [Integer] -1 for the end
     # @return [nil]
     # @api public
-    def self.model_concern_insert_at(validators_index)
+    def self.model_concern_insert_at(validators_index, callbacks_index = -1)
       list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
       starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
       MODEL_CONCERN_AT[self.name] = validators_index < starts.size ? starts[validators_index] : list.size
+      CONCERN_CALLBACKS_AT[self.name] = concern_place__callbacks(callbacks_index)
       nil
     end
 
-    # Ends a {.model_concern_insert_at} splice: `validates` appends again.
+    # Ends a {.model_concern_insert_at} splice: `validates` and the
+    # callback macros append again.
     # @return [nil]
     # @api public
     def self.model_concern_insert_done
       MODEL_CONCERN_AT.delete(self.name)
+      CONCERN_CALLBACKS_AT.delete(self.name)
       nil
     end
 
@@ -534,134 +551,6 @@ module Cybertrain
       nil
     end
 
-    # Callback blocks receive the record as their argument
-    # (`before_save { |post| post.title = post.title.strip }`): Spinel cannot
-    # instance_exec a stored block (spikes/NOTES.md rule 2).
-    #
-    # Callbacks take a block only (no `before_save :method_name`, no `if:`),
-    # run in the order they were declared, and their return value is ignored:
-    # raising is the only way to stop the operation. {#destroy} runs in a
-    # transaction, so a raise there rolls its DELETE back; {#save} does not
-    # (except a counter_cache child's update). {Relation#delete_all} runs
-    # none.
-
-    # Runs at the start of every {#valid?} (so of every {#save}), after the
-    # errors are cleared and before the declared validations. Errors added
-    # here make the record invalid.
-    # @example
-    #   before_validation do |post|
-    #     taken = Post.where(slug: post.slug).where_sql("id != ?", [post.id]).exists?
-    #     post.errors.add(:slug, "is taken") if taken
-    #   end
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.before_validation(&block) = add_model_callback("before_validation", block)
-    # Runs in {#save} after validation passes, before the INSERT or UPDATE.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.before_save(&block) = add_model_callback("before_save", block)
-    # Runs in {#save} after the row is written and after `after_create` /
-    # `after_update`.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_save(&block) = add_model_callback("after_save", block)
-    # Runs in {#save} of a new record, after `before_save`, before the INSERT.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.before_create(&block) = add_model_callback("before_create", block)
-    # Runs in {#save} of a new record, after the INSERT (the record has its id).
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_create(&block) = add_model_callback("after_create", block)
-    # Runs in {#save} of a persisted record, after `before_save`, before the
-    # UPDATE.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.before_update(&block) = add_model_callback("before_update", block)
-    # Runs in {#save} of a persisted record, after the UPDATE.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_update(&block) = add_model_callback("after_update", block)
-    # Runs in {#destroy} before the `dependent:` children go and before the
-    # DELETE, inside destroy's transaction.
-    # @example
-    #   before_destroy { |article| AuditLog.create(note: "deleted #{article.id}") }
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.before_destroy(&block) = add_model_callback("before_destroy", block)
-    # Runs in {#destroy} after the DELETE.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_destroy(&block) = add_model_callback("after_destroy", block)
-    # Runs after {#touch} (and {#increment!} with `touch:`) has written the
-    # row; `belongs_to ..., touch: true` touches the parent from here too.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_touch(&block) = add_model_callback("after_touch", block)
-
-    # Runs after the COMMIT of the transaction that wrote this record, as
-    # Rails' `after_commit` (docs/design.md D139): `on:` is `:create`,
-    # `:update`, `:destroy` or an Array of them, all three when left out.
-    # Inside {.transaction} the callbacks of every record it wrote run after
-    # its outermost COMMIT, in the order the records were first written; a
-    # record created and then updated in it counts as created, one
-    # destroyed as destroyed, and a row saved through two instances runs
-    # them once, on the last one saved. A model that declares after_commit
-    # or {.after_rollback} saves in a transaction of its own when none is
-    # open, as Rails does for every model. An exception raised here
-    # propagates from the save, or the transaction block, after the COMMIT.
-    # @example
-    #   after_commit(on: :create) { |message| BroadcastJob.perform_later(message.id) }
-    # @param on [Symbol, Array<Symbol>, nil]
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_commit(on: nil, &block)
-      add_transaction_callback("after_commit", Model.commit_actions(on), block)
-    end
-    # `after_commit(on: :create)`.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_create_commit(&block) = add_transaction_callback("after_commit", ["create"], block)
-    # `after_commit(on: :update)`.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_update_commit(&block) = add_transaction_callback("after_commit", ["update"], block)
-    # `after_commit(on: :destroy)`.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_destroy_commit(&block) = add_transaction_callback("after_commit", ["destroy"], block)
-    # `after_commit(on: [:create, :update])`.
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_save_commit(&block) = add_transaction_callback("after_commit", %w[create update], block)
-    # Runs after the ROLLBACK of the transaction that wrote this record, as
-    # Rails' `after_rollback`; `on:` as in {.after_commit}. Afterwards the
-    # record is as before the transaction: a create is a new record again
-    # (no id, its changes pending), an update has its changes pending
-    # again, a destroy is persisted again.
-    # @param on [Symbol, Array<Symbol>, nil]
-    # @yieldparam record [Model]
-    # @return [nil]
-    # @api public
-    def self.after_rollback(on: nil, &block)
-      add_transaction_callback("after_rollback", Model.commit_actions(on), block)
-    end
-
     # The optimistic locking column (Rails' default name). A table with an
     # integer `lock_version` column locks optimistically; the generated
     # class answers its own column (D147).
@@ -957,7 +846,7 @@ module Cybertrain
       end
       name = attribute.to_s
       SECURE_TOKEN_LENGTHS["#{self.name}:#{name}"] = length
-      add_model_callback("before_create", proc { |record| record.fill_secure_token(name, length) })
+      before_create_quietly__callbacks(proc { |record| record.fill_secure_token(name, length) })
     end
 
     # Rails' generate_unique_secure_token: `length` random Base58 characters.
@@ -976,44 +865,9 @@ module Cybertrain
       SECURE_TOKEN_LENGTHS.key?(key) ? SECURE_TOKEN_LENGTHS[key] : MINIMUM_TOKEN_LENGTH
     end
 
-    def self.add_model_callback(kind, block)
-      (CALLBACKS["#{self.name}:#{kind}"] ||= []) << block
-      nil
-    end
-
-    # The models that declared after_commit / after_rollback (D139): their
-    # saves open a transaction when none is open.
-    TRANSACTIONAL_MODELS = {}
-
     # The Thread.current key of the records written in this thread's open
     # transaction, for the after_commit / after_rollback callbacks.
     TRANSACTION_RECORDS_KEY = :cybertrain_transaction_records
-
-    def self.add_transaction_callback(kind, actions, block)
-      actions.each { |action| add_model_callback("#{kind}:#{action}", block) }
-      TRANSACTIONAL_MODELS[self.name] = true
-      nil
-    end
-
-    def self.commit_actions(on)
-      case on
-      when nil then %w[create update destroy]
-      when Symbol then [Model.commit_action_name(on)]
-      when Array then on.map { |action| Model.commit_action_name(action) }.uniq
-      else raise ArgumentError, "on: takes :create, :update, :destroy or an Array of them"
-      end
-    end
-
-    def self.commit_action_name(action)
-      name = action.to_s
-      return name if name == "create" || name == "update" || name == "destroy"
-
-      raise ArgumentError, "on: takes :create, :update or :destroy, not #{action.inspect}"
-    end
-
-    def self.transactional_model?(model_name)
-      TRANSACTIONAL_MODELS.key?(model_name)
-    end
 
     # Remembers a record that wrote its row in this thread's transaction.
     def self.enlist_transaction_record(record)
@@ -1039,8 +893,26 @@ module Cybertrain
       return nil if list.nil?
 
       Thread.current[TRANSACTION_RECORDS_KEY] = nil
-      # The list has a record once per write: the row's last writer is
-      # the candidate, unless it would replace one that destroyed the row.
+      chosen = Model.chosen_records__transaction(list)
+      records = Model.unique_records__transaction(list)
+      runs = records.map { |record| list[chosen[record.row_key__transaction]].object_id == record.object_id }
+      entered_new = records.map { |record| record.entered_new__transaction }
+      actions = records.map { |record| record.end__transaction }
+      begin
+        records.each_with_index do |record, i|
+          record.run_callbacks__transaction(committed, actions[i]) if runs[i]
+        end
+      ensure
+        records.each_with_index { |record, i| record.restore__transaction(actions[i], entered_new[i]) } unless committed
+      end
+      nil
+    end
+
+    # "Post:5" => the index in list of the record that runs the row's
+    # callbacks. The list has a record once per write: the row's last writer
+    # is the candidate, unless it would replace one that destroyed the row.
+    # @api private
+    def self.chosen_records__transaction(list)
       chosen = {}
       list.each_with_index do |record, i|
         key = record.row_key__transaction
@@ -1059,6 +931,11 @@ module Cybertrain
           end
         end
       end
+      chosen
+    end
+
+    # @api private
+    def self.unique_records__transaction(list)
       seen = {}
       records = Array.new(0) { Model.new }
       list.each do |record|
@@ -1067,15 +944,25 @@ module Cybertrain
         seen[record.object_id] = true
         records << record
       end
-      runs = records.map { |record| list[chosen[record.row_key__transaction]].object_id == record.object_id }
-      entered_new = records.map { |record| record.entered_new__transaction }
-      actions = records.map { |record| record.end__transaction }
-      begin
-        records.each_with_index do |record, i|
-          record.run_callbacks__transaction(committed, actions[i]) if runs[i]
-        end
-      ensure
-        records.each_with_index { |record, i| record.restore__transaction(actions[i], entered_new[i]) } unless committed
+      records
+    end
+
+    # The DB.before_commit hook: the before_commit callbacks of the records
+    # the transaction wrote so far, on the instances after_commit runs on.
+    # Costs a program that declares none a look at an empty Hash.
+    # @api private
+    def self.run_before_commit_callbacks__transaction
+      return nil if BEFORE_COMMIT_MODELS.empty?
+
+      list = Thread.current[TRANSACTION_RECORDS_KEY]
+      return nil if list.nil?
+
+      # A callback that saves adds to the list.
+      written = list.dup
+      chosen = Model.chosen_records__transaction(written)
+      Model.unique_records__transaction(written).each do |record|
+        row = record.row_key__transaction
+        record.run_before_commit__transaction if written[chosen[row]].object_id == record.object_id
       end
       nil
     end
@@ -1083,10 +970,6 @@ module Cybertrain
     def self.validators_for(model_name)
       list = VALIDATORS[model_name]
       list.nil? ? Array.new(0) { Validator.new(:base, :presence) } : list
-    end
-
-    def self.callbacks_for(model_name, kind)
-      CALLBACKS["#{model_name}:#{kind}"]
     end
 
     def self.now_string
@@ -1143,19 +1026,10 @@ module Cybertrain
     def model_names__sti = [model_name]
     # @api private
     def base_model_name__sti = model_names__sti[0]
-    # Whether a class this record is an instance of declared after_commit
-    # or after_rollback (D139).
+    # Whether this record's writes are noted for the end of their
+    # transaction: its classes declare callbacks (D139).
     # @api private
-    def transactional_record__sti?
-      names = model_names__sti
-      i = 0
-      while i < names.size
-        return true if Model.transactional_model?(names[i])
-
-        i += 1
-      end
-      false
-    end
+    def transactional_record__sti? = Model.table__callbacks(model_names__sti).transactional_callbacks?
     def read_attribute(name) = nil
     def write_attribute(name, value) = nil
     def assign_attributes(attrs) = self
@@ -1288,7 +1162,6 @@ module Cybertrain
       e.add(name, I18n.error_message(e.model_key, name, :invalid))
       nil
     end
-    def counter_cached? = false
     def counter_cache_columns = Array.new(0) { "" }
     # The optimistic locking column, "" when the model has none (the
     # generated class answers it, D147).
@@ -1712,19 +1585,28 @@ module Cybertrain
     end
 
     # Clears {#errors}, runs the {.before_validation} callbacks, then every
-    # rule declared with {.validates}, then the {.validate} methods. The
-    # context is the one given (`valid?(:account_setup)`), else `:create`
-    # for a new record and `:update` for a persisted one; rules with `on:`
-    # run in theirs only, the others in every context.
+    # rule declared with {.validates}, then the {.validate} methods, then
+    # the {.after_validation} callbacks. The context is the one given
+    # (`valid?(:account_setup)`), else `:create` for a new record and
+    # `:update` for a persisted one; rules with `on:` run in theirs only,
+    # the others in every context.
     # @param context [Symbol, nil]
-    # @return [Boolean] true when no errors were added
+    # @return [Boolean] true when no errors were added and no callback
+    #   halted
     # @raise [StrictValidationFailed] when a `strict: true` rule fails
     # @api public
     def valid?(context = nil)
       errors.clear
       @malformed_rejected__cast = false
-      run_callbacks("before_validation")
       ctx = context.nil? ? (new_record? ? :create : :update) : context
+      outcome = run_event_in__callbacks(callbacks_of_record, :validation, ctx)
+      # An after_validation callback may have added errors.
+      outcome == :done && errors.empty?
+    end
+
+    # The rules of {#valid?}: whether the record broke none.
+    # @api private
+    def validate_rules__callbacks(ctx)
       # The table model's rules, then each STI subclass's (D164).
       names = model_names__sti
       i = 0
@@ -1758,7 +1640,9 @@ module Cybertrain
 
     # Validates, then runs before_save, before_create/before_update, writes
     # the row, and runs after_create/after_update and after_save -- the
-    # ActiveRecord order. Returns false (and writes nothing) when invalid.
+    # ActiveRecord order. Returns false (and writes nothing) when invalid,
+    # or when a callback stopped it (`throw :abort`). With callbacks, all
+    # of it is one transaction: an exception out of one undoes the write.
     #
     # A new record is INSERTed (`created_at` / `updated_at` are filled in when
     # the table has them and they are nil) and gets its {#id}; a persisted one
@@ -1774,7 +1658,8 @@ module Cybertrain
     #   else
     #     render :new, status: :unprocessable_entity
     #   end
-    # @return [Boolean] false when invalid (see {#errors})
+    # @return [Boolean] false when invalid (see {#errors}) or stopped by a
+    #   callback
     # `context:` validates in that context instead of `:create` /
     # `:update` (`save(context: :account_setup)`); `validate: false` skips
     # validation (and before_validation) altogether.
@@ -1783,18 +1668,22 @@ module Cybertrain
     #   key constraint, a missing column)
     # @api public
     def save(context: nil, validate: true)
-      return false if validate && !valid?(context)
+      save_outcome__callbacks(context, validate) == :saved
+    end
 
-      if transactional_record__sti? && !Cybertrain::DB.in_transaction?
-        # As Rails: a model with after_commit / after_rollback saves in a
-        # transaction (D139), whose end runs them.
-        Cybertrain::DB.transaction { |_c| save_valid__transaction }
-      elsif (nested_pending__nested? || collections_pending__assoc?) && !Cybertrain::DB.in_transaction?
+    # What a save came to: :saved, :invalid, or :stopped by a callback.
+    # @api private
+    def save_outcome__callbacks(context, validate)
+      table = callbacks_of_record
+      return save_with_callbacks(table, context, validate) if table.transactional_callbacks?
+      return :invalid if validate && !valid?(context)
+
+      if (nested_pending__nested? || collections_pending__assoc?) && !Cybertrain::DB.in_transaction?
         # The nested records are written in the parent's transaction
         # (D151): a child that fails rolls the parent's row back too.
         was_new = !@persisted
         begin
-          Cybertrain::DB.transaction { |_c| save_valid__transaction }
+          Cybertrain::DB.transaction { |_c| write_outcome__callbacks(table) }
         rescue StandardError => e
           if was_new
             @persisted = false
@@ -1803,44 +1692,39 @@ module Cybertrain
           end
           raise e
         end
-      else
-        save_valid__transaction
+        return :saved
       end
-      true
+      write_outcome__callbacks(table)
     end
 
-    def save_valid__transaction
-      run_callbacks("before_save")
-      if @persisted
-        # A counter_cache child reads its persisted key (before_update),
-        # writes the row and moves the counts (after_update) in one
-        # transaction, so a raise leaves the counters as they were.
-        if counter_cached? && !Cybertrain::DB.in_transaction?
-          Cybertrain::DB.transaction { |_c| update_with_callbacks }
-        else
-          update_with_callbacks
-        end
-      elsif counter_cached? && !Cybertrain::DB.in_transaction?
-        # A counter_cache child writes the row and increments the parent's
-        # count (after_create) in one transaction too.
-        begin
-          Cybertrain::DB.transaction { |_c| create_with_callbacks }
-        rescue StandardError => e
-          # Rolled back: the record is new again, its changes pending.
-          @persisted = false
-          @id = 0
-          changes_rolled_back__dirty
-          raise e
-        end
-      else
-        create_with_callbacks
+    # A save of a model with callbacks: one transaction, joining the open
+    # one, whose rollback puts the record back as it was (D139). It takes
+    # SQLite's write lock at its start, as a callback may read before the
+    # row is written. The validation is inside when it has callbacks (they
+    # may write), else before: an invalid record then waits for no lock.
+    # @api private
+    def save_with_callbacks(table, context, validate)
+      inside = validate && table.callbacks_for?(:validation)
+      return :invalid if validate && !inside && !valid?(context)
+
+      if Cybertrain::DB.in_transaction?
+        return :invalid if inside && !valid?(context)
+
+        return write_outcome__callbacks(table)
       end
-      save_nested__nested
-      save_collections__assoc
-      save_attachments__storage
-      save_rich_texts__text
-      run_callbacks("after_save")
-      nil
+      outcome = :stopped
+      Cybertrain::DB.transaction(immediate: true) do |_c|
+        outcome = inside && !valid?(context) ? :invalid : write_outcome__callbacks(table)
+        raise Cybertrain::DB::Rollback unless outcome == :saved
+
+        nil
+      end
+      outcome
+    end
+
+    # @api private
+    def write_outcome__callbacks(table)
+      run_event__callbacks(table, :save) == :done ? :saved : :stopped
     end
 
     # Writes a new token into attribute when it is blank: the before_create
@@ -1868,9 +1752,12 @@ module Cybertrain
     # @param context [Symbol, nil] as {#save}'s
     # @return [true]
     # @raise [RecordInvalid] when validation fails
+    # @raise [RecordNotSaved] when a callback stopped the save
     # @api public
     def save!(context: nil, validate: true)
-      raise_invalid__cast unless save(context: context, validate: validate)
+      outcome = save_outcome__callbacks(context, validate)
+      raise_invalid__cast if outcome == :invalid
+      raise RecordNotSaved, "Failed to save the record" unless outcome == :saved
 
       true
     end
@@ -1969,7 +1856,7 @@ module Cybertrain
       clear_attribute_change__dirty(name)
       touched.each { |t| clear_attribute_change__dirty(t) }
       clear_attribute_change__dirty(lock) unless lock == ""
-      run_callbacks("after_touch") unless touched.empty?
+      run_event__callbacks(callbacks_of_record, :touch) unless touched.empty?
       true
     end
 
@@ -2026,10 +1913,11 @@ module Cybertrain
       end
       return true if touched.empty?
 
-      # As Rails, a touch runs the transaction callbacks (D139): in a
-      # transaction of its own when none is open.
+      # As Rails, a touch runs the transaction callbacks (D139), and is
+      # undone by an exception out of after_touch: in a transaction of its
+      # own when none is open.
       if transactional_record__sti? && Cybertrain::DB.outside_app_transaction?
-        Cybertrain::DB.transaction { |_c| touch_columns__touch(touched, time) }
+        Cybertrain::DB.transaction(immediate: true) { |_c| touch_columns__touch(touched, time) }
       else
         touch_columns__touch(touched, time)
       end
@@ -2056,7 +1944,7 @@ module Cybertrain
         write_columns(locked, names, lock, was)
       end
       note_write__transaction("update")
-      run_callbacks("after_touch")
+      run_event__callbacks(callbacks_of_record, :touch)
       nil
     end
 
@@ -2168,36 +2056,56 @@ module Cybertrain
     # every step back and the record stays {#persisted?}. Afterwards the
     # record keeps its attributes and id but is no longer {#persisted?}.
     #
+    # `throw :abort` in a before_destroy callback stops it: it returns
+    # false with nothing deleted. So does a `dependent: :destroy` child
+    # that a callback of its own keeps.
+    #
     # A record that was never saved has no row: destroy then runs no
     # callbacks, sends no DELETE and returns false.
     # @return [Boolean]
     # @api public
     def destroy
+      destroyed__callbacks?
+    rescue RecordNotDestroyed
+      false
+    end
+
+    # {#destroy}, letting the RecordNotDestroyed of a child out.
+    # @api private
+    def destroyed__callbacks?
       return false unless @persisted
+
+      table = callbacks_of_record
+      outcome = :none
 
       begin
         if Cybertrain::DB.in_transaction?
-          destroy_with_callbacks
+          outcome = run_event__callbacks(table, :destroy)
         else
-          Cybertrain::DB.transaction { |_c| destroy_with_callbacks }
+          Cybertrain::DB.transaction(immediate: table.transactional_callbacks?) do |_c|
+            outcome = run_event__callbacks(table, :destroy)
+            raise Cybertrain::DB::Rollback unless outcome == :done
+
+            nil
+          end
         end
       rescue StandardError => e
-        # A model with transaction callbacks is restored by its rollback
-        # (D139), and stays destroyed when the raise came from an
-        # after_commit, after the DELETE was committed.
-        @persisted = true unless transactional_record__sti?
+        # A model with callbacks is restored by its rollback (D139), and
+        # stays destroyed when the raise came from an after_commit, after
+        # the DELETE was committed.
+        @persisted = true unless table.transactional_callbacks?
         raise e
       end
-      true
+      outcome == :done
     end
 
     # Like {#destroy}, but raises when nothing was deleted (the record was
-    # never saved, or is destroyed already).
+    # never saved, is destroyed already, or a callback stopped it).
     # @return [true]
     # @raise [RecordNotDestroyed]
     # @api public
     def destroy!
-      return true if destroy
+      return true if destroyed__callbacks?
 
       message = "Failed to destroy #{model_name} with id=#{@id}"
       raise RecordNotDestroyed, message
@@ -2270,6 +2178,7 @@ module Cybertrain
       load_row(found[0])
       @missing_columns = Model::NO_COLUMNS
       reset_association_caches
+      loaded__callbacks
       self
     end
 
@@ -2470,11 +2379,6 @@ module Cybertrain
       nil
     end
 
-    # @api private
-    def run_callbacks__transaction(committed, action)
-      run_callbacks("#{committed ? "after_commit" : "after_rollback"}:#{action}")
-    end
-
     private
 
     # Enlists the record at each write, so the row's last writer is
@@ -2491,19 +2395,6 @@ module Cybertrain
         @action__transaction = action
       end
       Model.enlist_transaction_record(self)
-      nil
-    end
-
-    # The callbacks of every class from the table's model down to the
-    # record's own (D164): a Guest runs User's, then Guest's.
-    def run_callbacks(kind)
-      names = model_names__sti
-      i = 0
-      while i < names.size
-        list = Model.callbacks_for(names[i], kind)
-        list.each { |cb| cb.call(self) } unless list.nil?
-        i += 1
-      end
       nil
     end
 
@@ -2533,29 +2424,51 @@ module Cybertrain
       out
     end
 
-    def create_with_callbacks
-      run_callbacks("before_create")
+    # The write of an event, inside its callbacks: :done, or :refused when
+    # it answers no.
+    def event_body__callbacks(table, event, context)
+      case event
+      when :validation then return :refused unless validate_rules__callbacks(context)
+      when :save then return save_body__callbacks(table)
+      when :create then create_body__callbacks
+      when :update then update_body__callbacks
+      when :destroy then destroy_body__callbacks
+      end
+      :done
+    end
+
+    def save_body__callbacks(table)
+      written = run_event__callbacks(table, @persisted ? :update : :create)
+      return :refused if written == :refused
+
+      # Not without a row: an around_create that did not yield.
+      if @persisted
+        save_nested__nested
+        save_collections__assoc
+        save_attachments__storage
+        save_rich_texts__text
+      end
+      :done
+    end
+
+    def create_body__callbacks
       insert_row
       # The after_* callbacks see the write as saved changes (Rails 5.1+).
       changes_applied__dirty
       note_write__transaction("create")
-      run_callbacks("after_create")
       nil
     end
 
-    def update_with_callbacks
-      run_callbacks("before_update")
+    def update_body__callbacks
       update_row
       # `validate: false`: saved as it was cast.
       @malformed_names__cast = Model::NO_COLUMNS
       changes_applied__dirty
       note_write__transaction("update")
-      run_callbacks("after_update")
       nil
     end
 
-    def destroy_with_callbacks
-      run_callbacks("before_destroy")
+    def destroy_body__callbacks
       destroy_dependents
       sql = "DELETE FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
       binds = Cast.empty_binds
@@ -2578,7 +2491,6 @@ module Cybertrain
       purge_attachments__storage
       delete_rich_texts__text
       note_write__transaction("destroy")
-      run_callbacks("after_destroy")
       nil
     end
 
@@ -2707,6 +2619,7 @@ module Cybertrain
   end
 end
 
+require "cybertrain/model/callbacks"
 require "cybertrain/model/bulk_writes"
 require "cybertrain/model/sanitize"
 require "cybertrain/model/secure_password"
@@ -2714,5 +2627,6 @@ require "cybertrain/model/typed"
 require "cybertrain/stale_object_error"
 require "cybertrain/dirty"
 
+Cybertrain::DB.before_commit { Cybertrain::Model.run_before_commit_callbacks__transaction }
 Cybertrain::DB.after_transaction { |committed| Cybertrain::Model.run_transaction_callbacks(committed) }
 require "cybertrain/key"

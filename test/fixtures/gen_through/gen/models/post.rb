@@ -767,7 +767,7 @@ class Post < Cybertrain::Model
   end
 
   def destroy_dependents
-    TaggingRelation.new("taggings").where(post_id: @id).destroy_all
+    TaggingRelation.new("taggings").where(post_id: @id).destroy_dependent__assoc
     nil
   end
 

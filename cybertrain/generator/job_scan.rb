@@ -186,6 +186,7 @@ module Cybertrain
         ["Cybertrain::RecordInvalid", "model"],
         ["Cybertrain::RecordNotDestroyed", "model"],
         ["Cybertrain::RecordNotFound", "model"],
+        ["Cybertrain::RecordNotSaved", "model"],
         ["Cybertrain::Server::Rejected", "http/server"],
         ["Cybertrain::Session::CookieOverflow", "session"],
         ["Cybertrain::SoleRecordExceeded", "relation/finders"],

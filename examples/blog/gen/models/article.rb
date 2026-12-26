@@ -680,7 +680,7 @@ class Article < Cybertrain::Model
   end
 
   def destroy_dependents
-    CommentRelation.new("comments").where(article_id: @id).destroy_all
+    CommentRelation.new("comments").where(article_id: @id).destroy_dependent__assoc
     nil
   end
 

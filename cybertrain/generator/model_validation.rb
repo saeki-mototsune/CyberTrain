@@ -265,7 +265,8 @@ module Cybertrain
     # same name) and `view_methods` the argless methods its own file adds,
     # which call_view_method answers on its records.
     class StiSubclass
-      attr_reader :name, :parent, :chain, :type_names, :scopes, :view_methods, :own_scopes, :sti_writers
+      attr_reader :name, :parent, :chain, :type_names, :scopes, :view_methods, :own_scopes, :sti_writers,
+                  :sti_callbacks
 
       def initialize(name, parent, chain, scopes, own_scopes, view_methods)
         @name = name
@@ -276,7 +277,23 @@ module Cybertrain
         @own_scopes = own_scopes
         @view_methods = view_methods
         @sti_writers = Array.new(0) { "" }
+        @sti_callbacks = ModelCallbackSource.new
+        @loads = false
+        @initializes = false
       end
+
+      # The callback lines of the subclass's file (ModelInfo#callback_source).
+      # loads: it is the first class of its chain with after_find or
+      # after_initialize; initializes: it or a parent has after_initialize.
+      def assign_sti_callbacks(source, loads, initializes)
+        @sti_callbacks = source
+        @loads = loads
+        @initializes = initializes
+        nil
+      end
+
+      def sti_loads? = @loads
+      def sti_initializes? = @initializes
 
       # The writers of the subclass's file (ModelValidation.own_writers).
       def assign_sti_writers(names)
@@ -312,7 +329,8 @@ module Cybertrain
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
                   :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors,
-                  :sti_subclasses, :attachments, :rich_texts, :secure_passwords, :secure_defined, :attr_writers
+                  :sti_subclasses, :attachments, :rich_texts, :secure_passwords, :secure_defined, :attr_writers,
+                  :callback_source
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -340,6 +358,14 @@ module Cybertrain
         @secure_passwords = SecurePasswordInfo.none
         @secure_defined = Array.new(0) { "" }
         @attr_writers = Array.new(0) { "" }
+        @callback_source = ModelCallbackSource.new
+      end
+
+      # The callback lines of the model file and its concerns, their names
+      # checked (ModelValidation.check_callbacks).
+      def assign_callback_source(source)
+        @callback_source = source
+        nil
       end
 
       # The model's has_secure_password lines (D256), checked
@@ -551,12 +577,132 @@ module Cybertrain
             end
             sub = StiSubclass.new(info.class_name, parent, names, scopes, info.scopes, own)
             sub.assign_sti_writers(own_writers(info.class_name, table, infos, validated.plans, validated))
+            assign_sti_callbacks(sub, info, validated, infos)
             out.each { |earlier| earlier.add_type_name(info.class_name) if chain.include?(earlier.name) }
             out << sub
             parents << info.class_name
           end
         end
         out
+      end
+
+      def self.assign_sti_callbacks(sub, info, validated, infos)
+        parents = infos.select { |other| sub.chain.include?(other.class_name) && other.class_name != info.class_name }
+        check_callbacks(info, parents, validated)
+        source = info.callback_source
+        started = parents.any? { |other| loads_callbacks?(other.callback_source) }
+        initializes = source.declares_event?(:initialize) ||
+                      parents.any? { |other| other.callback_source.declares_event?(:initialize) }
+        sub.assign_sti_callbacks(source, !started && loads_callbacks?(source), initializes)
+        nil
+      end
+
+      # Whether reading a record runs callbacks.
+      def self.loads_callbacks?(source) = source.declares_event?(:find) || source.declares_event?(:initialize)
+
+      # Each name a callback line gives must be a method of the model, or
+      # of one of the classes above it (parents), and a skip_callback must
+      # take out a callback one of them declares: ModelScan::Error with the
+      # file and line otherwise, rather than a program that does not
+      # compile. A name is refused only when nothing can answer it: one that
+      # holds the name of a column, an association or another generated
+      # attribute, or of a method of Cybertrain::Model, may be generated,
+      # and a class with `delegate` or a module of the app's own may have
+      # any.
+      def self.check_callbacks(info, parents, validated)
+        source = info.callback_source
+        return nil unless source.names_methods?
+
+        chain = parents.dup
+        chain << info
+        check_callback_skips(source, chain)
+        return nil if chain.any? { |other| hidden_methods?(other) }
+
+        known = Array.new(0) { "" }
+        chain.each { |other| other.callback_source.source_methods.each { |m| known << m } }
+        stems = generated_stems(validated)
+        source.source_decls.each do |d|
+          next if d.decl_skip
+
+          (d.decl_names + d.decl_conditions).each do |name|
+            next if known.include?(name) || generated_method?(name, stems)
+
+            what = d.decl_names.include?(name) ? "" : "if: / unless: "
+            raise ModelScan::Error, "#{d.decl_file}:#{d.decl_line_number}: #{d.decl_macro}: #{what}:#{name} names no " \
+                                    "method of #{info.class_name}: define it in #{info.file} (the generated " \
+                                    "#{what == "" ? "run_callback" : "callback_condition?"} calls it)"
+          end
+        end
+        nil
+      end
+
+      # Whether the class may have methods the scan does not see.
+      def self.hidden_methods?(info)
+        source = info.callback_source
+        return true if source.open_source?
+
+        concerns = info.concern_names.map { |name| name.split("::").last.to_s }
+        source.source_includes.any? { |name| !concerns.include?(name) && name != "Comparable" && name != "Enumerable" }
+      end
+
+      # The names gen builds the model's methods from.
+      def self.generated_stems(validated)
+        stems = ["id", "attribute", "attributes"]
+        validated.source_table.columns.each { |c| stems << c.name }
+        validated.plans.each do |plan|
+          stems << plan.name
+          stems << Inflector.singularize(plan.name)
+          plan.targets.each { |t| stems << delegated_singular(t) }
+        end
+        validated.enums.each { |e| EnumEmitter.enum_view_methods([e]).each { |m| stems << m.delete("?!") } }
+        validated.virtual_attributes.each { |name| stems << name }
+        validated.attribute_decls.each { |a| stems << a.name }
+        validated.store_accessors.each { |st| st.keys.each { |k| stems << k } }
+        validated.attachments.each { |a| stems << a.name }
+        validated.rich_texts.each { |a| stems << a.name }
+        validated.secure_passwords.each { |sp| stems << sp.secure_name }
+        stems
+      end
+
+      # Whether gen or the framework may define name: `title_changed?` for
+      # the column title, `touch`, `archived!` for an enum label.
+      def self.generated_method?(name, stems)
+        bare = name.delete("?!")
+        return true if Ident.reserved_column?(bare) || Ident.shadowing_column?(bare) || MODEL_METHODS.include?(name)
+
+        stems.any? do |stem|
+          bare == stem || bare.start_with?("#{stem}_") || bare.end_with?("_#{stem}") || bare.include?("_#{stem}_")
+        end
+      end
+
+      # The public methods of a record that a callback or a condition may
+      # name and that Ident does not hold (a column cannot end in ? or !).
+      MODEL_METHODS = %w[new_record? persisted? destroyed? previously_new_record? valid? invalid? changed? readonly?
+                         has_changes_to_save? saved_changes? saved_changes save! destroy! reload lock! validate
+                         validate! changed present? blank? frozen? touch clear_changes_information
+                         restore_attributes].freeze
+
+      # Refuses a skip_callback of a callback that no line of chain
+      # declares, unless it has `raise:`.
+      def self.check_callback_skips(source, chain)
+        source.source_decls.each do |d|
+          next unless d.decl_skip && d.decl_required
+
+          d.decl_names.each do |name|
+            found = chain.any? do |info|
+              info.callback_source.source_decls.any? do |other|
+                !other.decl_skip && other.decl_event == d.decl_event && other.decl_kind == d.decl_kind &&
+                  other.decl_names.include?(name)
+              end
+            end
+            next if found
+
+            raise ModelScan::Error, "#{d.decl_file}:#{d.decl_line_number}: skip_callback: #{chain.last.class_name} has " \
+                                    "no #{d.decl_kind} #{d.decl_event} callback :#{name} (a block has no name to skip " \
+                                    "it by; `raise: false` lets a missing one pass)"
+          end
+        end
+        nil
       end
 
       # The classes from the table's model down to `parent`.
@@ -650,6 +796,12 @@ module Cybertrain
         validated.assign_secure_passwords(secure_passwords_of(model, table, infos, plans),
                                           defined_methods_of(model, infos))
         validated.assign_attr_writers(own_writers(model, table, infos, plans, validated))
+        infos.each do |info|
+          next unless info.class_name == model
+
+          check_callbacks(info, infos[0, 0], validated)
+          validated.assign_callback_source(info.callback_source)
+        end
         validated
       end
 

@@ -68,7 +68,7 @@ test "validates from a model concern runs at the include's position" do
                 "views:numericality"], rules
   generated = File.read("#{FIXTURE}/gen/concerns.rb")
   assert_includes generated, "class Post\n  def self.summary(...) = Visible.summary(...)\n\n" \
-                             "  # Visible (include Visible at app/models/post.rb:4)\n  model_concern_insert_at(1)\n" \
+                             "  # Visible (include Visible at app/models/post.rb:4)\n  model_concern_insert_at(1, 0)\n" \
                              "  validates :body, length: { maximum: 10000 }\n  scope :visible, -> { where(hidden: 0) }\n" \
                              "  before_save { |r| r.body = \"\#{r.body}>visible\" if r.title == \"callback order\" }\n" \
                              "  model_concern_insert_done\nend\n"
@@ -106,7 +106,7 @@ test "a model concern included twice is expanded once" do
   out = Cybertrain::Gen::ConcernsEmitter.emit_models([info], model_concerns)
   assert_equal 1, occurrences(out, "scope :visible")
   assert_includes out, "class Note\n  def self.summary(...) = Visible.summary(...)\n\n" \
-                       "  # Visible (include Visible at app/models/note.rb:2)\n  model_concern_insert_at(0)\n"
+                       "  # Visible (include Visible at app/models/note.rb:2)\n  model_concern_insert_at(0, 0)\n"
 end
 
 test "an include of a module that is not a concern is left to Ruby" do
@@ -117,16 +117,15 @@ test "an include of a module that is not a concern is left to Ruby" do
   assert_equal [1], info.concern_from
   out = Cybertrain::Gen::ConcernsEmitter.emit_models([info], model_concerns)
   refute out.include?("Comparable"), "nothing is spliced for Comparable"
-  assert_includes out, "  # Visible (include Visible at app/models/note.rb:4)\n  model_concern_insert_at(1)\n"
+  assert_includes out, "  # Visible (include Visible at app/models/note.rb:4)\n  model_concern_insert_at(1, 0)\n"
 end
 
-test "a concern's before_save runs after the model's own, wherever the include stands" do
+test "a concern's before_save runs where the include stands, before the model's own below it" do
   # Post: include Visible (line 4), then its own before_save (line 11).
-  # Rails would run Visible's first; gen/concerns.rb registers it last.
   reset_tables
   post = Post.create(title: "callback order", body: "start")
-  assert_equal "start>post>visible", post.body
-  assert_equal "start>post>visible", Post.find(post.id).body
+  assert_equal "start>visible>post", post.body
+  assert_equal "start>visible>post", Post.find(post.id).body
   assert_equal "kept", Post.create(title: "other", body: "kept").body
 end
 

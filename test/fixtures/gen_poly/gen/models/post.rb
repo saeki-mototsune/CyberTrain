@@ -370,7 +370,7 @@ class Post < Cybertrain::Model
   end
 
   def destroy_dependents
-    CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id).destroy_all
+    CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id).destroy_dependent__assoc
     NoteRelation.new("notes").where(notable_type: "Post", notable_id: @id).update_all(notable_id: nil, notable_type: nil)
     nil
   end

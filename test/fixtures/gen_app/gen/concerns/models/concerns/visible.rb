@@ -1,6 +1,6 @@
 # A model concern: spliced into Post at the `include` (between
 # the title presence rule and the rules below it); visible? is a Post view
-# method, and its before_save runs after Post's own, unlike Rails.
+# method, and its before_save runs before Post's own, declared below.
 module Visible
   extend ActiveSupport::Concern
 

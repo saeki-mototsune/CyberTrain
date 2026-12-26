@@ -1861,8 +1861,8 @@ class Ticket < Cybertrain::Model
   end
 
   def destroy_dependents
-    TaggingRelation.new("taggings").where(ticket_id: @id).destroy_all
-    ParcelRelation.new("parcels").where(ticket_id: @id).destroy_all
+    TaggingRelation.new("taggings").where(ticket_id: @id).destroy_dependent__assoc
+    ParcelRelation.new("parcels").where(ticket_id: @id).destroy_dependent__assoc
     nil
   end
 

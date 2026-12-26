@@ -5,6 +5,7 @@ require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/enum_scan"
 require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/current_scan"
+require "cybertrain/generator/model_callback_scan"
 require "cybertrain/generator/secure_password_emitter"
 
 module Cybertrain
@@ -73,7 +74,7 @@ module Cybertrain
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
                   :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts,
-                  :secure_passwords, :attr_writers
+                  :secure_passwords, :attr_writers, :callback_source, :include_callbacks
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -94,6 +95,8 @@ module Cybertrain
         @includes = Array.new(0) { "" }
         @include_lines = Array.new(0) { 0 }
         @include_validates = Array.new(0) { 0 }
+        @include_callbacks = Array.new(0) { 0 }
+        @callback_source = ModelCallbackSource.new
         @concern_names = Array.new(0) { "" }
         @concern_from = Array.new(0) { 0 }
         @secure_tokens = Array.new(0) { "" }
@@ -206,10 +209,20 @@ module Cybertrain
         nil
       end
 
-      def add_include(name, line, validates)
+      # validates and callbacks: how many calls of each the class has above
+      # the `include`.
+      def add_include(name, line, validates, callbacks)
         @includes << name
         @include_lines << line
         @include_validates << validates
+        @include_callbacks << callbacks
+        nil
+      end
+
+      # What the file's callback lines, and its concerns', give
+      # (ModelCallbackScan).
+      def assign_callback_source(source)
+        @callback_source = source
         nil
       end
 
@@ -383,10 +396,15 @@ module Cybertrain
         check_include dup
         all create create! from_row table_name column_names human_attribute_name new name class
         validates before_validation before_save after_save before_create after_create before_update
-        after_update before_destroy after_destroy add_model_callback validators_for callbacks_for now_string
+        after_update before_destroy after_destroy validators_for now_string
         after_commit after_create_commit after_update_commit after_destroy_commit after_save_commit after_rollback
-        add_transaction_callback commit_actions commit_action_name transactional_model? enlist_transaction_record
-        run_transaction_callbacks
+        enlist_transaction_record run_transaction_callbacks destroy_dependent__assoc
+        after_validation around_save around_create around_update around_destroy before_commit after_find
+        after_initialize skip_callback chosen_records__transaction unique_records__transaction
+        run_before_commit_callbacks__transaction add_line__callbacks before_create_quietly__callbacks
+        build_tables__callbacks check_event__callbacks commit_actions__callbacks concern_place__callbacks
+        condition_name__callbacks conditions__callbacks contexts__callbacks declare__callbacks
+        names__callbacks no_names__callbacks note_lineage__callbacks runs_before__callbacks? table__callbacks
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
         model_concern_insert_at model_concern_insert_done validates_with validates_associated validates_each
         custom_validation_keys after_touch update_counters increment_counter decrement_counter touch_names touch_all?
@@ -556,6 +574,9 @@ module Cybertrain
         includes = Array.new(0) { "" }
         include_lines = Array.new(0) { 0 }
         include_validates = Array.new(0) { 0 }
+        include_callbacks = Array.new(0) { 0 }
+        callback_source = ModelCallbackSource.new
+        callback_calls = 0
         concern_names = Array.new(0) { "" }
         concern_from = Array.new(0) { 0 }
         validates_calls = 0
@@ -626,6 +647,8 @@ module Cybertrain
             def_indent = -1
           elsif SourceText.opens_block?(line)
             skip_indent = indent unless SourceText.one_line_block?(line)
+          elsif def_indent < 0 && ModelCallbackScan.callback_line?(code)
+            callback_calls += 1
           elsif def_indent < 0 && scope_line?(line)
             scopes << scope_on(file, line, lineno, scopes)
           elsif def_indent < 0 && association_kind(line) != ""
@@ -674,6 +697,8 @@ module Cybertrain
           elsif def_indent < 0 && secure_token_line?(line)
             secure_tokens << secure_token_on(file, line, lineno)
             secure_token_lines << lineno
+            # Its token is written in a before_create.
+            callback_calls += 1
           elsif def_indent < 0 && SecurePasswordEmitter.line?(line)
             secure_passwords << secure_password_on(file, line, lineno)
           elsif def_indent < 0 && nested_line?(line)
@@ -700,6 +725,7 @@ module Cybertrain
               includes << name
               include_lines << lineno
               include_validates << validates_calls
+              include_callbacks << callback_calls
               ConcernScan.expand([name], concerns).each do |c|
                 next if concern_names.include?(c.concern_name)
 
@@ -716,6 +742,7 @@ module Cybertrain
                 end
                 scanned.enums.each { |e| enums << checked_enum(e, enums) }
                 scanned.secure_passwords.each { |sp| secure_passwords << sp }
+                callback_source.merge_source(scanned.callback_source)
                 scanned.attr_writers.each { |w| writers << w }
                 # The concerns its `included` body includes, spliced after it.
                 scanned.concern_names.each do |inner|
@@ -756,10 +783,14 @@ module Cybertrain
         return nil if class_name == ""
 
         refuse_outside(file, view, class_line, class_name)
+        # A concern's come from its file as written (scan_concern).
+        callback_source.merge_source(callbacks_in(file, view, class_line)) if within.empty?
 
         info = ModelInfo.new(file, class_name, methods, scopes, associations, validations, conditions, condition_lines,
                              defined, encrypted, encrypted_lines, unique, unique_lines)
-        includes.each_with_index { |name, k| info.add_include(name, include_lines[k], include_validates[k]) }
+        includes.each_with_index do |name, k|
+          info.add_include(name, include_lines[k], include_validates[k], include_callbacks[k])
+        end
         concern_names.each_with_index { |name, k| info.add_concern(name, concern_from[k]) }
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
         attachments.each { |a| info.add_attachment(a) }
@@ -768,11 +799,20 @@ module Cybertrain
         writers.each { |w| info.add_attr_writer(w) }
         info.assign_locking_column(locking_column, locking_line) unless locking_column == ""
         info.assign_superclass(superclass, class_line)
+        info.assign_callback_source(callback_source)
         nested.each { |n| info.add_nested(n) }
         info.assign_attributes_api(normalizes, attribute_decls, stores)
         enums.each { |e| info.add_enum(e) }
         virtuals.each_with_index { |name, k| info.add_virtual_attribute(name, virtual_lines[k]) }
         info
+      end
+
+      # The callback lines of the class or module that opens on line first
+      # (ModelCallbackScan), its refusals as Errors of this scan.
+      def self.callbacks_in(file, view, first)
+        ModelCallbackScan.scan_lines(file, view, first, ModelCallbackScan.closing_line(view, first))
+      rescue ArgumentError => e
+        raise Error, e.message
       end
 
       # SourceView's refusal as an Error of this scan.
@@ -899,6 +939,8 @@ module Cybertrain
           msg = "#{concern.concern_file}:#{concern.concern_line}: module #{concern.concern_name} could not be read as a model concern"
           raise Error, msg
         end
+        view = model_view(concern.concern_file, File.read(concern.concern_file))
+        info.callback_source.merge_source(callbacks_in(concern.concern_file, view, concern.concern_line))
         info
       end
 

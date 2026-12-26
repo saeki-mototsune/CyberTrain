@@ -252,11 +252,13 @@ class Message < Cybertrain::Model
 
   validates_foreign_key :room_id
   validates_foreign_key :user_id
+  model_concern_insert_at(0)
   after_create { |record| record.counter_cache_created }
   before_update { |record| record.counter_cache_was }
   after_update { |record| record.counter_cache_moved }
   before_destroy { |record| record.counter_cache_was }
   after_destroy { |record| record.counter_cache_destroyed }
+  model_concern_insert_done
 
   def initialize(attrs = {})
     super()
@@ -682,8 +684,6 @@ class Message < Cybertrain::Model
     @boosts_preloaded = nil
     nil
   end
-
-  def counter_cached? = true
 
   def counter_cache_created
     RoomRelation.new("rooms").where(id: @room_id).increment(:messages_count, by: 1)

@@ -161,10 +161,12 @@ class Comment < Cybertrain::Model
   end
 
   validates_foreign_key :post_id
+  model_concern_insert_at(0)
   after_save { |record| record.touch_parents__touch }
   after_update { |record| record.touch_moved__touch }
   after_destroy { |record| record.touch_parents__touch }
   after_touch { |record| record.touch_parents__touch }
+  model_concern_insert_done
 
   def initialize(attrs = {})
     super()

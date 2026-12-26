@@ -63,8 +63,10 @@ module Cybertrain
         fields.each { |field| names << field.field_name }
         # A before_validation callback may give a value to what was left out,
         # so nothing is required of a program that the model may do itself.
-        filled = models.any? { |model| callback?(model, "before_validation") }
-        saved = filled || models.any? { |model| callback?(model, "before_save") || callback?(model, "before_create") }
+        filled = models.any? { |model| Model.runs_before__callbacks?(model, :validation) }
+        saved = filled || models.any? do |model|
+          Model.runs_before__callbacks?(model, :save) || Model.runs_before__callbacks?(model, :create)
+        end
         fields.each do |field|
           notes = Field.no_words
           notes << JSON_TEXT if field.field_type == :json
@@ -87,11 +89,6 @@ module Cybertrain
           required << field.field_name if field.field_needed || (missed && context == :create)
         end
         nil
-      end
-
-      def self.callback?(model, kind)
-        list = Model.callbacks_for(model, kind)
-        !list.nil? && !list.empty?
       end
 
       # Whether an empty string makes the field NULL; a text without labels

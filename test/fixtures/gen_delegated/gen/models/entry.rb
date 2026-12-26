@@ -537,7 +537,7 @@ class Entry < Cybertrain::Model
 
   def destroy_dependents
     rec__entryable = self.entryable
-    rec__entryable.destroy unless rec__entryable.nil?
+    rec__entryable.destroy! unless rec__entryable.nil?
     nil
   end
 
