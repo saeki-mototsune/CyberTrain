@@ -20,7 +20,7 @@ module Cybertrain
       out
     end
 
-    # SQL text from `[sql, *values]`, `?` or `:name` as {Relation#where}
+    # SQL text from `[sql, *values]`, `?` or `:name` as a relation's `where`
     # takes them, each value written in as a quoted literal. For a place
     # that takes text alone; where a method takes values, give it those.
     # @example
