@@ -4,8 +4,8 @@ require "cybertrain/generator/controller_scan"
 module Cybertrain
   module Gen
     # gen/lifted/<path under app/> (docs/design.md D262): the rewritten copy of each file whose
-    # closures ClosureLift made methods of, or whose with_options it took
-    # apart, and of each controller that loads such a file by
+    # closures ClosureLift made methods of, whose with_options it took apart
+    # or whose class method of 0.4 OldOpening read, and of each controller that loads such a file by
     # require_relative. The application loads the copy in place of the file
     # (Manifest); a file with nothing to lift has none and is loaded from
     # app/. A concern's copy is gen/concerns/** (ConcernsEmitter), which

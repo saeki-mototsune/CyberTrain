@@ -19,6 +19,7 @@ ok   a callback declared twice in one class, whose first line is lost for some a
 ok   one that is lost by a condition, in a concern, and by a line with several names
 ok   protect_from_forgery declared again: its first line is gone
 ok   a skip with if: nil skips nothing: what stands below is declared again
+ok   0.4's allow_unauthenticated_access is not refused, another method with its default is
 ok   silent: a callback declared again that loses nothing, or not surely
 ok   one declared again after a skip for some actions, in a concern, and with a condition written another way
 ok   two after_action that touch the same thing run in reverse
@@ -36,4 +37,4 @@ ok   what a template is rendered with
 ok   silent: a method a block gives another class, or one object, is not the controller's
 ok   silent: an action that is defined twice, or under a class made in a block
 ok   a class method defined by the class's name is its own
-38 tests, 165 assertions, 0 failures
+39 tests, 167 assertions, 0 failures

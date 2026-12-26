@@ -23,10 +23,12 @@ ok   the forgery check's place counts the callbacks and the way of parents and c
 ok   where gen cannot tell the forgery check's place, it is refused
 ok   what the forgery check, rate_limit, helper and wrap_parameters do not support is refused with its line
 ok   a class method whose default only: [] would skip nothing is refused, not read the other way
+ok   the class method 0.4's authentication generator wrote is read with nil defaults, and named
+ok   a method that is not 0.4's word for word stays refused
 ok   both spellings of the new action in one class are refused, and a forgery check of its own
 ok   a concern's new and forgery methods are judged as the class's
 ok   a private new over a parent's action is refused: the route would still reach it
 ok   Rails' own methods of the forgery check are refused by name, with what to write
 ok   rescue_from &:name is refused
 ok   a String of rescue_from that names no class gen can find is warned of
-31 tests, 254 assertions, 0 failures
+33 tests, 288 assertions, 0 failures

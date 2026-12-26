@@ -195,6 +195,19 @@ class NestedController < ApplicationController
   end
 end
 
+class OpenedController < ApplicationController
+  def view_assigns
+    { "trail" => @trail }
+  end
+
+  def run_callback(name)
+    case name
+    when :require_authentication then require_authentication
+    else super
+    end
+  end
+end
+
 class PlainController < ApplicationController
   def view_assigns
     { "trail" => @trail }
@@ -259,6 +272,30 @@ end
 class OldFormsController < FormsController
   def view_assigns
     { "trail" => @trail, "form" => @form }
+  end
+end
+
+class OpenedElseController < OpenedController
+  def view_assigns
+    { "trail" => @trail }
+  end
+end
+
+class OpenedEveryController < OpenedController
+  def view_assigns
+    { "trail" => @trail }
+  end
+end
+
+class OpenedNoneController < OpenedController
+  def view_assigns
+    { "trail" => @trail }
+  end
+end
+
+class OpenedSomeController < OpenedController
+  def view_assigns
+    { "trail" => @trail }
   end
 end
 

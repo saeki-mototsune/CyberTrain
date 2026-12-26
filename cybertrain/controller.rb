@@ -786,7 +786,7 @@ module Cybertrain
     #
     # (An application whose ApplicationController defines its own
     # `self.allow_unauthenticated_access`, as 0.4's generator wrote it,
-    # keeps using that one.)
+    # keeps using that one; gen reads its `[]` defaults as nil.)
     # @param only [Symbol, String, Array, nil] open these actions only (`[]`:
     #   none)
     # @param except [Symbol, String, Array, nil] open every action but these

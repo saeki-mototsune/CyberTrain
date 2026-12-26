@@ -154,6 +154,7 @@ module Cybertrain
         helper_modules = HelperScan.scan_dir("#{root}/app/helpers")
         validated_controllers =
           ControllerValidation.validate_controllers(controllers, controller_concerns, helper_modules)
+        OldOpening.warnings(controllers).each { |line| puts line }
         if RescueNames.any?(controllers, controller_concerns)
           RescueNames.warnings(controllers, controller_concerns, RescueNames.defined_in(root)).each { |line| puts line }
         end
