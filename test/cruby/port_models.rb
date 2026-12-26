@@ -488,9 +488,10 @@ PORT_CODE = {
         Net::HTTP.get("a", "/") #> models.http
         ApplicationController.render("x") #> models.render
         Rails.application.routes.url_helpers.root_path #> models.url_helpers
-        Rails.logger.info("x") #> models.rails_logger
+        Rails.logger.info("x")
         Rails.cache.fetch("x") { 1 } #> models.rails_cache
-        Rails.env.production? #> models.rails_config
+        Rails.env.production?
+        Rails.configuration.x #> models.rails_config
         Rails.root.join("x") #> models.rails_root
         Rails.application.message_verifier(:a) #> models.message_verifier
         Mime::Type.lookup("text/html") #> models.mime_type

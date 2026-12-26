@@ -100,7 +100,7 @@ FILES = {
   RUBY
 
   "app/controllers/application_controller.rb" => <<~'RUBY',
-    class ApplicationController < ActionController::Base #= base
+    class ApplicationController < ActionController::Base
       include Shared
       include ActionController::Live #= live
       include ActionController::HttpAuthentication::Basic::ControllerMethods #= http_auth_module
@@ -108,31 +108,48 @@ FILES = {
 
       allow_browser versions: :modern
       allow_browser versions: { ie: false }, block: :gone
-      allow_browser versions: { ie: false }, block: -> { head :ok } #= allow_browser
+      allow_browser versions: { ie: false }, block: -> { head :ok }
       stale_when_importmap_changes #= importmap_etag
       etag { current_user } #= etag_block
-      protect_from_forgery with: :exception #= csrf
+      protect_from_forgery with: :exception, prepend: true
+      protect_from_forgery with: :null_session, if: -> { request.format == :json }
+      protect_from_forgery with: SignInAgain #= csrf
+      protect_from_forgery store: :cookie #= csrf
+      protect_from_forgery using: :header_only #= csrf
+      wrap_parameters false
       wrap_parameters format: [:json] #= wrap_parameters
       content_security_policy { |policy| policy.default_src :self }
       content_security_policy(only: :show) { |policy| policy.default_src :self } #= csp_condition
       permissions_policy { |policy| policy.camera :none } #= policy_macro
-      helper :posts #= helper_macro
+      helper :posts
+      helper do #= helper_macro
+        def now = Time.now
+      end
       helper_method :current_user, :elsewhere #= helper_method_target
 
       before_action :sign_in
-      around_action :in_zone #= around_action
-      prepend_before_action :sign_in_first #= prepend_callback
-      with_options only: :show do #= with_options
+      around_action :in_zone
+      around_action { |_, action| action.call }
+      prepend_before_action :sign_in_first
+      with_options only: :show do
         before_action :sign_in_first
       end
 
       rescue_from Post::Gone, with: :gone
       rescue_from(Post::Gone) { |controller, error| controller.head :gone }
-      rescue_from(Post::Gone) { head :gone } #= rescue_block
-      rescue_from Post::Gone, Post::Closed, with: :gone #= rescue_several
+      rescue_from(Post::Gone) { head :gone }
+      rescue_from(Post::Gone) { render plain: _1.message } #= callback_block
+      rescue_from Post::Gone, Post::Closed, with: :gone
 
-      def self.members_only(**options) #= macro_options
+      def self.members_only(**options)
         before_action :sign_in, **options
+      end
+
+      def self.roles(role, *names, **options)
+        before_action(**options) { head :forbidden unless role } #= callback_block
+        before_action(-> { [1].each { |n| head n if role } }) #= callback_block
+        before_action(*names) #= callback_object
+        before_action :sign_in, if: -> { [1].any? { |n| n == params[:n] } }
       end
 
       def default_url_options = {} #= url_options
@@ -167,7 +184,8 @@ FILES = {
       end
     end
   RUBY
-  "app/controllers/api_controller.rb" => "class ApiController < ActionController::API #= api_base\nend\n",
+  "app/controllers/api_controller.rb" => "class ApiController < ActionController::API\nend\n",
+  "app/controllers/metal_controller.rb" => "class MetalController < ActionController::Metal #= api_base\nend\n",
   "app/controllers/gem_backed_controller.rb" => <<~'RUBY',
     class GemBackedController < Doorkeeper::TokensController #= foreign_base
     end
@@ -218,27 +236,43 @@ FILES = {
 
   "app/controllers/tags_controller.rb" => <<~'RUBY',
     class TagsController < ApplicationController
-      members_only only: :edit #= bare_only
+      members_only only: :edit
       before_action :find, only: [:show]
-      before_action :find, only: "show" #= string_only repeated_callback
-      before_action :load, :check #= several_callbacks
-      before_action :load_one, if: :signed_in? #= callback_condition
+      before_action :find, only: "show"
+      before_action :load, :check
+      before_action :load, "check" #= callback_object
+      before_action :load_one, if: :signed_in?, unless: [:check, -> { signed_in? }]
+      before_action :load_one, if: "signed_in?" #= callback_condition
+      before_action :load_one, unless: [:check, SIGNED_IN] #= callback_condition
       before_action { |controller| controller.head :ok }
-      before_action { head :ok } #= callback_block
-      before_action -> { head :ok } #= callback_object
-      before_action :load_two, raise: false #= callback_option
-      before_action :sign_in #= repeated_callback
-      before_action :count_visit, only: [:show] #= repeated_callback
+      before_action { head :ok }
+      before_action { it.head :ok } #= callback_block
+      before_action -> { head :ok }
+      before_action proc { |c| c.head :ok }, only: :show
+      before_action Checker.new #= callback_object
+      before_action(&CHECK) #= callback_object
+      before_action :load_two, raise: false, prepend: true
+      before_action :load_two, on: :show #= callback_option
+      before_action :sign_in
+      before_action :count_visit, only: [:show]
       before_action :authenticate_user! #= unknown_callback
       skip_before_action :sign_in, only: [:index]
-      skip_before_action :verify_authenticity_token #= csrf_skip
+      skip_before_action :authenticate_user! #= unknown_callback
+      skip_before_action :authenticate_user!, raise: false
+      skip_before_action :verify_authenticity_token
+      prepend_before_action :verify_authenticity_token
       after_action :load_three
-      after_action :load_four #= after_action_order
+      after_action :load_four
       layout "plain", only: :show
-      layout -> { "plain" } #= layout_value layout_twice
+      layout -> { "plain" }
+      layout nil
+      layout PLAIN #= layout_value
+      layout "plain", if: :signed_in? #= layout_value
+      layout "plain", only: %w[show] #= layout_value
       http_basic_authenticate_with name: "a", password: "b", only: :show
       rate_limit to: 10, within: 60, by: :current_user
-      rate_limit to: 10, within: 60, by: -> { request.client_ip } #= rate_limit_lambda
+      rate_limit to: 10, within: 60, by: -> { request.client_ip }, scope: "tags"
+      rate_limit to: 10, within: 60, store: :memory
       rate_limit to: 10, within: 60, store: STORE #= rate_limit_option
 
       def index
@@ -271,7 +305,7 @@ FILES = {
 
   "app/controllers/posts_controller.rb" => <<~'RUBY',
     class PostsController < ApplicationController
-      def new #= def_new
+      def new
       end
 
       def index
@@ -421,9 +455,11 @@ FILES = {
         yield
       rescue ActiveRecord::RecordInvalid => error #= record_invalid
         error.message
-      rescue ActionController::ParameterMissing #= parameter_missing
+      rescue ActionController::ParameterMissing
         head :bad_request
-      rescue ActionController::BadRequest #= http_error
+      rescue ActionController::BadRequest, ActionController::UnknownFormat
+        head :bad_request
+      rescue ActionController::MissingFile #= http_error
         head :bad_request
       rescue ActiveRecord::StatementInvalid #= database_error
         head :conflict
@@ -439,9 +475,9 @@ FILES = {
         I18n.locale
         JSON.generate({})
         logger.info "Hi" #= logger
-        Rails.logger.info "Hi" #= logger
+        Rails.logger.info "Hi"
         Rails.cache.read("a") #= cache
-        Rails.env.production? #= rails_env
+        Rails.env.production?
         Rails.root.join("a") #= rails_object
         helpers.dom_id(@post) #= helpers_proxy
         controller_name #= controller_name

@@ -576,15 +576,12 @@ module Cybertrain
                found: "`Rails.application.routes.url_helpers`",
                write: "pass the path in from the controller: no guide shows a path helper in a model",
                doc: "docs/guide/realtime.md"
-        define "models.rails_logger", :rewrite, :S,
-               found: "`Rails.logger`", write: "`Cybertrain.logger`",
-               doc: "docs/guide/logs-and-errors.md"
         define "models.rails_cache", :rewrite, :M,
                found: "`Rails.cache`", write: "`Cybertrain::Cache.fetch`, whose values are Strings",
                doc: "docs/guide/background-and-operations.md"
         define "models.rails_config", :rewrite, :S,
-               found: "`Rails.configuration`, `Rails.env`, credentials",
-               write: "`Cybertrain.env` for `Rails.env`; for the others a setting in config/app.rb " \
+               found: "`Rails.configuration`, credentials",
+               write: "a setting in config/app.rb " \
                       "(`c.setting_string`), read from `Cybertrain.config`",
                doc: "docs/guide/configuration.md"
         define "models.rails_root", :rewrite, :S,

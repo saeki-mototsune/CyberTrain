@@ -98,8 +98,8 @@ module Cybertrain
         TRANSACTION_OPTIONS = %w[requires_new].freeze
 
         RAILS = {
-          "logger" => "models.rails_logger", "cache" => "models.rails_cache", "root" => "models.rails_root",
-          "public_path" => "models.rails_root", "env" => "models.rails_config",
+          "cache" => "models.rails_cache", "root" => "models.rails_root",
+          "public_path" => "models.rails_root",
           "configuration" => "models.rails_config"
         }.freeze
         APPLICATION = {
