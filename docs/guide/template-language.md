@@ -27,7 +27,7 @@ The pipeline lives in `cybertrain/template/`:
 | `engine.rb` | Loads `.html.erb` sources — from disk under a root, or from the embedded `gen/views.rb` table (`Engine.embedded`) — parses (and optionally caches) them, renders with a layout |
 | `limits.rb` | `MAX_RENDER_DEPTH`, the default limit on nested renders |
 | `helper_object.rb` | `HelperObject`, the base of a subsystem's helper object (the `turbo_stream` builder) |
-| `turbo_stream_builder.rb`, `stream_helpers.rb` | Loaded by `cybertrain/streams`: the `turbo_stream` builder, and `turbo_stream_from`, `signed_stream_name`, `stream_source_path` |
+| `turbo_stream_builder.rb`, `stream_helpers.rb` | In the package cybertrain-hotwire, loaded by `cybertrain/streams`: the `turbo_stream` builder, and `turbo_stream_from`, `signed_stream_name`, `stream_source_path` |
 
 </details>
 
@@ -266,7 +266,7 @@ Two saved models compare with `==` by model name and `id` (`Model#==`); a record
 
 ## Helpers and the form builder
 
-Every receiverless call goes to `Helpers#helper_call` (`helpers.rb`), which tries, in order: the built-ins below; the helpers of a loaded subsystem (`turbo_stream_from`, `turbo_stream`, `signed_stream_name` and `stream_source_path` exist with `require "cybertrain/streams"`); inside a [component's](#components) template, that component's view methods (for a call without a block); in a request, the controller's `helper_method` methods ([Concerns and `helper_method`](requests.md#concerns-and-helper_method)); a name ending in `_path`/`_url` as a generated route helper (via `Cybertrain::Views.url_resolver`, raising `"no routes"` until the app installs one); the [application's helpers](#application-helpers); or it raises `"undefined helper 'name'"`.
+Every receiverless call goes to `Helpers#helper_call` (`helpers.rb`), which tries, in order: the built-ins below; the helpers of a loaded subsystem (`turbo_stream_from`, `turbo_stream`, `signed_stream_name` and `stream_source_path` exist with `require "cybertrain/streams"`, from the package [cybertrain-hotwire](realtime.md#adding-the-package)); inside a [component's](#components) template, that component's view methods (for a call without a block); in a request, the controller's `helper_method` methods ([Concerns and `helper_method`](requests.md#concerns-and-helper_method)); a name ending in `_path`/`_url` as a generated route helper (via `Cybertrain::Views.url_resolver`, raising `"no routes"` until the app installs one); the [application's helpers](#application-helpers); or it raises `"undefined helper 'name'"`.
 
 | Helper | Signature | Notes / example |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
+source_sha256: 5633cca4cb2b7b65e1622dfe493540aeb3bc9f163a8310bd88213ce819bf87f1
 ---
 # アップグレード
 
@@ -68,6 +68,8 @@ cybertrain spin lock
 <!-- list: points -->
 - `Dockerfile`：`gem install cybertrain -v X.Y.Z`。イメージはそのコマンドでビルドされ、バージョンがロックされたものと違うと、その中の `cybertrain build` が止まります。
 - `.github/workflows/ci.yml`：`setup-cybertrain@` の後のタグ（[継続的インテグレーション](testing.md#continuous-integration)）。`cybertrain update` は、二段になる前のファイルを二段にもします（[バージョンごとの注意点](#notes-by-version)）。
+
+リリースによってフレームワークの一部がパッケージに移ったときは、`cybertrain update` が、それを使うアプリケーションにパッケージと require の行も追加します。加える行は、そのバージョンの注意点にあります。
 
 コマンドと `spin.lock` が一致するまで、`server`、`build`、`db`、`test`、`generate` は、spin を実行したりファイルを書いたりする前に、終了ステータス 1 と「`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`」で止まります。`cybertrain spin ...` は検査されません。
 
@@ -159,6 +161,28 @@ cybertrain build
 この後の節には、手順のほかに各リリースが求めることを、新しい順に載せます。節の名前は前後 2 つのリリースで、中はトピックごとに分かれています。リリースの注意点はここにだけ書きます：各トピックのガイドはいまのフレームワークを説明し、上の手順はどのリリースの名前も挙げません。
 
 ## 0.6 から 0.7 へ
+
+### 0.6.1 から：Turbo Streams
+
+**Turbo Streams はパッケージ cybertrain-hotwire になりました**（[パッケージを追加する](realtime.md#adding-the-package)）。移ったのは、ブロードキャスト（`Cybertrain::Stream`）、ストリームエンドポイントとその WebSocket サーバー、`turbo_stream_from`、`signed_stream_name`、`stream_source_path`、`turbo_stream` ビルダー、`assert_broadcasts`、`assert_no_broadcasts`、`assert_turbo_stream` です。`require "cybertrain"` と `require "cybertrain/mysql"` は、これらを読み込まなくなりました。`require "cybertrain/streams"` の行はこれまでと同じで、呼び出しも変わりません。
+
+`cybertrain update` は、これらを使うアプリケーションを移し、追加したものと、最初に見つけた使用箇所を表示します。手で移すときは、`cybertrain spin lock` の前に、`spin.toml` にパッケージを加えます：
+
+```toml spin.toml（抜粋）
+[dependencies]
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+```
+
+`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain"` か `require "cybertrain/mysql"` があれば、その下に次の行も加えます：
+
+```ruby bin/<app>.rb（抜粋）
+require "cybertrain/streams"
+```
+
+<!-- list: points -->
+- ビューのヘルパーとテストのアサーションについては、gen が足りない行とパッケージを示します。Ruby のコードについては示しません。`Cybertrain::Stream.broadcast*` を呼ぶだけのアプリケーションでは、パッケージがないことを知らせるのはコンパイラーです。手で移すときは `Stream.broadcast` を検索してください。
+- `cybertrain spin test` で実行する、ブロードキャストのアサーションを使うファイルには、`require "cybertrain/test_help/streams"` を加えます。`cybertrain/test_help/all` には、もう含まれていません。
+- `turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、`stream_*` の設定、アクション自身の Server-Sent Events（`stream`、`Cybertrain::SSE`）には、パッケージは要りません。`cybertrain/core` のアプリケーションで、ストリームの行が `Cybertrain::SSE` のためだけにあるなら、代わりに `cybertrain/http/sse` を require できます。
 
 ### 0.6.1 から：テスト
 

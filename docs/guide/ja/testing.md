@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: af205686a46cd0461981edaf01b111c2a7850ab134a466c48f5aea9591ad84bb
+source_sha256: 2b87863d4210176adceab27fd590ac5ae3968b095b36c73d34aab6a5027b16d8
 ---
 # アプリをテストする
 
@@ -107,10 +107,10 @@ CRuby でテストを実行できないとき、`cybertrain test` は理由を 1
 | `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
 | `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
 | `cybertrain/mailer/later` | 上の 2 行のものと `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
-| `cybertrain/streams` | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
+| `cybertrain/streams`（パッケージ [cybertrain-hotwire](realtime.md#adding-the-package)） | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
 | `cybertrain/telemetry` | `Test::TelemetryReceiver` |
 
-行のないヘルパーを使うテストは、何かをコンパイルする前に拒否されます：`test/models/user_test.rb:9: assert_emails needs require "cybertrain/mailer" in bin/blog.rb`。`cybertrain` のアプリケーションにはすべてのヘルパーがあり、gen が読めるフレームワークのエントリーの行が `bin/<app>.rb` にないアプリケーションも同じです。
+行のないヘルパーを使うテストは、何かをコンパイルする前に拒否されます：`test/models/user_test.rb:9: assert_emails needs require "cybertrain/mailer" in bin/blog.rb`。`cybertrain` のアプリケーションには、`cybertrain/streams` のもの（その行も必要です）を除くすべてのヘルパーがあり、gen が読めるフレームワークのエントリーの行が `bin/<app>.rb` にないアプリケーションも同じです。
 
 プログラムは、`config/app.rb` が自分で同じことを設定していない限り、Rails と同じようにテスト環境を整えます：リクエスト偽造対策は無効、リクエストのログは出さず（レベル `:none`。エラーの行は出ます）、ログの行はテキスト（エクスポートされた `CYBERTRAIN_LOG_FORMAT` は読みません）、エラー報告はコレクターに送らず（エクスポートされた `CYBERTRAIN_TELEMETRY_DSN` は空にします）、メールは `Mailer.deliveries` に保持し（`:test`）、`force_ssl` は無効（テストでは変数 `CYBERTRAIN_MAIL_DELIVERY_METHOD` と `CYBERTRAIN_FORCE_SSL` は、不正な値でも読まれません）、アップロードは `tmp/test_uploads/` に書かれて実行のたびに空になり、ホストの検査とファイル用のオリジンは使いません（`CYBERTRAIN_HOSTS` や `CYBERTRAIN_FILES_ORIGIN` を export しても有効になりません）。`*_url` ヘルパーのホストである `www.example.com` は常に許可されたホストです。
 

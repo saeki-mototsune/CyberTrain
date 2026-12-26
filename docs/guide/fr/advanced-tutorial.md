@@ -1,5 +1,5 @@
 ---
-source_sha256: 237b1ee81b0f4501e10c4755d2aa06226b3a9be18e8c496da0c3c6809be1d974
+source_sha256: 4a8dbcea4caee23fb6dd11255a44858a1b847caed2b288f7edce7b0416793d74
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -144,19 +144,27 @@ l’[étape 12](tutorial.md#test)&nbsp;: `cybertrain test`.
 > [!WHY]
 > Un commentaire posté dans un navigateur doit apparaître sur toutes les pages
 > ouvertes de cet article, sans rechargement. Comme dans une application
-> Rails&nbsp;8, c’est le rôle de Turbo Streams, et il n’y a rien à installer ni
-> à démarrer à côté du serveur.
+> Rails&nbsp;8, c’est le rôle de Turbo Streams. C’est un paquet compilé dans
+> l’application, et il n’y a rien à démarrer à côté du serveur.
 
 ### Charger Turbo
 
+Turbo Streams est le paquet cybertrain-hotwire. Ajoutez-le, et lancez le
+générateur qu’il apporte&nbsp;:
+
+```shell terminal — blog/
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain generate hotwire
+```
+
 `cybertrain new` a écrit `config/importmap.rb` avec le seul pin `application` et a
 laissé `import "@hotwired/turbo"` en commentaire dans
-`app/javascript/application.js`. Ajoutez le pin Turbo et décommentez
-l’import&nbsp;:
+`app/javascript/application.js`. Le générateur ajoute le pin du dernier
+Turbo et décommente l’import&nbsp;:
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/+esm"
 ```
 
 ```javascript app/javascript/application.js
@@ -167,10 +175,10 @@ Le `javascript_importmap_tags` du layout écrit l’import map et
 `import "application"`&nbsp;: chaque page exécute donc désormais Turbo
 ([L’import map](assets.md#the-import-map)).
 
-Le côté serveur de Turbo Streams est un sous-système&nbsp;: décommentez sa
-ligne sous celle du cœur dans `bin/blog.rb`, et la même ligne dans `bin/db.rb`.
-Sans elle, `spin run gen` s’arrête au `turbo_stream_from` ci-dessous et nomme
-la ligne.
+Le côté serveur de Turbo Streams est un sous-système&nbsp;: le générateur
+décommente sa ligne sous celle du cœur dans `bin/blog.rb`, et la même ligne dans
+`bin/db.rb`. Sans elle, `spin run gen` s’arrête au `turbo_stream_from` ci-dessous
+et nomme la ligne et le paquet.
 
 ```ruby bin/blog.rb (extrait)
 require "cybertrain/core"

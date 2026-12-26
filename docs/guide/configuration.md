@@ -527,7 +527,7 @@ when the application is built (gen reads the one in `bin/<app>.rb`; keep
 the two the same); nothing switches it at run time:
 
 ```ruby bin/<app>.rb (excerpt)
-require "cybertrain/mysql"   # every subsystem; "cybertrain/core/mysql" is the core alone
+require "cybertrain/mysql"   # every subsystem of the framework; "cybertrain/core/mysql" is the core alone
 ```
 
 `cybertrain new NAME --database=mysql` writes that line, explains
@@ -688,7 +688,7 @@ with a [task](background-and-operations.md#tasks) run as
 desc "Create the framework's tables"
 task :install_tables do
   Cybertrain::Job.install!
-  Cybertrain::Stream.install!
+  Cybertrain::Stream.install!   # with cybertrain/streams
   Cybertrain::Cache.install!
 end
 ```

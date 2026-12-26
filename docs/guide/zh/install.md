@@ -1,6 +1,6 @@
 ---
 description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
-source_sha256: 9a5ba638a5e5db8bb4a292d44e45cc6d3e94ec547ba5338a464481b6112444a4
+source_sha256: c2fa867aaf2459c87b6a2663b568c52a779a8b38d8d50ea9a0ba0a48f832215e
 ---
 # 安装
 
@@ -68,7 +68,7 @@ cybertrain doctor
 - `cybertrain port --report RAILS_APP [--full | --json]` 读取一个 Rails 应用（不运行它），并输出移植到 CyberTrain 需要做什么（[先出一份报告](migrating-from-rails.md#ask-for-a-report)）。
 - `cybertrain port --setup RAILS_APP` 在当前目录的 CyberTrain 应用中写出 AI 编码代理移植该 Rails 应用所依据的操作手册和工作单（[把移植交给代理](migrating-from-rails.md#hand-the-port-to-an-agent)）。
 - `cybertrain port --record RAILS_APP` 在 Rails 应用中放入请求记录器，`cybertrain port --compare RECORDING [--only PATH] [--accept FILE] [--url URL] [--full]` 在当前目录的 CyberTrain 应用上重放记录，并打印响应的差异（[比较响应](migrating-from-rails.md#compare-the-answers)）。
-- `cybertrain update [VERSION] [--skip-test]` 把应用迁移到本命令的发布版本：修改 `spin.toml`、`spin.lock`、`Dockerfile` 和 CI 工作流，然后重新锁定，并编译运行测试；`--skip-test` 只做修改，`VERSION` 指定要迁移到的其他发布版本（[升级](upgrading.md#change-the-version)）。
+- `cybertrain update [VERSION] [--skip-test]` 把应用迁移到本命令的发布版本：修改 `spin.toml`、`spin.lock`、`Dockerfile` 和 CI 工作流；如果该版本把框架的某个部分移到了软件包中，而应用用到了它，还会添加这个软件包；然后重新锁定，并编译运行测试；`--skip-test` 只做修改，`VERSION` 指定要迁移到的其他发布版本（[升级](upgrading.md#change-the-version)）。
 - `cybertrain importmap pin NAME[@VERSION] [--download]` 从 jsDelivr 把 npm 包 NAME 固定到 `config/importmap.rb`；`--download` 把文件保存为 `vendor/javascript/NAME.js` 并固定它（[导入映射](assets.md#the-import-map)）。
 - `cybertrain spin ARGS...` 在任意目录下用锁定版本的 Spinel 运行 `spin`（`cybertrain spin test`、`cybertrain spin run gen -- --check`）。
 - `cybertrain secret [--hex]` 打印一个用于 `CYBERTRAIN_SECRET_KEY_BASE` 的新随机密钥；加上 `--hex` 则打印一个用于 `CYBERTRAIN_ENCRYPTION_KEY` 的新密钥。两者都是 64 位十六进制数字。

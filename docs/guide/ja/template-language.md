@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 0d5a96c36df6b222cc327a4ebd9f9629ae231e38cc5fe08c3c89c277e2358f40
+source_sha256: a87dc0a0bd49a3ce571592cd79cb3f199d43aba608095c4caba77311c1de3af3
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -28,7 +28,7 @@ Cybertrain のビュー（`app/views/**/*.html.erb`）は Rails の ERB のよ�
 | `engine.rb` | `.html.erb` のソースを読み込み — ルート以下のディスクから、または埋め込まれた `gen/views.rb` のテーブル（`Engine.embedded`）から — パースし（必要ならキャッシュし）、レイアウト付きでレンダリングする |
 | `limits.rb` | `MAX_RENDER_DEPTH`。レンダリングの入れ子の既定の上限 |
 | `helper_object.rb` | `HelperObject`。サブシステムのヘルパーオブジェクト（`turbo_stream` ビルダー）の基底 |
-| `turbo_stream_builder.rb`、`stream_helpers.rb` | `cybertrain/streams` が読み込む：`turbo_stream` ビルダーと、`turbo_stream_from`、`signed_stream_name`、`stream_source_path` |
+| `turbo_stream_builder.rb`、`stream_helpers.rb` | パッケージ cybertrain-hotwire にあり、`cybertrain/streams` が読み込む：`turbo_stream` ビルダーと、`turbo_stream_from`、`signed_stream_name`、`stream_source_path` |
 
 </details>
 
@@ -267,7 +267,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 
 ## ヘルパーとフォームビルダー
 
-レシーバーのない呼び出しはすべて `Helpers#helper_call`（`helpers.rb`）に行きます。これは次の順に試します：以下の組み込み。読み込まれたサブシステムのヘルパー（`turbo_stream_from`、`turbo_stream`、`signed_stream_name`、`stream_source_path` は `require "cybertrain/streams"` があるときに存在します）。[コンポーネント](#components)のテンプレートの中なら、そのコンポーネントのビューメソッド（ブロックのない呼び出しのとき）。リクエストの中なら、コントローラーの `helper_method` のメソッド（[コンサーンと `helper_method`](requests.md#concerns-and-helper_method)）。`_path`/`_url` で終わる名前は、生成されたルートヘルパー（`Cybertrain::Views.url_resolver` 経由。アプリがリゾルバーを設定するまでは `"no routes"` を出します）。[アプリケーションのヘルパー](#application-helpers)。どれでもなければ `"undefined helper 'name'"` を出します。
+レシーバーのない呼び出しはすべて `Helpers#helper_call`（`helpers.rb`）に行きます。これは次の順に試します：以下の組み込み。読み込まれたサブシステムのヘルパー（`turbo_stream_from`、`turbo_stream`、`signed_stream_name`、`stream_source_path` は、パッケージ [cybertrain-hotwire](realtime.md#adding-the-package) の `require "cybertrain/streams"` があるときに存在します）。[コンポーネント](#components)のテンプレートの中なら、そのコンポーネントのビューメソッド（ブロックのない呼び出しのとき）。リクエストの中なら、コントローラーの `helper_method` のメソッド（[コンサーンと `helper_method`](requests.md#concerns-and-helper_method)）。`_path`/`_url` で終わる名前は、生成されたルートヘルパー（`Cybertrain::Views.url_resolver` 経由。アプリがリゾルバーを設定するまでは `"no routes"` を出します）。[アプリケーションのヘルパー](#application-helpers)。どれでもなければ `"undefined helper 'name'"` を出します。
 
 | ヘルパー | シグネチャ | 注記と例 |
 | --- | --- | --- |

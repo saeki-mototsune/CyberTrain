@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 0401092032b3109ab106ce74acd7357940204e23610a2775efa12352d6313bc2
+source_sha256: 2ce8ea4ec87136e519385fa82b22b8e12a824d28c902886a344a5654f15c4d81
 ---
 # 配置
 
@@ -268,7 +268,7 @@ end
 应用程序只为一种数据库构建：默认的 SQLite，或 MySQL 8.0（`docs/design.md` 的 D96；CI 在 8.0.46 上测试，尚未测试更新的版本）。选择哪一种，由 `bin/<app>.rb` 和 `bin/db.rb` 所 require 的 `cybertrain` 入口在构建应用程序时决定（gen 读取的是 `bin/<app>.rb` 中的那个；请让两者保持一致）；运行时没有任何东西会切换它：
 
 ```ruby bin/<app>.rb (excerpt)
-require "cybertrain/mysql"   # 所有子系统；"cybertrain/core/mysql" 只有核心
+require "cybertrain/mysql"   # 框架的所有子系统；"cybertrain/core/mysql" 只有核心
 ```
 
 `cybertrain new NAME --database=mysql` 会写入这一行，在 `config/app.rb` 和 `.env.example` 中说明 `DATABASE_URL`（`.env.example` 中有两行被注释的配置：开发用的数据库，以及 `cybertrain test` 需要的 `_test` 数据库，两者都带有面向本地服务器的 `?ssl_mode=disabled`），在 `config/deploy.yml` 和 `.kamal/secrets` 中把它作为密钥传入，并写一个针对 MySQL 服务运行测试的 CI 工作流。它打印的后续步骤会 export 开发用的 `DATABASE_URL`，并在 `cybertrain db migrate` 之前运行 `cybertrain db create`。`--database` 给出两次，以及它没有的选项（`-d mysql`、`--databse=mysql`），会在写入任何东西之前被拒绝。模型、迁移和测试在两者上相同；[模型与数据库](models.md#mysql)列出了 MySQL 回答不同的地方。
@@ -310,7 +310,7 @@ export DATABASE_URL='mysql://app:PASSWORD@shop.abc123.ap-northeast-1.rds.amazona
 desc "Create the framework's tables"
 task :install_tables do
   Cybertrain::Job.install!
-  Cybertrain::Stream.install!
+  Cybertrain::Stream.install!   # 使用 cybertrain/streams 时
   Cybertrain::Cache.install!
 end
 ```

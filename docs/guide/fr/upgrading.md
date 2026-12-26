@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
+source_sha256: 5633cca4cb2b7b65e1622dfe493540aeb3bc9f163a8310bd88213ce819bf87f1
 ---
 # Mise à jour
 
@@ -93,6 +93,8 @@ Deux fichiers écrits par `cybertrain new` nomment aussi la version. Changez-les
 - `Dockerfile`&nbsp;: `gem install cybertrain -v X.Y.Z`. L’image est construite avec cette commande, et son `cybertrain build` s’arrête quand la version n’est pas celle qui est verrouillée.
 - `.github/workflows/ci.yml`&nbsp;: le tag après `setup-cybertrain@` ([Intégration continue](testing.md#continuous-integration)). `cybertrain update` fait aussi passer à deux étages un fichier qui ne les a pas encore ([Notes par version](#notes-by-version)).
 
+Quand une version déplace une partie du framework dans un paquet, `cybertrain update` ajoute aussi ce paquet et sa ligne `require` à une application qui s’en sert&nbsp;; les notes de la version donnent les lignes.
+
 Tant que la commande et `spin.lock` ne concordent pas, `server`, `build`, `db`, `test` et `generate` s’arrêtent avec le code de sortie 1 et «&nbsp;`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`&nbsp;», avant de lancer spin ou d’écrire un fichier. `cybertrain spin ...` n’est jamais vérifié.
 
 ## Régénérer et lire le diff
@@ -183,6 +185,28 @@ Une version mineure (de `X.Y` à `X.Y+1`) peut contenir des changements de compa
 Les sections qui suivent contiennent ce que chaque version demande en plus de la procédure, de la plus récente à la plus ancienne. Une section porte le nom des deux versions entre lesquelles elle se situe et se divise par sujet. Les notes d’une version s’écrivent ici et nulle part ailleurs&nbsp;: le guide d’un sujet décrit le framework tel qu’il est, et la procédure ci-dessus ne nomme aucune version.
 
 ## De 0.6 à 0.7
+
+### Depuis 0.6.1&nbsp;: Turbo Streams
+
+**Turbo Streams est désormais le paquet cybertrain-hotwire** ([Ajouter le paquet](realtime.md#adding-the-package))&nbsp;: les diffusions (`Cybertrain::Stream`), le point d’accès des flux et son serveur WebSocket, `turbo_stream_from`, `signed_stream_name`, `stream_source_path`, le constructeur `turbo_stream`, ainsi que `assert_broadcasts`, `assert_no_broadcasts` et `assert_turbo_stream`. `require "cybertrain"` et `require "cybertrain/mysql"` ne les chargent plus. La ligne `require "cybertrain/streams"` est la même qu’avant, et aucun appel ne change.
+
+`cybertrain update` fait passer une application qui s’en sert, et affiche ce qu’il a ajouté et où il a trouvé la première utilisation. À la main, ajoutez le paquet à `spin.toml`, avant `cybertrain spin lock`&nbsp;:
+
+```toml spin.toml (extrait)
+[dependencies]
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+```
+
+et, là où `bin/<app>.rb` et `bin/db.rb` contiennent `require "cybertrain"` ou `require "cybertrain/mysql"`, cette ligne en dessous&nbsp;:
+
+```ruby bin/<app>.rb (extrait)
+require "cybertrain/streams"
+```
+
+<!-- list: points -->
+- gen nomme la ligne et le paquet pour un helper de vue et pour une assertion de test. Il ne le fait pas pour du code Ruby&nbsp;: dans une application qui ne fait qu’appeler `Cybertrain::Stream.broadcast*`, c’est le compilateur qui signale le paquet manquant. Cherchez `Stream.broadcast` si vous faites le passage à la main.
+- Un fichier que vous lancez avec `cybertrain spin test` et qui utilise les assertions de diffusion ajoute `require "cybertrain/test_help/streams"`&nbsp;: `cybertrain/test_help/all` ne les contient plus.
+- `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, les réglages `stream_*` et les Server-Sent Events d’une action (`stream`, `Cybertrain::SSE`) n’ont pas besoin du paquet. Une application sur `cybertrain/core` qui n’a la ligne des flux que pour `Cybertrain::SSE` peut requérir `cybertrain/http/sse` à la place.
 
 ### Depuis 0.6.1&nbsp;: tests
 

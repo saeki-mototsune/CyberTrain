@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 0d5a96c36df6b222cc327a4ebd9f9629ae231e38cc5fe08c3c89c277e2358f40
+source_sha256: a87dc0a0bd49a3ce571592cd79cb3f199d43aba608095c4caba77311c1de3af3
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -28,7 +28,7 @@ Le pipeline se trouve dans `cybertrain/template/`&nbsp;:
 | `engine.rb` | Charge les sources `.html.erb` — depuis le disque sous une racine, ou depuis la table intégrée `gen/views.rb` (`Engine.embedded`) —, les analyse (et éventuellement les met en cache), et les rend avec un layout |
 | `limits.rb` | `MAX_RENDER_DEPTH`, la limite par défaut d’imbrication des rendus |
 | `helper_object.rb` | `HelperObject`, la base de l’objet helper d’un sous-système (le constructeur `turbo_stream`) |
-| `turbo_stream_builder.rb`, `stream_helpers.rb` | Chargés par `cybertrain/streams`&nbsp;: le constructeur `turbo_stream`, et `turbo_stream_from`, `signed_stream_name`, `stream_source_path` |
+| `turbo_stream_builder.rb`, `stream_helpers.rb` | Dans le paquet cybertrain-hotwire, chargés par `cybertrain/streams`&nbsp;: le constructeur `turbo_stream`, et `turbo_stream_from`, `signed_stream_name`, `stream_source_path` |
 
 </details>
 
@@ -267,7 +267,7 @@ Deux modèles sauvegardés se comparent avec `==` par nom de modèle et par `id`
 
 ## Helpers et constructeur de formulaires
 
-Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essaie, dans l’ordre&nbsp;: les méthodes intégrées ci-dessous&nbsp;; les helpers d’un sous-système chargé (`turbo_stream_from`, `turbo_stream`, `signed_stream_name` et `stream_source_path` existent avec `require "cybertrain/streams"`)&nbsp;; dans le template d’un [composant](#components), les méthodes de vue de ce composant (pour un appel sans bloc)&nbsp;; dans une requête, les méthodes `helper_method` du contrôleur ([Concerns et `helper_method`](requests.md#concerns-and-helper_method))&nbsp;; un nom finissant par `_path`/`_url` comme un helper de route généré (via `Cybertrain::Views.url_resolver`, qui lève `"no routes"` tant que l’application n’en a pas installé un)&nbsp;; les [helpers de l’application](#application-helpers)&nbsp;; sinon il lève `"undefined helper 'name'"`.
+Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essaie, dans l’ordre&nbsp;: les méthodes intégrées ci-dessous&nbsp;; les helpers d’un sous-système chargé (`turbo_stream_from`, `turbo_stream`, `signed_stream_name` et `stream_source_path` existent avec `require "cybertrain/streams"`, du paquet [cybertrain-hotwire](realtime.md#adding-the-package))&nbsp;; dans le template d’un [composant](#components), les méthodes de vue de ce composant (pour un appel sans bloc)&nbsp;; dans une requête, les méthodes `helper_method` du contrôleur ([Concerns et `helper_method`](requests.md#concerns-and-helper_method))&nbsp;; un nom finissant par `_path`/`_url` comme un helper de route généré (via `Cybertrain::Views.url_resolver`, qui lève `"no routes"` tant que l’application n’en a pas installé un)&nbsp;; les [helpers de l’application](#application-helpers)&nbsp;; sinon il lève `"undefined helper 'name'"`.
 
 | Helper | Signature | Remarques / exemple |
 | --- | --- | --- |

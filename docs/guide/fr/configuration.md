@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 0401092032b3109ab106ce74acd7357940204e23610a2775efa12352d6313bc2
+source_sha256: 2ce8ea4ec87136e519385fa82b22b8e12a824d28c902886a344a5654f15c4d81
 ---
 # Configuration
 
@@ -532,7 +532,7 @@ de l’exception, puis se termine avec le statut 1.
 Une application est compilée pour une seule base de données&nbsp;: SQLite, par défaut, ou MySQL 8.0 (`docs/design.md`, D96&nbsp;; la CI teste la 8.0.46, et encore aucune version plus récente). L’entrée `cybertrain` que requièrent `bin/<app>.rb` et `bin/db.rb` la choisit à la compilation de l’application (gen lit celle de `bin/<app>.rb`&nbsp;; gardez les deux identiques)&nbsp;; rien ne la change à l’exécution&nbsp;:
 
 ```ruby bin/<app>.rb (excerpt)
-require "cybertrain/mysql"   # tous les sous-systèmes ; "cybertrain/core/mysql" est le cœur seul
+require "cybertrain/mysql"   # tous les sous-systèmes du framework ; "cybertrain/core/mysql" est le cœur seul
 ```
 
 `cybertrain new NAME --database=mysql` écrit cette ligne, explique `DATABASE_URL` dans `config/app.rb` et `.env.example` (qui en contient deux lignes en commentaire, la base de développement et la base `_test` dont `cybertrain test` a besoin, chacune avec `?ssl_mode=disabled` pour un serveur local), la passe comme secret dans `config/deploy.yml` et `.kamal/secrets`, et écrit un workflow de CI qui lance les tests contre un service MySQL. Les étapes suivantes que la commande affiche exportent la `DATABASE_URL` de développement et lancent `cybertrain db create` avant `cybertrain db migrate`. Elle refuse `--database` donné deux fois et toute option qu’elle n’a pas (`-d mysql`, `--databse=mysql`) avant d’écrire quoi que ce soit. Les modèles, les migrations et les tests sont les mêmes sur les deux&nbsp;; [Modèles et base de données](models.md#mysql) liste ce que MySQL répond autrement.
@@ -574,7 +574,7 @@ Les tables du framework (jobs, flux, cache, baux, calendrier du planificateur, �
 desc "Create the framework's tables"
 task :install_tables do
   Cybertrain::Job.install!
-  Cybertrain::Stream.install!
+  Cybertrain::Stream.install!   # avec cybertrain/streams
   Cybertrain::Cache.install!
 end
 ```
