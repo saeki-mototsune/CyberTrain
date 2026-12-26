@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BK so far; the
-next is BL) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BL so far; the
+next is BM) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -18,17 +18,21 @@ code are the authority, and the "What CyberTrain does" columns here are a
 summary for a reader upstream, as of their section's date. For what Spinel
 does on a build, this document is the authority, and NOTES points here.
 
-The pin is 2026.12.21.20494 (cb807c61bc), the tag of the
+The pin is 2026.12.26.20500 (7750ca93d3), the tag of the
 [saeki-mototsune/spinel](https://github.com/saeki-mototsune/spinel) fork
 that `Cybertrain::SPINEL_TAG` names (cybertrain/version.rb). It carries
-matz/spinel master up to 7f6c766c50 (2026-12-21 14:41 +0900). "The pin" in
-this document means that tag. Other builds are named where they are used:
+matz/spinel master up to 21cb0442c2 (2026-12-26). The items and rules of
+"Run on 2026-12-26" were run on it, and their rows name it or say "passes
+(run)" on the strength of that run. Everything else was last read and run
+against 2026.12.21.20494 (cb807c61bc), the pin of 2026-12-22, which
+carries matz/spinel master up to 7f6c766c50 (2026-12-21 14:41 +0900): there
+"the pin" means that tag. Other builds are named where they are used:
 a fork tag carries its date in its name (2026.10.09-7009 and
 2026.10.25-7018 are two earlier packages of the fork), 2026.09.12 is
 matz/spinel's release, which CyberTrain was pinned to until 2026-10-26,
 and a matz/spinel master commit is named by its hash. 2026.12.21.20492
-(f649a55076) is the fork's tag before the pin; it carries matz/spinel
-master up to #17151 (df0413f433). The pin adds 32 matz/spinel commits to
+(f649a55076) is the fork's tag before 2026.12.21.20494; it carries matz/spinel
+master up to #17151 (df0413f433). 2026.12.21.20494 adds 32 matz/spinel commits to
 it (`git log 2026.12.21.20492..2026.12.21.20494`), and the fork's own
 files are the same in both tags.
 
@@ -193,7 +197,7 @@ States:
 | AI | cost | 101 | passes (run), workaround still in place: spikes/phase4b/locale_hash.rb compiles in 3.1 s and locale_hash_split.rb in 6.6 s, so the split costs time there instead of saving it; not measured in an application. Upstream: matz/spinel#14760, in the pin, builds a large typed literal from static tables when its String leaves are frozen literals (src/codegen_expr.c, src/repr.c); its test has no String=>String Hash, and which path locale_hash.rb's literal takes was not looked at. Locale tables are written as fill methods (cybertrain/generator/locales_emitter.rb) |  |
 | AJ | bug | 104 | passes (run), workaround still in place: rechecks/2026.11.15.7033/r104_builtin_superclass.rb and r104_builtin_variants.rb, and rechecks/builtin_superclass_no_module.rb and builtin_superclass_with_module.rb, print CRuby's result. Upstream: matz/spinel#11443 (7d36f11960, test/class_of_builtin_value_ancestry.rb), in the pin. `ExceptionLineage::BUILTIN_PARENTS` stays (cybertrain/exception_lineage.rb) |  |
 | AK | cost |  | upstream unknown: neither a fix nor a documented limit was found; the item rests on the measurement on 2026.11.04.7026 with spikes/phase5/bundle_suite.sh |  |
-| AL | cost | 108 | open on the pin, half fixed upstream: 6885b32279 (tools/spin_e2e.sh, the testedit case), in the pin, leaves test/ out of an executable's inputs, but gen's own outputs such as gen/tests.rb still make build/bin/gen stale. A fix is in saeki-mototsune/spinel#27, not merged (open upstream as matz/spinel#18235): `spin build` compares the files the program loads. CyberTrain checks the binary itself (`ToolBinary.fresh?`, cybertrain/cli/tool_binary.rb) |  |
+| AL | cost | 108 | passes (run), workaround still in place: `spin build` compares the files the program loads (matz/spinel#18235) and leaves gen alone after a change to another file. CyberTrain still checks the binary itself (`ToolBinary.fresh?`, cybertrain/cli/tool_binary.rb): it also decides between gen compiled and gen interpreted, and records its inputs before the build, so an edit during one is seen |  |
 | AM | constraint | 107 | settled: documented upstream in docs/limitations.md: a release build's backtrace is the raise point's frame alone (0bfa57e3a2, in the pin), and `--debug`, or `-g` at -O0 or -O1, gives the full one. Run, from a small program (not spikes/phase5/backtrace.rb): a release build keeps the frame that raised (`file:line:in 'Class#method'`, a `Hash#fetch` error's included) and has none for a builtin's own error (`nil.foo`, `Array#fetch`, `Integer()`); see design.md D163. A class-form test is named by the line of its `test` call (cybertrain/test/bundle/common.rb) |  |
 | AN | bug | 109 | passes (run), workaround still in place: spikes/phase5/nil_default_time.rb prints CRuby's result. Upstream: matz/spinel#11447 (5e4acba267, test/nil_default_time_param.rb), in the pin. The `NO_EXPIRES` default in spinel-http and the `Cast.time_or_nil` calls in cybertrain/cookie_jar.rb stay |  |
 | AO | bug | 110 | passes (run), workaround still in place: spikes/phase5/case_nullable_temp.rb compiles and prints CRuby's result. Upstream: matz/spinel#12334 (5f9e81dfc, test/case_nilable_subject_next_method.rb), in the pin. Rule 110's if chains stay (cybertrain/logger.rb, cybertrain/middleware/request_id.rb, cybertrain/test/html_reader.rb) |  |
@@ -210,16 +214,16 @@ States:
 | AZ | cost | 125 | passes (run), workaround still in place: its programs stay near 4 MB of peak RSS, the `clone` shape included. Upstream: matz/spinel#12115 for `Symbol#to_s`, #12166 for `.freeze` of a String made at run time, and #12784 for `String#clone` of a frozen String, the only one with a test (test/string_clone_frozen_collected.rb), all in the pin. `Cybertrain::Key.string_of` stays |  |
 | BA | bug |  | fixed upstream, no workaround: matz/spinel#12782 (1a0ca2563, test/thread_spawn_birth_file_not_rooted.rb), in the pin; `sp_Thread_spawn_fiber_at` (lib/sp_sched.c) does not root the file name. The program is spikes/rechecks/2026.11.15.7033/ba_thread_birth_file.rb, under AddressSanitizer with `SPINEL_GC_THRESHOLD_KB=1` |  |
 | BB | bug | 80 | passes (run), no workaround: spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb leaves no pipe holding a byte through 1,000,000 instant calls (it was stopped at its time limit). Upstream: matz/spinel#12929 (6d13736c1, test/ffi_offload_wake_byte.rb, tightened by #13016), in the pin; lib/sp_sched.c drains the wake byte before the pipe goes back to the pool. Rule 80's offloaded SQLite waits depend on the fix |  |
-| BC | bug | 127 | fixed upstream, workaround still in place: commit 8719400b's test/polymorphic.rb, with the generator in it, builds in 38 s on matz/spinel master 16360dc5d and prints its snapshot (run, 2026-12-23), and master ba6f1402b, with no patch, compiles it to C in 29 s; it did not end on 2026.12.07.16714. Which commit fixed it was not looked for, and the pin was not run. The generator check is in test/polymorphic_gen.rb |  |
-| BD | bug |  | open on the pin: spikes/rechecks/2026.12.14.16721/bd_offload_idle_count.rb, run, prints `bad=2/150`. Fixed upstream after the pin by matz/spinel#17177: on master 16360dc5d the program prints `bad=0` in three runs of three (2026-12-23). CyberTrain's busy handler hands its pool thread back every millisecond (cybertrain/db/sqlite_ffi.rb, cybertrain/db/sqlite/connection.rb; design.md D175) until a pin has the fix; no rule |  |
-| BE | bug | 2 | open on the pin: spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb, run: an instance variable in a stored block run with `instance_exec` reads nil, without an error. A fix is in saeki-mototsune/spinel#27 (test/class_body_block_ivar_instance_exec.rb), with which the program prints CRuby's result; not merged (open upstream as matz/spinel#18203). Blocks take their receiver as an argument (rule 2) |  |
-| BF | bug | 128 | open on the pin: spikes/rechecks/differing/super_into_extended_method.rb, run: a class method that calls `super` into an extended module's method runs it for the superclass when it is called on a subclass. A fix is in saeki-mototsune/spinel#27 (test/super_into_mixin_value_classes.rb, test/super_cmethod_calls_override.rb), with which the program prints CRuby's result; not merged (open upstream as matz/spinel#18206 for the mixin half and #18614 for what matz/spinel#18205, not from this project and merged on 2026-12-23, leaves of the override half). A generated STI subclass defines its own `create`, `create!` and `from_row` (design.md D222) |  |
-| BG | bug | 129 | open on the pin: spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb, run: type inference runs all of its 128 rounds, with a warning, because `infer_param_hash_value` narrows a parameter whose default is `{}` and `join_container_alias_groups` widens it again, every round. A fix is in saeki-mototsune/spinel#27 (test/empty_hash_default_any_key_group_converges.rb), with which the program settles; not merged (open upstream as matz/spinel#18149). `Notifications.instrument` writes through a method of its own (rule 129) |  |
-| BH | cost |  | fixed upstream, not in the pin, no workaround: on 2026.12.22.1 the walks that follow an Array or Hash back to its literals (`container_literals`, src/analyze_pass.c) take about a third of a large program's analysis. matz/spinel#17744 and #17749, both 2026-12-23, keep more of their answers; with master 364cf7a41 the analysis of examples/blog's test program takes 302 s where the pin takes 465 s. Measured, with no reduced program |  |
-| BI | bug |  | open: spikes/rechecks/2026.12.22.1/bi_undefined_class_in_hash_literal.rb, run on 2026.12.22.1 and on matz/spinel master 364cf7a41: a Hash literal whose only value is a call on an undefined constant is refused as "unsupported hash literal (key/value type)", without the constant's name. A fix is in saeki-mototsune/spinel#27 (test/hash_literal_undefined_constant_value.rb), with which it raises CRuby's NameError when it runs; not merged (open upstream as matz/spinel#18231). No rule: the program is wrong either way, and the framework has no such literal |  |
-| BJ | bug | 130 | open: spikes/rechecks/2026.12.22.1/bj_file_p_on_fifo.rb, run on 2026.12.22.1: `File.file?` of a named pipe answers true, and `File.stat(path).file?` answers false as CRuby does. The same on matz/spinel master 850ed611b (2026-12-24). A fix is in saeki-mototsune/spinel#27 (test/file_p_special_file.rb), with which the program prints CRuby's result; not merged (open upstream as matz/spinel#18551). gen asks the stat for the files of public/ (cybertrain/generator/public_emitter.rb) |  |
-| BK | bug | 131 | open: spikes/rechecks/2026.12.22.1/bk_gsub_hash_binary.rb, run on 2026.12.22.1: `gsub(re, hash)` on a binary String looks up the bytes of a UTF-8 character as one key, so they are replaced by nothing; the block form matches byte by byte as CRuby does. The same on matz/spinel master 850ed611b (2026-12-24). A fix is in saeki-mototsune/spinel#27 (test/gsub_hash_binary_bytes.rb), with which the program prints CRuby's result; not merged (open upstream as matz/spinel#18585). gen's byte literals use the block form (cybertrain/generator/public_emitter.rb) |  |
-| BL | bug | 132 | open: spikes/rechecks/2026.12.22.1/bl_prefix_map_gaps.rb, run on 2026.12.22.1: `--file-prefix-map` leaves the build machine's directory in the text of a `warn` with `uplevel:`, in the load path, in the table of files a `require` by a computed name can find and in the directory a computed `require_relative` starts from. A fix for the first, the text of the `warn`, is in saeki-mototsune/spinel#27 (mk/test.mk, `cli-opts-test`), not merged (open upstream as matz/spinel#18730). The other three are paths the program looks files up by at run time, which the option's help does not name; they are left as they are. `cybertrain build --static` rewrites them in the C (cybertrain/cli/static_build.rb) |  |
+| BC | bug | 127 | fixed upstream, workaround still in place: commit 8719400b's test/polymorphic.rb, with the generator in it, builds in 38 s on matz/spinel master 16360dc5d and prints its snapshot (run, 2026-12-23); it did not end on 2026.12.07.16714. Which commit fixed it was not looked for. The generator check stays in test/polymorphic_gen.rb, which design.md D143 wants apart |  |
+| BD | bug |  | passes (run), workaround still in place: spikes/rechecks/2026.12.14.16721/bd_offload_idle_count.rb prints `bad=0` on 2026.12.26.20500 (matz/spinel#17177). CyberTrain's busy handler still hands its pool thread back every millisecond (cybertrain/db/sqlite_ffi.rb, cybertrain/db/sqlite/connection.rb; design.md D175): the pool has a cap, and the log line of a long wait is written between two slices; no rule |  |
+| BE | bug | 2 | closed; blocks take their receiver as an argument as before (rule 2) | 2026.12.26.20500 (matz/spinel#18203, test/class_body_block_ivar_instance_exec.rb); never had a workaround |
+| BF | bug | 128 | closed; a generated STI subclass still defines its own `create`, `create!` and `from_row`, for Ruby's own lookup (design.md D222) | 2026.12.26.20500 (matz/spinel#18206, test/super_into_mixin_value_classes.rb, and #18614 beside #18205, test/super_cmethod_calls_override.rb); test/model_sti.rb |
+| BG | bug | 129 | closed | 2026.12.26.20500 (matz/spinel#18149, test/empty_hash_default_any_key_group_converges.rb): `Notifications.instrument` (cybertrain/notifications.rb) writes into its payload itself; test/current_notifications.rb |
+| BH | cost |  | closed | 2026.12.26.20500 (matz/spinel#17744, #17749); never had a workaround. Measured on master 364cf7a41 (2026-12-23), not on the pin |
+| BI | bug |  | closed | 2026.12.26.20500 (matz/spinel#18231, test/hash_literal_undefined_constant_value.rb); never had a workaround |
+| BJ | bug | 130 | closed | 2026.12.26.20500 (matz/spinel#18551, test/file_p_special_file.rb): the generator asks `File.file?` for the files of public/ (cybertrain/generator/public_emitter.rb); test/gen_public.rb |
+| BK | bug | 131 | closed | 2026.12.26.20500 (matz/spinel#18585, test/gsub_hash_binary_bytes.rb): the generator's byte literals give `gsub` a Hash (cybertrain/generator/public_emitter.rb); test/gen_public_compiles.rb |
+| BL | bug | 132 | half fixed: the text of a `warn` with `uplevel:` is mapped on 2026.12.26.20500 (matz/spinel#18730), and CyberTrain no longer rewrites it. `--file-prefix-map` still leaves the build machine's directory in the load path, in the table of files a `require` by a computed name can find and in the directory a computed `require_relative` starts from: paths the program looks files up by at run time, which the option's help does not name. `cybertrain build --static` rewrites those three in the C (cybertrain/cli/static_build.rb) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -297,7 +301,7 @@ States:
 | rule 106 | record | 106 | settled: a form that works (1.3) |  |
 | rule 111 | record | 111 | settled: a form that works (1.3); it narrows Z |  |
 | rule 113 | record | 113 | settled: a form that works (1.3) |  |
-| rule 114 | constraint | 114 | open on the pin: `sp_sleep` (lib/sp_cold.c) returns at once for `sleep 0` and parks the thread only for a positive time. A change that gives the other threads a turn, as CRuby does, is in saeki-mototsune/spinel#27 (test/sleep_zero_yields_turn.rb), not merged (open upstream as matz/spinel#18223). test/logger_scope.rb meets through Queues, and test/logger_threads.rb sleeps 2 ms |  |
+| rule 114 | bug | 114 | closed; test/logger_scope.rb still meets through Queues | 2026.12.26.20500 (matz/spinel#18223, test/sleep_zero_yields_turn.rb); never had a workaround in the framework |
 | rule 115 | record | 115 | settled: a measurement (1.3) |  |
 | rule 118 | record | 118 | settled: how a thread test is written (1.3) |  |
 | rule 119 | record | 119 | settled: a form that works (1.3) |  |
@@ -373,7 +377,7 @@ not run in order through the document.
 | AA | A method that holds a block allocates a heap cell for each captured local | `while` loops in `Interpreter#eval_expr` and `#eval_args`, `Helpers#nested_url` and `Helpers.check_locals`, and `I18n.plural_forms_at?` (template/interpreter.rb, template/helpers.rb, i18n.rb) | Fixed, #12745 (test/closure_cells_at_capture.rb): the cells are made where a closure is built, except where a cell is used another way or a rescue's setjmp is present; workaround still in place, and the cell counts were not measured on the pin |
 | AI (rule 101) | A large String-to-String Hash literal constant is one long C function that cc takes long to build (a cost, not a wrong result) | gen/locales.rb and cybertrain/locales/bundled.rb fill their Hash through `fill_<kind>_NN` methods (generator/locales_emitter.rb) | Passes (run): spikes/phase4b/locale_hash.rb compiles in 3.1 s and locale_hash_split.rb in 6.6 s, so the split costs time there; not measured in an application. #14760 builds a large typed literal from static tables when its String leaves are frozen literals (src/codegen_expr.c, src/repr.c); workaround still in place |
 | AJ (rule 104) | `Class#superclass` on Ruby's own exception classes is NoMethodError once the program requires json, uri or stringio, or defines a module | `ExceptionLineage::BUILTIN_PARENTS` (exception_lineage.rb) | Passes (run): the rule 104 programs of rechecks/2026.11.15.7033/ and rechecks/builtin_superclass_*.rb; fixed, #11443 (test/class_of_builtin_value_ancestry.rb); workaround still in place |
-| AL (rule 108) | `spin run gen` rebuilds `bin/gen` when a `.rb` of the package is newer | `build/bin/gen` is run as it is when `ToolBinary.fresh?` says it matches its recorded inputs (cli/build.rb, cli/tool_binary.rb) | Open on the pin, half fixed: test files are left out of an executable's inputs (6885b32279, tools/spin_e2e.sh). A fix is in saeki-mototsune/spinel#27, not merged |
+| AL (rule 108) | `spin run gen` rebuilt `bin/gen` when a `.rb` of the package was newer | `build/bin/gen` is run as it is when `ToolBinary.fresh?` says it matches its recorded inputs (cli/build.rb, cli/tool_binary.rb) | Passes (run); fixed, matz/spinel#18235. The check stays: it also chooses between gen compiled and gen interpreted, and sees an edit made during a build |
 | AM (rule 107) | A release build's `e.backtrace` is the raise point's frame alone; `--debug` gives frames | A failing test is named by its `test` line (cybertrain/test/bundle/common.rb) | Documented, docs/limitations.md (0bfa57e3a2). Run: a release build keeps the frame that raised and has none for a builtin's own error (`nil.foo`); design.md D163 |
 | AN (rule 109) | A parameter defaulting to nil that a caller gives a plain Time is compiled as a non-nullable Time | spinel-http's `Cookies.serialize` defaults `expires:` to `NO_EXPIRES`; framework callers pass `Cast.time_or_nil(...)` (cookie_jar.rb) | Passes (run): spikes/phase5/nil_default_time.rb; fixed, #11447 (test/nil_default_time_param.rb); workaround still in place |
 | AO (rule 110) | A statement `case` on a plain Integer, compiled after a statement `case` on a nullable Integer in another method, can take its temporary number and not compile | `if` chains in logger.rb, middleware/request_id.rb and cybertrain/test/html_reader.rb | Passes (run): spikes/phase5/case_nullable_temp.rb; fixed, #12334 (test/case_nilable_subject_next_method.rb); workaround still in place |
@@ -382,8 +386,7 @@ not run in order through the document.
 | AR (rule 122) | A regex literal holding a require-shaped text is read as a require | A program that scans source for requires builds the keyword from pieces (test/gen_jobs.rb, `REQ_LINE`) | Passes (run): rechecks/differing/require_in_regex.rb; upstream not found: requires come from the parse tree's call nodes (src/spinel_parse.c), and no upstream test holds a require inside a regex literal |
 | AS (rule 123) | `ENV[name]` with a key held in a variable answers the key in a program that requires two framework files | No new read with such a key is added; `ENV[name]` in config.rb is unguarded | Passes (run): rechecks/differing/env_nonliteral_key.rb, built with the framework, prints `set: 0.0.0.0`; the side channel the item's C showed is removed by d509dadcc2 (#12115), and no test covers the shape |
 | BC (rule 127) | Not reduced | test/polymorphic.rb leaves the generator check to test/polymorphic_gen.rb | Fixed upstream after 2026.12.07.16714 (run on master, 2026-12-23); workaround still in place |
-| BD | A pool thread woken for an offloaded call stays counted idle until it runs, so the pool adds a thread only when none is idle | The busy handler hands its pool thread back after `CYBERTRAIN_BUSY_SLICE_NS` (1 ms) and the Connection calls again (db/sqlite_ffi.rb, db/sqlite/connection.rb) | Still there on the pin (run): bd_offload_idle_count.rb prints `bad=2/150`; fixed upstream after it, #17177 |
-| BF (rule 128) | A class method's `super` into an extended module's method, called on a subclass, answers the superclass | A generated STI subclass defines its own `create`, `create!` and `from_row` (generator/models_emitter.rb) | Still there on the pin (run): rechecks/differing/super_into_extended_method.rb. A fix is in saeki-mototsune/spinel#27, not merged |
+| BD | A pool thread woken for an offloaded call stayed counted idle until it ran, so the pool added a thread only when none was idle | The busy handler hands its pool thread back after `CYBERTRAIN_BUSY_SLICE_NS` (1 ms) and the Connection calls again (db/sqlite_ffi.rb, db/sqlite/connection.rb) | Passes (run); fixed, #17177. The slices stay for the pool's cap and for the log of a long wait (design.md D175) |
 
 #### 1.2 Rules kept as written
 
@@ -459,7 +462,6 @@ are listed so that they are not mistaken for the rows above.
 | B (rule 59): an `ffi_source` fragment declares what it calls, and an undeclared call is a build error (#10255); documented in docs/FFI.md | `extern` declarations in db/sqlite_ffi.rb |
 | Rule 23: `spin test --regen` writes a snapshot from a CRuby run; rule 24: a call to a method the program never defines is refused at compile time | `script/regen-snapshot` takes an FFI test's snapshot from the binary; a test requires `cybertrain/test` itself |
 | Rule 98: spin refuses a C file Spinel wrote inside a package tree (tools/spin.rb) | Probe output is kept outside the package |
-| Rule 114: `sleep 0` returns at once (lib/sp_cold.c) | test/logger_scope.rb meets through Queues; test/logger_threads.rb sleeps 2 ms |
 | Rule 120: spin reuses a test binary whose mtime is newer than every input (tools/spin.rb, docs/internals/spin.md) | A package's sources are not changed while its compile runs; `build/test/<name>` is deleted to force a rebuild |
 | Rule 84: a call to a class method that no class in the program defines is refused at compile time (src/codegen_util.c, test/collect/refusals.expected) | A program requires every file whose class methods it names; `script/preview-e2e` checks the refusal |
 | Rule 76: a constant resolves as in CRuby; an unresolved one warns at compile time and raises `NameError` when reached | Code outside `module Cybertrain` writes `Cybertrain::DB` (generator/association_emitter.rb; the `DB` aliases in test/) |
@@ -499,10 +501,15 @@ workaround is in the code; the behaviour was not run on the pin.
 | AY (rule 124) | `Console.unknown_model` and `unknown_record` end in their `raise` (console.rb); rule 124 is Closed | #12628 (test/yield_block_const_void_call_poly_slot.rb) |
 | AV (rule 17), AW (rule 27) | CRuby-valid definition order and framing by byte, as advice; rules 17 and 27 are Closed | #12630 (test/class_read_before_header_raises.rb) and #12629 (test/socket_bytes_append_incompatible.rb) |
 | AU | Nothing in cybertrain/ is written around `strip`; request text is validated with `Query.utf8!` before any `strip` | #12625 (test/strip_invalid_utf8_raises.rb) |
+| BF (rule 128) | A generated STI subclass still defines `create`, `create!` and `from_row`, because Ruby's own lookup needs them there (generator/models_emitter.rb; design.md D222); rule 128 is Closed | #18206 (test/super_into_mixin_value_classes.rb) and #18614 (test/super_cmethod_calls_override.rb) |
+| BG (rule 129) | `Notifications.instrument` writes the exception into its payload itself (notifications.rb); rule 129 is Closed | #18149 (test/empty_hash_default_any_key_group_converges.rb) |
+| BJ (rule 130) | gen asks `File.file?` for the files of public/ (generator/public_emitter.rb); rule 130 is Closed | #18551 (test/file_p_special_file.rb) |
+| BK (rule 131) | gen's byte literals give `gsub` a Hash (generator/public_emitter.rb); rule 131 is Closed | #18585 (test/gsub_hash_binary_bytes.rb) |
+| BL (rule 132), in part | A static build no longer rewrites the text of a `warn` with `uplevel:` in the C (cli/static_build.rb); the load path and the computed requires are still rewritten | #18730 (mk/test.mk, `cli-opts-test`) |
 | Rule 8, in part | `when Time` first only where the arm has a body of its own | Not found |
 | 3, A, F, G, I | Never had a workaround; each is fixed in the pin: #10257 (3), #10254 (A), #10260 (F), #10262 (G), #10735 and #10786 (I) | Same |
 | 4, 5 (b), N, BA, BB, rule 48 | Never had a workaround | #8702 and #10024 (4), #11646 (5 (b)), #11184 and #11219 (N), #12782 (BA), #12929 (BB), a39414338a (rule 48); N, BB and rule 48 pass (run); rule 80 keeps its offloaded SQLite calls under AB |
-| AK, AX, BE, AH, E, J | Never had a workaround; the framework's one-program-per-file suite is not one for AK; blocks that take their receiver (rule 2) are not one for BE | AK and E: not found; AX: the format of json 2.18.0, which CRuby 4.0 bundles; BE: still there on the pin (run), a fix is in saeki-mototsune/spinel#27; AH: the json generator's own format (6975e5797a); J: not a Spinel behaviour (mixed AddressSanitizer build) |
+| AK, AX, BE, BH, BI, AH, E, J, rule 114 | Never had a workaround; the framework's one-program-per-file suite is not one for AK; blocks that take their receiver (rule 2) are not one for BE | AK and E: not found; AX: the format of json 2.18.0, which CRuby 4.0 bundles; BE: #18203 (test/class_body_block_ivar_instance_exec.rb); BH: #17744 and #17749; BI: #18231 (test/hash_literal_undefined_constant_value.rb); rule 114: #18223 (test/sleep_zero_yields_turn.rb); AH: the json generator's own format (6975e5797a); J: not a Spinel behaviour (mixed AddressSanitizer build) |
 
 ### 2. What a change in Spinel would give CyberTrain in speed
 
@@ -550,16 +557,14 @@ closed as "Item register" defines it; a pass does not close an item.
 | Item | Status |
 | --- | --- |
 | AX | Not a Spinel behaviour: json 2.18.0, which CRuby 4.0 bundles, answers as Spinel does (the program differs from CRuby 3.3.6's json 2.7.2). A candidate for withdrawal. |
-| BD | Run: rechecks/2026.12.14.16721/bd_offload_idle_count.rb prints `bad=2/150` (e4afaf5d4: `bad=2/210`). The offload pool adds a thread only when `g_off_idle` is 0, and a woken thread stays counted idle until it runs (lib/sp_sched.c). Fixed upstream after the pin by #17177. CyberTrain's busy handler gives its pool thread back every millisecond (cybertrain/db/sqlite_ffi.rb, design.md D175). |
-| BE | An instance variable in a stored block run with `instance_exec` reads nil, without an error (spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb, run; the same on e4afaf5d4). A fix is in saeki-mototsune/spinel#27, not merged. Blocks take their receiver as an argument (rule 2). |
-| BF | Run: rechecks/differing/super_into_extended_method.rb differs on the pin: a class method's `super` into an extended module's method, called on a subclass, builds or types the superclass. A fix is in saeki-mototsune/spinel#27, not merged. Generated STI subclasses define the methods themselves (rule 128). |
-| AL | Half fixed: the pin's spin leaves test/ out of an executable's inputs (6885b32279, tools/spin_e2e.sh `testedit`). gen's own outputs such as gen/tests.rb still make build/bin/gen stale, and CyberTrain checks the binary's freshness itself (`ToolBinary.fresh?`, rule 108). A fix is in saeki-mototsune/spinel#27, not merged. |
-| rule 114 | `sp_sleep` in lib/sp_cold.c returns at once for `sleep 0` and parks the thread only for a positive time, so test/logger_scope.rb meets through Queues and test/logger_threads.rb sleeps 2 ms. A fix is in saeki-mototsune/spinel#27, not merged. |
+| BL | Half fixed: `--file-prefix-map` leaves the build machine's directory in the load path and in the two tables of a computed require, by which the program looks files up at run time. `cybertrain build --static` rewrites them in the C (cybertrain/cli/static_build.rb, rule 132). |
 
 **Passes (run), workaround still in place.**
 
 | Item | Status |
 | --- | --- |
+| AL | Run: `spin build` leaves build/bin/gen alone after a change to a file it does not load. matz/spinel#18235 (tools/spin_e2e.sh, `testedit`). `ToolBinary.fresh?` still decides (rule 108): it also chooses between gen compiled and gen interpreted. |
+| BD | Run: rechecks/2026.12.14.16721/bd_offload_idle_count.rb prints `bad=0`. #17177. The busy handler still gives its pool thread back every millisecond, for the pool's cap and the log of a long wait (cybertrain/db/sqlite_ffi.rb, design.md D175). |
 | K | Run: CRuby's result from rechecks/2026.11.15.7033/r78_puts_nil_io.rb and rechecks/nil_only_puts_openssl.rb. #11129 (8ec94a54ee, test/poly_io_puts_print_string_local.rb). `Logger#write_now` still writes with `@io.write` (rule 78). |
 | O | Run: `connect_timeout:` raises IO::TimeoutError when the time is up. #11183 (acd880f6d2, test/tcp_socket_connect_timeout_unanswered.rb). cybertrain/net/socket.rb keeps its `connect_nonblock` connect for the request's deadline (rule 72). |
 | P | Run: a silent TLS peer ends in the timeout set, and other threads run meanwhile at `SPINEL_WORKERS=1`. #11095 (dcc46945c2, packages/net/test/net_https_open_timeout.rb). `HttpClient` still does its own handshake and reads, for its deadline and its address policy. |
@@ -793,22 +798,9 @@ no fix that names it.
 
 ### 2. Open or half fixed upstream
 
-- **AL**, **BE**, **BF** (rule 128), **BG** (rule 129), **BI**, **BJ** (rule
-  130), **BK** (rule 131), **BL** (rule 132) and rule 114: open on the pin. A
-  fix for each, for BL in part, is in saeki-mototsune/spinel#27, not merged,
-  and is open upstream as matz/spinel#18235 (AL), #18203 (BE), #18206 and
-  #18614 (BF), #18149 (BG), #18231 (BI), #18551 (BJ), #18585 (BK), #18730
-  (BL, the text of a `warn`) and #18223 (rule 114). #18614 is what
-  matz/spinel#18205, not from this project and merged on 2026-12-23, leaves
-  of BF's override half: a subclass that inherits the method with the super
-  (run on master 850ed611b, which has #18205). "Run on 2026-12-23" says what
-  was run with the first six. CyberTrain's workarounds stay until a pin
-  carries the fixes: `ToolBinary.fresh?` (rule 108), blocks that take their
-  receiver (rule 2), the generated STI subclasses' own methods (rule 128),
-  `Notifications.record_exception` (rule 129) and what rules 130 to 132 say.
-- **BD**: fixed upstream after the pin by matz/spinel#17177. The busy
-  handler of cybertrain/db/sqlite_ffi.rb hands its pool thread back every
-  millisecond until a pin has it.
+- **BL** (rule 132): the text of a `warn` is mapped (matz/spinel#18730); the
+  load path and the tables of a computed require are not, and nothing is
+  asked for them: the program looks files up by them.
 
 ### 3. No upstream outcome found, not reduced or not confirmed
 
@@ -956,7 +948,7 @@ fixed or passing item whose workaround is still in the framework keeps
 | AI | gen/locales.rb fills its Hash through methods of at most 50 stores (rule 101) | Passes (run): spikes/phase4b/locale_hash.rb compiles in 3.1 s and locale_hash_split.rb in 6.6 s; not measured in an application. matz/spinel#14760, in the pin, builds a large typed literal from static tables when its String leaves are frozen literals (src/codegen_expr.c, src/repr.c). Nothing to send |
 | AJ | `ExceptionLineage::BUILTIN_PARENTS` and the `Errno::` prefix in `assert_raises` and `rescue_from` (rule 104) | Passes (run): the rule 104 programs of rechecks/2026.11.15.7033/ and rechecks/builtin_superclass_*.rb. Fixed upstream, workaround still in place: matz/spinel#11443 (7d36f11960, test/class_of_builtin_value_ancestry.rb), in the pin |
 | AK | the framework's suite kept one program per file (design D34, D83) | No fix and no documented limit was found in the Spinel sources; a measurement (spikes/phase5/bundle_suite.sh), to be mentioned as a cost, not reported alone |
-| AL | none (the cost is paid); `ToolBinary.fresh?` decides whether gen is rebuilt | Open on the pin, half fixed: `spin build` leaves test/ out of an executable's inputs (6885b32279, in the pin), but gen's own outputs under the project root still make build/bin/gen stale. A fix is in saeki-mototsune/spinel#27, not merged |
+| AL | `ToolBinary.fresh?` decides whether gen is rebuilt (rule 108) | Nothing left to send: matz/spinel#18235 is in the pin |
 | AM | the test runner names a test by its `test` line (rule 107) | By design: docs/limitations.md documents that a release build's backtrace is the raise point's frame alone (0bfa57e3a2) and `--debug` gives the full one. Run: the frame that raised is kept, and a builtin's own error (`nil.foo`) has none (design.md D163) |
 | AN | the sentinel default `Cookies::NO_EXPIRES` in spinel-http and `Cast.time_or_nil` in cybertrain/cookie_jar.rb (rule 109) | Passes (run): spikes/phase5/nil_default_time.rb. Fixed upstream, workaround still in place: matz/spinel#11447 (5e4acba267, test/nil_default_time_param.rb), in the pin |
 | AO | an `if` chain in `HtmlReader.parse` instead of a statement `case` (rule 110) | Passes (run): spikes/phase5/case_nullable_temp.rb. Fixed upstream, workaround still in place: matz/spinel#12334 (5f9e81dfc, test/case_nilable_subject_next_method.rb), in the pin |
@@ -964,16 +956,15 @@ fixed or passing item whose workaround is still in the framework keeps
 | AQ | `Logger::LOCK` around every log write (rule 116) | Passes (run): spikes/phase5/stringio_threads.rb, six runs of six. Fixed upstream, workaround still in place: matz/spinel#12783 (a4a7c6c52, packages/stringio/test/stringio_threads_write.rb), in the pin |
 | AR | test/gen_jobs.rb builds the word `require` from pieces (rule 122) | Passes (run): spikes/rechecks/differing/require_in_regex.rb. In the pin, requires come from the parse tree's call nodes only (src/spinel_parse.c); no upstream test holds a require inside a regex literal, and such a test can be sent |
 | AS | none (nothing guards the reads; rule 123) | Passes (run): spikes/rechecks/differing/env_nonliteral_key.rb, built with the framework, prints `set: 0.0.0.0`. The side channel the item's generated C showed (`sp_strbuf_read_pub` setting `_sp_ret_strbuf`) is removed upstream by d509dadcc2 (matz/spinel#12115), in the pin; no test covers the shape |
-| BD | the busy handler's hand-back of its pool thread every millisecond (cybertrain/db/sqlite_ffi.rb, design.md D175) | Fixed upstream after the pin by matz/spinel#17177: spawn a pool thread when the idle threads are all spoken for |
-| BE | none: blocks take their receiver as an argument (rule 2) | A fix is in saeki-mototsune/spinel#27, not merged; spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb is the program |
-| BF | a generated STI subclass's own `create`, `create!` and `from_row` (cybertrain/generator/models_emitter.rb, rule 128, design.md D222; Ruby's own lookup needs them there for `from_row` too) | A fix is in saeki-mototsune/spinel#27, not merged; spikes/rechecks/differing/super_into_extended_method.rb is the program |
+| BD | the busy handler's hand-back of its pool thread every millisecond (cybertrain/db/sqlite_ffi.rb, design.md D175) | Nothing left to send: matz/spinel#17177 is in the pin |
 
 The other rules of spikes/NOTES.md are in one of the tables of "Everything
 on main, in one place".
 
 ## Status at a glance
 
-The present pin is the tag 2026.12.21.20494 (`Cybertrain::SPINEL_TAG`). The
+The present pin is the tag 2026.12.26.20500 (`Cybertrain::SPINEL_TAG`); AL, BD
+to BG, BI to BL and rule 114 were run on it ("Run on 2026-12-26"). For the rest, the
 matz/spinel sources were read on 2026-12-22 at commit a67486ba6e (origin/HEAD)
 and at the pin, and the programs of "Status by rule", "Run on 2026-12-22",
 were run, as the top of this document says. A status that says "read" rests
@@ -1037,7 +1028,7 @@ it.
 | AI. A large Hash literal constant takes cc 13 s | Passes (run): spikes/phase4b/locale_hash.rb compiles in 3.1 s and locale_hash_split.rb in 6.6 s, so the split costs time there; not measured in an application. PR #14760 (479e552fad, test/typed_literal_static_table.rb, in the pin) builds a typed Hash or Array literal of 256 or more constant rows from static tables when its String leaves are frozen literals, and at the pin the String literals of every file are frozen (src/spinel_parse.c). CyberTrain keeps writing locale tables as fill methods (rule 101). |
 | AJ. `Class#superclass` on Ruby's own exception classes is NoMethodError (with a package required or a module defined) | Passes (run): the rule 104 programs of rechecks/2026.11.15.7033/ and rechecks/builtin_superclass_*.rb print CRuby's result. Fixed upstream by PR #11443 (7d36f11960, test/class_of_builtin_value_ancestry.rb), in the pin; CyberTrain still keeps the `BUILTIN_PARENTS` table in cybertrain/exception_lineage.rb (rule 104). |
 | AK. The C of a very large program needs more memory to compile than its front end | Upstream unknown: neither a fix nor a documented limit was found in the Spinel sources (read, not run); the item rests on the 2026.11.04.7026 measurement with spikes/phase5/bundle_suite.sh. |
-| AL. `spin run gen` rebuilds the generator when a test file changes | Open on the pin, half fixed upstream: test/ is left out of an executable's inputs (6885b32279), but gen's own outputs still make build/bin/gen stale, and CyberTrain checks the binary's freshness itself (ToolBinary.fresh?, rule 108). A fix is in saeki-mototsune/spinel#27, not merged. |
+| AL. `spin run gen` rebuilds the generator when a test file changes | **Passes (run)**: fixed by matz/spinel#18235. CyberTrain still checks the binary's freshness itself (ToolBinary.fresh?, rule 108). |
 | AM. A release build has no backtrace | Documented as a limitation in Spinel's docs/limitations.md: a release build answers only the raise point's frame (0bfa57e3a2, in the pin) and `--debug` gives the full backtrace. Run, from a small program: the frame that raised is kept (`file:line:in 'Class#method'`, a `Hash#fetch` error's included), and a builtin's own error (`nil.foo`, `Array#fetch`, `Integer()`) has none (design.md D163). CyberTrain still names a failing test by its `test` line (rule 107). |
 | AN. A parameter defaulting to nil, given a plain Time by a caller, is a non-nullable Time | Passes (run): spikes/phase5/nil_default_time.rb prints CRuby's result. Fixed upstream by PR #11447 (5e4acba267, test/nil_default_time_param.rb), in the pin; the `NO_EXPIRES` default in spinel-http and the `Cast.time_or_nil` calls in cybertrain/cookie_jar.rb stay (rule 109). |
 | AO. A statement `case` on a plain Integer takes an earlier nullable case's temporary number | Passes (run): spikes/phase5/case_nullable_temp.rb compiles and prints CRuby's result. Fixed upstream by matz/spinel #12334 (5f9e81dfc, test test/case_nilable_subject_next_method.rb), in the pin; rule 110's if chains stay in the framework. |
@@ -1055,9 +1046,9 @@ it.
 | BA. A collection inside `Thread.new` reads the byte in front of the file name's C literal | Read: fixed upstream by matz/spinel #12782 (1a0ca2563, test/thread_spawn_birth_file_not_rooted.rb), in the pin; CyberTrain never had a workaround. |
 | BB. An offloaded call that ends before its caller looks leaves its wake byte | Passes (run): spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb leaves no pipe holding a byte through 1,000,000 instant calls (stopped at its time limit). Fixed upstream by matz/spinel #12929 (6d13736c1, test/ffi_offload_wake_byte.rb, tightened by #13016), in the pin; CyberTrain never had a workaround, and rule 80's offloaded SQLite waits have the fix under them. |
 | BC. Compiling test/polymorphic.rb beside the generator's enum scanner never ends | Fixed upstream after 2026.12.07.16714: the program builds in 38 s on matz/spinel master 16360dc5d (run, 2026-12-23). test/polymorphic.rb still leaves the generator check to test/polymorphic_gen.rb (rule 127). |
-| BD. The offload pool counts a thread it has just woken as idle | Open on the pin (run, `bad=2/150`), fixed upstream after it by matz/spinel#17177 (run on master 16360dc5d, 2026-12-23: `bad=0`). CyberTrain's busy handler gives its pool thread back every millisecond (cybertrain/db/sqlite_ffi.rb, design.md D175). |
-| BE. An instance variable in a stored block run with `instance_exec` reads nil | Open on the pin: spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb, run, prints `ivar: nil` where CRuby prints `ivar: "ann"`, without an error. A fix is in saeki-mototsune/spinel#27, not merged. Blocks take their receiver (rule 2). |
-| BF. A class method's `super` into an extended module's method runs for the superclass when called on a subclass | Open on the pin: spikes/rechecks/differing/super_into_extended_method.rb, run, prints `base` and a NoMethodError where CRuby prints the subclass's lines. A fix is in saeki-mototsune/spinel#27, not merged. Generated STI subclasses define the methods themselves (rule 128). |
+| BD. The offload pool counts a thread it has just woken as idle | **Passes (run)**, `bad=0`: fixed by matz/spinel#17177. CyberTrain's busy handler still gives its pool thread back every millisecond (cybertrain/db/sqlite_ffi.rb, design.md D175). |
+| BE. An instance variable in a stored block run with `instance_exec` reads nil | **Passes (run)**, closed: matz/spinel#18203. Blocks take their receiver (rule 2). |
+| BF. A class method's `super` into an extended module's method runs for the superclass when called on a subclass | **Passes (run)**, closed: matz/spinel#18206 and #18614. Generated STI subclasses define the methods themselves, for Ruby's own lookup (rule 128). |
 
 ## Status by rule
 
@@ -1199,13 +1190,13 @@ this inventory", for the evidence needed to change a status.
 | 105 | Documented upstream: Spinel's docs/limitations.md documents refusing a provably undefined call at build time (20a06d01c9, in the pin). That `1.month` instead compiles to a run-time NoMethodError once some class defines `month` rests on CyberTrain's test/durations_refused.rb and spikes/phase5/durations_month.rb, neither re-run on the pin. |
 | 106 | **Not a Spinel item**: cybertrain/zoned_time.rb defines the Time reader names (`day`, `hour`, `min`, `wday`, `zone`) on ZonedTime, as spikes/phase5/durations.rb showed is safe; not re-run on the pin. |
 | 107 | Item AM: documented as a limitation in Spinel's docs/limitations.md: a release build answers only the raise point's frame (0bfa57e3a2, in the pin) and `--debug` gives the full backtrace. **Run**, from a small program, not spikes/phase5/backtrace.rb: a release build keeps the frame that raised (`file:line:in 'Class#method'`, a `Hash#fetch` error's included) and has none for a builtin's own error such as `nil.foo` (design.md D163). CyberTrain still names a failing test by its `test` line. |
-| 108 | Item AL: half fixed upstream (6885b32279 leaves test/ out of an executable's inputs); gen's own outputs still make build/bin/gen stale on the pin, and CyberTrain checks the binary's freshness itself (ToolBinary.fresh?). A fix is in saeki-mototsune/spinel#27, not merged. |
+| 108 | **Passes (run)**: item AL, fixed by matz/spinel#18235. CyberTrain still checks the binary's freshness itself (ToolBinary.fresh?). |
 | 109 | **Passes (run)**: spikes/phase5/nil_default_time.rb prints CRuby's result. Item AN: fixed upstream by PR #11447 (5e4acba267, test/nil_default_time_param.rb), which is in the pin; the NO_EXPIRES default in spinel-http and the Cast.time_or_nil calls in cybertrain/cookie_jar.rb stay. |
 | 110 | **Passes (run)**: spikes/phase5/case_nullable_temp.rb compiles and prints CRuby's result. Item AO: fixed upstream by matz/spinel#12334 (5f9e81dfc, test/case_nilable_subject_next_method.rb), which is in the pin; rule 110's `if` chains stay in the framework. |
 | 111 | **Not a Spinel item**: the feature registry in cybertrain/feature.rb is the shape spikes/phase6/feature_registry.rb exercised, and rule88_order.rb narrows item Z to a block written in a class body before the override's `def`; not re-run on the pin. |
 | 112 | Item AT: **fixed upstream** by matz/spinel#12626 (test/file_instance_stat_reads_descriptor.rb), which is in the pin; CLI::BuildLock#same_file? takes `f.stat` with no IO.for_fd, and rule 112 is closed. Run: spikes/phase5/flock_fstat.rb prints CRuby's result. |
 | 113 | **Not a Spinel item**: Cybertrain.error.handle in cybertrain/error_reporter.rb is the one-rescue yielder rule 113 describes, and test/error_reporter.rb covers it through a forwarding block, with `next` and nested in blocks; not re-run on the pin. |
-| 114 | Open on the pin: sp_sleep in lib/sp_cold.c returns at once for `sleep 0`, so test/logger_scope.rb meets through Queues and test/logger_threads.rb sleeps 2 ms. A change is in saeki-mototsune/spinel#27, not merged. |
+| 114 | **Passes (run)**: `sleep 0` lets another thread run at `SPINEL_WORKERS=1` (matz/spinel#18223). Closed; test/logger_scope.rb still meets through Queues and test/logger_threads.rb sleeps 2 ms. |
 | 115 | A measurement, not a defect: Logger's lock held for the one write cost nothing measurable in spikes/phase5/logger_lock/run.sh, and cybertrain/logger.rb keeps that lock around the write alone; not re-measured on the pin. |
 | 116 | **Passes (run)**: spikes/phase5/stringio_threads.rb prints CRuby's result in six runs of six. Item AQ: fixed upstream by matz/spinel#12783 (a4a7c6c52, packages/stringio/test/stringio_threads_write.rb), which is in the pin; Logger::LOCK stays in cybertrain/logger.rb. |
 | 117 | **Passes (run)**: spikes/phase5/queue_in_array.rb prints CRuby's result. Item AP: no upstream test of a Queue taken from an Array of Queues was found (matz/spinel#11747 tests only a mixed Array's element); rule 117's workaround in test/logger_scope.rb stays. |
@@ -1219,6 +1210,11 @@ this inventory", for the evidence needed to change a status.
 | 125 | **Passes (run)**: its programs stay near 4 MB of peak RSS, the `clone` shape included. Item AZ: all three halves have upstream fixes in the pin: matz/spinel#12115 for Symbol#to_s, #12166 for `.freeze`, and #12784 for `clone`, the only one with a test (test/string_clone_frozen_collected.rb); the Cybertrain::Key.string_of workaround is still in place. |
 | 126 | Item F: **fixed upstream** by matz/spinel#10260 (c624e3632b, test/nil_call_argument_keeps_side_effects.rb), an ancestor of the pin, and nothing in CyberTrain cites rule 126, though that rule's last line is not set to "Closed"; F is closed ("Item register"). |
 | 127 | Item BC: fixed upstream after 2026.12.07.16714 (run on master, 2026-12-23); the workaround stays: test/polymorphic.rb leaves the generator check to test/polymorphic_gen.rb. |
+| 128 | **Passes (run)**: item BF, closed (matz/spinel#18206, #18614). |
+| 129 | **Passes (run)**: item BG, closed (matz/spinel#18149). |
+| 130 | **Passes (run)**: item BJ, closed (matz/spinel#18551). |
+| 131 | **Passes (run)**: item BK, closed (matz/spinel#18585). |
+| 132 | Item BL: the text of a `warn` is mapped (matz/spinel#18730); the load path and the computed requires are not, and `cybertrain build --static` rewrites them. |
 
 ### Run on 2026-12-22
 
@@ -1278,9 +1274,23 @@ strength of this table.
 | 94 (X) | A | **Passes**: examples/blog's bin/gen.rb compiles to C with no convergence warning. |
 | 57 (7) | A | Not reproduced by a probe of 32 threads on one Mutex (no wait over 20 ms at 1, 2 and 4 workers). The benchmark that stalled was not run. |
 
+### Run on 2026-12-26
+
+On Linux x86_64 (gcc 13.3.0, `-O 0`), beside CRuby 3.3.6, with the pin
+2026.12.26.20500 (7750ca93d3). Nothing was run on macOS.
+
+| Rule or item | Run on 2026-12-26 |
+| --- | --- |
+| BE, 128 (BF), 129 (BG), 130 (BJ), 131 (BK) | **Passes (run)**: be_instance_exec_ivar.rb, super_into_extended_method.rb, bg_empty_hash_default.rb (with no convergence warning), bj_file_p_on_fifo.rb and bk_gsub_hash_binary.rb print CRuby's result. |
+| BI | **Passes (run)**: bi_undefined_class_in_hash_literal.rb compiles, and raises `uninitialized constant Missing (NameError)`. |
+| BD | **Passes (run)**: bd_offload_idle_count.rb prints `bad=0/30` in three runs of three. |
+| 132 (BL) | Half fixed: bl_prefix_map_gaps.rb prints its `warn` text mapped, and `strings` still finds the directory in the load path and the paths of a computed require. |
+| 114 | **Passes (run)**: four threads that call `sleep 0` between storing and reading a value see each other's at `SPINEL_WORKERS=1`. |
+| 108 (AL) | **Passes (run)**: `spin build` leaves a binary alone after a change to a `.rb` file it does not load. |
+
 ## What CyberTrain still works around
 
-CyberTrain is pinned to 2026.12.21.20494. Every row below was read in the
+The pin when this was written was 2026.12.21.20494. Every row below was read in the
 matz/spinel checkout at a67486ba6e (2026-12-22): each commit, test and
 document a row names is in the pin. A row that says "run" gives what the
 item's program did in the run of 2026-12-22 (the top of this document).
@@ -3233,12 +3243,10 @@ outputs (`gen/tests.rb`) included: identical inputs print "build gen (up
 to date)", and one rewritten `gen/tests.rb` costs a full rebuild of about
 55 s on the next run.
 
-- Status: open on the pin, half fixed upstream. 6885b32279 leaves a
-  project's `test/` out of an executable's inputs (tools/spin_e2e.sh, case
-  `testedit`); gen's own outputs such as `gen/tests.rb` still make
-  `build/bin/gen` stale. A fix is in saeki-mototsune/spinel#27, not merged: when some
-  `.rb` file is newer than the binary, `spin build` compares the files the
-  program loads, by the compiler's load graph.
+- Status: fixed. 6885b32279 leaves a project's `test/` out of an
+  executable's inputs (tools/spin_e2e.sh, case `testedit`), and since
+  matz/spinel#18235 `spin build` compares the files the program loads, by
+  the compiler's load graph, when some `.rb` file is newer than the binary.
 - Today: `run_tool` (cybertrain/cli/build.rb) runs `build/bin/gen` as it is when
   `ToolBinary.fresh?` (cybertrain/cli/tool_binary.rb) says it matches its
   recorded inputs (`bin/gen.rb` and every file its requires reach), which
@@ -3916,7 +3924,7 @@ Found on 2026-12-20 on 2026.12.14.16721, Linux x86_64 (4 cores), with
 `SPINEL_WORKERS=2` and concurrent SQLite writers: the whole server
 stalled for exactly 5 s.
 
-Status on the pin 2026.12.21.20494: open. Run on 2026-12-22 (the top of
+Status on 2026.12.21.20494: open. Run on 2026-12-22 (the top of
 this document), the program below prints `bad=2/150` (matz/spinel master
 e4afaf5d4: `bad=2/210`). Read: lib/sp_sched.c at 2026.12.21.20492 and on
 matz/spinel origin/HEAD (a67486ba6e, 2026-12-22) has the code described
@@ -3954,8 +3962,9 @@ there is no CRuby run. Expected `bad=0/30`.
   below the thread cap), then `g_off_pending++`; in `sp_offload_main`,
   `g_off_pending--` when a thread takes a job off the queue; reset it in
   `sp_offload_atfork_child`.
-- Fixed by matz/spinel#17177, merged after the pin. On master 16360dc5d
-  the program prints `bad=0` in three runs of three (2026-12-23).
+- Fixed by matz/spinel#17177, in 2026.12.26.20500. The slices stay all the same: the
+  pool has a cap, and the log line of a long wait is written between two of
+  them (design.md D175).
 
 ## Found on 2026-12-22
 
@@ -3977,8 +3986,8 @@ blocks in a class body and runs them on an instance:
 | `{ puts "reader: #{user.inspect}" }` | `reader: "ann"` | `reader: "ann"` |
 | `{ \|page\| puts "argument: #{page.user.inspect}" }` | `argument: "ann"` | `argument: "ann"` |
 
-- Status: open (run). matz/spinel master e4afaf5d4 prints the same as
-  2026.12.21.20492; docs/limitations.md documents NotImplementedError only
+- Status: closed, fixed by matz/spinel#18203 in 2026.12.26.20500. matz/spinel master
+  e4afaf5d4 printed the same as 2026.12.21.20492; docs/limitations.md documents NotImplementedError only
   for a `self` read nested in a block the compiler cannot trace.
 - rechecks/2026.11.15.7033/r02_instance_exec_stored.rb calls only a method,
   so it passes and does not show this.
@@ -3986,7 +3995,6 @@ blocks in a class body and runs them on an instance:
   their receiver as an argument (rule 2), and the guides say why.
 - The cause: an instance variable in a class body is rewritten to the
   class's accessor before it is known which self a block there runs under.
-  A fix is in saeki-mototsune/spinel#27, not merged.
 
 ### BF. A class method's `super` into an extended module's method runs for the superclass when called on a subclass
 
@@ -4014,7 +4022,7 @@ self.create = super; end`, and a subclass
   look up; and a repeated `extend` was taken for one that changes
   something. Found with it: the method a class method's `super` runs
   called the parent's hook and not the subclass's override.
-- Status: open on the pin (run). A fix is in saeki-mototsune/spinel#27, not merged.
+- Status: closed, fixed by matz/spinel#18206 and #18614 in 2026.12.26.20500.
 
 ### BG. A `{}` default written with values of two types keeps type inference from settling
 
@@ -4062,12 +4070,10 @@ it, nor examples/blog. Both functions are the same on matz/spinel master
   its views embedded, 4 cores, one build each with nothing else running:
   analysis 384 s before the change below and 204 s after it (156 rounds in
   all and 53), the whole build 498 s and 311 s.
-- What CyberTrain does with it: `Notifications.instrument` writes the
-  exception into the payload through `Notifications.record_exception`
-  (cybertrain/notifications.rb; rule 129). With the writes in a method of
-  their own the program above settles in 6 rounds.
-- Status: open on the pin (run). A fix is in saeki-mototsune/spinel#27, not
-  merged: the parameter keeps the type its group was given. The C of the 18,769
+- What CyberTrain did with it: `Notifications.instrument` wrote the
+  exception into the payload through a method of its own (rule 129), with
+  which the program above settled in 6 rounds. It writes it itself again.
+- Status: closed, fixed by matz/spinel#18149 in 2026.12.26.20500: the parameter keeps the type its group was given. The C of the 18,769
   programs of Spinel's own suites changes in one that this reaches
   (test/empty_hash_default_slot.rb), which prints its snapshot.
 
@@ -4095,12 +4101,12 @@ Spinel's own json package (packages/json/json.rb:329) took 32 s of it.
 
 - What fixes it upstream: matz/spinel#17744 keeps an answer across depths
   and levels where neither limit cut the walk, and #17749 keeps the widen
-  walks' answers inside a cycle. Neither is in the pin.
+  walks' answers inside a cycle. Both are in 2026.12.26.20500.
 - What it says about splitting a test program: with one test file instead
   of 24 the analysis took 385 s, against 465 s for all of them (not run
   side by side). Most of it is the application and the framework, which
   every part of a split program would analyse again.
-- Status: fixed upstream (run), not in the pin. The program master writes
+- Status: closed, fixed upstream (run). The program master writes
   was not compiled or run here.
 
 ### BI. A Hash literal with an undefined class as its value is refused without the class's name
@@ -4116,7 +4122,7 @@ names stopped at `{ 0 => Organization.new }`.
   `uninitialized constant Missing (NameError)` when they run, as CRuby does.
 - What would help: the constant's name in the message, or the same NameError
   at run time.
-- Status: open (run). A fix is in saeki-mototsune/spinel#27, not merged:
+- Status: closed, fixed by matz/spinel#18231 in 2026.12.26.20500:
   the literal raises the same NameError when it runs, also beside a value of
   a known type, where the C did not compile.
 
@@ -4139,11 +4145,9 @@ a path `mkfifo` made:
 
 - A program that reads what `File.file?` accepts then waits for a writer:
   test/gen_public.rb stopped there until its generator asked the stat.
-- What CyberTrain does with it: where a directory is walked and every file in
-  it read, the stat is asked (rule 130). A single known path is still asked
-  with `File.file?`.
-- Status: open (run), and on matz/spinel master 850ed611b too. A fix is in
-  saeki-mototsune/spinel#27, not merged: `File.file?` asks for a regular file,
+- What CyberTrain did with it: where a directory is walked and every file in
+  it read, the stat was asked (rule 130). `File.file?` is asked again.
+- Status: closed, fixed by matz/spinel#18551 in 2026.12.26.20500: `File.file?` asks for a regular file,
   where it asked for a path that exists and is no directory.
 
 ### BK. `gsub` with a Hash looks up a binary String's bytes a character at a time
@@ -4159,9 +4163,9 @@ of a binary String through a Hash that has a key for each:
 
 - The two bytes are a UTF-8 character, and the Hash is asked for both at
   once, finds nothing, and the text is lost without an error.
-- What CyberTrain does with it: the block form (rule 131).
-- Status: open (run), and on matz/spinel master 850ed611b too. A fix is in
-  saeki-mototsune/spinel#27, not merged: `sub` and `gsub` with a Hash pass the
+- What CyberTrain did with it: the block form (rule 131). The Hash is given
+  again.
+- Status: closed, fixed by matz/spinel#18585 in 2026.12.26.20500: `sub` and `gsub` with a Hash pass the
   String's encoding to the match, as the other forms do.
 
 ### BL. `--file-prefix-map` leaves four kinds of path in the binary
@@ -4191,11 +4195,9 @@ path with the working directory), so OLD mapped to a relative NEW in the
 table would find no file.
 
 - What CyberTrain does with it: a static build rewrites the C between its
-  writing and its compiling (`SPINEL_SKIP_BUILD_IF`): the warnings with the
-  maps, the other three to names below `/cybertrain-build`, all alike (rule
-  132). An ordinary build maps nothing.
-- What would help: the warnings mapped as `__FILE__` is, and a way to map
-  the load path and its table together.
-- Status: open (run). A fix for the text of the `warn` is in
-  saeki-mototsune/spinel#27, not merged. The other three have no fix there: the
+  writing and its compiling (`SPINEL_SKIP_BUILD_IF`): the last three to
+  names below `/cybertrain-build`, all alike (rule 132). An ordinary build maps nothing.
+- What would help: a way to map the load path and its table together.
+- Status: half fixed. The text of the `warn` is mapped since matz/spinel#18730,
+  in 2026.12.26.20500. The other three are not, and nothing is asked: the
   program looks files up by them, and the option does not promise them.
