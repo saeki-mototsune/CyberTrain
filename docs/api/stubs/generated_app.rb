@@ -121,8 +121,12 @@ class Article < Cybertrain::Model
   # `rewhere`, `invert_where`, `excluding`, `without`, `unscope`,
   # `unscoped`, `merge`, `eager_load`, `references`, `limit`, `offset`,
   # `distinct`, `none`, `ids`, `find`, `find_by`, `find_by!`, `find_or_create_by`,
-  # `find_or_initialize_by`, `first`, `last`, `count`, `exists?`,
-  # `update_all`, `delete_all`, `destroy_all`, `find_each`, `pluck`,
+  # `find_or_create_by!`, `find_or_initialize_by`, `create_or_find_by`,
+  # `create_or_find_by!`, `first_or_create`, `first_or_create!`,
+  # `first_or_initialize`, `find_sole_by`, `sole`, `first`, `first!`,
+  # `second`, `third`, `last`, `last!`, `take`, `take!`, `count`, `exists?`,
+  # `update_all`, `touch_all`, `delete_all`, `delete_by`, `destroy_all`,
+  # `destroy_by`, `find_each`, `find_in_batches`, `in_batches`, `pluck`,
   # `pick`, `minimum_int`, `minimum_float`, `minimum_time`, `maximum_int`,
   # `maximum_float`, `maximum_time`, `average`, their `_by` forms,
   # `sum_int_by`, `sum_float_by`, `sum_float_sql`, `minimum_float_sql`,
@@ -173,15 +177,40 @@ class Article < Cybertrain::Model
   # @api public
   def self.limit(n) = all.limit(n)
 
-  # The record with this id.
+  # The record with this id, or the records with these.
   # @example
   #   @article = Article.find(params[:id])
-  # @param id [Integer, String] a String (such as `params[:id]`) is compared
-  #   as SQLite compares it with the integer column
-  # @return [Article]
+  #   Article.find(1, 2)
+  # @see ArticleRelation#find
+  # @param ids [Array<Integer, String>] a String (such as `params[:id]`) is
+  #   compared as SQLite compares it with the integer column
+  # @return [Article, Array<Article>]
   # @raise [Cybertrain::RecordNotFound] `"Couldn't find Article with id=..."`
   # @api public
-  def self.find(id) = all.find(id)
+  def self.find(*ids) = all.find(*ids)
+
+  # Finds the record and calls {Cybertrain::Model#destroy destroy} on it;
+  # with an Array of ids on each.
+  # @param id [Integer, String, Array]
+  # @return [Article, Array<Article>]
+  # @raise [Cybertrain::RecordNotFound]
+  # @api public
+  def self.destroy(id); end
+
+  # Deletes the rows of an id, or of an Array of them, with one DELETE: no
+  # callback runs.
+  # @param id [Integer, String, Array]
+  # @return [Integer] the rows deleted
+  # @api public
+  def self.delete(id); end
+
+  # Finds the record and {Cybertrain::Model#update update}s it.
+  # @param id [Integer, String]
+  # @param attrs [Hash{Symbol => Object}]
+  # @return [Article] whether saved or not (its `errors` say why)
+  # @raise [Cybertrain::RecordNotFound]
+  # @api public
+  def self.update(id, attrs); end
 
   # The first record matching the conditions (by id), or nil.
   # @example
@@ -222,9 +251,12 @@ class Article < Cybertrain::Model
   # @api public
   def self.last = all.last
 
-  # @return [Integer] the number of rows in the table
+  # The number of rows in the table, or of those whose column is not NULL.
+  # @see Cybertrain::Relation#count
+  # @param column [Symbol, String, nil]
+  # @return [Integer]
   # @api public
-  def self.count = all.count
+  def self.count(column = nil) = all.count(column)
 
   # @see ArticleRelation#includes
   # @example
@@ -337,6 +369,18 @@ class Article < Cybertrain::Model
                                       returning, record_timestamps, :raise, nil, nil)
   end
 
+  # {.insert_all} of one row.
+  # @example
+  #   Article.insert({ title: "One" })
+  # @return [Array<Hash{String => Object}>] empty when the row was skipped
+  # @api public
+  def self.insert(row, returning: [:id], record_timestamps: true); end
+
+  # {.insert_all!} of one row.
+  # @return [Array<Hash{String => Object}>]
+  # @api public
+  def self.insert!(row, returning: [:id], record_timestamps: true); end
+
   # {.insert_all} that updates a row colliding on `unique_by` instead of
   # skipping it: `ON CONFLICT (unique_by) DO UPDATE SET c = excluded.c` for
   # every column the rows supply except `id`, the `unique_by` columns and
@@ -363,22 +407,29 @@ class Article < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  # {Cybertrain::Model.upsert} for this table: one row, `ON CONFLICT
-  # (conflict) DO UPDATE SET` the `update` expressions. The values take
+  # {Cybertrain::Model.upsert} for this table: one row, as {.upsert_all}
+  # writes it, or with `conflict:` one row, `ON CONFLICT (conflict) DO
+  # UPDATE SET` the `update` expressions. The values take
   # the casts a save gives them, as the bulk writes' do, and an encrypted
   # column is refused among the attrs, the conflict columns and the
   # update keys (ArgumentError).
   # @example
+  #   Article.upsert({ title: "Hello", body: "..." }, unique_by: :title)
   #   Article.upsert({ id: 1, title: "Hello" }, conflict: [:id], update: { title: "excluded.title" })
   # @param attrs [Hash{Symbol => Object}] the row to insert
-  # @param conflict [Array<Symbol>] the conflict target's columns
-  # @param update [Hash{Symbol => String}] column => SQL expression
+  # @param conflict [Array<Symbol>, nil] the conflict target's columns
+  # @param update [Hash{Symbol => String}] column => SQL expression, with
+  #   `conflict:`
+  # @param unique_by [Array<Symbol>, Symbol, nil] as {.upsert_all}
+  # @param update_only [Array<Symbol>, Symbol, nil] as {.upsert_all}
+  # @param record_timestamps [Boolean] as {.upsert_all}; with `conflict:`
+  #   none is filled in
   # @return [Integer] rows written
   # @raise [ArgumentError] as {Cybertrain::Model.upsert}, or on an encrypted column
   # @api public
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("articles", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("articles", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   # @!endgroup
@@ -904,6 +955,50 @@ class ArticleRelation < Cybertrain::Relation
   # @api public
   def last; end
 
+  # {#first} and {#last}, raising instead of answering nil.
+  # @return [Article]
+  # @raise [Cybertrain::RecordNotFound] `"Couldn't find Article"`
+  # @api public
+  def first!; end
+
+  # @see #first!
+  # @return [Article]
+  # @api public
+  def last!; end
+
+  # The second record, by the order {#first} takes.
+  # @return [Article, nil]
+  # @api public
+  def second; end
+
+  # @return [Article, nil]
+  # @api public
+  def third; end
+
+  # A record, in the relation's order if it has one and in none otherwise;
+  # with a count, an Array of up to so many.
+  # @param count [Integer, nil]
+  # @return [Article, nil, Array<Article>]
+  # @api public
+  def take(count = nil); end
+
+  # @return [Article]
+  # @raise [Cybertrain::RecordNotFound] `"Couldn't find Article"`
+  # @api public
+  def take!; end
+
+  # The only record there is.
+  # @return [Article]
+  # @raise [Cybertrain::RecordNotFound] when there is none
+  # @raise [Cybertrain::SoleRecordExceeded] when there are several
+  # @api public
+  def sole; end
+
+  # `where(conditions).sole`.
+  # @return [Article]
+  # @api public
+  def find_sole_by(conditions, *binds); end
+
   # `where(conditions).first`. Like every chain method, it narrows this
   # relation itself.
   # @param conditions [Hash{Symbol => Object}]
@@ -944,19 +1039,72 @@ class ArticleRelation < Cybertrain::Relation
   # @api public
   def many?; end
 
-  # {#find_by}, or else {Article.create} with the same attributes.
+  # {#find_by}, or else a new record with the same attributes and the
+  # relation's own equality conditions, saved; the block gets it before
+  # that. When another process inserts the row in the meantime and a unique
+  # index refuses this one, that row is found and answered. The relation
+  # itself is not narrowed.
   # @example
-  #   Tag.find_or_create_by(name: "ruby")
+  #   Tag.find_or_create_by(name: "ruby") { |tag| tag.color = "red" }
   # @param conditions [Hash{Symbol => Object}]
-  # @return [Article]
+  # @return [Article] unsaved when it is not valid (its `errors` say why)
   # @api public
-  def find_or_create_by(conditions); end
+  def find_or_create_by(conditions, &blk); end
 
-  # {#find_by}, or else an unsaved {Article#initialize Article.new} with the same attributes.
+  # {#find_or_create_by}, raising when the record is not valid.
+  # @return [Article]
+  # @raise [Cybertrain::RecordInvalid]
+  # @api public
+  def find_or_create_by!(conditions, &blk); end
+
+  # {#find_or_create_by} without the save.
   # @param conditions [Hash{Symbol => Object}]
   # @return [Article]
   # @api public
-  def find_or_initialize_by(conditions); end
+  def find_or_initialize_by(conditions, &blk); end
+
+  # Inserts first, and finds the row by `conditions` when a unique index
+  # refuses it. The insert has a savepoint in an open transaction, which
+  # therefore goes on.
+  # @param conditions [Hash{Symbol => Object}] the columns of the index
+  # @return [Article]
+  # @raise [Cybertrain::RecordNotFound] when the row in the way does not
+  #   match `conditions` and the relation
+  # @api public
+  def create_or_find_by(conditions, &blk); end
+
+  # {#create_or_find_by}, raising when the record is not valid.
+  # @return [Article]
+  # @api public
+  def create_or_find_by!(conditions, &blk); end
+
+  # The relation's first record, or else a new one with its equality
+  # conditions and `attrs`, saved; the block gets it before that.
+  # @example
+  #   Article.where(title: "Hello").first_or_create(body: "...")
+  # @return [Article]
+  # @api public
+  def first_or_create(attrs = {}, &blk); end
+
+  # {#first_or_create}, raising when the record is not valid.
+  # @return [Article]
+  # @api public
+  def first_or_create!(attrs = {}, &blk); end
+
+  # {#first_or_create} without the save.
+  # @return [Article]
+  # @api public
+  def first_or_initialize(attrs = {}, &blk); end
+
+  # `where(conditions).delete_all`: no callback runs.
+  # @return [Integer] the rows deleted
+  # @api public
+  def delete_by(conditions, *binds); end
+
+  # `where(conditions).destroy_all`: the callbacks run.
+  # @return [Array<Article>] the destroyed records
+  # @api public
+  def destroy_by(conditions, *binds); end
 
   # Loads the matching records and calls {Cybertrain::Model#destroy destroy}
   # on each, so the destroy callbacks run (one DELETE per record; use
@@ -965,26 +1113,48 @@ class ArticleRelation < Cybertrain::Relation
   # @api public
   def destroy_all; end
 
-  # Yields every matching record, loading `batch` rows at a time
-  # (`id > last_id ORDER BY id LIMIT batch`), so a large table is walked
-  # without loading it whole. Records come in id order; the relation's own
-  # order, limit and offset are not used.
+  # Yields every matching record, loading `batch_size` rows at a time
+  # (`id > last_id ORDER BY id LIMIT batch_size`), so a large table is
+  # walked without loading it whole. Records come in id order, whatever the
+  # relation's own order; its limit and offset hold.
   # @example
-  #   Article.where(body: nil).find_each(batch: 500) { |a| a.update_columns(body: "") }
-  # @param batch [Integer] rows per query, at least 1
+  #   Article.where(body: nil).find_each(batch_size: 500) { |a| a.update_columns(body: "") }
+  # @param batch_size [Integer] rows per query, at least 1
+  # @param batch [Integer, nil] the older name of `batch_size:`
+  # @param start [Integer, nil] the id to begin with
+  # @param finish [Integer, nil] the id to end with
+  # @param order [Symbol] `:asc` or `:desc`
   # @yieldparam article [Article]
   # @return [nil]
   # @api public
-  def find_each(batch: 1000, &blk); end
+  def find_each(batch_size: 1000, batch: nil, start: nil, finish: nil, order: :asc, &blk); end
 
-  # The record with this id within the relation.
+  # {#find_each} that yields each batch as an Array.
+  # @yieldparam articles [Array<Article>]
+  # @return [nil]
+  # @api public
+  def find_in_batches(batch_size: 1000, start: nil, finish: nil, order: :asc, &blk); end
+
+  # Yields each batch as a relation, or without a block writes them all, a
+  # batch at a time.
+  # @example
+  #   Article.in_batches(of: 500) { |articles| articles.update_all(views: 0) }
+  #   Article.where(draft: true).in_batches(of: 500).delete_all
+  # @yieldparam articles [ArticleRelation]
+  # @return [Cybertrain::BatchEnumerator]
+  # @api public
+  def in_batches(of: 1000, start: nil, finish: nil, order: :asc, &blk); end
+
+  # The record with this id within the relation; with several ids, or an
+  # Array of them, an Array of the records in the order of the ids, or of
+  # the relation when it has one.
   # @example
   #   Comment.where(article_id: @article.id).find(params[:id])
-  # @param id [Integer, String]
-  # @return [Article]
+  # @param ids [Array<Integer, String>]
+  # @return [Article, Array<Article>]
   # @raise [Cybertrain::RecordNotFound]
   # @api public
-  def find(id); end
+  def find(*ids); end
 
   # The number of {#preloaded} records, else the same as
   # {Cybertrain::Relation#count count}.
