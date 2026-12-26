@@ -11,7 +11,8 @@ module Cybertrain
       module Queries
         RULES = [
           Rule.new("model-unknown-column", "error", "a query on a column or an association the model does not have"),
-          Rule.new("query-unsupported", "error", "a query written in a way its method refuses")
+          Rule.new("query-unsupported", "error", "a query written in a way its method refuses"),
+          Rule.new("query-request-sql", "warning", "a list of the request as the one condition of a query, which is SQL text")
         ].freeze
 
         # What every table of SQLite has besides.
@@ -47,6 +48,7 @@ module Cybertrain
 
           def judge
             name = @use.name
+            request_sql(name)
             problem = @given.misfit(@method)
             return misfit(problem) if problem
             return if @given.splat?
@@ -414,6 +416,38 @@ module Cybertrain
             end
           end
 
+          # Methods whose Array is SQL text and its values.
+          TEXTUAL = %w[where not rewhere exists? find_by find_by! find_sole_by delete_by destroy_by].freeze
+          # Array's own that leave the first text in it as it came.
+          SAME = %i[compact uniq to_a].freeze
+
+          # `where(params.list(:ids))`: whoever sends the request writes the SQL.
+          def request_sql(name)
+            given = @given.positional
+            return unless TEXTUAL.include?(name) && given.size == 1 && request_list?(given.first)
+
+            @findings.add("query-request-sql", span(given.first),
+                          "#{name} takes the first text of an Array for SQL: the request can write any condition here",
+                          severity: nil, fixes: [Fix.hint("name the column: #{name}(id: #{given.first.slice})")])
+          end
+
+          # Whether the node is surely a list of a controller's params.
+          def request_list?(node)
+            return false unless node.is_a?(Prism::CallNode) && node.block.nil?
+            return request_list?(node.receiver) if SAME.include?(node.name) && node.arguments.nil?
+
+            node.name == :list && params?(node.receiver)
+          end
+
+          # `params`, or a level in it.
+          def params?(node)
+            return false unless node.is_a?(Prism::CallNode)
+            return params?(node.receiver) if %i[require nested].include?(node.name)
+
+            node.name == :params && node.receiver.nil? && node.arguments.nil? &&
+              @use.source.file.start_with?("app/controllers/")
+          end
+
           def few_columns(name)
             given = @given.positional
             return if given.size > 1
@@ -498,7 +532,7 @@ module Cybertrain
           end
 
           INSTEAD = {
-            "last" => "use order(id: :desc).limit(n).to_a",
+            "last" => "use order(id: :desc).limit(n).to_a.reverse",
             "find" => "write find(id) or find(ids)", "count" => "write where(...).count, or count_by(:column)",
             "destroy_all" => "write where(...).destroy_all", "delete_all" => "write where(...).delete_all"
           }.freeze

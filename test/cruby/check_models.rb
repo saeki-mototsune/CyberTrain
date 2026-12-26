@@ -254,6 +254,22 @@ test "an enum's label, and a json, an encrypted and an exact_decimal column" do
   ], SAMPLE
 end
 
+# --- query-request-sql -----------------------------------------------------------------------
+
+test "a list of the request as a query's one condition is SQL text; under a column's name it is none" do
+  bad = ["Article.where(params.list(:ids))", "Article.exists?(params.list(:ids))", "Article.find_by(params.list(:ids).compact)",
+         "Article.where(id: 1).delete_by(params.require(:article).list(:ids))", "Article.where.not(params.nested(:a).list(:b))"]
+  good = ["Article.where(id: params.list(:ids))", "Article.where(\"id IN (?)\", params.list(:ids))", "Article.find(params.list(:ids))",
+          "Article.where(params.list(:ids).map { |id| id })", "Article.exists?(params[:id])", "Article.where(ids.list(:ids))",
+          "Article.where([\"id IN (?)\", params.list(:ids)])", "Article.where(params.list(:ids).size)"]
+  lines = (bad + good).each_with_index.map { |line, at| "  def line#{at}\n    #{line}\n  end\n" }.join
+  app = CheckApp.of("blog", "app/controllers/articles_controller.rb" => ["  private\n", "#{lines}  private\n\n  def ids = params\n"])
+  found = app.report.findings.select { |finding| finding.rule == "query-request-sql" }
+  assert_equal bad.size, found.size
+  assert_equal ["warning"], found.map(&:severity).uniq
+  assert_includes found.first.message, "where takes the first text of an Array for SQL"
+end
+
 # --- model-unassignable-key ------------------------------------------------------------------
 
 test "a key a record has no attribute for" do
@@ -334,6 +350,7 @@ test "silent: batches, writes, ends of dates and conditions of a joined table, a
     "Article.first.comments.where(body: \"x\").first_or_initialize(commenter: \"y\").body",
     "Article.where(created_at: Date.today.., updated_at: ...Time.now)", "Comment.where(article_id: Article.recent.limit(5))",
     "Article.where(\"title LIKE :q OR body LIKE :q\", q: \"%x%\")", "Article.where([\"id IN (?)\", [1]])",
+    "Comment.joins(:article).where(\"articles.title\" => \"x\").count", "Comment.joins(:article).where.not(\"articles.id\": [1, nil]).first",
     "Comment.joins(:article).order(\"articles.title DESC\").first&.body", "Comment.merge(Comment.order(:body)).last!.body",
     "Article.joins(:comments).merge(Comment.order(:body)).distinct", "Article.eager_load(:comments).order(\"comments.id\")",
     "Article.order(nil)", "Article.order(created_at: \"desc\")", "Article.order([\"title desc\", :id])",

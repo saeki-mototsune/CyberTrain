@@ -6,6 +6,7 @@ ok   a column or an association the model does not have
 ok   with a migration that has not run, the first fix is to run it
 ok   a query written as its method refuses it
 ok   an enum's label, and a json, an encrypted and an exact_decimal column
+ok   a list of the request as a query's one condition is SQL text; under a column's name it is none
 ok   a key a record has no attribute for
 ok   silent: queries in every form they may have
 ok   silent: batches, writes, ends of dates and conditions of a joined table, as Rails spells them
@@ -15,4 +16,4 @@ ok   silent: another class of a model's name, a method defined while it runs, a 
 ok   silent: a class body's other ways to define a method, and a class extended from outside
 ok   still judged beside another class of a model's name
 ok   silent: a migration, which has the tables of its time, and test/
-17 tests, 116 assertions, 0 failures
+18 tests, 119 assertions, 0 failures
