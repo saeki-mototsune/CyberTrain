@@ -1,0 +1,4 @@
+ok   an incremental build's record becomes the plain build's
+ok   the record of another build is left alone
+ok   no record: nothing happens
+3 tests, 11 assertions, 0 failures

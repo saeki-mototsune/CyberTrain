@@ -1,6 +1,7 @@
 require "cybertrain/app_name"
 require "cybertrain/cli/build_lock"
 require "cybertrain/shell"
+require "cybertrain/spin_stamp"
 
 module Cybertrain
   module Dev
@@ -200,6 +201,7 @@ module Cybertrain
 
       # Remembers the outcome of a build (what #rebuild does after running).
       def record_build(success, output)
+        SpinStamp.accept_incremental(@root, @target) if success
         @last_failed = !success
         @last_output = output
         @last_skipped = false

@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BL so far; the
-next is BM) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BM so far; the
+next is BN) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -224,6 +224,7 @@ States:
 | BJ | bug | 130 | closed | 2026.12.26.20500 (matz/spinel#18551, test/file_p_special_file.rb): the generator asks `File.file?` for the files of public/ (cybertrain/generator/public_emitter.rb); test/gen_public.rb |
 | BK | bug | 131 | closed | 2026.12.26.20500 (matz/spinel#18585, test/gsub_hash_binary_bytes.rb): the generator's byte literals give `gsub` a Hash (cybertrain/generator/public_emitter.rb); test/gen_public_compiles.rb |
 | BL | bug | 132 | half fixed: the text of a `warn` with `uplevel:` is mapped on 2026.12.26.20500 (matz/spinel#18730), and CyberTrain no longer rewrites it. `--file-prefix-map` still leaves the build machine's directory in the load path, in the table of files a `require` by a computed name can find and in the directory a computed `require_relative` starts from: paths the program looks files up by at run time, which the option's help does not name. `cybertrain build --static` rewrites those three in the C (cybertrain/cli/static_build.rb) |  |
+| BM | constraint |  | settled: by design since matz/spinel#18235 (tools/spin_e2e.sh, `testedit`), in 2026.12.26.20500. A plain `spin build` or `spin run` compiles again after a build with flags of its own, such as `-- --incremental`; before, it took that binary as up to date. The development loops make the record of an incremental build read as the plain one's (`SpinStamp`, cybertrain/spin_stamp.rb; test/spin_stamp.rb) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -4201,3 +4202,27 @@ table would find no file.
 - Status: half fixed. The text of the `warn` is mapped since matz/spinel#18730,
   in 2026.12.26.20500. The other three are not, and nothing is asked: the
   program looks files up by them, and the option does not promise them.
+
+## Found on 2026-12-26
+
+### BM. A plain `spin build` compiles again after one with flags
+
+Found on 2026.12.26.20500 by CI's preview-e2e: a second `cybertrain server`
+no longer answered from Spinel within 5 s, because its `spin build blog`
+compiled the whole application again.
+
+- `spin build NAME -- --incremental`, then `spin build NAME`: up to
+  2026.12.23.20499 the second says "up to date"; since matz/spinel#18235 it
+  compiles. spin records the flags in build/bin/.NAME.mode and the compile
+  command in build/bin/.NAME.inputs, and a plain build does not reuse a
+  binary built with flags. That is intended, since `--exceptions=abort`, for
+  one, links another runtime.
+- What CyberTrain does with it: after a successful incremental build the
+  development loops (`Build.run_server`, `Dev::Rebuilder`, the supervisor of
+  `cybertrain server`) write the record as the plain build's
+  (`SpinStamp.accept_incremental`). The two files are spin's own and not a
+  documented interface: when the pin moves, step 16 of `script/preview-e2e`
+  shows whether this still holds.
+- What would help: `spin build NAME -- --incremental` answering "up to
+  date" for a binary built with the same flags, and `spin run` taking such
+  flags.

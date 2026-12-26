@@ -631,6 +631,7 @@ module Cybertrain
           @build = nil
           delete_file(dev_path("build.pid"))
           stamp_binary(build.launched)
+          SpinStamp.accept_incremental(@root, @name) if ok
           machine.on_build_done(build.generation, ok, output)
         end
 
