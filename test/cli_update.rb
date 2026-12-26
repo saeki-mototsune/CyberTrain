@@ -279,6 +279,14 @@ test "an application that requires cybertrain/streams gets the package, and keep
   assert_equal before, File.read("spin.toml")
 end
 
+test "a file of the package required by its own name brings the package" do
+  %w[cybertrain/stream cybertrain/stream/hub cybertrain/turbo cybertrain/turbo_stream_renderer cybertrain/test_help/streams].each do |spec|
+    streams_app("require \"cybertrain/core\"\n", "lib/x.rb" => "require \"#{spec}\"\n")
+    assert_includes update_edits.join("\n"), "lib/x.rb:1 requires #{spec}"
+    assert_equal [HOTWIRE_LINE], hotwire_lines
+  end
+end
+
 test "an application on the whole framework that uses the streams gets the package and the line in both programs" do
   { "app/views/posts/index.html.erb" => ["<h1>Posts</h1>\n<%= turbo_stream_from \"posts\" %>\n", "2 uses turbo_stream_from"],
     "app/views/posts/create.turbo_stream.erb" => ["<%= turbo_stream.append \"posts\", html: \"x\" %>\n", "1 uses turbo_stream"],
@@ -287,6 +295,9 @@ test "an application on the whole framework that uses the streams gets the packa
       ["def create\n  render turbo_stream: turbo_stream.remove(\"x\")\nend\n", "2 uses turbo_stream"],
     "app/controllers/notes_controller.rb" =>
       ["def create\n  render turbo_stream: turbo_stream\n    .remove(\"x\")\nend\n", "2 uses turbo_stream"],
+    "app/views/posts/row.html.erb" => ["#<%= @o.id %> <%= turbo_stream_from @o %>\n", "1 uses turbo_stream_from"],
+    "app/components/note.rb" => ["def x\n  helpers.turbo_stream # to all\n    # the row\n\n    .append(\"x\")\nend\n", "2 uses turbo_stream"],
+    "app/components/row.rb" => ["def x = helpers.turbo_stream&.append(\"x\")\n", "1 uses turbo_stream"],
     "app/models/post.rb" => ["def tell\n  # to all\n  Cybertrain::Stream.broadcast_refresh_to(\"x\")\nend\n", "3 uses Stream.broadcast"],
     "lib/tasks/tell.rake" => ["task(:tell) { Cybertrain::Stream.broadcast(\"x\", \"y\") }\n", "1 uses Stream.broadcast"],
     "lib/tell.rb" => ["TOKEN = Cybertrain::Stream.sign([\"x\"])\n", "1 uses Cybertrain::Stream"],
@@ -317,7 +328,7 @@ end
 test "on MySQL the line stands below cybertrain/mysql" do
   streams_app("require 'cybertrain/mysql'\nrequire \"cybertrain/net/tls\"\n", "app/models/post.rb" => "Cybertrain::Stream.broadcast(\"x\", \"y\")\n")
   said = update_edits.join("\n")
-  assert_equal ["require 'cybertrain/mysql'\nrequire \"cybertrain/net/tls\"\n#{STREAMS_LINE}#{CONFIG_LINE}"] * 2, programs
+  assert_equal ["require 'cybertrain/mysql'\n#{STREAMS_LINE}require \"cybertrain/net/tls\"\n#{CONFIG_LINE}"] * 2, programs
   assert_includes said, "added require \"cybertrain/streams\", which require \"cybertrain/mysql\" no longer loads"
 end
 
@@ -371,14 +382,52 @@ test "requires in a file bin/NAME.rb loads, or another program: the line goes wh
   assert_equal WHOLE, File.read("test/test_helper.rb")
 end
 
-test "which updates move the streams: over 0.7.0, or from a release that is not known" do
+test "the streams' line goes below the framework's: indented as it is, or uncommented where new wrote it" do
+  page = { "app/views/posts/index.html.erb" => "<%= turbo_stream_from \"posts\" %>\n" }
+  streams_app("# The programs.\nbegin\n  require \"cybertrain\"\nend\n", page)
+  update_edits
+  assert_equal ["# The programs.\nbegin\n  require \"cybertrain\"\n  require \"cybertrain/streams\"\nend\n#{CONFIG_LINE}"] * 2, programs
+  commented = "require \"cybertrain/streams\"       # Turbo Stream broadcasts, turbo_stream_from\n"
+  streams_app("#{WHOLE}# require \"cybertrain/jobs\"          # job classes\n# #{commented}", page)
+  update_edits
+  assert_equal ["#{WHOLE}# require \"cybertrain/jobs\"          # job classes\n#{commented}#{CONFIG_LINE}"] * 2, programs
+end
+
+test "an update keeps a program's mode, and writes through a link" do
+  streams_app(WHOLE, "app/views/posts/index.html.erb" => "<%= turbo_stream_from \"posts\" %>\n", "config/shared.rb" => WHOLE)
+  File.chmod(0o755, "bin/blog.rb")
+  File.delete("bin/db.rb")
+  File.symlink("../config/shared.rb", "bin/db.rb")
+  update_edits
+  assert_equal 0o755, File.stat("bin/blog.rb").mode & 0o777
+  assert File.symlink?("bin/db.rb")
+  assert_equal [WHOLE + STREAMS_LINE + CONFIG_LINE, WHOLE + STREAMS_LINE], programs
+  assert_equal WHOLE + STREAMS_LINE, File.read("config/shared.rb")
+end
+
+test "a file that is not UTF-8 is read as bytes and keeps them" do
+  bytes = "# caf\xE9\n"
+  streams_app(bytes + WHOLE, "app/views/posts/index.html.erb" => "<p>\xE9</p> <%= turbo_stream_from \"posts\" %>\n",
+              "lib/old.rb" => "NAME = \"\xFF\" # turbo\n")
+  update_edits
+  assert_equal [HOTWIRE_LINE], hotwire_lines
+  assert_equal [true, true], ["bin/blog.rb", "bin/db.rb"].map { |path| File.binread(path) == "#{bytes}#{WHOLE}#{STREAMS_LINE}#{CONFIG_LINE}".b }
+end
+
+test "which updates move the streams: each to 0.7.0 or later, wherever it comes from" do
   page = { "app/views/posts/index.html.erb" => "<%= turbo_stream_from \"posts\" %>\n" }
   streams_app(WHOLE, page)
   update_edits("0.6.2")
   assert_equal [], hotwire_lines
-  streams_app(WHOLE, page, git_dep("v0.7.0"), "0.7.0")
-  update_edits("0.8.0")
-  assert_equal [], hotwire_lines
+  # Also one that an older command moved to 0.7.0.
+  ["0.7.0", "0.8.0"].each do |target|
+    streams_app(WHOLE, page, git_dep("v0.7.0"), "0.7.0")
+    said = update_edits(target)
+    assert_equal [HOTWIRE_LINE], hotwire_lines
+    assert_equal [WHOLE + STREAMS_LINE + CONFIG_LINE] * 2, programs
+    assert_equal ["update  spin.toml", "  added cybertrain-hotwire, the package that holds the Turbo Streams since 0.7.0: " \
+                                       "app/views/posts/index.html.erb:1 uses turbo_stream_from"], said[0, 2]
+  end
   # A branch: the locked release says where it comes from, or nothing does.
   ["0.6.1", ""].each do |locked|
     streams_app(WHOLE, page, git_dep("main"), locked)

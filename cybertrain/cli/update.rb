@@ -255,13 +255,15 @@ module Cybertrain
         end
 
         changed = Array.new(0) { "" }
+        # First: it reads all of the application, and writes nothing if that
+        # fails.
+        added = Array.new(0) { ["", ""] }
+        moved = PackageMigration.run(root, from, target, added)
         git = FrameworkVersion.git?(dependency)
         wanted = git ? git_dependency(dependency, target, named) : index_dependency(dependency, target)
         toml_changed = wanted != dependency
         toml = "#{root}/spin.toml"
         changed << "spin.toml" if toml_changed && rewrite(toml, spin_toml(File.read(toml), wanted))
-        added = Array.new(0) { ["", ""] }
-        moved = PackageMigration.run(root, from, target, added)
         changed << "spin.toml" if !toml_changed && moved.include?("spin.toml")
         lock = "#{root}/spin.lock"
         if toml_changed || FrameworkVersion.locked(root) != target
@@ -430,10 +432,13 @@ module Cybertrain
         return false if File.read(path) == text
 
         # Written beside it and renamed over it, so that a command reading
-        # the file meanwhile never sees it half written.
-        pending = "#{path}.update.tmp"
+        # the file meanwhile never sees it half written. A link stays one, and
+        # the file keeps its mode.
+        file = File.realpath(path)
+        pending = "#{file}.update.tmp"
         File.write(pending, text)
-        File.rename(pending, path)
+        File.chmod(File.stat(file).mode & 0o7777, pending)
+        File.rename(pending, file)
         true
       end
     end

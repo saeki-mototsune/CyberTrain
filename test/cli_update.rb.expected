@@ -7,12 +7,16 @@ ok   a ci.yml that runs the tests its own way is left alone, with a warning
 ok   a release before the two stages leaves ci.yml in one
 ok   no ci.yml: nothing to say of it
 ok   an application that requires cybertrain/streams gets the package, and keeps its programs
+ok   a file of the package required by its own name brings the package
 ok   an application on the whole framework that uses the streams gets the package and the line in both programs
 ok   on MySQL the line stands below cybertrain/mysql
 ok   an application that uses no streams is left alone
 ok   a program that has the line, and a dependency that is there, are kept
 ok   requires in a file bin/NAME.rb loads, or another program: the line goes where the framework's is
-ok   which updates move the streams: over 0.7.0, or from a release that is not known
+ok   the streams' line goes below the framework's: indented as it is, or uncommented where new wrote it
+ok   an update keeps a program's mode, and writes through a link
+ok   a file that is not UTF-8 is read as bytes and keeps them
+ok   which updates move the streams: each to 0.7.0 or later, wherever it comes from
 ok   an index dependency names the release, a range included
 ok   a branch is kept and relocked; the default branch too
 ok   an application already on the release changes nothing; --skip-test runs nothing
@@ -38,4 +42,4 @@ ok   VERSION pins a branch, or a dependency without a ref, at the release's tag
 ok   VERSION must be one release, given once
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
 ok   the CLI: update needs an application
-39 tests, 305 assertions, 0 failures
+43 tests, 365 assertions, 0 failures
