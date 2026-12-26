@@ -303,8 +303,8 @@ end
 
 test "the example applications' controllers" do
   blog = "examples/blog/app/controllers"
-  assert_equal "article: title body @app/controllers/articles_controller.rb:113", permits_read(blog, "ArticlesController", "create")
-  assert_equal "article: title body @app/controllers/articles_controller.rb:113", permits_read(blog, "ArticlesController", "update")
+  assert_equal "article: title body @app/controllers/articles_controller.rb:112", permits_read(blog, "ArticlesController", "create")
+  assert_equal "article: title body @app/controllers/articles_controller.rb:112", permits_read(blog, "ArticlesController", "update")
   assert_equal ["from", "to", "order"], permits_queries(blog, "ArticlesController", "index")
   assert_equal "comment: commenter body @app/controllers/comments_controller.rb:58", permits_read(blog, "CommentsController", "create")
   assert_equal ":  @app/controllers/comments_controller.rb:39", permits_read(blog, "CommentsController", "destroy")
