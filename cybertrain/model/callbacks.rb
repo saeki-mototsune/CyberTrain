@@ -17,6 +17,8 @@ module Cybertrain
     # While gen/concerns.rb splices a model concern's `included` body: class
     # name => where its next callback line goes.
     CONCERN_CALLBACKS_AT = {}
+    # "Post:Visible" => how many lines Post had when it included Visible.
+    CONCERN_PLACES = {}
     # The classes that declare a before_commit callback.
     BEFORE_COMMIT_MODELS = {}
     # The table of a model without callbacks.
@@ -410,6 +412,7 @@ module Cybertrain
         lines << line
       end
       BEFORE_COMMIT_MODELS[self.name] = true if line.line_event == :before_commit
+      Cybertrain::DB.callbacks_write! unless line.line_quiet
       Model.note_lineage__callbacks(self)
       Model.build_tables__callbacks(self.name)
       nil
@@ -449,13 +452,29 @@ module Cybertrain
       nil
     end
 
-    # Where a concern spliced after the class's first `count` lines puts
-    # its own; at the end for -1.
+    # What the `included` hook of a concern with callbacks calls (gen writes
+    # it): how many callback lines base has when it includes the concern,
+    # those that its class methods declared too.
+    # @return [nil]
     # @api private
-    def self.concern_place__callbacks(count)
+    def self.note_include__callbacks(base, concern)
+      key = "#{base.name}:#{concern}"
+      return nil if CONCERN_PLACES.key?(key)
+
+      lines = CALLBACK_LINES[base.name]
+      CONCERN_PLACES[key] = lines.nil? ? 0 : lines.count { |line| !line.line_spliced }
+      nil
+    end
+
+    # Where the callbacks of the concern this class includes go; at the end
+    # for one it does not.
+    # @api private
+    def self.concern_place__callbacks(concern)
       lines = CALLBACK_LINES[self.name]
       return 0 if lines.nil?
-      return lines.size if count < 0
+
+      count = CONCERN_PLACES["#{self.name}:#{concern}"]
+      return lines.size if count.nil?
 
       own = 0
       i = 0

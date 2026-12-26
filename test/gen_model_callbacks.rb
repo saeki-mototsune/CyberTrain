@@ -1,3 +1,4 @@
+require "tmpdir"
 require "cybertrain/test"
 require "cybertrain/schema"
 require "cybertrain/generator/model_scan"
@@ -15,6 +16,9 @@ CB_SCHEMA = Cybertrain::Schema.define do |s|
     t.string "name"
     t.string "type"
     t.references :author, null: true
+    t.boolean "published", null: false, default: "0"
+    t.integer "views", null: false, default: "0"
+    t.json "data"
   end
   s.create_table "authors" do |t|
     t.string "name"
@@ -117,7 +121,7 @@ test "a model names its callbacks in three tables, and one with blocks alone get
                        "\n  def run_around(name, &block)\n    case name\n    when :time_it then time_it(&block)\n" \
                        "    else super\n    end\n    nil\n  end\n" \
                        "\n  def callback_condition?(name)\n    case name\n    when :ready? then !!ready?\n" \
-                       "    else super\n    end\n  end\nend\n"
+                       "    else super\n    end\n  end\n"
   refute out.include?("__callbacks")
   plain = emitted(scan_model(""))
   assert_equal plain, emitted(scan_model("  before_save { |post| post.title = post.title.strip }\n"))
@@ -174,6 +178,94 @@ test "a subclass's names go to a table of its own, and may be its parent's metho
   parts = emitted(scan_model("  before_save :a\n\n  def a = 1\n"), guide).split("class Guide < Post\n")
   assert_includes parts[0], "    when :a then a\n    else super\n"
   assert_includes parts[1], "    when :a then a\n    when :b then b\n    else super\n"
+end
+
+TIDY_APP = Dir.mktmpdir("cybertrain-callback-concerns")
+
+# The concern Tidy with one line in its `included` body.
+def tidy_concern(line, more = "")
+  dir = "#{TIDY_APP}/app/models/concerns"
+  Cybertrain::Gen::SourceText.make_dirs(dir)
+  File.write("#{dir}/tidy.rb", "module Tidy\n  extend ActiveSupport::Concern\n\n  included do\n    #{line}\n  end\n#{more}end\n")
+  Cybertrain::Gen::ConcernScan.scan_dir("#{TIDY_APP}/app/models")[0]
+end
+
+# The refusal of `before_save :a, if: :<name>` in Post.
+def condition_refusal(name, more = "")
+  refusal { emitted(scan_model("  before_save :a, if: :#{name}\n#{more}\n  def a = 1\n")) }
+end
+
+test "a name that only looks like a column's is refused" do
+  %w[titel? title_change? my_title retitle! title_was? posts author_idd].each do |name|
+    assert_includes condition_refusal(name), "before_save: if: / unless: :#{name} names no method of Post"
+  end
+  assert_includes refusal { emitted(scan_model("  before_save :normalise_title\n\n  def normalize_title = 1\n")) },
+                  "before_save: :normalise_title names no method of Post"
+  %w[title title_changed? title_was title_change_to_be_saved saved_change_to_title? author author_id published?
+     title? views? id].each do |name|
+    assert_equal "", condition_refusal(name)
+  end
+  assert_includes condition_refusal("data?"), "; for a data that is not blank: def data? = data.present?"
+end
+
+test "a boolean column has its predicate, another column only one that a line names" do
+  plain = emitted(scan_model(""))
+  assert_includes plain, "\n  def published? = published == true\n"
+  refute plain.include?("def title?")
+  refute plain.include?("def views?")
+  named = emitted(scan_model("  before_save :a, if: :title?, unless: [:views?]\n\n  def a = 1\n"))
+  assert_includes named, "\n  def title? = "
+  assert_includes named, "\n  def views? = "
+  assert_includes emitted(scan_model("  validates :name, presence: true, if: :title?\n")), "\n  def title? = "
+  guide = Cybertrain::Gen::ModelScan.scan_source("app/models/guide.rb",
+                                                 "class Guide < Post\n  after_save :b, if: :title?\n\n  def b = 2\nend\n")
+  assert_includes emitted(scan_model(""), guide).split("class Guide < Post\n")[0], "\n  def title? = "
+end
+
+test "a predicate the model defines, or may get elsewhere, is not generated" do
+  refute emitted(scan_model("  def published? = true\n")).include?("def published?")
+  refute emitted(scan_model("  def published?\n    true\n  end\n")).include?("def published?")
+  refute emitted(scan_model("  alias_method :published?, :published\n")).include?("def published?")
+  refute emitted(scan_model("  include Publishing\n")).include?("def published?")
+end
+
+test "validates if: takes the names the callbacks take" do
+  line = ->(name) { "  validates :name, presence: true, if: :#{name}\n" }
+  assert_equal "", refusal { emitted(scan_model(line.call("published?"))) }
+  assert_equal "", refusal { emitted(scan_model(line.call("title_changed?"))) }
+  assert_includes refusal { emitted(scan_model(line.call("titel?"))) }, "if: / unless: :titel? names no method of Post"
+  assert_includes refusal { emitted(scan_model(line.call("publishd?"))) }, "names no method of Post"
+end
+
+test "a skip in a class that may get callbacks elsewhere is let through" do
+  skip = "  skip_callback :save, :before, :audit\n"
+  assert_includes refusal { emitted(scan_model(skip)) }, "Post has no before save callback :audit"
+  assert_equal "", refusal { emitted(scan_model("  include Auditing\n#{skip}")) }
+end
+
+test "a method every subclass of an STI parent has is left to them" do
+  parent = "  before_save :weigh\n"
+  sub = lambda do |name, body|
+    Cybertrain::Gen::ModelScan.scan_source("app/models/#{name.downcase}.rb", "class #{name} < Post\n#{body}end\n")
+  end
+  weigh = "\n  def weigh = 1\n"
+  out = emitted(scan_model(parent), sub.call("Guide", weigh), sub.call("Essay", weigh))
+  refute out.split("class Essay < Post\n")[0].split("class Guide < Post\n")[0].include?("when :weigh")
+  assert_equal 2, out.scan("    when :weigh then weigh\n").size
+  assert_equal "", refusal { emitted(scan_model(parent), sub.call("Guide", weigh), sub.call("Essay", "  include Weighing\n")) }
+  assert_equal "app/models/post.rb:2: before_save: :weigh names no method of Post: define it in app/models/post.rb or " \
+               "in every subclass (Essay has none) (the generated run_callback calls it)",
+               refusal { emitted(scan_model(parent), sub.call("Guide", weigh), sub.call("Essay", "")) }
+end
+
+test "a concern with callbacks tells the model where it is included, one without does not" do
+  places = ->(concern) { Cybertrain::Gen::ConcernsEmitter.places_callbacks?(concern, [concern]) }
+  hook = "\nmodule Tidy\n  def self.included(base)\n    Cybertrain::Model.note_include__callbacks(base, \"Tidy\")\n  end\nend\n"
+  assert_equal hook, Cybertrain::Gen::ConcernsEmitter.include_hook(tidy_concern("before_save :tidy"))
+  assert places.call(tidy_concern("before_save :tidy"))
+  refute places.call(tidy_concern("validates :title, presence: true"))
+  own = tidy_concern("before_save :tidy", "\n  def self.included(base) = super\n")
+  refute places.call(own)
 end
 
 Cybertrain::Test.run!

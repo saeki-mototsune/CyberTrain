@@ -9,7 +9,7 @@
 
 class CbPost
   # CbTracked (include CbTracked at app/models/cb_post.rb:18)
-  model_concern_insert_at(1, 7)
+  model_concern_insert_at(1, "CbTracked")
   before_save :track_first, :track_second, if: :tracked?
   after_save(if: :tracked?) { |record| CB_LOG << "tracked #{record.title}" }
   model_concern_insert_done

@@ -171,9 +171,14 @@ class Post < Cybertrain::Model
     @summary_record = nil
     @comments__nested = Array.new(0) { Comment.new }
     @comments__nested_destroy = Array.new(0) { Comment.new }
+    @comments__nested_saved = nil
+    @comments__nested_destroyed = nil
     @summary__nested = Array.new(0) { Summary.new }
     @summary__nested_destroy = Array.new(0) { Summary.new }
+    @summary__nested_saved = nil
+    @summary__nested_destroyed = nil
     @summary__nested_replaced = Array.new(0) { Summary.new }
+    @summary__nested_unlinked = nil
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -475,26 +480,51 @@ class Post < Cybertrain::Model
   end
 
   def save_nested__nested
-    @comments__nested_destroy.each { |rec| rec.destroy }
-    @comments__nested_destroy.clear
+    @comments__nested_destroy.each do |rec|
+      rec.enlist__transaction!
+      rec.destroy!
+    end
     @comments__nested.each do |rec|
       rec.write_attribute(:post_id, @id)
-      rec.save!
+      return false unless rec.saved_nested__nested?
     end
-    @comments__nested.clear
+    @comments__nested_saved = @comments__nested_saved.nil? ? @comments__nested : @comments__nested_saved + @comments__nested if tracked__transaction?
+    @comments__nested = Array.new(0) { Comment.new }
+    @comments__nested_destroyed = @comments__nested_destroyed.nil? ? @comments__nested_destroy : @comments__nested_destroyed + @comments__nested_destroy if tracked__transaction?
+    @comments__nested_destroy = Array.new(0) { Comment.new }
     @comments_preloaded = nil
     @summary__nested_replaced.each do |old|
       old.update_columns(post_id: nil)
     end
-    @summary__nested_replaced.clear
-    @summary__nested_destroy.each { |rec| rec.destroy }
-    @summary__nested_destroy.clear
+    @summary__nested_destroy.each do |rec|
+      rec.enlist__transaction!
+      rec.destroy
+    end
     @summary__nested.each do |rec|
       rec.write_attribute(:post_id, @id)
-      rec.save!
+      return false unless rec.saved_nested__nested?
     end
-    @summary__nested.clear
+    @summary__nested_saved = @summary__nested_saved.nil? ? @summary__nested : @summary__nested_saved + @summary__nested if tracked__transaction?
+    @summary__nested = Array.new(0) { Summary.new }
+    @summary__nested_destroyed = @summary__nested_destroyed.nil? ? @summary__nested_destroy : @summary__nested_destroyed + @summary__nested_destroy if tracked__transaction?
+    @summary__nested_destroy = Array.new(0) { Summary.new }
+    @summary__nested_unlinked = @summary__nested_unlinked.nil? ? @summary__nested_replaced : @summary__nested_unlinked + @summary__nested_replaced if tracked__transaction?
+    @summary__nested_replaced = Array.new(0) { Summary.new }
     @summary_loaded = false
+    true
+  end
+
+  def settle_nested__nested(committed)
+    @comments__nested = @comments__nested_saved + @comments__nested unless committed || @comments__nested_saved.nil?
+    @comments__nested_saved = nil
+    @comments__nested_destroy = @comments__nested_destroyed + @comments__nested_destroy unless committed || @comments__nested_destroyed.nil?
+    @comments__nested_destroyed = nil
+    @summary__nested = @summary__nested_saved + @summary__nested unless committed || @summary__nested_saved.nil?
+    @summary__nested_saved = nil
+    @summary__nested_destroy = @summary__nested_destroyed + @summary__nested_destroy unless committed || @summary__nested_destroyed.nil?
+    @summary__nested_destroyed = nil
+    @summary__nested_replaced = @summary__nested_unlinked + @summary__nested_replaced unless committed || @summary__nested_unlinked.nil?
+    @summary__nested_unlinked = nil
     nil
   end
 

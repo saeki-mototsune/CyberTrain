@@ -841,4 +841,6 @@ class Post < Cybertrain::Model
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/post.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
   end
+
+  def published? = published == true
 end

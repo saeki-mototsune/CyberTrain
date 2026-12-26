@@ -752,4 +752,6 @@ class Signup < Cybertrain::Model
     self.check_account if (context == :account_setup || context == :update)
     nil
   end
+
+  def newsletter? = newsletter == true
 end

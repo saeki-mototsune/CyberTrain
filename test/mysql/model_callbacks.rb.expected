@@ -1,0 +1,5 @@
+ok   a callback enqueues, broadcasts, caches and takes a lease on a database without their tables
+ok   the same in the application's own transaction, whose rollback takes it all back
+ok   a rolled-back save keeps the record's file and deletes the new one
+ok   a nested record a callback stops leaves no row
+4 tests, 14 assertions, 0 failures

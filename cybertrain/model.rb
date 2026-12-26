@@ -203,19 +203,19 @@ module Cybertrain
     # declare go before the model's own call number `validators_index`
     # (the count of the model's `validates` calls above the `include`
     # line), not to the end, so they run where the `include` was written;
-    # its callbacks go before the model's own callback line number
-    # `callbacks_index` in the same way. gen writes it around the callbacks
-    # it adds itself too, which are not counted then.
+    # its callbacks go where the `include` of `concern` ran
+    # ({.note_include__callbacks}). gen writes it around the callbacks it
+    # adds itself too, which do not move that place.
     # Not for application code.
     # @param validators_index [Integer]
-    # @param callbacks_index [Integer] -1 for the end
+    # @param concern [String] the included concern's name, "" for the end
     # @return [nil]
     # @api public
-    def self.model_concern_insert_at(validators_index, callbacks_index = -1)
+    def self.model_concern_insert_at(validators_index, concern = "")
       list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
       starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
       MODEL_CONCERN_AT[self.name] = validators_index < starts.size ? starts[validators_index] : list.size
-      CONCERN_CALLBACKS_AT[self.name] = concern_place__callbacks(callbacks_index)
+      CONCERN_CALLBACKS_AT[self.name] = concern_place__callbacks(concern)
       nil
     end
 
@@ -898,6 +898,7 @@ module Cybertrain
       runs = records.map { |record| list[chosen[record.row_key__transaction]].object_id == record.object_id }
       entered_new = records.map { |record| record.entered_new__transaction }
       actions = records.map { |record| record.end__transaction }
+      records.each { |record| record.settle__transaction(committed) }
       begin
         records.each_with_index do |record, i|
           record.run_callbacks__transaction(committed, actions[i]) if runs[i]
@@ -1088,13 +1089,17 @@ module Cybertrain
     # @api private
     def nested_pending__nested? = false
     # @api private
-    def save_nested__nested = nil
+    # Whether each was saved: false when a callback of one stopped it.
+    # @api private
+    def save_nested__nested = true
     # The hooks gen writes for has_one_attached / has_many_attached
     # (cybertrain/storage, D166): the files assigned before a save are
     # attached after it, a destroy purges the record's files, and
     # url_for / image_tag of an attachment answer its path.
     # @api private
     def save_attachments__storage = nil
+    # @api private
+    def upload_attachments__storage = nil
     # @api private
     def purge_attachments__storage = nil
     # @api private
@@ -1121,6 +1126,17 @@ module Cybertrain
     def nested_kind__nested(name) = 0
     # @api private
     def nested_records__nested(name) = nil
+    # The end of a transaction this record was saved in: what the save
+    # wrote besides the row (nested records, a through's middle rows,
+    # attachments, rich texts) is to be written again after a rollback.
+    # @api private
+    def settle_nested__nested(committed) = nil
+    # @api private
+    def settle_collections__assoc(committed) = nil
+    # @api private
+    def settle_attachments__storage(committed) = nil
+    # @api private
+    def settle_rich_texts__text(committed) = nil
     # The hooks gen writes for writing associations (D152): `<<` and
     # `delete` on an association's relation, and the middle rows a new
     # record's has_many :through writes when it is saved.
@@ -1266,6 +1282,7 @@ module Cybertrain
       # a new record when the transaction first wrote it.
       @action__transaction = ""
       @entered_new__transaction = false
+      @enlists__transaction = false
       # Built through a parent's nested attributes (D151): its foreign key
       # is the parent's to fill in at the save.
       @nested_owned__nested = false
@@ -1678,23 +1695,30 @@ module Cybertrain
       return save_with_callbacks(table, context, validate) if table.transactional_callbacks?
       return :invalid if validate && !valid?(context)
 
-      if (nested_pending__nested? || collections_pending__assoc?) && !Cybertrain::DB.in_transaction?
-        # The nested records are written in the parent's transaction
-        # (D151): a child that fails rolls the parent's row back too.
-        was_new = !@persisted
-        begin
-          Cybertrain::DB.transaction { |_c| write_outcome__callbacks(table) }
-        rescue StandardError => e
-          if was_new
-            @persisted = false
-            @id = 0
-            changes_rolled_back__dirty
-          end
-          raise e
-        end
-        return :saved
+      pending = nested_pending__nested? || collections_pending__assoc?
+      return write_outcome__callbacks(table) unless pending
+
+      # The nested records are written in the parent's transaction (D151):
+      # a child that fails rolls the parent's row back too, and both are put
+      # back as they were.
+      enlist__transaction!
+      return write_outcome__callbacks(table) if Cybertrain::DB.in_transaction?
+
+      upload_attachments__storage
+      transaction_outcome__callbacks(false) { write_outcome__callbacks(table) }
+    end
+
+    # The block's outcome, in a transaction rolled back unless it is :saved.
+    # @api private
+    def transaction_outcome__callbacks(immediate, &block)
+      outcome = :stopped
+      Cybertrain::DB.transaction(immediate: immediate) do |_c|
+        outcome = block.call
+        raise Cybertrain::DB::Rollback unless outcome == :saved
+
+        nil
       end
-      write_outcome__callbacks(table)
+      outcome
     end
 
     # A save of a model with callbacks: one transaction, joining the open
@@ -1707,19 +1731,25 @@ module Cybertrain
       inside = validate && table.callbacks_for?(:validation)
       return :invalid if validate && !inside && !valid?(context)
 
-      if Cybertrain::DB.in_transaction?
-        return :invalid if inside && !valid?(context)
+      return joined_outcome__callbacks(table, context, inside) if Cybertrain::DB.in_transaction?
 
-        return write_outcome__callbacks(table)
+      # Not for a record still to be validated, which may store nothing.
+      upload_attachments__storage unless inside
+      transaction_outcome__callbacks(true) do
+        inside && !valid?(context) ? :invalid : write_outcome__callbacks(table)
       end
-      outcome = :stopped
-      Cybertrain::DB.transaction(immediate: true) do |_c|
-        outcome = inside && !valid?(context) ? :invalid : write_outcome__callbacks(table)
-        raise Cybertrain::DB::Rollback unless outcome == :saved
+    end
 
-        nil
-      end
-      outcome
+    # The save inside a transaction the application opened. As in Rails, a
+    # DB::Rollback a callback raises ends this save only: it answers false,
+    # and what the transaction wrote stays, this record's row too.
+    # @api private
+    def joined_outcome__callbacks(table, context, inside)
+      return :invalid if inside && !valid?(context)
+
+      write_outcome__callbacks(table)
+    rescue Cybertrain::DB::Rollback
+      :stopped
     end
 
     # @api private
@@ -1917,11 +1947,12 @@ module Cybertrain
       # undone by an exception out of after_touch: in a transaction of its
       # own when none is open.
       if transactional_record__sti? && Cybertrain::DB.outside_app_transaction?
-        Cybertrain::DB.transaction(immediate: true) { |_c| touch_columns__touch(touched, time) }
-      else
-        touch_columns__touch(touched, time)
+        done = Cybertrain::DB.transaction(immediate: true) { |_c| touch_columns__touch(touched, time) }
+        return done == true
       end
-      true
+      touch_columns__touch(touched, time)
+    rescue Cybertrain::DB::Rollback
+      false
     end
 
     # touch's write, after its checks: the columns to set to `time` (now
@@ -1945,7 +1976,7 @@ module Cybertrain
       end
       note_write__transaction("update")
       run_event__callbacks(callbacks_of_record, :touch)
-      nil
+      true
     end
 
     # Assigns the attributes (cast to the column types) and saves.
@@ -2064,15 +2095,13 @@ module Cybertrain
     # callbacks, sends no DELETE and returns false.
     # @return [Boolean]
     # @api public
-    def destroy
-      destroyed__callbacks?
-    rescue RecordNotDestroyed
-      false
-    end
+    def destroy = destroyed__callbacks?(false)
 
-    # {#destroy}, letting the RecordNotDestroyed of a child out.
+    # {#destroy}; strict lets the RecordNotDestroyed of a child out. Only
+    # what runs before the COMMIT is meant: one that an after_commit
+    # callback raises goes on, since the row is gone.
     # @api private
-    def destroyed__callbacks?
+    def destroyed__callbacks?(strict)
       return false unless @persisted
 
       table = callbacks_of_record
@@ -2080,10 +2109,10 @@ module Cybertrain
 
       begin
         if Cybertrain::DB.in_transaction?
-          outcome = run_event__callbacks(table, :destroy)
+          outcome = joined_destroy__callbacks(table, strict)
         else
           Cybertrain::DB.transaction(immediate: table.transactional_callbacks?) do |_c|
-            outcome = run_event__callbacks(table, :destroy)
+            outcome = destroy_outcome__callbacks(table, strict)
             raise Cybertrain::DB::Rollback unless outcome == :done
 
             nil
@@ -2099,13 +2128,30 @@ module Cybertrain
       outcome == :done
     end
 
+    # @api private
+    def destroy_outcome__callbacks(table, strict)
+      run_event__callbacks(table, :destroy)
+    rescue RecordNotDestroyed => e
+      raise e if strict
+
+      :refused
+    end
+
+    # As joined_outcome__callbacks.
+    # @api private
+    def joined_destroy__callbacks(table, strict)
+      destroy_outcome__callbacks(table, strict)
+    rescue Cybertrain::DB::Rollback
+      :refused
+    end
+
     # Like {#destroy}, but raises when nothing was deleted (the record was
     # never saved, is destroyed already, or a callback stopped it).
     # @return [true]
     # @raise [RecordNotDestroyed]
     # @api public
     def destroy!
-      return true if destroyed__callbacks?
+      return true if destroyed__callbacks?(true)
 
       message = "Failed to destroy #{model_name} with id=#{@id}"
       raise RecordNotDestroyed, message
@@ -2356,7 +2402,41 @@ module Cybertrain
     def end__transaction
       action = @action__transaction
       @action__transaction = ""
+      @enlists__transaction = false
       action
+    end
+
+    # @api private
+    def settle__transaction(committed)
+      settle_nested__nested(committed)
+      settle_collections__assoc(committed)
+      settle_attachments__storage(committed)
+      settle_rich_texts__text(committed)
+      nil
+    end
+
+    # Whether this record is noted for the end of the open transaction.
+    # @api private
+    def tracked__transaction? = @action__transaction != ""
+
+    # Has this record noted for the end of the transaction it is about to be
+    # written in, callbacks or not: it is part of a save that is undone as a
+    # whole.
+    # @api private
+    def enlist__transaction!
+      @enlists__transaction = true
+      nil
+    end
+
+    # Saves a nested record in its parent's save, and answers whether no
+    # callback stopped it.
+    # @raise [RecordInvalid]
+    # @api private
+    def saved_nested__nested?
+      enlist__transaction!
+      outcome = save_outcome__callbacks(nil, true)
+      raise_invalid__cast if outcome == :invalid
+      outcome == :saved
     end
 
     # After a rollback (and its after_rollback callbacks), puts the record
@@ -2385,7 +2465,7 @@ module Cybertrain
     # known; only inside DB.transaction, whose end runs the callbacks (a
     # BEGIN sent through Connection#begin! has no such end).
     def note_write__transaction(action)
-      return nil unless transactional_record__sti?
+      return nil unless @enlists__transaction || transactional_record__sti?
       return nil if Cybertrain::DB.outside_app_transaction?
 
       if @action__transaction == ""
@@ -2443,7 +2523,8 @@ module Cybertrain
 
       # Not without a row: an around_create that did not yield.
       if @persisted
-        save_nested__nested
+        return :refused unless save_nested__nested
+
         save_collections__assoc
         save_attachments__storage
         save_rich_texts__text

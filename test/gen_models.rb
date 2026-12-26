@@ -1518,6 +1518,8 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/flag.rb declares (write if: :#{name} on the validates line)" unless name.nil?
         false
       end
+
+      def active? = active == true
     end
   RUBY
 

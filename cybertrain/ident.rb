@@ -78,7 +78,12 @@ module Cybertrain
       "action__transaction", "row_key__transaction",
       "inherit_create__transaction", "end__transaction", "restore__transaction",
       "run_callbacks__transaction", "note_write__transaction", "entered_new__transaction",
+      "tracked__transaction", "enlist__transaction", "enlists__transaction", "settle__transaction",
+      "settle_attachments__storage", "settle_collections__assoc", "settle_nested__nested", "settle_rich_texts__text",
+      "upload_attachments__storage", "saved_nested__nested",
       # callbacks (cybertrain/model/callbacks.rb)
+      "destroy_outcome__callbacks", "joined_destroy__callbacks", "joined_outcome__callbacks",
+      "transaction_outcome__callbacks",
       "run_callback", "run_around", "loaded__callbacks", "run_loaded__callbacks", "run_initialized__callbacks",
       "run_before_commit__transaction", "callbacks_of_record", "call_one__callbacks", "run_before__callbacks",
       "run_around__callbacks", "run_chain__callbacks", "run_event__callbacks", "run_event_in__callbacks",

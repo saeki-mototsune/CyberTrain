@@ -730,10 +730,15 @@ class Ticket < Cybertrain::Model
     @tags_preloaded = nil
     @receipt__nested = Array.new(0) { Receipt.new }
     @receipt__nested_destroy = Array.new(0) { Receipt.new }
+    @receipt__nested_saved = nil
+    @receipt__nested_destroyed = nil
     @receipt__nested_replaced = Array.new(0) { Receipt.new }
+    @receipt__nested_unlinked = nil
     @until_on = Cybertrain::Cast.date_or_nil("2030-01-01")
     @tags__ids_pending = Array.new(0) { 0 }
     @tags__ids_replace = false
+    @tags__ids_undone = nil
+    @tags__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -1993,17 +1998,34 @@ class Ticket < Cybertrain::Model
 
   def save_nested__nested
     @receipt__nested_replaced.each do |old|
-      old.destroy
+      old.enlist__transaction!
+      old.destroy!
     end
-    @receipt__nested_replaced.clear
-    @receipt__nested_destroy.each { |rec| rec.destroy }
-    @receipt__nested_destroy.clear
+    @receipt__nested_destroy.each do |rec|
+      rec.enlist__transaction!
+      rec.destroy
+    end
     @receipt__nested.each do |rec|
       rec.write_attribute(:ticket_id, @id)
-      rec.save!
+      return false unless rec.saved_nested__nested?
     end
-    @receipt__nested.clear
+    @receipt__nested_saved = @receipt__nested_saved.nil? ? @receipt__nested : @receipt__nested_saved + @receipt__nested if tracked__transaction?
+    @receipt__nested = Array.new(0) { Receipt.new }
+    @receipt__nested_destroyed = @receipt__nested_destroyed.nil? ? @receipt__nested_destroy : @receipt__nested_destroyed + @receipt__nested_destroy if tracked__transaction?
+    @receipt__nested_destroy = Array.new(0) { Receipt.new }
+    @receipt__nested_unlinked = @receipt__nested_unlinked.nil? ? @receipt__nested_replaced : @receipt__nested_unlinked + @receipt__nested_replaced if tracked__transaction?
+    @receipt__nested_replaced = Array.new(0) { Receipt.new }
     @receipt_loaded = false
+    true
+  end
+
+  def settle_nested__nested(committed)
+    @receipt__nested = @receipt__nested_saved + @receipt__nested unless committed || @receipt__nested_saved.nil?
+    @receipt__nested_saved = nil
+    @receipt__nested_destroy = @receipt__nested_destroyed + @receipt__nested_destroy unless committed || @receipt__nested_destroyed.nil?
+    @receipt__nested_destroyed = nil
+    @receipt__nested_replaced = @receipt__nested_unlinked + @receipt__nested_replaced unless committed || @receipt__nested_unlinked.nil?
+    @receipt__nested_unlinked = nil
     nil
   end
 
@@ -2113,8 +2135,22 @@ class Ticket < Cybertrain::Model
     else
       @tags__ids_pending.each { |x| add_tags__assoc(x) }
     end
+    if tracked__transaction?
+      @tags__ids_undone = @tags__ids_undone.nil? ? @tags__ids_pending : @tags__ids_undone + @tags__ids_pending
+      @tags__ids_undone_replace = true if @tags__ids_replace
+    end
     @tags__ids_pending = Array.new(0) { 0 }
     @tags__ids_replace = false
+    nil
+  end
+
+  def settle_collections__assoc(committed)
+    unless @tags__ids_undone.nil?
+      @tags__ids_pending = @tags__ids_undone + @tags__ids_pending unless committed
+      @tags__ids_replace = true if @tags__ids_undone_replace && !committed
+    end
+    @tags__ids_undone = nil
+    @tags__ids_undone_replace = false
     nil
   end
 
@@ -2123,4 +2159,6 @@ class Ticket < Cybertrain::Model
   def until_on=(value)
     write_attribute(:until_on, value)
   end
+
+  def urgent? = urgent == true
 end

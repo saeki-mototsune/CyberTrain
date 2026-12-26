@@ -443,7 +443,11 @@ module Cybertrain
       DB.with { |c| DB::Dialect.framework_table_install(c, TABLE, DB::Dialect.stream_table_sql) }
       # As Job.install!: a CREATE inside a transaction that rolls back is
       # gone again, so only one outside a transaction is remembered.
-      @installed_generation = DB.generation if DB.install_lasts?
+      if DB.install_lasts?
+        @installed_generation = DB.generation
+      else
+        DB.reinstall_after_commit(TABLE) { Stream.install! }
+      end
       nil
     end
 
@@ -800,6 +804,8 @@ module Cybertrain
     end
   end
 end
+
+Cybertrain::DB.framework_table { Cybertrain::Stream.install! }
 
 require "cybertrain/stream/gaps"
 require "cybertrain/stream/poller"

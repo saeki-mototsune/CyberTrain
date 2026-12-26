@@ -22,6 +22,7 @@ module Cybertrain
         list.each do |a|
           src << "    @#{a.name}__attached = Array.new(0) { Cybertrain::UploadedFile.blank }\n"
           src << "    @#{a.name}__assigned = false\n"
+          src << "    @#{a.name}__undone = nil\n"
           src << "    @#{a.name}__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }\n"
           src << "    @#{a.name}__is_preloaded = false\n"
         end
@@ -124,10 +125,33 @@ module Cybertrain
         src << "  def save_attachments__storage\n"
         list.each do |a|
           src << "    if @#{a.name}__assigned\n"
+          src << "      @#{a.name}__undone = @#{a.name}__attached if tracked__transaction?\n"
           src << "      @#{a.name}__assigned = false\n"
           src << "      Cybertrain::Storage.save_pending(base_model_name__sti, id, \"#{a.name}\", @#{a.name}__attached)\n"
           src << "      @#{a.name}__is_preloaded = false\n"
           src << "      @#{a.name}__attached = Array.new(0) { Cybertrain::UploadedFile.blank }\n"
+          src << "    end\n"
+        end
+        src << "    nil\n"
+        src << "  end\n"
+        src << "\n"
+        src << "  def upload_attachments__storage\n"
+        list.each do |a|
+          src << "    Cybertrain::Storage::KeysInTransaction.upload_early(@#{a.name}__attached) if @#{a.name}__assigned\n"
+        end
+        src << "    nil\n"
+        src << "  end\n"
+        src << "\n"
+        src << "  def settle_attachments__storage(committed)\n"
+        list.each do |a|
+          src << "    files = @#{a.name}__undone\n"
+          src << "    unless files.nil?\n"
+          src << "      unless committed || @#{a.name}__assigned\n"
+          src << "        @#{a.name}__attached = files\n"
+          src << "        @#{a.name}__assigned = true\n"
+          src << "      end\n"
+          src << "      @#{a.name}__is_preloaded = false\n"
+          src << "      @#{a.name}__undone = nil\n"
           src << "    end\n"
         end
         src << "    nil\n"

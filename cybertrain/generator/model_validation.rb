@@ -266,7 +266,7 @@ module Cybertrain
     # which call_view_method answers on its records.
     class StiSubclass
       attr_reader :name, :parent, :chain, :type_names, :scopes, :view_methods, :own_scopes, :sti_writers,
-                  :sti_callbacks
+                  :sti_callbacks, :sti_callbacks_above
 
       def initialize(name, parent, chain, scopes, own_scopes, view_methods)
         @name = name
@@ -278,6 +278,7 @@ module Cybertrain
         @view_methods = view_methods
         @sti_writers = Array.new(0) { "" }
         @sti_callbacks = ModelCallbackSource.new
+        @sti_callbacks_above = Array.new(0) { ModelCallbackSource.new }
         @loads = false
         @initializes = false
       end
@@ -285,8 +286,10 @@ module Cybertrain
       # The callback lines of the subclass's file (ModelInfo#callback_source).
       # loads: it is the first class of its chain with after_find or
       # after_initialize; initializes: it or a parent has after_initialize.
-      def assign_sti_callbacks(source, loads, initializes)
+      # above: its parents' lines, the table's model first.
+      def assign_sti_callbacks(source, above, loads, initializes)
         @sti_callbacks = source
+        @sti_callbacks_above = above
         @loads = loads
         @initializes = initializes
         nil
@@ -294,6 +297,11 @@ module Cybertrain
 
       def sti_loads? = @loads
       def sti_initializes? = @initializes
+
+      # Whether it is the first class of its chain with after_initialize.
+      def sti_dups?
+        @sti_callbacks.declares_event?(:initialize) && @sti_callbacks_above.none? { |s| s.declares_event?(:initialize) }
+      end
 
       # The writers of the subclass's file (ModelValidation.own_writers).
       def assign_sti_writers(names)
@@ -330,7 +338,7 @@ module Cybertrain
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
                   :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors,
                   :sti_subclasses, :attachments, :rich_texts, :secure_passwords, :secure_defined, :attr_writers,
-                  :callback_source
+                  :callback_source, :predicates, :record_names
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -359,6 +367,20 @@ module Cybertrain
         @secure_defined = Array.new(0) { "" }
         @attr_writers = Array.new(0) { "" }
         @callback_source = ModelCallbackSource.new
+        @predicates = Array.new(0) { Cybertrain::Schema::Column.new("", :integer, false, nil, nil) }
+        @record_names = Array.new(0) { "" }
+      end
+
+      # The columns with a `published?` (ModelValidation.predicate_columns).
+      def assign_predicates(columns)
+        @predicates = columns
+        nil
+      end
+
+      # The names ModelValidation.record_names read, kept for the next one.
+      def assign_record_names(names)
+        @record_names = names
+        nil
       end
 
       # The callback lines of the model file and its concerns, their names
@@ -588,12 +610,14 @@ module Cybertrain
 
       def self.assign_sti_callbacks(sub, info, validated, infos)
         parents = infos.select { |other| sub.chain.include?(other.class_name) && other.class_name != info.class_name }
-        check_callbacks(info, parents, validated)
+        check_callbacks(info, parents, validated, infos)
         source = info.callback_source
         started = parents.any? { |other| loads_callbacks?(other.callback_source) }
         initializes = source.declares_event?(:initialize) ||
                       parents.any? { |other| other.callback_source.declares_event?(:initialize) }
-        sub.assign_sti_callbacks(source, !started && loads_callbacks?(source), initializes)
+        above = Array.new(0) { ModelCallbackSource.new }
+        parents.each { |other| above << other.callback_source }
+        sub.assign_sti_callbacks(source, above, !started && loads_callbacks?(source), initializes)
         nil
       end
 
@@ -604,36 +628,56 @@ module Cybertrain
       # of one of the classes above it (parents), and a skip_callback must
       # take out a callback one of them declares: ModelScan::Error with the
       # file and line otherwise, rather than a program that does not
-      # compile. A name is refused only when nothing can answer it: one that
-      # holds the name of a column, an association or another generated
-      # attribute, or of a method of Cybertrain::Model, may be generated,
-      # and a class with `delegate` or a module of the app's own may have
-      # any.
-      def self.check_callbacks(info, parents, validated)
+      # compile. A name is refused only when nothing can answer it: a class
+      # with `delegate` or a module of the app's own may have any, and an STI
+      # parent may leave a method to its subclasses when every one has it.
+      def self.check_callbacks(info, parents, validated, infos)
         source = info.callback_source
         return nil unless source.names_methods?
 
         chain = parents.dup
         chain << info
-        check_callback_skips(source, chain)
         return nil if chain.any? { |other| hidden_methods?(other) }
 
-        known = Array.new(0) { "" }
-        chain.each { |other| other.callback_source.source_methods.each { |m| known << m } }
-        stems = generated_stems(validated)
+        check_callback_skips(source, chain)
         source.source_decls.each do |d|
           next if d.decl_skip
 
           (d.decl_names + d.decl_conditions).each do |name|
-            next if known.include?(name) || generated_method?(name, stems)
+            next if chain.any? { |other| other.callback_source.source_methods.include?(name) }
+            next if source.source_deferred.include?(name) || generated_method?(name, validated)
+
+            without = subclass_without(info, name, infos)
+            if without == ""
+              source.source_deferred << name
+              next
+            end
 
             what = d.decl_names.include?(name) ? "" : "if: / unless: "
+            where = without == info.class_name ? "" : " or in every subclass (#{without} has none)"
             raise ModelScan::Error, "#{d.decl_file}:#{d.decl_line_number}: #{d.decl_macro}: #{what}:#{name} names no " \
-                                    "method of #{info.class_name}: define it in #{info.file} (the generated " \
-                                    "#{what == "" ? "run_callback" : "callback_condition?"} calls it)"
+                                    "method of #{info.class_name}: define it in #{info.file}#{where} (the generated " \
+                                    "#{what == "" ? "run_callback" : "callback_condition?"} calls it)" \
+                                    "#{predicate_hint(name, validated)}"
           end
         end
         nil
+      end
+
+      # The class that keeps an STI parent from leaving the method to its
+      # subclasses: the first one right below it that does not define it (the
+      # ones below that inherit it), the parent itself when it has none; ""
+      # when each has it.
+      def self.subclass_without(info, name, infos)
+        below = infos.select { |other| other.superclass == info.class_name }
+        return info.class_name if below.empty?
+
+        below.each do |other|
+          next if hidden_methods?(other) || other.callback_source.source_methods.include?(name)
+
+          return other.class_name
+        end
+        ""
       end
 
       # Whether the class may have methods the scan does not see.
@@ -645,42 +689,90 @@ module Cybertrain
         source.source_includes.any? { |name| !concerns.include?(name) && name != "Comparable" && name != "Enumerable" }
       end
 
-      # The names gen builds the model's methods from.
-      def self.generated_stems(validated)
-        stems = ["id", "attribute", "attributes"]
-        validated.source_table.columns.each { |c| stems << c.name }
-        validated.plans.each do |plan|
-          stems << plan.name
-          stems << Inflector.singularize(plan.name)
-          plan.targets.each { |t| stems << delegated_singular(t) }
-        end
-        validated.enums.each { |e| EnumEmitter.enum_view_methods([e]).each { |m| stems << m.delete("?!") } }
-        validated.virtual_attributes.each { |name| stems << name }
-        validated.attribute_decls.each { |a| stems << a.name }
-        validated.store_accessors.each { |st| st.keys.each { |k| stems << k } }
-        validated.attachments.each { |a| stems << a.name }
-        validated.rich_texts.each { |a| stems << a.name }
-        validated.secure_passwords.each { |sp| stems << sp.secure_name }
-        stems
+      # Whether gen or the framework defines name as a method of the record.
+      def self.generated_method?(name, validated)
+        return true if MODEL_METHODS.include?(name) || Ident.reserved_column?(name) || Ident.shadowing_column?(name)
+
+        validated.assign_record_names(record_names(validated)) if validated.record_names.empty?
+        validated.record_names.include?(name)
       end
 
-      # Whether gen or the framework may define name: `title_changed?` for
-      # the column title, `touch`, `archived!` for an enum label.
-      def self.generated_method?(name, stems)
-        bare = name.delete("?!")
-        return true if Ident.reserved_column?(bare) || Ident.shadowing_column?(bare) || MODEL_METHODS.include?(name)
+      # The methods of the class gen writes, read from its source.
+      def self.record_names(validated)
+        names = ["id"]
+        source = ModelsEmitter.emit_validated(validated)
+        inside = false
+        source.each_line do |line|
+          inside = line.start_with?("class #{validated.model} <") if line.start_with?("class ")
+          next unless inside
 
-        stems.any? do |stem|
-          bare == stem || bare.start_with?("#{stem}_") || bare.end_with?("_#{stem}") || bare.include?("_#{stem}_")
+          found = line.match(/\A  def ([A-Za-z_0-9]+[?!]?)/)
+          names << found[1].to_s if found
+          next unless line.start_with?("  attr_")
+
+          line.scan(/:([A-Za-z_0-9]+)/) { |name| names << name[0].to_s }
         end
+        names
       end
 
-      # The public methods of a record that a callback or a condition may
-      # name and that Ident does not hold (a column cannot end in ? or !).
-      MODEL_METHODS = %w[new_record? persisted? destroyed? previously_new_record? valid? invalid? changed? readonly?
-                         has_changes_to_save? saved_changes? saved_changes save! destroy! reload lock! validate
-                         validate! changed present? blank? frozen? touch clear_changes_information
-                         restore_attributes].freeze
+      # The columns gen writes a `published?` for: every boolean, and any
+      # other whose `title?` a callback or a validation of the model or of a
+      # subclass names; none the model file defines, or may (hidden_methods?).
+      def self.predicate_columns(model, table, infos)
+        out = Array.new(0) { Cybertrain::Schema::Column.new("", :integer, false, nil, nil) }
+        own = infos.select { |info| info.class_name == model }
+        return out if own.any? { |info| hidden_methods?(info) }
+
+        named = predicate_names(model, infos)
+        table.columns.each do |c|
+          name = "#{ModelNaming.reader_name(c.name)}?"
+          next if MODEL_METHODS.include?(name) || c.type == :json || c.type == :binary
+          next unless c.type == :boolean || named.include?(name)
+
+          out << c if own.none? { |info| info.callback_source.source_methods.include?(name) }
+        end
+        out
+      end
+
+      # The names ending in `?` that the lines of the model and of the
+      # classes under it give.
+      def self.predicate_names(model, infos)
+        classes = [model]
+        # A file's superclass may be read after it.
+        infos.each do |_|
+          infos.each do |info|
+            classes << info.class_name if classes.include?(info.superclass) && !classes.include?(info.class_name)
+          end
+        end
+        names = Array.new(0) { "" }
+        infos.each do |info|
+          next unless classes.include?(info.class_name)
+
+          info.callback_source.source_decls.each { |d| (d.decl_names + d.decl_conditions).each { |n| names << n } }
+          info.condition_methods.each { |n| names << n }
+          info.custom_validations.each do |v|
+            names << v.condition_if
+            names << v.condition_unless
+          end
+        end
+        names.select { |n| n.end_with?("?") }
+      end
+
+      # What to write for `data?` of a column gen writes no predicate for.
+      def self.predicate_hint(name, validated)
+        return "" unless name.end_with?("?")
+
+        bare = name.delete_suffix("?")
+        return "" if validated.source_table.columns.none? { |c| ModelNaming.reader_name(c.name) == bare }
+
+        "; for a #{bare} that is not blank: def #{name} = #{bare}.present?"
+      end
+
+      # The public methods of Cybertrain::Model that a callback or a
+      # condition may name and that Ident does not hold (a column cannot end
+      # in ? or !).
+      MODEL_METHODS = %w[new_record? persisted? valid? invalid? changed? has_changes_to_save? saved_changes? save!
+                         destroy! reload lock! validate! touch frozen? nil?].freeze
 
       # Refuses a skip_callback of a callback that no line of chain
       # declares, unless it has `raise:`.
@@ -777,7 +869,6 @@ module Cybertrain
         infos.each do |info|
           next unless info.class_name == model
 
-          check_validation_methods(model, table, info, plans)
           names = info.condition_methods
           validations = info.custom_validations
         end
@@ -796,10 +887,12 @@ module Cybertrain
         validated.assign_secure_passwords(secure_passwords_of(model, table, infos, plans),
                                           defined_methods_of(model, infos))
         validated.assign_attr_writers(own_writers(model, table, infos, plans, validated))
+        validated.assign_predicates(predicate_columns(model, table, infos))
         infos.each do |info|
           next unless info.class_name == model
 
-          check_callbacks(info, infos[0, 0], validated)
+          check_validation_methods(model, info, plans, validated)
+          check_callbacks(info, infos[0, 0], validated, infos)
           validated.assign_callback_source(info.callback_source)
         end
         validated
@@ -1310,21 +1403,23 @@ module Cybertrain
 
       # Each if: / unless: name of the `validates` lines and each name of a
       # `validate` line must be a method the model has -- a `def` in its
-      # file or a column or association reader -- or this raises
+      # file, or one gen or the framework writes -- or this raises
       # ModelScan::Error with the file and line, rather than the generated
       # validation_condition? / run_custom_validations failing to compile.
-      def self.check_validation_methods(model, table, info, plans)
+      def self.check_validation_methods(model, info, plans, validated)
         known = Array.new(0) { "" }
         info.defined_methods.each { |m| known << m }
-        table.columns.each { |c| known << ModelNaming.reader_name(c.name) }
+        validated.source_table.columns.each { |c| known << ModelNaming.reader_name(c.name) }
         plans.each { |plan| known << plan.name }
+        hidden = hidden_methods?(info)
         where = info.file
         i = 0
         while i < info.condition_methods.size
           name = info.condition_methods[i]
-          unless known.include?(name)
+          unless known.include?(name) || hidden || generated_method?(name, validated)
             raise ModelScan::Error, "#{where}:#{info.condition_lines[i]}: if: / unless: :#{name} names no method " \
-                                    "of #{model}: define it in #{where} (the generated validation_condition? calls it)"
+                                    "of #{model}: define it in #{where} (the generated validation_condition? calls it)" \
+                                    "#{predicate_hint(name, validated)}"
           end
           i += 1
         end
@@ -1336,6 +1431,7 @@ module Cybertrain
           [v.name, v.condition_if, v.condition_unless].each do |name|
             next if name == "" || known.include?(name)
             next if name == v.name && v.kind != :method
+            next if hidden || generated_method?(name, validated)
 
             what = name == v.name ? "validate :#{name}" : "validate :#{v.name}: if: / unless: :#{name}"
             raise ModelScan::Error, "#{where}:#{v.line}: #{what} names no method of #{model}: define it in " \

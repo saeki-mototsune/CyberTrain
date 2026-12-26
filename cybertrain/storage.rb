@@ -644,11 +644,15 @@ module Cybertrain
       # @return [Storage::Blob]
       def self.create_and_upload!(file)
         data = file.body_bytes
-        key = Storage.new_key
         type = Storage.content_type_of(file)
         sum = Storage.checksum(data)
         service = Storage.service
-        service.upload_bytes(key, data, sum, type)
+        key = KeysInTransaction.take_upload(file)
+        if key == ""
+          key = Storage.new_key
+          service.upload_bytes(key, data, sum, type)
+          KeysInTransaction.note_key(key) unless DB.outside_app_transaction?
+        end
         filename = file.original_filename.empty? ? "file" : file.original_filename
         metadata = Storage.analyze(data)
         id = 0
@@ -675,14 +679,15 @@ module Cybertrain
         Storage.service.download_bytes(@key)
       end
 
-      # Deletes the row and the file.
+      # Deletes the row and the file; inside a transaction, the file once it
+      # has committed.
       # @return [nil]
       def purge
         return nil if @id == 0
 
         Storage.purge_variants(@id)
         DB.with { |c| c.execute("DELETE FROM active_storage_blobs WHERE id = ?", Cast.binds(@id)) }
-        Storage.service.delete_bytes(@key)
+        KeysInTransaction.delete_when_done(@key)
         nil
       end
 
@@ -701,6 +706,7 @@ module Cybertrain
   end
 end
 
+require "cybertrain/storage/keys_in_transaction"
 require "cybertrain/storage/service"
 require "cybertrain/storage/analyzer"
 require "cybertrain/storage/attachment"

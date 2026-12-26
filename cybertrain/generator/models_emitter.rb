@@ -116,13 +116,45 @@ module Cybertrain
         src << AttributesEmitter.methods(model, table, validated.attribute_decls, validated.store_accessors,
                                          validated.normalizes)
         callbacks = validated.callback_source
-        src << ModelCallbackEmitter.methods(table, callbacks.source_decls)
+        src << ModelCallbackEmitter.methods(table, callbacks, Array.new(0) { ModelCallbackSource.new })
         src << ModelCallbackEmitter.loaded_hook if ModelValidation.loads_callbacks?(callbacks)
+        src << ModelCallbackEmitter.dup_hook if callbacks.declares_event?(:initialize)
+        src << emit_predicates(validated, src)
         keys = emit_custom_validation_keys(validated.custom_validations)
         src << "\n" << keys unless keys == ""
         src << "end\n"
         validated.sti_subclasses.each { |sub| src << emit_sti_subclass(validated, sub) }
         src
+      end
+
+      # `published?` of a boolean column, and `title?` of one the model file
+      # names (ModelValidation.predicate_columns), as Rails' attribute
+      # queries. A name the class has already (made: its source so far) is
+      # that method's.
+      def self.emit_predicates(validated, made)
+        src = +""
+        validated.predicates.each do |c|
+          reader = ModelNaming.reader_name(c.name)
+          next if made.include?("  def #{reader}? ") || made.include?("  def #{reader}?\n")
+
+          src << "\n" if src.empty?
+          src << "  def #{reader}? = #{predicate_of(c, reader, !enum_named(validated.enums, c.name).nil?)}\n"
+        end
+        src
+      end
+
+      # Rails' query_attribute: a number that is not zero, a text that is not
+      # blank, anything else that is there.
+      def self.predicate_of(column, reader, enum)
+        return "!#{reader}.to_s.strip.empty?" if enum
+
+        case column.type
+        when :boolean then "#{reader} == true"
+        when :string, :text then "!#{reader}.to_s.strip.empty?"
+        when :integer, :float, :decimal, :exact_decimal
+          column.null ? "!#{reader}.nil? && #{reader} != 0" : "#{reader} != 0"
+        else "!#{reader}.nil?"
+        end
       end
 
       # Whether each secure password's digest column takes NULL.
@@ -255,8 +287,9 @@ module Cybertrain
           src << "    nil\n"
           src << "  end\n"
         end
-        src << ModelCallbackEmitter.methods(table, sub.sti_callbacks.source_decls)
+        src << ModelCallbackEmitter.methods(table, sub.sti_callbacks, sub.sti_callbacks_above)
         src << ModelCallbackEmitter.loaded_hook if sub.sti_loads?
+        src << ModelCallbackEmitter.dup_hook if sub.sti_dups?
         src << "end\n"
         src
       end

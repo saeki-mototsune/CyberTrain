@@ -25,7 +25,7 @@ module Cybertrain
     #
     # Models get the same: per model that
     # includes concerns, the forwarders and each concern's `included` body
-    # between `model_concern_insert_at(validators_index, callbacks_index)` and
+    # between `model_concern_insert_at(validators_index, concern)` and
     # `model_concern_insert_done` (emit_models).
     #
     # The concerns themselves are loaded from gen/concerns/<path under
@@ -92,9 +92,10 @@ module Cybertrain
 
       # The reopening of every model that includes concerns: a forwarder
       # per class method of its concerns, then each concern's `included`
-      # body between `model_concern_insert_at(n, m)` (the model's own
-      # `validates` calls and callback lines above the `include`; no m for a
-      # body without callbacks) and `model_concern_insert_done`. A
+      # body between `model_concern_insert_at(n, name)` (the model's own
+      # `validates` calls above the `include`, and the concern on that line;
+      # no name for a body without callbacks) and `model_concern_insert_done`.
+      # A
       # class_methods name that is a
       # scope's or a model class method's was refused before this stage
       # (ConcernValidation, docs/design.md D218).
@@ -119,7 +120,7 @@ module Cybertrain
             k = info.concern_from[n]
             spliced << "# #{c.concern_name} (include #{info.includes[k]} at #{where}:#{info.include_lines[k]})\n"
             place = info.include_validates[k].to_s
-            place += ", #{info.include_callbacks[k]}" if ModelCallbackScan.declares_callbacks?(c.included_body)
+            place += ", \"#{info.includes[k]}\"" if ModelCallbackScan.declares_callbacks?(c.included_body)
             spliced << "model_concern_insert_at(#{place})\n"
             dedent(c.included_body).each { |line| spliced << line }
             spliced << "model_concern_insert_done\n"
@@ -157,9 +158,33 @@ module Cybertrain
         out.delete("")
         concern_infos.each do |c|
           path = ControllerScan.app_path(c.concern_file)
-          out["gen/concerns/#{path.delete_prefix("app/")}"] = module_source(c, File.read(c.concern_file))
+          source = module_source(c, File.read(c.concern_file))
+          source << include_hook(c) if places_callbacks?(c, concern_infos)
+          out["gen/concerns/#{path.delete_prefix("app/")}"] = source
         end
         out
+      end
+
+      # Whether including the model concern adds callbacks, its own or those
+      # of the concerns it includes. A concern with an `included` hook of its
+      # own keeps it, and its callbacks go last.
+      def self.places_callbacks?(concern, concern_infos)
+        return false unless ControllerScan.app_path(concern.concern_file).start_with?("app/models/")
+        return false if File.read(concern.concern_file).match?(/^\s*def self\.included\b/)
+
+        concerns = ConcernScan.expand([concern.concern_name], concern_infos)
+        # Its `included` body may include others: read as text.
+        concerns.any? { |c| c.included_body.any? { |line| line.strip.start_with?("include ") } } ||
+          concerns.any? { |c| ModelCallbackScan.declares_callbacks?(c.included_body) }
+      end
+
+      # The hook that tells the model where its `include` line stands among
+      # its callbacks: at run time, as a class method may declare any number.
+      def self.include_hook(concern)
+        name = concern.concern_name
+        body = "module #{name.split("::").last}\n  def self.included(base)\n" \
+               "    Cybertrain::Model.note_include__callbacks(base, \"#{name}\")\n  end\nend\n"
+        "\n" + SourceText.wrap_in_scopes(name, Array.new(0) { "" }, body)
       end
 
       def self.module_source(concern, source)

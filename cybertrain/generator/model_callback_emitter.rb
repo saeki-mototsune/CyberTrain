@@ -8,22 +8,34 @@ module Cybertrain
     # those of one with after_find or after_initialize. A model without
     # them gets nothing.
     module ModelCallbackEmitter
-      def self.methods(table, decls)
+      # above: the sources of the class's parents, whose tables leave out the
+      # names only their subclasses define.
+      def self.methods(table, source, above)
         names = Array.new(0) { "" }
         arounds = Array.new(0) { "" }
         conditions = Array.new(0) { "" }
-        decls.each do |d|
-          d.decl_conditions.each { |name| conditions << name unless conditions.include?(name) }
-          next if d.decl_skip
-
-          list = d.decl_kind == :around ? arounds : names
-          d.decl_names.each { |name| list << name unless list.include?(name) }
+        collect(source.source_decls, names, arounds, conditions) { |name| !source.source_deferred.include?(name) }
+        above.each do |parent|
+          collect(parent.source_decls, names, arounds, conditions) do |name|
+            parent.source_deferred.include?(name) && source.source_methods.include?(name)
+          end
         end
         src = +""
         src << table_of("run_callback(name)", names, table, "", "", true)
         src << table_of("run_around(name, &block)", arounds, table, "", "(&block)", true)
         src << table_of("callback_condition?(name)", conditions, table, "!!", "", false)
         src
+      end
+
+      def self.collect(decls, names, arounds, conditions, &wanted)
+        decls.each do |d|
+          d.decl_conditions.each { |name| conditions << name if wanted.call(name) && !conditions.include?(name) }
+          next if d.decl_skip
+
+          list = d.decl_kind == :around ? arounds : names
+          d.decl_names.each { |name| list << name if wanted.call(name) && !list.include?(name) }
+        end
+        nil
       end
 
       # A `case` over names, each calling the method; a parent's table or
@@ -52,6 +64,11 @@ module Cybertrain
       # What a read calls: written in the first class of a chain that has
       # after_find or after_initialize.
       def self.loaded_hook = "\n  def loaded__callbacks = run_loaded__callbacks\n"
+
+      # `dup` of a model with after_initialize, as Rails.
+      def self.dup_hook
+        "\n  def initialize_dup(other)\n    super\n    run_initialized__callbacks\n  end\n"
+      end
 
       # The last line of `initialize`: nothing for a record being read,
       # whose load runs the callbacks.

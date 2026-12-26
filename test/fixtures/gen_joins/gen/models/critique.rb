@@ -590,4 +590,6 @@ class Critique < Cybertrain::Model
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/critique.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
   end
+
+  def approved? = approved == true
 end

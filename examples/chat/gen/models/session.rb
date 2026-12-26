@@ -665,4 +665,6 @@ class Session < Cybertrain::Model
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/session.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
   end
+
+  def remember? = remember == true
 end

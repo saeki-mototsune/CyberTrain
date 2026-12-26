@@ -428,6 +428,8 @@ class Post < Cybertrain::Model
     @author_profile_preloaded = nil
     @tags__ids_pending = Array.new(0) { 0 }
     @tags__ids_replace = false
+    @tags__ids_undone = nil
+    @tags__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -883,8 +885,22 @@ class Post < Cybertrain::Model
     else
       @tags__ids_pending.each { |x| add_tags__assoc(x) }
     end
+    if tracked__transaction?
+      @tags__ids_undone = @tags__ids_undone.nil? ? @tags__ids_pending : @tags__ids_undone + @tags__ids_pending
+      @tags__ids_undone_replace = true if @tags__ids_replace
+    end
     @tags__ids_pending = Array.new(0) { 0 }
     @tags__ids_replace = false
+    nil
+  end
+
+  def settle_collections__assoc(committed)
+    unless @tags__ids_undone.nil?
+      @tags__ids_pending = @tags__ids_undone + @tags__ids_pending unless committed
+      @tags__ids_replace = true if @tags__ids_undone_replace && !committed
+    end
+    @tags__ids_undone = nil
+    @tags__ids_undone_replace = false
     nil
   end
 end

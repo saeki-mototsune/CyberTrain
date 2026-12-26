@@ -297,6 +297,8 @@ class Room < Cybertrain::Model
     @users_preloaded = nil
     @users__ids_pending = Array.new(0) { 0 }
     @users__ids_replace = false
+    @users__ids_undone = nil
+    @users__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -855,8 +857,22 @@ class Room < Cybertrain::Model
     else
       @users__ids_pending.each { |x| add_users__assoc(x) }
     end
+    if tracked__transaction?
+      @users__ids_undone = @users__ids_undone.nil? ? @users__ids_pending : @users__ids_undone + @users__ids_pending
+      @users__ids_undone_replace = true if @users__ids_replace
+    end
     @users__ids_pending = Array.new(0) { 0 }
     @users__ids_replace = false
+    nil
+  end
+
+  def settle_collections__assoc(committed)
+    unless @users__ids_undone.nil?
+      @users__ids_pending = @users__ids_undone + @users__ids_pending unless committed
+      @users__ids_replace = true if @users__ids_undone_replace && !committed
+    end
+    @users__ids_undone = nil
+    @users__ids_undone_replace = false
     nil
   end
 end

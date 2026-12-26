@@ -35,9 +35,12 @@ module Cybertrain
     # methods it defines, the modules it includes, and whether it may get
     # methods gen cannot see (`delegate`, `define_method`).
     class ModelCallbackSource
-      attr_reader :source_decls, :source_methods, :source_includes
+      # source_deferred: the names an STI parent's lines give that only its
+      # subclasses define (ModelValidation.check_callbacks).
+      attr_reader :source_decls, :source_methods, :source_includes, :source_deferred
 
       def initialize
+        @source_deferred = Array.new(0) { "" }
         @source_decls = ModelCallbackDecl.none
         @source_methods = Array.new(0) { "" }
         @source_includes = Array.new(0) { "" }
@@ -100,8 +103,7 @@ module Cybertrain
                       module_eval instance_eval prepend].freeze
 
       # Whether the stripped code of a line calls one of the macros, which
-      # adds a line to the class's callbacks (Model.concern_place__callbacks
-      # counts them).
+      # adds a line to the class's callbacks.
       def self.callback_line?(code)
         text = code.start_with?("self.") ? code[5, code.size - 5].to_s : code
         name = SourceText.word_at(text, 0)
@@ -177,7 +179,7 @@ module Cybertrain
           text = view.text_of(at, view.statement_end(at))
           text.scan(/[:"']([^\s,:"']+)/) { |name| out.source_methods << name[0].to_s }
         end
-        out.open_source! if OPEN_CALLS.include?(word)
+        out.open_source! if OPEN_CALLS.include?(word) && !code.match?(/\Aextend[\s(]+(::)?ActiveSupport::Concern\)?\z/)
         if word == "include"
           code.scan(/([A-Z]\w*)\s*(?:,|\z)/) { |name| out.source_includes << name[0].to_s }
         end

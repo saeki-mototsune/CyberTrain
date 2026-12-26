@@ -51,8 +51,13 @@ module Cybertrain
         end
         src << "  def save_rich_texts__text\n"
         list.each do |a|
-          src << "    @#{a.name}__rich.save_for__text(base_model_name__sti, id) if @#{a.name}__read\n"
+          src << "    @#{a.name}__rich.save_for__text(base_model_name__sti, id, tracked__transaction?) if @#{a.name}__read\n"
         end
+        src << "    nil\n"
+        src << "  end\n"
+        src << "\n"
+        src << "  def settle_rich_texts__text(committed)\n"
+        list.each { |a| src << "    @#{a.name}__rich.settle__text(committed) if @#{a.name}__read\n" }
         src << "    nil\n"
         src << "  end\n"
         src << "\n"

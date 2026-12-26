@@ -443,4 +443,9 @@ class CbNote < Cybertrain::Model
   end
 
   def loaded__callbacks = run_loaded__callbacks
+
+  def initialize_dup(other)
+    super
+    run_initialized__callbacks
+  end
 end

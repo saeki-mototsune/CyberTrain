@@ -359,6 +359,8 @@ class Film < Cybertrain::Model
     @genres_preloaded = nil
     @genres__ids_pending = Array.new(0) { 0 }
     @genres__ids_replace = false
+    @genres__ids_undone = nil
+    @genres__ids_undone_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -828,8 +830,22 @@ class Film < Cybertrain::Model
     else
       @genres__ids_pending.each { |x| add_genres__assoc(x) }
     end
+    if tracked__transaction?
+      @genres__ids_undone = @genres__ids_undone.nil? ? @genres__ids_pending : @genres__ids_undone + @genres__ids_pending
+      @genres__ids_undone_replace = true if @genres__ids_replace
+    end
     @genres__ids_pending = Array.new(0) { 0 }
     @genres__ids_replace = false
+    nil
+  end
+
+  def settle_collections__assoc(committed)
+    unless @genres__ids_undone.nil?
+      @genres__ids_pending = @genres__ids_undone + @genres__ids_pending unless committed
+      @genres__ids_replace = true if @genres__ids_undone_replace && !committed
+    end
+    @genres__ids_undone = nil
+    @genres__ids_undone_replace = false
     nil
   end
 end

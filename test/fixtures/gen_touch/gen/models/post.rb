@@ -801,4 +801,6 @@ class Post < Cybertrain::Model
     end
     nil
   end
+
+  def published? = published == true
 end

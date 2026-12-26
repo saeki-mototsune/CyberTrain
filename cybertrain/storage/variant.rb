@@ -469,7 +469,7 @@ module Cybertrain
             c.execute("DELETE FROM active_storage_blobs WHERE id = ?", Cast.binds(image_id))
           end
         end
-        Storage.service.delete_bytes(Cast.str(row["blob_key"])) if image_id > 0
+        KeysInTransaction.delete_when_done(Cast.str(row["blob_key"])) if image_id > 0
       end
       nil
     end

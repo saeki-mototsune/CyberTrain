@@ -130,7 +130,10 @@ class Author < Cybertrain::Model
     @bio_record = nil
     @bio__nested = Array.new(0) { Bio.new }
     @bio__nested_destroy = Array.new(0) { Bio.new }
+    @bio__nested_saved = nil
+    @bio__nested_destroyed = nil
     @bio__nested_replaced = Array.new(0) { Bio.new }
+    @bio__nested_unlinked = nil
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -399,17 +402,34 @@ class Author < Cybertrain::Model
 
   def save_nested__nested
     @bio__nested_replaced.each do |old|
-      old.destroy
+      old.enlist__transaction!
+      old.destroy!
     end
-    @bio__nested_replaced.clear
-    @bio__nested_destroy.each { |rec| rec.destroy }
-    @bio__nested_destroy.clear
+    @bio__nested_destroy.each do |rec|
+      rec.enlist__transaction!
+      rec.destroy
+    end
     @bio__nested.each do |rec|
       rec.write_attribute(:author_id, @id)
-      rec.save!
+      return false unless rec.saved_nested__nested?
     end
-    @bio__nested.clear
+    @bio__nested_saved = @bio__nested_saved.nil? ? @bio__nested : @bio__nested_saved + @bio__nested if tracked__transaction?
+    @bio__nested = Array.new(0) { Bio.new }
+    @bio__nested_destroyed = @bio__nested_destroyed.nil? ? @bio__nested_destroy : @bio__nested_destroyed + @bio__nested_destroy if tracked__transaction?
+    @bio__nested_destroy = Array.new(0) { Bio.new }
+    @bio__nested_unlinked = @bio__nested_unlinked.nil? ? @bio__nested_replaced : @bio__nested_unlinked + @bio__nested_replaced if tracked__transaction?
+    @bio__nested_replaced = Array.new(0) { Bio.new }
     @bio_loaded = false
+    true
+  end
+
+  def settle_nested__nested(committed)
+    @bio__nested = @bio__nested_saved + @bio__nested unless committed || @bio__nested_saved.nil?
+    @bio__nested_saved = nil
+    @bio__nested_destroy = @bio__nested_destroyed + @bio__nested_destroy unless committed || @bio__nested_destroyed.nil?
+    @bio__nested_destroyed = nil
+    @bio__nested_replaced = @bio__nested_unlinked + @bio__nested_replaced unless committed || @bio__nested_unlinked.nil?
+    @bio__nested_unlinked = nil
     nil
   end
 

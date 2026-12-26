@@ -1333,4 +1333,7 @@ class Shop < Cybertrain::Model
     end
     nil
   end
+
+  def active? = active == true
+  def verified? = verified == true
 end

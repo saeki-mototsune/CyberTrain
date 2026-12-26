@@ -74,7 +74,7 @@ module Cybertrain
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
                   :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts,
-                  :secure_passwords, :attr_writers, :callback_source, :include_callbacks
+                  :secure_passwords, :attr_writers, :callback_source
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -95,7 +95,6 @@ module Cybertrain
         @includes = Array.new(0) { "" }
         @include_lines = Array.new(0) { 0 }
         @include_validates = Array.new(0) { 0 }
-        @include_callbacks = Array.new(0) { 0 }
         @callback_source = ModelCallbackSource.new
         @concern_names = Array.new(0) { "" }
         @concern_from = Array.new(0) { 0 }
@@ -209,13 +208,11 @@ module Cybertrain
         nil
       end
 
-      # validates and callbacks: how many calls of each the class has above
-      # the `include`.
-      def add_include(name, line, validates, callbacks)
+      # validates: how many calls the class has above the `include`.
+      def add_include(name, line, validates)
         @includes << name
         @include_lines << line
         @include_validates << validates
-        @include_callbacks << callbacks
         nil
       end
 
@@ -400,7 +397,7 @@ module Cybertrain
         after_commit after_create_commit after_update_commit after_destroy_commit after_save_commit after_rollback
         enlist_transaction_record run_transaction_callbacks destroy_dependent__assoc
         after_validation around_save around_create around_update around_destroy before_commit after_find
-        after_initialize skip_callback chosen_records__transaction unique_records__transaction
+        after_initialize skip_callback chosen_records__transaction note_include__callbacks unique_records__transaction
         run_before_commit_callbacks__transaction add_line__callbacks before_create_quietly__callbacks
         build_tables__callbacks check_event__callbacks commit_actions__callbacks concern_place__callbacks
         condition_name__callbacks conditions__callbacks contexts__callbacks declare__callbacks
@@ -574,9 +571,7 @@ module Cybertrain
         includes = Array.new(0) { "" }
         include_lines = Array.new(0) { 0 }
         include_validates = Array.new(0) { 0 }
-        include_callbacks = Array.new(0) { 0 }
         callback_source = ModelCallbackSource.new
-        callback_calls = 0
         concern_names = Array.new(0) { "" }
         concern_from = Array.new(0) { 0 }
         validates_calls = 0
@@ -647,8 +642,6 @@ module Cybertrain
             def_indent = -1
           elsif SourceText.opens_block?(line)
             skip_indent = indent unless SourceText.one_line_block?(line)
-          elsif def_indent < 0 && ModelCallbackScan.callback_line?(code)
-            callback_calls += 1
           elsif def_indent < 0 && scope_line?(line)
             scopes << scope_on(file, line, lineno, scopes)
           elsif def_indent < 0 && association_kind(line) != ""
@@ -697,8 +690,6 @@ module Cybertrain
           elsif def_indent < 0 && secure_token_line?(line)
             secure_tokens << secure_token_on(file, line, lineno)
             secure_token_lines << lineno
-            # Its token is written in a before_create.
-            callback_calls += 1
           elsif def_indent < 0 && SecurePasswordEmitter.line?(line)
             secure_passwords << secure_password_on(file, line, lineno)
           elsif def_indent < 0 && nested_line?(line)
@@ -725,7 +716,6 @@ module Cybertrain
               includes << name
               include_lines << lineno
               include_validates << validates_calls
-              include_callbacks << callback_calls
               ConcernScan.expand([name], concerns).each do |c|
                 next if concern_names.include?(c.concern_name)
 
@@ -788,9 +778,7 @@ module Cybertrain
 
         info = ModelInfo.new(file, class_name, methods, scopes, associations, validations, conditions, condition_lines,
                              defined, encrypted, encrypted_lines, unique, unique_lines)
-        includes.each_with_index do |name, k|
-          info.add_include(name, include_lines[k], include_validates[k], include_callbacks[k])
-        end
+        includes.each_with_index { |name, k| info.add_include(name, include_lines[k], include_validates[k]) }
         concern_names.each_with_index { |name, k| info.add_concern(name, concern_from[k]) }
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
         attachments.each { |a| info.add_attachment(a) }
