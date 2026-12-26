@@ -309,6 +309,24 @@ test "blocks, names, prepend and a name declared again take Rails' places" do
                "r_first ensure a_block a_named", log
 end
 
+# How many callbacks a chain has after `before_save name` twice.
+def declared_twice(name)
+  none = Cybertrain::Model.no_names__callbacks
+  list = Cybertrain::ModelCallback.none
+  2.times { list << Cybertrain::ModelCallback.new(:before, name, nil, none, none, none) }
+  table = Cybertrain::ModelCallbacks.new
+  table.apply_line(Cybertrain::ModelCallbackLine.new(:append, :save, list, true, false, false))
+  table.callback_chain(:save).size
+end
+
+test "the names gen gives to closures are added like blocks, never replaced" do
+  assert_equal 1, declared_twice(:strip_title)
+  assert_equal 1, declared_twice(:before_save_l12)
+  assert_equal 2, declared_twice(Cybertrain::ModelCallback::BLOCK_NAME)
+  assert_equal 2, declared_twice(:before_save_l12__post)
+  assert_equal 2, declared_twice(:after_create_commit_l7_2__admin_post)
+end
+
 test "an around callback that rescues what it runs around: the save failed, and is undone" do
   reset_all
   order = CbOrder.new(title: "raise")

@@ -18,6 +18,7 @@ ok   a callback that saves the record again runs each save's callbacks, and afte
 ok   in an outer transaction commit callbacks run once a record, after its COMMIT
 ok   an around callback that does not yield stops a save; around_create alone lets it answer true
 ok   blocks, names, prepend and a name declared again take Rails' places
+ok   the names gen gives to closures are added like blocks, never replaced
 ok   an around callback that rescues what it runs around: the save failed, and is undone
 ok   a concern's callbacks run where it is included, once in a subclass that includes it too
 ok   a subclass has its parent's callbacks, skips, narrows and moves them, and leaves the parent's alone
@@ -26,4 +27,4 @@ ok   a subclass's after_find runs whichever class reads the row, and not for its
 ok   a record without a row, and validate: false
 ok   what the macros refuse when the program loads
 ok   a name gen has not written a table for, and a skip of nothing, say so
-28 tests, 141 assertions, 0 failures
+29 tests, 146 assertions, 0 failures
