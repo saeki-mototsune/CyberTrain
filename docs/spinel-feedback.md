@@ -4223,6 +4223,13 @@ compiled the whole application again.
   (`SpinStamp.accept_incremental`). The two files are spin's own and not a
   documented interface: when the pin moves, step 16 of `script/preview-e2e`
   shows whether this still holds.
+- The same record names every file by its absolute path, and the check that
+  does without it compares the times of all the project's directories, which
+  `tmp/` moves at every start. So an application moved or copied with its
+  times (`mv`, `cp -a`) compiled again at its next `cybertrain server`,
+  found by the playground image's smoke check E1. Before the plain build the
+  loops make the record name the new directory (`SpinStamp.accept_moved`);
+  spin still compares it with what it reads there, and with the files' times.
 - What would help: `spin build NAME -- --incremental` answering "up to
-  date" for a binary built with the same flags, and `spin run` taking such
-  flags.
+  date" for a binary built with the same flags, `spin run` taking such
+  flags, and a record whose paths are relative to the project.

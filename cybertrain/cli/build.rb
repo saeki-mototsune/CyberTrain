@@ -318,6 +318,7 @@ module Cybertrain
 
           SpinStamp.accept_incremental(root, name)
         end
+        SpinStamp.accept_moved(root, name)
         runner.run_step(root, server_command(name, port)) ? 0 : 1
       end
 

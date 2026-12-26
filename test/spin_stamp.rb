@@ -1,6 +1,6 @@
 # Cybertrain::SpinStamp: after an incremental build, spin's record of it reads
-# as the plain build's, so that `spin run NAME` starts the binary instead of
-# compiling it again.
+# as the plain build's, and a moved application's record names its new directory,
+# so that `spin run NAME` starts the binary instead of compiling it again.
 require "cybertrain/test"
 require "cybertrain/spin_stamp"
 
@@ -29,8 +29,24 @@ test "the record of another build is left alone" do
   end
 end
 
+test "the record of an application built in another directory names this one" do
+  here = File.realpath(ROOT)
+  record("release", "/s/spinel -I /dep/a -I /a /a/bin/blog.rb -o /a/build/bin/blog\nsource /a/spin.toml\nfile 0 /a/bin/blog.rb\nfile 1 /ab/x.rb\nfile 2 /dep/a/y.rb\n")
+  Cybertrain::SpinStamp.accept_moved(ROOT, "blog")
+  assert_equal "/s/spinel -I /dep/a -I #{here} #{here}/bin/blog.rb -o #{here}/build/bin/blog\nsource #{here}/spin.toml\nfile 0 #{here}/bin/blog.rb\nfile 1 /ab/x.rb\nfile 2 /dep/a/y.rb\n", File.read("#{BIN}/.blog.inputs")
+end
+
+test "a record that names no such binary is left alone" do
+  ["", "\n", "/s/spinel b.rb -o b\n", "/s/spinel /a/b.rb -o /a/build/bin/shop\n", "/s/spinel /a/b.rb\n"].each do |text|
+    record("release", text)
+    Cybertrain::SpinStamp.accept_moved(ROOT, "blog")
+    assert_equal text, File.read("#{BIN}/.blog.inputs")
+  end
+end
+
 test "no record: nothing happens" do
   Cybertrain::SpinStamp.accept_incremental(ROOT, "shop")
+  Cybertrain::SpinStamp.accept_moved(ROOT, "shop")
   assert !File.exist?("#{BIN}/.shop.mode")
   system("rm -rf #{ROOT}")
 end
