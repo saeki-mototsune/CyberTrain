@@ -115,4 +115,48 @@ wrote gen/console.rb
 identical gen/public.rb
 wrote gen/app.rb
 ok   without a schema the tree has no models, and the file is written all the same
-9 tests, 45 assertions, 0 failures
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+ok   agent: true without the agent extension is refused before anything is read, written or removed
+removed gen/mailboxes.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+wrote gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+ok   agent: false, and no agent: at all, need no extension
+ok   a line of bin/gen.rb whose extension is not loaded is named
+ok   bin/gen.rb with the line and no package stops, and says which package and command
+ok   with the package, a run and one that another file stops say nothing of it
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+wrote gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+ok   with an extension called agent registered, agent: true is accepted
+15 tests, 73 assertions, 0 failures

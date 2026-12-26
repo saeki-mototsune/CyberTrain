@@ -95,8 +95,9 @@ test "bin/blog.rb is the app's one binary: server, migrate, db; it requires the 
     # compiled, so the build is shorter. `generate job`, `generate mailer`
     # and `generate authentication` uncomment theirs; `spin run gen` names
     # the line a view's helper needs. `require "cybertrain"` in place of
-    # the core's line loads all of them but cybertrain/streams, which is
-    # in a package: cybertrain-hotwire.
+    # the core's line loads all of them but cybertrain/streams and
+    # cybertrain/agent, which are in packages: cybertrain-hotwire and
+    # cybertrain-agent.
     require "cybertrain/core"
     # require "cybertrain/jobs"          # job classes, Scheduler, the worker role
     # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from (cybertrain-hotwire)
@@ -105,7 +106,7 @@ test "bin/blog.rb is the app's one binary: server, migrate, db; it requires the 
     # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
     # require "cybertrain/cache"         # Cybertrain::Cache
     # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
-    # require "cybertrain/agent"         # tokens with which programs act for users
+    # require "cybertrain/agent"         # tokens with which programs act for users (cybertrain-agent)
     # require "cybertrain/telemetry"     # error reports to a collector (this file only)
     require_relative "../gen/views"      # embedded build: sets CYBERTRAIN_ENV=production by default
     require_relative "../config/app"     # so it comes before the config
@@ -147,7 +148,7 @@ test "bin/db.rb runs migrations in development without the app's models" do
     # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
     # require "cybertrain/cache"         # Cybertrain::Cache
     # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
-    # require "cybertrain/agent"         # tokens with which programs act for users
+    # require "cybertrain/agent"         # tokens with which programs act for users (cybertrain-agent)
     require_relative "../config/app"
     require_relative "../gen/migrations"
 
@@ -245,6 +246,9 @@ test "AGENTS.md tells an AI agent where the app is not Rails; CLAUDE.md imports 
   # A pass under CRuby is the loop's, not the end of a change.
   assert_includes agents, "1. `cybertrain test --compiled` passes."
   assert_includes agents, "cybertrain test                             # every test under CRuby: seconds, nothing compiled"
+  ["cybertrain-hotwire", "cybertrain-agent"].each do |package|
+    assert_includes agents, "from\n  the package `#{package}`\n  (`#{Cybertrain::FeatureCatalog.add_command(package)}`)\n"
+  end
   assert_equal "@AGENTS.md\n", read("blog/CLAUDE.md")
   assert_includes read("blog/README.md"), "`AGENTS.md` tells AI coding agents"
 end

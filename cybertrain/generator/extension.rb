@@ -15,6 +15,8 @@ require "cybertrain/generator/routes_dsl"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/model_validation"
+require "cybertrain/generator/dialect"
+require "cybertrain/feature_catalog"
 
 module Cybertrain
   module Gen
@@ -114,6 +116,36 @@ module Cybertrain
       def self.extension_loaded?(name)
         ALL.each { |extension| return true if extension.extension_name == name }
         false
+      end
+
+      # Why gen must stop before it reads or writes anything: a route has
+      # `agent:` and the extension that writes its tools is not loaded. The
+      # option is the framework's, so without this line gen would leave the
+      # routes marked and write nothing for them. "" when nothing is missing.
+      # @param root [String] the application's directory
+      # @return [String]
+      def self.missing(root)
+        return "" if !Cybertrain::Routes.agent_routes? || extension_loaded?("agent")
+
+        "config/routes.rb: agent: needs #{FeatureCatalog.gen_requirement("agent")}"
+      end
+
+      # What the file `path` (bin/gen.rb) requires of a package and did not
+      # get: "PATH: needs ..." for the first line of
+      # FeatureCatalog::GEN_LINES it holds whose extension is not loaded; ""
+      # when there is none, and without the file.
+      # @param path [String]
+      # @return [String]
+      def self.unloaded(path)
+        return "" unless File.file?(path)
+
+        specs = Dialect.framework_requires(File.read(path))
+        FeatureCatalog::GEN_LINES.each do |row|
+          next if !specs.include?(row[1]) || extension_loaded?(row[0])
+
+          return "#{path}: needs #{FeatureCatalog.gen_requirement(row[0])}"
+        end
+        ""
       end
 
       # The first extension's refusal; "" when none has one.

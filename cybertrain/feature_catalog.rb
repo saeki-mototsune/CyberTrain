@@ -158,6 +158,19 @@ module Cybertrain
       ""
     end
 
+    # What `cybertrain generate NAME` says when NAME is a generator of a
+    # package the application does not have: `generate agent_tokens needs
+    # the package cybertrain-agent (cybertrain spin add ...)`; "" for a NAME
+    # that is in no package of PACKAGES.
+    # @param name [String]
+    # @return [String]
+    def self.missing_generator_message(name)
+      package = generator_package(name)
+      return "" if package.empty?
+
+      "generate #{name} needs the package #{package} (#{add_command(package)})"
+    end
+
     # The subsystem whose view helper `helper` is; "" for a core helper or
     # an application's.
     # @param helper [String]

@@ -65,6 +65,10 @@ class AgentCallArticlesController < AgentCallBaseController
     redirect_to "/articles"
   end
 
+  def formats
+    respond_to { |format| format.html { render html: "a page" } }
+  end
+
   def whoami
     render plain: "#{agent_request?} #{@user_id}"
   end
@@ -292,6 +296,10 @@ def agent_call_router
    .agent_tool = "articles_get"
   r.add_action("GET", "/whoami") { |ctx| AgentCallArticlesController.new(ctx).process(:whoami) { |c| c.whoami } }
    .agent_tool = "whoami"
+  r.add_action("DELETE", "/articles/:id") { |ctx| AgentCallArticlesController.new(ctx).process(:whoami) { |c| c.whoami } }
+   .agent_tool = "articles_delete"
+  r.add_action("GET", "/formats") { |ctx| AgentCallArticlesController.new(ctx).process(:formats) { |c| c.formats } }
+   .agent_tool = "formats"
   r.add_action("GET", "/halted") { |ctx| AgentCallArticlesController.new(ctx).process(:halted) { |c| c.halted } }
    .agent_tool = "halted"
   r.add_action("GET", "/sent_away") { |ctx| AgentCallArticlesController.new(ctx).process(:sent_away) { |c| c.sent_away } }
@@ -346,6 +354,14 @@ def agent_call_browse(verb, path)
   ctx
 end
 
+# The route an agent's request would take, asked without running it.
+def agent_call_route(verb, path)
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new(verb, path, {}, ""))
+  ctx.agent_call = Cybertrain::AgentCall.new(7, "")
+  route = AGENT_CALL_ROUTER.matched_route(ctx)
+  route.nil? ? "none" : "#{route.path_pattern} #{route.agent_tool} #{route.takes_agent?(ctx.agent_call)} #{ctx.route_params["id"]}"
+end
+
 test "a new call has recorded nothing" do
   call = Cybertrain::AgentCall.new(7, "articles_list")
   assert_equal 7, call.agent_user_id
@@ -368,6 +384,31 @@ test "a route without a tool answers 404, and no later route is tried" do
   assert_equal "Not Found", ctx.response.body
   assert_equal "", AGENT_CALL_RAN.join(",")
   assert_equal :none, ctx.agent_call.agent_outcome
+end
+
+test "matched_route names the route a request would take, and runs nothing" do
+  AGENT_CALL_RAN.clear
+  assert_equal "/articles/:id articles_get true 5", agent_call_route("GET", "/articles/5")
+  assert_equal "/articles articles_list true ", agent_call_route("HEAD", "/articles")
+  # The first that matches, though an agent may not have it.
+  assert_equal "/articles/own  false ", agent_call_route("GET", "/articles/own")
+  assert_equal "none", agent_call_route("POST", "/articles/5")
+  assert_equal "none", agent_call_route("GET", "/nowhere")
+  assert_equal "", AGENT_CALL_RAN.join(",")
+end
+
+test "HEAD takes the GET route's tool, and a path no route has is a 404" do
+  assert_equal 200, agent_call_send("HEAD", "/articles", "articles_list").response.status
+  assert_equal "index,after", AGENT_CALL_RAN.join(",")
+  assert_equal 404, agent_call_send("GET", "/nowhere").response.status
+end
+
+test "a .json path is the same call for an agent, whose formats are its Accept header's" do
+  # The action has HTML alone: with the extension it would answer 406.
+  assert_equal 406, agent_call_browse("GET", "/formats.json").response.status
+  agent = agent_call_send("GET", "/formats.json", "formats")
+  assert_equal 200, agent.response.status
+  assert_equal "a page", agent.response.body
 end
 
 test "a route of another tool answers 404" do
@@ -546,6 +587,10 @@ class AgentCallFeature < Cybertrain::Feature
   def feature_entry(app, router, config, name)
     AgentCallEntry.new(app, router, config.env)
   end
+
+  def feature_route_problem(router, config)
+    router.routes.any? { |route| route.agent_tool == "whoami" } && config.agent_path == "/whoami" ? "agent_path is taken" : ""
+  end
 end
 
 test "a feature's entry has the router and sits outside the session and the CSRF check" do
@@ -568,6 +613,19 @@ test "a feature's entry has the router and sits outside the session and the CSRF
   assert_nil res.header("Set-Cookie")
   assert_equal 403, client.post("/articles", {}).status
   assert_equal "false 0", client.get("/whoami").body
+  # Outside MethodOverride too: _method does not turn an agent's POST into
+  # a DELETE.
+  AGENT_CALL_RAN.clear
+  assert_equal 404, client.post("/articles/1", { "_method" => "delete" }, { "x-agent" => "7" }).status
+  assert_equal "", AGENT_CALL_RAN.join(",")
+end
+
+test "a feature sees the routes and the settings before the boot, and names what is wrong" do
+  config = Cybertrain::Config.new
+  assert_equal "", Cybertrain::Features.route_problem(AGENT_CALL_ROUTER, config)
+  config.agent_path = "/whoami"
+  assert_equal "agent_path is taken", Cybertrain::Features.route_problem(AGENT_CALL_ROUTER, config)
+  assert_equal "", Cybertrain::Features.route_problem(Cybertrain::Router.new, config)
 end
 
 Cybertrain::Test.run!

@@ -6,8 +6,9 @@
 # Everything the framework holds: the core and every optional subsystem. An
 # application that uses only some of them requires "cybertrain/core" and
 # their lines instead, and compiles less (docs/design.md D85). The Turbo
-# Streams are the package cybertrain-hotwire's: an application adds them with
-# their own line, `require "cybertrain/streams"`.
+# Streams are the package cybertrain-hotwire's and the agent access is
+# cybertrain-agent's: an application adds them with their own lines, `require
+# "cybertrain/streams"` and `require "cybertrain/agent"`.
 require "cybertrain/core"
 require "cybertrain/jobs"
 # The order of these lines does not matter: the features run in their
@@ -22,7 +23,6 @@ require "cybertrain/mailer/later"
 require "cybertrain/mailer/base"
 require "cybertrain/cache"
 require "cybertrain/rate_limit"
-require "cybertrain/agent"
 # The telemetry sender: CYBERTRAIN_TELEMETRY_DSN sends each error report
 # to a collector (it loads spinel-telemetry, HttpClient and TLS).
 require "cybertrain/telemetry"

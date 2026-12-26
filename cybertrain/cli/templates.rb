@@ -219,7 +219,8 @@ module Cybertrain
       end
 
       # `text` (bin/gen.rb) with `require "SPEC"` after its last line that
-      # requires a file of the framework, or first when none does; `text`
+      # requires a file of the framework, or, when none does, first but for
+      # a shebang and the magic comments, which count only at the top; `text`
       # itself when a line requires SPEC already. Lines are read as
       # Gen::Dialect reads them: either quote, with or without parentheses,
       # not in a comment nor in a heredoc.
@@ -227,7 +228,7 @@ module Cybertrain
       def self.with_gen_extension(text, spec)
         return text if Gen::Dialect.framework_requires(text).include?(spec)
 
-        last = 0
+        last = magic_lines(text)
         Gen::Dialect.framework_lines(text).each { |number| last = number }
         line = "require \"#{spec}\""
         out = Array.new(0) { "" }
@@ -237,6 +238,31 @@ module Cybertrain
           out << line if i + 1 == last
         end
         out.join("\n")
+      end
+
+      # How many lines at the top of `text` have to stay there: up to the last
+      # magic comment above the first line of code, the shebang included.
+      # @return [Integer]
+      def self.magic_lines(text)
+        kept = 0
+        text.split("\n", -1).each_with_index do |raw, i|
+          line = raw.strip
+          kept = 1 if i == 0 && line.start_with?("#!")
+          return kept unless line.empty? || line.start_with?("#")
+
+          kept = i + 1 if magic_comment?(line)
+        end
+        kept
+      end
+
+      # Whether `line`, a comment, is one Ruby reads: `# frozen_string_literal:
+      # true`, `# encoding: utf-8`, `# -*- coding: utf-8 -*-`.
+      # @return [Boolean]
+      def self.magic_comment?(line)
+        name = line.delete_prefix("#").strip.delete_prefix("-*-").strip.downcase.tr("-", "_")
+        ["frozen_string_literal:", "encoding:", "coding:", "warn_indent:",
+         "shareable_constant_value:"].each { |known| return true if name.start_with?(known) }
+        false
       end
 
       # A lowercase Ruby-ish name: "post", "blog_post", "released_on". The
@@ -396,9 +422,9 @@ module Cybertrain
                    "whole framework with the MySQL adapter and every subsystem (jobs,\n" \
                    "feeds, mailer, cache, rate_limit), so the generators add no\n" \
                    "require line but that of a package's subsystem (Turbo Streams:\n" \
-                   "cybertrain-hotwire). Keep it the first line of both files: it is how the\n" \
-                   "application is built for MySQL. The database is the one DATABASE_URL\n" \
-                   "names (`config/app.rb`, `.env.example`).\n"],
+                   "cybertrain-hotwire; the agent access: cybertrain-agent). Keep it the first\n" \
+                   "line of both files: it is how the application is built for MySQL. The\n" \
+                   "database is the one DATABASE_URL names (`config/app.rb`, `.env.example`).\n"],
                   ["(production by default;\n" \
                    "set CYBERTRAIN_SECRET_KEY_BASE).\n",
                    "(production by default;\n" \
@@ -515,7 +541,11 @@ module Cybertrain
                    "Turbo Stream broadcasts and `turbo_stream_from` are not in it: add\n" \
                    "`require \"cybertrain/streams\"` below it, from the package\n" \
                    "`cybertrain-hotwire`\n" \
-                   "(`#{FeatureCatalog.add_command("cybertrain-hotwire")}`).\n"],
+                   "(`#{FeatureCatalog.add_command("cybertrain-hotwire")}`).\n" \
+                   "Nor are the tokens with which programs act for users: `cybertrain\n" \
+                   "generate agent_tokens` adds `require \"cybertrain/agent\"`, from the\n" \
+                   "package `cybertrain-agent`\n" \
+                   "(`#{FeatureCatalog.add_command("cybertrain-agent")}`).\n"],
                   ["  # gen/ is current and every view helper has its require line\n",
                    "  # gen/ is current\n"],
                   ["- `bin/#{package}.rb`: the program. Subsystem `require` lines,\n" \
@@ -741,7 +771,10 @@ module Cybertrain
           - `require "cybertrain/mailer"` / `"cybertrain/mailer/later"`: mail, `deliver_later`
           - `require "cybertrain/cache"`: `Cybertrain::Cache`
           - `require "cybertrain/rate_limit"`: `rate_limit` in controllers
-          - `require "cybertrain/agent"`: tokens with which programs act for users (`cybertrain generate agent_tokens`)
+          - `require "cybertrain/agent"`: tokens with which programs act for users
+            (`cybertrain generate agent_tokens`), from
+            the package `cybertrain-agent`
+            (`#{FeatureCatalog.add_command("cybertrain-agent")}`)
           - `require "cybertrain/telemetry"`: error reports to a collector (in `bin/#{package}.rb` only)
 
           The generators uncomment the lines their code needs.
@@ -1080,8 +1113,9 @@ module Cybertrain
             # subsystem (jobs, feeds, mailer, cache, rate_limit) and the
             # telemetry sender (error reports to a collector, once
             # CYBERTRAIN_TELEMETRY_DSN is set), so `generate job` and `generate
-            # authentication` add no line here. Turbo Streams have their own,
-            # require "cybertrain/streams", from the package cybertrain-hotwire.
+            # authentication` add no line here. Turbo Streams and the agent access
+            # have their own: require "cybertrain/streams", from the package
+            # cybertrain-hotwire, and require "cybertrain/agent", from cybertrain-agent.
             require "cybertrain/mysql"
           RUBY
         end
@@ -1092,8 +1126,9 @@ module Cybertrain
           # compiled, so the build is shorter. `generate job`, `generate mailer`
           # and `generate authentication` uncomment theirs; `spin run gen` names
           # the line a view's helper needs. `require "cybertrain"` in place of
-          # the core's line loads all of them but cybertrain/streams, which is
-          # in a package: cybertrain-hotwire.
+          # the core's line loads all of them but cybertrain/streams and
+          # cybertrain/agent, which are in packages: cybertrain-hotwire and
+          # cybertrain-agent.
           require "cybertrain/core"
         RUBY
       end
@@ -1112,7 +1147,7 @@ module Cybertrain
           # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
           # require "cybertrain/cache"         # Cybertrain::Cache
           # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
-          # require "cybertrain/agent"         # tokens with which programs act for users
+          # require "cybertrain/agent"         # tokens with which programs act for users (cybertrain-agent)
         RUBY
       end
 

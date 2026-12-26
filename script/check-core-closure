@@ -108,6 +108,8 @@ SUBSYSTEMS = {
     # Controller.rate_limit, .rate_limit_named?, #apply_rate_limit.
     methods: %w[rate_limit rate_limit_named? apply_rate_limit]
   },
+  # The package cybertrain-agent's: the core may name it no more than one of
+  # the others.
   "agent" => {
     files: %w[cybertrain/agent.rb cybertrain/agent/**],
     constants: %w[Agent AgentFeature],

@@ -531,6 +531,46 @@ test "reset_all! forgets the counts in the cache too" do
   assert_equal [], counted_rows
 end
 
+# The counts a subsystem keeps for itself, without a declared limit: the
+# package cybertrain-agent counts an access token's calls with count_shared,
+# and an address's wrong tokens with both.
+test "count_shared counts each scope in the cache and answers the rest of the window" do
+  fresh_client(1010)
+  scope = "#{Cybertrain::RateLimit::OWN_SCOPE}test:1"
+  assert_equal 0, Cybertrain::RateLimit.count_shared(scope, 2, 60)
+  assert_equal 0, Cybertrain::RateLimit.count_shared(scope, 2, 60)
+  assert_equal 10, Cybertrain::RateLimit.count_shared(scope, 2, 60)
+  assert_equal 0, Cybertrain::RateLimit.count_shared("#{Cybertrain::RateLimit::OWN_SCOPE}test:2", 2, 60)
+  assert_equal ["rate-limit:cybertrain test:1:16", "rate-limit:cybertrain test:2:16"], counted_rows
+  travel_to(Time.at(1020))
+  assert_equal 0, Cybertrain::RateLimit.count_shared(scope, 2, 60)
+end
+
+test "shared_wait answers what count_shared used up, without counting" do
+  fresh_client(1010)
+  scope = "#{Cybertrain::RateLimit::OWN_SCOPE}test:wait"
+  3.times { assert_equal 0, Cybertrain::RateLimit.shared_wait(scope, 2, 60) }
+  assert_equal [], counted_rows
+  Cybertrain::RateLimit.count_shared(scope, 2, 60)
+  assert_equal 0, Cybertrain::RateLimit.shared_wait(scope, 2, 60)
+  # The limit's last request is let through, and the next has to wait.
+  assert_equal 0, Cybertrain::RateLimit.count_shared(scope, 2, 60)
+  assert_equal 10, Cybertrain::RateLimit.shared_wait(scope, 2, 60)
+  travel_to(Time.at(1020))
+  assert_equal 0, Cybertrain::RateLimit.shared_wait(scope, 2, 60)
+end
+
+test "reset_all! forgets a subsystem's own counts where no declared limit counts in the cache" do
+  fresh_client(1010)
+  declared = Cybertrain::RateLimit.all.dup
+  Cybertrain::RateLimit.all.clear
+  Cybertrain::RateLimit.count_shared("#{Cybertrain::RateLimit::OWN_SCOPE}test:own", 2, 60)
+  Cybertrain::RateLimit.reset_all!
+  left = counted_rows
+  declared.each { |limit| Cybertrain::RateLimit.all << limit }
+  assert_equal [], left
+end
+
 test "by: a method keys the count by its value" do
   client = fresh_client(1000)
   assert_equal "ok ann", client.post("/accounts", { "user" => "ann" }).body

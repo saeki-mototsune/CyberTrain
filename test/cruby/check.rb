@@ -127,6 +127,35 @@ test "a declaration gen refuses: gen's words, at its line, once" do
   end
 end
 
+test "what a package adds to gen and is not there: the package and the command, once" do
+  needs = "needs require \"cybertrain/generator/agent\" in bin/gen.rb, from the package cybertrain-agent " \
+          "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)"
+  without = PACKAGES.reject { |flag| File.file?(File.join(flag.delete_prefix("-I"), "cybertrain/generator/agent.rb")) }
+  # The route needs it, and no line of bin/gen.rb has it.
+  routed = copy("chat")
+  edit(routed, "config/routes.rb") { |text| text.sub(/^(\s*)resources :\w+/) { "#{$1}resources :notes, agent: true\n#{$&}" } }
+  status, out, err = check(routed, "--freshness", packages: without)
+  assert_equal [1, "", 1], [status, err, out.scan("cybertrain spin add").size]
+  assert_includes out, "config/routes.rb:1:1: error: agent: #{needs} [gen-refused]\n"
+
+  # The line is there and the package is not.
+  lined = copy("chat")
+  edit(lined, "bin/gen.rb") { |text| text.sub("\n", "\nrequire \"cybertrain/generator/agent\"\n") }
+  status, out, err = check(lined, "--freshness", packages: without)
+  assert_equal [1, "", 1], [status, err, out.scan("cybertrain spin add").size]
+  assert_includes out, "bin/gen.rb:1:1: error: cannot load such file -- cybertrain/generator/agent; bin/gen.rb: #{needs} [gen-refused]\n"
+
+  # With the package nothing is said of it.
+  package = File.join(ROOT, "agent-package")
+  edit(package, "cybertrain/generator/agent.rb") do
+    "class PackagedAgent < Cybertrain::Gen::Extension\n  def extension_name = \"agent\"\nend\n" \
+      "Cybertrain::Gen::Extensions.register_extension(PackagedAgent.new)\n"
+  end
+  status, out, err = check(lined, "--freshness", packages: without + ["-I#{package}"])
+  assert_equal [0, ""], [status, err]
+  assert_match(/\Ano problems: .*\n\z/, out)
+end
+
 test "refusals of different kinds are all there, not the first alone" do
   dir = copy("blog")
   edit(dir, "app/models/article.rb") { |text| text.sub(/^class Article.*\n/) { "#{$&}  has_many :nopes\n" } }

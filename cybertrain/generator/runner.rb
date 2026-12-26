@@ -67,14 +67,25 @@ module Cybertrain
     # stops it (TaskScan::Error, with the file and line) before anything is
     # written.
     # An extension a package registered (Extension) adds files of its own,
-    # as the agent access does gen/agent.rb (AgentExtension); its refusal is
+    # as the package cybertrain-agent's does gen/agent.rb; its refusal is
     # printed with exit 1 and nothing written, and a file it no longer wants
-    # is removed.
+    # is removed. A route with `agent:` and no extension of that name stops
+    # gen the same way (Extensions.missing).
     # gen/test/data.rb itself (TestDataEmitter: the tables cleared before
     # each test, test/fixtures/*.yml's rows and accessors) is written from
     # the schema branch whenever test/ exists, and removed once it is gone.
     module Runner
+      @gen_reached = false
+
+      # Whether run was called: cybertrain/generator.rb asks at the
+      # program's end.
+      # @return [Boolean]
+      def self.gen_reached?
+        @gen_reached
+      end
+
       def self.run(root, argv)
+        @gen_reached = true
         ControllerScan.use_root(root)
         # A view calling a helper of a subsystem bin/NAME.rb does not
         # require: refused before anything is read further or written, with
@@ -90,6 +101,12 @@ module Cybertrain
         conflict = Dialect.entry_conflict_of(root)
         unless conflict.empty?
           puts conflict
+          return 1
+        end
+        # An `agent:` route and no extension to write its tools.
+        missing = Extensions.missing(root)
+        unless missing.empty?
+          puts missing
           return 1
         end
         dialect = Dialect.of(root)

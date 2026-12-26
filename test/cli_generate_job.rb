@@ -159,6 +159,18 @@ test "a line in bin/gen.rb counts in either quote and with parentheses, not in a
   assert_equal "#{GEN_LINE}\n#{tail}", with_gen_line(tail)
 end
 
+test "without the generator's line the extension's stays below a shebang and the magic comments" do
+  tail = "require_relative \"../config/routes\"\n"
+  ["#!/usr/bin/env ruby\n", "# frozen_string_literal: true\n", "#!/usr/bin/env ruby\n# frozen_string_literal: true\n",
+   "# -*- coding: utf-8 -*-\n", "# The shop's gen.\n\n# encoding: UTF-8\n# frozen-string-literal: true\n"].each do |head|
+    assert_equal "#{head}#{GEN_LINE}\n#{tail}", with_gen_line(head + tail)
+  end
+  # Another comment stays with the code below it, and one further down is no magic comment.
+  about = "# The routes.\n#{tail}# frozen_string_literal: true\n"
+  assert_equal "#!/usr/bin/env ruby\n#{GEN_LINE}\n#{about}", with_gen_line("#!/usr/bin/env ruby\n#{about}")
+  assert_equal "# frozen_string_literal: true\n#{GEN_LINE}\n", with_gen_line("# frozen_string_literal: true\n")
+end
+
 test "without bin/gen.rb the line to add is printed, and nothing is written" do
   File.delete("mall/bin/gen.rb")
   assert_nil Cybertrain::CLI::Templates.add_gen_extension("mall", "cybertrain/generator/agent")

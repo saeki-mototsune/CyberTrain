@@ -4,6 +4,7 @@ ok   a template that does not parse: its file, line and column, and exit 1
 ok   a template nothing renders, and a component's, are read too
 ok   the JSON of a finding has every key
 ok   a declaration gen refuses: gen's words, at its line, once
+ok   what a package adds to gen and is not there: the package and the command, once
 ok   refusals of different kinds are all there, not the first alone
 ok   spin.lock and gen/ out of date: a finding each, with the command that repairs it
 ok   --strict: a warning exits 1
@@ -19,4 +20,4 @@ ok   a link to nowhere: refused as gen does, or no matter to it
 ok   TERM ends it, and the gen it runs
 ok   a failure of its own is 2, never 1
 ok   without the framework's packages, the translations alone are not checked, and nothing fails
-21 tests, 85 assertions, 0 failures
+22 tests, 91 assertions, 0 failures
