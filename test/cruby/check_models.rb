@@ -325,6 +325,24 @@ test "silent: queries in every form they may have" do
   ]
 end
 
+test "silent: batches, writes, ends of dates and conditions of a joined table, as Rails spells them" do
+  assert_silent [
+    "Article.find_each(&:touch)", "Article.in_batches.destroy_all",
+    "Article.in_batches(of: 5, start: 1, finish: 9, order: :desc) { |b| b.delete_all }",
+    "Article.upsert({ id: 1, title: \"x\" }, conflict: [:id], update: { title: \"excluded.title\" })",
+    "Article.first.comments.find_or_create_by(body: \"x\")",
+    "Article.first.comments.where(body: \"x\").first_or_initialize(commenter: \"y\").body",
+    "Article.where(created_at: Date.today.., updated_at: ...Time.now)", "Comment.where(article_id: Article.recent.limit(5))",
+    "Article.where(\"title LIKE :q OR body LIKE :q\", q: \"%x%\")", "Article.where([\"id IN (?)\", [1]])",
+    "Comment.joins(:article).order(\"articles.title DESC\").first&.body", "Comment.merge(Comment.order(:body)).last!.body",
+    "Article.joins(:comments).merge(Comment.order(:body)).distinct", "Article.eager_load(:comments).order(\"comments.id\")",
+    "Article.order(nil)", "Article.order(created_at: \"desc\")", "Article.order([\"title desc\", :id])",
+    "Article.unscope(where: [:title, :id])", "Article.unscope(:select, :joins, :lock)", "Article.excluding([Article.first], nil)",
+    "Article.destroy_by(\"title = ?\", \"x\")", "Article.touch_all(time: Time.now) + 1", "Article.first.with_lock { 5 } + 1",
+    "Article.find(params[:id]).title", "Article.find(\"1\", \"2\").first.title", "Article.where(id: 1).lock.first&.title"
+  ], SAMPLE
+end
+
 test "silent: enums, a subclass, a concern, a store, an attribute, a scope on a scope" do
   assert_silent [
     "Sample.where(mood: :calm)", "Sample.where(mood: [0, \"wild\", 1])", "Sample.where(mood: nil)", "Sample.calm.wild.long",
