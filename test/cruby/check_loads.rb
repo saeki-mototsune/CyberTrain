@@ -64,6 +64,8 @@ MANY = {
 FEW = [
   "Message.includes(:user).to_a.each { |m| m.user.name }",
   "Message.preload(:user).to_a.each { |m| m.user.name }",
+  "Message.eager_load(:user, :boosts).to_a.each { |m| [m.user.name, m.boosts.size] }",
+  "Message.merge(Message.includes(:user)).reorder(:id).to_a.each { |m| m.user.name }",
   "Message.includes(:user, boosts: :user).to_a.each { |m| [m.user.name, m.boosts.to_a.map { |b| b.user.name }] }",
   "Message.includes([:user, :boosts]).each { |m| [m.user.name, m.boosts.size, m.boosts.first, m.boosts.empty?] }",
   "list = Message.chronological\n    list = list.includes(:user)\n    list.to_a.each { |m| m.user.name }",

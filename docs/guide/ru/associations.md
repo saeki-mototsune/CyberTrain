@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 0f7f8baf843b9a5e23400ca268e936db27169b8c386b6f3930f7edde6885da00
+source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
 ---
 # Ассоциации и наследование
 
@@ -32,7 +32,8 @@ end
   Array; шаблоны перебирают его как Array.
 - Запись в `has_many`, как в Rails: `@article.comments.build(body: "x")`,
   `create` и `create!` начинают с ключа статьи (у любого relation — со
-  значений равенств его `where`: `Article.where(draft: true).build`);
+  значений равенств его `where`: `Article.where(draft: true).build`), как и
+  `find_or_create_by` и `first_or_create`;
   `@article.comments << comment` ставит ключ и сохраняет комментарий;
   `@article.comments.delete(comment)` уничтожает его при `dependent:
   :destroy`, удаляет при `:delete_all` и иначе ставит его ключ в NULL;
@@ -50,8 +51,8 @@ end
   комментария его не сохраняет, а у несохранённого id равен 0, и с
   `optional: true` этот 0 попадёт в строку. В атрибутах из запроса текст под
   именем `article` игнорируется; разрешайте (`permit`) `article_id`.
-  Условия принимают ключ: `where(article_id: article.id)`, а не
-  `where(article: article)`.
+  Условия тоже принимают запись: `where(article: article)`, а также Array статей
+  или relation статей ([Условия и поиск](models.md#conditions-and-finders)).
   `def article=` в файле модели заменяет сгенерированный (`docs/design.md`
   D230).
 - Объявленный `belongs_to` без `optional: true` делает запись невалидной,
@@ -289,8 +290,15 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 `exists?` по-прежнему обращаются к базе, а метод цепочки (`where`, `order`,
 ...) отбрасывает предзагрузку и выполняет запрос как обычно. У
 предзагруженного ребёнка не выставлен родитель (`comment.article` читает
-его; или предзагрузите и его, как ниже). `eager_load` недоступен (`joins` доступен, см.
-[Модели и база данных](models.md)).
+его; или предзагрузите и его, как ниже).
+
+`eager_load(*names)` — это `includes` вместе с LEFT OUTER JOIN каждой
+ассоциации, для условия или порядка по её таблице:
+`Article.eager_load(:comments).where(comments: { approved: true })`. Каждая
+статья загружается один раз, и в её `comments` входят все комментарии; Rails
+загружает здесь только подходящие. Сам `includes` никогда не соединяет
+таблицы, в том числе с `references`. Вложенное имя предзагружается, но не
+соединяется, а полиморфный `belongs_to` вызывает ошибку.
 
 Вложенные ассоциации записываются в формах Hash и Array, как в Rails, на
 любую глубину:
@@ -396,7 +404,9 @@ user.can_moderate? if user.is_a?(Admin)
 - Модель таблицы — класс, названный по таблице (`users` -> `User`); gen
   пишет каждый подкласс и его Relation в файл `gen/models` модели таблицы.
   Таблице нужен строковый столбец `type`, в котором новая запись подкласса
-  начинается с имени своего класса. Модель таблицы оставляет его nil.
+  начинается с имени своего класса, как и строка `insert`, `upsert`,
+  `insert_all` или `upsert_all`, вызванного на подклассе, если `type` в ней не
+  указан. Модель таблицы оставляет его nil.
 - Запрос подкласса совпадает с его собственным именем и именами его
   потомков (`Admin` читает и строки `SuperAdmin`). Запрос модели таблицы
   читает каждую строку как класс, который называет её `type`; тип, которого

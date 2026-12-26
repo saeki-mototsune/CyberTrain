@@ -6,7 +6,6 @@ class MessageRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Message.new }
   def record_column_names = Message.column_names
   def same_relation = MessageRelation.new(@table)
-  def create_record(attrs) = Message.create(attrs)
   def build_record(attrs) = Message.new(attrs)
   def record_class_name = "Message"
   def check_include(path) = MessageRelation.check_include_path(path)
@@ -54,6 +53,13 @@ class MessageRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "entry" then "entries"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -95,6 +101,7 @@ class MessageRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("messages", MessageRelation.new("messages"))
 
 class Message < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -290,9 +297,9 @@ class Message < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("messages", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("messages", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def entry

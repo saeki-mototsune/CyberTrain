@@ -6,7 +6,6 @@ class SessionRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Session.new }
   def record_column_names = Session.column_names
   def same_relation = SessionRelation.new(@table)
-  def create_record(attrs) = Session.create(attrs)
   def build_record(attrs) = Session.new(attrs)
   def record_class_name = "Session"
   def check_include(path) = SessionRelation.check_include_path(path)
@@ -56,6 +55,27 @@ class SessionRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "user" then "user_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "user" then ["User"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "user" then "users"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -99,6 +119,7 @@ class SessionRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("sessions", SessionRelation.new("sessions"))
 
 class Session < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -110,7 +131,19 @@ class Session < Cybertrain::Model
   def model_name = "Session"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("session", attr)
 
-  attr_writer :user_id, :ip_address, :user_agent, :remember, :last_active_at, :created_at, :updated_at
+  attr_writer :user_id, :ip_address, :user_agent, :remember
+
+  def last_active_at=(value)
+    write_attribute(:last_active_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def user_id
     require_attribute!("user_id")
@@ -563,9 +596,9 @@ class Session < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("sessions", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("sessions", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def user

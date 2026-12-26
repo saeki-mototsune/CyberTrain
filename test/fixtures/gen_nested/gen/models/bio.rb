@@ -6,7 +6,6 @@ class BioRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Bio.new }
   def record_column_names = Bio.column_names
   def same_relation = BioRelation.new(@table)
-  def create_record(attrs) = Bio.create(attrs)
   def build_record(attrs) = Bio.new(attrs)
   def record_class_name = "Bio"
   def check_include(path) = BioRelation.check_include_path(path)
@@ -54,6 +53,27 @@ class BioRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "author" then "author_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "author" then ["Author"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "author" then "authors"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -97,6 +117,7 @@ class BioRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("bios", BioRelation.new("bios"))
 
 class Bio < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -339,9 +360,9 @@ class Bio < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("bios", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("bios", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def author

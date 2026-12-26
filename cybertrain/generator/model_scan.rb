@@ -360,9 +360,9 @@ module Cybertrain
       RESERVED_SCOPE_NAMES = %w[
         delegated_type association_name association_owner association_owner! association_through? build collection_ids
         attribute partial_updates create_with_attrs delete normalize_where_value__norm normalizes store_accessor
-        initialize binds add_where add_where_not check_not_json where_term range_term add_where_between merge_or
+        initialize binds add_where add_where_not check_not_json range_term add_where_between merge_or
         relation_shape condition_sql set_distinct set_none column_type decimal_scale binary_column? bind_for
-        encrypted_column? check_not_encrypted add_where_sql set_order set_order_hash add_order_sql set_limit set_offset to_sql rows count exists?
+        encrypted_column? check_not_encrypted add_where_sql set_order add_order_sql set_limit set_offset to_sql rows count exists?
         delete_all first_row last_row page add_where_like pluck_str pluck_int pluck_float count_by count_by_sql
         sum_int sum_float increment update_all update_all_sql ids batch_rows pluck_rows aggregate_cell
         order_or_id windowed? pick_row write_scope_sql select_sql json_names
@@ -379,7 +379,7 @@ module Cybertrain
         includes preload preloaded empty? any? none? many?
         where not where_sql where_like where_between or order order_sql limit offset distinct none to_a each
         first last find_by find_by! find find_or_create_by find_or_initialize_by destroy_all find_each size
-        record_from_row empty_records record_column_names same_relation create_record build_record record_class_name
+        record_from_row empty_records record_column_names same_relation build_record record_class_name
         check_include dup
         all create create! from_row table_name column_names human_attribute_name new name class
         validates before_validation before_save after_save before_create after_create before_update
@@ -392,7 +392,7 @@ module Cybertrain
         custom_validation_keys after_touch update_counters increment_counter decrement_counter touch_names touch_all?
         set_lock take_lock locking_column__lock locking_column locking_column= locking_enabled? with_lock lock! lock
         joins left_outer_joins left_joins missing associated add_join_specs add_presence_joins join_through
-        join_fragments join_table_names add_join join_on join_type take_joins joined_term own_column qualify join_path
+        join_fragments join_table_names add_join join_on join_type take_joins own_column qualify join_path
         keyset_page take_keyset keyset_cursor_text keyset_terms check_keyset_column check_keyset_values keyset_values
         keyset_ids_term keyset_rows keyset_beyond keyset_select
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
@@ -406,7 +406,40 @@ module Cybertrain
         enum_rows enum_row has_one_attached has_many_attached has_rich_text
         sum_decimal minimum_decimal maximum_decimal sum_decimal_by pluck_decimal exact_scale exact_scale!
         exact_scale_of exact_decimal_column exact_cell exact_keys grouped_exact check_not_exact check_exact_sql
+        add_conditions__where add_conditions_not__where add_condition__where add_joined__where add_association__where
+        add_polymorphic__where add_polymorphic_list__where add_term__where fold_terms__where clear_terms__where
+        take_terms__where where_columns__where where_bind_counts__where value_term__where list_term__where
+        range_end__where association_key__where association_type__where association_targets__where
+        association_target__where association_table__where of_table__where model_table__where cut_terms__where
+        typed_value__where record_class_names__where
+        selected_nothing__where? subquery_column__where subquery_sql__where delete_by
         check_exact_order check_exact_update sql_names? word_char? plain_order_term? lower_bind upper_bind
+        add_eager_joins__rewrite add_excluded__rewrite add_excluding__rewrite add_merge__rewrite add_order_hash__order
+        add_order_terms__order add_order_words__order add_orders__order append_order__order cell_sql__pluck
+        cell_type__pluck check_excluded__rewrite clear_order__order common_column__where condition_binds__where
+        cut_joins__rewrite drop_joins__rewrite drop_terms__rewrite eager_load excluding give_merge__rewrite
+        in_order_of invert_where joined_binds__order merge order_column__order order_joined__order
+        order_primary__order order_term__order order_text__order references reorder reverse_order rewhere
+        set_in_order_of__order set_inverted__rewrite set_reorder__order set_reversed__order set_rewhere__rewrite
+        set_unscope__rewrite subquery_binds__where subquery_of__where take_merged_joins__rewrite
+        take_merged_loads__rewrite take_merged_order__rewrite take_merged_rest__rewrite take_merged_terms__rewrite
+        take_merged_window__rewrite take_order__order unscope unscope_column__rewrite unscope_part__rewrite unscoped
+        whole_table__rewrite without write_binds__order
+        add_eager_join__rewrite association_joins__rewrite check_joined_as__rewrite
+        check_named_joins__rewrite drop_eager__rewrite from_sql__order merge_eager__rewrite named_joins__rewrite
+        ranked_sql__order record_cells__order? repeats_records__order? set_part__rewrite take_eager__rewrite
+        take_part__rewrite take_create_with__rewrite where_joins__where name_terms__where joined_names__where
+        advance__batch any_row__find batch_cursor__batch batch_records__batch bare__batch? bound__batch
+        build_given_id__write each_with_index find_beside__write first_or_create__write map most_ids__batch walk_batches__batch warn_order__batch
+        condition__batch copied__write count_cells__sql counted_cell__sql create_or_find__write create_or_find_by
+        create_or_find_by! destroy destroy_by direction__batch each_record equalities__rewrite find_all__write
+        find_in_batches find_or_create_by! find_sole_by first! first_or_create first_or_create! first_or_initialize
+        found__write! id__batch ids_in_window__find in_batches insert insert! keep_common__where last!
+        literal__sanitize literal_sql__sanitize locked_rows__sql missing_ids__find narrow_to_batch__batch nth__write nth_row__find
+        ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
+        skip__batch sole take take! take_owner__rewrite third touch_all unwindow__find update update_columns__sql
+        update_text__sql upsert_row__bulk sti_row__bulk sti_rows__bulk
+        add_dotted__where grouped_records__sql
         hash inspect to_s then raise fail
       ]
 

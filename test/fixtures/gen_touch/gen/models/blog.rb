@@ -6,7 +6,6 @@ class BlogRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Blog.new }
   def record_column_names = Blog.column_names
   def same_relation = BlogRelation.new(@table)
-  def create_record(attrs) = Blog.create(attrs)
   def build_record(attrs) = Blog.new(attrs)
   def record_class_name = "Blog"
   def check_include(path) = BlogRelation.check_include_path(path)
@@ -55,6 +54,13 @@ class BlogRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "posts" then "posts"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -97,6 +103,7 @@ class BlogRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("blogs", BlogRelation.new("blogs"))
 
 class Blog < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -108,7 +115,15 @@ class Blog < Cybertrain::Model
   def model_name = "Blog"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("blog", attr)
 
-  attr_writer :name, :created_at, :updated_at
+  attr_writer :name
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def name
     require_attribute!("name")
@@ -383,9 +398,9 @@ class Blog < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("blogs", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("blogs", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def posts

@@ -6,7 +6,6 @@ class AuditEntryRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { AuditEntry.new }
   def record_column_names = AuditEntry.column_names
   def same_relation = AuditEntryRelation.new(@table)
-  def create_record(attrs) = AuditEntry.create(attrs)
   def build_record(attrs) = AuditEntry.new(attrs)
   def record_class_name = "AuditEntry"
   def check_include(path) = AuditEntryRelation.check_include_path(path)
@@ -36,6 +35,7 @@ class AuditEntryRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("audit_entries", AuditEntryRelation.new("audit_entries"))
 
 class AuditEntry < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -315,9 +315,9 @@ class AuditEntry < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("audit_entries", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("audit_entries", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

@@ -6,7 +6,6 @@ class WalletRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Wallet.new }
   def record_column_names = Wallet.column_names
   def same_relation = WalletRelation.new(@table)
-  def create_record(attrs) = Wallet.create(attrs)
   def build_record(attrs) = Wallet.new(attrs)
   def record_class_name = "Wallet"
   def check_include(path) = WalletRelation.check_include_path(path)
@@ -38,6 +37,7 @@ class WalletRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("wallets", WalletRelation.new("wallets"))
 
 class Wallet < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -49,7 +49,15 @@ class Wallet < Cybertrain::Model
   def model_name = "Wallet"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("wallet", attr)
 
-  attr_writer :owner, :balance, :lock_version, :created_at, :updated_at
+  attr_writer :owner, :balance, :lock_version
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def owner
     require_attribute!("owner")
@@ -409,9 +417,9 @@ class Wallet < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("wallets", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("wallets", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

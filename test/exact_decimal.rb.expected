@@ -10,6 +10,7 @@ ok   the writers without validations are refused by the CHECK, or by RangeError 
 ok   dirty tracking compares the numbers, not their spelling
 ok   JSON holds the digits as a String, text and the number helpers show them
 ok   where, IN, NOT and a joined table's condition match the exact value only
+ok   a subquery's column is compared where both columns store the same count
 ok   ranges keep the rows the exact bounds keep, whatever their places
 ok   ORDER BY is numeric, by column, by Hash and by order_sql of a plain term
 ok   sum, minimum, maximum and the grouped sum are exact BigDecimals
@@ -21,4 +22,4 @@ ok   uniqueness compares the values
 ok   BigDecimals compare with numbers by their digits
 ok   a fixture's number is written as the count, one that does not fit is refused
 ok   the declaration is checked, and its CHECK and default are written as counts
-23 tests, 181 assertions, 0 failures
+24 tests, 190 assertions, 0 failures

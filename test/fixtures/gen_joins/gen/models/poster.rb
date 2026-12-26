@@ -6,7 +6,6 @@ class PosterRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Poster.new }
   def record_column_names = Poster.column_names
   def same_relation = PosterRelation.new(@table)
-  def create_record(attrs) = Poster.create(attrs)
   def build_record(attrs) = Poster.new(attrs)
   def record_class_name = "Poster"
   def check_include(path) = PosterRelation.check_include_path(path)
@@ -53,6 +52,27 @@ class PosterRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Poster"
     end
     ""
+  end
+
+  def association_key__where(name)
+    case name
+    when "showable" then "showable_id"
+    else super
+    end
+  end
+
+  def association_type__where(name)
+    case name
+    when "showable" then "showable_type"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "showable" then ["Film"]
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -111,6 +131,7 @@ class PosterRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("posters", PosterRelation.new("posters"))
 
 class Poster < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -398,9 +419,9 @@ class Poster < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("posters", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("posters", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def showable

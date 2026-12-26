@@ -268,6 +268,39 @@ module Cybertrain
         " ESCAPE '\\'"
       end
 
+      # Whether a backslash escapes the character after it in a string
+      # literal: no, it is a character like any other. MySQL: yes.
+      # @return [Boolean]
+      def self.relation_backslash_escapes?
+        false
+      end
+
+      # `text` as a string literal: quoted, each `'` doubled. MySQL: each
+      # backslash too.
+      # @param text [String]
+      # @return [String]
+      # @raise [ArgumentError] on a NUL character, which would end the SQL
+      def self.sanitize_quote(text)
+        raise ArgumentError, "sanitize_sql_array: a String with a NUL character" if text.include?("\0")
+
+        "'" + text.gsub("'", "''") + "'"
+      end
+
+      # Whether a comment to the end of the line starts with the byte `b`,
+      # followed by `after` and `third`: at any `--`. MySQL: at `#`, and at
+      # `--` before a space.
+      # @return [Boolean]
+      def self.relation_line_comment?(b, after, _third)
+        b == 45 && after == 45
+      end
+
+      # Whether `?1` is a parameter that names its bind by its place: yes.
+      # MySQL has only `?`.
+      # @return [Boolean]
+      def self.relation_numbered_parameters?
+        true
+      end
+
       # The LIMIT that means none, for an OFFSET (which SQLite accepts only
       # after a LIMIT). MySQL: "18446744073709551615".
       # @return [String]
@@ -303,6 +336,17 @@ module Cybertrain
       # @return [String]
       def self.relation_nulls_first(descending)
         ""
+      end
+
+      # An ORDER BY term with its NULLs at one end: `expr` and its direction
+      # ("", " ASC" or " DESC"), then NULLS FIRST or NULLS LAST. MySQL has
+      # neither and sorts by whether the value is NULL first.
+      # @param expr [String]
+      # @param direction [String]
+      # @param first [Boolean]
+      # @return [String]
+      def self.relation_order_nulls(expr, direction, first)
+        "#{expr}#{direction} NULLS #{first ? "FIRST" : "LAST"}"
       end
 
       # Whether a value read from a keyset cursor may be compared with a

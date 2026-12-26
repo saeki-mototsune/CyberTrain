@@ -143,7 +143,21 @@ end
 
 test "the aggregate float total is TOTAL" do
   assert_equal "TOTAL(v)", Dialect.relation_float_total("v")
+  assert_equal "v DESC NULLS LAST", Dialect.relation_order_nulls("v", " DESC", false)
+  assert_equal "v NULLS FIRST", Dialect.relation_order_nulls("v", "", true)
   assert_equal "TOTAL(DISTINCT `views`)", Dialect.relation_float_total("DISTINCT `views`")
+end
+
+test "what is text to a condition's placeholders: no backslash escape, -- comments, ?1 parameters" do
+  refute Dialect.relation_backslash_escapes?
+  assert_equal "'it''s \\ \"x\"'", Dialect.sanitize_quote("it's \\ \"x\"")
+  assert Dialect.relation_numbered_parameters?
+  assert Dialect.relation_line_comment?(45, 45, 63)
+  refute Dialect.relation_line_comment?(35, 32, 32)
+  conn = blog_db
+  assert_equal 1, conn.execute("SELECT length('\\') AS n")[0]["n"]
+  assert_equal 8, conn.execute("SELECT ?1 + ?2 + ?1 AS n --?", [3, 2])[0]["n"]
+  conn.close
 end
 
 test "the schema readers answer SQLite's table_info, index_list, index_info and foreign_key_list rows" do

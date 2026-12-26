@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 0f7f8baf843b9a5e23400ca268e936db27169b8c386b6f3930f7edde6885da00
+source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
 ---
 # 関連付けと継承
 
@@ -25,9 +25,9 @@ end
 ```
 
 - `has_many` は子のリレーションを返すので、つなげられます：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。Array が要るなら `.to_a` を付けます。テンプレートはそのまま Array として繰り返します。
-- Rails と同じく `has_many` に書き込めます：`@article.comments.build(body: "x")`、`create`、`create!` は記事のキーから始まります（どのリレーションでも `where` の等号の値から：`Article.where(draft: true).build`）。`@article.comments << comment` はキーを入れてコメントを保存します。`@article.comments.delete(comment)` は `dependent: :destroy` なら destroy、`:delete_all` なら delete し、それ以外はキーを NULL にします。`@article.comment_ids` は id を読みます。Rails との違い：まだ保存していない記事への `<<` は `ArgumentError` になり（Rails は保存を待ちます）、`<<` はコメントが不正でもリレーションを返し、`delete` は nil を返します（`docs/design.md` D152）。
+- Rails と同じく `has_many` に書き込めます：`@article.comments.build(body: "x")`、`create`、`create!` は記事のキーから始まります（どのリレーションでも `where` の等号の値から：`Article.where(draft: true).build`）。`find_or_create_by` と `first_or_create` も同じです。`@article.comments << comment` はキーを入れてコメントを保存します。`@article.comments.delete(comment)` は `dependent: :destroy` なら destroy、`:delete_all` なら delete し、それ以外はキーを NULL にします。`@article.comment_ids` は id を読みます。Rails との違い：まだ保存していない記事への `<<` は `ArgumentError` になり（Rails は保存を待ちます）、`<<` はコメントが不正でもリレーションを返し、`delete` は nil を返します（`docs/design.md` D152）。
 - `has_one` は子を一つ読み（複数あれば id で最初のもの）、なければ nil です。外部キーが作るはずの `has_many` の代わりになります。
-- `belongs_to` は親を読み、外部キーが変わるか `reload` するまで覚えています。Rails と同じく書き込みもできます：`comment.article = article`（と `Comment.new(article: article)`、`create`、`update`）はキーを設定してレコードを覚え、nil はキーを消します。別のモデルのレコードには `ArgumentError` を上げます。親は先に保存してください。Rails と違い、コメントを保存しても親は保存されず、保存前の親の id は 0 で、`optional: true` ならその 0 がそのまま行に保存されます。リクエストから来た属性では、`article` の下のテキストは無視されます。`article_id` を permit してください。条件にはキーを書きます：`where(article: article)` ではなく `where(article_id: article.id)` です。モデルのファイルに `def article=` があれば、生成されたものに代わります（`docs/design.md` D230）。
+- `belongs_to` は親を読み、外部キーが変わるか `reload` するまで覚えています。Rails と同じく書き込みもできます：`comment.article = article`（と `Comment.new(article: article)`、`create`、`update`）はキーを設定してレコードを覚え、nil はキーを消します。別のモデルのレコードには `ArgumentError` を上げます。親は先に保存してください。Rails と違い、コメントを保存しても親は保存されず、保存前の親の id は 0 で、`optional: true` ならその 0 がそのまま行に保存されます。リクエストから来た属性では、`article` の下のテキストは無視されます。`article_id` を permit してください。条件にもレコードを書けます：`where(article: article)`。記事の Array や記事のリレーションも渡せます（[条件と検索](models.md#conditions-and-finders)）。モデルのファイルに `def article=` があれば、生成されたものに代わります（`docs/design.md` D230）。
 - `optional: true` のない宣言した `belongs_to` は、キーが nil、空、0 の間レコードを無効にするので（`article_id` に「can't be blank」。生成される `validates_foreign_key :article_id`）、データベースが行を拒む前に `save` が false を返します。外部キーだけから来る関連付けはバリデーションを足しません。
 - オプションはリテラルです：`class_name:`（String か Symbol）、`foreign_key:`、`dependent:`（`has_many` と `has_one`。`has_one` は一回の DELETE に Rails と同じ `:delete` も `:delete_all` も使えます）、`optional:` と `counter_cache:`（`belongs_to`）。どのマクロもクラスの直下で一行に単独で書きます（末尾にコメントを付けられます）。存在しないモデル、カラム、オプションはファイルと行を示してジェネレーターを止めます。
 - ないもの：`has_many` のスコープのラムダ（返されたリレーションにつなげてください）、`inverse_of`、`dependent: :restrict_with_error`。
@@ -165,7 +165,9 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)`（と同じものの `preload`）は、レコードを読み込むときに関連付けごとにクエリを一回足します（`has_many` と `has_one` なら `Comment.where(article_id: ids)`、`belongs_to` なら id で親を、[through の関連付け](#through-associations)なら二回）。そのため `article.comments` や `comment.article` を回すループは、自分ではクエリを実行しません。子のないレコードは空の一覧を、親のないレコードは nil を受け取り、それ以上のクエリはありません。`first`、`last`、`find`、`find_by`、`find_by!` は読み込んだ一件のレコードについて、`find_each` は一括ごとに先読みします。先読みした `has_many` では、`to_a`、`each`、`first`、`last`、`size`、`empty?` がメモリから答え（子は id の順）、`count` と `exists?` はクエリを実行し、つなぐメソッド（`where`、`order` など）は先読みを捨てて普通にクエリします。先読みした子には親が設定されません（`comment.article` は読みに行きます。下のように一緒に先読みもできます）。`eager_load` はありません（`joins` はあります。[モデルとデータベース](models.md)を見てください）。
+`includes(*names)`（と同じものの `preload`）は、レコードを読み込むときに関連付けごとにクエリを一回足します（`has_many` と `has_one` なら `Comment.where(article_id: ids)`、`belongs_to` なら id で親を、[through の関連付け](#through-associations)なら二回）。そのため `article.comments` や `comment.article` を回すループは、自分ではクエリを実行しません。子のないレコードは空の一覧を、親のないレコードは nil を受け取り、それ以上のクエリはありません。`first`、`last`、`find`、`find_by`、`find_by!` は読み込んだ一件のレコードについて、`find_each` は一括ごとに先読みします。先読みした `has_many` では、`to_a`、`each`、`first`、`last`、`size`、`empty?` がメモリから答え（子は id の順）、`count` と `exists?` はクエリを実行し、つなぐメソッド（`where`、`order` など）は先読みを捨てて普通にクエリします。先読みした子には親が設定されません（`comment.article` は読みに行きます。下のように一緒に先読みもできます）。
+
+`eager_load(*names)` は、`includes` に加えて関連付けごとに LEFT OUTER JOIN を行うもので、そのテーブルを条件や並び順に使えます：`Article.eager_load(:comments).where(comments: { approved: true })`。記事はそれぞれ一度だけ読み込まれ、その `comments` にはすべてのコメントが入ります。Rails がここで読み込むのは、一致したものだけです。`includes` 自体は、`references` を付けても結合しません。入れ子の名前は先読みされるだけで結合されず、ポリモーフィックな `belongs_to` は例外になります。
 
 ネストした関連付けは Rails の Hash と Array の形で、何段でも書けます：
 
@@ -253,7 +255,7 @@ user = User.find(3)
 user.can_moderate? if user.is_a?(Admin)
 ```
 
-- テーブルのモデルは、テーブルの名前から決まるクラス（`users` -> `User`）です。gen は各サブクラスとその Relation を、テーブルのモデルの `gen/models` のファイルに書きます。テーブルには `type` という文字列カラムが要り、サブクラスの新しいレコードはそこに自分のクラス名を持って始まります。テーブルのモデルは nil のままにします。
+- テーブルのモデルは、テーブルの名前から決まるクラス（`users` -> `User`）です。gen は各サブクラスとその Relation を、テーブルのモデルの `gen/models` のファイルに書きます。テーブルには `type` という文字列カラムが要り、サブクラスの新しいレコードはそこに自分のクラス名を持って始まります。サブクラスに対する `insert`、`upsert`、`insert_all`、`upsert_all` の行も、`type` を書かなければ同じです。テーブルのモデルは nil のままにします。
 - サブクラスのクエリは、自分の名前と子孫の名前に一致します（`Admin` は `SuperAdmin` の行も読みます）。テーブルのモデルのクエリは、各行を `type` が名指すクラスとして読みます。どのサブクラスにもない型と nil は、テーブルのモデルとして読みます（Rails は未知の型に `ActiveRecord::SubclassNotFound` を上げます）。
 - サブクラスは、上のクラスのカラム、関連、スコープ、バリデーション、コールバックを持ちます。自分のファイルでは、スコープ、コールバック、`if:` / `unless:` のない `validates`、`validates_each`、メソッドを足せます。コールバックはテーブルのモデルのものを先に、続いてレコードのクラスまでの各サブクラスのものを実行し、バリデーションも同じ順です。テンプレートや `as_json(methods:)` が読むメソッドは、サブクラス自身のものでも構いません。
 - それ以外はテーブルのモデルに書きます。サブクラスでは、関連、`if:` / `unless:`、`validate`、`validates_with`、`validates_associated`、一意性、確認と同意、`encrypts`、`has_secure_token`、`enum`、ネストした属性、属性 API、`self.locking_column` を gen が拒みます。

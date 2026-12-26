@@ -6,7 +6,6 @@ class TicketRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Ticket.new }
   def record_column_names = Ticket.column_names
   def same_relation = TicketRelation.new(@table)
-  def create_record(attrs) = Ticket.create(attrs)
   def build_record(attrs) = Ticket.new(attrs)
   def record_class_name = "Ticket"
   def check_include(path) = TicketRelation.check_include_path(path)
@@ -73,6 +72,16 @@ class TicketRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Ticket"
     end
     ""
+  end
+
+  def association_table__where(name)
+    case name
+    when "taggings" then "taggings"
+    when "receipt" then "receipts"
+    when "parcels" then "parcels"
+    when "tags" then "tags"
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -292,6 +301,7 @@ class TicketRelation < Cybertrain::Relation
   def phone = where(channel: 1)
   def not_phone = where.not(channel: 1)
 end
+Cybertrain::Relation.model_table__where("tickets", TicketRelation.new("tickets"))
 
 class Ticket < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -303,8 +313,28 @@ class Ticket < Cybertrain::Model
   def model_name = "Ticket"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("ticket", attr)
 
-  attr_writer :status, :code, :note, :level, :priority, :seat, :rank, :amount, :urgent, :payload, :extras, :due_on, :opened_on, :closed_on, :account, :starts_at, :ends_at
+  attr_writer :status, :code, :note, :level, :priority, :seat, :rank, :amount, :urgent, :payload, :extras, :account
   attr_accessor :terms
+
+  def due_on=(value)
+    write_attribute(:due_on, value)
+  end
+
+  def opened_on=(value)
+    write_attribute(:opened_on, value)
+  end
+
+  def closed_on=(value)
+    write_attribute(:closed_on, value)
+  end
+
+  def starts_at=(value)
+    write_attribute(:starts_at, value)
+  end
+
+  def ends_at=(value)
+    write_attribute(:ends_at, value)
+  end
 
   def status
     require_attribute!("status")
@@ -1773,9 +1803,9 @@ class Ticket < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("tickets", Ticket.enum_row(attrs), conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("tickets", Ticket.enum_row(attrs), conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def taggings

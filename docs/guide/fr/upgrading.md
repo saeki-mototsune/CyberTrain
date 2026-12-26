@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
+source_sha256: 91f1e10a7e42754b7087a8c23be5527d26213967f757440a8ef7f9a2178dfe78
 ---
 # Mise à jour
 
@@ -230,6 +230,27 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 `new`, `create`, `update` et `assign_attributes` lèvent maintenant `Cybertrain::UnknownAttributeError` pour un nom que le modèle ne sait pas écrire&nbsp;; 0.6.1 l’écartait, et la valeur était perdue. `cybertrain check` trouve les noms qu’il peut lire. Un `params.permit` qui laisse passer plus que ce qu’a le modèle lui échappe parfois&nbsp;: lancez les tests, et retirez le nom de `permit`, ou donnez au modèle un `attr_accessor`. Un écrivain défini dans le fichier du modèle (`def handle=(text)`) est appelé pour son nom, là où 0.6.1 l’ignorait.
 
 Une méthode de votre modèle nommée `update!`, `destroy!`, `generate_token_for` ou `find_by_token_for` remplace maintenant celle du framework.
+
+Les méthodes de requête font maintenant ce que font celles de Rails ([Conditions et recherches](models.md#conditions-and-finders)). Quelques appels qui fonctionnaient en 0.6.1 donnent un autre résultat. Cherchez chacun d’eux dans app/, lib/ et test/&nbsp;:
+
+1. **Deux `order`.** Le second s’ajoute derrière le premier, alors qu’il le remplaçait. `Article.recent.order(:title)`, avec un ordre dans le scope `recent`, trie maintenant d’abord selon le scope&nbsp;: écrivez `reorder(:title)`. `order(nil)` et `order("")` ne retirent plus l’ordre&nbsp;: écrivez `reorder(nil)`. `order_sql` ajoute aussi&nbsp;: pour remplacer l’ordre, écrivez `reorder(Arel.sql("..."))`.
+2. **Deux `select`.** Le second ajoute ses colonnes à la liste du premier. Pour remplacer la liste, écrivez `unscope(:select).select(:title)`.
+3. **`find_or_create_by` et `find_or_initialize_by` sur une relation.** Le nouvel enregistrement commence avec les conditions d’égalité de la relation&nbsp;: `Article.where(draft: true).find_or_create_by(title: "Hi")` crée maintenant un brouillon. Pour en créer un qui n’en est pas un, appelez-le sur le modèle, ou sur une relation sans cette condition. L’appel ne restreint plus la relation elle-même, et une ligne insérée entre-temps par un autre processus est trouvée&nbsp;: un `rescue` de `Cybertrain::DB::UniqueViolation` autour de lui peut disparaître.
+4. **`find_each` sur une relation avec `limit` ou `offset`.** Il commence maintenant à l’offset et s’arrête à la limite&nbsp;; il ignorait les deux. Retirez-les là où toutes les lignes sont voulues. Sur une relation ordonnée, il écrit un avertissement dans le journal, puisqu’il avance par id&nbsp;: retirez l’ordre avec `reorder(nil)`, ou chargez les enregistrements avec `to_a` là où l’ordre compte.
+5. **`with_lock`** renvoie la valeur de son bloc, et non plus nil. Regardez les méthodes qui se terminent par lui et dont le résultat sert.
+6. **Une Date et une colonne datetime.** Une Date donnée à une recherche ou à un écrivain est minuit UTC. Une condition comparait le texte du jour, qui n’est égal à aucune date-heure stockée, et `update` la refusait. Là où il s’agit du jour de `Time.zone`, passez son minuit, `time.beginning_of_day`. Un Time donné à une colonne date en est le jour.
+7. **Un texte qui n’est pas une date, par le simple écrivain** (`event.held_on = params[:held_on]`), rend l’enregistrement invalide, comme avec `update`&nbsp;; il était stocké comme NULL. Traitez le false que renvoie `save`, ou écrivez `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])` pour garder NULL.
+8. **Un Array pour un `?`**, `where("id IN (?)", ids)`, est une liste de valeurs, alors qu’il levait une erreur. Le code qui écrit un `?` par valeur continue de fonctionner. Un Array donné par erreur à `where("title = ?", value)` n’est plus toujours refusé&nbsp;: vérifiez les appels dont un `rescue` ou un test comptait sur l’`ArgumentError`.
+9. **Les noms qu’un scope ne peut plus porter.** `spin run gen` s’arrête sur un scope, un libellé d’un `enum` ou une méthode des `class_methods` d’un concern de modèle qui porte le nom d’une des nouvelles méthodes de requête&nbsp;: `reorder`, `reverse_order`, `in_order_of`, `rewhere`, `invert_where`, `excluding`, `without`, `unscope`, `unscoped`, `merge`, `eager_load`, `references`, `take`, `second`, `third`, `sole`, `find_sole_by`, `create_or_find_by`, `first_or_create`, `destroy_by`, `delete_by`, `touch_all`, `in_batches`, `find_in_batches`, `insert`, `update`, `destroy`, `map`, `each_with_index`. Renommez le scope ou la méthode, et ses appels&nbsp;; donnez à l’enum un `prefix:` ou un `suffix:`.
+10. **`build` et `create` après `or`** ne commencent qu’avec ce que les deux côtés demandent. Sur `article.comments`, la clé de l’article l’emporte sur un `where(article_id: ...)` de la chaîne.
+11. **MySQL&nbsp;: `lock.first`, `lock.find` et `lock.find_by`** verrouillent maintenant la ligne&nbsp;; seul `to_a` le faisait. Regardez les transactions qui prennent des verrous dans des ordres différents.
+12. **nil dans un Array.** `where(year: [2001, nil])` trouve maintenant aussi les lignes sans année, et `where.not(year: [2001, nil])` celles d’une autre année, alors qu’il n’en trouvait aucune. Vérifiez surtout les appels qui finissent par `delete_all`, `destroy_all` ou `update_all`&nbsp;; écrivez `years.compact` là où nil n’est pas voulu.
+13. **Trop peu de valeurs pour les `?`** lève `ArgumentError`. Une valeur manquante était liée comme NULL, et la condition ne trouvait aucune ligne.
+14. **Les paramètres nommés de SQLite avec un Array de valeurs**, `where_sql("year = :y", [2001])`, lèvent aussi une erreur. Écrivez `where("year = :y", y: 2001)`.
+15. **Un Hash pour une table jointe**, `where(comments: { approved: true })`, convertit ses valeurs selon les colonnes de cette table. Une colonne json ou chiffrée y lève `ArgumentError`, et un Hash vide ne trouve aucune ligne.
+16. **`find("1abc")`** trouve l’enregistrement d’id 1, comme dans Rails&nbsp;; il levait `Cybertrain::RecordNotFound`. Là où tout le texte doit être un nombre, vérifiez-le avant.
+17. **Une colonne date ou datetime que `select` n’a pas chargée** compte comme écrite dès qu’elle est affectée (`event.held_on = day`)&nbsp;: `save` la stocke maintenant, alors qu’il la laissait telle quelle.
+18. **Les écritures en masse sur une sous-classe STI.** `Admin.insert_all(rows)` et `Admin.upsert_all(rows)` écrivent maintenant `Admin` dans le `type` d’une ligne qui n’en donne pas, tout comme `insert` et `upsert`. `insert_all` le laissait à nil, et `Admin.all` ne trouvait pas la ligne. En cas de conflit, `upsert_all` l’écrit aussi, sauf si `update_only:` l’exclut&nbsp;: une ligne existante d’une autre classe devient un `Admin`, alors que son `type` restait tel quel. `upsert` avec `conflict:` ne change que ce que nomme son `update:`. Pour des lignes sans type, appelez le modèle de la table (`User.insert_all`).
 
 ### Depuis 0.6.1&nbsp;: vues
 

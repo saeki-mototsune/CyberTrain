@@ -6,7 +6,6 @@ class ReleaseNoteRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { ReleaseNote.new }
   def record_column_names = ReleaseNote.column_names
   def same_relation = ReleaseNoteRelation.new(@table)
-  def create_record(attrs) = ReleaseNote.create(attrs)
   def build_record(attrs) = ReleaseNote.new(attrs)
   def record_class_name = "ReleaseNote"
   def check_include(path) = ReleaseNoteRelation.check_include_path(path)
@@ -39,6 +38,7 @@ class ReleaseNoteRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("release_notes", ReleaseNoteRelation.new("release_notes"))
 
 class ReleaseNote < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -275,9 +275,9 @@ class ReleaseNote < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("release_notes", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("release_notes", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

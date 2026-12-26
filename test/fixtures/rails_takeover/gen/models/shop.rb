@@ -6,7 +6,6 @@ class ShopRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Shop.new }
   def record_column_names = Shop.column_names
   def same_relation = ShopRelation.new(@table)
-  def create_record(attrs) = Shop.create(attrs)
   def build_record(attrs) = Shop.new(attrs)
   def record_class_name = "Shop"
   def check_include(path) = ShopRelation.check_include_path(path)
@@ -73,6 +72,13 @@ class ShopRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "posts" then "posts"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -115,6 +121,7 @@ class ShopRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("shops", ShopRelation.new("shops"))
 
 class Shop < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -126,7 +133,27 @@ class Shop < Cybertrain::Model
   def model_name = "Shop"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("shop", attr)
 
-  attr_writer :name, :code, :nickname, :notes, :balance, :fee, :reserve, :ratio, :rating, :visits, :settings, :extra, :active, :verified, :opened_on, :opens_at, :last_sale_at, :archived_at, :badge, :created_at, :updated_at
+  attr_writer :name, :code, :nickname, :notes, :balance, :fee, :reserve, :ratio, :rating, :visits, :settings, :extra, :active, :verified, :opens_at, :badge
+
+  def opened_on=(value)
+    write_attribute(:opened_on, value)
+  end
+
+  def last_sale_at=(value)
+    write_attribute(:last_sale_at, value)
+  end
+
+  def archived_at=(value)
+    write_attribute(:archived_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def name
     require_attribute!("name")
@@ -1236,9 +1263,9 @@ class Shop < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("shops", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("shops", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def posts

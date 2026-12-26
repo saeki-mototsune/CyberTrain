@@ -352,6 +352,40 @@ module Cybertrain
         " ESCAPE '\\\\'"
       end
 
+      # Whether a backslash escapes the character after it in a string
+      # literal: yes, as relation_like_escape relies on. SQLite: no.
+      # @return [Boolean]
+      def self.relation_backslash_escapes?
+        true
+      end
+
+      # `text` as a string literal: quoted, each `'` and each backslash
+      # doubled. SQLite: the `'` alone.
+      # @param text [String]
+      # @return [String]
+      # @raise [ArgumentError] on a NUL character, which would end the SQL
+      def self.sanitize_quote(text)
+        raise ArgumentError, "sanitize_sql_array: a String with a NUL character" if text.include?("\0")
+
+        "'" + text.gsub("\\") { "\\\\" }.gsub("'", "''") + "'"
+      end
+
+      # Whether a comment to the end of the line starts with the byte `b`,
+      # followed by `after` and `third` (a newline at the end of the text):
+      # at `#`, and at `--` before a space or a control character
+      # (`5--?` subtracts). SQLite: at any `--`.
+      # @return [Boolean]
+      def self.relation_line_comment?(b, after, third)
+        b == 35 || (b == 45 && after == 45 && third <= 32)
+      end
+
+      # Whether `?1` is a parameter that names its bind by its place: no.
+      # SQLite: yes.
+      # @return [Boolean]
+      def self.relation_numbered_parameters?
+        false
+      end
+
       # The LIMIT that means none, for an OFFSET (MySQL takes OFFSET only
       # after a LIMIT): the largest it accepts. SQLite: "-1".
       # @return [String]
@@ -385,6 +419,17 @@ module Cybertrain
       # @return [String]
       def self.relation_nulls_first(descending)
         ""
+      end
+
+      # An ORDER BY term with its NULLs at one end: `expr` and its direction
+      # ("", " ASC" or " DESC") behind whether it is NULL, since MySQL has
+      # no NULLS FIRST or NULLS LAST, which SQLite writes.
+      # @param expr [String]
+      # @param direction [String]
+      # @param first [Boolean]
+      # @return [String]
+      def self.relation_order_nulls(expr, direction, first)
+        "#{expr} IS #{first ? "NOT " : ""}NULL, #{expr}#{direction}"
       end
 
       # Whether a value read from a keyset cursor may be compared with a
@@ -619,6 +664,10 @@ module Cybertrain
       # @raise [Cybertrain::DB::Error] when `targets` is not exactly the
       #   primary key or a unique index of `table`
       def self.bulk_writes_upsert_sql(conn, table, columns, targets, set_cols, set_exprs, mark)
+        # A row without an id has a new one, which collides with none: a
+        # plain INSERT, which another unique key may still refuse.
+        return "" if targets == ["id"] && !columns.include?("id")
+
         keys = Dialect.upsert_unique_keys(conn, table, false)
         target = Dialect.upsert_target_key(keys, targets)
         if target == ""

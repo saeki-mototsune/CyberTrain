@@ -6,7 +6,6 @@ class EntryRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Entry.new }
   def record_column_names = Entry.column_names
   def same_relation = EntryRelation.new(@table)
-  def create_record(attrs) = Entry.create(attrs)
   def build_record(attrs) = Entry.new(attrs)
   def record_class_name = "Entry"
   def check_include(path) = EntryRelation.check_include_path(path)
@@ -54,6 +53,27 @@ class EntryRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Entry"
     end
     ""
+  end
+
+  def association_key__where(name)
+    case name
+    when "entryable" then "entryable_id"
+    else super
+    end
+  end
+
+  def association_type__where(name)
+    case name
+    when "entryable" then "entryable_type"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "entryable" then ["Message", "Comment"]
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -140,6 +160,7 @@ class EntryRelation < Cybertrain::Relation
   def messages = (where(entryable_type: "Message"))
   def comments = (where(entryable_type: "Comment"))
 end
+Cybertrain::Relation.model_table__where("entries", EntryRelation.new("entries"))
 
 class Entry < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -429,9 +450,9 @@ class Entry < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("entries", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("entries", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def entryable

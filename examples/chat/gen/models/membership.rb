@@ -6,7 +6,6 @@ class MembershipRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Membership.new }
   def record_column_names = Membership.column_names
   def same_relation = MembershipRelation.new(@table)
-  def create_record(attrs) = Membership.create(attrs)
   def build_record(attrs) = Membership.new(attrs)
   def record_class_name = "Membership"
   def check_include(path) = MembershipRelation.check_include_path(path)
@@ -59,6 +58,30 @@ class MembershipRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Membership"
     end
     ""
+  end
+
+  def association_key__where(name)
+    case name
+    when "room" then "room_id"
+    when "user" then "user_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "room" then ["Room"]
+    when "user" then ["User"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "room" then "rooms"
+    when "user" then "users"
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -140,6 +163,7 @@ class MembershipRelation < Cybertrain::Relation
 
   def visible = (where.not(involvement: "invisible"))
 end
+Cybertrain::Relation.model_table__where("memberships", MembershipRelation.new("memberships"))
 
 class Membership < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -151,7 +175,19 @@ class Membership < Cybertrain::Model
   def model_name = "Membership"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("membership", attr)
 
-  attr_writer :room_id, :user_id, :involvement, :unread_at, :created_at, :updated_at
+  attr_writer :room_id, :user_id, :involvement
+
+  def unread_at=(value)
+    write_attribute(:unread_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def room_id
     require_attribute!("room_id")
@@ -569,9 +605,9 @@ class Membership < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("memberships", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("memberships", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def room

@@ -6,7 +6,6 @@ class CritiqueRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Critique.new }
   def record_column_names = Critique.column_names
   def same_relation = CritiqueRelation.new(@table)
-  def create_record(attrs) = Critique.create(attrs)
   def build_record(attrs) = Critique.new(attrs)
   def record_class_name = "Critique"
   def check_include(path) = CritiqueRelation.check_include_path(path)
@@ -58,6 +57,30 @@ class CritiqueRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Critique"
     end
     ""
+  end
+
+  def association_key__where(name)
+    case name
+    when "film" then "film_id"
+    when "critic" then "critic_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "film" then ["Film"]
+    when "critic" then ["Critic"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "film" then "films"
+    when "critic" then "critics"
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -137,6 +160,7 @@ class CritiqueRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("critiques", CritiqueRelation.new("critiques"))
 
 class Critique < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -470,9 +494,9 @@ class Critique < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("critiques", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("critiques", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def film

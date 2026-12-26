@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
+source_sha256: 91f1e10a7e42754b7087a8c23be5527d26213967f757440a8ef7f9a2178dfe78
 ---
 # 升级
 
@@ -193,6 +193,27 @@ cybertrain build
 `new`、`create`、`update` 和 `assign_attributes` 遇到模型没有写方法的名称时，现在会抛出 `Cybertrain::UnknownAttributeError`；0.6.1 会丢弃该名称，值也就丢失了。`cybertrain check` 能找出它读得到的名称。放行的名称比模型拥有的还多的 `params.permit`，它不一定都能发现：请运行测试，把该名称从 `permit` 中去掉，或者给模型加上 `attr_accessor`。模型文件中自己写的写方法（`def handle=(text)`）现在会按其名称被调用，而 0.6.1 会忽略它。
 
 模型中自己写的名为 `update!`、`destroy!`、`generate_token_for` 或 `find_by_token_for` 的方法，现在会取代框架的同名方法。
+
+查询方法现在的行为与 Rails 相同（[条件与查找](models.md#conditions-and-finders)）。有些在 0.6.1 中能用的调用，结果会有所不同。请在 app/、lib/ 和 test/ 中逐项查找：
+
+1. **两次 `order`。** 第二次的排序原来会替换第一次的，现在加在它后面。如果 scope `recent` 中带有排序，`Article.recent.order(:title)` 现在先按 scope 的排序：请写 `reorder(:title)`。`order(nil)` 和 `order("")` 不再去掉排序：请写 `reorder(nil)`。`order_sql` 也改为追加：要替换请写 `reorder(Arel.sql("..."))`。
+2. **两次 `select`。** 第二次的列会加到第一次的列表中。要替换列表，请写 `unscope(:select).select(:title)`。
+3. **在 relation 上使用 `find_or_create_by` 和 `find_or_initialize_by`。** 新记录一开始就带有 relation 的相等条件：`Article.where(draft: true).find_or_create_by(title: "Hi")` 现在会创建草稿。如果不要草稿，请在模型上调用，或在没有该条件的 relation 上调用。这个调用不再收窄 relation 本身；其间由另一个进程插入的行也会被找到，所以包在外面的 `Cybertrain::DB::UniqueViolation` 的 `rescue` 可以去掉。
+4. **在带 `limit` 或 `offset` 的 relation 上使用 `find_each`。** 它原来忽略这两者，现在从 offset 开始，到 limit 为止。需要遍历所有行时请去掉它们。relation 带有排序时，因为它按 id 遍历，会在日志中写入警告：请用 `reorder(nil)` 去掉排序；如果顺序重要，请用 `to_a` 加载记录。
+5. **`with_lock`** 返回块的值，而原来返回 nil。请检查以它结尾且返回值被使用的方法。
+6. **Date 与 datetime 列。** 传给查找方法或写入方法的 Date 是 UTC 的零点。原来的条件比较的是日期文本，它不等于任何存储的日期时间，而 `update` 会拒绝 Date。要表示 `Time.zone` 中的一天，请传入它的零点 `time.beginning_of_day`。传给 date 列的 Time 取其日期。
+7. **通过直接的 writer 赋入的、不是日期的文本**（`event.held_on = params[:held_on]`）会使记录无效，与 `update` 一样；原来它被存为 NULL。请处理 `save` 返回的 false，或写 `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])` 以保持 NULL。
+8. **传给 `?` 的 Array**（`where("id IN (?)", ids)`）是值的列表，而原来会抛出异常。为每个值写一个 `?` 的代码仍然可用。误传给 `where("title = ?", value)` 的 Array 不一定再被拒绝：请检查那些 `rescue` 或测试依赖 `ArgumentError` 的调用。
+9. **scope 不能再使用的名字。** 如果 scope、`enum` 的标签或模型 concern 的 `class_methods` 中的方法与某个新的查询方法同名，`spin run gen` 会停下：`reorder`、`reverse_order`、`in_order_of`、`rewhere`、`invert_where`、`excluding`、`without`、`unscope`、`unscoped`、`merge`、`eager_load`、`references`、`take`、`second`、`third`、`sole`、`find_sole_by`、`create_or_find_by`、`first_or_create`、`destroy_by`、`delete_by`、`touch_all`、`in_batches`、`find_in_batches`、`insert`、`update`、`destroy`、`map`、`each_with_index`。请重命名该 scope 或方法及其调用处；对 enum 请加上 `prefix:` 或 `suffix:`。
+10. **`or` 之后的 `build` 和 `create`** 只带有两边共同的条件。在 `article.comments` 上，文章的键优先于链中的 `where(article_id: ...)`。
+11. **MySQL：`lock.first`、`lock.find` 和 `lock.find_by`** 现在会锁住该行；原来只有 `to_a` 加锁。请检查以不同顺序加锁的事务。
+12. **Array 中的 nil。** `where(year: [2001, nil])` 现在也匹配没有年份的行；`where.not(year: [2001, nil])` 原来什么都不匹配，现在匹配年份为其他值的行。请特别检查以 `delete_all`、`destroy_all` 或 `update_all` 结尾的调用；不想包含 nil 时写 `years.compact`。
+13. **`?` 的值不够**时会抛出 `ArgumentError`。原来缺少的值被绑定为 NULL，条件不匹配任何行。
+14. **给 SQLite 命名参数传值的 Array**（`where_sql("year = :y", [2001])`）也会抛出异常。请写 `where("year = :y", y: 2001)`。
+15. **被连接表的 Hash**（`where(comments: { approved: true })`）按该表的列类型转换其中的值。其中的 json 列或加密列会抛出 `ArgumentError`，空的 Hash 不匹配任何行。
+16. **`find("1abc")`** 与 Rails 一样会找到 id 为 1 的记录；原来会抛出 `Cybertrain::RecordNotFound`。如果整段文本必须是数字，请先行检查。
+17. **`select` 未加载的 date 或 datetime 列**，赋值后（`event.held_on = day`）即视为已写入：`save` 现在会保存它，原来则保持该列不变。
+18. **在 STI 子类上批量写入。** `Admin.insert_all(rows)` 和 `Admin.upsert_all(rows)` 现在会为没有写 `type` 的行写入 `Admin`，`insert` 和 `upsert` 也是如此。原来 `insert_all` 让它保持 nil，所以 `Admin.all` 找不到该行。发生冲突时 `upsert_all` 也会写入 `type`，除非 `update_only:` 没有列出它：属于其他类的现有行会变成 `Admin`，而原来它的 `type` 保持不变。带 `conflict:` 的 `upsert` 只更改 `update:` 中写明的内容。要写入没有 `type` 的行，请在表的模型上调用（`User.insert_all`）。
 
 ### 从 0.6.1：视图
 

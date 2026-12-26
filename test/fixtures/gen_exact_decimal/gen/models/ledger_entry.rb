@@ -7,7 +7,6 @@ class LedgerEntryRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { LedgerEntry.new }
   def record_column_names = LedgerEntry.column_names
   def same_relation = LedgerEntryRelation.new(@table)
-  def create_record(attrs) = LedgerEntry.create(attrs)
   def build_record(attrs) = LedgerEntry.new(attrs)
   def record_class_name = "LedgerEntry"
   def check_include(path) = LedgerEntryRelation.check_include_path(path)
@@ -72,6 +71,27 @@ class LedgerEntryRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "ledger_account" then "ledger_account_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "ledger_account" then ["LedgerAccount"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "ledger_account" then "ledger_accounts"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -117,6 +137,7 @@ class LedgerEntryRelation < Cybertrain::Relation
 
   def priced_from(low) = (where_between(:amount, low, nil))
 end
+Cybertrain::Relation.model_table__where("ledger_entries", LedgerEntryRelation.new("ledger_entries"))
 
 class LedgerEntry < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -546,9 +567,9 @@ class LedgerEntry < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("ledger_entries", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("ledger_entries", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def ledger_account

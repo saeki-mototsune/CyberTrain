@@ -6,7 +6,6 @@ class EventRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Event.new }
   def record_column_names = Event.column_names
   def same_relation = EventRelation.new(@table)
-  def create_record(attrs) = Event.create(attrs)
   def build_record(attrs) = Event.new(attrs)
   def record_class_name = "Event"
   def check_include(path) = EventRelation.check_include_path(path)
@@ -70,6 +69,29 @@ class EventRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Event"
     end
     ""
+  end
+
+  def association_key__where(name)
+    case name
+    when "venue" then "venue_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "venue" then ["Venue"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "venue" then "venues"
+    when "slots" then "slots"
+    when "badge" then "badges"
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -205,6 +227,7 @@ class EventRelation < Cybertrain::Relation
   def published = where(state: "published")
   def not_published = where.not(state: "published")
 end
+Cybertrain::Relation.model_table__where("events", EventRelation.new("events"))
 
 class Event < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -216,7 +239,15 @@ class Event < Cybertrain::Model
   def model_name = "Event"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("event", attr)
 
-  attr_writer :venue_id, :name, :seats, :rows, :score, :price, :open_to_all, :held_on, :doors_at, :extras
+  attr_writer :venue_id, :name, :seats, :rows, :score, :price, :open_to_all, :extras
+
+  def held_on=(value)
+    write_attribute(:held_on, value)
+  end
+
+  def doors_at=(value)
+    write_attribute(:doors_at, value)
+  end
 
   def venue_id
     require_attribute!("venue_id")
@@ -977,9 +1008,9 @@ class Event < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("events", Event.enum_row(attrs), conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("events", Event.enum_row(attrs), conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def venue

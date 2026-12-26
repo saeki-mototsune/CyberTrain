@@ -257,6 +257,37 @@ module Cybertrain
         src
       end
 
+      # What a `where` Hash asks of an association's name (Relation, "hooks
+      # of the generated Relation"): `association_key__where` and
+      # `association_targets__where` for the belongs_to's,
+      # `association_type__where` for the polymorphic ones, and
+      # `association_table__where` for those a join can follow. A hook
+      # without a line keeps the base method.
+      def self.emit_where_hooks(plans)
+        parents = plans.select { |plan| plan.kind == :belongs_to }
+        joined = plans.reject { |plan| plan.polymorphic? && plan.kind == :belongs_to }
+        src = +""
+        src << where_hook("association_key", parents.map { |p| "when \"#{p.name}\" then \"#{p.foreign_key}\"" })
+        src << where_hook("association_type", parents.select { |p| p.polymorphic? }
+                                                     .map { |p| "when \"#{p.name}\" then \"#{p.type_column}\"" })
+        src << where_hook("association_targets", parents.map do |p|
+          models = p.polymorphic? ? p.targets : [p.model]
+          "when \"#{p.name}\" then [#{models.map { |m| "\"#{m}\"" }.join(", ")}]"
+        end)
+        src << where_hook("association_table", joined.map { |p| "when \"#{p.name}\" then \"#{p.target_table}\"" })
+        src
+      end
+
+      # One hook, "" without a `when` line.
+      def self.where_hook(name, lines)
+        return "" if lines.empty?
+
+        src = +"  def #{name}__where(name)\n    case name\n"
+        lines.each { |line| src << "    #{line}\n" }
+        src << "    else super\n    end\n  end\n\n"
+        src
+      end
+
       # `include_path(path)`: one path check_include_path accepted.
       def self.emit_include_path(plans)
         return "" if plans.empty?

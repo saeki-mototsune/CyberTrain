@@ -117,26 +117,32 @@ class Article < Cybertrain::Model
   # Every query method of {ArticleRelation} is also a class method, the same
   # method of `all` (the class extends Cybertrain::RelationDelegation,
   # docs/design.md D137): `where`, `where_like`,
-  # `where_between`, `order`, `order_sql`, `limit`, `offset`, `distinct`,
-  # `none`, `ids`, `find`, `find_by`, `find_by!`, `find_or_create_by`,
-  # `find_or_initialize_by`, `first`, `last`, `count`, `exists?`,
-  # `update_all`, `delete_all`, `destroy_all`, `find_each`, `pluck`,
+  # `where_between`, `order`, `order_sql`, `reorder`, `in_order_of`,
+  # `rewhere`, `invert_where`, `excluding`, `without`, `unscope`,
+  # `unscoped`, `merge`, `eager_load`, `references`, `limit`, `offset`,
+  # `distinct`, `none`, `ids`, `find`, `find_by`, `find_by!`, `find_or_create_by`,
+  # `find_or_create_by!`, `find_or_initialize_by`, `create_or_find_by`,
+  # `create_or_find_by!`, `first_or_create`, `first_or_create!`,
+  # `first_or_initialize`, `find_sole_by`, `sole`, `first`, `first!`,
+  # `second`, `third`, `last`, `last!`, `take`, `take!`, `count`, `exists?`,
+  # `update_all`, `touch_all`, `delete_all`, `delete_by`, `destroy_all`,
+  # `destroy_by`, `find_each`, `find_in_batches`, `in_batches`, `pluck`,
   # `pick`, `minimum_int`, `minimum_float`, `minimum_time`, `maximum_int`,
   # `maximum_float`, `maximum_time`, `average`, their `_by` forms,
   # `sum_int_by`, `sum_float_by`, `sum_float_sql`, `minimum_float_sql`,
   # `maximum_float_sql`, `average_sql`, `having_sql`, `includes`,
   # `preload`, `where_sql`, `pluck_str`, `pluck_int`, `pluck_float`,
   # `count_by`, `count_by_sql`, `sum_int`, `sum_float` and `increment`. Not
-  # delegated: `or` and `not` (they take or follow a relation), `page`, `to_sql`, and
-  # `to_a`, `each`, `size`, `empty?`. The ones documented here are the
+  # delegated: `or` and `not` (they take or follow a relation),
+  # `reverse_order`, `page`, `to_sql`, and `to_a`, `each`, `size`, `empty?`. The ones documented here are the
   # common ones.
   # @see ArticleRelation#where
   # @example
   #   Article.where(title: "Hello").first
   #   Article.where("created_at >= ?", Time.now - 86_400)
   #   Article.where.not(body: nil)
-  # @param cond [Hash{Symbol => Object}, String, nil]
-  # @param binds [Array] values for a String condition's `?` placeholders
+  # @param cond [Hash{Symbol => Object}, String, Array, nil]
+  # @param binds [Array] values for a String condition's placeholders
   # @return [ArticleRelation]
   # @api public
   def self.where(cond = nil, *binds) = all.where(cond, *binds)
@@ -154,11 +160,10 @@ class Article < Cybertrain::Model
   def self.where_like(column, text) = all.where_like(column, text)
 
   # @see ArticleRelation#order
-  # @param order [String, Symbol, Hash{Symbol => Symbol}] `column [ASC|DESC]`,
-  #   comma-separated, or `{ column: :asc | :desc }`
+  # @param args [Array<String, Symbol, Hash, Cybertrain::SqlLiteral, nil>]
   # @return [ArticleRelation]
   # @api public
-  def self.order(order) = all.order(order)
+  def self.order(*args) = all.order(*args)
 
   # @see ArticleRelation#order_sql
   # @param sql [String] raw ORDER BY text; never request data
@@ -172,15 +177,40 @@ class Article < Cybertrain::Model
   # @api public
   def self.limit(n) = all.limit(n)
 
-  # The record with this id.
+  # The record with this id, or the records with these.
   # @example
   #   @article = Article.find(params[:id])
-  # @param id [Integer, String] a String (such as `params[:id]`) is compared
-  #   as SQLite compares it with the integer column
-  # @return [Article]
+  #   Article.find(1, 2)
+  # @see ArticleRelation#find
+  # @param ids [Array<Integer, String>] a String (such as `params[:id]`) is
+  #   read as a number, as Rails reads it: "01" is 1
+  # @return [Article, Array<Article>]
   # @raise [Cybertrain::RecordNotFound] `"Couldn't find Article with id=..."`
   # @api public
-  def self.find(id) = all.find(id)
+  def self.find(*ids) = all.find(*ids)
+
+  # Finds the record and calls {Cybertrain::Model#destroy destroy} on it;
+  # with an Array of ids on each.
+  # @param id [Integer, String, Array]
+  # @return [Article, Array<Article>]
+  # @raise [Cybertrain::RecordNotFound]
+  # @api public
+  def self.destroy(id); end
+
+  # Deletes the rows of an id, or of an Array of them, with one DELETE: no
+  # callback runs.
+  # @param id [Integer, String, Array]
+  # @return [Integer] the rows deleted
+  # @api public
+  def self.delete(id); end
+
+  # Finds the record and {Cybertrain::Model#update update}s it.
+  # @param id [Integer, String]
+  # @param attrs [Hash{Symbol => Object}]
+  # @return [Article] whether saved or not (its `errors` say why)
+  # @raise [Cybertrain::RecordNotFound]
+  # @api public
+  def self.update(id, attrs); end
 
   # The first record matching the conditions (by id), or nil.
   # @example
@@ -221,9 +251,12 @@ class Article < Cybertrain::Model
   # @api public
   def self.last = all.last
 
-  # @return [Integer] the number of rows in the table
+  # The number of rows in the table, or of those whose column is not NULL.
+  # @see Cybertrain::Relation#count
+  # @param column [Symbol, String, nil]
+  # @return [Integer]
   # @api public
-  def self.count = all.count
+  def self.count(column = nil) = all.count(column)
 
   # @see ArticleRelation#includes
   # @example
@@ -336,6 +369,18 @@ class Article < Cybertrain::Model
                                       returning, record_timestamps, :raise, nil, nil)
   end
 
+  # {.insert_all} of one row.
+  # @example
+  #   Article.insert({ title: "One" })
+  # @return [Array<Hash{String => Object}>] empty when the row was skipped
+  # @api public
+  def self.insert(row, returning: [:id], record_timestamps: true); end
+
+  # {.insert_all!} of one row.
+  # @return [Array<Hash{String => Object}>]
+  # @api public
+  def self.insert!(row, returning: [:id], record_timestamps: true); end
+
   # {.insert_all} that updates a row colliding on `unique_by` instead of
   # skipping it: `ON CONFLICT (unique_by) DO UPDATE SET c = excluded.c` for
   # every column the rows supply except `id`, the `unique_by` columns and
@@ -362,22 +407,29 @@ class Article < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  # {Cybertrain::Model.upsert} for this table: one row, `ON CONFLICT
-  # (conflict) DO UPDATE SET` the `update` expressions. The values take
+  # {Cybertrain::Model.upsert} for this table: one row, as {.upsert_all}
+  # writes it, or with `conflict:` one row, `ON CONFLICT (conflict) DO
+  # UPDATE SET` the `update` expressions. The values take
   # the casts a save gives them, as the bulk writes' do, and an encrypted
   # column is refused among the attrs, the conflict columns and the
   # update keys (ArgumentError).
   # @example
+  #   Article.upsert({ title: "Hello", body: "..." }, unique_by: :title)
   #   Article.upsert({ id: 1, title: "Hello" }, conflict: [:id], update: { title: "excluded.title" })
   # @param attrs [Hash{Symbol => Object}] the row to insert
-  # @param conflict [Array<Symbol>] the conflict target's columns
-  # @param update [Hash{Symbol => String}] column => SQL expression
+  # @param conflict [Array<Symbol>, nil] the conflict target's columns
+  # @param update [Hash{Symbol => String}] column => SQL expression, with
+  #   `conflict:`
+  # @param unique_by [Array<Symbol>, Symbol, nil] as {.upsert_all}
+  # @param update_only [Array<Symbol>, Symbol, nil] as {.upsert_all}
+  # @param record_timestamps [Boolean] as {.upsert_all}; with `conflict:`
+  #   none is filled in
   # @return [Integer] rows written
   # @raise [ArgumentError] as {Cybertrain::Model.upsert}, or on an encrypted column
   # @api public
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("articles", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("articles", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   # @!endgroup
@@ -527,43 +579,53 @@ class ArticleRelation < Cybertrain::Relation
   # | Value | SQL |
   # | --- | --- |
   # | `nil` | `` `col` IS NULL `` |
-  # | an Array | `` `col` IN (?, ?) `` (an empty Array matches nothing) |
-  # | an Integer Range `1..5` | `` `col` BETWEEN ? AND ? `` |
+  # | an Array | `` `col` IN (?, ?) `` (an empty Array matches nothing; a `nil` in it adds `` OR `col` IS NULL ``) |
+  # | a Range `1..5` of Integer, Float, String, Time or Date ends | `` `col` BETWEEN ? AND ? `` |
   # | `1...5`, `5..`, `..5` | `` `col` >= ? AND `col` < ? ``, `` `col` >= ? ``, `` `col` <= ? `` |
   # | a Time | `` `col` = ? `` with the stored datetime text |
   # | `true` / `false` | `` `col` = ? `` with 1 / 0 |
+  # | a Relation | `` `col` IN (SELECT ...) ``, of the one column it selects, else `id` |
   # | anything else | `` `col` = ? `` |
   #
-  # A Range takes Integer ends only; other bounds (Time, Date, Float,
-  # String) go through {#where_between}. A json column cannot be compared
-  # (ArgumentError). With a String, it is a raw SQL condition with `?`
-  # placeholders and the binds after it, as {#where_sql}, wrapped in
-  # parentheses so an `OR` in it stays inside; an Array bind raises (use the
-  # Hash form for `IN`). With no argument it is the relation itself, so
-  # `where.not(...)` reads as in Rails; any other argument raises.
+  # The name of a `belongs_to` takes a record, nil, an Array of records or a
+  # Relation: its key column is compared, and the type column of a
+  # polymorphic one. A record that is not saved matches no row. A Hash under
+  # an association's or a table's name is the conditions of that joined
+  # table.
+  #
+  # On a datetime column a Date is its midnight in UTC. A json column cannot
+  # be compared (ArgumentError). With a String, it is a raw SQL condition
+  # with `?` placeholders and the binds after it, or `:name` ones and a Hash,
+  # wrapped in parentheses so an `OR` in it stays inside; an Array bind is a
+  # list for `IN (?)`. An Array holds such a String and its binds. With no
+  # argument it is the relation itself, so `where.not(...)` reads as in
+  # Rails; any other argument raises.
   # @example
   #   Article.where(title: ["Hello", "Bye"]).where(body: nil)
   #   Article.where("created_at >= ?", Time.now - 86_400)
   #   Article.where.not(body: nil)
-  # @param cond [Hash{Symbol => Object}, String, nil]
-  # @param binds [Array] one value per `?` of a String condition
+  # @param cond [Hash{Symbol => Object}, String, Array, nil]
+  # @param binds [Array] one value per `?` of a String condition, or a Hash
+  #   of its `:name` ones
   # @return [self]
-  # @raise [ArgumentError] for a json column, an Array bind, or a `cond`
-  #   that is neither nil, a Hash nor a String
+  # @raise [ArgumentError] for a json column, a record of another model than
+  #   the association's, a missing or an unused bind, or a `cond` of another
+  #   class
   # @api public
   def where(cond = nil, *binds); end
 
-  # The negation of {#where}'s Hash form, AND-ed with the other conditions:
+  # The negation of what {#where} takes, AND-ed with the other conditions:
   # `NOT (a AND b)` over the terms `where` would write (Rails 6.1+). So
   # `where.not(body: nil)` is `NOT (`body` IS NULL)`, `where.not(id: [])`
   # matches every row, and `where.not(kind: "a")` leaves out NULL kinds,
   # as SQL's `!=` does.
   # @example
   #   Article.where.not(title: "Draft")
-  # @param conditions [Hash{Symbol => Object}]
+  # @param cond [Hash{Symbol => Object}, String, Array]
+  # @param binds [Array] values for a String condition's placeholders
   # @return [self]
   # @api public
-  def not(conditions) = (add_where_not(conditions); self)
+  def not(cond, *binds) = (add_conditions_not__where(cond, binds); self)
 
   # A bounded range on one column: `` `col` >= ? AND `col` <= ? `` (`<` with
   # `exclude_end: true`), either bound nil for an open end. A Time or Date
@@ -592,8 +654,8 @@ class ArticleRelation < Cybertrain::Relation
 
   # Adds a raw SQL condition with `?` placeholders, AND-ed with the others.
   # The fragment is used as written, in parentheses: never build it from
-  # request data; pass values as binds (one value per `?`; an Array bind
-  # raises ArgumentError).
+  # request data; pass values as binds, one per `?` (an Array is a list for
+  # `IN (?)`), or `[{ name: value }]` for `:name` ones.
   # @example
   #   Article.all.where_sql("created_at >= ?", [Time.now - 86_400])
   # @param sql [String]
@@ -619,29 +681,110 @@ class ArticleRelation < Cybertrain::Relation
   # @api public
   def where_like(column, text) = (add_where_like(column, text); self)
 
-  # Sets the order, replacing any earlier one. Takes only comma-separated
-  # `column [ASC|DESC]` terms (a Symbol is a column name; nil or `""`
-  # removes the order). Request data must go through an allowlist first,
-  # since even a well-formed term can name a column the client must not
-  # sort by.
+  # Orders by the terms given, behind those there are already
+  # ({#reorder} replaces them). A String is a comma-separated list of
+  # `column [ASC|DESC]`; a column may name its table (`articles.title`),
+  # stand in a function of one argument (`LOWER(title)`) and be followed by
+  # `COLLATE name` and `NULLS FIRST` or `NULLS LAST`. A Hash of a joined
+  # table's columns goes under its name or its association's. nil and `""`
+  # add nothing. Request data must go through an allowlist first, since
+  # even a well-formed term can name a column the client must not sort by.
   # @example
-  #   Article.order("created_at DESC, id")
+  #   Article.order(:title, created_at: :desc)
+  #   Article.order("created_at DESC NULLS LAST, id")
   #   SORTS = { "title" => "title", "newest" => "created_at DESC" }
   #   Article.order(SORTS.fetch(params[:sort].to_s, "id"))
-  #   Article.order(created_at: :desc, id: :asc)
-  # @param order [String, Symbol, Hash{Symbol => Symbol}, nil] a Hash maps
-  #   each column to `:asc` or `:desc`
+  #   Article.joins(:comments).order(comments: { id: :desc })
+  #   Article.order(Arel.sql("LENGTH(title) + LENGTH(body)"))
+  # @param args [Array<String, Symbol, Hash, Cybertrain::SqlLiteral, nil>]
   # @return [self]
-  # @raise [ArgumentError] for anything else (`lower(title)`,
-  #   `articles.title`): use {#order_sql} for raw SQL
+  # @raise [ArgumentError] for anything else, and for no argument: mark raw
+  #   SQL with `Arel.sql`, or use {#order_sql}
   # @api public
-  def order(order); end
+  def order(*args) = (add_orders__order(args); self)
 
-  # Sets a raw ORDER BY fragment, replacing any earlier order. Never pass
-  # request data. {#last} reverses it by flipping ASC/DESC around commas,
-  # which can mangle text such as `COALESCE(a, b)`.
+  # {#order}, in place of the order so far; `reorder(nil)` leaves none.
+  # @return [self]
+  # @api public
+  def reorder(*args) = (set_reorder__order(args); self)
+
+  # Turns every term of the order around; by `id` descending without one.
+  # @return [self]
+  # @api public
+  def reverse_order = (set_reversed__order; self)
+
+  # The rows with one of the values in this column, in the order of the
+  # values.
   # @example
-  #   Article.order_sql("lower(title)")
+  #   Article.in_order_of(:status, ["draft", "published"])
+  # @param column [Symbol, String] a column name
+  # @param values [Array]
+  # @param filter [Boolean] false keeps the other rows too, at the end
+  # @return [self]
+  # @raise [ArgumentError] when `column` is not a column of the table
+  # @api public
+  def in_order_of(column, values, filter: true) = (set_in_order_of__order(column, values, filter); self)
+
+  # {#where}, in place of the earlier conditions on the same columns
+  # (conditions written as SQL text stay).
+  # @example
+  #   Article.where(title: "a", body: "b").rewhere(title: "c")
+  # @return [self]
+  # @api public
+  def rewhere(cond, *binds) = (set_rewhere__rewrite(cond, binds); self)
+
+  # Negates the conditions so far, as a whole.
+  # @return [self]
+  # @api public
+  def invert_where = (set_inverted__rewrite; self)
+
+  # Leaves out records, given as records, their ids, Arrays of these or a
+  # relation. `without` is the same.
+  # @example
+  #   Article.excluding(@article).limit(5)
+  # @return [self]
+  # @raise [ArgumentError] for a record or a relation of another model
+  # @api public
+  def excluding(*given) = (add_excluding__rewrite(given); self)
+
+  # Takes parts of the query off: `:where`, `:order`, `:limit`, `:offset`,
+  # `:select`, `:includes`, `:preload`, `:joins`, `:left_outer_joins`,
+  # `:lock`, `:having`, or with `where:` the conditions on those columns.
+  # @example
+  #   Article.recent.unscope(:order, where: :status)
+  # @return [self]
+  # @raise [ArgumentError] for another name
+  # @api public
+  def unscope(*args) = (set_unscope__rewrite(args); self)
+
+  # A new relation of all the model's rows. Takes no block.
+  # @return [ArticleRelation]
+  # @api public
+  def unscoped(&blk); end
+
+  # Adds what another relation asks for. Of the same model: its conditions
+  # replace the ones on the same columns, its limit and offset win, its lock
+  # is taken when this relation has none, and its order, select, joins and
+  # includes are added. Of another model: its conditions, joins and order,
+  # under its table's name, which a `joins` has to bring in. A Hash has the
+  # parts of a query: `where:`, `order:`,
+  # `limit:`, `offset:`, `select:`, `distinct: true`, `joins:`,
+  # `left_outer_joins:`, `includes:`, `preload:`, `eager_load:`, `unscope:`
+  # and `lock:`.
+  # @example
+  #   Article.joins(:comments).merge(Comment.where(approved: true))
+  #   Article.all.merge(where: { title: "Hello" }, limit: 5)
+  # @param other [Cybertrain::Relation, Hash]
+  # @return [self]
+  # @raise [ArgumentError] for a select or includes of another model's, and
+  #   for a second join of a table, or another key of a Hash
+  # @api public
+  def merge(other) = (add_merge__rewrite(other); self)
+
+  # Adds a raw ORDER BY fragment, as `order(Arel.sql(sql))` does. Never pass
+  # request data. {#last} and {#reverse_order} turn it around term by term.
+  # @example
+  #   Article.order_sql("COALESCE(title, body) DESC")
   # @param sql [String]
   # @return [self]
   # @api public
@@ -678,7 +821,8 @@ class ArticleRelation < Cybertrain::Relation
   # {Cybertrain::MissingAttributeError} from its reader and from
   # `read_attribute`, is not in `attributes` / `to_json`, and `save` leaves
   # it as it is stored; `update` / `write_attribute` of it load it. A name
-  # that is not a column raises ArgumentError.
+  # that is not a column raises ArgumentError. A second `select` adds to the
+  # list (`unscope(:select)` empties it).
   # @example
   #   Article.select(:id, :title).order(created_at: :desc).limit(20)
   # @param names [Array<Symbol, String>] column names
@@ -728,6 +872,22 @@ class ArticleRelation < Cybertrain::Relation
   # @return [ArticleRelation]
   # @api public
   def preload(*names) = includes(*names)
+
+  # {#includes}, and a LEFT OUTER JOIN of each association named, so that
+  # {#where} and {#order} may use its table. Each record is loaded once.
+  # @example
+  #   Article.eager_load(:comments).where(comments: { approved: true })
+  # @param names [Array<Symbol, Hash>] a nested name is preloaded, not joined
+  # @return [ArticleRelation]
+  # @raise [ArgumentError] for an unknown or a polymorphic association
+  # @api public
+  def eager_load(*names); end
+
+  # Changes nothing: Rails' hint for `includes`. Use `joins` or
+  # {#eager_load} to name another table in a condition.
+  # @return [self]
+  # @api public
+  def references(*names) = self
 
   # The relation answers `to_a`, `each`, `first`, `last`, `size` and
   # `empty?` from `records` until a chain method changes it: what a
@@ -795,6 +955,50 @@ class ArticleRelation < Cybertrain::Relation
   # @api public
   def last; end
 
+  # {#first} and {#last}, raising instead of answering nil.
+  # @return [Article]
+  # @raise [Cybertrain::RecordNotFound] `"Couldn't find Article"`
+  # @api public
+  def first!; end
+
+  # @see #first!
+  # @return [Article]
+  # @api public
+  def last!; end
+
+  # The second record, by the order {#first} takes.
+  # @return [Article, nil]
+  # @api public
+  def second; end
+
+  # @return [Article, nil]
+  # @api public
+  def third; end
+
+  # A record, in the relation's order if it has one and in none otherwise;
+  # with a count, an Array of up to so many.
+  # @param count [Integer, nil]
+  # @return [Article, nil, Array<Article>]
+  # @api public
+  def take(count = nil); end
+
+  # @return [Article]
+  # @raise [Cybertrain::RecordNotFound] `"Couldn't find Article"`
+  # @api public
+  def take!; end
+
+  # The only record there is.
+  # @return [Article]
+  # @raise [Cybertrain::RecordNotFound] when there is none
+  # @raise [Cybertrain::SoleRecordExceeded] when there are several
+  # @api public
+  def sole; end
+
+  # `where(conditions).sole`.
+  # @return [Article]
+  # @api public
+  def find_sole_by(conditions, *binds); end
+
   # `where(conditions).first`. Like every chain method, it narrows this
   # relation itself.
   # @param conditions [Hash{Symbol => Object}]
@@ -835,19 +1039,72 @@ class ArticleRelation < Cybertrain::Relation
   # @api public
   def many?; end
 
-  # {#find_by}, or else {Article.create} with the same attributes.
+  # {#find_by}, or else a new record with the same attributes and the
+  # relation's own equality conditions, saved; the block gets it before
+  # that. When another process inserts the row in the meantime and a unique
+  # index refuses this one, that row is found and answered. The relation
+  # itself is not narrowed.
   # @example
-  #   Tag.find_or_create_by(name: "ruby")
+  #   Tag.find_or_create_by(name: "ruby") { |tag| tag.color = "red" }
   # @param conditions [Hash{Symbol => Object}]
-  # @return [Article]
+  # @return [Article] unsaved when it is not valid (its `errors` say why)
   # @api public
-  def find_or_create_by(conditions); end
+  def find_or_create_by(conditions, &blk); end
 
-  # {#find_by}, or else an unsaved {Article#initialize Article.new} with the same attributes.
+  # {#find_or_create_by}, raising when the record is not valid.
+  # @return [Article]
+  # @raise [Cybertrain::RecordInvalid]
+  # @api public
+  def find_or_create_by!(conditions, &blk); end
+
+  # {#find_or_create_by} without the save.
   # @param conditions [Hash{Symbol => Object}]
   # @return [Article]
   # @api public
-  def find_or_initialize_by(conditions); end
+  def find_or_initialize_by(conditions, &blk); end
+
+  # Inserts first, and finds the row by `conditions` when a unique index
+  # refuses it. The insert has a savepoint in an open transaction, which
+  # therefore goes on.
+  # @param conditions [Hash{Symbol => Object}] the columns of the index
+  # @return [Article]
+  # @raise [Cybertrain::RecordNotFound] when the row in the way does not
+  #   match `conditions` and the relation
+  # @api public
+  def create_or_find_by(conditions, &blk); end
+
+  # {#create_or_find_by}, raising when the record is not valid.
+  # @return [Article]
+  # @api public
+  def create_or_find_by!(conditions, &blk); end
+
+  # The relation's first record, or else a new one with its equality
+  # conditions and `attrs`, saved; the block gets it before that.
+  # @example
+  #   Article.where(title: "Hello").first_or_create(body: "...")
+  # @return [Article]
+  # @api public
+  def first_or_create(attrs = {}, &blk); end
+
+  # {#first_or_create}, raising when the record is not valid.
+  # @return [Article]
+  # @api public
+  def first_or_create!(attrs = {}, &blk); end
+
+  # {#first_or_create} without the save.
+  # @return [Article]
+  # @api public
+  def first_or_initialize(attrs = {}, &blk); end
+
+  # `where(conditions).delete_all`: no callback runs.
+  # @return [Integer] the rows deleted
+  # @api public
+  def delete_by(conditions, *binds); end
+
+  # `where(conditions).destroy_all`: the callbacks run.
+  # @return [Array<Article>] the destroyed records
+  # @api public
+  def destroy_by(conditions, *binds); end
 
   # Loads the matching records and calls {Cybertrain::Model#destroy destroy}
   # on each, so the destroy callbacks run (one DELETE per record; use
@@ -856,26 +1113,48 @@ class ArticleRelation < Cybertrain::Relation
   # @api public
   def destroy_all; end
 
-  # Yields every matching record, loading `batch` rows at a time
-  # (`id > last_id ORDER BY id LIMIT batch`), so a large table is walked
-  # without loading it whole. Records come in id order; the relation's own
-  # order, limit and offset are not used.
+  # Yields every matching record, loading `batch_size` rows at a time
+  # (`id > last_id ORDER BY id LIMIT batch_size`), so a large table is
+  # walked without loading it whole. Records come in id order, whatever the
+  # relation's own order; its limit and offset hold.
   # @example
-  #   Article.where(body: nil).find_each(batch: 500) { |a| a.update_columns(body: "") }
-  # @param batch [Integer] rows per query, at least 1
+  #   Article.where(body: nil).find_each(batch_size: 500) { |a| a.update_columns(body: "") }
+  # @param batch_size [Integer] rows per query, at least 1
+  # @param batch [Integer, nil] the older name of `batch_size:`
+  # @param start [Integer, nil] the id to begin with
+  # @param finish [Integer, nil] the id to end with
+  # @param order [Symbol] `:asc` or `:desc`
   # @yieldparam article [Article]
   # @return [nil]
   # @api public
-  def find_each(batch: 1000, &blk); end
+  def find_each(batch_size: 1000, batch: nil, start: nil, finish: nil, order: :asc, &blk); end
 
-  # The record with this id within the relation.
+  # {#find_each} that yields each batch as an Array.
+  # @yieldparam articles [Array<Article>]
+  # @return [nil]
+  # @api public
+  def find_in_batches(batch_size: 1000, start: nil, finish: nil, order: :asc, &blk); end
+
+  # Yields each batch as a relation, or without a block writes them all, a
+  # batch at a time.
+  # @example
+  #   Article.in_batches(of: 500) { |articles| articles.update_all(views: 0) }
+  #   Article.where(draft: true).in_batches(of: 500).delete_all
+  # @yieldparam articles [ArticleRelation]
+  # @return [Cybertrain::BatchEnumerator]
+  # @api public
+  def in_batches(of: 1000, start: nil, finish: nil, order: :asc, &blk); end
+
+  # The record with this id within the relation; with several ids, or an
+  # Array of them, an Array of the records in the order of the ids, or of
+  # the relation when it has one.
   # @example
   #   Comment.where(article_id: @article.id).find(params[:id])
-  # @param id [Integer, String]
-  # @return [Article]
+  # @param ids [Array<Integer, String>]
+  # @return [Article, Array<Article>]
   # @raise [Cybertrain::RecordNotFound]
   # @api public
-  def find(id); end
+  def find(*ids); end
 
   # The number of {#preloaded} records, else the same as
   # {Cybertrain::Relation#count count}.

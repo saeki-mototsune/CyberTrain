@@ -88,7 +88,9 @@ module Cybertrain
     # @example
     #   Reading.order("id").pluck(:observed_at, :value)
     #   # => [[2026-10-01 09:00:00 UTC, 1.0], [2026-10-02 12:00:00 UTC, 2.0]]
-    # @param columns [Array<Symbol, String>] two or more column names
+    # @param columns [Array<Symbol, String, SqlLiteral>] two or more column
+    #   names; `Arel.sql(text)` is an expression, its cell as the database
+    #   gives it
     # @return [Array<Array<Integer, Float, String, Boolean, Time, Date, nil>>]
     # @raise [ArgumentError] with fewer than two columns, or a name that is
     #   not a column name
@@ -113,7 +115,8 @@ module Cybertrain
     # How many matching rows hold each value of `column`
     # (`SELECT col, COUNT(*) ... GROUP BY col`), keys through Cast.str in
     # ascending order. NULL and `""` share the key `""`. With a limit or
-    # offset the window is grouped (as {#count} counts it).
+    # offset the window is grouped (as {#count} counts it). After eager_load
+    # each record counts once.
     # @example
     #   Comment.all.count_by(:article_id)  # => {"1" => 2, "4" => 1}
     # @param column [Symbol, String] a column name
@@ -121,7 +124,8 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def count_by(column)
-      found = grouped_cell("COUNT", Relation.own_column("count_by", column), "*")
+      group = Relation.own_column("count_by", column)
+      found = repeats_records__order? ? grouped_records__sql(group) : grouped_cell("COUNT", group, "*")
       name = Key.string_of(column)
       exact_keys(found, name)
       return int_totals(found) unless enum_column?(name)
@@ -400,10 +404,20 @@ module Cybertrain
     end
 
     def pluck_rows(method, column)
-      quoted = Relation.own_column(method, column)
+      quoted = cell_sql__pluck(method, column)
       columns = "#{quoted} AS v"
       sql = select_sql(columns, @order, @limit, @offset)
-      Relation.select_rows(sql, @binds, statement_name__sql("Pluck"))
+      Relation.select_rows(sql, binds, statement_name__sql("Pluck"))
+    end
+
+    # What a pluck selects: a column, or `Arel.sql(text)` as it stands.
+    def cell_sql__pluck(method, column)
+      case column
+      when SqlLiteral
+        check_exact_sql(method, column.text__literal)
+        column.text__literal
+      else Relation.own_column(method, column)
+      end
     end
 
     # One aggregate over one column: SUM(`col`), MIN(`col`), ... (see
@@ -430,7 +444,7 @@ module Cybertrain
               call = Relation.aggregate_call(func, arg)
               select_sql("#{call} AS n", "", -1, 0)
             end
-      found = Relation.select_rows(sql, @binds, statement_name__sql(Relation.aggregate_name(func)))
+      found = Relation.select_rows(sql, write_binds__order, statement_name__sql(Relation.aggregate_name(func)))
       found[0]["n"]
     end
 
@@ -455,7 +469,7 @@ module Cybertrain
 
     # The function's argument: `DISTINCT expr` under distinct (not for `*`).
     def aggregate_arg(expr)
-      @distinct && expr != "*" ? "DISTINCT #{expr}" : expr
+      @distinct && expr != "*" && !expr.start_with?("DISTINCT ") ? "DISTINCT #{expr}" : expr
     end
 
     # grouped_cell over two column names, both checked.
@@ -518,9 +532,20 @@ module Cybertrain
               "#{grouped} GROUP BY 1#{having} ORDER BY 1"
             end
       binds = Cast.empty_binds
-      Relation.append_binds(binds, @binds)
+      Relation.append_binds(binds, write_binds__order)
       Relation.append_binds(binds, @having_binds)
       Relation.select_rows(sql, binds, statement_name__sql(Relation.aggregate_name(func)))
+    end
+
+    # grouped_cell's count where eager_load's joins repeat the records.
+    def grouped_records__sql(group)
+      id = OWN + Relation.quote_ident("id")
+      return grouped_cell("COUNT", group, "DISTINCT #{id}") unless windowed?
+
+      inner = select_sql("#{OWN}*", @order, @limit, @offset)
+      sub = Cybertrain::DB::Dialect.relation_subquery_alias
+      sql = "SELECT #{group.delete(OWN)} AS k, COUNT(*) AS n FROM (#{inner})#{sub} GROUP BY 1 ORDER BY 1"
+      Relation.select_rows(sql, binds, statement_name__sql("Count"))
     end
 
     # Grouped rows as Integers through Cast.int; the NULL and `""` groups,
@@ -601,16 +626,16 @@ module Cybertrain
       types = Array.new(0) { :unknown }
       i = 0
       while i < columns.size
-        quoted = Relation.own_column(method, columns[i])
+        quoted = cell_sql__pluck(method, columns[i])
         key = "c#{i}"
         parts << "#{quoted} AS #{key}"
         keys << key
-        types << column_type(columns[i].to_s)
+        types << cell_type__pluck(columns[i])
         i += 1
       end
       list = parts.join(", ")
       sql = select_sql(list, @order, limit, @offset)
-      found = Relation.select_rows(sql, @binds, statement_name__sql("Pluck"))
+      found = Relation.select_rows(sql, binds, statement_name__sql("Pluck"))
       # Seeded with a row (rule 9) so the outer Array holds polymorphic rows.
       out = [Relation.empty_cells]
       out.clear
@@ -635,6 +660,15 @@ module Cybertrain
       out
     end
 
+    # How a cell is cast: as its column's type, SQL text's as the database
+    # gave it.
+    def cell_type__pluck(column)
+      case column
+      when SqlLiteral then :sql
+      else column_type(Key.string_of(column))
+      end
+    end
+
     # An empty row of pluck cells, seeded with every type a cell can be
     # (NOTES rules 9 and 46) so Spinel types it as the union.
     def self.empty_cells
@@ -651,6 +685,7 @@ module Cybertrain
       when :boolean then Cast.bool_or_nil(v)
       when :datetime then Cast.time_or_nil(v)
       when :date then Cast.date_or_nil(v)
+      when :sql then v
       else Cast.str_or_nil(v)
       end
     end

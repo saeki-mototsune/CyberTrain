@@ -4,7 +4,8 @@ module Cybertrain
       # What a constant in a model or a plain class says, by its name.
       module Constants
         ERRORS = %w[Rollback Deadlocked RecordNotFound RecordInvalid RecordNotUnique RecordNotSaved RecordNotDestroyed
-                    InvalidForeignKey StatementInvalid NotNullViolation ValueTooLong LockWaitTimeout].freeze
+                    InvalidForeignKey StatementInvalid NotNullViolation ValueTooLong LockWaitTimeout
+                    SoleRecordExceeded].freeze
         TYPES = %w[Boolean Integer BigInteger Float Decimal String Date DateTime].freeze
 
         # The first that matches decides; nil for a module, which is reported

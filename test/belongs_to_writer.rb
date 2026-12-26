@@ -309,4 +309,91 @@ test "a column of the same name on another model keeps its writer" do
   assert_equal "bob", a.author
 end
 
+# Two associations of one table: a join is of one of them.
+test "eager_load joins a table for one association, and a condition by another raises" do
+  ann = user("ann of eager")
+  sue = user("sue of eager")
+  c = Comment.new(body: "eager", article: article("one"), author: ann)
+  c.sponsor = sue
+  c.save!
+  both = Comment.eager_load(:author, :sponsor).where(body: "eager").to_a
+  assert_equal ["ann of eager", "sue of eager"], [both[0].author&.name, both[0].sponsor&.name]
+  assert_equal 1, Comment.eager_load(:author, :sponsor).where(author: { name: "ann of eager" }).count
+  assert_equal 1, Comment.eager_load(:sponsor, :author).where(sponsor: { name: "sue of eager" }).count
+  assert_equal 1, Comment.joins(:author).eager_load(:author).where(author: { name: "ann of eager" }).count
+  words = "sponsor: the query joins users for another association, and a table is joined only once " \
+          "(tables are not aliased; use a JOIN clause String)"
+  [-> { Comment.eager_load(:author, :sponsor).where(sponsor: { name: "sue of eager" }) },
+   -> { Comment.where(sponsor: { name: "sue of eager" }).eager_load(:author, :sponsor) },
+   -> { Comment.eager_load(:author, :sponsor).order(sponsor: { name: :asc }) },
+   -> { Comment.joins(:author).where(sponsor: { name: "sue of eager" }) },
+   -> { Comment.where(sponsor: { name: "sue of eager" }).joins(:author) },
+   -> { Comment.joins(:author).merge(Comment.where(sponsor: { name: "sue of eager" })) }].each do |query|
+    assert_equal words, assert_raises("ArgumentError") { query.call }
+  end
+  rel = Comment.where(sponsor: { name: "sue of eager" })
+  before = rel.to_sql
+  assert_raises("ArgumentError") { rel.eager_load(:author) }
+  assert_equal before, rel.to_sql
+  assert_equal 1, rel.eager_load(:sponsor).count
+  # A comment's parent is a comment: preloaded, never joined.
+  assert_equal 1, Comment.eager_load(:parent).where(body: "eager").to_a.size
+end
+
+test "an association is held to its table only while a condition or the order goes by it" do
+  c = Comment.new(body: "held", article: article("one"), author: user("ann of held"))
+  c.sponsor = user("sue of held")
+  c.save!
+  sponsor = { name: "sue of held" }
+  by = { name: :asc }
+
+  # A call that raised leaves nothing behind.
+  rel = Comment.where(body: "held")
+  assert_raises("ArgumentError") { rel.order({ sponsor: by }, "x y z") }
+  assert_raises("ArgumentError") { rel.reorder({ sponsor: by }, "x y z") }
+  assert_raises("ArgumentError") { rel.where(sponsor: sponsor, body: Arel.sql("1")) }
+  assert_raises("ArgumentError") { rel.where.not(sponsor: { name: "x", id: Arel.sql("1") }) }
+  assert_equal 1, rel.joins(:author).count
+  kept = Comment.order(sponsor: by)
+  assert_raises("ArgumentError") { kept.reorder("x y z") }
+  assert_raises("ArgumentError") { kept.joins(:author) }
+
+  # Nor does what was taken back.
+  held = Comment.where(body: "held")
+  assert_equal 1, held.dup.order(sponsor: by).reorder(:id).joins(:author).count
+  assert_equal 1, held.dup.order(sponsor: by).reorder(nil).joins(:author).count
+  assert_equal 1, held.dup.order(sponsor: by).unscope(:order).joins(:author).count
+  assert_equal 1, Comment.where(sponsor: sponsor, body: "held").unscope(where: "users.name").joins(:author).count
+  assert_equal 1, Comment.where(sponsor: sponsor).rewhere(nil).where(body: "held").joins(:author).count
+  assert_equal 1, Comment.where(sponsor: sponsor).merge(Comment.unscope(:where).joins(:author)).where(body: "held").count
+  by_author = Comment.joins(:author).where(author: { name: "ann of held" })
+  assert_equal 1, Comment.where(sponsor: sponsor).merge(by_author).count
+  assert_equal 1, held.dup.order(sponsor: by).merge(Comment.reorder(:id).joins(:author)).count
+
+  # What is still there holds it, folded into one term or not.
+  [-> { Comment.where(sponsor: sponsor).order(sponsor: by).reorder(:id).joins(:author) },
+   -> { Comment.where(sponsor: sponsor).order(sponsor: by).unscope(:where).joins(:author) },
+   -> { Comment.where(sponsor: sponsor, body: "held").unscope(where: :body).joins(:author) },
+   -> { Comment.order(sponsor: by).reverse_order.joins(:author) },
+   -> { Comment.order(:id).reorder(sponsor: by).joins(:author) },
+   -> { Comment.where.not(sponsor: sponsor).joins(:author) },
+   -> { Comment.where(sponsor: sponsor, body: "held").invert_where.joins(:author) },
+   -> { Comment.where(sponsor: sponsor).or(Comment.where(body: "held")).joins(:author) },
+   -> { Comment.where(body: "held").or(Comment.where(sponsor: sponsor)).joins(:author) },
+   -> { Comment.joins(:author).where(body: "held").or(Comment.where(sponsor: sponsor)) },
+   -> { Comment.where(sponsor: sponsor).dup.joins(:author) },
+   -> { Comment.order(sponsor: by).dup.joins(:author) },
+   -> { Comment.joins(:author).merge(Comment.order(sponsor: by)) },
+   -> { Comment.where(sponsor: sponsor).merge(Comment.joins(:author)) }].each do |query|
+    message = assert_raises("ArgumentError") { query.call }
+    assert message.start_with?("sponsor: the query joins users for another association")
+  end
+
+  # A merge that is refused changes nothing.
+  rel = Comment.where(sponsor: sponsor).order(:id)
+  before = rel.to_sql
+  assert_raises("ArgumentError") { rel.merge(Comment.unscope(:order).where(body: "x").joins(:author)) }
+  assert_equal [before, ["sue of held"]], [rel.to_sql, rel.binds]
+end
+
 Cybertrain::Test.run!

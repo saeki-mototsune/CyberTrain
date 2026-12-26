@@ -1,5 +1,5 @@
 ---
-source_sha256: 16e8f10945ae7c81cf00cc6786d1eaf8ad5429d3f7f76669dfc29f6a8672725d
+source_sha256: eb8cd788a7820bbfae56a03d4f81efbab9026001d4ff3498851af5357ed46925
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -477,7 +477,7 @@ end
 >   end
 > ```
 >
-> ビューの `article.comments.size` は先読みしたコメントから答えます。Rails の `where(created_at: from..)` はここでは `where_between` です。`where` の Hash の中の Range は Integer の端を取るからです（[条件と検索](models.md#conditions-and-finders)）。
+> ビューの `article.comments.size` は先読みしたコメントから答えます。`where_between` は両端を別々に受け取り、開いた端には nil を渡します。Rails の `where(created_at: from..)` も使えます（[条件と検索](models.md#conditions-and-finders)）。
 
 <!-- step 12 #test stage: ビルド時 · `cybertrain test` -->
 ## テストする

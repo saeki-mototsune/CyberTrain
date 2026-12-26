@@ -347,7 +347,7 @@ follows the rule even where a probe passes.
 | In the HTTP layer and its tests, a call that always answers nil is a statement, its result asserted after, never an argument (`dropped = res.drop_header(...)`, then `assert_nil dropped`) | 126 | spinel-http since 2026-11-23 (its NOTES.md rule 1) | spinel-http's test/http_response.rb under upstream 2026.10.25 (spinel-http's CI) | F |
 | `exit` only on the main thread: a feeds supervisor sets a flag the main thread acts on | 91 | background/supervisor.rb, roles/feeds.rb | test/feeds_exit.rb | T |
 | `Logger#write_now` writes with `@io.write`; the console flushes after each prompt | 78, 83 | logger.rb, console.rb | test/logger_flush.rb, test/main_console.rb; test/logger_tls.rb was written for 78 and no longer fails without it (status 78) | K, M |
-| Integer-only Ranges: a Time range is `where_between`; `time_tag`'s `format:` (and `I18n.l`) walks the pattern itself instead of calling `strftime` with a built one | 86, 96 | relation.rb, validator.rb, template/helpers.rb, strftime.rb | test/relation_where.rb, test/validators.rb, test/helpers.rb | Q, V |
+| Integer-only Ranges in the validator options (`where` takes any ends); `time_tag`'s `format:` (and `I18n.l`) walks the pattern itself instead of calling `strftime` with a built one | 86, 96 | validator.rb, template/helpers.rb, strftime.rb | test/validators.rb, test/helpers.rb | Q, V |
 | A helper that only raises and stands in for a typed lambda names a typed value after its `raise` (`Console.unknown_model`, `Console.unknown_record`) | 124 | console.rb; generator/console_emitter.rb emits the calls | test/console.rb (the rescuing-caller case), which does not compile without the values | AY |
 | A program that requires a middleware exercises it | 36 | every test that requires `cybertrain/application` | test/application.rb, test/db_integration.rb, test/health.rb | rule 36 |
 
@@ -831,8 +831,9 @@ decision, and 77 explicitly retires a workaround.
     On 2026.11.04.7026 neither part reproduces in a probe (status 43): the
     accessor's writer is found on a boxed receiver beside another class's
     `def body=`, and a writer calling a `Cast.time_or_nil`-shaped helper
-    with a Time compiles. Generated models keep `attr_accessor` all the
-    same.
+    with a Time compiles. Generated models rely on it for the casting
+    writers of date, datetime and normalized columns (and enums); the other
+    columns keep `attr_writer`.
     Kept until docs/spinel-feedback.md rule 43 is closed.
 44. `break` out of a block whose `yield` sits inside a `begin/rescue` is
     rejected at compile time ("unsupported expression: BreakNode"); the same
@@ -1640,12 +1641,13 @@ decision, and 77 explicitly retires a workaround.
     through a boxed parameter is not matched by `when Range` (a String
     Range was not matched either in the spike's test program when this was
     found; in a 2026-11-15 probe on the same build it is matched from a
-    Hash value and through a boxed parameter, status 86). So
-    `where(col: a..b)` (phase 2, relation.rb) accepts Integer ends only and
-    other bounds go through `where_between(col, from, to)`; the validator
-    options `inclusion: { in: }` and `exclusion: { in: }` take an Integer
-    Range or an Array (validator.rb; docs/spinel-feedback.md Q).
-    Kept until docs/spinel-feedback.md Q is closed.
+    Hash value and through a boxed parameter, status 86).
+    Closed for `where` (docs/spinel-feedback.md Q): `where(col: a..b)`
+    (relation.rb) takes Integer, Float, String, Time and Date ends, and
+    test/relation_rails_where.rb compiles them. The validator options
+    `inclusion: { in: }` and `exclusion: { in: }` still take an Integer
+    Range or an Array (validator.rb), and for them the rule is kept until
+    docs/spinel-feedback.md Q is closed.
 
 87. Class methods added to a core class from Ruby source compile and
     dispatch: `class Time; def self.iso8601(text) ...` is reached by

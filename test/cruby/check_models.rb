@@ -84,6 +84,8 @@ test "a method a class, a record, a relation or an Array of records does not hav
   assert_found "model-undefined-method", [
     ["Article.recnt.to_a", 'Article has no class method "recnt"', "Article.recent.to_a"],
     ["Article.first.titel", 'Article has no method "titel"', "Article.first.title"],
+    ["Article.find(1).titel", 'Article has no method "titel"', "Article.find(1).title"],
+    ["Comment.find(Comment.first.article_id).boddy", 'Comment has no method "boddy"', "Comment.find(Comment.first.article_id).body"],
     ["Article.first.titel = 1", 'Article has no method "titel="', "Article.first.title = 1"],
     ["Article.recent.new(title: \"x\")", 'a relation of Article has no method "new"', "Article.recent.build(title: \"x\")"],
     ["Article.recent.map { |one| one.id }", 'a relation of Article has no method "map"',
@@ -105,7 +107,7 @@ end
 test "in a model's own code, a controller's, a job's and a task's" do
   app = CheckApp.of("blog", "app/models/comment.rb" => ["  belongs_to :article\n", "  belongs_to :article\n  def head = boddy\n"],
                             "app/controllers/articles_controller.rb" => ["    @comment = Comment.new\n",
-                                                                         "    @comment = Comment.new\n    @article.titel\n"],
+                                                                         "    @comment = Comment.new\n    @article.titel\n    Article.find(params[:id]).titel\n"],
                             "app/jobs/sweep_job.rb" => <<~RUBY,
                               class SweepJob < Cybertrain::Job
                                 def perform(_id) = Article.old.delete_all
@@ -113,6 +115,7 @@ test "in a model's own code, a controller's, a job's and a task's" do
                             RUBY
                             "lib/tasks/tidy.rake" => "task :tidy do\n  Article.old\nend\n")
   assert_equal ["app/controllers/articles_controller.rb:60 error model-undefined-method: Article has no method \"titel\"",
+                "app/controllers/articles_controller.rb:61 error model-undefined-method: Article has no method \"titel\"",
                 "app/jobs/sweep_job.rb:2 error model-undefined-method: Article has no class method \"old\"",
                 "app/models/comment.rb:10 error model-undefined-method: Comment has no method \"boddy\"",
                 "lib/tasks/tidy.rake:2 error model-undefined-method: Article has no class method \"old\""], app.findings
@@ -158,6 +161,18 @@ test "a column or an association the model does not have" do
     ["Article.order(:titel)", article, "Article.order(:title)"],
     ["Article.order(titel: :desc)", article, "Article.order(title: :desc)"],
     ["Article.order(\"id, titel DESC\")", article, "Article.order(\"id, title DESC\")"],
+    ["Article.order(:id, :titel)", article, "Article.order(:id, :title)"],
+    ["Article.order(:id, titel: :desc)", article, "Article.order(:id, title: :desc)"],
+    ["Article.order(\"LOWER(titel) DESC NULLS LAST\")", article, "Article.order(\"LOWER(title) DESC NULLS LAST\")"],
+    ["Article.reorder(:titel)", article, "Article.reorder(:title)"],
+    ["Article.in_order_of(:titel, [\"x\"])", article, "Article.in_order_of(:title, [\"x\"])"],
+    ["Article.rewhere(titel: \"x\")", article, "Article.rewhere(title: \"x\")"],
+    ["Article.merge(where: { titel: \"x\" })", article, "Article.merge(where: { title: \"x\" })"],
+    ["Article.joins(:comments).order(comments: { boddy: :asc })", 'the table comments has no column "boddy"',
+     "Article.joins(:comments).order(comments: { body: :asc })"],
+    ["Article.eager_load(:coments)", 'Article has no association "coments" that eager_load takes',
+     "Article.eager_load(:comments)"],
+    ["Article.unscoped.where(titel: \"x\")", article, "Article.unscoped.where(title: \"x\")"],
     ["Article.pluck_str(:titel)", article, "Article.pluck_str(:title)"],
     ["Article.pluck(:id, :titel)", article, "Article.pluck(:id, :title)"],
     ["Article.select(:id, :titel)", article, "Article.select(:id, :title)"],
@@ -174,7 +189,15 @@ test "a column or an association the model does not have" do
     ["Article.joins(:comments).where(comments: { boddy: \"x\" })", 'the table comments has no column "boddy"',
      "Article.joins(:comments).where(comments: { body: \"x\" })"],
     ["Article.first.touch(:read_at)", 'Article has no column "read_at"'],
-    ["Comment.where(article: 1)", "article is an association of Comment, not a column"]
+    ["Article.where(comments: 1)", "comments is an association of Article, not a column"],
+    ["Comment.order(article: :asc)", "article is an association of Comment, not a column"],
+    ["Comment.joins(:article).where(article: { titel: \"x\" })", 'the table articles has no column "titel"',
+     "Comment.joins(:article).where(article: { title: \"x\" })"],
+    ["Article.destroy_by(titel: \"x\")", article, "Article.destroy_by(title: \"x\")"],
+    ["Article.create_or_find_by!(titel: \"x\")", article, "Article.create_or_find_by!(title: \"x\")"],
+    ["Article.count(:titel)", article, "Article.count(:title)"],
+    ["Article.touch_all(:titel)", article, "Article.touch_all(:title)"],
+    ["Article.delete_by(titel: \"x\")", article, "Article.delete_by(title: \"x\")"]
   ]
 end
 
@@ -195,19 +218,21 @@ test "a query written as its method refuses it" do
     ["Article.where(id: 1).pluck(:cover_byte_size)", "pluck takes two or more columns",
      "Article.where(id: 1).pluck_int(:cover_byte_size)"],
     ["Article.first(3)", "first takes no argument, not 1", "Article.limit(3).to_a"],
-    ["Article.order(\"LOWER(title)\")", 'order takes `column [ASC|DESC]`, not "LOWER(title)"', "Article.order_sql(\"LOWER(title)\")"],
+    ["Article.order(\"LENGTH(title) + 1\")", 'order takes `column [ASC|DESC]`, not "LENGTH(title) + 1"',
+     "Article.order(Arel.sql(\"LENGTH(title) + 1\"))"],
+    ["Article.reorder(:id, \"title; x\")", 'reorder takes `column [ASC|DESC]`, not "title; x"',
+     "Article.reorder(:id, Arel.sql(\"title; x\"))"],
+    ["Article.joins(:comments).order(comments: { id: :up })", 'order takes :asc or :desc, not "up"'],
     ["Article.select { |one| one.id }", "select takes the names of columns, not a block",
      "Article.all.to_a.select { |one| one.id }"],
-    ["Article.where(id: 1).update_all(\"title = 'x'\")", "update_all takes a Hash of columns, not SQL",
-     "Article.where(id: 1).update_all_sql(\"title = 'x'\")"],
-    ["Article.find_each(batch_size: 10) { |one| one.id }", "find_each has no keyword batch_size:, only batch:",
-     "Article.find_each(batch: 10) { |one| one.id }"],
+    ["Article.find_each(size: 10) { |one| one.id }",
+     "find_each has no keyword size:, only batch_size:, batch:, start:, finish:, order:"],
+    ["Article.find", "find takes 1 or more arguments, not 0"],
     ["Article.last(3)", "last takes no argument, not 1"],
-    ["Article.where([\"title = ?\", \"x\"])", "where takes a Hash or a SQL String"],
-    ["Article.where(\"id IN (?)\", [1, 2])", "an Array is no value for a `?`: it is not expanded"],
-    ["Article.where.not(\"title = 'x'\")", "not takes a Hash of columns, not SQL"],
+    ["Article.where(:title)", "where takes a Hash, a SQL String or an Array of a SQL String and its values"],
+    ["Article.having_sql(\"COUNT(*) IN (?)\", [[1, 2]])", "an Array is no value for a `?`: having_sql does not expand it"],
     ["Article.order(title: :up)", 'order takes :asc or :desc, not "up"'],
-    ["Article.count(:title)", "count takes no argument, not 1"]
+    ["Article.count(:title, :id)", "count takes 0 to 1 arguments, not 2"]
   ]
 end
 
@@ -221,9 +246,28 @@ test "an enum's label, and a json, an encrypted and an exact_decimal column" do
     ["Sample.first.update_columns({})", "update_columns takes at least one attribute"],
     ["Sample.all.update_all({})", "update_all takes at least one attribute"],
     ["Sample.where(extras: {})", "where on the json column extras: its stored text is no value to compare"],
+    ["Sample.merge(word: \"w\")", 'merge takes the parts of a query, not "word"'],
+    ["Sample.rewhere(extras: {})", "rewhere on the json column extras: its stored text is no value to compare"],
+    ["Sample.in_order_of(:secret, [\"x\"])", "in_order_of on the encrypted column secret: no two of its cells are alike"],
     ["Sample.where(secret: \"x\")", "where on the encrypted column secret: no two of its cells are alike"],
     ["Sample.sum_float(:price)", "sum_float on the exact_decimal column price"]
   ], SAMPLE
+end
+
+# --- query-request-sql -----------------------------------------------------------------------
+
+test "a list of the request as a query's one condition is SQL text; under a column's name it is none" do
+  bad = ["Article.where(params.list(:ids))", "Article.exists?(params.list(:ids))", "Article.find_by(params.list(:ids).compact)",
+         "Article.where(id: 1).delete_by(params.require(:article).list(:ids))", "Article.where.not(params.nested(:a).list(:b))"]
+  good = ["Article.where(id: params.list(:ids))", "Article.where(\"id IN (?)\", params.list(:ids))", "Article.find(params.list(:ids))",
+          "Article.where(params.list(:ids).map { |id| id })", "Article.exists?(params[:id])", "Article.where(ids.list(:ids))",
+          "Article.where([\"id IN (?)\", params.list(:ids)])", "Article.where(params.list(:ids).size)"]
+  lines = (bad + good).each_with_index.map { |line, at| "  def line#{at}\n    #{line}\n  end\n" }.join
+  app = CheckApp.of("blog", "app/controllers/articles_controller.rb" => ["  private\n", "#{lines}  private\n\n  def ids = params\n"])
+  found = app.report.findings.select { |finding| finding.rule == "query-request-sql" }
+  assert_equal bad.size, found.size
+  assert_equal ["warning"], found.map(&:severity).uniq
+  assert_includes found.first.message, "where takes the first text of an Array for SQL"
 end
 
 # --- model-unassignable-key ------------------------------------------------------------------
@@ -251,6 +295,12 @@ end
 test "silent: queries in every form they may have" do
   assert_silent [
     "Article.where(id: [1, 2]).where(id: 1..5).where(title: nil).where(\"id\" => 1)", "Article.where(rowid: 1).order(\"ROWID desc\")",
+    "Article.where([\"title = ?\", \"x\"])", "Article.where(\"id IN (?)\", [1, 2])", "Article.where.not(\"title = 'x'\")",
+    "Article.where(\"id > :min\", min: 1)", "Article.find_by(\"title = ?\", \"x\")", "Article.exists?([\"title = ?\", \"x\"])",
+    "Article.delete_by(\"title = ?\", \"x\")", "Article.where(created_at: Time.now..)", "Article.where(title: [\"x\", nil])",
+    "Comment.where(article: 1)", "Comment.where(article: Article.first)", "Comment.where.not(article: [Article.first, nil])",
+    "Comment.find_or_create_by(article: Article.first)", "Comment.joins(:article).where(article: { title: \"x\" })",
+    "Article.joins(:comments).where(comments: { article: Article.first })", "Article.where(id: Comment.select(:article_id))",
     "Article.where(\"title = ? AND id > ?\", \"x\", 1)", "Article.where_sql(\"id > ?\", [1])", "Article.where(TITLE: \"x\")",
     "Article.joins(:comments).where(comments: { commenter: \"x\", id: 1 })", "Article.order(\"title, id DESC\").order(id: \"DESC\")",
     "Article.joins(\"JOIN comments ON comments.article_id = articles.id\")", "Article.includes(comments: { article: [:comments] })",
@@ -261,8 +311,53 @@ test "silent: queries in every form they may have" do
     "Article.exists?(1)", "Article.exists?(title: \"x\")", "Article.recent.any?", "Article.first.update!(title: \"x\")",
     "Article.first.destroy!",
     "Article.find_or_create_by(title: \"x\") { |one| one.body = \"y\" }", "Article.transaction { Article.count }",
+    "Article.order(:title, :id).order(\"articles.title DESC, LOWER(title), id\").first",
+    "Article.joins(:comments).order(comments: { id: :desc }).order(\"comments.body\").to_a",
+    "Article.order([:title, nil], id: :asc).order(\"title COLLATE NOCASE NULLS FIRST\").reorder(nil).to_a",
+    "Article.order(Arel.sql(\"LENGTH(title) + 1\")).where(Arel.sql(\"id > 0\")).pluck(:id, Arel.sql(\"LENGTH(title)\"))",
+    "Article.where(id: 1).update_all(title: Arel.sql(\"UPPER(title)\"))", "Article.order(:id).reverse_order.first",
+    "Article.where(id: 1).rewhere(id: 2).unscope(:order, :limit, where: :id).to_a", "Article.recent.unscoped.count",
+    "Article.where(title: \"x\").invert_where.count", "Article.in_order_of(:title, [\"b\", \"a\"], filter: false).to_a",
+    "Article.excluding(Article.first, Article.all).without(1, [2]).to_a", "Article.select(:id).select(:title).to_a",
+    "Article.merge(Article.where(id: 1)).merge(where: { id: 2 }, order: :id, limit: 1).to_a", "Article.joins(:comments).merge(Comment.where(body: \"x\")).to_a",
+    "Article.eager_load(comments: :article).references(:comments).where(comments: { id: 1 }).to_a",
+    "Article.where(id: 1).update_all(\"title = 'x'\")", "Article.update_all([\"title = ?\", \"x\"])",
+    "Article.find_each(batch_size: 10, start: 1, order: :desc) { |one| one.title }", "Article.count(:title)", "Article.count(:all)",
+    "Article.find_in_batches { |all| all.each { |one| one.title } }", "Article.in_batches(of: 5) { |some| some.recent.count }",
+    "Article.in_batches.update_all(title: \"x\")", "Article.in_batches(of: 5).each_record { |one| one.title }",
+    "Article.in_batches.map { |some| some.count }", "Article.in_batches.each_with_index { |some, at| some.update_all(title: at.to_s) }",
+    "Article.find(1, 2).map(&:title)", "Article.find([1, 2]).each { |one| one.title }", "ids = [1]\n  Article.find(ids).each { |one| one.title }",
+    "Article.find(*[1, 2]).size", "Article.take(2).size", "Article.find(ENV.fetch(\"IDS\").split(\",\").map(&:to_i)).map { |one| one.title }",
+    "list = ENV.fetch(\"IDS\").split(\",\")\n  Article.find(list.uniq).each { |one| one.title }", "Article.find(Rows.selected).each { |one| one.title }",
+    "Article.find(Rows.id_list).size", "Article.find(JSON.parse(ENV.fetch(\"IDS\"))).each { |one| one.title }",
+    "Article.find(JSON.parse(ENV.fetch(\"IDS\"))[0]).title", "Article.find(Rows.any).size", "Article.take(Rows.any).size", "Article.take!.title", "Article.second.title",
+    "Article.where(title: \"x\").first_or_create!(body: \"y\") { |one| one.title = \"z\" }.title",
+    "Comment.create_or_find_by(article: Article.first).body", "Article.find_or_create_by!(title: \"x\").title",
+    "Article.find_sole_by(title: \"x\").title", "Article.sole.title", "Article.destroy_by(title: \"x\").size",
+    "Article.where(id: 1).touch_all(:created_at, time: Time.now)", "Article.destroy(1)", "Article.delete([1, 2])",
+    "Article.update(1, title: \"x\").title", "Article.insert({ title: \"x\" })", "Article.upsert({ title: \"x\" }, unique_by: :title)",
+    "Article.sanitize_sql_like(\"x\")", "Article.first.with_lock { 1 }",
     "Article.where(title: %w[a b]).ids", "Article.all.first.comments.where(body: \"x\").count"
   ]
+end
+
+test "silent: batches, writes, ends of dates and conditions of a joined table, as Rails spells them" do
+  assert_silent [
+    "Article.find_each(&:touch)", "Article.in_batches.destroy_all",
+    "Article.in_batches(of: 5, start: 1, finish: 9, order: :desc) { |b| b.delete_all }",
+    "Article.upsert({ id: 1, title: \"x\" }, conflict: [:id], update: { title: \"excluded.title\" })",
+    "Article.first.comments.find_or_create_by(body: \"x\")",
+    "Article.first.comments.where(body: \"x\").first_or_initialize(commenter: \"y\").body",
+    "Article.where(created_at: Date.today.., updated_at: ...Time.now)", "Comment.where(article_id: Article.recent.limit(5))",
+    "Article.where(\"title LIKE :q OR body LIKE :q\", q: \"%x%\")", "Article.where([\"id IN (?)\", [1]])",
+    "Comment.joins(:article).where(\"articles.title\" => \"x\").count", "Comment.joins(:article).where.not(\"articles.id\": [1, nil]).first",
+    "Comment.joins(:article).order(\"articles.title DESC\").first&.body", "Comment.merge(Comment.order(:body)).last!.body",
+    "Article.joins(:comments).merge(Comment.order(:body)).distinct", "Article.eager_load(:comments).order(\"comments.id\")",
+    "Article.order(nil)", "Article.order(created_at: \"desc\")", "Article.order([\"title desc\", :id])",
+    "Article.unscope(where: [:title, :id])", "Article.unscope(:select, :joins, :lock)", "Article.excluding([Article.first], nil)",
+    "Article.destroy_by(\"title = ?\", \"x\")", "Article.touch_all(time: Time.now) + 1", "Article.first.with_lock { 5 } + 1",
+    "Article.find(params[:id]).title", "Article.find(\"1\", \"2\").first.title", "Article.where(id: 1).lock.first&.title"
+  ], SAMPLE
 end
 
 test "silent: enums, a subclass, a concern, a store, an attribute, a scope on a scope" do

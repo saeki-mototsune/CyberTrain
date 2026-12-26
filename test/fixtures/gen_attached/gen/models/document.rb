@@ -7,7 +7,6 @@ class DocumentRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Document.new }
   def record_column_names = Document.column_names
   def same_relation = DocumentRelation.new(@table)
-  def create_record(attrs) = Document.create(attrs)
   def build_record(attrs) = Document.new(attrs)
   def record_class_name = "Document"
   def check_include(path) = DocumentRelation.check_include_path(path)
@@ -54,6 +53,7 @@ class DocumentRelation < Cybertrain::Relation
 
   def with_attached_file = (add_include(:file_attachment); self)
 end
+Cybertrain::Relation.model_table__where("documents", DocumentRelation.new("documents"))
 
 class Document < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -252,9 +252,9 @@ class Document < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("documents", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("documents", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def reset_association_caches

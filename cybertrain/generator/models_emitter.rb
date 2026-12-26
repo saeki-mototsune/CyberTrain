@@ -182,7 +182,7 @@ module Cybertrain
         name = sub.name
         src = +"\n"
         src << emit_relation(name, table, sub.scopes, validated.plans, validated.encrypted_columns, validated.enums,
-                             validated.locking_column, validated.normalizes, validated.attachments)
+                             validated.locking_column, validated.normalizes, validated.attachments, sub.chain)
         src << "\n"
         src << "class #{name} < #{sub.parent}\n"
         src << "  extend Cybertrain::RelationDelegation\n"
@@ -222,6 +222,8 @@ module Cybertrain
         src << "    rec.save!\n"
         src << "    rec\n"
         src << "  end\n"
+        src << "\n"
+        src << emit_sti_bulk_writes(sub.chain[0], name, table, validated.enums).chomp
         unless sub.view_methods.empty?
           src << "\n"
           src << "  def call_view_method(name)\n"
@@ -464,10 +466,11 @@ module Cybertrain
       end
 
       def self.emit_relation(model, table, scopes, plans, encrypted, enums = ModelInfo.no_enums, locking = "",
-                             normalizes = AttributesScan.no_normalizes, attachments = AttachmentInfo.none)
+                             normalizes = AttributesScan.no_normalizes, attachments = AttachmentInfo.none,
+                             chain = Array.new(0) { "" })
         src = +""
         src << "class #{model}Relation < Cybertrain::Relation\n"
-        src << emit_typed_relation_hooks(model)
+        src << emit_typed_relation_hooks(model, chain)
         src << emit_exact_relation(table)
         # The records `preloaded` keeps (includes, docs/design.md D47), seeded
         # with the model's type (NOTES rule 9).
@@ -483,6 +486,7 @@ module Cybertrain
         src << emit_encrypted_column(encrypted)
         src << emit_includes(model, plans)
         src << emit_join_path(model, table, plans)
+        src << emit_where_hooks(plans)
         src << emit_preload_association(plans, AttachmentEmitter.preload_branches(attachments))
         src << AttachmentEmitter.relation_methods(attachments)
         # The scopes, after a blank line (none: the file is unchanged).
@@ -490,6 +494,12 @@ module Cybertrain
         scopes.each { |scope| src << scope_relation_method(scope) }
         src << EnumEmitter.enum_relation_methods(model, enums)
         src << "end\n"
+        # A condition on the table, joined, asks this one for its columns.
+        # An STI subclass's Relation is not its table's.
+        return src unless chain.empty?
+
+        name = "\"#{table.name}\""
+        src << "Cybertrain::Relation.model_table__where(#{name}, #{model}Relation.new(#{name}))\n"
         src
       end
 
@@ -500,16 +510,21 @@ module Cybertrain
       # so `first` stays typed by the model and `dup` answers this class
       # (D72; a base-class method returning self is typed as the base:
       # NOTES rule 5).
-      def self.emit_typed_relation_hooks(model)
+      # `chain`: an STI subclass's class names, its table's model first
+      # (D164); empty for a table's model.
+      def self.emit_typed_relation_hooks(model, chain = Array.new(0) { "" })
         src = +"  include Cybertrain::TypedRelation\n"
         src << "\n"
         src << "  def record_from_row(row) = #{model}.from_row(row)\n"
         src << "  def empty_records = Array.new(0) { #{model}.new }\n"
         src << "  def record_column_names = #{model}.column_names\n"
         src << "  def same_relation = #{model}Relation.new(@table)\n"
-        src << "  def create_record(attrs) = #{model}.create(attrs)\n"
         src << "  def build_record(attrs) = #{model}.new(attrs)\n"
         src << "  def record_class_name = \"#{model}\"\n"
+        unless chain.empty?
+          src << "  def record_class_names__where = [#{chain.map { |n| "\"#{n}\"" }.join(", ")}]\n"
+          src << "  def whole_table__rewrite = #{model}.all\n"
+        end
         src << "  def check_include(path) = #{model}Relation.check_include_path(path)\n"
         src << "  def join_through(path, kind) = #{model}Relation.join_path(path, kind, join_fragments, join_table_names)\n"
         src << "\n"
@@ -669,14 +684,13 @@ module Cybertrain
         # dictionary key.
         src << "  def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name(\"#{Inflector.underscore(model)}\", attr)\n"
         src << "\n"
-        # Plain attr_writer, on purpose: not typed `def x=(v)` writers.
-        # Under Spinel a `def x=` on one class breaks the run-time dispatch
-        # of an `attr_accessor :x` on another (NOTES rule 43) -- a column
-        # named body or status would take Response#body= / #status= down
-        # with it -- and column names are the app's to choose. Probed on
-        # Spinel 2026.09.12: a Time assigned through the raw writer to a
-        # nullable datetime ivar reads back intact once load_row has typed
-        # the ivar via Cast.time_or_nil, so rule 7 does not bite this shape.
+        # Plain attr_writer, on purpose, but for the normalized, date and
+        # datetime columns, whose `def x=(value)` casts (AttributesEmitter.
+        # column_writers). On older builds of Spinel a `def x=` on one class
+        # broke the run-time dispatch of an `attr_accessor :x` on another: a
+        # column named body or status would have taken Response#body= down
+        # with it. That no longer reproduces (NOTES rule 43), and those
+        # writers rely on it; the other columns need no cast here.
         #
         # A column named like a method the framework calls on the record
         # (Ident::RESERVED_COLUMN_NAMES) or like a Ruby keyword reads as
@@ -699,6 +713,7 @@ module Cybertrain
         # confirmation: true`); Spinel cannot (docs/design.md D145).
         src << "  attr_accessor #{virtuals.map { |n| ":#{n}" }.join(", ")}\n" unless virtuals.empty?
         src << "\n" unless symbols.empty? && virtuals.empty?
+        src << AttributesEmitter.column_writers(def_writers.reject { |n| enum_names.include?(n) })
         table.columns.each do |c|
           next if enum_names.include?(c.name)
 
@@ -861,14 +876,18 @@ module Cybertrain
       # (a Relation's pager), `to_sql`, and the Array-like readers `to_a`,
       # `each`, `size`, `empty?`, which Rails' model class does not answer
       # either.
-      DELEGATED = %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
-                     find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
+      DELEGATED = %w[where where_like where_between order order_sql reorder in_order_of
+                     rewhere invert_where excluding without unscope unscoped merge eager_load references
+                     limit offset distinct none select ids find find_by find_by! delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
                      destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
                      maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                      maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                      sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload
                      where_sql pluck_str pluck_int pluck_float count_by count_by_sql sum_int sum_float increment lock joins
-                     left_outer_joins left_joins]
+                     left_outer_joins left_joins
+                     destroy_by find_sole_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
+                     first_or_create! first_or_initialize first! last! second third take take! sole touch_all
+                     find_in_batches in_batches]
 
       def self.emit_persistence(model, table, scopes, encrypted, enums = ModelInfo.no_enums)
         src = +""
@@ -891,7 +910,7 @@ module Cybertrain
       # decimal columns that declare a scale) and ENCRYPTED_COLUMNS (the
       # model's `encrypts` columns, refused by the bulk writes) -- and insert_all, insert_all! and
       # upsert_all, each one call of Cybertrain::Model.insert_all_into, and
-      # upsert, one call of Cybertrain::Model.upsert_into with the same
+      # upsert, one call of Cybertrain::Model.upsert_row__bulk with the same
       # constants (so it casts by type and refuses an encrypted column)
       # (docs/design.md D46). The empty containers come from typed helpers
       # (NOTES rule 9).
@@ -923,8 +942,27 @@ module Cybertrain
         rows = enums.empty? ? "rows" : "#{model}.enum_rows(rows)"
         attrs = enums.empty? ? "attrs" : "#{model}.enum_row(attrs)"
         src << EnumEmitter.enum_bulk_methods(model, enums)
-        head = "    Cybertrain::Model.insert_all_into(\"#{table.name}\", #{rows}, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,\n"
+        src << emit_bulk_methods(table, rows, attrs, "COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS")
+        src
+      end
+
+      # The bulk writes of an STI subclass: the table's model's, whose rows
+      # get the class's name as their `type` unless they have one, as in
+      # Rails (InsertAll#resolve_sti).
+      def self.emit_sti_bulk_writes(model, name, table, enums)
+        rows = "Cybertrain::Model.sti_rows__bulk(rows, \"#{name}\")"
+        attrs = "Cybertrain::Model.sti_row__bulk(attrs, \"#{name}\")"
+        rows = "#{model}.enum_rows(#{rows})" unless enums.empty?
+        attrs = "#{model}.enum_row(#{attrs})" unless enums.empty?
+        emit_bulk_methods(table, rows, attrs, "#{model}::COLUMN_TYPES, #{model}::DECIMAL_SCALES, #{model}::ENCRYPTED_COLUMNS")
+      end
+
+      # insert_all, insert_all!, upsert_all and upsert, given the source of
+      # their rows and of the table's three constants.
+      def self.emit_bulk_methods(table, rows, attrs, constants)
+        head = "    Cybertrain::Model.insert_all_into(\"#{table.name}\", #{rows}, #{constants},\n"
         pad = "                                      "
+        src = +""
         src << "  def self.insert_all(rows, returning: [:id], record_timestamps: true)\n"
         src << head << pad << "returning, record_timestamps, :nothing, nil, nil)\n"
         src << "  end\n"
@@ -937,9 +975,9 @@ module Cybertrain
         src << head << pad << "returning, record_timestamps, :update, unique_by, update_only)\n"
         src << "  end\n"
         src << "\n"
-        src << "  def self.upsert(attrs, conflict:, update: {})\n"
-        src << "    Cybertrain::Model.upsert_into(\"#{table.name}\", #{attrs}, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,\n"
-        src << "                                  ENCRYPTED_COLUMNS)\n"
+        src << "  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)\n"
+        src << "    Cybertrain::Model.upsert_row__bulk(\"#{table.name}\", #{attrs}, conflict, update, unique_by, update_only,\n"
+        src << "                                       record_timestamps, #{constants})\n"
         src << "  end\n"
         src << "\n"
         src

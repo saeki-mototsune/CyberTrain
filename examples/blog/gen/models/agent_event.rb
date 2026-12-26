@@ -6,7 +6,6 @@ class AgentEventRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { AgentEvent.new }
   def record_column_names = AgentEvent.column_names
   def same_relation = AgentEventRelation.new(@table)
-  def create_record(attrs) = AgentEvent.create(attrs)
   def build_record(attrs) = AgentEvent.new(attrs)
   def record_class_name = "AgentEvent"
   def check_include(path) = AgentEventRelation.check_include_path(path)
@@ -38,6 +37,7 @@ class AgentEventRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("agent_events", AgentEventRelation.new("agent_events"))
 
 class AgentEvent < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -49,7 +49,19 @@ class AgentEvent < Cybertrain::Model
   def model_name = "AgentEvent"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("agent_event", attr)
 
-  attr_writer :agent_token_id, :token_name, :user_id, :tool_name, :tool_route, :record_key, :argument_names, :result, :status, :request_id, :ip_address, :finished_at, :created_at, :updated_at
+  attr_writer :agent_token_id, :token_name, :user_id, :tool_name, :tool_route, :record_key, :argument_names, :result, :status, :request_id, :ip_address
+
+  def finished_at=(value)
+    write_attribute(:finished_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def agent_token_id
     require_attribute!("agent_token_id")
@@ -799,9 +811,9 @@ class AgentEvent < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("agent_events", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("agent_events", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

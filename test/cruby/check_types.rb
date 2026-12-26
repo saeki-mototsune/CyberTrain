@@ -66,9 +66,12 @@ MODELS = %w[Article Comment User Sample LoudSample Mark].freeze
 # Every method of the tables of Results, on what has it. Each is called as a
 # method of Truths, and its value compared with the Type of its body.
 ARGUMENTS = {
-  "find" => "(1)", "find_by" => "(id: 1)", "find_by!" => "(id: 1)", "find_or_create_by" => "(word: \"w\")",
+  "find" => "(1)", "find_sole_by" => "(id: 1)", "destroy_by" => "(id: 0)", "touch_all" => "(:moment)",
+  "find_or_create_by!" => "(word: \"w\")", "create_or_find_by" => "(word: \"w\")", "create_or_find_by!" => "(word: \"w\")",
+  "find_by" => "(id: 1)", "find_by!" => "(id: 1)", "find_or_create_by" => "(word: \"w\")",
   "find_or_initialize_by" => "(word: \"w\")", "update_all" => "(word: \"w\")", "update_all_sql" => "(\"word = 'w'\")",
-  "increment" => "(:number)", "update_counters" => "({ number: 1 })", "sum_int" => "(:number)", "sum_float" => "(:ratio)",
+  "delete_by" => "(id: 0)", "increment" => "(:number)", "update_counters" => "({ number: 1 })",
+  "sum_int" => "(:number)", "sum_float" => "(:ratio)",
   "count_by" => "(:word)", "count_by_sql" => "(\"word\")", "sum_int_by" => "(:word, :number)",
   "sum_float_by" => "(:word, :ratio)", "pluck_int" => "(:number)", "pluck_str" => "(:word)", "pluck_float" => "(:ratio)",
   "page" => "(1)", "keyset_page" => "", "assign_attributes" => "(word: \"w\")", "decrement" => "(:number)",
@@ -82,12 +85,14 @@ BLOCKS = Hash.new("true").merge("sum" => "1", "sort_by" => "item.id", "min_by" =
 ONE = { string: '"ab"', time: "Time.now", date: "Date.today", integer: "3", float: "1.5" }.freeze
 
 def expressions
-  relation = Results::RECORD - %w[new] + Results::MAYBE_RECORD + Results::QUERY.keys + Results::LISTS.keys + %w[page keyset_page]
+  relation = Results::RECORD - %w[new sole] + Results::MAYBE_RECORD + Results::QUERY.keys + Results::LISTS.keys + %w[page keyset_page]
   found = relation.flat_map { |name| ["Sample.where(word: \"w\").#{call(name)}", "Sample.order(:id).#{call(name)}"] }
   found += (Results::RECORD + Results::MAYBE_RECORD + Results::QUERY.keys + Results::LISTS.keys)
            .select { |name| Types::Framework.delegated.include?(name) || Results::RECORD.include?(name) }
-           .reject { |name| name == "build" }.map { |name| "Sample.#{CLASS_CALLS[name] || call(name)}" }
-  found += Results::RECORDS.map { |name| "Mark.where(holder_id: 9).#{name}" }
+           .reject { |name| %w[build sole].include?(name) }.map { |name| "Sample.#{CLASS_CALLS[name] || call(name)}" }
+  found += ["Sample.limit(1).sole", "Sample.find(1)", "Sample.find([1])", "Sample.order(:id).find(1, 1)",
+            "Sample.take", "Sample.order(:id).take(1)"]
+  found += Results::RECORDS.map { |name| "Mark.where(holder_id: 9).#{call(name)}" }
   found += Types::Framework.chained.map { |name| "Sample.#{CHAINED.fetch(name)}" }
   found += (Results::RECORD_SELF + Results::RECORD_PLAIN.keys + Results::ALWAYS.keys - %w[! present? blank?]).map { |name| "Sample.first.#{call(name)}" }
   found += %w[word words number mood ratio rate price flag day moment extras article marks mark remember shout id calm?
@@ -96,7 +101,7 @@ def expressions
   found += ARRAY.values.map { |words| "Sample.all.to_a#{"." unless words.start_with?("[")}#{words}" }
   found += Results::PLAIN.flat_map { |kind, names| names.keys.map { |name| "#{ONE.fetch(kind)}.#{call(name)}" } }
   found += Results::CONSTANTS.flat_map { |name, methods| methods.keys.map { |method| "#{name}.#{call(method)}" } }
-  found + %w[LoudSample.named("loud").long Sample.long Sample.long.long Sample.longest Sample.all.dup Sample.calm LoudSample.first.bark LoudSample.first
+  found + %w[LoudSample.named("loud").long Sample.long Sample.long.long Sample.longest Sample.all.dup Sample.unscoped Sample.long.unscoped Sample.calm LoudSample.first.bark LoudSample.first
              LoudSample.all LoudSample.all.named("loud") LoudSample.long Mark.first.holder Sample.first.article.comments Sample.first&.article&.title]
 end
 
@@ -110,6 +115,10 @@ CHAINED = {
   "joins" => "joins(:article)", "left_joins" => "left_joins(:article)", "left_outer_joins" => "left_outer_joins(:article)",
   "missing" => "where.missing(:article)", "associated" => "where.associated(:article)", "lock" => "lock", "none" => "none",
   "having_sql" => "having_sql(\"COUNT(*) > ?\", [0])", "or" => "where(id: 1).or(Sample.where(id: 2))",
+  "reorder" => "reorder(:word)", "reverse_order" => "order(:word).reverse_order",
+  "in_order_of" => "in_order_of(:word, [\"w\"])", "rewhere" => "rewhere(word: \"w\")", "invert_where" => "invert_where",
+  "excluding" => "excluding(9)", "without" => "without(9)", "unscope" => "unscope(:order)",
+  "merge" => "merge(Sample.where(word: \"w\"))", "eager_load" => "eager_load(:article)", "references" => "references(:articles)",
   "preloaded" => "all.preloaded([])", "<<" => "first.marks << Mark.new"
 }.freeze
 ARRAY = {
@@ -250,8 +259,10 @@ test "the arguments that are columns: every one the framework calls so" do
   assert named.size > 20
 end
 # What the relation and gen call themselves.
-INNER = %w[exact_scale! range_term add_where_between bind_for take_select add_where_like pluck_rows aggregate_cell grouped_by
-           grouped_exact exact_keys grouped_cell cell_rows].freeze
+INNER = %w[count_cells__sql counted_cell__sql exact_scale! range_term add_where_between bind_for take_select add_where_like pluck_rows aggregate_cell grouped_by
+           grouped_exact exact_keys grouped_cell grouped_records__sql cell_rows add_term__where list_term__where take_terms__where cell_sql__pluck
+           cell_type__pluck set_in_order_of__order drop_terms__rewrite take_merged_terms__rewrite
+           take_merged_loads__rewrite record_cells__order? ranked_sql__order].freeze
 
 # --- what a template may call --------------------------------------------------------------
 

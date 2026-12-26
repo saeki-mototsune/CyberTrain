@@ -7,7 +7,6 @@ class EssayRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Essay.new }
   def record_column_names = Essay.column_names
   def same_relation = EssayRelation.new(@table)
-  def create_record(attrs) = Essay.create(attrs)
   def build_record(attrs) = Essay.new(attrs)
   def record_class_name = "Essay"
   def check_include(path) = EssayRelation.check_include_path(path)
@@ -37,6 +36,7 @@ class EssayRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("essays", EssayRelation.new("essays"))
 
 class Essay < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -236,9 +236,9 @@ class Essay < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("essays", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("essays", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

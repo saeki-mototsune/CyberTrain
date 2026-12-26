@@ -11,7 +11,6 @@ module Cybertrain
         attachments = "docs/guide/attachments.md"
 
         # --- the database
-
         define "database.postgresql", :unsupported, :L,
                found: "a PostgreSQL database",
                write: "move the data to SQLite or MySQL 8.0 first; neither path can share or take over PostgreSQL",
@@ -100,7 +99,6 @@ module Cybertrain
                doc: models
 
         # --- classes
-
         define "models.base_class", :rewrite, :S,
                found: "`class ApplicationRecord`", write: "delete the file",
                doc: "docs/guide/migrating-from-rails.md"
@@ -178,7 +176,6 @@ module Cybertrain
                doc: "docs/guide/migrating-from-rails.md"
 
         # --- associations
-
         define "models.association_scope", :rewrite, :M,
                found: "a scope lambda on an association",
                write: "chain on the relation, in a method: `def latest_comments = comments.order(:id)`",
@@ -231,7 +228,6 @@ module Cybertrain
                doc: associations
 
         # --- validations and callbacks
-
         define "models.validates_of", :rewrite, :S,
                found: "`validates_presence_of` and its kin", write: "`validates :title, presence: true`",
                doc: models
@@ -283,7 +279,6 @@ module Cybertrain
                doc: "cybertrain/model.rb"
 
         # --- the other declarations
-
         define "models.scope_shape", :rewrite, :S,
                found: "a scope over several lines, with keywords or with `lambda`",
                write: "one line, `scope :recent, ->(n) { ... }`, or a class method",
@@ -357,7 +352,6 @@ module Cybertrain
                doc: "docs/guide/realtime.md"
 
         # --- attached files and rich text
-
         define "models.attachment_variants", :rewrite, :S,
                found: "named variants (`has_one_attached :avatar do |a|`)",
                write: "a method: `def avatar_square = avatar.variant(resize_to_limit: [512, 512])`; change " \
@@ -394,7 +388,6 @@ module Cybertrain
                doc: attachments
 
         # --- queries
-
         define "models.typed_reader", :rewrite, :S,
                found: "`pluck(:id)`, `pick(:id)`, `sum(:x)`, `maximum(:x)` of one column",
                write: "`pluck_int`, `pluck_str` or `ids`, with `limit(1)` and `.first` for `pick`; `sum_int`, " \
@@ -406,98 +399,93 @@ module Cybertrain
                       "`Cybertrain::DB.with`",
                doc: models
         define "models.where_range", :rewrite, :S,
-               found: "`where` with a Range of anything but Integers",
-               write: "`where_between(:created_at, from, to)`, nil for an open end",
-               doc: models
-        define "models.where_range_type", :check, :S,
-               found: "`where` with a Range whose column type is not known here",
-               write: "the same for Integer ends; `where_between` for a time, a date, a Float or a String",
-               doc: models
-        define "models.where_record", :rewrite, :S,
-               found: "`where(user: user)`", write: "`where(user_id: user.id)`",
-               doc: associations
-        define "models.where_subquery", :rewrite, :S,
-               found: "`where(id: relation)`",
-               write: "`where(id: relation.pluck_int(:user_id))`, or the subquery in a String condition",
-               doc: "cybertrain/relation.rb"
-        define "models.where_binds", :rewrite, :S,
-               found: "`where(\"x = :x\", x: 1)`, `where(\"id IN (?)\", ids)`",
-               write: "`?` with one scalar each, and `where(id: ids)`",
+               found: "`where` with an Array of Ranges",
+               write: "one condition for each, joined with `or`: `a.or(b)`",
                doc: models
         define "models.order", :rewrite, :S,
-               found: "`order` with SQL, a joined table or several arguments",
-               write: "`order_sql(\"LOWER(name)\")`; several columns are one Hash: `order(done: :asc, id: :desc)`",
+               found: "`order` with an SQL expression as a plain String, or with Arel",
+               write: "`order(Arel.sql(\"score * 2 DESC\"))`; a column of a joined table, a function of one column " \
+                      "and `NULLS LAST` need no mark",
                doc: models
         define "models.sql_builder", :rewrite, :M,
-               found: "Arel", write: "`where_sql`, `order_sql`, or SQL with `Cybertrain::DB.with`",
+               found: "Arel, other than `Arel.sql(text)` in `order`, `where`, `pluck`, `count` and `update_all`",
+               write: "`Arel.sql(\"...\")` where a query takes it, `where_sql`, or SQL with `Cybertrain::DB.with`",
                doc: models
         define "models.sanitize_sql", :rewrite, :S,
-               found: "`sanitize_sql_array`, `sanitize_sql_like`",
-               write: "`?` binds; `where_like(:name, text)` or `Cybertrain::Cast.like_escape(text)`",
+               found: "`ActiveRecord::Base.sanitize_sql_array` and the like, `sanitize_sql_for_order`, `%s` in the SQL",
+               write: "`sanitize_sql`, `sanitize_sql_array` and `sanitize_sql_like` of a model " \
+                      "(`Post.sanitize_sql_array(...)`), with `?` or `:name`",
                doc: models
         define "models.connection", :rewrite, :S,
                found: "`connection.execute`, `select_all`, `find_by_sql`",
                write: "`Cybertrain::DB.with { |c| c.execute(sql, binds) }`",
                doc: models
-        define "models.merge", :rewrite, :M,
-               found: "`merge` with another model's scope",
-               write: "repeat the condition: `where(memberships: { active: true })`",
+        define "models.merge", :rewrite, :S,
+               found: "`merge` with another model's scope that has a `select` or an `includes`",
+               write: "put them on the receiver: `joins(:user).includes(user: :avatar).merge(User.active)`",
                doc: models
         define "models.excluding", :rewrite, :S,
-               found: "`excluding`, `without`", write: "`where.not(id: ids)`, or `reject` on an Array",
-               doc: models
+               found: "`excluding`, `without` of an Array or a Hash",
+               write: "`reject` or `-` on an Array, `except` on a Hash; a relation has both names",
+               doc: "docs/guide/how-it-works.md"
         define "models.reorder", :rewrite, :S,
-               found: "`reorder`, `unscope`, `rewhere`, `unscoped`",
-               write: "build the relation without the first order or condition",
-               doc: "cybertrain/relation/typed.rb"
+               found: "`reselect`, `except(:order)`, `unscoped { ... }`, `unscope(:group)`",
+               write: "`unscope(:select).select(...)`; `unscope(:order)`; `unscoped.where(...)`, without a block; " \
+                      "build the relation without the part",
+               doc: models
         define "models.uncached", :rewrite, :S,
                found: "`uncached { }`", write: "remove it: there is no query cache",
                doc: "cybertrain/relation.rb"
         define "models.batches", :rewrite, :S,
-               found: "`in_batches`, `find_in_batches`, `find_each(batch_size:)`",
-               write: "`find_each(batch: 500)`; a bound goes into a `where`",
+               found: "`find_each` or `find_in_batches` without a block, or an option such as `cursor:`",
+               write: "give the block, and count in a variable for `find_each.with_index`; the options are " \
+                      "`batch_size:` (`of:`), `start:`, `finish:` and `order:`, by id",
                doc: models
-        define "models.record_write", :rewrite, :S,
-               found: "`destroy_by`, `find_or_create_by!`, `create_or_find_by`, `first_or_create`",
-               write: "`where(...).destroy_all`; `find_or_create_by`",
-               doc: "cybertrain/model.rb"
         define "models.query_missing", :rewrite, :M,
-               found: "`eager_load`, `from`, `with`, `sole`, `touch_all`, `strict_loading` and other query methods",
-               write: "the methods of the relation (`includes`, `joins`, `update_all`), or SQL with " \
+               found: "`from`, `with`, `strict_loading`, `async_count` and other query methods; `references` after " \
+                      "`includes`",
+               write: "`eager_load(:user)` for `includes(:user).references(:users)`; the methods of the relation, or " \
+                      "SQL with `Cybertrain::DB.with`",
+               doc: models
+        define "models.includes_condition", :rewrite, :S,
+               found: "a condition on a table that only `includes` names",
+               write: "`eager_load(:user).where(user: { ... })`: `includes` never joins",
+               doc: models
+        define "models.create_with", :rewrite, :S,
+               found: "`create_with`",
+               write: "a block: `find_or_create_by!(tag: tag) { |follow| follow.rate_limit = true }`",
+               doc: models
+        define "models.select_sql", :rewrite, :M,
+               found: "`select` with SQL: an alias, a function, a column of another table",
+               write: "`select(:id, :title)`; `pluck(:id, Arel.sql(\"...\"))` for values, or SQL with " \
                       "`Cybertrain::DB.with`",
-               doc: "cybertrain/relation/typed.rb"
+               doc: models
         define "models.relation_nth", :rewrite, :S,
-               found: "`take`, `second`, `first!` and the like of a relation",
-               write: "`first`, which answers nil for no row; `offset(1).first` for `second`",
-               doc: "cybertrain/relation/typed.rb"
-        define "models.find_several", :rewrite, :S,
-               found: "`find` with several ids", write: "`where(id: ids).to_a`",
-               silent: "an id without a row is left out, where `find` raises",
-               doc: "cybertrain/relation/typed.rb"
+               found: "`second!`, `fourth`, `second_to_last` and the like of a relation",
+               write: "`offset(3).first` for `fourth`, `reverse_order.second` for `second_to_last`; they answer nil " \
+                      "for no row",
+               doc: "cybertrain/relation/finders.rb"
         define "models.count_column", :rewrite, :S,
-               found: "`count(:x)`", write: "`count`; `where.not(x: nil).count` where the column can be NULL",
-               doc: "cybertrain/relation/typed.rb"
+               found: "`count(\"DISTINCT x\")`",
+               write: "`distinct.count(:x)`; `count(Arel.sql(\"...\"))` for other SQL",
+               doc: models
         define "models.class_write", :rewrite, :S,
-               found: "`Article.destroy(id)`, `delete(id)`, `update(id, ...)`, `insert(...)`",
-               write: "`Article.find(id).destroy`, `where(id: id).delete_all`, `insert_all([...])`",
-               doc: "cybertrain/model.rb"
-        define "models.update_all_sql", :rewrite, :S,
-               found: "`update_all` with SQL",
-               write: "a Hash of values; for an expression the UPDATE itself, with `Cybertrain::DB.with`",
-               doc: "cybertrain/relation.rb"
+               found: "`Article.update!(id, ...)`, `Article.update([ids], [attributes])`, `insert(..., unique_by:)`",
+               write: "`Article.find(id).update!(...)`, in a loop for several; `insert(row)`, which skips a row that " \
+                      "a unique index refuses",
+               doc: models
         define "models.save_option", :rewrite, :S,
                found: "`save(touch: false)`", write: "`update_columns`, which leaves `updated_at` alone",
                doc: "cybertrain/model.rb"
         define "models.upsert", :rewrite, :S,
-               found: "`upsert` without `conflict:`",
-               write: "`upsert({ key: key, value: 1 }, conflict: [:key], update: { value: \"excluded.value\" })`; " \
-                      "it answers the number of rows written",
+               found: "`upsert` of an association, or with `returning:` or `on_duplicate:`",
+               write: "`Mention.upsert({ status_id: status.id, account_id: id }, unique_by: " \
+                      "[:status_id, :account_id])`; it answers the number of rows written",
                doc: models
-        define "models.exists_condition", :rewrite, :S,
-               found: "`exists?` with SQL", write: "`where(\"views > ?\", 1).exists?`",
-               doc: "cybertrain/relation.rb"
         define "models.relation_first", :rewrite, :S,
-               found: "`first(n)`, `last(n)` of a relation", write: "`limit(n).to_a`",
+               found: "`first(n)`, `last(n)` of a model or a relation",
+               write: "`limit(n).to_a`; `order(id: :desc).take(n).reverse` for `last(n)`, or " \
+                      "`reverse_order.take(n).reverse` where there is an order",
                doc: "cybertrain/relation/typed.rb"
         define "models.relation_as_array", :rewrite, :S,
                found: "`map`, `sort_by`, `reject` and others on a relation",
@@ -521,17 +509,13 @@ module Cybertrain
                write: "an `after_commit` block of the model, or the work after the `transaction` call",
                doc: models
         define "models.transaction_option", :rewrite, :S,
-               found: "`transaction(isolation:)`, `joinable:`",
-               write: "`immediate: true`, `durable: true` and `requires_new: true` are the options",
-               doc: models
-        define "models.with_lock_value", :check, :S,
-               found: "the value of `with_lock`",
-               write: "assign the result to a variable inside the block",
-               silent: "`with_lock` answers nil, not the block's value",
+               found: "`transaction(isolation:)`, `joinable:`, `with_lock(\"...\")`",
+               write: "`immediate: true`, `durable: true` and `requires_new: true` are the options; `with_lock` " \
+                      "takes none",
                doc: models
         define "models.error_class", :rewrite, :S,
                found: "an error class of Active Record",
-               write: "`Cybertrain::RecordNotFound`, `RecordInvalid`, `StaleObjectError`, and " \
+               write: "`Cybertrain::RecordNotFound`, `RecordInvalid`, `SoleRecordExceeded`, `StaleObjectError`, and " \
                       "`Cybertrain::DB::UniqueViolation`, `Rollback`, `Deadlock`",
                doc: models
         define "models.type_cast", :rewrite, :S,
@@ -548,7 +532,6 @@ module Cybertrain
                doc: "docs/design.md"
 
         # --- what a model calls
-
         define "models.gem_class", :unsupported, :L,
                found: "a class of a gem with no counterpart",
                write: "drop it, write the part you need in plain Ruby, or keep this part in Rails",

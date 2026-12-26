@@ -75,7 +75,8 @@ module Cybertrain
         # :all.
         COLUMNS = {
           "pluck_str" => [0], "pluck_int" => [0], "pluck_float" => [0], "pluck_decimal" => [0], "pluck" => :all,
-          "pick" => :all, "select" => :all, "where_like" => [0], "where_between" => [0], "count_by" => [0],
+          "pick" => :all, "select" => :all, "in_order_of" => [0], "where_like" => [0], "where_between" => [0], "count_by" => [0],
+          "count" => [0], "touch_all" => :all,
           "sum_int" => [0], "sum_float" => [0], "sum_decimal" => [0], "average" => [0], "increment" => [0],
           "minimum_int" => [0], "minimum_float" => [0], "minimum_time" => [0], "minimum_decimal" => [0],
           "maximum_int" => [0], "maximum_float" => [0], "maximum_time" => [0], "maximum_decimal" => [0],

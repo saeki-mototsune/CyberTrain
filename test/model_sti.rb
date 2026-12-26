@@ -70,6 +70,30 @@ test "a subclass's queries see its rows and its descendants'" do
   assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?) AND `level` = ?", Admin.where(level: 5).to_sql
 end
 
+test "a subclass keeps its class condition through unscoped, reorder and merge" do
+  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?)", Admin.unscoped.to_sql
+  assert_equal ["Ada:admin", "Sam:super admin"], names(Admin.where(name: "Sam").limit(1).unscoped.order(:id))
+  assert_equal ["Sam:super admin"], names(SuperAdmin.unscoped)
+  assert_equal "SELECT * FROM `users`", User.where(name: "Sam").unscoped.to_sql
+  assert_equal ["Sam:super admin", "Ada:admin"], names(Admin.order(:id).reorder(id: :desc))
+  assert_equal ["Sam:super admin"], names(User.where(level: 9).merge(Admin.all))
+  assert_equal ["Ada:admin"], names(Admin.excluding(SuperAdmin.all))
+end
+
+test "where takes a record or a Relation of a subclass under the association's name" do
+  ada = Admin.find_by!(name: "Ada")
+  mine = Note.create!(user_id: ada.id, body: "ada's")
+  other = Note.create!(user_id: Guest.find_by!(name: "Gus").id, body: "gus's")
+  assert_equal ["ada's"], Note.where(user: ada).pluck_str(:body)
+  assert_equal ["ada's"], Note.where(user: User.find(ada.id)).pluck_str(:body)
+  assert_equal ["ada's"], Note.where(user: Admin.all).pluck_str(:body)
+  assert_equal ["gus's"], Note.where.not(user: Admin.all).pluck_str(:body)
+  assert_equal "SELECT * FROM `notes` WHERE `user_id` IN (SELECT `users`.`id` FROM `users` WHERE `users`.`type` IN (?, ?))",
+               Note.where(user: Admin.all).to_sql
+  mine.destroy
+  other.destroy
+end
+
 test "a writer in a subclass's file is called for its name, in its own subclasses too" do
   assert_equal "gold", Admin.new(name: "ann", badge: "gold").badge
   assert_equal "blue", SuperAdmin.new(badge: "blue", name: "bob").badge
@@ -110,6 +134,26 @@ test "a subclass runs the table model's validations, then its own" do
   refute g.valid?
   assert_equal ["Name must not be admin"], g.errors.full_messages
   assert Admin.new(name: "admin", level: 1).valid?
+end
+
+test "the bulk writes of a subclass fill in its type; one that is given stays" do
+  made = Admin.insert_all([{ name: "b1", level: 1 }, { name: "b2", level: 2 }])
+  assert_equal ["b1:admin", "b2:admin"], names(User.where(id: made.map { |row| row["id"] }).order(:id))
+  SuperAdmin.insert({ name: "b3" })
+  Guest.insert!({ name: "b4", type: "Admin" })
+  Guest.insert_all!([{ "name" => "b5", "type" => nil }])
+  Guest.upsert_all([{ name: "b6" }])
+  Admin.upsert({ name: "b7" })
+  Admin.upsert({ name: "b8", created_at: Time.at(0), updated_at: Time.at(0) }, conflict: [:id])
+  User.insert({ name: "b9" })
+  assert_equal ["b3:super admin", "b4:admin", "b5:user", "b6:guest", "b7:admin", "b8:admin", "b9:user"],
+               names(User.where(name: %w[b3 b4 b5 b6 b7 b8 b9]).order(:name))
+  assert_nil User.find_by!(name: "b9").type
+  # A row that is there takes the type too.
+  uma = User.find_by!(name: "b9")
+  Guest.upsert({ id: uma.id, name: "b9" })
+  assert_equal ["b9:guest"], names(User.where(id: uma.id))
+  User.where_like(:name, "b").delete_all
 end
 
 test "the table model's associations work on a subclass" do

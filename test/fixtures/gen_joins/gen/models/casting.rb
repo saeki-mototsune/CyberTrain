@@ -6,7 +6,6 @@ class CastingRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Casting.new }
   def record_column_names = Casting.column_names
   def same_relation = CastingRelation.new(@table)
-  def create_record(attrs) = Casting.create(attrs)
   def build_record(attrs) = Casting.new(attrs)
   def record_class_name = "Casting"
   def check_include(path) = CastingRelation.check_include_path(path)
@@ -57,6 +56,30 @@ class CastingRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Casting"
     end
     ""
+  end
+
+  def association_key__where(name)
+    case name
+    when "film" then "film_id"
+    when "genre" then "genre_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "film" then ["Film"]
+    when "genre" then ["Genre"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "film" then "films"
+    when "genre" then "genres"
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -136,6 +159,7 @@ class CastingRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("castings", CastingRelation.new("castings"))
 
 class Casting < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -383,9 +407,9 @@ class Casting < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("castings", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("castings", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def film

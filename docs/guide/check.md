@@ -70,6 +70,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `gen-refused` | error | a declaration the generator does not accept |
 | `stale-lock` | error | `spin.lock` is not what `cybertrain spin lock` writes |
 | `stale-gen` | error | a file of `gen/` is not what the generator writes |
+| `query-request-sql` | warning | a list of the request as the only argument of `where`, `exists?` and the like (`where(params.list(:ids))`), which is SQL text |
 | `n-plus-one` | warning | an association or a query read once for each record of a list |
 | `index-foreign-key` | warning | a `belongs_to` whose column has no index |
 | `index-uniqueness` | warning | a `uniqueness` validation without a unique index |

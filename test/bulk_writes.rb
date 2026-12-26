@@ -48,13 +48,7 @@ class ItemRelation < Cybertrain::Relation
 
   def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)
 
-  def order(o)
-    case o
-    when Hash then set_order_hash(o)
-    else set_order(o)
-    end
-    self
-  end
+  def order(o) = (set_order(o); self)
 
   def size = count
 end
