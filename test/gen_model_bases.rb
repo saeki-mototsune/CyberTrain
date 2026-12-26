@@ -5,7 +5,7 @@ require "cybertrain/generator"
 
 # What gen makes of the abstract classes above the models (ModelBases), of a
 # concern's class methods (ConcernMethods) and of its `included` hook
-# (ConcernHook); docs/design.md D266. test/model_bases.rb runs the generated
+# (ConcernHook); docs/design.md D267. test/model_bases.rb runs the generated
 # models of test/fixtures/gen_model_bases. Text only: CRuby-portable.
 include Cybertrain::Gen
 

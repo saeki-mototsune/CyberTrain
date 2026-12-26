@@ -5,7 +5,7 @@ require "cybertrain/generator/controller_scan"
 module Cybertrain
   module Gen
     # The methods a model's concern gives the class: those of `class_methods
-    # do ... end` or `module ClassMethods` (docs/design.md D266).
+    # do ... end` or `module ClassMethods` (docs/design.md D267).
     #
     # gen writes them as methods of the concern's module, with a forwarder in
     # each model. That does for a method that uses its arguments and the

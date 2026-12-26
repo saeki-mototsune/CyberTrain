@@ -6,7 +6,7 @@ require "cybertrain/generator/model_callback_scan"
 module Cybertrain
   module Gen
     # The abstract classes above an application's models (docs/design.md
-    # D266): ApplicationRecord of app/models/application_record.rb, and any
+    # D267): ApplicationRecord of app/models/application_record.rb, and any
     # class there with `self.abstract_class = true` or
     # `primary_abstract_class`. Each is a class of the program between
     # Cybertrain::Model and the models, loaded before gen/models/**, so its

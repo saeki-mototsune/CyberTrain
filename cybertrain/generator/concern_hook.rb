@@ -7,7 +7,7 @@ require "cybertrain/generator/model_callback_scan"
 module Cybertrain
   module Gen
     # A model concern without `included do` or `class_methods do`, in the
-    # form modules had before ActiveSupport::Concern (docs/design.md D266):
+    # form modules had before ActiveSupport::Concern (docs/design.md D267):
     #
     #     module Traced
     #       def self.included(base)

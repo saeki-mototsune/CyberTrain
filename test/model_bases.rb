@@ -6,7 +6,7 @@ require "cybertrain/schema"
 require_relative "support/schema_tables"
 
 # ApplicationRecord, another abstract class and ActiveRecord::Base above the
-# models (docs/design.md D266): the checked-in gen/ of
+# models (docs/design.md D267): the checked-in gen/ of
 # test/fixtures/gen_model_bases with its app/models files, loaded as
 # gen/app.rb loads them and driven against SQLite. SQLite is FFI, so the
 # snapshot comes from the compiled binary (spikes/NOTES.md rule 23).

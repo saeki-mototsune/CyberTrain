@@ -5,7 +5,7 @@ require "cybertrain/generator/model_callback_scan"
 module Cybertrain
   module Gen
     # The closures of a model's declarations as methods (ClosureLift, whose
-    # contract this fills in for a model; docs/design.md D266): the callback
+    # contract this fills in for a model; docs/design.md D267): the callback
     # macros take closures, blocks and callback objects, `validate` closures,
     # and every `if:` and `unless:` one. The application loads the rewritten
     # copy (gen/lifted/models/**, for a concern gen/concerns/**), and

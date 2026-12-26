@@ -1,5 +1,5 @@
 # cybertrain/active_record: the class a Rails application's models inherit
-# from, by Rails' name (docs/design.md D266). gen/app.rb requires it when a
+# from, by Rails' name (docs/design.md D267). gen/app.rb requires it when a
 # file of app/models names it.
 require "cybertrain/model"
 

@@ -3,7 +3,7 @@ require "cybertrain/generator"
 require "cybertrain/model/callback_chain"
 
 # The closures of a model's declarations as methods (ModelLift, the rules it
-# gives ClosureLift; docs/design.md D266). test/model_declarations.rb runs a
+# gives ClosureLift; docs/design.md D267). test/model_declarations.rb runs a
 # generated model that has them.
 
 def lifted(body)

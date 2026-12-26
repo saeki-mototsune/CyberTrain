@@ -5,7 +5,7 @@ require "cybertrain/generator/closure_lift"
 module Cybertrain
   module Gen
     # A model file with each declaration on the line it starts on
-    # (docs/design.md D266): ModelScan and the scans it calls read a line at
+    # (docs/design.md D267): ModelScan and the scans it calls read a line at
     # a time, and Rails code writes a scope or a validation over several.
     #
     #   has_many(

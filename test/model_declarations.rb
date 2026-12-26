@@ -5,7 +5,7 @@ require "cybertrain/schema"
 require_relative "support/schema_tables"
 
 # The declarations of a model in the forms Rails applications write them
-# (docs/design.md D266): the checked-in gen/ of
+# (docs/design.md D267): the checked-in gen/ of
 # test/fixtures/gen_model_declarations with its app/models files, loaded as
 # gen/app.rb loads them and driven against SQLite. SQLite is FFI, so the
 # snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
