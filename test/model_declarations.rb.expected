@@ -2,7 +2,9 @@ ok   associations and a counter cache over several lines
 ok   validates in parentheses, with options of a rule's own and an Array of conditions
 ok   enum, normalizes and store_accessor over several lines
 ok   scopes of several lines and statements, with a heredoc and a String over two lines
+ok   scopes whose heredocs have a tag in quotes
 ok   callbacks with the record as self, in the order they are declared
 ok   the same closure declared twice runs twice
+ok   a block calls the record's method, not the class's of that name; one of with_options stays a block
 ok   conditions that are lambdas, on a line, in an Array, in a rule's Hash and in with_options
-7 tests, 38 assertions, 0 failures
+9 tests, 42 assertions, 0 failures

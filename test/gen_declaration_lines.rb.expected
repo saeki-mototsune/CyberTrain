@@ -4,6 +4,10 @@ ok   a call's parentheses go, when nothing follows it
 ok   lists of names and options with arrows
 ok   a scope's body over several lines
 ok   Strings over several lines and heredocs
+ok   a heredoc's tag in quotes, with a - or alone, and a call after it
+ok   a backslash joins the lines of a heredoc and of a String
+ok   what a #{ } holds stays code; one over several lines is refused
+ok   a condition below its if or unless
 ok   a block after the arguments stays on its lines
 ok   the scan reads every macro over several lines, each at its first line
-8 tests, 146 assertions, 0 failures
+12 tests, 202 assertions, 0 failures
