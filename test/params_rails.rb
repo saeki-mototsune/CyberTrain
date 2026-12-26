@@ -459,6 +459,8 @@ test "a level, a list or a file is no bind of a SQL fragment" do
   assert_raises("ArgumentError") { Post.where("title <> ?", level) }
   assert_raises("ArgumentError") { Post.where("id < ?", sent("a[]=1")[:a]) }
   assert_raises("ArgumentError") { Post.where("title <> ?", png("x.png")) }
+  assert_raises("ArgumentError") { Post.where("title <> ?", sent("p[a][x]=1").require(:p).permit(a: [:x])[:a]) }
+  assert_raises("ArgumentError") { Post.where_sql("title <> ?", [{ "x" => "1" }]) }
 end
 
 test "find, find_by and where with whatever a client sent: no crash, no wider query" do

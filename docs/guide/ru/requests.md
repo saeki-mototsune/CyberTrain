@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: dce1aa11d43b705f5cb531e42798d3bb29c9dbfa76c6c0dd7a3b5fbe2dc102a5
+source_sha256: fd2a45c9cdab544141603ad55628557f388466f031c2b747416b3b4dc029d71b
 ---
 # Запросы
 
@@ -252,7 +252,7 @@ end
 
 `expect` возвращает то, что лежит под ключом: разрешённые параметры уровня, само значение для одного имени (`params.expect(:id)` — это `"3"`) и список для `params.expect(tags: [])`. Несколько фильтров дают Array: `email, password = params.expect(:email, :password)`. Он вызывает `Params::ParameterMissing` (ответ 400), если ключа нет, он пуст, неподходящего вида или ничего не разрешает. Разрешённые параметры читаются по Symbol или String (`attributes[:title]`), а их значения — String, списки, вложенные уровни и файлы, поэтому сужайте значение через `Cybertrain::Cast.str` (или `.to_s`), прежде чем вызывать на нём методы String.
 
-Спрашивать имя у значения, `params.expect(:id)["id"]`, — ошибка: gen отказывается от такой строки, а [`cybertrain check`](check.md) сообщает о ней и через локальную переменную.
+Спрашивать имя у значения, `params.expect(:id)["id"]`, — ошибка: gen отказывается от такой строки, а [`cybertrain check`](check.md) сообщает о ней и через локальную переменную или метод. Любая другая String там — проверка подстроки в Ruby, `params.expect(:token)["-"]`.
 
 ## Отдача файлов, HTTP-кэширование и коды статуса
 

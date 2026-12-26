@@ -267,7 +267,7 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 
 The check knows which actions a form is sent to from its `model:` or `url:`, and follows what they read: `permit`, `expect`, `params[:name]`, and the callbacks and concerns that run with them. A field that is disabled or read-only, that only a script uses (`data:`), or that the code names anywhere else is left alone, and so is an action that hands its parameters on to something the check cannot follow. An `<input>` written as HTML is not looked at.
 
-`params.expect(:id)` answers the value itself, so a name asked of it, `params.expect(:id)["id"]`, is nil or raises, and a query given that nil looks for `IS NULL`. `params-name-on-value` finds it on the call and through a local variable (`pin = params.expect(:pin)`, then `pin["pin"]`); gen refuses the first. Delete the brackets.
+`params.expect(:id)` answers the value itself, so a name asked of it, `params.expect(:id)["id"]`, is nil or raises, and a query given that nil looks for `IS NULL`. `params-name-on-value` finds it on the call and through a local variable (`pin = params.expect(:pin)`, then `pin["pin"]`), and through a method that is nothing but the call (`def pin_param = params.expect(:pin)`); gen refuses the first. Delete the brackets. A String that is not the name, `params.expect(:token)["-"]`, is Ruby's substring test, and is left alone.
 
 ### Names that do nothing
 

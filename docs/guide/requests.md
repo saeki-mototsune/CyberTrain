@@ -420,7 +420,8 @@ before calling String methods on it.
 
 A name asked of the value is a mistake, `params.expect(:id)["id"]`: gen
 refuses it, and [`cybertrain check`](check.md) reports it through a local
-variable too.
+variable or a method too. Any other String there is Ruby's substring test,
+`params.expect(:token)["-"]`.
 
 ## Downloads, HTTP caching and status codes
 

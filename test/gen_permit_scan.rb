@@ -105,6 +105,8 @@ test "a name asked of the value params.expect answers is refused (D266)" do
   assert_equal "#{at}expect(:a, b: [:c]) answers a list of the values now: " \
                "take its values apart (a, b = params.expect(...)) and delete [\"a\"]",
                expect_refusal('x = params.expect(:a, b: [:c])["a"]')
+  assert_equal "#{at}expect(:token) answers the value now: delete [:other]", expect_refusal("x = params.expect(:token)[:other]")
+  assert_equal "#{at}expect(ids: []) answers the list now: delete [\"-\"]", expect_refusal('x = params.expect(ids: [])["-"]')
   # Over several lines, inside a String's interpolation, after a good one.
   assert_equal "#{at}expect(:pin) answers the value now: delete [\"pin\"]", expect_refusal("x = params.expect(\n :pin # it\n)[\"pin\"]")
   assert_equal "#{at}expect(:q) answers the value now: delete [:q]", expect_refusal('x = "a#{params.expect(:q)[:q]}"')
@@ -123,6 +125,9 @@ test "what params.expect may be asked for is left alone" do
   assert_equal "", expect_refusal('# params.expect(:id)["id"]')
   assert_equal "", expect_refusal("x = 'params.expect(:id)[\"id\"]'")
   assert_equal "", expect_refusal("x = [params.expect(:id), [:id]]")
+  # Ruby's substring test.
+  assert_equal "", expect_refusal('x = params.expect(:token)["-"]')
+  assert_equal "", expect_refusal('x = params.expect("token")["tok"]')
 end
 
 test "ExpectScan reads the concerns and the other code of app/" do

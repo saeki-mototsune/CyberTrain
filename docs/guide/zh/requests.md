@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: dce1aa11d43b705f5cb531e42798d3bb29c9dbfa76c6c0dd7a3b5fbe2dc102a5
+source_sha256: fd2a45c9cdab544141603ad55628557f388466f031c2b747416b3b4dc029d71b
 ---
 # 请求
 
@@ -244,7 +244,7 @@ end
 
 `expect` 返回键之下的内容：一层时是允许的参数，只有名字时是值本身（`params.expect(:id)` 是 `"3"`），`params.expect(tags: [])` 则是列表。多个过滤器返回 Array：`email, password = params.expect(:email, :password)`。当键不存在、为空、类型不对或什么都不允许时，抛出 `Params::ParameterMissing`（以 400 响应）。允许的参数可用 Symbol 或 String 读取（`attributes[:title]`），值是 String、列表、嵌套的层或文件，所以在对值调用 String 方法之前，先用 `Cybertrain::Cast.str`（或 `.to_s`）收窄它。
 
-向这个值询问名字，即 `params.expect(:id)["id"]`，是错误：gen 会拒绝它，[`cybertrain check`](check.md) 也会报告经由局部变量的写法。
+向这个值询问名字，即 `params.expect(:id)["id"]`，是错误：gen 会拒绝它，[`cybertrain check`](check.md) 也会报告经由局部变量或方法的写法。那里的其他 String 是 Ruby 的子串测试，如 `params.expect(:token)["-"]`。
 
 ## 下载、HTTP 缓存与状态码
 

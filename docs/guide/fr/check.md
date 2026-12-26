@@ -1,5 +1,5 @@
 ---
-source_sha256: a7c83b8689374b08545031c0e69bf1cbfc1f795cc6714006579ee3023313cc77
+source_sha256: 24e2e3b43af0b486736228b9b9543341dce31a912d5ef20053e26985370e42d8
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -268,7 +268,7 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 
 La vérification sait par `model:` ou `url:` à quelles actions un formulaire est envoyé, et suit ce qu’elles lisent&nbsp;: `permit`, `expect`, `params[:name]`, ainsi que les callbacks et les concerns exécutés avec elles. Un champ désactivé ou en lecture seule, un champ réservé à un script (`data:`) ou que le code nomme ailleurs est laissé de côté, de même qu’une action qui passe ses paramètres à quelque chose que la vérification ne peut pas suivre. Un `<input>` écrit en HTML n’est pas examiné.
 
-`params.expect(:id)` renvoie la valeur elle-même, donc un nom qu’on lui demande, `params.expect(:id)["id"]`, vaut nil ou lève une erreur, et une requête qui reçoit ce nil cherche `IS NULL`. `params-name-on-value` le trouve sur l’appel et à travers une variable locale (`pin = params.expect(:pin)`, puis `pin["pin"]`)&nbsp;; gen refuse le premier. Supprimez les crochets.
+`params.expect(:id)` renvoie la valeur elle-même, donc un nom qu’on lui demande, `params.expect(:id)["id"]`, vaut nil ou lève une erreur, et une requête qui reçoit ce nil cherche `IS NULL`. `params-name-on-value` le trouve sur l’appel et à travers une variable locale (`pin = params.expect(:pin)`, puis `pin["pin"]`), et à travers une méthode qui n’est que cet appel (`def pin_param = params.expect(:pin)`)&nbsp;; gen refuse le premier. Supprimez les crochets. Une String qui n’est pas le nom, `params.expect(:token)["-"]`, est le test de sous-chaîne de Ruby et n’est pas signalée.
 
 ### Des noms sans effet
 

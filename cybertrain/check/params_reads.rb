@@ -120,6 +120,16 @@ module Cybertrain
         end
       end
 
+      # The method of the application's that a bare name calls on self; nil for
+      # a call with arguments or a block, and for none.
+      # @return [Classes::Method, nil]
+      def called(node, owners)
+        return nil if node.receiver || node.arguments || node.block
+
+        found = owners.filter_map { |owner| owner.methods[node.name.to_s] }.first
+        found unless found.nil? || found.owner.name == Classes::CONTROLLER
+      end
+
       # The one value the method's code gives a local variable, nil when there
       # are several, or another way.
       def written(name, method)
@@ -141,8 +151,8 @@ module Cybertrain
       def own(node, owners, depth)
         return nil if node.arguments || node.block
 
-        found = owners.filter_map { |owner| owner.methods[node.name.to_s] }.first
-        return node.name == :params ? [:top] : nil if found.nil? || found.owner.name == Classes::CONTROLLER
+        found = called(node, owners)
+        return node.name == :params ? [:top] : nil if found.nil?
         return nil unless found.body.is_a?(Prism::StatementsNode)
 
         value(found.body, owners, found, depth + 1)

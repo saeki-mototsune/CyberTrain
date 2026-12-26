@@ -743,8 +743,8 @@ module Cybertrain
     # The fragment is stored in parentheses, as Rails does, so an `OR`
     # inside it cannot take the ANDed terms around it
     # (where("a = ? OR b = ?", 1, 2).where(c: 3) is `(a = ? OR b = ?) AND c = ?`).
-    # An Array bind raises, and so does a nested level or a file of a
-    # request: one `?` is one value.
+    # An Array or a Hash bind raises, and so does a nested level or a file of
+    # a request: one `?` is one value.
     def add_where_sql(sql, binds)
       drop_preloaded
       binds.each do |v|
@@ -753,6 +753,8 @@ module Cybertrain
           raise ArgumentError, "where: an Array bind is not expanded; use where(column: [...])"
         when Params, UploadedFile
           raise ArgumentError, "where: a bind is one value, got #{v.class.name}: a request can send a level or a file"
+        when Hash
+          raise ArgumentError, "where: a bind is one value, got a Hash: give each `?` its own value"
         end
       end
       check_exact_sql("where", sql)

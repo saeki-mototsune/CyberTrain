@@ -1,5 +1,5 @@
 ---
-source_sha256: a7c83b8689374b08545031c0e69bf1cbfc1f795cc6714006579ee3023313cc77
+source_sha256: 24e2e3b43af0b486736228b9b9543341dce31a912d5ef20053e26985370e42d8
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -268,7 +268,7 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 
 检查从 `model:` 或 `url:` 得知表单发送到哪些动作，并跟踪这些动作读取什么：`permit`、`expect`、`params[:name]`，以及随之运行的回调和 concern。已禁用或只读的字段、只供脚本使用的字段（`data:`）、代码在别处提到名字的字段，都不作检查；把参数交给检查无法跟踪之处的动作也一样。直接用 HTML 写的 `<input>` 不看。
 
-`params.expect(:id)` 返回值本身，所以向它询问名字的 `params.expect(:id)["id"]` 得到 nil 或抛出异常，而收到这个 nil 的查询会去找 `IS NULL`。`params-name-on-value` 既能发现直接写在调用上的，也能发现经由局部变量的（`pin = params.expect(:pin)`，之后 `pin["pin"]`）；前者 gen 也会拒绝。删掉方括号即可。
+`params.expect(:id)` 返回值本身，所以向它询问名字的 `params.expect(:id)["id"]` 得到 nil 或抛出异常，而收到这个 nil 的查询会去找 `IS NULL`。`params-name-on-value` 既能发现直接写在调用上的，也能发现经由局部变量的（`pin = params.expect(:pin)`，之后 `pin["pin"]`），以及经由只含这一调用的方法的（`def pin_param = params.expect(:pin)`）；第一种 gen 也会拒绝。删掉方括号即可。与名字不同的 String，如 `params.expect(:token)["-"]`，是 Ruby 的子串测试，不会报告。
 
 ### 不起作用的名字
 

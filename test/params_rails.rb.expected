@@ -29,4 +29,4 @@ ok   a value of another kind given to one attribute is its text, never an error
 ok   params[:controller] and params[:action] name the action, whatever the client sends
 ok   a wrong kind in an action: 400 through expect, 500 for a String read as a level, as Rails
 ok   permitted parameters go into a path helper and into render json:
-31 tests, 282 assertions, 0 failures
+31 tests, 284 assertions, 0 failures

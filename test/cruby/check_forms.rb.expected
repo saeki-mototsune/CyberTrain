@@ -14,7 +14,10 @@ ok   a permitted name the record has no attribute for
 ok   a permitted name that is taken out, or that a setter of the model's takes
 ok   a name asked of the value that expect answers (D266)
 ok   a name asked of a local that holds the value
+ok   a name asked through the method [] itself is a hint, no edit
+ok   a name asked of a method that answers the value
+ok   a method that may answer something else
 ok   what expect answers, asked for what it has
 ok   a permitted name no form sends, when asked for
 ok   a disable comment above each
-19 tests, 88 assertions, 0 failures
+22 tests, 104 assertions, 0 failures

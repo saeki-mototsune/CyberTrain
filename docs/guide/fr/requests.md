@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: dce1aa11d43b705f5cb531e42798d3bb29c9dbfa76c6c0dd7a3b5fbe2dc102a5
+source_sha256: fd2a45c9cdab544141603ad55628557f388466f031c2b747416b3b4dc029d71b
 ---
 # Requêtes
 
@@ -256,7 +256,7 @@ end
 
 `expect` renvoie ce qui est sous sa clé&nbsp;: les paramètres autorisés du niveau, la valeur elle-même pour un nom seul (`params.expect(:id)` vaut `"3"`) et la liste pour `params.expect(tags: [])`. Plusieurs filtres renvoient un Array, `email, password = params.expect(:email, :password)`. Il lève `Params::ParameterMissing` (répondu 400) quand une clé est absente, vide, du mauvais genre, ou n’autorise rien. Les paramètres autorisés se lisent par Symbol ou par String (`attributes[:title]`), et leurs valeurs sont des Strings, des listes, des niveaux imbriqués et des fichiers, donc restreignez une valeur avec `Cybertrain::Cast.str` (ou `.to_s`) avant d’appeler des méthodes de String dessus.
 
-Demander un nom à la valeur, `params.expect(:id)["id"]`, est une erreur&nbsp;: gen la refuse, et [`cybertrain check`](check.md) la signale aussi à travers une variable locale.
+Demander un nom à la valeur, `params.expect(:id)["id"]`, est une erreur&nbsp;: gen la refuse, et [`cybertrain check`](check.md) la signale aussi à travers une variable locale ou une méthode. Toute autre String à cet endroit est le test de sous-chaîne de Ruby, `params.expect(:token)["-"]`.
 
 ## Téléchargements, cache HTTP et codes de statut
 

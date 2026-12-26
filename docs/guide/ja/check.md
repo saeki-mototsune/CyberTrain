@@ -1,5 +1,5 @@
 ---
-source_sha256: a7c83b8689374b08545031c0e69bf1cbfc1f795cc6714006579ee3023313cc77
+source_sha256: 24e2e3b43af0b486736228b9b9543341dce31a912d5ef20053e26985370e42d8
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -268,7 +268,7 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 
 フォームがどのアクションに送られるかは `model:` や `url:` から分かります。検査は、そのアクションが読むもの、つまり `permit`、`expect`、`params[:name]` と、一緒に動くコールバックや concern を追います。無効または読み取り専用のフィールド、スクリプトだけが使うフィールド（`data:`）、コードのほかの場所に名前の出てくるフィールドは対象外です。追えないものへパラメーターを渡すアクションも同じです。HTML で書いた `<input>` は見ません。
 
-`params.expect(:id)` は値そのものを返すので、それに名前を尋ねる `params.expect(:id)["id"]` は nil になるか例外を出し、その nil を渡されたクエリーは `IS NULL` を探します。`params-name-on-value` は、呼び出しに直接書かれたものも、ローカル変数を経由したもの（`pin = params.expect(:pin)` の後の `pin["pin"]`）も見つけます。前者は gen も拒否します。角括弧を消してください。
+`params.expect(:id)` は値そのものを返すので、それに名前を尋ねる `params.expect(:id)["id"]` は nil になるか例外を出し、その nil を渡されたクエリーは `IS NULL` を探します。`params-name-on-value` は、呼び出しに直接書かれたものも、ローカル変数を経由したもの（`pin = params.expect(:pin)` の後の `pin["pin"]`）も、その呼び出しだけのメソッド（`def pin_param = params.expect(:pin)`）を経由したものも見つけます。最初のものは gen も拒否します。角括弧を消してください。名前と違う String（`params.expect(:token)["-"]`）は Ruby の部分文字列の検査なので、報告しません。
 
 ### 何の働きもしない名前
 

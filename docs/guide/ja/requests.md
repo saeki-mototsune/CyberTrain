@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: dce1aa11d43b705f5cb531e42798d3bb29c9dbfa76c6c0dd7a3b5fbe2dc102a5
+source_sha256: fd2a45c9cdab544141603ad55628557f388466f031c2b747416b3b4dc029d71b
 ---
 # リクエスト
 
@@ -251,7 +251,7 @@ end
 
 `expect` はキーの下にあるものを返します：階層なら許可されたパラメーター、名前だけなら値そのもの（`params.expect(:id)` は `"3"`）、`params.expect(tags: [])` ならリストです。フィルターが複数なら Array を返します（`email, password = params.expect(:email, :password)`）。キーがない、空、種類が違う、何も許可しないときは `Params::ParameterMissing`（400 で応答）を発生させます。許可されたパラメーターは Symbol でも String でも読めます（`attributes[:title]`）。値は String、リスト、入れ子の階層、ファイルのどれかなので、String のメソッドを呼ぶ前に `Cybertrain::Cast.str`（または `.to_s`）で型を絞ってください。
 
-値に名前を尋ねる `params.expect(:id)["id"]` は誤りです。gen はこれを拒否し、[`cybertrain check`](check.md) はローカル変数を経由したものも報告します。
+値に名前を尋ねる `params.expect(:id)["id"]` は誤りです。gen はこれを拒否し、[`cybertrain check`](check.md) はローカル変数やメソッドを経由したものも報告します。それ以外の String は Ruby の部分文字列の検査です（`params.expect(:token)["-"]`）。
 
 ## ダウンロード、HTTP キャッシュ、ステータスコード
 

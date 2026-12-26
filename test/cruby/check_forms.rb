@@ -231,6 +231,39 @@ test "a name asked of a local that holds the value" do
   assert_equal ["params.expect(:title, article: [:title]) answers a list now, not a level: [\"title\"] of it raises TypeError"], on_values(app).map(&:message)
 end
 
+test "a name asked through the method [] itself is a hint, no edit" do
+  [".", "&."].each do |dot|
+    app = list("logger.info(params.expect(:pin)#{dot}[](\"pin\").to_s)\n    #{LIST}")
+    assert_equal ["params.expect(:pin) answers the value now, not a level: #{dot}[](\"pin\") of it is nil, or part of its text"],
+                 on_values(app).map(&:message)
+    fix = on_values(app).first.fixes.first
+    assert_equal ["delete #{dot}[](\"pin\")", []], [fix.description, fix.edits]
+  end
+end
+
+# The blog whose list's method asks pin_param, a method with this body.
+def pin_param(body, use = "pin_param[\"pin\"]", files = {})
+  list("User.find_by(email_address: #{use})\n    #{LIST}\n  end\n\n  def pin_param\n    #{body}", files)
+end
+
+test "a name asked of a method that answers the value" do
+  app = pin_param("params.expect(:pin)")
+  assert_equal ["#{CONTROLLER}:112 error params-name-on-value: params.expect(:pin) answers the value now, not a level: " \
+                "[\"pin\"] of it is nil, or part of its text"], app.findings
+  assert_silent app.repair
+  assert app.text(CONTROLLER).include?("find_by(email_address: pin_param)")
+  assert_equal 1, on_values(pin_param("params.expect(:pin)", "(given = pin_param) && given[\"pin\"]")).size
+end
+
+test "a method that may answer something else" do
+  assert_equal [], on_values(pin_param("params.expect(:pin)", "pin_param[\"-\"]"))
+  assert_equal [], on_values(pin_param("params.expect(article: [:title])", "pin_param[\"title\"]"))
+  assert_equal [], on_values(pin_param("return { \"pin\" => \"1\" } if params[:x]\n    params.expect(:pin)"))
+  assert_equal [], on_values(pin_param("@pin ||= params.expect(:pin)"))
+  child = "class SpecialsController < ArticlesController\n  private\n\n  def pin_param = { \"pin\" => \"1\" }\nend\n"
+  assert_equal [], on_values(pin_param("params.expect(:pin)", "pin_param[\"pin\"]", "app/controllers/specials_controller.rb" => child))
+end
+
 test "what expect answers, asked for what it has" do
   [
     "logger.info(params.expect(:n)[0].to_s)",
@@ -241,7 +274,10 @@ test "what expect answers, asked for what it has" do
     "id, list = params.expect(:id, ids: [])\n    logger.info(list[0].to_s + id)",
     "given = { \"n\" => params.expect(:n) }\n    logger.info(given[\"n\"].to_s)",
     "logger.info(params.expect(*NAMES)[\"n\"].to_s)",
-    "name = \"n\"\n    logger.info(params.expect(:n)[name].to_s)"
+    "name = \"n\"\n    logger.info(params.expect(:n)[name].to_s)",
+    "logger.info(params.expect(:token)[\"-\"].to_s)",
+    "token = params.expect(:token)\n    logger.info(token[\"-\"].to_s)",
+    "@pin = params.expect(:pin)\n    logger.info(@pin[\"pin\"].to_s)"
   ].each { |text| assert_equal [text, []], [text, on_values(list("#{text}\n    #{LIST}"))] }
 end
 

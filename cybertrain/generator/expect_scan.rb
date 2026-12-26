@@ -13,7 +13,7 @@ module Cybertrain
       CALL = "params.expect("
       # Where gen looks: what it reads of app/ anyway.
       DIRS = %w[controllers helpers models components jobs mailers mailboxes].freeze
-      # A name between brackets; `[0]`, a String's or a list's, is fine.
+      # A String or a Symbol between brackets; `[0]` is fine.
       NAME_INDEX = /\A\[\s*(?::\w+|:?"[^"]*"|:?'[^']*')\s*\]/
       BARE = /\A(?::\w+|:?"[^"]*"|:?'[^']*')\z/
       EMPTY_LIST = /\A(?::?\w+|"[^"]*"|'[^']*')(?::|\s*=>)\s*(?:\[\s*\]|%[iIwW]\[\s*\])\z/
@@ -44,13 +44,28 @@ module Cybertrain
           if at == 0 || !(SourceText.word_char?(code[at - 1, 1].to_s) || code[at - 1, 1] == "@")
             index = name_index(text[after, text.size - after].to_s)
             args = ModelScan.call_parts(text[open, close + 1].to_s, "", code[open, close + 1].to_s)
-            says = index == "" ? "" : answer_of(args)
+            says = index == "" || substring?(args, index) ? "" : answer_of(args)
             line = code[0, at].to_s.count("\n") + 1
             raise ArgumentError, "#{file}:#{line}: #{says} now: #{remedy(args, index)}" unless says == ""
           end
           at = code.index(CALL, open + 1)
         end
         nil
+      end
+
+      # `params.expect(:token)["-"]`: Ruby's substring test, of a value that
+      # is a String. Only its own name there is the old spelling.
+      def self.substring?(args, index)
+        inside = index[1, index.size - 2].to_s.strip
+        return false if inside.start_with?(":") || args.size != 1 || !args[0].match?(BARE)
+
+        unquoted(inside) != unquoted(args[0])
+      end
+
+      # The name a Symbol or a String literal writes.
+      def self.unquoted(literal)
+        text = literal.delete_prefix(":")
+        text.start_with?("\"") || text.start_with?("'") ? text[1, text.size - 2].to_s : text
       end
 
       def self.name_index(text)
