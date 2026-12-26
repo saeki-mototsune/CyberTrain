@@ -15,7 +15,7 @@ ok   increment with a limit or offset changes only that window, by id
 ok   increment refuses a name that is not a column
 ok   update_all_sql sets columns by SQL over the relation's rows in one statement
 ok   update_all_sql refuses an empty SET list and an Array bind
-ok   a Time is not taken for an Array, a Hash or a Date by the SQL binds, Cast or the validators
+ok   a Time is not taken for an Array or a Hash by the SQL binds, Cast or the validators
 ok   where_like is a substring match with the text's wildcards escaped
 ok   where_like quotes the column and binds the pattern
 ok   a prefix search writes its own pattern from like_escape

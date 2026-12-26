@@ -170,8 +170,9 @@ module Cybertrain
     # Time.at of 2**62 answered a garbage `1900-01-00`); a String through
     # {Cast.parse_time} (ISO 8601 with `T` or a space, a fraction, `Z` or an
     # offset; RFC 2822), or one that ends at the minute or the day, as a
-    # form's datetime-local and date inputs send it; anything else is nil.
-    # @param v [Time, Integer, String, nil]
+    # form's datetime-local and date inputs send it; a Date its midnight
+    # (UTC), a DateTime its instant; anything else is nil.
+    # @param v [Time, Integer, String, Date, DateTime, nil]
     # @return [Time, nil]
     # @api public
     def self.time_or_nil(v)
@@ -181,6 +182,9 @@ module Cybertrain
       # v.to_s so parse_time's parameter is a String, not the polymorphic
       # v: its byte reads are then plain C (see Html.escape).
       when String then parse_time(full_datetime(v.to_s))
+      # Before Date, its superclass.
+      when DateTime then v.to_time
+      when Date then Time.utc(v.year, v.month, v.day)
       else nil
       end
     end
@@ -503,13 +507,14 @@ module Cybertrain
     end
 
     # {Cast.date} for a nullable column: a Date as is, `YYYY-MM-DD` text
-    # (strict: no other shape, valid month and day) as that Date, nil for
-    # anything else (a Time is not a Date).
-    # @param v [Date, String, nil]
+    # (strict: no other shape, valid month and day) as that Date, a Time or
+    # DateTime its day (in its own zone, as Rails), nil for anything else.
+    # @param v [Date, Time, DateTime, String, nil]
     # @return [Date, nil]
     # @api public
     def self.date_or_nil(v)
       case v
+      when Time, DateTime then Date.new(v.year, v.month, v.day)
       when Date then v
       when String then parse_date(v.to_s)
       else nil
