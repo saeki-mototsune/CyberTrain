@@ -58,8 +58,7 @@ module Truth
   # without.
   def self.undefined(value, names)
     names.reject do |name|
-      called = "#{value == :turbo_stream ? "turbo_stream" : "x"}.#{name}"
-      ["<%= #{called} %>", "<%= #{called} { |one| one } %>"].any? { |text| answers?(value, name, text) }
+      ["<%= x.#{name} %>", "<%= x.#{name} { |one| one } %>"].any? { |text| answers?(value, name, text) }
     end
   end
 

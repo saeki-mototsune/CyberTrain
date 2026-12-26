@@ -416,7 +416,7 @@ module Cybertrain
         define "controllers.response_method", :rewrite, :S, doc: controller,
           found: "a method `response` does not have",
           write: "`response.header(\"name\")`, `set_header`, `status` and `body` are what it has"
-        define "controllers.turbo_stream_action", :rewrite, :S, doc: "cybertrain/template/turbo_stream_builder.rb",
+        define "controllers.turbo_stream_action", :rewrite, :S, doc: "docs/guide/realtime.md",
           found: "a `turbo_stream` action other than Turbo's own seven",
           write: "`replace`, `update`, `append`, `prepend`, `before`, `after` or `remove`"
         define "controllers.broadcast", :rewrite, :S, doc: "docs/guide/realtime.md",

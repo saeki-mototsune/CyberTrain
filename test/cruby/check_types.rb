@@ -129,7 +129,7 @@ VALUES = <<~RUBY.freeze
       "decimal" => BigDecimal("1.5"), "symbol" => :a, "bool" => true, "nil" => nil, "time" => Time.now,
       "date" => Date.today, "array" => [1, 2], "hash" => { "a" => 1 }, "errors" => Article.new.errors,
       "params" => Cybertrain::Params.new, "page" => Article.order(:id).page(1), "keyset_page" => Article.order(:id).keyset_page,
-      "form" => Cybertrain::FormBuilder.new(Article.new), "turbo_stream" => :turbo_stream,
+      "form" => Cybertrain::FormBuilder.new(Article.new),
       "record Sample" => Sample.first, "record Article" => Article.first, "relation" => Article.all
     }
 RUBY
@@ -158,8 +158,8 @@ RUBY
 
 CHECK = Dir.chdir(APP.dir) { Cybertrain::Check::App.new(APP.dir) }
 TYPES = Dir.chdir(APP.dir) { CHECK.types.tap(&:uses) }
-KINDS = %i[string safe integer float decimal symbol bool nil time date array hash errors params page keyset_page form
-           turbo_stream].freeze
+# (`turbo_stream` is held to its table by the package cybertrain-hotwire.)
+KINDS = %i[string safe integer float decimal symbol bool nil time date array hash errors params page keyset_page form].freeze
 # Every name some table has, and those Ruby's own classes have.
 NAMES = (KINDS.flat_map { |kind| Types::Framework.template_methods(kind).to_a } +
          [String, Integer, Float, Symbol, Time, Date, Array, Hash, NilClass].flat_map { |one| one.instance_methods(false).map(&:to_s) })
