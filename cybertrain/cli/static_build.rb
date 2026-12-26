@@ -357,13 +357,11 @@ module Cybertrain
       end
 
       # The paths --file-prefix-map leaves in the C that Spinel writes
-      # (docs/spinel-feedback.md BL). The texts of `warn "...", uplevel: 1`
-      # ("FILE:LINE: warning: ", an argument of sp_upl_warn_text or an entry
-      # of a call's table _uL) get the names of the maps. The load path,
-      # the files a require by a computed name can find and the directory a
-      # computed require_relative starts from are compared with each other
-      # when it runs, as absolute paths, so they move together below a
-      # directory that no machine has: /cybertrain-build. Only those are
+      # (docs/spinel-feedback.md BL): the load path, the files a require by
+      # a computed name can find and the directory a computed
+      # require_relative starts from. They are compared with each other when
+      # it runs, as absolute paths, so they move together below a directory
+      # that no machine has: /cybertrain-build. Only those are
       # rewritten: a String of the application that holds such a path is the
       # application's (its length and hash are in the C as well). Spinel
       # writes a path as a C string literal, so OLD is spelled as one here
@@ -382,45 +380,38 @@ module Cybertrain
           return $text;
         }
         open(my $list, "<:raw", $maps) or die "$maps: $!";
-        my (%new, %place);
+        my %place;
         while (my $line = <$list>) {
           chomp $line;
           my ($from, $to) = split(/=/, $line, 2);
-          $new{c_text($from)} = c_text($to);
           my $own = $to eq "." || $to eq "";
           $place{c_text($from)} = c_text("/cybertrain-build/" . ($own ? "app" . ($to eq "" ? "/" : "") : "packages/$to"));
         }
         close($list);
-        my $old = join("|", map { quotemeta($_) . (m{/$} ? "" : "(?=/|\$)") } sort { length($b) <=> length($a) } keys %new);
+        my $old = join("|", map { quotemeta($_) . (m{/$} ? "" : "(?=/|\$)") } sort { length($b) <=> length($a) } keys %place);
         sub mapped {
-          my ($text, $names) = @_;
-          $text =~ s{^($old)}{$names->{$1}};
+          my ($text) = @_;
+          $text =~ s{^($old)}{$place{$1}};
           return $text;
         }
         # The same in each literal of a list.
         sub each_mapped {
-          my ($list, $names) = @_;
-          $list =~ s/(\(&\("\\xff" ")((?:[^"\\]|\\.)*)(?="\)\[1\]\))/$1 . mapped($2, $names)/ge;
+          my ($list) = @_;
+          $list =~ s/(\(&\("\\xff" ")((?:[^"\\]|\\.)*)(?="\)\[1\]\))/$1 . mapped($2)/ge;
           return $list;
         }
         open(my $in, "<:raw", $file) or die "$file: $!";
         open(my $out, ">:raw", "$file.new") or die "$file.new: $!";
         my $text = qr/(?:[^"\\]|\\.)*/;
         while (my $line = <$in>) {
-          if (index($line, "sp_upl_warn_text(") >= 0) {
-            $line =~ s/(sp_upl_warn_text\(\(&\("\\xff" ")($text)(?=:[0-9]+: warning: "\)\[1\]\), )/$1 . mapped($2, \%new)/ge;
-          }
-          if (index($line, "static const char *const _uL") >= 0) {
-            $line =~ s/(static const char \*const _uL[0-9]+\[\] = \{)(.*?)( \};)/$1 . each_mapped($2, \%new) . $3/ge;
-          }
           if (index($line, "sp_LoadCand") >= 0) {
-            $line =~ s/(\{\(&\("\\xff" ")($text)(?="\)\[1\]\), [^{}]*&sp_loaded_)/$1 . mapped($2, \%place)/ge;
+            $line =~ s/(\{\(&\("\\xff" ")($text)(?="\)\[1\]\), [^{}]*&sp_loaded_)/$1 . mapped($2)/ge;
           }
           if (index($line, "sp_Kernel_require_relative") >= 0) {
-            $line =~ s/(\(&\("\\xff" ")($text)(?="\)\[1\]\), 1, [01], sp_Kernel_require_relative)/$1 . mapped($2, \%place)/ge;
+            $line =~ s/(\(&\("\\xff" ")($text)(?="\)\[1\]\), 1, [01], sp_Kernel_require_relative)/$1 . mapped($2)/ge;
           }
           if (index($line, " _lp[] = {") >= 0) {
-            $line =~ s/( _lp\[\] = \{)(.*?)(\};)/$1 . each_mapped($2, \%place) . $3/ge;
+            $line =~ s/( _lp\[\] = \{)(.*?)(\};)/$1 . each_mapped($2) . $3/ge;
           }
           print $out $line or die "$file.new: $!";
         }
