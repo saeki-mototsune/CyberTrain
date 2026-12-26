@@ -447,6 +447,19 @@ module Cybertrain
                write: "`eager_load(:user)` for `includes(:user).references(:users)`; the methods of the relation, or " \
                       "SQL with `Cybertrain::DB.with`",
                doc: models
+        define "models.includes_condition", :rewrite, :S,
+               found: "a condition on a table that only `includes` names",
+               write: "`eager_load(:user).where(user: { ... })`: `includes` never joins",
+               doc: models
+        define "models.create_with", :rewrite, :S,
+               found: "`create_with`",
+               write: "a block: `find_or_create_by!(tag: tag) { |follow| follow.rate_limit = true }`",
+               doc: models
+        define "models.select_sql", :rewrite, :M,
+               found: "`select` with SQL: an alias, a function, a column of another table",
+               write: "`select(:id, :title)`; `pluck(:id, Arel.sql(\"...\"))` for values, or SQL with " \
+                      "`Cybertrain::DB.with`",
+               doc: models
         define "models.relation_nth", :rewrite, :S,
                found: "`second!`, `fourth`, `second_to_last` and the like of a relation",
                write: "`offset(3).first` for `fourth`, `reverse_order.second` for `second_to_last`; they answer nil " \
@@ -470,7 +483,9 @@ module Cybertrain
                       "[:status_id, :account_id])`; it answers the number of rows written",
                doc: models
         define "models.relation_first", :rewrite, :S,
-               found: "`first(n)`, `last(n)` of a relation", write: "`limit(n).to_a`",
+               found: "`first(n)`, `last(n)` of a model or a relation",
+               write: "`limit(n).to_a`; `order(id: :desc).take(n).reverse` for `last(n)`, or " \
+                      "`reverse_order.take(n).reverse` where there is an order",
                doc: "cybertrain/relation/typed.rb"
         define "models.relation_as_array", :rewrite, :S,
                found: "`map`, `sort_by`, `reject` and others on a relation",

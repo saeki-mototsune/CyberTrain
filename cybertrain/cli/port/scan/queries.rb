@@ -28,7 +28,7 @@ module Cybertrain
           "preload_associations" => "models.reflection", "sanitize_sql_for_conditions" => "models.sanitize_sql",
           "sanitize_sql_for_order" => "models.sanitize_sql", "sanitize_sql_for_assignment" => "models.sanitize_sql",
           "find_by_sql" => "models.connection", "count_by_sql" => "models.connection",
-          "arel_table" => "models.sql_builder",
+          "arel_table" => "models.sql_builder", "create_with" => "models.create_with",
           "find_signed" => "models.token", "find_signed!" => "models.token"
         }.freeze
 
@@ -50,7 +50,7 @@ module Cybertrain
         # Query methods that make a relation, by how sure the name is: the
         # first need no known receiver, the others a model or a relation.
         STRONG = %w[where joins left_joins left_outer_joins includes preload eager_load reorder rewhere unscope
-                    in_order_of].freeze
+                    in_order_of create_with].freeze
         WEAK = %w[order limit offset all distinct none lock select where_sql or not merge group excluding without
                   unscoped with_deleted from with with_recursive annotate readonly
                   strict_loading references reverse_order invert_where].freeze
@@ -120,6 +120,7 @@ module Cybertrain
           @index = index
           @schema = schema
           @transaction_places = []
+          @in_chains = Set.new.compare_by_identity
         end
 
         def transactions = @transaction_places.size
@@ -199,6 +200,7 @@ module Cybertrain
           rules = [query(node, name)]
           rules << plain_call(node, name) unless @queries_only
           rules.flatten.compact.uniq.each { |rule| hit(rule, @path, node, call_text(node)) }
+          included_conditions(node)
         end
 
         # The line of the method's name, which a chain over several lines
@@ -331,12 +333,14 @@ module Cybertrain
           when "unscope" then "models.reorder" if unscoped_parts(node).any? { |part| !UNSCOPED.include?(part) }
           when "unscoped" then "models.reorder" if node.block
           when "except", "only" then "models.reorder" if relation?(node.receiver)
-          when "references" then "models.query_missing" if relation?(node.receiver) && !joined?(node.receiver)
+          when "references" then "models.query_missing" if relation?(node.receiver) && only_included?(chain(node))
+          when "select" then "models.select_sql" if selected_sql?(node)
           when "excluding", "without" then "models.excluding" if of_an_array?(node)
           when "sanitize_sql", "sanitize_sql_array", "sanitize_sql_like"
             "models.sanitize_sql" unless sanitized_by_a_model?(node)
           when "find_by_token_for", "find_by_token_for!" then "models.token" if relation?(node.receiver)
-          when "first", "last" then "models.relation_first" if node.arguments && relation?(node.receiver)
+          when "first", "last"
+            "models.relation_first" if node.arguments && (relation?(node.receiver) || model_constant?(node.receiver))
           when CONNECTION then "models.connection" if record_class?(node.receiver)
           when "association" then "models.reflection" if first(node) && Ast.literal(first(node))
           when "variant" then "models.attachment_variants" if named_variant?(node)
@@ -441,8 +445,53 @@ module Cybertrain
           Ast.positional(node).filter_map { |part| Ast.literal(part) } + Ast.keywords(node).keys
         end
 
-        # Whether the chain joins, so that `references` has nothing to add.
-        def joined?(node) = chain(node).any? { |call| JOINING.include?(call.name.to_s) }
+        # Whether the chain loads associations with includes and joins none:
+        # Rails joins them for a condition or for `references`.
+        def only_included?(calls)
+          names = calls.map { |call| call.name.to_s }
+          names.include?("includes") && !names.intersect?(JOINING)
+        end
+
+        # `includes(:user).where(user: { name: "Ann" })`, with the calls in
+        # any order: judged once a chain, at its last call. One with
+        # `references` is told there.
+        def included_conditions(node)
+          return if @in_chains.include?(node)
+
+          calls = chain(node)
+          @in_chains.merge(calls)
+          return if !only_included?(calls) || calls.any? { |call| call.name == :references }
+
+          tables = calls.select { |call| call.name == :includes }.flat_map { |call| included_tables(call) }
+          calls.each do |call|
+            next unless CONDITIONS.include?(call.name.to_s) && condition_tables(call).intersect?(tables)
+
+            hit("models.includes_condition", @path, call, call_text(call))
+          end
+        end
+
+        # The names includes is given, and what their tables are called.
+        def included_tables(node)
+          names = Ast.each(node.arguments).grep(Prism::SymbolNode).map { |name| Ast.literal(name) }
+          names + names.map { |name| Inflector.pluralize(name) }
+        end
+
+        # The tables that the keys of a condition name.
+        def condition_tables(node)
+          pairs(node).filter_map do |key, value|
+            value.is_a?(Prism::HashNode) ? key : key[/\A(\w+)\.\w+\z/, 1]
+          end
+        end
+
+        # `select("posts.*, users.name")`, `select("title AS x")`
+        def selected_sql?(node)
+          return false unless node.block.nil? && (relation?(node.receiver) || model_constant?(node.receiver))
+
+          Ast.positional(node).any? do |one|
+            one.is_a?(Prism::InterpolatedStringNode) ||
+              (one.is_a?(Prism::StringNode) && !one.unescaped.match?(/\A\w+\z/))
+          end
+        end
 
         # Active Support gives Array and Hash these names too: a String or
         # nil among the arguments is no record, nor is what a list holds.

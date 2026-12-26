@@ -407,6 +407,19 @@ PORT_CODE = {
         list.from(2)
         Post.includes(:user).references(:users) #> models.query_missing
         Post.eager_load(:user).references(:users)
+        Post.where(views: 1).references(:users)
+        Post.includes(:user).where(user: { name: "x" }) #> models.includes_condition
+        Post.where.not("users.name" => "x").includes(:user).order(:id) #> models.includes_condition
+        Post.includes(:user).where(users: { name: "x" }).references(:users) #> models.query_missing
+        Post.includes(:user).where(user: { name: "x" }).joins(:user)
+        Post.includes(:user).where(user: user, views: 1)
+        Post.where(user: { name: "x" })
+        Post.create_with(views: 1).find_or_create_by!(title: "x") #> models.create_with
+        user.posts.create_with(views: 1).create_or_find_by(title: "x") #> models.create_with
+        Post.select("posts.*, users.name") #> models.select_sql
+        user.posts.select("title AS x") #> models.select_sql
+        Post.select(:id, "title")
+        list.select("a b")
         Post.group(:user_id) #> models.group
         match.group
         Post.uncached { nil } #> models.uncached
@@ -425,6 +438,9 @@ PORT_CODE = {
         Post.connection.execute("SELECT 1") #> models.connection
         Post.limit(3).first
         Post.limit(3).first(2) #> models.relation_first
+        Post.first(2) #> models.relation_first
+        Post.last(2) #> models.relation_first
+        Post.last
         list.first(2)
         user.posts.map(&:id) #> models.relation_as_array
         user.posts.in_order_of(:id, [1]).map(&:id) #> models.relation_as_array
