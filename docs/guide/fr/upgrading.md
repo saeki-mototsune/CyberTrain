@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 571269e5c41a2a49c70df038f3f53b0b55aa4870808f73d150c622f41a83f656
+source_sha256: f632f037a151570d97395ed797c3d1c24b30fa97905f891fd6be014cd69da9f0
 ---
 # Mise à jour
 
@@ -207,6 +207,33 @@ require "cybertrain/streams"
 - gen nomme la ligne et le paquet pour un helper de vue et pour une assertion de test. Il ne le fait pas pour du code Ruby&nbsp;: une application qui ne fait qu’appeler `Cybertrain::Stream.broadcast*` se compile même sans la ligne, avec l’avertissement `uninitialized constant Cybertrain::Stream` du compilateur, et lève `NameError` quand elle atteint l’appel. Cherchez `Stream.broadcast` si vous faites le passage à la main.
 - Un fichier que vous lancez avec `cybertrain spin test` et qui utilise les assertions de diffusion ajoute `require "cybertrain/test_help/streams"`&nbsp;: `cybertrain/test_help/all` ne les contient plus.
 - `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, les réglages `stream_*` et les Server-Sent Events d’une action (`stream`, `Cybertrain::SSE`) n’ont pas besoin du paquet. Une application sur `cybertrain/core` qui n’a la ligne des flux que pour `Cybertrain::SSE` peut requérir `cybertrain/http/sse` à la place.
+
+### Depuis 0.6.1&nbsp;: agents IA et autres programmes
+
+**L’accès des agents IA et des autres programmes est nouveau dans la 0.7.0, et c’est le paquet cybertrain-agent** ([Mise en place](agents.md#setting-it-up)). Une application en 0.6.1 ou plus ancienne n’a rien à changer.
+
+Une application qui suivait la branche `main` du framework et s’en servait là a maintenant besoin du paquet. `require "cybertrain"` et `require "cybertrain/mysql"` ne chargent plus `cybertrain/agent`, `cybertrain generate agent_tokens` vient avec le paquet, et `spin run gen` refuse une route qui a `agent:` tant que `bin/gen.rb` n’a pas la ligne du paquet. Les jetons et les fichiers de l’application restent tels quels.
+
+`cybertrain update` fait passer une telle application, et affiche ce qu’il a ajouté et où il a trouvé la première utilisation. À la main, ajoutez le paquet à `spin.toml`, avant `cybertrain spin lock`&nbsp;:
+
+```toml spin.toml (extrait)
+[dependencies]
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+```
+
+puis sa ligne à `bin/gen.rb`, sous `require "cybertrain/generator"`&nbsp;:
+
+```ruby bin/gen.rb (extrait)
+require "cybertrain/generator/agent"
+```
+
+et, là où `bin/<app>.rb` et `bin/db.rb` contiennent `require "cybertrain"` ou `require "cybertrain/mysql"`, cette ligne en dessous&nbsp;:
+
+```ruby bin/<app>.rb (extrait)
+require "cybertrain/agent"
+```
+
+Pour renoncer à cet accès, retirez chaque `agent:` des routes et lancez `spin run gen`, qui supprime `gen/agent.rb`, même quand `bin/gen.rb` n’a plus la ligne. Les modèles des jetons nomment `Cybertrain::Agent`&nbsp;: gardez le paquet et ses lignes tant que l’application les a, et retirez la ligne de `bin/gen.rb` avant le paquet.
 
 ### Depuis 0.6.1&nbsp;: tests
 

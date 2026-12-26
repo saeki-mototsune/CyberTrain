@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 571269e5c41a2a49c70df038f3f53b0b55aa4870808f73d150c622f41a83f656
+source_sha256: f632f037a151570d97395ed797c3d1c24b30fa97905f891fd6be014cd69da9f0
 ---
 # 升级
 
@@ -183,6 +183,33 @@ require "cybertrain/streams"
 - 对于视图辅助方法和测试断言，gen 会指出缺少的行和软件包；对于 Ruby 代码则不会：只调用 `Cybertrain::Stream.broadcast*` 的应用没有这一行也能构建，编译器只给出警告 `uninitialized constant Cybertrain::Stream`，执行到该调用时才抛出 `NameError`。手动迁移时，请搜索 `Stream.broadcast`。
 - 用 `cybertrain spin test` 运行、并且用到广播断言的文件，要加上 `require "cybertrain/test_help/streams"`：`cybertrain/test_help/all` 不再包含它们。
 - `turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、`stream_*` 设置，以及动作自己的 Server-Sent Events（`stream`、`Cybertrain::SSE`）不需要软件包。基于 `cybertrain/core` 的应用如果只是为了 `Cybertrain::SSE` 才写了流的那一行，可以改为 require `cybertrain/http/sse`。
+
+### 从 0.6.1：AI 代理与其他程序
+
+**供 AI 代理和其他程序使用的访问功能是 0.7.0 新增的，它是软件包 cybertrain-agent**（[设置](agents.md#setting-it-up)）。基于 0.6.1 或更早版本的应用无需任何改动。
+
+跟随框架 `main` 分支并在那里用到这项功能的应用，现在需要这个软件包。`require "cybertrain"` 和 `require "cybertrain/mysql"` 不再加载 `cybertrain/agent`，`cybertrain generate agent_tokens` 改由软件包提供，而在 `bin/gen.rb` 有软件包的那一行之前，`spin run gen` 会拒绝带 `agent:` 的路由。令牌和应用中的文件都保持不变。
+
+`cybertrain update` 会迁移这样的应用，并打印它添加了什么，以及在哪里找到第一处使用。手动迁移时，在运行 `cybertrain spin lock` 之前把软件包加入 `spin.toml`：
+
+```toml spin.toml（节选）
+[dependencies]
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+```
+
+然后把它的那一行加入 `bin/gen.rb`，放在 `require "cybertrain/generator"` 下面：
+
+```ruby bin/gen.rb（节选）
+require "cybertrain/generator/agent"
+```
+
+如果 `bin/<app>.rb` 和 `bin/db.rb` 中有 `require "cybertrain"` 或 `require "cybertrain/mysql"`，还要在它下面加上这一行：
+
+```ruby bin/<app>.rb（节选）
+require "cybertrain/agent"
+```
+
+要放弃这项功能，请从路由中去掉所有 `agent:` 并运行 `spin run gen`，它会删除 `gen/agent.rb`，即使 `bin/gen.rb` 中已没有那一行。令牌的模型引用了 `Cybertrain::Agent`，所以只要应用中还有这些模型，就请保留软件包和它的行；`bin/gen.rb` 中的那一行要先于软件包去掉。
 
 ### 从 0.6.1：测试
 

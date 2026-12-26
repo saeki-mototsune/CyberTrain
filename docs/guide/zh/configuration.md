@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 2ce8ea4ec87136e519385fa82b22b8e12a824d28c902886a344a5654f15c4d81
+source_sha256: 313b3a9365471124c40bc0125022f6250671ecef55da554851b1d52cd9f7d213
 ---
 # 配置
 
@@ -76,7 +76,7 @@ end
 | `CYBERTRAIN_AUTH_LOCKOUT_PERIOD` | `auth_lockout_period` | `3600`：锁定持续的秒数；至少为 1 |
 | `CYBERTRAIN_AUTH_REMEMBER_FOR` | `auth_remember_for` | `2592000`（30 天）：“保持登录”的登录持续的秒数；至少为 1 |
 | `CYBERTRAIN_AUTH_IDLE_TIMEOUT` | `auth_idle_timeout` | `604800`（7 天）：没有请求多少秒后登录结束；`0` 关闭 |
-| `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60`：每个访问令牌每分钟的请求数；`0` 关闭限制。这一项和接下来的三项需要 `cybertrain/agent`（[AI 代理与其他程序](agents.md#settings)） |
+| `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60`：每个访问令牌每分钟的请求数；`0` 关闭限制。这一项和接下来的三项需要软件包 cybertrain-agent 中的 `cybertrain/agent`（[AI 代理与其他程序](agents.md#settings)） |
 | `CYBERTRAIN_AGENT_FAILURE_LIMIT` | `agent_failure_limit` | `20`：每个客户端地址每分钟带无效访问令牌的请求数，超过之后来自该地址的所有带令牌的请求都回应 429；`0` 关闭限制 |
 | `CYBERTRAIN_OPENAPI_PATH` | `openapi_path` | `"/openapi.json"`：OpenAPI 文档的位置；空值关闭它。它必须以 `/` 开头，并且不能是框架或工具的其他路径 |
 | `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`：AI 代理访问 MCP 服务器的位置（[连接 AI 代理](agents.md#connecting-an-ai-agent)）；空值关闭它。它必须以 `/` 开头，并且不能是框架或路由的其他路径 |

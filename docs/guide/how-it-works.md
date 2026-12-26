@@ -159,9 +159,9 @@ lists railties:
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`; loads the mailer and jobs |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` in controllers; loads the cache |
-| `require "cybertrain/agent"` | Access tokens for AI agents and other programs, the MCP server at `/mcp`, and `/openapi.json` ([AI agents and other programs](agents.md)); loads `rate_limit` and the cache |
+| `require "cybertrain/agent"` | Access tokens for AI agents and other programs, the MCP server at `/mcp`, and `/openapi.json` ([AI agents and other programs](agents.md)); loads `rate_limit` and the cache; from the package [cybertrain-agent](agents.md#setting-it-up) |
 | `require "cybertrain/telemetry"` | the telemetry sender: `CYBERTRAIN_TELEMETRY_DSN` sends each error report to a collector that takes the envelope protocol, GlitchTip or a Sentry-compatible service ([Error reporting](logs-and-errors.md#error-reporting)); loads `HttpClient` and TLS. In `bin/<app>.rb` only |
-| `require "cybertrain"` | every line above but `cybertrain/streams` (so `HttpClient` and TLS too, through the telemetry sender); `cybertrain/websocket` and `cybertrain/sse` stay lines of their own |
+| `require "cybertrain"` | every line above but `cybertrain/streams` and `cybertrain/agent` (so `HttpClient` and TLS too, through the telemetry sender); `cybertrain/websocket` and `cybertrain/sse` stay lines of their own |
 
 Each line goes after `require "cybertrain/core"` (`cybertrain/jobs` and
 `cybertrain/feeds` load the core themselves, the others do not), and their
@@ -181,13 +181,14 @@ both files, and comment one out again to leave it out of the build.
 `generate mailer` `cybertrain/mailer` and `cybertrain/mailer/later`, and
 `generate authentication` the four its code uses (`cybertrain/jobs`,
 `cybertrain/mailer`, `cybertrain/mailer/later` and `cybertrain/rate_limit`:
-the jobs page, mail sent with `deliver_later`, rate-limited sign-in), and
-`generate agent_tokens` `cybertrain/agent`. `generate hotwire`, which the
-package cybertrain-hotwire brings, uncomments `cybertrain/streams`; the other
-lines are yours to uncomment. In a file without the commented lines
+the jobs page, mail sent with `deliver_later`, rate-limited sign-in).
+`generate hotwire`, which the package cybertrain-hotwire brings, uncomments
+`cybertrain/streams`, and `generate agent_tokens`, which cybertrain-agent
+brings, `cybertrain/agent`; the other lines are yours to uncomment. In a file without the commented lines
 (an application made before 0.7.0) the generators add theirs. An application made with `cybertrain new
 --database=mysql` requires `cybertrain/mysql` instead, which loads every
-subsystem of the framework, so only `generate hotwire` adds a line to it
+subsystem of the framework, so only `generate hotwire` and
+`generate agent_tokens` add a line to it
 ([MySQL](configuration.md#mysql)). An application whose `bin/<app>.rb` has
 `require "cybertrain"` loads the same; replacing that line with the core
 and the lines it uses makes it build faster.
@@ -211,7 +212,8 @@ What a missing line does:
   `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`.
   A template rendered anyway raises `undefined helper 'turbo_stream_from'`.
   A controller's `rate_limit` line without `cybertrain/rate_limit` stops gen the
-  same way.
+  same way, and so does a route with `agent:` when `bin/gen.rb` lacks the
+  package's line ([What gen refuses](agents.md#what-gen-refuses)).
 - `./<app> worker`, `./<app> jobs` and `./<app> feeds` print, for example,
   `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` and
   exit with 1.
@@ -232,8 +234,9 @@ a process, and the first after each `cache_prune_interval`, deletes up to a
 thousand of them. With jobs it is the scheduled task `"cybertrain cache
 prune"` ([The cache store](background-and-operations.md#the-cache-store)).
 
-Three cases are not caught by gen: `require "cybertrain/streams"` without the
-package in `spin.toml` stops the compiler, a `jobs_page` line in `config/routes.rb`
+Three cases are not caught by gen: `require "cybertrain/streams"` or
+`require "cybertrain/agent"` without its package in `spin.toml` stops the
+compiler, a `jobs_page` line in `config/routes.rb`
 without `cybertrain/jobs` is a compile error of the generated controller
 rather than gen's message, and a job whose `retry_on` or `discard_on`
 names a `Cybertrain::Mailer` error makes the generated `gen/app.rb`
@@ -610,7 +613,7 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | --- | --- |
 | `rails console`, `rails dbconsole` | `./<app> console` evaluates the template expression language over the models (Spinel has no `eval`, so not Ruby); `./<app> dbconsole` opens `sqlite3` (or `mysql` on MySQL) ([The console](background-and-operations.md#the-console)); in development `cybertrain console` is IRB, run by Fluxpinel ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)) |
 | `rails runner`, `lib/tasks/*.rake` | `lib/tasks/*.rake` in Rake's DSL (`namespace`, `desc`, `task`), compiled into the binary: `./<app> ns:name ARGS` runs a task with the database connected ([Tasks](background-and-operations.md#tasks)) |
-| `config/application.rb` requires the railties the app uses | `bin/<app>.rb` and `bin/db.rb` require `cybertrain/core` and the [subsystems](#subsystems) the app uses; `require "cybertrain"` is all of them but Turbo Streams |
+| `config/application.rb` requires the railties the app uses | `bin/<app>.rb` and `bin/db.rb` require `cybertrain/core` and the [subsystems](#subsystems) the app uses; `require "cybertrain"` is all of them but Turbo Streams and agent access |
 | Edit code, the running app picks it up | Ruby changes show at once from a CRuby preview; the compiled binary takes the port when its build finishes (`cybertrain server`) |
 | Edit a view, no reload needed | Same — views are parsed from disk per request in development |
 | Rack, its middleware, and any gem in a `Gemfile` | No Rack compatibility; a small fixed middleware set; Spinel's own `spin-index`, limited to what compiles under its Ruby subset |
