@@ -1979,6 +1979,7 @@ test "the relation emits where (Hash, String or none), not, where_between, or, o
       when nil then nil
       when Hash then add_where(cond)
       when String then add_where_sql(cond, binds)
+      when Params then add_where(PermittedParams.assignable(cond))
       else raise ArgumentError, "where takes a Hash or a SQL String"
       end
       self
@@ -1993,7 +1994,7 @@ test "the relation emits where (Hash, String or none), not, where_between, or, o
       self
     end
   RUBY
-  assert_lines(TYPED_RELATION, ["def not(h) = (add_where_not(h); self)",
+  assert_lines(TYPED_RELATION, ["def not(h) = (add_where_not(PermittedParams.assignable(h)); self)",
                       "def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)",
                       "def or(other) = (merge_or(other); self)",
                       "def distinct = (set_distinct; self)",

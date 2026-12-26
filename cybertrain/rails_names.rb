@@ -41,7 +41,17 @@ module ActionController
   # @api public
   TooManyRequests = Cybertrain::TooManyRequests
   # @api public
+  UnfilteredParameters = Cybertrain::Params::UnfilteredParameters
+  # @api public
   UnknownFormat = Cybertrain::UnknownFormat
+end
+
+# Rails' namespace of what a model takes, for the one name of it a controller
+# rescues.
+# @api public
+module ActiveModel
+  # @api public
+  ForbiddenAttributesError = Cybertrain::ForbiddenAttributesError
 end
 
 # What Rails' own module answers and CyberTrain has. There is no Rails.root:

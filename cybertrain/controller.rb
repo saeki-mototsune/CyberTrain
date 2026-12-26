@@ -1049,7 +1049,9 @@ module Cybertrain
       "ActionController::ParameterMissing" => Params::ParameterMissing.name.to_s,
       "ActionController::RoutingError" => "Cybertrain::RoutingError",
       "ActionController::TooManyRequests" => "Cybertrain::TooManyRequests",
-      "ActionController::UnknownFormat" => "Cybertrain::UnknownFormat"
+      "ActionController::UnfilteredParameters" => Params::UnfilteredParameters.name.to_s,
+      "ActionController::UnknownFormat" => "Cybertrain::UnknownFormat",
+      "ActiveModel::ForbiddenAttributesError" => "Cybertrain::ForbiddenAttributesError"
     }
 
     # The names of klass and its ancestors up to Controller, nearest
@@ -2445,6 +2447,10 @@ module Cybertrain
       # (Application#call and ContextHandler#call clear it per request too;
       # this covers a controller run without them).
       I18n.locale = nil
+      # Rails' params[:controller] and params[:action], over whatever a client
+      # sent under those names.
+      @params.set_value("controller", controller_path)
+      @params.set_value("action", @action_name)
       Controller.assign_csp_policy(@ctx, self.class)
       # Built once per request.
       run = CallbackRun.new(Controller.chain_for(self.class), action)

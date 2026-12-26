@@ -51,7 +51,8 @@ module Cybertrain
     # COLUMN_TYPES, DECIMAL_SCALES and ENCRYPTED_COLUMNS (a base-class
     # method cannot read a subclass's constants, NOTES rules 3 and 4); the
     # base {.upsert} passes none, so every value binds through Cast.to_sql.
-    def self.upsert_into(table, attrs, conflict, update, column_types, scales, encrypted)
+    def self.upsert_into(table, attributes, conflict, update, column_types, scales, encrypted)
+      attrs = PermittedParams.assignable(attributes)
       raise ArgumentError, "upsert: no attributes" if attrs.empty?
       raise ArgumentError, "upsert: no conflict columns" if conflict.empty?
 
@@ -229,6 +230,12 @@ module Cybertrain
       end
       return out if rows.empty?
 
+      rows.each do |row|
+        next unless row.is_a?(Params)
+
+        raise ForbiddenAttributesError, "#{caller_name}: a row is request parameters: give it as " \
+                                        "params.permit(...), a Hash"
+      end
       # The first row's keys are the column list; every row must have the
       # same set.
       columns = Array.new(0) { "" }

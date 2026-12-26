@@ -542,7 +542,9 @@ NAME_HOMES = {
   # The requests: HttpClient's, the routes DSL's (gen only), Test::Client's
   # and the Router's, plus IntegrationTest's (each answers the Response).
   # delete: Session#delete, CookieJar#delete and its subclasses,
-  # BlobStore.delete and Cache.delete too. head: Controller#head(status)
+  # BlobStore.delete and Cache.delete too, and Params#delete and
+  # PermittedParams#delete (the removed value, any type, as Hash#delete's;
+  # compiled beside Session's and Relation's in test/params_rails.rb). head: Controller#head(status)
   # beside IntegrationTest#head(path). spikes/phase5/class_app/tests.rb
   # compiled the IntegrationTest methods beside all of them.
   "get" => %w[cybertrain/http_client.rb cybertrain/generator/routes_dsl.rb cybertrain/test/client.rb cybertrain/router.rb
@@ -551,9 +553,9 @@ NAME_HOMES = {
                cybertrain/test/integration.rb],
   "patch" => %w[cybertrain/generator/routes_dsl.rb cybertrain/test/client.rb cybertrain/router.rb cybertrain/test/integration.rb],
   "put" => %w[cybertrain/generator/routes_dsl.rb cybertrain/test/client.rb cybertrain/router.rb cybertrain/test/integration.rb],
-  "delete" => %w[cybertrain/generator/routes_dsl.rb cybertrain/session.rb cybertrain/test/client.rb cybertrain/blob_store.rb
-                 cybertrain/cookie_jar.rb cybertrain/cache.rb cybertrain/router.rb cybertrain/test/integration.rb
-                 cybertrain/relation/typed.rb],
+  "delete" => %w[cybertrain/params.rb cybertrain/permitted_params.rb cybertrain/generator/routes_dsl.rb
+                 cybertrain/session.rb cybertrain/test/client.rb cybertrain/blob_store.rb cybertrain/cookie_jar.rb
+                 cybertrain/cache.rb cybertrain/router.rb cybertrain/test/integration.rb cybertrain/relation/typed.rb],
   "head" => %w[cybertrain/controller.rb cybertrain/test/integration.rb],
   # Phase 5b (logs and error reporting): each name was compiled beside its
   # namesakes in one program with the whole framework on 2026-11-13

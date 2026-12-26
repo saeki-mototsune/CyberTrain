@@ -1,0 +1,26 @@
+ok   params[:x] answers whatever was sent: a String, a level, a list, records, nil
+ok   x[][a]=1 is an Array of Params, split as Rack splits it; numeric keys stay a level
+ok   files: one, several, and a record's
+ok   many records cost no more than their pairs, and a limit still counts them
+ok   fetch: the value, a default, a block; else ParameterMissing
+ok   dig: levels, items by number, nil where Rails would raise for a wrong kind
+ok   key? and its names, keys, each, slice, except, delete, dup, compact_blank
+ok   merge, reverse_merge and params[:x] = v
+ok   to_h raises until permitted; to_unsafe_h has everything
+ok   permit answers a Hash read by Symbol or String, nested levels too
+ok   Symbol and String keys are one key in every method of permitted parameters
+ok   the copies a block makes are still read by Symbol
+ok   merging unpermitted parameters raises instead of letting them through
+ok   permit: any keys below, one key without its Array, Arrays flattened, records
+ok   expect answers the values themselves
+ok   expect answers a wrong shape with ParameterMissing
+ok   require answers a scalar, a level, a list; several keys an Array
+ok   every method of a model that takes attributes takes permitted parameters
+ok   records sent as a list, or as JSON, make nested records
+ok   unpermitted parameters raise ForbiddenAttributesError in every one of them
+ok   find, find_by and where with whatever a client sent: no crash, no wider query
+ok   a value of another kind given to one attribute is its text, never an error
+ok   params[:controller] and params[:action] name the action, whatever the client sends
+ok   a wrong kind in an action: 400 through expect, 500 for a String read as a level, as Rails
+ok   permitted parameters go into a path helper and into render json:
+25 tests, 232 assertions, 0 failures

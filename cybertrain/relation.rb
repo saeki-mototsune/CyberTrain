@@ -145,6 +145,8 @@ module Cybertrain
     #                         NOTES rule 86; other bounds use where_between)
     # where(views: 1...5)  -> `views` >= ? AND `views` < ?
     # where(views: 5..)    -> `views` >= ?
+    # where(state: params[:state]) sent as `state[a]=b` (Params), or as a
+    # file, matches no row, and neither does its where.not.
     # A json column raises ArgumentError: its stored text is not a value
     # to compare; so does an encrypted one.
     def add_where(hash)
@@ -161,7 +163,7 @@ module Cybertrain
           else
             @wheres << where_term(name, value)
           end
-        when Array, Range then @wheres << where_term(name, value)
+        when Array, Range, Params, UploadedFile then @wheres << where_term(name, value)
         else
           value = normalize_where_value__norm(name, value)
           @wheres << where_term(name, value)
@@ -190,9 +192,13 @@ module Cybertrain
       when Array
         return "1 = 0" if value.empty?
 
-        value.each { |v| @binds << (scale >= 0 ? DecimalUnits.equal_bind(v, scale) : Cast.to_sql(v)) }
+        value.each do |v|
+          v = nil if Relation.request_object?(v)
+          @binds << (scale >= 0 ? DecimalUnits.equal_bind(v, scale) : Cast.to_sql(v))
+        end
         "#{column} IN (#{Array.new(value.size) { "?" }.join(", ")})"
       when Hash then raise ArgumentError, "where: #{table}.#{name} takes a value, not a Hash"
+      when Params, UploadedFile then "#{column} = NULL"
       else
         @binds << (scale >= 0 ? DecimalUnits.equal_bind(value, scale) : Cast.to_sql(value))
         "#{column} = ?"
@@ -375,9 +381,21 @@ module Cybertrain
       when Range
         # Integer ends only (NOTES rule 86); placed before `else`.
         range_term(column, name, value.begin, value.end, value.exclude_end?)
+      when Params, UploadedFile
+        # Never true, and never true negated.
+        "#{column} = NULL"
       else
         @binds << bind_for(name, value)
         "#{column} = ?"
+      end
+    end
+
+    # Whether v is a value of a request that no column holds: a nested level
+    # or a file. In a list it binds NULL, which equals nothing.
+    def self.request_object?(v)
+      case v
+      when Params, UploadedFile then true
+      else false
       end
     end
 
@@ -673,6 +691,8 @@ module Cybertrain
     # equals the stored BLOB); a Blob as it is; an exact_decimal's count
     # (DecimalUnits.equal_bind); anything else as {Cast.to_sql} writes it.
     def bind_for(column, value)
+      return nil if Relation.request_object?(value)
+
       scale = exact_scale(column)
       return DecimalUnits.equal_bind(value, scale) if scale >= 0
 
@@ -1534,12 +1554,13 @@ module Cybertrain
     # offset picks the rows by an `id` subselect, as {#delete_all} does.
     # @example
     #   Comment.where(article_id: article.id).update_all(approved: true)
-    # @param hash [Hash{Symbol => Object}] column => value
+    # @param attrs [Hash{Symbol => Object}] column => value
     # @return [Integer] the number of rows updated
     # @raise [ArgumentError] on an empty Hash, a key that is not a column
     #   name, or an encrypted column (which only a save can encrypt)
     # @api public
-    def update_all(hash)
+    def update_all(attrs)
+      hash = PermittedParams.assignable(attrs)
       raise ArgumentError, "update_all: no attributes" if hash.empty?
       return 0 if @none
 

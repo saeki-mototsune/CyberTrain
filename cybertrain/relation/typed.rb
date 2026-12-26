@@ -25,17 +25,20 @@ module Cybertrain
   module TypedRelation
     # `where(hash)`, `where("sql ?", binds)`, and `where` alone for
     # `where.not(...)` (D43). A Hash | String parameter dispatches by case.
+    # Request parameters count as a Hash once permitted, and raise before
+    # (PermittedParams.assignable).
     def where(cond = nil, *binds)
       case cond
       when nil then nil
       when Hash then add_where(cond)
       when String then add_where_sql(cond, binds)
+      when Params then add_where(PermittedParams.assignable(cond))
       else raise ArgumentError, "where takes a Hash or a SQL String"
       end
       self
     end
 
-    def not(h) = (add_where_not(h); self)
+    def not(h) = (add_where_not(PermittedParams.assignable(h)); self)
     def where_sql(s, b = []) = (add_where_sql(s, b); self)
     def where_like(c, t) = (add_where_like(c, t); self)
     def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)
@@ -181,7 +184,15 @@ module Cybertrain
       rec
     end
 
+    # One record by its id. A list raises RecordNotFound, not only for
+    # `find([1, 2])` written so but for a request's `?id[]=1`: the answer of a
+    # find is one record, and a 404 is what that request asked for.
     def find(id)
+      case id
+      when Array
+        message = "Couldn't find #{record_class_name} with id=#{id}: find takes one id, where(id: ids) a list"
+        raise Cybertrain::RecordNotFound, message
+      end
       rec = where(id: id).first
       raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} with id=#{id}" if rec.nil?
       rec
@@ -193,7 +204,7 @@ module Cybertrain
     def build(attrs = {})
       h = Cybertrain::Cast.empty_hash
       create_with_attrs.each { |k, v| h[k] = v }
-      attrs.each { |k, v| h[k.to_s] = v }
+      PermittedParams.assignable(attrs).each { |k, v| h[k.to_s] = v }
       build_record(h)
     end
 
@@ -322,7 +333,7 @@ module Cybertrain
       rel = same_relation
       copy_chain_to(rel)
       case conditions
-      when Hash then rel.where(conditions)
+      when Hash, Params then rel.where(conditions)
       when false then return false
       when Array
         message = "exists? takes an id or a Hash of columns: write where(...).exists? for SQL"
