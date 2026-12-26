@@ -400,7 +400,8 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
    replaced it. `Article.recent.order(:title)`, with an order in the scope
    `recent`, now sorts by the scope first: write `reorder(:title)`.
    `order(nil)` and `order("")` no longer take the order off: write
-   `reorder(nil)`.
+   `reorder(nil)`. `order_sql` adds as well: write
+   `reorder(Arel.sql("..."))` to replace.
 2. **`select` twice.** The second one adds its columns to the first one's
    list. To replace the list, write `unscope(:select).select(:title)`.
 3. **`find_or_create_by` and `find_or_initialize_by` on a relation.** The new
@@ -431,19 +432,39 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
    Array given to `where("title = ?", value)` by mistake is no longer always
    refused: check the calls whose `rescue` or test relied on the
    `ArgumentError`.
-9. **Names a scope may no longer have.** `spin run gen` stops at a scope named
+9. **Names a scope may no longer have.** `spin run gen` stops at a scope, a
+   label of an `enum`, or a method in a model concern's `class_methods`, named
    like one of the new query methods: `reorder`, `reverse_order`,
    `in_order_of`, `rewhere`, `invert_where`, `excluding`, `without`,
    `unscope`, `unscoped`, `merge`, `eager_load`, `references`, `take`,
    `second`, `third`, `sole`, `find_sole_by`, `create_or_find_by`,
    `first_or_create`, `destroy_by`, `delete_by`, `touch_all`, `in_batches`,
    `find_in_batches`, `insert`, `update`, `destroy`, `map`,
-   `each_with_index`. Rename the scope and its callers.
+   `each_with_index`. Rename the scope or the method and its callers; give the
+   enum a `prefix:` or a `suffix:`.
 10. **`build` and `create` after `or`** start with what both sides ask for
     only. On `article.comments`, the article's key wins over a
     `where(article_id: ...)` in the chain.
 11. **MySQL: `lock.first`, `lock.find` and `lock.find_by`** now lock the row;
     only `to_a` did. Look at transactions that take locks in different orders.
+12. **nil in an Array.** `where(year: [2001, nil])` now matches the rows without
+    a year too, and `where.not(year: [2001, nil])` those with any other year,
+    where it matched none. Check above all the calls that end in `delete_all`,
+    `destroy_all` or `update_all`; write `years.compact` where nil is not meant.
+13. **Too few values for the `?`s** raise `ArgumentError`. A missing value was
+    bound as NULL, so the condition matched no row.
+14. **SQLite's named parameters with an Array of values**,
+    `where_sql("year = :y", [2001])`, raise too. Write
+    `where("year = :y", y: 2001)`.
+15. **A Hash for a joined table**, `where(comments: { approved: true })`, casts
+    its values by that table's columns. A json or an encrypted column in it
+    raises `ArgumentError`, and an empty Hash matches no row.
+16. **`find("1abc")`** finds the record with the id 1, as in Rails; it raised
+    `Cybertrain::RecordNotFound`. Where the whole text must be a number, check it
+    before.
+17. **A date or datetime column that a `select` left out** counts as written
+    once it is assigned (`event.held_on = day`): `save` now stores it, where it
+    left the column as it was.
 
 ### From 0.6.1: views
 

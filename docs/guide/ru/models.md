@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 935ba20cf814fc32a2c754a53259966284c1e669630887f307dfefb534101121
+source_sha256: 721dd73ef4bceb7585b7be71a1d8421a1b6773bd110099f55b58aaaedee980f7
 ---
 # Модели и база данных
 
@@ -598,7 +598,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | То же |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | То же; первым двум нужен блок |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | То же |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | То же; условие на SQL пишется как `where("...").exists?` |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | То же; String — это id, поэтому условие на SQL пишется как `where("...").exists?`; Array — это текст SQL и его значения |
 
 - `new`, `create`, `update` и `assign_attributes` бросают
   `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
@@ -622,7 +622,9 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 - `a.merge(b)` заменяет условия a по тем столбцам, по которым условия есть у b,
   берёт limit и offset из b и добавляет его порядок, `select`, соединения и
   `includes`. b может быть relation модели соединённой таблицы
-  ([Соединение таблиц](#joining-tables)).
+  ([Соединение таблиц](#joining-tables)). `merge` принимает и Hash из частей
+  запроса, `merge(where: { state: "draft" })`; `merge(state: "draft")` вызывает
+  ошибку, как в Rails.
 - `where` по столбцу json или зашифрованному столбцу выбрасывает
   `ArgumentError`.
 - `select(:title, :views)` загружает в записи только эти столбцы и `id`
@@ -662,6 +664,14 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
   процесс и уникальный индекс отверг эту, он возвращает ту строку.
   `create_or_find_by` сначала вставляет, а после отказа ищет. Без уникального
   индекса по этим столбцам оба могут создать повторную строку.
+- Оба принимают Hash атрибутов, как и `find_or_initialize_by`; текст SQL
+  вызывает `ArgumentError`.
+- В SQLite их транзакция берёт блокировку записи в самом начале, поэтому
+  проверка уникальности внутри неё не сталкивается с другим процессом. Внутри
+  вашей собственной `transaction`, которая уже что-то прочитала, вставка
+  по-прежнему завершается ошибкой `database is locked`, если с тех пор другой
+  процесс зафиксировал свою транзакцию: открывайте внешнюю через
+  `transaction(immediate: true)`.
 - Эта вставка идёт внутри savepoint, поэтому внешняя транзакция продолжается,
   когда вставка отвергнута. Savepoint отменяет и то, что сохранил блок, но
   колбэки `after_commit` сохранённых в блоке записей всё равно выполняются при
@@ -672,26 +682,25 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 
 ### Формы, которые вызывают ошибку
 
-Эти формы вызывают `ArgumentError`, сообщение которого называет, что писать,
-если в таблице не сказано иное:
+Эти формы вызывают `ArgumentError`, если в таблице не сказано иное; большинство
+сообщений называет, что писать:
 
 | Rails | Что писать |
 | --- | --- |
 | `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
 | `where(author_id: user)` | `where(author: user)` или `where(author_id: user.id)` |
-| `where("users.name" => "Ann")` (`Cybertrain::DB::Error`) | `where(author: { name: "Ann" })` после соединения |
 | `includes(:author).where(author: { ... })` (`Cybertrain::DB::Error`) | `eager_load(:author)` вместо `includes`; `references` ничего не меняет |
 | `where(id: Like.select(:id, :post_id))` | подзапрос, выбирающий один столбец |
 | `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
 | `reselect(:title)`, `except(:order)` (таких методов нет) | `unscope(:select).select(:title)`, `unscope(:order)` |
 | `unscoped { Article.count }` | `Article.unscoped.count` |
-| `merge(state: "draft")` | `merge(where: { state: "draft" })` |
+| `create_with(state: "draft").find_or_create_by(title: "Hi")` (такого метода нет) | `find_or_create_by(title: "Hi") { \|article\| article.state = "draft" }` |
 | `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
 | `find_each` без блока | `find_each { \|article\| ... }`; если нужен номер, считайте в блоке |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | параметры — `start:`, `finish:`, `order:` и размер пачки |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
 | `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
-| `second!`, `third!`, `fourth` (таких методов нет) | `offset(3).take!` на упорядоченном relation |
+| `second!`, `third!`, `fourth` (таких методов нет) | `offset(1).take!`, `offset(2).take!`, `offset(3).take` на упорядоченном relation |
 
 ## Скоупы
 
@@ -835,7 +844,7 @@ Film.where.associated(:studio)                 # films with one
 Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 ```
 
-- Соединённое отношение уточняет свои столбцы (`films`.`title`), поэтому имя, которое есть в обеих таблицах, не становится неоднозначным; `where(critiques: { stars: 4 })` — условие на соединённую таблицу; под именем ассоциации или таблицы оно принимает всё, что `where` принимает для собственных столбцов модели. Значения приводятся к типам столбцов этой таблицы, а её json- и зашифрованные столбцы отвергаются.
+- Соединённое отношение уточняет свои столбцы (`films`.`title`), поэтому имя, которое есть в обеих таблицах, не становится неоднозначным; `where(critiques: { stars: 4 })` или `where("critiques.stars" => 4)` — условие на соединённую таблицу; под именем ассоциации или таблицы оно принимает всё, что `where` принимает для собственных столбцов модели. Значения приводятся к типам столбцов этой таблицы, а её json- и зашифрованные столбцы отвергаются.
 - Соединение `has_many` даёт строку на каждое совпадение: добавьте `distinct`, чтобы каждая запись шла один раз.
 - `count`, `exists?`, `pluck_*`, `ids`, `page`, `find_each` и агрегаты работают поверх соединения. `update_all` и `delete_all` пишут совпавшие строки через `id IN (SELECT ...)`, как Rails.
 
@@ -1803,7 +1812,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` и `order_sql` никогда не должны видеть данных запроса.
+`Arel.sql` и `order_sql` никогда не должны видеть данных запроса. Как и Array, который служит единственным аргументом `where`, `exists?`, `find_by` или `delete_by`: его первый элемент — текст SQL. Для списка из запроса назовите столбец: `where(id: params.list(:ids))`; о `where(params.list(:ids))` предупреждает `cybertrain check`.
 
 ## Перенос базы данных, созданной Rails
 

@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 935ba20cf814fc32a2c754a53259966284c1e669630887f307dfefb534101121
+source_sha256: 721dd73ef4bceb7585b7be71a1d8421a1b6773bd110099f55b58aaaedee980f7
 ---
 # Modèles et base de données
 
@@ -198,7 +198,7 @@ Rails](#taking-over-a-database-rails-created)).
 L’attribut d’une colonne qui accepte NULL peut aussi valoir nil. `new`,
 `update` et `write_attribute` convertissent ce qu’on leur donne (`"42"` dans
 une colonne entière donne `42`, `"2026-10-05"` dans une colonne date donne une
-Date)&nbsp;; le simple writer `post.price = ...` ne convertit pas.
+Date)&nbsp;; le simple écrivain `post.price = ...` ne convertit pas.
 `write_attribute(:id, 5)` (et `Post.new(id: 5)`) fixe l’id, comme `set_id`,
 pour un enregistrement construit à la main à partir de colonnes `pluck`ées&nbsp;;
 le `save` d’un nouvel enregistrement laisse toujours la base choisir son id. L’INTEGER
@@ -459,7 +459,7 @@ lit un paramètre date de la même façon.
 
 Une valeur donnée mais illisible n’est pas une absence de valeur. Pour une
 colonne `date`, `datetime` ou `json`, `new`, `update` et `write_attribute`
-distinguent les deux, de même que le simple writer d’une colonne `date` ou
+distinguent les deux, de même que le simple écrivain d’une colonne `date` ou
 `datetime` (`event.held_on = params[:held_on]`)&nbsp;:
 
 | Valeur affectée | Colonne acceptant NULL | Colonne NOT NULL |
@@ -477,7 +477,7 @@ pas 500.
 Les écritures qui sautent la validation (`update_columns`, `update_all`, les
 écritures en masse, `save(validate: false)`) stockent NULL ou `{}` pour une
 telle valeur. Après une valeur malformée, videz un attribut json avec `update` ou
-`write_attribute`&nbsp;: son simple writer qui reçoit `{}` laisse
+`write_attribute`&nbsp;: son simple écrivain qui reçoit `{}` laisse
 l’erreur en place.
 
 Une cellule stockée illisible (un autre programme l’a écrite) ne lève
@@ -621,7 +621,7 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | La même chose |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | La même chose&nbsp;; les deux premières demandent un bloc |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | La même chose |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | La même chose&nbsp;; une condition SQL s’écrit `where("...").exists?` |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | La même chose&nbsp;; une String est un id, donc une condition SQL s’écrit `where("...").exists?`&nbsp;; un Array est un texte SQL et ses valeurs |
 
 - `new`, `create`, `update` et `assign_attributes` lèvent
   `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
@@ -648,7 +648,9 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 - `a.merge(b)` remplace les conditions de a sur les colonnes pour lesquelles b
   en a, prend la limite et l’offset de b, et ajoute son ordre, son `select`,
   ses jointures et ses `includes`. b peut être une relation du modèle d’une
-  table jointe ([Joindre des tables](#joining-tables)).
+  table jointe ([Joindre des tables](#joining-tables)). `merge` prend aussi un
+  Hash des parties d’une requête, `merge(where: { state: "draft" })`&nbsp;;
+  `merge(state: "draft")` lève une erreur, comme dans Rails.
 - `where` sur une colonne json ou chiffrée lève `ArgumentError`.
 - `select(:title, :views)` ne charge que ces colonnes, et `id`, dans les
   enregistrements (`to_a`, `each`, `first`, `last`, `find`, `find_by`,
@@ -692,6 +694,13 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
   ligne entre-temps et qu’un index unique refuse celle-ci, il renvoie cette
   ligne-là. `create_or_find_by` insère d’abord et cherche après un refus. Sans
   index unique sur les colonnes, les deux peuvent créer une ligne en double.
+- Les deux prennent un Hash d’attributs, comme `find_or_initialize_by`&nbsp;; un
+  texte SQL lève `ArgumentError`.
+- Avec SQLite, leur transaction prend le verrou d’écriture dès son début&nbsp;:
+  une validation d’unicité faite dedans n’entre pas en conflit avec un autre
+  processus. Dans une `transaction` à vous qui a déjà lu, l’insertion échoue
+  toujours avec `database is locked` si un autre processus a validé une
+  transaction depuis&nbsp;: ouvrez la vôtre avec `transaction(immediate: true)`.
 - Cette insertion se fait dans un savepoint&nbsp;: une transaction qui l’entoure
   continue quand l’insertion est refusée. Le savepoint annule aussi ce que le
   bloc a enregistré, mais les callbacks `after_commit` des enregistrements que
@@ -703,26 +712,25 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 
 ### Formes qui lèvent une erreur
 
-Ces formes lèvent `ArgumentError`, dont le message dit quoi écrire, sauf
-mention contraire dans la table&nbsp;:
+Ces formes lèvent `ArgumentError`, sauf mention contraire dans la table&nbsp;;
+la plupart des messages disent quoi écrire&nbsp;:
 
 | Rails | À écrire |
 | --- | --- |
 | `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
 | `where(author_id: user)` | `where(author: user)` ou `where(author_id: user.id)` |
-| `where("users.name" => "Ann")` (`Cybertrain::DB::Error`) | `where(author: { name: "Ann" })`, après une jointure |
 | `includes(:author).where(author: { ... })` (`Cybertrain::DB::Error`) | `eager_load(:author)` à la place d’`includes`&nbsp;; `references` ne change rien |
 | `where(id: Like.select(:id, :post_id))` | une sous-requête qui sélectionne une seule colonne |
 | `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
 | `reselect(:title)`, `except(:order)` (ces méthodes n’existent pas) | `unscope(:select).select(:title)`, `unscope(:order)` |
 | `unscoped { Article.count }` | `Article.unscoped.count` |
-| `merge(state: "draft")` | `merge(where: { state: "draft" })` |
+| `create_with(state: "draft").find_or_create_by(title: "Hi")` (cette méthode n’existe pas) | `find_or_create_by(title: "Hi") { \|article\| article.state = "draft" }` |
 | `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
 | `find_each` sans bloc | `find_each { \|article\| ... }`&nbsp;; pour un indice, comptez dans le bloc |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | les options sont `start:`, `finish:`, `order:` et la taille |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
 | `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
-| `second!`, `third!`, `fourth` (ces méthodes n’existent pas) | `offset(3).take!` sur une relation ordonnée |
+| `second!`, `third!`, `fourth` (ces méthodes n’existent pas) | `offset(1).take!`, `offset(2).take!`, `offset(3).take` sur une relation ordonnée |
 
 ## Scopes
 
@@ -875,7 +883,7 @@ Film.where.associated(:studio)                 # films with one
 Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 ```
 
-- Une relation jointe qualifie ses propres colonnes (`films`.`title`), si bien qu'un nom présent dans les deux tables n'est pas ambigu ; `where(critiques: { stars: 4 })` est une condition sur la table jointe, sous le nom de l’association ou celui de la table, et prend ce que `where` prend pour les colonnes du modèle. Les valeurs sont converties selon les colonnes de cette table, et ses colonnes json et chiffrées sont refusées.
+- Une relation jointe qualifie ses propres colonnes (`films`.`title`), si bien qu'un nom présent dans les deux tables n'est pas ambigu ; `where(critiques: { stars: 4 })`, ou `where("critiques.stars" => 4)`, est une condition sur la table jointe, sous le nom de l’association ou celui de la table, et prend ce que `where` prend pour les colonnes du modèle. Les valeurs sont converties selon les colonnes de cette table, et ses colonnes json et chiffrées sont refusées.
 - Une jointure `has_many` donne une ligne par correspondance : ajoutez `distinct` pour avoir chaque enregistrement une fois.
 - `count`, `exists?`, `pluck_*`, `ids`, `page`, `find_each` et les agrégats s'exécutent sur la jointure. `update_all` et `delete_all` écrivent les lignes trouvées par `id IN (SELECT ...)`, comme Rails.
 
@@ -1803,7 +1811,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` et `order_sql` ne doivent jamais voir de données de la requête.
+`Arel.sql` et `order_sql` ne doivent jamais voir de données de la requête. Un Array qui est le seul argument de `where`, `exists?`, `find_by` ou `delete_by` non plus&nbsp;: son premier élément est du texte SQL. Pour une liste venue de la requête, nommez la colonne, `where(id: params.list(:ids))`&nbsp;; `cybertrain check` avertit pour `where(params.list(:ids))`.
 
 ## Reprendre une base de données créée par Rails
 

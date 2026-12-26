@@ -582,7 +582,7 @@ The query methods of the generated relation are class methods too (all but
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | The same |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | The same; the first two need a block |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | The same |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | The same; SQL goes through `where("...").exists?` |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | The same; a String is an id, so SQL goes through `where("...").exists?`; an Array is SQL text and its values |
 
 - `new`, `create`, `update` and `assign_attributes` raise
   `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
@@ -605,7 +605,9 @@ The query methods of the generated relation are class methods too (all but
 - `a.merge(b)` replaces a's conditions on the columns that b has conditions
   on, takes b's limit and offset, and adds its order, `select`, joins and
   `includes`. b may be a relation of a joined table's model
-  ([Joining tables](#joining-tables)).
+  ([Joining tables](#joining-tables)). `merge` takes a Hash of the parts of a
+  query too, `merge(where: { state: "draft" })`; `merge(state: "draft")` raises,
+  as in Rails.
 - `where` on a json or encrypted column raises `ArgumentError`.
 - `select(:title, :views)` loads only those columns, and `id`, into the
   records (`to_a`, `each`, `first`, `last`, `find`, `find_by`, `find_each`);
@@ -645,6 +647,13 @@ The query methods of the generated relation are class methods too (all but
   meantime and a unique index refuses this one, it answers that row.
   `create_or_find_by` inserts first and looks after a refusal. Without a unique
   index on the columns, both can make a second row.
+- Both take a Hash of attributes, as `find_or_initialize_by` does; SQL text
+  raises `ArgumentError`.
+- On SQLite their transaction takes the write lock when it begins, so a
+  uniqueness validation in it does not collide with another process. Inside a
+  `transaction` of your own that has already read, the insert still fails with
+  `database is locked` when another process has committed since: open that one
+  with `transaction(immediate: true)`.
 - That insert runs in a savepoint, so a transaction around it goes on when
   the insert loses. The savepoint also undoes what the block saved, but the
   `after_commit` callbacks of the records the block saved still run
@@ -655,26 +664,25 @@ The query methods of the generated relation are class methods too (all but
 
 ### Forms that raise
 
-These raise `ArgumentError`, whose message names what to write, except where
-the table says otherwise:
+These raise `ArgumentError`, except where the table says otherwise; most
+messages name what to write:
 
 | Rails | Write |
 | --- | --- |
 | `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
 | `where(author_id: user)` | `where(author: user)` or `where(author_id: user.id)` |
-| `where("users.name" => "Ann")` (`Cybertrain::DB::Error`) | `where(author: { name: "Ann" })`, after a join |
 | `includes(:author).where(author: { ... })` (`Cybertrain::DB::Error`) | `eager_load(:author)` in place of `includes`; `references` changes nothing |
 | `where(id: Like.select(:id, :post_id))` | a subquery that selects one column |
 | `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
 | `reselect(:title)`, `except(:order)` (no such method) | `unscope(:select).select(:title)`, `unscope(:order)` |
 | `unscoped { Article.count }` | `Article.unscoped.count` |
-| `merge(state: "draft")` | `merge(where: { state: "draft" })` |
+| `create_with(state: "draft").find_or_create_by(title: "Hi")` (no such method) | `find_or_create_by(title: "Hi") { \|article\| article.state = "draft" }` |
 | `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
 | `find_each` without a block | `find_each { \|article\| ... }`; for an index, count in the block |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | the options are `start:`, `finish:`, `order:` and the size |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
 | `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
-| `second!`, `third!`, `fourth` (no such method) | `offset(3).take!` on an ordered relation |
+| `second!`, `third!`, `fourth` (no such method) | `offset(1).take!`, `offset(2).take!`, `offset(3).take` on an ordered relation |
 
 ## Scopes
 
@@ -817,8 +825,8 @@ Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 ```
 
 - A joined relation qualifies its own columns (`films`.`title`), so a
-  name both tables have is not ambiguous; `where(critiques: { stars: 4 })`
-  is a condition on the joined table and takes what `where` takes for the
+  name both tables have is not ambiguous; `where(critiques: { stars: 4 })`,
+  or `where("critiques.stars" => 4)`, is a condition on the joined table and takes what `where` takes for the
   model's own columns, under the association's name or the table's. Values are
   cast as that table's columns, and its json and encrypted columns are
   refused.
@@ -1900,7 +1908,11 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` and `order_sql` must never see request data.
+`Arel.sql` and `order_sql` must never see request data. Neither must an Array
+that is the only argument of `where`, `exists?`, `find_by` or `delete_by`: its
+first element is SQL text. For a list from the request, name the column,
+`where(id: params.list(:ids))`; `cybertrain check` warns about
+`where(params.list(:ids))`.
 
 ## Taking over a database Rails created
 

@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 935ba20cf814fc32a2c754a53259966284c1e669630887f307dfefb534101121
+source_sha256: 721dd73ef4bceb7585b7be71a1d8421a1b6773bd110099f55b58aaaedee980f7
 ---
 # モデルとデータベース
 
@@ -318,46 +318,47 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | 同じ |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 同じ。前の 2 つにはブロックが必要 |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | 同じ |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 同じ。SQL の条件は `where("...").exists?` と書く |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 同じ。String は id なので、SQL の条件は `where("...").exists?` と書く。Array は SQL テキストとその値 |
 
 - `new`、`create`、`update`、`assign_attributes` は、モデルに書き込むメソッドのない名前を渡されると `Cybertrain::UnknownAttributeError`（`unknown attribute 'titel' for Article.`）を出します。モデルのファイルに書いた `attr_accessor` や `def headline=(text)` は、書き込むメソッドとして扱われます。
 - Range の Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じで、Rails が保存するテキストでもあります：[日時と `db normalize`](#datetimes-and-db-normalize)）。両端を別々に持っているときは、`where_between(:created_at, from, to, exclude_end: true)` が同じ条件になります。開いた端には nil を渡します。
 - `where(author: record)` はキーを比べ、ポリモーフィックな関連付けでは型も比べます。まだ保存していないレコードはどの行にも一致しません。キーの名前で書くときは id を渡します：`where(author_id: user.id)`。
 - String の条件は括弧で囲まれるので、その中の `OR` は中に留まります。値はバインドされ、テキストに書き込まれることはありません。`?` ごとに値を一つ渡し（Array は `IN (?)` のリストになります）、`:name` のプレースホルダーには Hash を渡します。値が足りないときや余るときは `ArgumentError` です。
 - `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があります。
-- `a.merge(b)` は、b が条件を持つカラムについて a の条件を置き換え、b の limit と offset を採り、b の並び順、`select`、結合、`includes` を足します。b は結合したテーブルのモデルのリレーションでもかまいません（[テーブルの結合](#joining-tables)）。
+- `a.merge(b)` は、b が条件を持つカラムについて a の条件を置き換え、b の limit と offset を採り、b の並び順、`select`、結合、`includes` を足します。b は結合したテーブルのモデルのリレーションでもかまいません（[テーブルの結合](#joining-tables)）。`merge` はクエリの各部分の Hash も取ります：`merge(where: { state: "draft" })`。`merge(state: "draft")` は Rails と同じく例外になります。
 - json か暗号化されたカラムへの `where` は `ArgumentError` を出します。
-- `select(:title, :views)` は、そのカラムと `id` だけをレコードに読み込みます（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）。`count`、`exists?`、`pluck`、集計は変わりません。2 回目の `select` は一覧に足されます。外したカラムは、そのリーダーと `read_attribute` から `Cybertrain::MissingAttributeError` を出し（外部キーを外したときの belongs_to のリーダーも同じ）、`attributes` と `to_json` に入りません。`save` は読み込んだカラムだけを書くので、バリデーションが読むカラムは select してください。`update` と `write_attribute` は書いたカラムを読み込み済みにし、date と datetime のカラムは素のライターでも同じです。ほかの型では、外したカラムの素のライター（`record.body = ...`）はそうしないので、`save` はそれを書きません。`includes` も使えます。belongs_to には外部キーの select が必要です。
+- `select(:title, :views)` は、そのカラムと `id` だけをレコードに読み込みます（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）。`count`、`exists?`、`pluck`、集計は変わりません。2 回目の `select` は一覧に足されます。外したカラムは、そのリーダーと `read_attribute` から `Cybertrain::MissingAttributeError` を出し（外部キーを外したときの belongs_to のリーダーも同じ）、`attributes` と `to_json` に入りません。`save` は読み込んだカラムだけを書くので、バリデーションが読むカラムは select してください。`update` と `write_attribute` は書いたカラムを読み込み済みにし、date と datetime のカラムは素の writer でも同じです。ほかの型では、外したカラムの素の writer（`record.body = ...`）はそうしないので、`save` はそれを書きません。`includes` も使えます。belongs_to には外部キーの select が必要です。
 - `distinct` にすると、カラムを読むメソッドは各値を一度だけ返し、集計は重複のない入力を読みます（`SUM(DISTINCT x)`）。`count` と `to_a` は変わりません。どの行にもそれぞれの id があるからです。
 - `update_all(hash)` は `save` が保存するのと同じく変換と丸めを行い（ただし数値、真偽値、日付、json のカラムでは `""` は NULL になります。`save` なら 0 / false / `{}` を保存します）、`updated_at` には触れず、コールバックも実行しません。`destroy_all` は各レコードを、コールバックと `dependent:` も含めて destroy します。
 - `update_all` は、行から計算する値のために SQL の `SET` リストも受け取ります：`User.where(id: id).update_all(["failed_attempts = failed_attempts + ?", 1])`、値のない String、または `update_all(views: Arel.sql("views + 1"))` です。どの式も元の行を読みます。`update_all_sql(sql, binds = [])` は以前からの名前です。
 - `find_each`、`find_in_batches`、`in_batches` は id の順に進み（大きい順には `order: :desc`、一部だけなら `start:` と `finish:`）、リレーションの limit と offset を守ります。リレーションの並び順は使わず、ログに警告を出します。`in_batches` はリレーションを渡し、ブロックがなければ一括ごとに書き込みます：`Article.where(state: "old").in_batches(of: 500).delete_all`。
 - リレーションに対する `find_or_create_by`、`find_or_initialize_by`、`first_or_create`、`create` が作るレコードには、リレーションの等値条件が最初から入ります：`Article.where(state: "draft").find_or_create_by(title: "Hi")` は下書きを保存します。SQL のテキストで書いた条件は入りません。
 - `find_or_create_by` は先に探します。その間に別のプロセスが行を挿入し、ユニークインデックスがこちらの挿入を拒んだときは、その行を返します。`create_or_find_by` は先に挿入し、拒まれてから探します。そのカラムにユニークインデックスがなければ、どちらも行を重複させることがあります。
+- どちらも、`find_or_initialize_by` と同じく属性の Hash を取ります。SQL テキストを渡すと `ArgumentError` になります。
+- SQLite では、このトランザクションは始まるときに書き込みロックを取るので、中で行う一意性のバリデーションが別のプロセスとぶつかりません。すでに読み取りをした自分の `transaction` の中では、その後に別のプロセスがコミットしていると、挿入はやはり `database is locked` で失敗します。その場合は、外側を `transaction(immediate: true)` で開いてください。
 - この挿入はセーブポイントの中で行われるので、拒まれても外側のトランザクションは続けられます。ブロックが保存したものもセーブポイントとともに取り消されますが、ブロックが保存したレコードの `after_commit` コールバックは、行が残っていなくても、外側のトランザクションがコミットしたときに実行されます。`after_commit` で何かを送信するレコードは、このブロックで保存しないでください。
 - `update_columns` は値を代入してから、そのカラムだけの UPDATE を一回実行します：バリデーションもコールバックもなく、`updated_at` も変わりません。
 
 ### 例外になる書き方
 
-次の書き方は、表に断りがなければ `ArgumentError` を出し、メッセージが代わりの書き方を示します：
+次の書き方は、表に断りがなければ `ArgumentError` を出します。ほとんどのメッセージが代わりの書き方を示します：
 
 | Rails | 代わりの書き方 |
 | --- | --- |
 | `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
 | `where(author_id: user)` | `where(author: user)` か `where(author_id: user.id)` |
-| `where("users.name" => "Ann")`（`Cybertrain::DB::Error`） | 結合してから `where(author: { name: "Ann" })` |
 | `includes(:author).where(author: { ... })`（`Cybertrain::DB::Error`） | `includes` の代わりに `eager_load(:author)`。`references` は何も変えない |
 | `where(id: Like.select(:id, :post_id))` | 1 カラムだけを select するサブクエリ |
 | `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
 | `reselect(:title)`, `except(:order)`（メソッドがない） | `unscope(:select).select(:title)`, `unscope(:order)` |
 | `unscoped { Article.count }` | `Article.unscoped.count` |
-| `merge(state: "draft")` | `merge(where: { state: "draft" })` |
+| `create_with(state: "draft").find_or_create_by(title: "Hi")`（メソッドがない） | `find_or_create_by(title: "Hi") { \|article\| article.state = "draft" }` |
 | `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
 | ブロックのない `find_each` | `find_each { \|article\| ... }`。番号が要るならブロックの中で数える |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | オプションは `start:`、`finish:`、`order:` と一括の大きさ |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
 | `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
-| `second!`, `third!`, `fourth`（メソッドがない） | 並び順のあるリレーションに `offset(3).take!` |
+| `second!`, `third!`, `fourth`（メソッドがない） | 並び順のあるリレーションに `offset(1).take!`、`offset(2).take!`、`offset(3).take` |
 
 ## スコープ
 
@@ -449,7 +450,7 @@ Film.where.associated(:studio)                 # films with one
 Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 ```
 
-- 結合したリレーションは自分の列を修飾します（`films`.`title`）。両方のテーブルにある名前も曖昧になりません。`where(critiques: { stars: 4 })` は結合したテーブルへの条件です。関連名かテーブル名の下に、モデル自身のカラムへの `where` と同じものを書けます。値は結合先のカラムの型に変換され、json と暗号化カラムは拒否されます。
+- 結合したリレーションは自分の列を修飾します（`films`.`title`）。両方のテーブルにある名前も曖昧になりません。`where(critiques: { stars: 4 })` と `where("critiques.stars" => 4)` は結合したテーブルへの条件です。関連名かテーブル名の下に、モデル自身のカラムへの `where` と同じものを書けます。値は結合先のカラムの型に変換され、json と暗号化カラムは拒否されます。
 - `has_many` を結合すると一致ごとに 1 行になります。レコードを 1 回ずつにするには `distinct` を足してください。
 - `count`、`exists?`、`pluck_*`、`ids`、`page`、`find_each` と集計は結合の上で動きます。`update_all` と `delete_all` は Rails と同じく `id IN (SELECT ...)` で一致した行を書きます。
 
@@ -1105,7 +1106,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` と `order_sql` にリクエストのデータを渡してはなりません。
+`Arel.sql` と `order_sql` にリクエストのデータを渡してはなりません。`where`、`exists?`、`find_by`、`delete_by` のただ一つの引数になる Array も同じです。その先頭の要素は SQL テキストだからです。リクエストから来たリストには、`where(id: params.list(:ids))` のようにカラム名を付けてください。`where(params.list(:ids))` には `cybertrain check` が警告を出します。
 
 ## Rails が作ったデータベースを引き継ぐ
 

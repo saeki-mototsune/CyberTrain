@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 935ba20cf814fc32a2c754a53259966284c1e669630887f307dfefb534101121
+source_sha256: 721dd73ef4bceb7585b7be71a1d8421a1b6773bd110099f55b58aaaedee980f7
 ---
 # 模型与数据库
 
@@ -318,14 +318,14 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | 相同 |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 相同；前两个必须带块 |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | 相同 |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 相同；SQL 条件写作 `where("...").exists?` |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 相同；String 是 id，所以 SQL 条件写作 `where("...").exists?`；Array 是 SQL 文本及其值 |
 
 - 如果传给 `new`、`create`、`update` 或 `assign_attributes` 的名称在模型中没有写方法，它们会抛出 `Cybertrain::UnknownAttributeError`（`unknown attribute 'titel' for Article.`）。模型文件中的 `attr_accessor` 或 `def headline=(text)` 都算写方法。
 - Range 的 Time 和 Date 端点按存储文本比较（文本的顺序与时刻的顺序一致，也正是 Rails 存储的文本：[日期时间与 `db normalize`](#datetimes-and-db-normalize)）。如果两端是分开保存的，`where_between(:created_at, from, to, exclude_end: true)` 是同样的条件，开放端传 nil。
 - `where(author: record)` 比较外键，多态关联还会比较类型。尚未保存的记录不匹配任何行。使用外键自己的名字时要传 id：`where(author_id: user.id)`。
 - String 条件会被加上括弧，所以其中的 `OR` 不会外溢。它的值总是绑定的，不会写进文本：每个 `?` 对应一个值，其中 Array 是 `IN (?)` 的列表；`:name` 占位符则对应一个 Hash。值缺少或多余时抛出 `ArgumentError`。
 - `a.or(b)` 是 `((a) OR (b))`；两者的排序、limit、offset 和 `distinct` 必须一致。
-- `a.merge(b)` 对 b 设有条件的列，用 b 的条件替换 a 的条件，采用 b 的 limit 和 offset，并加上 b 的排序、`select`、连接和 `includes`。b 也可以是被连接表的模型的 relation（[表连接](#joining-tables)）。
+- `a.merge(b)` 对 b 设有条件的列，用 b 的条件替换 a 的条件，采用 b 的 limit 和 offset，并加上 b 的排序、`select`、连接和 `includes`。b 也可以是被连接表的模型的 relation（[表连接](#joining-tables)）。`merge` 也接受由查询各部分组成的 Hash：`merge(where: { state: "draft" })`；`merge(state: "draft")` 与 Rails 一样会抛出异常。
 - 对 json 列或加密列用 `where` 会抛出 `ArgumentError`。
 - `select(:title, :views)` 只把这些列和 `id` 读入记录（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）；`count`、`exists?`、`pluck` 和聚合不变。再次调用 `select` 会把列加到列表中。被略去的列，其读取方法和 `read_attribute` 会抛出 `Cybertrain::MissingAttributeError`（略去外键时 belongs_to 的读取方法也一样），也不出现在 `attributes` 和 `to_json` 中。`save` 只写已读取的列，所以请 select 验证要读取的列；`update` 和 `write_attribute` 会让所写的列变为已读取，date 和 datetime 列的普通写入方法也会；对其他类型的略去的列使用普通写入方法（`record.body = ...`）则不会，`save` 也不会写它。`includes` 可以使用，belongs_to 需要 select 其外键。
 - `distinct` 让读取列的方法对每个值只返回一次，并让聚合读取去重后的输入（`SUM(DISTINCT x)`）；`count` 和 `to_a` 不变，因为每行都有自己的 id。
@@ -334,30 +334,31 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 - `find_each`、`find_in_batches` 和 `in_batches` 按 id 遍历（`order: :desc` 从最大的开始，`start:` 和 `finish:` 只取一段），并遵守 relation 的 limit 和 offset。relation 的排序会被忽略，并在日志中留下警告。`in_batches` 交给块的是 relation；不带块时逐批写入：`Article.where(state: "old").in_batches(of: 500).delete_all`。
 - 在 relation 上用 `find_or_create_by`、`find_or_initialize_by`、`first_or_create` 或 `create` 创建的记录，一开始就带有 relation 的相等条件：`Article.where(state: "draft").find_or_create_by(title: "Hi")` 保存的是一篇草稿。以 SQL 文本写的条件不在其中。
 - `find_or_create_by` 先查找；如果其间另一个进程插入了该行，而唯一索引拒绝了这次插入，它会返回那一行。`create_or_find_by` 先插入，被拒绝后再查找。如果这些列上没有唯一索引，两者都可能产生重复的行。
+- 两者都接受属性的 Hash，`find_or_initialize_by` 也是；传入 SQL 文本会抛出 `ArgumentError`。
+- 在 SQLite 上，它们的事务一开始就取得写锁，所以其中的唯一性校验不会与另一个进程冲突。如果在你自己的 `transaction` 里已经读取过数据，而此后另一个进程提交了，插入仍会以 `database is locked` 失败：请用 `transaction(immediate: true)` 打开外层事务。
 - 这次插入在保存点中执行，所以插入被拒绝时，外层事务仍可继续。保存点也会撤销块中保存的内容，但块中保存的记录的 `after_commit` 回调仍会在外层事务提交时运行，尽管它们的行已经不存在。如果某个记录的 `after_commit` 会发送内容，请不要在这个块里保存它。
 - `update_columns` 先赋值，再对这些列执行一次 UPDATE：不校验、不回调，`updated_at` 不变。
 
 ### 会抛出异常的写法
 
-除非表中另有说明，下列写法都抛出 `ArgumentError`，其消息会给出应当怎样写：
+除非表中另有说明，下列写法都抛出 `ArgumentError`；大多数消息会给出应当怎样写：
 
 | Rails | 应写作 |
 | --- | --- |
 | `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
 | `where(author_id: user)` | `where(author: user)` 或 `where(author_id: user.id)` |
-| `where("users.name" => "Ann")`（`Cybertrain::DB::Error`） | 连接之后用 `where(author: { name: "Ann" })` |
 | `includes(:author).where(author: { ... })`（`Cybertrain::DB::Error`） | 用 `eager_load(:author)` 代替 `includes`；`references` 不起任何作用 |
 | `where(id: Like.select(:id, :post_id))` | 只 select 一列的子查询 |
 | `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
 | `reselect(:title)`, `except(:order)`（没有该方法） | `unscope(:select).select(:title)`, `unscope(:order)` |
 | `unscoped { Article.count }` | `Article.unscoped.count` |
-| `merge(state: "draft")` | `merge(where: { state: "draft" })` |
+| `create_with(state: "draft").find_or_create_by(title: "Hi")`（没有该方法） | `find_or_create_by(title: "Hi") { \|article\| article.state = "draft" }` |
 | `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
 | 不带块的 `find_each` | `find_each { \|article\| ... }`；需要序号时在块中计数 |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | 可用的选项是 `start:`、`finish:`、`order:` 和批的大小 |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
 | `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
-| `second!`, `third!`, `fourth`（没有该方法） | 在有排序的 relation 上用 `offset(3).take!` |
+| `second!`, `third!`, `fourth`（没有该方法） | 在有排序的 relation 上用 `offset(1).take!`、`offset(2).take!`、`offset(3).take` |
 
 ## Scope
 
@@ -449,7 +450,7 @@ Film.where.associated(:studio)                 # films with one
 Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 ```
 
-- 连接后的 relation 会限定自身的列（`films`.`title`），因此两个表都有的列名不会产生歧义；`where(critiques: { stars: 4 })` 是对被连接表的条件，写在关联名或表名之下，接受 `where` 对模型自身的列所接受的一切。值按该表的列类型转换，它的 json 列和加密列会被拒绝。
+- 连接后的 relation 会限定自身的列（`films`.`title`），因此两个表都有的列名不会产生歧义；`where(critiques: { stars: 4 })` 或 `where("critiques.stars" => 4)` 是对被连接表的条件，写在关联名或表名之下，接受 `where` 对模型自身的列所接受的一切。值按该表的列类型转换，它的 json 列和加密列会被拒绝。
 - 连接 `has_many` 时每个匹配产生一行：要让每条记录只出现一次，请加上 `distinct`。
 - `count`、`exists?`、`pluck_*`、`ids`、`page`、`find_each` 和聚合都在连接之上运行。`update_all` 和 `delete_all` 与 Rails 一样通过 `id IN (SELECT ...)` 写入匹配的行。
 
@@ -1094,7 +1095,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` 和 `order_sql` 绝不能接触请求数据。
+`Arel.sql` 和 `order_sql` 绝不能接触请求数据。作为 `where`、`exists?`、`find_by` 或 `delete_by` 唯一参数的 Array 也一样：它的第一个元素是 SQL 文本。对来自请求的列表，请写出列名：`where(id: params.list(:ids))`；`cybertrain check` 会对 `where(params.list(:ids))` 发出警告。
 
 ## 接管 Rails 创建的数据库
 

@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 06c942c27be10c2cb4dc5629b7319b85eb588c39200d19fda8e8e335a63e9c4b
+source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
 ---
 # Associations et héritage
 
@@ -307,7 +307,7 @@ ci-dessous).
 `eager_load(*names)` est `includes` avec un LEFT OUTER JOIN de chaque
 association, pour une condition ou un ordre sur sa table&nbsp;:
 `Article.eager_load(:comments).where(comments: { approved: true })`. Chaque
-article est chargé une fois, et ses `comments` y sont tous, alors que Rails ne
+article est chargé une fois, et ses `comments` y sont tous&nbsp;; Rails ne
 charge ici que ceux qui correspondent. `includes` seul ne joint jamais, même
 avec `references`. Un nom imbriqué est préchargé sans être joint, et un
 `belongs_to` polymorphe lève une erreur.
@@ -417,8 +417,9 @@ user.can_moderate? if user.is_a?(Admin)
   `User`) ; gen écrit chaque sous-classe et sa Relation dans le fichier
   `gen/models` du modèle de la table. La table a besoin d'une colonne
   chaîne nommée `type`, dans laquelle un nouvel enregistrement d'une
-  sous-classe commence avec le nom de sa classe. Le modèle de la table la
-  laisse à nil.
+  sous-classe commence avec le nom de sa classe, de même qu’une ligne de
+  `insert`, `upsert`, `insert_all` ou `upsert_all` appelé sur la sous-classe
+  quand elle ne donne pas de `type`. Le modèle de la table la laisse à nil.
 - Une requête d'une sous-classe correspond à son propre nom et à ceux de
   ses descendants (`Admin` lit aussi les lignes `SuperAdmin`). Une requête
   du modèle de la table lit chaque ligne comme la classe que nomme son

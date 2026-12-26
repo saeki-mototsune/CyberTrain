@@ -288,8 +288,8 @@ parent set (`comment.article` reads it, or preload it too, below).
 `eager_load(*names)` is `includes` with a LEFT OUTER JOIN of each association,
 for a condition or an order on its table:
 `Article.eager_load(:comments).where(comments: { approved: true })`. Each
-article is loaded once, and its `comments` are all of them, not the matching
-ones only, as Rails loads here. `includes` itself never joins, with
+article is loaded once, and its `comments` are all of them; Rails loads only
+the matching ones here. `includes` itself never joins, with
 `references` neither. A nested name is preloaded and not joined, and a
 polymorphic `belongs_to` raises.
 
@@ -418,8 +418,9 @@ user.can_moderate? if user.is_a?(Admin)
 - The table's model is the class named after the table (`users` ->
   `User`); gen writes each subclass and its Relation into the table
   model's `gen/models` file. The table needs a string column named `type`,
-  which a new record of a subclass starts with its class name. The
-  table's model leaves it nil.
+  which a new record of a subclass starts with its class name, and so does a
+  row of `insert`, `upsert`, `insert_all` or `upsert_all` on the subclass
+  that names no `type`. The table's model leaves it nil.
 - A query of a subclass matches its own name and its descendants'
   (`Admin` reads `SuperAdmin` rows too). A query of the table's model
   reads each row as the class its `type` names; a type no subclass has,

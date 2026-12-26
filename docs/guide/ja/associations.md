@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 06c942c27be10c2cb4dc5629b7319b85eb588c39200d19fda8e8e335a63e9c4b
+source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
 ---
 # 関連付けと継承
 
@@ -167,7 +167,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 
 `includes(*names)`（と同じものの `preload`）は、レコードを読み込むときに関連付けごとにクエリを一回足します（`has_many` と `has_one` なら `Comment.where(article_id: ids)`、`belongs_to` なら id で親を、[through の関連付け](#through-associations)なら二回）。そのため `article.comments` や `comment.article` を回すループは、自分ではクエリを実行しません。子のないレコードは空の一覧を、親のないレコードは nil を受け取り、それ以上のクエリはありません。`first`、`last`、`find`、`find_by`、`find_by!` は読み込んだ一件のレコードについて、`find_each` は一括ごとに先読みします。先読みした `has_many` では、`to_a`、`each`、`first`、`last`、`size`、`empty?` がメモリから答え（子は id の順）、`count` と `exists?` はクエリを実行し、つなぐメソッド（`where`、`order` など）は先読みを捨てて普通にクエリします。先読みした子には親が設定されません（`comment.article` は読みに行きます。下のように一緒に先読みもできます）。
 
-`eager_load(*names)` は、`includes` に加えて関連付けごとに LEFT OUTER JOIN を行うもので、そのテーブルを条件や並び順に使えます：`Article.eager_load(:comments).where(comments: { approved: true })`。記事はそれぞれ一度だけ読み込まれ、その `comments` には、一致したものだけを読み込む Rails と違って、すべてのコメントが入ります。`includes` 自体は、`references` を付けても結合しません。入れ子の名前は先読みされるだけで結合されず、ポリモーフィックな `belongs_to` は例外になります。
+`eager_load(*names)` は、`includes` に加えて関連付けごとに LEFT OUTER JOIN を行うもので、そのテーブルを条件や並び順に使えます：`Article.eager_load(:comments).where(comments: { approved: true })`。記事はそれぞれ一度だけ読み込まれ、その `comments` にはすべてのコメントが入ります。Rails がここで読み込むのは、一致したものだけです。`includes` 自体は、`references` を付けても結合しません。入れ子の名前は先読みされるだけで結合されず、ポリモーフィックな `belongs_to` は例外になります。
 
 ネストした関連付けは Rails の Hash と Array の形で、何段でも書けます：
 
@@ -255,7 +255,7 @@ user = User.find(3)
 user.can_moderate? if user.is_a?(Admin)
 ```
 
-- テーブルのモデルは、テーブルの名前から決まるクラス（`users` -> `User`）です。gen は各サブクラスとその Relation を、テーブルのモデルの `gen/models` のファイルに書きます。テーブルには `type` という文字列カラムが要り、サブクラスの新しいレコードはそこに自分のクラス名を持って始まります。テーブルのモデルは nil のままにします。
+- テーブルのモデルは、テーブルの名前から決まるクラス（`users` -> `User`）です。gen は各サブクラスとその Relation を、テーブルのモデルの `gen/models` のファイルに書きます。テーブルには `type` という文字列カラムが要り、サブクラスの新しいレコードはそこに自分のクラス名を持って始まります。サブクラスに対する `insert`、`upsert`、`insert_all`、`upsert_all` の行も、`type` を書かなければ同じです。テーブルのモデルは nil のままにします。
 - サブクラスのクエリは、自分の名前と子孫の名前に一致します（`Admin` は `SuperAdmin` の行も読みます）。テーブルのモデルのクエリは、各行を `type` が名指すクラスとして読みます。どのサブクラスにもない型と nil は、テーブルのモデルとして読みます（Rails は未知の型に `ActiveRecord::SubclassNotFound` を上げます）。
 - サブクラスは、上のクラスのカラム、関連、スコープ、バリデーション、コールバックを持ちます。自分のファイルでは、スコープ、コールバック、`if:` / `unless:` のない `validates`、`validates_each`、メソッドを足せます。コールバックはテーブルのモデルのものを先に、続いてレコードのクラスまでの各サブクラスのものを実行し、バリデーションも同じ順です。テンプレートや `as_json(methods:)` が読むメソッドは、サブクラス自身のものでも構いません。
 - それ以外はテーブルのモデルに書きます。サブクラスでは、関連、`if:` / `unless:`、`validate`、`validates_with`、`validates_associated`、一意性、確認と同意、`encrypts`、`has_secure_token`、`enum`、ネストした属性、属性 API、`self.locking_column` を gen が拒みます。

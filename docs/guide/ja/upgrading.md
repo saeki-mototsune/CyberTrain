@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: a53a9f83c1c1e0bea7d2e2bb94c94bb413d97a923f0eae29fea59af3d9768a9f
+source_sha256: ff53aa67494fb8373bb37fe9cf7f4a1903553de021055b60ac2adea06f64ba8d
 ---
 # アップグレード
 
@@ -196,7 +196,7 @@ cybertrain build
 
 クエリメソッドは Rails と同じ動きになりました（[条件と検索](models.md#conditions-and-finders)）。0.6.1 で動いていた呼び出しの中には、結果が変わるものがあります。app/、lib/、test/ で次のそれぞれを探してください：
 
-1. **`order` を 2 回呼ぶところ。** 2 回目は最初の並び順を置き換えていましたが、後ろに足されるようになりました。スコープ `recent` に並び順があると、`Article.recent.order(:title)` はスコープの並び順が先になります。`reorder(:title)` と書いてください。`order(nil)` と `order("")` は並び順を取り除かなくなったので、`reorder(nil)` と書きます。
+1. **`order` を 2 回呼ぶところ。** 2 回目は最初の並び順を置き換えていましたが、後ろに足されるようになりました。スコープ `recent` に並び順があると、`Article.recent.order(:title)` はスコープの並び順が先になります。`reorder(:title)` と書いてください。`order(nil)` と `order("")` は並び順を取り除かなくなったので、`reorder(nil)` と書きます。`order_sql` も足すようになりました。置き換えるには `reorder(Arel.sql("..."))` と書いてください。
 2. **`select` を 2 回呼ぶところ。** 2 回目のカラムは最初の一覧に足されます。一覧を置き換えるには `unscope(:select).select(:title)` と書きます。
 3. **リレーションに対する `find_or_create_by` と `find_or_initialize_by`。** 新しいレコードにリレーションの等値条件が最初から入ります。`Article.where(draft: true).find_or_create_by(title: "Hi")` は下書きを作るようになりました。そうでないものを作るなら、モデルに対して、またはその条件のないリレーションに対して呼んでください。この呼び出しはリレーション自身を絞り込まなくなり、その間に別のプロセスが挿入した行も見つけて返すので、これを囲む `Cybertrain::DB::UniqueViolation` の `rescue` は不要です。
 4. **`limit` や `offset` のあるリレーションに対する `find_each`。** どちらも無視していましたが、offset から始めて limit で止まるようになりました。全行が対象なら外してください。並び順のあるリレーションでは、id の順に進むため警告をログに出します。`reorder(nil)` で並び順を外すか、順序が大事なところでは `to_a` でレコードを読み込みます。
@@ -204,9 +204,15 @@ cybertrain build
 6. **Date と datetime のカラム。** 検索のメソッドや writer に渡した Date は UTC の 0 時になります。以前の条件は日付のテキストと比べていて、保存されたどの日時とも等しくならず、`update` は Date を拒んでいました。`Time.zone` の一日を指すなら、その 0 時である `time.beginning_of_day` を渡してください。date のカラムに渡した Time は、その日付になります。
 7. **素の writer に渡した、日付として読めないテキスト**（`event.held_on = params[:held_on]`）は、NULL として保存されていましたが、`update` と同じくレコードを無効にします。`save` が返す false を処理するか、NULL のままでよければ `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])` と書きます。
 8. **`?` に渡した Array**（`where("id IN (?)", ids)`）は、例外ではなく値のリストになります。値ごとに `?` を並べているコードはそのまま動きます。`where("title = ?", value)` に誤って渡した Array は、拒まれるとは限らなくなりました。`ArgumentError` を当てにした `rescue` やテストがないか確かめてください。
-9. **スコープに付けられなくなった名前。** 新しいクエリメソッドと同じ名前のスコープがあると、`spin run gen` が止まります：`reorder`、`reverse_order`、`in_order_of`、`rewhere`、`invert_where`、`excluding`、`without`、`unscope`、`unscoped`、`merge`、`eager_load`、`references`、`take`、`second`、`third`、`sole`、`find_sole_by`、`create_or_find_by`、`first_or_create`、`destroy_by`、`delete_by`、`touch_all`、`in_batches`、`find_in_batches`、`insert`、`update`、`destroy`、`map`、`each_with_index`。スコープと呼び出し側の名前を変えてください。
+9. **スコープに付けられなくなった名前。** 新しいクエリメソッドと同じ名前のスコープ、`enum` のラベル、モデルの concern の `class_methods` のメソッドがあると、`spin run gen` が止まります：`reorder`、`reverse_order`、`in_order_of`、`rewhere`、`invert_where`、`excluding`、`without`、`unscope`、`unscoped`、`merge`、`eager_load`、`references`、`take`、`second`、`third`、`sole`、`find_sole_by`、`create_or_find_by`、`first_or_create`、`destroy_by`、`delete_by`、`touch_all`、`in_batches`、`find_in_batches`、`insert`、`update`、`destroy`、`map`、`each_with_index`。スコープやメソッドは、呼び出し側とともに名前を変えてください。enum には `prefix:` か `suffix:` を付けてください。
 10. **`or` のあとの `build` と `create`** には、両側に共通する条件だけが入ります。`article.comments` では、続けて書いた `where(article_id: ...)` よりも記事のキーが優先されます。
 11. **MySQL の `lock.first`、`lock.find`、`lock.find_by`** は行をロックするようになりました。以前ロックしていたのは `to_a` だけです。ロックを取る順序が違うトランザクションがないか確かめてください。
+12. **Array の中の nil。** `where(year: [2001, nil])` は年のない行にも一致するようになりました。`where.not(year: [2001, nil])` は、何にも一致しませんでしたが、それ以外の年を持つ行に一致します。とくに `delete_all`、`destroy_all`、`update_all` で終わる呼び出しを確かめ、nil を意図していないところは `years.compact` と書いてください。
+13. **`?` に対して値が足りない呼び出し**は `ArgumentError` になります。以前は足りない値が NULL になり、条件はどの行にも一致しませんでした。
+14. **SQLite の名前付きパラメータに値の Array を渡す書き方**（`where_sql("year = :y", [2001])`）も例外になります。`where("year = :y", y: 2001)` と書いてください。
+15. **結合したテーブルの Hash**（`where(comments: { approved: true })`）は、値をそのテーブルのカラムの型に変換します。その中の json カラムと暗号化カラムは `ArgumentError` になり、空の Hash はどの行にも一致しません。
+16. **`find("1abc")`** は、Rails と同じく id が 1 のレコードを返します。以前は `Cybertrain::RecordNotFound` になっていました。全体が数でなければならないところでは、先に確かめてください。
+17. **`select` が読み込まなかった date や datetime のカラム**は、代入すると（`event.held_on = day`）書いたものとして扱われます。`save` はその値を保存します。以前は元のままでした。
 
 ### 0.6.1 から：ビュー
 

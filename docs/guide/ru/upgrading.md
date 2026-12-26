@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: a53a9f83c1c1e0bea7d2e2bb94c94bb413d97a923f0eae29fea59af3d9768a9f
+source_sha256: ff53aa67494fb8373bb37fe9cf7f4a1903553de021055b60ac2adea06f64ba8d
 ---
 # Обновление
 
@@ -229,7 +229,7 @@ cybertrain build
 
 Методы запроса теперь делают то же, что в Rails ([Условия и поиск](models.md#conditions-and-finders)). Некоторые вызовы, работавшие в 0.6.1, дают другой результат. Найдите каждый из них в app/, lib/ и test/:
 
-1. **Два `order`.** Второй добавляется после первого, а раньше заменял его. `Article.recent.order(:title)`, если порядок есть в скоупе `recent`, теперь сортирует сначала по скоупу: пишите `reorder(:title)`. `order(nil)` и `order("")` больше не снимают порядок: пишите `reorder(nil)`.
+1. **Два `order`.** Второй добавляется после первого, а раньше заменял его. `Article.recent.order(:title)`, если порядок есть в скоупе `recent`, теперь сортирует сначала по скоупу: пишите `reorder(:title)`. `order(nil)` и `order("")` больше не снимают порядок: пишите `reorder(nil)`. `order_sql` тоже добавляет: чтобы заменить порядок, пишите `reorder(Arel.sql("..."))`.
 2. **Два `select`.** Второй добавляет свои столбцы к списку первого. Чтобы заменить список, пишите `unscope(:select).select(:title)`.
 3. **`find_or_create_by` и `find_or_initialize_by` на relation.** Новая запись начинается с условий равенства relation: `Article.where(draft: true).find_or_create_by(title: "Hi")` теперь создаёт черновик. Если нужен не черновик, вызывайте метод у модели или у relation без этого условия. Вызов больше не сужает сам relation, а строка, которую тем временем вставил другой процесс, находится, поэтому `rescue` для `Cybertrain::DB::UniqueViolation` вокруг него можно убрать.
 4. **`find_each` на relation с `limit` или `offset`.** Теперь он начинает с offset и останавливается на limit, а раньше не учитывал их. Уберите их там, где нужны все строки. На relation с порядком он пишет предупреждение в журнал, потому что идёт по id: снимите порядок через `reorder(nil)` или загружайте записи через `to_a`, если порядок важен.
@@ -237,9 +237,15 @@ cybertrain build
 6. **Date и столбец datetime.** Date, переданный методу поиска или методу записи, — это полночь по UTC. Раньше условие сравнивало текст дня, который не равен ни одной хранимой дате со временем, а `update` отвергал его. Если имеется в виду день в `Time.zone`, передавайте его полночь, `time.beginning_of_day`. Time, переданный столбцу date, — это его день.
 7. **Текст, который не является датой, через простой метод записи** (`event.held_on = params[:held_on]`) делает запись невалидной, как и `update`; раньше он сохранялся как NULL. Обработайте false, который возвращает `save`, или пишите `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])`, чтобы сохранялся NULL.
 8. **Array для `?`**, `where("id IN (?)", ids)`, — это список значений, а раньше он вызывал ошибку. Код, который пишет `?` для каждого значения, работает по-прежнему. Array, по ошибке переданный в `where("title = ?", value)`, теперь отвергается не всегда: проверьте вызовы, у которых `rescue` или тест рассчитывал на `ArgumentError`.
-9. **Имена, которых у скоупа больше быть не может.** `spin run gen` останавливается на скоупе, названном как один из новых методов запроса: `reorder`, `reverse_order`, `in_order_of`, `rewhere`, `invert_where`, `excluding`, `without`, `unscope`, `unscoped`, `merge`, `eager_load`, `references`, `take`, `second`, `third`, `sole`, `find_sole_by`, `create_or_find_by`, `first_or_create`, `destroy_by`, `delete_by`, `touch_all`, `in_batches`, `find_in_batches`, `insert`, `update`, `destroy`, `map`, `each_with_index`. Переименуйте скоуп и его вызовы.
+9. **Имена, которых у скоупа больше быть не может.** `spin run gen` останавливается на скоупе, метке `enum` или методе из `class_methods` concern’а модели, если они названы как один из новых методов запроса: `reorder`, `reverse_order`, `in_order_of`, `rewhere`, `invert_where`, `excluding`, `without`, `unscope`, `unscoped`, `merge`, `eager_load`, `references`, `take`, `second`, `third`, `sole`, `find_sole_by`, `create_or_find_by`, `first_or_create`, `destroy_by`, `delete_by`, `touch_all`, `in_batches`, `find_in_batches`, `insert`, `update`, `destroy`, `map`, `each_with_index`. Переименуйте скоуп или метод и его вызовы; для enum задайте `prefix:` или `suffix:`.
 10. **`build` и `create` после `or`** начинаются только с того, чего требуют обе стороны. На `article.comments` ключ статьи важнее, чем `where(article_id: ...)` в цепочке.
 11. **MySQL: `lock.first`, `lock.find` и `lock.find_by`** теперь блокируют строку; раньше это делал только `to_a`. Проверьте транзакции, которые берут блокировки в разном порядке.
+12. **nil в Array.** `where(year: [2001, nil])` теперь находит и строки без года, а `where.not(year: [2001, nil])` — строки с любым другим годом; раньше он не находил ничего. Прежде всего проверьте вызовы, которые заканчиваются на `delete_all`, `destroy_all` или `update_all`; там, где nil не нужен, пишите `years.compact`.
+13. **Если значений для `?` не хватает**, возникает `ArgumentError`. Раньше недостающее значение становилось NULL, и условие не находило ни одной строки.
+14. **Именованные параметры SQLite с Array значений**, `where_sql("year = :y", [2001])`, тоже вызывают ошибку. Пишите `where("year = :y", y: 2001)`.
+15. **Hash для соединённой таблицы**, `where(comments: { approved: true })`, приводит значения к типам столбцов этой таблицы. Столбец json или зашифрованный столбец в нём вызывает `ArgumentError`, а пустой Hash не находит ни одной строки.
+16. **`find("1abc")`** находит запись с id 1, как в Rails; раньше он бросал `Cybertrain::RecordNotFound`. Там, где весь текст должен быть числом, проверяйте его заранее.
+17. **Столбец date или datetime, который `select` не загрузил**, считается записанным, как только ему присвоено значение (`event.held_on = day`): `save` теперь его сохраняет, а раньше оставлял прежним.
 
 ### С 0.6.1: представления
 

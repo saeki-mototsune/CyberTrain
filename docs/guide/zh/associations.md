@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 06c942c27be10c2cb4dc5629b7319b85eb588c39200d19fda8e8e335a63e9c4b
+source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
 ---
 # 关联与继承
 
@@ -167,7 +167,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 
 `includes(*names)`（以及等同的 `preload`）在加载记录时为每个关联多执行一次查询（`has_many` 或 `has_one` 为 `Comment.where(article_id: ids)`，`belongs_to` 为按 id 查父记录，[through 关联](#through-associations)为两次），所以遍历 `article.comments` 或 `comment.article` 的循环自己不执行查询。没有子记录的记录得到空列表，缺失的父记录为 nil，不再查询。`first`、`last`、`find`、`find_by` 和 `find_by!` 为所加载的那一条记录预加载，`find_each` 则为每一批预加载。在预加载过的 `has_many` 上，`to_a`、`each`、`first`、`last`、`size` 和 `empty?` 直接从内存作答（子记录按 id 排序）；`count` 和 `exists?` 仍然查询，串联方法（`where`、`order` 等）会丢弃预加载，照常查询。预加载的子记录不会设置其父记录（`comment.article` 会去读取，也可以像下面那样一并预加载）。
 
-`eager_load(*names)` 是 `includes` 再加上对每个关联的 LEFT OUTER JOIN，用于以该表为条件或排序：`Article.eager_load(:comments).where(comments: { approved: true })`。每篇文章只加载一次，它的 `comments` 是全部评论，而不像 Rails 那样只有匹配的那些。`includes` 本身从不连接，加上 `references` 也不会。嵌套的名字只预加载而不连接，多态 `belongs_to` 会抛出异常。
+`eager_load(*names)` 是 `includes` 再加上对每个关联的 LEFT OUTER JOIN，用于以该表为条件或排序：`Article.eager_load(:comments).where(comments: { approved: true })`。每篇文章只加载一次，它的 `comments` 是全部评论；Rails 在这里只加载匹配的那些。`includes` 本身从不连接，加上 `references` 也不会。嵌套的名字只预加载而不连接，多态 `belongs_to` 会抛出异常。
 
 嵌套关联采用 Rails 的 Hash 和 Array 写法，深度不限：
 
@@ -255,7 +255,7 @@ user = User.find(3)
 user.can_moderate? if user.is_a?(Admin)
 ```
 
-- 表的模型是以表名命名的类（`users` -> `User`）；gen 把每个子类及其 Relation 写进表模型的 `gen/models` 文件。表需要一个名为 `type` 的字符串列，子类的新记录在其中以自己的类名开始；表的模型让它保持 nil。
+- 表的模型是以表名命名的类（`users` -> `User`）；gen 把每个子类及其 Relation 写进表模型的 `gen/models` 文件。表需要一个名为 `type` 的字符串列，子类的新记录在其中以自己的类名开始，在子类上调用 `insert`、`upsert`、`insert_all` 或 `upsert_all` 时没有写 `type` 的行也是如此；表的模型让它保持 nil。
 - 子类的查询匹配自己的名字和其后代的名字（`Admin` 也读取 `SuperAdmin` 的行）。表模型的查询按 `type` 所指的类读取每一行；没有对应子类的类型以及 nil 都作为表的模型读取（Rails 对未知类型抛出 `ActiveRecord::SubclassNotFound`）。
 - 子类拥有其上各类的列、关联、作用域、校验和回调。在自己的文件中可以添加作用域、回调、不带 `if:` / `unless:` 的 `validates`、`validates_each` 和方法；回调先运行表模型的，再依次运行直到记录所属类的各子类的，校验也是如此。模板或 `as_json(methods:)` 读取的方法可以是子类自己的。
 - 其余的都写在表的模型中；在子类中 gen 会拒绝关联、`if:` / `unless:`、`validate`、`validates_with`、`validates_associated`、唯一性、确认与接受、`encrypts`、`has_secure_token`、`enum`、嵌套属性、属性 API 和 `self.locking_column`。
