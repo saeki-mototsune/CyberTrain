@@ -445,7 +445,7 @@ text gives a newer date, the failure narrative describes the original
 2026.09.12 observation. Imperative workarounds stay in force only within the
 affected shape; they do not turn historical symptoms into universal Ruby rules.
 Records 13, 16, 23-24, 38, 76, 84-85, 87, 95, 98, 99, 102-103, 105-106,
-108, 111, 113-115 and 118-121 are language or tool behaviour, supported
+108, 111, 113, 115 and 118-121 are language or tool behaviour, supported
 capabilities, test-writing advice or measurements rather than compiler
 defects, and 17, 107 and 112 record such behaviour together with a difference
 from CRuby that is still there (its last line and the status tables of
