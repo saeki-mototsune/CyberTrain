@@ -115,15 +115,17 @@ module Cybertrain
 
       # The methods that need no more than a part of an association, and ask for
       # that alone when it is not loaded.
-      PARTS = %w[size length empty? any? none? one? many? first last include? count exists? take].to_set.freeze
+      PARTS = %w[size length empty? any? none? one? many? first first! last last! second third sole include? count
+                 exists? take take!].to_set.freeze
 
       # The methods that ask even when the list is in memory.
       COUNTS = %w[count exists?].freeze
-      OWN_QUERY = /\A(?:ids|pick|find|find_by!?|(?:pluck|sum|minimum|maximum|average|count_by)(?:_\w+)?)\z/
+      OWN_QUERY = /\A(?:ids|pick|find|find_by!?|find_sole_by|(?:pluck|sum|minimum|maximum|average|count_by)(?:_\w+)?)\z/
       # Those that write, and so cost a query each anyway.
       WRITES = %w[save save! create create! update update! update_attribute update_columns update_all update_all_sql
                   update_counters destroy destroy! destroy_all delete delete_all delete_by increment! decrement! toggle! touch
-                  find_or_create_by insert_all upsert_all execute << attach purge transaction with_lock
+                  find_or_create_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
+                  first_or_create! destroy_by touch_all insert insert! upsert insert_all insert_all! upsert_all execute << attach purge transaction with_lock
                   deliver_now deliver_later perform_later perform_now].to_set.freeze
 
       # @return [Array<Found>]

@@ -190,6 +190,10 @@ test "a column or an association the model does not have" do
     ["Comment.order(article: :asc)", "article is an association of Comment, not a column"],
     ["Comment.joins(:article).where(article: { titel: \"x\" })", 'the table articles has no column "titel"',
      "Comment.joins(:article).where(article: { title: \"x\" })"],
+    ["Article.destroy_by(titel: \"x\")", article, "Article.destroy_by(title: \"x\")"],
+    ["Article.create_or_find_by!(titel: \"x\")", article, "Article.create_or_find_by!(title: \"x\")"],
+    ["Article.count(:titel)", article, "Article.count(:title)"],
+    ["Article.touch_all(:titel)", article, "Article.touch_all(:title)"],
     ["Article.delete_by(titel: \"x\")", article, "Article.delete_by(title: \"x\")"]
   ]
 end
@@ -218,15 +222,14 @@ test "a query written as its method refuses it" do
     ["Article.joins(:comments).order(comments: { id: :up })", 'order takes :asc or :desc, not "up"'],
     ["Article.select { |one| one.id }", "select takes the names of columns, not a block",
      "Article.all.to_a.select { |one| one.id }"],
-    ["Article.where(id: 1).update_all(\"title = 'x'\")", "update_all takes a Hash of columns, not SQL",
-     "Article.where(id: 1).update_all_sql(\"title = 'x'\")"],
-    ["Article.find_each(batch_size: 10) { |one| one.id }", "find_each has no keyword batch_size:, only batch:",
-     "Article.find_each(batch: 10) { |one| one.id }"],
+    ["Article.find_each(size: 10) { |one| one.id }",
+     "find_each has no keyword size:, only batch_size:, batch:, start:, finish:, order:"],
+    ["Article.find", "find takes 1 or more arguments, not 0"],
     ["Article.last(3)", "last takes no argument, not 1"],
     ["Article.where(:title)", "where takes a Hash, a SQL String or an Array of a SQL String and its values"],
     ["Article.having_sql(\"COUNT(*) IN (?)\", [[1, 2]])", "an Array is no value for a `?`: having_sql does not expand it"],
     ["Article.order(title: :up)", 'order takes :asc or :desc, not "up"'],
-    ["Article.count(:title)", "count takes no argument, not 1"]
+    ["Article.count(:title, :id)", "count takes 0 to 1 arguments, not 2"]
   ]
 end
 
@@ -299,6 +302,18 @@ test "silent: queries in every form they may have" do
     "Article.excluding(Article.first, Article.all).without(1, [2]).to_a", "Article.select(:id).select(:title).to_a",
     "Article.merge(Article.where(id: 1)).merge(where: { id: 2 }, order: :id, limit: 1).to_a", "Article.joins(:comments).merge(Comment.where(body: \"x\")).to_a",
     "Article.eager_load(comments: :article).references(:comments).where(comments: { id: 1 }).to_a",
+    "Article.where(id: 1).update_all(\"title = 'x'\")", "Article.update_all([\"title = ?\", \"x\"])",
+    "Article.find_each(batch_size: 10, start: 1, order: :desc) { |one| one.title }", "Article.count(:title)", "Article.count(:all)",
+    "Article.find_in_batches { |all| all.each { |one| one.title } }", "Article.in_batches(of: 5) { |some| some.recent.count }",
+    "Article.in_batches.update_all(title: \"x\")", "Article.in_batches(of: 5).each_record { |one| one.title }",
+    "Article.find(1, 2).map(&:title)", "Article.find([1, 2]).each { |one| one.title }", "ids = [1]\n  Article.find(ids).each { |one| one.title }",
+    "Article.find(*[1, 2]).size", "Article.take(2).size", "Article.take!.title", "Article.second.title",
+    "Article.where(title: \"x\").first_or_create!(body: \"y\") { |one| one.title = \"z\" }.title",
+    "Comment.create_or_find_by(article: Article.first).body", "Article.find_or_create_by!(title: \"x\").title",
+    "Article.find_sole_by(title: \"x\").title", "Article.sole.title", "Article.destroy_by(title: \"x\").size",
+    "Article.where(id: 1).touch_all(:created_at, time: Time.now)", "Article.destroy(1)", "Article.delete([1, 2])",
+    "Article.update(1, title: \"x\").title", "Article.insert({ title: \"x\" })", "Article.upsert({ title: \"x\" }, unique_by: :title)",
+    "Article.sanitize_sql_like(\"x\")", "Article.first.with_lock { 1 }",
     "Article.where(title: %w[a b]).ids", "Article.all.first.comments.where(body: \"x\").count"
   ]
 end

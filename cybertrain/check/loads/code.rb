@@ -439,8 +439,9 @@ module Cybertrain
         end
 
         # What asks for rows without a word on which.
-        PLAIN_ENDS = %w[to_a each map select reject sort_by first last size count empty? exists? find ids pluck
-                        pluck_int pluck_str pluck_float find_each].freeze
+        PLAIN_ENDS = %w[to_a each map select reject sort_by first first! last last! second third take take! sole
+                        size count empty? exists? find ids pluck
+                        pluck_int pluck_str pluck_float find_each find_in_batches in_batches].freeze
         HARMLESS = /\A(?:render|redirect_to|paginate|puts|p|print|fresh_when|stale\?|include\?|==|!=|<<|push|raise|_path|_url)\z|_(?:path|url)\z/
 
         def harmless?(node) = node.name.match?(HARMLESS)
@@ -662,7 +663,8 @@ module Cybertrain
         def asking(query, model, node, name)
           given = node.arguments&.arguments.to_a
           case name
-          when "where", "find_by", "find_by!", "delete_by", "find_or_create_by", "find_or_initialize_by"
+          when "where", "find_by", "find_by!", "find_sole_by", "delete_by", "destroy_by", "find_or_create_by",
+               "find_or_create_by!", "find_or_initialize_by"
             return query if given.empty?
 
             condition(query, model, given.first)
@@ -766,7 +768,7 @@ module Cybertrain
         # The records of a batch: what they were loaded with is not followed.
         def batched(list, node)
           source = @loads.source(list.model, list.source.at, open: true)
-          iterate(List.new(list.model, source, [], nil, nil, false, nil, true, false), node)
+          iterate(List.new(list.model, source, [], nil, nil, false, nil, true, false), node) if node.block
           nil
         end
 

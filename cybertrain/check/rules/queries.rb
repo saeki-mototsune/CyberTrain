@@ -53,7 +53,10 @@ module Cybertrain
 
             forms(name)
             keys(name)
-            Types::Framework.columns(name, @on, @given.positional.size).each { |at| column(@given.positional[at]) }
+            Types::Framework.columns(name, @on, @given.positional.size).each do |at|
+              node = @given.positional[at]
+              column(node) unless name == "count" && Classes.literal(node) == "all"
+            end
             @given.positional.each { |node| order_term(node) } if ORDERS.include?(name)
             associations(name) if ASSOCIATIONS.key?(name)
           end
@@ -65,13 +68,17 @@ module Cybertrain
             "left_outer_joins" => :joined, "eager_load" => :joined, "missing" => :joined, "associated" => :joined
           }.freeze
           # Methods that take a Hash whose keys are columns.
-          KEYED = %w[where not rewhere merge find_by find_by! exists? delete_by find_or_create_by find_or_initialize_by
-                     update_all update_counters update_columns].freeze
+          KEYED = %w[where not rewhere merge find_by find_by! find_sole_by exists? delete_by destroy_by find_or_create_by
+                     find_or_create_by! find_or_initialize_by create_or_find_by create_or_find_by! update_all
+                     update_counters update_columns].freeze
           # Those of them that compare: a key may be an association's name.
-          COMPARING = %w[where not rewhere merge find_by find_by! exists? delete_by find_or_create_by find_or_initialize_by].freeze
+          COMPARING = (KEYED - %w[update_all update_counters update_columns]).freeze
+          # They compare only when the row is there already.
+          CREATING = %w[create_or_find_by create_or_find_by!].freeze
           # Those that compare an encrypted column, or write one.
-          ENCRYPTED = (COMPARING + %w[where_like where_between in_order_of increment update_all update_counters]).freeze
-          JSON = (COMPARING + %w[where_between in_order_of]).freeze
+          ENCRYPTED = (COMPARING - CREATING + %w[where_like where_between in_order_of increment update_all
+                                                 update_counters]).freeze
+          JSON = (COMPARING - CREATING + %w[where_between in_order_of]).freeze
           ORDERS = %w[order reorder].freeze
           # Those that read an exact_decimal column's cells as numbers.
           INEXACT = /\A(?:where_like|(?:pluck|sum|minimum|maximum)_(?:int|float|time)(?:_by)?|average(?:_by)?)\z/
@@ -403,8 +410,7 @@ module Cybertrain
             when "pluck", "pick" then few_columns(name)
             when "where", "having_sql" then condition(name)
             when "select" then empty_select
-            when "update_all" then no_attributes(name) || sql_update
-            when "update_columns" then no_attributes(name)
+            when "update_all", "update_columns" then no_attributes(name)
             end
           end
 
@@ -472,27 +478,16 @@ module Cybertrain
             unsupported(first, "#{name} takes at least one attribute", [Fix.hint("name what it is to write")])
           end
 
-          def sql_update
-            first = @given.positional.first
-            return unless first.is_a?(Prism::StringNode) || first.is_a?(Prism::InterpolatedStringNode)
-
-            unsupported(first, "update_all takes a Hash of columns, not SQL",
-                        [Fix.replace("use update_all_sql", span(@use.node.message_loc), "update_all_sql")])
-          end
-
           # --- arguments the method has no place for ----------------------------------------
 
           def misfit(problem)
             name = @use.name
             place = problem.node || @use.node.message_loc
-            unsupported(place, "#{name} #{problem.words}", [instead(name, problem)])
+            unsupported(place, "#{name} #{problem.words}", [instead(name)])
           end
 
-          def instead(name, problem)
+          def instead(name)
             given = @given.positional
-            if problem.keyword == "batch_size" && name == "find_each"
-              return Fix.replace("it is named batch:", span(problem.node.key.value_loc), "batch")
-            end
             if name == "first" && given.size == 1 && @use.node.closing_loc
               at = span(@use.node.closing_loc).to
               return Fix.new("use limit(...).to_a", nil,
@@ -504,7 +499,7 @@ module Cybertrain
 
           INSTEAD = {
             "last" => "use order(id: :desc).limit(n).to_a",
-            "find" => "write where(id: ids).to_a", "count" => "write where(...).count, or count_by(:column)",
+            "find" => "write find(id) or find(ids)", "count" => "write where(...).count, or count_by(:column)",
             "destroy_all" => "write where(...).destroy_all", "delete_all" => "write where(...).delete_all"
           }.freeze
         end

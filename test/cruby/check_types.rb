@@ -66,7 +66,9 @@ MODELS = %w[Article Comment User Sample LoudSample Mark].freeze
 # Every method of the tables of Results, on what has it. Each is called as a
 # method of Truths, and its value compared with the Type of its body.
 ARGUMENTS = {
-  "find" => "(1)", "find_by" => "(id: 1)", "find_by!" => "(id: 1)", "find_or_create_by" => "(word: \"w\")",
+  "find" => "(1)", "find_sole_by" => "(id: 1)", "destroy_by" => "(id: 0)", "touch_all" => "(:moment)",
+  "find_or_create_by!" => "(word: \"w\")", "create_or_find_by" => "(word: \"w\")", "create_or_find_by!" => "(word: \"w\")",
+  "find_by" => "(id: 1)", "find_by!" => "(id: 1)", "find_or_create_by" => "(word: \"w\")",
   "find_or_initialize_by" => "(word: \"w\")", "update_all" => "(word: \"w\")", "update_all_sql" => "(\"word = 'w'\")",
   "delete_by" => "(id: 0)", "increment" => "(:number)", "update_counters" => "({ number: 1 })",
   "sum_int" => "(:number)", "sum_float" => "(:ratio)",
@@ -83,12 +85,14 @@ BLOCKS = Hash.new("true").merge("sum" => "1", "sort_by" => "item.id", "min_by" =
 ONE = { string: '"ab"', time: "Time.now", date: "Date.today", integer: "3", float: "1.5" }.freeze
 
 def expressions
-  relation = Results::RECORD - %w[new] + Results::MAYBE_RECORD + Results::QUERY.keys + Results::LISTS.keys + %w[page keyset_page]
+  relation = Results::RECORD - %w[new sole] + Results::MAYBE_RECORD + Results::QUERY.keys + Results::LISTS.keys + %w[page keyset_page]
   found = relation.flat_map { |name| ["Sample.where(word: \"w\").#{call(name)}", "Sample.order(:id).#{call(name)}"] }
   found += (Results::RECORD + Results::MAYBE_RECORD + Results::QUERY.keys + Results::LISTS.keys)
            .select { |name| Types::Framework.delegated.include?(name) || Results::RECORD.include?(name) }
-           .reject { |name| name == "build" }.map { |name| "Sample.#{CLASS_CALLS[name] || call(name)}" }
-  found += Results::RECORDS.map { |name| "Mark.where(holder_id: 9).#{name}" }
+           .reject { |name| %w[build sole].include?(name) }.map { |name| "Sample.#{CLASS_CALLS[name] || call(name)}" }
+  found += ["Sample.limit(1).sole", "Sample.find(1)", "Sample.find([1])", "Sample.order(:id).find(1, 1)",
+            "Sample.take", "Sample.order(:id).take(1)"]
+  found += Results::RECORDS.map { |name| "Mark.where(holder_id: 9).#{call(name)}" }
   found += Types::Framework.chained.map { |name| "Sample.#{CHAINED.fetch(name)}" }
   found += (Results::RECORD_SELF + Results::RECORD_PLAIN.keys + Results::ALWAYS.keys - %w[! present? blank?]).map { |name| "Sample.first.#{call(name)}" }
   found += %w[word words number mood ratio rate price flag day moment extras article marks mark remember shout id calm?
@@ -255,7 +259,7 @@ test "the arguments that are columns: every one the framework calls so" do
   assert named.size > 20
 end
 # What the relation and gen call themselves.
-INNER = %w[exact_scale! range_term add_where_between bind_for take_select add_where_like pluck_rows aggregate_cell grouped_by
+INNER = %w[count_cells__sql counted_cell__sql exact_scale! range_term add_where_between bind_for take_select add_where_like pluck_rows aggregate_cell grouped_by
            grouped_exact exact_keys grouped_cell cell_rows add_term__where list_term__where take_terms__where cell_sql__pluck
            cell_type__pluck set_in_order_of__order drop_terms__rewrite take_merged_terms__rewrite
            take_merged_loads__rewrite record_cells__order? ranked_sql__order].freeze
