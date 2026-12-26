@@ -132,8 +132,11 @@ test "with no entry in bin/NAME.rb, a package's line counts in it and in the fil
     assert_equal program, required_by(root)
   end
   # A line below gen/ is not read: what is there differs before and after gen.
-  root = app_with("bin/shop.rb" => "require_relative \"../gen/app\"\n", "gen/app.rb" => lines)
-  assert_equal "cybertrain cybertrain/test_help cybertrain/test_help/all cybertrain/test/bundle", required_by(root)
+  # Nor is a file that only gen/ loads.
+  [{ "gen/app.rb" => lines }, { "gen/app.rb" => "require_relative \"../app/models/post\"\n", "app/models/post.rb" => lines }].each do |files|
+    root = app_with(files.merge("bin/shop.rb" => "require_relative \"../gen/app\"\n"))
+    assert_equal "cybertrain cybertrain/test_help cybertrain/test_help/all cybertrain/test/bundle", required_by(root)
+  end
 end
 
 test "with no entry in bin/NAME.rb and no line of the package's, its helper is refused" do

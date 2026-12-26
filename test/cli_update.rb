@@ -387,6 +387,13 @@ test "the streams' line goes below the framework's: indented as it is, or uncomm
   streams_app("# The programs.\nbegin\n  require \"cybertrain\"\nend\n", page)
   update_edits
   assert_equal ["# The programs.\nbegin\n  require \"cybertrain\"\n  require \"cybertrain/streams\"\nend\n#{CONFIG_LINE}"] * 2, programs
+  # The framework's line is the one that is code.
+  ["=begin\nrequire \"cybertrain\"\nrequire \"cybertrain/streams\"\n=end\n",
+   "HELP = <<~TEXT\n  require \"cybertrain\"\n  require \"cybertrain/streams\"\nTEXT\n"].each do |text|
+    streams_app(text + WHOLE, page)
+    update_edits
+    assert_equal [text + WHOLE + STREAMS_LINE + CONFIG_LINE] * 2, programs
+  end
   commented = "require \"cybertrain/streams\"       # Turbo Stream broadcasts, turbo_stream_from\n"
   streams_app("#{WHOLE}# require \"cybertrain/jobs\"          # job classes\n# #{commented}", page)
   update_edits

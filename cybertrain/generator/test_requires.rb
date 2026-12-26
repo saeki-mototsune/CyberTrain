@@ -89,9 +89,7 @@ module Cybertrain
       # @return [Array<String>]
       def self.package_specs(root)
         out = Array.new(0) { "" }
-        JobScan.reached_files(root, "bin/#{ViewRequires.package_name(root)}.rb").each do |rel|
-          next if rel.start_with?("gen/")
-
+        JobScan.reached_files(root, "bin/#{ViewRequires.package_name(root)}.rb", "gen/").each do |rel|
           Dialect.framework_requires(File.read("#{root}/#{rel}")).each do |spec|
             out << spec unless out.include?(spec) || in_all?(FeatureCatalog.subsystem_of(spec))
           end

@@ -42,4 +42,4 @@ ok   VERSION pins a branch, or a dependency without a ref, at the release's tag
 ok   VERSION must be one release, given once
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
 ok   the CLI: update needs an application
-43 tests, 365 assertions, 0 failures
+43 tests, 369 assertions, 0 failures

@@ -166,11 +166,15 @@ module Cybertrain
         -1
       end
 
-      # What the require lines of text name, "" for each other line.
+      # What the lines of text that require a file of the framework name, ""
+      # for each other line, one in a comment block or a heredoc among them.
       # @return [Array<String>]
       def self.requires(text)
         out = Array.new(0) { "" }
-        text.split("\n").each { |line| out << Gen::Dialect.required_spec(line.strip) }
+        code = Gen::Dialect.framework_lines(text)
+        text.split("\n").each_with_index do |line, i|
+          out << (code.include?(i + 1) ? Gen::Dialect.required_spec(line.strip) : "")
+        end
         out
       end
 

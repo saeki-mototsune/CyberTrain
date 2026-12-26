@@ -338,9 +338,10 @@ module Cybertrain
       end
 
       # The file `first` and those its `require_relative` lines reach, as
-      # config_files reads them, relative to root; [] without the file.
+      # config_files reads them, relative to root; [] without the file. What
+      # lies below `skipped` ("gen/") is neither listed nor followed.
       # @return [Array<String>]
-      def self.reached_files(root, first)
+      def self.reached_files(root, first, skipped = "")
         rels = Array.new(0) { "" }
         rels << first if File.file?("#{root}/#{first}")
         i = 0
@@ -353,6 +354,7 @@ module Cybertrain
 
             resolved = SourceText.normalize_path("#{File.dirname(rel)}/#{target}")
             resolved = "#{resolved}.rb" unless resolved.end_with?(".rb")
+            next if skipped != "" && resolved.start_with?(skipped)
             next if resolved.start_with?("../") || rels.include?(resolved) || !File.file?("#{root}/#{resolved}")
 
             rels << resolved
