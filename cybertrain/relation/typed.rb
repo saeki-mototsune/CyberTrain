@@ -471,11 +471,14 @@ module Cybertrain
     # `Post.delete(id)`, or an Array of ids: one DELETE, no callback runs.
     # Answers how many rows went.
     def delete(id)
-      ids = Array.new(0) { 0 }
+      given = Cybertrain::Cast.empty_array
       case id
-      when Array then id.each { |each| ids << Cybertrain::Relation.id_of__find(each) unless each.nil? }
-      when nil then nil
-      else ids << Cybertrain::Relation.id_of__find(id)
+      when Array then id.each { |each| given << each }
+      else given << id
+      end
+      ids = Array.new(0) { 0 }
+      given.each do |each|
+        ids << Cybertrain::Relation.id_of__find(each) if !each.nil? && Cybertrain::Cast.int_fits?(each)
       end
       all.where(id: ids).delete_all
     end

@@ -1,4 +1,5 @@
 ok   find, destroy and delete cast an id, one or several alike
+ok   an id outside 64 bits is one no row has
 ok   find of several ids answers the records in the order of the ids, or the relation's
 ok   find names the ids it did not find, as Rails
 ok   take, take!, first!, last!, second and third
@@ -26,4 +27,4 @@ ok   in_batches.each_record goes by id, down with order: :desc
 ok   in_batches.each_with_index and map
 ok   a walk in batches says once that it leaves the order out
 ok   sanitize_sql_like, sanitize_sql_array and sanitize_sql
-28 tests, 272 assertions, 0 failures
+29 tests, 353 assertions, 0 failures

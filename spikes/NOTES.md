@@ -831,8 +831,9 @@ decision, and 77 explicitly retires a workaround.
     On 2026.11.04.7026 neither part reproduces in a probe (status 43): the
     accessor's writer is found on a boxed receiver beside another class's
     `def body=`, and a writer calling a `Cast.time_or_nil`-shaped helper
-    with a Time compiles. Generated models keep `attr_accessor` all the
-    same.
+    with a Time compiles. Generated models rely on it for the casting
+    writers of date, datetime and normalized columns (and enums); the other
+    columns keep `attr_writer`.
     Kept until docs/spinel-feedback.md rule 43 is closed.
 44. `break` out of a block whose `yield` sits inside a `begin/rescue` is
     rejected at compile time ("unsupported expression: BreakNode"); the same

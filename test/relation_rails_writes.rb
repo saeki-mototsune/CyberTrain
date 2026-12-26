@@ -121,6 +121,32 @@ test "find, destroy and delete cast an id, one or several alike" do
   assert_equal [4], Film.ids
 end
 
+test "an id outside 64 bits is one no row has" do
+  reset!
+  ["9223372036854775808", "99999999999999999999", "-99999999999999999999", " 0099999999999999999999x"].each do |id|
+    lost("Couldn't find Film with id=#{id}") { Film.find(id) }
+    lost("Couldn't find Film with id=#{id}") { Film.destroy(id) }
+    lost("Couldn't find all Films with 'id': (1, #{id}) (found 1 results, but was looking for 2). " \
+         "Couldn't find Film with id #{id}.") { Film.find([1, id]) }
+    lost("Couldn't find all Films with 'id': (#{id}, 98, 2) (found 1 results, but was looking for 3). " \
+         "Couldn't find Films with ids #{id}, 98.") { Film.destroy([id, 98, 2, id]) }
+    assert_equal [0, false, 0], [Film.delete(id), Film.exists?(id), Film.where(id: id).count]
+    refused("a new Film cannot have the id it is asked for by: it is no id") { Film.find_or_create_by(id: id) }
+    refused("a new Film cannot have the id it is asked for by: it is no id") { Film.where(id: id).first_or_create }
+    refused("find_each: start: takes an id, got #{id.inspect}") { Film.find_each(start: id) { |f| f } }
+  end
+  [0.0 / 0.0, 1.0 / 0.0, 1e30, -1e30].each do |id|
+    assert_raises("Cybertrain::RecordNotFound") { Film.find(id) }
+    assert_raises("Cybertrain::RecordNotFound") { Film.find([1, id]) }
+    assert_equal 0, Film.delete([id])
+  end
+  lost("Couldn't find Film with id=9223372036854775807") { Film.find("9223372036854775807") }
+  lost("Couldn't find Film with id=-9223372036854775807") { Film.find("-9223372036854775807") }
+  assert_equal 1, Film.find("00000000000000000000001").id
+  assert_equal 1, Film.delete(["1", "99999999999999999999"])
+  assert_equal [2, 3, 4], Film.order(:id).ids
+end
+
 test "find of several ids answers the records in the order of the ids, or the relation's" do
   reset!
   assert_equal "Alpha", Film.find(1).title
@@ -438,6 +464,10 @@ test "a date and a datetime writer cast at once, and the same value again is no 
   found.doors_at = nil
   found.save!
   assert_equal [nil, nil], [Event.find(rec.id).held_on, Event.find(rec.id).doors_at]
+  found.update!(held_on: "2026-05-06 10:00:00")
+  assert_equal "2026-05-06", Event.find(rec.id).held_on.to_s
+  found.held_on = "2026-05-07T10:00"
+  assert_equal ["2026-05-07", true], [found.held_on.to_s, found.valid?]
   found.held_on = "no day"
   assert_equal [nil, false], [found.held_on, found.valid?]
 end

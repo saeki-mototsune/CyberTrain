@@ -684,11 +684,12 @@ module Cybertrain
         src << "  def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name(\"#{Inflector.underscore(model)}\", attr)\n"
         src << "\n"
         # Plain attr_writer, on purpose, but for the normalized, date and
-        # datetime columns: not typed `def x=(v)` writers.
-        # Under Spinel a `def x=` on one class breaks the run-time dispatch
-        # of an `attr_accessor :x` on another (NOTES rule 43) -- a column
-        # named body or status would take Response#body= / #status= down
-        # with it -- and column names are the app's to choose.
+        # datetime columns, whose `def x=(value)` casts (AttributesEmitter.
+        # column_writers). On older builds of Spinel a `def x=` on one class
+        # broke the run-time dispatch of an `attr_accessor :x` on another: a
+        # column named body or status would have taken Response#body= down
+        # with it. That no longer reproduces (NOTES rule 43), and those
+        # writers rely on it; the other columns need no cast here.
         #
         # A column named like a method the framework calls on the record
         # (Ident::RESERVED_COLUMN_NAMES) or like a Ruby keyword reads as

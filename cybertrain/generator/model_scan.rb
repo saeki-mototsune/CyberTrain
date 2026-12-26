@@ -430,7 +430,7 @@ module Cybertrain
         ranked_sql__order record_cells__order? repeats_records__order? set_part__rewrite take_eager__rewrite
         take_part__rewrite take_create_with__rewrite where_joins__where name_terms__where joined_names__where
         advance__batch any_row__find batch_cursor__batch batch_records__batch bare__batch? bound__batch
-        build_given_id__write each_with_index first_or_create__write map most_ids__batch walk_batches__batch warn_order__batch
+        build_given_id__write each_with_index find_beside__write first_or_create__write map most_ids__batch walk_batches__batch warn_order__batch
         condition__batch copied__write count_cells__sql counted_cell__sql create_or_find__write create_or_find_by
         create_or_find_by! destroy destroy_by direction__batch each_record equalities__rewrite find_all__write
         find_in_batches find_or_create_by! find_sole_by first! first_or_create first_or_create! first_or_initialize

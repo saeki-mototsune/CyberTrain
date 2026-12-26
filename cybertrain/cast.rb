@@ -27,6 +27,44 @@ module Cybertrain
       end
     end
 
+    # Whether {Cast.int} can read `v`: `to_i` of a number past 2**63 - 1
+    # raises RangeError (NOTES rule 25), and a request can send one as an id.
+    # -2**63 itself, which no row has as its id, counts as past it.
+    # @param v [Object]
+    # @return [Boolean]
+    # @api private
+    def self.int_fits?(v)
+      case v
+      when Integer then v >= -9_223_372_036_854_775_807 && v <= 9_223_372_036_854_775_807
+      # False for NaN too. 2**63 is the first Float too large.
+      when Float then v > -9_223_372_036_854_775_808.0 && v < 9_223_372_036_854_775_808.0
+      when String then int_text_fits?(v.to_s)
+      else true
+      end
+    end
+
+    # int_fits? of the number `text` starts with, as `to_i` reads it: after
+    # space and a sign, with `_` between digits.
+    def self.int_text_fits?(text)
+      s = text.to_s # NOTES rule 62
+      n = s.bytesize
+      i = 0
+      i += 1 while i < n && (s.getbyte(i) == 32 || (s.getbyte(i) >= 9 && s.getbyte(i) <= 13))
+      i += 1 if i < n && (s.getbyte(i) == 43 || s.getbyte(i) == 45)
+      i += 1 while i < n && (s.getbyte(i) == 48 || s.getbyte(i) == 95)
+      digits = +""
+      while i < n && digits.bytesize <= MAX_INTEGER_TEXT.bytesize
+        byte = s.getbyte(i)
+        break unless byte == 95 || (byte >= 48 && byte <= 57)
+
+        digits << (byte - 48).to_s unless byte == 95
+        i += 1
+      end
+      return digits <= MAX_INTEGER_TEXT if digits.bytesize == MAX_INTEGER_TEXT.bytesize
+
+      digits.bytesize < MAX_INTEGER_TEXT.bytesize
+    end
+
     # {Cast.int} for a nullable column: nil and "" (an empty form field)
     # mean "no value" and are nil; an Integer as it is, a Float truncated,
     # any other String through `to_i`, true/false as 1/0; anything else nil.
@@ -495,8 +533,8 @@ module Cybertrain
     EPOCH_MIN = -62_167_219_200
     EPOCH_MAX = 253_402_300_799
 
-    # A DATE cell or attribute: a Date as is, `YYYY-MM-DD` text as that
-    # Date, and `Date.new(1970, 1, 1)` for anything else, so a NOT NULL
+    # A DATE cell or attribute: a Date as is, `YYYY-MM-DD` text (or a
+    # datetime's) as that Date, and `Date.new(1970, 1, 1)` for anything else, so a NOT NULL
     # column holding a corrupt cell does not take the row down.
     # @param v [Date, String, nil]
     # @return [Date]
@@ -507,7 +545,8 @@ module Cybertrain
     end
 
     # {Cast.date} for a nullable column: a Date as is, `YYYY-MM-DD` text
-    # (strict: no other shape, valid month and day) as that Date, a Time or
+    # (strict: a valid month and day) as that Date, a datetime's text as the
+    # day written in it, whatever its offset, as Rails, a Time or
     # DateTime its day (in its own zone, as Rails), nil for anything else.
     # @param v [Date, Time, DateTime, String, nil]
     # @return [Date, nil]
@@ -516,9 +555,18 @@ module Cybertrain
       case v
       when Time, DateTime then Date.new(v.year, v.month, v.day)
       when Date then v
-      when String then parse_date(v.to_s)
+      when String then parse_day(v.to_s)
       else nil
       end
+    end
+
+    # The day of a date's or a datetime's text, nil for any other.
+    def self.parse_day(text)
+      s = text.to_s # NOTES rule 62
+      return parse_date(s) if s.bytesize <= 10
+      return nil if parse_time(full_datetime(s)).nil?
+
+      parse_date(s.byteslice(0, 10))
     end
 
     # `YYYY-MM-DD` as a Date, nil for any other text (bytes, NOTES rule 62).

@@ -37,9 +37,9 @@ module Cybertrain
       case value
       when Integer then value
       when String
-        raise ArgumentError, "#{method}: #{name}: takes an id, got #{value.inspect}" unless value.to_i.to_s == value
+        return value.to_i if Cast.int_fits?(value) && value.to_i.to_s == value
 
-        value.to_i
+        raise ArgumentError, "#{method}: #{name}: takes an id, got #{value.inspect}"
       else raise ArgumentError, "#{method}: #{name}: takes an id"
       end
     end
