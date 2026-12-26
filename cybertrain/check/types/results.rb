@@ -150,7 +150,7 @@ module Cybertrain
         end
 
         def relation(model, name)
-          return Types.of(:relation, model) if Framework.chained.include?(name) || name == "dup"
+          return Types.of(:relation, model) if Framework.chained.include?(name) || %w[dup unscoped].include?(name)
           return Types.of(:record, model) if RECORD.include?(name)
           return Types.maybe(Types.of(:record, model)) if MAYBE_RECORD.include?(name)
           return Types.array(Types.of(:record, model)) if RECORDS.include?(name) || name == "each"

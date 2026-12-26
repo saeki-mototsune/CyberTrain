@@ -54,7 +54,7 @@ module Cybertrain
             forms(name)
             keys(name)
             Types::Framework.columns(name, @on, @given.positional.size).each { |at| column(@given.positional[at]) }
-            order if name == "order"
+            @given.positional.each { |node| order_term(node) } if ORDERS.include?(name)
             associations(name) if ASSOCIATIONS.key?(name)
           end
 
@@ -62,16 +62,17 @@ module Cybertrain
 
           ASSOCIATIONS = {
             "includes" => :included, "preload" => :included, "joins" => :joined, "left_joins" => :joined,
-            "left_outer_joins" => :joined, "missing" => :joined, "associated" => :joined
+            "left_outer_joins" => :joined, "eager_load" => :joined, "missing" => :joined, "associated" => :joined
           }.freeze
           # Methods that take a Hash whose keys are columns.
-          KEYED = %w[where not find_by find_by! exists? delete_by find_or_create_by find_or_initialize_by order
+          KEYED = %w[where not rewhere merge find_by find_by! exists? delete_by find_or_create_by find_or_initialize_by
                      update_all update_counters update_columns].freeze
           # Those of them that compare: a key may be an association's name.
-          COMPARING = %w[where not find_by find_by! exists? delete_by find_or_create_by find_or_initialize_by].freeze
+          COMPARING = %w[where not rewhere merge find_by find_by! exists? delete_by find_or_create_by find_or_initialize_by].freeze
           # Those that compare an encrypted column, or write one.
-          ENCRYPTED = (COMPARING + %w[where_like where_between increment update_all update_counters]).freeze
-          JSON = (COMPARING + %w[where_between]).freeze
+          ENCRYPTED = (COMPARING + %w[where_like where_between in_order_of increment update_all update_counters]).freeze
+          JSON = (COMPARING + %w[where_between in_order_of]).freeze
+          ORDERS = %w[order reorder].freeze
           # Those that read an exact_decimal column's cells as numbers.
           INEXACT = /\A(?:where_like|(?:pluck|sum|minimum|maximum)_(?:int|float|time)(?:_by)?|average(?:_by)?)\z/
           PLUCKS = { string: "pluck_str", text: "pluck_str", integer: "pluck_int", bigint: "pluck_int",
@@ -98,8 +99,10 @@ module Cybertrain
             return unless KEYED.include?(name)
 
             pairs = @given.pairs(name == "update_counters" && @on == :class ? 1 : 0)
-            return if pairs.nil?
+            named(pairs, name) unless pairs.nil?
+          end
 
+          def named(pairs, name)
             pairs.each do |pair|
               key = pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
               next @findings.leave_unjudged unless key
@@ -113,7 +116,7 @@ module Cybertrain
             return joined(node, key, value) if table_of?(key, value, name)
 
             column(node, value)
-            return direction(value) if name == "order"
+            return direction(value) if ORDERS.include?(name)
 
             label(key, value, name) unless name == "update_counters" || name == "update_columns"
           end
@@ -145,7 +148,8 @@ module Cybertrain
 
           # `where(comments: { approved: true })`: a joined table's column.
           def table_of?(key, value, name)
-            return false if name == "order" || columns.key?(key)
+            return value.is_a?(Prism::HashNode) if ORDERS.include?(name)
+            return false if columns.key?(key)
 
             value.is_a?(Prism::HashNode) || (!literal?(value) && !@app.schema.table(key).nil?)
           end
@@ -159,6 +163,7 @@ module Cybertrain
             names = table.columns.map(&:name) + ["id"]
             value.elements.grep(Prism::AssocNode).each do |pair|
               name = Classes.literal(pair.key)
+              direction(pair.value) if ORDERS.include?(@use.name)
               next if name.nil? || known?(name, names)
               # Its model may have a belongs_to of the name, which is a key too.
               next @findings.leave_unjudged if known?("#{name}_id", names) || belongs_to?(table, name)
@@ -251,23 +256,41 @@ module Cybertrain
 
           # --- order --------------------------------------------------------------------
 
-          def order
-            node = @given.positional.first
-            return column(node) if node.is_a?(Prism::SymbolNode)
-            return if node.nil? || node.is_a?(Prism::KeywordHashNode) || node.is_a?(Prism::HashNode)
-            return @findings.leave_unjudged unless node.is_a?(Prism::StringNode)
+          # A term of an order String, as Relation#order_term__order takes it.
+          ORDER_NAME = /[A-Za-z_]\w*|`[A-Za-z_]\w*`|"[A-Za-z_]\w*"/
+          ORDER_TERM = /\A(?<of>[A-Za-z_]\w*\(\g<of>?\)|(?:#{ORDER_NAME})(?:\.(?:#{ORDER_NAME}))?)
+                        (?:\s+COLLATE\s+\w+)?(?:\s+(?:ASC|DESC))?(?:\s+NULLS\s+(?:FIRST|LAST))?\z/ix
 
-            text = node.unescaped
-            bad = text.split(",").map(&:strip).find { |term| !term.match?(/\A[A-Za-z_]\w*(?:\s+(?:asc|desc))?\z/i) }
-            bad = text if bad.nil? && text.strip.end_with?(",")
-            return bad_order(node, text, bad) if bad && !text.strip.empty?
-
-            text.split(",").each { |term| order_column(node, term.strip.split(" ").first) }
+          def order_term(node)
+            case node
+            when Prism::KeywordHashNode, Prism::HashNode then named(node.elements, @use.name)
+            when Prism::SymbolNode then column(node)
+            when Prism::ArrayNode then node.elements.each { |each| order_term(each) }
+            when Prism::StringNode then order_text(node)
+            when Prism::NilNode then nil
+            else @findings.leave_unjudged
+            end
           end
 
-          def bad_order(node, _text, term)
-            fixes = [Fix.replace("use order_sql, which takes SQL", span(@use.node.message_loc), "order_sql")]
-            unsupported(node, "order takes `column [ASC|DESC]`, not \"#{term}\"", fixes)
+          def order_text(node)
+            text = node.unescaped
+            return if text.strip.empty?
+
+            terms = text.split(",").map(&:strip)
+            bad = terms.find { |term| !term.match?(ORDER_TERM) }
+            bad = text if bad.nil? && text.strip.end_with?(",")
+            return bad_order(node, bad) if bad
+
+            # The column of a term, but for one of another table's.
+            terms.each do |term|
+              name = term[/\A(?:\w+\()*(\w+)(?=[\s)]|\z)/, 1]
+              order_column(node, name) if name
+            end
+          end
+
+          def bad_order(node, term)
+            fixes = [Fix.replace("mark it as SQL", span(node), "Arel.sql(#{node.slice})")]
+            unsupported(node, "#{@use.name} takes `column [ASC|DESC]`, not \"#{term}\"", fixes)
           end
 
           def order_column(node, name)
@@ -294,7 +317,7 @@ module Cybertrain
             word = Classes.literal(node)
             return if word.nil? || %w[ASC DESC].include?(word.upcase)
 
-            unsupported(node, "order takes :asc or :desc, not \"#{word}\"", [Fix.hint("write :asc or :desc")])
+            unsupported(node, "#{@use.name} takes :asc or :desc, not \"#{word}\"", [Fix.hint("write :asc or :desc")])
           end
 
           # --- associations ---------------------------------------------------------------
@@ -317,7 +340,8 @@ module Cybertrain
                 next @findings.leave_unjudged unless pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
 
                 target = association(pair.key, model, table, method)
-                specs(pair.value, target, table, method) if target
+                # eager_load joins the first level only.
+                specs(pair.value, target, method == "eager_load" ? :included : table, method) if target
               end
             else @findings.leave_unjudged
             end
@@ -457,7 +481,7 @@ module Cybertrain
           end
 
           INSTEAD = {
-            "last" => "use order(id: :desc).limit(n).to_a", "order" => "write order(\"title, id\") or order(title: :asc, id: :desc)",
+            "last" => "use order(id: :desc).limit(n).to_a",
             "find" => "write where(id: ids).to_a", "count" => "write where(...).count, or count_by(:column)",
             "destroy_all" => "write where(...).destroy_all", "delete_all" => "write where(...).delete_all"
           }.freeze

@@ -97,7 +97,7 @@ def expressions
   found += ARRAY.values.map { |words| "Sample.all.to_a#{"." unless words.start_with?("[")}#{words}" }
   found += Results::PLAIN.flat_map { |kind, names| names.keys.map { |name| "#{ONE.fetch(kind)}.#{call(name)}" } }
   found += Results::CONSTANTS.flat_map { |name, methods| methods.keys.map { |method| "#{name}.#{call(method)}" } }
-  found + %w[LoudSample.named("loud").long Sample.long Sample.long.long Sample.longest Sample.all.dup Sample.calm LoudSample.first.bark LoudSample.first
+  found + %w[LoudSample.named("loud").long Sample.long Sample.long.long Sample.longest Sample.all.dup Sample.unscoped Sample.long.unscoped Sample.calm LoudSample.first.bark LoudSample.first
              LoudSample.all LoudSample.all.named("loud") LoudSample.long Mark.first.holder Sample.first.article.comments Sample.first&.article&.title]
 end
 
@@ -111,6 +111,10 @@ CHAINED = {
   "joins" => "joins(:article)", "left_joins" => "left_joins(:article)", "left_outer_joins" => "left_outer_joins(:article)",
   "missing" => "where.missing(:article)", "associated" => "where.associated(:article)", "lock" => "lock", "none" => "none",
   "having_sql" => "having_sql(\"COUNT(*) > ?\", [0])", "or" => "where(id: 1).or(Sample.where(id: 2))",
+  "reorder" => "reorder(:word)", "reverse_order" => "order(:word).reverse_order",
+  "in_order_of" => "in_order_of(:word, [\"w\"])", "rewhere" => "rewhere(word: \"w\")", "invert_where" => "invert_where",
+  "excluding" => "excluding(9)", "without" => "without(9)", "unscope" => "unscope(:order)",
+  "merge" => "merge(Sample.where(word: \"w\"))", "eager_load" => "eager_load(:article)", "references" => "references(:articles)",
   "preloaded" => "all.preloaded([])", "<<" => "first.marks << Mark.new"
 }.freeze
 ARRAY = {
@@ -252,7 +256,9 @@ test "the arguments that are columns: every one the framework calls so" do
 end
 # What the relation and gen call themselves.
 INNER = %w[exact_scale! range_term add_where_between bind_for take_select add_where_like pluck_rows aggregate_cell grouped_by
-           grouped_exact exact_keys grouped_cell cell_rows add_term__where list_term__where take_terms__where].freeze
+           grouped_exact exact_keys grouped_cell cell_rows add_term__where list_term__where take_terms__where cell_sql__pluck
+           cell_type__pluck set_in_order_of__order drop_terms__rewrite take_merged_terms__rewrite
+           take_merged_loads__rewrite].freeze
 
 # --- what a template may call --------------------------------------------------------------
 

@@ -639,7 +639,11 @@ module Cybertrain
           return scope(list, name, given, named) if @models.scope?(list.model, name)
 
           list.query &&= asking(list.query, list.model, node, name) unless PLAIN_ENDS.include?(name)
+          # What it was given to load may go, or come from the other relation.
+          list.source.open = true if %w[merge unscope].include?(name)
           return conditions(list, node, name, given, named) if Types::Framework.chained.include?(name)
+          # Another relation of the model's: it asks for nothing yet.
+          return nil if name == "unscoped"
           return list.dup if name == "dup"
           return list if name == "all"
 
@@ -664,8 +668,10 @@ module Cybertrain
             condition(query, model, given.first)
           when "where_between" then compare(query, model, given.first, :ranges)
           when "order" then ordered(query, given)
+          when "reorder" then ordered(query.with(orders: []), given)
           when "limit", "page", "keyset_page" then query.with(limited: true)
-          when "not", "where_like", "offset", "distinct", "includes", "preload", "lock", "select", "all", "dup"
+          when "not", "where_like", "offset", "distinct", "includes", "preload", "references", "lock", "select", "all",
+               "dup"
             query
           end
         end
