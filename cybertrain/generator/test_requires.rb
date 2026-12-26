@@ -94,16 +94,23 @@ module Cybertrain
       # assert_emails needs require "cybertrain/mailer" in bin/shop.rb` (and
       # the package, for a package's). "" for none. A helper the tests define
       # themselves, or whose file they require, is theirs.
+      #
+      # Without an entry in bin/NAME.rb the program has all of the framework
+      # and nothing of a package, whatever the application loads: only a
+      # package's helper is refused, and the line to add is the tests' own.
       # @param root [String]
       # @param files [Array<Cybertrain::Gen::TestFile>]
       # @return [String]
       def self.missing_helper(root, files)
         specs = bin_specs(root)
-        return "" if specs.empty?
-
+        unread = specs.empty?
         loaded = loaded_names(root, specs)
         rows = Array.new(0) { ["", "", ""] }
-        HELPERS.each { |row| rows << row unless row[1].empty? || loaded.include?(row[0]) }
+        HELPERS.each do |row|
+          next if row[1].empty? || (unread ? in_all?(row[0]) : loaded.include?(row[0]))
+
+          rows << row
+        end
         return "" if rows.empty?
 
         views = Array.new(0) { CodeView.new("") }
@@ -132,6 +139,9 @@ module Cybertrain
               next unless names?(code, word)
 
               needed = FeatureCatalog.requirement(needs[w], ViewRequires.package_name(root))
+              if unread
+                needed = "require \"#{HELP}/#{needs[w]}\" in test/test_helper.rb#{FeatureCatalog.from_package(needs[w])}"
+              end
               return "#{f.test_path}:#{i + 1}: #{word} needs #{needed}"
             end
           end
