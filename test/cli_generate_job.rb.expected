@@ -173,6 +173,16 @@ identical bin/db.rb (require "cybertrain/streams")
 identical bin/mall.rb (require "cybertrain" loads cybertrain/net/tls)
 identical bin/db.rb (require "cybertrain" loads cybertrain/net/tls)
 ok   an app that requires "cybertrain" gets the line of a package's subsystem, once
+insert bin/mall.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
+ok   the agent access is a package's too: its line stands beside require "cybertrain"
+insert bin/gen.rb (require "cybertrain/generator/agent")
+identical bin/gen.rb (require "cybertrain/generator/agent")
+insert bin/gen.rb (require "cybertrain/generator/other")
+ok   an extension's line stands in bin/gen.rb after the generator's, once
+ok   a line in bin/gen.rb counts in either quote and with parentheses, not in a comment or a text
+bin/gen.rb not found: add require "cybertrain/generator/agent" after require "cybertrain/generator"
+ok   without bin/gen.rb the line to add is printed, and nothing is written
 identical app/jobs/send_digest_job.rb
 identical test/jobs/send_digest_job_test.rb
 identical bin/shop.rb (require "cybertrain/jobs")
@@ -220,4 +230,4 @@ error: bad --retry 'TimeoutError:60:0': use Klass:wait:attempts (wait in seconds
 error: bad --retry 'timeout:60:3': use Klass:wait:attempts (wait in seconds or polynomially_longer, attempts 1 or more)
 error: ./config/routes.rb not found: run this inside a cybertrain app
 ok   bad names, bad --retry values and usage are rejected
-11 tests, 54 assertions, 0 failures
+15 tests, 70 assertions, 0 failures

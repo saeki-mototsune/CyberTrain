@@ -25,7 +25,7 @@ module Cybertrain
       ["cache", "cybertrain/cache", "", "", "", "", ""],
       ["rate_limit", "cybertrain/rate_limit", "", "", "", "cache", ""],
       # gen/app.rb requires it for an application with `agent:` routes.
-      ["agent", "cybertrain/agent", "", "", "", "rate_limit cache", ""],
+      ["agent", "cybertrain/agent", "", "", "", "rate_limit cache", "cybertrain-agent"],
       # The error reporter's telemetry sender (loads spinel-telemetry,
       # HttpClient and TLS).
       ["telemetry", "cybertrain/telemetry", "", "", "", "", ""]
@@ -33,7 +33,21 @@ module Cybertrain
 
     # The spin packages that hold a subsystem: [package name, git URL, ref].
     PACKAGES = [
-      ["cybertrain-hotwire", "https://github.com/saeki-mototsune/cybertrain-hotwire", "v0.1.0"]
+      ["cybertrain-hotwire", "https://github.com/saeki-mototsune/cybertrain-hotwire", "v0.1.0"],
+      ["cybertrain-agent", "https://github.com/saeki-mototsune/cybertrain-agent", "v0.1.0"]
+    ].freeze
+
+    # The line in bin/gen.rb of a package's subsystem that adds to what
+    # `spin run gen` writes (Gen::Extension): [subsystem, require line].
+    GEN_LINES = [
+      ["agent", "cybertrain/generator/agent"]
+    ].freeze
+
+    # The generators `cybertrain generate NAME` runs from a package of
+    # PACKAGES: [NAME, package].
+    GENERATORS = [
+      ["agent_tokens", "cybertrain-agent"],
+      ["hotwire", "cybertrain-hotwire"]
     ].freeze
 
     # Other framework files whose require loads a subsystem: [require
@@ -111,6 +125,33 @@ module Cybertrain
       while i < PACKAGES.size
         row = PACKAGES[i]
         return "cybertrain spin add #{row[0]} --git #{row[1]} --ref #{row[2]}" if row[0] == package
+
+        i += 1
+      end
+      ""
+    end
+
+    # What bin/gen.rb requires for the subsystem `subsystem`
+    # ("cybertrain/generator/agent"); "" for one gen needs no line for.
+    # @param subsystem [String]
+    # @return [String]
+    def self.gen_line(subsystem)
+      i = 0
+      while i < GEN_LINES.size
+        return GEN_LINES[i][1] if GEN_LINES[i][0] == subsystem
+
+        i += 1
+      end
+      ""
+    end
+
+    # The package that holds the generator `name`; "" for another generator.
+    # @param name [String]
+    # @return [String]
+    def self.generator_package(name)
+      i = 0
+      while i < GENERATORS.size
+        return GENERATORS[i][1] if GENERATORS[i][0] == name
 
         i += 1
       end
@@ -197,11 +238,30 @@ module Cybertrain
     # @param name [String] the binary's name
     # @return [String]
     def self.requirement(subsystem, name)
-      line = "require \"#{require_line(subsystem)}\" in bin/#{name}.rb"
-      package = package_of(subsystem)
-      return line if package.empty?
+      from_package("require \"#{require_line(subsystem)}\" in bin/#{name}.rb", subsystem)
+    end
 
-      "#{line}, from the package #{package} (#{add_command(package)})"
+    # The line the subsystem `subsystem` needs in bin/gen.rb, with the
+    # command that adds its package; "" for one gen needs no line for.
+    # @param subsystem [String]
+    # @return [String]
+    def self.gen_requirement(subsystem)
+      line = gen_line(subsystem)
+      return "" if line.empty?
+
+      from_package("require \"#{line}\" in bin/gen.rb", subsystem)
+    end
+
+    # `need` and, for a package's subsystem, the package and the command
+    # that adds it.
+    # @param need [String]
+    # @param subsystem [String]
+    # @return [String]
+    def self.from_package(need, subsystem)
+      package = package_of(subsystem)
+      return need if package.empty?
+
+      "#{need}, from the package #{package} (#{add_command(package)})"
     end
   end
 end

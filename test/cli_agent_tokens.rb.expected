@@ -2539,8 +2539,8 @@ insert app/controllers/accounts_controller.rb (agent tokens)
 insert app/controllers/passwords_controller.rb (agent tokens)
 insert lib/tasks/user.rake (agent tokens)
 route /account/agent_tokens
-identical bin/fleet.rb (require "cybertrain/mysql" loads cybertrain/agent)
-identical bin/db.rb (require "cybertrain/mysql" loads cybertrain/agent)
+insert bin/fleet.rb (require "cybertrain/agent")
+insert bin/db.rb (require "cybertrain/agent")
 identical db/migrate/20261225120000_create_users.rb
 identical db/migrate/20261225120001_create_sessions.rb
 identical app/models/user.rb

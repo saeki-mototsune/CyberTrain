@@ -95,6 +95,23 @@ test "the catalog knows which package holds a subsystem" do
   refute catalog.loaded_by("cybertrain/mysql").include?("streams")
 end
 
+test "the catalog knows the agent access's package, its line in bin/gen.rb and the packages' generators" do
+  catalog = Cybertrain::FeatureCatalog
+  assert_equal "cybertrain-agent", catalog.package_of("agent")
+  assert_equal ["agent", "rate_limit", "cache"], catalog.loaded_by("cybertrain/agent")
+  refute catalog.loaded_by("cybertrain").include?("agent")
+  refute catalog.loaded_by("cybertrain/mysql").include?("agent")
+  assert_equal "cybertrain/generator/agent", catalog.gen_line("agent")
+  assert_equal "", catalog.gen_line("streams")
+  assert_equal "require \"cybertrain/generator/agent\" in bin/gen.rb, from the package cybertrain-agent " \
+               "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)",
+               catalog.gen_requirement("agent")
+  assert_equal "", catalog.gen_requirement("streams")
+  assert_equal "cybertrain-agent", catalog.generator_package("agent_tokens")
+  assert_equal "cybertrain-hotwire", catalog.generator_package("hotwire")
+  assert_equal "", catalog.generator_package("scaffold")
+end
+
 test "a commented-out line does not count" do
   write_bin("require \"cybertrain/core\"\n# require \"cybertrain/streams\"\n")
   assert_equal 2, Cybertrain::Gen::ViewRequires.problems(ROOT).size

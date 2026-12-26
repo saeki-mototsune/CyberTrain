@@ -268,6 +268,14 @@ test "a subsystem's require is not added: cybertrain/mysql loads them all" do
   assert_nil read("shop/bin/db.rb").index("require \"cybertrain/jobs\"")
 end
 
+test "the line of a package's subsystem is added beside cybertrain/mysql" do
+  Cybertrain::CLI::NewApp.create("agents", "{ path = \"../cybertrain\" }", "mysql")
+  Cybertrain::CLI::Templates.add_requires("agents", ["cybertrain/agent"])
+  ["agents/bin/agents.rb", "agents/bin/db.rb"].each do |path|
+    assert_includes read(path), "\nrequire \"cybertrain/mysql\"\nrequire \"cybertrain/agent\"\n"
+  end
+end
+
 test "the runtime image has the CA store MySQL's TLS checks against, and no SQLite" do
   text = read("shop/Dockerfile")
   runtime = text[text.index("# ---- runtime"), text.size]

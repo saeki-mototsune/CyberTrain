@@ -194,6 +194,51 @@ module Cybertrain
         out.join("\n")
       end
 
+      # Adds `require "SPEC"`, the line of a package's extension of gen
+      # (Gen::Extension), to bin/gen.rb unless it is there, and prints the
+      # file's status as the other edits do; without the file, the line to add.
+      # @return [nil]
+      def self.add_gen_extension(root, spec)
+        rel = "bin/gen.rb"
+        path = File.join(root, rel)
+        line = "require \"#{spec}\""
+        unless File.exist?(path)
+          puts "#{rel} not found: add #{line} after require \"cybertrain/generator\""
+          return nil
+        end
+
+        text = File.read(path)
+        changed = with_gen_extension(text, spec)
+        if changed == text
+          puts "identical #{rel} (#{line})"
+        else
+          File.write(path, changed)
+          puts "insert #{rel} (#{line})"
+        end
+        nil
+      end
+
+      # `text` (bin/gen.rb) with `require "SPEC"` after its last line that
+      # requires a file of the framework, or first when none does; `text`
+      # itself when a line requires SPEC already. Lines are read as
+      # Gen::Dialect reads them: either quote, with or without parentheses,
+      # not in a comment nor in a heredoc.
+      # @return [String]
+      def self.with_gen_extension(text, spec)
+        return text if Gen::Dialect.framework_requires(text).include?(spec)
+
+        last = 0
+        Gen::Dialect.framework_lines(text).each { |number| last = number }
+        line = "require \"#{spec}\""
+        out = Array.new(0) { "" }
+        out << line if last == 0
+        text.split("\n", -1).each_with_index do |raw, i|
+          out << raw
+          out << line if i + 1 == last
+        end
+        out.join("\n")
+      end
+
       # A lowercase Ruby-ish name: "post", "blog_post", "released_on". The
       # snake_case subset of Ident.column? (what the generator accepts),
       # letter-first since it names packages, binaries and files too; one

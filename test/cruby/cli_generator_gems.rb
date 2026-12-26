@@ -35,6 +35,7 @@ PAYMENTS = <<~'RUBY'
       add_route "resources :payments, only: [:index]"
       add_route "namespace :admin do\n  resources :payments\nend"
       add_subsystem "cybertrain/jobs"
+      add_gen_extension "cybertrain/generator/payments"
       add_package "spinel-acme-payments", git: "https://example.com/spinel-acme-payments", ref: "v1.0.0"
     end
   end
@@ -126,6 +127,7 @@ CREATED = <<~TEXT
   route namespace :admin do
   insert bin/shop.rb (require "cybertrain/jobs")
   insert bin/db.rb (require "cybertrain/jobs")
+  insert bin/gen.rb (require "cybertrain/generator/payments")
   insert spin.toml (spinel-acme-payments = { git = "https://example.com/spinel-acme-payments", ref = "v1.0.0" })
 TEXT
 
@@ -137,6 +139,7 @@ test "a gem's generator writes files, routes, a subsystem and a package; again, 
     assert_equal 0, code
     assert_equal "module LineItemPayable\nend\n", b.read("app/models/concerns/line_item_payable.rb")
     assert_includes b.read("config/routes.rb"), "draw do\n  namespace :admin do\n    resources :payments\n  end\n  resources :payments, only: [:index]\n"
+    assert_includes b.read("bin/gen.rb"), "require \"cybertrain/generator\"\nrequire \"cybertrain/generator/payments\"\nrequire_relative "
     dependencies = b.read("spin.toml").split("[dependencies]\n")[1]
     assert_includes dependencies, "\nspinel-acme-payments = { git = "
 
