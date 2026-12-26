@@ -1,5 +1,5 @@
 ---
-source_sha256: 4e868e89d34d9464febd0989c4997a199506bca227e6a4726a1c375c4381f0a0
+source_sha256: 42799164a476592e5630dee076a7b2a5a1dc8131677fe507c556407499a52bac
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -85,7 +85,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `callback-unknown-action` | 警告 | コントローラーのどのアクションも指さない `only:` や `except:` |
 | `callback-declared-again` | 警告 | 一つのクラスで二度宣言され、二つ目の行で、一つ目にあったアクションが抜けるコールバック |
 | `callback-after-order` | 警告 | 同じ値を使い、そのため最後に宣言したものから実行されることに左右される、一つのクラスの二つの `after_action` |
-| `csrf-unprotected-session` | 警告 | `ActionController::API` の下にあり、`protect_from_forgery` なしに、セッションか cookie で利用者を特定するコントローラー |
+| `csrf-unprotected-session` | 警告 | `ActionController::API` の下にあり、`protect_from_forgery` なしに、セッションか cookie でレコード（多くは利用者）を探すコントローラー |
 | `template-unassigned-ivar` | 警告 | テンプレートに何からも渡されないインスタンス変数 |
 | `template-ignored-argument` | 警告 | テンプレートのヘルパーが無視するオプション |
 | `i18n-locale-gap` | 警告 | 使えるロケールの一部にない文言 |

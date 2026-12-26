@@ -1,5 +1,5 @@
 ---
-source_sha256: 4e868e89d34d9464febd0989c4997a199506bca227e6a4726a1c375c4381f0a0
+source_sha256: 42799164a476592e5630dee076a7b2a5a1dc8131677fe507c556407499a52bac
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -85,7 +85,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `callback-unknown-action` | 警告 | 没有指明控制器任何动作的 `only:` 或 `except:` |
 | `callback-declared-again` | 警告 | 在一个类中声明了两次的回调，第二行漏掉了第一行有的动作 |
 | `callback-after-order` | 警告 | 一个类中使用同一个值的两个 `after_action`，它们因此依赖从最后声明的开始执行 |
-| `csrf-unprotected-session` | 警告 | `ActionController::API` 之下、通过会话或 cookie 找到用户却没有 `protect_from_forgery` 的控制器 |
+| `csrf-unprotected-session` | 警告 | `ActionController::API` 之下、通过会话或 cookie 查找记录（多半是用户）却没有 `protect_from_forgery` 的控制器 |
 | `template-unassigned-ivar` | 警告 | 没有任何东西传给模板的实例变量 |
 | `template-ignored-argument` | 警告 | 模板的辅助方法忽略的选项 |
 | `i18n-locale-gap` | 警告 | 部分可用语言区域没有的文本 |

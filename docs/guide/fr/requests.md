@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 4a3bbceefbd5067ea3ac8ca6dc06ac0bbbff4fed79f0dae88156bce434123d86
+source_sha256: 008f68788b0d017567d4b9fc2cd788e87df9c1c6bfb869cfa58ab02802f056f9
 ---
 # Requêtes
 
@@ -208,10 +208,11 @@ end
 <!-- list: points -->
 - Les callbacks des classes parentes viennent d’abord, puis ceux de chaque classe dans l’ordre écrit. Les `after_action` s’exécutent en commençant par le dernier déclaré. `prepend_before_action` en place un avant tous les autres. Un `before_action` qui rend une réponse ou redirige arrête les suivants et l’action.
 - Un nom déclaré de nouveau, dans la classe ou dans une sous-classe, remplace la ligne précédente, y compris ses options et sa place.
-- `skip_before_action`, `skip_after_action` et `skip_around_action` écartent un callback déclaré au-dessus d’eux. gen refuse un nom que rien ne déclare, sauf si la ligne porte `raise: false`. `only: []` sur un skip n’écarte rien.
+- `skip_before_action`, `skip_after_action` et `skip_around_action` écartent un callback déclaré au-dessus d’eux. gen refuse un nom que rien ne déclare, ou qu’une ligne au-dessus écarte déjà pour toutes les actions, sauf si la ligne porte `raise: false`.
+- `only: []` sur un skip n’écarte rien. Sur un callback, ce n’est pas une limite&nbsp;: le callback s’exécute pour toutes les actions, alors que Rails ne l’exécute pour aucune.
 - Un bloc ou une lambda s’exécute en tant que contrôleur&nbsp;: gen en fait une méthode privée. Il ne peut donc pas lire une variable locale du code qui l’entoure, comme un paramètre de la méthode de classe qui le déclare&nbsp;; gen refuse celui qui le fait, avec sa ligne, et veut des paramètres nommés (ni `it` ni `_1`).
 - gen lit les noms dans le texte, ce sont donc des Symbols écrits en toutes lettres&nbsp;: `before_action(*NAMES)` et `before_action(&:check)` sont refusés.
-- Une erreur qu’aucun `rescue_from` ne prend reçoit la même réponse que dans Rails&nbsp;: une `Cybertrain::RecordNotFound` ou une `ActionController::RoutingError` donne une 404 (`public/404.html`), une `ActionController::UnknownFormat` une 406, et ce qui n’a pas de statut prévu une 500. Seul un jeton CSRF refusé diffère, avec 403 au lieu du 422 de Rails. Une erreur que le gestionnaire lève lui-même reçoit la même réponse.
+- Une erreur qu’aucun `rescue_from` ne prend reçoit la même réponse que dans Rails&nbsp;: une `Cybertrain::RecordNotFound` ou une `ActionController::RoutingError` donne une 404 (`public/404.html`), une `ActionController::UnknownFormat` une 406, une `Cybertrain::StaleObjectError` une 409, une `Cybertrain::RecordInvalid` une 422, et ce qui n’a pas de statut prévu une 500. Seul un jeton CSRF refusé diffère, avec 403 au lieu du 422 de Rails. Une erreur que le gestionnaire lève lui-même reçoit la même réponse.
 - `rescue_from` accepte aussi le nom d’une classe en String. gen avertit quand il ne trouve aucune classe de ce nom, puisque la ligne ne prend alors rien&nbsp;: `"ActiveRecord::RecordNotFound"` en est un exemple, et s’écrit ici `Cybertrain::RecordNotFound`.
 - `logger` dans un contrôleur est `Cybertrain.logger`.
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 4e868e89d34d9464febd0989c4997a199506bca227e6a4726a1c375c4381f0a0
+source_sha256: 42799164a476592e5630dee076a7b2a5a1dc8131677fe507c556407499a52bac
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -85,7 +85,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `callback-unknown-action` | avertissement | un `only:` ou un `except:` qui ne nomme aucune action du contrôleur |
 | `callback-declared-again` | avertissement | un callback déclaré deux fois dans une classe, dont la seconde ligne perd une action que la première avait |
 | `callback-after-order` | avertissement | deux `after_action` d’une classe qui utilisent la même valeur, et dépendent donc de l’exécution qui commence par le dernier déclaré |
-| `csrf-unprotected-session` | avertissement | un contrôleur sous `ActionController::API` qui trouve son utilisateur par la session ou un cookie, sans `protect_from_forgery` |
+| `csrf-unprotected-session` | avertissement | un contrôleur sous `ActionController::API` qui cherche un enregistrement, le plus souvent son utilisateur, par la session ou un cookie, sans `protect_from_forgery` |
 | `template-unassigned-ivar` | avertissement | une variable d’instance que rien ne donne au template |
 | `template-ignored-argument` | avertissement | une option que le helper d’un template ignore |
 | `i18n-locale-gap` | avertissement | un texte que certaines des locales disponibles n’ont pas |

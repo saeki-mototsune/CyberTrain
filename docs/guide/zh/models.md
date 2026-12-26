@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 75c5a337b82ee53d31d69f76d67b66f1553aea03ca703ece5da011a468dff505
+source_sha256: f47c5af7599ddb8c706bb5b5bf48a6f5cd3258f342db69d6788f23ed4612f890
 ---
 # 模型与数据库
 
@@ -514,7 +514,7 @@ end
 
 - 是否加锁由 `cybertrain gen` 根据 db/schema.rb 和模型文件决定，所以添加该列后（与任何迁移之后一样）要运行它。非整数的锁列，或 `self.locking_column` 指向不存在的列，会在那里被拒绝。没有 `lock_optimistically = false`。
 - SQLite 没有 `FOR UPDATE`：与 Rails 的 SQLite 适配器一样，`lock` 和 `lock!` 不会在 SQL 中添加任何内容。作为替代，`with_lock` 以 `BEGIN IMMEDIATE` 开始事务，其他写入者会等到它结束：锁住的是整个数据库，而不是一行。
-- 未捕获的 `StaleObjectError` 是 500（Rails 返回 409 Conflict）；用 `rescue_from Cybertrain::StaleObjectError` 来给出别的响应。
+- 未捕获的 `StaleObjectError` 与 Rails 一样返回 409 Conflict；用 `rescue_from Cybertrain::StaleObjectError` 来给出别的响应。
 - `with_lock` 返回 nil（与 `Cybertrain::DB.transaction` 相同），且不接受事务选项。
 
 ## 校验

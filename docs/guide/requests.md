@@ -299,8 +299,11 @@ end
 - A name declared again, in the class or in a subclass, replaces the earlier
   line, its options and its place included.
 - `skip_before_action`, `skip_after_action` and `skip_around_action` leave out
-  a callback declared above them. gen refuses a name that nothing declares,
-  unless the line says `raise: false`. `only: []` on a skip skips nothing.
+  a callback declared above them. gen refuses a name that nothing declares, or
+  that a line above skips for every action already, unless the line says
+  `raise: false`.
+- `only: []` on a skip skips nothing. On a callback it is no limit: the callback
+  runs for every action, where Rails runs it for none.
 - A block or a lambda runs as the controller: gen makes a private method of
   it. So it cannot read a local variable of the code around it, such as a
   parameter of the class method that declares it; gen refuses one that does,
@@ -309,8 +312,9 @@ end
   `before_action(*NAMES)` and `before_action(&:check)` are refused.
 - An error that no `rescue_from` takes answers as in Rails: a
   `Cybertrain::RecordNotFound` or an `ActionController::RoutingError` is a 404
-  (`public/404.html`), an `ActionController::UnknownFormat` a 406, and what is
-  not listed there a 500. Only a failed CSRF token differs, with 403 for
+  (`public/404.html`), an `ActionController::UnknownFormat` a 406, a
+  `Cybertrain::StaleObjectError` a 409, a `Cybertrain::RecordInvalid` a 422, and
+  what has no status of its own a 500. Only a failed CSRF token differs, with 403 for
   Rails' 422. An error that a handler raises itself answers the same way.
 - `rescue_from` takes a class's name as a String too. gen warns of a name it
   finds no class for, since that line rescues nothing:

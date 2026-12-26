@@ -349,6 +349,15 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
 - **A callback declared again replaces the earlier line** of its class or of a
   parent, with its options and its place; both ran before. For two sets of
   actions write one line with both, or give the methods two names.
+- **A String in `only:` and `except:` names an action**, as a Symbol does; it
+  matched none before. So two kinds of line stop protecting an action:
+  `skip_before_action :auth, only: %w[edit]` ran `auth` for `edit` and does not
+  now, and `before_action :auth, except: %w[show]` ran it for `show` and does
+  not now. The other way round, `before_action :auth, only: %w[show]` never
+  ran, and runs now. Look for `%w[` and quotes on callback and skip lines.
+- **A callback declared again below a skip runs.** After
+  `skip_before_action :auth`, a `before_action :auth, only: :edit` further down
+  or in a subclass did nothing.
 - **The last `layout` line alone counts**; the first that applied did. Write one
   `layout :choose_layout` in place of several lines. `layout nil` is the
   parent's layout, and gen refuses `layout` in a class method.
@@ -358,13 +367,14 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
   `def self.allow_unauthenticated_access(only: [], except: [])`, which 0.4's
   generator wrote: write `only: nil, except: nil`. It cannot see a
   `*actions` that is empty: leave the `only:` out there.
-- **A skip of a callback that nothing declares is refused**, and one written
-  above the declaration. Add `raise: false`, or delete the line. A callback that
-  is already skipped for every action cannot be skipped again: the
-  controller's first request raises.
+- **A skip that finds no callback is refused.** Of a callback that nothing
+  declares: delete the line, or add `raise: false`. Written above the
+  declaration: write it below. A second skip of a callback that is skipped for
+  every action already: delete the second. That is often an
+  `allow_unauthenticated_access` in a controller whose parent has it.
 - **An error that no `rescue_from` takes has its own status**:
-  `RecordNotFound` answers 404 with `public/404.html`, no longer 500, and is not
-  reported as an error. The generated `rescue_from Cybertrain::RecordNotFound`
+  `RecordNotFound` answers 404 with `public/404.html`, `RecordInvalid` 422 and
+  `StaleObjectError` 409, no longer 500, and none is reported as an error. The generated `rescue_from Cybertrain::RecordNotFound`
   can stay or go.
 - **The CSRF check is the first callback of the controller.** With
   `skip_forgery_protection` somewhere in the application, a
@@ -382,8 +392,9 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
   them in the controller that calls them. See that you want them.
 - gen refuses what it passed over before: `before_action(*NAMES)`,
   `before_action(&:check)`, `send(:before_action, ...)`, an `if:` that is no
-  Symbol or lambda, `etag` in the class body, and a concern's declaration
-  outside `included do`. Write the names out, or a method.
+  Symbol or lambda, `etag` in the class body, a concern's declaration outside
+  `included do`, and a `layout :name` or `allow_browser block: :name` with no
+  such method. Write the names out, or a method.
 - `def new_action` stays valid. Do not define both it and `def new` in a class,
   and define no `verify_authenticity_token`, `handle_unverified_request`,
   `protect_against_forgery?` or `verified_request?` of your own: gen refuses

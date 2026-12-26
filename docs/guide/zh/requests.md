@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 4a3bbceefbd5067ea3ac8ca6dc06ac0bbbff4fed79f0dae88156bce434123d86
+source_sha256: 008f68788b0d017567d4b9fc2cd788e87df9c1c6bfb869cfa58ab02802f056f9
 ---
 # 请求
 
@@ -196,10 +196,11 @@ end
 <!-- list: points -->
 - 父类的回调在前，然后是各个类自己的回调，按书写顺序执行。`after_action` 则从最后声明的开始执行。`prepend_before_action` 把回调放在所有其他回调之前。渲染或重定向了的 `before_action` 会停止其余回调和动作。
 - 在同一个类或子类中再次声明同一个名称，会替换前面那一行，包括它的选项和位置。
-- `skip_before_action`、`skip_after_action` 和 `skip_around_action` 去掉在它们上方声明的回调。没有任何地方声明过的名称会被 gen 拒绝，除非该行写了 `raise: false`。skip 上的 `only: []` 什么也不跳过。
+- `skip_before_action`、`skip_after_action` 和 `skip_around_action` 去掉在它们上方声明的回调。没有任何地方声明过的名称，或上方某一行已经对所有动作跳过的名称，会被 gen 拒绝，除非该行写了 `raise: false`。
+- skip 上的 `only: []` 什么也不跳过。回调上的 `only: []` 不构成限制：回调对所有动作执行，而 Rails 对任何动作都不执行。
 - 块和 lambda 以控制器自身的身份运行：gen 把它们写成控制器的私有方法。因此它们不能读取周围代码的局部变量，例如声明它们的类方法的参数；gen 会拒绝这样的块并给出行号，并且要求参数有名称（不能用 `it` 或 `_1`）。
 - gen 从文本中读取名称，所以要逐个写出 Symbol：`before_action(*NAMES)` 和 `before_action(&:check)` 会被拒绝。
-- 没有任何 `rescue_from` 接住的错误，其响应与 Rails 相同：`Cybertrain::RecordNotFound` 和 `ActionController::RoutingError` 是 404（`public/404.html`），`ActionController::UnknownFormat` 是 406，没有对应状态的错误是 500。只有 CSRF 令牌失败不同：这里是 403，Rails 是 422。处理方法自己抛出的错误也按同样的方式响应。
+- 没有任何 `rescue_from` 接住的错误，其响应与 Rails 相同：`Cybertrain::RecordNotFound` 和 `ActionController::RoutingError` 是 404（`public/404.html`），`ActionController::UnknownFormat` 是 406，`Cybertrain::StaleObjectError` 是 409，`Cybertrain::RecordInvalid` 是 422，没有对应状态的错误是 500。只有 CSRF 令牌失败不同：这里是 403，Rails 是 422。处理方法自己抛出的错误也按同样的方式响应。
 - `rescue_from` 也接受以 String 写出的类名。gen 找不到该名称的类时会给出警告，因为这样的行什么都接不住：`"ActiveRecord::RecordNotFound"` 就是一例，在这里是 `Cybertrain::RecordNotFound`。
 - 控制器中的 `logger` 就是 `Cybertrain.logger`。
 

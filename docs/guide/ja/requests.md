@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 4a3bbceefbd5067ea3ac8ca6dc06ac0bbbff4fed79f0dae88156bce434123d86
+source_sha256: 008f68788b0d017567d4b9fc2cd788e87df9c1c6bfb869cfa58ab02802f056f9
 ---
 # リクエスト
 
@@ -203,10 +203,11 @@ end
 <!-- list: points -->
 - 親クラスのコールバックが先で、そのあとに各クラスのものが書いた順に続きます。`after_action` は、最後に宣言したものから実行します。`prepend_before_action` は、ほかのすべてより前に置きます。描画かリダイレクトをした `before_action` は、残りのコールバックとアクションを止めます。
 - 同じクラスやサブクラスで同じ名前をもう一度宣言すると、オプションも位置も含めて、前の行に取って代わります。
-- `skip_before_action`、`skip_after_action`、`skip_around_action` は、それより上で宣言されたコールバックを外します。どこにも宣言のない名前は、行に `raise: false` がなければ gen が拒否します。skip に付けた `only: []` は、何も外しません。
+- `skip_before_action`、`skip_after_action`、`skip_around_action` は、それより上で宣言されたコールバックを外します。どこにも宣言のない名前と、上の行ですでにすべてのアクションから外してある名前は、行に `raise: false` がなければ gen が拒否します。
+- skip に付けた `only: []` は、何も外しません。コールバックに付けた `only: []` は制限にならず、すべてのアクションで実行します（Rails ではどのアクションでも実行しません）。
 - ブロックとラムダは、コントローラー自身として動きます。gen がそれをプライベートメソッドにするからです。そのため、宣言するクラスメソッドの引数のような、まわりのコードのローカル変数は読めません。読んでいるものは gen が行番号を示して拒否します。引数には名前が要ります（`it` や `_1` は使えません）。
 - gen は名前をテキストから読むので、Symbol を並べて書きます。`before_action(*NAMES)` と `before_action(&:check)` は拒否します。
-- どの `rescue_from` も受けないエラーには、Rails と同じステータスを返します。`Cybertrain::RecordNotFound` と `ActionController::RoutingError` は 404（`public/404.html`）、`ActionController::UnknownFormat` は 406、ここに決まりのないものは 500 です。違うのは CSRF トークンの失敗だけで、Rails の 422 に対して 403 を返します。ハンドラー自身が発生させたエラーも同じです。
+- どの `rescue_from` も受けないエラーには、Rails と同じステータスを返します。`Cybertrain::RecordNotFound` と `ActionController::RoutingError` は 404（`public/404.html`）、`ActionController::UnknownFormat` は 406、`Cybertrain::StaleObjectError` は 409、`Cybertrain::RecordInvalid` は 422、決まったステータスのないものは 500 です。違うのは CSRF トークンの失敗だけで、Rails の 422 に対して 403 を返します。ハンドラー自身が発生させたエラーも同じです。
 - `rescue_from` には、クラスの名前を String で書くこともできます。その名前のクラスが見つからないと、その行は何も受けないので、gen が警告します。`"ActiveRecord::RecordNotFound"` もその一つで、ここでは `Cybertrain::RecordNotFound` です。
 - コントローラーの `logger` は `Cybertrain.logger` です。
 

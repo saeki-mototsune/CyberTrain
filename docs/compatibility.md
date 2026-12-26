@@ -39,6 +39,8 @@ what to write instead.
 | A controller's block or lambda that reads a local variable around it | a closure | refused by gen, which makes a method of the block; write a method, or keep the value in a constant | requests guide, "Callbacks"; D262; [example](#closures-in-a-controller) | test/gen_closure_lift.rb |
 | `ActionController::API` | no session unless the application adds it | the session, the cookies and the views are there; no CSRF check, as in Rails, so a controller that signs people in by the session declares `protect_from_forgery` | configuration guide; D127, D263; [example](#api-controllers) | test/controller_declarations_rails.rb |
 | `protect_from_forgery` below a `before_action` | the check runs where the line stands, unless `prepend: true` | without a condition the check runs before the other callbacks wherever the line stands, so the ones above it never see the session of a request that failed it; with `if:` or `unless:` it runs where the line stands, and gen refuses `:null_session` and `:reset_session` there below a callback | configuration guide; D127; [example](#where-the-csrf-check-runs) | test/controller_declarations_rails.rb |
+| `before_action :x, only: []` | runs for no action | runs for every action, so that an empty list never leaves an action unguarded; on a skip, `only: []` skips nothing, as in Rails | requests guide, "Callbacks"; D127; [example](#an-empty-only) | test/controller_declarations_rails.rb |
+| An error that nothing rescues | the status `rescue_responses` gives it, or 500 | the same statuses (404, 406, 409, 422, 429, 400), but a failed CSRF token is 403, not 422 | requests guide, "Callbacks"; D263; [example](#error-statuses) | test/controller_declarations_rails.rb |
 | `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D263; [example](#json-bodies) | test/controller_declarations_rails.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
 | `generates_token_for :x do ... end` | the block runs with `self` as the record; the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the block takes the record; the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
@@ -323,6 +325,24 @@ class ApplicationController < ActionController::Base
   # CyberTrain refuses this line without prepend: true, and token_user? then
   # reads the request, not what load_user sets.
   protect_from_forgery with: :null_session, unless: :token_user?, prepend: true
+end
+```
+
+### An empty `only:`
+
+```ruby
+# Rails: check never runs. CyberTrain: it runs for every action
+before_action :check, only: []
+
+# In both, for no action: no line at all
+```
+
+### Error statuses
+
+```ruby
+# Rails: a failed CSRF token answers 422. CyberTrain: 403, unless the application says otherwise
+rescue_from ActionController::InvalidAuthenticityToken do
+  head :unprocessable_entity
 end
 ```
 

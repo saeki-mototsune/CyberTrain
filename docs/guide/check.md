@@ -84,7 +84,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `callback-unknown-action` | warning | an `only:` or `except:` that names no action of the controller |
 | `callback-declared-again` | warning | a callback declared twice in one class, of which the second line loses an action the first had |
 | `callback-after-order` | warning | two `after_action`s of a class that use the same value, and so depend on running the last declared first |
-| `csrf-unprotected-session` | warning | a controller under `ActionController::API` that finds its user by the session or a cookie, without `protect_from_forgery` |
+| `csrf-unprotected-session` | warning | a controller under `ActionController::API` that looks up a record, most often its user, by the session or a cookie, without `protect_from_forgery` |
 | `template-unassigned-ivar` | warning | an instance variable that nothing gives the template |
 | `template-ignored-argument` | warning | an option that a template's helper ignores |
 | `i18n-locale-gap` | warning | a text that some of the available locales do not have |
