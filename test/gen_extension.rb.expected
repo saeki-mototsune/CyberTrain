@@ -1,0 +1,118 @@
+ok   an extension that overrides nothing adds nothing
+ok   a name is registered once
+config/routes.rb: notes need a pen
+config/routes.rb: notes need a pen
+the second one's
+ok   a refusal is the one line printed, and nothing is written
+wrote gen/routes.rb
+wrote gen/assets.rb
+wrote gen/locales.rb
+wrote gen/controllers.rb
+wrote gen/concerns.rb
+wrote gen/views.rb
+wrote gen/helpers.rb
+wrote gen/components.rb
+wrote gen/jobs.rb
+wrote gen/mailers.rb
+wrote gen/concerns/controllers/concerns/stamped.rb
+wrote gen/tasks/notes.rb
+wrote gen/note.rb
+wrote gen/models/note.rb
+wrote gen/console.rb
+wrote gen/public.rb
+wrote gen/app.rb
+ok   its file is written, and gen/app.rb requires and loads what it names
+ok   the tree has the routes, the controllers, their concerns and the validated models
+stale: gen/note.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+wrote gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+ok   --check passes on the fresh tree and names an edited file
+config/routes.rb: notes need a pen
+removed gen/mailboxes.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+wrote gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+ok   a refusal leaves files that are out of date
+stale: gen/note.rb
+stale: gen/app.rb
+removed gen/note.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+ok   a file it no longer wants goes, one without the header stays
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+wrote gen/note.rb
+wrote gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+ok   without a schema the tree has no models, and the file is written all the same
+9 tests, 44 assertions, 0 failures
