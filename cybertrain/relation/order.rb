@@ -252,7 +252,7 @@ module Cybertrain
     end
 
     # `table`.<dot> before a column; the mark for a relation's own.
-    def self.order_table__order(own, table) = table == own ? OWN : Relation.quote_ident(table) + "."
+    def self.order_table__order(own, table) = table == own ? OWN : "#{Relation.quote_ident(table)}."
 
     def self.unquoted__order(name)
       quote = name[0, 1].to_s

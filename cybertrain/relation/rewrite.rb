@@ -335,7 +335,7 @@ module Cybertrain
         end
       end
       # The associations of another model are not looked up in the target's.
-      own = same ? OWN : Relation.quote_ident(@table) + "."
+      own = same ? OWN : "#{Relation.quote_ident(@table)}."
       wheres = @wheres.map { |sql| sql.gsub(OWN, own) }
       columns = @where_columns.map { |name| same ? name : Relation.merged_column__rewrite(@table, table, name) }
       joins = @where_joins.map { |names| same ? names : "" }
