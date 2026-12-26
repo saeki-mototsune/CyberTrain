@@ -172,7 +172,11 @@ module Cybertrain
         class_method_source_lines(concern).each do |line|
           m = line.match(/\Adef self\.([A-Za-z_]\w*[?!=]?)/)
           skipped = defined.include?(m[1].to_s) if m
-          out << line unless skipped
+          # `private` would hold for the methods of the `included` body below,
+          # and says nothing about a `def self.x`.
+          next if skipped || line.match?(/\A(?:private|protected|public)\s*(?:#.*)?\z/)
+
+          out << line
         end
         out << "\n" unless out.end_with?("\n\n")
         out

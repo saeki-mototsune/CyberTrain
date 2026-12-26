@@ -203,6 +203,13 @@ test "one that needs the model is written into it" do
   end
 end
 
+test "a private line of class_methods does not reach the included body" do
+  out = spliced("#{CONCERN}  included do\n    def b = 1\n  end\n\n  class_methods do\n    def a = all\n\n" \
+                "    private\n\n    def c = new\n  end\nend\n")
+  refute out.include?("private")
+  assert_includes out, "  def self.c = new\n"
+end
+
 test "class_methods with a method made some other way is refused" do
   assert_equal "app/models/concerns/traced.rb:5: gen copies the methods of a concern's class_methods that are written " \
                "with def, and not attr_accessor; write def ... for each",
