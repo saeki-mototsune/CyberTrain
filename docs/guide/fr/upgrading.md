@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 5633cca4cb2b7b65e1622dfe493540aeb3bc9f163a8310bd88213ce819bf87f1
+source_sha256: 571269e5c41a2a49c70df038f3f53b0b55aa4870808f73d150c622f41a83f656
 ---
 # Mise à jour
 
@@ -204,7 +204,7 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
-- gen nomme la ligne et le paquet pour un helper de vue et pour une assertion de test. Il ne le fait pas pour du code Ruby&nbsp;: dans une application qui ne fait qu’appeler `Cybertrain::Stream.broadcast*`, c’est le compilateur qui signale le paquet manquant. Cherchez `Stream.broadcast` si vous faites le passage à la main.
+- gen nomme la ligne et le paquet pour un helper de vue et pour une assertion de test. Il ne le fait pas pour du code Ruby&nbsp;: une application qui ne fait qu’appeler `Cybertrain::Stream.broadcast*` se compile même sans la ligne, avec l’avertissement `uninitialized constant Cybertrain::Stream` du compilateur, et lève `NameError` quand elle atteint l’appel. Cherchez `Stream.broadcast` si vous faites le passage à la main.
 - Un fichier que vous lancez avec `cybertrain spin test` et qui utilise les assertions de diffusion ajoute `require "cybertrain/test_help/streams"`&nbsp;: `cybertrain/test_help/all` ne les contient plus.
 - `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, les réglages `stream_*` et les Server-Sent Events d’une action (`stream`, `Cybertrain::SSE`) n’ont pas besoin du paquet. Une application sur `cybertrain/core` qui n’a la ligne des flux que pour `Cybertrain::SSE` peut requérir `cybertrain/http/sse` à la place.
 

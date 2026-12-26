@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: be29c5735dba9079ae158f8e3d6572bbac78d8041f5f01db35547da8272c29fd
+source_sha256: 31a6ffe8b7bdccc3508de586d554a12277644ad56e62365064fdd6ed85d05593
 ---
 
 # Как это работает
@@ -158,7 +158,8 @@ Spinel анализирует каждый файл, который требуе
 созданном scaffold, одно ядро компилирует 4 085 методов вместо 5 301
 и анализируется 95 с вместо 148 с; полная сборка занимает 183 с вместо 261 с,
 а правка контроллера — около 114 с вместо 172 с
-([docs/performance-next.md](../performance-next.md)).
+([docs/performance-next.md](../performance-next.md)). Большие числа измерены
+для `require "cybertrain"`, когда он ещё загружал потоки.
 
 `cybertrain new` пишет `require "cybertrain/core"` в `bin/<app>.rb` и в
 `bin/db.rb` (он загружает `config/app.rb`, поэтому ему нужны те же строки),

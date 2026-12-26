@@ -1,6 +1,6 @@
 ---
 description: "開いているページをリロードなしで更新。Server-Sent Events か WebSocket で流す Turbo Streams を、アクション・ジョブ・フィードからブロードキャスト。"
-source_sha256: b6a3318baf9a4bdb83ed8edbe2271f828b3cba3c42704f38d11a17fd9f61a220
+source_sha256: ebd47f5eee83688dae9d6299d530844dc9b8db941e370cb5b590f738c323b6a4
 ---
 # リアルタイム：ブラウザーへのストリーム
 
@@ -159,7 +159,7 @@ Turbo が駆動しないページ（チャート、ティッカー）では、�
 
 ## アクションからストリーミングする
 
-アクションは、Rails の `ActionController::Live` のように自分のレスポンスを開いたままにできます：`stream` はアクションの後に接続のスレッドでブロックを実行し、ソケットを `Cybertrain::Sink` として渡します。`stream` と `Sink` はコアにあります。例で使っている `Cybertrain::SSE` は `require "cybertrain"` で読み込まれ、`cybertrain/core` のアプリケーションは `cybertrain/http/sse` を自分で require します。
+アクションは、Rails の `ActionController::Live` のように自分のレスポンスを開いたままにできます：`stream` はアクションの後に接続のスレッドでブロックを実行し、ソケットを `Cybertrain::Sink` として渡します。`stream` と `Sink` はコアにあります。例で使っている `Cybertrain::SSE` は `require "cybertrain"` でも `require "cybertrain/streams"` でも読み込まれます。`cybertrain/core` のアプリケーションにストリームの行がなければ、 `cybertrain/http/sse` を自分で require します。
 
 ```ruby app/controllers/reports_controller.rb（抜粋）
 def progress

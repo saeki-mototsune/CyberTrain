@@ -1,6 +1,6 @@
 ---
 description: "Обновление открытых страниц без перезагрузки: Turbo Streams через Server-Sent Events или WebSocket, рассылка из действия, задачи или потока."
-source_sha256: b6a3318baf9a4bdb83ed8edbe2271f828b3cba3c42704f38d11a17fd9f61a220
+source_sha256: ebd47f5eee83688dae9d6299d530844dc9b8db941e370cb5b590f738c323b6a4
 ---
 # Реальное время: потоки в браузер
 
@@ -275,8 +275,8 @@ Turbo.
 `ActionController::Live` в Rails: `stream` выполняет блок после действия, в
 потоке соединения, и передаёт ему сокет как `Cybertrain::Sink`. `stream` и `Sink`
 входят в ядро; `Cybertrain::SSE`, который использует пример, приходит с
-`require "cybertrain"`, а приложение на `cybertrain/core` подключает
-`cybertrain/http/sse` само.
+`require "cybertrain"` и с `require "cybertrain/streams"`, а приложение на
+`cybertrain/core` без строки потоков подключает `cybertrain/http/sse` само.
 
 ```ruby app/controllers/reports_controller.rb (фрагмент)
 def progress
