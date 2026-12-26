@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: ff53aa67494fb8373bb37fe9cf7f4a1903553de021055b60ac2adea06f64ba8d
+source_sha256: 91f1e10a7e42754b7087a8c23be5527d26213967f757440a8ef7f9a2178dfe78
 ---
 # 升级
 
@@ -213,6 +213,7 @@ cybertrain build
 15. **被连接表的 Hash**（`where(comments: { approved: true })`）按该表的列类型转换其中的值。其中的 json 列或加密列会抛出 `ArgumentError`，空的 Hash 不匹配任何行。
 16. **`find("1abc")`** 与 Rails 一样会找到 id 为 1 的记录；原来会抛出 `Cybertrain::RecordNotFound`。如果整段文本必须是数字，请先行检查。
 17. **`select` 未加载的 date 或 datetime 列**，赋值后（`event.held_on = day`）即视为已写入：`save` 现在会保存它，原来则保持该列不变。
+18. **在 STI 子类上批量写入。** `Admin.insert_all(rows)` 和 `Admin.upsert_all(rows)` 现在会为没有写 `type` 的行写入 `Admin`，`insert` 和 `upsert` 也是如此。原来 `insert_all` 让它保持 nil，所以 `Admin.all` 找不到该行。发生冲突时 `upsert_all` 也会写入 `type`，除非 `update_only:` 没有列出它：属于其他类的现有行会变成 `Admin`，而原来它的 `type` 保持不变。带 `conflict:` 的 `upsert` 只更改 `update:` 中写明的内容。要写入没有 `type` 的行，请在表的模型上调用（`User.insert_all`）。
 
 ### 从 0.6.1：视图
 

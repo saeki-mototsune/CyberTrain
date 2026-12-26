@@ -654,6 +654,9 @@ The query methods of the generated relation are class methods too (all but
   `transaction` of your own that has already read, the insert still fails with
   `database is locked` when another process has committed since: open that one
   with `transaction(immediate: true)`.
+- The block, the validations and the `before_*` callbacks run while that lock is
+  held, and every other writer waits for them. Do slow work, such as an HTTP
+  call, before the call or after it.
 - That insert runs in a savepoint, so a transaction around it goes on when
   the insert loses. The savepoint also undoes what the block saved, but the
   `after_commit` callbacks of the records the block saved still run
@@ -1909,8 +1912,9 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
 `Arel.sql` and `order_sql` must never see request data. Neither must an Array
-that is the only argument of `where`, `exists?`, `find_by` or `delete_by`: its
-first element is SQL text. For a list from the request, name the column,
+that is the only argument of `where`, `where.not`, `rewhere`, `exists?`,
+`find_by`, `find_by!`, `find_sole_by`, `delete_by` or `destroy_by`: its first
+element is SQL text. For a list from the request, name the column,
 `where(id: params.list(:ids))`; `cybertrain check` warns about
 `where(params.list(:ids))`.
 

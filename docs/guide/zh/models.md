@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 721dd73ef4bceb7585b7be71a1d8421a1b6773bd110099f55b58aaaedee980f7
+source_sha256: 76e5151f8004cee3cb5e67fae085f5b40177e4ea191af068a4259a16f4548429
 ---
 # 模型与数据库
 
@@ -336,6 +336,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 - `find_or_create_by` 先查找；如果其间另一个进程插入了该行，而唯一索引拒绝了这次插入，它会返回那一行。`create_or_find_by` 先插入，被拒绝后再查找。如果这些列上没有唯一索引，两者都可能产生重复的行。
 - 两者都接受属性的 Hash，`find_or_initialize_by` 也是；传入 SQL 文本会抛出 `ArgumentError`。
 - 在 SQLite 上，它们的事务一开始就取得写锁，所以其中的唯一性校验不会与另一个进程冲突。如果在你自己的 `transaction` 里已经读取过数据，而此后另一个进程提交了，插入仍会以 `database is locked` 失败：请用 `transaction(immediate: true)` 打开外层事务。
+- 块、校验和 `before_*` 回调都在持有这个写锁期间运行，其他写入者都要等它们结束。HTTP 调用之类的耗时操作，请放在这次调用之前或之后。
 - 这次插入在保存点中执行，所以插入被拒绝时，外层事务仍可继续。保存点也会撤销块中保存的内容，但块中保存的记录的 `after_commit` 回调仍会在外层事务提交时运行，尽管它们的行已经不存在。如果某个记录的 `after_commit` 会发送内容，请不要在这个块里保存它。
 - `update_columns` 先赋值，再对这些列执行一次 UPDATE：不校验、不回调，`updated_at` 不变。
 
@@ -1095,7 +1096,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` 和 `order_sql` 绝不能接触请求数据。作为 `where`、`exists?`、`find_by` 或 `delete_by` 唯一参数的 Array 也一样：它的第一个元素是 SQL 文本。对来自请求的列表，请写出列名：`where(id: params.list(:ids))`；`cybertrain check` 会对 `where(params.list(:ids))` 发出警告。
+`Arel.sql` 和 `order_sql` 绝不能接触请求数据。作为 `where`、`where.not`、`rewhere`、`exists?`、`find_by`、`find_by!`、`find_sole_by`、`delete_by` 或 `destroy_by` 唯一参数的 Array 也一样：它的第一个元素是 SQL 文本。对来自请求的列表，请写出列名：`where(id: params.list(:ids))`；`cybertrain check` 会对 `where(params.list(:ids))` 发出警告。
 
 ## 接管 Rails 创建的数据库
 

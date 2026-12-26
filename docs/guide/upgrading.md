@@ -465,6 +465,14 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
 17. **A date or datetime column that a `select` left out** counts as written
     once it is assigned (`event.held_on = day`): `save` now stores it, where it
     left the column as it was.
+18. **Bulk writes on an STI subclass.** `Admin.insert_all(rows)` and
+    `Admin.upsert_all(rows)` now write `Admin` as the `type` of a row that names
+    none, and so do `insert` and `upsert`. `insert_all` left it nil, so
+    `Admin.all` did not find the row. On a collision `upsert_all` writes it too,
+    unless `update_only:` leaves it out: an existing row of another class becomes
+    an `Admin`, where its `type` stayed as it was. `upsert` with `conflict:`
+    changes only what its `update:` names. For rows without a type, call the
+    table's model (`User.insert_all`).
 
 ### From 0.6.1: views
 

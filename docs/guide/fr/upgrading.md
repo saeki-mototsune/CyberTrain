@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: ff53aa67494fb8373bb37fe9cf7f4a1903553de021055b60ac2adea06f64ba8d
+source_sha256: 91f1e10a7e42754b7087a8c23be5527d26213967f757440a8ef7f9a2178dfe78
 ---
 # Mise à jour
 
@@ -250,6 +250,7 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 15. **Un Hash pour une table jointe**, `where(comments: { approved: true })`, convertit ses valeurs selon les colonnes de cette table. Une colonne json ou chiffrée y lève `ArgumentError`, et un Hash vide ne trouve aucune ligne.
 16. **`find("1abc")`** trouve l’enregistrement d’id 1, comme dans Rails&nbsp;; il levait `Cybertrain::RecordNotFound`. Là où tout le texte doit être un nombre, vérifiez-le avant.
 17. **Une colonne date ou datetime que `select` n’a pas chargée** compte comme écrite dès qu’elle est affectée (`event.held_on = day`)&nbsp;: `save` la stocke maintenant, alors qu’il la laissait telle quelle.
+18. **Les écritures en masse sur une sous-classe STI.** `Admin.insert_all(rows)` et `Admin.upsert_all(rows)` écrivent maintenant `Admin` dans le `type` d’une ligne qui n’en donne pas, tout comme `insert` et `upsert`. `insert_all` le laissait à nil, et `Admin.all` ne trouvait pas la ligne. En cas de conflit, `upsert_all` l’écrit aussi, sauf si `update_only:` l’exclut&nbsp;: une ligne existante d’une autre classe devient un `Admin`, alors que son `type` restait tel quel. `upsert` avec `conflict:` ne change que ce que nomme son `update:`. Pour des lignes sans type, appelez le modèle de la table (`User.insert_all`).
 
 ### Depuis 0.6.1&nbsp;: vues
 

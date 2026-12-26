@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 721dd73ef4bceb7585b7be71a1d8421a1b6773bd110099f55b58aaaedee980f7
+source_sha256: 76e5151f8004cee3cb5e67fae085f5b40177e4ea191af068a4259a16f4548429
 ---
 # Modèles et base de données
 
@@ -701,6 +701,9 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
   processus. Dans une `transaction` à vous qui a déjà lu, l’insertion échoue
   toujours avec `database is locked` si un autre processus a validé une
   transaction depuis&nbsp;: ouvrez la vôtre avec `transaction(immediate: true)`.
+- Le bloc, les validations et les callbacks `before_*` s’exécutent pendant que ce
+  verrou est tenu, et toutes les autres écritures les attendent. Faites un
+  travail lent, comme un appel HTTP, avant cet appel ou après lui.
 - Cette insertion se fait dans un savepoint&nbsp;: une transaction qui l’entoure
   continue quand l’insertion est refusée. Le savepoint annule aussi ce que le
   bloc a enregistré, mais les callbacks `after_commit` des enregistrements que
@@ -1811,7 +1814,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` et `order_sql` ne doivent jamais voir de données de la requête. Un Array qui est le seul argument de `where`, `exists?`, `find_by` ou `delete_by` non plus&nbsp;: son premier élément est du texte SQL. Pour une liste venue de la requête, nommez la colonne, `where(id: params.list(:ids))`&nbsp;; `cybertrain check` avertit pour `where(params.list(:ids))`.
+`Arel.sql` et `order_sql` ne doivent jamais voir de données de la requête. Un Array qui est le seul argument de `where`, `where.not`, `rewhere`, `exists?`, `find_by`, `find_by!`, `find_sole_by`, `delete_by` ou `destroy_by` non plus&nbsp;: son premier élément est du texte SQL. Pour une liste venue de la requête, nommez la colonne, `where(id: params.list(:ids))`&nbsp;; `cybertrain check` avertit pour `where(params.list(:ids))`.
 
 ## Reprendre une base de données créée par Rails
 

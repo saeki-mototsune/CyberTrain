@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 721dd73ef4bceb7585b7be71a1d8421a1b6773bd110099f55b58aaaedee980f7
+source_sha256: 76e5151f8004cee3cb5e67fae085f5b40177e4ea191af068a4259a16f4548429
 ---
 # Модели и база данных
 
@@ -672,6 +672,9 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
   по-прежнему завершается ошибкой `database is locked`, если с тех пор другой
   процесс зафиксировал свою транзакцию: открывайте внешнюю через
   `transaction(immediate: true)`.
+- Блок, валидации и колбэки `before_*` выполняются, пока эта блокировка
+  удерживается, и все остальные писатели их ждут. Медленную работу, например
+  HTTP-запрос, выполняйте до этого вызова или после него.
 - Эта вставка идёт внутри savepoint, поэтому внешняя транзакция продолжается,
   когда вставка отвергнута. Savepoint отменяет и то, что сохранил блок, но
   колбэки `after_commit` сохранённых в блоке записей всё равно выполняются при
@@ -1812,7 +1815,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` и `order_sql` никогда не должны видеть данных запроса. Как и Array, который служит единственным аргументом `where`, `exists?`, `find_by` или `delete_by`: его первый элемент — текст SQL. Для списка из запроса назовите столбец: `where(id: params.list(:ids))`; о `where(params.list(:ids))` предупреждает `cybertrain check`.
+`Arel.sql` и `order_sql` никогда не должны видеть данных запроса. Как и Array, который служит единственным аргументом `where`, `where.not`, `rewhere`, `exists?`, `find_by`, `find_by!`, `find_sole_by`, `delete_by` или `destroy_by`: его первый элемент — текст SQL. Для списка из запроса назовите столбец: `where(id: params.list(:ids))`; о `where(params.list(:ids))` предупреждает `cybertrain check`.
 
 ## Перенос базы данных, созданной Rails
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: ff53aa67494fb8373bb37fe9cf7f4a1903553de021055b60ac2adea06f64ba8d
+source_sha256: 91f1e10a7e42754b7087a8c23be5527d26213967f757440a8ef7f9a2178dfe78
 ---
 # アップグレード
 
@@ -213,6 +213,7 @@ cybertrain build
 15. **結合したテーブルの Hash**（`where(comments: { approved: true })`）は、値をそのテーブルのカラムの型に変換します。その中の json カラムと暗号化カラムは `ArgumentError` になり、空の Hash はどの行にも一致しません。
 16. **`find("1abc")`** は、Rails と同じく id が 1 のレコードを返します。以前は `Cybertrain::RecordNotFound` になっていました。全体が数でなければならないところでは、先に確かめてください。
 17. **`select` が読み込まなかった date や datetime のカラム**は、代入すると（`event.held_on = day`）書いたものとして扱われます。`save` はその値を保存します。以前は元のままでした。
+18. **STI のサブクラスに対する一括書き込み。** `Admin.insert_all(rows)` と `Admin.upsert_all(rows)` は、`type` を書いていない行の `type` に `Admin` を書き込むようになりました。`insert` と `upsert` も同じです。以前の `insert_all` は nil のままにしていたので、`Admin.all` はその行を見つけませんでした。`upsert_all` は衝突した行にも `type` を書き込みます（`update_only:` に含めなければ書き込みません）。そのため、別のクラスの既存の行は `Admin` に変わります。以前は元の `type` のままでした。`conflict:` を渡した `upsert` が変えるのは、`update:` に書いたものだけです。`type` のない行を書くなら、テーブルのモデルに対して呼んでください（`User.insert_all`）。
 
 ### 0.6.1 から：ビュー
 

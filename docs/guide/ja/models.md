@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 721dd73ef4bceb7585b7be71a1d8421a1b6773bd110099f55b58aaaedee980f7
+source_sha256: 76e5151f8004cee3cb5e67fae085f5b40177e4ea191af068a4259a16f4548429
 ---
 # モデルとデータベース
 
@@ -336,6 +336,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 - `find_or_create_by` は先に探します。その間に別のプロセスが行を挿入し、ユニークインデックスがこちらの挿入を拒んだときは、その行を返します。`create_or_find_by` は先に挿入し、拒まれてから探します。そのカラムにユニークインデックスがなければ、どちらも行を重複させることがあります。
 - どちらも、`find_or_initialize_by` と同じく属性の Hash を取ります。SQL テキストを渡すと `ArgumentError` になります。
 - SQLite では、このトランザクションは始まるときに書き込みロックを取るので、中で行う一意性のバリデーションが別のプロセスとぶつかりません。すでに読み取りをした自分の `transaction` の中では、その後に別のプロセスがコミットしていると、挿入はやはり `database is locked` で失敗します。その場合は、外側を `transaction(immediate: true)` で開いてください。
+- ブロック、バリデーション、`before_*` コールバックは、このロックを持ったまま実行され、他の書き込みはその間ずっと待ちます。HTTP の呼び出しのような時間のかかる処理は、この呼び出しの前か後に行ってください。
 - この挿入はセーブポイントの中で行われるので、拒まれても外側のトランザクションは続けられます。ブロックが保存したものもセーブポイントとともに取り消されますが、ブロックが保存したレコードの `after_commit` コールバックは、行が残っていなくても、外側のトランザクションがコミットしたときに実行されます。`after_commit` で何かを送信するレコードは、このブロックで保存しないでください。
 - `update_columns` は値を代入してから、そのカラムだけの UPDATE を一回実行します：バリデーションもコールバックもなく、`updated_at` も変わりません。
 
@@ -1106,7 +1107,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` と `order_sql` にリクエストのデータを渡してはなりません。`where`、`exists?`、`find_by`、`delete_by` のただ一つの引数になる Array も同じです。その先頭の要素は SQL テキストだからです。リクエストから来たリストには、`where(id: params.list(:ids))` のようにカラム名を付けてください。`where(params.list(:ids))` には `cybertrain check` が警告を出します。
+`Arel.sql` と `order_sql` にリクエストのデータを渡してはなりません。`where`、`where.not`、`rewhere`、`exists?`、`find_by`、`find_by!`、`find_sole_by`、`delete_by`、`destroy_by` のただ一つの引数になる Array も同じです。その先頭の要素は SQL テキストだからです。リクエストから来たリストには、`where(id: params.list(:ids))` のようにカラム名を付けてください。`where(params.list(:ids))` には `cybertrain check` が警告を出します。
 
 ## Rails が作ったデータベースを引き継ぐ
 
