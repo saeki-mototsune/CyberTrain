@@ -39,7 +39,7 @@ GEN_FILES = ["gen/routes.rb", "gen/assets.rb", "gen/locales.rb", "gen/controller
              "gen/models/comment.rb", "gen/models/post.rb", "gen/app.rb"]
 DIRS = ["app", "app/models", "app/models/concerns", "app/controllers", "app/controllers/concerns", "app/helpers", "app/components", "app/jobs",
         "app/jobs/admin", "gen", "gen/models", "gen/concerns", "gen/concerns/controllers", "gen/concerns/controllers/concerns",
-        "gen/concerns/models", "gen/concerns/models/concerns"]
+        "gen/concerns/models", "gen/concerns/models/concerns", "gen/lifted", "gen/lifted/models"]
 Dir.mkdir("#{ROOT}/app")
 Dir.mkdir("#{ROOT}/app/models")
 Dir.mkdir("#{ROOT}/app/models/concerns")
@@ -187,6 +187,18 @@ def redraw_fixture_routes
     get "/gated/:id", to: "gated#show"
     jobs_page "/admin/jobs", before_action: :require_admin
   end
+end
+
+test "a model's text is read as UTF-8 in any locale" do
+  Encoding.default_external = Encoding::US_ASCII
+  path = "#{ROOT}/app/models/comment.rb"
+  original = File.binread(path)
+  File.binwrite(path, "class Comment\n  belongs_to :post\n  before_save { self.commenter = \"\u00e9\" } # \u00e9\nend\n")
+  assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, [])
+  assert_includes File.read("#{ROOT}/gen/lifted/models/comment.rb"), "self.commenter = \"\u00e9\"\n"
+  File.binwrite(path, original)
+  assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, [])
+  refute File.exist?("#{ROOT}/gen/lifted/models/comment.rb")
 end
 
 Cybertrain::Test.run!

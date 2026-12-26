@@ -66,6 +66,13 @@ class MdPost
         AND "status" = ?
     SQL
   }
+  scope :named, -> { where(<<~'SQL'.strip) }
+    title = 'a#{b}'
+  SQL
+  scope :seen, ->(least) { where(<<~"SQL", least) }
+    views \
+      >= ? AND title <> '#{"}a"}'
+  SQL
   scope(:quiet, -> { where("views = 0
                             AND status = 0") })
 

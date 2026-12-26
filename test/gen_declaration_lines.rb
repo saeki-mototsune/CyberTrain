@@ -100,6 +100,38 @@ test "Strings over several lines and heredocs" do
                refusal("  scope :a, -> { where('b\n    c') }\n")
 end
 
+test "a heredoc's tag in quotes, with a - or alone, and a call after it" do
+  assert_equal "  scope :a, -> { where(\"b = 'c' \\\#{d} \\\\n\\n\".strip) }",
+               settled_line("  scope :a, -> { where(<<~'SQL'.strip) }\n    b = 'c' \#{d} \\n\n  SQL")
+  assert_equal "  scope :a, -> { where(\"b = \\\"c\\\" \#{d} \\n\\n\", 1) }",
+               settled_line("  scope :a, -> { where(<<~\"SQL\", 1) }\n    b = \"c\" \#{d} \\n\n  SQL")
+  assert_equal "  scope :a, -> { where(\"    b\\n\") }", settled_line("  scope :a, -> { where(<<-'SQL') }\n    b\n  SQL")
+  assert_equal "  scope :a, -> { where(\"  b\\n  SQL\\n\") }", settled_line("  scope :a, -> { where(<<SQL) }\n  b\n  SQL\nSQL")
+  assert_equal "  scope :a, -> { where(\"b\\n\", \"c\\n\") }",
+               settled_line("  scope :a, -> { where(<<~'X', <<~Y) }\n    b\n  X\n    c\n  Y")
+end
+
+test "a backslash joins the lines of a heredoc and of a String" do
+  assert_equal "  scope :a, -> { where(\"b \\\\\\nc d\\n\") }",
+               settled_line("  scope :a, -> { where(<<~SQL) }\n    b \\\\\n    c \\\n    d\n  SQL")
+  assert_equal "  scope :a, -> { where(\"b \\\\\\n    c   d\") }", settled_line("  scope :a, -> { where(\"b \\\\\n    c \\\n  d\") }")
+end
+
+test "what a \#{ } holds stays code; one over several lines is refused" do
+  assert_equal "  scope :a, -> { where(\"b \#{\"c\" + \"}\"} \\\"d\\\"\\n\") }",
+               settled_line("  scope :a, -> { where(<<~SQL) }\n    b \#{\"c\" + \"}\"} \"d\"\n  SQL")
+  assert_equal "app/models/post.rb:2: gen does not read a \#{ } over several lines in a heredoc of a declaration; write " \
+               "the value in a method", refusal("  scope :a, -> { where(<<~SQL) }\n    b \#{[1,\n    2].sum}\n  SQL\n")
+  assert_equal "app/models/post.rb:2: gen cannot put the literal that goes on below this line on one line; end a \#{ } " \
+               "on the line it starts on, or write the value in a method",
+               refusal("  scope :a, -> { where(\"b \#{[1,\n    2].sum}\") }\n")
+end
+
+test "a condition below its if or unless" do
+  assert_equal "  scope :a, -> { where(b: 1) unless c?; d }",
+               settled_line("  scope :a, -> {\n    where(b: 1) unless\n      c?\n    d\n  }")
+end
+
 test "a block after the arguments stays on its lines" do
   source = "class Post\n  validates_each :a,\n                 :b do |record, attr, value|\n    record.x(value)\n  end\nend\n"
   assert_equal "class Post\n  validates_each :a, :b do |record, attr, value|\n\n    record.x(value)\n  end\nend\n",

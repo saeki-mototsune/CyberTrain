@@ -169,6 +169,8 @@ class MdPostRelation < Cybertrain::Relation
   def popular(least = 2) = (where("views >= ?", least).order(views: :desc))
   def titled(word) = (text = word.strip; if text == ""; order(:id); else; where(title: text); end)
   def busy = (where("views > 0\n  AND \"status\" = ?\n", 1).order(:id))
+  def named = (where("title = 'a\#{b}'\n".strip))
+  def seen(least) = (where("views   >= ? AND title <> '#{"}a"}'\n", least))
   def quiet = (where("views = 0\n                            AND status = 0"))
 
   def enum_column?(name)
@@ -713,6 +715,8 @@ class MdPost < Cybertrain::Model
   def self.popular(least = 2) = all.popular(least)
   def self.titled(word) = all.titled(word)
   def self.busy = all.busy
+  def self.named = all.named
+  def self.seen(least) = all.seen(least)
   def self.quiet = all.quiet
 
   def self.statuses = { "draft" => 0, "live" => 1 }

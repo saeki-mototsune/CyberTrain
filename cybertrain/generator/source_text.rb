@@ -139,6 +139,41 @@ module Cybertrain
         name
       end
 
+      # The offset after the `}` that ends the code begun before offset i
+      # (a `#{`, a block's `{`), its Strings and their own `#{ }` stepped
+      # over; past the end when there is none.
+      def self.code_end(text, i)
+        depth = 1
+        while i < text.size
+          ch = text[i, 1].to_s
+          if ch == "\"" || ch == "'"
+            i = string_end(text, i + 1, ch)
+            next
+          end
+          depth += 1 if ch == "{"
+          depth -= 1 if ch == "}"
+          i += 1
+          return i if depth.zero?
+        end
+        text.size + 1
+      end
+
+      def self.string_end(text, i, quote)
+        while i < text.size
+          ch = text[i, 1].to_s
+          return i + 1 if ch == quote
+
+          if ch == "\\"
+            i += 2
+          elsif quote == "\"" && text[i, 2] == "\#{"
+            i = code_end(text, i + 2)
+          else
+            i += 1
+          end
+        end
+        i
+      end
+
       # The index of the `close` that balances the `open` at text[0], with
       # String literals ("...", '...', backslash escapes) skipped; -1 when
       # there is none.

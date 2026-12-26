@@ -2323,7 +2323,9 @@ module Cybertrain
         # The body ends at the `}` balancing the lambda's `{`; nothing may
         # follow it (a second statement, a comment).
         close = matching_close(rest, "{", "}")
-        raise Error, shape if close < 0 || rest[close + 1, rest.size - close - 1].strip != ""
+        # A `}` in a String is none.
+        close = SourceText.code_end(rest, 1) - 1 if close < 0 || rest[close + 1, rest.size - close - 1].to_s.strip != ""
+        raise Error, shape if close >= rest.size || rest[close + 1, rest.size - close - 1].strip != ""
 
         body = rest[1, close - 1].strip
         raise Error, shape if body == ""

@@ -63,6 +63,7 @@ module Cybertrain
         return true if rest.match?(/\A\s+\*[%\[]/)
         return false if Unread.macro_at(code, macros) == ""
         return true if ["%", "=>", "*", "<<~", "<<-"].any? { |mark| rest.include?(mark) } || rest.start_with?("(")
+        return true if rest.match?(/[(,=\[{]\s*<<[A-Z"']/)
         return true if rest.match?(/["']:(?!:)/) || rest.include?(" do") || rest.match?(/,\s*[)\]}]/)
         return true if view.statement_end(i) > i || rest.count("{") != rest.count("}")
 
@@ -277,7 +278,7 @@ module Cybertrain
             k += 1
             next
           end
-          if (w == "<<~" || w == "<<-") && @tokens.joined?(k)
+          if heredoc?(k)
             k = heredoc_at(k, out)
             next
           end
@@ -392,6 +393,8 @@ module Cybertrain
           return nxt
         end
         ends = (inside == "do" || inside == "(") && @tokens.ends_statement?(k) && !opens_body?(k - 1) && after != "}"
+        # `where(a: 1) if` goes on below.
+        ends = false if %w[if unless while until].include?(before) && @tokens.keyword?(k - 1)
         out << (ends ? "; " : " ")
         nxt
       end
@@ -415,7 +418,7 @@ module Cybertrain
 
         i = opener_token(k)
         while i >= 0 && word(i) != "\n"
-          return false if (word(i) == "<<~" || word(i) == "<<-") && @tokens.joined?(i)
+          return false if heredoc?(i)
 
           i -= 1
         end
@@ -466,16 +469,21 @@ module Cybertrain
           words = "#{text.strip} #{lead.strip}".strip
           out << " " unless words == "" || out.end_with?(word(o))
           out << words
-        when "\"" then out << (text.end_with?("\\") ? text[0, text.size - 1].to_s : "#{text}\\n") << lead
+        when "\""
+          slashes = text.size - text.gsub(/\\+\z/, "").size
+          out << (slashes.odd? ? text[0, text.size - 1].to_s : "#{text}\\n") << lead
         when "/"
           if spaced?(k)
             out << text.sub(/(\A|\s)#(?!\{).*\z/, "").rstrip << " " << lead.sub(/(\A|\s)#(?!\{).*\z/, "").lstrip
           else
             out << text << "\\n" << lead
           end
-        else
+        when "'"
           refuse(line_at(k), "gen does not read a String in single quotes over several lines in a declaration; use " \
                              "double quotes or a heredoc")
+        else
+          refuse(line_at(k), "gen cannot put the literal that goes on below this line on one line; end a \#{ } on the " \
+                             "line it starts on, or write the value in a method")
         end
         k + 1
       end
@@ -534,18 +542,36 @@ module Cybertrain
         close + 1
       end
 
-      # Writes the heredoc whose `<<~` is token k as a String in double
-      # quotes; answers the token after its tag.
+      # Whether token k opens a heredoc: `<<~SQL`, `<<-"SQL"`, `(<<SQL`.
+      def heredoc?(k)
+        w = word(k)
+        return false unless (w == "<<~" || w == "<<-" || w == "<<") && @tokens.joined?(k)
+
+        first = word(k + 1)[0, 1].to_s
+        return true if ["\"", "'", "`"].include?(first)
+        return SourceText.word_char?(first) && !(first >= "0" && first <= "9") if w != "<<"
+
+        first >= "A" && first <= "Z" && ["(", ",", "=", "[", "{", "=>"].include?(word(k - 1))
+      end
+
+      # Writes the heredoc that token k opens as a String in double quotes;
+      # answers the token after its tag.
       def heredoc_at(k, out)
-        tag = word(k + 1)
-        quoted = tag == "'" || tag == "\""
-        raw_text = tag == "'"
-        after = quoted ? k + 3 : k + 2
-        tag = @tokens.raw_chars[@tokens.to_of(k + 1), @tokens.from_of(k + 2) - @tokens.to_of(k + 1)].join if quoted
+        quote = SourceText.word_char?(word(k + 1)[0, 1].to_s) ? "" : word(k + 1)
+        refuse(line_at(k), "gen does not read a heredoc that runs a command in a declaration") if quote == "`"
+        last = k + 1
+        unless quote == ""
+          last += 1
+          last += 1 until word(last) == quote || word(last) == "\n" || word(last) == ""
+        end
+        from = @tokens.to_of(k) + quote.size
+        tag = @tokens.raw_chars[from, @tokens.to_of(last) - quote.size - from].join
         lines = @source.lines
         n = [@heredoc_line, line_at(k)].max
         body = Array.new(0) { "" }
-        while n < lines.size && lines[n].to_s.strip != tag
+        until heredoc_ends?(lines[n].to_s.chomp, tag, word(k))
+          refuse(line_at(k), "gen finds no end of the heredoc #{tag}") if n >= lines.size
+
           body << lines[n].to_s.chomp
           n += 1
         end
@@ -555,36 +581,52 @@ module Cybertrain
           full = body.reject { |line| line.strip == "" }
           cut = full.map { |line| SourceText.indent_of(line) }.min.to_i
         end
-        out << "\""
-        body.each { |line| out << quoted_text(line[cut, line.size].to_s, raw_text) << "\\n" }
-        out << "\"" << gap_after(after - 1)
-        after
+        text = body.map { |line| "#{line[cut, line.size]}\n" }.join
+        out << "\"" << (quote == "'" ? raw_text(text) : quoted_text(text, line_at(k))) << "\"" << gap_after(last)
+        last + 1
       end
 
-      # A heredoc's line as the inside of a "...", its #{ } left alone.
-      def quoted_text(line, raw_text)
+      def heredoc_ends?(line, tag, opener) = (opener == "<<" ? line : line.strip) == tag
+
+      # The text of a <<~'SQL' as the inside of a "...".
+      def raw_text(text)
         out = +""
-        depth = 0
-        i = 0
-        while i < line.size
-          ch = line[i, 1].to_s
-          if raw_text
-            out << (["\\", "\"", "#"].include?(ch) ? "\\#{ch}" : ch)
-          elsif depth.zero? && ch == "\\"
-            out << ch << line[i + 1, 1].to_s
-            i += 1
-          elsif depth.zero? && ch == "#" && line[i + 1, 1] == "{"
-            out << "\#{"
-            depth = 1
-            i += 1
-          elsif depth.zero?
-            out << (ch == "\"" ? "\\\"" : ch)
+        text.each_char do |ch|
+          if ch == "\n"
+            out << "\\n"
           else
-            depth += 1 if ch == "{"
-            depth -= 1 if ch == "}"
-            out << ch
+            out << (["\\", "\"", "#"].include?(ch) ? "\\#{ch}" : ch)
           end
-          i += 1
+        end
+        out
+      end
+
+      # Another heredoc's, its #{ } left alone.
+      def quoted_text(text, line)
+        out = +""
+        i = 0
+        while i < text.size
+          ch = text[i, 1].to_s
+          two = text[i, 2].to_s
+          if two == "\\\n"
+            # The line goes on below.
+            i += 2
+          elsif ch == "\\"
+            out << two
+            i += 2
+          elsif two == "\#{"
+            stop = SourceText.code_end(text, i + 2)
+            code = text[i, stop - i].to_s
+            if stop > text.size || code.include?("\n")
+              refuse(line, "gen does not read a \#{ } over several lines in a heredoc of a declaration; write the value " \
+                           "in a method")
+            end
+            out << code
+            i = stop
+          else
+            out << (ch == "\n" ? "\\n" : ch == "\"" ? "\\\"" : ch)
+            i += 1
+          end
         end
         out
       end

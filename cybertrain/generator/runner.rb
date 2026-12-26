@@ -80,6 +80,8 @@ module Cybertrain
     # the schema branch whenever test/ exists, and removed once it is gone.
     module Runner
       def self.run(root, argv)
+        # An application's files are UTF-8, whatever the locale CRuby runs in.
+        Encoding.default_external = Encoding::UTF_8 unless Encoding.default_external == Encoding::UTF_8
         ControllerScan.use_root(root)
         # A view calling a helper of a subsystem bin/NAME.rb does not
         # require: refused before anything is read further or written, with

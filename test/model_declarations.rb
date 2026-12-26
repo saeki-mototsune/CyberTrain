@@ -83,6 +83,15 @@ test "scopes of several lines and statements, with a heredoc and a String over t
   assert_equal %w[Mid], MdPost.popular.titled("Mid").to_a.map { |x| x.title }
 end
 
+test "scopes whose heredocs have a tag in quotes" do
+  MdPost.delete_all
+  MdPost.create!(title: "a\#{b}", views: 3)
+  MdPost.create!(title: "}a", views: 3)
+  assert_equal ["a\#{b}"], MdPost.seen(2).to_a.map { |x| x.title }
+  assert_equal 0, MdPost.seen(4).count
+  assert_equal ["a\#{b}"], MdPost.named.to_a.map { |x| x.title }
+end
+
 # What the block logs.
 def logged
   MD_LOG.clear
