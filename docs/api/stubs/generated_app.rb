@@ -135,8 +135,8 @@ class Article < Cybertrain::Model
   #   Article.where(title: "Hello").first
   #   Article.where("created_at >= ?", Time.now - 86_400)
   #   Article.where.not(body: nil)
-  # @param cond [Hash{Symbol => Object}, String, nil]
-  # @param binds [Array] values for a String condition's `?` placeholders
+  # @param cond [Hash{Symbol => Object}, String, Array, nil]
+  # @param binds [Array] values for a String condition's placeholders
   # @return [ArticleRelation]
   # @api public
   def self.where(cond = nil, *binds) = all.where(cond, *binds)
@@ -527,43 +527,53 @@ class ArticleRelation < Cybertrain::Relation
   # | Value | SQL |
   # | --- | --- |
   # | `nil` | `` `col` IS NULL `` |
-  # | an Array | `` `col` IN (?, ?) `` (an empty Array matches nothing) |
-  # | an Integer Range `1..5` | `` `col` BETWEEN ? AND ? `` |
+  # | an Array | `` `col` IN (?, ?) `` (an empty Array matches nothing; a `nil` in it adds `` OR `col` IS NULL ``) |
+  # | a Range `1..5` of Integer, Float, String, Time or Date ends | `` `col` BETWEEN ? AND ? `` |
   # | `1...5`, `5..`, `..5` | `` `col` >= ? AND `col` < ? ``, `` `col` >= ? ``, `` `col` <= ? `` |
   # | a Time | `` `col` = ? `` with the stored datetime text |
   # | `true` / `false` | `` `col` = ? `` with 1 / 0 |
+  # | a Relation | `` `col` IN (SELECT ...) ``, of the one column it selects, else `id` |
   # | anything else | `` `col` = ? `` |
   #
-  # A Range takes Integer ends only; other bounds (Time, Date, Float,
-  # String) go through {#where_between}. A json column cannot be compared
-  # (ArgumentError). With a String, it is a raw SQL condition with `?`
-  # placeholders and the binds after it, as {#where_sql}, wrapped in
-  # parentheses so an `OR` in it stays inside; an Array bind raises (use the
-  # Hash form for `IN`). With no argument it is the relation itself, so
-  # `where.not(...)` reads as in Rails; any other argument raises.
+  # The name of a `belongs_to` takes a record, nil, an Array of records or a
+  # Relation: its key column is compared, and the type column of a
+  # polymorphic one. A record that is not saved matches no row. A Hash under
+  # an association's or a table's name is the conditions of that joined
+  # table.
+  #
+  # On a datetime column a Date is its midnight in UTC. A json column cannot
+  # be compared (ArgumentError). With a String, it is a raw SQL condition
+  # with `?` placeholders and the binds after it, or `:name` ones and a Hash,
+  # wrapped in parentheses so an `OR` in it stays inside; an Array bind is a
+  # list for `IN (?)`. An Array holds such a String and its binds. With no
+  # argument it is the relation itself, so `where.not(...)` reads as in
+  # Rails; any other argument raises.
   # @example
   #   Article.where(title: ["Hello", "Bye"]).where(body: nil)
   #   Article.where("created_at >= ?", Time.now - 86_400)
   #   Article.where.not(body: nil)
-  # @param cond [Hash{Symbol => Object}, String, nil]
-  # @param binds [Array] one value per `?` of a String condition
+  # @param cond [Hash{Symbol => Object}, String, Array, nil]
+  # @param binds [Array] one value per `?` of a String condition, or a Hash
+  #   of its `:name` ones
   # @return [self]
-  # @raise [ArgumentError] for a json column, an Array bind, or a `cond`
-  #   that is neither nil, a Hash nor a String
+  # @raise [ArgumentError] for a json column, a record of another model than
+  #   the association's, a missing or an unused bind, or a `cond` of another
+  #   class
   # @api public
   def where(cond = nil, *binds); end
 
-  # The negation of {#where}'s Hash form, AND-ed with the other conditions:
+  # The negation of what {#where} takes, AND-ed with the other conditions:
   # `NOT (a AND b)` over the terms `where` would write (Rails 6.1+). So
   # `where.not(body: nil)` is `NOT (`body` IS NULL)`, `where.not(id: [])`
   # matches every row, and `where.not(kind: "a")` leaves out NULL kinds,
   # as SQL's `!=` does.
   # @example
   #   Article.where.not(title: "Draft")
-  # @param conditions [Hash{Symbol => Object}]
+  # @param cond [Hash{Symbol => Object}, String, Array]
+  # @param binds [Array] values for a String condition's placeholders
   # @return [self]
   # @api public
-  def not(conditions) = (add_where_not(conditions); self)
+  def not(cond, *binds) = (add_conditions_not__where(cond, binds); self)
 
   # A bounded range on one column: `` `col` >= ? AND `col` <= ? `` (`<` with
   # `exclude_end: true`), either bound nil for an open end. A Time or Date
@@ -592,8 +602,8 @@ class ArticleRelation < Cybertrain::Relation
 
   # Adds a raw SQL condition with `?` placeholders, AND-ed with the others.
   # The fragment is used as written, in parentheses: never build it from
-  # request data; pass values as binds (one value per `?`; an Array bind
-  # raises ArgumentError).
+  # request data; pass values as binds, one per `?` (an Array is a list for
+  # `IN (?)`), or `[{ name: value }]` for `:name` ones.
   # @example
   #   Article.all.where_sql("created_at >= ?", [Time.now - 86_400])
   # @param sql [String]
