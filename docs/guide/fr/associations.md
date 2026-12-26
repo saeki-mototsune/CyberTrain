@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 0f7f8baf843b9a5e23400ca268e936db27169b8c386b6f3930f7edde6885da00
+source_sha256: 06c942c27be10c2cb4dc5629b7319b85eb588c39200d19fda8e8e335a63e9c4b
 ---
 # Associations et héritage
 
@@ -33,7 +33,8 @@ end
   les templates l’itèrent comme tel.
 - Écrire un `has_many`, comme dans Rails&nbsp;: `@article.comments.build(body: "x")`,
   `create` et `create!` partent de la clé de l’article (pour toute
-  relation, des égalités de son `where`&nbsp;: `Article.where(draft: true).build`)&nbsp;;
+  relation, des égalités de son `where`&nbsp;: `Article.where(draft: true).build`),
+  de même que `find_or_create_by` et `first_or_create`&nbsp;;
   `@article.comments << comment` pose la clé et enregistre le commentaire&nbsp;;
   `@article.comments.delete(comment)` le détruit avec `dependent:
   :destroy`, le supprime avec `:delete_all` et met sinon sa clé à NULL&nbsp;;
@@ -53,8 +54,9 @@ end
   l’enregistre pas, et un parent non enregistré a l’id 0, qu’`optional: true`
   laisse passer jusqu’à la ligne. Dans les attributs
   d’une requête, un texte sous `article` est ignoré&nbsp;; permettez
-  `article_id`. Les conditions prennent la clé&nbsp;:
-  `where(article_id: article.id)`, et non `where(article: article)`. Un
+  `article_id`. Les conditions prennent aussi l’enregistrement&nbsp;:
+  `where(article: article)`, un Array d’articles ou une relation d’articles
+  ([Conditions et recherches](models.md#conditions-and-finders)). Un
   `def article=` dans le fichier du modèle remplace celui qui est généré (`docs/design.md` D230).
 - Un `belongs_to` déclaré sans `optional: true` rend l’enregistrement
   invalide tant que sa clé est nil, vide ou 0 («&nbsp;can't be blank&nbsp;»
@@ -300,8 +302,15 @@ dans l’ordre des id)&nbsp;; `count` et `exists?` interrogent toujours la
 base, et une méthode de chaînage (`where`, `order`, ...) abandonne le
 préchargement et interroge comme d’habitude. Un enfant préchargé n’a pas
 son parent renseigné (`comment.article` le lit, ou préchargez-le aussi,
-ci-dessous). `eager_load` n’est pas disponible (`joins` l’est, voir
-[Modèles et base de données](models.md)).
+ci-dessous).
+
+`eager_load(*names)` est `includes` avec un LEFT OUTER JOIN de chaque
+association, pour une condition ou un ordre sur sa table&nbsp;:
+`Article.eager_load(:comments).where(comments: { approved: true })`. Chaque
+article est chargé une fois, et ses `comments` y sont tous, alors que Rails ne
+charge ici que ceux qui correspondent. `includes` seul ne joint jamais, même
+avec `references`. Un nom imbriqué est préchargé sans être joint, et un
+`belongs_to` polymorphe lève une erreur.
 
 Les associations imbriquées prennent les formes Hash et Array de Rails, à
 n’importe quelle profondeur&nbsp;:

@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 60be4e92abdfe1184676130aba0b342a98bab745320030de29f3b11588b03073
+source_sha256: 360c98122941f4ca5101675cef4a0285835a2f7693727ea6ba9859824da6303a
 ---
 # Переход с Rails
 
@@ -280,7 +280,7 @@ end
 <!-- list: points -->
 - Маршруты: вложенные блоки получают mapper, `resources :posts do |posts| posts.resources :comments end`; ограничение — класс с `matches?`, а не лямбда, и нет `mount` ([Маршрутизация](requests.md#routing)).
 - Контроллеры: `def new` — это `def new_action`; блок колбэка получает контроллер, `before_action { |c| c.do_thing }`; concerns лежат в `app/controllers/concerns` и разворачиваются при сборке ([Concerns](requests.md#concerns-and-helper_method)).
-- Модели: колонки и связи по внешним ключам берутся из `db/schema.rb`, поэтому в файле модели — валидации, скоупы, колбэки и методы; `class Article` не нужен суперкласс. У запросов, возвращающих значение, есть типизированная форма, `pluck_int`, `maximum_int`, а диапазон Time — это `where_between` ([Запросы помимо `where`](models.md#querying-beyond-where)). `has_secure_password` и `generates_token_for` остаются как есть, только блок токена принимает запись ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)).
+- Модели: колонки и связи по внешним ключам берутся из `db/schema.rb`, поэтому в файле модели — валидации, скоупы, колбэки и методы; `class Article` не нужен суперкласс. `where`, `order`, `merge`, методы поиска и обход пачками пишутся как прежде, кроме немногих форм ([Формы, которые вызывают ошибку](models.md#forms-that-raise)). У запросов, возвращающих значение, есть типизированная форма, `pluck_int`, `maximum_int` ([Запросы помимо `where`](models.md#querying-beyond-where)). Метод цепочки меняет сам relation, на котором вызван: если два запроса начинаются с одного, пишите `base.dup.where(...)`. `has_secure_password` и `generates_token_for` остаются как есть, только блок токена принимает запись ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)).
 - Представления: ERB интерпретируется против фиксированного набора методов, поэтому представление вызывает атрибуты моделей и хелперы, а не произвольный Ruby; переносите логику в хелперы или контроллер ([Отличия от ERB в Rails](template-language.md#differences-from-rails-erb)).
 - Ассеты: структура — как у Propshaft и importmap-rails, `cybertrain importmap pin` вместо `bin/importmap pin` ([Ассеты](assets.md)).
 - Переводы: `config/locales/*.yml` и `t(".title")` сохраняют свои ключи ([Интернационализация](i18n.md)).

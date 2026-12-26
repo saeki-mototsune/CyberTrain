@@ -153,11 +153,12 @@ Models
 - Typed queries: `pluck_int`, `pluck_str`, `pluck_float`,
   `maximum_int`, `sum_float_by`, ... instead of `pluck`, `maximum`,
   `sum`.
-- `where(col: a..b)` takes Integer ranges; a Time or Date range is
-  `where_between(:created_at, from, to)`.
-- `order` takes `col: :desc` or `"col DESC"` lists only; raw SQL is
-  `order_sql`. Never pass request parameters to it without an
-  allowlist.
+- `where`, `order`, `merge`, the finders and the batches are
+  written as in Rails. A Date on a datetime column is midnight in
+  UTC. `includes` never joins: `eager_load` does.
+- `order` takes columns and functions of one argument; other SQL
+  is `order(Arel.sql("..."))`. Never pass request parameters to it
+  without an allowlist.
 - `decimal` columns are Floats: keep money in an integer column of
   minor units.
 - STI is a class whose superclass is a model, and a `type` column. A

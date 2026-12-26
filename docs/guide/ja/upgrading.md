@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
+source_sha256: a53a9f83c1c1e0bea7d2e2bb94c94bb413d97a923f0eae29fea59af3d9768a9f
 ---
 # アップグレード
 
@@ -193,6 +193,20 @@ cybertrain build
 `new`、`create`、`update`、`assign_attributes` は、モデルに書き込むメソッドのない名前に `Cybertrain::UnknownAttributeError` を出すようになりました。0.6.1 はその名前を捨てていたので、値は失われていました。`cybertrain check` は、読み取れる名前を見つけます。モデルにあるより多くの名前を通す `params.permit` は、いつも見つけられるわけではありません。テストを実行し、その名前を `permit` から外すか、モデルに `attr_accessor` を加えてください。モデルのファイルに自分で書いたライター（`def handle=(text)`）は、その名前で呼ばれるようになりました。0.6.1 は無視していました。
 
 モデルに自分で書いた `update!`、`destroy!`、`generate_token_for`、`find_by_token_for` という名前のメソッドは、フレームワークの同名のメソッドを置き換えることになります。
+
+クエリメソッドは Rails と同じ動きになりました（[条件と検索](models.md#conditions-and-finders)）。0.6.1 で動いていた呼び出しの中には、結果が変わるものがあります。app/、lib/、test/ で次のそれぞれを探してください：
+
+1. **`order` を 2 回呼ぶところ。** 2 回目は最初の並び順を置き換えていましたが、後ろに足されるようになりました。スコープ `recent` に並び順があると、`Article.recent.order(:title)` はスコープの並び順が先になります。`reorder(:title)` と書いてください。`order(nil)` と `order("")` は並び順を取り除かなくなったので、`reorder(nil)` と書きます。
+2. **`select` を 2 回呼ぶところ。** 2 回目のカラムは最初の一覧に足されます。一覧を置き換えるには `unscope(:select).select(:title)` と書きます。
+3. **リレーションに対する `find_or_create_by` と `find_or_initialize_by`。** 新しいレコードにリレーションの等値条件が最初から入ります。`Article.where(draft: true).find_or_create_by(title: "Hi")` は下書きを作るようになりました。そうでないものを作るなら、モデルに対して、またはその条件のないリレーションに対して呼んでください。この呼び出しはリレーション自身を絞り込まなくなり、その間に別のプロセスが挿入した行も見つけて返すので、これを囲む `Cybertrain::DB::UniqueViolation` の `rescue` は不要です。
+4. **`limit` や `offset` のあるリレーションに対する `find_each`。** どちらも無視していましたが、offset から始めて limit で止まるようになりました。全行が対象なら外してください。並び順のあるリレーションでは、id の順に進むため警告をログに出します。`reorder(nil)` で並び順を外すか、順序が大事なところでは `to_a` でレコードを読み込みます。
+5. **`with_lock`** は nil ではなくブロックの値を返します。`with_lock` で終わり、戻り値が使われているメソッドを確かめてください。
+6. **Date と datetime のカラム。** 検索のメソッドや writer に渡した Date は UTC の 0 時になります。以前の条件は日付のテキストと比べていて、保存されたどの日時とも等しくならず、`update` は Date を拒んでいました。`Time.zone` の一日を指すなら、その 0 時である `time.beginning_of_day` を渡してください。date のカラムに渡した Time は、その日付になります。
+7. **素の writer に渡した、日付として読めないテキスト**（`event.held_on = params[:held_on]`）は、NULL として保存されていましたが、`update` と同じくレコードを無効にします。`save` が返す false を処理するか、NULL のままでよければ `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])` と書きます。
+8. **`?` に渡した Array**（`where("id IN (?)", ids)`）は、例外ではなく値のリストになります。値ごとに `?` を並べているコードはそのまま動きます。`where("title = ?", value)` に誤って渡した Array は、拒まれるとは限らなくなりました。`ArgumentError` を当てにした `rescue` やテストがないか確かめてください。
+9. **スコープに付けられなくなった名前。** 新しいクエリメソッドと同じ名前のスコープがあると、`spin run gen` が止まります：`reorder`、`reverse_order`、`in_order_of`、`rewhere`、`invert_where`、`excluding`、`without`、`unscope`、`unscoped`、`merge`、`eager_load`、`references`、`take`、`second`、`third`、`sole`、`find_sole_by`、`create_or_find_by`、`first_or_create`、`destroy_by`、`delete_by`、`touch_all`、`in_batches`、`find_in_batches`、`insert`、`update`、`destroy`、`map`、`each_with_index`。スコープと呼び出し側の名前を変えてください。
+10. **`or` のあとの `build` と `create`** には、両側に共通する条件だけが入ります。`article.comments` では、続けて書いた `where(article_id: ...)` よりも記事のキーが優先されます。
+11. **MySQL の `lock.first`、`lock.find`、`lock.find_by`** は行をロックするようになりました。以前ロックしていたのは `to_a` だけです。ロックを取る順序が違うトランザクションがないか確かめてください。
 
 ### 0.6.1 から：ビュー
 

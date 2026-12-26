@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 94d1268bfc31c94f8d8bba4764335d0b24aa6481ab0eb004a5f50a2440900f8b
+source_sha256: 935ba20cf814fc32a2c754a53259966284c1e669630887f307dfefb534101121
 ---
 # モデルとデータベース
 
@@ -163,10 +163,10 @@ Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
 - **代入のときに scale に丸められます。** 十進の桁の上で、0 から遠い方への四捨五入です（`new`、`update`、`write_attribute`）。素の writer（`invoice.total = ...`）は渡された値を保存まで保ちます。渡せるのは BigDecimal か nil です。
 - **範囲外は拒否され、範囲内に丸められることはありません。** `save` は `numericality` のエラーで false を返します。バリデーションを通らない書き込みは `Cybertrain::DB::Error`（カラムの `CHECK` 制約）を、18 桁を超えるときは `RangeError` を投げます。
 - **空の項目は nil で**、NULL として保存されます。NOT NULL のカラムは、`t.decimal` なら 0.0 を保存するところで "is not a number" を報告します。数値でないテキストは、どちらのカラムでも同じメッセージで拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。
-- **条件は正確な値を比べます。** scale 2 での `where(total: "19.995")` はどの行にも一致せず、丸められません。範囲には `where_between` を使います。
+- **条件は正確な値を比べます。** scale 2 での `where(total: "19.995")` はどの行にも一致せず、丸められません。範囲の両端も正確に比べます：`where(total: "10".."19.99")`。
 - **JSON** には、Rails と同じく桁が String（`"19.99"`）で入ります。テンプレートでは `19.99` と表示され、数値のヘルパーにも渡せます。テンプレートの演算子は BigDecimal を受け付けないので、計算と比較はモデルで行ってください。
 
-読み出しは `sum_decimal`、`minimum_decimal`、`maximum_decimal`、`sum_decimal_by`、`pluck_decimal` です。`pluck` と `pick` も BigDecimal を返します。保存された個数を値と取り違えるものは `ArgumentError` になります：`_int` と `_float` の読み出し、`average`（`sum_decimal` を `count` で割ってください）、`where_like`、そしてカラムを名指しする SQL の断片（`where("total > 10")`、`order_sql("total * 2")`）です。`DB.with` で自分で実行する SQL では、カラムは個数です：`Cybertrain::ExactDecimal.to_units("19.99", 2)`（1999）と `Cybertrain::ExactDecimal.from_units(1999, 2)` で変換します。断片は、自分のテーブルとそれより前に結合したテーブルに対して検査されるので、`joins` を先に書いてください。
+読み出しは `sum_decimal`、`minimum_decimal`、`maximum_decimal`、`sum_decimal_by`、`pluck_decimal` です。`pluck` と `pick` も BigDecimal を返します。保存された個数を値と取り違えるものは `ArgumentError` になります：`_int` と `_float` の読み出し、`average`（`sum_decimal` を `count` で割ってください）、`where_like`、そしてカラムを名指しする SQL の断片（`where("total > 10")`、`order(Arel.sql("total * 2"))`）です。`DB.with` で自分で実行する SQL では、カラムは個数です：`Cybertrain::ExactDecimal.to_units("19.99", 2)`（1999）と `Cybertrain::ExactDecimal.from_units(1999, 2)` で変換します。断片は、自分のテーブルとそれより前に結合したテーブルに対して検査されるので、`joins` を先に書いてください。
 
 SQLite が必要です：MySQL でこのカラムを宣言するマイグレーションは拒否されます。
 
@@ -214,7 +214,7 @@ json カラムは、行を読み込んだときではなく、そのリーダー
 
 ### 日時と `db normalize`
 
-datetime は Rails が SQLite に保存するのと同じ形で保存されます：秒ちょうどの時刻は `2026-10-05 09:00:00`、それ以外の時刻は `2026-10-05 09:00:00.123456` です（UTC、空白、小数六桁は小数が 0 でないときだけ）。`T` でも空白でも、どの小数でも、`Z` でもオフセットでも読めます。SQLite は datetime を保存されたテキストとして比べ、`where`、`find_by`、`where.not`、`where_between` に渡した Time も同じテキストでバインドされます：その時刻について CyberTrain や Rails が書いたセルと等しくなり、二つの幅は時刻の順に並びます（例外は Rails の `insert_all` が自分で埋めるタイムスタンプです：[Rails が作ったデータベースを引き継ぐ](#taking-over-a-database-rails-created)）。JSON（`as_json`、`to_json`）は Rails の表示用の形、`2026-10-05T09:00:00.000Z` を書きます。手書きの SQL では、`Cybertrain::Cast.sql_datetime(time)` が保存用のテキストを、`Cast.iso8601(time)` が表示用のテキストを返します。
+datetime は Rails が SQLite に保存するのと同じ形で保存されます：秒ちょうどの時刻は `2026-10-05 09:00:00`、それ以外の時刻は `2026-10-05 09:00:00.123456` です（UTC、空白、小数六桁は小数が 0 でないときだけ）。`T` でも空白でも、どの小数でも、`Z` でもオフセットでも読めます。datetime のカラムに渡した Date は、条件でも属性でも、その日の UTC の 0 時です。`Time.zone` の一日として扱うなら `time.beginning_of_day` を渡します。SQLite は datetime を保存されたテキストとして比べ、`where`、`find_by`、`where.not`、`where_between` に渡した Time も同じテキストでバインドされます：その時刻について CyberTrain や Rails が書いたセルと等しくなり、二つの幅は時刻の順に並びます（例外は Rails の `insert_all` が自分で埋めるタイムスタンプです：[Rails が作ったデータベースを引き継ぐ](#taking-over-a-database-rails-created)）。JSON（`as_json`、`to_json`）は Rails の表示用の形、`2026-10-05T09:00:00.000Z` を書きます。手書きの SQL では、`Cybertrain::Cast.sql_datetime(time)` が保存用のテキストを、`Cast.iso8601(time)` が表示用のテキストを返します。
 
 `db normalize` は、以前のリリースが別の形で保存したセルを書き直します：`2026-10-05T09:00:00Z`（日付に関係なく Rails の形の値すべてより後ろに並びます）と、小数 0 を付けて書かれた秒ちょうどの時刻 `2026-10-05 09:00:00.000000`（その時刻の Time とは等しくならず、それより後ろに並びます）です。そうしたリリースから更新したあとで一度実行してください（[アップグレード](upgrading.md#notes-by-version)）：
 
@@ -229,11 +229,11 @@ done
 
 ### 日付
 
-`date` カラムは `Date`（`Date.new(2026, 10, 5)`）で、`2026-10-05` として保存されます。`where(day: date)` はそのテキストでバインドします。代入するテキストは `YYYY-MM-DD` でなければならず、それ以外は nil として読み戻され、保存が拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。NOT NULL の日付カラムには存在のバリデーションが生成されるので、データベースが行を拒む代わりに、`save` が「can't be blank」付きで false を返します。デフォルトのあるカラムはそのデフォルトから始まります。`Cybertrain::Cast.date_or_nil(params[:from])` は日付のパラメーターを同じように読みます。
+`date` カラムは `Date`（`Date.new(2026, 10, 5)`）で、`2026-10-05` として保存されます。`where(day: date)` はそのテキストでバインドします。代入するテキストは `YYYY-MM-DD` か日時でなければならず、日時からは Time と同じくその日付を取ります。それ以外は nil として読み戻され、保存が拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。NOT NULL の日付カラムには存在のバリデーションが生成されるので、データベースが行を拒む代わりに、`save` が「can't be blank」付きで false を返します。デフォルトのあるカラムはそのデフォルトから始まります。`Cybertrain::Cast.date_or_nil(params[:from])` は日付のパラメーターを同じように読みます。
 
 ### 不正な値と空の値
 
-渡されたのに読めない値は、値がないこととは違います。`date`、`datetime`、`json` のカラムでは、`new`、`update`、`write_attribute` がこの 2 つを区別します：
+渡されたのに読めない値は、値がないこととは違います。`date`、`datetime`、`json` のカラムでは、`new`、`update`、`write_attribute` がこの 2 つを区別します。`date` と `datetime` のカラムでは、素の writer（`event.held_on = params[:held_on]`）も同じです：
 
 | 代入した値 | NULL を許すカラム | NOT NULL のカラム |
 | --- | --- | --- |
@@ -242,7 +242,7 @@ done
 
 行は元の値のままです。datetime は、`datetime-local` と `date` の入力欄が送る `2026-10-05T09:00` と `2026-10-05` も読みます。precision のない decimal カラムは、Infinity と NaN に「is not a number」を返します。`save!` は `RecordInvalid` の一種である `Cybertrain::MalformedInput` を出します。アクションがこれを rescue しなければ、応答は 500 ではなく 400 です。
 
-バリデーションを通らない書き込み（`update_columns`、`update_all`、一括書き込み、`save(validate: false)`）は、そのような値に NULL か `{}` を保存します。不正な値を代入したあとに属性を空にするには、`update` か `write_attribute` を使ってください。素の writer に nil や `{}` を渡しても、エラーは残ります。
+バリデーションを通らない書き込み（`update_columns`、`update_all`、一括書き込み、`save(validate: false)`）は、そのような値に NULL か `{}` を保存します。不正な値を代入したあとに json の属性を空にするには、`update` か `write_attribute` を使ってください。json の素の writer に `{}` を渡しても、エラーは残ります。
 
 保存されているセルが読めない場合（ほかのプログラムが書いたもの）、例外は出ません。reader は nil、NOT NULL の日付なら 1970-01-01、json なら `{}` を返します。ログにはカラムごとに 1 行の `WARN` が、カラム名と最初に見つかった行の id 付きで出ます。値が代わりのものかどうかは、レコードに聞けます：
 
@@ -300,34 +300,64 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 
 ## 条件と検索
 
-生成されるリレーションのクエリメソッドはクラスメソッドでもあるので（`or`、`not`、`page`、`to_sql`、`update_all_sql` と、Array のような `to_a`、`each`、`size`、`empty?` を除く）、Rails の書き方がそのまま動きます：`Article.where.not(body: nil)`、`Article.find_each { }`、`Article.pluck(:id, :title)`、`Article.pluck_int(:id)`。
+生成されるリレーションのクエリメソッドはクラスメソッドでもあるので（`or`、`not`、`reverse_order`、`page`、`keyset_page`、`to_sql`、`update_all_sql` と、Array のような `to_a`、`each`、`size`、`empty?` を除く）、Rails の書き方がそのまま動きます：`Article.where.not(body: nil)`、`Article.find_each { }`、`Article.pluck(:id, :title)`、`Article.pluck_int(:id)`。
 
 | Rails | CyberTrain |
 | --- | --- |
-| `where(views: 1..10)`, `where(views: 10..)` | 同じ。ただし端は Integer のみ |
-| `where(created_at: from..to)` | `where_between(:created_at, from, to)`（`...` には `exclude_end: true`、開いた端は nil） |
-| `where("views > ?", 10)` | 同じ |
-| `where.not(state: "draft")`, `a.or(b)` | 同じ |
-| `order(created_at: :desc)` | 同じ |
+| `where(views: 1..10)`, `where(created_at: from...)` | 同じ。端は Integer、Float、String、Time、Date で、片側を省いてもよい |
+| `where(author: user)`, `where(author: [ann, nil])` | 同じ。ポリモーフィックな `belongs_to` でも使える |
+| `where(id: Like.where(user_id: 1).select(:post_id))` | 同じ。`IN (SELECT ...)` になる |
+| `where("views > ?", 10)`, `where("id IN (?)", ids)`, `where("title = :t", t: "Hi")` | 同じ |
+| `where.not(state: "draft")`, `a.or(b)`, `a.merge(b)`, `excluding(article)` | 同じ |
+| `rewhere`, `unscope(:order, where: :state)`, `invert_where` | 同じ |
+| `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | 同じ。生の SQL には印を付ける（[並び順](#ordering)） |
 | `distinct`, `none`, `ids` | 同じ |
-| `select(:id, :title)` | 同じ。`id` は常に読み込まれる |
-| `find_by!`, `find_or_create_by`, `find_or_initialize_by` | 同じ |
-| `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
+| `select(:id, :title)` | カラム名なら同じ。`id` は常に読み込まれる |
+| `find(3, 1)`, `find_by!`, `take`, `take(2)`, `second`, `sole`, `find_sole_by` | 同じ。`first(2)` は `order(:id).take(2)` と書く |
+| `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | 同じ。ブロックも `!` 付きも使える |
+| `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | 同じ |
+| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 同じ。前の 2 つにはブロックが必要 |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | 同じ |
 | `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 同じ。SQL の条件は `where("...").exists?` と書く |
 
 - `new`、`create`、`update`、`assign_attributes` は、モデルに書き込むメソッドのない名前を渡されると `Cybertrain::UnknownAttributeError`（`unknown attribute 'titel' for Article.`）を出します。モデルのファイルに書いた `attr_accessor` や `def headline=(text)` は、書き込むメソッドとして扱われます。
-- `where` の Hash の中の Range は Integer の端を取ります。Time、Date、Float、String の端は `where_between` を通します。その Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じで、Rails が保存するテキストでもあります：[日時と `db normalize`](#datetimes-and-db-normalize)）。
-- String の条件は括弧で囲まれるので、その中の `OR` は中に留まります。バインドはスカラーです：`where("id IN (?)", ids)` は例外を出します。`where(id: ids)` と書いてください。
+- Range の Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じで、Rails が保存するテキストでもあります：[日時と `db normalize`](#datetimes-and-db-normalize)）。両端を別々に持っているときは、`where_between(:created_at, from, to, exclude_end: true)` が同じ条件になります。開いた端には nil を渡します。
+- `where(author: record)` はキーを比べ、ポリモーフィックな関連付けでは型も比べます。まだ保存していないレコードはどの行にも一致しません。キーの名前で書くときは id を渡します：`where(author_id: user.id)`。
+- String の条件は括弧で囲まれるので、その中の `OR` は中に留まります。値はバインドされ、テキストに書き込まれることはありません。`?` ごとに値を一つ渡し（Array は `IN (?)` のリストになります）、`:name` のプレースホルダーには Hash を渡します。値が足りないときや余るときは `ArgumentError` です。
 - `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があります。
+- `a.merge(b)` は、b が条件を持つカラムについて a の条件を置き換え、b の limit と offset を採り、b の並び順、`select`、結合、`includes` を足します。b は結合したテーブルのモデルのリレーションでもかまいません（[テーブルの結合](#joining-tables)）。
 - json か暗号化されたカラムへの `where` は `ArgumentError` を出します。
-- `select(:title, :views)` は、そのカラムと `id` だけをレコードに読み込みます（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）。`count`、`exists?`、`pluck`、集計は変わりません。外したカラムは、そのリーダーと `read_attribute` から `Cybertrain::MissingAttributeError` を出し（外部キーを外したときの belongs_to のリーダーも同じ）、`attributes` と `to_json` に入りません。`save` は読み込んだカラムだけを書くので、バリデーションが読むカラムは select してください。`update` と `write_attribute` は書いたカラムを読み込み済みにしますが、外したカラムの素のライター（`record.body = ...`）はそうしないので、`save` はそれを書きません。`includes` も使えます。belongs_to には外部キーの select が必要です。
+- `select(:title, :views)` は、そのカラムと `id` だけをレコードに読み込みます（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）。`count`、`exists?`、`pluck`、集計は変わりません。2 回目の `select` は一覧に足されます。外したカラムは、そのリーダーと `read_attribute` から `Cybertrain::MissingAttributeError` を出し（外部キーを外したときの belongs_to のリーダーも同じ）、`attributes` と `to_json` に入りません。`save` は読み込んだカラムだけを書くので、バリデーションが読むカラムは select してください。`update` と `write_attribute` は書いたカラムを読み込み済みにし、date と datetime のカラムは素のライターでも同じです。ほかの型では、外したカラムの素のライター（`record.body = ...`）はそうしないので、`save` はそれを書きません。`includes` も使えます。belongs_to には外部キーの select が必要です。
 - `distinct` にすると、カラムを読むメソッドは各値を一度だけ返し、集計は重複のない入力を読みます（`SUM(DISTINCT x)`）。`count` と `to_a` は変わりません。どの行にもそれぞれの id があるからです。
 - `update_all(hash)` は `save` が保存するのと同じく変換と丸めを行い（ただし数値、真偽値、日付、json のカラムでは `""` は NULL になります。`save` なら 0 / false / `{}` を保存します）、`updated_at` には触れず、コールバックも実行しません。`destroy_all` は各レコードを、コールバックと `dependent:` も含めて destroy します。
-- `update_all_sql(sql, binds = [])` は SQL の `SET` リストで列を設定します。行から計算する値に使います（`User.where(id: id).update_all_sql("failed_attempts = failed_attempts + ?", [1])`）。どの式も元の行を読み、`?` はバインドを順に取り、`update_all` と同じくモデルを読み込まず、コールバックも実行しません。
-- `find_each` は id の順に一括で読み進め、Rails と同じく、リレーションの並び順、limit、offset は使いません。
-- 絞り込んだリレーションの `find_or_create_by` は、渡された Hash だけからレコードを作ります。Rails はリレーションの等値条件も使います。新しいレコードに要る属性はすべて渡してください。
+- `update_all` は、行から計算する値のために SQL の `SET` リストも受け取ります：`User.where(id: id).update_all(["failed_attempts = failed_attempts + ?", 1])`、値のない String、または `update_all(views: Arel.sql("views + 1"))` です。どの式も元の行を読みます。`update_all_sql(sql, binds = [])` は以前からの名前です。
+- `find_each`、`find_in_batches`、`in_batches` は id の順に進み（大きい順には `order: :desc`、一部だけなら `start:` と `finish:`）、リレーションの limit と offset を守ります。リレーションの並び順は使わず、ログに警告を出します。`in_batches` はリレーションを渡し、ブロックがなければ一括ごとに書き込みます：`Article.where(state: "old").in_batches(of: 500).delete_all`。
+- リレーションに対する `find_or_create_by`、`find_or_initialize_by`、`first_or_create`、`create` が作るレコードには、リレーションの等値条件が最初から入ります：`Article.where(state: "draft").find_or_create_by(title: "Hi")` は下書きを保存します。SQL のテキストで書いた条件は入りません。
+- `find_or_create_by` は先に探します。その間に別のプロセスが行を挿入し、ユニークインデックスがこちらの挿入を拒んだときは、その行を返します。`create_or_find_by` は先に挿入し、拒まれてから探します。そのカラムにユニークインデックスがなければ、どちらも行を重複させることがあります。
+- この挿入はセーブポイントの中で行われるので、拒まれても外側のトランザクションは続けられます。ブロックが保存したものもセーブポイントとともに取り消されますが、ブロックが保存したレコードの `after_commit` コールバックは、行が残っていなくても、外側のトランザクションがコミットしたときに実行されます。`after_commit` で何かを送信するレコードは、このブロックで保存しないでください。
 - `update_columns` は値を代入してから、そのカラムだけの UPDATE を一回実行します：バリデーションもコールバックもなく、`updated_at` も変わりません。
+
+### 例外になる書き方
+
+次の書き方は、表に断りがなければ `ArgumentError` を出し、メッセージが代わりの書き方を示します：
+
+| Rails | 代わりの書き方 |
+| --- | --- |
+| `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
+| `where(author_id: user)` | `where(author: user)` か `where(author_id: user.id)` |
+| `where("users.name" => "Ann")`（`Cybertrain::DB::Error`） | 結合してから `where(author: { name: "Ann" })` |
+| `includes(:author).where(author: { ... })`（`Cybertrain::DB::Error`） | `includes` の代わりに `eager_load(:author)`。`references` は何も変えない |
+| `where(id: Like.select(:id, :post_id))` | 1 カラムだけを select するサブクエリ |
+| `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
+| `reselect(:title)`, `except(:order)`（メソッドがない） | `unscope(:select).select(:title)`, `unscope(:order)` |
+| `unscoped { Article.count }` | `Article.unscoped.count` |
+| `merge(state: "draft")` | `merge(where: { state: "draft" })` |
+| `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
+| ブロックのない `find_each` | `find_each { \|article\| ... }`。番号が要るならブロックの中で数える |
+| `find_each(cursor: ...)`, `in_batches(load: true)` | オプションは `start:`、`finish:`、`order:` と一括の大きさ |
+| `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
+| `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
+| `second!`, `third!`, `fourth`（メソッドがない） | 並び順のあるリレーションに `offset(3).take!` |
 
 ## スコープ
 
@@ -343,7 +373,7 @@ Article.recent.since(Time.now - 86_400).limit(5).to_a
 
 ジェネレーターは各 `scope` の行をテキストとして読み（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）、ラムダの引数と本体をモデルのリレーションのメソッド（`def since(time) = (where("created_at > ?", time))`）と、それに委ねるクラスメソッドにコピーします。そのためスコープは普通のクエリと同じようにつなげられます。生成時には何も評価されません：リレーションにないものを名指しする本体は、Spinel が `gen/models` をコンパイルするときに、生成された行で失敗します。
 
-スコープはクラスの直下の一行です：普通の引数かデフォルト値付きの位置引数を取る `->` のラムダで、閉じ `}` のあとにはコメントのほか何も書かず、デフォルト値に括弧やカンマを含めません。カラム、別のスコープ、クエリメソッド（`where`、`count`、`first`）、`Object` のメソッド（`hash`、`then`、`raise`）と同じ名前のスコープは、ファイル、行、理由を示してジェネレーターを止めます。
+スコープはクラスの直下の一行です：普通の引数かデフォルト値付きの位置引数を取る `->` のラムダで、閉じ `}` のあとにはコメントのほか何も書かず、デフォルト値に括弧やカンマを含めません。カラム、別のスコープ、クエリメソッド（`where`、`count`、`take`、`without`）、`Object` のメソッド（`hash`、`then`、`raise`）と同じ名前のスコープは、ファイル、行、理由を示してジェネレーターを止めます。
 
 ## `where` を超えるクエリ
 
@@ -355,6 +385,7 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
             conflict: [:project_id, :key],
             update: { calls: "calls + excluded.calls", max_ms: "MAX(max_ms, excluded.max_ms)",
                       seen_at: "excluded.seen_at" })
+Stat.upsert({ project_id: 1, key: "/", calls: 1 }, unique_by: [:project_id, :key])  # Rails の書き方
 Article.where(id: article.id).increment(:views)          # UPDATE ... SET views = views + 1 (by: n for another step)
 Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   （pluck_str、pluck_float もある）
 Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
@@ -364,7 +395,7 @@ Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%'
 ```
 
 - どれも、返す値の型を名前で示します：`pluck_str` / `pluck_int` / `pluck_float` は 1 カラムだけを読み、`sum_int` / `sum_float` は 1 カラムを合計し、`count_by` は `Hash{String => Integer}` を返します。
-- `upsert` の `update` の値と `count_by_sql` の式は、`order_sql` と同じく SQL テキストです：決してリクエストのデータから組み立てないでください。空の `update` は `DO NOTHING` です。`upsert` と `increment` はモデルを読み込まず、バリデーションもコールバックも実行せず、タイムスタンプも埋めません。`upsert` は各値を `save` が保存するのと同じく変換します。
+- `upsert` の `update` の値と `count_by_sql` の式は、`order_sql` と同じく SQL テキストです：決してリクエストのデータから組み立てないでください。空の `update` は `DO NOTHING` です。`upsert` と `increment` はモデルを読み込まず、バリデーションもコールバックも実行しません。`upsert` は各値を `save` が保存するのと同じく変換し、`conflict:` を渡したときはタイムスタンプを埋めません。`conflict:` がなければ 1 行の `upsert_all` と同じで、`unique_by:`、`update_only:`、`record_timestamps:` を受け取ります（[一括書き込み](#bulk-writes)）。どちらの形も Rails の結果オブジェクトではなく書き込んだ行数を返し、`returning:` は受け取りません。
 - `count_by` のキーは String（`Cast.str` を通したもの）で、昇順です。NULL と `""` はキー `""` を共有します。`limit` / `offset` がある場合、`count_by`、`sum_*`、`increment` は、`count` や `delete_all`（サブセレクトを通して）と同じく、その範囲に対して働きます。
 - `where_like` はテキスト中の `\`、`%`、`_` をエスケープしてくれ、部分文字列の一致です（SQLite の LIKE と同じく、ASCII については大文字小文字を区別しません）。前方一致の検索では自分でパターンを書きます：`Article.all.where_sql("title LIKE ? ESCAPE '\\'", [Cybertrain::Cast.like_escape(q) + "%"])`。
 - 手書きの SQL には、`Cybertrain::Cast.binds(a, b, c)` が `execute` の受け取るバインドの Array を組み立てます（Time は保存用の datetime の形、Date は `YYYY-MM-DD`、真偽値は 1/0）：`Cybertrain::DB.with { |c| c.execute(sql, Cybertrain::Cast.binds(id, since)) }`。
@@ -409,13 +440,16 @@ Film.joins(:critiques)                         # INNER JOIN critiques ON critiqu
 Film.joins(:studio, :genres)                   # several; :genres joins castings, then genres
 Film.joins(critiques: :critic)                 # nested, as includes takes them
 Film.joins(:critiques).where(critiques: { approved: true }).distinct
+Film.joins(:critiques).merge(Critique.where(approved: true)).distinct
+Film.joins(:studio).order(studio: { name: :desc })   # or order("studios.name DESC")
+Film.eager_load(:studio).where(studio: { name: "A" })  # a LEFT OUTER JOIN, and preloaded
 Film.left_outer_joins(:critiques).count        # left_joins too
 Film.where.missing(:critiques)                 # films without one
 Film.where.associated(:studio)                 # films with one
 Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 ```
 
-- 結合したリレーションは自分の列を修飾します（`films`.`title`）。両方のテーブルにある名前も曖昧になりません。`where(critiques: { stars: 4 })` は結合したテーブルへの条件（値、Array、nil）で、`where_sql` には任意の SQL を書けます。
+- 結合したリレーションは自分の列を修飾します（`films`.`title`）。両方のテーブルにある名前も曖昧になりません。`where(critiques: { stars: 4 })` は結合したテーブルへの条件です。関連名かテーブル名の下に、モデル自身のカラムへの `where` と同じものを書けます。値は結合先のカラムの型に変換され、json と暗号化カラムは拒否されます。
 - `has_many` を結合すると一致ごとに 1 行になります。レコードを 1 回ずつにするには `distinct` を足してください。
 - `count`、`exists?`、`pluck_*`、`ids`、`page`、`find_each` と集計は結合の上で動きます。`update_all` と `delete_all` は Rails と同じく `id IN (SELECT ...)` で一致した行を書きます。
 
@@ -423,8 +457,9 @@ Rails との違い:
 
 - 1 つのテーブルは 1 回だけ結合できます。自己参照の関連など、同じテーブルを 2 回結合すると `ArgumentError` になります（Rails は別名を付けます）。その場合は JOIN を文字列で書いてください。
 - ポリモーフィックな `belongs_to` は結合できません（Rails も拒否します）。
-- `where(critiques: { ... })` は値をそのまま渡します。結合したテーブルの列の型、json 列、暗号化列は検査しないので、そこで暗号化列を条件にしても一致しません。
-- `where(author: record)`、`merge(...)`、結合したテーブルの列を読むこと（`select("films.*, critiques.stars")` やそれらの `pluck`）はできません。
+- 結合したテーブルの Hash の中にさらに Hash を書くと `ArgumentError` です。その先のテーブルを直接書いてください：`Film.joins(critiques: :critic).where(critics: { name: "Ann" })`。同じテーブルに戻る関連の Hash も同じで、文字列の JOIN で別名を付けて結合します。
+- 文字列の JOIN で別名を付けたテーブルのカラムの型は分かりません。値はそのままバインドされ、json と暗号化カラムも拒否されません。
+- 結合したテーブルの列を読むこと（`select("films.*, critiques.stars")` やそれらの `pluck`）はできません。
 
 ## 一括書き込み
 
@@ -433,6 +468,7 @@ Article.insert_all([{ title: "One", body: "..." }, { title: "Two", body: "..." }
 Article.insert_all!(rows)                                 # a duplicate raises
 Article.upsert_all([{ id: 1, title: "Renamed" }])         # body keeps its value
 Article.upsert_all(rows, unique_by: [:slug], update_only: [:title], returning: [:id, :title])
+Article.insert({ title: "One", body: "..." })             # one row; insert! raises on a duplicate
 ```
 
 `insert_all` は多数の行を、`ON CONFLICT DO NOTHING` 付きの複数行の `INSERT` 文で書き、既存の行とぶつかる行は飛ばします。`insert_all!` は代わりに例外を出し、`upsert_all` はぶつかった行を `ON CONFLICT (unique_by) DO UPDATE` で更新します。結果は `RETURNING` の行（デフォルトでは `[{"id" => 3}, ...]`）を型で変換したもので、`.size` が書かれた行の数です。
@@ -475,7 +511,7 @@ Rails との違い:
 - 時刻は `created_at` / `updated_at` と同じく UTC・秒単位で、`time:` は Time だけを受けます。
 - `touch:` は `polymorphic: true` と一緒には使えません（`cybertrain gen` が例外を出します）。
 - エラーは `ArgumentError` です（Rails は `ActiveRecordError`）。存在しない touch 先のカラムは、`belongs_to` では `cybertrain gen` が、`touch` と `increment!` では実行時に拒否します。
-- `no_touching`、`touch_all`、`touch_later` はありません。
+- `no_touching` と `touch_later` はありません。`touch_all(*names, time: nil)` は、リレーションにもクラスにもあります。
 
 ## ロック
 
@@ -505,17 +541,17 @@ wallet.lock!                               # re-read the row with FOR UPDATE
 wallet.with_lock do                        # a transaction, then lock!
   wallet.balance -= 100
   wallet.save!
-end
+end                                        # => the block's value
 ```
 
-`lock` は `true`、`false`、または句（`lock("FOR SHARE")`）を受けます。`lock!` は Rails と同じく保存待ちの変更があるレコードを拒否します。`with_lock` はすでに開いているトランザクションに参加します。
+`lock` は `true`、`false`、または句（`lock("FOR SHARE")`）を受けます。`lock!` は Rails と同じく保存待ちの変更があるレコードを拒否します。`with_lock` はすでに開いているトランザクションに参加します。ロックを付けたリレーションでは、レコードを読み込むメソッドのどれもが行をロックします：`to_a`、`first`、`last`、`take`、`find`、`find_by` です。
 
 Rails との違い:
 
 - ロックするかどうかは `cybertrain gen` が db/schema.rb とモデルファイルから決めるので、カラムを足したら（どのマイグレーションの後とも同じく）実行してください。整数でないロック用カラムや、存在しないカラムを指す `self.locking_column` はそこで拒否されます。`lock_optimistically = false` はありません。
 - SQLite には `FOR UPDATE` がないので、Rails の SQLite アダプタと同じく `lock` と `lock!` は SQL に何も足しません。代わりに `with_lock` はトランザクションを `BEGIN IMMEDIATE` で始めるので、他の書き込みはそれが終わるまで待ちます。ロックされるのは 1 行ではなくデータベース全体です。
 - 捕捉されない `StaleObjectError` は `RecordNotFound` と同じく 500 です（Rails は 409 Conflict）。別の応答にするには `rescue_from Cybertrain::StaleObjectError` を使います。
-- `with_lock` は（`Cybertrain::DB.transaction` と同じく）nil を返し、トランザクションのオプションは受けません。
+- `with_lock` は引数を取りません。トランザクションのオプションも句も渡せないので、句が要るときはトランザクションの中で `lock!("FOR SHARE")` を呼びます。
 
 ## バリデーション
 
@@ -901,7 +937,7 @@ end
 <!-- list: points -->
 - **使い分け。** 普通の大きさの一覧を番号付きのページで見せるなら `page` を使ってください。大きなテーブルや急速に増えるテーブル、フィード、API のカーソルには `keyset_page` を使ってください：どのページも最初のページと同じコストで済み、2 回のリクエストの間に挿入や削除があっても、ほかの行が重複したり抜けたりしません。進めるのは前方向だけで、ページ番号はありません。
 - **ページ。** `keyset_page(after: "", per: 50)` は `page` と同じくリレーションを 1 ページに絞り（最後に呼んでください。`per` は 1 から 1000）、`Cybertrain::KeysetPage` を返します：`per`、`next?`、`next_cursor`（次のページの `after:` に渡す値。最後のページでは `""`）、`first?`。`after:` が nil か `""` なら最初のページです。`paginate @page, articles_path` は、最初のページ以外で「First」のリンクを、次のページがあれば `after=` の付いた「Older」のリンクをレンダリングし、クエリ文字列の残りは保ちます。`param: "older_than"` はリンクの `after` を別の名前に変えます。読み取りは `after: params[:older_than]` です。
-- **並び順。** リレーション自身のカラムで、それぞれ昇順か降順です（`order("views DESC, title")`）。指定がなければ id 順です。id が最後のカラムとして、その前のカラムと同じ向きで加わるので、値の等しい行の順序はページをまたいでも変わりません。NULL は、どちらのデータベースでもすべての値より前に来ます。`order_sql` と、json、バイナリ、暗号化カラムは `ArgumentError` です。行を重複させる結合には `distinct` が必要です。
+- **並び順。** リレーション自身のカラムで、それぞれ昇順か降順です（`order("views DESC, title")`）。指定がなければ id 順です。id が最後のカラムとして、その前のカラムと同じ向きで加わるので、値の等しい行の順序はページをまたいでも変わりません。NULL は、どちらのデータベースでもすべての値より前に来ます。SQL（`Arel.sql`、`order_sql`、`LOWER(title)`、`NULLS LAST`）、別のテーブルのカラム、json、バイナリ、暗号化カラムは `ArgumentError` です。行を重複させる結合には `distinct` が必要です。
 - **インデックス。** `where` で比べるカラムの後に並び順のカラムを置いたインデックスを追加してください：`where(user_id: id).order("created_at DESC")` には `add_index :articles, [:user_id, :created_at]` です。id を含める必要はありません。
 - **カーソル。** id だけの順なら id そのものなので、`?after=42` が使えます。それ以外の順では、最後の行の並び順のカラムの値と id を持つテキストなので、その行が削除された後も使えます。エンコードされているだけで、署名も暗号化もされていません：クライアントに見せられない値のカラムや、URL が長くなる長いテキストのカラムで並べないでください。
 - **不正なカーソル。** デコードできないカーソルや、別の並び順のために作られたカーソルは `Cybertrain::CursorInvalid` を出し、400 で応答されます。そのため、並び順を変えるリンクでは `after` を取り除いてください。
@@ -1047,7 +1083,20 @@ Photo.find(photo.id).thumbnail.bytesize   # 同じバイト列が戻る
 
 ## 並び順
 
-Rails の `order` は任意の SQL を受け取りますが（`order("lower(title)")`、`order("posts.title")`、`order(params[:sort])`）、ここでの `order` は `column [ASC|DESC]` のリスト（各カラムはクォートされます）だけを受け取り、それ以外には `ArgumentError` を出します：文字列は開発者のものなので、500 になります。
+`order` は Rails と同じものを受け取ります：
+
+```ruby
+Post.order(:title, created_at: :desc)
+Post.order("created_at DESC NULLS LAST, posts.id")
+Post.order("LOWER(title)")                          # a function of one argument
+Post.joins(:author).order(author: { name: :asc })   # a joined table's column
+Post.order(Arel.sql("views * 2 + likes DESC"))      # any other SQL, marked
+```
+
+- String はカラムのリストです。カラムは単独でも、テーブル名付きでも、引数が一つの関数の中でもよく、後ろに `ASC` か `DESC`、`COLLATE name`、`NULLS FIRST` か `NULLS LAST` を付けられます（MySQL にはこの句がないので、フレームワークが同じ結果になる SQL を書きます）。それ以外のテキストは `ArgumentError` です：文字列は開発者のものなので、500 になります。自分で書いた SQL には `Arel.sql` で印を付けます。`order_sql(text)` も同じです。
+- 2 回目の `order` は、最初のカラムの後ろに足されます。`reorder(:title)` は並び順を置き換え、`reorder(nil)` は取り除きます。`order(nil)` と `order("")` は何も変えません。
+- `reverse_order` と `last` は、すべての項目の向きを逆にします。
+- `in_order_of(:state, ["draft", "published"])` は、これらの値を持つ行をその順に並べます。`filter: false` なら、ほかの行も最後に残します。
 
 リクエストのデータはまず許可リストを通す必要があります。形式の正しい項目でも、存在しないカラム（SQLite からの 500）や、クライアントに並べ替えさせてはならないカラムを指しうるためです：
 
@@ -1056,7 +1105,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-ORDER BY の生のテキストは `order_sql`（`Post.order_sql("lower(title)")`。relation にもあります）を通しますが、これにリクエストのデータを渡してはなりません。
+`Arel.sql` と `order_sql` にリクエストのデータを渡してはなりません。
 
 ## Rails が作ったデータベースを引き継ぐ
 

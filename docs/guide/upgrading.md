@@ -392,6 +392,59 @@ model an `attr_accessor`. A writer in the model's own file
 A model method of your own named `update!`, `destroy!`, `generate_token_for` or
 `find_by_token_for` now replaces one of the framework's.
 
+The query methods now do what Rails' do
+([Conditions and finders](models.md#conditions-and-finders)). Some calls that
+worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
+
+1. **`order` twice.** The second one is added behind the first, where it
+   replaced it. `Article.recent.order(:title)`, with an order in the scope
+   `recent`, now sorts by the scope first: write `reorder(:title)`.
+   `order(nil)` and `order("")` no longer take the order off: write
+   `reorder(nil)`.
+2. **`select` twice.** The second one adds its columns to the first one's
+   list. To replace the list, write `unscope(:select).select(:title)`.
+3. **`find_or_create_by` and `find_or_initialize_by` on a relation.** The new
+   record starts with the relation's equality conditions:
+   `Article.where(draft: true).find_or_create_by(title: "Hi")` now makes a
+   draft. Call it on the model, or on a relation without the condition, for
+   one that is not. The call no longer narrows the relation itself, and a row
+   that another process inserted in the meantime is found, so a `rescue` of
+   `Cybertrain::DB::UniqueViolation` around it can go.
+4. **`find_each` on a relation with `limit` or `offset`.** It now stops at the
+   limit and starts at the offset; it ignored both. Take them off where every
+   row is meant. On a relation with an order it logs a warning, since it goes
+   by id: take the order off with `reorder(nil)`, or load the records with
+   `to_a` where the order matters.
+5. **`with_lock`** answers its block's value, where it answered nil. Look at
+   methods that end in one and whose result is used.
+6. **A Date and a datetime column.** A Date given to a finder or a writer is
+   midnight in UTC. A condition compared the text of the day, which equals no
+   stored datetime, and `update` refused it. Where the day of `Time.zone` is
+   meant, pass its midnight, `time.beginning_of_day`. A Time given to a date
+   column is its day.
+7. **Text that is no date, through the plain writer**
+   (`event.held_on = params[:held_on]`) makes the record invalid, as `update`
+   did; it was saved as NULL. Handle the false `save` answers, or write
+   `event.held_on = Cybertrain::Cast.date_or_nil(params[:held_on])` to keep NULL.
+8. **An Array for a `?`**, `where("id IN (?)", ids)`, is a list of values,
+   where it raised. Code that writes a `?` for each value keeps working. An
+   Array given to `where("title = ?", value)` by mistake is no longer always
+   refused: check the calls whose `rescue` or test relied on the
+   `ArgumentError`.
+9. **Names a scope may no longer have.** `spin run gen` stops at a scope named
+   like one of the new query methods: `reorder`, `reverse_order`,
+   `in_order_of`, `rewhere`, `invert_where`, `excluding`, `without`,
+   `unscope`, `unscoped`, `merge`, `eager_load`, `references`, `take`,
+   `second`, `third`, `sole`, `find_sole_by`, `create_or_find_by`,
+   `first_or_create`, `destroy_by`, `delete_by`, `touch_all`, `in_batches`,
+   `find_in_batches`, `insert`, `update`, `destroy`, `map`,
+   `each_with_index`. Rename the scope and its callers.
+10. **`build` and `create` after `or`** start with what both sides ask for
+    only. On `article.comments`, the article's key wins over a
+    `where(article_id: ...)` in the chain.
+11. **MySQL: `lock.first`, `lock.find` and `lock.find_by`** now lock the row;
+    only `to_a` did. Look at transactions that take locks in different orders.
+
 ### From 0.6.1: views
 
 - `render "bits/part"` in a controller names `app/views/bits/part.html.erb`, as

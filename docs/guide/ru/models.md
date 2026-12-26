@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 94d1268bfc31c94f8d8bba4764335d0b24aa6481ab0eb004a5f50a2440900f8b
+source_sha256: 935ba20cf814fc32a2c754a53259966284c1e669630887f307dfefb534101121
 ---
 # Модели и база данных
 
@@ -292,8 +292,8 @@ Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
   числом, отклоняется с тем же сообщением в столбце любого из двух видов
   ([Некорректные и пустые значения](#malformed-and-empty-values)).
 - **Условия сравнивают точное значение.** `where(total: "19.995")` при scale 2
-  не находит ни одной строки; значение не округляется. Диапазоны задавайте
-  через `where_between`.
+  не находит ни одной строки; значение не округляется. Концы диапазона тоже
+  точны: `where(total: "10".."19.99")`.
 - **JSON** содержит цифры как String (`"19.99"`), как в Rails. В шаблоне
   значение выводится как `19.99`, и числовые хелперы его принимают; вычисляйте
   и сравнивайте в модели, потому что операторы шаблона не принимают
@@ -304,7 +304,7 @@ Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
 Всё, что приняло бы хранимое количество за значение, выбрасывает
 `ArgumentError`: методы `_int` и `_float`, `average` (делите `sum_decimal` на
 `count`), `where_like` и фрагмент SQL, в котором назван столбец
-(`where("total > 10")`, `order_sql("total * 2")`). В SQL, который вы
+(`where("total > 10")`, `order(Arel.sql("total * 2"))`). В SQL, который вы
 выполняете сами через `DB.with`, столбец — это количество: переводите через
 `Cybertrain::ExactDecimal.to_units("19.99", 2)` (1999) и
 `Cybertrain::ExactDecimal.from_units(1999, 2)`. Фрагмент проверяется по своей
@@ -389,7 +389,9 @@ Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))
 `2026-10-05 09:00:00` для целой секунды, `2026-10-05 09:00:00.123456` для
 любого другого момента (UTC, пробел и шесть цифр дробной части только
 тогда, когда она не равна нулю). Оно читается с `T` или пробелом, с любой
-дробной частью и с `Z` или смещением. SQLite сравнивает datetime как
+дробной частью и с `Z` или смещением. Date, переданный столбцу datetime в
+условии или как атрибут, — это полночь этого дня по UTC; для дня в `Time.zone`
+передавайте `time.beginning_of_day`. SQLite сравнивает datetime как
 хранимый текст, и Time в `where`, `find_by`, `where.not` или
 `where_between` привязывается тем же текстом: он равен ячейке, которую
 CyberTrain или Rails записали для этого момента, а обе ширины сортируются
@@ -432,7 +434,8 @@ done
 
 Столбец `date` — это `Date` (`Date.new(2026, 10, 5)`), хранимая как
 `2026-10-05`; `where(day: date)` привязывает её этим текстом. Присваиваемый
-текст должен быть `YYYY-MM-DD`: всё прочее читается обратно как nil и не даёт
+текст должен быть `YYYY-MM-DD` или датой со временем, от которой, как и от Time,
+берётся день: всё прочее читается обратно как nil и не даёт
 сохранить запись ([Некорректные и пустые значения](#malformed-and-empty-values)).
 Столбец даты NOT NULL получает сгенерированную проверку присутствия, так
 что `save` возвращает false с «can't be blank», а не база отвергает строку;
@@ -443,7 +446,8 @@ done
 
 Значение, которое передали, но нельзя прочитать, — не то же, что отсутствие
 значения. Для столбцов `date`, `datetime` и `json` методы `new`, `update` и
-`write_attribute` их различают:
+`write_attribute` их различают, как и простой writer столбца `date` или
+`datetime` (`event.held_on = params[:held_on]`):
 
 | Присвоено | Столбец, допускающий NULL | Столбец NOT NULL |
 | --- | --- | --- |
@@ -458,8 +462,8 @@ NaN. `save!` выбрасывает `Cybertrain::MalformedInput`, разнови
 
 Записи в обход валидации (`update_columns`, `update_all`, массовые записи,
 `save(validate: false)`) сохраняют для такого значения NULL или `{}`. После
-некорректного значения очищайте атрибут через `update` или `write_attribute`:
-простой writer, получив nil или `{}`, оставляет ошибку на месте.
+некорректного значения очищайте атрибут json через `update` или
+`write_attribute`: его простой writer, получив `{}`, оставляет ошибку на месте.
 
 Ячейка в базе, которую нельзя прочитать (её записала другая программа),
 исключения не вызывает: reader отвечает nil, 1970-01-01 для даты NOT NULL или
@@ -572,22 +576,27 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 ## Условия и поиск
 
 Методы запроса сгенерированного relation есть и как методы класса (все,
-кроме `or`, `not`, `page`, `to_sql` и `update_all_sql`, и похожих на Array
+кроме `or`, `not`, `reverse_order`, `page`, `keyset_page`, `to_sql` и
+`update_all_sql`, и похожих на Array
 `to_a`, `each`, `size`, `empty?`), так что запись из Rails работает как есть:
 `Article.where.not(body: nil)`, `Article.find_each { }`,
 `Article.pluck(:id, :title)`, `Article.pluck_int(:id)`.
 
 | Rails | CyberTrain |
 | --- | --- |
-| `where(views: 1..10)`, `where(views: 10..)` | То же, только с концами Integer |
-| `where(created_at: from..to)` | `where_between(:created_at, from, to)` (`exclude_end: true` для `...`; nil для открытого конца) |
-| `where("views > ?", 10)` | То же |
-| `where.not(state: "draft")`, `a.or(b)` | То же |
-| `order(created_at: :desc)` | То же |
+| `where(views: 1..10)`, `where(created_at: from...)` | То же: концы Integer, Float, String, Time и Date, один из них может быть открыт |
+| `where(author: user)`, `where(author: [ann, nil])` | То же, и для полиморфного `belongs_to` |
+| `where(id: Like.where(user_id: 1).select(:post_id))` | То же: `IN (SELECT ...)` |
+| `where("views > ?", 10)`, `where("id IN (?)", ids)`, `where("title = :t", t: "Hi")` | То же |
+| `where.not(state: "draft")`, `a.or(b)`, `a.merge(b)`, `excluding(article)` | То же |
+| `rewhere`, `unscope(:order, where: :state)`, `invert_where` | То же |
+| `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | То же; сырой SQL помечается ([Порядок](#ordering)) |
 | `distinct`, `none`, `ids` | То же |
-| `select(:id, :title)` | То же, и `id` загружается всегда |
-| `find_by!`, `find_or_create_by`, `find_or_initialize_by` | То же |
-| `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
+| `select(:id, :title)` | То же для имён столбцов, и `id` загружается всегда |
+| `find(3, 1)`, `find_by!`, `take`, `take(2)`, `second`, `sole`, `find_sole_by` | То же; `first(2)` пишется как `order(:id).take(2)` |
+| `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | То же, с блоком и с `!` |
+| `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | То же |
+| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | То же; первым двум нужен блок |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | То же |
 | `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | То же; условие на SQL пишется как `where("...").exists?` |
 
@@ -595,29 +604,38 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
   `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
   Article.`) для имени, у которого в модели нет метода записи. Методом записи
   считаются и `attr_accessor`, и `def headline=(text)` в файле модели.
-- Range в Hash для `where` принимает концы Integer. Границы
-  Time, Date, Float и String идут через `where_between`, чьи границы Time и
-  Date сравниваются
+- Концы Range типов Time и Date сравниваются
   как хранимый текст (который упорядочен так же, как моменты времени, и
   совпадает с текстом, который хранит Rails:
   [Дата-время и `db normalize`](#datetimes-and-db-normalize)).
+  `where_between(:created_at, from, to, exclude_end: true)` — то же условие,
+  когда концы хранятся у вас отдельно; открытый конец — nil.
+- `where(author: record)` сравнивает ключ, а у полиморфной ассоциации — и тип.
+  Ещё не сохранённая запись не находит ни одной строки. Под именем самого
+  ключа передаётся id: `where(author_id: user.id)`.
 - Строковое условие заключается в скобки, так что `OR` в нём остаётся
-  внутри. Его binds — скаляры: `where("id IN (?)", ids)` выбрасывает
-  исключение; пишите `where(id: ids)`.
+  внутри. Его значения привязываются и никогда не вписываются в текст: по одному
+  на каждый `?`, где Array — это список для `IN (?)`, или Hash для меток
+  `:name`. Недостающее или лишнее значение вызывает `ArgumentError`.
 - `a.or(b)` — это `((a) OR (b))`; у обоих должны совпадать порядок, limit,
   offset и `distinct`.
+- `a.merge(b)` заменяет условия a по тем столбцам, по которым условия есть у b,
+  берёт limit и offset из b и добавляет его порядок, `select`, соединения и
+  `includes`. b может быть relation модели соединённой таблицы
+  ([Соединение таблиц](#joining-tables)).
 - `where` по столбцу json или зашифрованному столбцу выбрасывает
   `ArgumentError`.
 - `select(:title, :views)` загружает в записи только эти столбцы и `id`
   (`to_a`, `each`, `first`, `last`, `find`, `find_by`, `find_each`);
-  `count`, `exists?`, `pluck` и агрегаты не меняются. Пропущенный столбец
+  `count`, `exists?`, `pluck` и агрегаты не меняются. Второй `select` добавляет
+  столбцы к списку. Пропущенный столбец
   выбрасывает `Cybertrain::MissingAttributeError` из своего читателя и из
   `read_attribute` (и читатель belongs_to, если пропущен внешний ключ) и не
   входит в `attributes` и `to_json`. `save` записывает только загруженные
   столбцы, поэтому выбирайте те, что читают валидации; `update` и
-  `write_attribute` загружают записанный столбец, а простой писатель
-  (`record.body = ...`) пропущенного столбца — нет, и `save` его не
-  записывает. `includes` работает, belongs_to нужен выбранный внешний ключ.
+  `write_attribute` загружают записанный столбец, как и простой писатель
+  столбца date или datetime, а простой писатель пропущенного столбца другого типа
+  (`record.body = ...`) — нет, и `save` его не записывает. `includes` работает, belongs_to нужен выбранный внешний ключ.
 - `distinct` заставляет методы чтения столбцов возвращать каждое значение
   один раз, а агрегаты — читать различающиеся значения (`SUM(DISTINCT x)`);
   `count` и `to_a` не меняются, ведь у каждой строки свой id.
@@ -626,18 +644,54 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
   привязывается как NULL (`save` сохранил бы 0 / false / `{}`), не
   трогает `updated_at` и не запускает колбэки; `destroy_all` уничтожает
   каждую запись вместе с колбэками и `dependent:`.
-- `update_all_sql(sql, binds = [])` задаёт столбцы SQL-списком `SET` — для
-  значения, вычисляемого из строки (`User.where(id: id).update_all_sql("failed_attempts = failed_attempts + ?", [1])`);
-  каждое выражение читает строку такой, какой она была, `?` берёт привязки
-  по порядку, и, как `update_all`, он не загружает модель и не вызывает
-  колбэков.
-- `find_each` обходит записи по id пачками и, как Rails, игнорирует порядок,
-  limit и offset relation.
-- `find_or_create_by` на суженном relation создаёт запись только из
-  переданного ему Hash; Rails берёт ещё и условия равенства relation.
-  Передавайте все атрибуты, которые нужны новой записи.
+- `update_all` принимает и SQL-список `SET` — для значения, вычисляемого из
+  строки: `User.where(id: id).update_all(["failed_attempts = failed_attempts + ?", 1])`,
+  String без значений или `update_all(views: Arel.sql("views + 1"))`. Каждое
+  выражение читает строку такой, какой она была.
+  `update_all_sql(sql, binds = [])` — его прежнее имя.
+- `find_each`, `find_in_batches` и `in_batches` идут по id (`order: :desc` — с
+  наибольшего, `start:` и `finish:` — только часть) и соблюдают limit и offset
+  relation. Порядок relation игнорируется, с предупреждением в журнале.
+  `in_batches` передаёт в блок relation, а без блока пишет пачка за пачкой:
+  `Article.where(state: "old").in_batches(of: 500).delete_all`.
+- Запись, которую `find_or_create_by`, `find_or_initialize_by`,
+  `first_or_create` или `create` создают на relation, начинается с его условий
+  равенства: `Article.where(state: "draft").find_or_create_by(title: "Hi")`
+  сохраняет черновик. Условия, записанные текстом SQL, сюда не входят.
+- `find_or_create_by` сначала ищет; если тем временем строку вставил другой
+  процесс и уникальный индекс отверг эту, он возвращает ту строку.
+  `create_or_find_by` сначала вставляет, а после отказа ищет. Без уникального
+  индекса по этим столбцам оба могут создать повторную строку.
+- Эта вставка идёт внутри savepoint, поэтому внешняя транзакция продолжается,
+  когда вставка отвергнута. Savepoint отменяет и то, что сохранил блок, но
+  колбэки `after_commit` сохранённых в блоке записей всё равно выполняются при
+  фиксации внешней транзакции, хотя их строк уже нет. Не сохраняйте в этом блоке
+  записи, чей `after_commit` что-то отправляет.
 - `update_columns` присваивает значения, затем выполняет один UPDATE этих
   столбцов: без валидаций, без колбэков, `updated_at` не меняется.
+
+### Формы, которые вызывают ошибку
+
+Эти формы вызывают `ArgumentError`, сообщение которого называет, что писать,
+если в таблице не сказано иное:
+
+| Rails | Что писать |
+| --- | --- |
+| `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
+| `where(author_id: user)` | `where(author: user)` или `where(author_id: user.id)` |
+| `where("users.name" => "Ann")` (`Cybertrain::DB::Error`) | `where(author: { name: "Ann" })` после соединения |
+| `includes(:author).where(author: { ... })` (`Cybertrain::DB::Error`) | `eager_load(:author)` вместо `includes`; `references` ничего не меняет |
+| `where(id: Like.select(:id, :post_id))` | подзапрос, выбирающий один столбец |
+| `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
+| `reselect(:title)`, `except(:order)` (таких методов нет) | `unscope(:select).select(:title)`, `unscope(:order)` |
+| `unscoped { Article.count }` | `Article.unscoped.count` |
+| `merge(state: "draft")` | `merge(where: { state: "draft" })` |
+| `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
+| `find_each` без блока | `find_each { \|article\| ... }`; если нужен номер, считайте в блоке |
+| `find_each(cursor: ...)`, `in_batches(load: true)` | параметры — `start:`, `finish:`, `order:` и размер пачки |
+| `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
+| `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
+| `second!`, `third!`, `fourth` (таких методов нет) | `offset(3).take!` на упорядоченном relation |
 
 ## Скоупы
 
@@ -662,7 +716,7 @@ Spinel компилирует `gen/models`, на сгенерированной 
 значение по умолчанию позиционными параметрами, ничего, кроме комментария,
 после закрывающей `}` и без скобок или запятых в значении по умолчанию. Скоуп,
 названный как столбец, другой скоуп, метод запроса (`where`, `count`,
-`first`) или метод `Object` (`hash`, `then`, `raise`), останавливает
+`take`, `without`) или метод `Object` (`hash`, `then`, `raise`), останавливает
 генератор с указанием файла, строки и причины.
 
 ## Запросы помимо `where`
@@ -679,6 +733,7 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
             conflict: [:project_id, :key],
             update: { calls: "calls + excluded.calls", max_ms: "MAX(max_ms, excluded.max_ms)",
                       seen_at: "excluded.seen_at" })
+Stat.upsert({ project_id: 1, key: "/", calls: 1 }, unique_by: [:project_id, :key])  # форма Rails
 Article.where(id: article.id).increment(:views)          # UPDATE ... SET views = views + 1 (by: n for another step)
 Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   (также pluck_str, pluck_float)
 Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
@@ -692,9 +747,13 @@ Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%'
   `Hash{String => Integer}`.
 - Значения `update` у `upsert` и выражение `count_by_sql` — это текст SQL, как
   и у `order_sql`: никогда не стройте их из данных запроса. Пустой `update` —
-  это `DO NOTHING`. `upsert` и `increment` не загружают модель, не выполняют
-  валидаций и колбэков и не заполняют временные метки; `upsert` приводит
-  каждое значение так же, как его сохраняет `save`.
+  это `DO NOTHING`. `upsert` и `increment` не загружают модель и не выполняют
+  валидаций и колбэков; `upsert` приводит каждое значение так же, как его
+  сохраняет `save`, и с `conflict:` не заполняет временные метки. Без
+  `conflict:` это `upsert_all` из одной строки, с его `unique_by:`,
+  `update_only:` и `record_timestamps:` ([Массовая запись](#bulk-writes)). Обе
+  формы возвращают число записанных строк, а не результат Rails, и не принимают
+  `returning:`.
 - Ключи `count_by` — строки (через `Cast.str`), по возрастанию; NULL и `""`
   делят ключ `""`. С `limit` / `offset` методы `count_by`, `sum_*` и
   `increment` работают в этом окне, как и `count` и `delete_all` (через
@@ -767,13 +826,16 @@ Film.joins(:critiques)                         # INNER JOIN critiques ON critiqu
 Film.joins(:studio, :genres)                   # several; :genres joins castings, then genres
 Film.joins(critiques: :critic)                 # nested, as includes takes them
 Film.joins(:critiques).where(critiques: { approved: true }).distinct
+Film.joins(:critiques).merge(Critique.where(approved: true)).distinct
+Film.joins(:studio).order(studio: { name: :desc })   # or order("studios.name DESC")
+Film.eager_load(:studio).where(studio: { name: "A" })  # a LEFT OUTER JOIN, and preloaded
 Film.left_outer_joins(:critiques).count        # left_joins too
 Film.where.missing(:critiques)                 # films without one
 Film.where.associated(:studio)                 # films with one
 Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 ```
 
-- Соединённое отношение уточняет свои столбцы (`films`.`title`), поэтому имя, которое есть в обеих таблицах, не становится неоднозначным; `where(critiques: { stars: 4 })` — условие на соединённую таблицу (значение, Array или nil), а `where_sql` принимает любой SQL.
+- Соединённое отношение уточняет свои столбцы (`films`.`title`), поэтому имя, которое есть в обеих таблицах, не становится неоднозначным; `where(critiques: { stars: 4 })` — условие на соединённую таблицу; под именем ассоциации или таблицы оно принимает всё, что `where` принимает для собственных столбцов модели. Значения приводятся к типам столбцов этой таблицы, а её json- и зашифрованные столбцы отвергаются.
 - Соединение `has_many` даёт строку на каждое совпадение: добавьте `distinct`, чтобы каждая запись шла один раз.
 - `count`, `exists?`, `pluck_*`, `ids`, `page`, `find_each` и агрегаты работают поверх соединения. `update_all` и `delete_all` пишут совпавшие строки через `id IN (SELECT ...)`, как Rails.
 
@@ -781,8 +843,9 @@ Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 
 - Таблица соединяется один раз: повторное соединение той же таблицы, например самоссылающаяся ассоциация, выбрасывает `ArgumentError` (Rails даёт ей псевдоним). Напишите JOIN строкой.
 - Полиморфный `belongs_to` соединить нельзя (Rails тоже отказывает).
-- `where(critiques: { ... })` привязывает значение как есть: типы столбцов соединённой таблицы, json- и зашифрованные столбцы не проверяются, так что условие на зашифрованный столбец там ничего не находит.
-- `where(author: record)`, `merge(...)` и чтение столбцов соединённой таблицы (`select("films.*, critiques.stars")`, их `pluck`) недоступны.
+- Hash внутри Hash соединённой таблицы вызывает `ArgumentError`. Назовите дальнюю таблицу напрямую: `Film.joins(critiques: :critic).where(critics: { name: "Ann" })`. То же с Hash ассоциации, которая ведёт обратно в ту же таблицу: соедините её строкой JOIN с псевдонимом.
+- Типы столбцов таблицы, соединённой строкой под псевдонимом, неизвестны: значения привязываются как есть, а её json- и зашифрованные столбцы не отвергаются.
+- Чтение столбцов соединённой таблицы (`select("films.*, critiques.stars")`, их `pluck`) недоступно.
 
 ## Массовые записи
 
@@ -791,6 +854,7 @@ Article.insert_all([{ title: "One", body: "..." }, { title: "Two", body: "..." }
 Article.insert_all!(rows)                                 # a duplicate raises
 Article.upsert_all([{ id: 1, title: "Renamed" }])         # body keeps its value
 Article.upsert_all(rows, unique_by: [:slug], update_only: [:title], returning: [:id, :title])
+Article.insert({ title: "One", body: "..." })             # one row; insert! raises on a duplicate
 ```
 
 `insert_all` пишет много строк многострочными операторами `INSERT` с
@@ -854,7 +918,7 @@ Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
 - Время — UTC с точностью до секунды, как у `created_at` и `updated_at`, и `time:` принимает только Time.
 - `touch:` нельзя сочетать с `polymorphic: true` (`cybertrain gen` выдаёт ошибку).
 - Ошибки — `ArgumentError` (Rails выбрасывает `ActiveRecordError`); несуществующий столбец touch отвергает `cybertrain gen` для `belongs_to` и проверка во время выполнения для `touch` и `increment!`.
-- `no_touching`, `touch_all` и `touch_later` недоступны.
+- `no_touching` и `touch_later` недоступны. `touch_all(*names, time: nil)` есть у relation и у класса.
 
 ## Блокировки
 
@@ -884,17 +948,17 @@ wallet.lock!                               # re-read the row with FOR UPDATE
 wallet.with_lock do                        # a transaction, then lock!
   wallet.balance -= 100
   wallet.save!
-end
+end                                        # => the block's value
 ```
 
-`lock` принимает `true`, `false` или выражение (`lock("FOR SHARE")`); `lock!`, как в Rails, отвергает запись с несохранёнными изменениями. `with_lock` присоединяется к уже открытой транзакции.
+`lock` принимает `true`, `false` или выражение (`lock("FOR SHARE")`); `lock!`, как в Rails, отвергает запись с несохранёнными изменениями. `with_lock` присоединяется к уже открытой транзакции. У relation с блокировкой строки блокирует каждый метод, который загружает записи: `to_a`, `first`, `last`, `take`, `find` и `find_by`.
 
 Отличия от Rails:
 
 - Блокировку определяет `cybertrain gen` по db/schema.rb и файлу модели, поэтому запустите его после добавления столбца (как после любой миграции). Нецелочисленный столбец блокировки или `self.locking_column`, не называющий столбца, отвергаются там же. `lock_optimistically = false` недоступно.
 - В SQLite нет `FOR UPDATE`: `lock` и `lock!` там ничего не добавляют в SQL, как и адаптер SQLite в Rails. Вместо этого `with_lock` начинает транзакцию с `BEGIN IMMEDIATE`, и другие писатели ждут её окончания: блокируется вся база данных, а не одна строка.
 - Неперехваченный `StaleObjectError` даёт 500, как `RecordNotFound` (Rails отвечает 409 Conflict); чтобы ответить иначе, используйте `rescue_from Cybertrain::StaleObjectError`.
-- `with_lock` возвращает nil (как `Cybertrain::DB.transaction`) и не принимает параметров транзакции.
+- `with_lock` не принимает аргументов: ни параметров транзакции, ни выражения (для выражения вызовите `lock!("FOR SHARE")` в транзакции).
 
 ## Валидации
 
@@ -1454,7 +1518,8 @@ end
   (`order("views DESC, title")`); если порядок не задан, по id. id добавляется
   последним столбцом в направлении предыдущего, поэтому строки с равными
   значениями сохраняют один порядок на всех страницах. NULL идёт перед любым
-  значением в обеих базах данных. `order_sql`, а также столбец json, двоичный или
+  значением в обеих базах данных. SQL (`Arel.sql`, `order_sql`, `LOWER(title)`,
+  `NULLS LAST`), столбец другой таблицы, а также столбец json, двоичный или
   зашифрованный — это `ArgumentError`. Соединению, которое повторяет строку, нужен
   `distinct`.
 - **Индекс.** Добавьте индекс по столбцам порядка, поставив их после столбцов,
@@ -1705,10 +1770,29 @@ Photo.find(photo.id).thumbnail.bytesize   # те же байты обратно
 
 ## Порядок
 
-Там, где `order` в Rails принимает любой SQL (`order("lower(title)")`,
-`order("posts.title")`, `order(params[:sort])`), `order` здесь принимает только
-списки `column [ASC|DESC]`, каждый столбец берётся в кавычки, и на всё остальное
-возбуждает `ArgumentError`: это 500, поскольку строка принадлежит разработчику.
+`order` принимает то же, что в Rails:
+
+```ruby
+Post.order(:title, created_at: :desc)
+Post.order("created_at DESC NULLS LAST, posts.id")
+Post.order("LOWER(title)")                          # a function of one argument
+Post.joins(:author).order(author: { name: :asc })   # a joined table's column
+Post.order(Arel.sql("views * 2 + likes DESC"))      # any other SQL, marked
+```
+
+- String — это список столбцов: столбец пишется сам по себе, с именем таблицы или
+  в функции одного аргумента, а за ним могут стоять `ASC` или `DESC`,
+  `COLLATE name` и `NULLS FIRST` или `NULLS LAST` (в MySQL такого выражения нет, и
+  фреймворк пишет там равносильный SQL). Любой другой текст вызывает
+  `ArgumentError`: это 500, поскольку строка принадлежит разработчику. SQL,
+  который вы написали сами, пометьте через `Arel.sql`; `order_sql(text)` делает
+  то же самое.
+- Второй `order` добавляет свои столбцы после столбцов первого.
+  `reorder(:title)` заменяет порядок, `reorder(nil)` снимает его, а `order(nil)` и
+  `order("")` ничего не меняют.
+- `reverse_order` и `last` разворачивают каждый терм.
+- `in_order_of(:state, ["draft", "published"])` оставляет строки с этими
+  значениями в порядке значений; `filter: false` оставляет и остальные, в конце.
 
 Данные запроса должны сначала пройти через список разрешённых значений, потому
 что корректно оформленный терм всё равно может назвать отсутствующий столбец
@@ -1719,8 +1803,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-Сырой текст ORDER BY идёт через `order_sql` (`Post.order_sql("lower(title)")`,
-также у relation), который никогда не должен видеть данных запроса.
+`Arel.sql` и `order_sql` никогда не должны видеть данных запроса.
 
 ## Перенос базы данных, созданной Rails
 
