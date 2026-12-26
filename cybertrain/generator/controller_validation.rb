@@ -55,6 +55,7 @@ module Cybertrain
           keys = Array.new(0) { "" }
           conditions = Array.new(0) { "" }
           read_rate_limits(info, infos, concerns, keys, conditions)
+          check_named_methods(info, infos, concerns)
           CallbackScan.check_skips(info, infos, concerns)
           CallbackScan.check_skip_order(info, infos, concerns)
           CallbackScan.check_splices(info, infos, concerns)
@@ -281,6 +282,36 @@ module Cybertrain
           end
         end
         nil
+      end
+
+      # The framework's own methods a layout may be named after.
+      LAYOUT_READERS = %w[action_name controller_path].freeze
+
+      # Refuses `layout :name` and `allow_browser block: :name` with no such
+      # def, as read_rate_limits does for its own; of several layout lines
+      # the last alone runs. Not under a parent gen did not scan.
+      def self.check_named_methods(info, infos, concerns)
+        return nil unless CallbackScan::BASES.include?(CallbackScan.ancestry(info, infos)[0].superclass_name)
+
+        layouts = ControllersEmitter.layout_decls(info, infos, concerns)
+        method = layouts.empty? ? "" : layouts.last.layout_method
+        unless method == "" || LAYOUT_READERS.include?(method)
+          check_named_method(method, "#{layouts.last.layout_place}: layout", info, infos, concerns)
+        end
+        CallbackScan.decls_with_concerns(info, infos, concerns).each do |d|
+          next unless d.decl_macro == "allow_browser"
+
+          line = "#{d.decl_place}: allow_browser block:"
+          d.decl_names.each { |n| check_named_method(n, line, info, infos, concerns) }
+        end
+        nil
+      end
+
+      def self.check_named_method(name, line, info, infos, concerns)
+        return nil unless helper_def(info, infos, concerns, name).nil?
+
+        msg = "#{line} :#{name} in #{info.class_name}: no def #{name} in the controller, its parents or its concerns"
+        raise ArgumentError, msg
       end
 
       # The RateLimitRefs of the class's `rate_limit` lines, then those of

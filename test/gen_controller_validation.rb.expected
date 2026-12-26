@@ -18,7 +18,8 @@ ok   a clean application generates
 ok   a helper_method gen cannot dispatch stops it at its line, nothing written
 ok   a concern's helper_method is refused at the concern's line, after an earlier included block too
 ok   a rate_limit naming an undefined method stops gen at its line, nothing written
+ok   a layout or an allow_browser block: naming an undefined method stops gen at its line
 ok   a cycle of concerns stops gen at the include that closes it, one no class includes too
 ok   a model concern's class method the model already has stops gen at its line, nothing written
 ok   an asset name public/assets cannot hold stops gen, nothing written
-9 tests, 56 assertions, 0 failures
+10 tests, 66 assertions, 0 failures

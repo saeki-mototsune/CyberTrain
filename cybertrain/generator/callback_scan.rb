@@ -1002,33 +1002,94 @@ module Cybertrain
         nil
       end
 
-      # Raises ArgumentError for a skip written above the declaration it is
-      # for, in one class: the chain has nothing to skip at that point.
+      # Raises ArgumentError for a skip that finds nothing where it stands,
+      # which raises at the class's first request: one written above the
+      # declaration it is for, in one class, and one below a skip that took
+      # the callback out for every action (a parent's, a concern's or the
+      # class's own) when nothing declares it again in between.
       def self.check_skip_order(info, infos, concerns)
         chain = ancestry(info, infos)
         return nil unless BASES.include?(chain[0].superclass_name)
 
         known = ["before #{FORGERY_CHECK}"]
+        # The callbacks taken out, and beside each the line that did it.
+        gone = Array.new(0) { "" }
+        gone_at = Array.new(0) { "" }
         chain.each do |klass|
-          lines_of(klass, infos, concerns).each { |d| note_names(d, known) } unless klass.class_name == info.class_name
+          next if klass.class_name == info.class_name
+
+          lines_of(klass, infos, concerns).each { |d| follow_skips(d, known, gone, gone_at) }
         end
         lines = lines_of(info, infos, concerns)
         lines.each_with_index do |d, k|
-          note_names(d, known)
-          next if !d.decl_skip || d.maybe? || d.decl_options.include?("raise: false")
+          if d.decl_skip && !d.maybe? && !d.decl_options.include?("raise: false")
+            d.decl_names.each do |name|
+              key = "#{d.decl_kind} #{name}"
+              next if known.include?(key)
 
-          d.decl_names.each do |name|
-            next if known.include?("#{d.decl_kind} #{name}")
+              refuse_repeated_skip(d, name, info, gone_at[gone.index(key).to_i]) if gone.include?(key)
+              below = declared_below(lines, k + 1, d.decl_kind, name)
+              next if below == ""
 
-            below = declared_below(lines, k + 1, d.decl_kind, name)
-            next if below == ""
+              msg = "#{d.decl_place}: #{d.decl_macro} :#{name} stands above the #{d.decl_kind}_action :#{name} it is for " \
+                    "(#{below}), which raises when it runs; write it below"
+              raise ArgumentError, msg
+            end
+          end
+          follow_skips(d, known, gone, gone_at)
+        end
+        nil
+      end
 
-            msg = "#{d.decl_place}: #{d.decl_macro} :#{name} stands above the #{d.decl_kind}_action :#{name} it is for " \
-                  "(#{below}), which raises when it runs; write it below"
-            raise ArgumentError, msg
+      def self.refuse_repeated_skip(decl, name, info, earlier)
+        msg = if earlier == decl.decl_place
+          "#{decl.decl_place}: this skip of :#{name} runs twice in #{info.class_name}, and the second raises; call the " \
+          "class method it stands in once"
+        else
+          "#{decl.decl_place}: :#{name} is skipped for every action already (#{earlier}), and a second skip raises when " \
+          "it runs in #{info.class_name}; delete this one"
+        end
+        raise ArgumentError, msg
+      end
+
+      # Plays one line on what is known and what is gone. A skip that may
+      # not run, or not for every action, takes nothing out for certain; a
+      # declaration that may not run counts as one.
+      def self.follow_skips(decl, known, gone, gone_at)
+        return nil unless decl.decl_named?
+
+        whole = decl.decl_skip && !decl.maybe? && skips_every_action?(decl.decl_options)
+        decl.decl_names.each do |name|
+          key = "#{decl.decl_kind} #{name}"
+          if !decl.decl_skip
+            known << key unless known.include?(key)
+            drop_gone(key, gone, gone_at)
+          elsif whole && name != FORGERY_CHECK && known.include?(key)
+            known.delete(key)
+            drop_gone(key, gone, gone_at)
+            gone << key
+            gone_at << decl.decl_place
           end
         end
         nil
+      end
+
+      def self.drop_gone(key, gone, gone_at)
+        return nil unless gone.include?(key)
+
+        at = gone.index(key).to_i
+        gone.delete_at(at)
+        gone_at.delete_at(at)
+        nil
+      end
+
+      # Whether a skip with these options takes its callbacks out of the
+      # chain; nil is no option.
+      def self.skips_every_action?(options)
+        options.each do |text|
+          return false unless text.start_with?("raise:") || text.match?(/\A(?:only|except|if|unless):\s*nil\z/)
+        end
+        true
       end
 
       def self.declared_below(lines, from, kind, name)

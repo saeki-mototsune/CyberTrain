@@ -679,7 +679,7 @@ test "emit writes controller_layout: the last declaration, as in Rails" do
          "no layout, no method"
   # Conditions only: the parent's layout for the other actions.
   only = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb",
-                                                     "class ArticlesController < ApplicationController\n  layout :pick, only: [:new]\nend\n")
+                                                     "class ArticlesController < ApplicationController\n  layout :pick, only: [:new]\n  def pick = nil\nend\n")
   out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, only], Cybertrain::Gen::JobsPageSpec.new("", ""), no_concerns, prices_helpers)
   assert_includes out, "  def controller_layout(layout_action__)\n    return super unless layout_action__ == \"new\"\n\n" \
                        "    layout_chosen__ = pick\n    return super if layout_chosen__.nil?\n" \
@@ -806,7 +806,7 @@ end
 
 test "the method form's locals shadow no method: layout :chosen and layout :action call the method" do
   ["action", "chosen"].each do |name|
-    source = "class ArticlesController < ApplicationController\n  layout :#{name}, only: [:show]\nend\n"
+    source = "class ArticlesController < ApplicationController\n  layout :#{name}, only: [:show]\n  def #{name} = nil\nend\n"
     info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", source)
     out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, info], Cybertrain::Gen::JobsPageSpec.new("", ""), no_concerns, prices_helpers)
     assert_includes out, "  def controller_layout(layout_action__)\n" \

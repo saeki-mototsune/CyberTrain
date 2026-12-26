@@ -241,6 +241,46 @@ test "a skip of a callback nothing declares is refused with its line" do
   assert_nil scan.check_skips(far, [far], [gate])
 end
 
+# What check_skip_order says of the class below app: "" for nothing.
+def skip_order(app_lines, lines, concerns)
+  app = scan_controller(app_lines, "ApplicationController", "Cybertrain::Controller")
+  posts = scan_controller(lines)
+  Cybertrain::Gen::CallbackScan.check_skip_order(posts, [app, posts], concerns)
+  ""
+rescue ArgumentError => e
+  e.message.sub("#{SCAN_FILE}:", "").sub("app/controllers/application_controller.rb:3", "above").gsub(SCAN_FILE, "")
+end
+
+test "a second skip of a callback is refused once a skip took it out for every action" do
+  auth = "  before_action :require_authentication\n"
+  twice = "2: :require_authentication is skipped for every action already (above), and a second skip raises when it runs in " \
+          "PostsController; delete this one"
+  assert_equal twice, skip_order("#{auth}  allow_unauthenticated_access\n", "  allow_unauthenticated_access only: [:new, :create]\n", no_concerns)
+  assert_equal twice, skip_order("#{auth}  skip_before_action :require_authentication, only: nil\n",
+                                 "  skip_before_action :require_authentication\n", no_concerns)
+  assert_equal twice.sub("2:", "3:").sub("above", ":2"),
+               skip_order(auth, "  allow_unauthenticated_access\n  allow_unauthenticated_access only: :show\n", no_concerns)
+  gate = scan_concern("Gate", "  included do\n    skip_before_action :require_authentication, raise: false\n  end\n")
+  assert_includes skip_order(auth, "  include Gate\n  skip_before_action :require_authentication\n", [gate]), "delete this one"
+  open = "  def self.open_all = skip_before_action(:a)\n"
+  assert_equal "above: this skip of :a runs twice in PostsController, and the second raises; call the class method it stands in once",
+               skip_order("  before_action :a\n#{open}  open_all\n", "  open_all\n", no_concerns)
+end
+
+test "a skip after one that leaves something, or below a new declaration, stays" do
+  auth = "  before_action :a\n"
+  again = "  skip_before_action :a\n"
+  ["#{again}  before_action :a, only: :edit\n", "  skip_before_action :a, only: :show\n",
+   "  skip_before_action :a, except: [:edit]\n", "  skip_before_action :a, only: []\n", "  skip_before_action :a, if: :x?\n",
+   "  skip_before_action(:a) if ENV[\"X\"]\n"].each do |first|
+    assert_equal "", skip_order(auth, "#{first}#{again}", no_concerns)
+    assert_equal "", skip_order("#{auth}#{first}", again, no_concerns)
+  end
+  assert_equal "", skip_order(auth, "#{again}  skip_before_action :a, raise: false\n", no_concerns)
+  assert_equal "", skip_order("#{auth}  after_action :a\n", "#{again}  skip_after_action :a\n", no_concerns)
+  assert_equal "", skip_order(auth, "  skip_forgery_protection\n  skip_before_action :verify_authenticity_token\n", no_concerns)
+end
+
 test "the forgery check is a before callback, its skip one of that callback" do
   info = scan_controller(<<~'RUBY')
     protect_from_forgery

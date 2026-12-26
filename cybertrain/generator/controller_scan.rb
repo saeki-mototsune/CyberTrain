@@ -12,11 +12,15 @@ module Cybertrain
     # `layout nil` and the method form: ""), layout_method the method of
     # `layout :choose_layout` ("" otherwise), layout_only / layout_except
     # the action names of `only:` / `except:`, layout_line its line number,
-    # layout_inherit whether it is `layout nil`, the parent's layout.
+    # layout_inherit whether it is `layout nil`, the parent's layout, and
+    # layout_place the file and line, for a refusal.
     class LayoutDecl
-      attr_reader :layout_name, :layout_method, :layout_only, :layout_except, :layout_line, :layout_inherit
+      attr_reader :layout_name, :layout_method, :layout_only, :layout_except, :layout_line, :layout_inherit,
+                  :layout_place
 
-      def initialize(layout_name, layout_method, layout_only, layout_except, layout_line, layout_inherit = false)
+      def initialize(layout_name, layout_method, layout_only, layout_except, layout_line, layout_inherit = false,
+                     layout_place = "")
+        @layout_place = layout_place
         @layout_inherit = layout_inherit
         @layout_name = layout_name
         @layout_method = layout_method
@@ -530,7 +534,7 @@ module Cybertrain
         tail = parens ? /\A\s*\)\s*(?:#.*)?\z/ : /\A\s*(?:#.*)?\z/
         raise ArgumentError, msg unless rest.match?(tail)
 
-        LayoutDecl.new(name, method, only, except, number, !a[5].nil?)
+        LayoutDecl.new(name, method, only, except, number, !a[5].nil?, "#{app_path(file)}:#{number}")
       end
 
       # Every controller under dir (recursively), sorted by file path. The
