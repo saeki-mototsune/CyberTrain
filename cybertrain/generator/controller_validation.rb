@@ -50,7 +50,7 @@ module Cybertrain
         ConcernValidation.check_cycles(concerns)
         out = no_validated_controllers
         ControllerScan.parents_first(infos).each do |info|
-          check_new_action(info)
+          check_new_action(info, infos, concerns)
           helpers = helper_defs_of(info, infos, concerns, helper_modules)
           keys = Array.new(0) { "" }
           conditions = Array.new(0) { "" }
@@ -64,25 +64,58 @@ module Cybertrain
         out
       end
 
-      # Raises ArgumentError for a class with both spellings of the `new`
-      # action, of which one would never run, and for one that defines the
-      # method the framework runs as the forgery check.
-      def self.check_new_action(info)
+      # Rails' methods of the forgery check, which an application overrides
+      # there, and what to write here.
+      FORGERY_METHODS = [
+        ["verify_authenticity_token", "use protect_from_forgery, or a before_action of another name"],
+        ["handle_unverified_request", "write protect_from_forgery with: :null_session (or :reset_session), or " \
+                                      "rescue_from ActionController::InvalidAuthenticityToken"],
+        ["protect_against_forgery?", "write skip_forgery_protection if: :name, or protect_from_forgery if: :name"],
+        ["verified_request?", "write skip_forgery_protection if: :name, or protect_from_forgery if: :name"]
+      ].freeze
+
+      # Raises ArgumentError for a class, or a concern of its, with both
+      # spellings of the `new` action, of which one would never run, and for
+      # one that defines a method the forgery check would not call.
+      def self.check_new_action(info, infos, concerns)
+        file = ControllerScan.app_path(info.file)
+        check_defs(info.class_name, file, info.defs, info.hidden_defs)
+        ConcernScan.own_concerns(info, infos, concerns).each do |c|
+          check_defs(c.concern_name, ControllerScan.app_path(c.concern_file), c.concern_defs, c.concern_hidden_defs)
+        end
+        return nil if !info.hidden_defs.include?("new") || info.method_names.include?("new_action")
+
+        # `new_action` of the parent would call this one.
+        CallbackScan.ancestry(info, infos).each do |parent|
+          next if parent.class_name == info.class_name
+          next if ControllersEmitter.new_action_source(parent, infos, concerns) == ""
+
+          line = 0
+          info.defs.each { |d| line = d.line if d.name == "new" }
+          msg = "#{file}:#{line}: def new is private here, but #{parent.class_name} has it as an action, which the route " \
+                "would still run; give the private method another name"
+          raise ArgumentError, msg
+        end
+        nil
+      end
+
+      def self.check_defs(owner, file, defs, hidden)
         old = 0
         rails = 0
-        info.defs.each do |d|
+        defs.each do |d|
           old = d.line if d.name == "new_action"
-          rails = d.line if d.name == "new"
-          next unless d.name == CallbackScan::FORGERY_CHECK
+          rails = d.line if d.name == "new" && !hidden.include?("new")
+          FORGERY_METHODS.each do |pair|
+            next unless d.name == pair[0]
 
-          msg = "#{ControllerScan.app_path(info.file)}:#{d.line}: def #{d.name}: the framework checks the token itself " \
-                "and does not call this method; use protect_from_forgery, or a before_action of another name"
-          raise ArgumentError, msg
+            msg = "#{file}:#{d.line}: def #{d.name}: the framework checks the token itself and does not call this method; " \
+                  "#{pair[1]}"
+            raise ArgumentError, msg
+          end
         end
         return nil if old == 0 || rails == 0
 
-        msg = "#{ControllerScan.app_path(info.file)}:#{rails}: #{info.class_name} has the `new` action twice, def new and " \
-              "def new_action (line #{old}); keep one"
+        msg = "#{file}:#{rails}: #{owner} has the `new` action twice, def new and def new_action (line #{old}); keep one"
         raise ArgumentError, msg
       end
 

@@ -319,6 +319,10 @@ module Cybertrain
     # controller's path: a space is not in one.
     OWN_SCOPE = "cybertrain "
 
+    # What starts the scope of a count under a declaration's scope:, which no
+    # controller's path starts with either.
+    GIVEN_SCOPE = "scope "
+
     # Whether a count was made in the cache outside a declared limit, for
     # {.reset_all!}.
     @own_counts = false
@@ -456,10 +460,6 @@ module Cybertrain
         msg = "rate_limit scope: needs store: :cache (a store: :memory limit counts alone)"
         raise ArgumentError, msg
       end
-      if limit_scope.start_with?(RateLimit::OWN_SCOPE)
-        msg = "rate_limit scope: #{limit_scope.inspect} is the framework's; choose another"
-        raise ArgumentError, msg
-      end
       if rate_limit_named?(self, limit_name, limit_scope)
         msg = "rate_limit name: #{limit_name.inspect} is already taken in #{self.name}; give each limit of a controller its own name:"
         raise ArgumentError, msg
@@ -537,7 +537,7 @@ module Cybertrain
           raise ArgumentError, msg
         end
       end
-      place = limit.limit_scope.empty? ? controller_path : limit.limit_scope
+      place = limit.limit_scope.empty? ? controller_path : "#{RateLimit::GIVEN_SCOPE}#{limit.limit_scope}"
       scope = "#{place}:#{limit.limit_name}:#{key}"
       wait = 0
       if limit.memory_store?

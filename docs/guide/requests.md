@@ -311,7 +311,12 @@ end
   `Cybertrain::RecordNotFound` or an `ActionController::RoutingError` is a 404
   (`public/404.html`), an `ActionController::UnknownFormat` a 406, and what is
   not listed there a 500. Only a failed CSRF token differs, with 403 for
-  Rails' 422.
+  Rails' 422. An error that a handler raises itself answers the same way.
+- `rescue_from` takes a class's name as a String too. gen warns of a name it
+  finds no class for, since that line rescues nothing:
+  `"ActiveRecord::RecordNotFound"` is one, and is `Cybertrain::RecordNotFound`
+  here.
+- `logger` in a controller is `Cybertrain.logger`.
 
 ## Concerns and `helper_method`
 

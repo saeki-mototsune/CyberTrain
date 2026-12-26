@@ -46,7 +46,8 @@ module Cybertrain
     # concern_rate_limit_refs: a RateLimitRef per method the body's
     # `rate_limit` lines name with by:, with:, if: or unless: (the with:
     # names are in concern_callbacks too); concern_unread_includes: the
-    # module's `include`s of another shape (ControllerInfo#unread_includes).
+    # module's `include`s of another shape (ControllerInfo#unread_includes);
+    # concern_hidden_defs: the names of its methods that are not public.
     class ConcernInfo
       attr_reader :concern_file, :concern_name, :concern_line, :included_body,
                   :included_line_numbers, :class_method_lines,
@@ -54,7 +55,7 @@ module Cybertrain
                   :concern_ivars, :concern_callbacks, :concern_defs, :concern_def_errors, :concern_callback_decls,
                   :concern_lift_text,
                   :block_starts, :block_ends, :concern_layouts, :concern_rate_limit_refs,
-                  :concern_unread_includes
+                  :concern_unread_includes, :concern_hidden_defs
 
       def initialize(concern_file, concern_name, concern_line)
         @concern_file = concern_file
@@ -78,6 +79,7 @@ module Cybertrain
         @concern_layouts = ControllerScan.no_layout_decls
         @concern_rate_limit_refs = ControllerScan.no_rate_limit_refs
         @concern_unread_includes = Array.new(0) { "" }
+        @concern_hidden_defs = Array.new(0) { "" }
       end
 
       # The source the scan read.
@@ -264,6 +266,7 @@ module Cybertrain
         indents = Array.new(0) { 0 }
         module_lines = Array.new(0) { 0 }
         info = ConcernInfo.new(file, "", 0)
+        visibility = VisibilityReader.new
         found = false
         innermost = ""
         innermost_line = 0
@@ -339,7 +342,9 @@ module Cybertrain
           if Unread.include_line?(view.codes[i - 1].to_s.strip)
             info.concern_unread_includes << "#{i} #{view.code_of(i - 1, view.statement_end(i - 1))}"
           end
+          written = line
           line = line.sub(ControllerScan::VISIBILITY, "")
+          visibility.follow_line(view.codes[i - 1].to_s.strip, indent) unless line.start_with?("def ")
           if line.start_with?("def ")
             start = i
             text = line
@@ -352,6 +357,7 @@ module Cybertrain
             add_ivars(info, view, start - 1, i)
             unless line.start_with?("def self.") || HelperScan.setter?(text) || text.match(HelperScan::DEF_LINE).nil?
               info.concern_defs << def_of(file, start, text, info.concern_def_errors)
+              visibility.follow_def(info.concern_defs.last.name, written)
             end
             next
           end
@@ -362,6 +368,7 @@ module Cybertrain
         info = ConcernInfo.new(file, innermost, innermost_line) unless found
         info.read_from(lift.lift_text)
         info.name_callbacks
+        visibility.hidden_names.each { |n| info.concern_hidden_defs << n }
         info
       end
 

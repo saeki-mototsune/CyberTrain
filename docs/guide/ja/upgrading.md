@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: f06a9ffa2325abc485b789685bb1bdc7dc8e64d83b18cddcc32b5c09bf3c6caa
+source_sha256: ea774a79995c6359b7261a6196ad5a0ebce87d23a142ecbe31e9fca68994ec9a
 ---
 # アップグレード
 
@@ -184,12 +184,12 @@ cybertrain build
 - **skip に付けた `only: []` は、何も外しません。** これまでは、すべてのアクションで外していました。`allow_unauthenticated_access` と `skip_forgery_protection` も同じです。自分の既定値をそのまま渡すクラスメソッド `def self.allow_unauthenticated_access(only: [], except: [])` は、gen が拒否します。0.4 のジェネレーターが書いたものです。`only: nil, except: nil` と書いてください。空の `*actions` は gen には見えないので、そこでは `only:` を付けないでください。
 - **どこにも宣言のないコールバックの skip は拒否します。** 宣言より上に書いた skip も同じです。`raise: false` を足すか、行を消してください。すでにすべてのアクションで外してあるコールバックは、もう一度外せません。そのコントローラーへの最初のリクエストで例外になります。
 - **どの `rescue_from` も受けないエラーに、それぞれのステータスが付きました。** `RecordNotFound` は 500 ではなく、`public/404.html` とともに 404 を返し、エラーとして報告されません。生成された `rescue_from Cybertrain::RecordNotFound` は、残しても消してもかまいません。
-- **CSRF のチェックは、コントローラーの最初のコールバックになりました。** アプリケーションのどこかに `skip_forgery_protection` があると、`prepend_before_action` はその前に、トークンの誤ったリクエストでも実行されます。それでは困るものは `before_action` で宣言してください。そのとき、トークンの誤ったダイレクトアップロードは 403 を返します。
+- **CSRF のチェックは、コントローラーの最初のコールバックになりました。** アプリケーションのどこかに `skip_forgery_protection` があると、`prepend_before_action` はその前に、トークンの誤ったリクエストでも実行されます。それでは困るものは `before_action` で宣言してください。そのとき、トークンの誤ったダイレクトアップロードは 403 を返します。`protect_from_forgery` をどこに書いても、チェックの位置は変わりません（Rails ではその行の位置に移ります）。
 - **ブロックは、コントローラー自身として動きます。** クラスメソッドを名前だけで呼んでいるものは、`self.class.per_page` と書く必要があります。`{ |c| c.do_thing }` はこれまでどおり動きます。
 - **引数が一つの `rescue_from` のブロックは、コントローラーではなくエラーを受け取ります。** `{ |c, e| ... }` はこれまでどおり動きます。`with:` で指定したメソッドも、引数があればエラーを受け取ります。
 - コールバックを宣言するコンサーンの `class_methods` は、これまで何もしていませんでしたが、呼び出したコントローラーに宣言するようになりました。それでよいかを確かめてください。
 - これまで読み飛ばしていたものを、gen が拒否するようになりました：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、Symbol でもラムダでもない `if:`、クラス本体の `etag`、`included do` の外にあるコンサーンの宣言です。名前を並べて書くか、メソッドにしてください。
-- `def new_action` はこれからも使えます。一つのクラスに `def new` と両方を定義しないでください。`verify_authenticity_token` を自分で定義することもできません。
+- `def new_action` はこれからも使えます。一つのクラスに `def new` と両方を定義しないでください。`verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?`、`verified_request?` を自分で定義することもできません。どこからも呼ばれないので、gen が拒否します。
 - `ActionController` と `Rails` は、フレームワークのモジュールになりました。同じ名前のクラスやモジュールを自分で定義していれば、名前を変えてください。
 
 ### 0.6.1 から：環境

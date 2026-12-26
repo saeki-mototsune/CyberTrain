@@ -290,14 +290,70 @@ test "a class method whose default only: [] would skip nothing is refused, not r
                   "  def self.b(only: []) = before_action(:login, only: only)\n")
 end
 
+def new_refusal(info, infos, concerns = no_concerns)
+  assert_raises("ArgumentError") { Cybertrain::Gen::ControllerValidation.check_new_action(info, infos, concerns) }
+end
+
 test "both spellings of the new action in one class are refused, and a forgery check of its own" do
   validate = Cybertrain::Gen::ControllerValidation
   both = scan_controller("  def new = 1\n\n  def new_action = 2\n")
   assert_equal "#{SCAN_FILE}:2: PostsController has the `new` action twice, def new and def new_action (line 4); keep one",
-               assert_raises("ArgumentError") { validate.check_new_action(both) }
-  assert_nil validate.check_new_action(scan_controller("  def new = 1\n"))
+               new_refusal(both, [both])
+  one = scan_controller("  def new = 1\n")
+  assert_nil validate.check_new_action(one, [one], no_concerns)
+  hidden = scan_controller("  def new_action = 1\n\n  private\n\n  def new = 2\n")
+  assert_nil validate.check_new_action(hidden, [hidden], no_concerns)
   own = scan_controller("  private\n\n  def verify_authenticity_token = nil\n")
-  assert_includes assert_raises("ArgumentError") { validate.check_new_action(own) }, "4: def verify_authenticity_token: "
+  assert_includes new_refusal(own, [own]), "4: def verify_authenticity_token: "
+end
+
+test "a concern's new and forgery methods are judged as the class's" do
+  user = scan_controller("  include Form\n")
+  both = scan_concern("Form", "  def new = 1\n\n  def new_action = 2\n")
+  assert_equal "app/controllers/concerns/form.rb:4: Form has the `new` action twice, def new and def new_action (line 6); " \
+               "keep one", new_refusal(user, [user], [both])
+  check = scan_concern("Form", "  private\n\n  def verify_authenticity_token = nil\n")
+  assert_includes new_refusal(user, [user], [check]), "app/controllers/concerns/form.rb:6: def verify_authenticity_token: "
+end
+
+test "a private new over a parent's action is refused: the route would still reach it" do
+  parent = scan_controller("  def new = 1\n", "ApplicationController", "ActionController::Base")
+  kid = scan_controller("  private\n\n  def new = 2\n")
+  assert_includes new_refusal(kid, [parent, kid]), "#{SCAN_FILE}:4: def new is private here, but"
+end
+
+test "Rails' own methods of the forgery check are refused by name, with what to write" do
+  handled = scan_controller("  private\n\n  def handle_unverified_request\n    reset_session\n  end\n")
+  assert_equal "#{SCAN_FILE}:4: def handle_unverified_request: the framework checks the token itself and does not call this " \
+               "method; write protect_from_forgery with: :null_session (or :reset_session), or " \
+               "rescue_from ActionController::InvalidAuthenticityToken", new_refusal(handled, [handled])
+  ["protect_against_forgery?", "verified_request?"].each do |name|
+    info = scan_controller("  def #{name} = true\n")
+    assert_equal "#{SCAN_FILE}:2: def #{name}: the framework checks the token itself and does not call this method; " \
+                 "write skip_forgery_protection if: :name, or protect_from_forgery if: :name", new_refusal(info, [info])
+  end
+end
+
+test "rescue_from &:name is refused" do
+  assert_equal "2: rescue_from takes its handler as with: :name or as a block (got &:gone)",
+               refusal_of("  rescue_from KeyError, &:gone\n")
+  assert_includes refusal_of("  rescue_from(KeyError, &:gone)\n"), "2: rescue_from takes its handler"
+  scan_controller("  rescue_from(KeyError) { |e| head :not_found if [e].any?(&:nil?) }\n")
+end
+
+test "a String of rescue_from that names no class gen can find is warned of" do
+  info = scan_controller("  rescue_from \"Gone\", \"Billing::Declined\", KeyError, 'Lost', with: :a\n" \
+                         "  rescue_from \"ActiveRecord::RecordNotFound\", with: :a\n" \
+                         "  rescue_from \"ActionController::RoutingError\", \"KeyError\", \"::JSON::ParserError\", with: :a\n" \
+                         "  rescue_from \"Cybertrain::RecordNotFound\", with: :a\n")
+  gate = scan_concern("Gate", "  included do\n    rescue_from \"Nowhere\", with: :a\n  end\n")
+  assert_equal ["warning: #{SCAN_FILE}:2: rescue_from \"Lost\": gen finds no class of this name in app/, lib/ or config/, so " \
+                "the line may rescue nothing",
+                "warning: #{SCAN_FILE}:3: rescue_from \"ActiveRecord::RecordNotFound\": gen finds no class of this name in " \
+                "app/, lib/ or config/, so the line may rescue nothing; CyberTrain's is Cybertrain::RecordNotFound",
+                "warning: app/controllers/concerns/gate.rb:5: rescue_from \"Nowhere\": gen finds no class of this name in " \
+                "app/, lib/ or config/, so the line may rescue nothing"],
+               Cybertrain::Gen::RescueNames.warnings([info], [gate], ["Billing::Declined", "PostsController::Gone"])
 end
 
 Cybertrain::Test.run!

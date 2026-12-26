@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: a569cc8ac73b9d994ca29161927d8283a851366aa1a6b6d0534c393eb8d137d3
+source_sha256: 4a3bbceefbd5067ea3ac8ca6dc06ac0bbbff4fed79f0dae88156bce434123d86
 ---
 # Requêtes
 
@@ -211,7 +211,9 @@ end
 - `skip_before_action`, `skip_after_action` et `skip_around_action` écartent un callback déclaré au-dessus d’eux. gen refuse un nom que rien ne déclare, sauf si la ligne porte `raise: false`. `only: []` sur un skip n’écarte rien.
 - Un bloc ou une lambda s’exécute en tant que contrôleur&nbsp;: gen en fait une méthode privée. Il ne peut donc pas lire une variable locale du code qui l’entoure, comme un paramètre de la méthode de classe qui le déclare&nbsp;; gen refuse celui qui le fait, avec sa ligne, et veut des paramètres nommés (ni `it` ni `_1`).
 - gen lit les noms dans le texte, ce sont donc des Symbols écrits en toutes lettres&nbsp;: `before_action(*NAMES)` et `before_action(&:check)` sont refusés.
-- Une erreur qu’aucun `rescue_from` ne prend reçoit la même réponse que dans Rails&nbsp;: une `Cybertrain::RecordNotFound` ou une `ActionController::RoutingError` donne une 404 (`public/404.html`), une `ActionController::UnknownFormat` une 406, et ce qui n’a pas de statut prévu une 500. Seul un jeton CSRF refusé diffère, avec 403 au lieu du 422 de Rails.
+- Une erreur qu’aucun `rescue_from` ne prend reçoit la même réponse que dans Rails&nbsp;: une `Cybertrain::RecordNotFound` ou une `ActionController::RoutingError` donne une 404 (`public/404.html`), une `ActionController::UnknownFormat` une 406, et ce qui n’a pas de statut prévu une 500. Seul un jeton CSRF refusé diffère, avec 403 au lieu du 422 de Rails. Une erreur que le gestionnaire lève lui-même reçoit la même réponse.
+- `rescue_from` accepte aussi le nom d’une classe en String. gen avertit quand il ne trouve aucune classe de ce nom, puisque la ligne ne prend alors rien&nbsp;: `"ActiveRecord::RecordNotFound"` en est un exemple, et s’écrit ici `Cybertrain::RecordNotFound`.
+- `logger` dans un contrôleur est `Cybertrain.logger`.
 
 ## Concerns et `helper_method`
 

@@ -186,15 +186,35 @@ module Cybertrain
   # One rescue_from line. The exception classes are kept by name and
   # compared with the names of the raised class and its ancestors
   # (Controller.rescue_index); `exact` limits it to the raised class's own
-  # name.
+  # name. `scoped_names`: those a String gave, which may be a class inside
+  # the running controller or one of its parents.
   class RescueHandler
-    attr_reader :class_names, :with, :block, :exact
+    attr_reader :class_names, :scoped_names, :with, :block, :exact
 
-    def initialize(class_names, with, block, exact)
+    def initialize(class_names, scoped_names, with, block, exact)
       @class_names = class_names
+      @scoped_names = scoped_names
       @with = with
       @block = block
       @exact = exact
+    end
+
+    # Whether it names the exception class `name`; `owners` are the running
+    # controller and its parents.
+    def takes__callbacks?(name, owners)
+      return true if @class_names.include?(name)
+
+      i = 0
+      while i < @scoped_names.size
+        j = 0
+        while j < owners.size
+          return true if "#{owners[j]}::#{@scoped_names[i]}" == name
+
+          j += 1
+        end
+        i += 1
+      end
+      false
     end
   end
 end

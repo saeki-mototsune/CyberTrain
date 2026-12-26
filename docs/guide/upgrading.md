@@ -370,7 +370,8 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
   `skip_forgery_protection` somewhere in the application, a
   `prepend_before_action` runs before it, also for a request with a wrong
   token. Declare as `before_action` what must not. A direct upload with a wrong
-  token answers 403 there.
+  token answers 403 there. The check keeps this place wherever
+  `protect_from_forgery` stands; in Rails it moves to the line.
 - **A block runs as the controller.** One that calls a class method by its bare
   name needs `self.class.per_page`. `{ |c| c.do_thing }` works as before.
 - **A `rescue_from` block with one parameter gets the error**, not the
@@ -383,7 +384,9 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
   Symbol or lambda, `etag` in the class body, and a concern's declaration
   outside `included do`. Write the names out, or a method.
 - `def new_action` stays valid. Do not define both it and `def new` in a class,
-  and define no `verify_authenticity_token` of your own.
+  and define no `verify_authenticity_token`, `handle_unverified_request`,
+  `protect_against_forgery?` or `verified_request?` of your own: gen refuses
+  them, since nothing calls them.
 - `ActionController` and `Rails` are modules of the framework now. Rename a
   class or module of your own with one of these names.
 

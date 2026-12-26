@@ -38,6 +38,7 @@ what to write instead.
 | `before_save { ... }`, and a model's other callbacks with a block | the block runs with `self` as the record | the block takes it: `before_save { \|order\| order.normalize }` | how-it-works; D8; [example](#callback-blocks) | test/model.rb |
 | A controller's block or lambda that reads a local variable around it | a closure | refused by gen, which makes a method of the block; write a method, or keep the value in a constant | requests guide, "Callbacks"; D262; [example](#closures-in-a-controller) | test/gen_closure_lift.rb |
 | `ActionController::API` | no session unless the application adds it | the session, the cookies and the views are there; no CSRF check, as in Rails, so a controller that signs people in by the session declares `protect_from_forgery` | configuration guide; D127, D263; [example](#api-controllers) | test/controller_declarations_rails.rb |
+| `protect_from_forgery` below a `before_action` | the check runs where the line stands, unless `prepend: true` | the check runs before the other callbacks wherever the line stands, so the ones above it never see the session of a request that failed it, and its `if:` cannot read what they set | configuration guide; D127; [example](#where-the-csrf-check-runs) | test/controller_declarations_rails.rb |
 | `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D263; [example](#json-bodies) | test/controller_declarations_rails.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
 | `generates_token_for :x do ... end` | the block runs with `self` as the record; the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the block takes the record; the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
@@ -305,6 +306,21 @@ end
 class Api::BaseController < ActionController::API
   protect_from_forgery with: :exception
 end
+```
+
+### Where the CSRF check runs
+
+```ruby
+class ApplicationController < ActionController::Base
+  before_action :load_user
+  protect_from_forgery with: :null_session, unless: :token_user?
+end
+
+# Rails: load_user has run, from the visitor's session
+def token_user? = @token_user.present?
+
+# CyberTrain: it has not, so the condition reads the request
+def token_user? = request.header("authorization").to_s.start_with?("Bearer ")
 ```
 
 ### JSON bodies

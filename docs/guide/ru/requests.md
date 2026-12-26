@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: a569cc8ac73b9d994ca29161927d8283a851366aa1a6b6d0534c393eb8d137d3
+source_sha256: 4a3bbceefbd5067ea3ac8ca6dc06ac0bbbff4fed79f0dae88156bce434123d86
 ---
 # Запросы
 
@@ -207,7 +207,9 @@ end
 - `skip_before_action`, `skip_after_action` и `skip_around_action` убирают колбэк, объявленный выше них. Имя, которое нигде не объявлено, gen отклоняет, если в строке нет `raise: false`. `only: []` у пропуска ничего не пропускает.
 - Блок или лямбда выполняется от имени контроллера: gen делает из него приватный метод. Поэтому он не может читать локальную переменную окружающего кода, например параметр метода класса, который его объявляет; такой блок gen отклоняет с номером строки. Параметры блока должны быть названы (без `it` и `_1`).
 - gen читает имена из текста, поэтому это явно записанные Symbol: `before_action(*NAMES)` и `before_action(&:check)` отклоняются.
-- На ошибку, которую не берёт ни один `rescue_from`, ответ такой же, как в Rails: `Cybertrain::RecordNotFound` и `ActionController::RoutingError` дают 404 (`public/404.html`), `ActionController::UnknownFormat` — 406, а то, для чего статус не задан, — 500. Отличается только неверный CSRF-токен: 403 вместо 422 в Rails.
+- На ошибку, которую не берёт ни один `rescue_from`, ответ такой же, как в Rails: `Cybertrain::RecordNotFound` и `ActionController::RoutingError` дают 404 (`public/404.html`), `ActionController::UnknownFormat` — 406, а то, для чего статус не задан, — 500. Отличается только неверный CSRF-токен: 403 вместо 422 в Rails. На ошибку, которую вызывает сам обработчик, ответ такой же.
+- `rescue_from` принимает и имя класса в виде String. Если класса с таким именем gen не находит, он предупреждает, потому что такая строка ничего не перехватит: пример — `"ActiveRecord::RecordNotFound"`, здесь это `Cybertrain::RecordNotFound`.
+- `logger` в контроллере — это `Cybertrain.logger`.
 
 ## Concerns и `helper_method`
 

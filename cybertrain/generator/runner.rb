@@ -7,6 +7,7 @@ require "cybertrain/generator/controllers_emitter"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/concerns_emitter"
 require "cybertrain/generator/lifted_files"
+require "cybertrain/generator/rescue_names"
 require "cybertrain/generator/agent_emitter"
 require "cybertrain/generator/manifest"
 require "cybertrain/schema"
@@ -151,6 +152,9 @@ module Cybertrain
         helper_modules = HelperScan.scan_dir("#{root}/app/helpers")
         validated_controllers =
           ControllerValidation.validate_controllers(controllers, controller_concerns, helper_modules)
+        if RescueNames.any?(controllers, controller_concerns)
+          RescueNames.warnings(controllers, controller_concerns, RescueNames.defined_in(root)).each { |line| puts line }
+        end
         outputs << ["gen/controllers.rb",
                     ControllersEmitter.emit_validated(validated_controllers, jobs_page, controller_concerns)]
         infos = ModelScan.scan_dir("#{root}/app/models")

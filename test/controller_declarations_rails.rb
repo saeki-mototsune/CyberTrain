@@ -21,6 +21,8 @@ require "cybertrain/router"
 # The log lines have the time in them.
 Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
 
+Cybertrain::DB.connect(":memory:")
+
 CDR_TRAIL = []
 
 class CdrBase < ActionController::Base
@@ -66,16 +68,68 @@ class CdrResetController < CdrBase
   protect_from_forgery with: :reset_session
 end
 
-# The check stands where the line is written, unless prepended.
+# The check stays first wherever its line is written.
 class CdrOrderedController < CdrBase
   before_action { |_c| CDR_TRAIL << "first" }
   protect_from_forgery with: :exception
   before_action { |_c| CDR_TRAIL << "second" }
 end
 
-class CdrPrependedController < CdrBase
-  before_action { |_c| CDR_TRAIL << "first" }
-  protect_from_forgery with: :exception, prepend: true
+class CdrEarlierController < CdrOrderedController
+  prepend_before_action { |_c| CDR_TRAIL << "earlier" }
+end
+
+# The order `cybertrain generate authentication` makes: the concern's
+# callback reads the session, and the protection is declared below the
+# include.
+class CdrSignedController < CdrBase
+  before_action :resume_session
+
+  def who = render(plain: "cur=#{@cur} session=#{session[:seen]}")
+
+  def run_callback(name)
+    case name
+    when :resume_session then resume_session
+    else super
+    end
+  end
+
+  private
+
+  def resume_session
+    @cur = session[:seen]
+    CDR_TRAIL << "resumed #{@cur}"
+  end
+end
+
+class CdrSignedNullController < CdrSignedController
+  protect_from_forgery with: :null_session
+end
+
+class CdrSignedResetController < CdrSignedController
+  protect_from_forgery with: :reset_session, only: :who
+end
+
+class CdrSignedNullKidController < CdrSignedNullController
+  before_action { |_c| CDR_TRAIL << "kid" }
+  before_action :verify_authenticity_token
+end
+
+class CdrSignedSkippedController < CdrSignedController
+  skip_forgery_protection
+end
+
+class CdrSignedAgainController < CdrSignedSkippedController
+  protect_from_forgery with: :null_session
+end
+
+# An application's method of the check's name is not run in its place.
+class CdrStandInController < CdrBase
+  skip_forgery_protection only: :show
+
+  private
+
+  def verify_authenticity_token = nil
 end
 
 class CdrConditionController < CdrBase
@@ -161,7 +215,12 @@ cdr_draw("/null_kid") { |ctx| CdrNullKidController.new(ctx).process(:write) { |c
 cdr_draw("/null_kid_ping") { |ctx| CdrNullKidController.new(ctx).process(:ping) { |c| c.ping } }
 cdr_draw("/reset") { |ctx| CdrResetController.new(ctx).process(:show) { |c| c.show } }
 cdr_draw("/ordered") { |ctx| CdrOrderedController.new(ctx).process(:ping) { |c| c.ping } }
-cdr_draw("/prepended") { |ctx| CdrPrependedController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/earlier") { |ctx| CdrEarlierController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/signed_null") { |ctx| CdrSignedNullController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/signed_reset") { |ctx| CdrSignedResetController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/signed_null_kid") { |ctx| CdrSignedNullKidController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/signed_again") { |ctx| CdrSignedAgainController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/stand_in") { |ctx| CdrStandInController.new(ctx).process(:ping) { |c| c.ping } }
 cdr_draw("/condition") { |ctx| CdrConditionController.new(ctx).process(:ping) { |c| c.ping } }
 cdr_draw("/skip_if") { |ctx| CdrSkipIfController.new(ctx).process(:ping) { |c| c.ping } }
 cdr_draw("/skip_name") { |ctx| CdrSkipNameController.new(ctx).process(:write) { |c| c.write } }
@@ -223,13 +282,24 @@ test "with: :reset_session empties the visitor's session" do
   assert_equal "seen= notice= theme=dark", client.get("/show").body
 end
 
-test "the check stands where it is declared; prepend: true puts it first" do
+test "the check stays first in the chain; a later prepend_before_action goes before it" do
   CDR_TRAIL.clear
   assert_equal REJECTED, cdr_post("/ordered")
-  assert_equal ["first"], CDR_TRAIL
-  CDR_TRAIL.clear
-  assert_equal REJECTED, cdr_post("/prepended")
   assert_equal [], CDR_TRAIL
+  assert_equal REJECTED, cdr_post("/earlier")
+  assert_equal ["earlier"], CDR_TRAIL
+end
+
+test "no callback above protect_from_forgery sees the visitor's session of a failed request" do
+  %w[/signed_null /signed_reset /signed_null_kid /signed_again].each do |path|
+    CDR_TRAIL.clear
+    assert_equal "200 cur= session=", cdr_post(path)
+    assert_equal "resumed ", CDR_TRAIL[0]
+  end
+end
+
+test "an application's verify_authenticity_token does not stand in for the check" do
+  assert_equal REJECTED, cdr_post("/stand_in")
 end
 
 test "the conditions of protect_from_forgery and of a skip decide per request" do
@@ -375,6 +445,33 @@ test "rescue_from takes several classes, and names as Strings" do
   assert_equal "400 query", cdr_answer(c)
 end
 
+# A String names a class of the running controller, or of a parent of its.
+class CdrNamesController < ActionController::Base
+  class Spent < StandardError; end
+
+  rescue_from("Lost", "Spent") { |c, e| c.render plain: "#{e.class.name}: #{e.message}", status: 410 }
+
+  def view_assigns = {}
+end
+
+class CdrNamesKidController < CdrNamesController
+  class Lost < StandardError; end
+
+  rescue_from("::Spent") { |c, _e| c.render plain: "top level only", status: 410 }
+
+  def lost = raise(Lost, "map")
+  def spent = raise(CdrNamesController::Spent, "coin")
+end
+
+test "a String of rescue_from is looked up in the running controller and its parents" do
+  c = CdrNamesKidController.new(cdr_context)
+  c.process(:lost) { |x| x.lost }
+  assert_equal "410 CdrNamesKidController::Lost: map", cdr_answer(c)
+  c = CdrNamesKidController.new(cdr_context)
+  c.process(:spent) { |x| x.spent }
+  assert_equal "410 CdrNamesController::Spent: coin", cdr_answer(c)
+end
+
 test "rescue_from refuses a line without a handler, and what is no class" do
   e = assert_raises("ArgumentError") { CdrRescuesController.rescue_from(CdrTeapot) }
   assert_equal "Need a handler. Pass the with: keyword argument or provide a block.", e
@@ -432,6 +529,40 @@ test "the 404 drops a redirect written before it, and a rescue_from still comes 
   assert_equal "404 own: Couldn't find Post with id=9", cdr_answer(c)
 end
 
+class CdrReraisesController < CdrRaisesController
+  rescue_from(Cybertrain::RecordNotFound) { |_c, e| raise e }
+  rescue_from CdrTeapot, with: :not_found
+  rescue_from(ActionController::TooManyRequests) { |_c, _e| raise ActionController::BadRequest, "said" }
+  rescue_from(ActionController::UnknownFormat) { |_c, _e| raise CdrKettle, "boils" }
+
+  def run_callback(name)
+    case name
+    when :not_found then not_found
+    else super
+    end
+  end
+
+  private
+
+  def not_found = raise(ActionController::RoutingError, "Not here: 9")
+end
+
+test "what a rescue handler raises has its status too, and its message stays out of the body" do
+  c = CdrReraisesController.new(cdr_context)
+  c.process(:record) { |x| x.record }
+  assert_equal "404 Not Found", cdr_answer(c)
+  c = CdrReraisesController.new(cdr_context)
+  c.process(:other) { |x| x.other }
+  assert_equal "404 Not Found", cdr_answer(c)
+  c = CdrReraisesController.new(cdr_context)
+  c.process(:many) { |x| x.many }
+  assert_equal "400 said", cdr_answer(c)
+  assert_raises("CdrKettle") do
+    c = CdrReraisesController.new(cdr_context)
+    c.process(:format) { |x| x.format }
+  end
+end
+
 test "the 404 is logged as a client's error" do
   out = StringIO.new
   before = Cybertrain.logger
@@ -485,17 +616,32 @@ test "a reached limit goes to a rescue_from of TooManyRequests" do
 end
 
 test "rate_limit keeps scope: and name:, and refuses what it cannot honour" do
-  limits = Cybertrain::RateLimit.all
-  assert_equal ["searches ", "searches long"],
-               limits[limits.size - 2, 2].map { |l| "#{l.limit_scope} #{l.limit_name}" }
+  limits = Cybertrain::RateLimit.all.select { |l| l.limit_scope == "searches" }
+  assert_equal ["searches ", "searches long"], limits.map { |l| "#{l.limit_scope} #{l.limit_name}" }
   e = assert_raises("ArgumentError") { CdrScopedController.rate_limit(to: 1, within: 1, scope: "searches") }
   assert_includes e, "is already taken in CdrScopedController"
   e = assert_raises("ArgumentError") { CdrScopedController.rate_limit(to: 1, within: 1, scope: "a:b") }
   assert_equal "rate_limit scope: may not contain \":\" (got \"a:b\")", e
   e = assert_raises("ArgumentError") { CdrScopedController.rate_limit(to: 1, within: 1, scope: "a", store: :memory) }
   assert_includes e, "needs store: :cache"
-  e = assert_raises("ArgumentError") { CdrScopedController.rate_limit(to: 1, within: 1, scope: "cybertrain token") }
-  assert_includes e, "is the framework's"
+end
+
+# A scope: that reads like a controller's path is not that controller's.
+class CdrPathController < ActionController::Base
+  rate_limit to: 1, within: 60
+  rate_limit to: 1, within: 60, scope: "cdr_path"
+
+  def view_assigns = {}
+  def index = render(plain: "ok")
+end
+
+test "an explicit scope: counts apart from the controller of that path" do
+  c = CdrPathController.new(cdr_context)
+  c.process(:index) { |x| x.index }
+  assert_equal "200 ok", cdr_answer(c)
+  c = CdrPathController.new(cdr_context)
+  c.process(:index) { |x| x.index }
+  assert_equal 429, cdr_status(c)
 end
 
 # --- allow_browser ----------------------------------------------------------------
@@ -546,6 +692,28 @@ test "helper and wrap_parameters false are declarations; the rest is refused" do
   assert_includes e, "helper takes no block"
   e = assert_raises("ArgumentError") { CdrPlainController.wrap_parameters(:post) }
   assert_includes e, "wrap_parameters takes false"
+end
+
+class CdrLoggingController < ActionController::Base
+  def view_assigns = {}
+
+  def index
+    logger.info("from the action")
+    render plain: "logged"
+  end
+end
+
+test "logger is Cybertrain.logger, in an action and in the class" do
+  out = StringIO.new
+  before = Cybertrain.logger
+  Cybertrain.logger = Cybertrain::Logger.new(out)
+  c = CdrLoggingController.new(cdr_context)
+  c.process(:index) { |x| x.index }
+  CdrLoggingController.logger.info("from the class")
+  Cybertrain.logger = before
+  assert_equal "200 logged", cdr_answer(c)
+  assert_includes out.string, "from the action"
+  assert_includes out.string, "from the class"
 end
 
 test "Rails.env and Rails.logger are CyberTrain's" do

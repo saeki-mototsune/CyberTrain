@@ -204,6 +204,8 @@ test "emit writes CybertrainJobsController after the scanned controllers when a 
     # rows in Cybertrain::JobsPage, in the application's layout, behind its
     # before_action and CSRF protection.
     class CybertrainJobsController < ApplicationController
+      # Whatever ApplicationController says of the CSRF check, these buttons have it.
+      protect_from_forgery with: :exception
       before_action :require_admin
 
       def run_callback(name)
@@ -250,7 +252,7 @@ end
 test "without before_action: the jobs controller has no callback and the generator warns" do
   page = Cybertrain::Gen::JobsPageSpec.new("/ops/queue", "")
   source = Cybertrain::Gen::ControllersEmitter.emit([], page)
-  assert_includes source, "class CybertrainJobsController < ApplicationController\n  def index\n    render html: Cybertrain::JobsPage.page_html(self, \"/ops/queue\")\n  end\n"
+  assert_includes source, "  protect_from_forgery with: :exception\n\n  def index\n    render html: Cybertrain::JobsPage.page_html(self, \"/ops/queue\")\n  end\n"
   refute source.include?("  before_action :"), "no before_action line"
   refute source.include?("skip_before_action"), "no skip"
   refute source.include?("run_callback"), "no run_callback"
@@ -263,7 +265,9 @@ end
 # guard runs after every inherited callback (Rails' order), whatever its
 # name; with it, that one inherited callback is skipped, before the guard.
 test "jobs_page skip_before_action: is written only when given" do
-  head = "class CybertrainJobsController < ApplicationController\n"
+  head = "class CybertrainJobsController < ApplicationController\n" \
+         "  # Whatever ApplicationController says of the CSRF check, these buttons have it.\n" \
+         "  protect_from_forgery with: :exception\n"
   explicit = Cybertrain::Gen::ControllersEmitter.emit([], Cybertrain::Gen::JobsPageSpec.new("/admin/jobs", "require_admin", "require_authentication"))
   assert_includes explicit, "#{head}  # jobs_page's skip_before_action: (config/routes.rb): require_authentication\n" \
                             "  # does not run here, so :require_admin alone decides who sees the page.\n" \
@@ -995,18 +999,54 @@ test "a class with def new gets the new_action the routes call, one with a conce
   assert_equal "\n  def new_action = self.new\n", emitter.new_action_source(user, [user], [form])
 end
 
-test "controllers under ActionController::API defer the CSRF check, and a jobs page under one declares it" do
+test "a new that is not public is no action" do
+  emitter = Cybertrain::Gen::ControllersEmitter
+  none = Cybertrain::Gen::ConcernScan.no_concern_infos
+  written = lambda do |body|
+    info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/posts_controller.rb",
+                                                       "class PostsController < ApplicationController\n#{body}end\n")
+    emitter.new_action_source(info, [info], none) != ""
+  end
+  assert_equal false, written.call("  private\n\n  def new\n    1\n  end\n")
+  assert_equal false, written.call("  protected # for the form\n\n  def new = 1\n")
+  assert_equal false, written.call("  private def new = 1\n")
+  assert_equal false, written.call("  def new = 1\n  private :new\n")
+  assert_equal false, written.call("  def new = 1\n  private(:edit, :new)\n")
+  assert_equal false, written.call("  class << self\n    def new\n      1\n    end\n  end\n")
+  assert_equal true, written.call("  class Row\n    private\n\n    def new\n    end\n  end\n\n  def new = 1\n")
+  assert_equal true, written.call("  def new = 1\n\n  class Row\n    def new\n    end\n  end\n")
+  assert_equal true, written.call("  private\n\n  def a = 1\n\n  public\n\n  def new = 1\n")
+  assert_equal true, written.call("  def new\n    private = 1\n    private\n  end\n")
+  assert_equal true, written.call("  private\n\n  public def new = 1\n\n  def b = 1\n")
+  assert_equal true, written.call("  private :other\n  private_constant :A\n  class Gone < StandardError; end\n  def new = 1\n")
+
+  user = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/users_controller.rb",
+                                                     "class UsersController < ApplicationController\n  include Form\n  include Late\nend\n")
+  form = Cybertrain::Gen::ConcernScan.scan_source("app/controllers/concerns/form.rb",
+                                                  "module Form\n  extend ActiveSupport::Concern\n\n  private\n\n  def new = 1\nend\n")
+  late = Cybertrain::Gen::ConcernScan.scan_source("app/controllers/concerns/late.rb",
+                                                  "module Late\n  extend ActiveSupport::Concern\n\n  def new_action = 1\nend\n")
+  open = Cybertrain::Gen::ConcernScan.scan_source("app/controllers/concerns/form.rb",
+                                                  "module Form\n  extend ActiveSupport::Concern\n\n  def new = 1\n\n  private\n\n  def a = 1\nend\n")
+  assert_equal "", emitter.new_action_source(user, [user], [form])
+  assert_equal "\n  def new_action = self.new\n", emitter.new_action_source(user, [user], [open])
+  # The module included last answers.
+  assert_equal "", emitter.new_action_source(user, [user], [open, late])
+end
+
+test "controllers under ActionController::API defer the CSRF check; the jobs page always declares it" do
   api = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/application_controller.rb",
                                                     "class ApplicationController < ActionController::API\nend\n")
   page = Cybertrain::Gen::JobsPageSpec.new("/jobs", "guard")
   source = Cybertrain::Gen::ControllersEmitter.emit([api], page)
-  assert_includes source, "class CybertrainJobsController < ApplicationController\n  protect_from_forgery with: :exception, prepend: true\n"
+  assert_includes source, "have it.\n  protect_from_forgery with: :exception\n  before_action :guard\n"
   assert source.end_with?("# ApplicationController: ActionController::API controllers check no CSRF token,\n" \
                           "# every other one does (docs/design.md D127).\nCybertrain::CsrfProtection.defer!\n")
   base = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/application_controller.rb",
-                                                     "class ApplicationController < ActionController::Base\nend\n")
+                                                     "class ApplicationController < ActionController::Base\n" \
+                                                     "  protect_from_forgery with: :null_session, except: :retry\nend\n")
   source = Cybertrain::Gen::ControllersEmitter.emit([base], page)
-  assert !source.include?("protect_from_forgery")
+  assert_includes source, "have it.\n  protect_from_forgery with: :exception\n  before_action :guard\n"
   assert !source.include?("defer!")
 end
 

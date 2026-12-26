@@ -202,6 +202,10 @@ module Cybertrain
         define "controllers.csrf", :rewrite, :M, doc: controller,
           found: "`protect_from_forgery` with `using:`, `store:` or a class of the application",
           write: "`with: :exception`, `:null_session` or `:reset_session`: a token kept in the session is what is checked"
+        define "controllers.forgery_method", :rewrite, :S, doc: controller,
+          found: "a method that replaces Rails' forgery check (`handle_unverified_request`, `verified_request?`, ...)",
+          write: "`protect_from_forgery with:`, `rescue_from ActionController::InvalidAuthenticityToken`, or " \
+                 "`skip_forgery_protection if: :name`: gen refuses the method, which nothing would call"
         define "controllers.wrap_parameters", :rewrite, :M, doc: routing,
           found: "`wrap_parameters`",
           write: "delete all but `wrap_parameters false`: a JSON body is not wrapped, so clients send `{\"article\": {...}}`, or the action " \
@@ -472,9 +476,6 @@ module Cybertrain
           found: "an error of `ActionController` that does not exist here",
           write: "`BadRequest`, `ParameterMissing`, `RoutingError`, `UnknownFormat`, `InvalidAuthenticityToken` and " \
                  "`TooManyRequests` exist; for another, `render plain: \"...\", status: :bad_request`"
-        define "controllers.logger", :rewrite, :S, doc: "cybertrain/logger.rb",
-          found: "`logger` in a controller",
-          write: "`Rails.logger`"
         define "controllers.database_error", :rewrite, :S, doc: "cybertrain/db/error.rb",
           found: "another error of Active Record",
           write: "`Cybertrain::DB::Error` or one of its subclasses, `Cybertrain::StaleObjectError`"

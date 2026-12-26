@@ -140,6 +140,7 @@ FILES = {
       rescue_from(Post::Gone) { head :gone }
       rescue_from(Post::Gone) { render plain: _1.message } #= callback_block
       rescue_from Post::Gone, Post::Closed, with: :gone
+      rescue_from Post::Gone, &:gone #= callback_object
 
       def self.members_only(**options)
         before_action :sign_in, **options
@@ -161,6 +162,7 @@ FILES = {
       def sign_in_first = nil
       def in_zone = yield
       def gone = head(:gone)
+      def handle_unverified_request = head(:gone) #= forgery_method
     end
   RUBY
   "app/controllers/concerns/shared.rb" => <<~'RUBY',
@@ -474,7 +476,7 @@ FILES = {
         Post::Gone.new
         I18n.locale
         JSON.generate({})
-        logger.info "Hi" #= logger
+        logger.info "Hi"
         Rails.logger.info "Hi"
         Rails.cache.read("a") #= cache
         Rails.env.production?

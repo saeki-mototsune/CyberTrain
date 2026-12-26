@@ -159,7 +159,7 @@ module Cybertrain
           reset_session: "reset_session", no_store: "no_store", http_cache_forever: "no_store",
           permissions_policy: "policy_macro", content_security_policy_report_only: "policy_macro",
           polymorphic_path: "polymorphic", polymorphic_url: "polymorphic", url_for: "polymorphic",
-          main_app: "main_app", helpers: "helpers_proxy", view_context: "helpers_proxy", logger: "logger",
+          main_app: "main_app", helpers: "helpers_proxy", view_context: "helpers_proxy",
           controller_name: "controller_name",
           set_page_and_extract_portion_from: "pagination", pagy: "pagination"
         }.freeze
@@ -175,6 +175,8 @@ module Cybertrain
         # The declarations whose blocks and lambdas gen makes methods of.
         CLOSURES = (CALLBACKS + %i[rescue_from rate_limit allow_browser layout protect_from_forgery
                                    skip_forgery_protection]).freeze
+        FORGERY_METHODS = %i[verify_authenticity_token handle_unverified_request protect_against_forgery?
+                             verified_request?].freeze
         FORGERY_WITH = %w[exception null_session reset_session].freeze
 
         REQUEST = {
@@ -365,6 +367,7 @@ module Cybertrain
 
         def read_def(node)
           add("url_options", node) if node.name == :default_url_options
+          add("forgery_method", node) if node.receiver.nil? && FORGERY_METHODS.include?(node.name)
           add("concern_shape", node) if node.name == :included && node.receiver.is_a?(Prism::SelfNode)
           supers = node.receiver ? [] : Ast.each(node.body).select { |n| super?(n) }
           supers.each { |n| add("super", n) }
@@ -492,6 +495,7 @@ module Cybertrain
           add("callback_block", call) if CLOSURES.include?(call.name) && closures(call, options).any? { |c| bound?(c) }
           case call.name
           when *CALLBACKS then callback(call, options)
+          when :rescue_from then add("callback_object", call) if call.block.is_a?(Prism::BlockArgumentNode)
           when :protect_from_forgery then add("csrf", call) unless own_forgery?(options)
           when :wrap_parameters
             add("wrap_parameters", call) unless Ast.positional(call).first.is_a?(Prism::FalseNode)

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: f06a9ffa2325abc485b789685bb1bdc7dc8e64d83b18cddcc32b5c09bf3c6caa
+source_sha256: ea774a79995c6359b7261a6196ad5a0ebce87d23a142ecbe31e9fca68994ec9a
 ---
 # Mise à jour
 
@@ -208,12 +208,12 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 - **`only: []` sur un skip n’écarte rien**&nbsp;; il écartait le callback pour toutes les actions. Cela vaut aussi pour `allow_unauthenticated_access` et `skip_forgery_protection`. gen refuse une méthode de classe qui transmet sa propre valeur par défaut, `def self.allow_unauthenticated_access(only: [], except: [])`, que le générateur de 0.4 écrivait&nbsp;: écrivez `only: nil, except: nil`. Il ne peut pas voir qu’un `*actions` est vide&nbsp;: n’y mettez pas de `only:`.
 - **Un skip d’un callback que rien ne déclare est refusé**, tout comme un skip écrit au-dessus de la déclaration. Ajoutez `raise: false`, ou supprimez la ligne. Un callback déjà écarté pour toutes les actions ne peut pas l’être de nouveau&nbsp;: la première requête vers le contrôleur lève une erreur.
 - **Une erreur qu’aucun `rescue_from` ne prend a son propre statut**&nbsp;: `RecordNotFound` donne une 404 avec `public/404.html`, et non plus une 500, et n’est pas signalée comme une erreur. Le `rescue_from Cybertrain::RecordNotFound` généré peut rester ou disparaître.
-- **La vérification CSRF est le premier callback du contrôleur.** Avec un `skip_forgery_protection` quelque part dans l’application, un `prepend_before_action` s’exécute avant elle, même pour une requête dont le jeton est faux. Déclarez avec `before_action` ce qui ne doit pas le faire. Un envoi direct avec un jeton faux donne alors une 403.
+- **La vérification CSRF est le premier callback du contrôleur.** Avec un `skip_forgery_protection` quelque part dans l’application, un `prepend_before_action` s’exécute avant elle, même pour une requête dont le jeton est faux. Déclarez avec `before_action` ce qui ne doit pas le faire. Un envoi direct avec un jeton faux donne alors une 403. La vérification garde cette place où que se trouve `protect_from_forgery`&nbsp;; dans Rails, elle se déplace à la ligne.
 - **Un bloc s’exécute en tant que contrôleur.** Celui qui appelle une méthode de classe par son seul nom a besoin de `self.class.per_page`. `{ |c| c.do_thing }` fonctionne comme avant.
 - **Un bloc de `rescue_from` à un seul paramètre reçoit l’erreur**, et non le contrôleur. `{ |c, e| ... }` fonctionne comme avant. Une méthode nommée par `with:` qui a un paramètre reçoit l’erreur aussi.
 - Les `class_methods` d’un concern qui déclarent des callbacks ne faisaient rien&nbsp;; elles les déclarent maintenant dans le contrôleur qui les appelle. Vérifiez que c’est ce que vous voulez.
 - gen refuse ce qu’il laissait passer&nbsp;: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, un `if:` qui n’est ni un Symbol ni une lambda, `etag` dans le corps de la classe, et la déclaration d’un concern en dehors de `included do`. Écrivez les noms en toutes lettres, ou une méthode.
-- `def new_action` reste valable. Ne définissez pas à la fois cette méthode et `def new` dans une classe, et ne définissez pas votre propre `verify_authenticity_token`.
+- `def new_action` reste valable. Ne définissez pas à la fois cette méthode et `def new` dans une classe, et ne définissez ni `verify_authenticity_token`, ni `handle_unverified_request`, ni `protect_against_forgery?`, ni `verified_request?`&nbsp;: gen les refuse, car rien ne les appelle.
 - `ActionController` et `Rails` sont maintenant des modules du framework. Renommez une classe ou un module à vous qui porte l’un de ces noms.
 
 ### Depuis 0.6.1&nbsp;: environnements

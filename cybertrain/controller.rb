@@ -801,9 +801,16 @@ module Cybertrain
     # this controller and its subclasses. Every controller is protected
     # without it: the check is the first callback of the chain, named
     # `verify_authenticity_token` as in Rails, and a failed one answers 403.
-    # This line declares that callback again, so it takes the check's place
-    # in the chain (`prepend: true` keeps it first), its `with:` and its
-    # conditions, as in Rails.
+    # This line gives the check its `with:`, its actions and its conditions.
+    #
+    # The check stays the first callback wherever the line is written, with
+    # or without `prepend: true`; only a `prepend_before_action` below the
+    # line, or in a subclass, goes before it. In Rails the check moves to the
+    # line's place unless it says `prepend: true`, so callbacks above it run
+    # first and may take the user from the session of a forged request, which
+    # `with: :null_session` then no longer keeps out. An `if:` or `unless:`
+    # is therefore asked before the other callbacks have run: let it read the
+    # request, not a variable a callback sets.
     #
     #     class ApplicationController < ActionController::Base
     #       protect_from_forgery with: :exception, prepend: true
@@ -813,8 +820,7 @@ module Cybertrain
     #   without one, 403.
     # - `with: :null_session`: the action runs, with an empty session, flash
     #   and cookies that are not written back. For an API that checks a
-    #   credential of its own: what an earlier callback read from the real
-    #   session (the current user) stays read.
+    #   credential of its own.
     # - `with: :reset_session`: the visitor's session is emptied and the
     #   action runs.
     #
@@ -831,7 +837,7 @@ module Cybertrain
     # @param if [Symbol, Array<Symbol>] check when these methods answer true
     # @param unless [Symbol, Array<Symbol>] check when these methods answer
     #   false
-    # @param prepend [Boolean] put the check first in the chain
+    # @param prepend [Boolean] taken for Rails' sake: the check is always first
     # @return [nil]
     # @raise [ArgumentError] for another `with:` or `store:`
     # @api public
@@ -859,6 +865,7 @@ module Cybertrain
       # The protection every controller has: CsrfProtection answers itself.
       plain = strategy != :null_session && strategy != :reset_session && if_names.empty? && unless_names.empty?
       CsrfProtection.defer! unless plain && !cb.lists_actions?
+      # prepend: changes nothing: {.chain_for} puts the check first anyway.
       add_callback_line(CallbackLine.new(prepend ? :prepend : :append, [cb], false))
     end
 
@@ -977,9 +984,10 @@ module Cybertrain
               "`spin run gen` makes a method of a lambda (run it)"
         raise ArgumentError, msg
       end
-      names = Controller.rescue_names__callbacks(self.name, klasses)
+      scoped = Array.new(0) { "" }
+      names = Controller.rescue_names__callbacks(klasses, scoped)
       list = (RESCUES[self.name] ||= [])
-      handler = RescueHandler.new(names, with, block, exact)
+      handler = RescueHandler.new(names, scoped, with, block, exact)
       list.insert(Controller.take_insert_index(CONCERN_RESCUE_AT, self.name, list.size), handler)
       # CsrfProtection would answer before the handler is asked.
       CsrfProtection.defer! if names.include?("Cybertrain::InvalidAuthenticityToken")
@@ -994,15 +1002,17 @@ module Cybertrain
       end
     end
 
-    # The names a rescue_from line compares. A String may be the name the
-    # class has inside the controller (`"Gone"` of `PostsController::Gone`),
-    # one of spinel-http's under the name cybertrain/http gives it, or one of
-    # {RESCUE_NAMES}: an alias's class answers with its own name.
-    # @param owner [String] the controller's name
+    # The names a rescue_from line compares. A String may be one of
+    # spinel-http's under the name cybertrain/http gives it, or one of
+    # {RESCUE_NAMES}: an alias's class answers with its own name. One without
+    # a leading "::" goes into `scoped` too: it may be the name the class has
+    # inside the running controller or a parent of its (`"Gone"` of
+    # `PostsController::Gone`), as in Rails.
     # @param klasses [Array<Class, String>]
+    # @param scoped [Array<String>]
     # @return [Array<String>]
     # @api private
-    def self.rescue_names__callbacks(owner, klasses)
+    def self.rescue_names__callbacks(klasses, scoped)
       out = Array.new(0) { "" }
       raise ArgumentError, "rescue_from takes at least one exception class" if klasses.empty?
 
@@ -1012,7 +1022,7 @@ module Cybertrain
           name = klass.delete_prefix("::")
           out << RESCUE_NAMES.fetch(name, name)
           out << "SpinelHttp::#{name.delete_prefix("Cybertrain::")}" if name.start_with?("Cybertrain::")
-          out << "#{owner}::#{name}" unless klass.start_with?("::")
+          scoped << name unless klass.start_with?("::")
         when Class then out << klass.name.to_s
         else
           msg = "#{klass.inspect} must be an Exception class or a String referencing an Exception class"
@@ -1079,7 +1089,8 @@ module Cybertrain
     # The callbacks that apply to klass in the order of the chain:
     # {.callback_lines} played back as ActiveSupport's CallbackChain does,
     # after the forgery check, which every controller starts with
-    # (ActionController::API's do not).
+    # (ActionController::API's do not) and which stays first when declared
+    # again.
     # @param klass [Class]
     # @return [Array<Callback>]
     # @raise [ArgumentError] for a skip of a callback that nothing declared
@@ -1094,14 +1105,17 @@ module Cybertrain
         callbacks = line.line_callbacks
         j = 0
         while j < callbacks.size
-          case line.line_op
-          when :skip then Controller.skip_in_chain(chain, callbacks[j], line.line_required?)
-          when :prepend
-            Controller.drop_duplicate(chain, callbacks[j])
-            chain.insert(0, callbacks[j])
+          if line.line_op == :skip
+            Controller.skip_in_chain(chain, callbacks[j], line.line_required?)
           else
             Controller.drop_duplicate(chain, callbacks[j])
-            chain << callbacks[j]
+            # The forgery check goes first wherever it is declared: a callback
+            # before it would read the session of a request that failed it.
+            if line.line_op == :prepend || callbacks[j].forgery_check?
+              chain.insert(0, callbacks[j])
+            else
+              chain << callbacks[j]
+            end
           end
           j += 1
         end
@@ -1143,21 +1157,6 @@ module Cybertrain
         i += 1
       end
       true
-    end
-
-    # Whether klass has no forgery check for `action`, whatever the
-    # conditions of a skip or of protect_from_forgery say.
-    # @param klass [Class]
-    # @param action [Symbol]
-    # @return [Boolean]
-    # @api private
-    def self.forgery_protection_skipped?(klass, action)
-      chain = Controller.chain_for(klass)
-      at = Controller.chain_index(chain, :before, Callback::FORGERY_CHECK)
-      return true if at < 0 || !chain[at].applies?(action)
-
-      chain[at].narrowed_by.each { |skip| return true if skip.lists_actions? && skip.applies?(action) }
-      false
     end
 
     # The index in chain of the callback with this kind and name, -1 for
@@ -1247,14 +1246,16 @@ module Cybertrain
     # class wins over one of its parent wherever each was declared, and an
     # `exact:` handler is a candidate for the first name only. Among
     # handlers of one class the first in `handlers` wins.
-    def self.rescue_index(handlers, names)
+    # `owners`: the running controller and its parents ({.lineage}), where
+    # the Strings of a rescue_from are looked up.
+    def self.rescue_index(handlers, names, owners)
       d = 0
       while d < names.size
         name = names[d]
         i = 0
         while i < handlers.size
           h = handlers[i]
-          return i if (d == 0 || !h.exact) && h.class_names.include?(name)
+          return i if (d == 0 || !h.exact) && h.takes__callbacks?(name, owners)
 
           i += 1
         end
@@ -1322,6 +1323,18 @@ module Cybertrain
     # @return [Response]
     # @api public
     attr_reader :response
+
+    # {Cybertrain.logger}, as in Rails.
+    # @example
+    #   logger.info("imported #{count} rows")
+    # @return [Cybertrain::Logger]
+    # @api public
+    def logger = Cybertrain.logger
+
+    # {Cybertrain.logger}, for the class body and a class method.
+    # @return [Cybertrain::Logger]
+    # @api public
+    def self.logger = Cybertrain.logger
 
     # The request parameters: the query string, a urlencoded form, multipart
     # or JSON body and the route's `:id`-style segments (in that order, later
@@ -2626,7 +2639,7 @@ module Cybertrain
       if name.nil?
         cb.block.call(self)
       elsif cb.forgery_check?
-        verify_authenticity_token
+        verify_token__callbacks
       else
         run_callback(name)
       end
@@ -2635,7 +2648,9 @@ module Cybertrain
     # The first callback of every chain ({.protect_from_forgery}): what
     # becomes of a request whose CSRF token failed and that CsrfProtection
     # passed on (docs/design.md D127). Nothing for any other request.
-    def verify_authenticity_token
+    # Under a name no application has: its own `verify_authenticity_token`
+    # is not run in the check's place.
+    def verify_token__callbacks
       return nil unless @ctx.forgery_failed
 
       case Controller.forgery_strategy__callbacks(self.class)
@@ -2652,6 +2667,10 @@ module Cybertrain
       end
       nil
     end
+
+    # Rails' name of the check, for a method of the application that calls it
+    # where the callback is skipped.
+    def verify_authenticity_token = verify_token__callbacks
 
     # `protect_from_forgery with: :null_session`, for a request whose CSRF
     # token failed: an empty session, flash and cookie jar from here on.
@@ -2684,22 +2703,37 @@ module Cybertrain
       nil
     end
 
-    # Re-raises e when no rescue_from handler takes its class or an
-    # ancestor of it, by name.
+    # The rescue_from handler of e's class or of an ancestor of it, by name.
+    # Without one, and for what the handler raises itself, the framework's
+    # answer (#answer_error__callbacks).
     def rescue_with_handler(e)
       handlers = Controller.rescues_for(self.class)
-      index = handlers.empty? ? -1 : Controller.rescue_index(handlers, Controller.exception_lineage(e.class))
-      if index >= 0
-        h = handlers[index]
-        @rescued_exception = e
-        with = h.with
-        if with.nil?
-          h.block.call(self, e)
-        else
-          run_callback(with)
-        end
-        return nil
+      names = Controller.exception_lineage(e.class)
+      index = handlers.empty? ? -1 : Controller.rescue_index(handlers, names, Controller.lineage(self.class))
+      return answer_error__callbacks(e) if index < 0
+
+      @rescued_exception = e
+      begin
+        run_rescue__callbacks(handlers[index], e)
+      rescue StandardError => again
+        answer_error__callbacks(again)
       end
+      nil
+    end
+
+    def run_rescue__callbacks(handler, e)
+      with = handler.with
+      if with.nil?
+        handler.block.call(self, e)
+      else
+        run_callback(with)
+      end
+      nil
+    end
+
+    # Answers an exception that has a status of its own; raises any other
+    # again.
+    def answer_error__callbacks(e)
       # A client fault raised inside an action (a missing required parameter;
       # a Query.parse of its own past Query's limits) answers 400 with its
       # message in plain text, like Rails' bad-request page, instead of

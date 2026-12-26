@@ -1,4 +1,4 @@
-# Extends its parent's `new`; the check it declares takes the parent's place.
+# Extends its parent's `new`; its check still runs before the parent's callbacks.
 class FormKidsController < FormsController
   protect_from_forgery with: :null_session
 

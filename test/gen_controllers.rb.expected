@@ -43,5 +43,6 @@ ok   a rate_limit in a concern's included block gives the includer its tables
 ok   a rate_limit naming an undefined method, or a String, is refused with its line
 ok   rate_limit options inside a String are not options, and nil names no method
 ok   a class with def new gets the new_action the routes call, one with a concern's too
-ok   controllers under ActionController::API defer the CSRF check, and a jobs page under one declares it
-46 tests, 189 assertions, 0 failures
+ok   a new that is not public is no action
+ok   controllers under ActionController::API defer the CSRF check; the jobs page always declares it
+47 tests, 204 assertions, 0 failures

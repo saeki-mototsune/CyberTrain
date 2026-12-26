@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 44ac9a3bb51232b5ba6f5b1950a57807908981e10be99e7cdf4d3c4465f00b5a
+source_sha256: 7a37e8f4206acf14ba0303c0dfe567a753c9784fd3fd90ae841a0fafc14c520d
 ---
 # 配置
 
@@ -139,7 +139,7 @@ c.session_refresh_interval = 1.day
 
 **免除 CSRF 的前缀：** `csrf_exempt_prefixes` 用于由程序携带自己的凭据调用的端点，例如 `"/api/"`。每个前缀都必须以 `/` 开头和结尾，且不能只是 `/`，否则启动失败。前缀与发送时的路径进行匹配，所以百分号编码的写法仍会被检查。任何其他路由都不得匹配该前缀下的路径，并且被豁免的控制器不得依赖会话进行身份验证，因为那里仍然会加载会话。
 
-**`skip_forgery_protection`：** 也可以像 Rails 一样在控制器中关闭检查：在类体中写 `skip_forgery_protection`，或加上 `only:`、`except:`、`if:` 或 `unless:`，子类会继承它。这项检查是控制器的第一个回调 `verify_authenticity_token`，所以 `skip_before_action :verify_authenticity_token` 的作用相同。令牌未通过时返回 403；`protect_from_forgery with: :null_session` 则改为以空会话运行动作，`with: :reset_session` 会清空访问者的会话。`ActionController::API` 之下的控制器没有这项检查，但有会话，所以用会话让人登录的控制器要声明 `protect_from_forgery`；其他 API 调用方请用它们自己的凭据验证（`authenticate_or_request_with_http_token`）。
+**`skip_forgery_protection`：** 也可以像 Rails 一样在控制器中关闭检查：在类体中写 `skip_forgery_protection`，或加上 `only:`、`except:`、`if:` 或 `unless:`，子类会继承它。这项检查是控制器的第一个回调 `verify_authenticity_token`，所以 `skip_before_action :verify_authenticity_token` 的作用相同。令牌未通过时返回 403；`protect_from_forgery with: :null_session` 则改为以空会话运行动作，`with: :reset_session` 会清空访问者的会话。无论 `protect_from_forgery` 写在哪一行，检查都在其他回调之前运行（Rails 需要 `prepend: true` 才会如此），所以它的 `if:` 和 `unless:` 应读取请求，而不是某个回调赋值的变量。`ActionController::API` 之下的控制器没有这项检查，但有会话，所以用会话让人登录的控制器要声明 `protect_from_forgery`；其他 API 调用方请用它们自己的凭据验证（`authenticate_or_request_with_http_token`）。
 
 **作业与流**：除了上面的变量，`config/app.rb` 还设置 `scheduler_interval`（1 秒，调度器的心跳间隔）、`job_poll_interval`（1 秒，空闲的作业线程等待的时间）、`job_max_attempts`（5）、`job_heartbeat_interval`（30 秒）、`job_heartbeat_stale`（300 秒，必须大于心跳间隔）、`job_drain_timeout`（10 秒，`SIGTERM` 等待运行中作业的时间）和 `scheduler_lease_ttl`（30 秒，至少是 `scheduler_interval` 的两倍），以及流的设置 `stream_poll_ms`、`stream_retention`、`stream_ping_interval`、`stream_max_connections`、`stream_max_message` 和 `stream_max_backlog`（[限制与设置](realtime.md#limits-and-settings)）。超出范围的值会让启动停止，并给出指明该值的消息。
 

@@ -110,6 +110,8 @@ require "cybertrain/jobs_page"
 # rows in Cybertrain::JobsPage, in the application's layout, behind its
 # before_action and CSRF protection.
 class CybertrainJobsController < ApplicationController
+  # Whatever ApplicationController says of the CSRF check, these buttons have it.
+  protect_from_forgery with: :exception
   before_action :require_admin
 
   def run_callback(name)

@@ -194,6 +194,9 @@ check is the controller's first callback, `verify_authenticity_token`, so
 `skip_before_action :verify_authenticity_token` does the same. A failed token
 answers 403; `protect_from_forgery with: :null_session` runs the action with
 an empty session instead, and `with: :reset_session` empties the visitor's.
+The check runs before the other callbacks wherever the `protect_from_forgery`
+line stands (Rails needs `prepend: true` for that), so its `if:` and `unless:`
+read the request, not a variable that a callback sets.
 A controller under `ActionController::API` has no check. It does have the
 session, so one that signs people in by it declares `protect_from_forgery`;
 authenticate other API callers with their own credential

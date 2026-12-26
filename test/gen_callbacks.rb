@@ -179,12 +179,16 @@ def send_form(path)
   "#{res.status} #{res.body} | #{res.header("X-Trail")}"
 end
 
-test "the forgery check runs where it is declared, a concern's callbacks and skip at the include" do
-  assert_equal "403 Invalid authenticity token | wrap+ block+ block- wrap-", send_form("/forms")
+test "the forgery check runs before every callback, a concern's callbacks and skip at the include" do
+  assert_equal "403 Invalid authenticity token | ", send_form("/forms")
   assert_equal "200 created | wrap+ block+ first noted last block- wrap-", send_form("/forms?key=form")
   assert_equal "200 created | wrap+ block+ first noted last block- wrap-", send_form("/forms?key=noted")
   assert_equal "200 opened | wrap+ block+ first noted last block- wrap-", send_form("/forms/open")
   assert_equal "200 created | wrap+ block+ first noted last block- wrap-", send_form("/form_kids")
+end
+
+test "gen knows the names the controller gives ActionController's exceptions" do
+  assert_equal Cybertrain::Controller::RESCUE_NAMES.keys, Cybertrain::Gen::RescueNames::ACTION_CONTROLLER
 end
 
 test "a controller under ActionController::API checks no token" do

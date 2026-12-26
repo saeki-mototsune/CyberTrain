@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: a569cc8ac73b9d994ca29161927d8283a851366aa1a6b6d0534c393eb8d137d3
+source_sha256: 4a3bbceefbd5067ea3ac8ca6dc06ac0bbbff4fed79f0dae88156bce434123d86
 ---
 # リクエスト
 
@@ -206,7 +206,9 @@ end
 - `skip_before_action`、`skip_after_action`、`skip_around_action` は、それより上で宣言されたコールバックを外します。どこにも宣言のない名前は、行に `raise: false` がなければ gen が拒否します。skip に付けた `only: []` は、何も外しません。
 - ブロックとラムダは、コントローラー自身として動きます。gen がそれをプライベートメソッドにするからです。そのため、宣言するクラスメソッドの引数のような、まわりのコードのローカル変数は読めません。読んでいるものは gen が行番号を示して拒否します。引数には名前が要ります（`it` や `_1` は使えません）。
 - gen は名前をテキストから読むので、Symbol を並べて書きます。`before_action(*NAMES)` と `before_action(&:check)` は拒否します。
-- どの `rescue_from` も受けないエラーには、Rails と同じステータスを返します。`Cybertrain::RecordNotFound` と `ActionController::RoutingError` は 404（`public/404.html`）、`ActionController::UnknownFormat` は 406、ここに決まりのないものは 500 です。違うのは CSRF トークンの失敗だけで、Rails の 422 に対して 403 を返します。
+- どの `rescue_from` も受けないエラーには、Rails と同じステータスを返します。`Cybertrain::RecordNotFound` と `ActionController::RoutingError` は 404（`public/404.html`）、`ActionController::UnknownFormat` は 406、ここに決まりのないものは 500 です。違うのは CSRF トークンの失敗だけで、Rails の 422 に対して 403 を返します。ハンドラー自身が発生させたエラーも同じです。
+- `rescue_from` には、クラスの名前を String で書くこともできます。その名前のクラスが見つからないと、その行は何も受けないので、gen が警告します。`"ActiveRecord::RecordNotFound"` もその一つで、ここでは `Cybertrain::RecordNotFound` です。
+- コントローラーの `logger` は `Cybertrain.logger` です。
 
 ## コンサーンと `helper_method`
 

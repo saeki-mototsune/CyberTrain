@@ -1775,8 +1775,9 @@ module Cybertrain
         initialize process run_callback call_helper_method default_render view_assigns view_env
         controller_path controller_layout render_template render redirect_to head send_blob redirect_to_blob send_data fresh_when expires_in stream
         run_action run_around run_one run_chain__callbacks run_before__callbacks run_around__callbacks
-        run_body__callbacks record_outcome__callbacks check_browser verify_authenticity_token null_session__forgery
-        rescue_with_handler render_partial send_html string_keys json_body
+        run_body__callbacks record_outcome__callbacks check_browser verify_authenticity_token verify_token__callbacks
+        null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks
+        render_partial send_html string_keys json_body logger
         safe_redirect_path apply_validators validator_key validator_time strip_weak
         respond_to head_not_acceptable send_rendered format_template_path apply_vary_accept
         authenticate_with_http_token authenticate_or_request_with_http_token request_http_token_authentication

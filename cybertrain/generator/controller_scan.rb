@@ -44,12 +44,78 @@ module Cybertrain
       end
     end
 
+    # Follows `private`, `protected` and `public` through the body of a
+    # class or a module, for the names of its methods that are not public.
+    # A nested class and `class << self` are passed over: their methods are
+    # not the body's, so they count as hidden.
+    class VisibilityReader
+      WORD = /\A(private|protected|public)\b(?!\s*=)(.*)\z/m
+      NESTED = /\A(?:class|module)\b/
+      SYMBOLS = /:([a-z_]\w*[?!]?)/
+      WORDS = /%i[\[({]([^\])}]*)/
+
+      attr_reader :hidden_names
+
+      def initialize
+        @hidden = false
+        @nested_indent = -1
+        @hidden_names = Array.new(0) { "" }
+        @open_names = Array.new(0) { "" }
+      end
+
+      # A line of the body that is in no method, `code` without comments.
+      def follow_line(code, indent)
+        if @nested_indent >= 0
+          @nested_indent = -1 if indent <= @nested_indent && SourceText.closing_end?(code)
+          return nil
+        end
+        if code.match?(NESTED)
+          @nested_indent = indent unless SourceText.one_line_block?(code)
+          return nil
+        end
+        m = code.match(WORD)
+        return nil if m.nil?
+
+        rest = m[2].to_s.strip
+        hides = m[1].to_s != "public"
+        if rest == ""
+          @hidden = hides
+        elsif !rest.start_with?("def ")
+          names = rest.scan(SYMBOLS).map { |found| found[0].to_s }
+          words = rest.match(WORDS)
+          words[1].to_s.split.each { |name| names << name } if words
+          names.each { |name| note(name, hides) }
+        end
+        nil
+      end
+
+      # The `def name` of a line, its visibility written before it or not.
+      def follow_def(name, code)
+        m = code.match(WORD)
+        if @nested_indent < 0
+          note(name, m.nil? ? @hidden : m[1].to_s != "public")
+        elsif !@open_names.include?(name) && !@hidden_names.include?(name)
+          @hidden_names << name
+        end
+        nil
+      end
+
+      private
+
+      def note(name, hides)
+        @hidden_names.delete(name)
+        @open_names.delete(name)
+        hides ? @hidden_names << name : @open_names << name
+        nil
+      end
+    end
+
     # What the lexical scan found in one controller file.
     class ControllerInfo
       attr_reader :file, :class_name, :superclass_name, :ivars, :callbacks,
                   :includes, :include_lines,
                   :method_names, :module_prefix, :helper_methods, :helper_method_lines, :defs, :def_errors, :layouts,
-                  :rate_limit_refs, :unread_includes, :callback_decls, :lift_text, :lift_changed
+                  :rate_limit_refs, :unread_includes, :callback_decls, :lift_text, :lift_changed, :hidden_defs
 
       # includes: the module names of the class's `include` lines, in the
       # order Ruby includes them (`include A, B` includes B first, so B's
@@ -73,6 +139,7 @@ module Cybertrain
       # block:). callback_decls: a CallbackDecl per declaration, in order.
       # lift_text: the source the scan read, its closures lifted
       # (ClosureLift), and lift_changed whether that differs from the file.
+      # hidden_defs: the names of the defs that are not public.
       def initialize(file, class_name, superclass_name, ivars, callbacks,
                      includes = Array.new(0) { "" }, include_lines = Array.new(0) { 0 },
                      method_names = Array.new(0) { "" }, module_prefix = "")
@@ -93,6 +160,7 @@ module Cybertrain
         @rate_limit_refs = ControllerScan.no_rate_limit_refs
         @unread_includes = Array.new(0) { "" }
         @callback_decls = CallbackScan.no_decls
+        @hidden_defs = Array.new(0) { "" }
         @lift_text = ""
         @lift_changed = false
       end
@@ -218,6 +286,7 @@ module Cybertrain
         # The open multi-line `def`'s indentation inside the class, -1 outside one.
         def_indent = -1
         reader = CallbackReader.new(path, view, false)
+        visibility = VisibilityReader.new
         number = 0
         lines.each do |line|
           number += 1
@@ -262,6 +331,7 @@ module Cybertrain
               layouts = ControllerScan.no_layout_decls
               unread_includes = Array.new(0) { "" }
               reader = CallbackReader.new(path, view, false)
+              visibility = VisibilityReader.new
               class_indent = indent unless stripped.include?(";")
               def_indent = -1
             end
@@ -278,8 +348,10 @@ module Cybertrain
             elsif Unread.include_line?(view.codes[number - 1].to_s.strip)
               unread_includes << "#{number} #{view.code_of(number - 1, view.statement_end(number - 1))}"
             end
+            visibility.follow_line(view.codes[number - 1].to_s.strip, indent) if def_indent < 0
             dm = stripped.sub(VISIBILITY, "").match(DEF_NAME)
             if dm
+              visibility.follow_def(dm[1].to_s, stripped)
               method_names << dm[1].to_s
               defs << def_at(file, lines, number, def_errors)
             end
@@ -317,6 +389,7 @@ module Cybertrain
         layouts.each { |d| info.layouts << d }
         rate_limit_refs.each { |r| info.rate_limit_refs << r }
         unread_includes.each { |t| info.unread_includes << t }
+        visibility.hidden_names.each { |n| info.hidden_defs << n }
         info
       end
 

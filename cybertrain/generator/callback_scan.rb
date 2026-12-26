@@ -411,6 +411,8 @@ module Cybertrain
             options << option
           elsif FORGERY.include?(macro)
             raise ArgumentError, "#{place}: #{macro} takes options only (got #{part}): with:, only:, except:, if:, unless:"
+          elsif kind == "rescue" && part.start_with?("&")
+            raise ArgumentError, "#{place}: rescue_from takes its handler as with: :name or as a block (got #{part})"
           elsif m && named
             names << m[1].to_s
           elsif named
