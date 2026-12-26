@@ -74,6 +74,7 @@ module Cybertrain
         end
         @helper_methods = {}
         @declarations = {}
+        @by_class = {}
         @callbacks = {}
         @infos = app.controllers
         @concerns = app.controller_concerns
@@ -151,6 +152,17 @@ module Cybertrain
         names.include?(name) || names.include?(nil)
       end
 
+      # Whether a skip leaves its callback out of the action, or may.
+      def may_skip?(declaration, action)
+        given = keywords(declaration)
+        return true if given == :unread || CONDITIONS.any? { |name| given.key?(name) }
+        # `only: []` skips nothing.
+        return false if given["only"].is_a?(Prism::ArrayNode) && given["only"].elements.empty?
+
+        only, except = actions_of(declaration)
+        Callback.new(nil, nil, nil, only, except, nil).applies?(action) != false
+      end
+
       # The helper methods (`helper_method :x`) a controller answers its
       # templates, by name, each with the signature gen checks a call by:
       # Hash{String => Gen::HelperDef}. nil for one gen did not read.
@@ -172,8 +184,13 @@ module Cybertrain
       # call of a class method of the application's come the framework's
       # declarations that the method makes.
       # @return [Array<Classes::Declaration>]
-      def declarations(controller)
-        @declarations[controller.name] ||= begin
+      def declarations(controller) = @declarations[controller.name] ||= by_class(controller).flatten(1)
+
+      # The same in one list per class that the lines are of, a concern's
+      # with those of the class that includes it.
+      # @return [Array<Array<Classes::Declaration>>]
+      def by_class(controller)
+        @by_class[controller.name] ||= begin
           owners = controller.chain.owners
           classes, modules = owners.partition { |owner| owner.kind == :class }
           # What is included otherwise than in a class body comes first.
@@ -181,7 +198,7 @@ module Cybertrain
           named = written.flat_map { |declared| included(declared, owners) }
           seen = Set.new.compare_by_identity
           (modules.reject { |owner| named.any? { |other| other.equal?(owner) } } + classes.reverse)
-            .flat_map { |owner| ordered(owner, controller, seen) }
+            .map { |owner| ordered(owner, controller, seen) }
         end
       end
 
@@ -253,17 +270,6 @@ module Cybertrain
       def calls_of(node)
         own = node.is_a?(Prism::CallNode) && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode))
         (own ? [node] : []) + node.compact_child_nodes.flat_map { |child| calls_of(child) }
-      end
-
-      # Whether a skip leaves its callback out of the action, or may.
-      def may_skip?(declaration, action)
-        given = keywords(declaration)
-        return true if given == :unread || CONDITIONS.any? { |name| given.key?(name) }
-        # `only: []` skips nothing.
-        return false if given["only"].is_a?(Prism::ArrayNode) && given["only"].elements.empty?
-
-        only, except = actions_of(declaration)
-        Callback.new(nil, nil, nil, only, except, nil).applies?(action) != false
       end
 
       # A skip outside the class bodies (in a macro of the application's)

@@ -2,13 +2,13 @@ module Cybertrain
   module Check
     module Rules
       # A controller under ActionController::API, which has no CSRF check, that
-      # looks up who is asking by the session or a cookie in an action that
-      # changes something. A warning: the cookie's SameSite may be enough for
-      # the application.
+      # looks up a record (who is asking, most often) by the session or a cookie
+      # in an action that changes something. A warning: the cookie's SameSite
+      # may be enough for the application.
       module UnprotectedSessions
         RULES = [
           Rule.new("csrf-unprotected-session", "warning",
-                   "an ActionController::API controller that signs its writes in by a cookie, without a CSRF check")
+                   "an ActionController::API controller that looks up a record by a cookie, without a CSRF check")
         ].freeze
 
         API = "ActionController::API"
@@ -36,7 +36,7 @@ module Cybertrain
             open = @routed.all.reject { |controller| controller.unread || !api?(controller) || checked?(controller) }
             return if open.empty?
 
-            @classes.calls.each { |call| lookup(open, call) if FINDERS.include?(call.name) && call.in_instance? }
+            @classes.calls.each { |call| lookup(open, call) if FINDERS.include?(call.name) }
           end
 
           private
@@ -55,19 +55,40 @@ module Cybertrain
           end
 
           def lookup(open, call)
+            line = closure_line(call) unless call.method
+            return unless line || call.in_instance?
             return unless @models.include?(@classes.find(written(call.node.receiver), call.owner.nesting)&.name)
 
-            node = credential(call.node.arguments, call.method.body) or return
+            node = credential(call.node.arguments, line ? line.node : call.method.body) or return
             running = open.select { |controller| controller.chain.include?(call.owner) }
             return if running.empty?
 
-            pairs = @app.action_runs.of(call)
-            return @findings.leave_unjudged if pairs.nil?
+            pairs = @app.action_runs.of(call) unless line
+            return @findings.leave_unjudged if line.nil? && pairs.nil?
 
             running.each do |controller|
-              action = writes(controller).find { |each| pairs.include?([controller.path, each]) }
+              action = writes(controller).find do |each|
+                line ? runs?(controller, line, each) : pairs.include?([controller.path, each])
+              end
               return report(call, node, controller, action) if action
             end
+          end
+
+          # The callback line whose block or lambda the call stands in, nil for
+          # none and for one that may not run.
+          def closure_line(call)
+            at = call.node.location
+            call.owner&.declarations.to_a.find do |declared|
+              inside = declared.node.location
+              Controllers::CALLBACKS.key?(declared.name) && !declared.maybe && declared.source.equal?(call.source) &&
+                inside.start_offset <= at.start_offset && at.end_offset <= inside.end_offset
+            end
+          end
+
+          def runs?(controller, line, action)
+            only, except = @routed.actions_of(line)
+            callback = Controllers::Callback.new(Controllers::CALLBACKS[line.name], nil, nil, only, except, line)
+            callback.applies?(action) && !@routed.skipped?(controller, callback, action)
           end
 
           def written(node)
@@ -93,9 +114,10 @@ module Cybertrain
             nil
           end
 
-          # `session[:user_id]`, `cookies.signed[:user_id]`.
+          # `session[:user_id]`, `session.fetch(:user_id)`, `cookies.signed[:user_id]`.
           def stored?(node)
-            return false unless node.is_a?(Prism::CallNode) && node.name == :[] && node.receiver.is_a?(Prism::CallNode)
+            return false unless node.is_a?(Prism::CallNode) && %i[[] fetch].include?(node.name) &&
+                                node.receiver.is_a?(Prism::CallNode)
 
             from = node.receiver
             from = from.receiver if %i[signed encrypted permanent].include?(from.name)
@@ -108,7 +130,7 @@ module Cybertrain
           def report(call, node, controller, action)
             from = node.slice.start_with?("session") ? "the session" : "a cookie"
             @findings.add("csrf-unprotected-session", call.source.span(node),
-                          "#{controller.name}##{action} finds who is asking by #{from}, and #{API} checks no CSRF token: " \
+                          "#{controller.name}##{action} looks up a record by #{from}, and #{API} checks no CSRF token: " \
                           "only the cookie's SameSite keeps another site's page out",
                           fixes: [Fix.hint("declare protect_from_forgery with: :exception in #{controller.name}, or read " \
                                            "a credential the browser does not send by itself")])

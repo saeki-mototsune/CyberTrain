@@ -18,6 +18,7 @@ ok   with_options: its options are those of the lines in it
 ok   a callback declared twice in one class, whose first line is lost for some action
 ok   one that is lost by a condition, in a concern, and by a line with several names
 ok   silent: a callback declared again that loses nothing, or not surely
+ok   one declared again after a skip for some actions, in a concern, and with a condition written another way
 ok   two after_action that touch the same thing run in reverse
 ok   silent: after_action lines whose order shows nowhere
 ok   an API controller that signs its writes in by the session
@@ -33,4 +34,4 @@ ok   what a template is rendered with
 ok   silent: a method a block gives another class, or one object, is not the controller's
 ok   silent: an action that is defined twice, or under a class made in a block
 ok   a class method defined by the class's name is its own
-35 tests, 138 assertions, 0 failures
+36 tests, 155 assertions, 0 failures

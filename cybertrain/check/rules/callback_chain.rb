@@ -28,8 +28,13 @@ module Cybertrain
                      permanent].freeze
 
           # A callback of the class: its name, nil for a closure's, the node
-          # that names it or holds its body, and its line.
-          Entry = Struct.new(:kind, :name, :node, :declared)
+          # that names it or holds its body, its line, and the skips below it
+          # that leave it to some actions.
+          Entry = Struct.new(:kind, :name, :node, :declared, :skips)
+
+          # What a callback does with a thing: whether it reads it before it
+          # gives it a value itself, and whether it changes it.
+          Touch = Struct.new(:reads, :writes)
 
           def initialize(app, findings)
             @app = app
@@ -41,64 +46,89 @@ module Cybertrain
           def run
             return if @classes.unread
 
+            again
             @classes.owners.each_value do |owner|
               controllers = @routed.running(owner)
               next if controllers.empty? || Classes::CONTROLLER_BASES.include?(owner.name)
 
-              after = declared(owner) { |first, again| declared_again(controllers, first, again) }
-              after_order(controllers, after)
+              after_order(controllers, left(owner.declarations).select { |entry| entry.kind == :after })
             end
           end
 
           private
 
-          # Yields each callback that takes the place of one of the class's
-          # own, and answers the after callbacks that are left.
-          def declared(owner)
-            left = []
-            owner.declarations.each do |line|
-              left.reject! { |entry| skipped?(line, entry) }
+          # Judges each callback that takes the place of one of its class's
+          # own or of a concern the class includes, once for all controllers.
+          def again
+            pairs = {}.compare_by_identity
+            @routed.all.each do |controller|
+              @routed.by_class(controller).each do |lines|
+                left(lines) { |first, again| (pairs[again.node] ||= [first, again, []])[2] << controller }
+              end
+            end
+            pairs.each_value { |first, again, controllers| declared_again(controllers, first, again) }
+          end
+
+          # The callbacks that the lines leave declared. Yields each that takes
+          # the place of one before it.
+          def left(lines)
+            lines.each_with_object([]) do |line, left|
+              skip(line, left)
               entries(line).each do |entry|
                 same = left.find { |other| entry.name && other.kind == entry.kind && other.name == entry.name }
-                yield same, entry if same && !line.maybe && !same.declared.equal?(line)
+                yield same, entry if block_given? && same && !line.maybe && !same.declared.equal?(line)
                 left.delete(same)
                 left << entry unless line.maybe
               end
             end
-            left.select { |entry| entry.kind == :after }
           end
 
-          def skipped?(line, entry)
-            Controllers::KINDS.any? { |kind| entry.kind == kind && @routed.skips?(line, kind, entry.name) }
+          # Takes out what the line skips, or may skip, for every action.
+          def skip(line, left)
+            named = left.select { |entry| @routed.skips?(line, entry.kind, entry.name) }
+            return named.each { |entry| entry.skips << line } unless named.empty? || line.maybe || whole?(line)
+
+            left.reject! { |entry| named.any? { |other| other.equal?(entry) } }
+          end
+
+          # Whether a skip is of every action, or of names not read.
+          def whole?(line)
+            given = @routed.keywords(line)
+            given == :unread || line.arguments.any? { |argument| Classes.literal(argument).nil? } ||
+              %w[only except if unless].all? { |name| given[name].nil? || given[name].is_a?(Prism::NilNode) }
+          end
+
+          # Whether the entry surely runs for the action.
+          def runs?(entry, action)
+            callback(entry.declared).applies?(action) && entry.skips.none? { |line| @routed.may_skip?(line, action) }
           end
 
           def entries(line)
             kind = Controllers::CALLBACKS[line.name] or return []
             given = [*line.arguments, line.node.block].grep_v(Prism::BlockArgumentNode).compact
-            given.map { |node| Entry.new(kind, node.is_a?(Prism::SymbolNode) ? node.unescaped : nil, node, line) }
+            given.map { |node| Entry.new(kind, node.is_a?(Prism::SymbolNode) ? node.unescaped : nil, node, line, []) }
           end
 
           # --- the same name ----------------------------------------------------------
 
           def declared_again(controllers, first, again)
-            lines = [first.declared, again.declared]
-            before, after = lines.map { |line| callback(line) }
-            actions = controllers.flat_map(&:actions).uniq
-            return @findings.leave_unjudged if before.nil? || after.nil?
+            after = callback(again.declared)
+            return @findings.leave_unjudged if after.nil? || callback(first.declared).nil?
 
-            had = actions.select { |action| before.applies?(action) }
+            had = controllers.flat_map(&:actions).uniq.select { |action| runs?(first, action) }
             lost = had.reject { |action| after.applies?(action) }
             word = again.kind == :around ? "around" : again.kind.to_s
             if lost.any? then left_out = "#{word} #{lost.join(", ")}"
-            elsif had.any? && conditions(again.declared).any? &&
-                  conditions(first.declared) != conditions(again.declared)
+            elsif had.any? && (conditions(again.declared) - conditions(first.declared)).any?
               left_out = "where the if: or unless: of line #{line_of(again)} does not hold"
             else return
             end
 
+            source = first.declared.source
+            file = " of #{source.file}" unless source.equal?(again.declared.source)
             @findings.add("callback-declared-again", again.declared.source.span(again.node),
-                          "#{again.declared.name} :#{again.name} takes the place of line #{line_of(first)}'s, which no " \
-                          "longer runs: nothing calls #{again.name} #{left_out}",
+                          "#{again.declared.name} :#{again.name} takes the place of line #{line_of(first)}'s#{file}, which " \
+                          "no longer runs: nothing calls #{again.name} #{left_out}",
                           fixes: [Fix.hint("write one line with every action, or give the second a method of another " \
                                            "name")])
           end
@@ -109,10 +139,12 @@ module Cybertrain
             only && except && Controllers::Callback.new(nil, nil, nil, only, except, line)
           end
 
-          # The conditions of a line, as written.
+          # The conditions of a line, each with its option, as written.
           def conditions(line)
-            @routed.keywords(line).slice(*Controllers::CONDITIONS).reject { |_, node| node.is_a?(Prism::NilNode) }
-                   .transform_values(&:slice)
+            @routed.keywords(line).slice(*Controllers::CONDITIONS).flat_map do |option, node|
+              asked = node.is_a?(Prism::ArrayNode) ? node.elements : [node]
+              asked.grep_v(Prism::NilNode).map { |each| [option, each.slice] }
+            end
           end
 
           def line_of(entry) = entry.node.location.start_line
@@ -142,9 +174,8 @@ module Cybertrain
 
           # Whether one action surely has both.
           def together?(controllers, *entries)
-            both = entries.map { |entry| callback(entry.declared) }
-            both.all? && controllers.any? do |controller|
-              controller.actions.any? { |action| both.all? { |callback| callback.applies?(action) } }
+            entries.all? { |entry| callback(entry.declared) } && controllers.any? do |controller|
+              controller.actions.any? { |action| entries.all? { |entry| runs?(entry, action) } }
             end
           end
 
@@ -153,15 +184,24 @@ module Cybertrain
             return nil if touched.any?(&:nil?)
 
             shared = touched[0].keys.find do |thing|
-              touched[1].key?(thing) && (touched[0][thing] || touched[1][thing])
+              touched[1].key?(thing) && order?(thing, touched[0][thing], touched[1][thing])
             end
             return shared if shared.nil? || shared.is_a?(String)
 
             shared[1] ? "#{shared[0]} (#{shared[1]})" : shared[0]
           end
 
-          # What a callback's own code touches, each with whether it changes
-          # it: "@name", or [:response, "vary"]. What the methods it calls do
+          # Whether what two callbacks do with a thing shows which ran first.
+          # Two that only give a variable a value do not: nothing reads it
+          # after them. Of a header the last value is sent.
+          def order?(thing, one, other)
+            return one.writes || other.writes unless thing.is_a?(String)
+
+            (one.writes && other.reads) || (other.writes && one.reads)
+          end
+
+          # What a callback's own code touches, each with its Touch: "@name",
+          # or [:response, "vary"]. What the methods it calls do
           # is not followed. nil when its code is not known.
           def touched(controller, entry)
             node = entry.node
@@ -174,18 +214,28 @@ module Cybertrain
             {}.tap { |found| touch(node, found) }
           end
 
+          # In the order it runs: a value before what it is given to.
           def touch(node, found)
+            value = node.value if node.is_a?(Prism::MultiWriteNode)
+            touch(value, found) if value
+            node.compact_child_nodes.each { |child| touch(child, found) unless child.equal?(value) }
             case node
-            when Prism::InstanceVariableReadNode then found[node.name.to_s] ||= false
-            when Prism::InstanceVariableWriteNode, Prism::InstanceVariableOrWriteNode,
-                 Prism::InstanceVariableAndWriteNode, Prism::InstanceVariableOperatorWriteNode,
-                 Prism::InstanceVariableTargetNode
-              found[node.name.to_s] = true
+            when Prism::InstanceVariableReadNode then touched_by(found, node.name.to_s, reads: true)
+            when Prism::InstanceVariableWriteNode, Prism::InstanceVariableTargetNode
+              touched_by(found, node.name.to_s, writes: true)
+            when Prism::InstanceVariableOrWriteNode, Prism::InstanceVariableAndWriteNode,
+                 Prism::InstanceVariableOperatorWriteNode
+              touched_by(found, node.name.to_s, reads: true, writes: true)
             when Prism::CallNode
               thing = shared(node)
-              found[thing] = found[thing] || !READS.include?(node.name) if thing
+              touched_by(found, thing, writes: !READS.include?(node.name)) if thing
             end
-            node.compact_child_nodes.each { |child| touch(child, found) }
+          end
+
+          def touched_by(found, thing, reads: false, writes: false)
+            touch = found[thing] ||= Touch.new(false, false)
+            touch.reads ||= reads && !touch.writes
+            touch.writes ||= writes
           end
 
           # [:response, "vary"] of `response.set_header("Vary", x)` and

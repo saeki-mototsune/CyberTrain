@@ -301,6 +301,9 @@ test "silent: a callback declared again that loses nothing, or not surely" do
     "before_action :guard, only: :show\nbefore_action :guard, only: [:edit, :show]",
     "before_action :guard, only: :show, if: :local?\nbefore_action :guard, only: :show, if: :local?",
     "before_action :guard, :guard",
+    "before_action :guard, if: :local?\nbefore_action :guard, if: [:local?]",
+    "before_action :guard, if: [:local?, :guard_more]\nbefore_action :guard, if: :local?",
+    "before_action :guard\nskip_before_action :guard, if: :local?\nbefore_action :guard, only: :edit",
     "before_action :guard, only: :gone\nbefore_action :guard, only: :show",
     "before_action :guard, only: :show\nafter_action :guard, only: :edit",
     "before_action :guard, only: :show\nskip_before_action :guard\nbefore_action :guard, only: :edit",
@@ -316,6 +319,37 @@ test "silent: a callback declared again that loses nothing, or not surely" do
   assert_silent articles("before_action :set_locale, only: :show")
 end
 
+test "one declared again after a skip for some actions, in a concern, and with a condition written another way" do
+  gone = "takes the place of line 4's, which no longer runs: nothing calls guard before"
+  app = articles("before_action :guard\nskip_before_action :guard, only: :show\nbefore_action :guard, only: :edit#{AGAIN}")
+  assert_equal ["#{ARTICLES}:6 warning callback-declared-again: before_action :guard #{gone} cover, index, create, new, update, " \
+                "destroy"], app.findings
+  # The first line did not reach show either.
+  assert_silent articles("before_action :guard, only: :show\nskip_before_action :guard, only: :show\n" \
+                         "before_action :guard, only: :edit#{AGAIN}")
+  # What the message says.
+  said = CheckApp.of("blog").run("-r", "cybertrain/preview", "-e", <<~RUBY)
+    require "cybertrain"
+    kind = Class.new(Cybertrain::Controller) do
+      before_action :guard
+      skip_before_action :guard, only: :show
+      before_action :guard, only: :edit
+    end
+    chain = Cybertrain::Controller.chain_for(kind).select { |callback| callback.name == :guard }
+    puts chain.size, chain.first.applies?(:index), chain.first.applies?(:edit)
+  RUBY
+  assert_equal "1\nfalse\ntrue\n", said
+  gate = "app/controllers/concerns/gate.rb"
+  concern = "module Gate\n  extend ActiveSupport::Concern\n\n  included do\n    before_action :guard, only: [:show, :edit]\n" \
+            "  end\n\n  private\n\n  def guard = nil\nend\n"
+  app = articles("include Gate\nbefore_action :guard, only: :edit\n", gate => concern)
+  assert_equal ["#{ARTICLES}:5 warning callback-declared-again: before_action :guard takes the place of line 5's of " \
+                "#{gate}, which no longer runs: nothing calls guard before show"], app.findings
+  # The parent's concern is replaced on purpose, as the parent's own line.
+  assert_silent articles("before_action :guard, only: :edit\n", gate => concern, APPLICATION =>
+                         ["  before_action :set_locale\n", "  include Gate\n  before_action :set_locale\n"])
+end
+
 # --- callback-after-order -------------------------------------------------------------
 
 test "two after_action that touch the same thing run in reverse" do
@@ -329,6 +363,9 @@ test "two after_action that touch the same thing run in reverse" do
   assert_equal ["stamp runs before the block of line 4: the last after_action declared runs first, and both use response (vary)"],
                articles(lines).report.findings.map(&:message)
   assert_silent articles("# cybertrain:disable callback-after-order -- meant so\n#{body}")
+  assert_equal ["again runs before count: the last after_action declared runs first, and both use @seen"],
+               articles("after_action :count, :again\n\nprivate\n\ndef count = @seen = 1\ndef again = @seen ||= 2\n")
+                 .report.findings.map(&:message)
 end
 
 test "silent: after_action lines whose order shows nowhere" do
@@ -336,8 +373,10 @@ test "silent: after_action lines whose order shows nowhere" do
          "def read = Cybertrain.logger.info(@seen.to_s)\ndef note = Cybertrain.logger.info(\"x\")\n"
   ["after_action :count\nafter_action :note", "after_action :read\nafter_action :read_more", "after_action :count, only: :show\n" \
    "after_action :stamp, except: :show", "after_action :count\nafter_action :stamp\nskip_after_action :stamp",
-   "before_action :count\nafter_action :stamp"].each do |lines|
-    assert_equal [lines, []], [lines, articles("#{lines}#{rest}def read_more = read\n").findings]
+   "before_action :count\nafter_action :stamp", "after_action :count, :recount", "after_action :count, :tally",
+   "after_action :count, :stamp, only: :show\nskip_after_action :stamp, only: :show"].each do |lines|
+    more = "def read_more = read\ndef recount = @seen = 2\ndef tally = (@seen = 3) && Cybertrain.logger.info(@seen.to_s)\n"
+    assert_equal [lines, []], [lines, articles("#{lines}#{rest}#{more}").findings]
   end
 end
 
@@ -371,12 +410,18 @@ test "an API controller that signs its writes in by the session" do
   who = "@reader = User.find_by(id: session[:user_id])"
   app = api(who)
   line = app.text(API).lines.index { |text| text.include?("session[") } + 1
-  assert_equal ["#{API}:#{line} warning csrf-unprotected-session: Api::NotesController#create finds who is asking by the " \
+  assert_equal ["#{API}:#{line} warning csrf-unprotected-session: Api::NotesController#create looks up a record by the " \
                 "session, and ActionController::API checks no CSRF token: only the cookie's SameSite keeps another site's page out"], app.findings
   assert_equal ["declare protect_from_forgery with: :exception in Api::NotesController, or read a credential the browser " \
                 "does not send by itself"], one(app).fixes.map(&:description)
   assert_equal 1, api("id = session[:user_id]\n@reader = User.find(id) unless id.nil?").findings.size
   assert_equal 1, api("@reader = User.find_by(id: cookies.signed[:user_id])").findings.size
+  assert_equal 1, api("@reader = User.find_by(id: session.fetch(:user_id))").findings.size
+  # In the callback's own block.
+  ["before_action { @reader = User.find_by(id: session[:user_id]) }", "before_action -> { User.find(session[:user_id]) }",
+   "before_action(only: :create) do\n      id = cookies.signed[:user_id]\n      User.find(id)\n    end"].each do |line|
+    assert_equal [line, ["csrf-unprotected-session"]], [line, api("nil", line:).report.findings.map(&:rule)]
+  end
   # The generated sign-in, included below ActionController::API.
   assert_equal ["csrf-unprotected-session"],
                api("nil", line: "include Authentication\n    def record_not_found = nil").report.findings.map(&:rule)
@@ -389,6 +434,7 @@ test "silent: an API controller with the check, without a session, or that only 
   assert_silent api(who, parent: "ActionController::Base")
   assert_silent api(who, route: API_ROUTE.sub(", :create", ""))
   assert_silent api(who, line: "skip_before_action :find_reader, only: :create")
+  assert_silent api("nil", line: "before_action(only: :index) { User.find(session[:user_id]) }")
   assert_silent api("@reader = User.find_by(email_address: request.header(\"x-email\"))")
   assert_silent api("I18n.locale = session[:locale].to_s if session[:locale]")
   assert_silent api("session[:seen] = \"1\"")
