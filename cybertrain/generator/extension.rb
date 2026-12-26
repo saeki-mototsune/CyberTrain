@@ -56,7 +56,9 @@ module Cybertrain
       def extension_name = ""
 
       # Why gen must stop, in one line; "" for no reason. Asked once a run,
-      # with --check too, before anything is written or removed.
+      # with --check too, before anything is written or removed. Every reason
+      # to stop belongs here: #extension_outputs is asked after files that
+      # are out of date were removed.
       # @param tree [AppTree]
       # @return [String]
       def extension_refusal(tree) = ""
@@ -70,7 +72,8 @@ module Cybertrain
       # Every file the extension may write: [path, header] of each. gen
       # removes one that starts with its header and is not among
       # #extension_outputs (with --check, reports it); a file without the
-      # header is the application's own and stays.
+      # header is the application's own and stays, as every file does whose
+      # header here is "".
       # @return [Array<Array<String>>]
       def extension_files = Array.new(0) { ["", ""] }
 

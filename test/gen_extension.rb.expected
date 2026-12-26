@@ -115,4 +115,4 @@ wrote gen/console.rb
 identical gen/public.rb
 wrote gen/app.rb
 ok   without a schema the tree has no models, and the file is written all the same
-9 tests, 44 assertions, 0 failures
+9 tests, 45 assertions, 0 failures

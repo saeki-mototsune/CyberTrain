@@ -289,7 +289,7 @@ module Cybertrain
         stale = 0
         Extensions.files.each do |rel, header|
           path = "#{root}/#{rel}"
-          next if written.include?(rel) || !File.exist?(path)
+          next if header == "" || written.include?(rel) || !File.exist?(path)
           next unless File.read(path).start_with?(header)
 
           stale += remove_file(root, rel, check)

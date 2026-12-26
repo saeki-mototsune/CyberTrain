@@ -76,6 +76,7 @@ class GenExtensionLater < Cybertrain::Gen::Extension
 
   def extension_name = "later"
   def extension_refusal(tree) = @later_refusal
+  def extension_files = [["gen/later.rb", ""]]
   def extension_requires(root) = ["later/runtime"]
   def extension_loads(root) = ["../lib/later"]
 end
@@ -210,10 +211,14 @@ test "a file it no longer wants goes, one without the header stays" do
   assert !File.exist?("#{GEN_EXTENSION_ROOT}/gen/note.rb")
   assert !generated("app.rb").include?("\"note"), generated("app.rb")
   write_app("gen/note.rb", "# mine\n")
+  # Listed with no header: gen cannot tell whose it is.
+  write_app("gen/later.rb", "# mine too\n")
   assert_equal 0, run_gen(["--check"])
   assert_equal 0, run_gen
   assert_equal "# mine\n", generated("note.rb")
+  assert File.exist?("#{GEN_EXTENSION_ROOT}/gen/later.rb")
   File.delete("#{GEN_EXTENSION_ROOT}/gen/note.rb")
+  File.delete("#{GEN_EXTENSION_ROOT}/gen/later.rb")
 end
 
 test "without a schema the tree has no models, and the file is written all the same" do
