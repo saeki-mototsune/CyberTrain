@@ -1,0 +1,6 @@
+ok   an incremental build's record becomes the plain build's
+ok   the record of another build is left alone
+ok   the record of an application built in another directory names this one
+ok   a record that names no such binary is left alone
+ok   no record: nothing happens
+5 tests, 17 assertions, 0 failures

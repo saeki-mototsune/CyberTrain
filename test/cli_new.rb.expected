@@ -761,7 +761,7 @@ Usage:
       Both are 64 hex digits (32 random bytes). Keep the encryption
       key: data encrypted with it cannot be read without it.
   cybertrain setup [--force] [--fluxpinel]
-      Install Spinel 2026.12.23.20499 into ~/.cybertrain (CYBERTRAIN_HOME)
+      Install Spinel 2026.12.26.20500 into ~/.cybertrain (CYBERTRAIN_HOME)
       unless a spinel of that release is already on PATH, and print
       the PATH line for ~/.cybertrain/bin. The commands above do the
       install by themselves the first time they need spin.
@@ -1068,7 +1068,7 @@ Usage:
       Both are 64 hex digits (32 random bytes). Keep the encryption
       key: data encrypted with it cannot be read without it.
   cybertrain setup [--force] [--fluxpinel]
-      Install Spinel 2026.12.23.20499 into ~/.cybertrain (CYBERTRAIN_HOME)
+      Install Spinel 2026.12.26.20500 into ~/.cybertrain (CYBERTRAIN_HOME)
       unless a spinel of that release is already on PATH, and print
       the PATH line for ~/.cybertrain/bin. The commands above do the
       install by themselves the first time they need spin.
@@ -1374,7 +1374,7 @@ Usage:
       Both are 64 hex digits (32 random bytes). Keep the encryption
       key: data encrypted with it cannot be read without it.
   cybertrain setup [--force] [--fluxpinel]
-      Install Spinel 2026.12.23.20499 into ~/.cybertrain (CYBERTRAIN_HOME)
+      Install Spinel 2026.12.26.20500 into ~/.cybertrain (CYBERTRAIN_HOME)
       unless a spinel of that release is already on PATH, and print
       the PATH line for ~/.cybertrain/bin. The commands above do the
       install by themselves the first time they need spin.

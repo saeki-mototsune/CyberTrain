@@ -445,7 +445,7 @@ text gives a newer date, the failure narrative describes the original
 2026.09.12 observation. Imperative workarounds stay in force only within the
 affected shape; they do not turn historical symptoms into universal Ruby rules.
 Records 13, 16, 23-24, 38, 76, 84-85, 87, 95, 98, 99, 102-103, 105-106,
-108, 111, 113-115 and 118-121 are language or tool behaviour, supported
+108, 111, 113, 115 and 118-121 are language or tool behaviour, supported
 capabilities, test-writing advice or measurements rather than compiler
 defects, and 17, 107 and 112 record such behaviour together with a difference
 from CRuby that is still there (its last line and the status tables of
@@ -2248,8 +2248,9 @@ decision, and 77 explicitly retires a workaround.
      worker count, rule 85), as test/logger_scope.rb and
      test/logger_threads.rb do; and a test of a race needs more than one
      worker to fail at all (rule 116).
-     Permanent (docs/spinel-feedback.md rule 114): how Spinel is, and
-     nothing is asked; no build retires this rule.
+     On 2026.12.26.20500 a `sleep 0` does switch them (matz/spinel#18223).
+     Meeting through Queues stays the better way to write such a test.
+     Closed (docs/spinel-feedback.md rule 114): kept for its number.
 
 115. A performance observation, the contrast to rule 57: a process-wide
      `Mutex` held only for one `write` (and `flush`) of a line built
@@ -2511,9 +2512,11 @@ decision, and 77 explicitly retires a workaround.
      typed as a Base (a method only the subclass has is NoMethodError).
      Without the `super`, or without Base's `create`, the subclass's class
      and type are kept (found 2026-12-22;
-     rechecks/differing/super_into_extended_method.rb). So a generated STI
-     subclass defines `create`, `create!` and `from_row` itself (D222).
-     Kept until docs/spinel-feedback.md BF is closed.
+     rechecks/differing/super_into_extended_method.rb). On 2026.12.26.20500
+     both answer as under CRuby (matz/spinel#18206 and #18614). A
+     generated STI subclass still defines `create`, `create!` and
+     `from_row` itself, for Ruby's own lookup (D222).
+     Closed (docs/spinel-feedback.md BF): kept for its number.
 
 129. Do not write into a parameter whose default is `{}` in the method that
      declares it, when the values have different types and the Hash goes on
@@ -2521,32 +2524,38 @@ decision, and 77 explicitly retires a workaround.
      other's type for it (docs/spinel-feedback.md BG says which), so type
      inference runs to its limit of 128 rounds, over the whole program,
      and the build is slower by minutes (found 2026-12-22;
-     rechecks/2026.12.21.20494/bg_empty_hash_default.rb). Hand the Hash to
-     a method that does the writes, as `Notifications.instrument` does with
-     `Notifications.record_exception`. To look for it: `SP_TIMING=1 spinel
-     ... --timing` prints `analysis_fixpoint ... total_rounds=`, and
-     `capped=1` when the limit was reached.
-     Kept until docs/spinel-feedback.md BG is closed.
+     rechecks/2026.12.21.20494/bg_empty_hash_default.rb). On
+     2026.12.26.20500 it settles (matz/spinel#18149), and
+     `Notifications.instrument` writes into its payload itself. To look for
+     another that does not: `SP_TIMING=1 spinel ... --timing` prints
+     `analysis_fixpoint ... total_rounds=`, and `capped=1` when the limit
+     was reached.
+     Closed (docs/spinel-feedback.md BG): kept for its number.
 
 130. Where a directory is walked and every file in it read, ask
      `File.stat(path).file?`, not `File.file?(path)`: on 2026.12.22.1 the
      second answers true for a named pipe, and reading one waits for a
      writer (found 2026-12-23; rechecks/2026.12.22.1/bj_file_p_on_fifo.rb;
-     test/gen_public.rb has a pipe in its tree).
-     Kept until docs/spinel-feedback.md BJ is closed.
+     test/gen_public.rb has a pipe in its tree). On 2026.12.26.20500
+     `File.file?` answers false for one (matz/spinel#18551), and the
+     generator asks it.
+     Closed (docs/spinel-feedback.md BJ): kept for its number.
 
 131. On a binary String give `gsub` a block, never a Hash: on 2026.12.22.1
      the Hash is asked for the bytes of a whole UTF-8 character at once, so
      a table with one key per byte replaces them by nothing (found
      2026-12-23; rechecks/2026.12.22.1/bk_gsub_hash_binary.rb;
-     test/gen_public_compiles.rb reads all 256 bytes back).
-     Kept until docs/spinel-feedback.md BK is closed.
+     test/gen_public_compiles.rb reads all 256 bytes back). On
+     2026.12.26.20500 the Hash is asked for each byte (matz/spinel#18585),
+     and the generator gives it one.
+     Closed (docs/spinel-feedback.md BK): kept for its number.
 
 132. `--file-prefix-map` does not keep the build directory out of a binary
-     by itself: on 2026.12.22.1 it leaves the text of `warn "...",
-     uplevel:`, the load path, and the table and the start directory of a
-     computed require (found 2026-12-23;
-     rechecks/2026.12.22.1/bl_prefix_map_gaps.rb). `StaticBuild` rewrites
+     by itself: it leaves the load path, and the table and the start
+     directory of a computed require (found 2026-12-23;
+     rechecks/2026.12.22.1/bl_prefix_map_gaps.rb; the text of `warn "...",
+     uplevel:`, which 2026.12.22.1 left too, is mapped on 2026.12.26.20500,
+     matz/spinel#18730). `StaticBuild` rewrites
      those in the C (cybertrain/cli/static_build.rb, REST_OF_PATHS), which
      depends on how Spinel spells them: when the pin moves,
      `script/e2e-legs run static` looks for the paths in a real binary.

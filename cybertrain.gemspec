@@ -34,6 +34,7 @@ Gem::Specification.new do |spec|
     "cybertrain/version.rb",
     "cybertrain/app_name.rb",
     "cybertrain/shell.rb",
+    "cybertrain/spin_stamp.rb",
     "cybertrain/cli.rb",
     "cybertrain/crypto.rb",
     "cybertrain/cli/new_app.rb",

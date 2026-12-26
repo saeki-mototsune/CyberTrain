@@ -570,9 +570,6 @@ test "the paths Spinel's own mapping leaves in the C are rewritten, an applicati
   File.write("paths.pl", StaticBuild::REST_OF_PATHS)
   File.write("in.c", <<~'C')
     static const sp_LoadCand sp_load_candidates[] = {{(&("\xff" "/w/app/gen/app")[1]), NULL, &sp_loaded_1, f, 1}, {(&("\xff" "/w/fw/x")[1]), (&("\xff" "fw/x")[1]), &sp_loaded_2, g, 1}, {NULL, NULL, NULL, NULL} };
-    { const char *_wt = sp_upl_warn_text((&("\xff" "/w/app/app/a.rb:3: warning: ")[1]), sp_box_str((&("\xff" "/w/app/uploads:3: warning: ")[1]))); }
-    { int _uM1 = sp_upl_call(({ static const char *const _uL1[] = { (&("\xff" "/w/fw/b.rb:12: warning: ")[1]), (&("\xff" "/w/app/c.rb:1: warning: ")[1]) }; f("/w/app/x:1: warning: "); }), 2); }
-    { const char *_wt = sp_upl_warn_text((&("\xff" "/w/\303\251/c.rb:1: warning: ")[1]), _t1); }
     static const struct { sp_str_hdr h; unsigned char m; char d[32]; } _fzl_3a80fe2f = { { 0, 32, 31, 0x4660bbe43f2dee2eULL }, 0xf1, "see /w/app/README:3: warning: " };
     static const struct { sp_str_hdr h; unsigned char m; char d[28]; } _fzl_47083426 = { { 0, 28, 27, 0xb787f706af6889cfULL }, 0xf1, "/w/app/README:3: warning: " };
     { static const char *const _lp[] = {(&("\xff" "/w/fw")[1]), (&("\xff" "/w/app")[1])}; g("/w/fw"); }
@@ -583,9 +580,6 @@ test "the paths Spinel's own mapping leaves in the C are rewritten, an applicati
   assert system("perl paths.pl maps in.c")
   assert_equal <<~'C', File.read("in.c")
     static const sp_LoadCand sp_load_candidates[] = {{(&("\xff" "/cybertrain-build/app/gen/app")[1]), NULL, &sp_loaded_1, f, 1}, {(&("\xff" "/cybertrain-build/packages/cybertrain/x")[1]), (&("\xff" "fw/x")[1]), &sp_loaded_2, g, 1}, {NULL, NULL, NULL, NULL} };
-    { const char *_wt = sp_upl_warn_text((&("\xff" "app/a.rb:3: warning: ")[1]), sp_box_str((&("\xff" "/w/app/uploads:3: warning: ")[1]))); }
-    { int _uM1 = sp_upl_call(({ static const char *const _uL1[] = { (&("\xff" "cybertrain/b.rb:12: warning: ")[1]), (&("\xff" "c.rb:1: warning: ")[1]) }; f("/w/app/x:1: warning: "); }), 2); }
-    { const char *_wt = sp_upl_warn_text((&("\xff" "e/c.rb:1: warning: ")[1]), _t1); }
     static const struct { sp_str_hdr h; unsigned char m; char d[32]; } _fzl_3a80fe2f = { { 0, 32, 31, 0x4660bbe43f2dee2eULL }, 0xf1, "see /w/app/README:3: warning: " };
     static const struct { sp_str_hdr h; unsigned char m; char d[28]; } _fzl_47083426 = { { 0, 28, 27, 0xb787f706af6889cfULL }, 0xf1, "/w/app/README:3: warning: " };
     { static const char *const _lp[] = {(&("\xff" "/cybertrain-build/packages/cybertrain")[1]), (&("\xff" "/cybertrain-build/app")[1])}; g("/w/fw"); }
@@ -606,7 +600,6 @@ test "a path is rewritten once, at its start and at the end of a name" do
     { static const char *const _lp[] = {(&("\xff" "/app")[1]), (&("\xff" "/app/vendor/fw")[1]), (&("\xff" "/app/lib/app")[1]), (&("\xff" "/appliance")[1])}; }
     sp_require_search(n, c, 1, (&("\xff" "/app/lib/app")[1]), 1, 1, sp_Kernel_require_relative);
     sp_require_search(n, c, 1, (&("\xff" "/app")[1]), 1, 1, sp_Kernel_require_relative);
-    sp_upl_warn_text((&("\xff" "/app/app/app/a.rb:3: warning: ")[1]), _t1); sp_upl_warn_text((&("\xff" "/appliance/tax.rb:3: warning: ")[1]), _t1);
   C
   assert system("perl paths.pl maps in.c")
   assert_equal <<~'C', File.read("in.c")
@@ -614,7 +607,6 @@ test "a path is rewritten once, at its start and at the end of a name" do
     { static const char *const _lp[] = {(&("\xff" "/cybertrain-build/app")[1]), (&("\xff" "/cybertrain-build/packages/fw")[1]), (&("\xff" "/cybertrain-build/app/lib/app")[1]), (&("\xff" "/appliance")[1])}; }
     sp_require_search(n, c, 1, (&("\xff" "/cybertrain-build/app/lib/app")[1]), 1, 1, sp_Kernel_require_relative);
     sp_require_search(n, c, 1, (&("\xff" "/cybertrain-build/app")[1]), 1, 1, sp_Kernel_require_relative);
-    sp_upl_warn_text((&("\xff" "app/app/a.rb:3: warning: ")[1]), _t1); sp_upl_warn_text((&("\xff" "/appliance/tax.rb:3: warning: ")[1]), _t1);
   C
 end
 

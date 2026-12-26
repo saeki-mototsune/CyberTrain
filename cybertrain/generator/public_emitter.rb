@@ -68,16 +68,16 @@ module Cybertrain
       ESCAPED = /[^ !$-\[\]-~]/n
       HEX = "0123456789ABCDEF"
 
-      # byte => how a literal writes it, for the 256 of them.
+      # A byte, as a binary String => how a literal writes it, for the 256.
       def self.byte_escapes
-        out = Array.new(0) { "" }
+        out = {}
         b = 0
         while b < 256
-          out << if b == 34 || b == 35 || b == 92
-                   "\\#{b.chr}"
-                 else
-                   "\\x#{HEX[b / 16]}#{HEX[b % 16]}"
-                 end
+          out[b.chr.b] = if b == 34 || b == 35 || b == 92
+                           "\\#{b.chr}"
+                         else
+                           "\\x#{HEX[b / 16]}#{HEX[b % 16]}"
+                         end
           b += 1
         end
         out
@@ -87,9 +87,9 @@ module Cybertrain
       # A byte literal, ASCII whatever the bytes, that Spinel and CRuby read
       # back to them. A gsub, so that only the bytes to escape run Ruby code:
       # Fluxpinel may be what runs gen, and a loop over every byte of a
-      # text file is slow there. With a block, not a Hash (rule 131).
+      # text file is slow there.
       def self.literal(bytes)
-        escaped = bytes.to_s.b.gsub(ESCAPED) { |c| BYTE_ESCAPES[c.getbyte(0)] }
+        escaped = bytes.to_s.b.gsub(ESCAPED, BYTE_ESCAPES)
         out = +"\""
         out << escaped << "\".b"
         out
@@ -144,9 +144,8 @@ module Cybertrain
           return "a symlink to a directory" if File.directory?(path)
           return "a symlink out of public/" unless File.realpath(path).start_with?(real_root)
         end
-        # The stat's file?, not File.file? (spikes/NOTES.md rule 130):
-        # reading a named pipe would wait for a writer.
-        File.directory?(path) || File.stat(path).file? ? "" : "not a regular file"
+        # A named pipe is not one: reading it would wait for a writer.
+        File.directory?(path) || File.file?(path) ? "" : "not a regular file"
       end
 
       # "812 bytes", "3.4 KB", "10.0 MB".

@@ -476,6 +476,7 @@ module Cybertrain
         # spawn when build.pid cannot be written.
         def spawn_build(incremental)
           FileUtils.mkdir_p(File.join(@root, "tmp"))
+          SpinStamp.accept_moved(@root, @name) unless incremental
           launched = Time.now
           pid = Process.spawn(child_env, *build_command(incremental),
                               chdir: @root, in: File::NULL, [:out, :err] => [File.join(@root, BUILD_LOG), "w"],
@@ -631,6 +632,7 @@ module Cybertrain
           @build = nil
           delete_file(dev_path("build.pid"))
           stamp_binary(build.launched)
+          SpinStamp.accept_incremental(@root, @name) if ok
           machine.on_build_done(build.generation, ok, output)
         end
 

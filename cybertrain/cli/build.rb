@@ -9,6 +9,7 @@ require "cybertrain/cli/static_build"
 require "cybertrain/cli/tool_binary"
 require "cybertrain/cli/toolchain"
 require "cybertrain/shell"
+require "cybertrain/spin_stamp"
 
 module Cybertrain
   module CLI
@@ -229,8 +230,8 @@ module Cybertrain
       # The build the development rebuilder runs after an edit
       # (Dev::Rebuilder#command): Spinel compiles the C units apart and
       # reuses the objects in its cache, which a plain `spin run NAME` (every
-      # unit at -O2) neither reads nor fills. spin then reads the binary as
-      # up to date, so the `spin run NAME` after it only starts it.
+      # unit at -O2) neither reads nor fills. After SpinStamp spin reads the
+      # binary as up to date, so the `spin run NAME` after it only starts it.
       def self.incremental_command(name)
         "spin build #{quote_arg(name)} -- --incremental"
       end
@@ -312,8 +313,12 @@ module Cybertrain
         interpreter = runner.gen_interpreter(root)
         ENV[GEN_COMMAND_ENV] = interpreter unless interpreter == ""
         return 1 unless run_tool(root, "gen", "", runner)
-        return 1 if binary_stale?(root, name) && !runner.run_step(root, incremental_command(name))
+        if binary_stale?(root, name)
+          return 1 unless runner.run_step(root, incremental_command(name))
 
+          SpinStamp.accept_incremental(root, name)
+        end
+        SpinStamp.accept_moved(root, name)
         runner.run_step(root, server_command(name, port)) ? 0 : 1
       end
 
