@@ -1,3 +1,5 @@
+require "cybertrain/feature_catalog"
+
 module Cybertrain
   module Check
     # The Ruby a check does not read: the framework, the packages on the load
@@ -5,21 +7,51 @@ module Cybertrain
     # Before a rule says that nothing defines a name it asks here whether
     # the word stands in any of them. Read as text, and only then.
     #
+    # A package that holds a subsystem of the framework's
+    # (FeatureCatalog::PACKAGES) is the framework, not one of the others:
+    # what is known of the framework's files is known of its files too.
+    #
     # A package spin.toml names that is not on the load path may define
-    # anything.
+    # anything, one of the framework's included.
     class Elsewhere
       FRAMEWORK = File.expand_path("../..", __dir__)
       # The application's directories that hold no source of its own.
       NOT_SOURCE = %w[gen build dist tmp log storage public test node_modules].freeze
 
+      # Whether dir is the package's: "links", or "links-SHA".
+      def self.package?(dir, name) = File.basename(dir).match?(/\A#{Regexp.escape(name)}(-|\z)/)
+
+      # The directories on the load path of the packages that hold a subsystem
+      # of the framework's.
+      # @return [Array<String>]
+      def self.framework_packages
+        $LOAD_PATH.map { |dir| File.expand_path(dir) }.uniq.select do |dir|
+          FeatureCatalog::PACKAGES.any? { |(name)| package?(dir, name) }
+        end
+      end
+
+      # Their files, but for those that run no application.
+      # @return [Array<String>]
+      def self.framework_package_files
+        framework_packages.flat_map do |dir|
+          Dir.glob("#{dir}/cybertrain/**/*.rb").sort
+             .reject { |file| file.start_with?("#{dir}/cybertrain/generators/") }
+        end
+      end
+
       # The names of the framework's methods, of any class.
       def self.framework_methods
-        @framework_methods ||= Dir.glob("#{FRAMEWORK}/cybertrain/**/*.rb").flat_map do |file|
-          text = File.read(file, encoding: "UTF-8")
-          text.scan(/\bdef (?:self\.)?([a-zA-Z_]\w*[?!=]?)/).flatten +
-            text.scan(/^\s*attr_\w+ ([^#\n]*)/).flat_map { |(names)| names.scan(/:(\w+)/).flatten }
-        end.to_set
+        @framework_methods ||= begin
+          files = Dir.glob("#{FRAMEWORK}/cybertrain/**/*.rb") + framework_package_files
+          files.flat_map { |file| method_names(File.read(file, encoding: "UTF-8")) }.to_set
+        end
       end
+
+      def self.method_names(text)
+        text.scan(/\bdef (?:self\.)?([a-zA-Z_]\w*[?!=]?)/).flatten +
+          text.scan(/^\s*attr_\w+ ([^#\n]*)/).flat_map { |(names)| names.scan(/:(\w+)/).flatten }
+      end
+      private_class_method :method_names
 
       # @param root [String] the application's directory
       def initialize(root)
@@ -65,21 +97,19 @@ module Cybertrain
       # Those of the packages spin.toml names, not of what the framework
       # itself needs, and of the application's other files.
       def own_texts
-        named = package_dirs.select { |dir| dependencies.any? { |name| package?(dir, name) } }
+        named = package_dirs.select { |dir| dependencies.any? { |name| Elsewhere.package?(dir, name) } }
         (package_files(named) + other_files).uniq.map { |file| text(file) }
       end
 
       def missing_package?
         return @missing_package unless @missing_package.nil?
 
-        @missing_package = dependencies.any? { |name| package_dirs.none? { |dir| package?(dir, name) } }
+        @missing_package = dependencies.any? { |name| package_dirs.none? { |dir| Elsewhere.package?(dir, name) } }
       end
 
-      # Whether dir is the package's: "links", or "links-SHA".
-      def package?(dir, name) = File.basename(dir).match?(/\A#{Regexp.escape(name)}(-|\z)/)
-
-      # The packages of spin.toml's [dependencies], the framework aside; of a
-      # table each (`[dependencies.x]`) too.
+      # The packages of spin.toml's [dependencies], the framework and those of
+      # its packages that are there to read aside; of a table each
+      # (`[dependencies.x]`) too.
       def dependencies
         @dependencies ||= begin
           file = File.join(@root, "spin.toml")
@@ -92,7 +122,9 @@ module Cybertrain
             inside = false if line.match?(/^\s*\[/)
             inside ? line[/^\s*"?([\w-]+)"?\s*[.=]/, 1] : nil
           end
-          found - ["cybertrain"]
+          (found - ["cybertrain"]).reject do |name|
+            Elsewhere.framework_packages.any? { |dir| Elsewhere.package?(dir, name) }
+          end
         end
       end
 
@@ -105,8 +137,8 @@ module Cybertrain
       def package_dirs
         ruby = RbConfig::CONFIG.values_at("rubylibdir", "sitedir", "vendordir").compact.map { |dir| "#{dir}/" }
         @package_dirs ||= $LOAD_PATH.map { |dir| File.expand_path(dir) }.uniq.reject do |dir|
-          [FRAMEWORK, @root].include?(dir) || "#{dir}/".start_with?(*ruby, "#{@root}/") ||
-            dir.match?(%r{/(?:gems/[^/]+/lib|extensions/.+)\z})
+          [FRAMEWORK, @root, *Elsewhere.framework_packages].include?(dir) ||
+            "#{dir}/".start_with?(*ruby, "#{@root}/") || dir.match?(%r{/(?:gems/[^/]+/lib|extensions/.+)\z})
         end
       end
 
@@ -119,7 +151,8 @@ module Cybertrain
       def other_files
         dirs = Dir.children(@root).select { |name| File.directory?(File.join(@root, name)) && !name.start_with?(".") }
         found = (dirs - App::RUBY_DIRS - NOT_SOURCE).flat_map { |dir| Dir.glob("#{@root}/#{dir}/**/*.rb") }
-        (found + Dir.glob("#{@root}/*.rb")).select { |file| File.file?(file) }
+        ours = Elsewhere.framework_packages.map { |dir| "#{dir}/" }
+        (found + Dir.glob("#{@root}/*.rb")).select { |file| File.file?(file) && !file.start_with?(*ours) }
       end
     end
   end

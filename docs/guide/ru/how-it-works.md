@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: e072d5302e91723ee1bfc94b84ee09ba2210c9d124ca255f8ed0536c4655eeed
+source_sha256: 31a6ffe8b7bdccc3508de586d554a12277644ad56e62365064fdd6ed85d05593
 ---
 
 # Как это работает
@@ -141,7 +141,7 @@ Spinel анализирует каждый файл, который требуе
 | --- | --- |
 | `require "cybertrain/core"` | HTTP, маршрутизацию, контроллеры, модели, представления и хелперы (среди них `turbo_frame_tag`, `dom_id`, `render turbo_stream:` и `format.turbo_stream`), ассеты, сессии, CSRF, CSP, консоль, `db` и `migrate` |
 | `require "cybertrain/jobs"` | `Job` и классы задач, `Scheduler` (`every`, `cron`), роль `worker`, команду `jobs` и страницу задач |
-| `require "cybertrain/streams"` | `Stream.broadcast_*`, конечную точку потоков (SSE и WebSocket), `Controller#turbo_stream`, хелперы `turbo_stream_from`, `turbo_stream`, `signed_stream_name` и `stream_source_path` |
+| `require "cybertrain/streams"` | `Stream.broadcast_*`, конечную точку потоков (SSE и WebSocket), `Controller#turbo_stream`, хелперы `turbo_stream_from`, `turbo_stream`, `signed_stream_name` и `stream_source_path`; из пакета [cybertrain-hotwire](realtime.md#adding-the-package) |
 | `require "cybertrain/feeds"` | `Background`, роль `feeds` и её проверку здоровья; её загружает `require "cybertrain/websocket"` (`WebSocket.subscribe`) |
 | `require "cybertrain/mailer"` | `Mailer.deliver` через `starttls` (по умолчанию), `tls` или `none`; компонуется с системной libssl |
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`; загружает почту и задачи |
@@ -149,7 +149,7 @@ Spinel анализирует каждый файл, который требуе
 | `require "cybertrain/rate_limit"` | `rate_limit` в контроллерах; загружает кэш |
 | `require "cybertrain/agent"` | токены доступа для ИИ-агентов и других программ, сервер MCP на `/mcp` и `/openapi.json` ([ИИ-агенты и другие программы](agents.md)); загружает `rate_limit` и кэш |
 | `require "cybertrain/telemetry"` | отправитель телеметрии: `CYBERTRAIN_TELEMETRY_DSN` отправляет каждый отчёт об ошибке в сборщик, который принимает протокол конвертов, GlitchTip или сервис, совместимый с Sentry ([Отчёты об ошибках](logs-and-errors.md#error-reporting)); загружает `HttpClient` и TLS. Только в `bin/<app>.rb` |
-| `require "cybertrain"` | все строки выше (а значит, через отправитель телеметрии, и `HttpClient` с TLS); `cybertrain/websocket` и `cybertrain/sse` остаются отдельными строками |
+| `require "cybertrain"` | все строки выше, кроме `cybertrain/streams` (а значит, через отправитель телеметрии, и `HttpClient` с TLS); `cybertrain/websocket` и `cybertrain/sse` остаются отдельными строками |
 
 Каждая строка идёт после `require "cybertrain/core"` (`cybertrain/jobs` и
 `cybertrain/feeds` загружают ядро сами, остальные нет), и порядок строк не
@@ -158,7 +158,8 @@ Spinel анализирует каждый файл, который требуе
 созданном scaffold, одно ядро компилирует 4 085 методов вместо 5 301
 и анализируется 95 с вместо 148 с; полная сборка занимает 183 с вместо 261 с,
 а правка контроллера — около 114 с вместо 172 с
-([docs/performance-next.md](../performance-next.md)).
+([docs/performance-next.md](../performance-next.md)). Большие числа измерены
+для `require "cybertrain"`, когда он ещё загружал потоки.
 
 `cybertrain new` пишет `require "cybertrain/core"` в `bin/<app>.rb` и в
 `bin/db.rb` (он загружает `config/app.rb`, поэтому ему нужны те же строки),
@@ -171,13 +172,15 @@ Spinel анализирует каждый файл, который требуе
 (`cybertrain/jobs`, `cybertrain/mailer`, `cybertrain/mailer/later` и
 `cybertrain/rate_limit`: страница заданий, письма через `deliver_later`, вход
 с ограничением частоты), `generate agent_tokens` раскомментирует
-`cybertrain/agent`; остальные строки раскомментируете вы. В файл
+`cybertrain/agent`, а `generate hotwire` из пакета cybertrain-hotwire —
+`cybertrain/streams`; остальные строки раскомментируете вы. В файл
 без закомментированных строк (приложение, созданное до 0.7.0) генераторы
 добавляют свои. Приложение, созданное через `cybertrain new
 --database=mysql`, вместо этого подключает `cybertrain/mysql`, который
-загружает все подсистемы, поэтому генераторы не добавляют в него строк
+загружает все подсистемы фреймворка, поэтому строку в него добавляет только
+`generate hotwire`
 ([Конфигурация, «MySQL»](configuration.md#mysql)). Приложение, у которого в `bin/<app>.rb` стоит
-`require "cybertrain"`, загружает всё; замена этой строки на ядро
+`require "cybertrain"`, загружает то же самое; замена этой строки на ядро
 и нужные строки ускоряет его сборку.
 
 `cybertrain/net/tls`, слой TLS для `HttpClient` и `WebSocket`, в таблицу не
@@ -198,7 +201,7 @@ Spinel анализирует каждый файл, который требуе
   Оба сообщения называют константу, а таблица выше — нужную строку.
 - Представление, вызывающее хелпер подсистемы, останавливает `spin run gen`
   (и `spin run gen -- --check`) с кодом выхода 1:
-  `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`.
+  `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`.
   Шаблон, отрисованный несмотря на это, выбрасывает `undefined helper 'turbo_stream_from'`.
   Строка `rate_limit` в контроллере без `cybertrain/rate_limit` останавливает
   gen так же.
@@ -222,7 +225,8 @@ gen читает `bin/<app>.rb` как текст и видит в нём тол
 С задачами это делает плановая задача `"cybertrain cache
 prune"` ([Хранилище кэша](background-and-operations.md#the-cache-store)).
 
-Два случая gen не обнаруживает: строка `jobs_page` в `config/routes.rb` без
+Три случая gen не обнаруживает: на `require "cybertrain/streams"` без пакета в
+`spin.toml` останавливается компилятор, строка `jobs_page` в `config/routes.rb` без
 `cybertrain/jobs` даёт ошибку компиляции сгенерированного контроллера, а не
 сообщение gen, а задача, чей `retry_on` или `discard_on` называет ошибку
 `Cybertrain::Mailer`, заставляет сгенерированный `gen/app.rb` самому требовать
@@ -516,7 +520,7 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | --- | --- |
 | `rails console`, `rails dbconsole` | `./<app> console` вычисляет язык выражений шаблонов над моделями (в Spinel нет `eval`, так что это не Ruby); `./<app> dbconsole` открывает `sqlite3` (или `mysql` на MySQL) ([Консоль](background-and-operations.md#the-console)); в режиме разработки `cybertrain console` — это IRB, запущенный Fluxpinel ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)) |
 | `rails runner`, `lib/tasks/*.rake` | `lib/tasks/*.rake` на DSL Rake (`namespace`, `desc`, `task`), скомпилированные в бинарный файл: `./<app> ns:name ARGS` запускает задачу с подключённой базой данных ([Задачи Rake](background-and-operations.md#tasks)) |
-| `config/application.rb` требует railtie, которые использует приложение | `bin/<app>.rb` и `bin/db.rb` требуют `cybertrain/core` и [подсистемы](#subsystems), которые использует приложение; `require "cybertrain"` — это все они |
+| `config/application.rb` требует railtie, которые использует приложение | `bin/<app>.rb` и `bin/db.rb` требуют `cybertrain/core` и [подсистемы](#subsystems), которые использует приложение; `require "cybertrain"` — это все они, кроме Turbo Streams |
 | Правите код — запущенное приложение подхватывает изменения | Изменения Ruby видны сразу через CRuby-превью; скомпилированный бинарный файл забирает порт, когда его сборка завершится (`cybertrain server`) |
 | Правите представление — перезагрузка не нужна | Так же — в режиме разработки представления разбираются с диска при каждом запросе |
 | Rack, его middleware и любой гем в `Gemfile` | Нет совместимости с Rack; небольшой фиксированный набор middleware; собственный `spin-index` Spinel, ограниченный тем, что компилируется в рамках его подмножества Ruby |
@@ -543,7 +547,7 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | ERB компилируется в метод; любой объект, любой метод | Интерпретируется по фиксированной грамматике/таблице диспетчеризации ([Язык шаблонов](template-language.md)) |
 | Propshaft, importmap-rails | Та же раскладка (`app/assets`, `app/javascript`, `vendor/javascript`, `config/importmap.rb`), `spin run gen` ставит дайджест и пишет в `public/assets/`; `cybertrain importmap pin [--download]` вместо `bin/importmap pin`, Turbo в комплект не входит ([Ассеты](assets.md)) |
 | i18n в Rails, словари rails-i18n, `I18n.t`, `t(".title")` | Тот же API и ключи, английский и японский встроены; `config/locales/*.yml` компилируются `spin run gen` из подмножества YAML (без якорей, псевдонимов и тегов), списки — через `I18n.translate_list` ([Интернационализация](i18n.md)) |
-| Action Cable, `turbo_stream_from`, `broadcast_append_to` | Те же имена хелперов поверх подписанных потоков, доставляемых через Server-Sent Events или WebSocket из одной таблицы базы данных приложения; без классов каналов ([Реальное время](realtime.md)) |
+| Action Cable, `turbo_stream_from`, `broadcast_append_to` | Те же имена хелперов, в пакете cybertrain-hotwire, поверх подписанных потоков, доставляемых через Server-Sent Events или WebSocket из одной таблицы базы данных приложения; без классов каналов ([Реальное время](realtime.md)) |
 | `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication` пишет ту же структуру плюс страницу регистрации, а модель может и сама объявить `has_secure_password` ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)); пароли используют PBKDF2-HMAC-SHA256 (дайджесты bcrypt, записанные Rails, проверяются и заменяются при входе); сброс пароля, подтверждение, блокировка и «оставаться в системе» тоже генерируются, как их добавил бы Devise ([Аутентификация](authentication.md)) |
 | Active Storage, `has_one_attached :cover` | `has_one_attached` / `has_many_attached` на таблицах и дисковой раскладке Rails, диск или S3-совместимый бакет, с `variant` и прямыми загрузками ([Прикреплённые файлы](attachments.md#attached-files), [Варианты изображений](attachments.md#image-variants), [Прямые загрузки](attachments.md#direct-uploads)); или `cybertrain generate attachment`, пять столбцов `cover_*` и методы модели, которыми владеет приложение, отдаются через `send_blob` ([Добавление обложки](advanced-tutorial.md#attachments)) |
 | Action Text, `has_rich_text :content` | `has_rich_text` на таблице Rails `action_text_rich_texts`, `f.rich_text_area` с Trix из import map, очистка при показе; без встроенных вложений ([Форматированный текст](attachments.md#rich-text)) |

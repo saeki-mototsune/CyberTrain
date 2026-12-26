@@ -4,3 +4,4 @@ version = "0.1.0"
 
 [dependencies]
 cybertrain = { path = "../.." }
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "1963d011b69e331efd29b62a831bc439ef4d2eb5" }

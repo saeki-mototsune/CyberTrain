@@ -68,6 +68,13 @@ test "the whole framework, or no entry gen can read, loads every helper" do
                required_by(app_with("bin/shop.rb" => "require \"cybertrain/mysql\"\n"), "mysql")
   assert_equal whole, required_by(app_with("config/app.rb" => ""))
   assert_equal whole, required_by(app_with("bin/shop.rb" => "require_relative \"../config/requires\"\n"))
+  # A package's subsystem beside it brings its own helpers.
+  assert_equal "cybertrain cybertrain/streams cybertrain/test_help cybertrain/test_help/all cybertrain/test_help/streams " \
+               "cybertrain/test/bundle",
+               required_by(app_with("bin/shop.rb" => "require \"cybertrain\"\nrequire \"cybertrain/streams\"\n"))
+  assert_equal "cybertrain/mysql cybertrain/streams cybertrain/test_help cybertrain/test_help/all cybertrain/test_help/streams " \
+               "cybertrain/test/bundle_mysql",
+               required_by(app_with("bin/shop.rb" => "require \"cybertrain/mysql\"\nrequire \"cybertrain/streams\"\n"), "mysql")
   # A require in a heredoc is text.
   assert_equal whole, required_by(app_with("bin/shop.rb" => "HELP = <<~TEXT\n  require \"cybertrain/core\"\nTEXT\n"))
 end
@@ -81,8 +88,8 @@ test "what gen/app.rb requires itself counts: a mailer class, a mailbox" do
   assert_equal ["jobs", "mailer", "mailer/later"], Cybertrain::FeatureCatalog.loaded_by("cybertrain/mailbox")
 end
 
-def core_test(body)
-  app_with("bin/shop.rb" => CORE, "test/x_test.rb" => "class XTest < ActiveSupport::TestCase\n  test \"x\" do\n    #{body}\n  end\nend\n")
+def core_test(body, bin = CORE)
+  app_with("bin/shop.rb" => bin, "test/x_test.rb" => "class XTest < ActiveSupport::TestCase\n  test \"x\" do\n    #{body}\n  end\nend\n")
 end
 
 test "a helper without its subsystem is refused with the file, the line and the require" do
@@ -91,8 +98,17 @@ test "a helper without its subsystem is refused with the file, the line and the 
   assert_equal "test/x_test.rb:3: assert_emails needs require \"cybertrain/mailer\" in bin/shop.rb", refusal_of(core_test("assert_emails(1) { x }"))
   assert_equal "test/x_test.rb:3: assert_enqueued_emails needs require \"cybertrain/mailer/later\" in bin/shop.rb",
                refusal_of(core_test("assert_enqueued_emails 1"))
-  assert_equal "test/x_test.rb:3: assert_turbo_stream needs require \"cybertrain/streams\" in bin/shop.rb",
-               refusal_of(core_test("assert_turbo_stream action: \"append\", target: \"x\""))
+  # The streams are a package's, which the whole framework does not load.
+  [CORE, "require \"cybertrain\"\n"].each do |bin|
+    assert_equal "test/x_test.rb:3: assert_turbo_stream needs require \"cybertrain/streams\" in bin/shop.rb, from the package " \
+                 "cybertrain-hotwire (#{Cybertrain::FeatureCatalog.add_command("cybertrain-hotwire")})",
+                 refusal_of(core_test("assert_turbo_stream action: \"append\", target: \"x\"", bin))
+  end
+  helped = core_test("assert_broadcasts(\"x\", 1) { y }", "require \"cybertrain\"\n")
+  File.write("#{helped}/test/test_helper.rb", "require \"cybertrain/test_help/all\"\n")
+  assert_includes refusal_of(helped), "assert_broadcasts needs require \"cybertrain/streams\""
+  File.write("#{helped}/test/test_helper.rb", "require \"cybertrain/test_help/streams\"\n")
+  assert_equal "", refusal_of(helped)
   assert_equal "test/x_test.rb:3: TelemetryReceiver needs require \"cybertrain/telemetry\" in bin/shop.rb",
                refusal_of(core_test("Cybertrain::Test::TelemetryReceiver.new"))
   root = app_with("bin/shop.rb" => CORE, "test/m_test.rb" => "class MTest < ActionMailer::TestCase\nend\n")
@@ -100,6 +116,42 @@ test "a helper without its subsystem is refused with the file, the line and the 
   # The refused program, as the bundle's other refusals.
   assert_includes Cybertrain::Gen::TestsEmitter.emit(root, Cybertrain::Gen::TestScan.scan(root), false),
                   "abort(\"test/m_test.rb:1: ActionMailer::TestCase needs require \\\"cybertrain/mailer\\\" in bin/shop.rb\")\n"
+end
+
+test "with no entry in bin/NAME.rb, a package's line counts in it and in the files it loads" do
+  program = "cybertrain cybertrain/streams cybertrain/test_help cybertrain/test_help/all cybertrain/test_help/streams cybertrain/test/bundle"
+  elsewhere = "require_relative \"../config/requires\"\n"
+  lines = "require \"cybertrain\"\nrequire \"cybertrain/streams\"\nrequire \"cybertrain/net/tls\"\n"
+  uses = "class XTest < ActiveSupport::TestCase\n  test \"x\" do\n    assert_broadcasts(\"x\", 1) { y }\n  end\nend\n"
+  # As `cybertrain update` leaves the file; through a second one; and in bin/NAME.rb.
+  [{ "bin/shop.rb" => elsewhere, "config/requires.rb" => lines },
+   { "bin/shop.rb" => elsewhere, "config/requires.rb" => "require_relative \"framework\"\n", "config/framework.rb" => lines },
+   { "bin/shop.rb" => "#{elsewhere}require \"cybertrain/streams\"\n" }].each do |files|
+    root = app_with(files.merge("test/x_test.rb" => uses))
+    assert_equal "", refusal_of(root)
+    assert_equal program, required_by(root)
+  end
+  # A line below gen/ is not read: what is there differs before and after gen.
+  # Nor is a file that only gen/ loads.
+  [{ "gen/app.rb" => lines }, { "gen/app.rb" => "require_relative \"../app/models/post\"\n", "app/models/post.rb" => lines }].each do |files|
+    root = app_with(files.merge("bin/shop.rb" => "require_relative \"../gen/app\"\n"))
+    assert_equal "cybertrain cybertrain/test_help cybertrain/test_help/all cybertrain/test/bundle", required_by(root)
+  end
+end
+
+test "with no entry in bin/NAME.rb and no line of the package's, its helper is refused" do
+  needs = "needs require \"cybertrain/streams\" in bin/shop.rb, from the package cybertrain-hotwire " \
+          "(#{Cybertrain::FeatureCatalog.add_command("cybertrain-hotwire")})"
+  elsewhere = "require_relative \"../config/requires\"\n"
+  root = core_test("assert_broadcasts(\"x\", 1) { y }", elsewhere)
+  assert_equal "test/x_test.rb:3: assert_broadcasts #{needs}", refusal_of(root)
+  File.write("#{root}/test/test_helper.rb", "require \"cybertrain/test_help/streams\"\n")
+  assert_equal "", refusal_of(root)
+  root = core_test("assert_no_broadcasts \"x\"", elsewhere)
+  File.delete("#{root}/bin/shop.rb")
+  assert_equal "test/x_test.rb:3: assert_no_broadcasts #{needs}", refusal_of(root)
+  # The framework's own come with the whole of it.
+  assert_equal "", refusal_of(core_test("assert_emails(1) { x }", elsewhere))
 end
 
 test "a string, a comment, another receiver, a longer name, the tests' own definition or require is no refusal" do

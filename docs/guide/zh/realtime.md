@@ -1,10 +1,23 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: 11ef41fa3f242c55abe1c08b9609c8874526118c8f195ceb081f4f225af7a3d5
+source_sha256: ebd47f5eee83688dae9d6299d530844dc9b8db941e370cb5b590f738c323b6a4
 ---
 # 实时：推送到浏览器的流
 
 无需刷新即可把变化推送到已打开的页面：基于 Server-Sent Events 或 WebSocket 的 Turbo Streams，来自动作、作业或数据订阅的广播，以及供你自己的 JavaScript 使用的同一批流。
+
+## 添加软件包
+
+广播、流端点和流辅助方法位于 spin 软件包 [cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-hotwire) 中。把它添加到应用，并运行它的生成器：
+
+```shell 终端 — 应用目录
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain generate hotwire
+```
+
+生成器在 `bin/<app>.rb` 和 `bin/db.rb` 中加入 `require "cybertrain/streams"`，固定 Turbo 并导入它（[Turbo Streams](#turbo-streams)），已有的内容保持原样。`require "cybertrain"` 和 `require "cybertrain/mysql"` 不会加载流，所以有它们时也需要这一行。缺少它时，`spin run gen` 会停在第一个 `turbo_stream_from` 处，并指出那一行和软件包（[子系统](how-it-works.md#subsystems)）。
+
+`turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:` 和[从动作中流式输出](#streaming-from-an-action)不需要这个软件包。
 
 ## 广播如何到达页面
 
@@ -19,7 +32,7 @@ source_sha256: 11ef41fa3f242c55abe1c08b9609c8874526118c8f195ceb081f4f225af7a3d5
 
 ## Turbo Streams
 
-[Turbo](https://turbo.hotwired.dev) 根据 `<turbo-stream action="append" target="comments">` 元素更新页面，就像 Rails 8 应用那样。通过 import map 加载 Turbo：用 `cybertrain importmap pin @hotwired/turbo` 固定它（或自己在 `config/importmap.rb` 中加上 `pin` 行），并取消 `app/javascript/application.js` 中 `import "@hotwired/turbo"` 的注释，后者由 `cybertrain new` 以注释状态写出（[Import map](assets.md#the-import-map)），然后用 `turbo_stream_from` 让页面订阅。广播、流端点和流辅助方法需要在 `bin/<app>.rb` 和 `bin/db.rb` 中写 `require "cybertrain/streams"`；缺少它时，`spin run gen` 会停在第一个 `turbo_stream_from` 处并指出那一行（[子系统](how-it-works.md#subsystems)）：
+[Turbo](https://turbo.hotwired.dev) 根据 `<turbo-stream action="append" target="comments">` 元素更新页面，就像 Rails 8 应用那样。`cybertrain generate hotwire` 通过 import map 加载 Turbo（[Import map](assets.md#the-import-map)）：它像 `cybertrain importmap pin @hotwired/turbo` 那样固定最新版本，并取消 `cybertrain new` 写出的那行 import 的注释。然后用 `turbo_stream_from` 让页面订阅：
 
 ```ruby config/importmap.rb
 pin "application"
@@ -146,7 +159,7 @@ partial 由 `Cybertrain::Views.render_partial` 渲染，它在没有请求的情
 
 ## 从动作中流式输出
 
-动作可以让自己的响应保持打开，就像 Rails 的 `ActionController::Live` 那样：`stream` 在动作之后、在连接的线程上运行这个块，并把套接字作为 `Cybertrain::Sink` 交给它。`stream` 和 `Sink` 在核心之中；示例用到的 `Cybertrain::SSE` 随 `require "cybertrain/streams"` 加载，没有这一行的应用要自己 require `cybertrain/http/sse`。
+动作可以让自己的响应保持打开，就像 Rails 的 `ActionController::Live` 那样：`stream` 在动作之后、在连接的线程上运行这个块，并把套接字作为 `Cybertrain::Sink` 交给它。`stream` 和 `Sink` 在核心之中；示例用到的 `Cybertrain::SSE` 随 `require "cybertrain"` 或 `require "cybertrain/streams"` 加载，基于 `cybertrain/core` 又没有流那一行的应用要自己 require `cybertrain/http/sse`。
 
 ```ruby app/controllers/reports_controller.rb（节选）
 def progress

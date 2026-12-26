@@ -1,7 +1,7 @@
 module Cybertrain
   module Template
     # The base of an object a subsystem's template helper answers and the
-    # template then calls methods on (with cybertrain/streams,
+    # template then calls methods on (with the package cybertrain-hotwire,
     # TurboStreamBuilder: `turbo_stream.replace ...`). The interpreter hands
     # `obj.x` to Helpers#call_object_method, which hands it here for any
     # HelperObject, so the core's helpers never name the subsystem's class

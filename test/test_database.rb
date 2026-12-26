@@ -84,8 +84,14 @@ test "the clear empties application and framework tables and resets ids" do
   Post.create(title: "extra", body: "long enough body")
   Cybertrain::Cache.write("k", "v")
   Cybertrain::Job.enqueue("noop", "{}")
-  Cybertrain::Stream.broadcast_append_to("s", target: "t", html: "x")
+  # A broadcast's row, as the package cybertrain-hotwire writes it: the
+  # table is the framework's to empty with its others.
+  DB.with do |c|
+    c.exec_script(DB::Dialect.stream_table_sql)
+    c.execute("INSERT INTO cybertrain_messages (stream, payload, created_at) VALUES ('s', 'x', 1000)")
+  end
   assert_equal 1, count_rows("cybertrain_jobs")
+  assert_equal 1, count_rows("cybertrain_messages")
   Database.clear!(Gen::TestData::TABLES)
   assert_equal 0, Post.count
   assert_equal 0, Comment.count

@@ -1,10 +1,23 @@
 ---
 description: "開いているページをリロードなしで更新。Server-Sent Events か WebSocket で流す Turbo Streams を、アクション・ジョブ・フィードからブロードキャスト。"
-source_sha256: 11ef41fa3f242c55abe1c08b9609c8874526118c8f195ceb081f4f225af7a3d5
+source_sha256: ebd47f5eee83688dae9d6299d530844dc9b8db941e370cb5b590f738c323b6a4
 ---
 # リアルタイム：ブラウザーへのストリーム
 
 開いているページに、再読み込みなしで変更を送ります：Server-Sent Events または WebSocket の上の Turbo Streams、アクション・ジョブ・フィードからのブロードキャスト、そして同じストリームを自前の JavaScript から使う方法です。
+
+## パッケージを追加する
+
+ブロードキャスト、ストリームエンドポイント、ストリームのヘルパーは、spin パッケージ [cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-hotwire) にあります。アプリケーションに追加し、そのジェネレーターを実行します：
+
+```shell ターミナル — アプリのディレクトリ
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain generate hotwire
+```
+
+ジェネレーターは `bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/streams"` を加え、Turbo をピン留めして import します（[Turbo Streams](#turbo-streams)）。すでにあるものはそのまま残します。`require "cybertrain"` と `require "cybertrain/mysql"` はストリームを読み込まないので、それらの行があってもこの行が必要です。ないと、`spin run gen` は最初の `turbo_stream_from` で止まり、足りない行とパッケージを示します（[サブシステム](how-it-works.md#subsystems)）。
+
+`turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、[アクションからのストリーミング](#streaming-from-an-action)には、このパッケージは要りません。
 
 ## ブロードキャストがページに届くまで
 
@@ -19,7 +32,7 @@ source_sha256: 11ef41fa3f242c55abe1c08b9609c8874526118c8f195ceb081f4f225af7a3d5
 
 ## Turbo Streams
 
-[Turbo](https://turbo.hotwired.dev) は、Rails 8 のアプリケーションと同じように、`<turbo-stream action="append" target="comments">` 要素からページを更新します。Turbo はインポートマップを通じて読み込みます：`cybertrain importmap pin @hotwired/turbo` で pin し（または `config/importmap.rb` に `pin` の行を自分で書き）、`app/javascript/application.js` の `import "@hotwired/turbo"` のコメントを外してください。`application.js` は `cybertrain new` がその行をコメントアウトした状態で書き出します（[インポートマップ](assets.md#the-import-map)）。そして `turbo_stream_from` でページを購読させます。ブロードキャスト、ストリームエンドポイント、ストリームのヘルパーには、`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/streams"` が必要です。ないと、`spin run gen` は最初の `turbo_stream_from` で止まり、その行を示します（[サブシステム](how-it-works.md#subsystems)）：
+[Turbo](https://turbo.hotwired.dev) は、Rails 8 のアプリケーションと同じように、`<turbo-stream action="append" target="comments">` 要素からページを更新します。`cybertrain generate hotwire` は、インポートマップを通じて Turbo を読み込みます（[インポートマップ](assets.md#the-import-map)）。`cybertrain importmap pin @hotwired/turbo` と同じように最新のリリースをピン留めし、`cybertrain new` が書いた import のコメントを外します。あとは `turbo_stream_from` でページを購読させます：
 
 ```ruby config/importmap.rb
 pin "application"
@@ -146,7 +159,7 @@ Turbo が駆動しないページ（チャート、ティッカー）では、�
 
 ## アクションからストリーミングする
 
-アクションは、Rails の `ActionController::Live` のように自分のレスポンスを開いたままにできます：`stream` はアクションの後に接続のスレッドでブロックを実行し、ソケットを `Cybertrain::Sink` として渡します。`stream` と `Sink` はコアにあります。例で使っている `Cybertrain::SSE` は `require "cybertrain/streams"` で読み込まれ、その行のないアプリケーションは `cybertrain/http/sse` を自分で require します。
+アクションは、Rails の `ActionController::Live` のように自分のレスポンスを開いたままにできます：`stream` はアクションの後に接続のスレッドでブロックを実行し、ソケットを `Cybertrain::Sink` として渡します。`stream` と `Sink` はコアにあります。例で使っている `Cybertrain::SSE` は `require "cybertrain"` でも `require "cybertrain/streams"` でも読み込まれます。`cybertrain/core` のアプリケーションにストリームの行がなければ、 `cybertrain/http/sse` を自分で require します。
 
 ```ruby app/controllers/reports_controller.rb（抜粋）
 def progress

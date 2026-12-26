@@ -42,6 +42,7 @@
 # anywhere in the framework and shows only as latency. This is a bench, not
 # a test: the shape of the output is fixed, the numbers are not.
 require "cybertrain"
+require "cybertrain/streams"
 
 DB = Cybertrain::DB
 Job = Cybertrain::Job

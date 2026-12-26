@@ -32,7 +32,7 @@ wrote gen/public.rb
 wrote gen/app.rb
 ok   gen on a MySQL app writes its models, fixtures and test program for MySQL
 ok   the generated account test checks the refused deletion by the adapter's own error
-ok   require "cybertrain/mysql" loads every subsystem, as require "cybertrain" does
+ok   require "cybertrain/mysql" loads every subsystem of the framework, as require "cybertrain" does
 ok   the generated user command and first-run test connect to DATABASE_URL's database on MySQL
 wrote gen/routes.rb
 wrote gen/assets.rb
@@ -70,4 +70,4 @@ wrote gen/app.rb
 ok   gen on a MySQL app stops at a partial index, writing nothing; on SQLite it goes on
 ok   the generated account test makes its notes table in the adapter's DDL
 ok   the generated lockout UPDATE sets the lock first on MySQL, which assigns left to right
-25 tests, 111 assertions, 0 failures
+25 tests, 112 assertions, 0 failures

@@ -9,6 +9,7 @@ require "cybertrain/ident"
 require "cybertrain/shell"
 require "cybertrain/version"
 require "cybertrain/cli/build"
+require "cybertrain/feature_catalog"
 require "cybertrain/generator/dialect"
 
 module Cybertrain
@@ -61,10 +62,10 @@ module Cybertrain
       # cybertrain/mailer/later and cybertrain/rate_limit
       # (Authentication::SUBSYSTEM_REQUIRES).
 
-      # The line that loads every subsystem.
+      # The line that loads every subsystem of the framework.
       EVERYTHING_REQUIRE = "require \"cybertrain\""
 
-      # The lines that load every subsystem: SQLite's, and MySQL's entry
+      # The lines that load every one of them: SQLite's, and MySQL's entry
       # (what `new --database=mysql` writes).
       EVERYTHING_REQUIRES = [EVERYTHING_REQUIRE, "require \"cybertrain/mysql\""].freeze
 
@@ -73,7 +74,8 @@ module Cybertrain
       # Scheduler.cron there would not compile in a core-only db binary):
       # uncomments the file's `# require "FEATURE"` line, or without one
       # writes the line after the last `require "cybertrain..."`, unless the
-      # file has that line or `require "cybertrain"` already. Prints each
+      # file has that line already, or has `require "cybertrain"` and that
+      # loads it (FeatureCatalog.loaded_by: not a package's). Prints each
       # file's status as the other edits do. A tree with no spin.toml name,
       # or without the file, is left alone.
       # @return [nil]
@@ -103,7 +105,9 @@ module Cybertrain
           EVERYTHING_REQUIRES.each do |line|
             everything = line if everything.empty? && specs.include?(Gen::Dialect.required_spec(line))
           end
-          unless everything.empty?
+          needed = features
+          needed = beside_everything(features, Gen::Dialect.required_spec(everything)) unless everything.empty?
+          if needed.empty?
             puts "identical #{rel} (#{everything} loads #{features.join(", ")})"
             next
           end
@@ -111,17 +115,17 @@ module Cybertrain
           added = Array.new(0) { "" }
           wanted = Array.new(0) { "" }
           i = 0
-          while i < features.size
-            line = "require \"#{features[i]}\""
+          while i < needed.size
+            line = "require \"#{needed[i]}\""
             wanted << line
-            unless specs.include?(features[i])
-              at = commented_require(lines, features[i])
+            unless specs.include?(needed[i])
+              at = commented_require(lines, needed[i])
               if at < 0
                 lines = insert_require(lines, line).split("\n", -1)
               else
                 lines[at] = lines[at][2, lines[at].size - 2].to_s
               end
-              specs << features[i]
+              specs << needed[i]
               added << line
             end
             i += 1
@@ -134,6 +138,19 @@ module Cybertrain
           end
         end
         nil
+      end
+
+      # The lines of `features` that the entry `everything` ("cybertrain" or
+      # "cybertrain/mysql") does not load: those of a package's subsystems.
+      # @return [Array<String>]
+      def self.beside_everything(features, everything)
+        loaded = FeatureCatalog.loaded_by(everything)
+        out = Array.new(0) { "" }
+        features.each do |feature|
+          subsystem = FeatureCatalog.subsystem_of(feature)
+          out << feature unless subsystem.empty? || loaded.include?(subsystem)
+        end
+        out
       end
 
       # The index of the line of `lines` that is `# require "FEATURE"` and
@@ -332,8 +349,9 @@ module Cybertrain
                    "names the line a view's helper needs.\n",
                    "`bin/#{package}.rb` and `bin/db.rb` require `cybertrain/mysql`: the\n" \
                    "whole framework with the MySQL adapter and every subsystem (jobs,\n" \
-                   "streams, feeds, mailer, cache, rate_limit), so the generators add no\n" \
-                   "require line. Keep it the first line of both files: it is how the\n" \
+                   "feeds, mailer, cache, rate_limit), so the generators add no\n" \
+                   "require line but that of a package's subsystem (Turbo Streams:\n" \
+                   "cybertrain-hotwire). Keep it the first line of both files: it is how the\n" \
                    "application is built for MySQL. The database is the one DATABASE_URL\n" \
                    "names (`config/app.rb`, `.env.example`).\n"],
                   ["(production by default;\n" \
@@ -446,9 +464,13 @@ module Cybertrain
                   [subsystems,
                    "`bin/#{package}.rb` and `bin/db.rb` require `cybertrain/mysql`: the\n" \
                    "whole framework with the MySQL adapter, every subsystem (jobs,\n" \
-                   "streams, feeds, mailer, cache, rate_limit) and the telemetry sender, so\n" \
-                   "no feature needs a line of its own. Keep that line first in both\n" \
-                   "files: it is how the application is built for MySQL.\n"],
+                   "feeds, mailer, cache, rate_limit) and the telemetry sender, so no\n" \
+                   "feature of the framework needs a line of its own. Keep that line\n" \
+                   "first in both files: it is how the application is built for MySQL.\n" \
+                   "Turbo Stream broadcasts and `turbo_stream_from` are not in it: add\n" \
+                   "`require \"cybertrain/streams\"` below it, from the package\n" \
+                   "`cybertrain-hotwire`\n" \
+                   "(`#{FeatureCatalog.add_command("cybertrain-hotwire")}`).\n"],
                   ["  # gen/ is current and every view helper has its require line\n",
                    "  # gen/ is current\n"],
                   ["- `bin/#{package}.rb`: the program. Subsystem `require` lines,\n" \
@@ -667,7 +689,9 @@ module Cybertrain
           them there):
 
           - `require "cybertrain/jobs"`: job classes, `Scheduler`, the worker
-          - `require "cybertrain/streams"`: Turbo Stream broadcasts and `turbo_stream_from`
+          - `require "cybertrain/streams"`: Turbo Stream broadcasts and `turbo_stream_from`, from
+            the package `cybertrain-hotwire`
+            (`#{FeatureCatalog.add_command("cybertrain-hotwire")}`)
           - `require "cybertrain/feeds"`: WebSocket feeds (`Cybertrain::WebSocket.subscribe`)
           - `require "cybertrain/mailer"` / `"cybertrain/mailer/later"`: mail, `deliver_later`
           - `require "cybertrain/cache"`: `Cybertrain::Cache`
@@ -1002,16 +1026,17 @@ module Cybertrain
 
       # The comment and the require line bin/<app>.rb starts with: the core
       # alone on SQLite; on MySQL cybertrain/mysql, the MySQL adapter and
-      # every subsystem.
+      # every subsystem of the framework (not a package's).
       def self.bin_app_head(database)
         if database == "mysql"
           return <<~RUBY
             # The whole framework with the MySQL adapter: the database is the one
             # DATABASE_URL names (config/app.rb). cybertrain/mysql loads every
-            # subsystem (jobs, streams, feeds, mailer, cache, rate_limit) and the
+            # subsystem (jobs, feeds, mailer, cache, rate_limit) and the
             # telemetry sender (error reports to a collector, once
             # CYBERTRAIN_TELEMETRY_DSN is set), so `generate job` and `generate
-            # authentication` add no line here.
+            # authentication` add no line here. Turbo Streams have their own,
+            # require "cybertrain/streams", from the package cybertrain-hotwire.
             require "cybertrain/mysql"
           RUBY
         end
@@ -1022,19 +1047,21 @@ module Cybertrain
           # compiled, so the build is shorter. `generate job`, `generate mailer`
           # and `generate authentication` uncomment theirs; `spin run gen` names
           # the line a view's helper needs. `require "cybertrain"` in place of
-          # the core's line loads all of them.
+          # the core's line loads all of them but cybertrain/streams, which is
+          # in a package: cybertrain-hotwire.
           require "cybertrain/core"
         RUBY
       end
 
       # The commented line of each optional subsystem, under the core's in
-      # bin/<app>.rb and bin/db.rb (SQLite; cybertrain/mysql loads them all).
+      # bin/<app>.rb and bin/db.rb (SQLite; cybertrain/mysql loads the
+      # framework's own).
       # Cybertrain::FeatureCatalog has the same lines: test/cli_new.rb
       # compares them.
       def self.subsystem_lines
         <<~RUBY
           # require "cybertrain/jobs"          # job classes, Scheduler, the worker role
-          # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from
+          # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from (cybertrain-hotwire)
           # require "cybertrain/feeds"         # WebSocket feeds
           # require "cybertrain/mailer"        # sending mail
           # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
@@ -1090,7 +1117,8 @@ module Cybertrain
       def self.bin_db(database = "sqlite")
         head = if database == "mysql"
                  <<~RUBY
-                   # The same entry as bin/<app>.rb: the MySQL adapter and every subsystem.
+                   # The same entry as bin/<app>.rb: the MySQL adapter and every subsystem
+                   # of the framework.
                    require "cybertrain/mysql"
                  RUBY
                else

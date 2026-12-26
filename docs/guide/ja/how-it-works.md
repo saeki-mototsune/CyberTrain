@@ -1,5 +1,5 @@
 ---
-source_sha256: e072d5302e91723ee1bfc94b84ee09ba2210c9d124ca255f8ed0536c4655eeed
+source_sha256: 31a6ffe8b7bdccc3508de586d554a12277644ad56e62365064fdd6ed85d05593
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -96,7 +96,7 @@ Spinel は、プログラムが require したすべてのファイルを解析�
 | --- | --- |
 | `require "cybertrain/core"` | HTTP、ルーティング、コントローラー、モデル、ビューとヘルパー（`turbo_frame_tag`、`dom_id`、`render turbo_stream:`、`format.turbo_stream` もここ）、アセット、セッション、CSRF、CSP、コンソール、`db` と `migrate` |
 | `require "cybertrain/jobs"` | `Job` とジョブクラス、`Scheduler`（`every`、`cron`）、`worker` ロール、`jobs` コマンド、ジョブページ |
-| `require "cybertrain/streams"` | `Stream.broadcast_*`、ストリームエンドポイント（SSE と WebSocket）、`Controller#turbo_stream`、ヘルパー `turbo_stream_from`、`turbo_stream`、`signed_stream_name`、`stream_source_path` |
+| `require "cybertrain/streams"` | `Stream.broadcast_*`、ストリームエンドポイント（SSE と WebSocket）、`Controller#turbo_stream`、ヘルパー `turbo_stream_from`、`turbo_stream`、`signed_stream_name`、`stream_source_path`。パッケージ [cybertrain-hotwire](realtime.md#adding-the-package) にある |
 | `require "cybertrain/feeds"` | `Background`、`feeds` ロールとそのヘルスチェック。`require "cybertrain/websocket"`（`WebSocket.subscribe`）がこれを読み込む |
 | `require "cybertrain/mailer"` | `Mailer.deliver`。`starttls`（デフォルト）、`tls`、`none` で送る。システムの libssl をリンクする |
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`。メーラーとジョブも読み込む |
@@ -104,11 +104,11 @@ Spinel は、プログラムが require したすべてのファイルを解析�
 | `require "cybertrain/rate_limit"` | コントローラーの `rate_limit`。キャッシュも読み込む |
 | `require "cybertrain/agent"` | AI エージェントなどのプログラム用のアクセストークン、`/mcp` の MCP サーバー、`/openapi.json`（[AI エージェントとほかのプログラム](agents.md)）。`rate_limit` とキャッシュを読み込みます |
 | `require "cybertrain/telemetry"` | テレメトリーの送信側：`CYBERTRAIN_TELEMETRY_DSN` で各エラー報告を、エンベロープのプロトコルを受け付けるコレクター（GlitchTip や Sentry 互換のサービス）に送る（[エラー報告](logs-and-errors.md#error-reporting)）。`HttpClient` と TLS を読み込む。`bin/<app>.rb` だけに書く |
-| `require "cybertrain"` | 上のすべての行（テレメトリーの送信側を通じて `HttpClient` と TLS も）。`cybertrain/websocket` と `cybertrain/sse` は別の行のまま |
+| `require "cybertrain"` | `cybertrain/streams` を除く、上のすべての行（テレメトリーの送信側を通じて `HttpClient` と TLS も）。`cybertrain/websocket` と `cybertrain/sse` は別の行のまま |
 
-どの行も `require "cybertrain/core"` の後に書きます（`cybertrain/jobs` と `cybertrain/feeds` は自分でコアを読み込みますが、ほかの行は読み込みません）。行の順序は関係ありません：フレームワークはサブシステムを自分の決まった順序で起動・停止します。スキャフォールドしたアプリでは、コアだけなら 5,301 ではなく 4,085 メソッドをコンパイルし、解析は 148 秒ではなく 95 秒です。フルビルドは 261 秒ではなく 183 秒、コントローラーの編集 1 回は約 172 秒ではなく約 114 秒です（[docs/performance-next.md](../performance-next.md)）。
+どの行も `require "cybertrain/core"` の後に書きます（`cybertrain/jobs` と `cybertrain/feeds` は自分でコアを読み込みますが、ほかの行は読み込みません）。行の順序は関係ありません：フレームワークはサブシステムを自分の決まった順序で起動・停止します。スキャフォールドしたアプリでは、コアだけなら 5,301 ではなく 4,085 メソッドをコンパイルし、解析は 148 秒ではなく 95 秒です。フルビルドは 261 秒ではなく 183 秒、コントローラーの編集 1 回は約 172 秒ではなく約 114 秒です（[docs/performance-next.md](../performance-next.md)）。大きいほうの数値は、`require "cybertrain"` がまだストリームを読み込んでいたときに測ったものです。
 
-`cybertrain new` は `bin/<app>.rb` と `bin/db.rb`（`config/app.rb` を読み込むので同じ行が必要）に `require "cybertrain/core"` を書き、その下にサブシステムごとのコメントアウトした行を並べます。使うものを両方のファイルでコメントから外し、ビルドから外したいものはコメントに戻します。`cybertrain generate job` は両方の `require "cybertrain/jobs"` を、`generate mailer` は `cybertrain/mailer` と `cybertrain/mailer/later` を、`generate authentication` はそのコードが使う 4 行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later`、`cybertrain/rate_limit`：ジョブページ、`deliver_later` で送るメール、レート制限つきのサインイン）を、`generate agent_tokens` は `cybertrain/agent` をコメントから外します。それ以外の行は自分でコメントから外します。コメントアウトした行のないファイル（0.7.0 より前に作ったアプリケーション）には、ジェネレーターが行を追加します。`cybertrain new --database=mysql` で作ったアプリケーションは、代わりに `cybertrain/mysql` を require します。これはすべてのサブシステムを読み込むので、ジェネレーターは行を追加しません（[設定の「MySQL」](configuration.md#mysql)）。`bin/<app>.rb` に `require "cybertrain"` があるアプリケーションはすべてを読み込みます。この行をコアと使う行に置き換えると、ビルドが速くなります。
+`cybertrain new` は `bin/<app>.rb` と `bin/db.rb`（`config/app.rb` を読み込むので同じ行が必要）に `require "cybertrain/core"` を書き、その下にサブシステムごとのコメントアウトした行を並べます。使うものを両方のファイルでコメントから外し、ビルドから外したいものはコメントに戻します。`cybertrain generate job` は両方の `require "cybertrain/jobs"` を、`generate mailer` は `cybertrain/mailer` と `cybertrain/mailer/later` を、`generate authentication` はそのコードが使う 4 行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later`、`cybertrain/rate_limit`：ジョブページ、`deliver_later` で送るメール、レート制限つきのサインイン）を、`generate agent_tokens` は `cybertrain/agent` をコメントから外します。パッケージ cybertrain-hotwire にある `generate hotwire` は `cybertrain/streams` をコメントから外します。それ以外の行は自分でコメントから外します。コメントアウトした行のないファイル（0.7.0 より前に作ったアプリケーション）には、ジェネレーターが行を追加します。`cybertrain new --database=mysql` で作ったアプリケーションは、代わりに `cybertrain/mysql` を require します。これはフレームワークのすべてのサブシステムを読み込むので、行を追加するのは `generate hotwire` だけです（[設定の「MySQL」](configuration.md#mysql)）。`bin/<app>.rb` に `require "cybertrain"` があるアプリケーションも、同じものを読み込みます。この行をコアと使う行に置き換えると、ビルドが速くなります。
 
 `HttpClient` と `WebSocket` の TLS 層である `cybertrain/net/tls` はこの表にはなく、どのジェネレーターも追加しません。`require "cybertrain"` はこれを読み込みます。`cybertrain/core` のアプリケーションで `https://` や `wss://` の URL を開く場合は、この行を自分で `bin/<app>.rb` に追加します（メーラーには不要です）（[メールを送る](external-services.md#sending-e-mail)）。
 
@@ -116,7 +116,7 @@ Spinel は、プログラムが require したすべてのファイルを解析�
 
 <!-- list: points -->
 - 足りないサブシステムを名指しする Ruby コード（`ReportJob.perform_later`、`Cybertrain::Stream.broadcast_append_to`、`Cybertrain::Mailer.deliver`）はコンパイルでき、そこに届いたときに `NameError` を発生させます。コンパイラーも `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)` と表示します。どちらも定数を名指しし、上の表がその行を示します。
-- サブシステムのヘルパーを呼ぶビューは、`spin run gen`（と `spin run gen -- --check`）を終了ステータス 1 で止めます：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`。それでもレンダリングされたテンプレートは `undefined helper 'turbo_stream_from'` を発生させます。`cybertrain/rate_limit` のないコントローラーの `rate_limit` の行も、同じように gen を止めます。
+- サブシステムのヘルパーを呼ぶビューは、`spin run gen`（と `spin run gen -- --check`）を終了ステータス 1 で止めます：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`。それでもレンダリングされたテンプレートは `undefined helper 'turbo_stream_from'` を発生させます。`cybertrain/rate_limit` のないコントローラーの `rate_limit` の行も、同じように gen を止めます。
 - `./<app> worker`、`./<app> jobs`、`./<app> feeds` は、たとえば `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` と表示して 1 で終了します。
 - `/up` は読み込まれたものについてだけ報告します：ジョブがなければワーカーの停滞を、フィードがなければフィードの停滞を見ません。
 - テレメトリーの送信側の行がないまま DSN を設定すると、起動を拒みます：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。エラーレポーター自体、そのサブスクライバー、ログのリクエスト ID はコアにあります。
@@ -125,7 +125,7 @@ gen は `bin/<app>.rb` をテキストとして読み、そこに書かれた `r
 
 ジョブがない場合、キャッシュは期限切れの行を自分で削除します：プロセスの最初の書き込みと、`cache_prune_interval` ごとの最初の書き込みが、最大 1000 行を削除します。ジョブがあれば、スケジュールされたタスク `"cybertrain cache prune"` が行います（[キャッシュストア](background-and-operations.md#the-cache-store)）。
 
-gen が見つけないケースが 2 つあります：`cybertrain/jobs` なしで `config/routes.rb` に書いた `jobs_page` の行は、gen のメッセージではなく生成されたコントローラーのコンパイルエラーになります。また、`retry_on` や `discard_on` が `Cybertrain::Mailer` のエラーを名指しするジョブがあると、生成される `gen/app.rb` が自分で `cybertrain/mailer` を require します。
+gen が見つけないケースが 3 つあります：`spin.toml` にパッケージがないまま `require "cybertrain/streams"` を書くと、コンパイラーが止まります。`cybertrain/jobs` なしで `config/routes.rb` に書いた `jobs_page` の行は、gen のメッセージではなく生成されたコントローラーのコンパイルエラーになります。また、`retry_on` や `discard_on` が `Cybertrain::Mailer` のエラーを名指しするジョブがあると、生成される `gen/app.rb` が自分で `cybertrain/mailer` を require します。
 
 テストも同じ行で削られます：`cybertrain test` が実行するプログラム（`gen/tests.rb`）は、`bin/<app>.rb` が require しているものと、そのサブシステムのテストヘルパー（`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver`）を require します。行のないサブシステムを名指しするコードに届いたテストは失敗し、行のないテストヘルパーは名前を挙げて拒否されます（[テストを実行する](testing.md#running-the-tests)）。
 
@@ -290,7 +290,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | --- | --- |
 | `rails console`、`rails dbconsole` | `./<app> console` はモデルに対してテンプレートの式言語を評価する（Spinel には `eval` がないので Ruby ではない）。`./<app> dbconsole` は `sqlite3`（MySQL では `mysql`）を開く（[コンソール](background-and-operations.md#the-console)）。開発環境では `cybertrain console` が Fluxpinel で動く IRB（[開発環境の Ruby コンソール](background-and-operations.md#a-ruby-console-in-development)） |
 | `rails runner`、`lib/tasks/*.rake` | Rake の DSL（`namespace`、`desc`、`task`）で書いた `lib/tasks/*.rake` をバイナリに組み込む：`./<app> ns:name ARGS` でデータベースに接続した状態でタスクを実行する（[タスク](background-and-operations.md#tasks)） |
-| `config/application.rb` がアプリの使う railtie を require する | `bin/<app>.rb` と `bin/db.rb` が `cybertrain/core` とアプリの使う[サブシステム](#subsystems)を require する。`require "cybertrain"` はそのすべて |
+| `config/application.rb` がアプリの使う railtie を require する | `bin/<app>.rb` と `bin/db.rb` が `cybertrain/core` とアプリの使う[サブシステム](#subsystems)を require する。`require "cybertrain"` は Turbo Streams を除くそのすべて |
 | コードを編集すると、動いているアプリが取り込む | Ruby の変更は CRuby のプレビューからすぐに反映され、ビルドが終わるとコンパイル済みのバイナリがポートを引き継ぐ（`cybertrain server`） |
 | ビューを編集しても再読み込みは不要 | 同じ — 開発環境ではビューはリクエストごとにディスクからパースされる |
 | Rack、そのミドルウェア、`Gemfile` の任意の gem | Rack 互換性はない。小さな固定のミドルウェア群。Spinel 自身の `spin-index` で、その Ruby サブセットでコンパイルできるものに限られる |
@@ -317,7 +317,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | ERB はメソッドにコンパイルされる。どんなオブジェクトの、どんなメソッドでも呼べる | 固定の文法とディスパッチテーブルに対して解釈される（[テンプレート言語](template-language.md)） |
 | Propshaft、importmap-rails | 同じ配置（`app/assets`、`app/javascript`、`vendor/javascript`、`config/importmap.rb`）で、`spin run gen` がダイジェストを付けて `public/assets/` に書く。`bin/importmap pin` の代わりに `cybertrain importmap pin [--download]` があり、Turbo は同梱しない（[アセット](assets.md)） |
 | Rails の i18n、rails-i18n の辞書、`I18n.t`、`t(".title")` | 同じ API とキーで、英語と日本語を同梱。`config/locales/*.yml` は YAML のサブセット（アンカー、エイリアス、タグはなし）から `spin run gen` が組み込む。リストは `I18n.translate_list` で引く（[国際化](i18n.md)） |
-| Action Cable、`turbo_stream_from`、`broadcast_append_to` | 同じヘルパー名で、アプリケーションのデータベースの 1 つのテーブルから Server-Sent Events か WebSocket で配信される署名付きストリーム。チャンネルのクラスはない（[リアルタイム](realtime.md)） |
+| Action Cable、`turbo_stream_from`、`broadcast_append_to` | パッケージ cybertrain-hotwire にある同じヘルパー名で、アプリケーションのデータベースの 1 つのテーブルから Server-Sent Events か WebSocket で配信される署名付きストリーム。チャンネルのクラスはない（[リアルタイム](realtime.md)） |
 | `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` は同じ形に加えてサインアップのページを書き出す。モデルに自分で `has_secure_password` を宣言してもよい（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。パスワードには PBKDF2-HMAC-SHA256 を使う（Rails が書いた bcrypt のダイジェストは検証され、サインイン時に置き換えられる）。パスワードリセット、確認、ロックアウト、ログインしたままにする機能も、Devise が加えるように生成される（[認証](authentication.md)） |
 | Active Storage、`has_one_attached :cover` | Rails のテーブルとディスク配置の上の `has_one_attached` / `has_many_attached`。保存先はディスクか S3 互換のバケットで、`variant` とダイレクトアップロードがある（[添付ファイル](attachments.md#attached-files)、[画像のバリアント](attachments.md#image-variants)、[ダイレクトアップロード](attachments.md#direct-uploads)）。または `cybertrain generate attachment` が 5 つの `cover_*` カラムとアプリが所有するモデルのメソッドを書き、`send_blob` で配信する（[カバー画像を追加する](advanced-tutorial.md#attachments)） |
 | Action Text、`has_rich_text :content` | Rails の `action_text_rich_texts` テーブル上の `has_rich_text`。`f.rich_text_area` とインポートマップから読み込む Trix を使い、表示時にサニタイズする。埋め込み添付はない（[リッチテキスト](attachments.md#rich-text)） |

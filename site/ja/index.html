@@ -278,7 +278,7 @@
     <div class="sec-head"><span class="sec-num" aria-hidden="true">02</span><p class="sec-label">現在できること</p></div>
     <div class="sec-body">
       <h2 id="feat-h">Rails でまず手に取るものが、もうここに。</h2>
-      <p class="lead">以下はすべて、いまエンドツーエンドで動きます。Rails の Getting Started のブログである <code>examples/blog</code> もこの上に作られています。ジョブ、Turbo Streams、フィード、メール、キャッシュ、レート制限、エラー報告はそれぞれ <code>require</code> 1 行で、アプリは使うものだけをコンパイルします。</p>
+      <p class="lead">以下はすべて、いまエンドツーエンドで動きます。Rails の Getting Started のブログである <code>examples/blog</code> もこの上に作られています。ジョブ、フィード、メール、キャッシュ、レート制限、エラー報告はそれぞれ <code>require</code> 1 行、Turbo Streams は 1 行とパッケージ cybertrain-hotwire で、アプリは使うものだけをコンパイルします。</p>
     </div>
     <ul class="features sec-full">
       <li class="feature"><span class="feat-idx" aria-hidden="true">01</span><h3>ルーティングとコントローラー</h3><p><code>resources</code>、名前空間、フォーマットと <code>respond_to</code>、<code>before_action</code>、Concern、Strong Parameters を、ビルド時に素の Ruby として生成します。</p><p class="feat-ref"><a href="guide/requests.html">リクエスト</a></p></li>
@@ -374,7 +374,7 @@
       <article class="part" aria-labelledby="part-fw">
         <div class="part-head"><p class="part-k">Spinel パッケージ</p><h3 id="part-fw">フレームワーク</h3></div>
         <p class="part-what">アプリの土台となるライブラリ。</p>
-        <div class="part-fact"><p class="fact-k">中身</p><p>ルーティングとコントローラー、セッションと CSRF 保護、テンプレートインタプリタ、SQLite と MySQL のモデルとマイグレーション、任意のサブシステム（ジョブ、Turbo Streams、メール、キャッシュ）、テストフレームワーク、そして <code>spin run gen</code> の裏で動くコードジェネレーター。HTTP サーバーは、フレームワークが依存する独立したライブラリ <a href="https://github.com/saeki-mototsune/spinel-http" rel="noopener">spinel-http</a> です。MySQL クライアントの <a href="https://github.com/saeki-mototsune/spinel-mysql" rel="noopener">spinel-mysql</a> と、エラーレポートの送信部の <a href="https://github.com/saeki-mototsune/spinel-telemetry" rel="noopener">spinel-telemetry</a> も同じく独立したライブラリです。</p></div>
+        <div class="part-fact"><p class="fact-k">中身</p><p>ルーティングとコントローラー、セッションと CSRF 保護、テンプレートインタプリタ、SQLite と MySQL のモデルとマイグレーション、任意のサブシステム（ジョブ、メール、キャッシュ）、テストフレームワーク、そして <code>spin run gen</code> の裏で動くコードジェネレーター。HTTP サーバーは、フレームワークが依存する独立したライブラリ <a href="https://github.com/saeki-mototsune/spinel-http" rel="noopener">spinel-http</a> です。MySQL クライアントの <a href="https://github.com/saeki-mototsune/spinel-mysql" rel="noopener">spinel-mysql</a> と、エラーレポートの送信部の <a href="https://github.com/saeki-mototsune/spinel-telemetry" rel="noopener">spinel-telemetry</a> も同じく独立したライブラリです。</p></div>
         <div class="part-fact"><p class="fact-k">入手方法</p><p>インストールは不要です。アプリの <code>spin.toml</code> が、<code>cybertrain</code> コマンドと一致するこのリポジトリのリリースタグを指定し、<code>spin lock</code> がそれを spinel-http、spinel-mysql、spinel-telemetry とともに spin のキャッシュに取得して、4 つのコミットすべてを <code>spin.lock</code> に固定します。アプリには何もコピーされません。</p></div>
       </article>
       <article class="part" aria-labelledby="part-cli">

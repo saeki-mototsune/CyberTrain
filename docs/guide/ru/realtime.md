@@ -1,12 +1,35 @@
 ---
 description: "Обновление открытых страниц без перезагрузки: Turbo Streams через Server-Sent Events или WebSocket, рассылка из действия, задачи или потока."
-source_sha256: 11ef41fa3f242c55abe1c08b9609c8874526118c8f195ceb081f4f225af7a3d5
+source_sha256: ebd47f5eee83688dae9d6299d530844dc9b8db941e370cb5b590f738c323b6a4
 ---
 # Реальное время: потоки в браузер
 
 Отправляйте изменения на открытые страницы без перезагрузки: Turbo Streams
 поверх Server-Sent Events или WebSocket, рассылка из действия, задачи или
 фида, и те же потоки для вашего собственного JavaScript.
+
+## Добавление пакета
+
+Рассылки, конечная точка потоков и хелперы потоков находятся в пакете spin
+[cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-hotwire).
+Добавьте его в приложение и запустите его генератор:
+
+```shell терминал — каталог приложения
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain generate hotwire
+```
+
+Генератор добавляет `require "cybertrain/streams"` в `bin/<app>.rb` и
+`bin/db.rb`, закрепляет Turbo и импортирует его
+([Turbo Streams](#turbo-streams)), а то, что уже есть, не трогает.
+`require "cybertrain"` и `require "cybertrain/mysql"` потоки не загружают, поэтому
+строка нужна и рядом с ними. Без неё `spin run gen` остановится на первом
+`turbo_stream_from` и назовёт строку и пакет
+([Подсистемы](how-it-works.md#subsystems)).
+
+Пакет не нужен для `turbo_frame_tag`, `dom_id`, `format.turbo_stream`,
+`render turbo_stream:` и
+[потоковой передачи из действия](#streaming-from-an-action).
 
 ## Как рассылка доходит до страницы
 
@@ -49,15 +72,11 @@ source_sha256: 11ef41fa3f242c55abe1c08b9609c8874526118c8f195ceb081f4f225af7a3d5
 
 [Turbo](https://turbo.hotwired.dev) обновляет страницу по элементам
 `<turbo-stream action="append" target="comments">`, как это делают
-приложения на Rails 8. Подключите Turbo через import map: закрепите его
-командой `cybertrain importmap pin @hotwired/turbo` (или добавьте строку `pin`
-в `config/importmap.rb` сами) и раскомментируйте `import "@hotwired/turbo"` в
-`app/javascript/application.js` — его `cybertrain new` записывает
-закомментированным ([Import map](assets.md#the-import-map)) — и подпишите страницу с помощью
-`turbo_stream_from`. Широковещательным рассылкам, конечной точке потоков
-и хелперам потоков нужна строка `require "cybertrain/streams"` в
-`bin/<app>.rb` и `bin/db.rb`; без неё `spin run gen` остановится на первом
-`turbo_stream_from` и назовёт строку ([Подсистемы](how-it-works.md#subsystems)):
+приложения на Rails 8. `cybertrain generate hotwire` подключает Turbo через
+import map ([Import map](assets.md#the-import-map)): закрепляет последний релиз,
+как `cybertrain importmap pin @hotwired/turbo`, и раскомментирует импорт,
+который записал `cybertrain new`. После этого подпишите страницу с помощью
+`turbo_stream_from`:
 
 ```ruby config/importmap.rb
 pin "application"
@@ -256,8 +275,8 @@ Turbo.
 `ActionController::Live` в Rails: `stream` выполняет блок после действия, в
 потоке соединения, и передаёт ему сокет как `Cybertrain::Sink`. `stream` и `Sink`
 входят в ядро; `Cybertrain::SSE`, который использует пример, приходит с
-`require "cybertrain/streams"`, а приложение без этой строки подключает
-`cybertrain/http/sse` само.
+`require "cybertrain"` и с `require "cybertrain/streams"`, а приложение на
+`cybertrain/core` без строки потоков подключает `cybertrain/http/sse` само.
 
 ```ruby app/controllers/reports_controller.rb (фрагмент)
 def progress

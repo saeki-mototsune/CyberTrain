@@ -1,4 +1,5 @@
 require "json"
+require "cybertrain/check/elsewhere"
 require "cybertrain/check/types/definitions"
 
 module Cybertrain
@@ -116,10 +117,12 @@ module Cybertrain
           @defines.include?(name)
         end
 
-        # The framework's sources, but for those that run no application.
+        # The framework's sources, its packages' among them, but for those that
+        # run no application.
         def self.texts
           @texts ||= Dir.glob("#{ROOT}/**/*.rb").sort
                         .reject { |file| file.start_with?("#{ROOT}/check/", "#{ROOT}/cli/") }
+                        .concat(Elsewhere.framework_package_files)
                         .map { |file| File.read(file, encoding: "UTF-8") }
         end
 
@@ -146,9 +149,13 @@ module Cybertrain
         # Those of other classes: file, class and method.
         OTHER_TABLES = {
           form: ["template/form_builder.rb", "call_method"], page: ["template/helpers.rb", "page_method"],
-          keyset_page: ["template/helpers.rb", "keyset_page_method"],
-          turbo_stream: ["template/turbo_stream_builder.rb", "build"]
+          keyset_page: ["template/helpers.rb", "keyset_page_method"]
         }.freeze
+        # The actions `turbo_stream` answers in a template, in the package
+        # cybertrain-hotwire (Template::TurboStreamBuilder#build): its files
+        # are not the framework's to read. A test of the package holds this
+        # list to that method.
+        TURBO_STREAM = %w[replace update append prepend before after remove].to_set.freeze
 
         # The names the interpreter answers on a value of the kind, `nil?` and
         # the like that it answers on any among them. nil for a kind it has no
@@ -161,6 +168,7 @@ module Cybertrain
 
         def self.read_table(kind)
           return arms("template/interpreter.rb", "call_method") if %i[nil bool symbol].include?(kind)
+          return TURBO_STREAM | universal if kind == :turbo_stream
 
           if OTHER_TABLES.key?(kind)
             file, method = OTHER_TABLES[kind]

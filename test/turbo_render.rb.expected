@@ -1,0 +1,5 @@
+ok   turbo_frame_tag with a record and options
+ok   render turbo_stream: joins its elements, sets the content type and takes a status
+ok   render turbo_stream: refuses a plain String
+ok   a turbo_stream response carries the headers every response does
+4 tests, 16 assertions, 0 failures

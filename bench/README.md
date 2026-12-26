@@ -25,7 +25,9 @@ the recorded runs and how to read them.
 
 - `mixed` compiles `mixed_load.rb` with Spinel and runs it
   (`bench/mixed duration=5 workers=2`; the settings are listed at the top of
-  `mixed_load.rb`).
+  `mixed_load.rb`). The stream broadcasts are the package
+  cybertrain-hotwire's: it puts the commit `examples/blog/spin.lock` pins on
+  the load path, fetching it when it is missing.
 - `mixed_load.rb` runs business writes and reads, jobs, the cache,
   rate-limit counters and stream broadcasts in one process on one database
   file under `tmp/mixed/`, each alone and then together, and prints one

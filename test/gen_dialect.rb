@@ -220,14 +220,16 @@ test "the generated account test checks the refused deletion by the adapter's ow
   assert_nil mysql.index("FOREIGN KEY constraint failed")
 end
 
-test "require \"cybertrain/mysql\" loads every subsystem, as require \"cybertrain\" does" do
-  everything = Cybertrain::FeatureCatalog.subsystem_names
+test "require \"cybertrain/mysql\" loads every subsystem of the framework, as require \"cybertrain\" does" do
+  everything = Cybertrain::FeatureCatalog.subsystem_names - ["streams"]
   assert_equal everything, Cybertrain::FeatureCatalog.loaded_by("cybertrain")
   assert_equal everything, Cybertrain::FeatureCatalog.loaded_by("cybertrain/mysql")
   assert_equal [], Cybertrain::FeatureCatalog.loaded_by("cybertrain/core/mysql")
   root = app_with_bin("require \"cybertrain/mysql\"\n")
   FileTree.make_dirs("#{root}/app/views/articles")
   File.write("#{root}/app/views/articles/show.html.erb", "<%= turbo_stream_from @article %>\n")
+  assert_equal 1, Cybertrain::Gen::ViewRequires.problems(root).size
+  File.write("#{root}/bin/shop.rb", "require \"cybertrain/mysql\"\nrequire \"cybertrain/streams\"\n")
   assert_equal [], Cybertrain::Gen::ViewRequires.problems(root)
 end
 

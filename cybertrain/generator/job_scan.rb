@@ -334,8 +334,16 @@ module Cybertrain
       # "<root>/<path>.rb"; files outside root and files that do not exist
       # are left out. [] without config/app.rb.
       def self.config_files(root)
+        reached_files(root, "config/app.rb").map { |rel| "#{root}/#{rel}" }
+      end
+
+      # The file `first` and those its `require_relative` lines reach, as
+      # config_files reads them, relative to root; [] without the file. What
+      # lies below `skipped` ("gen/") is neither listed nor followed.
+      # @return [Array<String>]
+      def self.reached_files(root, first, skipped = "")
         rels = Array.new(0) { "" }
-        rels << "config/app.rb" if File.file?("#{root}/config/app.rb")
+        rels << first if File.file?("#{root}/#{first}")
         i = 0
         while i < rels.size
           rel = rels[i]
@@ -346,12 +354,13 @@ module Cybertrain
 
             resolved = SourceText.normalize_path("#{File.dirname(rel)}/#{target}")
             resolved = "#{resolved}.rb" unless resolved.end_with?(".rb")
+            next if skipped != "" && resolved.start_with?(skipped)
             next if resolved.start_with?("../") || rels.include?(resolved) || !File.file?("#{root}/#{resolved}")
 
             rels << resolved
           end
         end
-        rels.map { |rel| "#{root}/#{rel}" }
+        rels
       end
 
       # The target of a `require_relative "<literal>"` line (a comment may

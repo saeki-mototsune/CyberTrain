@@ -261,8 +261,8 @@ the layout. An action answers JSON with `render json:`. Inside a block,
 renders a template of another directory of `app/views`; a partial it renders
 by a bare name is looked up in this controller's directory.
 
-A controller builds Turbo Stream answers with `turbo_stream` (turbo-rails'
-builder: `replace`, `update`, `append`, `prepend`, `before`, `after`, each
+A controller builds Turbo Stream answers with `turbo_stream`, from the package
+[cybertrain-hotwire](realtime.md#adding-the-package) (turbo-rails' builder: `replace`, `update`, `append`, `prepend`, `before`, `after`, each
 a target and one of `partial:` with `locals:` or `html:`, and `remove`):
 
 ```ruby

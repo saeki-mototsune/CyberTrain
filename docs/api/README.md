@@ -63,7 +63,7 @@ with two names, and its `name` answers the real one
 | `task :admin, [:email] do \|t, args\| ... end` in `lib/tasks/*.rake`, `Cybertrain::Tasks.invoke("user:admin", [email])` in a test | {Cybertrain::Tasks.invoke}, {Cybertrain::Tasks::Task}, {Cybertrain::Tasks::Arguments} |
 | `class NotifyJob < Cybertrain::Job::Base`, `NotifyJob.perform_later(...)`, `Cybertrain::Scheduler.cron(...)` | {Cybertrain::Job::Base}, {WelcomeJob} (generated), {Cybertrain::Job}, {Cybertrain::Scheduler}, {Cybertrain::Cron} (`require "cybertrain/jobs"`) |
 | `Cybertrain::Cache.fetch(key, expires_in: 60) { ... }` | {Cybertrain::Cache} (`require "cybertrain/cache"`) |
-| `turbo_stream_from @article`, `Cybertrain::Stream.broadcast_append_to(...)` | {Cybertrain::Stream} (`require "cybertrain/streams"`) |
+| `turbo_stream_from @article`, `Cybertrain::Stream.broadcast_append_to(...)` | `Cybertrain::Stream` (`require "cybertrain/streams"`), of the package [cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-hotwire): the [realtime guide](https://www.cybertrain.dev/guide/realtime.html) |
 | `Cybertrain::Mailer.deliver(to:, subject:, body:)`, `deliver_later` | {Cybertrain::Mailer} (`require "cybertrain/mailer"`, `"cybertrain/mailer/later"`) |
 | `Cybertrain::HttpClient.new.get(url)` | {Cybertrain::HttpClient} (`require "cybertrain/http_client"`) |
 | `t(".title")`, `I18n.t(...)`, `l(time)` | {I18n} |
@@ -144,8 +144,9 @@ answer the HTML and keep it for `assert_select`; a component test
 inherits `ViewComponent::TestCase`.
 
 `assert_broadcasts(stream, count) { }` (`require "cybertrain/test/broadcasts"`,
-which comes with `cybertrain/streams` in an application's tests) counts the rows written to
-`cybertrain_messages` for a stream name or a record ({Cybertrain::Stream.name_for})
+of the package cybertrain-hotwire, which comes with `cybertrain/streams` in
+an application's tests) counts the rows written to
+`cybertrain_messages` for a stream name or a record (`Cybertrain::Stream.name_for`)
 while the block runs, or since the test began without a block, and answers
 their payloads; `assert_no_broadcasts(stream)` expects none.
 `assert_turbo_stream action: "append", target: "comments"` (a DOM id or a

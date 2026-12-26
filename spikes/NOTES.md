@@ -163,9 +163,11 @@ the title; the row in SQLite holds the title's UTF-8 bytes.
   keeping STDOUT on the terminal.
 - **Framework files changed for CRuby: none** to serve the blog or pass
   the suite's other tests. One file would make the remaining framework
-  test match: `cybertrain/stream.rb`, `Stream.decode64` returning
+  test match: cybertrain-hotwire's `cybertrain/stream.rb`,
+  `Stream.decode64` returning
   `Base64.urlsafe_decode64(padded).force_encoding("UTF-8")` (portable, no
-  CRuby branch; tried in a scratch copy, `test/stream.rb` then matched).
+  CRuby branch; tried in a scratch copy, that package's `test/stream.rb`
+  then matched).
   `cybertrain/dev/reexec.rb` needed no stub: it loads through the shim
   and its C compiles; nothing calls it while serving.
 - **Gen**: `ruby -I<repo> -I. bin/gen.rb` in a copy of the blog with
@@ -1625,10 +1627,11 @@ decision, and 77 explicitly retires a workaround.
     `q << x` wakes it; checked with a reduced program, a Queue of a user
     class, one pushing thread spawned through a method as rule 21 says).
     So a connection thread waits for its next message with it (the stream
-    hub's Subscriber#stream_pop, cybertrain/stream/hub.rb) and needs no
-    ConditionVariable. A nil element would be indistinguishable from the
-    timeout: push a sentinel object instead and look at a flag after the
-    pop (Subscriber#stream_offer on a dropped subscriber).
+    hub's Subscriber#stream_pop, cybertrain-hotwire's
+    cybertrain/stream/hub.rb) and needs no ConditionVariable. A nil element
+    would be indistinguishable from the timeout: push a sentinel object
+    instead and look at a flag after the pop (Subscriber#stream_offer on a
+    dropped subscriber).
     Not a Spinel item (docs/spinel-feedback.md 1.4): a form that works; kept
     as the record the code cites.
 
@@ -2189,9 +2192,9 @@ decision, and 77 explicitly retires a workaround.
     classes when its base raises instead of returning: `feature_helper`
     (base: `raise RuntimeError`) answers a SafeString, a String or a
     Template::TurboStreamBuilder from StreamsFeature, and
-    test/features_streams.rb, stream_endpoint.rb, turbo_helpers.rb and
-    template_integration.rb pass compiled; and probe features subclassing
-    a Feature subclass (`ProbeA < ProbeFeature < Feature`, registered at
+    cybertrain-hotwire's test/features_streams.rb, stream_endpoint.rb and
+    turbo_helpers.rb and test/template_integration.rb pass compiled; and
+    probe features subclassing a Feature subclass (`ProbeA < ProbeFeature < Feature`, registered at
     run time) dispatch to their overrides (test/features_order.rb).
     Not a Spinel item (docs/spinel-feedback.md 1.4): a form that works; kept
     as the record the code cites. It narrows Z.

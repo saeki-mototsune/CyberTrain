@@ -34,11 +34,11 @@ require_relative "test/models/article_test"
 module Gen
   module Tests
     FILES = ["test/components/card_component_test.rb", "test/controllers/article_streams_test.rb", "test/controllers/articles_controller_test.rb", "test/legacy.rb", "test/mailers/news_mailer_test.rb", "test/models/article_test.rb"].freeze
-    CASE_FILE = ["test/components/card_component_test.rb", "test/components/card_component_test.rb", "test/controllers/article_streams_test.rb", "test/controllers/article_streams_test.rb", "test/controllers/articles_controller_test.rb", "test/controllers/articles_controller_test.rb", "test/controllers/articles_controller_test.rb", "test/controllers/articles_controller_test.rb", "test/controllers/articles_controller_test.rb", "test/mailers/news_mailer_test.rb", "test/mailers/news_mailer_test.rb", "test/mailers/news_mailer_test.rb", "test/models/article_test.rb", "test/models/article_test.rb", "test/models/article_test.rb", "test/models/article_test.rb", "test/models/article_test.rb", "test/models/article_test.rb", "test/models/article_test.rb"].freeze
-    CASE_LINE = [6, 11, 7, 15, 11, 18, 24, 34, 41, 6, 13, 19, 4, 10, 16, 25, 30, 38, 46].freeze
-    CASE_CLASS = ["CardComponentTest", "CardComponentTest", "ArticleStreamsTest", "ArticleStreamsTest", "ArticlesControllerTest", "ArticlesControllerTest", "ArticlesControllerTest", "ArticlesControllerTest", "ArticlesControllerTest", "NewsMailerTest", "NewsMailerTest", "NewsMailerTest", "ArticleTest", "ArticleTest", "ArticleTest", "ArticleTest", "ArticleTest", "ArticleFixturesTest", "ArticleFixturesTest"].freeze
-    CASE_NAME = ["renders the title", "renders the form partial", "a new article is broadcast", "a new article answers with a Turbo Stream", "lists the rows", "shows one through its path helper", "creates one and follows the redirect", "an unknown path fails with the top-level form's message", "shows the form for a new one", "mail is stored, not sent", "deliveries start empty and deliver_later counts", "a job queued in the block runs, and the mail it queues", "title must be present", "belongs to its author", "keeps a boolean, a datetime and a decimal", "starts from empty tables", "a slug from the support helper", "fixtures: a test changes and adds rows", "fixtures: the next test sees exactly the fixture rows"].freeze
-    CASE_METHOD = ["test_renders_the_title", "test_renders_the_form_partial", "test_a_new_article_is_broadcast", "test_a_new_article_answers_with_a_Turbo_Stream", "test_lists_the_rows", "test_shows_one_through_its_path_helper", "test_creates_one_and_follows_the_redirect", "test_an_unknown_path_fails_with_the_top_level_form_s_message", "test_shows_the_form_for_a_new_one", "test_mail_is_stored__not_sent", "test_deliveries_start_empty_and_deliver_later_counts", "test_a_job_queued_in_the_block_runs__and_the_mail_it_queues", "test_title_must_be_present", "test_belongs_to_its_author", "test_keeps_a_boolean__a_datetime_and_a_decimal", "test_starts_from_empty_tables", "test_a_slug_from_the_support_helper", "test_fixtures__a_test_changes_and_adds_rows", "test_fixtures__the_next_test_sees_exactly_the_fixture_rows"].freeze
+    CASE_FILE = ["test/components/card_component_test.rb", "test/components/card_component_test.rb", "test/controllers/article_streams_test.rb", "test/controllers/articles_controller_test.rb", "test/controllers/articles_controller_test.rb", "test/controllers/articles_controller_test.rb", "test/controllers/articles_controller_test.rb", "test/controllers/articles_controller_test.rb", "test/mailers/news_mailer_test.rb", "test/mailers/news_mailer_test.rb", "test/mailers/news_mailer_test.rb", "test/models/article_test.rb", "test/models/article_test.rb", "test/models/article_test.rb", "test/models/article_test.rb", "test/models/article_test.rb", "test/models/article_test.rb", "test/models/article_test.rb"].freeze
+    CASE_LINE = [6, 11, 7, 11, 18, 24, 34, 41, 6, 13, 19, 4, 10, 16, 25, 30, 38, 46].freeze
+    CASE_CLASS = ["CardComponentTest", "CardComponentTest", "ArticleStreamsTest", "ArticlesControllerTest", "ArticlesControllerTest", "ArticlesControllerTest", "ArticlesControllerTest", "ArticlesControllerTest", "NewsMailerTest", "NewsMailerTest", "NewsMailerTest", "ArticleTest", "ArticleTest", "ArticleTest", "ArticleTest", "ArticleTest", "ArticleFixturesTest", "ArticleFixturesTest"].freeze
+    CASE_NAME = ["renders the title", "renders the form partial", "a new article answers with a Turbo Stream", "lists the rows", "shows one through its path helper", "creates one and follows the redirect", "an unknown path fails with the top-level form's message", "shows the form for a new one", "mail is stored, not sent", "deliveries start empty and deliver_later counts", "a job queued in the block runs, and the mail it queues", "title must be present", "belongs to its author", "keeps a boolean, a datetime and a decimal", "starts from empty tables", "a slug from the support helper", "fixtures: a test changes and adds rows", "fixtures: the next test sees exactly the fixture rows"].freeze
+    CASE_METHOD = ["test_renders_the_title", "test_renders_the_form_partial", "test_a_new_article_answers_with_a_Turbo_Stream", "test_lists_the_rows", "test_shows_one_through_its_path_helper", "test_creates_one_and_follows_the_redirect", "test_an_unknown_path_fails_with_the_top_level_form_s_message", "test_shows_the_form_for_a_new_one", "test_mail_is_stored__not_sent", "test_deliveries_start_empty_and_deliver_later_counts", "test_a_job_queued_in_the_block_runs__and_the_mail_it_queues", "test_title_must_be_present", "test_belongs_to_its_author", "test_keeps_a_boolean__a_datetime_and_a_decimal", "test_starts_from_empty_tables", "test_a_slug_from_the_support_helper", "test_fixtures__a_test_changes_and_adds_rows", "test_fixtures__the_next_test_sees_exactly_the_fixture_rows"].freeze
 
     # Runs the class-form test i through its method, case_<i>.
     def self.run_case(i)
@@ -61,7 +61,6 @@ module Gen
       when 15 then case_15
       when 16 then case_16
       when 17 then case_17
-      when 18 then case_18
       end
       nil
     end
@@ -88,22 +87,13 @@ module Gen
     def self.case_2
       t = ArticleStreamsTest.new
       if Cybertrain::Test.before_case(t)
-        Cybertrain::Test.run_body(t) { t.test_a_new_article_is_broadcast }
-      end
-      Cybertrain::Test.after_case(t)
-      nil
-    end
-
-    def self.case_3
-      t = ArticleStreamsTest.new
-      if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_new_article_answers_with_a_Turbo_Stream }
       end
       Cybertrain::Test.after_case(t)
       nil
     end
 
-    def self.case_4
+    def self.case_3
       t = ArticlesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_lists_the_rows }
@@ -112,7 +102,7 @@ module Gen
       nil
     end
 
-    def self.case_5
+    def self.case_4
       t = ArticlesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_shows_one_through_its_path_helper }
@@ -121,7 +111,7 @@ module Gen
       nil
     end
 
-    def self.case_6
+    def self.case_5
       t = ArticlesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_creates_one_and_follows_the_redirect }
@@ -130,7 +120,7 @@ module Gen
       nil
     end
 
-    def self.case_7
+    def self.case_6
       t = ArticlesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_unknown_path_fails_with_the_top_level_form_s_message }
@@ -139,7 +129,7 @@ module Gen
       nil
     end
 
-    def self.case_8
+    def self.case_7
       t = ArticlesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_shows_the_form_for_a_new_one }
@@ -148,7 +138,7 @@ module Gen
       nil
     end
 
-    def self.case_9
+    def self.case_8
       t = NewsMailerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_mail_is_stored__not_sent }
@@ -157,7 +147,7 @@ module Gen
       nil
     end
 
-    def self.case_10
+    def self.case_9
       t = NewsMailerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_deliveries_start_empty_and_deliver_later_counts }
@@ -166,7 +156,7 @@ module Gen
       nil
     end
 
-    def self.case_11
+    def self.case_10
       t = NewsMailerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_job_queued_in_the_block_runs__and_the_mail_it_queues }
@@ -175,7 +165,7 @@ module Gen
       nil
     end
 
-    def self.case_12
+    def self.case_11
       t = ArticleTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_title_must_be_present }
@@ -184,7 +174,7 @@ module Gen
       nil
     end
 
-    def self.case_13
+    def self.case_12
       t = ArticleTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_belongs_to_its_author }
@@ -193,7 +183,7 @@ module Gen
       nil
     end
 
-    def self.case_14
+    def self.case_13
       t = ArticleTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_keeps_a_boolean__a_datetime_and_a_decimal }
@@ -202,7 +192,7 @@ module Gen
       nil
     end
 
-    def self.case_15
+    def self.case_14
       t = ArticleTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_starts_from_empty_tables }
@@ -211,7 +201,7 @@ module Gen
       nil
     end
 
-    def self.case_16
+    def self.case_15
       t = ArticleTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_slug_from_the_support_helper }
@@ -220,7 +210,7 @@ module Gen
       nil
     end
 
-    def self.case_17
+    def self.case_16
       t = ArticleFixturesTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_fixtures__a_test_changes_and_adds_rows }
@@ -229,7 +219,7 @@ module Gen
       nil
     end
 
-    def self.case_18
+    def self.case_17
       t = ArticleFixturesTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_fixtures__the_next_test_sees_exactly_the_fixture_rows }

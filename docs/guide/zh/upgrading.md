@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
+source_sha256: 571269e5c41a2a49c70df038f3f53b0b55aa4870808f73d150c622f41a83f656
 ---
 # 升级
 
@@ -68,6 +68,8 @@ cybertrain spin lock
 <!-- list: points -->
 - `Dockerfile`：`gem install cybertrain -v X.Y.Z`。镜像用这个命令构建，版本与锁定的不一致时，其中的 `cybertrain build` 会停下。
 - `.github/workflows/ci.yml`：`setup-cybertrain@` 后面的标签（[持续集成](testing.md#continuous-integration)）。`cybertrain update` 还会把还不是两个阶段的旧文件改成两个阶段（[各版本说明](#notes-by-version)）。
+
+当某个版本把框架的一部分移到软件包中时，`cybertrain update` 还会为用到它的应用添加这个软件包及其 require 行；要添加的行见该版本的说明。
 
 在命令与 `spin.lock` 一致之前，`server`、`build`、`db`、`test` 和 `generate` 会在运行 spin 或写出文件之前停下，退出状态为 1，并显示“`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`”。`cybertrain spin ...` 从不做这项检查。
 
@@ -159,6 +161,28 @@ cybertrain build
 这一节之后的各节，按从新到旧的顺序，记录每个版本在流程之外要求的事情。每一节以它前后两个版本命名，内部按主题划分。版本说明只写在这里：各主题的指南描述框架现在的样子，上面的流程不提任何具体版本。
 
 ## 从 0.6 到 0.7
+
+### 从 0.6.1：Turbo Streams
+
+**Turbo Streams 现在是软件包 cybertrain-hotwire**（[添加软件包](realtime.md#adding-the-package)）：包括广播（`Cybertrain::Stream`）、流端点及其 WebSocket 服务器、`turbo_stream_from`、`signed_stream_name`、`stream_source_path`、`turbo_stream` 构建器，以及 `assert_broadcasts`、`assert_no_broadcasts` 和 `assert_turbo_stream`。`require "cybertrain"` 和 `require "cybertrain/mysql"` 不再加载它们。`require "cybertrain/streams"` 这一行与以前相同，调用也都不变。
+
+`cybertrain update` 会迁移用到它们的应用，并打印它添加了什么，以及在哪里找到第一处使用。手动迁移时，在运行 `cybertrain spin lock` 之前把软件包加入 `spin.toml`：
+
+```toml spin.toml（节选）
+[dependencies]
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+```
+
+如果 `bin/<app>.rb` 和 `bin/db.rb` 中有 `require "cybertrain"` 或 `require "cybertrain/mysql"`，还要在它下面加上这一行：
+
+```ruby bin/<app>.rb（节选）
+require "cybertrain/streams"
+```
+
+<!-- list: points -->
+- 对于视图辅助方法和测试断言，gen 会指出缺少的行和软件包；对于 Ruby 代码则不会：只调用 `Cybertrain::Stream.broadcast*` 的应用没有这一行也能构建，编译器只给出警告 `uninitialized constant Cybertrain::Stream`，执行到该调用时才抛出 `NameError`。手动迁移时，请搜索 `Stream.broadcast`。
+- 用 `cybertrain spin test` 运行、并且用到广播断言的文件，要加上 `require "cybertrain/test_help/streams"`：`cybertrain/test_help/all` 不再包含它们。
+- `turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、`stream_*` 设置，以及动作自己的 Server-Sent Events（`stream`、`Cybertrain::SSE`）不需要软件包。基于 `cybertrain/core` 的应用如果只是为了 `Cybertrain::SSE` 才写了流的那一行，可以改为 require `cybertrain/http/sse`。
 
 ### 从 0.6.1：测试
 
