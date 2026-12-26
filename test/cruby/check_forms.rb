@@ -96,6 +96,14 @@ test "read by a callback, a parent, a concern or a method of theirs" do
   assert_silent form(name, nil, CONTROLLER => ["  # GET /articles/1/cover", "  before_action :size, only: [:create]\n  # GET /articles/1/cover"],
                                 "app/controllers/application_controller.rb" => ["  private\n",
                                                                                 "  private\n\n  def size = #{read}\n"])
+  ["before_action -> { #{read} }, only: :create", "around_action :admin?, :size, only: \"create\"",
+   "before_action :admin?, if: -> { #{read} }", "after_action :admin?, unless: [:desktop?, :size]", "prepend_before_action :size",
+   "with_options if: :size do |on|\n    on.before_action :admin?\n  end",
+   "def self.sized(**options) = before_action(:size, **options)\n  sized only: :create"].each do |line|
+    app = form(name, nil, CONTROLLER => ["  # GET /articles/1/cover", "  #{line}\n  # GET /articles/1/cover"],
+                          "app/controllers/application_controller.rb" => ["  private\n", "  private\n\n  def size = #{read}\n"])
+    assert_equal [line, []], [line, app.findings]
+  end
   app = form(name, nil, CONTROLLER => ["  # GET /articles/1/cover", "  before_action :size, only: [:index]\n  # GET /articles/1/cover"],
                         "app/controllers/application_controller.rb" => ["  private\n", "  private\n\n  def size = #{read}\n"])
   assert_equal ["form-field-dropped"], app.report.findings.map(&:rule)

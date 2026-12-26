@@ -84,26 +84,22 @@ test "the action new is named by its action, not its method" do
   assert_silent app.repair
 end
 
-test "an action outside an Array, and one that is a String" do
-  app = filter("  after_action :set_article, only: :show\n  after_action :set_article, only: [\"show\"]\n" \
-               "  after_action :set_article, except: %w[edit]\n")
-  strings = filter("  after_action :set_article, only: [\"show\", \"edit\"]\n")
-  assert_equal ["only: of after_action names the Strings \"show\", \"edit\", which equal no action: actions are Symbols"],
-               strings.report.findings.map(&:message)
-  assert_silent strings.repair
-  assert_equal ["only: of after_action takes an Array of actions: one alone raises",
-                "only: of after_action names the String \"show\", which equals no action: actions are Symbols",
-                "except: of after_action names the String \"edit\", which equals no action: actions are Symbols"],
-               app.report.findings.map(&:message)
-  assert_equal ["except: of after_action names the String \"edit\", which equals no action: actions are Symbols"],
-               app.repair.report.findings.map(&:message)
-  # What the messages say.
-  said = app.run("-r", "cybertrain/preview", "-e", <<~RUBY)
-    require "cybertrain"
-    find = ->(only) { Cybertrain::Callback.new(:after, :x, nil, only, []).applies?(:show) }
-    puts find.([:show]), find.(["show"]), (find.(:show) rescue $!.class)
-  RUBY
-  assert_equal "true\nfalse\nNoMethodError\n", said
+test "silent: an action outside an Array, one that is a String, and nil" do
+  assert_silent filter("  after_action :set_article, only: :show\n  around_action :set_article, only: [\"show\"]\n" \
+                       "  before_action :html_lang, :admin?, except: %w[edit], if: :admin?\n  append_after_action :admin?, only: \"edit\"\n" \
+                       "  after_action :html_lang, only: nil, except: nil\n  layout \"application\", only: :show\n" \
+                       "  protect_from_forgery except: :cover\n  allow_browser versions: :modern, only: :show\n")
+end
+
+test "every declaration that takes only: and except:, and the options of a with_options" do
+  assert_equal ["only: of around_action names shwo, which is no action of ArticlesController",
+                "except: of prepend_before_action names edti, which is no action of ArticlesController",
+                "only: of protect_from_forgery names list, which is no action of ArticlesController",
+                "only: of with_options names updat, which is no action of ArticlesController"],
+               filter("  around_action :set_article, only: :shwo\n  prepend_before_action :html_lang, except: \"edti\"\n" \
+                      "  protect_from_forgery only: :list\n  with_options only: [:updat] do\n    after_action :html_lang\n" \
+                      "    after_action :admin?\n  end\n").report.findings.map(&:message)
+  assert_silent filter("  around_action :html_lang, only: \"shwo\"\n").repair
 end
 
 test "the names of one line are one warning" do

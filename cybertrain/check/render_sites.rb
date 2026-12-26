@@ -311,7 +311,7 @@ module Cybertrain
         receiver = call.node.receiver
         outer = call.blocks.first
         return false unless receiver.is_a?(Prism::LocalVariableReadNode) && call.method.nil? && outer
-        return false unless %i[before_action after_action rescue_from].include?(outer.name)
+        return false unless Controllers::CALLBACKS.key?(outer.name) || outer.name == :rescue_from
 
         first = outer.block.parameters
         first = first.parameters if first.is_a?(Prism::BlockParametersNode)
