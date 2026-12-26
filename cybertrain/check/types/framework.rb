@@ -1,4 +1,5 @@
 require "json"
+require "cybertrain/check/elsewhere"
 require "cybertrain/check/types/definitions"
 
 module Cybertrain
@@ -116,10 +117,12 @@ module Cybertrain
           @defines.include?(name)
         end
 
-        # The framework's sources, but for those that run no application.
+        # The framework's sources, its packages' among them, but for those that
+        # run no application.
         def self.texts
           @texts ||= Dir.glob("#{ROOT}/**/*.rb").sort
                         .reject { |file| file.start_with?("#{ROOT}/check/", "#{ROOT}/cli/") }
+                        .concat(Elsewhere.framework_package_files)
                         .map { |file| File.read(file, encoding: "UTF-8") }
         end
 

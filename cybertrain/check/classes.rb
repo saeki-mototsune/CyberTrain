@@ -1,5 +1,6 @@
 require "prism"
 require "set"
+require "cybertrain/check/elsewhere"
 
 module Cybertrain
   module Check
@@ -278,9 +279,11 @@ module Cybertrain
 
       private
 
-      # Cybertrain::Controller, which cybertrain/rate_limit and others reopen.
+      # Cybertrain::Controller, which cybertrain/rate_limit and others reopen,
+      # a package's cybertrain/streams among them.
       def read_framework
-        own = Dir.glob(File.expand_path("../*.rb", __dir__)).sort.filter_map do |file|
+        files = Dir.glob(File.expand_path("../*.rb", __dir__)).sort + Elsewhere.framework_package_files
+        own = files.filter_map do |file|
           text = File.read(file, encoding: "UTF-8")
           RubySource.new(file, text) if text.match?(/^  class Controller$/)
         end
