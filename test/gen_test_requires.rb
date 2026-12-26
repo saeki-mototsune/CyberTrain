@@ -118,17 +118,32 @@ test "a helper without its subsystem is refused with the file, the line and the 
                   "abort(\"test/m_test.rb:1: ActionMailer::TestCase needs require \\\"cybertrain/mailer\\\" in bin/shop.rb\")\n"
 end
 
-test "with no entry in bin/NAME.rb, a package's helper names the file to require and the package" do
-  needs = "needs require \"cybertrain/test_help/streams\" in test/test_helper.rb, from the package cybertrain-hotwire " \
+test "with no entry in bin/NAME.rb, a package's line counts in it and in the files it loads" do
+  program = "cybertrain cybertrain/streams cybertrain/test_help cybertrain/test_help/all cybertrain/test_help/streams cybertrain/test/bundle"
+  elsewhere = "require_relative \"../config/requires\"\n"
+  lines = "require \"cybertrain\"\nrequire \"cybertrain/streams\"\nrequire \"cybertrain/net/tls\"\n"
+  uses = "class XTest < ActiveSupport::TestCase\n  test \"x\" do\n    assert_broadcasts(\"x\", 1) { y }\n  end\nend\n"
+  # As `cybertrain update` leaves the file; through a second one; and in bin/NAME.rb.
+  [{ "bin/shop.rb" => elsewhere, "config/requires.rb" => lines },
+   { "bin/shop.rb" => elsewhere, "config/requires.rb" => "require_relative \"framework\"\n", "config/framework.rb" => lines },
+   { "bin/shop.rb" => "#{elsewhere}require \"cybertrain/streams\"\n" }].each do |files|
+    root = app_with(files.merge("test/x_test.rb" => uses))
+    assert_equal "", refusal_of(root)
+    assert_equal program, required_by(root)
+  end
+  # A line below gen/ is not read: what is there differs before and after gen.
+  root = app_with("bin/shop.rb" => "require_relative \"../gen/app\"\n", "gen/app.rb" => lines)
+  assert_equal "cybertrain cybertrain/test_help cybertrain/test_help/all cybertrain/test/bundle", required_by(root)
+end
+
+test "with no entry in bin/NAME.rb and no line of the package's, its helper is refused" do
+  needs = "needs require \"cybertrain/streams\" in bin/shop.rb, from the package cybertrain-hotwire " \
           "(#{Cybertrain::FeatureCatalog.add_command("cybertrain-hotwire")})"
   elsewhere = "require_relative \"../config/requires\"\n"
-  # The line in bin/NAME.rb is no entry: gen still cannot tell what is loaded.
-  [elsewhere, "#{elsewhere}require \"cybertrain/streams\"\n"].each do |bin|
-    root = core_test("assert_broadcasts(\"x\", 1) { y }", bin)
-    assert_equal "test/x_test.rb:3: assert_broadcasts #{needs}", refusal_of(root)
-    File.write("#{root}/test/test_helper.rb", "require \"cybertrain/test_help/streams\"\n")
-    assert_equal "", refusal_of(root)
-  end
+  root = core_test("assert_broadcasts(\"x\", 1) { y }", elsewhere)
+  assert_equal "test/x_test.rb:3: assert_broadcasts #{needs}", refusal_of(root)
+  File.write("#{root}/test/test_helper.rb", "require \"cybertrain/test_help/streams\"\n")
+  assert_equal "", refusal_of(root)
   root = core_test("assert_no_broadcasts \"x\"", elsewhere)
   File.delete("#{root}/bin/shop.rb")
   assert_equal "test/x_test.rb:3: assert_no_broadcasts #{needs}", refusal_of(root)

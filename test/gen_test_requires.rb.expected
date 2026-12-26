@@ -3,6 +3,7 @@ ok   the subsystem lines are bin/NAME.rb's, in its order, with their helpers
 ok   the whole framework, or no entry gen can read, loads every helper
 ok   what gen/app.rb requires itself counts: a mailer class, a mailbox
 ok   a helper without its subsystem is refused with the file, the line and the require
-ok   with no entry in bin/NAME.rb, a package's helper names the file to require and the package
+ok   with no entry in bin/NAME.rb, a package's line counts in it and in the files it loads
+ok   with no entry in bin/NAME.rb and no line of the package's, its helper is refused
 ok   a string, a comment, another receiver, a longer name, the tests' own definition or require is no refusal
-7 tests, 38 assertions, 0 failures
+8 tests, 43 assertions, 0 failures

@@ -197,19 +197,11 @@ module Cybertrain
     # @param name [String] the binary's name
     # @return [String]
     def self.requirement(subsystem, name)
-      "require \"#{require_line(subsystem)}\" in bin/#{name}.rb#{from_package(subsystem)}"
-    end
-
-    # What a message that names a file of the subsystem `subsystem` ends
-    # with: its package and the command that adds it; "" for the framework's
-    # own.
-    # @param subsystem [String]
-    # @return [String]
-    def self.from_package(subsystem)
+      line = "require \"#{require_line(subsystem)}\" in bin/#{name}.rb"
       package = package_of(subsystem)
-      return "" if package.empty?
+      return line if package.empty?
 
-      ", from the package #{package} (#{add_command(package)})"
+      "#{line}, from the package #{package} (#{add_command(package)})"
     end
   end
 end

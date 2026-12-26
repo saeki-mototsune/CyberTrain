@@ -1,6 +1,7 @@
 require "cybertrain/feature_catalog"
 require "cybertrain/generator/code_view"
 require "cybertrain/generator/dialect"
+require "cybertrain/generator/job_scan"
 require "cybertrain/generator/manifest"
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/view_requires"
@@ -17,8 +18,8 @@ module Cybertrain
     # bin/NAME.rb is read as Dialect reads it. Without the file, or
     # with none of the four entries in it (its requires are in a file it
     # loads), gen cannot tell what the application compiles: the
-    # program requires all of the framework (a package's subsystem is not in
-    # it: its helpers come with its line).
+    # program requires all of the framework, and a package's subsystem, which
+    # is not in that, when bin/NAME.rb or a file it loads has its line.
     module TestRequires
       # The subsystems that have test helpers, in the order their files are
       # required: [name, what a test names of them, the other files that
@@ -45,7 +46,10 @@ module Cybertrain
       def self.program_specs(root, dialect)
         out = bin_specs(root)
         whole = out.empty? || out.include?(FeatureCatalog::EVERYTHING) || out.include?(FeatureCatalog::EVERYTHING_MYSQL)
-        out << dialect.entry if out.empty?
+        if out.empty?
+          out << dialect.entry
+          package_specs(root).each { |spec| out << spec }
+        end
         out << HELP
         out << "#{HELP}/all" if whole
         loaded = loaded_names(root, out)
@@ -79,6 +83,22 @@ module Cybertrain
         specs.any? { |spec| Dialect.entry?(spec) } ? specs : none
       end
 
+      # The lines of packages' subsystems in bin/NAME.rb and the files its
+      # `require_relative` lines reach, but for those of gen/, which are not
+      # there yet when gen first runs.
+      # @return [Array<String>]
+      def self.package_specs(root)
+        out = Array.new(0) { "" }
+        JobScan.reached_files(root, "bin/#{ViewRequires.package_name(root)}.rb").each do |rel|
+          next if rel.start_with?("gen/")
+
+          Dialect.framework_requires(File.read("#{root}/#{rel}")).each do |spec|
+            out << spec unless out.include?(spec) || in_all?(FeatureCatalog.subsystem_of(spec))
+          end
+        end
+        out
+      end
+
       # The subsystems the application has: those bin/NAME.rb's `specs`
       # load, and those gen/app.rb's own requires do.
       # @return [Array<String>]
@@ -95,19 +115,19 @@ module Cybertrain
       # the package, for a package's). "" for none. A helper the tests define
       # themselves, or whose file they require, is theirs.
       #
-      # Without an entry in bin/NAME.rb the program has all of the framework
-      # and nothing of a package, whatever the application loads: only a
-      # package's helper is refused, and the line to add is the tests' own.
+      # Without an entry in bin/NAME.rb the program has all of the framework:
+      # only the helper of a package whose line is nowhere is refused.
       # @param root [String]
       # @param files [Array<Cybertrain::Gen::TestFile>]
       # @return [String]
       def self.missing_helper(root, files)
         specs = bin_specs(root)
         unread = specs.empty?
+        specs = package_specs(root) if unread
         loaded = loaded_names(root, specs)
         rows = Array.new(0) { ["", "", ""] }
         HELPERS.each do |row|
-          next if row[1].empty? || (unread ? in_all?(row[0]) : loaded.include?(row[0]))
+          next if row[1].empty? || loaded.include?(row[0]) || (unread && in_all?(row[0]))
 
           rows << row
         end
@@ -139,9 +159,6 @@ module Cybertrain
               next unless names?(code, word)
 
               needed = FeatureCatalog.requirement(needs[w], ViewRequires.package_name(root))
-              if unread
-                needed = "require \"#{HELP}/#{needs[w]}\" in test/test_helper.rb#{FeatureCatalog.from_package(needs[w])}"
-              end
               return "#{f.test_path}:#{i + 1}: #{word} needs #{needed}"
             end
           end
