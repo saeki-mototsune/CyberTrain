@@ -258,7 +258,7 @@ end
 INNER = %w[exact_scale! range_term add_where_between bind_for take_select add_where_like pluck_rows aggregate_cell grouped_by
            grouped_exact exact_keys grouped_cell cell_rows add_term__where list_term__where take_terms__where cell_sql__pluck
            cell_type__pluck set_in_order_of__order drop_terms__rewrite take_merged_terms__rewrite
-           take_merged_loads__rewrite].freeze
+           take_merged_loads__rewrite record_cells__order? ranked_sql__order].freeze
 
 # --- what a template may call --------------------------------------------------------------
 

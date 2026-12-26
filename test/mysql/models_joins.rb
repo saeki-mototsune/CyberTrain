@@ -232,6 +232,26 @@ test "order with NULLS, in_order_of, merge and eager_load" do
   assert_equal ["b", "A", "b"], titles(Film.joins(:critiques).merge(Critique.order(stars: :desc)))
   assert_equal ["b", "A"], titles(Film.eager_load(:critiques).where(critiques: { stars: 1.. }).order(critiques: { stars: :desc }))
   assert_equal 2, Film.eager_load(:critiques).where(critiques: { stars: 1.. }).count
+  # In a window: MySQL orders DISTINCT rows by none of a joined table's columns.
+  assert_equal ["b", "A"], titles(Film.eager_load(:studio).order(studio: { name: :desc }, year: :desc).limit(2))
+  ranked = Film.eager_load(:critiques).order(critiques: { stars: :desc })
+  assert_equal ["b", "A"], titles(ranked.dup.limit(2))
+  assert_equal ["A"], titles(ranked.dup.limit(1).offset(1))
+  assert_equal [b.id, a.id], ranked.dup.where(critiques: { stars: 1.. }).ids
+  assert_equal "A", ranked.dup.limit(2).last&.title
+  assert_equal ["A", "b"], titles(Film.where(id: ranked.dup.limit(2)).order(:title))
+  assert_equal ["A", "b"], titles(Film.eager_load(:critiques).where(critiques: { stars: 1.. }).in_order_of(:title, ["A", "b"]).limit(5))
+  assert_equal 2, ranked.dup.limit(2).update_all(year: 2020)
+  page = ranked.dup
+  assert page.page(1, per: 2).next?
+  assert_equal ["b", "A"], titles(page)
+  first = Film.eager_load(:critiques).order(title: :desc)
+  position = first.keyset_page(per: 2)
+  assert_equal ["c", "b"], titles(first)
+  rest = Film.eager_load(:critiques).order(title: :desc)
+  refute rest.keyset_page(after: position.next_cursor, per: 2).next?
+  assert_equal ["A"], titles(rest)
+  assert_equal ["c", "b", "A"], titles(Film.order(Arel.sql("title # it's, a\n, id -- b, c\n")).reverse_order)
   assert_equal ["A", "c"], titles(Film.excluding(b).order(title: :asc))
   assert_equal ["A", "c"], titles(Film.excluding(Film.order(:id).limit(1)).order(title: :asc))
   assert_equal 2, Film.excluding(Film.where(title: "c")).update_all(title: Arel.sql("UPPER(title)"))

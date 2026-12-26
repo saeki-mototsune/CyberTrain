@@ -309,4 +309,35 @@ test "a column of the same name on another model keeps its writer" do
   assert_equal "bob", a.author
 end
 
+# Two associations of one table: a join is of one of them.
+test "eager_load joins a table for one association, and a condition by another raises" do
+  ann = user("ann of eager")
+  sue = user("sue of eager")
+  c = Comment.new(body: "eager", article: article("one"), author: ann)
+  c.sponsor = sue
+  c.save!
+  both = Comment.eager_load(:author, :sponsor).where(body: "eager").to_a
+  assert_equal ["ann of eager", "sue of eager"], [both[0].author&.name, both[0].sponsor&.name]
+  assert_equal 1, Comment.eager_load(:author, :sponsor).where(author: { name: "ann of eager" }).count
+  assert_equal 1, Comment.eager_load(:sponsor, :author).where(sponsor: { name: "sue of eager" }).count
+  assert_equal 1, Comment.joins(:author).eager_load(:author).where(author: { name: "ann of eager" }).count
+  words = "sponsor: the query joins users for another association, and a table is joined only once " \
+          "(tables are not aliased; use a JOIN clause String)"
+  [-> { Comment.eager_load(:author, :sponsor).where(sponsor: { name: "sue of eager" }) },
+   -> { Comment.where(sponsor: { name: "sue of eager" }).eager_load(:author, :sponsor) },
+   -> { Comment.eager_load(:author, :sponsor).order(sponsor: { name: :asc }) },
+   -> { Comment.joins(:author).where(sponsor: { name: "sue of eager" }) },
+   -> { Comment.where(sponsor: { name: "sue of eager" }).joins(:author) },
+   -> { Comment.joins(:author).merge(Comment.where(sponsor: { name: "sue of eager" })) }].each do |query|
+    assert_equal words, assert_raises("ArgumentError") { query.call }
+  end
+  rel = Comment.where(sponsor: { name: "sue of eager" })
+  before = rel.to_sql
+  assert_raises("ArgumentError") { rel.eager_load(:author) }
+  assert_equal before, rel.to_sql
+  assert_equal 1, rel.eager_load(:sponsor).count
+  # A comment's parent is a comment: preloaded, never joined.
+  assert_equal 1, Comment.eager_load(:parent).where(body: "eager").to_a.size
+end
+
 Cybertrain::Test.run!

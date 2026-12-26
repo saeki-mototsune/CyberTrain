@@ -131,14 +131,11 @@ module Cybertrain
       while i < n
         b = text.getbyte(i).to_i
         after = i + 1 < n ? text.getbyte(i + 1).to_i : 0
-        if b == 39 || b == 34 || b == 96 # ' " `
+        past = after_comment(text, i, n)
+        if past > i
+          i = past
+        elsif b == 39 || b == 34 || b == 96 # ' " `
           i = after_quote(text, i, b, n)
-        elsif Cybertrain::DB::Dialect.relation_line_comment?(b, after, i + 2 < n ? text.getbyte(i + 2).to_i : 10)
-          i += 1 while i < n && text.getbyte(i) != 10
-        elsif b == 47 && after == 42 # /*
-          i += 3
-          i += 1 while i < n && !(text.getbyte(i) == 47 && text.getbyte(i - 1) == 42)
-          i += 1
         elsif b == 63 # ?
           numbered = true if digit?(after) && Cybertrain::DB::Dialect.relation_numbered_parameters?
           starts << i
@@ -156,6 +153,22 @@ module Cybertrain
         end
       end
       numbered
+    end
+
+    # The position after the comment that opens at `i`, `i` when none does.
+    # The end of the line is no part of a comment to it.
+    def self.after_comment(text, i, n)
+      b = text.getbyte(i).to_i
+      after = i + 1 < n ? text.getbyte(i + 1).to_i : 0
+      third = i + 2 < n ? text.getbyte(i + 2).to_i : 10
+      if Cybertrain::DB::Dialect.relation_line_comment?(b, after, third)
+        i += 1 while i < n && text.getbyte(i) != 10
+      elsif b == 47 && after == 42 # /*
+        i += 3
+        i += 1 while i < n && !(text.getbyte(i) == 47 && text.getbyte(i - 1) == 42)
+        i += 1
+      end
+      i > n ? n : i
     end
 
     # The position after the quoted text that opens at `i`. A doubled quote

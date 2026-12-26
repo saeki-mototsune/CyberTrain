@@ -50,8 +50,28 @@ module Cybertrain
     def in_order_of(column, values, filter: true) = (set_in_order_of__order(column, values, filter); self)
     # `unscope(:order, where: :title)`.
     def unscope(*args) = (set_unscope__rewrite(args); self)
-    # A relation of a model or a Hash of conditions.
-    def merge(other) = (add_merge__rewrite(other); self)
+    # A relation, or a Hash of the parts of a query as Rails' has them:
+    # `merge(where: { title: "x" }, order: :id)`.
+    def merge(other)
+      case other
+      when Hash
+        given = same_relation
+        other.each { |key, value| given.take_part__rewrite(Cybertrain::Key.string_of(key), value) }
+        add_merge__rewrite(given)
+      else add_merge__rewrite(other)
+      end
+      self
+    end
+
+    # One of them, on a new relation.
+    def take_part__rewrite(name, value)
+      case name
+      when "includes", "preload" then includes(value)
+      when "eager_load" then eager_load(value)
+      else set_part__rewrite(name, value)
+      end
+      nil
+    end
 
     # A new relation of all the model's rows: there is no default_scope to
     # take off.

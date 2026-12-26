@@ -74,10 +74,18 @@ module Cybertrain
       @reordered = false
       # What unscope took off (unscope_part__rewrite).
       @unscoped_parts = Array.new(0) { "" }
-      # eager_load: the records are read each once, whatever the joins.
+      # eager_load: the records are read each once, whatever the joins
+      # (repeats_records__order?); and what it added, for unscope: its JOIN
+      # clauses, which start with a space, and its includes paths.
       @rows_joined = false
+      @eager_parts = Array.new(0) { "" }
+      # The associations that a condition or the order goes by, whose table
+      # must not be joined for another one (check_joined_as__rewrite).
+      @named_joins = Array.new(0) { "" }
       @limit = -1
       @offset = 0
+      # Whether offset was asked for: a merge brings offset(0) too.
+      @offset_given = false
       @distinct = false
       @none = false
       # HAVING text for the grouped readers (having_sql) and its binds.
@@ -316,6 +324,7 @@ module Cybertrain
       elsif table == @table && name != table
         raise ArgumentError, "where: #{name} is of the table #{table} itself, which a join cannot tell apart; " \
                              "join it with a JOIN clause String and use where_sql"
+      else name_join__rewrite(name)
       end
       return add_term__where("1 = 0", "", 0) if hash.empty?
 
@@ -940,6 +949,7 @@ module Cybertrain
           else Relation.include_spec_paths([spec]).each { |path| join_through(path, kind) }
           end
         end
+        check_named_joins__rewrite
       rescue StandardError
         cut_joins__rewrite(joins, tables)
         raise
@@ -967,6 +977,7 @@ module Cybertrain
           id = "#{Relation.quote_ident(table)}.#{Relation.quote_ident("id")}"
           add_term__where(missing ? "#{id} IS NULL" : "#{id} IS NOT NULL", "#{table}.id", 0)
         end
+        check_named_joins__rewrite
       rescue StandardError
         cut_joins__rewrite(joins, tables)
         cut_terms__where(terms, @binds.size)
@@ -1200,6 +1211,7 @@ module Cybertrain
     def set_offset(n)
       drop_preloaded
       @offset = n
+      @offset_given = true
       nil
     end
 
@@ -1348,7 +1360,8 @@ module Cybertrain
     # and the included association names and nested paths.
     def copy_chain_to(target)
       target.take_chain(@wheres, @binds, @order, @limit, @offset, @distinct, @none)
-      target.take_order__order(@order_binds, @reordered, @unscoped_parts, @rows_joined)
+      target.take_order__order(@order_binds, @reordered, @unscoped_parts, @offset_given)
+      target.take_eager__rewrite(@rows_joined, @eager_parts, @named_joins)
       target.take_terms__where(@where_columns, @where_bind_counts)
       target.take_having(@having, @having_binds, @includes)
       target.take_nested_includes(@include_paths)
@@ -1360,14 +1373,14 @@ module Cybertrain
     end
 
     # The rest of copy_chain_to: the order's binds, whether reorder set it,
-    # what unscope took off and whether eager_load joined.
-    def take_order__order(binds, reordered, parts, rows_joined)
+    # what unscope took off and whether offset was asked for.
+    def take_order__order(binds, reordered, parts, offset_given)
       @order_binds.clear
       Relation.append_binds(@order_binds, binds)
       @reordered = reordered
       @unscoped_parts.clear
       parts.each { |part| @unscoped_parts << part }
-      @rows_joined = rows_joined
+      @offset_given = offset_given
       nil
     end
 
@@ -1532,20 +1545,9 @@ module Cybertrain
       sql = to_sql
       # A locking read (lock / FOR UPDATE) takes its lock on the primary.
       name = statement_name__sql("Load")
-      found = if @lock.empty? then Relation.select_models(sql, binds, name)
-              else Cybertrain::DB.with { |c| c.execute_models(sql, binds, name) }
-              end
-      return found unless @rows_joined
+      return Cybertrain::DB.with { |c| c.execute_models(sql, binds, name) } unless @lock.empty?
 
-      # eager_load's joins repeat a record: its first row stands for it.
-      seen = { 0 => true }
-      seen.delete(0)
-      found.select do |row|
-        id = Cast.int(row["id"])
-        fresh = !seen.key?(id)
-        seen[id] = true
-        fresh
-      end
+      Relation.select_models(sql, binds, name)
     end
 
     # Counts the rows the relation would return: with a limit or offset the
@@ -1557,7 +1559,7 @@ module Cybertrain
     def count
       return 0 if @none
 
-      sql = if @distinct || @rows_joined
+      sql = if @distinct || repeats_records__order?
               # Over the DISTINCT rows, not `SELECT DISTINCT 1` (one row); with
               # `*` every row is distinct, so this equals the plain count.
               inner = select_sql("#{OWN}*", "", @limit, @offset)
@@ -1587,7 +1589,7 @@ module Cybertrain
 
       # Under distinct, `SELECT DISTINCT 1` is one row, so an offset would
       # skip past every match: probe whole rows, as page does.
-      probe = @distinct || @rows_joined ? "#{OWN}*" : "1 AS one"
+      probe = @distinct || repeats_records__order? ? "#{OWN}*" : "1 AS one"
       sql = select_sql(probe, "", 1, @offset)
       found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
       !found.empty?
@@ -1663,7 +1665,7 @@ module Cybertrain
       n = Page.clamp_number(number, Params.max_page)
       skip = (n - 1) * per
       # Under distinct, `SELECT DISTINCT 1` would be one row.
-      probe = @distinct || @rows_joined ? "#{OWN}*" : "1 AS one"
+      probe = @distinct || repeats_records__order? ? "#{OWN}*" : "1 AS one"
       sql = select_sql(probe, "", per + 1, skip)
       found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
       @limit = per
@@ -2005,7 +2007,7 @@ module Cybertrain
       id = OWN + Relation.quote_ident("id")
       where = condition_sql
       clause = where == "" ? "#{id} > ?" : "(#{where}) AND #{id} > ?"
-      head = (@distinct || @rows_joined ? "SELECT DISTINCT " : "SELECT ") + record_columns_sql
+      head = (@distinct || repeats_records__order? ? "SELECT DISTINCT " : "SELECT ") + record_columns_sql
       table = Relation.quote_ident(@table) + @joins.join("")
       size = batch.to_s
       sql = qualify("#{head} FROM #{table} WHERE #{clause} ORDER BY #{id} LIMIT #{size}")
@@ -2088,18 +2090,28 @@ module Cybertrain
     end
 
     def select_from_sql(columns, order, limit, offset, always = false)
-      # eager_load's joins repeat a record, which is wanted once. An ordered
-      # list without a window is left to `rows`: MySQL orders DISTINCT rows
-      # by no column of a joined table.
-      once = limit == 1 && offset == 0 || (limit < 0 && offset == 0 && order != "" && columns == record_columns_sql)
-      rows = @rows_joined && !once && (columns == "#{OWN}*" || columns == record_columns_sql ||
-                              columns == "#{OWN}#{Relation.quote_ident("id")} AS v")
-      head = @distinct || rows ? "SELECT DISTINCT" : "SELECT"
-      sql = +"#{head} #{columns} FROM #{Relation.quote_ident(@table)}"
+      once = record_cells__order?(columns) && !(limit == 1 && offset == 0) && repeats_records__order?
+      return qualify(ranked_sql__order(columns, order) + Relation.window_sql__order(limit, offset)) if
+        once && order != "" && !Relation.id_order__order?(order)
+
+      sql = +"#{@distinct || once ? "SELECT DISTINCT" : "SELECT"} #{columns}"
+      sql << from_sql__order
+      sql << " ORDER BY " << order if order != ""
+      sql << Relation.window_sql__order(limit, offset)
+      qualify(sql, always)
+    end
+
+    # The FROM, joins and WHERE of a SELECT.
+    def from_sql__order
+      sql = +" FROM #{Relation.quote_ident(@table)}"
       @joins.each { |j| sql << j }
       where = condition_sql
       sql << " WHERE " << where if where != ""
-      sql << " ORDER BY " << order if order != ""
+      sql
+    end
+
+    def self.window_sql__order(limit, offset)
+      sql = +""
       if limit >= 0
         sql << " LIMIT " << limit.to_s
       elsif offset > 0
@@ -2107,7 +2119,7 @@ module Cybertrain
         sql << " LIMIT " << Cybertrain::DB::Dialect.relation_no_limit
       end
       sql << " OFFSET " << offset.to_s if offset > 0
-      qualify(sql, always)
+      sql
     end
   end
 end

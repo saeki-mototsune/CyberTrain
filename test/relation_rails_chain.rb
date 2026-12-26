@@ -137,7 +137,9 @@ test "anything else in an order String is refused, names Arel.sql and changes no
     assert_equal "`id`", order_of(rel)
   end
   refused("order: \"title\" => \"up\" is not :asc or :desc") { Film.order(title: :up) }
-  refused("order: \"a b\" is not a column name") { Film.order("a b" => :asc) }
+  words = " is not a column name (mark raw SQL as such: order(Arel.sql(\"... DESC\")))"
+  refused("order: \"a b\"" + words) { Film.order("a b" => :asc) }
+  refused("order: \"LOWER(title)\"" + words) { Film.order("LOWER(title)" => :desc) }
   assert_raises("ArgumentError") { Film.order(1) }
   assert_raises("ArgumentError") { Film.order }
 end
@@ -193,6 +195,11 @@ test "reverse_order and last turn every term around, functions and NULLS too" do
   assert_equal 1, Film.order("year NULLS LAST").first.id
   assert_equal 2, Film.order("year DESC NULLS LAST, id").first.id
   assert_equal 3, Film.order("year DESC NULLS LAST, id").last.id
+  # A comment is no part of a term, whatever it holds.
+  noted = Film.order_sql("title /* a, b */ DESC, id")
+  assert_equal "title ASC, id DESC", order_of(noted.reverse_order)
+  assert_equal [1, 2, 3, 4], film_ids(Film.order_sql("id /* it's, (one */ DESC").reverse_order)
+  assert_equal "id DESC, title ASC", order_of(Film.order_sql("id -- first, it's\n, title DESC -- last\n").reverse_order).gsub(/\s+/, " ").sub(" ,", ",")
   assert_equal [3, 2, 4, 1], film_ids(Film.order("LOWER(title), id").reverse_order)
 end
 
@@ -354,6 +361,11 @@ test "excluding and without leave out records, ids, lists and relations" do
   assert_raises("ArgumentError") { rel.excluding(1.5) }
   assert_equal before, chain_state(rel)
   assert_equal 0, Film.excluding(Film.all).delete_all
+  # Several relations are one change.
+  rel = Film.where(year: 2001)
+  before = chain_state(rel)
+  assert_raises("ArgumentError") { rel.excluding(Film.where(id: 1), Film.having_sql("COUNT(*) > 1")) }
+  assert_equal before, chain_state(rel)
 end
 
 test "select adds to the list, as Rails" do
@@ -373,7 +385,7 @@ test "merge of the same model: conditions on a column replace, SQL text stays" d
   assert_equal [1, 4], sorted_ids(rel)
   assert_equal 2001, rel.build.year
   assert_equal "", rel.build.title
-  assert_equal [1], film_ids(Film.where(year: 2001).merge({ title: "Alpha" }))
+  assert_equal [1], film_ids(Film.where(year: 2001).merge(where: { title: "Alpha" }))
   assert_equal 2001, Film.where(title: "x").merge(Film.where(year: 2001)).build.year
 end
 
@@ -385,6 +397,9 @@ test "merge of the same model: order adds, reorder replaces, limit wins, the res
   assert_equal [1, 4], sorted_ids(Film.where(id: 2).merge(Film.unscope(where: :id).where(year: 2001)))
   windowed = Film.order(:id).limit(3).offset(1).merge(Film.limit(1))
   assert_equal [2], film_ids(windowed)
+  assert_equal [1, 2, 3], film_ids(Film.order(:id).limit(3).offset(1).merge(Film.offset(0)))
+  assert_equal [2, 3, 4], film_ids(Film.order(:id).limit(3).offset(1).merge(Film.all))
+  assert_equal [1, 2, 3], film_ids(Film.order(:id).limit(3).offset(1).merge(Film.offset(0).dup))
   assert_equal "SELECT `id`, `title`, `year` FROM `films`", Film.select(:title).merge(Film.select(:year)).to_sql
   assert_equal [], film_ids(Film.all.merge(Film.none))
   assert_equal "SELECT DISTINCT * FROM `films`", Film.all.merge(Film.distinct).to_sql
@@ -399,6 +414,47 @@ test "merge of the same model: order adds, reorder replaces, limit wins, the res
   twice = Film.where(id: 1).order(:id)
   assert_equal [1], film_ids(twice.merge(twice))
   assert_equal [1], twice.binds
+end
+
+test "merge takes off what the argument unscoped before it adds the argument's own" do
+  acme = Film.unscope(:joins).joins(:studio).where(studio: { name: "Acme" })
+  assert_equal [1, 2], sorted_ids(Film.all.merge(acme))
+  assert_equal [1, 2], sorted_ids(Film.joins(:critiques).merge(acme))
+  # A join that goes is no conflict; one that stays still is, and changes nothing.
+  assert_equal [1, 2], sorted_ids(Film.joins(:critiques).merge(Film.unscope(:joins).left_joins(:critiques).where(id: 1..2)).distinct)
+  rel = Film.left_joins(:studio).where(id: 1).order(:id).limit(2)
+  before = chain_state(rel)
+  assert_raises("ArgumentError") { rel.merge(Film.unscope(:joins, :order, :limit, where: :id).joins(:studio)) }
+  assert_equal before, chain_state(rel)
+end
+
+test "merge of a Hash takes the parts of a query, not columns" do
+  rel = Film.where(year: 2002).merge(where: { year: 2001 }, order: { id: :desc }, limit: 1)
+  assert_equal "SELECT * FROM `films` WHERE `year` = ? ORDER BY `id` DESC LIMIT 1", rel.to_sql
+  assert_equal [2001], rel.binds
+  assert_equal [4], film_ids(rel)
+  assert_equal [2, 3], film_ids(Film.offset(3).merge({ "order" => :id, "limit" => 2, "offset" => 1 }))
+  assert_equal "`year`, `id` DESC", order_of(Film.order(:year).merge(order: ["id DESC"]))
+  assert_equal [1], film_ids(Film.merge(where: ["title = ? AND year = ?", "Alpha", 2001]))
+  assert_equal [2], film_ids(Film.all.merge(where: "title = 'Beta'"))
+  joined = Film.merge(joins: [:studio, :critiques], where: { studio: { name: "Acme" } }, select: [:title], distinct: true)
+  assert_equal "SELECT DISTINCT `films`.`id`, `films`.`title` FROM `films`", joined.to_sql[0, 58]
+  assert_equal [1, 2], sorted_ids(joined)
+  assert_equal [1, 2, 3, 4], sorted_ids(Film.merge(left_outer_joins: :studio))
+  assert_equal "SELECT * FROM `films`", Film.order(:id).merge(unscope: :order).to_sql
+  films = Film.merge(includes: [:critiques, :studio], eager_load: :castings).order(:id).to_a
+  assert_equal [1, 2, 3, 4], films.map { |f| f.id }
+  assert films[0].critiques.records_preloaded?
+  assert films[0].castings.records_preloaded?
+  rel = Film.where(id: 1)
+  before = chain_state(rel)
+  message = assert_raises("ArgumentError") { rel.merge(where: { id: 2 }, title: "x") }
+  assert message.start_with?("merge: \"title\" is no part of a query"), message
+  assert message.end_with?("for conditions write merge(where: { ... })"), message
+  assert_raises("ArgumentError") { rel.merge(limit: "2") }
+  assert_raises("ArgumentError") { rel.merge(distinct: false) }
+  assert_raises("ArgumentError") { rel.merge(includes: :nope) }
+  assert_equal before, chain_state(rel)
 end
 
 test "merge of another model brings its conditions, joins and order under its table's name" do
@@ -472,12 +528,45 @@ test "eager_load preloads and joins, and still reads each record once" do
   assert_equal [1, 2, 3, 4], film_ids(page)
   assert_equal [1], film_ids(Film.joins(:studio, :critiques).eager_load(:studio, critiques: :critic).where(critiques: { stars: 5 }))
   assert_equal 5, Film.left_joins(:critiques).count
+  # Joins that find one row repeat nothing.
+  one = Film.eager_load(:studio).order(studio: { name: :desc }).limit(2)
+  refute one.to_sql.include?("DISTINCT")
+  assert_equal [4, 1], film_ids(one.order(:id))
+  assert_equal 4, Film.eager_load(:studio).count
+  # Ones that find several: the record is at its first row, in a window too.
+  ranked = Film.eager_load(:critiques).order(critiques: { stars: :desc })
+  assert_equal [1, 2], film_ids(ranked.dup.limit(2))
+  assert_equal [2, 1], film_ids(Film.eager_load(:critiques).where(critiques: { stars: 3.. }).order(critiques: { stars: :asc }).limit(5))
+  assert_equal [2], film_ids(ranked.dup.limit(1).offset(1))
+  assert_equal 2, ranked.dup.limit(2).last&.id
+  assert_equal [1, 2], ranked.dup.limit(2).ids
+  assert_equal [1, 2], sorted_ids(Film.where(id: ranked.dup.limit(2)))
+  bound = Film.eager_load(:critiques).where(critiques: { stars: 1..9 }).in_order_of(:id, [2, 1]).order("critiques.stars").limit(3)
+  assert_equal [1, 9, 2, 1, 2, 1], bound.binds
+  assert_equal [2, 1], film_ids(bound)
+  paged = ranked.dup.where(critiques: { stars: 1.. })
+  assert_equal false, paged.page(1, per: 2).next?
+  assert_equal [1, 2], film_ids(paged)
+  # keyset_page fills its page too.
+  first = Film.eager_load(:critiques).order(:id)
+  position = first.keyset_page(per: 2)
+  assert_equal [1, 2], film_ids(first)
+  assert position.next?
+  rest = Film.eager_load(:critiques).order(:id)
+  refute rest.keyset_page(after: position.next_cursor, per: 2).next?
+  assert_equal [3, 4], film_ids(rest)
   # By a joined table's column: each record at its first row.
   starred = Film.eager_load(:critiques).where(critiques: { stars: 1.. }).order(critiques: { stars: :desc })
   refute starred.to_sql.include?("DISTINCT")
   assert_equal [1, 2], film_ids(starred)
   assert_equal 1, starred.first&.id
   assert_equal 2, starred.count
+  back = Film.includes(:castings).left_joins(:studio).eager_load(:critiques, :castings).unscope(:eager_load)
+  assert_equal "SELECT `films`.* FROM `films` LEFT OUTER JOIN `studios` ON `studios`.`id` = `films`.`studio_id`", back.to_sql
+  assert_equal ["castings"], back.includes_names.map { |name| name.to_s }
+  assert_equal "SELECT * FROM `films`", Film.eager_load(critiques: :critic).merge(Film.unscope(:eager_load)).to_sql
+  assert_equal 4, Film.eager_load(critiques: :critic).unscope(:left_outer_joins).where(critiques: { stars: nil }).or(
+    Film.eager_load(critiques: :critic).unscope(:left_outer_joins).where(critiques: { stars: 1.. })).count
   before = chain_state(page)
   assert_raises("ArgumentError") { page.eager_load(:studio, :nope) }
   assert_raises("ArgumentError") { page.eager_load }

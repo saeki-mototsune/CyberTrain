@@ -164,7 +164,7 @@ test "a column or an association the model does not have" do
     ["Article.reorder(:titel)", article, "Article.reorder(:title)"],
     ["Article.in_order_of(:titel, [\"x\"])", article, "Article.in_order_of(:title, [\"x\"])"],
     ["Article.rewhere(titel: \"x\")", article, "Article.rewhere(title: \"x\")"],
-    ["Article.merge(titel: \"x\")", article, "Article.merge(title: \"x\")"],
+    ["Article.merge(where: { titel: \"x\" })", article, "Article.merge(where: { title: \"x\" })"],
     ["Article.joins(:comments).order(comments: { boddy: :asc })", 'the table comments has no column "boddy"',
      "Article.joins(:comments).order(comments: { body: :asc })"],
     ["Article.eager_load(:coments)", 'Article has no association "coments" that eager_load takes',
@@ -240,6 +240,7 @@ test "an enum's label, and a json, an encrypted and an exact_decimal column" do
     ["Sample.first.update_columns({})", "update_columns takes at least one attribute"],
     ["Sample.all.update_all({})", "update_all takes at least one attribute"],
     ["Sample.where(extras: {})", "where on the json column extras: its stored text is no value to compare"],
+    ["Sample.merge(word: \"w\")", 'merge takes the parts of a query, not "word"'],
     ["Sample.rewhere(extras: {})", "rewhere on the json column extras: its stored text is no value to compare"],
     ["Sample.in_order_of(:secret, [\"x\"])", "in_order_of on the encrypted column secret: no two of its cells are alike"],
     ["Sample.where(secret: \"x\")", "where on the encrypted column secret: no two of its cells are alike"],
@@ -296,7 +297,7 @@ test "silent: queries in every form they may have" do
     "Article.where(id: 1).rewhere(id: 2).unscope(:order, :limit, where: :id).to_a", "Article.recent.unscoped.count",
     "Article.where(title: \"x\").invert_where.count", "Article.in_order_of(:title, [\"b\", \"a\"], filter: false).to_a",
     "Article.excluding(Article.first, Article.all).without(1, [2]).to_a", "Article.select(:id).select(:title).to_a",
-    "Article.merge(Article.where(id: 1)).merge(id: 2).to_a", "Article.joins(:comments).merge(Comment.where(body: \"x\")).to_a",
+    "Article.merge(Article.where(id: 1)).merge(where: { id: 2 }, order: :id, limit: 1).to_a", "Article.joins(:comments).merge(Comment.where(body: \"x\")).to_a",
     "Article.eager_load(comments: :article).references(:comments).where(comments: { id: 1 }).to_a",
     "Article.where(title: %w[a b]).ids", "Article.all.first.comments.where(body: \"x\").count"
   ]

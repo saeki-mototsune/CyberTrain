@@ -97,9 +97,31 @@ module Cybertrain
 
           def keys(name)
             return unless KEYED.include?(name)
+            return merged if name == "merge"
 
             pairs = @given.pairs(name == "update_counters" && @on == :class ? 1 : 0)
             named(pairs, name) unless pairs.nil?
+          end
+
+          # The parts of a query that Relation#set_part__rewrite takes.
+          PARTS = %w[where order limit offset select distinct joins left_outer_joins includes preload eager_load unscope
+                     lock].freeze
+
+          # `merge(where: { title: "x" }, order: :id)`.
+          def merged
+            @given.pairs(0)&.each do |pair|
+              part = pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
+              next @findings.leave_unjudged unless part
+              next unmergeable(pair, part) unless PARTS.include?(part)
+
+              pairs = pair.value.elements if pair.value.is_a?(Prism::HashNode)
+              named(pairs, "merge") if part == "where" && pairs
+            end
+          end
+
+          def unmergeable(pair, part)
+            unsupported(pair.key, "merge takes the parts of a query, not \"#{part}\"",
+                        [Fix.hint("for conditions write merge(where: { ... })")])
           end
 
           def named(pairs, name)

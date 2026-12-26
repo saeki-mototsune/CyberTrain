@@ -232,7 +232,7 @@ module Cybertrain
       terms.each { |t| columns << "#{t.quoted_column} AS k#{columns.size}" }
       where = condition_sql
       where = where == "" || clause == "" ? where + clause : "(#{where}) AND #{clause}"
-      sql = +"#{@distinct ? "SELECT DISTINCT" : "SELECT"} #{columns.join(", ")} FROM #{Relation.quote_ident(@table)}"
+      sql = +"#{@distinct || repeats_records__order? ? "SELECT DISTINCT" : "SELECT"} #{columns.join(", ")} FROM #{Relation.quote_ident(@table)}"
       sql << @joins.join("")
       sql << " WHERE " << where unless where == ""
       sql << " ORDER BY " << order << " LIMIT " << limit.to_s

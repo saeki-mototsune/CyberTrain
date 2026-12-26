@@ -18,10 +18,12 @@ ok   excluding and without leave out records, ids, lists and relations
 ok   select adds to the list, as Rails
 ok   merge of the same model: conditions on a column replace, SQL text stays
 ok   merge of the same model: order adds, reorder replaces, limit wins, the rest joins in
+ok   merge takes off what the argument unscoped before it adds the argument's own
+ok   merge of a Hash takes the parts of a query, not columns
 ok   merge of another model brings its conditions, joins and order under its table's name
 ok   merge refuses what it cannot bring, and leaves the relation as it was
 ok   binds stay in step through a subquery, or, a merge and what takes conditions back
 ok   eager_load preloads and joins, and still reads each record once
 ok   references is a hint that changes nothing
 ok   the class answers each of them
-26 tests, 349 assertions, 0 failures
+28 tests, 406 assertions, 0 failures

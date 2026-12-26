@@ -268,7 +268,10 @@ module Cybertrain
           end
         else
           quoted = order_column__order(name)
-          raise ArgumentError, "#{method}: #{name.inspect} is not a column name" if quoted == ""
+          if quoted == ""
+            raise ArgumentError, "#{method}: #{name.inspect} is not a column name (mark raw SQL as such: " \
+                                 "#{method}(Arel.sql(\"... DESC\")))"
+          end
 
           terms << quoted + Relation.order_direction__order(method, key, value)
         end
@@ -282,7 +285,10 @@ module Cybertrain
       table = association_table__where(name)
       table = name if table == ""
       raise ArgumentError, "#{method}: #{name.inspect} is not a table name" unless Ident.column?(table)
-      return table unless table == @table && name != table
+      unless table == @table && name != table
+        name_join__rewrite(name)
+        return table
+      end
 
       raise ArgumentError, "#{method}: #{name} is of the table #{table} itself, which a join cannot tell apart; " \
                            "join it with a JOIN clause String and use Arel.sql"
@@ -295,6 +301,50 @@ module Cybertrain
       raise ArgumentError, "#{method}: #{key.to_s.inspect} => #{direction.to_s.inspect} is not :asc or :desc"
     end
 
+    # --- each record once -----------------------------------------------------
+
+    # Whether eager_load's records come in several rows: a join that does
+    # not go by the joined table's id may find more than one. (A has_one
+    # too: nothing in the table keeps it to one row.)
+    def repeats_records__order?
+      return false unless @rows_joined
+
+      i = 0
+      while i < @joins.size
+        table = @join_tables[i + 1]
+        one = Relation.quote_ident(table) + "." + Relation.quote_ident("id") + " = "
+        return true if table == "" || !Relation.join_condition__rewrite(@joins[i]).start_with?(one)
+
+        i += 1
+      end
+      false
+    end
+
+    # Whether a SELECT of `columns` is one of records or their ids.
+    def record_cells__order?(columns)
+      id = OWN + Relation.quote_ident("id")
+      columns == "#{OWN}*" || columns == id || columns == "#{id} AS v" || columns == record_columns_sql
+    end
+
+    # An order by the id alone, which a SELECT DISTINCT may have.
+    def self.id_order__order?(order)
+      id = OWN + Relation.quote_ident("id")
+      order == id || order == "#{id} ASC" || order == "#{id} DESC"
+    end
+
+    # The SELECT of each record once, at the place of its first row in the
+    # order, which may be by a joined table's columns: neither GROUP BY nor,
+    # on MySQL, DISTINCT rows have those. The binds are the conditions' and
+    # then the order's, as in every SELECT.
+    def ranked_sql__order(columns, order)
+      id = Relation.quote_ident("id")
+      rows = "SELECT #{OWN}#{id} AS id, ROW_NUMBER() OVER cybertrain_order AS place#{from_sql__order} " \
+             "WINDOW cybertrain_order AS (ORDER BY #{order})"
+      "SELECT #{columns} FROM #{Relation.quote_ident(@table)} INNER JOIN (SELECT id, MIN(place) AS place FROM " \
+        "(#{rows}) AS cybertrain_rows GROUP BY id) AS cybertrain_places ON cybertrain_places.id = #{OWN}#{id} " \
+        "ORDER BY cybertrain_places.place"
+    end
+
     # --- turning an order around --------------------------------------------
 
     # "title DESC, LOWER(a, b) NULLS LAST" -> "title ASC, LOWER(a, b) DESC
@@ -304,11 +354,12 @@ module Cybertrain
     end
 
     # The terms of an ORDER BY text: split at the commas outside
-    # parentheses, quotes and comments.
+    # parentheses and quotes. A comment (as SqlBinds reads them) is a space.
     def self.order_parts__order(order)
       out = Array.new(0) { "" }
       n = order.bytesize
       depth = 0
+      term = +""
       from = 0
       i = 0
       while i < n
@@ -317,15 +368,25 @@ module Cybertrain
           i = SqlBinds.after_quote(order, i, b, n)
           next
         end
+        past = SqlBinds.after_comment(order, i, n)
+        if past > i
+          term << order.byteslice(from, i - from).to_s << " "
+          from = past
+          i = past
+          next
+        end
         depth += 1 if b == 40
         depth -= 1 if b == 41
         if b == 44 && depth == 0
-          out << order.byteslice(from, i - from).to_s
+          term << order.byteslice(from, i - from).to_s
+          out << term
+          term = +""
           from = i + 1
         end
         i += 1
       end
-      out << order.byteslice(from, n - from).to_s
+      term << order.byteslice(from, n - from).to_s
+      out << term
       out
     end
 

@@ -712,16 +712,21 @@ class ArticleRelation < Cybertrain::Relation
   def unscoped(&blk); end
 
   # Adds what another relation asks for. Of the same model: its conditions
-  # replace the ones on the same columns, its limit, offset and lock win, and
-  # its order, select, joins and includes are added. Of another model: its
-  # conditions, joins and order, under its table's name, which a `joins`
-  # has to bring in. A Hash is conditions, as for {#where}.
+  # replace the ones on the same columns, its limit and offset win, its lock
+  # is taken when this relation has none, and its order, select, joins and
+  # includes are added. Of another model: its conditions, joins and order,
+  # under its table's name, which a `joins` has to bring in. A Hash has the
+  # parts of a query: `where:`, `order:`,
+  # `limit:`, `offset:`, `select:`, `distinct: true`, `joins:`,
+  # `left_outer_joins:`, `includes:`, `preload:`, `eager_load:`, `unscope:`
+  # and `lock:`.
   # @example
   #   Article.joins(:comments).merge(Comment.where(approved: true))
+  #   Article.all.merge(where: { title: "Hello" }, limit: 5)
   # @param other [Cybertrain::Relation, Hash]
   # @return [self]
   # @raise [ArgumentError] for a select or includes of another model's, and
-  #   for a second join of a table
+  #   for a second join of a table, or another key of a Hash
   # @api public
   def merge(other) = (add_merge__rewrite(other); self)
 
