@@ -289,7 +289,8 @@ module Cybertrain
 
       # Refuses `layout :name` and `allow_browser block: :name` with no such
       # def, as read_rate_limits does for its own; of several layout lines
-      # the last alone runs. Not under a parent gen did not scan.
+      # the last alone runs. Not where the method may come from code gen did
+      # not scan (elsewhere?).
       def self.check_named_methods(info, infos, concerns)
         return nil unless CallbackScan::BASES.include?(CallbackScan.ancestry(info, infos)[0].superclass_name)
 
@@ -308,10 +309,44 @@ module Cybertrain
       end
 
       def self.check_named_method(name, line, info, infos, concerns)
-        return nil unless helper_def(info, infos, concerns, name).nil?
+        return nil if !helper_def(info, infos, concerns, name).nil? || elsewhere?(name, info, infos, concerns)
 
         msg = "#{line} :#{name} in #{info.class_name}: no def #{name} in the controller, its parents or its concerns"
         raise ArgumentError, msg
+      end
+
+      # Whether the controller may have the method without a def gen has
+      # read: from a module of lib/ or a gem, an alias or an attr_reader.
+      def self.elsewhere?(name, info, infos, concerns)
+        CallbackScan.ancestry(info, infos).each do |klass|
+          return true unless CallbackScan.unread_modules(klass, concerns).empty?
+          return true if made_in?(klass.lift_text, klass.file, name)
+
+          ConcernScan.own_concerns(klass, infos, concerns).each do |c|
+            return true if made_in?(c.concern_lift_text, c.concern_file, name)
+          end
+        end
+        false
+      end
+
+      # `alias zebra plain`, `alias_method :zebra, :plain`, `attr_reader :zebra`.
+      MADE = /\A(?:(?:private|protected|public)[ (]+)?(alias|alias_method|attr|attr_reader|attr_accessor)\b[ (]*(.*)\z/m
+
+      def self.made_in?(source, file, name)
+        return false unless source.include?("alias") || source.include?("attr")
+
+        view = SourceView.of(ControllerScan.app_path(file), source)
+        view.codes.each_with_index do |code, at|
+          next unless code.include?("alias") || code.include?("attr")
+
+          m = view.text_of(at, view.statement_end(at)).strip.match(MADE)
+          next if m.nil?
+
+          # An alias's first name is the new one, an attr's are all new.
+          names = m[2].to_s.scan(/[A-Za-z_]\w*[?!]?/).map { |found| found.to_s }
+          return true if m[1].to_s.start_with?("alias") ? names[0] == name : names.include?(name)
+        end
+        false
       end
 
       # The RateLimitRefs of the class's `rate_limit` lines, then those of

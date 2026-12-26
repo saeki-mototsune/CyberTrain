@@ -37,6 +37,7 @@ what to write instead.
 | `order(...)` | any SQL string | `column [ASC\|DESC]` lists only; raw SQL is `order_sql`, request data goes through an allowlist | models guide, "Ordering"; [example](#order) | test/query_extras.rb |
 | `before_save { ... }`, and a model's other callbacks with a block | the block runs with `self` as the record | the block takes it: `before_save { \|order\| order.normalize }` | how-it-works; D8; [example](#callback-blocks) | test/model.rb |
 | A controller's block or lambda that reads a local variable around it | a closure | refused by gen, which makes a method of the block; write a method, or keep the value in a constant | requests guide, "Callbacks"; D262; [example](#closures-in-a-controller) | test/gen_closure_lift.rb |
+| `Time.use_zone(zone) { ... }`, `Time.zone = zone` | another zone for the block, or for the request | neither exists: `Time.zone` is one zone for every request, set by `c.time_zone`. Pass a user's own zone where it is used, with `zone:` or `in_time_zone` | models guide, "A zone for each record"; D81; [example](#a-zone-for-each-user) | test/zoned_time.rb, test/clock.rb |
 | `ActionController::API` | no session unless the application adds it | the session, the cookies and the views are there; no CSRF check, as in Rails, so a controller that signs people in by the session declares `protect_from_forgery` | configuration guide; D127, D263; [example](#api-controllers) | test/controller_declarations_rails.rb |
 | `protect_from_forgery` below a `before_action` | the check runs where the line stands, unless `prepend: true` | without a condition the check runs before the other callbacks wherever the line stands, so the ones above it never see the session of a request that failed it; with `if:` or `unless:` it runs where the line stands, and gen refuses `:null_session` and `:reset_session` there below a callback | configuration guide; D127; [example](#where-the-csrf-check-runs) | test/controller_declarations_rails.rb |
 | `before_action :x, only: []` | runs for no action | runs for every action, so that an empty list never leaves an action unguarded; on a skip, `only: []` skips nothing, as in Rails | requests guide, "Callbacks"; D127; [example](#an-empty-only) | test/controller_declarations_rails.rb |
@@ -295,6 +296,18 @@ before_action :require_editor, only: :update
 def require_editor
   head :forbidden unless current_user.role == "editor"
 end
+```
+
+### A zone for each user
+
+```ruby
+# Rails
+Time.use_zone(user.time_zone) { user.orders.where(created_at: Time.current.all_day) }
+
+# CyberTrain
+now = Time.current
+day = [now.beginning_of_day(zone: user.time_zone), now.end_of_day(zone: user.time_zone)]
+user.orders.where_between(:created_at, day[0], day[1])
 ```
 
 ### API controllers

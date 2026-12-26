@@ -1,4 +1,5 @@
 ok   before callbacks run in order, after callbacks in reverse, around callbacks nested
+ok   an around callback runs the action in another locale, and puts the earlier one back
 ok   a before callback that renders halts: the around callbacks entered return, no after callback runs
 ok   an exception passes the around callbacks: ensure runs, the after callbacks do not, rescue_from answers
 ok   an around callback that does not yield leaves out what is inside it, not the after callbacks around it
@@ -18,4 +19,4 @@ ok   a concern included below a skip declares the skipped callback again
 ok   a lambda, a String or another object that reaches the running program raises
 ok   a name the generated tables do not have raises UnknownCallback
 ok   a closure's callback replaces no earlier one, a method's does
-20 tests, 64 assertions, 0 failures
+21 tests, 68 assertions, 0 failures

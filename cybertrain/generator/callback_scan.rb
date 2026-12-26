@@ -18,12 +18,15 @@ module Cybertrain
     # decl_options: the options as written ("only: [:show]", "**options").
     # decl_conditions: the methods of its if: and unless:. decl_within: the
     # class method it stands in, "" in the class body. decl_place: its file
-    # and line, for a refusal. decl_text: the whole statement. maybe?:
+    # and line, for a refusal. decl_text: the whole statement. decl_call and
+    # decl_called_at: the class method through which a class body declares
+    # it and the line of that call, "" for a line of the body itself.
+    # decl_included_at: the `include` line that brings a concern's. maybe?:
     # whether it may not run as often as it is written: it has an `if`
     # modifier, or stands in an `if` or a loop.
     class CallbackDecl
       attr_reader :decl_macro, :decl_kind, :decl_skip, :decl_names, :decl_options, :decl_conditions, :decl_line,
-                  :decl_place, :decl_within, :decl_text
+                  :decl_place, :decl_within, :decl_text, :decl_call, :decl_called_at, :decl_included_at
 
       def initialize(decl_macro, decl_kind, decl_skip, decl_names, decl_options, decl_conditions, decl_line,
                      decl_place, decl_within, decl_text)
@@ -37,6 +40,9 @@ module Cybertrain
         @decl_place = decl_place
         @decl_within = decl_within
         @decl_text = decl_text
+        @decl_call = ""
+        @decl_called_at = ""
+        @decl_included_at = ""
         @maybe = false
       end
 
@@ -47,14 +53,32 @@ module Cybertrain
         nil
       end
 
+      # Notes the call that declares it: the outermost one, so the first
+      # noted stays.
+      def note_call(name, place)
+        return nil unless @decl_call == ""
+
+        @decl_call = name
+        @decl_called_at = place
+        nil
+      end
+
+      def note_include(place)
+        @decl_included_at = place
+        nil
+      end
+
+      # The line of a class body that declares it.
+      def decl_spot = @decl_called_at == "" ? @decl_place : @decl_called_at
+
       # Whether it is a before, after or around callback, or a skip of one.
       def decl_named?
         @decl_kind == "before" || @decl_kind == "after" || @decl_kind == "around"
       end
 
-      # The same line, called with `options` in place of its `**` ones by a
-      # line that may not run.
-      def called_with(options, maybe)
+      # The same line as `call` declares it: with the call's options in
+      # place of its `**` ones, and maybe not run where the call may not.
+      def called_by(call)
         merged = Array.new(0) { "" }
         splat = false
         @decl_options.each do |text|
@@ -64,11 +88,23 @@ module Cybertrain
             merged << text
           end
         end
-        options.each { |text| merged << text } if splat
+        call.decl_options.each { |text| merged << text } if splat
         called = CallbackDecl.new(@decl_macro, @decl_kind, @decl_skip, @decl_names, merged, @decl_conditions,
                                   @decl_line, @decl_place, "", @decl_text)
-        called.note_maybe(@maybe || maybe)
+        called.note_maybe(@maybe || call.maybe?)
+        called.note_call(call.decl_call, call.decl_called_at) unless call.decl_call == ""
+        called.note_call(call.decl_macro, call.decl_place)
         called
+      end
+
+      # The same line, brought in by the `include` at `place`.
+      def included_at(place)
+        copy = CallbackDecl.new(@decl_macro, @decl_kind, @decl_skip, @decl_names, @decl_options, @decl_conditions,
+                                @decl_line, @decl_place, @decl_within, @decl_text)
+        copy.note_maybe(@maybe)
+        copy.note_call(@decl_call, @decl_called_at) unless @decl_call == ""
+        copy.note_include(place)
+        copy
       end
     end
 
@@ -267,10 +303,7 @@ module Cybertrain
 
       # Whether a skip leaves its callback out of every request.
       def every_time?(decl)
-        return false if decl.maybe?
-
-        decl.decl_options.each { |option| return false unless option.start_with?("raise:") }
-        true
+        !decl.maybe? && CallbackScan.skips_every_action?(decl.decl_options)
       end
 
       def place_check(decl)
@@ -795,19 +828,23 @@ module Cybertrain
       def self.lines_of(info, infos, concerns)
         from = Array.new(0) { 0 }
         own = ConcernScan.own_concerns(info, infos, concerns, from)
+        path = ControllerScan.app_path(info.file)
         out = no_decls
         placed = 0
         info.callback_decls.each do |d|
           next if d.decl_within != ""
 
           while placed < own.size && info.include_lines[from[placed]] < d.decl_line
-            body_lines(own[placed].concern_callback_decls, info, infos, concerns).each { |c| out << c }
+            place = "#{path}:#{info.include_lines[from[placed]]}"
+            body = body_lines(own[placed].concern_callback_decls, info, infos, concerns)
+            body.each { |c| out << c.included_at(place) }
             placed += 1
           end
           expand_decl(d, info, infos, concerns, Array.new(0) { "" }).each { |c| out << c }
         end
         while placed < own.size
-          body_lines(own[placed].concern_callback_decls, info, infos, concerns).each { |c| out << c }
+          place = "#{path}:#{info.include_lines[from[placed]]}"
+          body_lines(own[placed].concern_callback_decls, info, infos, concerns).each { |c| out << c.included_at(place) }
           placed += 1
         end
         out
@@ -853,12 +890,13 @@ module Cybertrain
           skip = CallbackDecl.new("skip_before_action", "before", true, ["require_authentication"], decl.decl_options,
                                   Array.new(0) { "" }, decl.decl_line, decl.decl_place, "", decl.decl_text)
           skip.note_maybe(decl.maybe?)
+          skip.note_call(decl.decl_call, decl.decl_called_at) unless decl.decl_call == ""
           out << skip
         end
         inner = stack.dup
         inner << name
         found.each do |d|
-          expand_decl(d.called_with(decl.decl_options, decl.maybe?), info, infos, concerns, inner).each { |c| out << c }
+          expand_decl(d.called_by(decl), info, infos, concerns, inner).each { |c| out << c }
         end
         out
       end
@@ -1031,8 +1069,9 @@ module Cybertrain
               below = declared_below(lines, k + 1, d.decl_kind, name)
               next if below == ""
 
-              msg = "#{d.decl_place}: #{d.decl_macro} :#{name} stands above the #{d.decl_kind}_action :#{name} it is for " \
-                    "(#{below}), which raises when it runs; write it below"
+              stands = d.decl_call == "" ? "#{d.decl_macro} :#{name} stands" : skipped_by_call(d, name)
+              msg = "#{d.decl_spot}: #{stands} above the #{d.decl_kind}_action :#{name} it is for (#{below}), which " \
+                    "raises when it runs; write it below"
               raise ArgumentError, msg
             end
           end
@@ -1042,15 +1081,23 @@ module Cybertrain
       end
 
       def self.refuse_repeated_skip(decl, name, info, earlier)
-        msg = if earlier == decl.decl_place
-          "#{decl.decl_place}: this skip of :#{name} runs twice in #{info.class_name}, and the second raises; call the " \
-          "class method it stands in once"
+        called = decl.decl_call != ""
+        already = "skipped for every action already (#{earlier}), and a second skip raises when it runs in " \
+                  "#{info.class_name}"
+        msg = if earlier == decl.decl_spot
+          "#{called ? decl.decl_call : decl.decl_macro} skips :#{name} twice in #{info.class_name}, and the second " \
+          "raises; skip it once"
+        elsif called
+          "#{skipped_by_call(decl, name)}, which is #{already}; delete this call, or give the skip raise: false"
         else
-          "#{decl.decl_place}: :#{name} is skipped for every action already (#{earlier}), and a second skip raises when " \
-          "it runs in #{info.class_name}; delete this one"
+          ":#{name} is #{already}; delete this one"
         end
-        raise ArgumentError, msg
+        raise ArgumentError, "#{decl.decl_spot}: #{msg}"
       end
+
+      # "open_all skips :a (app/controllers/application_controller.rb:11)":
+      # the call, and the line that skips.
+      def self.skipped_by_call(decl, name) = "#{decl.decl_call} skips :#{name} (#{decl.decl_place})"
 
       # Plays one line on what is known and what is gone. A skip that may
       # not run, or not for every action, takes nothing out for certain; a
@@ -1068,7 +1115,7 @@ module Cybertrain
             known.delete(key)
             drop_gone(key, gone, gone_at)
             gone << key
-            gone_at << decl.decl_place
+            gone_at << decl.decl_spot
           end
         end
         nil
@@ -1084,10 +1131,11 @@ module Cybertrain
       end
 
       # Whether a skip with these options takes its callbacks out of the
-      # chain; nil is no option.
+      # chain. `only: nil` is no option, but `if: nil` makes a skip that
+      # never applies, as in Rails (Callback#skips_always?).
       def self.skips_every_action?(options)
         options.each do |text|
-          return false unless text.start_with?("raise:") || text.match?(/\A(?:only|except|if|unless):\s*nil\z/)
+          return false unless text.start_with?("raise:") || text.match?(/\A(?:only|except):\s*nil\z/)
         end
         true
       end
@@ -1096,8 +1144,11 @@ module Cybertrain
         k = from
         while k < lines.size
           d = lines[k]
-          return d.decl_place if d.decl_named? && !d.decl_skip && d.decl_kind == kind && d.decl_names.include?(name)
+          if d.decl_named? && !d.decl_skip && d.decl_kind == kind && d.decl_names.include?(name)
+            return d.decl_spot if d.decl_included_at == ""
 
+            return "#{d.decl_spot}, included at #{d.decl_included_at}"
+          end
           k += 1
         end
         ""

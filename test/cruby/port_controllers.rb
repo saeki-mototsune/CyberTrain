@@ -118,6 +118,9 @@ FILES = {
       protect_from_forgery with: SignInAgain #= csrf
       protect_from_forgery store: :cookie #= csrf
       protect_from_forgery using: :header_only #= csrf
+      self.allow_forgery_protection = false #= allow_forgery_protection
+      attr_reader :striped
+      alias_method :spotted, :sign_in
       wrap_parameters false
       wrap_parameters format: [:json] #= wrap_parameters
       content_security_policy { |policy| policy.default_src :self }
@@ -270,6 +273,11 @@ FILES = {
       layout "plain", only: :show
       layout -> { "plain" }
       layout nil
+      layout :zebra #= layout_method
+      layout :striped
+      layout :spotted
+      layout :action_name
+      layout :sign_in
       layout PLAIN #= layout_value
       layout "plain", if: :signed_in? #= layout_value
       layout "plain", only: %w[show] #= layout_value
@@ -510,6 +518,79 @@ FILES = {
       def post_params = params.expect(post: [:title])
       def other_params = { title: "a" }
       def checkout_url = "/checkout"
+    end
+  RUBY
+
+  "app/controllers/gates_controller.rb" => <<~'RUBY',
+    class GatesController < ActionController::Base
+      include Opening
+      allow_unauthenticated_access
+      protect_from_forgery with: :null_session, if: :json? #= forgery_place
+
+      def json? = true
+    end
+  RUBY
+  "app/controllers/concerns/opening.rb" => <<~'RUBY',
+    module Opening
+      extend ActiveSupport::Concern
+
+      included do
+        before_action :require_authentication
+      end
+
+      class_methods do
+        def allow_unauthenticated_access(**options)
+          skip_before_action :require_authentication, **options
+        end
+      end
+
+      def require_authentication = nil
+    end
+  RUBY
+  "app/controllers/inner_gates_controller.rb" => <<~'RUBY',
+    class InnerGatesController < GatesController
+      allow_unauthenticated_access only: :new #= repeated_skip
+      before_action :require_authentication
+      skip_before_action :require_authentication, if: nil
+      skip_before_action :require_authentication
+      skip_before_action :require_authentication, raise: false
+      skip_before_action :require_authentication #= repeated_skip
+      before_action :require_authentication, only: :edit if ENV["EDIT"]
+      skip_before_action :require_authentication
+    end
+  RUBY
+  "app/controllers/quiet_gates_controller.rb" => <<~'RUBY',
+    class QuietGatesController < ActionController::Base
+      protect_from_forgery with: :null_session, if: :json?
+      before_action :json?
+      with_options only: :new do
+        before_action :json?
+      end
+
+      def json? = true
+    end
+  RUBY
+  "app/controllers/strict_gates_controller.rb" => <<~'RUBY',
+    class StrictGatesController < ActionController::Base
+      before_action :json?
+      protect_from_forgery with: :exception, if: :json?
+      protect_from_forgery with: :null_session, if: nil
+      protect_from_forgery with: :null_session, if: :json?, prepend: true
+
+      def json? = true
+    end
+  RUBY
+  "app/controllers/weak_gates_controller.rb" => <<~'RUBY',
+    class WeakGatesController < ActionController::Base
+      protect_from_forgery with: :reset_session
+      rate_limit to: 1, within: 2
+
+      def json? = true
+    end
+  RUBY
+  "app/controllers/weaker_gates_controller.rb" => <<~'RUBY',
+    class WeakerGatesController < WeakGatesController
+      protect_from_forgery unless: :json? #= forgery_place
     end
   RUBY
 

@@ -206,6 +206,18 @@ module Cybertrain
           found: "a method that replaces Rails' forgery check (`handle_unverified_request`, `verified_request?`, ...)",
           write: "`protect_from_forgery with:`, `rescue_from ActionController::InvalidAuthenticityToken`, or " \
                  "`skip_forgery_protection if: :name`: gen refuses the method, which nothing would call"
+        define "controllers.forgery_place", :rewrite, :S, doc: controller,
+          found: "`protect_from_forgery with: :null_session` (or `:reset_session`) with an `if:` or `unless:`, " \
+                 "below a callback",
+          write: "add `prepend: true`, or drop the condition: gen refuses the line, since the callback above it " \
+                 "would read the session of a forged request"
+        define "controllers.allow_forgery_protection", :rewrite, :S, doc: controller,
+          found: "`self.allow_forgery_protection =`",
+          write: "`skip_forgery_protection` for false, nothing for true: there is no such setting, and the line " \
+                 "raises when the class loads"
+        define "controllers.repeated_skip", :rewrite, :S, doc: controller,
+          found: "a skip of a callback that a line above, or a parent class, skips for every action already",
+          write: "delete it, or add `raise: false`: gen refuses it, since the second skip raises"
         define "controllers.wrap_parameters", :rewrite, :M, doc: routing,
           found: "`wrap_parameters`",
           write: "delete all but `wrap_parameters false`: a JSON body is not wrapped, so clients send `{\"article\": {...}}`, or the action " \
@@ -235,6 +247,9 @@ module Cybertrain
         define "controllers.layout_value", :rewrite, :S, doc: "cybertrain/generator/controller_scan.rb",
           found: "`layout` with a constant, a condition, or Strings in `only:`",
           write: "`layout :choose_layout`, a method that answers the name; `only:` takes Symbols"
+        define "controllers.layout_method", :check, :S, doc: controller,
+          found: "`layout :name` whose method the application does not define",
+          write: "write the method when a gem brought it, `layout \"name\"` for a layout of that name"
         define "controllers.rate_limit_option", :rewrite, :S, doc: "cybertrain/rate_limit.rb",
           found: "`rate_limit` with a store of the application's",
           write: "drop it: the counts are in `Cybertrain::Cache`, or in the process with `store: :memory`"

@@ -295,6 +295,34 @@ test "one that is lost by a condition, in a concern, and by a line with several 
   assert_equal [[gate, "callback-declared-again"]], app.report.findings.map { |found| [found.file, found.rule] }
 end
 
+test "protect_from_forgery declared again: its first line is gone" do
+  fix = "write one line with every action"
+  app = articles("protect_from_forgery only: :create\nprotect_from_forgery only: :update\n")
+  assert_equal ["#{ARTICLES}:5 warning callback-declared-again: protect_from_forgery takes the place of line 4's, " \
+                "which no longer runs: nothing calls verify_authenticity_token before create"], app.findings
+  assert_equal [fix], one(app).fixes.map(&:description)
+  assert_equal ["protect_from_forgery takes the place of line 4's, which no longer runs: nothing calls " \
+                "verify_authenticity_token where the if: or unless: of line 5 does not hold"],
+               articles("protect_from_forgery with: :exception\nprotect_from_forgery if: :local?\n" \
+                        "def local? = true\n").report.findings.map(&:message)
+  # One way or the other of naming the check.
+  assert_equal ["callback-declared-again"],
+               articles("protect_from_forgery only: :create\nbefore_action :verify_authenticity_token, only: :update\n")
+                 .report.findings.map(&:rule)
+  ["protect_from_forgery only: :create\nprotect_from_forgery", "protect_from_forgery with: :exception",
+   "protect_from_forgery\nskip_forgery_protection\nprotect_from_forgery only: :create",
+   "protect_from_forgery with: :exception\nprotect_from_forgery with: :null_session"].each do |lines|
+    assert_equal [lines, []], [lines, articles("#{lines}\n").findings]
+  end
+end
+
+test "a skip with if: nil skips nothing: what stands below is declared again" do
+  app = articles("before_action :guard\nskip_before_action :guard, if: nil\nbefore_action :guard, only: :edit#{AGAIN}")
+  assert_equal ["#{ARTICLES}:6 warning callback-declared-again: before_action :guard takes the place of line 4's, " \
+                "which no longer runs: nothing calls guard before cover, index, create, new, show, update, destroy"],
+               app.findings
+end
+
 test "silent: a callback declared again that loses nothing, or not surely" do
   [
     "before_action :guard, only: :show\nbefore_action :guard",

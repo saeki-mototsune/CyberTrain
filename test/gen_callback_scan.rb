@@ -263,8 +263,46 @@ test "a second skip of a callback is refused once a skip took it out for every a
   gate = scan_concern("Gate", "  included do\n    skip_before_action :require_authentication, raise: false\n  end\n")
   assert_includes skip_order(auth, "  include Gate\n  skip_before_action :require_authentication\n", [gate]), "delete this one"
   open = "  def self.open_all = skip_before_action(:a)\n"
-  assert_equal "above: this skip of :a runs twice in PostsController, and the second raises; call the class method it stands in once",
+  # A class method's skip is refused at its call, not in the method.
+  assert_equal "2: open_all skips :a (above), which is skipped for every action already " \
+               "(app/controllers/application_controller.rb:4), and a second skip raises when it runs in " \
+               "PostsController; delete this call, or give the skip raise: false",
                skip_order("  before_action :a\n#{open}  open_all\n", "  open_all\n", no_concerns)
+  both = "  def self.both\n    skip_before_action :a\n    skip_before_action :a\n  end\n"
+  assert_equal "2: both skips :a twice in PostsController, and the second raises; skip it once",
+               skip_order("  before_action :a\n#{both}", "  both\n", no_concerns)
+end
+
+test "a repeated skip of Rails 8's own concern names the lines that call it" do
+  auth = scan_concern("Authentication", "  included do\n    before_action :require_authentication\n  end\n\n" \
+                                        "  class_methods do\n    def allow_unauthenticated_access(**options)\n" \
+                                        "      skip_before_action :require_authentication, **options\n    end\n  end\n")
+  inner = "app/controllers/concerns/authentication.rb"
+  said = skip_order("  include Authentication\n  allow_unauthenticated_access\n",
+                    "  allow_unauthenticated_access only: :new\n", [auth])
+  assert_equal "2: allow_unauthenticated_access skips :require_authentication (#{inner}:10), which is skipped for " \
+               "every action already (above), and a second skip raises when it runs in PostsController; delete this " \
+               "call, or give the skip raise: false", said
+  # A call within another class method: the line of the class's body.
+  through = "  include Authentication\n  def self.open_up = allow_unauthenticated_access\n  open_up\n"
+  assert_includes skip_order(through, "  open_up\n", [auth]), "2: open_up skips :require_authentication (#{inner}:10)"
+  # Above the include that declares it.
+  above = skip_order("", "  allow_unauthenticated_access only: :new\n  include Authentication\n", [auth])
+  assert_equal "2: allow_unauthenticated_access skips :require_authentication (#{inner}:10) above the before_action " \
+               ":require_authentication it is for (#{inner}:5, included at :3), which raises when it runs; " \
+               "write it below", above
+end
+
+test "a skip with if: nil never applies, as in Rails" do
+  auth = "  before_action :a\n"
+  ["if: nil", "unless: nil", "if: []", "only: nil, if: nil"].each do |never|
+    assert_equal "", skip_order("#{auth}  skip_before_action :a, #{never}\n", "  skip_before_action :a\n", no_concerns)
+  end
+  whole = "#{auth}  skip_before_action :a, only: nil, except: nil\n"
+  twice = skip_order(whole, "  skip_before_action :a\n", no_concerns)
+  assert_includes twice, "already"
+  app = scan_controller("#{auth}  skip_before_action :a, if: nil\n", "ApplicationController", "Cybertrain::Controller")
+  assert_equal "a", running(app, [app], no_concerns, "show")
 end
 
 test "a skip after one that leaves something, or below a new declaration, stays" do

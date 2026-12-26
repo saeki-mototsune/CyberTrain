@@ -11,7 +11,12 @@ module Cybertrain
       class ClassIndex
         # +open+ when a method may come from code that is not read here.
         # +superclass+ is a Constant or nil, +includes+ Constants.
-        Entry = Struct.new(:name, :superclass, :includes, :actions, :open, keyword_init: true)
+        # +lines+ are its declarations in order, as Lines.
+        Entry = Struct.new(:name, :superclass, :includes, :actions, :open, :lines, keyword_init: true)
+        # A call in a class body or an `included` block, its file, and whether
+        # it may not run (in an `if`, a `with_options`, ...). +module+ is the
+        # Constant of an `include`, nil for another call.
+        Line = Struct.new(:node, :path, :maybe, :module)
         # A name as written, and the full names of the classes and modules it is
         # written in, the outermost first.
         Constant = Struct.new(:name, :nesting)
@@ -25,12 +30,16 @@ module Cybertrain
         # [[path, node], ...].
         attr_reader :own_methods, :all_methods
 
+        # The names given to methods by alias, alias_method and attr_*.
+        attr_reader :made_methods
+
         def initialize(source)
           @entries = {}
           @by_path = {}
           @roots = {}
           @own_methods = {}
           @all_methods = {}
+          @made_methods = {}
           source.each_file("app/**/*.rb", "lib/**/*.rb") do |path|
             tree = source.ruby(path) or next
             methods(tree, path)
@@ -82,6 +91,19 @@ module Cybertrain
           found
         end
 
+        # The classes of app/controllers.
+        def controllers = @by_path.each_value
+
+        # The lines of the class and of its parents and modules, as they run.
+        def lines(entry)
+          chain = [entry]
+          while (parent = chain.first.superclass && resolve(chain.first.superclass)) && !chain.include?(parent)
+            chain.unshift(parent)
+          end
+          seen = {}.compare_by_identity
+          chain.flat_map { |each| lines_of(each, seen) }
+        end
+
         # Whether some ancestor or module is neither the application's nor Rails'.
         def open?(entry)
           lineage(entry).any? do |e|
@@ -92,6 +114,18 @@ module Cybertrain
 
         private
 
+        # An `include` of a module of the application is replaced by the
+        # module's lines, once.
+        def lines_of(entry, seen)
+          return [] if seen[entry]
+
+          seen[entry] = true
+          entry.lines.flat_map do |line|
+            found = line.module && resolve(line.module)
+            found ? lines_of(found, seen) : [line]
+          end
+        end
+
         def foreign?(constant, known) = resolve(constant).nil? && !constant.name.delete_prefix("::").match?(known)
 
         def methods(tree, path)
@@ -99,6 +133,19 @@ module Cybertrain
           Ast.each(tree).grep(Prism::DefNode).each do |node|
             (@all_methods[node.name] ||= []) << [path, node]
             @own_methods[node.name] = true if own
+          end
+          Ast.each(tree).each { |node| made(node) }
+        end
+
+        def made(node)
+          case node
+          when Prism::AliasMethodNode then @made_methods[Ast.literal(node.new_name)] = true
+          when Prism::CallNode
+            names = Ast.positional(node)
+            names = names.first(1) if node.name == :alias_method
+            return unless %i[alias_method attr attr_reader attr_accessor].include?(node.name)
+
+            names.each { |name| @made_methods[Ast.literal(name)] = true }
           end
         end
 
@@ -108,21 +155,21 @@ module Cybertrain
             when Prism::ClassNode, Prism::ModuleNode
               name = [*nesting.last, node.constant_path.slice.delete_prefix("::")].join("::")
               @roots[name[/\A\w+/]] = true
-              entry = @entries[name] ||= Entry.new(name: name, includes: [], actions: {}, open: false)
+              entry = @entries[name] ||= Entry.new(name: name, includes: [], actions: {}, open: false, lines: [])
               if node.is_a?(Prism::ClassNode) && node.superclass
                 entry.superclass ||= Constant.new(node.superclass.slice, nesting)
                 @by_path[path] ||= entry
               end
               entry.open ||= Ast.calls(node.body).any? { |call| MACHINERY.include?(call.name) }
               inside = [*nesting, name]
-              body(node.body, entry, inside)
+              body(node.body, entry, inside, path)
               enter(node.body, inside, path) if node.body.is_a?(Prism::StatementsNode)
             when Prism::ConstantWriteNode then @roots[node.name.to_s] = true if nesting.empty?
             end
           end
         end
 
-        def body(statements, entry, nesting)
+        def body(statements, entry, nesting, path)
           return unless statements.is_a?(Prism::StatementsNode)
 
           visible = true
@@ -133,21 +180,37 @@ module Cybertrain
               next unless node.receiver.nil?
 
               visible = node.name == :public if visibility?(node)
-              declaration(node, entry, nesting)
+              declaration(node, entry, nesting, path)
+            when Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode then nil
+            else Ast.calls(node).each { |call| entry.lines << Line.new(call, path, true) if call.receiver.nil? }
             end
           end
         end
 
         def visibility?(node) = %i[public private protected].include?(node.name) && node.arguments.nil?
 
-        def declaration(node, entry, nesting)
+        def declaration(node, entry, nesting, path)
           names = Ast.positional(node)
+          note_line(node, entry, nesting, path) unless node.name == :included || node.name == :class_methods
           case node.name
           when :include then entry.includes.concat(names.map { |name| Constant.new(name.slice, nesting) })
-          when :included then body(node.block.body, entry, nesting) if Ast.block?(node)
+          when :included then body(node.block.body, entry, nesting, path) if Ast.block?(node)
           when :private, :protected then names.each { |name| entry.actions.delete(Ast.literal(name)) }
           when :alias_method then entry.actions[Ast.literal(names.first)] = true
           end
+        end
+
+        def note_line(node, entry, nesting, path)
+          if node.name == :include
+            # Ruby takes the last module of an `include` first.
+            return Ast.positional(node).reverse_each do |name|
+              entry.lines << Line.new(node, path, false, Constant.new(name.slice, nesting))
+            end
+          end
+          entry.lines << Line.new(node, path, false)
+          return unless node.name == :with_options && Ast.block?(node)
+
+          Ast.calls(node.block.body).each { |call| entry.lines << Line.new(call, path, true) }
         end
       end
 
@@ -169,8 +232,8 @@ module Cybertrain
         }.freeze
 
         # Methods of `self.` an action sets the response with.
-        SELF_WRITES = { response_body: "response_body", status: "response_status", content_type: "response_status" }
-                      .freeze
+        SELF_WRITES = { response_body: "response_body", status: "response_status", content_type: "response_status",
+                        allow_forgery_protection: "allow_forgery_protection" }.freeze
 
         CALLBACKS = %i[before_action after_action around_action skip_before_action skip_after_action
                        skip_around_action prepend_before_action prepend_after_action prepend_around_action
@@ -182,6 +245,12 @@ module Cybertrain
         FORGERY_METHODS = %i[verify_authenticity_token handle_unverified_request protect_against_forgery?
                              verified_request?].freeze
         FORGERY_WITH = %w[exception null_session reset_session].freeze
+        FORGERY_CHECK = "verify_authenticity_token"
+        # What may answer, or read the session, before a check below it.
+        AHEAD = %i[before_action append_before_action prepend_before_action around_action append_around_action
+                   prepend_around_action rate_limit http_basic_authenticate_with allow_browser].freeze
+        # The methods a layout may be named after (ControllerValidation).
+        LAYOUT_READERS = %w[action_name controller_path].freeze
 
         REQUEST = {
           url: "url", original_url: "url", fullpath: "url", original_fullpath: "url", protocol: "url", scheme: "url",
@@ -271,6 +340,7 @@ module Cybertrain
             tree = @source.ruby(path) or next
             read_file(tree)
           end
+          read_chains
           @findings = @findings.each_with_index.sort_by { |f, i| [f.path, f.line, i] }.map(&:first)
         end
 
@@ -337,6 +407,80 @@ module Cybertrain
         def template?(route, lineage)
           keys = lineage.filter_map { |e| Inflector.underscore(e.name).delete_suffix!("_controller") }
           [route.controller, *keys].uniq.any? { |key| @source.files("app/views/#{key}/#{route.action}.*").any? }
+        end
+
+        # --- The callbacks of a class and its parents, played in order
+
+        def read_chains
+          found = {}.compare_by_identity
+          @index.controllers.each do |entry|
+            lines = @index.lines(entry)
+            repeated_skips(lines).each { |line| found[line.node] = ["repeated_skip", line] }
+            late = late_check(lines)
+            found[late.node] = ["forgery_place", late] if late
+          end
+          found.each_value do |rule, line|
+            hit("controllers.#{rule}", line.path, line.node) if line.path.start_with?("app/controllers/")
+          end
+        end
+
+        # The skips below one that took their callback out for every action.
+        def repeated_skips(lines)
+          gone = {}
+          lines.select do |line|
+            kind = line.node.name[/(before|after|around)_action\z/, 1]
+            names = Ast.positional(line.node).map { |name| Ast.literal(name) }
+            kind, names = "before", ["require_authentication"] if line.node.name == :allow_unauthenticated_access
+            next if kind.nil?
+
+            keys = names.map { |name| [kind, name] }
+            options = Ast.keywords(line.node)
+            next keys.each { |key| gone.delete(key) } && false unless skip?(line)
+
+            again = !line.maybe && !options["raise"].is_a?(Prism::FalseNode) && keys.any? { |key| gone.key?(key) }
+            keys.each { |key| gone[key] = true unless key[1] == FORGERY_CHECK } if !line.maybe && whole?(options)
+            again
+          end
+        end
+
+        def skip?(line) = line.node.name.start_with?("skip_") || line.node.name == :allow_unauthenticated_access
+
+        # Whether a skip is of every action; `if: nil` never applies.
+        def whole?(options)
+          (options.keys & %w[if unless **]).empty? && options.values_at("only", "except").all? { |value| none?(value) }
+        end
+
+        def none?(value) = value.nil? || value.is_a?(Prism::NilNode)
+
+        # The forgery check's line when it has a condition, runs below another
+        # callback and then lets the action run, as gen refuses it
+        # (CallbackScan.check_forgery_place).
+        def late_check(lines)
+          weak = false
+          ahead = false
+          late = nil
+          lines.each do |line|
+            options = Ast.keywords(line.node)
+            case line.node.name
+            when :protect_from_forgery
+              with = literal(options["with"])
+              weak = with != "exception" if with
+              next if line.maybe
+
+              late = (line if asks?(options) && ahead && !options["prepend"].is_a?(Prism::TrueNode))
+            when :skip_forgery_protection then late = nil if !line.maybe && whole?(options)
+            when *AHEAD then ahead = true unless forgery_check?(line.node)
+            end
+          end
+          late if weak
+        end
+
+        def forgery_check?(call) = Ast.positional(call).map { |name| Ast.literal(name) } == [FORGERY_CHECK]
+
+        def asks?(options)
+          options.values_at("if", "unless").any? do |value|
+            !none?(value) && !(value.is_a?(Prism::ArrayNode) && value.elements.empty?)
+          end
         end
 
         # --- One file
@@ -539,7 +683,7 @@ module Cybertrain
           return if options["raise"].is_a?(Prism::FalseNode)
 
           symbols.map { |name| Ast.literal(name) }.each do |name|
-            known = name == "verify_authenticity_token" || @index.all_methods.key?(name.to_sym)
+            known = name == FORGERY_CHECK || @index.all_methods.key?(name.to_sym)
             add("unknown_callback", call, ":#{name}") unless known
           end
         end
@@ -659,8 +803,13 @@ module Cybertrain
                   else closure?(value)
                   end
           lists = options.values_at("only", "except").compact
+          name = value.is_a?(Prism::SymbolNode) ? Ast.literal(value) : nil
+          known = name.nil? || LAYOUT_READERS.include?(name) || defined_name?(name)
+          add("layout_method", call, ":#{name}") unless known
           add("layout_value", call) if !plain || options["if"] || options["unless"] || !lists.all? { |v| symbols?(v) }
         end
+
+        def defined_name?(name) = @index.all_methods.key?(name.to_sym) || @index.made_methods.key?(name)
 
         def symbols?(node)
           list = node.is_a?(Prism::ArrayNode) ? node.elements : [node]

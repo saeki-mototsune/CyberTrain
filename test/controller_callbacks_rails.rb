@@ -70,7 +70,7 @@ class CbrBaseController < Cybertrain::Controller
     CBR_TRAIL << "w2-"
   end
 
-  # Hands its block on, as `Time.use_zone(zone, &block)` does.
+  # Hands its block on, as `I18n.with_locale(locale, &block)` does.
   def w3(&block)
     CBR_TRAIL << "w3+"
     w3_inner(3, &block)
@@ -309,6 +309,24 @@ class CbrGhostController < Cybertrain::Controller
   def show = render(plain: "show")
 end
 
+# The guide's example of an around callback that hands its block on.
+class CbrLocaleController < Cybertrain::Controller
+  around_action :use_locale
+
+  def index = render(plain: I18n.locale.to_s)
+
+  def show = raise(CbrBoom, "boom")
+
+  def use_locale(&block) = I18n.with_locale(:ja, &block)
+
+  def run_around(name, &block)
+    case name
+    when :use_locale then use_locale(&block)
+    else super
+    end
+  end
+end
+
 def cbr_ctx(ask)
   headers = { "host" => "example.test", "x-ask" => ask }
   Cybertrain::Context.new(Cybertrain::Request.new("GET", "/cbr", headers, ""))
@@ -329,6 +347,19 @@ test "before callbacks run in order, after callbacks in reverse, around callback
   c = CbrOrderController.new(cbr_ctx(""))
   assert_equal "b1 b2 w1+ stop w2+ w3+ b3 index w3- w2- a3 a2 w1- a1", cbr_run(c, :index)
   assert_equal "index", c.response.body
+end
+
+test "an around callback runs the action in another locale, and puts the earlier one back" do
+  saved = I18n.available_locales
+  I18n.available_locales = [:en, :ja]
+  c = CbrLocaleController.new(cbr_ctx(""))
+  cbr_run(c, :index)
+  assert_equal "ja", c.response.body
+  assert_equal :en, I18n.locale
+  assert_raises("CbrBoom") { cbr_run(CbrLocaleController.new(cbr_ctx("")), :show) }
+  assert_equal :en, I18n.locale
+ensure
+  I18n.available_locales = saved
 end
 
 test "a before callback that renders halts: the around callbacks entered return, no after callback runs" do

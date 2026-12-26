@@ -79,7 +79,7 @@ module Cybertrain
   #         @articles = Article.all.to_a
   #       end
   #
-  #       def new_action   # GET /articles/new: the generated routes call the `new` action by this name
+  #       def new
   #         @article = Article.new
   #       end
   #
@@ -112,10 +112,12 @@ module Cybertrain
   # - Templates see the instance variables assigned (`@x = ...`) in the
   #   controller's file or its parents' files, found by `spin run gen`; re-run
   #   it after adding one (`cybertrain server` does).
-  # - A block callback takes the controller as its argument
-  #   (`before_action { |c| ... }`), so it can call public methods only.
-  # - A lambda given to a callback or to its `if:` is made a method by
-  #   `spin run gen`; the running program takes names only.
+  # - `spin run gen` makes a private method of each block and lambda that a
+  #   callback, its `if:` or a `rescue_from` is given: it runs as the
+  #   controller, as in Rails, but reads no local variable around it. In a
+  #   class that gen has not read (a test's own), a block gets the controller
+  #   as its argument and calls its public methods only, and a lambda is not
+  #   taken.
   # - `render` and `redirect_to` do not end the action, and a second one
   #   replaces the first; `return` after them when more code follows.
   # - Every controller also has the route helpers (`article_path(...)`,
@@ -272,13 +274,13 @@ module Cybertrain
     # Takes {.before_action}'s parameters. A block takes the controller and
     # the rest of the chain, to be called.
     # @example
-    #   around_action :use_time_zone
+    #   around_action :use_locale
     #   around_action { |controller, action| action.call }
     #
     #   private
     #
-    #   def use_time_zone(&block)
-    #     Time.use_zone(current_user.time_zone, &block)
+    #   def use_locale(&block)
+    #     I18n.with_locale(current_user.locale, &block)
     #   end
     # @yieldparam controller [Controller]
     # @yieldparam action [Proc]

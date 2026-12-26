@@ -30,6 +30,12 @@ module Cybertrain
                       "compute on with `zone:` (`advance(days: -1, zone: name)`), and read or print it after another " \
                       "`in_time_zone` or by `l(time, zone: name)`",
                doc: "docs/guide/models.md"
+        define "ruby.use_zone", :rewrite, :M,
+               found: "`Time.use_zone`, `Time.zone =`",
+               write: "pass the zone where it is used: `now.beginning_of_day(zone: user.time_zone)`, " \
+                      "`l(time, zone: user.time_zone)`, `time.in_time_zone(user.time_zone)`; `Time.zone` is one zone " \
+                      "for every thread, set by `c.time_zone`",
+               doc: "docs/guide/models.md"
         define "ruby.delegate", :rewrite, :S,
                found: "`delegate`, `delegate_missing_to`",
                write: "write the methods: `def name = user.name`",

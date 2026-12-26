@@ -155,9 +155,12 @@ module Cybertrain
       # Whether a skip leaves its callback out of the action, or may.
       def may_skip?(declaration, action)
         given = keywords(declaration)
-        return true if given == :unread || CONDITIONS.any? { |name| given.key?(name) }
-        # `only: []` skips nothing.
+        return true if given == :unread
+        return true if given.values_at(*CONDITIONS).any? { |node| node && !node.is_a?(Prism::NilNode) }
+        # `only: []` skips nothing, nor does `if: nil` without a list.
         return false if given["only"].is_a?(Prism::ArrayNode) && given["only"].elements.empty?
+        return false if CONDITIONS.any? { |name| given.key?(name) } &&
+                        given.values_at("only", "except").all? { |node| node.nil? || node.is_a?(Prism::NilNode) }
 
         only, except = actions_of(declaration)
         Callback.new(nil, nil, nil, only, except, nil).applies?(action) != false

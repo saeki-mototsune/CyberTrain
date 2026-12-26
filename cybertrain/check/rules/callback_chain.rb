@@ -27,6 +27,8 @@ module Cybertrain
           READS = %i[[] key? keys to_h status body header headers content_type empty? each now signed encrypted
                      permanent].freeze
 
+          FORGERY_CHECK = "verify_authenticity_token"
+
           # A callback of the class: its name, nil for a closure's, the node
           # that names it or holds its body, its line, and the skips below it
           # that leave it to some actions.
@@ -95,7 +97,9 @@ module Cybertrain
           def whole?(line)
             given = @routed.keywords(line)
             given == :unread || line.arguments.any? { |argument| Classes.literal(argument).nil? } ||
-              %w[only except if unless].all? { |name| given[name].nil? || given[name].is_a?(Prism::NilNode) }
+              (%w[only except].all? { |name| given[name].nil? || given[name].is_a?(Prism::NilNode) } &&
+                # `if: nil` makes a skip that never applies, as in Rails.
+                %w[if unless].none? { |name| given.key?(name) })
           end
 
           # Whether the entry surely runs for the action.
@@ -104,6 +108,8 @@ module Cybertrain
           end
 
           def entries(line)
+            return [Entry.new(:before, FORGERY_CHECK, line.node, line, [])] if line.name == :protect_from_forgery
+
             kind = Controllers::CALLBACKS[line.name] or return []
             given = [*line.arguments, line.node.block].grep_v(Prism::BlockArgumentNode).compact
             given.map { |node| Entry.new(kind, node.is_a?(Prism::SymbolNode) ? node.unescaped : nil, node, line, []) }
@@ -126,11 +132,14 @@ module Cybertrain
 
             source = first.declared.source
             file = " of #{source.file}" unless source.equal?(again.declared.source)
+            forgery = again.name == FORGERY_CHECK
+            wrote = again.declared.name.to_s
+            wrote += " :#{again.name}" unless wrote == "protect_from_forgery"
             @findings.add("callback-declared-again", again.declared.source.span(again.node),
-                          "#{again.declared.name} :#{again.name} takes the place of line #{line_of(first)}'s#{file}, which " \
-                          "no longer runs: nothing calls #{again.name} #{left_out}",
-                          fixes: [Fix.hint("write one line with every action, or give the second a method of another " \
-                                           "name")])
+                          "#{wrote} takes the place of line #{line_of(first)}'s#{file}, which no longer runs: " \
+                          "nothing calls #{again.name} #{left_out}",
+                          fixes: [Fix.hint("write one line with every action" \
+                                           "#{", or give the second a method of another name" unless forgery}")])
           end
 
           # When a line's callbacks run; nil when that is not literal.

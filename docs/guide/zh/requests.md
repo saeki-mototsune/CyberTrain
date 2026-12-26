@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 008f68788b0d017567d4b9fc2cd788e87df9c1c6bfb869cfa58ab02802f056f9
+source_sha256: efcad12ab7eea8f53be2a66e8c270839b2d5ddbf64206553b9ea7cfc8a8cfad1
 ---
 # 请求
 
@@ -179,7 +179,7 @@ render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count"
 class ArticlesController < ApplicationController
   before_action :set_article, :require_owner, only: %w[edit update]
   before_action -> { head :forbidden }, only: :destroy, unless: :admin?
-  around_action :use_time_zone
+  around_action :use_locale
   after_action { response.set_header("Cache-Control", "no-store") }
   skip_before_action :require_authentication, only: :index
 
@@ -189,7 +189,7 @@ class ArticlesController < ApplicationController
 
   private
 
-  def use_time_zone(&block) = Time.use_zone(current_user.time_zone, &block)
+  def use_locale(&block) = I18n.with_locale(current_user.locale, &block)
 end
 ```
 
