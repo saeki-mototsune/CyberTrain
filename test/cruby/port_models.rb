@@ -356,22 +356,23 @@ PORT_CODE = {
     class Post < ActiveRecord::Base #> models.superclass
       belongs_to :user
       LIMIT = 3
+      LIMITS = [1, 2].freeze
+      scope :with_users, -> { includes(:user) }
 
       def conditions(from, ids, words)
         Post.where(user_id: user.id, views: 1..10)
-        Post.where(user: user) #> models.where_record
-        Post.where(published_at: 2.days.ago..) #> models.where_range
-        Post.where(published_at: from..) #> models.where_range
-        Post.where(views: from..)
-        Post.where(id: from..)
-        Post.where(other: from..) #> models.where_range_type
-        Post.where(user_id: User.active) #> models.where_subquery
-        Post.where(user_id: User.active.pluck_int(:id))
-        Post.where("views > :n", n: 1) #> models.where_binds
-        Post.where("id IN (?)", ids) #> models.where_binds
-        Post.where("views > ? AND title = ?", 1, "a:b")
-        Post.exists?(views: 1)
-        Post.exists?(["views > ?", 1]) #> models.exists_condition models.where_binds
+        Post.where(user: user, published_at: 2.days.ago..)
+        Post.where(published_at: Date.current.all_month)
+        Post.where(published_at: [nil, ..from]) #> models.where_range
+        Post.where(published_at: [Date.current.all_day]) #> models.where_range
+        Post.where(users: { id: [1..3, 5] }) #> models.where_range
+        Post.where(user_id: User.active)
+        Post.where(user_id: User.active.select(:id), views: ids)
+        Post.where(title: Arel.sql("'a'")) #> models.sql_builder
+        Post.where("views > :n", n: 1)
+        Post.where("id IN (?)", ids)
+        Post.where(["views > ? AND title = ?", 1, "a:b"])
+        Post.exists?(["views > ?", 1])
         Post.find_by_token_for(:edit, token)
         Post.where(views: 1).find_by_token_for(:edit, token) #> models.token
         Post.where(views: 1).exists?
@@ -381,53 +382,96 @@ PORT_CODE = {
       def reading(list, hash)
         Post.pluck(:id) #> models.typed_reader
         Post.pluck(:id, :title)
+        Post.pluck(:id, Arel.sql("LENGTH(title)"))
         Post.maximum(:views) #> models.typed_reader
         list.sum
         Post.where(views: 1).pick(:title) #> models.typed_reader
         Post.pick(:id, :title)
-        Post.where(views: 1).count(:title) #> models.count_column
+        Post.where(views: 1).count(:title)
+        Post.where(views: 1).count("posts.title")
+        Post.where(views: 1).count("DISTINCT title") #> models.count_column
         Post.count
-        list.count(1)
-        Post.where(views: 1).take #> models.relation_nth
-        Post.order(:id).second #> models.relation_nth
-        Post.where(views: 1).first! #> models.relation_nth
-        list.second
-        list.take(2)
-        Post.find(1, 2) #> models.find_several
-        Post.find([1, 2]) #> models.find_several
-        Post.find(1)
+        list.count("a b")
+        Post.where(views: 1).take
+        Post.where(views: 1).take(2)
+        Post.where(views: 1).first!
+        Post.order(:id).second
+        Post.order(:id).fourth #> models.relation_nth
+        Post.order(:id).second_to_last #> models.relation_nth
+        list.fourth
+        Post.find(1, 2)
+        Post.find([1, 2])
         list.find(1, 2)
         Post.with(old: Post.where(views: 1)).from("old") #> models.query_missing
         Post.where(views: 1).strict_loading #> models.query_missing
         list.from(2)
+        Post.includes(:user).references(:users) #> models.query_missing
+        Post.eager_load(:user).references(:users)
         Post.group(:user_id) #> models.group
         match.group
-        Post.order(:id)
-        Post.order("views DESC, id")
-        Post.order(views: :asc, id: :desc)
-        Post.order("LOWER(title)") #> models.order
-        Post.order(:views, :id) #> models.order
-        Post.where_sql(arel_table) #> models.sql_builder
-        Post.joins(:user).merge(User.active) #> models.merge
-        hash.merge({ a: 1 })
-        Post.where(id: 1).excluding(self) #> models.excluding
-        Post.order(:id).reorder(:views) #> models.reorder
         Post.uncached { nil } #> models.uncached
         Post.find_each { |post| post }
-        Post.find_each(batch_size: 10) { |post| post } #> models.batches
-        Post.where(id: 1).sole #> models.query_missing
-        Post.sanitize_sql_like("x") #> models.sanitize_sql
+        Post.find_each(batch_size: 10, start: 5, &:touch)
+        Post.find_each.with_index { nil } #> models.batches
+        Post.find_in_batches(cursor: :views) { nil } #> models.batches
+        Post.in_batches.delete_all
+        Post.in_batches(of: 10) { nil }
+        Post.in_batches.with_index { nil } #> models.batches
+        Post.where(id: 1).sole
+        Post.sanitize_sql_like("x")
+        ActiveRecord::Base.sanitize_sql_like("x") #> models.sanitize_sql
+        Post.sanitize_sql_array(["title = '%s'", "x"]) #> models.sanitize_sql
+        sanitize_sql_array(["title LIKE '%s' OR id = ?", 1])
         Post.connection.execute("SELECT 1") #> models.connection
         Post.limit(3).first
         Post.limit(3).first(2) #> models.relation_first
         list.first(2)
         user.posts.map(&:id) #> models.relation_as_array
+        user.posts.in_order_of(:id, [1]).map(&:id) #> models.relation_as_array
         user.posts.to_a.map(&:id)
         user.posts.each { |post| post }
         list.map(&:id)
         User.preload(:rich_text_bio) #> models.rich_text_preload
         User.includes(:avatar_attachment) #> models.attachment_preload
         User.includes(:posts)
+      end
+
+      def ordering(sort)
+        Post.order(:views, id: :desc)
+        Post.order("views DESC, posts.id", "LOWER(title) NULLS LAST")
+        Post.order(users: { name: :asc }, "posts.id" => :desc)
+        Post.order(Arel.sql("views * 2 DESC"))
+        Post.order(sort)
+        Post.order("#{sort} DESC")
+        Post.order("views * 2 DESC") #> models.order
+        Post.order("COALESCE(title, '')") #> models.order
+        Post.order("FIELD(id, #{sort})") #> models.order
+        Post.order("LOWER(title)" => :desc) #> models.order
+        Post.order(:views, [:id, "views + 1"]) #> models.order
+        Post.reorder(Arel.sql("title").desc) #> models.order models.sql_builder
+        Post.order(Arel.star.count.desc) #> models.order models.sql_builder
+        Post.select(Arel.sql("LENGTH(title)")) #> models.sql_builder
+        Post.where_sql(arel_table) #> models.sql_builder
+      end
+
+      def rewriting(list, hash)
+        Post.joins(:user).merge(User.active)
+        User.joins(:posts).merge(Post.with_users) #> models.merge
+        User.joins(:posts).merge(Post.where(views: 1).select(:id)) #> models.merge
+        Post.where(views: 1).merge(Post.with_users)
+        Post.where(views: 1).merge(list.except(:order)) #> models.reorder
+        hash.merge({ a: 1 })
+        hash.merge(hash.except(:a))
+        Post.where(id: 1).excluding(self)
+        user.posts.without(self)
+        hash.without("a") #> models.excluding
+        LIMITS.excluding(list) #> models.excluding
+        Post.order(:id).reorder(:views)
+        Post.where(id: 1).rewhere(id: 2).unscope(:order, where: :id)
+        Post.unscoped.where(id: 1)
+        Post.unscoped { nil } #> models.reorder
+        Post.reselect(:id) #> models.reorder
+        Post.where(id: 1).unscope(:group) #> models.reorder
       end
 
       def reused(old)
@@ -442,26 +486,35 @@ PORT_CODE = {
       def writing
         update(views: 1)
         update!(views: 1)
-        Post.destroy_by(views: 1) #> models.record_write
+        Post.destroy_by(views: 1)
+        Post.where(views: 1).first_or_create!(title: "x")
         save!
         save(touch: false) #> models.save_option
-        Post.destroy(1) #> models.class_write
-        Post.insert({ views: 1 }) #> models.class_write
+        Post.destroy(1)
+        Post.update(1, views: 2)
+        Post.update(views: 2) #> models.class_write
+        Post.update([1, 2], [{ views: 1 }, { views: 2 }]) #> models.class_write
+        Post.update!(1, views: 2) #> models.class_write
+        Post.insert({ views: 1 })
+        Post.insert({ views: 1 }, unique_by: :id) #> models.class_write
         Post.insert_all([{ views: 1 }])
-        Post.where(id: 1).update_all("views = views + 1") #> models.update_all_sql
-        Post.where(id: 1).update_all(views: 1)
-        Post.upsert({ id: 1 }, unique_by: :id) #> models.upsert
-        Post.upsert({ id: 1 }, conflict: [:id])
+        Post.where(id: 1).update_all("views = views + 1")
+        Post.where(id: 1).update_all(["views = ?", 1])
+        Post.upsert({ id: 1 }, unique_by: :id)
+        Post.upsert({ id: 1 })
+        Post.upsert({ id: 1 }, returning: :id) #> models.upsert
+        user.posts.upsert({ id: 1 }) #> models.upsert
+        user.drafts.upsert({ id: 1 }, unique_by: :id) #> models.upsert
         Post.no_touching { nil } #> models.no_touching
         becomes(Room) #> models.becomes
-        value = with_lock { 1 } #> models.with_lock_value
-        with_lock { value }
+        value = with_lock { 1 }
+        with_lock("FOR UPDATE NOWAIT") { value } #> models.transaction_option
         title_changed?
         title_changed?(from: "a") #> models.dirty
         association(:user) #> models.reflection
         Current.set(user: nil) { nil } #> models.current_set
         broadcast_append_to :posts #> models.broadcast
-      rescue ActiveRecord::RecordNotFound #> models.error_class
+      rescue ActiveRecord::RecordNotFound, ActiveRecord::SoleRecordExceeded #> models.error_class
         nil
       end
 
@@ -501,7 +554,7 @@ PORT_CODE = {
   "app/controllers/posts_controller.rb" => <<~'RUBY',
     class PostsController < ApplicationController
       def index
-        @posts = Post.where(user: @user) #> models.where_record
+        @posts = Post.where(user: @user)
         @names = @posts.map(&:title) #> models.relation_as_array
         @post.update!(title: "x")
         Rails.logger.info("x")
@@ -550,11 +603,11 @@ test "names that are not UTF-8, and a join table whose name is computed" do
 end
 
 test "a source is UTF-8, whatever its first comment says" do
-  text = "# encoding: %s\nclass A < ApplicationRecord\n  scope :a, -> { reorder(\"\u00E9\") }\nend\n"
+  text = "# encoding: %s\nclass A < ApplicationRecord\n  scope :a, -> { reselect(\"\u00E9\") }\nend\n"
   %w[binary euc-jp none].each do |name|
     PortMarks.with_application("app/models/a.rb" => format(text, name)) do |source|
       found = ModelScan.new(source).run.find { |finding| finding.rule.id == "models.reorder" }
-      assert_equal [{}, "reorder(\"\u00E9\")"], [source.unread, found.text]
+      assert_equal [{}, "reselect(\"\u00E9\")"], [source.unread, found.text]
     end
   end
 end
