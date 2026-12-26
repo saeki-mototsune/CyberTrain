@@ -1,4 +1,5 @@
 RB_LOG = Array.new(0) { "" }
+RB_INCLUDED = Array.new(0) { "" }
 
 class RbAlbum
   has_many :rb_tracks, dependent: :destroy

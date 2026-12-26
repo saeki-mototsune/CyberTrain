@@ -103,7 +103,9 @@ module Cybertrain
         src << emit_dispatch(table, plans, methods, validated.counter_columns, dialect,
                              AttachmentEmitter.many_names(validated.attachments),
                              AttachmentEmitter.reset_lines(validated.attachments))
-        src << emit_validations(model, table, validated.condition_methods, validated.custom_validations, encrypted,
+        # Those only the STI subclasses define are in their tables.
+        conditions = validated.condition_methods - validated.callback_source.source_deferred_conditions
+        src << emit_validations(model, table, conditions, validated.custom_validations, encrypted,
                                 enums, plans, SecurePasswordEmitter.validation_lines(validated.secure_passwords))
         src << emit_secure_tokens(validated.secure_tokens)
         src << SecurePasswordEmitter.methods(model, validated.secure_passwords, validated.secure_defined,
@@ -287,10 +289,33 @@ module Cybertrain
           src << "    nil\n"
           src << "  end\n"
         end
+        src << emit_sti_conditions(sub)
         src << ModelCallbackEmitter.methods(table, sub.sti_callbacks, sub.sti_callbacks_above)
         src << ModelCallbackEmitter.loaded_hook if sub.sti_loads?
         src << ModelCallbackEmitter.dup_hook if sub.sti_dups?
         src << "end\n"
+        src
+      end
+
+      # A subclass's part of validation_condition?: the if: and unless:
+      # methods that its parent's `validates` lines name and leave to the
+      # subclasses.
+      def self.emit_sti_conditions(sub)
+        names = Array.new(0) { "" }
+        sub.sti_callbacks_above.each do |above|
+          above.source_deferred_conditions.each do |n|
+            names << n if sub.sti_callbacks.source_methods.include?(n)
+          end
+        end
+        return "" if names.empty?
+
+        src = +"\n"
+        src << "  def validation_condition?(name)\n"
+        src << "    case name\n"
+        names.each { |n| src << "    when :#{n} then self.#{n} ? true : false\n" }
+        src << "    else super\n"
+        src << "    end\n"
+        src << "  end\n"
         src
       end
 

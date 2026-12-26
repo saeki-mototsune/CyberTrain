@@ -575,4 +575,6 @@ class User < Cybertrain::Model
     else value
     end
   end
+
+  def remember? = remember == true
 end

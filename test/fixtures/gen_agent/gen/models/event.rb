@@ -1269,4 +1269,5 @@ class Event < Cybertrain::Model
   end
 
   def open_to_all? = open_to_all == true
+  def notify? = notify == true
 end

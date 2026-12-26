@@ -628,40 +628,86 @@ module Cybertrain
       # of one of the classes above it (parents), and a skip_callback must
       # take out a callback one of them declares: ModelScan::Error with the
       # file and line otherwise, rather than a program that does not
-      # compile. A name is refused only when nothing can answer it: a class
-      # with `delegate` or a module of the app's own may have any, and an STI
-      # parent may leave a method to its subclasses when every one has it.
+      # compile. A name is refused only when nothing can answer it
+      # (method_missing_from).
       def self.check_callbacks(info, parents, validated, infos)
         source = info.callback_source
         return nil unless source.names_methods?
 
         chain = parents.dup
         chain << info
-        return nil if chain.any? { |other| hidden_methods?(other) }
-
-        check_callback_skips(source, chain)
+        check_callback_skips(source, chain) if chain.none? { |other| hidden_methods?(other) }
         source.source_decls.each do |d|
           next if d.decl_skip
 
           (d.decl_names + d.decl_conditions).each do |name|
-            next if chain.any? { |other| other.callback_source.source_methods.include?(name) }
-            next if source.source_deferred.include?(name) || generated_method?(name, validated)
+            next if source.source_deferred.include?(name)
 
-            without = subclass_without(info, name, infos)
-            if without == ""
+            what = d.decl_names.include?(name) ? "" : "if: / unless: "
+            at = "#{d.decl_file}:#{d.decl_line_number}: #{d.decl_macro}: #{what}:#{name}"
+            refuse_withheld_predicate(at, name, chain, validated)
+            without = method_missing_from(name, info, chain, validated, infos)
+            next if without == ""
+
+            if without == EVERY_SUBCLASS
               source.source_deferred << name
               next
             end
 
-            what = d.decl_names.include?(name) ? "" : "if: / unless: "
             where = without == info.class_name ? "" : " or in every subclass (#{without} has none)"
-            raise ModelScan::Error, "#{d.decl_file}:#{d.decl_line_number}: #{d.decl_macro}: #{what}:#{name} names no " \
+            raise ModelScan::Error, "#{at} names no " \
                                     "method of #{info.class_name}: define it in #{info.file}#{where} (the generated " \
                                     "#{what == "" ? "run_callback" : "callback_condition?"} calls it)" \
                                     "#{predicate_hint(name, validated)}"
           end
         end
         nil
+      end
+
+      # What method_missing_from answers for a method that an STI parent
+      # leaves to its subclasses, each of which has it.
+      EVERY_SUBCLASS = "*"
+
+      # "" when info's class (chain: it and its parents) has the method name
+      # or may have it: a line like `delegate_missing_to` or a module of the
+      # application's own may give any. EVERY_SUBCLASS when only the
+      # subclasses have it, else the class that lacks it.
+      def self.method_missing_from(name, info, chain, validated, infos)
+        return "" if chain.any? { |other| other.callback_source.source_methods.include?(name) }
+        return "" if generated_method?(name, validated) || chain.any? { |other| hidden_methods?(other) }
+
+        without = subclass_without(info, name, infos)
+        return without unless without == ""
+
+        # One whose method gen does not see gets its own table's line too.
+        infos.each do |other|
+          methods = other.callback_source.source_methods
+          methods << name if other.superclass == info.class_name && !methods.include?(name)
+        end
+        EVERY_SUBCLASS
+      end
+
+      # Refuses `published?` where a module that gen does not read may
+      # define it: gen then writes none (predicate_columns), as the one it
+      # wrote would hide the module's, and nothing says there is one.
+      def self.refuse_withheld_predicate(at, name, chain, validated)
+        return nil if chain.any? { |other| other.callback_source.source_methods.include?(name) }
+
+        own = chain.find { |other| other.class_name == validated.model }
+        return nil if own.nil?
+
+        unread = unread_module(own)
+        return nil if unread == "" || MODEL_METHODS.include?(name)
+
+        candidates = predicate_candidates(validated.source_table, own)
+        column = candidates.find { |c| "#{ModelNaming.reader_name(c.name)}?" == name }
+        return nil if column.nil?
+
+        bare = name.delete_suffix("?")
+        value = column.type == :boolean ? "#{bare} == true" : "#{bare}.present?"
+        raise ModelScan::Error, "#{at} may be a method of #{unread}, which gen does not read, so gen writes none: " \
+                                "define it in #{own.file}, `def #{name} = #{value}` or, for the module's, " \
+                                "`def #{name} = super`"
       end
 
       # The class that keeps an STI parent from leaving the method to its
@@ -683,10 +729,17 @@ module Cybertrain
       # Whether the class may have methods the scan does not see.
       def self.hidden_methods?(info)
         source = info.callback_source
-        return true if source.open_source?
+        source.open_source? || unread_module(info) != ""
+      end
 
+      # The first module the class includes that is no concern, so that gen
+      # has not read its methods; "" for none.
+      def self.unread_module(info)
         concerns = info.concern_names.map { |name| name.split("::").last.to_s }
-        source.source_includes.any? { |name| !concerns.include?(name) && name != "Comparable" && name != "Enumerable" }
+        info.callback_source.source_includes.each do |name|
+          return name unless concerns.include?(name) || name == "Comparable" || name == "Enumerable"
+        end
+        ""
       end
 
       # Whether gen or the framework defines name as a method of the record.
@@ -715,22 +768,37 @@ module Cybertrain
         names
       end
 
-      # The columns gen writes a `published?` for: every boolean, and any
-      # other whose `title?` a callback or a validation of the model or of a
-      # subclass names; none the model file defines, or may (hidden_methods?).
+      # The columns and attributes gen writes a `published?` for: every
+      # boolean, and any other whose `title?` a callback or a validation of
+      # the model or of a subclass names; none that a line of the model or of
+      # a concern defines, nor any beside a module gen does not read, whose
+      # method the generated one would hide. A line of the class body that
+      # defines methods in a way gen cannot read needs no such care: it runs
+      # after the generated class, and its method replaces this one.
       def self.predicate_columns(model, table, infos)
-        out = Array.new(0) { Cybertrain::Schema::Column.new("", :integer, false, nil, nil) }
-        own = infos.select { |info| info.class_name == model }
-        return out if own.any? { |info| hidden_methods?(info) }
+        out = no_columns
+        own = infos.find { |info| info.class_name == model }
+        return table.columns.select { |c| c.type == :boolean } if own.nil?
+        return out if unread_module(own) != ""
 
         named = predicate_names(model, infos)
-        table.columns.each do |c|
+        predicate_candidates(table, own).each do |c|
           name = "#{ModelNaming.reader_name(c.name)}?"
-          next if MODEL_METHODS.include?(name) || c.type == :json || c.type == :binary
-          next unless c.type == :boolean || named.include?(name)
+          next if MODEL_METHODS.include?(name) || own.callback_source.source_methods.include?(name)
 
-          out << c if own.none? { |info| info.callback_source.source_methods.include?(name) }
+          out << c if c.type == :boolean || named.include?(name)
         end
+        out
+      end
+
+      def self.no_columns = Array.new(0) { Cybertrain::Schema::Column.new("", :integer, false, nil, nil) }
+
+      # The columns and the declared attributes (as columns) that have a
+      # predicate when asked for one.
+      def self.predicate_candidates(table, info)
+        out = no_columns
+        table.columns.each { |c| out << c unless c.type == :json || c.type == :binary }
+        info.attribute_decls.each { |a| out << Cybertrain::Schema::Column.new(a.name, a.type.to_sym, true, nil, 0) }
         out
       end
 
@@ -891,7 +959,7 @@ module Cybertrain
         infos.each do |info|
           next unless info.class_name == model
 
-          check_validation_methods(model, info, plans, validated)
+          check_validation_methods(model, info, plans, validated, infos)
           check_callbacks(info, infos[0, 0], validated, infos)
           validated.assign_callback_source(info.callback_source)
         end
@@ -1406,22 +1474,36 @@ module Cybertrain
       # file, or one gen or the framework writes -- or this raises
       # ModelScan::Error with the file and line, rather than the generated
       # validation_condition? / run_custom_validations failing to compile.
-      def self.check_validation_methods(model, info, plans, validated)
+      def self.check_validation_methods(model, info, plans, validated, infos)
         known = Array.new(0) { "" }
         info.defined_methods.each { |m| known << m }
         validated.source_table.columns.each { |c| known << ModelNaming.reader_name(c.name) }
         plans.each { |plan| known << plan.name }
+        info.callback_source.source_methods.each { |m| known << m }
         hidden = hidden_methods?(info)
+        chain = [info]
         where = info.file
         i = 0
         while i < info.condition_methods.size
           name = info.condition_methods[i]
-          unless known.include?(name) || hidden || generated_method?(name, validated)
-            raise ModelScan::Error, "#{where}:#{info.condition_lines[i]}: if: / unless: :#{name} names no method " \
-                                    "of #{model}: define it in #{where} (the generated validation_condition? calls it)" \
-                                    "#{predicate_hint(name, validated)}"
-          end
+          at = "#{where}:#{info.condition_lines[i]}: if: / unless: :#{name}"
           i += 1
+          deferred = info.callback_source.source_deferred_conditions
+          next if known.include?(name) || deferred.include?(name)
+
+          refuse_withheld_predicate(at, name, chain, validated)
+          without = method_missing_from(name, info, chain, validated, infos)
+          next if without == ""
+
+          if without == EVERY_SUBCLASS
+            deferred << name
+            next
+          end
+
+          below = without == model ? "" : " or in every subclass (#{without} has none)"
+          raise ModelScan::Error, "#{at} names no method " \
+                                  "of #{model}: define it in #{where}#{below} (the generated validation_condition? " \
+                                  "calls it)#{predicate_hint(name, validated)}"
         end
         info.custom_validations.each do |v|
           if v.kind == :associated && plans.none? { |plan| plan.name == v.name }
@@ -1431,9 +1513,11 @@ module Cybertrain
           [v.name, v.condition_if, v.condition_unless].each do |name|
             next if name == "" || known.include?(name)
             next if name == v.name && v.kind != :method
-            next if hidden || generated_method?(name, validated)
 
             what = name == v.name ? "validate :#{name}" : "validate :#{v.name}: if: / unless: :#{name}"
+            refuse_withheld_predicate("#{where}:#{v.line}: #{what}", name, chain, validated)
+            next if hidden || generated_method?(name, validated)
+
             raise ModelScan::Error, "#{where}:#{v.line}: #{what} names no method of #{model}: define it in " \
                                     "#{where} (the generated run_custom_validations calls it)"
           end

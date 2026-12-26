@@ -226,6 +226,9 @@ test "a predicate the model defines, or may get elsewhere, is not generated" do
   refute emitted(scan_model("  def published? = true\n")).include?("def published?")
   refute emitted(scan_model("  def published?\n    true\n  end\n")).include?("def published?")
   refute emitted(scan_model("  alias_method :published?, :published\n")).include?("def published?")
+  refute emitted(scan_model("  alias published? published\n")).include?("def published?")
+  refute emitted(scan_model("  delegate :nick, :published?, to: :author\n")).include?("def published?")
+  refute emitted(scan_model("  define_method(:published?) { true }\n")).include?("def published?")
   refute emitted(scan_model("  include Publishing\n")).include?("def published?")
 end
 
@@ -264,8 +267,107 @@ test "a concern with callbacks tells the model where it is included, one without
   assert_equal hook, Cybertrain::Gen::ConcernsEmitter.include_hook(tidy_concern("before_save :tidy"))
   assert places.call(tidy_concern("before_save :tidy"))
   refute places.call(tidy_concern("validates :title, presence: true"))
-  own = tidy_concern("before_save :tidy", "\n  def self.included(base) = super\n")
-  refute places.call(own)
+end
+
+test "a line that may define other methods keeps the predicate and the check of names it cannot give" do
+  ["delegate :nick, to: :author", "alias_method :nick, :name", "alias nick name", "extend Nicknames",
+   "define_method(:nick) { name }", "def_delegators :author, :nick", "alias_method :live?, :published?",
+   "%w[a b].each { |n| define_method(n) { 1 } }"].each do |line|
+    out = emitted(scan_model("  #{line}\n  before_save :a, if: :published?\n\n  def a = 1\n"))
+    assert_includes out, "\n  def published? = published == true\n"
+  end
+  ["delegate :nick, to: :author", "alias_method :nick, :name", "alias nick name", "define_method(:nick) { name }",
+   "def_delegators :author, :nick", "def_delegator :author, :name, :nick"].each do |line|
+    assert_includes condition_refusal("publishd?", "  #{line}\n"), ":publishd? names no method of Post"
+    assert_includes refusal { emitted(scan_model("  #{line}\n  validates :name, presence: true, if: :publishd?\n")) },
+                    ":publishd? names no method of Post"
+    assert_equal "", condition_refusal("nick", "  #{line}\n")
+    assert_equal "", refusal { emitted(scan_model("  #{line}\n  validates :name, presence: true, if: :nick\n")) }
+    assert_equal "", refusal { emitted(scan_model("  #{line}\n  validate :nick\n")) }
+  end
+end
+
+test "a line that defines methods gen cannot read lets every name through" do
+  ["%w[big old].each { |n| define_method(\"\#{n}?\") { true } }", "%w[big old].each { |n| attr_reader n }",
+   "delegate(*NAMES, to: :author)", "delegate :old, to: :author, prefix: true", "delegate_missing_to :author",
+   "send(:define_method, :big) { 1 }", "private attr_reader :big", "attr_accessor(*NAMES)", "class_eval SOURCE",
+   "%w[big].each do |n|\n    define_method(n) { 1 }\n  end", "self.class_eval { flag }",
+   "[Aging, Growing].each { |m| include m }", "include(Aging)", "include Aging.new(1)"].each do |line|
+    assert_equal "", condition_refusal("big", "  #{line}\n")
+  end
+  # A call of the same word on something else gives the model nothing.
+  assert_includes condition_refusal("big", "  LIST = [1].include?(2)\n"), ":big names no method of Post"
+end
+
+test "a predicate that a module gen has not read may define is refused where a line names it" do
+  why = "app/models/post.rb:3: before_save: if: / unless: :published? may be a method of Publishing, which gen does " \
+        "not read, so gen writes none: define it in app/models/post.rb, `def published? = published == true` or, for " \
+        "the module's, `def published? = super`"
+  assert_equal why, refusal { emitted(scan_model("  include Publishing\n  before_save :a, if: :published?\n\n  def a = 1\n")) }
+  assert_includes condition_refusal("title?", "  include Publishing\n"), "`def title? = title.present?`"
+  assert_includes refusal { emitted(scan_model("  include Publishing\n  validates :name, presence: true, if: :published?\n")) },
+                  "app/models/post.rb:3: if: / unless: :published? may be a method of Publishing"
+  assert_includes refusal { emitted(scan_model("  include Publishing\n  validate :a, if: :published?\n\n  def a = 1\n")) },
+                  ":published? may be a method of Publishing"
+  assert_equal "", condition_refusal("published?", "  include Publishing\n  def published? = super\n")
+  assert_equal "", condition_refusal("other?", "  include Publishing\n")
+end
+
+test "an attribute has its predicate as a column has" do
+  out = emitted(scan_model("  attribute :flag, :boolean\n  attribute :note, :string\n"))
+  assert_includes out, "\n  def flag? = flag == true\n"
+  refute out.include?("def note?")
+  assert_includes emitted(scan_model("  attribute :note, :string\n  before_save :a, if: :note?\n\n  def a = 1\n")),
+                  "\n  def note? = !note.to_s.strip.empty?\n"
+  refute emitted(scan_model("  attribute :flag, :boolean\n\n  def flag? = true\n")).include?("def flag?")
+end
+
+test "an if: of validates may name what every subclass of an STI parent has" do
+  parent = "  validates :name, presence: true, if: :heavy?\n"
+  sub = lambda do |name, body|
+    Cybertrain::Gen::ModelScan.scan_source("app/models/#{name.downcase}.rb", "class #{name} < Post\n#{body}end\n")
+  end
+  heavy = "\n  def heavy? = true\n"
+  out = emitted(scan_model(parent), sub.call("Guide", heavy), sub.call("Essay", heavy))
+  above = out.split("class Essay < Post\n")[0].split("class Guide < Post\n")[0]
+  refute above.include?("when :heavy?")
+  arm = "  def validation_condition?(name)\n    case name\n    when :heavy? then self.heavy? ? true : false\n" \
+        "    else super\n    end\n  end\n"
+  assert_equal 2, out.scan(arm).size
+  assert_equal "app/models/post.rb:2: if: / unless: :heavy? names no method of Post: define it in app/models/post.rb " \
+               "or in every subclass (Essay has none) (the generated validation_condition? calls it)",
+               refusal { emitted(scan_model(parent), sub.call("Guide", heavy), sub.call("Essay", "")) }
+end
+
+test "a subclass whose method gen cannot see still has the arm its parent leaves to it" do
+  sub = lambda do |name, body|
+    Cybertrain::Gen::ModelScan.scan_source("app/models/#{name.downcase}.rb", "class #{name} < Post\n#{body}end\n")
+  end
+  out = emitted(scan_model("  before_save :weigh\n"), sub.call("Guide", "\n  def weigh = 1\n"),
+                sub.call("Essay", "  include Weighing\n"))
+  assert_equal 2, out.scan("    when :weigh then weigh\n").size
+end
+
+# The generated copy of the concern Tidy with these lines below its body.
+def tidy_copy(more)
+  concern = tidy_concern("before_save :tidy", more)
+  Cybertrain::Gen::ConcernsEmitter.module_files([concern])["gen/concerns/models/concerns/tidy.rb"].to_s
+end
+
+test "a concern's own included hook is kept, and tells the model its place first" do
+  note = "Cybertrain::Model.note_include__callbacks(base, \"Tidy\")"
+  copy = tidy_copy("\n  def self.included(base) # last\n    super\n  end\n")
+  assert_includes copy, "\n  def self.included(base); #{note}\n    super\n  end\n"
+  assert_equal 1, copy.scan("note_include__callbacks").size
+  copy = tidy_copy("\n  class << self\n    def included(base)\n      super\n    end\n  end\n")
+  assert_includes copy, "\n    def included(base); #{note}\n      super\n    end\n"
+  assert_equal 1, copy.scan("note_include__callbacks").size
+  assert_includes tidy_copy("\n  def self.included(base) = super\n"), "\n  def self.included(base) = (#{note}; super)\n"
+  # An instance method of that name is not the hook.
+  assert_includes tidy_copy("\n  def included(base)\n    1\n  end\n"), "\nmodule Tidy\n  def self.included(base)\n"
+  assert_includes refusal { tidy_copy("\n  def self.included(*bases)\n    super\n  end\n") },
+                  "app/models/concerns/tidy.rb:8: gen adds a line to the concern's included hook and cannot read this " \
+                  "one: write def self.included(base) on a line of its own"
 end
 
 Cybertrain::Test.run!

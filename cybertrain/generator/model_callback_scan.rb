@@ -35,12 +35,15 @@ module Cybertrain
     # methods it defines, the modules it includes, and whether it may get
     # methods gen cannot see (`delegate`, `define_method`).
     class ModelCallbackSource
-      # source_deferred: the names an STI parent's lines give that only its
-      # subclasses define (ModelValidation.check_callbacks).
-      attr_reader :source_decls, :source_methods, :source_includes, :source_deferred
+      # source_deferred: the names an STI parent's callback lines give that
+      # only its subclasses define (ModelValidation.check_callbacks);
+      # source_deferred_conditions: those of its `validates` lines' if: and
+      # unless:.
+      attr_reader :source_decls, :source_methods, :source_includes, :source_deferred, :source_deferred_conditions
 
       def initialize
         @source_deferred = Array.new(0) { "" }
+        @source_deferred_conditions = Array.new(0) { "" }
         @source_decls = ModelCallbackDecl.none
         @source_methods = Array.new(0) { "" }
         @source_includes = Array.new(0) { "" }
@@ -96,11 +99,26 @@ module Cybertrain
 
       EVENTS = %w[validation save create update destroy touch before_commit commit rollback find initialize].freeze
 
+      # Calls in a class body that define the methods they name; a name gen
+      # cannot read lets every name through (note_named_methods).
+      NAMING_CALLS = %w[delegate define_method alias_method def_delegators def_delegator def_instance_delegator
+                        def_instance_delegators].freeze
+
       # Calls in a class body that may give the model methods gen does not
       # see, so that a name nothing defines is let through.
-      OPEN_CALLS = %w[delegate delegate_missing_to define_method alias_method alias extend def_delegators
-                      def_delegator def_instance_delegator def_instance_delegators class_eval class_exec
-                      module_eval instance_eval prepend].freeze
+      OPEN_CALLS = %w[delegate_missing_to extend class_eval class_exec module_eval instance_eval prepend].freeze
+
+      # One of these calls, or an attr_reader, further along a line
+      # (`%w[a b].each { |n| define_method(n) { 1 } }`), and one made
+      # through `send` or on another receiver.
+      INNER_NAMES = "attr_[a-z]+|delegate|delegate_missing_to|define_method|alias_method|extend|prepend|" \
+                    "def_(?:instance_)?delegators?"
+      INNER_CALL = /(?:\A|[^.:\w])(?:#{INNER_NAMES})(?:[\s(]|\z)/
+      INNER_EVAL = /\b(?:class_eval|class_exec|module_eval|instance_eval)\b|\bsend[\s(]+:/
+      INNER_INCLUDE = /[^.:\w]include[\s(]/
+
+      # The module an `include` line names that gen cannot read.
+      UNREAD_MODULE = "a module"
 
       # Whether the stripped code of a line calls one of the macros, which
       # adds a line to the class's callbacks.
@@ -175,15 +193,59 @@ module Cybertrain
         found = code.match(/(?:\A|[\s(;])def\s+([^\s(;=]+)/)
         out.source_methods << found[1].to_s if found
         word = SourceText.word_at(code, 0)
-        if word.start_with?("attr_")
-          text = view.text_of(at, view.statement_end(at))
-          text.scan(/[:"']([^\s,:"']+)/) { |name| out.source_methods << name[0].to_s }
-        end
-        out.open_source! if OPEN_CALLS.include?(word) && !code.match?(/\Aextend[\s(]+(::)?ActiveSupport::Concern\)?\z/)
-        if word == "include"
-          code.scan(/([A-Z]\w*)\s*(?:,|\z)/) { |name| out.source_includes << name[0].to_s }
+        if word.start_with?("attr_") || NAMING_CALLS.include?(word)
+          note_named_methods(out, word, call_arguments(view, at, word))
+        elsif word == "alias"
+          found = code.match(/\Aalias\s+:?([^\s:]+)\s/)
+          found ? out.source_methods << found[1].to_s : out.open_source!
+        elsif word == "include"
+          call_arguments(view, at, word).each { |part| out.source_includes << module_named(part) }
+        elsif OPEN_CALLS.include?(word)
+          out.open_source! unless code.match?(/\Aextend[\s(]+(::)?ActiveSupport::Concern\)?\z/)
+        else
+          out.open_source! if code.match?(INNER_CALL) || code.match?(INNER_EVAL)
+          out.source_includes << UNREAD_MODULE if code.match?(INNER_INCLUDE)
         end
         nil
+      end
+
+      # The arguments, as written, of the call that starts the statement.
+      def self.call_arguments(view, at, word)
+        last = view.statement_end(at)
+        text = view.text_of(at, last)
+        code = view.code_of(at, last)
+        from = arguments_from(code, word.size)
+        to = arguments_end(code, from)
+        split_arguments(text[from, to - from].to_s, code[from, to - from].to_s)
+      end
+
+      # The methods that attr_reader and its kin or one of NAMING_CALLS
+      # defines. One that names them in a way gen does not read
+      # (`*NAMES`, an interpolated name, `prefix:`) may define any.
+      def self.note_named_methods(out, word, parts)
+        names = Array.new(0) { "" }
+        parts.each do |part|
+          key = option_key(part)
+          if key == ""
+            found = part.match(/\A(?::|:?"|:?')([A-Za-z_]\w*[?!=]?)["']?\z/)
+            names << (found ? found[1].to_s : "")
+          elsif key == "prefix"
+            names << ""
+          end
+        end
+        case word
+        when "define_method", "alias_method" then names = names[0, 1].to_a
+        when "def_delegator", "def_instance_delegator" then names = [names.size > 1 ? names[names.size - 1] : ""]
+        when "def_delegators", "def_instance_delegators" then names = names.size > 1 ? names[1, names.size].to_a : [""]
+        end
+        names.each { |name| name == "" ? out.open_source! : out.source_methods << name }
+        nil
+      end
+
+      # The last segment of the module an argument of `include` names.
+      def self.module_named(part)
+        found = part.match(/\A(?:::)?(?:[A-Z]\w*::)*([A-Z]\w*)\z/)
+        found ? found[1].to_s : UNREAD_MODULE
       end
 
       def self.refuse(file, line, why)

@@ -11,7 +11,8 @@ ok   DB::Rollback out of a callback ends the save, not the application's transac
 ok   a boolean column has its predicate, another column the one a declaration names
 ok   a concern's callbacks run where it is included, below those a class method declared
 ok   a method only the subclasses of an STI parent have is theirs to run
+ok   an attribute's predicate narrows a callback beside a line that defines another method
 ok   dup runs after_initialize
 ok   a framework table created inside a transaction is remembered after the COMMIT only
 ok   a framework table a savepoint took back is there after the COMMIT
-16 tests, 91 assertions, 0 failures
+17 tests, 97 assertions, 0 failures

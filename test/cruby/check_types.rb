@@ -95,7 +95,7 @@ def expressions
   found += Results::RECORDS.map { |name| "Mark.where(holder_id: 9).#{call(name)}" }
   found += Types::Framework.chained.map { |name| "Sample.#{CHAINED.fetch(name)}" }
   found += (Results::RECORD_SELF + Results::RECORD_PLAIN.keys + Results::ALWAYS.keys - %w[! present? blank?]).map { |name| "Sample.first.#{call(name)}" }
-  found += %w[word words number mood ratio rate price flag day moment extras article marks mark remember flag? shout id calm?
+  found += %w[word words number mood ratio rate price flag day moment extras article marks mark remember remember? flag? shout id calm?
               created_at article_id].map { |name| "Sample.first.#{name}" }
   found += (Results::ITEM + Results::SAME).uniq.reject { |name| ARRAY.key?(name) }.map { |name| "Sample.all.to_a.#{name}" }
   found += ARRAY.values.map { |words| "Sample.all.to_a#{"." unless words.start_with?("[")}#{words}" }
@@ -215,7 +215,7 @@ test "what every method the engine follows gives, is what it gives when it runs"
   assert_equal [], wrong.map { |text, at| "#{text}: #{show(type_of("e#{at}"))}, not #{TRUTH["given"]["e#{at}"].inspect}" }
   unknown = EXPRESSIONS.each_with_index.select { |_, at| type_of("e#{at}").unknown? }.map(&:first)
   assert_equal ["1.5.round", "Mark.first.holder", "Sample.first.calm?", "Sample.first.extras", "Sample.first.flag?", "Sample.first.mood",
-                "Sample.first.remember"], unknown.sort
+                "Sample.first.remember", "Sample.first.remember?"], unknown.sort
 end
 
 test "what a block is given, of an Array" do

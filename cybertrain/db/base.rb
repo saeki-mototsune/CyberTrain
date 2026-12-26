@@ -677,7 +677,7 @@ module Cybertrain
     # --- the framework's tables and transactions -----------------------------
 
     # What creates each table a callback may need (jobs, streams, cache,
-    # leases, WebSocket feeds): only those of the parts the program loads.
+    # leases): only those of the parts the program loads.
     FRAMEWORK_INSTALLS = []
     # Whether a model has callbacks that run in a transaction.
     @callbacks_write = false

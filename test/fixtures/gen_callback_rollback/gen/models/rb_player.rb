@@ -69,6 +69,7 @@ class RbPlayer < Cybertrain::Model
     @type__saved_was = @type__was
     @name__was = @name
     @name__saved_was = @name__was
+    @loud = Cybertrain::Cast.bool_or_nil(false)
     assign_attributes(attrs) unless attrs.empty?
     run_initialized__callbacks unless attrs.equal?(Cybertrain::Model::NO_ATTRIBUTES)
   end
@@ -103,6 +104,7 @@ class RbPlayer < Cybertrain::Model
     when :id then @id
     when :type then @type
     when :name then @name
+    when :loud then @loud
     else nil
     end
   end
@@ -113,6 +115,7 @@ class RbPlayer < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :type then @type = Cybertrain::Cast.str_or_nil(value)
     when :name then @name = Cybertrain::Cast.str(value)
+    when :loud then @loud = Cybertrain::Cast.bool_or_nil(value)
     else unknown_attribute__write!(name)
     end
     nil
@@ -289,11 +292,19 @@ class RbPlayer < Cybertrain::Model
   end
 
   def read_association(name) = nil
-  def call_view_method(name) = nil
+
+  def call_view_method(name)
+    case name
+    when :shout then self.shout
+    when :loud then self.loud
+    else nil
+    end
+  end
 
   def attribute_or_method?(name)
     case name
     when :id, :type, :name then true
+    when :shout, :loud then true
     else false
     end
   end
@@ -316,12 +327,35 @@ class RbPlayer < Cybertrain::Model
     false
   end
 
+  def loud = @loud
+
+  def loud=(value)
+    write_attribute(:loud, value)
+  end
+
+  def run_callback(name)
+    case name
+    when :shout then shout
+    else super
+    end
+    nil
+  end
+
+  def callback_condition?(name)
+    case name
+    when :loud? then !!loud?
+    else super
+    end
+  end
+
   def loaded__callbacks = run_loaded__callbacks
 
   def initialize_dup(other)
     super
     run_initialized__callbacks
   end
+
+  def loud? = loud == true
 end
 
 class RbDeckRelation < Cybertrain::Relation
@@ -419,14 +453,22 @@ class RbDeck < RbPlayer
   def call_view_method(name)
     case name
     when :spin_up then self.spin_up
+    when :strict? then self.strict?
     else super(name)
     end
   end
 
   def attribute_or_method?(name)
     case name
-    when :spin_up then true
+    when :spin_up, :strict? then true
     else super(name)
+    end
+  end
+
+  def validation_condition?(name)
+    case name
+    when :strict? then self.strict? ? true : false
+    else super
     end
   end
 
@@ -534,14 +576,22 @@ class RbJukebox < RbPlayer
   def call_view_method(name)
     case name
     when :spin_up then self.spin_up
+    when :strict? then self.strict?
     else super(name)
     end
   end
 
   def attribute_or_method?(name)
     case name
-    when :spin_up then true
+    when :spin_up, :strict? then true
     else super(name)
+    end
+  end
+
+  def validation_condition?(name)
+    case name
+    when :strict? then self.strict? ? true : false
+    else super
     end
   end
 

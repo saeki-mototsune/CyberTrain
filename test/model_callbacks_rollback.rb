@@ -271,6 +271,8 @@ test "a concern's callbacks run where it is included, below those a class method
   clean_slate
   RbDeck.create!(name: "x")
   assert_equal ["first", "macro 1", "macro 2", "concern", "deck"], RB_LOG
+  # The concern's own hook runs too.
+  assert_equal ["RbPlayer"], RB_INCLUDED
 end
 
 test "a method only the subclasses of an STI parent have is theirs to run" do
@@ -278,6 +280,18 @@ test "a method only the subclasses of an STI parent have is theirs to run" do
   RbJukebox.create!(name: "x")
   assert_equal "jukebox", RB_LOG.last
   assert_raises(ArgumentError) { RbPlayer.create!(name: "x") }
+  # The same for the if: of a validates line.
+  refute RbDeck.new(name: "").valid?
+  assert RbJukebox.new(name: "").valid?
+end
+
+test "an attribute's predicate narrows a callback beside a line that defines another method" do
+  clean_slate
+  RbDeck.create!(name: "x")
+  refute RB_LOG.include?("shout")
+  deck = RbDeck.create!(name: "x", loud: true)
+  assert_equal "shout", RB_LOG.last
+  assert deck.noisy?
 end
 
 test "dup runs after_initialize" do
