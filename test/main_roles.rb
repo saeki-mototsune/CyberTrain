@@ -230,8 +230,6 @@ def stop_role_then_open_gate(role)
   REPORT_STARTED.pop(timeout: 10)
   await_role_service(role, true, 10.0)
   if role == "server"
-    # The TERM trap is installed just after the services start.
-    sleep 0.2
     Process.kill("TERM", Process.pid)
   else
     Cybertrain::Application.request_stop_roles
