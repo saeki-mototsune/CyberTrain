@@ -107,6 +107,9 @@ test "the catalog knows the agent access's package, its line in bin/gen.rb and t
                "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)",
                catalog.gen_requirement("agent")
   assert_equal "", catalog.gen_requirement("streams")
+  assert_equal "require \"cybertrain/generator/agent\" needs the package cybertrain-agent (#{catalog.add_command("cybertrain-agent")})",
+               catalog.gen_line_requirement("agent")
+  assert_equal "", catalog.gen_line_requirement("streams")
   assert_equal "cybertrain-agent", catalog.generator_package("agent_tokens")
   assert_equal "cybertrain-hotwire", catalog.generator_package("hotwire")
   assert_equal "", catalog.generator_package("scaffold")

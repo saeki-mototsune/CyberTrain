@@ -593,7 +593,7 @@ class AgentCallFeature < Cybertrain::Feature
   end
 end
 
-test "a feature's entry has the router and sits outside the session and the CSRF check" do
+test "a feature's entry has the router and sits outside the session and the CSRF check, inside the host check" do
   config = Cybertrain::Config.new
   config.env = "test"
   config.secret_key_base = "agent-call-secret"
@@ -618,6 +618,21 @@ test "a feature's entry has the router and sits outside the session and the CSRF
   AGENT_CALL_RAN.clear
   assert_equal 404, client.post("/articles/1", { "_method" => "delete" }, { "x-agent" => "7" }).status
   assert_equal "", AGENT_CALL_RAN.join(",")
+
+  # Inside the host check, which development has: a name that was pointed at
+  # this machine from outside opens nothing to a program.
+  local = Cybertrain::Config.new
+  local.env = "development"
+  local.secret_key_base = "agent-call-secret"
+  local.log_level = :none
+  local.static_files = false
+  local.allowed_hosts = ["agent.example"]
+  app = Cybertrain::Application.new(router: agent_call_router, url_resolver: ->(name, args, options) { "/" }, config: local)
+  client = Cybertrain::Test::Client.new(app)
+  assert_equal 403, client.post("/articles", {}, { "x-agent" => "7", "host" => "elsewhere.example" }).status
+  assert_equal "", AGENT_CALL_RAN.join(",")
+  assert_equal 302, client.post("/articles", {}, { "x-agent" => "7", "host" => "agent.example" }).status
+  assert_equal "create,after", AGENT_CALL_RAN.join(",")
 end
 
 test "a feature sees the routes and the settings before the boot, and names what is wrong" do

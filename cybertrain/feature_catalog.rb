@@ -265,6 +265,19 @@ module Cybertrain
       from_package("require \"#{line}\" in bin/gen.rb", subsystem)
     end
 
+    # What bin/gen.rb says of the line it has and whose package is not
+    # there: `require "..." needs the package cybertrain-agent (cybertrain
+    # spin add ...)`; "" for a subsystem gen needs no line for.
+    # @param subsystem [String]
+    # @return [String]
+    def self.gen_line_requirement(subsystem)
+      line = gen_line(subsystem)
+      return "" if line.empty?
+
+      package = package_of(subsystem)
+      "require \"#{line}\" needs the package #{package} (#{add_command(package)})"
+    end
+
     # `need` and, for a package's subsystem, the package and the command
     # that adds it.
     # @param need [String]

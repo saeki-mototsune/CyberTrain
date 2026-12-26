@@ -837,8 +837,9 @@ jobs:
   #                --confirmable the confirmations) through an SMTP
   #                receiver, the account page.
   #                auth-upgrade04: the generator over
-  #                test/fixtures/auth_04_app (an app v0.4.1 generated), its diffs applied with patch, built and
-  #                every test passing; then --force over another copy,
+  #                test/fixtures/auth_04_app (an app v0.4.1 generated),
+  #                its diffs applied with patch, built and every test
+  #                passing; then --force over another copy,
   #                whose tree must equal a patched copy's file for file
   #                (but for the generator's output, patch's log and the
   #                migration's timestamp), so it is not built on its own

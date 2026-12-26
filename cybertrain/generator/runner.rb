@@ -69,7 +69,8 @@ module Cybertrain
     # An extension a package registered (Extension) adds files of its own,
     # as the package cybertrain-agent's does gen/agent.rb; its refusal is
     # printed with exit 1 and nothing written, and a file it no longer wants
-    # is removed. A route with `agent:` and no extension of that name stops
+    # is removed, as is one a package's extension left when the application
+    # no longer loads it (Extensions::PACKAGE_FILES). A route with `agent:` and no extension of that name stops
     # gen the same way (Extensions.missing).
     # gen/test/data.rb itself (TestDataEmitter: the tables cleared before
     # each test, test/fixtures/*.yml's rows and accessors) is written from
@@ -295,7 +296,8 @@ module Cybertrain
       end
 
       # Adds the extensions' files to outputs, and removes those gen wrote
-      # for them that they no longer want. Returns the stale count.
+      # for them that they no longer want, or that are left of a package's
+      # extension that is no longer loaded. Returns the stale count.
       def self.add_extension_outputs(root, controllers, concerns, models, outputs, check)
         written = Array.new(0) { "" }
         tree = AppTree.new(root, Cybertrain::Routes.specs, controllers, concerns, models)

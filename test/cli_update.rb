@@ -497,7 +497,9 @@ test "an application that requires cybertrain/agent gets the package, and its li
 end
 
 test "an application on the whole framework that names Cybertrain::Agent gets the line in each program that loads it" do
-  agent_app(WHOLE, "app/models/agent_token.rb" => GRANT, "bin/tell.rb" => WHOLE, "test/test_helper.rb" => WHOLE)
+  # Without an agent: route: the tokens' models alone need the package.
+  agent_app(WHOLE, "app/models/agent_token.rb" => GRANT, "config/routes.rb" => "resources :articles\n",
+                   "bin/tell.rb" => WHOLE, "test/test_helper.rb" => WHOLE)
   said = update_edits
   assert_equal [AGENT_LINE], package_lines
   assert_equal [WHOLE + AGENT_REQUIRE + CONFIG_LINE] * 2, programs

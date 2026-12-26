@@ -230,7 +230,7 @@ test "before load, gen runs with the packages on the load path: the framework's 
     ensure
       $LOAD_PATH.replace(saved)
     end
-    assert_includes error, "bin/gen.rb: needs require \"cybertrain/generator/agent\" in bin/gen.rb, from the package cybertrain-agent "
+    assert_includes error, "bin/gen.rb: require \"cybertrain/generator/agent\" needs the package cybertrain-agent (cybertrain spin add "
     begin
       $LOAD_PATH.unshift(File.join(dir, "agent"))
       EmbeddedLoader.generate!(root)
