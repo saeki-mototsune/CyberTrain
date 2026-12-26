@@ -89,7 +89,7 @@
 #                test/cruby/**, test/db_sqlite*, test/job_threads*,
 #                test/http_client*, test/net_*, test/openssl*, test/mailer*,
 #                test/websocket_*, test/logger_tls*, test/receivers_tls*,
-#                test/stream_endpoint*, test/main_roles*, test/runtime.rb, *.darwin,
+#                test/main_roles*, test/runtime.rb, *.darwin,
 #                .github/actions/**, ci.yml, script/ci-changes,
 #                script/test-cruby, script/test-shard, script/test-binaries,
 #                script/test-bundle,
@@ -207,7 +207,7 @@ decide() {
         cybertrain/http/* | cybertrain/net/* | cybertrain/roles/* | cybertrain/runtime.rb | \
         spin.toml | spin.lock | cybertrain.gemspec | test/cli_* | test/server* | test/dev_* | test/cruby/* | \
         test/db_sqlite* | test/job_threads* | test/http_client* | test/net_* | test/openssl* | \
-        test/mailer* | test/websocket_* | test/logger_tls* | test/receivers_tls* | test/stream_endpoint* | \
+        test/mailer* | test/websocket_* | test/logger_tls* | test/receivers_tls* | \
         test/main_roles* | test/runtime.rb | *.darwin | .github/actions/* | .github/workflows/ci.yml | \
         script/ci-changes | script/test-cruby | script/test-shard | script/test-binaries | script/test-bundle | \
         script/auth-e2e | script/e2e-legs | \

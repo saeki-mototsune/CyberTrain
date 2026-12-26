@@ -100,11 +100,20 @@ end
 $LOAD_PATH.unshift(File.expand_path("..", __dir__))
 require "cybertrain/cli/templates"
 require "cybertrain/cli/authentication"
+# The names the package cybertrain-hotwire adds to the framework's classes:
+# Controller#turbo_stream, the template helpers (turbo_stream and the rest of
+# template/stream_helpers.rb) and the assertions of cybertrain/test_help/streams.
+# Its files are not here to read, and gen of the framework still has to refuse
+# an application's method of the same name, so they are written out: a name the
+# package adds is added here and to the lists below that hold it.
+HOTWIRE_ACTIONS = %w[turbo_stream].freeze
+HOTWIRE_HELPERS = %w[signed_stream_name stream_source_path stream_ws_base streams_helper turbo_stream turbo_stream_from].freeze
+HOTWIRE_ASSERTIONS = %w[assert_broadcasts assert_no_broadcasts assert_turbo_stream].freeze
 controller_source = File.read(File.expand_path("../cybertrain/controller.rb", __dir__))
-# The subsystems that reopen Controller (cybertrain/streams: #turbo_stream;
-# cybertrain/rate_limit: .rate_limit, #apply_rate_limit): the methods of
-# their `class Controller` body only, not of the files' other classes.
-%w[streams.rb rate_limit.rb].each do |f|
+# The subsystem that reopens Controller (cybertrain/rate_limit: .rate_limit,
+# #apply_rate_limit): the methods of its `class Controller` body only, not
+# of the file's other classes.
+%w[rate_limit.rb].each do |f|
   text = File.read(File.expand_path("../cybertrain/#{f}", __dir__))
   body = text[/^  class Controller\b.*?\n  end\n/m]
   abort "check-reserved-names: cybertrain/#{f} no longer reopens Controller; update this script" if body.nil?
@@ -114,7 +123,7 @@ end
 # other modes' has and send_confirmation_mail.
 app_source = Cybertrain::CLI::Templates.application_controller + Cybertrain::CLI::Authentication.authentication_concern("app", true) +
              Cybertrain::CLI::AgentTokenEdits.resume_agent_method(true)
-action_names = []
+action_names = HOTWIRE_ACTIONS.dup
 [controller_source, app_source].each do |text|
   text.scan(/^\s*def\s+(?!self\.)([A-Za-z_][A-Za-z0-9_]*)\b(?![?!=])/) { |(m)| action_names << m }
   text.scan(/^\s*attr_(?:reader|accessor)\s+((?::\w+\s*,?\s*)+)/) do |(list)|
@@ -128,18 +137,16 @@ actions_missing = action_names - Cybertrain::CLI::Templates::ATTACHMENT_RESERVED
 # Template::Helpers, so Gen::HelperScan::RESERVED_HELPER_NAMES must name
 # every method of cybertrain/template/helpers.rb and of HelperBase
 # (interpreter.rb), public or private, and every name helper_call answers
-# itself (its `when "..."` arms, and streams_helper's, which reach no app
-# helper).
+# itself (its `when "..."` arms, which reach no app helper), and those of
+# the package cybertrain-hotwire.
 require "cybertrain/generator/helper_scan"
-# template/stream_helpers.rb reopens Helpers for cybertrain/streams.
-helpers_source = %w[helpers.rb stream_helpers.rb].map { |f| File.read(File.expand_path("../cybertrain/template/#{f}", __dir__)) }.join("\n")
+helpers_source = File.read(File.expand_path("../cybertrain/template/helpers.rb", __dir__))
 interpreter_source = File.read(File.expand_path("../cybertrain/template/interpreter.rb", __dir__))
-helper_names = helpers_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten
+helper_names = HOTWIRE_HELPERS + helpers_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten
 base = interpreter_source[/class HelperBase\b.*?\n    end\n/m].to_s
 helper_names.concat(base.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
-# helper_call's arms and those of streams_helper (stream_helpers.rb: the
-# dispatch StreamsFeature hands the stream helpers to).
-dispatch = helpers_source[/def helper_call\(.*?\n      end\n/m].to_s + helpers_source[/def streams_helper\(.*?\n      end\n/m].to_s
+# helper_call's arms.
+dispatch = helpers_source[/def helper_call\(.*?\n      end\n/m].to_s
 dispatch.scan(/^\s*when ((?:"[^"]+"(?:,\s*)?)+)/) { |(list)| helper_names.concat(list.scan(/"([^"]+)"/).flatten) }
 helper_names = helper_names.uniq.sort
 helpers_missing = helper_names - Cybertrain::Gen::HelperScan::RESERVED_HELPER_NAMES
@@ -234,10 +241,11 @@ end
 # bare name: the harness's top-level defs (cybertrain/test.rb and
 # cybertrain/test/*.rb) and the instance methods of its base classes
 # (Test::Base, ActiveSupport::TestCase, ActionDispatch::IntegrationTest,
-# ViewComponent::TestCase), private ones included. Names with ? ! or = are
+# ViewComponent::TestCase), private ones included, and the assertions of
+# the package cybertrain-hotwire. Names with ? ! or = are
 # no table name.
 require "cybertrain/generator/fixture_scan"
-fixture_taken = []
+fixture_taken = HOTWIRE_ASSERTIONS.dup
 ([File.expand_path("../cybertrain/test.rb", __dir__)] + Dir[File.expand_path("../cybertrain/test/*.rb", __dir__)]).sort.each do |path|
   current = ""
   File.foreach(path, encoding: "utf-8") do |line|
@@ -320,7 +328,7 @@ NAME_HOMES = {
   "html" => %w[cybertrain/format_collector.rb],
   # schema/table.rb's are the `t.json` and `t.text` column types.
   "json" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb],
-  "turbo_stream" => %w[cybertrain/format_collector.rb cybertrain/streams.rb],
+  "turbo_stream" => %w[cybertrain/format_collector.rb],
   "csv" => %w[cybertrain/format_collector.rb],
   "xml" => %w[cybertrain/format_collector.rb],
   # template/ast.rb's TextNode#text and template/lexer.rb's Token#text are
@@ -435,24 +443,24 @@ NAME_HOMES = {
   # generated application compiles both.
   "issue" => %w[cybertrain/token.rb cybertrain/cli/agent_tokens.rb],
   "generate_with_result" => %w[cybertrain/cli/authentication.rb],
-  # The Turbo Stream actions: Turbo.x (SafeString), TurboStreams#x
-  # (SafeString, the controller's builder). Model#update returns a Boolean
-  # (compiled side by side with TurboStreams#update in test/turbo_helpers.rb
-  # and test/application.rb's program); cli/templates.rb's and
-  # cli/authentication.rb's (PasswordsController) are generated controllers'
+  # The Turbo Stream actions are the package cybertrain-hotwire's: Turbo.x
+  # (SafeString), TurboStreams#x (SafeString, the controller's builder), so
+  # a file of the framework that defined one of the empty rows would give
+  # the name a second return type in an application with the package.
+  # Model#update returns a Boolean beside TurboStreams#update;
+  # cli/templates.rb's and cli/authentication.rb's (PasswordsController) are generated controllers'
   # `update` actions, written in template Strings.
   # dev/build_status.rb's is Dev::BuildStatus#update(snapshot) (nil), only
   # ever called on a BuildStatus; compiled beside Model#update in
   # examples/blog (its controllers update records, its server role builds
   # the status).
-  "update" => %w[cybertrain/model.rb cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb cybertrain/cli/templates.rb
-                 cybertrain/cli/authentication.rb cybertrain/dev/build_status.rb],
-  "replace" => %w[cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb],
-  "append" => %w[cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb],
-  "prepend" => %w[cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb],
-  "before" => %w[cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb],
-  "after" => %w[cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb],
-  "remove" => %w[cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb],
+  "update" => %w[cybertrain/model.rb cybertrain/cli/templates.rb cybertrain/cli/authentication.rb cybertrain/dev/build_status.rb],
+  "replace" => %w[],
+  "append" => %w[],
+  "prepend" => %w[],
+  "before" => %w[],
+  "after" => %w[],
+  "remove" => %w[],
   # Interpreter#call_helper answers a template value; the feature registry's
   # dispatch to a subsystem's helper is Features.feature_helper_call.
   "call_helper" => %w[cybertrain/template/interpreter.rb],
@@ -566,12 +574,11 @@ NAME_HOMES = {
   "report" => %w[cybertrain/cli/toolchain.rb cybertrain/error_reporter.rb],
   # Job.handle (nil), Server#handle, ErrorReporter#handle (the block's value).
   "handle" => %w[cybertrain/job.rb spinel-http/server.rb cybertrain/error_reporter.rb],
-  # WebSocket.subscribe (a Subscription), Stream::Hub#subscribe (a
-  # Subscriber), ErrorReporter#subscribe (nil), Notifications.subscribe (a
-  # Notifications::Subscriber; compiled beside ErrorReporter's in
-  # test/current_notifications.rb).
-  "subscribe" => %w[cybertrain/websocket.rb cybertrain/stream/hub.rb cybertrain/error_reporter.rb
-                    cybertrain/notifications.rb],
+  # WebSocket.subscribe (a Subscription), Stream::Hub#subscribe of the
+  # package cybertrain-hotwire (a Subscriber), ErrorReporter#subscribe
+  # (nil), Notifications.subscribe (a Notifications::Subscriber; compiled
+  # beside ErrorReporter's in test/current_notifications.rb).
+  "subscribe" => %w[cybertrain/websocket.rb cybertrain/error_reporter.rb cybertrain/notifications.rb],
   "tagged" => %w[cybertrain/logger.rb],
   "request_id" => %w[spinel-http/request.rb],
   # Lease.release (nil) beside Config#release (a String).

@@ -216,7 +216,7 @@ module Cybertrain
         when "fields_for" then fields_for_helper(args, block, interp, env)
         else
           # A loaded subsystem's helpers (Feature#feature_helper: with
-          # cybertrain/streams, turbo_stream_from, turbo_stream,
+          # cybertrain-hotwire, turbo_stream_from, turbo_stream,
           # signed_stream_name and stream_source_path), before anything the
           # application defines, as the arms above. Not cached: the lookup
           # asks each loaded feature (five at most, most with the base's
@@ -404,7 +404,7 @@ module Cybertrain
 
           model_variant(recv, kwargs)
         when HelperObject
-          # A loaded subsystem's helper object (with cybertrain/streams,
+          # A loaded subsystem's helper object (with cybertrain-hotwire,
           # the template's turbo_stream builder). The block renders at
           # once, here: the object never holds it (spikes/NOTES.md rule 88).
           return recv.helper_object_call(name_sym, args, kwargs) if block.nil?

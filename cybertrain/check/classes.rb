@@ -278,7 +278,7 @@ module Cybertrain
 
       private
 
-      # Cybertrain::Controller, which cybertrain/streams and others reopen.
+      # Cybertrain::Controller, which cybertrain/rate_limit and others reopen.
       def read_framework
         own = Dir.glob(File.expand_path("../*.rb", __dir__)).sort.filter_map do |file|
           text = File.read(file, encoding: "UTF-8")

@@ -2,10 +2,9 @@ require "tmpdir"
 require "stringio"
 # The subsystems required in another order than cybertrain.rb's (rate_limit
 # first, jobs last): the features still run in their rank order
-# (Feature#feature_rank), jobs, feeds, streams, cache, rate_limit.
+# (Feature#feature_rank), jobs, feeds, cache, rate_limit.
 require "cybertrain/core"
 require "cybertrain/rate_limit"
-require "cybertrain/streams"
 require "cybertrain/feeds"
 require "cybertrain/jobs"
 require "cybertrain/test"
@@ -20,11 +19,14 @@ require_relative "support/file_tree"
 # makes the calls (start_features_early, the listener, start_features, the
 # TERM trap's request_stop_features, stop_features; the listener's place
 # between the first two is the runner's own code, not a feature's), so the
-# record pins: the stream poller starts first; then the Scheduler, the job
-# threads and the Background services; they stop as Job, Scheduler,
-# Background, poller. test/features_jobs.rb pins cybertrain.rb's order. It
-# links SQLite through FFI, so its snapshot comes from the compiled binary
-# (spikes/NOTES.md rule 23).
+# record pins: every early start comes before the listener; then the
+# Scheduler, the job threads and the Background services start; they stop as
+# Job, Scheduler, Background. The probes at 25 and 35 stand on both sides of
+# rank 30, the place of the Turbo Streams (the package cybertrain-hotwire,
+# whose own tests pin that its poller starts first and stops last).
+# test/features_jobs.rb pins cybertrain.rb's order. It links SQLite through
+# FFI, so its snapshot comes from the compiled binary (spikes/NOTES.md
+# rule 23).
 
 TMP = Dir.mktmpdir("cybertrain-features-order")
 
@@ -41,7 +43,7 @@ EVENTS = Array.new(0) { "" }
 module Probe
   def self.running_text
     background = EVENTS.include?("background started") && !EVENTS.include?("background stopped")
-    "poller=#{Cybertrain::Stream::Poller.running?} scheduler=#{Cybertrain::Scheduler.running?} " \
+    "scheduler=#{Cybertrain::Scheduler.running?} " \
       "job=#{Cybertrain::Job.running?} background=#{background}"
   end
 
@@ -112,7 +114,7 @@ Cybertrain::Job.handle("probe") { |payload| nil }
 Cybertrain::Background.register(FeaturesOrderProbeService.new)
 
 test "the features run in rank order, not in the requires' order" do
-  assert_equal "jobs,feeds,streams,cache,rate_limit", Cybertrain::Features.feature_names.join(",")
+  assert_equal "jobs,feeds,cache,rate_limit", Cybertrain::Features.feature_names.join(",")
   usage = Cybertrain::Main.usage("blog")
   worker = usage.index("./blog worker") || -1
   feeds = usage.index("./blog feeds") || -1
@@ -125,18 +127,17 @@ test "a feature registered later takes its place by rank" do
   Cybertrain::Features.register_feature(ProbeA.new("probe-a", 5))
   Cybertrain::Features.register_feature(ProbeC.new("probe-c", 25))
   Cybertrain::Features.register_feature(ProbeB.new("probe-b", 15))
-  assert_equal "probe-a,jobs,probe-b,feeds,probe-c,streams,probe-d,cache,rate_limit",
+  assert_equal "probe-a,jobs,probe-b,feeds,probe-c,probe-d,cache,rate_limit",
                Cybertrain::Features.feature_names.join(",")
 end
 
-test "the server role's starts and stops: poller, Scheduler, Job, Background; then Job, Scheduler, Background, poller" do
+test "the server role's starts and stops: Scheduler, Job, Background; then Job, Scheduler, Background" do
   Cybertrain::DB.connect(File.join(TMP, "order.sqlite3"))
   config = Cybertrain::Config.new
   config.worker = true
   config.job_threads = 1
   config.job_poll_interval = 1
   config.job_drain_timeout = 1
-  refute config.stream_path.empty?
   # Roles::ServerRunner#run_server's sequence.
   Cybertrain::Features.start_features_early(config)
   EVENTS << "listener"
@@ -145,26 +146,26 @@ test "the server role's starts and stops: poller, Scheduler, Job, Background; th
   Cybertrain::Features.stop_features
   EVENTS.each { |line| puts line }
   assert_equal [
-    "probe-a early: poller=false scheduler=false job=false background=false",
-    "probe-b early: poller=false scheduler=false job=false background=false",
-    "probe-c early: poller=false scheduler=false job=false background=false",
-    "probe-d early: poller=true scheduler=false job=false background=false",
+    "probe-a early: scheduler=false job=false background=false",
+    "probe-b early: scheduler=false job=false background=false",
+    "probe-c early: scheduler=false job=false background=false",
+    "probe-d early: scheduler=false job=false background=false",
     "listener",
-    "probe-a start: poller=true scheduler=false job=false background=false",
-    "probe-b start: poller=true scheduler=true job=true background=false",
+    "probe-a start: scheduler=false job=false background=false",
+    "probe-b start: scheduler=true job=true background=false",
     "background started",
-    "probe-c start: poller=true scheduler=true job=true background=true",
-    "probe-d start: poller=true scheduler=true job=true background=true",
-    "probe-a request stop: poller=true scheduler=true job=true background=true",
+    "probe-c start: scheduler=true job=true background=true",
+    "probe-d start: scheduler=true job=true background=true",
+    "probe-a request stop: scheduler=true job=true background=true",
     # The jobs feature's request stops the job claims (Job.running? false).
-    "probe-b request stop: poller=true scheduler=true job=false background=true",
-    "probe-c request stop: poller=true scheduler=true job=false background=true",
-    "probe-d request stop: poller=true scheduler=true job=false background=true",
-    "probe-a stop: poller=true scheduler=true job=false background=true",
-    "probe-b stop: poller=true scheduler=false job=false background=true",
+    "probe-b request stop: scheduler=true job=false background=true",
+    "probe-c request stop: scheduler=true job=false background=true",
+    "probe-d request stop: scheduler=true job=false background=true",
+    "probe-a stop: scheduler=true job=false background=true",
+    "probe-b stop: scheduler=false job=false background=true",
     "background stopped",
-    "probe-c stop: poller=true scheduler=false job=false background=false",
-    "probe-d stop: poller=false scheduler=false job=false background=false"
+    "probe-c stop: scheduler=false job=false background=false",
+    "probe-d stop: scheduler=false job=false background=false"
   ].join("\n"), EVENTS.join("\n")
 end
 

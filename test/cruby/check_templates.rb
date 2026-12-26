@@ -499,11 +499,14 @@ test "the framework's own helpers are never called unknown" do
   known = Cybertrain::Check::TemplateLookup::Framework
   arms = %w[link_to render h t dom_id fields_for reset_cycle content_security_policy_nonce rails_blob_url]
   assert_equal [], arms.reject { |name| known.helper?(name) }
-  # Every name a feature says it answers, asked of the feature itself.
+  # Every name a feature of the framework says it answers, asked of the
+  # feature itself, and those of a package, which are in the catalog.
   dir = File.join(CheckApp::REPO, "cybertrain")
   asked = Dir.glob("#{dir}/**/*.rb").reject { |file| file.include?("/check/") }.flat_map do |file|
     File.read(file)[/def feature_helper\?.*?\n    end\n/m].to_s.scan(/"(\w+[?!]?)"/).flatten
   end
+  assert_equal %w[cache cache_if cache_unless], asked.sort
+  asked |= Cybertrain::FeatureCatalog.view_helpers
   assert_equal %w[cache cache_if cache_unless signed_stream_name stream_source_path turbo_stream turbo_stream_from], asked.sort
   assert_equal [], asked.reject { |name| known.helper?(name) }
   assert_silent show(asked.map { |name| "<% x = #{name}(1) %>" }.join)

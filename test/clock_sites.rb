@@ -18,8 +18,7 @@ require_relative "fixtures/gen_app/gen/jobs"
 # model's timestamps, a cache entry's expiry, a job's run_at and the
 # emitted perform_in, a rate-limit window (memory store, through a
 # controller), a session's stamped absolute lifetime, a signed token's
-# expiry. Waits stay
-# on the monotonic clock, so a stream read and an HTTP receiver wait end
+# expiry. Waits stay on the monotonic clock, so an HTTP receiver wait ends
 # under freeze_time. (The idle limit lives in the generated Authentication
 # concern, not here.) One SQLite file; it links
 # SQLite through FFI, so the snapshot comes from the compiled binary
@@ -27,13 +26,10 @@ require_relative "fixtures/gen_app/gen/jobs"
 
 DAY = 86_400
 DB = Cybertrain::DB
-Stream = Cybertrain::Stream
 
 Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
 CONFIG = Cybertrain.config
 CONFIG.secret_key_base = "c" * 64
-CONFIG.stream_ping_interval = 1
-CONFIG.stream_poll_ms = 20
 
 DIR = Dir.mktmpdir("cybertrain-clock-sites")
 at_exit do
@@ -45,7 +41,6 @@ DB.with do |c|
   c.exec_script("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, " \
                 "created_at TEXT, updated_at TEXT);")
 end
-Stream.install!
 
 # A model in the shape the generator writes (test/model.rb has the full
 # one), with only what create needs.
@@ -147,22 +142,13 @@ def build_app
   router.get("/whoami") { |ctx| ClockSitesController.new(ctx).process(:whoami) { |c| c.whoami } }
   router.get("/sign_in") { |ctx| ClockSitesController.new(ctx).process(:sign_in) { |c| c.sign_in } }
   router.get("/limited") { |ctx| ClockSitesController.new(ctx).process(:limited) { |c| c.limited } }
-  sessions = Cybertrain::SessionStore.new(router, secret: "clock-sites-secret")
-  Stream::Endpoint.new(sessions, CONFIG)
+  Cybertrain::SessionStore.new(router, secret: "clock-sites-secret")
 end
 
 APP = build_app
-Stream::Poller.start!(CONFIG)
 
 def new_client
   Cybertrain::Test::Client.new(APP)
-end
-
-# A signed stream name, as a page's <turbo-stream-source> carries it.
-def token
-  list = Array.new(0) { "" }
-  list << "clock"
-  Stream.sign(list)
 end
 
 test "model timestamps follow travel_to" do
@@ -217,12 +203,9 @@ test "a signed token expires with the clock" do
   refute Cybertrain::Token.valid?(token, "reset", "digest")
 end
 
-test "a stream read and a receiver wait do not hang under freeze_time" do
-  client = new_client
+test "a receiver wait does not hang under freeze_time" do
   freeze_time
   started = Cybertrain::Clock.monotonic
-  res = client.get_stream("/cybertrain/stream?s=#{token}", events: 1, timeout: 0.3)
-  assert_equal 200, res.status
   receiver = Cybertrain::Test::HttpReceiver.new(accept_window: 0.3)
   receiver.start
   # No request comes: the wait ends.

@@ -18,4 +18,4 @@ ok   the clear empties the main database's tables, never a TEMP table of the sam
 ok   the clear and the load refuse a connected database that is not a test one
 ok   a fixture's text for an encrypted column is stored encrypted and reads back as the text
 ok   without CYBERTRAIN_ENCRYPTION_KEY the load is refused, naming the column and the variable
-20 tests, 117 assertions, 0 failures
+20 tests, 118 assertions, 0 failures

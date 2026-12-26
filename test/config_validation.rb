@@ -106,7 +106,7 @@ end
 
 # One accepted and one refused value at each area's edge, all through the
 # aggregate (the areas' own methods have their cases in test/application.rb,
-# test/health.rb, test/stream_endpoint.rb and test/boot_encryption.rb).
+# test/health.rb and test/boot_encryption.rb).
 test "the web limits at their boundaries" do
   c = Cybertrain::Config.new
   c.max_body_bytes = 1
