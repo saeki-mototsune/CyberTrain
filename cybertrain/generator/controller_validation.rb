@@ -8,12 +8,18 @@ module Cybertrain
     # One controller ControllersEmitter can write without a further check
     # (docs/design.md D218): its scan, a HelperDef per `helper_method` name
     # (the signature of the def a call reaches), and the methods its
-    # `rate_limit` lines name with by: and with if: / unless:, each once,
-    # those of the concerns it brings in included.
+    # `rate_limit` lines name with by: and with if: / unless:, those its
+    # callbacks do (callback_conditions), and the rescue_from handlers that
+    # take the exception, each once, those of the concerns it brings in
+    # included.
     class ValidatedController
-      attr_reader :controller_info, :helper_method_defs, :rate_limit_key_methods, :rate_limit_condition_methods
+      attr_reader :controller_info, :helper_method_defs, :rate_limit_key_methods, :rate_limit_condition_methods,
+                  :callback_conditions, :exception_handlers
 
-      def initialize(controller_info, helper_method_defs, rate_limit_key_methods, rate_limit_condition_methods)
+      def initialize(controller_info, helper_method_defs, rate_limit_key_methods, rate_limit_condition_methods,
+                     callback_conditions, exception_handlers)
+        @callback_conditions = callback_conditions
+        @exception_handlers = exception_handlers
         @controller_info = controller_info
         @helper_method_defs = helper_method_defs
         @rate_limit_key_methods = rate_limit_key_methods
@@ -32,7 +38,8 @@ module Cybertrain
       def self.no_validated_controllers
         Array.new(0) do
           ValidatedController.new(ControllerInfo.new("", "", "", Array.new(0) { "" }, Array.new(0) { "" }),
-                                  HelperScan.no_helper_defs, Array.new(0) { "" }, Array.new(0) { "" })
+                                  HelperScan.no_helper_defs, Array.new(0) { "" }, Array.new(0) { "" },
+                                  Array.new(0) { "" }, Array.new(0) { "" })
         end
       end
 
@@ -47,9 +54,45 @@ module Cybertrain
           keys = Array.new(0) { "" }
           conditions = Array.new(0) { "" }
           read_rate_limits(info, infos, concerns, keys, conditions)
-          out << ValidatedController.new(info, helpers, keys, conditions)
+          CallbackScan.check_skips(info, infos, concerns)
+          out << ValidatedController.new(info, helpers, keys, conditions, callback_conditions(info, infos, concerns),
+                                         exception_handlers(info, infos, concerns))
         end
         out
+      end
+
+      # The methods callback_condition? answers for: those the class's
+      # declarations and its concerns' name with if: and unless:. Of an
+      # ordinary class method's call (`guard if: :admin?`) only the ones
+      # that have a def, since its if: may be something else.
+      def self.callback_conditions(info, infos, concerns)
+        names = Array.new(0) { "" }
+        decls = CallbackScan.decls_with_concerns(info, infos, concerns)
+        decls.each do |d|
+          d.decl_conditions.each do |n|
+            next if names.include?(n)
+
+            names << n if d.decl_kind != "call" || !helper_def(info, infos, concerns, n).nil?
+          end
+        end
+        names
+      end
+
+      # The rescue_from handlers whose method takes the exception, as Rails
+      # passes it: `def gone(error)`, not `def gone`.
+      def self.exception_handlers(info, infos, concerns)
+        names = Array.new(0) { "" }
+        CallbackScan.decls_with_concerns(info, infos, concerns).each do |d|
+          next unless d.decl_kind == "rescue"
+
+          d.decl_names.each do |n|
+            found = helper_def(info, infos, concerns, n)
+            next if found.nil? || names.include?(n)
+
+            names << n if found.required.size + found.optional.size > 0
+          end
+        end
+        names
       end
 
       # A HelperDef per helper method of the controller and the concerns it

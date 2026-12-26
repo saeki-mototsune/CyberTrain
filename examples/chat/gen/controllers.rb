@@ -145,10 +145,9 @@ class MessagesController < ApplicationController
   end
 
   def controller_layout(layout_action__)
-    if layout_action__ == "index"
-      return ""
-    end
-    super
+    return super unless layout_action__ == "index"
+
+    ""
   end
 end
 

@@ -1,6 +1,7 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/concern_scan"
+require "cybertrain/generator/lifted_files"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/job_scan"
 require "cybertrain/generator/mailer_scan"
@@ -27,7 +28,8 @@ module Cybertrain
     # gen/concerns/<path under app/> (ConcernsEmitter.module_files: their
     # `included` and `class_methods` blocks blanked, spikes/NOTES.md rule
     # 92); a file of a concerns directory that opens no module is loaded
-    # from app/ after them. When a job's retry_on /
+    # from app/ after them. A controller with a rewritten copy is loaded
+    # from it, gen/lifted/controllers/** (LiftedFiles). When a job's retry_on /
     # discard_on names a framework exception class, the file defining it
     # is required first (the job's class body evaluates the constant, and
     # `require "cybertrain/core"` loads neither the mailer nor the HTTP
@@ -47,7 +49,9 @@ module Cybertrain
       # instead of whatever gen/models holds on disk: Runner passes the
       # files the schema calls for, so --check sees a manifest change for a
       # table that was added or dropped before gen/models is rewritten.
-      def self.emit_with_models(root, model_files)
+      # `lifted`: the controllers ("app/controllers/x.rb") that have a copy
+      # under gen/lifted.
+      def self.emit_with_models(root, model_files, lifted = lifted_controllers(root))
         lines = []
         model_files.each { |f| lines << f.delete_prefix("gen/") }
         lines << "routes"
@@ -111,9 +115,11 @@ module Cybertrain
         loose_controllers.each { |f| lines << "../#{f}" }
         controllers = rb_files(root, "app/controllers")
         first = "app/controllers/application_controller"
-        lines << "../#{first}" if controllers.include?(first)
+        lines << controller_line(first, lifted) if controllers.include?(first)
         controllers.each do |f|
-          lines << "../#{f}" unless f == first || concerns.include?(f) || loose_controllers.include?(f)
+          next if f == first || concerns.include?(f) || loose_controllers.include?(f)
+
+          lines << controller_line(f, lifted)
         end
         # Last: it reopens the application's classes (concerns, plan
         # decision 8).
@@ -136,6 +142,18 @@ module Cybertrain
 
         lines.each { |l| out << "require_relative \"#{l}\"\n" }
         out
+      end
+
+      # The file a controller is loaded from, as gen/app.rb writes it.
+      def self.controller_line(file, lifted)
+        return "../#{file}" unless lifted.include?("#{file}.rb")
+
+        LiftedFiles.path_of(file).delete_prefix("gen/")
+      end
+
+      # The controllers under root that have a copy, from root's own scan.
+      def self.lifted_controllers(root)
+        LiftedFiles.controller_paths(ControllerScan.scan_dir("#{root}/app/controllers"))
       end
 
       # The framework files gen/app.rb requires, whatever bin/NAME.rb does:

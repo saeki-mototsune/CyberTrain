@@ -31,16 +31,16 @@ class GatedController < ApplicationController
     when :set_post then set_post
     when :log_visit then log_visit
     when :require_admin then require_admin
+    when :after_action_l12__admin_gate then after_action_l12__admin_gate
     when :audit then audit
     else super
     end
   end
 
   def controller_layout(layout_action__)
-    if layout_action__ != "show"
-      return "layouts/audit"
-    end
-    super
+    return super unless layout_action__ != "show"
+
+    "layouts/audit"
   end
 
   def helper_method?(name)

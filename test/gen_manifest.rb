@@ -1,6 +1,7 @@
 require "tmpdir"
 require "cybertrain/test"
 require "cybertrain/generator"
+require_relative "support/file_tree"
 
 # A throwaway app tree with every kind of file the manifest lists.
 ROOT = Dir.mktmpdir("cybertrain-gen")
@@ -237,6 +238,38 @@ test "runner --check reports stale files and writes nothing" do
   assert_equal "# edited by hand\n", File.read("#{ROOT}/gen/app.rb")
   assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, [])
   assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, ["--check"])
+end
+
+# --- the copies of controllers with closures (LiftedFiles) -------------------
+
+test "a controller with closures is loaded from a copy; the copy goes when they do, a file of someone else's stays" do
+  root = Dir.mktmpdir("cybertrain-lifted")
+  posts = "#{root}/app/controllers/admin/posts_controller.rb"
+  plain = "module Admin\n  class PostsController < Cybertrain::Controller\n    before_action :load\n    def load = 1\n  end\nend\n"
+  lifted = plain.sub(":load\n", "{ load }\n").sub("module", "require_relative \"../words\"\nmodule")
+  Cybertrain::Gen::SourceText.make_dirs("#{root}/app/controllers/admin")
+  Cybertrain::Gen::SourceText.make_dirs("#{root}/gen/lifted")
+  File.write("#{root}/gen/lifted/mine.rb", "MINE = 1\n")
+  draw_routes
+  File.write(posts, plain)
+  assert_equal 0, Cybertrain::Gen::Runner.run(root, [])
+  assert_includes File.read("#{root}/gen/app.rb"), "require_relative \"../app/controllers/admin/posts_controller\"\n"
+  File.write(posts, lifted)
+  assert_equal 1, Cybertrain::Gen::Runner.run(root, ["--check"])
+  refute File.exist?("#{root}/gen/lifted/controllers/admin/posts_controller.rb")
+  assert_equal 0, Cybertrain::Gen::Runner.run(root, [])
+  assert_equal 0, Cybertrain::Gen::Runner.run(root, ["--check"])
+  assert_includes File.read("#{root}/gen/app.rb"), "require_relative \"lifted/controllers/admin/posts_controller\"\n"
+  copy = File.read("#{root}/gen/lifted/controllers/admin/posts_controller.rb")
+  assert_includes copy, "require_relative \"../../../../app/controllers/words\"\n"
+  assert_includes copy, "    before_action :before_action_l4__admin__posts_controller\n"
+  File.write(posts, plain)
+  assert_equal 1, Cybertrain::Gen::Runner.run(root, ["--check"])
+  assert_equal 0, Cybertrain::Gen::Runner.run(root, [])
+  refute File.exist?("#{root}/gen/lifted/controllers")
+  assert File.exist?("#{root}/gen/lifted/mine.rb")
+  assert_equal 0, Cybertrain::Gen::Runner.run(root, ["--check"])
+  FileTree.remove(root)
 end
 
 Cybertrain::Test.run!

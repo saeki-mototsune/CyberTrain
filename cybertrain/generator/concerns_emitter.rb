@@ -1,6 +1,7 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/controller_scan"
+require "cybertrain/generator/callback_scan"
 require "cybertrain/generator/model_scan"
 
 module Cybertrain
@@ -9,12 +10,14 @@ module Cybertrain
     # gen/app.rb requires last, once every application class is defined:
     #
     # - per concern with `class_methods do ... end`, the module reopened
-    #   with each of those methods as `def self.x`;
+    #   with each of those methods as `def self.x` (not for a controller's
+    #   concern that declares callbacks in one of them: gen/controllers.rb
+    #   has those as the controller's own, ControllersEmitter);
     # - per controller that includes concerns its scanned ancestors do not,
     #   the class reopened (inside its modules when namespaced) with a
     #   forwarder `def self.x(...) = Concern.x(...)` per class method, then
     #   each concern's `included do ... end` body, as written, between
-    #   `concern_insert_at(callbacks_index, rescues_index)` and
+    #   `concern_insert_at(callbacks_index, rescues_index, skips_index)` and
     #   `concern_insert_done`, so its declarations take the place of the
     #   `include` line among the class's own.
     #
@@ -30,7 +33,8 @@ module Cybertrain
     #
     # The concerns themselves are loaded from gen/concerns/<path under
     # app/> (module_files): each concern's file with its `included do` and
-    # `class_methods do` blocks blanked, line for line. Spinel compiles a
+    # `class_methods do` blocks blanked, line for line, and the closures of
+    # its declarations as methods of the module (ClosureLift). Spinel compiles a
     # block that never runs against the module around it
     # (spikes/NOTES.md rule 92), so `-> { where(hidden: 0) }` in an
     # `included` block would not build; spliced into the class, it does.
@@ -56,7 +60,7 @@ module Cybertrain
           own = ConcernScan.own_concerns(info, controller_infos, concern_infos, from)
           next if own.empty?
 
-          body = class_body(info, own, from)
+          body = class_body(info, own, from, controller_infos, concern_infos)
           next if body.empty?
 
           out << "\n"
@@ -73,7 +77,7 @@ module Cybertrain
       def self.class_methods_modules(concerns)
         out = +""
         concerns.each do |c|
-          next if c.class_method_names.empty?
+          next if c.class_method_names.empty? || CallbackScan.declares_in_class_methods?(c)
 
           out << "\n"
           out << SourceText.wrap_in_scopes(c.concern_name, Array.new(0) { "" }, class_methods_source(c))
@@ -130,14 +134,14 @@ module Cybertrain
 
       # gen/concerns/<path under app/> => the concern's file with its
       # `included do` and `class_methods do` blocks blank (each line
-      # becomes an empty one, so line numbers match the file), then a
-      # comment naming it as generated.
+      # becomes an empty one, so line numbers match the file) and its
+      # lifted methods, then a comment naming it as generated.
       def self.module_files(concern_infos)
         out = { "" => "" }
         out.delete("")
         concern_infos.each do |c|
           path = ControllerScan.app_path(c.concern_file)
-          out["gen/concerns/#{path.delete_prefix("app/")}"] = module_source(c, File.read(c.concern_file))
+          out["gen/concerns/#{path.delete_prefix("app/")}"] = module_source(c, c.concern_lift_text)
         end
         out
       end
@@ -160,39 +164,52 @@ module Cybertrain
       def self.class_methods_source(concern)
         last = concern.concern_name.split("::").last.to_s
         out = +"module #{last}\n"
-        lines = dedent(concern.class_method_lines)
-        lines.each do |line|
-          if line.start_with?("def ") && !line.start_with?("def self.")
-            out << "  def self.#{line[4, line.size - 4]}"
-          elsif line == "\n"
-            out << line
-          else
-            out << "  #{line}"
-          end
-        end
+        class_method_source_lines(concern).each { |line| out << (line == "\n" ? line : "  #{line}") }
         out << "end\n"
         out
       end
 
-      def self.class_body(info, own, from)
+      # The `class_methods` body with its methods as `def self.x`.
+      def self.class_method_source_lines(concern)
+        out = Array.new(0) { "" }
+        dedent(concern.class_method_lines).each do |line|
+          if line.start_with?("def ") && !line.start_with?("def self.")
+            out << "def self.#{line[4, line.size - 4]}"
+          else
+            out << line
+          end
+        end
+        out
+      end
+
+      def self.class_body(info, own, from, infos, concerns)
         out = +""
         own.each do |c|
+          next if CallbackScan.declares_in_class_methods?(c)
+
           c.class_method_names.each { |m| out << "def self.#{m}(...) = #{c.concern_name}.#{m}(...)\n" }
         end
         spliced = +""
         added_callbacks = 0
         added_rescues = 0
+        added_skips = 0
         where = ControllerScan.app_path(info.file)
         own.each_with_index do |c, n|
           next if c.included_body.empty?
 
           k = from[n]
           spliced << "# #{c.concern_name} (include #{info.includes[k]} at #{where}:#{info.include_lines[k]})\n"
-          spliced << "concern_insert_at(#{info.include_positions[k] + added_callbacks}, #{info.rescue_positions[k] + added_rescues})\n"
+          above = CallbackScan.lines_above(info, info.include_lines[k], infos, concerns)
+          callbacks_at = CallbackScan.callback_count(above) + added_callbacks
+          rescues_at = CallbackScan.rescue_count(above) + added_rescues
+          skips_at = CallbackScan.skip_count(above) + added_skips
+          spliced << "concern_insert_at(#{callbacks_at}, #{rescues_at}, #{skips_at})\n"
           dedent(c.included_body).each { |line| spliced << line }
           spliced << "concern_insert_done\n"
-          added_callbacks += c.callback_count
-          added_rescues += c.rescue_count
+          own_lines = CallbackScan.body_lines(c.concern_callback_decls, info, infos, concerns)
+          added_callbacks += CallbackScan.callback_count(own_lines)
+          added_rescues += CallbackScan.rescue_count(own_lines)
+          added_skips += CallbackScan.skip_count(own_lines)
         end
         out << "\n" unless out.empty? || spliced.empty?
         out << spliced

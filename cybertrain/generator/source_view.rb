@@ -28,6 +28,7 @@ module Cybertrain
           msg = "#{file}:#{view.unclosed_line}: #{view.unclosed}; gen cannot read the declarations after it"
           raise ArgumentError, msg
         end
+        @origins = Array.new(0) { 0 }
         @lines = Array.new(0) { "" }
         @codes = Array.new(0) { "" }
         source.lines.each_with_index do |raw, n|
@@ -55,6 +56,18 @@ module Cybertrain
         view = SourceView.new(file, source)
         @read[source] = view
         view
+      end
+
+      # Notes where the lines come from, when the source is a file's
+      # rewritten copy (ClosureLift): per line, the line of the file.
+      def number_lines(origins)
+        @origins = origins
+        nil
+      end
+
+      # The line of the application's file that line n (1-based) is.
+      def origin_of(n)
+        n < 1 || n > @origins.size ? n : @origins[n - 1]
       end
 
       # The index of the last line of the statement that starts on line

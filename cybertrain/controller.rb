@@ -1317,8 +1317,8 @@ module Cybertrain
     # The layout an action's HTML renders in: `"layouts/application"` (the
     # configured `Cybertrain::Views.layout_name`) here, and in a controller
     # with `layout` lines the one they choose for the action. gen/controllers.rb
-    # writes the override from them, in order, the first that applies
-    # winning, else `super`:
+    # writes the override from the last of them, as in Rails, and calls
+    # `super` for an action its `only:` / `except:` leave out:
     #
     #     layout "admin", only: [:index]   # "layouts/admin" for index
     #     layout false                     # "" (no layout)

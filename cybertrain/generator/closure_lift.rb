@@ -1,0 +1,1395 @@
+require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
+require "cybertrain/generator/code_view"
+require "cybertrain/generator/inflector"
+
+module Cybertrain
+  module Gen
+    # Which closures of a declaration ClosureLift makes methods of.
+    #
+    # rule_macros: the declarations the rule is for. rule_slots: where they
+    # take a closure: "*" a positional argument, "&" the trailing block, any
+    # other word that keyword's value ("if", "with"). `if` and `unless` also
+    # take an Array of closures and names, and their closures are
+    # conditions, whose parameter is the object itself.
+    #
+    # rule_gives: what the declaration hands the other closures. :self: the
+    # object (`before_action { |c| }`); :around: the object and the rest of
+    # the chain; :argument: one value (`rescue_from(X) { |e| }`), or with two
+    # parameters the object and the value; :nothing: no parameter.
+    #
+    # rule_block_option: the keyword a trailing block's name goes under
+    # ("with" for rescue_from), "" to add it to the positional arguments.
+    class LiftRule
+      attr_reader :rule_macros, :rule_slots, :rule_gives, :rule_block_option
+
+      def initialize(rule_macros, rule_slots, rule_gives, rule_block_option = "")
+        @rule_macros = rule_macros
+        @rule_slots = rule_slots
+        @rule_gives = rule_gives
+        @rule_block_option = rule_block_option
+      end
+    end
+
+    # One closure as a method: lifted_owner the full name of the class or
+    # module it is a method of, lifted_params its parameter list ("", "e",
+    # "&action"), lifted_body its lines ("\n"-ended, as written but for
+    # `next`), lifted_line the line the closure starts on and
+    # lifted_body_line the one its body does, lifted_macro the declaration,
+    # lifted_owner_end the line of the owner's `end`.
+    class LiftedMethod
+      attr_reader :lifted_owner, :lifted_name, :lifted_params, :lifted_body, :lifted_line, :lifted_body_line,
+                  :lifted_macro, :lifted_owner_end
+
+      def initialize(lifted_owner, lifted_name, lifted_params, lifted_body, lifted_line, lifted_body_line,
+                     lifted_macro, lifted_owner_end)
+        @lifted_owner = lifted_owner
+        @lifted_name = lifted_name
+        @lifted_params = lifted_params
+        @lifted_body = lifted_body
+        @lifted_line = lifted_line
+        @lifted_body_line = lifted_body_line
+        @lifted_macro = lifted_macro
+        @lifted_owner_end = lifted_owner_end
+      end
+    end
+
+    # What ClosureLift.lift made of a file: lift_source, the file with the
+    # names in the closures' places, every line where it was; lift_methods;
+    # and lift_text, lift_source with the methods written into their classes,
+    # which is what the application loads and the scanners read.
+    class LiftResult
+      attr_reader :lift_source, :lift_methods, :lift_text, :line_origins
+
+      # line_origins: per line of lift_text, the line of the file it is from.
+      def initialize(changed, lift_source, lift_methods, lift_text, line_origins)
+        @changed = changed
+        @lift_source = lift_source
+        @lift_methods = lift_methods
+        @lift_text = lift_text
+        @line_origins = line_origins
+      end
+
+      # Whether the file has to be loaded from its rewritten copy.
+      def lift_changed?
+        @changed
+      end
+    end
+
+    # A declaration's argument as token indexes: from..to, both included,
+    # with its keyword ("" for a positional one, "*" for a splat or a block
+    # argument) and the first token of its value.
+    class LiftArg
+      attr_reader :arg_key, :arg_from, :arg_to, :arg_value
+
+      def initialize(arg_key, arg_from, arg_to, arg_value)
+        @arg_key = arg_key
+        @arg_from = arg_from
+        @arg_to = arg_to
+        @arg_value = arg_value
+      end
+    end
+
+    # A call as token indexes: its name, its arguments, the opening token of
+    # its block (-1 for none), whether the arguments are in parentheses, the
+    # last token before the block, and the token after the call.
+    class LiftCall
+      attr_reader :call_at, :call_args, :call_block, :call_paren, :call_last, :call_next
+
+      def initialize(call_at, call_args, call_block, call_paren, call_last, call_next)
+        @call_at = call_at
+        @call_args = call_args
+        @call_block = call_block
+        @call_paren = call_paren
+        @call_last = call_last
+        @call_next = call_next
+      end
+    end
+
+    # A closure's parts: the tokens before its parameters and after them
+    # (closure_open is its `{` or `do`, closure_close what closes it), and
+    # the names of its parameters.
+    class LiftClosure
+      attr_reader :closure_from, :closure_open, :closure_body, :closure_close, :closure_params
+
+      def initialize(closure_from, closure_open, closure_body, closure_close, closure_params)
+        @closure_from = closure_from
+        @closure_open = closure_open
+        @closure_body = closure_body
+        @closure_close = closure_close
+        @closure_params = closure_params
+      end
+    end
+
+    # What is open around a statement: a class, a module, or a block or
+    # class method of one. place_owner is the class's full name, place_end
+    # the token that closes what is open, place_owner_end the class's own,
+    # place_class_level whether a `def` here is a class method, and
+    # place_locals the locals a closure here can see.
+    class LiftPlace
+      attr_reader :place_owner, :place_end, :place_owner_end, :place_class_level, :place_locals
+
+      def initialize(place_owner, place_end, place_owner_end, place_class_level, place_locals)
+        @place_owner = place_owner
+        @place_end = place_end
+        @place_owner_end = place_owner_end
+        @place_class_level = place_class_level
+        @place_locals = place_locals
+      end
+    end
+
+    # A source file as tokens over the code CodeView leaves, with the token
+    # that closes each opener. token_ats are offsets in the source.
+    class LiftTokens
+      OPERATORS = %w[||= &&= === <=> ... <<~ <<- <<= **= || && == =~ => != !~ &. :: -> >= <= << >> ** += -= *= /= |= ..].freeze
+      BLOCK_WORDS = %w[class module def do begin case if unless while until for].freeze
+      MODIFIERS = %w[if unless while until].freeze
+      # A word after which `if x` opens a block; after any other it is a modifier.
+      VALUE_WORDS = %w[then do else elsif when in and or not begin ensure if unless while until case].freeze
+      CLOSERS = [")", "]", "}", "\"", "'", "`", "/"].freeze
+      # A line ending in one of these goes on.
+      OPEN_ENDS = [",", "&&", "||", "and", "or", "not", "=", "||=", "&&=", "+=", "-=", "+", "-", "*", ".", "&.", "::",
+                   "?", ":", "=>", "==", "!=", "<<", "\\", "(", "["].freeze
+      # So does one whose next line starts with one of these.
+      OPEN_STARTS = [".", "&.", "&&", "||"].freeze
+
+      attr_reader :token_words, :token_ats, :token_closes, :raw_chars, :plain_chars, :fault_line
+
+      # plain_chars: the source with its comments blank.
+      def initialize(file, source)
+        view = CodeView.of(source)
+        texts = SourceView.of(file, source)
+        code = +""
+        plain = +""
+        source.lines.each_with_index do |raw, n|
+          line = view.codes[n].to_s
+          # A division read as a regexp (`a /b`): SourceView's reading.
+          line = padded(texts.codes[n].to_s, raw) if view.misread.include?(n + 1)
+          code << line
+          plain << padded(texts.lines[n].to_s, raw)
+        end
+        @raw_chars = source.chars
+        @code_chars = code.chars
+        @plain_chars = plain.chars
+        @token_words = Array.new(0) { "" }
+        @token_ats = Array.new(0) { 0 }
+        @line_starts = Array.new(0) { 0 }
+        read_words
+        @token_closes = Array.new(@token_words.size) { -1 }
+        # The line of an `end` or a bracket that closes nothing, or of what
+        # is never closed; 0 when all match.
+        @fault_line = 0
+        match_closers
+      end
+
+      # Token i, "" before the first and after the last.
+      def word(i)
+        i < 0 || i >= @token_words.size ? "" : @token_words[i].to_s
+      end
+
+      # The offsets token i starts and ends at.
+      def from_of(i)
+        i >= @token_ats.size ? @raw_chars.size : @token_ats[i]
+      end
+
+      def to_of(i) = from_of(i) + word(i).size
+
+      # The token closing token i, -1 for none.
+      def close_of(i)
+        i < 0 || i >= @token_closes.size ? -1 : @token_closes[i]
+      end
+
+      # Whether nothing stands between tokens i and i + 1.
+      def joined?(i)
+        i >= 0 && i + 1 < @token_words.size && to_of(i) == from_of(i + 1)
+      end
+
+      # The line (1-based) of the offset `at`.
+      def line_of(at)
+        low = 0
+        high = @line_starts.size - 1
+        while low < high
+          mid = (low + high + 1) / 2
+          if @line_starts[mid] <= at
+            low = mid
+          else
+            high = mid - 1
+          end
+        end
+        low + 1
+      end
+
+      def line_start(line) = @line_starts[line - 1]
+
+      # The columns before the first character of the line.
+      def indent_on(line)
+        at = line_start(line)
+        n = 0
+        n += 1 while at + n < @raw_chars.size && (@raw_chars[at + n] == " " || @raw_chars[at + n] == "\t")
+        n
+      end
+
+      # Whether token i is a word of Ruby's own there, not a method's name
+      # (`x.class`), a Symbol (`:if`) or an option (`if:`).
+      def keyword?(i)
+        before = word(i - 1)
+        return false if (before == "." || before == "&." || before == ":") && joined?(i - 1)
+
+        before != "def" && !label?(i)
+      end
+
+      # Whether token i is an option's name, `only:`.
+      def label?(i)
+        SourceText.word_char?(word(i)[0, 1].to_s) && word(i + 1) == ":" && joined?(i) &&
+          !(word(i - 1) == ":" && joined?(i - 1))
+      end
+
+      # Whether the "\n" token i ends a statement.
+      def ends_statement?(i)
+        return false if OPEN_ENDS.include?(word(i - 1)) && !symbol_or_splat?(i - 1)
+
+        k = i
+        k += 1 while word(k) == "\n"
+        !OPEN_STARTS.include?(word(k))
+      end
+
+      # The first token of a statement: at the start of a line, with
+      # nothing left open by the line above.
+      def starts_line?(i)
+        return true if i.zero?
+        return false unless word(i - 1) == "\n"
+
+        k = i - 1
+        k -= 1 while k >= 0 && word(k) == "\n"
+        k < 0 || !OPEN_ENDS.include?(word(k)) || symbol_or_splat?(k)
+      end
+
+      # The `=` an endless method's body follows, `def` being token i; -1
+      # for a `def` that an `end` closes.
+      def endless_at(i)
+        k = i + 1
+        k += 2 if word(k + 1) == "." && joined?(k)
+        # A setter's name (`x=(v)`), then its parameters.
+        k += 1 if word(k + 1) == "=" && joined?(k) && word(k + 2) == "(" && joined?(k + 1)
+        if word(k + 1) == "("
+          close = bracket_close(k + 1)
+          return -1 if close < 0
+
+          k = close
+        end
+        word(k + 1) == "=" ? k + 1 : -1
+      end
+
+      private
+
+      # `text` at the length of raw, its line end included.
+      def padded(text, raw)
+        line = text.chomp
+        body = raw.chomp
+        line = line[0, body.size].to_s if line.size > body.size
+        "#{line}#{" " * (body.size - line.size)}#{raw[body.size, raw.size - body.size]}"
+      end
+
+      # `:*`, `(**)`, `(&)`: an operator that is a whole argument.
+      def symbol_or_splat?(i)
+        word(i - 1) == ":" && joined?(i - 1) && word(i) != ","
+      end
+
+      def read_words
+        chars = @code_chars
+        @line_starts << 0
+        i = 0
+        while i < chars.size
+          ch = chars[i].to_s
+          if ch == "\n"
+            add(ch, i)
+            @line_starts << i + 1 if i + 1 < chars.size
+            i += 1
+          elsif ch == " " || ch == "\t" || ch == "\r"
+            i += 1
+          else
+            text = token_at(chars, i)
+            add(text, i)
+            i += text.size
+          end
+        end
+        nil
+      end
+
+      def add(text, at)
+        @token_words << text
+        @token_ats << at
+        nil
+      end
+
+      def token_at(chars, i)
+        ch = chars[i].to_s
+        out = +""
+        k = i
+        while chars[k] == "@" || (k == i && ch == "$")
+          out << chars[k].to_s
+          k += 1
+        end
+        while k < chars.size && SourceText.word_char?(chars[k].to_s)
+          out << chars[k].to_s
+          k += 1
+        end
+        if out != ""
+          mark = chars[k].to_s
+          out << mark if (mark == "?" || mark == "!") && chars[k + 1] != "="
+          return out
+        end
+        return "?#{chars[i + 1]}" if character_at?(chars, i)
+
+        three = "#{ch}#{chars[i + 1]}#{chars[i + 2]}"
+        OPERATORS.each { |op| return op if three.start_with?(op) }
+        ch
+      end
+
+      # Whether `?}` at i is a character, not a ternary's `?`.
+      def character_at?(chars, i)
+        return false unless chars[i] == "?"
+
+        before = i.zero? ? " " : chars[i - 1].to_s
+        what = chars[i + 1].to_s
+        " \n([{,=".include?(before) && !["", " ", "\n", "\\"].include?(what) && !SourceText.word_char?(chars[i + 2].to_s)
+      end
+
+      # The bracket closing token i, before token_closes is filled.
+      def bracket_close(i)
+        depth = 0
+        k = i
+        while k < @token_words.size
+          w = word(k)
+          depth += 1 if w == "(" || w == "[" || w == "{"
+          depth -= 1 if w == ")" || w == "]" || w == "}"
+          return k if depth.zero?
+
+          k += 1
+        end
+        -1
+      end
+
+      # Whether the keyword at i opens something an `end` closes.
+      def opens?(i)
+        w = word(i)
+        return false unless BLOCK_WORDS.include?(w) && keyword?(i)
+        return endless_at(i) < 0 if w == "def"
+        return true unless MODIFIERS.include?(w)
+
+        at = i - 1
+        # A line carried on by a backslash.
+        at -= 2 while word(at) == "\n" && word(at - 1) == "\\"
+        before = word(at)
+        return true if before == "" || before == "\n"
+        return VALUE_WORDS.include?(before) && keyword?(at) if SourceText.word_char?(before[before.size - 1, 1].to_s)
+        return false if before.size > 1 && (before.end_with?("?") || before.end_with?("!"))
+
+        !CLOSERS.include?(before)
+      end
+
+      def match_closers
+        open = Array.new(0) { 0 }
+        # The `while x do` whose `do` is still to come.
+        waiting = -1
+        i = 0
+        while i < @token_words.size
+          w = word(i)
+          if w == "(" || w == "[" || w == "{"
+            open << i
+          elsif w == ")" || w == "]" || w == "}"
+            want = w == ")" ? "(" : (w == "]" ? "[" : "{")
+            return note_unmatched(i) if open.empty? || word(open.last) != want
+
+            @token_closes[open.pop] = i
+          elsif w == "\n"
+            waiting = -1 unless waiting >= 0 && OPEN_ENDS.include?(word(i - 1))
+          elsif w == "do" && keyword?(i) && waiting >= 0 && !open.empty? && open.last == waiting
+            waiting = -1
+          elsif w == "end" && keyword?(i)
+            return note_unmatched(i) if open.empty? || ["(", "[", "{"].include?(word(open.last))
+
+            @token_closes[open.pop] = i
+          elsif opens?(i)
+            open << i
+            waiting = i if w == "while" || w == "until" || w == "for"
+          end
+          i += 1
+        end
+        note_unmatched(open.last) unless open.empty?
+        nil
+      end
+
+      def note_unmatched(i)
+        @fault_line = line_of(from_of(i))
+        nil
+      end
+    end
+
+    # Makes methods of the closures in a class body's declarations
+    # (docs/design.md D262): `before_action -> { authorize :x }, only: :show`
+    # becomes `before_action :before_action_l3__posts_controller, only: :show`
+    # and a private method of that name with the closure's body. Spinel
+    # refuses a class body's closure that calls a method without a receiver,
+    # and cannot run a stored block with another `self`, so the application
+    # loads the rewritten file (gen/lifted/**, gen/concerns/**) in place of
+    # the one in app/, and every scanner reads that one: it sees names only.
+    #
+    # The contract, for any class body (a controller's, a concern's, a
+    # model's):
+    #
+    # - `lift(file, source, macros)`: `file` is the path a refusal names,
+    #   `macros` an Array of LiftRule, one per kind of declaration. For a
+    #   model: `LiftRule.new(%w[after_create_commit before_save], %w[* & if
+    #   unless], :self)`, `LiftRule.new(%w[validates], %w[if unless], :self)`.
+    # - What a rule has no slot for is refused (`only: -> { }`), and so is a
+    #   closure inside another expression. Closures of declarations no rule
+    #   names stay as they are (`scope :x, -> { }`).
+    # - A closure is `-> { }`, `->(x) { }`, `-> do end`, `lambda { }`, `proc
+    #   { }`, `Proc.new { }` or a trailing block, on one or several lines.
+    #   The declaration starts a line, in the class body, in a block of it
+    #   (`included do`) or in a class method; those of an instance method are
+    #   not declarations.
+    # - `with_options ... do` is taken apart whatever the macros: its options
+    #   go to each declaration in it that does not give them.
+    # - The body is kept as written, comments and heredocs included. A
+    #   parameter that is the object becomes a local set to `self`, the one of
+    #   an :argument rule the method's, an :around rule's second one the
+    #   method's block. `next` in the closure's own body becomes `return`.
+    # - Refused, with file and line, as nothing a method can do: a local of
+    #   the code around the closure, `break`, `it` and `_1`, a condition's
+    #   `next value`, more parameters than the declaration gives.
+    # - The answer's lift_source has every line where it was. lift_text adds
+    #   the methods right before their class's `end`, private;
+    #   line_origins has the file's line of each of its lines.
+    # - lift_changed? is false when there was nothing to do; lift_text is
+    #   then the source, and the file is loaded from app/.
+    # - A method's name has its declaration, line and class in it, so that
+    #   neither a parent's, a subclass's nor a concern's can meet it.
+    class ClosureLift
+      CONDITIONS = %w[if unless].freeze
+      WITH_OPTIONS = "with_options"
+      NOT_STATEMENTS = %w[if unless while until case begin def class module end return for self super yield].freeze
+
+      # @param file [String] the path refusals name
+      # @param source [String]
+      # @param macros [Array<LiftRule>]
+      # @return [LiftResult]
+      # @raise [ArgumentError] "<file>:<line>: ..." for what cannot be lifted
+      def self.lift(file, source, macros)
+        return unchanged(source) unless worth_reading?(source, macros)
+
+        names = Array.new(0) { "" }
+        first = ClosureLift.new(file, source, macros)
+        first.lift_closures(names)
+        text = first.edited
+        methods = first.lifted
+        # One with_options at a time, the outermost first: a nested one gets
+        # the outer one's options as any other declaration does.
+        while text.include?(WITH_OPTIONS)
+          pass = ClosureLift.new(file, text, macros)
+          break unless pass.expand_first_with_options
+
+          text = pass.edited
+        end
+        return unchanged(source) if text == source
+
+        with_methods(file, text, methods)
+      end
+
+      # An empty list of rules, and of methods (a new Array each call): the
+      # one place that spells the element type out for the compiler.
+      def self.no_rules
+        Array.new(0) { LiftRule.new([""], [""], :self) }
+      end
+
+      def self.no_methods
+        Array.new(0) { LiftedMethod.new("", "", "", "", 0, 0, "", 0) }
+      end
+
+      def self.unchanged(source)
+        LiftResult.new(false, source, no_methods, source, Array.new(0) { 0 })
+      end
+
+      # Whether the source has a declaration and something to lift at all.
+      def self.worth_reading?(source, macros)
+        return false if !CodeView.of(source).unclosed.empty?
+        return true if source.include?(WITH_OPTIONS)
+        return false unless source.include?("{") || source.include?("do")
+
+        macros.each { |rule| rule.rule_macros.each { |name| return true if source.include?(name) } }
+        false
+      end
+
+      # lift_text: `text` with each class's methods before its `end`.
+      def self.with_methods(file, text, methods)
+        out = +""
+        origins = Array.new(0) { 0 }
+        text.lines.each_with_index do |line, n|
+          own = no_methods
+          methods.each { |m| own << m if m.lifted_owner_end == n + 1 }
+          unless own.empty?
+            pad = " " * (SourceText.indent_of(line) + 2)
+            out << "\n#{pad}private\n"
+            origins << own[0].lifted_line
+            origins << own[0].lifted_line
+          end
+          own.each { |m| add_method(file, m, pad.to_s, out, origins) }
+          out << line
+          origins << n + 1
+        end
+        LiftResult.new(true, text, methods, out, origins)
+      end
+
+      def self.add_method(file, method, pad, out, origins)
+        out << "\n#{pad}# #{file}:#{method.lifted_line} (#{method.lifted_macro})\n"
+        params = method.lifted_params == "" ? "" : "(#{method.lifted_params})"
+        out << "#{pad}def #{method.lifted_name}#{params}\n"
+        3.times { origins << method.lifted_line }
+        method.lifted_body.lines.each_with_index do |line, k|
+          out << line
+          origins << method.lifted_body_line + k
+        end
+        out << "#{pad}end\n"
+        origins << method.lifted_line
+        nil
+      end
+
+      attr_reader :lifted
+
+      def initialize(file, source, macros)
+        @file = file
+        @macros = macros
+        @tokens = LiftTokens.new(file, source)
+        @lifted = ClosureLift.no_methods
+        @edit_froms = Array.new(0) { 0 }
+        @edit_tos = Array.new(0) { 0 }
+        @edit_texts = Array.new(0) { "" }
+        # The parameters of the with_options blocks: `o.before_action :a`.
+        @receivers = Array.new(0) { "" }
+        # The first token of the last endless class method's body.
+        @endless_body = -1
+      end
+
+      # Lifts every closure of the file; `names` collects the methods' names.
+      def lift_closures(names)
+        places = Array.new(0) { LiftPlace.new("", 0, 0, false, Array.new(0) { "" }) }
+        i = 0
+        refuse_unmatched if @tokens.fault_line > 0
+        while i < @tokens.token_words.size
+          places.pop while !places.empty? && places.last.place_end >= 0 && i >= places.last.place_end
+          i = read_at(i, places, names)
+        end
+        nil
+      end
+
+      # A file whose classes and blocks gen cannot match up has none lifted:
+      # refused when a declaration has a closure.
+      def refuse_unmatched
+        @tokens.token_words.size.times do |i|
+          next unless @tokens.starts_line?(i)
+
+          at = declaration_at(i)
+          next if at < 0
+
+          k = at + 1
+          k += 1 until ["\n", "", "{", "do", "->", "lambda", "proc"].include?(word(k))
+          next if word(k) == "\n" || word(k) == ""
+
+          refuse(line_at(at), "gen cannot make a method of this block: what line #{@tokens.fault_line} opens or " \
+                              "closes has no counterpart it finds")
+        end
+        nil
+      end
+
+      # The source with the edits made, every line where it was: what a cut
+      # leaves of its last line moves up to its first.
+      def edited
+        raw = @tokens.raw_chars
+        out = +""
+        owed = 0
+        at = 0
+        k = 0
+        while at < raw.size || k < @edit_froms.size
+          if k < @edit_froms.size && at >= @edit_froms[k]
+            out << @edit_texts[k].to_s
+            while at < @edit_tos[k]
+              owed += 1 if raw[at] == "\n"
+              at += 1
+            end
+            k += 1
+          else
+            if raw[at] == "\n" && owed > 0
+              out << ("\n" * owed)
+              owed = 0
+            end
+            out << raw[at].to_s
+            at += 1
+          end
+        end
+        out << ("\n" * owed) if owed > 0
+        out
+      end
+
+      # Takes the first with_options block of a class body apart; false when
+      # there is none.
+      def expand_first_with_options
+        at = first_with_options
+        return false if at < 0
+
+        call = call_at(at)
+        line = line_at(at)
+        if call.call_block < 0
+          refuse(line, "gen reads with_options only with a block: with_options only: :show do ... end")
+        end
+        keys = Array.new(0) { "" }
+        texts = Array.new(0) { "" }
+        call.call_args.each do |arg|
+          if arg.arg_key == "" || arg.arg_key == "*"
+            refuse(line, "gen reads the options of with_options only where they are written out: with_options only: " \
+                         ":show, if: :admin? do")
+          end
+          keys << arg.arg_key
+          texts << plain_text(arg.arg_from, arg.arg_to)
+        end
+        open = call.call_block
+        close = @tokens.close_of(open)
+        if line_at(open) == line_at(close) || !@tokens.starts_line?(close) || !ends_line?(close)
+          refuse(line, "write the block of with_options over several lines, a declaration on each and the end alone " \
+                       "on the last")
+        end
+        params = Array.new(0) { "" }
+        body = read_pipes(open, params, line)
+        cut_lines(line, line_at(body))
+        add_options(body, close, params.empty? ? "" : params[0].to_s, keys, texts)
+        cut_lines(line_at(close), line_at(close))
+        true
+      end
+
+      private
+
+      def refuse(line, why)
+        msg = "#{@file}:#{line}: #{why}"
+        raise ArgumentError, msg
+      end
+
+      def word(i) = @tokens.word(i)
+
+      def line_at(i) = @tokens.line_of(@tokens.from_of(i))
+
+      # Notes an edit, in the order of the source; of two at one offset the
+      # first noted comes first.
+      def edit(from, to, text)
+        k = @edit_froms.size
+        k -= 1 while k > 0 && @edit_froms[k - 1] > from
+        @edit_froms.insert(k, from)
+        @edit_tos.insert(k, to)
+        @edit_texts.insert(k, text)
+        nil
+      end
+
+      # Blanks whole lines, their ends kept.
+      def cut_lines(first, last)
+        line = first
+        while line <= last
+          from = @tokens.line_start(line)
+          to = from
+          to += 1 while to < @tokens.raw_chars.size && @tokens.raw_chars[to] != "\n"
+          edit(from, to, "")
+          line += 1
+        end
+        nil
+      end
+
+      # The source of tokens from..to on one line, without comments.
+      def plain_text(from, to)
+        text = @tokens.plain_chars[@tokens.from_of(from), @tokens.to_of(to) - @tokens.from_of(from)].join
+        out = Array.new(0) { "" }
+        text.lines.each { |line| out << line.strip unless line.strip == "" }
+        out.join(" ")
+      end
+
+      # Whether only the line's end follows token i.
+      def ends_line?(i) = word(i + 1) == "\n" || word(i + 1) == ""
+
+      # Reads the token i of a class body and answers the next one to read.
+      def read_at(i, places, names)
+        w = word(i)
+        return i + 1 if w == "\n"
+
+        if (w == "class" || w == "module") && @tokens.keyword?(i) && @tokens.close_of(i) >= 0
+          return open_class(i, places)
+        end
+        return read_def(i, places) if w == "def" && @tokens.keyword?(i)
+        return i + 1 if places.empty?
+
+        note_local(i, places.last)
+        if (w == "do" || w == "{") && @tokens.close_of(i) >= 0
+          params = Array.new(0) { "" }
+          pipes(i, params)
+          place = places.last
+          places << LiftPlace.new(place.place_owner, @tokens.close_of(i), place.place_owner_end,
+                                  place.place_class_level || word(i - 1) == "class_methods",
+                                  place.place_locals + params)
+          return i + 1
+        end
+        return i + 1 unless @tokens.starts_line?(i) || i == @endless_body
+
+        at = declaration_at(i)
+        at < 0 ? i + 1 : read_declaration(at, places.last, names)
+      end
+
+      # The token of the declaration a statement at i calls (after `self.` or
+      # a with_options block's parameter), -1 when it calls none.
+      def declaration_at(i)
+        at = i
+        at += 2 if word(i + 1) == "." && (word(i) == "self" || @receivers.include?(word(i)))
+        name = word(at)
+        return -1 unless name == WITH_OPTIONS || !rule_for(name).nil?
+        return at if word(at + 1) == "{" || word(at + 1) == "do" || word(at + 1) == "(" || @tokens.label?(at + 1)
+
+        # A local or a call without arguments (`layout = x`, `layout`).
+        code = "#{name} #{plain_text(at + 1, at + 1)}"
+        code = "#{name} ::" if word(at + 1) == "::"
+        code = "#{name} *x" if word(at + 1) == "*" || word(at + 1) == "**"
+        code = "#{name} [" if word(at + 1) == "["
+        Unread.macro_at(code, [name]) == "" ? -1 : at
+      end
+
+      def rule_for(name)
+        @macros.each { |rule| return rule if rule.rule_macros.include?(name) }
+        nil
+      end
+
+      # Enters `class X`, `module X` or `class << self`.
+      def open_class(i, places)
+        close = @tokens.close_of(i)
+        if word(i + 1) == "<<"
+          return i + 1 if places.empty?
+
+          place = places.last
+          places << LiftPlace.new(place.place_owner, close, place.place_owner_end, true, Array.new(0) { "" })
+          return i + 2
+        end
+        k = i + 1
+        name = +""
+        while SourceText.word_char?(word(k)[0, 1].to_s) || word(k) == "::"
+          name << word(k)
+          k += 1
+          break unless @tokens.joined?(k - 1)
+        end
+        owner = name
+        unless places.empty? || places.last.place_owner == ""
+          owner = "#{places.last.place_owner}::#{name}"
+        end
+        places << LiftPlace.new(owner, close, close, false, Array.new(0) { "" })
+        # `class X < Y; ...; end` and the superclass are not declarations.
+        k += 1 while word(k) != "\n" && word(k) != ";" && word(k) != "" && k < close
+        k
+      end
+
+      # An instance method is passed over; a class method is read as the
+      # class body is, its parameters among the locals.
+      def read_def(i, places)
+        close = @tokens.close_of(i)
+        endless = close < 0 ? @tokens.endless_at(i) : -1
+        own = word(i + 1) == "self" && word(i + 2) == "."
+        if places.empty? || !(own || places.last.place_class_level)
+          return close + 1 if close >= 0
+
+          return endless < 0 ? i + 1 : statement_end(endless + 1)
+        end
+        k = own ? i + 3 : i + 1
+        locals = Array.new(0) { "" }
+        k = read_params(k + 1, locals) if word(k + 1) == "("
+        place = places.last
+        if endless >= 0
+          places << LiftPlace.new(place.place_owner, statement_end(endless + 1), place.place_owner_end, false, locals)
+          @endless_body = endless + 1
+          return endless + 1
+        end
+        places << LiftPlace.new(place.place_owner, close, place.place_owner_end, false, locals)
+        k + 1
+      end
+
+      # The names of a method's parameters in the parentheses token i opens;
+      # answers the token closing them.
+      def read_params(i, locals)
+        close = @tokens.close_of(i)
+        k = i
+        while k < close
+          w = word(k)
+          if k == i || w == ","
+            n = k + 1
+            n += 1 while word(n) == "\n" || word(n) == "*" || word(n) == "**" || word(n) == "&"
+            locals << word(n) if SourceText.word_char?(word(n)[0, 1].to_s)
+          end
+          k = w != "(" && @tokens.close_of(k) > k ? @tokens.close_of(k) : k + 1
+        end
+        close
+      end
+
+      # Notes a local the class body assigns at token i (`limit = 5`).
+      def note_local(i, place)
+        w = word(i)
+        return nil unless (w >= "a" && w < "{") || w.start_with?("_")
+
+        after = word(i + 1)
+        return nil unless after == "=" || after == "||=" || (after == "," && @tokens.starts_line?(i))
+        return nil if word(i - 1) == "." || (word(i - 1) == ":" && @tokens.joined?(i - 1))
+
+        place.place_locals << w unless place.place_locals.include?(w)
+        nil
+      end
+
+      # The token after the statement token i is in.
+      def statement_end(i)
+        k = i
+        while k < @tokens.token_words.size
+          return k if word(k) == ";" || (word(k) == "\n" && @tokens.ends_statement?(k))
+
+          k = @tokens.close_of(k) > k ? @tokens.close_of(k) + 1 : k + 1
+        end
+        k
+      end
+
+      # The call whose name is token `at`.
+      def call_at(at)
+        paren = word(at + 1) == "(" && @tokens.joined?(at)
+        return paren_call(at) if paren
+
+        k = at + 1
+        last = at
+        block = -1
+        while k < @tokens.token_words.size
+          w = word(k)
+          break if w == ";" || (w == "\n" && @tokens.ends_statement?(k))
+          break if %w[if unless while until rescue and or end].include?(w) && @tokens.keyword?(k)
+
+          if (w == "do" && @tokens.keyword?(k)) || (w == "{" && k == at + 1)
+            block = k
+            break
+          end
+          closure = closure_at(k)
+          if !closure.nil? && !(word(closure.closure_open) == "do" && word(k) != "->")
+            last = closure.closure_close
+          elsif @tokens.close_of(k) > k
+            last = @tokens.close_of(k)
+          elsif w != "\n"
+            last = k
+          end
+          k = last > k ? last + 1 : k + 1
+        end
+        after = block < 0 ? k : @tokens.close_of(block) + 1
+        LiftCall.new(at, split_args(at + 1, last), block, false, last, after)
+      end
+
+      def paren_call(at)
+        close = @tokens.close_of(at + 1)
+        block = close + 1
+        block = -1 unless word(block) == "{" || (word(block) == "do" && @tokens.keyword?(block))
+        after = block < 0 ? close + 1 : @tokens.close_of(block) + 1
+        LiftCall.new(at, split_args(at + 2, close - 1), block, true, close, after)
+      end
+
+      # The arguments of tokens from..to, split at the commas between them.
+      def split_args(from, to)
+        args = Array.new(0) { LiftArg.new("", 0, 0, 0) }
+        start = from
+        k = from
+        while k <= to
+          if word(k) == ","
+            add_arg(args, start, k - 1)
+            start = k + 1
+          end
+          closure = closure_at(k)
+          if !closure.nil?
+            k = closure.closure_close + 1
+          elsif @tokens.close_of(k) > k
+            k = @tokens.close_of(k) + 1
+          else
+            k += 1
+          end
+        end
+        add_arg(args, start, to)
+        args
+      end
+
+      def add_arg(args, from, to)
+        from += 1 while from <= to && word(from) == "\n"
+        to -= 1 while to >= from && word(to) == "\n"
+        return nil if from > to
+
+        key = ""
+        value = from
+        if @tokens.label?(from)
+          key = word(from)
+          value = from + 2
+        elsif word(from) == ":" && word(from + 2) == "=>"
+          key = word(from + 1)
+          value = from + 3
+        elsif word(from) == "*" || word(from) == "**" || word(from) == "&"
+          key = "*"
+        end
+        value += 1 while word(value) == "\n"
+        args << LiftArg.new(key, from, to, value)
+        nil
+      end
+
+      # The closure token k begins, nil when it begins none.
+      def closure_at(k)
+        w = word(k)
+        params = Array.new(0) { "" }
+        if w == "->"
+          open = k + 1
+          if word(open) == "("
+            open = read_params(open, params) + 1
+          else
+            while SourceText.word_char?(word(open)[0, 1].to_s) && word(open) != "do"
+              params << word(open)
+              open += 1
+              open += 1 if word(open) == ","
+            end
+          end
+          return nil if @tokens.close_of(open) < 0
+
+          return LiftClosure.new(k, open, open + 1, @tokens.close_of(open), params)
+        end
+        open = k + 1
+        if w == "Proc" && word(k + 1) == "." && word(k + 2) == "new"
+          open = k + 3
+        elsif w != "lambda" && w != "proc"
+          return nil
+        end
+        return nil if word(k - 1) == "." || @tokens.label?(k)
+        return nil unless (word(open) == "{" || word(open) == "do") && @tokens.close_of(open) >= 0
+
+        body = pipes(open, params)
+        LiftClosure.new(k, open, body, @tokens.close_of(open), params)
+      end
+
+      # The parameters after the `{` or `do` token `open`; answers the first
+      # token of the body.
+      def pipes(open, params)
+        return open + 2 if word(open + 1) == "||"
+        return open + 1 unless word(open + 1) == "|"
+
+        k = open + 2
+        name = +""
+        while word(k) != "|" && word(k) != "" && word(k) != "\n"
+          if word(k) == ","
+            params << name
+            name = +""
+          else
+            name << word(k)
+          end
+          k += 1
+        end
+        params << name unless name == ""
+        k + 1
+      end
+
+      # Lifts the closures of the declaration at token `at`; answers the
+      # token to read next.
+      def read_declaration(at, place, names)
+        macro = word(at)
+        block = call_at(at)
+        options = macro == WITH_OPTIONS
+        rule = options ? LiftRule.new([WITH_OPTIONS], CONDITIONS, :self) : rule_for(macro)
+        block.call_args.each { |arg| lift_argument(arg, rule, macro, place, names) }
+        return note_receiver(block) if options
+
+        lift_block(block, rule, macro, place, names) if block.call_block >= 0
+        # Nothing else on the statement is a declaration.
+        block.call_next
+      end
+
+      # Reads on inside a with_options block.
+      def note_receiver(call)
+        return call.call_next if call.call_block < 0
+
+        params = Array.new(0) { "" }
+        pipes(call.call_block, params)
+        @receivers << params[0].to_s unless params.empty?
+        call.call_block
+      end
+
+      def closures_in?(from, to)
+        k = from
+        while k <= to
+          return true unless closure_at(k).nil?
+
+          k += 1
+        end
+        false
+      end
+
+      def lift_argument(arg, rule, macro, place, names)
+        return nil unless closures_in?(arg.arg_from, arg.arg_to)
+
+        line = line_at(arg.arg_from)
+        slot = arg.arg_key == "" ? "*" : arg.arg_key
+        unless rule.rule_slots.include?(slot) && arg.arg_key != "*"
+          where = arg.arg_key == "" ? "as an argument" : "in #{arg.arg_key}:"
+          refuse(line, "gen makes no method of a lambda #{where} of #{macro}; write a method and give its name")
+        end
+        closure = closure_at(arg.arg_value)
+        if !closure.nil? && closure.closure_close == arg.arg_to
+          lift_closure(closure, rule, macro, slot, place, names)
+          return nil
+        end
+        list = CONDITIONS.include?(slot) && word(arg.arg_value) == "[" && @tokens.close_of(arg.arg_value) == arg.arg_to
+        found = list
+        if list
+          split_args(arg.arg_value + 1, arg.arg_to - 1).each do |item|
+            closure = closure_at(item.arg_value)
+            if !closure.nil? && closure.closure_close == item.arg_to
+              lift_closure(closure, rule, macro, slot, place, names)
+            elsif closures_in?(item.arg_from, item.arg_to)
+              found = false
+            end
+          end
+        end
+        return nil if found
+
+        refuse(line, "gen makes a method of a lambda only where #{macro} takes it whole (#{slot == "*" ? "" : "#{slot}: "}" \
+                     "-> { ... }), not inside another expression")
+      end
+
+      def lift_closure(closure, rule, macro, slot, place, names)
+        name = method_of(closure, rule, macro, slot, place, names)
+        edit(@tokens.from_of(closure.closure_from), @tokens.to_of(closure.closure_close), ":#{name}")
+      end
+
+      # A trailing block: its name goes after the positional arguments, or
+      # under the rule's option at the end.
+      def lift_block(call, rule, macro, place, names)
+        line = line_at(call.call_block)
+        if word(call.call_last) == "lambda" || word(call.call_last) == "proc"
+          refuse(line, "Ruby gives this do ... end to #{macro}, not to #{word(call.call_last)}; write -> do ... end")
+        end
+        refuse(line, "#{macro} takes no block") unless rule.rule_slots.include?("&")
+        option = rule.rule_block_option
+        call.call_args.each do |arg|
+          refuse(line, "#{macro} is given both #{option}: and a block; keep one") if option != "" && arg.arg_key == option
+        end
+        params = Array.new(0) { "" }
+        body = pipes(call.call_block, params)
+        closure = LiftClosure.new(call.call_block, call.call_block, body, @tokens.close_of(call.call_block), params)
+        name = method_of(closure, rule, macro, "&", place, names)
+        insert_argument(call, option == "" ? ":#{name}" : "#{option}: :#{name}", option == "")
+        # `before_action() { }` keeps its parentheses.
+        edit(@tokens.to_of(call.call_last), @tokens.to_of(closure.closure_close), "")
+      end
+
+      # Writes an argument into a call: after the positional ones, or last
+      # (but before a splat, which may give the same option, and a block
+      # argument).
+      def insert_argument(call, text, positional)
+        before = call.call_args.size
+        call.call_args.each_with_index do |arg, k|
+          next if before < call.call_args.size
+
+          before = k if arg.arg_key == "*" && word(arg.arg_from) != "*"
+          before = k if positional && arg.arg_key != "" && arg.arg_key != "*"
+        end
+        if before < call.call_args.size
+          at = @tokens.from_of(call.call_args[before].arg_from)
+          edit(at, at, "#{text}, ")
+        elsif before > 0
+          at = @tokens.to_of(call.call_args[before - 1].arg_to)
+          edit(at, at, ", #{text}")
+        elsif call.call_paren
+          at = @tokens.to_of(call.call_at + 1)
+          edit(at, at, text)
+        else
+          at = @tokens.to_of(call.call_at)
+          edit(at, at, " #{text}")
+        end
+        nil
+      end
+
+      # Adds the LiftedMethod of a closure; answers its name.
+      def method_of(closure, rule, macro, slot, place, names)
+        line = line_at(closure.closure_from)
+        condition = CONDITIONS.include?(slot)
+        gives = condition ? :self : rule.rule_gives
+        check_shape(closure, macro, line)
+        owner_line = line_at(place.place_owner_end)
+        if !@tokens.starts_line?(place.place_owner_end) || owner_line == line
+          refuse(line, "gen makes a method of this block only in a class whose `end` is on a line of its own")
+        end
+        locals = Array.new(0) { "" }
+        params = method_params(closure, gives, macro, line, locals)
+        check_locals(closure, place, macro)
+        body = body_of(closure, condition, macro, line)
+        first = line_at(closure.closure_open)
+        # A body below its opening line starts on the next one.
+        if body.start_with?("\n")
+          body = body[1, body.size - 1].to_s
+          first += 1
+        end
+        pad = " " * (@tokens.indent_on(owner_line) + 4)
+        body = "#{pad}#{body.lstrip}" unless first > line_at(closure.closure_open)
+        body = "#{body.rstrip}\n"
+        body = "" if body.strip == ""
+        head = +""
+        locals.each { |local| head << "#{pad}#{local} = self\n" if names_word?(body, local) }
+        name = unused_name(macro, slot, line, place.place_owner, names)
+        @lifted << LiftedMethod.new(place.place_owner, name, params, "#{head}#{body}", line,
+                                    first - head.count("\n"), macro, owner_line)
+        name
+      end
+
+      def unused_name(macro, slot, line, owner, names)
+        what = CONDITIONS.include?(slot) ? "#{macro}_#{slot}" : macro
+        tail = Inflector.underscore(owner).split("/").join("__")
+        name = "#{what}_l#{line}__#{tail}"
+        k = 2
+        while names.include?(name)
+          name = "#{what}_l#{line}_#{k}__#{tail}"
+          k += 1
+        end
+        names << name
+        name
+      end
+
+      # Refuses a block whose `end` is not where the eye looks for it: a
+      # sign that its lines were not read as Ruby reads them.
+      def check_shape(closure, macro, line)
+        last = line_at(closure.closure_close)
+        return nil if last == line_at(closure.closure_open) || word(closure.closure_close) != "end"
+
+        indent = @tokens.indent_on(last)
+        aligned = indent == @tokens.indent_on(line_at(closure.closure_open)) ||
+                  indent == @tokens.indent_on(statement_line(closure.closure_from))
+        return nil if aligned && @tokens.starts_line?(closure.closure_close)
+
+        refuse(line, "write the `end` of this block of #{macro} on a line of its own, at the indentation of the line " \
+                     "that opens it")
+      end
+
+      # The line the statement of token i starts on.
+      def statement_line(i)
+        k = i
+        k -= 1 while k > 0 && !@tokens.starts_line?(k)
+        line_at(k)
+      end
+
+      # The parameters of the method, the closure's others in `locals`.
+      def method_params(closure, gives, macro, line, locals)
+        given = closure.closure_params
+        most = { self: 1, around: 2, argument: 2, nothing: 0 }.fetch(gives, 0)
+        given.each do |name|
+          next if name != "" && SourceText.word_at(name, 0) == name && !(name[0, 1] >= "0" && name[0, 1] <= "9")
+
+          refuse(line, "gen reads only plain names as the parameters of a block of #{macro} (got #{name})")
+        end
+        if given.size > most
+          takes = most == 0 ? "no parameter" : (most == 1 ? "one parameter" : "two parameters")
+          refuse(line, "a block of #{macro} takes #{takes} here (got #{given.join(", ")})")
+        end
+        return "" if given.empty?
+
+        if gives == :argument
+          locals << given[0] if given.size == 2
+          return given.last.to_s
+        end
+        locals << given[0]
+        given.size == 2 ? "&#{given[1]}" : ""
+      end
+
+      # Refuses a local of the code around: a method cannot see it.
+      def check_locals(closure, place, macro)
+        k = closure.closure_body
+        while k < closure.closure_close
+          w = word(k)
+          outer = place.place_locals.include?(w) && !closure.closure_params.include?(w) &&
+                  word(k - 1) != "." && word(k - 1) != "&." && !(word(k - 1) == ":" && @tokens.joined?(k - 1)) &&
+                  !@tokens.label?(k) && !(word(k + 1) == "(" && @tokens.joined?(k))
+          if outer
+            refuse(line_at(k), "this block of #{macro} reads #{w}, a local of the code around it, which the method gen " \
+                               "makes of the block cannot; write a method, or keep the value in a constant")
+          end
+          k += 1
+        end
+        nil
+      end
+
+      # The closure's body as the method's: as written, `next` of its own
+      # level a `return`.
+      def body_of(closure, condition, macro, line)
+        first = closure.closure_body
+        last = closure.closure_close
+        refuse_late_heredoc(closure, macro, line)
+        raw = @tokens.raw_chars
+        out = +""
+        at = @tokens.to_of(first - 1)
+        k = first
+        while k < last
+          w = word(k)
+          if w == "next" && @tokens.keyword?(k)
+            if condition && !["\n", ";", "if", "unless", "end", "}"].include?(word(k + 1))
+              refuse(line_at(k), "`next` with a value in a condition of #{macro} is not read; write the condition as " \
+                                 "one expression, or a method")
+            end
+            out << raw[at, @tokens.from_of(k) - at].join << "return"
+            at = @tokens.to_of(k)
+          elsif (w == "break" || w == "redo") && @tokens.keyword?(k)
+            refuse(line_at(k), "`#{w}` cannot leave this block of #{macro}; write next")
+          elsif closure.closure_params.empty? && unnamed_param?(k)
+            refuse(line_at(k), "name the parameter of this block of #{macro} (#{w} is not read)")
+          end
+          k = next_own(k)
+        end
+        out << raw[at, @tokens.from_of(last) - at].join
+        out
+      end
+
+      # The token after k in the same block: a nested block, lambda, loop or
+      # method is stepped over, an `if` or a bracket is not.
+      def next_own(k)
+        closure = closure_at(k)
+        return closure.closure_close + 1 unless closure.nil?
+
+        close = @tokens.close_of(k)
+        return k + 1 if close < 0
+
+        w = word(k)
+        return close + 1 if %w[do while until for def class module].include?(w)
+        return close + 1 if w == "{"
+
+        k + 1
+      end
+
+      # `it` or `_1`, a parameter of the block that has none written.
+      def unnamed_param?(k)
+        w = word(k)
+        return true if w.size == 2 && w.start_with?("_") && w[1, 1] >= "1" && w[1, 1] <= "9"
+
+        w == "it" && @tokens.keyword?(k) && !SourceText.word_char?(word(k + 1)[0, 1].to_s) && word(k + 1) != "=" &&
+          word(k + 1) != "("
+      end
+
+      # A heredoc opened on the block's last line has its text below the
+      # block's end, where the method would not find it.
+      def refuse_late_heredoc(closure, macro, line)
+        last = line_at(closure.closure_close)
+        k = closure.closure_close - 1
+        while k >= closure.closure_body && line_at(k) == last
+          opener = word(k) == "<<~" || word(k) == "<<-" || (word(k) == "<<" && heredoc_tag?(k + 1))
+          if opener && @tokens.joined?(k)
+            refuse(line, "the text of the heredoc is below the end of this block of #{macro}; write the block as do ... " \
+                         "end over several lines")
+          end
+          k -= 1
+        end
+        nil
+      end
+
+      def heredoc_tag?(k)
+        first = word(k)[0, 1].to_s
+        first == "\"" || first == "'" || (first >= "A" && first <= "Z")
+      end
+
+      # Whether `text` has the word (a heredoc's too, so it may only be text).
+      def names_word?(text, name)
+        at = text.index(name)
+        until at.nil?
+          before = at.zero? ? "" : text[at - 1, 1].to_s
+          return true if !SourceText.word_char?(before) && SourceText.word_at(text, at) == name
+
+          at = text.index(name, at + 1)
+        end
+        false
+      end
+
+      # The first with_options a class body (not an instance method) calls.
+      def first_with_options
+        found = -1
+        places = Array.new(0) { LiftPlace.new("", 0, 0, false, Array.new(0) { "" }) }
+        i = 0
+        while i < @tokens.token_words.size && found < 0
+          places.pop while !places.empty? && places.last.place_end >= 0 && i >= places.last.place_end
+          if word(i) == WITH_OPTIONS && !places.empty? && @tokens.starts_line?(i) && declaration_at(i) == i
+            found = i
+          elsif word(i) == "def" || word(i) == "class" || word(i) == "module" || !places.empty?
+            i = step_over(i, places)
+          else
+            i += 1
+          end
+        end
+        found
+      end
+
+      # read_at without lifting.
+      def step_over(i, places)
+        w = word(i)
+        return open_class(i, places) if (w == "class" || w == "module") && @tokens.keyword?(i) && @tokens.close_of(i) >= 0
+        return read_def(i, places) if w == "def" && @tokens.keyword?(i)
+
+        i + 1
+      end
+
+      # read_pipes: pipes for a with_options block, one parameter at most.
+      def read_pipes(open, params, line)
+        body = pipes(open, params)
+        refuse(line, "the block of with_options takes one parameter") if params.size > 1
+        unless word(body) == "\n"
+          refuse(line, "write the block of with_options over several lines, a declaration on each")
+        end
+        body
+      end
+
+      # Gives each declaration of a with_options block the options it does
+      # not have. With a parameter only `param.declaration` gets them.
+      def add_options(from, to, param, keys, texts)
+        i = from
+        while i < to
+          if word(i) == "\n" || word(i) == ";"
+            i += 1
+            next
+          end
+          at = i
+          if param != ""
+            unless word(i) == param && word(i + 1) == "."
+              stop = statement_end(i)
+              i = @tokens.close_of(i) > i ? @tokens.close_of(i) + 1 : stop
+              next
+            end
+            edit(@tokens.from_of(i), @tokens.from_of(i + 2), "")
+            at = i + 2
+          end
+          name = word(at)
+          first = name[0, 1].to_s
+          assigned = word(at + 1) == "=" || word(at + 1) == "||=" || word(at + 1) == "," || word(at + 1) == "."
+          if NOT_STATEMENTS.include?(name) || !((first >= "a" && first <= "z") || first == "_") || assigned
+            refuse(line_at(at), "gen takes with_options apart only around declarations, one a line " \
+                                "(got #{plain_text(at, at)})")
+          end
+          call = call_at(at)
+          given = Array.new(0) { "" }
+          call.call_args.each { |arg| given << arg.arg_key }
+          add = Array.new(0) { "" }
+          keys.each_with_index { |key, k| add << texts[k].to_s unless given.include?(key) }
+          insert_options(call, add.join(", ")) unless add.empty?
+          i = call.call_next
+          i = statement_end(i)
+        end
+        nil
+      end
+
+      # Before a `**splat`, whose options win, as the ones given do.
+      def insert_options(call, text)
+        call.call_args.each do |arg|
+          next unless arg.arg_key == "*" && word(arg.arg_from) != "*"
+
+          at = @tokens.from_of(arg.arg_from)
+          edit(at, at, "#{text}, ")
+          return nil
+        end
+        insert_argument(call, text, false)
+      end
+    end
+  end
+end

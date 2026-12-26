@@ -1,6 +1,8 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/concern_scan"
+require "cybertrain/generator/concerns_emitter"
+require "cybertrain/generator/callback_scan"
 require "cybertrain/generator/controller_validation"
 require "cybertrain/generator/helper_scan"
 require "cybertrain/generator/helpers_emitter"
@@ -10,12 +12,18 @@ require "cybertrain/generator/routes_emitter"
 module Cybertrain
   module Gen
     # Writes gen/controllers.rb: per controller, view_assigns (the ivars a
-    # template can read, including those its scanned parents assign) and a
-    # run_callback case table so symbol callbacks dispatch without send.
+    # template can read, including those its scanned parents assign) and the
+    # case tables callbacks dispatch through without send: run_callback
+    # (before and after callbacks, rescue_from's and rate_limit's with:,
+    # allow_browser's block:), run_around (around callbacks, given the rest
+    # of the chain as their block) and callback_condition? (if: and
+    # unless:). Each ends in `super`, for the names of a parent.
     # With a jobs page drawn (`jobs_page` in config/routes.rb, passed as
     # jobs_page), CybertrainJobsController comes last. A controller that
     # includes concerns (ConcernScan) gets their callbacks' arms and their
-    # ivars too (gen/concerns.rb splices the declarations themselves).
+    # ivars too (gen/concerns.rb splices the declarations themselves), and
+    # the class methods of a concern that declares callbacks in one: written
+    # here, they are there when the class body calls them.
     #
     # A controller that declares `helper_method :x` (or includes a concern
     # whose `included` block does) gets helper_method?(name) and
@@ -30,8 +38,8 @@ module Cybertrain
     #
     # A controller with `layout` lines (or whose concerns' `included`
     # blocks have them, counted at the `include` line) gets
-    # controller_layout(action): the declarations in order, the first that
-    # applies to the action winning, else `super` (layout_source).
+    # controller_layout(action): the last declaration, as in Rails, or
+    # `super` for an action it leaves out (layout_source).
     module ControllersEmitter
       # gen/controllers.rb from the scans: validated, then emitted.
       def self.emit(infos, jobs_page = JobsPageSpec.new("", ""), concerns = ConcernScan.no_concern_infos,
@@ -47,11 +55,14 @@ module Cybertrain
         validated.each do |v|
           info = v.controller_info
           out << "\n"
-          helpers = layout_source(info, infos, concerns) +
+          helpers = around_source(arounds_with_concerns(info, infos, concerns)) +
+                    condition_source(v.callback_conditions) +
+                    layout_source(info, infos, concerns) +
                     helper_methods_source(v.helper_method_defs) +
                     rate_limit_source(v.rate_limit_key_methods, v.rate_limit_condition_methods)
           out << class_source(info, visible_ivars(info, infos, concerns),
-                              callbacks_with_concerns(info, infos, concerns), helpers)
+                              callbacks_with_concerns(info, infos, concerns), helpers,
+                              class_methods_of(info, infos, concerns), v.exception_handlers)
         end
         unless jobs_page.jobs_path.empty?
           out << "\n"
@@ -137,57 +148,46 @@ module Cybertrain
       # `module Admin` unless gen found an Admin:: class of that name), is
       # written from the top level (`::ApplicationController`) to keep that
       # meaning inside the modules.
-      # helpers: helper_methods_source's text, written last in the class.
-      def self.class_source(info, ivars, callbacks = info.callbacks, helpers = "")
+      # helpers: the other tables' text, written last in the class.
+      # class_methods: class_methods_of's lines, written first. handlers:
+      # the callbacks that are given the rescued exception.
+      def self.class_source(info, ivars, callbacks = info.callbacks, helpers = "", class_methods = Array.new(0) { "" },
+                            handlers = Array.new(0) { "" })
         parts = info.class_name.split("::")
-        return plain_class_source(info.class_name, info.superclass_name, callbacks, ivars, helpers) if parts.size < 2
+        if parts.size < 2
+          return plain_class_source(info.class_name, info.superclass_name, callbacks, ivars, helpers, class_methods,
+                                    handlers)
+        end
 
         superclass = info.superclass_name
         superclass = "::#{superclass}" unless superclass.start_with?("::")
-        SourceText.wrap_in_scopes(info.class_name, Array.new(0) { "" },
-                                  plain_class_source(parts.last.to_s, superclass, callbacks, ivars, helpers))
+        source = plain_class_source(parts.last.to_s, superclass, callbacks, ivars, helpers, class_methods, handlers)
+        SourceText.wrap_in_scopes(info.class_name, Array.new(0) { "" }, source)
       end
 
-      # The controller's controller_layout ("" when neither it nor the
-      # concerns it brings in declare a layout): each declaration in turn,
-      # a conditional one (`only:` / `except:`) behind its `if`, up to the
-      # first that applies to every action (what follows it is never
-      # reached), else `super`. `layout "x"` is "layouts/x", `layout false`
-      # "", and `layout :m` m's value: a name, false for none, or nil for
-      # the inherited layout.
-      # controller_layout's parameter and the method form's locals: names
-      # no application method has, so `layout :action` or `layout :chosen`
-      # calls the method.
+      # controller_layout's parameter and the method form's local: names no
+      # application method has, so `layout :action` or `layout :chosen` calls
+      # the method.
       LAYOUT_ACTION = "layout_action__"
+      LAYOUT_CHOSEN = "layout_chosen__"
 
+      # The controller's controller_layout ("" when neither it nor the
+      # concerns it brings in declare a layout): the last declaration alone
+      # counts, as in Rails, where each one replaces the class's layout and
+      # its conditions. For an action its `only:` / `except:` leave out, and
+      # for `layout nil`, the parent's (`super`). `layout "x"` is
+      # "layouts/x", `layout false` "", and `layout :m` m's value: a name,
+      # false for none, or nil for the inherited layout.
       def self.layout_source(info, infos, concerns)
         decls = layout_decls(info, infos, concerns)
-        return "" if decls.empty?
+        return "" if decls.empty? || decls.last.layout_inherit
 
+        decl = decls.last
         out = +""
         out << "\n"
         out << "  def controller_layout(#{LAYOUT_ACTION})\n"
-        always = false
-        # One local per method declaration: layout_chosen__, layout_chosen2__, ...
-        methods = 0
-        decls.each do |d|
-          next if always
-
-          methods += 1 unless d.layout_method.empty?
-          local = methods < 2 ? "layout_chosen__" : "layout_chosen#{methods}__"
-          lines = layout_value_lines(d, local)
-          if d.unconditional?
-            lines.each { |line| out << "    #{line}\n" }
-            always = true
-          else
-            out << "    if #{layout_condition(d)}\n"
-            lines.each_with_index do |line, n|
-              out << (n == lines.size - 1 ? "      return #{line}\n" : "      #{line}\n")
-            end
-            out << "    end\n"
-          end
-        end
-        out << "    super\n" unless always
+        out << "    return super unless #{layout_condition(decl)}\n\n" unless decl.unconditional?
+        layout_value_lines(decl, LAYOUT_CHOSEN).each { |line| out << "    #{line}\n" }
         out << "  end\n"
         out
       end
@@ -312,9 +312,66 @@ module Cybertrain
         names
       end
 
-      def self.plain_class_source(class_name, superclass_name, callbacks, ivars, helpers = "")
+      # The methods of the class's run_around, in the order of
+      # callbacks_with_concerns.
+      def self.arounds_with_concerns(info, infos, concerns)
+        names = CallbackScan.around_methods(info.callback_decls)
+        ConcernScan.own_concerns(info, infos, concerns).each do |c|
+          CallbackScan.around_methods(c.concern_callback_decls).each { |n| names << n unless names.include?(n) }
+        end
+        names
+      end
+
+      # run_around: each callback with the rest of the chain as its block.
+      def self.around_source(names)
+        return "" if names.empty?
+
+        out = +""
+        out << "\n"
+        out << "  def run_around(name, &block)\n"
+        out << "    case name\n"
+        names.each { |n| out << "    when :#{n} then #{n}(&block)\n" }
+        out << "    else super\n"
+        out << "    end\n"
+        out << "  end\n"
+        out
+      end
+
+      # callback_condition?: the methods of if: and unless:.
+      def self.condition_source(names)
+        return "" if names.empty?
+
+        out = +""
+        out << "\n"
+        out << "  def callback_condition?(name)\n"
+        out << "    case name\n"
+        names.each { |n| out << "    when :#{n} then !!#{n}\n" }
+        out << "    else super\n"
+        out << "    end\n"
+        out << "  end\n"
+        out
+      end
+
+      # The class methods, as `def self.x`, of the concerns the class brings
+      # in that declare callbacks in one: the class body may call them, and
+      # `before_action` there has to be the class's.
+      def self.class_methods_of(info, infos, concerns)
+        lines = Array.new(0) { "" }
+        ConcernScan.own_concerns(info, infos, concerns).each do |c|
+          next unless CallbackScan.declares_in_class_methods?(c)
+
+          lines << "# #{c.concern_name} (#{ControllerScan.app_path(c.concern_file)})\n"
+          ConcernsEmitter.class_method_source_lines(c).each { |line| lines << line }
+          lines << "\n"
+        end
+        lines
+      end
+
+      def self.plain_class_source(class_name, superclass_name, callbacks, ivars, helpers = "",
+                                  class_methods = Array.new(0) { "" }, handlers = Array.new(0) { "" })
         out = +""
         out << "class #{class_name} < #{superclass_name}\n"
+        class_methods.each { |line| out << (line == "\n" ? line : "  #{line}") }
         out << "  def view_assigns\n"
         out << "    #{hash_source(ivars)}\n"
         out << "  end\n"
@@ -322,7 +379,7 @@ module Cybertrain
           out << "\n"
           out << "  def run_callback(name)\n"
           out << "    case name\n"
-          callbacks.each { |n| out << "    when :#{n} then #{n}\n" }
+          callbacks.each { |n| out << "    when :#{n} then #{n}#{handlers.include?(n) ? "(rescued_exception)" : ""}\n" }
           out << "    else super\n"
           out << "    end\n"
           out << "  end\n"

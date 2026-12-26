@@ -30,13 +30,15 @@ module Cybertrain
     # class_method_names / class_method_line_numbers its `def`s;
     # concern_includes / include_line_numbers: the module's own `include`
     # lines; concern_ivars: the `@x =` of its methods; concern_callbacks: the
-    # method names its `included` body hands to callbacks and rescue_from;
+    # methods run_callback runs for them (CallbackScan.callback_methods);
     # concern_defs: its instance methods (a HelperDef each: the parameters
     # when HelperScan.parse_def reads them, else the name and line);
     # concern_def_errors: per def, HelperScan's message when it could not
     # read the parameters ("" when it could);
-    # callback_count / rescue_count: the declarations of the `included`
-    # body that add a callback / a rescue handler; block_starts /
+    # concern_callback_decls: a CallbackDecl per declaration of the `included`
+    # body and of the class methods, in order (decl_within tells them
+    # apart); concern_lift_text: the source the scan read, its closures
+    # lifted (ClosureLift); block_starts /
     # block_ends: the first and last line numbers of each `included do ...
     # end` and `class_methods do ... end` block (the lines gen/concerns/**
     # leaves blank); concern_layouts: a LayoutDecl per `layout` line of the
@@ -49,8 +51,8 @@ module Cybertrain
       attr_reader :concern_file, :concern_name, :concern_line, :included_body,
                   :included_line_numbers, :class_method_lines,
                   :class_method_names, :class_method_line_numbers, :concern_includes, :include_line_numbers,
-                  :concern_ivars, :concern_callbacks, :concern_defs, :concern_def_errors, :callback_count,
-                  :rescue_count,
+                  :concern_ivars, :concern_callbacks, :concern_defs, :concern_def_errors, :concern_callback_decls,
+                  :concern_lift_text,
                   :block_starts, :block_ends, :concern_layouts, :concern_rate_limit_refs,
                   :concern_unread_includes
 
@@ -69,8 +71,8 @@ module Cybertrain
         @concern_callbacks = Array.new(0) { "" }
         @concern_defs = HelperScan.no_helper_defs
         @concern_def_errors = Array.new(0) { "" }
-        @callback_count = 0
-        @rescue_count = 0
+        @concern_callback_decls = CallbackScan.no_decls
+        @concern_lift_text = ""
         @block_starts = Array.new(0) { 0 }
         @block_ends = Array.new(0) { 0 }
         @concern_layouts = ControllerScan.no_layout_decls
@@ -78,13 +80,16 @@ module Cybertrain
         @concern_unread_includes = Array.new(0) { "" }
       end
 
-      def count_callback
-        @callback_count += 1
+      # The source the scan read.
+      def read_from(lift_text)
+        @concern_lift_text = lift_text
         nil
       end
 
-      def count_rescue
-        @rescue_count += 1
+      # Once the body is read: what its declarations name.
+      def name_callbacks
+        CallbackScan.callback_methods(@concern_callback_decls).each { |n| @concern_callbacks << n }
+        CallbackScan.rate_limits_in(@concern_callback_decls).each { |ref| @concern_rate_limit_refs << ref }
         nil
       end
     end
@@ -100,7 +105,6 @@ module Cybertrain
       BLOCKS = %w[included class_methods prepended].freeze
       CONCERN_LINE = /\A\s*extend\s+(?:::)?ActiveSupport::Concern\b/
       CLASS_METHODS_MODULE = /\A\s*module\s+ClassMethods\b/
-      AROUND = /\A\s*around_action\b/
 
       # An empty list of concerns (a new Array each call): the one place
       # that spells the element type out for the compiler.
@@ -247,7 +251,12 @@ module Cybertrain
       # is Admin::Gate; a file of empty modules names its innermost one). A
       # class in its body is skipped whole, and so is a module nested in it.
       def self.scan_source(file, source)
-        view = SourceView.of(ControllerScan.app_path(file), source)
+        path = ControllerScan.app_path(file)
+        lift = CallbackScan.lifted(file, source)
+        view = SourceView.of(path, lift.lift_text)
+        raws = lift.lift_text.lines
+        # A model's concern has no controller's declarations.
+        controllers = !path.start_with?("app/models/")
         lines = view.lines
         is_concern = false
         modules = Array.new(0) { "" }
@@ -303,17 +312,18 @@ module Cybertrain
           end
           if raw.match?(INCLUDED_OPEN)
             info.block_starts << i
-            i = read_included(file, info, view, source.lines, i, indent)
+            i = read_included(file, info, view, raws, i, indent)
             info.block_ends << i
             next
           end
           if raw.match?(CLASS_METHODS_OPEN)
             info.block_starts << i
-            i = read_class_methods(info, view, source.lines, i, indent)
+            i = read_class_methods(info, view, raws, i, indent)
             info.block_ends << i
             next
           end
           refuse_block(file, i, view.codes[i - 1].to_s.strip)
+          refuse_outside_included(path, i, view.codes[i - 1].to_s.strip) if controllers && is_concern
           im = raw.match(ControllerScan::INCLUDE_LINE)
           if im
             # Module#include takes its arguments last to first.
@@ -347,6 +357,8 @@ module Cybertrain
         return nil if innermost == ""
 
         info = ConcernInfo.new(file, innermost, innermost_line) unless found
+        info.read_from(lift.lift_text)
+        info.name_callbacks
         info
       end
 
@@ -380,6 +392,16 @@ module Cybertrain
           raise ArgumentError, msg
         end
         nil
+      end
+
+      # Raises ArgumentError for a declaration in a concern's own body, where
+      # it would be the module's and lost: line `number`, `code` stripped.
+      def self.refuse_outside_included(path, number, code)
+        macro = Unread.macro_at(code, ControllerScan::MACROS)
+        return nil if macro == ""
+
+        msg = "#{path}:#{number}: a concern declares #{macro} in its `included do ... end` block"
+        raise ArgumentError, msg
       end
 
       # The ivars assigned on lines from...to of view.
@@ -416,32 +438,26 @@ module Cybertrain
       # index after its `end`.
       def self.read_included(file, info, view, raws, from, indent)
         lines = view.lines
+        path = ControllerScan.app_path(file)
+        reader = CallbackReader.new(path, view, false)
         def_indent = -1
         j = from
         while j < lines.size
           line = lines[j].to_s
           stripped = line.strip
           j += 1
-          return j if SourceText.indent_of(line) <= indent && SourceText.closing_end?(stripped)
-
-          if line.match?(AROUND)
-            msg = "#{ControllerScan.app_path(file)}:#{j}: around_action is not supported (no around callbacks in Cybertrain::Controller)"
-            raise ArgumentError, msg
+          if SourceText.indent_of(line) <= indent && SourceText.closing_end?(stripped)
+            reader.decls.each { |d| info.concern_callback_decls << d }
+            return j
           end
+
           info.included_body << raws[j - 1].to_s
           info.included_line_numbers << j
           next if stripped == ""
 
           ControllerScan.refuse_unread(file, view, j, def_indent)
-          info.count_callback if line.match?(ControllerScan::CALLBACK_DECLARATION)
-          info.count_rescue if line.match?(ControllerScan::RESCUE_DECLARATION)
+          reader.follow_line(j) unless path.start_with?("app/models/")
           statement = ControllerScan.statement_at(view, j)
-          add_callbacks(info, statement)
-          ControllerScan.rate_limit_refs_at(file, lines, j).each do |ref|
-            info.concern_rate_limit_refs << ref
-            n = ref.rate_limit_method
-            info.concern_callbacks << n if ref.rate_limit_option == "with" && !info.concern_callbacks.include?(n)
-          end
           if def_indent >= 0
             def_indent = -1 if SourceText.indent_of(line) <= def_indent && SourceText.closing_end?(stripped)
             next
@@ -456,25 +472,22 @@ module Cybertrain
         j
       end
 
-      def self.add_callbacks(info, statement)
-        ControllerScan.callback_names(statement).each do |n|
-          info.concern_callbacks << n unless info.concern_callbacks.include?(n)
-        end
-        nil
-      end
-
       # Reads the `class_methods do` body opened just before line `from` as
-      # read_included does; a callback one of its methods declares
-      # (`before_action :gate, only: names`) needs its arm too.
+      # read_included does.
       def self.read_class_methods(info, view, raws, from, indent)
+        path = ControllerScan.app_path(info.concern_file)
+        reader = CallbackReader.new(path, view, true)
         j = from
         while j < view.lines.size
           line = view.lines[j].to_s
           j += 1
-          return j if SourceText.indent_of(line) <= indent && SourceText.closing_end?(line.strip)
+          if SourceText.indent_of(line) <= indent && SourceText.closing_end?(line.strip)
+            reader.decls.each { |d| info.concern_callback_decls << d }
+            return j
+          end
 
           info.class_method_lines << raws[j - 1].to_s
-          add_callbacks(info, ControllerScan.statement_at(view, j))
+          reader.follow_line(j) unless path.start_with?("app/models/")
           dm = line.match(ControllerScan::DEF_NAME)
           if dm
             info.class_method_names << dm[1].to_s

@@ -1,0 +1,689 @@
+require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
+require "cybertrain/generator/closure_lift"
+require "cybertrain/generator/controller_scan"
+require "cybertrain/generator/concern_scan"
+require "cybertrain/generator/model_scan"
+require "cybertrain/generator/permit_scan"
+
+module Cybertrain
+  module Gen
+    # One line of a controller, a concern's `included` block or a class
+    # method that adds to a controller's callbacks or rescue handlers.
+    #
+    # decl_kind: "before", "after" or "around"; "limit" for a rate_limit,
+    # http_basic_authenticate_with or allow_browser line; "rescue"; or
+    # "call", a class method called in a class body, which may declare some
+    # itself (decl_names is then its name). decl_skip: a skip_* line.
+    # decl_options: the options as written ("only: [:show]", "**options").
+    # decl_conditions: the methods of its if: and unless:. decl_within: the
+    # class method it stands in, "" in the class body. decl_place: its file
+    # and line, for a refusal. decl_text: the whole statement.
+    class CallbackDecl
+      attr_reader :decl_macro, :decl_kind, :decl_skip, :decl_names, :decl_options, :decl_conditions, :decl_line,
+                  :decl_place, :decl_within, :decl_text
+
+      def initialize(decl_macro, decl_kind, decl_skip, decl_names, decl_options, decl_conditions, decl_line,
+                     decl_place, decl_within, decl_text)
+        @decl_macro = decl_macro
+        @decl_kind = decl_kind
+        @decl_skip = decl_skip
+        @decl_names = decl_names
+        @decl_options = decl_options
+        @decl_conditions = decl_conditions
+        @decl_line = decl_line
+        @decl_place = decl_place
+        @decl_within = decl_within
+        @decl_text = decl_text
+      end
+
+      # Whether it is a before, after or around callback, or a skip of one.
+      def decl_named?
+        @decl_kind == "before" || @decl_kind == "after" || @decl_kind == "around"
+      end
+
+      # The same line, called with `options` in place of its `**` ones.
+      def called_with(options)
+        merged = Array.new(0) { "" }
+        splat = false
+        @decl_options.each do |text|
+          if text.start_with?("**")
+            splat = true
+          else
+            merged << text
+          end
+        end
+        options.each { |text| merged << text } if splat
+        CallbackDecl.new(@decl_macro, @decl_kind, @decl_skip, @decl_names, merged, @decl_conditions, @decl_line,
+                         @decl_place, "", @decl_text)
+      end
+    end
+
+    # Reads the declarations of a class body, an `included` block or a
+    # `class_methods` one, a line at a time in order: which statement each
+    # line starts and which method it stands in. An instance method's lines
+    # hold none.
+    class CallbackReader
+      # `def x`, `def self.x`, with its visibility before it.
+      METHOD = /\A(?:(?:private|protected|public|private_class_method)\s+)?def\s+(self\.)?([A-Za-z_]\w*[?!]?)?/
+      SINGLETON = /\A\s*class\s*<<\s*self\b/
+
+      attr_reader :decls
+
+      # @param class_methods [Boolean] whether a plain `def` is a class
+      #   method's (`class_methods do`)
+      def initialize(path, view, class_methods)
+        @path = path
+        @view = view
+        @class_methods = class_methods
+        @decls = CallbackScan.no_decls
+        # The indentation of the open method and of `class << self`, -1
+        # outside one, and the class method's name.
+        @method_indent = -1
+        @singleton_indent = -1
+        @within = ""
+        # The last line (an index) of the statement being read.
+        @read_to = -1
+      end
+
+      # Line `number` (1-based) of the view.
+      def follow_line(number)
+        at = number - 1
+        code = @view.codes[at].to_s
+        line = code.strip
+        return nil if at <= @read_to || line == ""
+
+        indent = SourceText.indent_of(code)
+        if @method_indent >= 0
+          if indent <= @method_indent && SourceText.closing_end?(line)
+            @method_indent = -1
+            @within = ""
+            return nil
+          end
+          return nil if @within == ""
+        elsif @singleton_indent >= 0 && indent <= @singleton_indent && SourceText.closing_end?(line)
+          @singleton_indent = -1
+          return nil
+        elsif line.match?(SINGLETON)
+          @singleton_indent = indent
+          return nil
+        elsif line.match?(ControllerScan::DEF_OPEN) || line.start_with?("private_class_method def ")
+          open_method(at, line, indent)
+          return nil
+        end
+        @read_to = @view.statement_end(at)
+        note(@view.text_of(at, @read_to), @view.code_of(at, @read_to), number)
+      end
+
+      private
+
+      def note(text, code, number)
+        place = "#{@path}:#{@view.origin_of(number)}"
+        decl = CallbackScan.callback_decl(text, code, number, place, @within)
+        @decls << decl unless decl.nil?
+        nil
+      end
+
+      def open_method(at, line, indent)
+        m = line.match(METHOD)
+        own = !m.nil? && !m[1].nil?
+        name = m.nil? || !(own || @class_methods || @singleton_indent >= 0) ? "" : m[2].to_s
+        # ControllerScan.one_line_def? does not know private_class_method.
+        hidden = line.start_with?("private_class_method") && CallbackScan.endless_body(line) >= 0
+        unless hidden || ControllerScan.one_line_def?(@view.codes, at + 1)
+          @method_indent = indent
+          @within = name
+          return nil
+        end
+        @read_to = @view.statement_end(at)
+        code = @view.code_of(at, @read_to)
+        body = CallbackScan.endless_body(code)
+        return nil if body < 0
+
+        text = @view.text_of(at, @read_to)
+        if body >= code.size && @read_to + 1 < @view.codes.size
+          # `def self.guard(**options) =`, its body on the next line.
+          from = @read_to + 1
+          @read_to = @view.statement_end(from)
+          text = @view.text_of(from, @read_to)
+          code = @view.code_of(from, @read_to)
+          body = 0
+        end
+        return nil if name == ""
+
+        @within = name
+        note(text[body, text.size - body].to_s, code[body, code.size - body].to_s, at + 1)
+        @within = ""
+        nil
+      end
+    end
+
+    # The callback declarations gen reads, and the order they have at run
+    # time (Cybertrain::Controller.chain_for), put together from the files.
+    module CallbackScan
+      # Names with their kind, `skip_` taken off.
+      BEFORE = %w[before_action prepend_before_action append_before_action].freeze
+      AFTER = %w[after_action prepend_after_action append_after_action].freeze
+      AROUND = %w[around_action prepend_around_action append_around_action].freeze
+      SKIPS = %w[skip_before_action skip_after_action skip_around_action].freeze
+      # The other declarations with one line in the callback list.
+      LIMITS = %w[rate_limit http_basic_authenticate_with allow_browser].freeze
+      # Those whose if: and unless: go through callback_condition? too.
+      FORGERY = %w[protect_from_forgery skip_forgery_protection].freeze
+      SYMBOL = /\A:([A-Za-z_]\w*[?!]?)\z/
+      OPTION = /\A([a-z_]\w*):\s*(.*)\z/m
+      ROCKET = /\A:([a-z_]\w*)\s*=>\s*(.*)\z/m
+      # `guard`, `guard only: :show`, `self.guard(:x)`.
+      CALL = /\A(?:self\.)?([a-z_]\w*[?!]?)(?:\z|\(|\s+(?![=.,&|+*\/<>-]))/
+      # `send(:before_action, :x)`: a declaration gen would not see.
+      SENT = /\A(?:self\.)?(?:send|public_send|__send__)\b.*:(?:\w*_action|rescue_from)\b/
+      # A block ClosureLift left, which would be no declaration of gen's.
+      BARE_BLOCK = /\A(?:self\.)?(?:\w+_action|rescue_from|etag)\s*(?:\{|do\b)/
+      # The controllers whose own callbacks are none, so that a skip of a
+      # name gen finds nowhere skips nothing.
+      BASES = %w[Cybertrain::Controller ActionController::Base ActionController::API].freeze
+
+      # An empty list of declarations (a new Array each call): the one place
+      # that spells the element type out for the compiler.
+      def self.no_decls
+        Array.new(0) { CallbackDecl.new("", "", false, [""], [""], [""], 0, "", "", "") }
+      end
+
+      # The closures a controller's declarations take.
+      def self.lift_rules
+        rules = ClosureLift.no_rules
+        rules << LiftRule.new(BEFORE + AFTER, %w[* & if unless], :self)
+        rules << LiftRule.new(AROUND, %w[* & if unless], :around)
+        rules << LiftRule.new(SKIPS + FORGERY, %w[if unless], :self)
+        rules << LiftRule.new(%w[rescue_from], %w[with &], :argument, "with")
+        rules << LiftRule.new(%w[rate_limit], %w[with by if unless], :nothing)
+        rules << LiftRule.new(%w[allow_browser], %w[block if unless], :nothing)
+        rules << LiftRule.new(%w[layout], %w[*], :self)
+        rules << LiftRule.new(%w[etag], %w[&], :argument)
+        rules
+      end
+
+      # The source of a controller's or a controller concern's file as the
+      # application loads it and the scans read it. A model's concern has
+      # no declaration with a rule: its text stays.
+      def self.lifted(file, source)
+        path = ControllerScan.app_path(file)
+        return ClosureLift.unchanged(source) if path.start_with?("app/models/")
+
+        key = "#{path}\n#{source}"
+        found = @lifts[key]
+        return found unless found.nil?
+
+        found = ClosureLift.lift(path, source, lift_rules)
+        SourceView.of(path, found.lift_text).number_lines(found.line_origins) if found.lift_changed?
+        @lifts[key] = found
+        found
+      end
+
+      # What lifted answered, by the path and the source: the scans of one
+      # run read a file several times.
+      @lifts = { "" => ClosureLift.unchanged("") }
+
+      # Where the body of the endless def `code` starts (its size when the
+      # body is on the next line), -1 for another def.
+      def self.endless_body(code)
+        depth = 0
+        i = 0
+        while i < code.size
+          ch = code[i, 1].to_s
+          depth += 1 if ch == "(" || ch == "[" || ch == "{"
+          depth -= 1 if ch == ")" || ch == "]" || ch == "}"
+          if depth.zero? && ch == "=" && i > 0 && (code[i - 1, 1] == " " || code[i - 1, 1] == ")")
+            i += 1
+            i += 1 while i < code.size && code[i, 1] == " "
+            return i
+          end
+          i += 1
+        end
+        -1
+      end
+
+      def self.kind_of(macro)
+        name = macro.delete_prefix("skip_")
+        return "before" if BEFORE.include?(name)
+        return "after" if AFTER.include?(name)
+        return "around" if AROUND.include?(name)
+        return "limit" if LIMITS.include?(name)
+
+        name == "rescue_from" ? "rescue" : ""
+      end
+
+      # The declaration of a statement that starts on line `number` (text
+      # and code: SourceView#text_of and #code_of), nil when it is none.
+      # Raises ArgumentError for one that names no method gen can see.
+      # `within` is the class method around it.
+      def self.callback_decl(text, code, number, place, within)
+        if code.match?(/\A(?:self\.)?(?:send|public_send|__send__)\b/) && text.match?(SENT)
+          msg = "#{place}: gen does not see a declaration made with send; write it out (before_action :name)"
+          raise ArgumentError, msg
+        end
+        macro = Unread.macro_at(code, ControllerScan::MACROS + LIMITS)
+        if macro == "" && code.match?(BARE_BLOCK)
+          raise ArgumentError, "#{place}: gen could not make a method of this block; write a method and give its name"
+        end
+        return called_decl(text, code, number, place, within) if macro == ""
+
+        text = text.delete_prefix("self.")
+        code = code.delete_prefix("self.")
+        kind = kind_of(macro)
+        if macro == "etag"
+          msg = "#{place}: etag in a controller's class body is not supported; give the action's fresh_when or stale? " \
+                "the values"
+          raise ArgumentError, msg
+        end
+        if macro == "layout" && within != ""
+          raise ArgumentError, "#{place}: gen reads layout in the class body only, not in the class method #{within}"
+        end
+        return nil if kind == "" && !FORGERY.include?(macro)
+
+        parts = parts_of(text, macro, code)
+        names = Array.new(0) { "" }
+        options = Array.new(0) { "" }
+        named = kind == "before" || kind == "after" || kind == "around"
+        parts.each do |part|
+          option = option_of(part)
+          m = part.match(SYMBOL)
+          if option != ""
+            options << option
+          elsif m && named
+            names << m[1].to_s
+          elsif named
+            refuse_name(macro, place)
+          end
+        end
+        ControllerScan.handler_names(text).each { |n| names << n } if kind == "rescue" || kind == "limit"
+        conditions = Array.new(0) { "" }
+        read_conditions(macro, options, place, conditions) unless macro == "rate_limit" || kind == "rescue"
+        CallbackDecl.new(macro, kind, macro.start_with?("skip_") && named, names, options, conditions, number, place,
+                         within, text)
+      end
+
+      def self.refuse_name(macro, place)
+        block = macro.start_with?("skip_") ? "" : ", or a block"
+        msg = "#{place}: #{macro} takes a method's name as a Symbol#{block}: #{macro} :name, only: [:show]"
+        raise ArgumentError, msg
+      end
+
+      # A call of what may be a class method that declares callbacks.
+      def self.called_decl(text, code, number, place, within)
+        m = code.match(CALL)
+        return nil if m.nil? || SourceText.closing_end?(code) || KEYWORDS.include?(m[1].to_s)
+
+        text = text.delete_prefix("self.")
+        name = m[1].to_s
+        options = Array.new(0) { "" }
+        conditions = Array.new(0) { "" }
+        parts_of(text, name, code.delete_prefix("self.")).each do |part|
+          option = option_of(part)
+          next if option == ""
+
+          options << option
+          option_methods(option).each { |n| conditions << n } if option.start_with?("if:") || option.start_with?("unless:")
+        end
+        CallbackDecl.new(name, "call", false, [name], options, conditions, number, place, within, text)
+      end
+
+      # Ruby's own words and the declarations that are no class method's.
+      KEYWORDS = %w[if unless while until case when else elsif begin rescue ensure for def class module do then return
+                    private public protected include extend prepend included class_methods attr_accessor attr_reader
+                    attr_writer].freeze
+
+      # The arguments of a statement, a modifier (`... if x`) left out.
+      def self.parts_of(text, macro, code)
+        stop = modifier_at(code)
+        ModelScan.call_parts(text[0, stop].to_s.rstrip, macro, code[0, stop].to_s.rstrip)
+      end
+
+      # Where a modifier starts in code, its size without one.
+      def self.modifier_at(code)
+        depth = 0
+        i = 0
+        while i < code.size
+          ch = code[i, 1].to_s
+          depth += 1 if ch == "(" || ch == "[" || ch == "{"
+          depth -= 1 if ch == ")" || ch == "]" || ch == "}"
+          return i if depth.zero? && ch == " " && (code[i, 4] == " if " || code[i, 8] == " unless ")
+
+          i += 1
+        end
+        code.size
+      end
+
+      # "only: :show" for `only: :show` and `:only => :show`; a `**splat` as
+      # written; "" for another argument.
+      def self.option_of(part)
+        return part if part.start_with?("**")
+
+        m = part.match(OPTION)
+        m = part.match(ROCKET) if m.nil?
+        m.nil? || m[2].to_s.start_with?(":") && part.start_with?("#{m[1]}::") ? "" : "#{m[1]}: #{m[2]}"
+      end
+
+      # The methods an if: and an unless: name, into `out`. Raises for a
+      # value that is neither a Symbol nor an Array of them (nor nil).
+      def self.read_conditions(macro, options, place, out)
+        options.each do |option|
+          next unless option.start_with?("if:") || option.start_with?("unless:")
+
+          key = option.start_with?("if:") ? "if" : "unless"
+          names = option_methods(option)
+          value = option[key.size + 1, option.size - key.size - 1].to_s.strip
+          if names.empty? && value != "nil" && value != "[]"
+            msg = "#{place}: #{key}: of #{macro} takes a method's name as a Symbol, a lambda, or an Array of them " \
+                  "(got #{value})"
+            raise ArgumentError, msg
+          end
+          names.each { |n| out << n unless out.include?(n) }
+        end
+        nil
+      end
+
+      # The names of an option's value: `:a`, `[:a, :b]` or `%i[a b]`; []
+      # for anything else.
+      def self.option_methods(option)
+        at = option.index(":").to_i
+        PermitScan.option_names(option[at + 1, option.size - at - 1].to_s.strip)
+      end
+
+      # The methods run_callback runs for these declarations: the before and
+      # after callbacks, and the ones rescue_from, rate_limit and
+      # allow_browser answer with. A skip's are not among them.
+      def self.callback_methods(decls)
+        names = Array.new(0) { "" }
+        decls.each do |d|
+          next if d.decl_skip || d.decl_kind == "around" || d.decl_kind == "call"
+
+          d.decl_names.each { |n| names << n unless names.include?(n) }
+          next unless d.decl_macro == "rate_limit"
+
+          ControllerScan.rate_limit_refs_of(d.decl_place, d.decl_text).each do |ref|
+            n = ref.rate_limit_method
+            names << n if ref.rate_limit_option == "with" && !names.include?(n)
+          end
+        end
+        names
+      end
+
+      # The methods run_around runs.
+      def self.around_methods(decls)
+        names = Array.new(0) { "" }
+        decls.each do |d|
+          next if d.decl_skip || d.decl_kind != "around"
+
+          d.decl_names.each { |n| names << n unless names.include?(n) }
+        end
+        names
+      end
+
+      # What the rate_limit lines among `decls` name.
+      def self.rate_limits_in(decls)
+        refs = ControllerScan.no_rate_limit_refs
+        decls.each do |d|
+          next unless d.decl_macro == "rate_limit"
+
+          ControllerScan.rate_limit_refs_of(d.decl_place, d.decl_text).each { |ref| refs << ref }
+        end
+        refs
+      end
+
+      # What the class method `name` declares, of `decls`.
+      def self.decls_within(decls, name)
+        out = no_decls
+        decls.each { |d| out << d if d.decl_within == name }
+        out
+      end
+
+      # The names of the class methods in `decls` that declare callbacks or
+      # rescue handlers, themselves or through another of them.
+      def self.declaring_methods(decls)
+        names = Array.new(0) { "" }
+        before = -1
+        while before < names.size
+          before = names.size
+          decls.each do |d|
+            next if d.decl_within == "" || names.include?(d.decl_within)
+
+            names << d.decl_within if d.decl_kind != "call" || names.include?(d.decl_macro) || base_skip?(d)
+          end
+        end
+        names
+      end
+
+      # Whether a concern's class methods declare callbacks: gen then writes
+      # them all as the including controller's own (ControllersEmitter).
+      def self.declares_in_class_methods?(concern)
+        return false if concern.class_method_names.empty?
+
+        names = declaring_methods(concern.concern_callback_decls)
+        concern.class_method_names.each { |n| return true if names.include?(n) }
+        false
+      end
+
+      # allow_unauthenticated_access, the framework's own class method.
+      def self.base_skip?(decl) = decl.decl_macro == "allow_unauthenticated_access"
+
+      # The lines a class adds to its callback and rescue lists, in the
+      # order they have there: its own, each concern's at the `include`, and
+      # what the class methods it calls declare.
+      def self.lines_of(info, infos, concerns)
+        from = Array.new(0) { 0 }
+        own = ConcernScan.own_concerns(info, infos, concerns, from)
+        out = no_decls
+        placed = 0
+        info.callback_decls.each do |d|
+          next if d.decl_within != ""
+
+          while placed < own.size && info.include_lines[from[placed]] < d.decl_line
+            body_lines(own[placed].concern_callback_decls, info, infos, concerns).each { |c| out << c }
+            placed += 1
+          end
+          expand_decl(d, info, infos, concerns, Array.new(0) { "" }).each { |c| out << c }
+        end
+        while placed < own.size
+          body_lines(own[placed].concern_callback_decls, info, infos, concerns).each { |c| out << c }
+          placed += 1
+        end
+        out
+      end
+
+      # A concern's `included` lines, its calls taken apart.
+      def self.body_lines(decls, info, infos, concerns)
+        out = no_decls
+        decls.each do |d|
+          next if d.decl_within != ""
+
+          expand_decl(d, info, infos, concerns, Array.new(0) { "" }).each { |c| out << c }
+        end
+        out
+      end
+
+      # The lines of the class's own body above line `line`, calls taken
+      # apart (ConcernsEmitter counts them for concern_insert_at).
+      def self.lines_above(info, line, infos, concerns)
+        out = no_decls
+        info.callback_decls.each do |d|
+          next if d.decl_within != "" || d.decl_line >= line
+
+          expand_decl(d, info, infos, concerns, Array.new(0) { "" }).each { |c| out << c }
+        end
+        out
+      end
+
+      # The declaration itself, or those of the class method it calls, as
+      # Ruby finds it: the class's, its concerns', then its parents'. []
+      # for a call of anything else.
+      def self.expand_decl(decl, info, infos, concerns, stack)
+        out = no_decls
+        if decl.decl_kind != "call"
+          out << decl
+          return out
+        end
+        name = decl.decl_macro
+        return out if stack.include?(name)
+
+        found = method_decls(name, info, infos, concerns)
+        if found.empty? && base_skip?(decl)
+          out << CallbackDecl.new("skip_before_action", "before", true, ["require_authentication"], decl.decl_options,
+                                  Array.new(0) { "" }, decl.decl_line, decl.decl_place, "", decl.decl_text)
+        end
+        inner = stack.dup
+        inner << name
+        found.each do |d|
+          expand_decl(d.called_with(decl.decl_options), info, infos, concerns, inner).each { |c| out << c }
+        end
+        out
+      end
+
+      def self.method_decls(name, info, infos, concerns)
+        seen = Array.new(0) { "" }
+        current = info
+        until current.nil? || seen.include?(current.class_name)
+          seen << current.class_name
+          found = decls_within(current.callback_decls, name)
+          return found unless found.empty?
+
+          ConcernScan.expand(current.includes, concerns).reverse.each do |c|
+            found = decls_within(c.concern_callback_decls, name)
+            return found unless found.empty?
+          end
+          current = ConcernScan.controller_named(infos, current.superclass_name)
+        end
+        no_decls
+      end
+
+      # Every declaration of the class and of the concerns it brings in, the
+      # class methods' included.
+      def self.decls_with_concerns(info, infos, concerns)
+        out = no_decls
+        info.callback_decls.each { |d| out << d }
+        ConcernScan.own_concerns(info, infos, concerns).each { |c| c.concern_callback_decls.each { |d| out << d } }
+        out
+      end
+
+      # How many of `decls` are callback lines, rescue handlers and skips,
+      # as concern_insert_at counts them.
+      def self.callback_count(decls)
+        n = 0
+        decls.each { |d| n += 1 if (d.decl_named? || d.decl_kind == "limit") && !d.decl_skip }
+        n
+      end
+
+      def self.rescue_count(decls)
+        n = 0
+        decls.each { |d| n += 1 if d.decl_kind == "rescue" }
+        n
+      end
+
+      def self.skip_count(decls)
+        n = 0
+        decls.each { |d| n += 1 if d.decl_skip }
+        n
+      end
+
+      # The class and its scanned parents, the topmost first.
+      def self.ancestry(info, infos)
+        out = [info]
+        seen = [info.class_name]
+        parent = ConcernScan.controller_named(infos, info.superclass_name)
+        until parent.nil? || seen.include?(parent.class_name)
+          seen << parent.class_name
+          out.unshift(parent)
+          parent = ConcernScan.controller_named(infos, parent.superclass_name)
+        end
+        out
+      end
+
+      # The callbacks that may run for `action`, the chain of the class
+      # played back as Controller.chain_for does: a name declared again
+      # replaces the earlier one, and a skip takes it out when it is sure to
+      # cover the action (a condition may not hold).
+      def self.running(info, infos, concerns, action)
+        names = Array.new(0) { "" }
+        kinds = Array.new(0) { "" }
+        runs = Array.new(0) { false }
+        ancestry(info, infos).each do |klass|
+          lines_of(klass, infos, concerns).each do |d|
+            next unless d.decl_named?
+
+            d.decl_names.each do |name|
+              at = -1
+              names.each_with_index { |n, k| at = k if n == name && kinds[k] == d.decl_kind }
+              next if d.decl_skip && (at < 0 || !surely_skips?(d.decl_options, action))
+
+              if at >= 0
+                names.delete_at(at)
+                kinds.delete_at(at)
+                runs.delete_at(at)
+              end
+              next if d.decl_skip
+
+              names << name
+              kinds << d.decl_kind
+              runs << PermitScan.runs_for?(d.decl_options, action, true)
+            end
+          end
+        end
+        out = Array.new(0) { "" }
+        names.each_with_index { |name, k| out << name if runs[k] && !out.include?(name) }
+        out
+      end
+
+      # Whether a skip with these options covers the action whatever its
+      # conditions say: each option of a skip widens it, as in Rails.
+      def self.surely_skips?(options, action)
+        lists = false
+        others = false
+        options.each do |text|
+          if text.start_with?("only:") || text.start_with?("except:")
+            lists = true
+          elsif !text.start_with?("raise:")
+            others = true
+          end
+        end
+        lists ? PermitScan.runs_for?(options, action, false) : !others
+      end
+
+      # Raises ArgumentError for a skip of a callback nothing declares: Rails
+      # raises for it when the class loads, and the controller here would at
+      # its first request. Not for `raise: false`, nor under a parent gen
+      # did not scan. A skip in a class method is judged where it is called.
+      def self.check_skips(info, infos, concerns)
+        chain = ancestry(info, infos)
+        return nil unless BASES.include?(chain[0].superclass_name)
+
+        known = Array.new(0) { "" }
+        chain.each do |klass|
+          klass.callback_decls.each { |d| note_names(d, known) }
+          ConcernScan.own_concerns(klass, infos, concerns).each do |c|
+            c.concern_callback_decls.each { |d| note_names(d, known) }
+          end
+        end
+        lines_of(info, infos, concerns).each do |d|
+          next unless d.decl_skip && !d.decl_options.include?("raise: false")
+
+          d.decl_names.each do |name|
+            next if known.include?("#{d.decl_kind} #{name}")
+
+            fix = name == "verify_authenticity_token" ? "write skip_forgery_protection" : "raise: false allows it"
+            msg = "#{d.decl_place}: #{d.decl_macro} :#{name} in #{info.class_name}: no #{d.decl_kind}_action :#{name} " \
+                  "in the controller, its parents or its concerns (#{fix})"
+            raise ArgumentError, msg
+          end
+        end
+        nil
+      end
+
+      def self.note_names(decl, known)
+        return nil if !decl.decl_named? || decl.decl_skip
+
+        decl.decl_names.each { |name| known << "#{decl.decl_kind} #{name}" }
+        nil
+      end
+    end
+  end
+end

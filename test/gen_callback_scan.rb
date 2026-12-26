@@ -1,0 +1,162 @@
+require "cybertrain/test"
+require "cybertrain/generator"
+
+# How gen reads a controller's callback declarations (CallbackReader), puts
+# them in the order they have at run time and refuses what it cannot see.
+
+SCAN_FILE = "app/controllers/posts_controller.rb"
+
+def scan_controller(body, name = "PostsController", parent = "ApplicationController")
+  file = "app/controllers/#{Cybertrain::Inflector.underscore(name)}.rb"
+  Cybertrain::Gen::ControllerScan.scan_source(file, "class #{name} < #{parent}\n#{body}end\n")
+end
+
+def scan_concern(name, body)
+  file = "app/controllers/concerns/#{Cybertrain::Inflector.underscore(name)}.rb"
+  Cybertrain::Gen::ConcernScan.scan_source(file, "module #{name}\n  extend ActiveSupport::Concern\n\n#{body}end\n")
+end
+
+def no_concerns = Cybertrain::Gen::ConcernScan.no_concern_infos
+
+def refusal_of(body)
+  msg = assert_raises("ArgumentError") { scan_controller(body) }
+  msg.delete_prefix("#{SCAN_FILE}:")
+end
+
+# "within macro names|options" of each declaration but calls of nothing.
+def decl_words(info)
+  info.callback_decls.select { |d| d.decl_kind != "call" }.map do |d|
+    "#{d.decl_within} #{d.decl_macro} #{d.decl_names.join(",")}|#{d.decl_options.join(", ")}".strip
+  end
+end
+
+def running(info, infos, concerns, action) = Cybertrain::Gen::CallbackScan.running(info, infos, concerns, action).join(" ")
+
+test "every signature is read, on one or several lines" do
+  info = scan_controller(<<~'RUBY')
+    before_action :a, :b, only: :show
+    prepend_before_action(:c, except: %i[index show], if: [:x?, :y?])
+    append_after_action :d,
+                        only: "index", # why
+                        unless: :z?
+    around_action :e, :only => [:show]
+    skip_around_action :e, raise: false
+    before_action :f if ENABLED
+  RUBY
+  assert_equal ["before_action a,b|only: :show", "prepend_before_action c|except: %i[index show], if: [:x?, :y?]",
+                "append_after_action d|only: \"index\", unless: :z?", "around_action e|only: [:show]",
+                "skip_around_action e|raise: false", "before_action f|"], decl_words(info)
+  assert_equal ["a", "b", "c", "d", "f"], info.callbacks
+  assert_equal ["e"], Cybertrain::Gen::CallbackScan.around_methods(info.callback_decls)
+  assert_equal ["x?", "y?"], info.callback_decls[1].decl_conditions
+end
+
+test "a class method's declarations are read in every form of def" do
+  info = scan_controller(<<~'RUBY'.lines.map { |l| "  #{l}" }.join)
+    def self.one(**options) = before_action :a, **options
+    def self.two(**options) =
+      before_action :b, **options
+    def self.three(names)
+      after_action :c, only: names
+      rescue_from Gone, with: :gone
+    end
+    class << self
+      def four
+        around_action(:d)
+      end
+    end
+    private_class_method def self.five = skip_before_action(:a)
+    def show
+      before_action :not_one
+    end
+    before_action :z
+  RUBY
+  assert_equal ["one before_action a|**options", "two before_action b|**options", "three after_action c|only: names",
+                "three rescue_from gone|with: :gone", "four around_action d|", "five skip_before_action a|",
+                "before_action z|"], decl_words(info)
+  assert_equal ["a", "b", "c", "gone", "z"], info.callbacks
+end
+
+test "a name gen cannot see is refused with its line and what to write" do
+  takes = "takes a method's name as a Symbol"
+  assert_includes refusal_of("  before_action(*LIST)\n"), "2: before_action #{takes}, or a block: before_action :name"
+  assert_includes refusal_of("  before_action(&:load)\n"), "2: before_action #{takes}"
+  assert_includes refusal_of("  before_action Gate.new\n"), "2: before_action #{takes}"
+  assert_includes refusal_of("  around_action \"a\"\n"), "2: around_action #{takes}"
+  assert_includes refusal_of("  skip_before_action(*LIST)\n"), "2: skip_before_action #{takes}: skip_before_action :name"
+  assert_includes refusal_of("  def self.guard(*names)\n    before_action(*names)\n  end\n"), "3: before_action #{takes}"
+  assert_includes refusal_of("  def self.guard(*names) = before_action(*names)\n"), "2: before_action #{takes}"
+  sent = "gen does not see a declaration made with send"
+  assert_includes refusal_of("  send(:before_action, :a)\n"), "2: #{sent}"
+  assert_includes refusal_of("  public_send :rescue_from, Gone, with: :a\n"), "2: #{sent}"
+  assert_includes refusal_of("  before_action :a, if: CHECK\n"), "2: if: of before_action takes a method's name as a Symbol, a lambda"
+  assert_includes refusal_of("  before_action :a, unless: \"b?\"\n"), "2: unless: of before_action takes"
+  assert_includes refusal_of("  etag { user.id }\n"), "2: etag in a controller's class body is not supported"
+  assert_includes refusal_of("  before_action :a; skip_before_action :b\n"), "2: gen reads skip_before_action only at the start"
+end
+
+test "a refusal below a lifted closure names the line of the file" do
+  source = "class PostsController < ApplicationController\n  before_action { load }\nend\n\nbefore_action :late\n"
+  msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllerScan.scan_source(SCAN_FILE, source) }
+  assert_includes msg, "#{SCAN_FILE}:5: gen reads before_action in a class body only"
+end
+
+test "a concern's declaration outside its included block is refused, those in it are read" do
+  msg = assert_raises("ArgumentError") { scan_concern("Gate", "  before_action :a\n") }
+  assert_equal "app/controllers/concerns/gate.rb:4: a concern declares before_action in its `included do ... end` block", msg
+  gate = scan_concern("Gate", "  included do\n    around_action :a\n    after_action { b }\n  end\n\n  class_methods do\n" \
+                              "    def guard = before_action(:c, if: :d?)\n    def plain = 1\n  end\n")
+  assert_equal ["around_action", "after_action", "before_action"], gate.concern_callback_decls.select { |d| d.decl_kind != "call" }.map { |d| d.decl_macro }
+  assert_equal ["after_action_l6__gate", "c"], gate.concern_callbacks
+  assert Cybertrain::Gen::CallbackScan.declares_in_class_methods?(gate)
+  refute Cybertrain::Gen::CallbackScan.declares_in_class_methods?(scan_concern("Plain", "  class_methods do\n    def plain = 1\n  end\n"))
+end
+
+test "gen/concerns.rb counts callback lines, skips and what a called class method declares" do
+  gate = scan_concern("Gate", "  included do\n    around_action :a\n    skip_before_action :b, raise: false\n    before_action :c\n  end\n")
+  other = scan_concern("Other", "  included do\n    before_action :d\n  end\n")
+  posts = scan_controller("  prepend_before_action :e\n  around_action :f, :g\n  guard only: :show\n  allow_unauthenticated_access\n" \
+                          "  include Gate\n  include Other\n  def self.guard(**o)\n    before_action :h, **o\n    after_action :i\n  end\n")
+  out = Cybertrain::Gen::ConcernsEmitter.emit([posts], [gate, other])
+  assert_includes out, "  concern_insert_at(4, 0, 1)\n  around_action :a\n"
+  assert_includes out, "  concern_insert_at(6, 0, 2)\n  before_action :d\n"
+end
+
+test "a class method's call hands its options on; its condition has an arm when it is a method" do
+  posts = scan_controller("  guard only: :show, if: :own?\n  other if: :none?\n  def self.guard(**o) = before_action(:a, **o)\n  def own? = true\n")
+  assert_equal "a", running(posts, [posts], no_concerns, "show")
+  assert_equal "", running(posts, [posts], no_concerns, "index")
+  assert_equal ["own?"], Cybertrain::Gen::ControllerValidation.callback_conditions(posts, [posts], no_concerns)
+end
+
+test "the callbacks that may run for an action follow the lines: skipped, declared again, a concern's at its include" do
+  app = scan_controller("  before_action :a\n  before_action :b\n  around_action :r\n", "ApplicationController", "Cybertrain::Controller")
+  gate = scan_concern("Gate", "  included do\n    before_action :b\n  end\n")
+  posts = scan_controller("  skip_before_action :a, only: :show\n  skip_before_action :b\n  include Gate\n" \
+                          "  skip_around_action :r, if: :x?\n  before_action :c, except: :show\n")
+  infos = [app, posts]
+  assert_equal "a b r", running(app, infos, [gate], "index")
+  assert_equal "r b", running(posts, infos, [gate], "show")
+  assert_equal "a r b c", running(posts, infos, [gate], "index")
+end
+
+test "a skip of a callback nothing declares is refused with its line" do
+  app = scan_controller("  before_action :a\n", "ApplicationController", "Cybertrain::Controller")
+  gate = scan_concern("Gate", "  included do\n    before_action :g\n  end\n")
+  scan = Cybertrain::Gen::CallbackScan
+  fine = scan_controller("  skip_before_action :a\n  skip_after_action :z, raise: false\n  include Gate\n  skip_before_action :g\n")
+  assert_nil scan.check_skips(fine, [app, fine], [gate])
+  bad = scan_controller("\n  skip_before_action :a, :typo\n")
+  msg = assert_raises("ArgumentError") { scan.check_skips(bad, [app, bad], [gate]) }
+  assert_equal "#{SCAN_FILE}:3: skip_before_action :typo in PostsController: no before_action :typo in the controller, " \
+               "its parents or its concerns (raise: false allows it)", msg
+  kind = scan_controller("  skip_after_action :a\n")
+  assert_includes assert_raises("ArgumentError") { scan.check_skips(kind, [app, kind], [gate]) }, "no after_action :a"
+  token = scan_controller("  skip_before_action :verify_authenticity_token\n")
+  assert_includes assert_raises("ArgumentError") { scan.check_skips(token, [app, token], [gate]) }, "(write skip_forgery_protection)"
+  # Nothing is known of a parent gen did not scan.
+  far = scan_controller("  skip_before_action :typo\n", "PostsController", "Engine::BaseController")
+  assert_nil scan.check_skips(far, [far], [gate])
+end
+
+Cybertrain::Test.run!

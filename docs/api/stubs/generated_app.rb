@@ -1216,9 +1216,9 @@ module Admin
     # @api public
     def self.per_page(...) = AdminGate.per_page(...)
 
-    # The layout the action renders in: the `layout` lines in order (a
-    # concern's at its `include` line), the first that applies to the
-    # action winning, else the parent's (`super`). `layout "x"` is
+    # The layout the action renders in: the last `layout` line's (a
+    # concern's counts at its `include` line), or the parent's (`super`)
+    # for an action its `only:` / `except:` leave out. `layout "x"` is
     # `"layouts/x"`, `layout false` `""` (none), and `layout :m` m's value
     # (a name; false for none; nil for the parent's). The parameter and
     # locals have names no application method has.

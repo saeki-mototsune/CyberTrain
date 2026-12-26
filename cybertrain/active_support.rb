@@ -29,7 +29,9 @@ module ActiveSupport
   # `include` line among the controller's own (callbacks and `rescue_from`
   # handlers keep that order); each `class_methods` method becomes a method
   # of the concern, which every including class forwards to, so
-  # `self.class.per_page` works in an action. A concern may include
+  # `self.class.per_page` works in an action (those of a concern that
+  # declares callbacks in one are written as the including controller's
+  # own, in `gen/controllers.rb`, so its class body can call them). A concern may include
   # concerns (expanded depth first, each once; a cycle is refused), and a
   # concern an ancestor already includes is not expanded again.
   #
@@ -45,8 +47,7 @@ module ActiveSupport
   # blanked, so a block there may call the including class's methods
   # without a receiver (`scope :visible, -> { where(hidden: 0) }`).
   #
-  # Differences from Rails: `around_action` in an `included` block is
-  # refused by `spin run gen`; in a model, a `class_methods`
+  # Differences from Rails: in a model, a `class_methods`
   # method may not share its name with a scope or with a class method
   # every model has; and a model concern's callbacks (`before_save` and the rest) run after
   # all of the model's own, wherever the `include` stands (Rails runs them

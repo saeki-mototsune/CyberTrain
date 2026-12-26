@@ -1,16 +1,15 @@
 # A controller concern. The fixture app has no Current.user, so
-# the admin check reads the x-admin header. The after_action block calls
-# gate_header and per_page without a receiver: gen/concerns.rb runs it in
-# the including class, where ApplicationController.gate_header and the
-# class_methods forwarder answer them (compiled as written here, the calls
-# would be resolved against AdminGate: spikes/NOTES.md rule 92).
+# the admin check reads the x-admin header. The after_action block is a
+# method of the module in gen/concerns/** (ClosureLift): it runs as the
+# controller, as in Rails, so self.class is the including class, where
+# ApplicationController.gate_header and the class_methods forwarder answer.
 module AdminGate
   extend ActiveSupport::Concern
 
   included do
     before_action :require_admin
     helper_method :admin?
-    after_action { |c| c.response.set_header(gate_header("Per-Page"), per_page.to_s) }
+    after_action { |c| c.response.set_header(self.class.gate_header("Per-Page"), self.class.per_page.to_s) }
   end
 
   class_methods do
