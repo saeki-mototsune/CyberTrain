@@ -1944,8 +1944,8 @@ module Cybertrain
 
             # POST /sign_up
             def create
-              fields = params.require(:user)
-              @user = User.new(fields.permit(:email_address))
+              fields = params.expect(user: [:email_address, :password, :password_confirmation])
+              @user = User.new(fields.slice(:email_address))
               @user.password = fields[:password].to_s
               @user.password_confirmation = fields[:password_confirmation].to_s
               if @user.save
@@ -2788,8 +2788,8 @@ module Cybertrain
 
             # POST /setup
             def create
-              fields = params.require(:user)
-              @user = User.new(fields.permit(:email_address))
+              fields = params.expect(user: [:email_address, :password, :password_confirmation])
+              @user = User.new(fields.slice(:email_address))
               @user.password = fields[:password].to_s
               @user.password_confirmation = fields[:password_confirmation].to_s
               @CONFIRMED_AT_CREATION@

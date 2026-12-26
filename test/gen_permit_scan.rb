@@ -190,7 +190,7 @@ test "a local variable, a Symbol, a label and another object's method are not ca
   assert_equal ": x @app/controllers/posts_controller.rb:6", permits_read(dir, "PostsController", "create")
 end
 
-TAKES = "gen reads literal names, key: [] and key: [...]"
+TAKES = "gen reads literal names, key: :name, key: [] and key: [...]"
 
 test "an argument that is no literal is refused at its own line" do
   assert_equal "7: permit is given a splat (*NAMES); #{TAKES}", refusal_of("params.require(:post).permit(*NAMES)")
@@ -210,24 +210,55 @@ test "an argument that is no literal is refused at its own line" do
   assert_equal "7: permit names tags twice, in two shapes", refusal_of("params.permit(:tags, tags: [])")
 end
 
-test "a list of records is refused: Params raises for it" do
-  why = "is given an Array among the names ([:title]), which Params refuses at run time; write key: [:name] for " \
-        "nested records too"
-  assert_equal "7: expect #{why}", refusal_of("params.expect(post: [[:title]])")
-  assert_equal "7: permit #{why}", refusal_of("params.require(:post).permit(comments: [[:title]])")
+test "a list of records, a name without its Array and an Array among the names are read" do
+  assert_equal "post: title comments_attributes(id body)",
+               params_of("params.expect(post: [:title, comments_attributes: [[:id, :body]]])")
+  assert_equal "post: comments(title)", params_of("params.require(:post).permit(comments: [[:title]])")
+  assert_equal "post: title", params_of("params.expect(post: :title)")
+  assert_equal "post: meta(source)", params_of("params.require(:post).permit(meta: :source)")
+  assert_equal ": title body tags[]", params_of("params.permit([:title, :body], tags: [])")
+  assert_equal "post: title body", params_of("params.require(:post).permit(%i[title body])")
+  assert_equal "7: gen reads expect only as params.expect(key: [...]), and this one asks for a list of records " \
+               "(posts: [[:title, tags: []]]); gen reads one below a level: params.expect(key: [items_attributes: [[:name]]])",
+               refusal_of("params.expect(posts: [[:title, tags: []]])")
+  assert_equal "7: permit is given a Hash in braces ({}); #{TAKES}", refusal_of("params.permit(settings: {})")
+end
+
+test "a level is read by require, required, nested, fetch and [], before its permit" do
+  ["require(:post)", "required(:post)", "nested(:post)", "fetch(:post)", "fetch(:post, {})", "fetch(\"post\", { })"].each do |level|
+    assert_equal "post: title", params_of("params.#{level}.permit(:title)")
+  end
+  assert_equal "post: title", params_of("params[:post].permit(:title)")
+  assert_equal "post: title", params_of("params[\"post\"].permit(:title)")
+  ["fetch(:post, other)", "fetch(KEY, {})", "slice(:post)", "dig(:post)"].each do |level|
+    assert_includes refusal_of("params.#{level}.permit(:title)"), "7: gen reads permit only as"
+  end
+  assert_includes refusal_of("params[key].permit(:title)"), "7: gen reads permit only as"
+  assert_includes refusal_of("params[:post][:meta].permit(:title)"), "7: gen reads permit only as"
+  assert_includes refusal_of("other[:post].permit(:title)"), "7: gen reads permit only as"
+end
+
+test "expect of bare names reads values, as params[:id] does: no permit" do
+  dir = posts_dir("  before_action :set_post, only: :update\n" \
+                  "  def update = @post.update(post_params)\n  def set_post\n    @post = Post.find(params.expect(:id))\n  end\n" \
+                  "  def post_params = params.expect(post: [:title])\n" \
+                  "  def index\n    a, b = params.expect(:from, :to)\n    c = params.fetch(:page, 1)\n" \
+                  "    d = params.expect(:q)\n    e = params[:action] + params[:controller]\n  end")
+  assert_equal "post: title @app/controllers/posts_controller.rb:7", permits_read(dir, "PostsController", "update")
+  assert_equal ["from", "to", "page", "q"], permits_queries(dir, "PostsController", "index")
+  assert_equal "", action_refusal("post = Post.find(params.expect(:post_id))\n    post.comments.create(params.expect(c: [:body]))")
 end
 
 test "another receiver, permit!, expect of anything but one list and a require alone are refused" do
   assert_equal "8: gen reads permit only as params.require(:key).permit(...) or params.permit(...), and this one is " \
                "called on something else", refusal_of("fields = params\n    fields.permit(:title)")
-  assert_includes refusal_of("params.fetch(:post).permit(:title)"), "7: gen reads permit only as"
   assert_includes refusal_of("other.params.permit(:title)"), "7: gen reads permit only as"
   assert_equal "7: permit! takes whatever is sent; name the attributes: params.require(:key).permit(:name)",
                refusal_of("params.require(:post).permit!")
   assert_equal "7: gen reads expect only as params.expect(key: [...]), and this one is called on something else",
                refusal_of("params.nested(:post).expect(meta: [:a])")
   assert_equal "7: gen reads expect only as params.expect(key: [...]), with one key", refusal_of("params.expect(a: [:b], c: [:d])")
-  assert_equal "7: gen reads expect only as params.expect(key: [...]), with one key", refusal_of("params.expect(:id)")
+  assert_equal "7: gen reads expect only as params.expect(key: [...]), with one key", refusal_of("params.expect(:id, a: [:b])")
   assert_includes refusal_of("fields = params.require(:post)\n    fields.permit(:title)"), "8: gen reads permit only as"
   assert_equal "7: gen reads require only as params.require(:key).permit(...), with a literal Symbol",
                refusal_of("params.require(:post)[:title]")
@@ -309,7 +340,7 @@ test "the example applications' controllers" do
   assert_equal "comment: commenter body @app/controllers/comments_controller.rb:58", permits_read(blog, "CommentsController", "create")
   assert_equal ":  @app/controllers/comments_controller.rb:39", permits_read(blog, "CommentsController", "destroy")
   msg = permits_refusal(blog, "SetupController", "create")
-  assert_includes msg, "app/controllers/setup_controller.rb:40: gen reads permit only as"
+  assert_includes msg, "app/controllers/setup_controller.rb:40: slice after permit drops some of the names"
   chat = "examples/chat/app/controllers"
   assert_equal "room: name kind user_ids[] @app/controllers/rooms_controller.rb:99", permits_read(chat, "RoomsController", "create")
   assert_equal "room: name kind user_ids[] @app/controllers/rooms_controller.rb:99", permits_read(chat, "RoomsController", "update")
@@ -432,6 +463,11 @@ test "create or update without a permit may not hand params on whole or read a n
   assert_equal "3: #{why}", action_refusal("PostForm.new(params).save")
   assert_equal "4: #{why}", action_refusal("head :ok\n    @post = Post.from params")
   assert_equal "3: #{why}", action_refusal("Post.create(title: params.nested(:post)[:title])")
+  ["params[:post][:title]", "params.fetch(:post)[:title]", "params.dig(:post, :title)", "params[\"post\"][\"title\"]"].each do |read|
+    assert_equal "3: #{why}", action_refusal("Post.create(title: #{read})")
+  end
+  assert_equal "3: #{why}", action_refusal("Post.create(params.to_unsafe_h)")
+  assert_equal "", action_refusal("Post.create(title: params[:title][0], body: params.fetch(:body), at: params.dig(:at))")
   assert_equal "3: #{why}", action_refusal("p = params\n    Post.create(title: p[:title])")
   dir = posts_dir("  def create = build\n  def build = Post.from(params)\n  def show = Post.from(params)")
   assert_equal "app/controllers/posts_controller.rb:3: #{why}", permits_refusal(dir, "PostsController", "create")

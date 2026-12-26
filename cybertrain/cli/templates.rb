@@ -1997,11 +1997,14 @@ module Cybertrain
         permitted = permit_list.join(", ")
         # A form whose only fields are files sends no `#{s}[...]` key at all
         # when no file is chosen (the parser drops an empty file input), so
-        # `require` would make such an edit a 400: `nested` reads the absent
+        # `expect` would make such an edit a 400: `nested` reads the absent
         # key as empty, and the update keeps the stored file. A scaffold with
         # no fields at all is the same case (Rails writes
         # `params.fetch(:widget, {})` there): nothing to require.
-        lookup = permit_list.empty? ? "nested" : "require"
+        # `expect` answers 400 to a `#{s}=text` a client writes by hand, where
+        # `params.require(:#{s}).permit` raises for the String (500, as in
+        # Rails).
+        attrs = permit_list.empty? ? "nested(:#{s}).permit()" : "expect(#{s}: [#{permitted}])"
         <<~RUBY
           class #{res.plural_class}Controller < ApplicationController
             before_action :set_#{s}, only: [:show, :edit, :update, :destroy]
@@ -2059,7 +2062,7 @@ module Cybertrain
             end
 
             def #{s}_params
-              params.#{lookup}(:#{s}).permit(#{permitted})
+              params.#{attrs}
             end
           end
         RUBY

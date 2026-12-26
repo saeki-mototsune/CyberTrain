@@ -16,8 +16,8 @@ class RegistrationsController < ApplicationController
 
   # POST /sign_up
   def create
-    fields = params.require(:user)
-    @user = User.new(fields.permit(:name, :email_address))
+    fields = params.expect(user: [:name, :email_address, :password, :password_confirmation])
+    @user = User.new(fields.slice(:name, :email_address))
     @user.password = fields[:password].to_s
     @user.password_confirmation = fields[:password_confirmation].to_s
     if @user.save

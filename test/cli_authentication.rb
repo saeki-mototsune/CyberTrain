@@ -476,7 +476,7 @@ test "the controllers open their sign-in actions and the views post to the route
   assert_includes sessions, "  def rate_limited\n    flash[:alert] = t(\"sessions.create.rate_limited\")\n    redirect_to new_session_path, status: :see_other\n    nil\n  end\n"
   registrations = read("shop/app/controllers/registrations_controller.rb")
   assert_includes registrations, "class RegistrationsController < ApplicationController\n  allow_unauthenticated_access only: [:new, :create]\n"
-  assert_includes registrations, "@user = User.new(fields.permit(:email_address))"
+  assert_includes registrations, "@user = User.new(fields.slice(:email_address))"
   assert_includes registrations, "@user.password = fields[:password].to_s"
   assert_includes registrations, "render :new, status: :unprocessable_entity"
   assert_includes registrations, "      flash[:notice] = t(\".welcome\")\n"

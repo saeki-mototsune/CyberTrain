@@ -96,8 +96,8 @@ module Cybertrain
       end
 
       # A checked body in the shape the action's params take: a list of
-      # records is keyed by its indexes, as a form sends it. Params leave out
-      # an object inside a JSON array.
+      # records is keyed by its indexes, as a form sends it, which `permit`
+      # reads with one pair of brackets or two.
       # @param tool [Tool]
       # @param members [Hash{String => Object}]
       # @return [Hash{String => Object}]

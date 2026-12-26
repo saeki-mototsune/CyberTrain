@@ -9,7 +9,9 @@ ok   the method is found in a parent, a concern and a concern's parent class, ne
 ok   no permit gives an empty set at the action; no such action or controller is refused
 ok   a local variable, a Symbol, a label and another object's method are not calls
 ok   an argument that is no literal is refused at its own line
-ok   a list of records is refused: Params raises for it
+ok   a list of records, a name without its Array and an Array among the names are read
+ok   a level is read by require, required, nested, fetch and [], before its permit
+ok   expect of bare names reads values, as params[:id] does: no permit
 ok   another receiver, permit!, expect of anything but one list and a require alone are refused
 ok   a permit that a condition may skip is refused
 ok   two different permits are refused, the same one twice is not
@@ -32,4 +34,4 @@ ok   a callback that hands params on whole is refused for create and update with
 ok   send and alias_method with Strings are refused as with Symbols
 ok   a value read by its key is no longer the permitted attributes
 ok   a method that takes names from a permitted nested level is refused, one on a scalar or a list is not
-34 tests, 214 assertions, 0 failures
+36 tests, 243 assertions, 0 failures

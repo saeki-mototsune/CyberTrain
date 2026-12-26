@@ -136,7 +136,7 @@ test "the controller gets the download action and the file assignment in create 
   assert_includes controller, "  def update\n    #{assignment}\n    if @post.update(post_params)\n"
   assert_equal 2, count_of(controller, assignment)
   # permit is untouched: a file can only arrive through the assignment.
-  assert_includes controller, "params.require(:post).permit(:title, :body)"
+  assert_includes controller, "params.expect(post: [:title, :body])"
   assert controller.end_with?("end\n")
 end
 
@@ -795,13 +795,13 @@ test "the scaffold type edits the model, controller and routes the way the gener
   assert_includes model, "  validates :title, presence: true\n"
   controller = read("gallery/app/controllers/photos_controller.rb")
   # permit has the title only: the file is never mass-assigned.
-  assert_includes controller, "params.require(:photo).permit(:title)"
+  assert_includes controller, "params.expect(photo: [:title])"
   assert_includes controller, "    @photo = Photo.new(photo_params)\n    @photo.image_file = params.nested(:photo).upload(:image)\n"
   assert_includes controller, "  def update\n    @photo.image_file = params.nested(:photo).upload(:image)\n"
   assert_includes controller, "  def image\n    if @photo.image_attached?"
   assert_includes controller, "before_action :set_photo, only: [:show, :edit, :update, :destroy, :image]\n"
   # The title is a field, so require stays.
-  assert_includes controller, "params.require(:photo).permit(:title)"
+  assert_includes controller, "params.expect(photo: [:title])"
   assert_equal <<~RUBY, read("gallery/config/routes.rb")
     Cybertrain::Routes.draw do
       get "/photos/:id/image", to: "photos#image", as: "photo_image"
