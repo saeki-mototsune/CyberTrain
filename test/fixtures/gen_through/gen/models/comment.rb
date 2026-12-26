@@ -62,6 +62,38 @@ class CommentRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "post" then "post_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "post" then ["Post"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "post" then "posts"
+    when "thread_comments" then "comments"
+    when "writers" then "authors"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "post", "posts" then PostRelation.new("posts")
+    when "thread_comments", "comments" then CommentRelation.new("comments")
+    when "writers", "authors" then AuthorRelation.new("authors")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

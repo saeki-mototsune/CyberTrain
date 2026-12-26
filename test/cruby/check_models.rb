@@ -174,7 +174,11 @@ test "a column or an association the model does not have" do
     ["Article.joins(:comments).where(comments: { boddy: \"x\" })", 'the table comments has no column "boddy"',
      "Article.joins(:comments).where(comments: { body: \"x\" })"],
     ["Article.first.touch(:read_at)", 'Article has no column "read_at"'],
-    ["Comment.where(article: 1)", "article is an association of Comment, not a column"]
+    ["Article.where(comments: 1)", "comments is an association of Article, not a column"],
+    ["Comment.order(article: :asc)", "article is an association of Comment, not a column"],
+    ["Comment.joins(:article).where(article: { titel: \"x\" })", 'the table articles has no column "titel"',
+     "Comment.joins(:article).where(article: { title: \"x\" })"],
+    ["Article.delete_by(titel: \"x\")", article, "Article.delete_by(title: \"x\")"]
   ]
 end
 
@@ -203,9 +207,8 @@ test "a query written as its method refuses it" do
     ["Article.find_each(batch_size: 10) { |one| one.id }", "find_each has no keyword batch_size:, only batch:",
      "Article.find_each(batch: 10) { |one| one.id }"],
     ["Article.last(3)", "last takes no argument, not 1"],
-    ["Article.where([\"title = ?\", \"x\"])", "where takes a Hash or a SQL String"],
-    ["Article.where(\"id IN (?)\", [1, 2])", "an Array is no value for a `?`: it is not expanded"],
-    ["Article.where.not(\"title = 'x'\")", "not takes a Hash of columns, not SQL"],
+    ["Article.where(:title)", "where takes a Hash, a SQL String or an Array of a SQL String and its values"],
+    ["Article.having_sql(\"COUNT(*) IN (?)\", [[1, 2]])", "an Array is no value for a `?`: having_sql does not expand it"],
     ["Article.order(title: :up)", 'order takes :asc or :desc, not "up"'],
     ["Article.count(:title)", "count takes no argument, not 1"]
   ]
@@ -251,6 +254,12 @@ end
 test "silent: queries in every form they may have" do
   assert_silent [
     "Article.where(id: [1, 2]).where(id: 1..5).where(title: nil).where(\"id\" => 1)", "Article.where(rowid: 1).order(\"ROWID desc\")",
+    "Article.where([\"title = ?\", \"x\"])", "Article.where(\"id IN (?)\", [1, 2])", "Article.where.not(\"title = 'x'\")",
+    "Article.where(\"id > :min\", min: 1)", "Article.find_by(\"title = ?\", \"x\")", "Article.exists?([\"title = ?\", \"x\"])",
+    "Article.delete_by(\"title = ?\", \"x\")", "Article.where(created_at: Time.now..)", "Article.where(title: [\"x\", nil])",
+    "Comment.where(article: 1)", "Comment.where(article: Article.first)", "Comment.where.not(article: [Article.first, nil])",
+    "Comment.find_or_create_by(article: Article.first)", "Comment.joins(:article).where(article: { title: \"x\" })",
+    "Article.joins(:comments).where(comments: { article: Article.first })", "Article.where(id: Comment.select(:article_id))",
     "Article.where(\"title = ? AND id > ?\", \"x\", 1)", "Article.where_sql(\"id > ?\", [1])", "Article.where(TITLE: \"x\")",
     "Article.joins(:comments).where(comments: { commenter: \"x\", id: 1 })", "Article.order(\"title, id DESC\").order(id: \"DESC\")",
     "Article.joins(\"JOIN comments ON comments.article_id = articles.id\")", "Article.includes(comments: { article: [:comments] })",

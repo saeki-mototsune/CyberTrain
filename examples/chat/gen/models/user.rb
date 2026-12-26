@@ -79,6 +79,28 @@ class UserRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "memberships" then "memberships"
+    when "webhook" then "webhooks"
+    when "boosts" then "boosts"
+    when "messages" then "messages"
+    when "sessions" then "sessions"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "memberships" then MembershipRelation.new("memberships")
+    when "webhook", "webhooks" then WebhookRelation.new("webhooks")
+    when "boosts" then BoostRelation.new("boosts")
+    when "messages" then MessageRelation.new("messages")
+    when "sessions" then SessionRelation.new("sessions")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

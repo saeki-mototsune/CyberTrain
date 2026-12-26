@@ -208,6 +208,7 @@ test "the relation pieces: a float total, a derived table's alias, LIKE's escape
   assert_equal "COALESCE(SUM(v), 0e0)", Dialect.relation_float_total("v")
   assert_equal " AS cybertrain_sub", Dialect.relation_subquery_alias
   assert_equal " ESCAPE '\\\\'", Dialect.relation_like_escape
+  assert Dialect.relation_backslash_escapes?
   assert_equal "18446744073709551615", Dialect.relation_no_limit
   assert_equal "SELECT `id` FROM (SELECT `id` FROM t LIMIT 1) AS cybertrain_sub",
                Dialect.relation_window_ids("`id`", "SELECT `id` FROM t LIMIT 1")

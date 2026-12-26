@@ -8,11 +8,11 @@ module Cybertrain
         # but nothing raises.
         class Unasked
           # The relation's methods that ask without its order.
-          UNORDERED = %w[count size empty? exists? any? none? many? page find_each delete_all update_all update_all_sql increment
-                         update_counters touch_all].to_set.freeze
+          UNORDERED = %w[count size empty? exists? any? none? many? page find_each delete_all delete_by update_all update_all_sql
+                         increment update_counters touch_all].to_set.freeze
           SUMMARY = /\A(?:count_by|sum_|minimum_|maximum_|average)/
           # Those of them that pick the rows of a window by it.
-          WRITING = %w[delete_all update_all update_all_sql increment update_counters touch_all].freeze
+          WRITING = %w[delete_all delete_by update_all update_all_sql increment update_counters touch_all].freeze
           # What is compared only with an order's or a condition's column.
           CONDITIONS = %w[where not where_like where_between].freeze
 

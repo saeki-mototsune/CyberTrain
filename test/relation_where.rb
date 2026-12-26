@@ -320,10 +320,9 @@ test "where with a SQL string and binds, and where_sql still works" do
   # Neither nil, a Hash nor a String: an error, not every row.
   message = assert_raises("ArgumentError") { Event.where(:views) }
   assert_equal "where takes a Hash or a SQL String", message
-  # One ? is one value: an Array bind is refused, not bound as its text.
-  message = assert_raises("ArgumentError") { Event.where("id IN (?)", [1, 2]) }
-  assert_equal "where: an Array bind is not expanded; use where(column: [...])", message
-  assert_raises("ArgumentError") { Event.all.where_sql("id IN (?)", [[1, 2]]) }
+  # An Array is a list: one ? a value.
+  assert_equal 2, Event.where("id IN (?)", [1, 2]).count
+  assert_equal "SELECT * FROM `events` WHERE (id IN (?, ?))", Event.all.where_sql("id IN (?)", [[1, 2]]).to_sql
   assert_equal 1, Event.where("at = ?", T0).count
   # where with no argument is the relation itself (where.not reads as in Rails).
   assert_equal 3, Event.where.count

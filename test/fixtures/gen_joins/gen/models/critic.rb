@@ -54,6 +54,20 @@ class CriticRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "critiques" then "critiques"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "critiques" then CritiqueRelation.new("critiques")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

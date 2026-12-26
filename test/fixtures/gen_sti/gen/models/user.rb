@@ -55,6 +55,20 @@ class UserRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "notes" then "notes"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "notes" then NoteRelation.new("notes")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -572,6 +586,7 @@ class AdminRelation < Cybertrain::Relation
   def create_record(attrs) = Admin.create(attrs)
   def build_record(attrs) = Admin.new(attrs)
   def record_class_name = "Admin"
+  def record_class_names__where = ["User", "Admin"]
   def check_include(path) = AdminRelation.check_include_path(path)
   def join_through(path, kind) = AdminRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -616,6 +631,20 @@ class AdminRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Admin"
     end
     ""
+  end
+
+  def association_table__where(name)
+    case name
+    when "notes" then "notes"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "notes" then NoteRelation.new("notes")
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -734,6 +763,7 @@ class GuestRelation < Cybertrain::Relation
   def create_record(attrs) = Guest.create(attrs)
   def build_record(attrs) = Guest.new(attrs)
   def record_class_name = "Guest"
+  def record_class_names__where = ["User", "Guest"]
   def check_include(path) = GuestRelation.check_include_path(path)
   def join_through(path, kind) = GuestRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -778,6 +808,20 @@ class GuestRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Guest"
     end
     ""
+  end
+
+  def association_table__where(name)
+    case name
+    when "notes" then "notes"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "notes" then NoteRelation.new("notes")
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -869,6 +913,7 @@ class SuperAdminRelation < Cybertrain::Relation
   def create_record(attrs) = SuperAdmin.create(attrs)
   def build_record(attrs) = SuperAdmin.new(attrs)
   def record_class_name = "SuperAdmin"
+  def record_class_names__where = ["User", "Admin", "SuperAdmin"]
   def check_include(path) = SuperAdminRelation.check_include_path(path)
   def join_through(path, kind) = SuperAdminRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -913,6 +958,20 @@ class SuperAdminRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for SuperAdmin"
     end
     ""
+  end
+
+  def association_table__where(name)
+    case name
+    when "notes" then "notes"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "notes" then NoteRelation.new("notes")
+    else super
+    end
   end
 
   def preload_association(name, records)

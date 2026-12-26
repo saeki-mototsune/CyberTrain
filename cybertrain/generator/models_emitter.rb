@@ -182,7 +182,7 @@ module Cybertrain
         name = sub.name
         src = +"\n"
         src << emit_relation(name, table, sub.scopes, validated.plans, validated.encrypted_columns, validated.enums,
-                             validated.locking_column, validated.normalizes, validated.attachments)
+                             validated.locking_column, validated.normalizes, validated.attachments, sub.chain)
         src << "\n"
         src << "class #{name} < #{sub.parent}\n"
         src << "  extend Cybertrain::RelationDelegation\n"
@@ -464,10 +464,11 @@ module Cybertrain
       end
 
       def self.emit_relation(model, table, scopes, plans, encrypted, enums = ModelInfo.no_enums, locking = "",
-                             normalizes = AttributesScan.no_normalizes, attachments = AttachmentInfo.none)
+                             normalizes = AttributesScan.no_normalizes, attachments = AttachmentInfo.none,
+                             chain = Array.new(0) { "" })
         src = +""
         src << "class #{model}Relation < Cybertrain::Relation\n"
-        src << emit_typed_relation_hooks(model)
+        src << emit_typed_relation_hooks(model, chain)
         src << emit_exact_relation(table)
         # The records `preloaded` keeps (includes, docs/design.md D47), seeded
         # with the model's type (NOTES rule 9).
@@ -483,6 +484,7 @@ module Cybertrain
         src << emit_encrypted_column(encrypted)
         src << emit_includes(model, plans)
         src << emit_join_path(model, table, plans)
+        src << emit_where_hooks(plans)
         src << emit_preload_association(plans, AttachmentEmitter.preload_branches(attachments))
         src << AttachmentEmitter.relation_methods(attachments)
         # The scopes, after a blank line (none: the file is unchanged).
@@ -500,7 +502,9 @@ module Cybertrain
       # so `first` stays typed by the model and `dup` answers this class
       # (D72; a base-class method returning self is typed as the base:
       # NOTES rule 5).
-      def self.emit_typed_relation_hooks(model)
+      # `chain`: an STI subclass's class names, its table's model first
+      # (D164); empty for a table's model.
+      def self.emit_typed_relation_hooks(model, chain = Array.new(0) { "" })
         src = +"  include Cybertrain::TypedRelation\n"
         src << "\n"
         src << "  def record_from_row(row) = #{model}.from_row(row)\n"
@@ -510,6 +514,9 @@ module Cybertrain
         src << "  def create_record(attrs) = #{model}.create(attrs)\n"
         src << "  def build_record(attrs) = #{model}.new(attrs)\n"
         src << "  def record_class_name = \"#{model}\"\n"
+        unless chain.empty?
+          src << "  def record_class_names__where = [#{chain.map { |n| "\"#{n}\"" }.join(", ")}]\n"
+        end
         src << "  def check_include(path) = #{model}Relation.check_include_path(path)\n"
         src << "  def join_through(path, kind) = #{model}Relation.join_path(path, kind, join_fragments, join_table_names)\n"
         src << "\n"
@@ -862,7 +869,7 @@ module Cybertrain
       # `each`, `size`, `empty?`, which Rails' model class does not answer
       # either.
       DELEGATED = %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
-                     find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
+                     delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
                      destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
                      maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                      maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by

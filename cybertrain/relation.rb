@@ -52,6 +52,10 @@ module Cybertrain
     def initialize(table)
       @table = table
       @wheres = Array.new(0) { "" }
+      # Beside each term of @wheres: the column it is about and how many of
+      # @binds are its own (add_term__where).
+      @where_columns = Array.new(0) { "" }
+      @where_bind_counts = Array.new(0) { 0 }
       # Binds hold nil/Integer/Float/String/DB::Blob: Cast.empty_binds is
       # seeded with one of each, so the Array is polymorphic from the start
       # (rule 9).
@@ -75,6 +79,9 @@ module Cybertrain
       # select (issue #358): the SQL names of the columns the records load,
       # "id" first; empty loads every column (`SELECT *`).
       @select_columns = Array.new(0) { "" }
+      # The names select was given, which a subquery takes its one column
+      # from ("id" is in the list above whether asked for or not).
+      @select_names = Array.new(0) { "" }
       # lock (D147): the locking clause the record SELECT ends with, "" for
       # none.
       @lock = ""
@@ -141,63 +148,316 @@ module Cybertrain
     # where(title: "x")    -> `title` = ?
     # where(body: nil)     -> `body` IS NULL
     # where(id: [1, 2])    -> `id` IN (?, ?)
-    # where(views: 1..5)   -> `views` BETWEEN ? AND ?   (Integer ends only:
-    #                         NOTES rule 86; other bounds use where_between)
+    # where(kind: ["a", nil]) -> (`kind` IN (?) OR `kind` IS NULL)
+    # where(views: 1..5)   -> `views` BETWEEN ? AND ?   (Integer, Float,
+    #                         String, Time or Date ends)
     # where(views: 1...5)  -> `views` >= ? AND `views` < ?
     # where(views: 5..)    -> `views` >= ?
+    # where(id: Like.where(user_id: 1).select(:post_id))
+    #                      -> `id` IN (SELECT `likes`.`post_id` FROM ...)
+    # where(article: a)    -> `article_id` = ?          (association_key__where)
+    # where(comments: { approved: true }) -> `comments`.`approved` = ?
     # A json column raises ArgumentError: its stored text is not a value
     # to compare; so does an encrypted one.
     def add_where(hash)
       drop_preloaded
-      hash.each do |key, value|
-        name = Key.string_of(key)
-        # A Hash under a name that is no column of this table is a joined
-        # table's conditions (D148); under a column it is where_term's to
-        # refuse (a json column's Hash).
-        case value
-        when Hash
-          if column_type(name) == :unknown
-            value.each { |k, v| @wheres << joined_term(name, Key.string_of(k), v) }
-          else
-            @wheres << where_term(name, value)
+      hash.each { |key, value| add_condition__where(self, "", Key.string_of(key), value, true) }
+      nil
+    end
+
+    # What `where` was given: a Hash, a SQL String and its binds, or an
+    # Array of the two (`where(["title = ?", title])`). nil, a blank String
+    # and an empty Array add nothing, as in Rails.
+    def add_conditions__where(cond, binds)
+      case cond
+      when nil then nil
+      when Hash then add_where(cond)
+      when String then add_where_sql(cond, binds)
+      when Array
+        return nil if cond.empty?
+
+        sql = cond[0]
+        case sql
+        when String
+          values = Cast.empty_binds
+          i = 1
+          while i < cond.size
+            values << cond[i]
+            i += 1
           end
-        when Array, Range then @wheres << where_term(name, value)
-        else
-          value = normalize_where_value__norm(name, value)
-          @wheres << where_term(name, value)
-          @create_with[name] = value
+          add_where_sql(sql, values)
+        else raise ArgumentError, "where: an Array starts with its SQL String"
         end
+      else raise ArgumentError, "where takes a Hash, a SQL String or an Array of a SQL String and its values"
       end
       nil
+    end
+
+    # The one way into @wheres: `sql`, a term whose binds are the last
+    # `count` of @binds. `column` is the SQL name of the column the term is
+    # about, "table.column" for a joined table's, "" for SQL text and for a
+    # term over several columns.
+    def add_term__where(sql, column, count)
+      @wheres << sql
+      @where_columns << column
+      @where_bind_counts << count
+      nil
+    end
+
+    # The column of each condition, in their order (add_term__where).
+    # @api private
+    def where_columns__where = @where_columns
+    # How many of `binds` each condition owns, in their order.
+    # @api private
+    def where_bind_counts__where = @where_bind_counts
+
+    # Makes one term of those from `first` on: joined by `word` between
+    # `open` and `close`, with all their binds. It keeps the column of a
+    # single one.
+    def fold_terms__where(first, open, word, close)
+      return nil if @wheres.size == first
+
+      sql = +""
+      column = @wheres.size == first + 1 ? @where_columns[first] : ""
+      count = 0
+      i = first
+      while i < @wheres.size
+        sql << word if i > first
+        sql << @wheres[i]
+        count += @where_bind_counts[i]
+        i += 1
+      end
+      while @wheres.size > first
+        @wheres.pop
+        @where_columns.pop
+        @where_bind_counts.pop
+      end
+      add_term__where(open + sql + close, column, count)
+    end
+
+    # One pair of a `where` Hash. `rel` knows the columns and associations
+    # `name` is looked up in: this relation, with `table` "", or a joined
+    # table's (joined_relation__where). A plain value of this relation's
+    # own is also what a record built from it starts with, unless the
+    # condition is negated (`positive` false).
+    def add_condition__where(rel, table, name, value, positive)
+      if rel.column_type(name) == :unknown
+        case value
+        when Hash
+          raise ArgumentError, "where: #{table}.#{name} takes a value, not a Hash" unless table == ""
+
+          return add_joined__where(name, value, positive)
+        end
+        key = rel.association_key__where(name)
+        return add_association__where(rel, table, name, key, value, positive) unless key == ""
+        unless rel.association_table__where(name) == ""
+          raise ArgumentError, "where: #{name} is no belongs_to of #{rel.record_class_name}; " \
+                               "write joins(:#{name}).where(#{name}: { ... })"
+        end
+      end
+      if table == ""
+        case value
+        when Hash, Array, Range, Relation, Model then nil
+        else
+          value = normalize_where_value__norm(name, value) if positive
+          @create_with[name] = value if positive
+        end
+      elsif !Ident.column?(table) || !Ident.column?(name)
+        raise ArgumentError, "where: #{table}.#{name} is not a table and column name"
+      end
+      before = @binds.size
+      sql = value_term__where(rel, table, name, value)
+      add_term__where(sql, table == "" || table == @table ? name : "#{table}.#{name}", @binds.size - before)
+    end
+
+    # A Hash under a name that is no column of this table (D148): the
+    # conditions of a joined table, given by an association's name or its
+    # own. Its columns keep their types where an association leads to it.
+    def add_joined__where(name, hash, positive)
+      table = association_table__where(name)
+      if table == ""
+        table = name
+      elsif table == @table && name != table
+        raise ArgumentError, "where: #{name} is of the table #{table} itself, which a join cannot tell apart; " \
+                             "join it with a JOIN clause String and use where_sql"
+      end
+      rel = table == @table ? self : joined_relation__where(name)
+      hash.each { |key, value| add_condition__where(rel, table, Key.string_of(key), value, positive) }
+      nil
+    end
+
+    # `where(article: value)` of a belongs_to with the key column `key`: a
+    # record is its id, and one that is not saved matches no row (an id 0
+    # or NULL would match the rows without a parent).
+    def add_association__where(rel, table, name, key, value, positive)
+      type = rel.association_type__where(name)
+      return add_polymorphic__where(rel, table, name, key, type, value, positive) unless type == ""
+
+      case value
+      when Model
+        association_target__where(rel, name, value.model_names__sti, value.model_name)
+        return add_condition__where(rel, table, key, Cast.empty_array, positive) if value.id == 0
+
+        add_condition__where(rel, table, key, value.id, positive)
+      when Relation
+        if value.selected_nothing__where?
+          association_target__where(rel, name, value.record_class_names__where, value.record_class_name)
+        end
+        add_condition__where(rel, table, key, value, positive)
+      when Array
+        ids = Cast.empty_array
+        value.each do |v|
+          case v
+          when Model
+            association_target__where(rel, name, v.model_names__sti, v.model_name)
+            ids << v.id unless v.id == 0
+          else ids << v
+          end
+        end
+        add_condition__where(rel, table, key, ids, positive)
+      else add_condition__where(rel, table, key, value, positive)
+      end
+    end
+
+    # add_association__where of a polymorphic belongs_to (D94): the type
+    # column and the key are a term each; records of several types are one
+    # term, `((type = ? AND key IN (?)) OR (...))`. nil and a plain id
+    # compare the key alone, as in Rails.
+    def add_polymorphic__where(rel, table, name, key, type, value, positive)
+      case value
+      when Model
+        stored = association_target__where(rel, name, value.model_names__sti, value.model_name)
+        return add_condition__where(rel, table, key, Cast.empty_array, positive) if value.id == 0
+
+        add_condition__where(rel, table, type, stored, positive)
+        add_condition__where(rel, table, key, value.id, positive)
+      when Relation
+        stored = association_target__where(rel, name, value.record_class_names__where, value.record_class_name)
+        add_condition__where(rel, table, type, stored, positive)
+        add_condition__where(rel, table, key, value, positive)
+      when Array then add_polymorphic_list__where(rel, table, name, key, type, value)
+      else add_condition__where(rel, table, key, value, positive)
+      end
+    end
+
+    # The Array of add_polymorphic__where, grouped by type.
+    def add_polymorphic_list__where(rel, table, name, key, type, list)
+      stored = Array.new(0) { "" }
+      ids = Array.new(0) { Cast.empty_array }
+      list.each do |v|
+        of = ""
+        id = v
+        case v
+        when Model
+          of = association_target__where(rel, name, v.model_names__sti, v.model_name)
+          next if v.id == 0
+
+          id = v.id
+        end
+        at = stored.index(of)
+        if at.nil?
+          at = stored.size
+          stored << of
+          ids << Cast.empty_array
+        end
+        ids[at] << id
+      end
+      return add_condition__where(rel, table, key, Cast.empty_array, false) if stored.empty?
+
+      first = @wheres.size
+      i = 0
+      while i < stored.size
+        group = @wheres.size
+        add_condition__where(rel, table, type, stored[i], false) unless stored[i] == ""
+        add_condition__where(rel, table, key, ids[i], false)
+        fold_terms__where(group, "(", " AND ", ")") if stored.size > 1
+        i += 1
+      end
+      fold_terms__where(first, "(", " OR ", ")") if stored.size > 1
+      nil
+    end
+
+    # The class name the association `name` stores for a record of the
+    # classes `names` (table model first: D164): its target among them.
+    # Raises ArgumentError when there is none.
+    def association_target__where(rel, name, names, given)
+      targets = rel.association_targets__where(name)
+      targets.each { |target| return target if names.include?(target) }
+      raise ArgumentError, "where: #{name} takes #{targets.join(" or ")} (a record, an Array of them, a Relation or " \
+                           "nil), not #{given}"
+    end
+
+    # --- hooks of the generated Relation (ModelsEmitter.emit_where_hooks) ---
+
+    # The key column of the belongs_to `name` ("article_id"), "" for any
+    # other name.
+    # @api private
+    def association_key__where(name) = ""
+
+    # The type column of the polymorphic belongs_to `name`
+    # ("commentable_type"), "" for any other name.
+    # @api private
+    def association_type__where(name) = ""
+
+    # The models a record of the belongs_to `name` may be of; a polymorphic
+    # one stores the name in its type column.
+    # @api private
+    def association_targets__where(name) = Array.new(0) { "" }
+
+    # The table a join of the association `name` ends in, "" for a name that
+    # is no association and for a polymorphic belongs_to.
+    # @api private
+    def association_table__where(name) = ""
+
+    # A new relation of the table that `name`, an association or the table
+    # of one, stands for: it knows the columns' types. Here, and for any
+    # other name, one that knows none.
+    # @api private
+    def joined_relation__where(name) = Relation.new(name)
+
+    # The model's class names, the table's model first (an STI subclass has
+    # several: D164).
+    # @api private
+    def record_class_names__where = [record_class_name]
+
+    # --- subqueries ---------------------------------------------------------
+
+    # Whether select named no column.
+    # @api private
+    def selected_nothing__where? = @select_names.empty?
+
+    # The one column a subquery of this relation selects: select's, else id.
+    # @api private
+    def subquery_column__where
+      return "id" if @select_names.empty?
+      return @select_names[0] if @select_names.size == 1
+
+      raise ArgumentError, "where: a subquery selects one column, not #{@select_names.size} (#{@select_names.join(", ")})"
+    end
+
+    # This relation as what `IN (...)` holds: the SELECT of
+    # subquery_column__where, with `?` for each of `binds`. Its columns are
+    # always qualified, so a name its table does not have is an error and
+    # never a column of the statement around it. The order is written only
+    # where a limit or offset makes it count. `outer` is the table of the
+    # statement around it, which MySQL reads only from a derived table when
+    # that statement changes it.
+    # @api private
+    def subquery_sql__where(outer = "")
+      refuse_having
+      name = subquery_column__where
+      check_not_json("where", name)
+      check_not_encrypted("where", name)
+      column = Relation.quote_ident(name)
+      sql = select_from_sql(OWN + column, windowed? ? @order : "", @limit, @offset, true)
+      return sql unless windowed? || outer == @table
+
+      Cybertrain::DB::Dialect.relation_window_ids(column, sql)
     end
 
     # A model's `normalizes` (D154) rewrites a scalar where value as its
     # writer does; its Relation overrides this.
     def normalize_where_value__norm(name, value) = value
-
-    # `where(comments: { approved: true })` (D148): a term on a joined
-    # table's column, bound as given (the joined table's column types are
-    # not this relation's).
-    def joined_term(table, name, value)
-      unless Ident.column?(table) && Ident.column?(name)
-        raise ArgumentError, "where: #{table}.#{name} is not a table and column name"
-      end
-
-      column = "#{Relation.quote_ident(table)}.#{Relation.quote_ident(name)}"
-      scale = Relation.exact_scale_of(table, name)
-      case value
-      when nil then "#{column} IS NULL"
-      when Array
-        return "1 = 0" if value.empty?
-
-        value.each { |v| @binds << (scale >= 0 ? DecimalUnits.equal_bind(v, scale) : Cast.to_sql(v)) }
-        "#{column} IN (#{Array.new(value.size) { "?" }.join(", ")})"
-      when Hash then raise ArgumentError, "where: #{table}.#{name} takes a value, not a Hash"
-      else
-        @binds << (scale >= 0 ? DecimalUnits.equal_bind(value, scale) : Cast.to_sql(value))
-        "#{column} = ?"
-      end
-    end
 
     # The exact_decimal columns of every generated model (docs/design.md
     # D187): "table.column" => scale. A registry, not a method of the
@@ -320,12 +580,21 @@ module Cybertrain
     # `NOT (1 = 0)`, every row: the complement of where(id: []).
     def add_where_not(hash)
       drop_preloaded
-      terms = Array.new(0) { "" }
-      hash.each { |key, value| terms << where_term(Key.string_of(key), value) }
-      return nil if terms.empty?
+      first = @wheres.size
+      hash.each { |key, value| add_condition__where(self, "", Key.string_of(key), value, false) }
+      fold_terms__where(first, "NOT (", " AND ", ")")
+    end
 
-      joined = terms.join(" AND ")
-      @wheres << "NOT (#{joined})"
+    # where.not of all that `where` takes (add_conditions__where).
+    def add_conditions_not__where(cond, binds)
+      case cond
+      when Hash then add_where_not(cond)
+      when nil then raise ArgumentError, "where.not takes a condition, not nil"
+      else
+        first = @wheres.size
+        add_conditions__where(cond, binds)
+        fold_terms__where(first, "NOT (", " AND ", ")")
+      end
       nil
     end
 
@@ -350,12 +619,15 @@ module Cybertrain
       nil
     end
 
-    # One `column <op> ?` term for add_where / add_where_not; its binds go
-    # onto @binds in order.
-    def where_term(name, value)
-      check_not_json("where", name)
-      check_not_encrypted("where", name)
-      column = OWN + Relation.quote_ident(name)
+    # One `column <op> ?` term of add_condition__where, `rel` the relation
+    # that knows the column; its binds go onto @binds in order.
+    def value_term__where(rel, table, name, value)
+      # Of a joined table's json or encrypted column, IS NULL is asked.
+      unless table != "" && value.nil?
+        rel.check_not_json("where", name)
+        rel.check_not_encrypted("where", name)
+      end
+      column = table == "" ? OWN + Relation.quote_ident(name) : "#{Relation.quote_ident(table)}.#{Relation.quote_ident(name)}"
       case value
       when nil
         "#{column} IS NULL"
@@ -365,44 +637,91 @@ module Cybertrain
         # has the rule's probe on the pinned build).
         @binds << Cast.to_sql(value)
         "#{column} = ?"
-      when Array
-        return "1 = 0" if value.empty?
-
-        marks = Array.new(value.size) { "?" }
-        value.each { |v| @binds << bind_for(name, v) }
-        list = marks.join(", ")
-        "#{column} IN (#{list})"
-      when Range
-        # Integer ends only (NOTES rule 86); placed before `else`.
-        range_term(column, name, value.begin, value.end, value.exclude_end?)
+      when Array then list_term__where(rel, column, name, value)
+      when Range then range_term(rel, column, name, value.begin, value.end, value.exclude_end?)
+      when Relation
+        unless rel.exact_scale(name) == value.exact_scale(value.subquery_column__where)
+          raise ArgumentError, "where: #{name} and the subquery's #{value.subquery_column__where} are not exact_decimal " \
+                               "columns of one scale"
+        end
+        inner = value.subquery_sql__where(@table)
+        Relation.append_binds(@binds, value.binds)
+        "#{column} IN (#{inner})"
+      when Model
+        raise ArgumentError, "where: #{name} takes a value, not a #{value.model_name}; write #{name}: record.id, " \
+                             "or the association's name"
       else
-        @binds << bind_for(name, value)
+        @binds << rel.bind_for(name, value)
         "#{column} = ?"
       end
     end
 
-    # The term of an Integer Range `from..to` (either end nil for an open
-    # range): BETWEEN for a closed inclusive one, `>=` / `<` / `<=` else.
-    def range_term(column, name, from, to, exclude_end)
-      return "1 = 1" if from.nil? && to.nil?
+    # `column IN (?, ?)`, with `OR column IS NULL` for a nil among the
+    # values; a record is its id. No value at all matches no row.
+    def list_term__where(rel, column, name, list)
+      null = false
+      list.each do |v|
+        case v
+        when nil then null = true
+        when Range then raise ArgumentError, "where: #{name} takes no Array of Ranges; join them with or"
+        end
+      end
+      before = @binds.size
+      list.each do |v|
+        case v
+        when nil then nil
+        when Model then @binds << v.id unless v.id == 0
+        else @binds << rel.bind_for(name, v)
+        end
+      end
+      count = @binds.size - before
+      return null ? "#{column} IS NULL" : "1 = 0" if count == 0
+
+      marks = Array.new(count) { "?" }.join(", ")
+      null ? "(#{column} IN (#{marks}) OR #{column} IS NULL)" : "#{column} IN (#{marks})"
+    end
+
+    # The term of a Range `from..to` (either end nil for an open range):
+    # BETWEEN for a closed inclusive one, `>=` / `<` / `<=` else.
+    def range_term(rel, column, name, from, to, exclude_end)
+      type = rel.column_type(name)
+      low = Relation.range_end__where(type, from)
+      high = Relation.range_end__where(type, to)
+      return "1 = 1" if low.nil? && high.nil?
 
       upper = exclude_end ? "<" : "<="
-      if from.nil?
-        @binds << upper_bind(name, to, exclude_end)
+      if low.nil?
+        @binds << rel.upper_bind(name, high, exclude_end)
         return "#{column} #{upper} ?"
       end
-      @binds << lower_bind(name, from)
-      return "#{column} >= ?" if to.nil?
+      @binds << rel.lower_bind(name, low)
+      return "#{column} >= ?" if high.nil?
 
-      @binds << upper_bind(name, to, exclude_end)
+      @binds << rel.upper_bind(name, high, exclude_end)
       return "#{column} >= ? AND #{column} < ?" if exclude_end
 
       "#{column} BETWEEN ? AND ?"
     end
 
+    # An end of a Range as its column stores it, since stored datetimes and
+    # dates are compared as text: a Date on a datetime column is its
+    # midnight (UTC), a Time on a date column its day, and a String either
+    # reads is what it says. An infinite Float is an open end.
+    def self.range_end__where(type, value)
+      case value
+      when Float then value.infinite? ? nil : value
+      when Time then type == :date ? Date.new(value.year, value.month, value.day) : value
+      when Date then type == :datetime ? Time.utc(value.year, value.month, value.day) : value
+      when String
+        read = type == :datetime ? Cast.time_or_nil(value) : nil
+        read.nil? ? value : read
+      else value
+      end
+    end
+
     # where_between(:at, t1, t2): `at` >= ? AND `at` <= ? (`<` with
-    # exclude_end), for any bounds a Range cannot carry under Spinel (Time,
-    # Date, Float, String: NOTES rule 86). A Time or Date is bound as its
+    # exclude_end), what `where(at: t1..t2)` says too, with the bounds as
+    # two arguments. A Time or Date is bound as its
     # stored text (Cast.to_sql), and SQLite compares that text with the
     # cell's: a Time's is Rails' form (Cast.sql_datetime, no fraction for
     # a whole second), so a bound equals, and sorts with, the cell that
@@ -419,13 +738,13 @@ module Cybertrain
 
       name = Key.string_of(column)
       unless from.nil?
-        @wheres << "#{quoted} >= ?"
         @binds << lower_bind(name, from)
+        add_term__where("#{quoted} >= ?", name, 1)
       end
       unless to.nil?
         op = exclude_end ? "<" : "<="
-        @wheres << "#{quoted} #{op} ?"
         @binds << upper_bind(name, to, exclude_end)
+        add_term__where("#{quoted} #{op} ?", name, 1)
       end
       nil
     end
@@ -444,16 +763,22 @@ module Cybertrain
 
       mine = condition_sql
       theirs = other.condition_sql
-      @wheres.clear
+      clear_terms__where
       @none = false
       if mine == "" || theirs == ""
         @binds.clear
         return nil
       end
 
-      @wheres << "((#{mine}) OR (#{theirs}))"
       # `a.or(a)` hands in @binds itself: append_binds reads the size first.
       Relation.append_binds(@binds, other.binds)
+      add_term__where("((#{mine}) OR (#{theirs}))", "", @binds.size)
+    end
+
+    def clear_terms__where
+      @wheres.clear
+      @where_columns.clear
+      @where_bind_counts.clear
       nil
     end
 
@@ -515,7 +840,7 @@ module Cybertrain
       names.each do |name|
         table = join_through(Key.string_of(name), missing ? " LEFT OUTER JOIN " : " INNER JOIN ")
         id = "#{Relation.quote_ident(table)}.#{Relation.quote_ident("id")}"
-        @wheres << (missing ? "#{id} IS NULL" : "#{id} IS NOT NULL")
+        add_term__where(missing ? "#{id} IS NULL" : "#{id} IS NOT NULL", "#{table}.id", 0)
       end
       nil
     end
@@ -719,23 +1044,22 @@ module Cybertrain
       end
     end
 
-    # A raw SQL fragment with its own `?` binds: where_sql("views > ?", [10]).
+    # A raw SQL fragment with its own placeholders (SqlBinds):
+    # where_sql("views > ?", [10]), where("id IN (?)", ids),
+    # where("views > :min", min: 10).
     # The fragment is stored in parentheses, as Rails does, so an `OR`
     # inside it cannot take the ANDed terms around it
     # (where("a = ? OR b = ?", 1, 2).where(c: 3) is `(a = ? OR b = ?) AND c = ?`).
-    # An Array bind raises: one `?` is one value, never a list.
+    # A blank one adds nothing.
     def add_where_sql(sql, binds)
       drop_preloaded
-      binds.each do |v|
-        case v
-        when Array
-          raise ArgumentError, "where: an Array bind is not expanded; use where(column: [...])"
-        end
-      end
       check_exact_sql("where", sql)
-      @wheres << "(#{sql})"
-      binds.each { |v| @binds << Cast.to_sql(v) }
-      nil
+      own = Cast.empty_binds
+      text = SqlBinds.expand(sql, binds, own)
+      return nil if text.strip == ""
+
+      Relation.append_binds(@binds, own)
+      add_term__where("(#{text})", "", own.size)
     end
 
     # order("title DESC, id"): a comma-separated list of `column [ASC|DESC]`,
@@ -971,12 +1295,22 @@ module Cybertrain
     # and the included association names and nested paths.
     def copy_chain_to(target)
       target.take_chain(@wheres, @binds, @order, @limit, @offset, @distinct, @none)
+      target.take_terms__where(@where_columns, @where_bind_counts)
       target.take_having(@having, @having_binds, @includes)
       target.take_nested_includes(@include_paths)
-      target.take_select(@select_columns)
+      target.take_select(@select_columns, @select_names)
       target.take_lock(@lock)
       target.take_joins(@joins, @join_tables)
       target.take_keyset(@keyset_paged)
+      nil
+    end
+
+    # The rest of copy_chain_to: what take_chain's terms are about, copied.
+    def take_terms__where(columns, counts)
+      @where_columns.clear
+      columns.each { |c| @where_columns << c }
+      @where_bind_counts.clear
+      counts.each { |n| @where_bind_counts << n }
       nil
     end
 
@@ -1002,9 +1336,11 @@ module Cybertrain
     end
 
     # The rest of copy_chain_to: the select list, copied.
-    def take_select(columns)
+    def take_select(columns, names)
       @select_columns.clear
       columns.each { |c| @select_columns << c }
+      @select_names.clear
+      names.each { |c| @select_names << c }
       nil
     end
 
@@ -1022,6 +1358,7 @@ module Cybertrain
 
       list = Array.new(0) { "" }
       list << "id"
+      asked = Array.new(0) { "" }
       names.each do |n|
         name = Key.string_of(n)
         if name != "id" && column_type(name) == :unknown
@@ -1029,9 +1366,11 @@ module Cybertrain
         end
 
         list << name unless list.include?(name)
+        asked << name unless asked.include?(name)
       end
       drop_preloaded
       @select_columns = list
+      @select_names = asked
       nil
     end
 
@@ -1362,11 +1701,10 @@ module Cybertrain
       check_not_encrypted("where_like", Key.string_of(column))
       check_not_exact("where_like", Key.string_of(column))
       escape = Cybertrain::DB::Dialect.relation_like_escape
-      @wheres << "#{quoted} LIKE ?#{escape}"
       escaped = Cast.like_escape(text)
       pattern = "%#{escaped}%"
       @binds << pattern
-      nil
+      add_term__where("#{quoted} LIKE ?#{escape}", Key.string_of(column), 1)
     end
 
     # Adds `by` to `column` in every matching row with one
@@ -1646,11 +1984,11 @@ module Cybertrain
     end
 
     # Replaces the OWN marks of `sql` with the quoted table and a dot when
-    # the relation joins, with nothing otherwise.
-    def qualify(sql)
+    # the relation joins or is a subquery (`always`), with nothing otherwise.
+    def qualify(sql, always = false)
       return sql unless sql.include?(OWN)
 
-      sql.gsub(OWN, @joins.empty? ? "" : "#{Relation.quote_ident(@table)}.")
+      sql.gsub(OWN, @joins.empty? && !always ? "" : "#{Relation.quote_ident(@table)}.")
     end
 
     # The SELECT of every reader but the grouped ones, which alone honour
@@ -1666,7 +2004,7 @@ module Cybertrain
       raise ArgumentError, "having_sql applies only to the grouped readers (count_by, sum_int_by, average_by, ...)"
     end
 
-    def select_from_sql(columns, order, limit, offset)
+    def select_from_sql(columns, order, limit, offset, always = false)
       head = @distinct ? "SELECT DISTINCT" : "SELECT"
       sql = +"#{head} #{columns} FROM #{Relation.quote_ident(@table)}"
       @joins.each { |j| sql << j }
@@ -1680,11 +2018,12 @@ module Cybertrain
         sql << " LIMIT " << Cybertrain::DB::Dialect.relation_no_limit
       end
       sql << " OFFSET " << offset.to_s if offset > 0
-      qualify(sql)
+      qualify(sql, always)
     end
   end
 end
 
+require "cybertrain/relation/sql_binds"
 require "cybertrain/relation/aggregates"
 require "cybertrain/relation/keyset"
 require "cybertrain/relation/typed"

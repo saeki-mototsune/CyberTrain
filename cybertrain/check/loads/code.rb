@@ -658,7 +658,7 @@ module Cybertrain
         def asking(query, model, node, name)
           given = node.arguments&.arguments.to_a
           case name
-          when "where", "find_by", "find_by!", "find_or_create_by", "find_or_initialize_by"
+          when "where", "find_by", "find_by!", "delete_by", "find_or_create_by", "find_or_initialize_by"
             return query if given.empty?
 
             condition(query, model, given.first)

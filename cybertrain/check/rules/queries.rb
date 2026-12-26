@@ -65,12 +65,13 @@ module Cybertrain
             "left_outer_joins" => :joined, "missing" => :joined, "associated" => :joined
           }.freeze
           # Methods that take a Hash whose keys are columns.
-          KEYED = %w[where not find_by find_by! exists? find_or_create_by find_or_initialize_by order update_all
-                     update_counters update_columns].freeze
+          KEYED = %w[where not find_by find_by! exists? delete_by find_or_create_by find_or_initialize_by order
+                     update_all update_counters update_columns].freeze
+          # Those of them that compare: a key may be an association's name.
+          COMPARING = %w[where not find_by find_by! exists? delete_by find_or_create_by find_or_initialize_by].freeze
           # Those that compare an encrypted column, or write one.
-          ENCRYPTED = %w[where not find_by find_by! exists? find_or_create_by find_or_initialize_by where_like
-                         where_between increment update_all update_counters].freeze
-          JSON = %w[where not find_by find_by! exists? find_or_create_by find_or_initialize_by where_between].freeze
+          ENCRYPTED = (COMPARING + %w[where_like where_between increment update_all update_counters]).freeze
+          JSON = (COMPARING + %w[where_between]).freeze
           # Those that read an exact_decimal column's cells as numbers.
           INEXACT = /\A(?:where_like|(?:pluck|sum|minimum|maximum)_(?:int|float|time)(?:_by)?|average(?:_by)?)\z/
           PLUCKS = { string: "pluck_str", text: "pluck_str", integer: "pluck_int", bigint: "pluck_int",
@@ -149,16 +150,27 @@ module Cybertrain
             value.is_a?(Prism::HashNode) || (!literal?(value) && !@app.schema.table(key).nil?)
           end
 
+          # key is the table's name or that of an association that leads to it.
           def joined(_node, key, value)
-            table = @app.schema.table(key)
+            plan = @models.association(@model, key)
+            table = @app.schema.table(plan ? plan.target_table : key)
             return @findings.leave_unjudged if table.nil? || !value.is_a?(Prism::HashNode)
 
             names = table.columns.map(&:name) + ["id"]
             value.elements.grep(Prism::AssocNode).each do |pair|
               name = Classes.literal(pair.key)
               next if name.nil? || known?(name, names)
+              # Its model may have a belongs_to of the name, which is a key too.
+              next @findings.leave_unjudged if known?("#{name}_id", names) || belongs_to?(table, name)
 
-              missing(pair.key, name, names, "the table #{key} has no column \"#{name}\"", pair.value)
+              missing(pair.key, name, names, "the table #{table.name} has no column \"#{name}\"", pair.value)
+            end
+          end
+
+          def belongs_to?(table, name)
+            @app.models.any? do |found|
+              found.source_table.name == table.name &&
+                found.plans.any? { |plan| plan.name == name && plan.kind == :belongs_to }
             end
           end
 
@@ -205,6 +217,11 @@ module Cybertrain
             return if @app.types.asked?(name)
 
             plan = @models.association(@model, name)
+            if COMPARING.include?(@use.name)
+              return if plan.kind == :belongs_to
+              # What it holds may be a Hash of the joined table's columns.
+              return @findings.leave_unjudged unless literal?(value)
+            end
             words = "#{name} is an association of #{@model}, not a column"
             hint = if plan.kind == :belongs_to
                      "write #{plan.foreign_key}: with the record's id"
@@ -338,8 +355,7 @@ module Cybertrain
           def forms(name)
             case name
             when "pluck", "pick" then few_columns(name)
-            when "where", "where_sql", "having_sql" then condition(name)
-            when "not" then sql_text(name, "where_sql with a NOT in it")
+            when "where", "having_sql" then condition(name)
             when "select" then empty_select
             when "update_all" then no_attributes(name) || sql_update
             when "update_columns" then no_attributes(name)
@@ -372,31 +388,23 @@ module Cybertrain
           end
 
           def condition(name)
-            first, *binds = @given.positional
-            if name == "where" && [Prism::ArrayNode, Prism::SymbolNode, Prism::IntegerNode].include?(first.class)
-              return unsupported(first, "where takes a Hash or a SQL String",
+            first, given = @given.positional
+            if name == "where" && [Prism::SymbolNode, Prism::IntegerNode].include?(first.class)
+              return unsupported(first, "where takes a Hash, a SQL String or an Array of a SQL String and its values",
                                  [Fix.hint("write where(\"title = ?\", title) or where(title: title)")])
             end
-            return unless first.is_a?(Prism::StringNode)
+            # having_sql takes one list of values, which only a literal shows.
+            return unless name == "having_sql" && first.is_a?(Prism::StringNode) && given.is_a?(Prism::ArrayNode)
 
-            # The others take one list of them, which only a literal shows.
-            binds = binds.first.is_a?(Prism::ArrayNode) ? binds.first.elements : [] unless name == "where"
-            array = binds.find { |bind| array?(bind) }
+            array = given.elements.find { |bind| array?(bind) }
             return if array.nil?
 
-            unsupported(array, "an Array is no value for a `?`: it is not expanded",
-                        [Fix.hint("write where(column: [...]), which makes the IN")])
+            unsupported(array, "an Array is no value for a `?`: having_sql does not expand it",
+                        [Fix.hint("write one ? for each value")])
           end
 
           def array?(node)
             node.is_a?(Prism::ArrayNode) || @app.types.type_of(node, @use.place).only&.kind == :array
-          end
-
-          def sql_text(name, instead)
-            first = @given.positional.first
-            return unless first.is_a?(Prism::StringNode) || first.is_a?(Prism::InterpolatedStringNode)
-
-            unsupported(first, "#{name} takes a Hash of columns, not SQL", [Fix.hint("use #{instead}")])
           end
 
           def empty_select
@@ -450,7 +458,6 @@ module Cybertrain
 
           INSTEAD = {
             "last" => "use order(id: :desc).limit(n).to_a", "order" => "write order(\"title, id\") or order(title: :asc, id: :desc)",
-            "find_by" => "write where(\"title = ?\", title).first",
             "find" => "write where(id: ids).to_a", "count" => "write where(...).count, or count_by(:column)",
             "destroy_all" => "write where(...).destroy_all", "delete_all" => "write where(...).delete_all"
           }.freeze

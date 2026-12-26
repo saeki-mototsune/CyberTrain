@@ -75,7 +75,7 @@ module Cybertrain
       end
       # By id, not by the condition again: a row inserted between the two
       # reads would push the last one out of the page, past the cursor.
-      @wheres << keyset_ids_term(ids)
+      add_term__where(keyset_ids_term(ids), "id", ids.size)
       @order = order
       @limit = per
       @offset = 0

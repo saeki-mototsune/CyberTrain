@@ -80,6 +80,44 @@ class PostRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "author" then "author_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "author" then ["Author"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "author" then "authors"
+    when "taggings" then "taggings"
+    when "comments" then "comments"
+    when "notes" then "notes"
+    when "tags" then "tags"
+    when "author_profile" then "profiles"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "author", "authors" then AuthorRelation.new("authors")
+    when "taggings" then TaggingRelation.new("taggings")
+    when "comments" then CommentRelation.new("comments")
+    when "notes" then NoteRelation.new("notes")
+    when "tags" then TagRelation.new("tags")
+    when "author_profile", "profiles" then ProfileRelation.new("profiles")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

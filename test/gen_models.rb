@@ -123,6 +123,20 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         ""
       end
 
+      def association_table__where(name)
+        case name
+        when "comments" then "comments"
+        else super
+        end
+      end
+
+      def joined_relation__where(name)
+        case name
+        when "comments" then CommentRelation.new("comments")
+        else super
+        end
+      end
+
       def preload_association(name, records)
         return nil if records.empty?
 
@@ -629,6 +643,34 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Comment"
         end
         ""
+      end
+
+      def association_key__where(name)
+        case name
+        when "post" then "post_id"
+        else super
+        end
+      end
+
+      def association_targets__where(name)
+        case name
+        when "post" then ["Post"]
+        else super
+        end
+      end
+
+      def association_table__where(name)
+        case name
+        when "post" then "posts"
+        else super
+        end
+      end
+
+      def joined_relation__where(name)
+        case name
+        when "post", "posts" then PostRelation.new("posts")
+        else super
+        end
       end
 
       def preload_association(name, records)
@@ -1974,17 +2016,6 @@ test "the relation emits where (Hash, String or none), not, where_between, or, o
   post = emit_for("posts")
   assert_lines(post, ["include Cybertrain::TypedRelation"])
   assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
-    def where(cond = nil, *binds)
-      case cond
-      when nil then nil
-      when Hash then add_where(cond)
-      when String then add_where_sql(cond, binds)
-      else raise ArgumentError, "where takes a Hash or a SQL String"
-      end
-      self
-    end
-  RUBY
-  assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
     def order(o)
       case o
       when Hash then set_order_hash(o)
@@ -1993,7 +2024,8 @@ test "the relation emits where (Hash, String or none), not, where_between, or, o
       self
     end
   RUBY
-  assert_lines(TYPED_RELATION, ["def not(h) = (add_where_not(h); self)",
+  assert_lines(TYPED_RELATION, ["def where(cond = nil, *binds) = (add_conditions__where(cond, binds); self)",
+                      "def not(cond, *binds) = (add_conditions_not__where(cond, binds); self)",
                       "def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)",
                       "def or(other) = (merge_or(other); self)",
                       "def distinct = (set_distinct; self)",
@@ -2005,7 +2037,7 @@ test "the relation emits find_by!, find_or_create_by, find_or_initialize_by, des
   assert_lines(comment, ["def create_record(attrs) = Comment.create(attrs)", "def build_record(attrs) = Comment.new(attrs)",
                          "def record_class_name = \"Comment\""])
   assert_includes TYPED_RELATION, "      raise Cybertrain::RecordNotFound, \"Couldn't find \#{record_class_name}\" if rec.nil?\n"
-  assert_lines(TYPED_RELATION, ["def find_by!(h)", "def find_or_create_by(h)", "create_record(h)",
+  assert_lines(TYPED_RELATION, ["def find_by!(cond, *binds)", "def find_or_create_by(h)", "create_record(h)",
                                 "def find_or_initialize_by(h)", "build_record(h)", "def destroy_all", "out[i].destroy",
                                 "def find_each(batch: 1000, &blk)", "found = batch_rows(last_id, batch)",
                                 "out << load_record(found[i], missing)", "blk.call(out[i])", "break if found.size < batch"])
@@ -2037,7 +2069,7 @@ test "the model class delegates every DELEGATED query method to all, and has cre
   flag = emit_for("flags")
   names = Cybertrain::Gen::ModelsEmitter::DELEGATED
   assert_equal %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
-                  find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
+                  delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
                   destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
                   maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                   maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by

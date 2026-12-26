@@ -54,6 +54,20 @@ class GenreRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "castings" then "castings"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "castings" then CastingRelation.new("castings")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

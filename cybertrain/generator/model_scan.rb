@@ -360,7 +360,7 @@ module Cybertrain
       RESERVED_SCOPE_NAMES = %w[
         delegated_type association_name association_owner association_owner! association_through? build collection_ids
         attribute partial_updates create_with_attrs delete normalize_where_value__norm normalizes store_accessor
-        initialize binds add_where add_where_not check_not_json where_term range_term add_where_between merge_or
+        initialize binds add_where add_where_not check_not_json range_term add_where_between merge_or
         relation_shape condition_sql set_distinct set_none column_type decimal_scale binary_column? bind_for
         encrypted_column? check_not_encrypted add_where_sql set_order set_order_hash add_order_sql set_limit set_offset to_sql rows count exists?
         delete_all first_row last_row page add_where_like pluck_str pluck_int pluck_float count_by count_by_sql
@@ -392,7 +392,7 @@ module Cybertrain
         custom_validation_keys after_touch update_counters increment_counter decrement_counter touch_names touch_all?
         set_lock take_lock locking_column__lock locking_column locking_column= locking_enabled? with_lock lock! lock
         joins left_outer_joins left_joins missing associated add_join_specs add_presence_joins join_through
-        join_fragments join_table_names add_join join_on join_type take_joins joined_term own_column qualify join_path
+        join_fragments join_table_names add_join join_on join_type take_joins own_column qualify join_path
         keyset_page take_keyset keyset_cursor_text keyset_terms check_keyset_column check_keyset_values keyset_values
         keyset_ids_term keyset_rows keyset_beyond keyset_select
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
@@ -406,6 +406,12 @@ module Cybertrain
         enum_rows enum_row has_one_attached has_many_attached has_rich_text
         sum_decimal minimum_decimal maximum_decimal sum_decimal_by pluck_decimal exact_scale exact_scale!
         exact_scale_of exact_decimal_column exact_cell exact_keys grouped_exact check_not_exact check_exact_sql
+        add_conditions__where add_conditions_not__where add_condition__where add_joined__where add_association__where
+        add_polymorphic__where add_polymorphic_list__where add_term__where fold_terms__where clear_terms__where
+        take_terms__where where_columns__where where_bind_counts__where value_term__where list_term__where
+        range_end__where association_key__where association_type__where association_targets__where
+        association_target__where association_table__where joined_relation__where record_class_names__where
+        selected_nothing__where? subquery_column__where subquery_sql__where delete_by
         check_exact_order check_exact_update sql_names? word_char? plain_order_term? lower_bind upper_bind
         hash inspect to_s then raise fail
       ]

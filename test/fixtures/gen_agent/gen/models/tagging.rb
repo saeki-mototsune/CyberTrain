@@ -59,6 +59,38 @@ class TaggingRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "ticket" then "ticket_id"
+    when "tag" then "tag_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "ticket" then ["Ticket"]
+    when "tag" then ["Tag"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "ticket" then "tickets"
+    when "tag" then "tags"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "ticket", "tickets" then TicketRelation.new("tickets")
+    when "tag", "tags" then TagRelation.new("tags")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

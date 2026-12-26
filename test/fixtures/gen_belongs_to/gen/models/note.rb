@@ -60,6 +60,38 @@ class NoteRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "article" then "article_id"
+    when "owner" then "owner_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "article" then ["Article"]
+    when "owner" then ["User"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "article" then "articles"
+    when "owner" then "users"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "article", "articles" then ArticleRelation.new("articles")
+    when "owner", "users" then UserRelation.new("users")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

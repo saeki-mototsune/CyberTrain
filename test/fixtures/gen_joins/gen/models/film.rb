@@ -76,6 +76,42 @@ class FilmRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "studio" then "studio_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "studio" then ["Studio"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "studio" then "studios"
+    when "critiques" then "critiques"
+    when "castings" then "castings"
+    when "posters" then "posters"
+    when "genres" then "genres"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "studio", "studios" then StudioRelation.new("studios")
+    when "critiques" then CritiqueRelation.new("critiques")
+    when "castings" then CastingRelation.new("castings")
+    when "posters" then PosterRelation.new("posters")
+    when "genres" then GenreRelation.new("genres")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

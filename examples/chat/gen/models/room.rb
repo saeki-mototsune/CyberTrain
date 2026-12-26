@@ -65,6 +65,24 @@ class RoomRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "memberships" then "memberships"
+    when "messages" then "messages"
+    when "users" then "users"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "memberships" then MembershipRelation.new("memberships")
+    when "messages" then MessageRelation.new("messages")
+    when "users" then UserRelation.new("users")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

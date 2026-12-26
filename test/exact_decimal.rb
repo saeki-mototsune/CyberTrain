@@ -209,6 +209,21 @@ test "where, IN, NOT and a joined table's condition match the exact value only" 
   assert_equal 1, LedgerAccount.where(balance: 19.9).count
   assert_equal 2, LedgerEntry.joins(:ledger_account).where(ledger_accounts: { balance: "19.90" }).count
   assert_equal 0, LedgerEntry.joins(:ledger_account).where(ledger_accounts: { balance: 1990 }).count
+  assert_equal 2, LedgerEntry.joins(:ledger_account).where(ledger_account: { balance: "19.90" }).count
+  assert_equal 2, LedgerEntry.joins(:ledger_account).where(ledger_account: { balance: 19.895..20.5 }).count
+  assert_equal 0, LedgerEntry.joins(:ledger_account).where(ledger_account: { balance: 19.905.. }).count
+end
+
+test "a subquery's column is compared where both columns store the same count" do
+  account = reset_ledger
+  entry(account, "1.5", "2.25")
+  entry(account, "2.5")
+  high = LedgerEntry.where(amount: 2..).select(:amount)
+  assert_equal ["2.5"], amounts(LedgerEntry.where(amount: high))
+  # A fee counts hundredths, an amount hundred millionths.
+  message = assert_raises("ArgumentError") { LedgerEntry.where(amount: LedgerEntry.select(:fee)) }
+  assert_equal "where: amount and the subquery's fee are not exact_decimal columns of one scale", message
+  assert_raises("ArgumentError") { LedgerEntry.where(id: LedgerEntry.select(:amount)) }
 end
 
 test "ranges keep the rows the exact bounds keep, whatever their places" do
@@ -222,6 +237,8 @@ test "ranges keep the rows the exact bounds keep, whatever their places" do
   assert_equal ["-1.01", "-1.0", "0.99"], between.call(nil, 1, true)
   assert_equal ["-1.01", "-1.0", "0.99", "1.0"], between.call(nil, "1.000000001", true)
   assert_equal ["1.0", "1.01"], amounts(LedgerEntry.where(amount: 1..9))
+  assert_equal ["0.99", "1.0"], amounts(LedgerEntry.where(amount: 0.985...1.01))
+  assert_equal ["1.01"], amounts(LedgerEntry.where(amount: BigDecimal("1.000000001")..BigDecimal("9.99")))
   assert_equal ["10.0"], amounts(LedgerEntry.priced_from("9.5"))
   assert_equal 6, LedgerEntry.where_between(:amount, "-1e30", "1e30").count
   assert_raises("ArgumentError") { LedgerEntry.where_between(:amount, "abc", nil) }

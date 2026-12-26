@@ -10,7 +10,7 @@ module Cybertrain
         RECORDS = %w[to_a destroy_all].freeze
         # A relation's, and its model's class.
         QUERY = {
-          integer: %w[count size delete_all update_all update_all_sql increment update_counters sum_int],
+          integer: %w[count size delete_all delete_by update_all update_all_sql increment update_counters sum_int],
           float: %w[sum_float], bool: %w[exists? empty? any? none? many?],
           hash: %w[count_by count_by_sql sum_int_by sum_float_by]
         }.flat_map { |kind, names| names.map { |name| [name, kind] } }.to_h.freeze

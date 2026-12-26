@@ -68,7 +68,8 @@ MODELS = %w[Article Comment User Sample LoudSample Mark].freeze
 ARGUMENTS = {
   "find" => "(1)", "find_by" => "(id: 1)", "find_by!" => "(id: 1)", "find_or_create_by" => "(word: \"w\")",
   "find_or_initialize_by" => "(word: \"w\")", "update_all" => "(word: \"w\")", "update_all_sql" => "(\"word = 'w'\")",
-  "increment" => "(:number)", "update_counters" => "({ number: 1 })", "sum_int" => "(:number)", "sum_float" => "(:ratio)",
+  "delete_by" => "(id: 0)", "increment" => "(:number)", "update_counters" => "({ number: 1 })",
+  "sum_int" => "(:number)", "sum_float" => "(:ratio)",
   "count_by" => "(:word)", "count_by_sql" => "(\"word\")", "sum_int_by" => "(:word, :number)",
   "sum_float_by" => "(:word, :ratio)", "pluck_int" => "(:number)", "pluck_str" => "(:word)", "pluck_float" => "(:ratio)",
   "page" => "(1)", "keyset_page" => "", "assign_attributes" => "(word: \"w\")", "decrement" => "(:number)",
@@ -251,7 +252,7 @@ test "the arguments that are columns: every one the framework calls so" do
 end
 # What the relation and gen call themselves.
 INNER = %w[exact_scale! range_term add_where_between bind_for take_select add_where_like pluck_rows aggregate_cell grouped_by
-           grouped_exact exact_keys grouped_cell cell_rows].freeze
+           grouped_exact exact_keys grouped_cell cell_rows add_term__where list_term__where take_terms__where].freeze
 
 # --- what a template may call --------------------------------------------------------------
 

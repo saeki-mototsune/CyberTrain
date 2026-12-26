@@ -62,6 +62,36 @@ class PostRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "blog" then "blog_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "blog" then ["Blog"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "blog" then "blogs"
+    when "comments" then "comments"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "blog", "blogs" then BlogRelation.new("blogs")
+    when "comments" then CommentRelation.new("comments")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

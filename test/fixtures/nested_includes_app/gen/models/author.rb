@@ -66,6 +66,24 @@ class AuthorRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "profile" then "profiles"
+    when "articles" then "articles"
+    when "comments" then "comments"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "profile", "profiles" then ProfileRelation.new("profiles")
+    when "articles" then ArticleRelation.new("articles")
+    when "comments" then CommentRelation.new("comments")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

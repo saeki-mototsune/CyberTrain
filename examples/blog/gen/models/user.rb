@@ -62,6 +62,22 @@ class UserRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "agent_tokens" then "agent_tokens"
+    when "sessions" then "sessions"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "agent_tokens" then AgentTokenRelation.new("agent_tokens")
+    when "sessions" then SessionRelation.new("sessions")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

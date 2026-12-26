@@ -181,4 +181,21 @@ test "a JOIN clause String is kept; an unknown, polymorphic or repeated table jo
   assert_equal Film.joins(:critiques).to_sql, Film.joins(:critiques).joins(:critiques).to_sql
 end
 
+# MySQL's own: the subqueries it refuses unless they are wrapped in a
+# derived table.
+test "where takes records, associations' names and subqueries" do
+  acme = Studio.find_by!(name: "Acme")
+  assert_equal ["Alpha", "Beta"], titles(Film.where(studio: acme).order(:id))
+  assert_equal ["Gamma"], titles(Film.where(studio: nil))
+  assert_equal [], titles(Film.where(studio: Studio.new))
+  assert_equal ["Alpha"], titles(Film.joins(:critiques).where(critiques: { stars: 5.. }))
+  assert_equal ["Alpha"], titles(Film.joins(:studio).where(studio: { name: "Acme" }, title: "Alpha"))
+  best = Critique.order(stars: :desc).limit(1).select(:film_id)
+  assert_equal ["Alpha"], titles(Film.where(id: best))
+  assert_equal ["Alpha", "Beta"], titles(Film.where(studio: Studio.order(:id).limit(1)).order(:id))
+  assert_equal 1, Film.joins(:studio).where(studio: { name: "Acme" }, id: Film.where(year: 2001)).update_all(year: 1999)
+  assert_equal [1999], Film.where(title: "Alpha").pluck_int(:year)
+  assert_equal 1, Film.where(id: Film.where(title: "Gamma").select(:id)).delete_all
+end
+
 Cybertrain::Test.run!

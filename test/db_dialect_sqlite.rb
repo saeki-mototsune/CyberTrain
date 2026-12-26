@@ -146,6 +146,13 @@ test "the aggregate float total is TOTAL" do
   assert_equal "TOTAL(DISTINCT `views`)", Dialect.relation_float_total("DISTINCT `views`")
 end
 
+test "a backslash in a quoted string escapes nothing" do
+  refute Dialect.relation_backslash_escapes?
+  conn = blog_db
+  assert_equal 1, conn.execute("SELECT length('\\') AS n")[0]["n"]
+  conn.close
+end
+
 test "the schema readers answer SQLite's table_info, index_list, index_info and foreign_key_list rows" do
   conn = blog_db
   columns = Dialect.schema_columns(conn, "posts")

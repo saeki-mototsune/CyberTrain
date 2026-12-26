@@ -59,6 +59,38 @@ class CastingRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "film" then "film_id"
+    when "genre" then "genre_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "film" then ["Film"]
+    when "genre" then ["Genre"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "film" then "films"
+    when "genre" then "genres"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "film", "films" then FilmRelation.new("films")
+    when "genre", "genres" then GenreRelation.new("genres")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

@@ -122,7 +122,7 @@ module Cybertrain
       OWN_QUERY = /\A(?:ids|pick|find|find_by!?|(?:pluck|sum|minimum|maximum|average|count_by)(?:_\w+)?)\z/
       # Those that write, and so cost a query each anyway.
       WRITES = %w[save save! create create! update update! update_attribute update_columns update_all update_all_sql
-                  update_counters destroy destroy! destroy_all delete delete_all increment! decrement! toggle! touch
+                  update_counters destroy destroy! destroy_all delete delete_all delete_by increment! decrement! toggle! touch
                   find_or_create_by insert_all upsert_all execute << attach purge transaction with_lock
                   deliver_now deliver_later perform_later perform_now].to_set.freeze
 

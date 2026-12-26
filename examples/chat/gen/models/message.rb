@@ -67,6 +67,40 @@ class MessageRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "room" then "room_id"
+    when "user" then "user_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "room" then ["Room"]
+    when "user" then ["User"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "room" then "rooms"
+    when "user" then "users"
+    when "boosts" then "boosts"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "room", "rooms" then RoomRelation.new("rooms")
+    when "user", "users" then UserRelation.new("users")
+    when "boosts" then BoostRelation.new("boosts")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

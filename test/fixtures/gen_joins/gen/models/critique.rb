@@ -60,6 +60,38 @@ class CritiqueRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "film" then "film_id"
+    when "critic" then "critic_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "film" then ["Film"]
+    when "critic" then ["Critic"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "film" then "films"
+    when "critic" then "critics"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "film", "films" then FilmRelation.new("films")
+    when "critic", "critics" then CriticRelation.new("critics")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

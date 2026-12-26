@@ -54,6 +54,20 @@ class VenueRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "events" then "events"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "events" then EventRelation.new("events")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

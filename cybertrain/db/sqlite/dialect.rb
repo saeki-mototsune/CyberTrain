@@ -268,6 +268,13 @@ module Cybertrain
         " ESCAPE '\\'"
       end
 
+      # Whether a backslash escapes the character after it in a string
+      # literal: no, it is a character like any other. MySQL: yes.
+      # @return [Boolean]
+      def self.relation_backslash_escapes?
+        false
+      end
+
       # The LIMIT that means none, for an OFFSET (which SQLite accepts only
       # after a LIMIT). MySQL: "18446744073709551615".
       # @return [String]

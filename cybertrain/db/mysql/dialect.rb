@@ -352,6 +352,13 @@ module Cybertrain
         " ESCAPE '\\\\'"
       end
 
+      # Whether a backslash escapes the character after it in a string
+      # literal: yes, as relation_like_escape relies on. SQLite: no.
+      # @return [Boolean]
+      def self.relation_backslash_escapes?
+        true
+      end
+
       # The LIMIT that means none, for an OFFSET (MySQL takes OFFSET only
       # after a LIMIT): the largest it accepts. SQLite: "-1".
       # @return [String]

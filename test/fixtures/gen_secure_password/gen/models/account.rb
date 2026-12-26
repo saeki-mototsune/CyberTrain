@@ -55,6 +55,20 @@ class AccountRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "notes" then "notes"
+    else super
+    end
+  end
+
+  def joined_relation__where(name)
+    case name
+    when "notes" then NoteRelation.new("notes")
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 

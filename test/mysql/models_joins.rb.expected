@@ -6,4 +6,5 @@ ok   left_outer_joins keeps rows without a match; where.missing and where.associ
 ok   the readers and writers work over joins
 ok   delete_all over joins deletes the matched rows only
 ok   a JOIN clause String is kept; an unknown, polymorphic or repeated table join raises
-8 tests, 55 assertions, 0 failures
+ok   where takes records, associations' names and subqueries
+9 tests, 65 assertions, 0 failures

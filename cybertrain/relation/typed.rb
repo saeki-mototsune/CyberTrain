@@ -23,19 +23,10 @@ module Cybertrain
   #     def check_include(path) = PostRelation.check_include_path(path)
   #     def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
   module TypedRelation
-    # `where(hash)`, `where("sql ?", binds)`, and `where` alone for
-    # `where.not(...)` (D43). A Hash | String parameter dispatches by case.
-    def where(cond = nil, *binds)
-      case cond
-      when nil then nil
-      when Hash then add_where(cond)
-      when String then add_where_sql(cond, binds)
-      else raise ArgumentError, "where takes a Hash or a SQL String"
-      end
-      self
-    end
-
-    def not(h) = (add_where_not(h); self)
+    # `where(hash)`, `where("sql ?", binds)`, `where("sql :name", name: v)`,
+    # `where(["sql ?", v])`, and `where` alone for `where.not(...)` (D43).
+    def where(cond = nil, *binds) = (add_conditions__where(cond, binds); self)
+    def not(cond, *binds) = (add_conditions_not__where(cond, binds); self)
     def where_sql(s, b = []) = (add_where_sql(s, b); self)
     def where_like(c, t) = (add_where_like(c, t); self)
     def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)
@@ -173,10 +164,10 @@ module Cybertrain
       load_one(r)
     end
 
-    def find_by(h) = where(h).first
+    def find_by(cond, *binds) = where(cond, *binds).first
 
-    def find_by!(h)
-      rec = find_by(h)
+    def find_by!(cond, *binds)
+      rec = find_by(cond, *binds)
       raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name}" if rec.nil?
       rec
     end
@@ -254,6 +245,9 @@ module Cybertrain
       build_record(h)
     end
 
+    # delete_all of what `where` matches: no callback runs.
+    def delete_by(cond, *binds) = where(cond, *binds).delete_all
+
     # Loads the records and destroys each, so callbacks run.
     def destroy_all
       out = to_a
@@ -314,19 +308,17 @@ module Cybertrain
     def size = records_preloaded? ? @preloaded.size : count
     def empty? = records_preloaded? ? @preloaded.empty? : !exists?
 
-    # `Post.exists?(5)`, `Post.exists?(slug: "x")`: exists? of the relation
-    # with that id or those conditions added, on a copy, as Rails.
+    # `Post.exists?(5)`, `Post.exists?(slug: "x")`, `Post.exists?(["slug =
+    # ?", "x"])`: exists? of the relation with that id or those conditions
+    # added, on a copy, as Rails.
     def exists?(conditions = nil)
       return row_found__sql? if conditions.nil?
 
       rel = same_relation
       copy_chain_to(rel)
       case conditions
-      when Hash then rel.where(conditions)
+      when Hash, Array then rel.where(conditions)
       when false then return false
-      when Array
-        message = "exists? takes an id or a Hash of columns: write where(...).exists? for SQL"
-        raise ArgumentError, message
       else rel.where(id: conditions)
       end
       rel.row_found__sql?
@@ -371,6 +363,7 @@ module Cybertrain
     def find(...) = all.find(...)
     def find_by(...) = all.find_by(...)
     def find_by!(...) = all.find_by!(...)
+    def delete_by(...) = all.delete_by(...)
     def find_or_create_by(...) = all.find_or_create_by(...)
     def find_or_initialize_by(...) = all.find_or_initialize_by(...)
     def first(...) = all.first(...)

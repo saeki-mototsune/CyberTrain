@@ -70,6 +70,20 @@ test "a subclass's queries see its rows and its descendants'" do
   assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?) AND `level` = ?", Admin.where(level: 5).to_sql
 end
 
+test "where takes a record or a Relation of a subclass under the association's name" do
+  ada = Admin.find_by!(name: "Ada")
+  mine = Note.create!(user_id: ada.id, body: "ada's")
+  other = Note.create!(user_id: Guest.find_by!(name: "Gus").id, body: "gus's")
+  assert_equal ["ada's"], Note.where(user: ada).pluck_str(:body)
+  assert_equal ["ada's"], Note.where(user: User.find(ada.id)).pluck_str(:body)
+  assert_equal ["ada's"], Note.where(user: Admin.all).pluck_str(:body)
+  assert_equal ["gus's"], Note.where.not(user: Admin.all).pluck_str(:body)
+  assert_equal "SELECT * FROM `notes` WHERE `user_id` IN (SELECT `users`.`id` FROM `users` WHERE `users`.`type` IN (?, ?))",
+               Note.where(user: Admin.all).to_sql
+  mine.destroy
+  other.destroy
+end
+
 test "a writer in a subclass's file is called for its name, in its own subclasses too" do
   assert_equal "gold", Admin.new(name: "ann", badge: "gold").badge
   assert_equal "blue", SuperAdmin.new(badge: "blue", name: "bob").badge
