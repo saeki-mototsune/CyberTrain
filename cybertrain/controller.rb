@@ -803,14 +803,15 @@ module Cybertrain
     # `verify_authenticity_token` as in Rails, and a failed one answers 403.
     # This line gives the check its `with:`, its actions and its conditions.
     #
-    # The check stays the first callback wherever the line is written, with
-    # or without `prepend: true`; only a `prepend_before_action` below the
-    # line, or in a subclass, goes before it. In Rails the check moves to the
-    # line's place unless it says `prepend: true`, so callbacks above it run
-    # first and may take the user from the session of a forged request, which
-    # `with: :null_session` then no longer keeps out. An `if:` or `unless:`
-    # is therefore asked before the other callbacks have run: let it read the
-    # request, not a variable a callback sets.
+    # Without a condition the check stays the first callback wherever the
+    # line is written; only a `prepend_before_action` below the line, or in a
+    # subclass, goes before it. (In Rails it moves to the line, so callbacks
+    # above it may take the user from the session of a forged request.) With
+    # an `if:` or `unless:` it runs at the line's place, as in Rails, so the
+    # condition can read what a callback above the line sets; `prepend: true`
+    # puts it first. gen refuses such a line with `:null_session` or
+    # `:reset_session` below another callback, which would read the session
+    # before the check takes it away.
     #
     #     class ApplicationController < ActionController::Base
     #       protect_from_forgery with: :exception, prepend: true
@@ -834,12 +835,10 @@ module Cybertrain
     # @param store [Symbol] `:session`
     # @param only [Symbol, String, Array, nil] check these actions only
     # @param except [Symbol, String, Array, nil] check every action but these
-    # @param if [Symbol, Array<Symbol>] check when these methods answer true;
-    #   a method that reads what another callback sets finds it unset, and
-    #   the check is then skipped
+    # @param if [Symbol, Array<Symbol>] check when these methods answer true
     # @param unless [Symbol, Array<Symbol>] check when these methods answer
     #   false
-    # @param prepend [Boolean] taken for Rails' sake: the check is always first
+    # @param prepend [Boolean] put a check with a condition first too
     # @return [nil]
     # @raise [ArgumentError] for another `with:` or `store:`
     # @api public
@@ -867,7 +866,7 @@ module Cybertrain
       # The protection every controller has: CsrfProtection answers itself.
       plain = strategy != :null_session && strategy != :reset_session && if_names.empty? && unless_names.empty?
       CsrfProtection.defer! unless plain && !cb.lists_actions?
-      # prepend: changes nothing: {.chain_for} puts the check first anyway.
+      # {.chain_for} puts a check without a condition first anyway.
       add_callback_line(CallbackLine.new(prepend ? :prepend : :append, [cb], false))
     end
 
@@ -885,6 +884,10 @@ module Cybertrain
     # and an action this does not cover answers 403
     # (docs/design.md D127). `c.csrf_exempt_prefixes` exempts paths
     # instead, before the session is read.
+    #
+    # The skip's condition is asked where the check runs, as in Rails: before
+    # the other callbacks, unless the check's own line has a condition
+    # ({.protect_from_forgery}).
     # @param only [Symbol, String, Array, nil] skip the check for these
     #   actions only (`[]`: none)
     # @param except [Symbol, String, Array, nil] skip it for every action but
@@ -1091,8 +1094,8 @@ module Cybertrain
     # The callbacks that apply to klass in the order of the chain:
     # {.callback_lines} played back as ActiveSupport's CallbackChain does,
     # after the forgery check, which every controller starts with
-    # (ActionController::API's do not) and which stays first when declared
-    # again.
+    # (ActionController::API's do not). Declared again, it stays first, or
+    # with a condition takes the line's place.
     # @param klass [Class]
     # @return [Array<Callback>]
     # @raise [ArgumentError] for a skip of a callback that nothing declared
@@ -1111,9 +1114,11 @@ module Cybertrain
             Controller.skip_in_chain(chain, callbacks[j], line.line_required?)
           else
             Controller.drop_duplicate(chain, callbacks[j])
-            # The forgery check goes first wherever it is declared: a callback
-            # before it would read the session of a request that failed it.
-            if line.line_op == :prepend || callbacks[j].forgery_check?
+            # A callback before the forgery check would read the session of a
+            # request that failed it. Its condition may need one to have run:
+            # gen refuses what that opens (CallbackScan.check_forgery_place).
+            first = callbacks[j].forgery_check? && !callbacks[j].asks_condition?
+            if line.line_op == :prepend || first
               chain.insert(0, callbacks[j])
             else
               chain << callbacks[j]
@@ -2647,7 +2652,7 @@ module Cybertrain
       end
     end
 
-    # The first callback of every chain ({.protect_from_forgery}): what
+    # The forgery check ({.protect_from_forgery}): what
     # becomes of a request whose CSRF token failed and that CsrfProtection
     # passed on (docs/design.md D127). Nothing for any other request.
     # Under a name no application has: its own `verify_authenticity_token`

@@ -195,8 +195,9 @@ check is the controller's first callback, `verify_authenticity_token`, so
 answers 403; `protect_from_forgery with: :null_session` runs the action with
 an empty session instead, and `with: :reset_session` empties the visitor's.
 The check runs before the other callbacks wherever the `protect_from_forgery`
-line stands (Rails needs `prepend: true` for that), so its `if:` and `unless:`
-read the request, not a variable that a callback sets.
+line stands (Rails needs `prepend: true` for that). With `if:` or `unless:` it
+runs at the line, as in Rails, and gen refuses `:null_session` and
+`:reset_session` there below another callback: add `prepend: true`.
 A controller under `ActionController::API` has no check. It does have the
 session, so one that signs people in by it declares `protect_from_forgery`;
 authenticate other API callers with their own credential

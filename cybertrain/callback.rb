@@ -18,7 +18,7 @@ module Cybertrain
     # line runs.
     CLOSURE_NAME = /\A(?:prepend_|append_)?(?:before|after|around)_action_l\d+(?:_\d+)?__/
 
-    # Rails' name of the forgery check, the first callback of every chain
+    # Rails' name of the forgery check, which every chain starts with
     # (Controller.chain_for): declared again and skipped as any other, and run
     # by Controller#run_one itself, not through the generated table.
     FORGERY_CHECK = :verify_authenticity_token
@@ -82,6 +82,12 @@ module Cybertrain
     # Whether it is the forgery check, or a skip of it.
     def forgery_check?
       @kind == :before && @name == FORGERY_CHECK
+    end
+
+    # Whether an `if:` or an `unless:` names a method to ask (`if: nil`
+    # names none).
+    def asks_condition?
+      !@if_names.empty? || !@unless_names.empty?
     end
 
     # Whether declaring it takes an earlier callback of its name out.

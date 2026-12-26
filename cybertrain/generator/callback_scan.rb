@@ -196,6 +196,123 @@ module Cybertrain
       end
     end
 
+    # Where a class's forgery check runs, its lines followed as
+    # Controller.chain_for plays them back: what may run before a check that
+    # has a condition, and whether a failed one may let the action run
+    # (`with: :null_session` or `:reset_session`). What gen cannot tell
+    # counts as so.
+    class ForgeryPlace
+      # check_line: the check's last line with a condition, nil while the
+      # check is the first callback or is skipped. weak: whether the
+      # parents' way may be one of the two.
+      attr_reader :check_line
+
+      def initialize(weak)
+        @weak = weak
+        @check_line = nil
+        @conditional = false
+        # "kind name" of each before and around callback, and its place.
+        @keys = Array.new(0) { "" }
+        @spots = Array.new(0) { "" }
+        @ahead = ""
+      end
+
+      # What may run before the check; "" when it needs no refusal.
+      def refused_for = @weak && @conditional ? @ahead : ""
+
+      # Notes callbacks gen has not read.
+      # @return [nil]
+      def note_unread(owner)
+        @keys << "unread #{owner}"
+        @spots << "what #{owner} declares"
+        nil
+      end
+
+      # @return [nil]
+      def follow(decl)
+        if decl.decl_kind == "limit"
+          @keys << "limit #{decl.decl_place}"
+          @spots << "#{decl.decl_macro} (#{decl.decl_place})"
+        end
+        return nil unless decl.decl_kind == "before" || decl.decl_kind == "around"
+
+        decl.decl_names.each do |name|
+          if name == CallbackScan::FORGERY_CHECK
+            decl.decl_skip ? skip_check(decl) : place_check(decl)
+          else
+            follow_name(decl, "#{decl.decl_kind} #{name}", "#{decl.decl_kind}_action :#{name} (#{decl.decl_place})")
+          end
+        end
+        nil
+      end
+
+      def follow_name(decl, key, spot)
+        at = @keys.index(key) || -1
+        if !decl.decl_skip
+          return nil if at >= 0
+
+          @keys << key
+          @spots << spot
+        elsif at >= 0 && every_time?(decl)
+          @keys.delete_at(at)
+          @spots.delete_at(at)
+        end
+        nil
+      end
+
+      def skip_check(decl)
+        @conditional = false if every_time?(decl)
+        nil
+      end
+
+      # Whether a skip leaves its callback out of every request.
+      def every_time?(decl)
+        return false if decl.maybe?
+
+        decl.decl_options.each { |option| return false unless option.start_with?("raise:") }
+        true
+      end
+
+      def place_check(decl)
+        asks = false
+        first = decl.decl_macro.start_with?("prepend_")
+        decl.decl_options.each do |option|
+          first = option == "prepend: true" if option.start_with?("prepend:")
+          asks = true if asks?(option)
+          note_way(option, decl.maybe?)
+        end
+        # A `**` may hold a condition, and take `prepend: true` back.
+        decl.decl_options.each { |option| first = false if option.start_with?("**") }
+        if asks
+          # A line that may not run leaves an earlier place possible.
+          return nil if decl.maybe? && refused_for != ""
+
+          @conditional = true
+          @check_line = decl
+          @ahead = first || @spots.empty? ? "" : @spots[0]
+        elsif !decl.maybe?
+          @conditional = false
+        end
+        nil
+      end
+
+      def asks?(option)
+        return true if option.start_with?("**")
+        return false unless option.start_with?("if:") || option.start_with?("unless:")
+
+        value = option[option.index(":").to_i + 1, option.size].to_s.strip
+        value != "nil" && value != "[]"
+      end
+
+      # What a `with:` makes of a failed check; `with: nil` keeps the
+      # parent's way.
+      def note_way(option, maybe)
+        @weak = true if option == "with: :null_session" || option == "with: :reset_session" || option.start_with?("**")
+        @weak = false if option == "with: :exception" && !maybe
+        nil
+      end
+    end
+
     # The callback declarations gen reads, and the order they have at run
     # time (Cybertrain::Controller.chain_for), put together from the files.
     module CallbackScan
@@ -949,6 +1066,73 @@ module Cybertrain
           body.each { |d| spliced << d }
         end
         nil
+      end
+
+      # Raises ArgumentError for a forgery check with a condition that would
+      # run below a before or around callback and then let the action run
+      # (`with: :null_session` or `:reset_session`): the callback has read
+      # the session of the forged request by then. Without a condition the
+      # check is first, and `:exception` stops the action wherever it runs.
+      def self.check_forgery_place(info, infos, concerns)
+        chain = ancestry(info, infos)
+        scanned = BASES.include?(chain[0].superclass_name)
+        place = ForgeryPlace.new(!scanned)
+        place.note_unread(chain[0].superclass_name) unless scanned
+        chain.each do |klass|
+          modules = unread_modules(klass, concerns)
+          lines_of(klass, infos, concerns).each do |d|
+            note_modules(place, modules, own_line(klass, d))
+            place.follow(d)
+          end
+          note_modules(place, modules, 0)
+        end
+        ahead = place.refused_for
+        line = place.check_line
+        return nil if ahead == "" || line.nil?
+
+        first = FORGERY.include?(line.decl_macro) ? "add prepend: true" : "write prepend_before_action"
+        msg = "#{line.decl_place}: #{line.decl_macro} with an if: or unless: checks the token at its own place, and " \
+              "#{ahead} runs before it: it would read the session that with: :null_session or :reset_session is to keep " \
+              "from a forged request; #{first}, or drop the condition"
+        raise ArgumentError, msg
+      end
+
+      # "LINE NAME" per module a class includes that gen has not read as a
+      # concern, or that one of its concerns includes: it may declare
+      # callbacks of its own (`self.included`).
+      def self.unread_modules(info, concerns)
+        out = Array.new(0) { "" }
+        info.includes.each_with_index do |name, k|
+          read = ConcernScan.expand([name], concerns)
+          known = Array.new(0) { "" }
+          read.each { |c| known << c.concern_name }
+          out << "#{info.include_lines[k]} #{name}" unless known.include?(name)
+          read.each do |c|
+            c.concern_includes.each { |n| out << "#{info.include_lines[k]} #{n}" unless known.include?(n) }
+          end
+        end
+        info.unread_includes.each { |text| out << text }
+        out
+      end
+
+      # Notes the modules above `line` (0: all of them) and takes them out.
+      def self.note_modules(place, modules, line)
+        while !modules.empty? && (line == 0 || modules[0].to_i < line)
+          text = modules[0]
+          place.note_unread(text[text.index(" ").to_i + 1, text.size].to_s)
+          modules.delete_at(0)
+        end
+        nil
+      end
+
+      # The line of a declaration in the class's own body, 0 for one that a
+      # concern or a class method brings in, whose `include` or call gen does
+      # not look for here.
+      def self.own_line(info, decl)
+        info.callback_decls.each do |d|
+          return d.decl_line if d.decl_within == "" && d.decl_kind != "call" && d.decl_place == decl.decl_place
+        end
+        0
       end
 
       def self.note_names(decl, known)

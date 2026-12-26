@@ -184,7 +184,7 @@ module Cybertrain
     # "<file>:<line>: ", or "" (0 for a line number) when there is none.
     module Unread
       # A word after a macro's name that makes it a value, not a call
-      # (`layout if x`).
+      # (`layout if x`; `protect_from_forgery if: :x` is a call).
       NOT_ARGUMENTS = %w[if unless while until and or rescue then do].freeze
 
       # The macro of `words` that the stripped line `code` calls: its name,
@@ -209,7 +209,8 @@ module Cybertrain
         return name if (ch == "*" || ch == "&") && SourceText.word_char?(rest.delete("*&")[0, 1].to_s) && rest[1, 1] != "&"
         return "" unless SourceText.word_char?(ch) || rest.start_with?("::")
 
-        NOT_ARGUMENTS.include?(SourceText.word_at(rest, 0)) ? "" : name
+        word = SourceText.word_at(rest, 0)
+        NOT_ARGUMENTS.include?(word) && rest[word.size, 1] != ":" ? "" : name
       end
 
       # Whether the stripped line `code` calls `include`, on it alone or

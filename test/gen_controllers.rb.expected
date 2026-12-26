@@ -45,4 +45,5 @@ ok   rate_limit options inside a String are not options, and nil names no method
 ok   a class with def new gets the new_action the routes call, one with a concern's too
 ok   a new that is not public is no action
 ok   controllers under ActionController::API defer the CSRF check; the jobs page always declares it
-47 tests, 204 assertions, 0 failures
+ok   gen refuses a weak forgery check whose condition would put it below a callback
+48 tests, 206 assertions, 0 failures

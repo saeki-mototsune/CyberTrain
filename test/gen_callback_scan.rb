@@ -262,6 +262,88 @@ test "the forgery check is a before callback, its skip one of that callback" do
   assert_equal "a", running(info, [info], no_concerns, "index")
 end
 
+test "a declaration whose first option is if: or unless: is read" do
+  info = scan_controller("  protect_from_forgery if: :a?\n  skip_forgery_protection unless: :b?\n  rate_limit if: :c?, to: 1, within: 60\n" \
+                         "  allow_browser if: :d?, versions: :modern\n  protect_from_forgery if ENABLED\n")
+  name = "verify_authenticity_token"
+  assert_equal ["protect_from_forgery #{name}|if: :a?", "skip_forgery_protection #{name}|unless: :b?, raise: false",
+                "rate_limit |if: :c?, to: 1, within: 60", "allow_browser |if: :d?, versions: :modern",
+                "protect_from_forgery #{name}|"], decl_words(info)
+end
+
+# What gen says of the last of these controllers' forgery check, "" when it
+# takes it.
+def place_refusal(infos, concerns = no_concerns)
+  Cybertrain::Gen::CallbackScan.check_forgery_place(infos.last, infos, concerns)
+  ""
+rescue ArgumentError => e
+  e.message
+end
+
+def base_controller(body, parent = "ActionController::Base") = scan_controller(body, "ApplicationController", parent)
+
+NULL_IF = "  protect_from_forgery with: :null_session, if: :cookie_user?\n"
+
+test "a weak forgery check with a condition is refused below a callback" do
+  assert_equal "app/controllers/application_controller.rb:3: protect_from_forgery with an if: or unless: checks the token at its " \
+               "own place, and before_action :load (app/controllers/application_controller.rb:2) runs before it: it would " \
+               "read the session that with: :null_session or :reset_session is to keep from a forged request; add prepend: true, " \
+               "or drop the condition", place_refusal([base_controller("  before_action :load\n#{NULL_IF}")])
+  reset = NULL_IF.sub("null", "reset").sub("if:", "unless:")
+  assert_includes place_refusal([base_controller("  around_action :load\n#{reset}")]), "around_action :load"
+  assert_includes place_refusal([base_controller("  rate_limit to: 1, within: 60\n#{NULL_IF}")]), "and rate_limit ("
+  named = "  before_action :load\n  protect_from_forgery with: :null_session\n  before_action :verify_authenticity_token, if: :a?\n"
+  assert_includes place_refusal([base_controller(named)]), "write prepend_before_action, or drop the condition"
+end
+
+test "a strict, a first or an unconditional forgery check is taken, and one that a skip took out" do
+  ["  before_action :load\n  protect_from_forgery with: :exception, if: :cookie_user?\n",
+   "  before_action :load\n  protect_from_forgery unless: :token_user?\n",
+   "  before_action :load\n  protect_from_forgery with: :null_session, only: :create\n",
+   "  before_action :load\n  protect_from_forgery with: :null_session, if: nil, unless: []\n",
+   "  before_action :load\n#{NULL_IF.chomp}, prepend: true\n",
+   "  after_action :log\n#{NULL_IF}  before_action :load\n",
+   "  before_action :load\n  skip_before_action :load\n#{NULL_IF}",
+   "  before_action :load\n#{NULL_IF}  skip_forgery_protection\n",
+   "  before_action :load\n#{NULL_IF}  protect_from_forgery\n"].each do |body|
+    assert_equal "", place_refusal([base_controller(body)])
+  end
+end
+
+test "the forgery check's place counts the callbacks and the way of parents and concerns" do
+  load = base_controller("  before_action :load\n")
+  assert_includes place_refusal([load, scan_controller(NULL_IF)]), "#{SCAN_FILE}:2: protect_from_forgery"
+  weak = base_controller("  protect_from_forgery with: :null_session\n  before_action :load\n")
+  assert_equal "", place_refusal([weak])
+  # The child names no way of its own: the parent's.
+  assert_includes place_refusal([weak, scan_controller("  protect_from_forgery if: :cookie_user?\n")]), "#{SCAN_FILE}:2:"
+  assert_equal "", place_refusal([weak, scan_controller("  protect_from_forgery with: :exception, if: :cookie_user?\n")])
+  strict = base_controller("  before_action :load\n  protect_from_forgery with: :exception, if: :cookie_user?\n")
+  assert_equal "", place_refusal([strict, scan_controller("  protect_from_forgery with: :null_session\n")])
+  gate = scan_concern("Gate", "  included do\n    before_action :gate\n  end\n")
+  assert_includes place_refusal([base_controller("  include Gate\n#{NULL_IF}")], [gate]), "before_action :gate"
+  assert_equal "", place_refusal([base_controller("#{NULL_IF}  include Gate\n")], [gate])
+  guard = scan_concern("Guard", "  included do\n  #{NULL_IF}  end\n")
+  assert_includes place_refusal([base_controller("  before_action :load\n  include Guard\n")], [guard]),
+                  "app/controllers/concerns/guard.rb:5: protect_from_forgery"
+end
+
+test "where gen cannot tell the forgery check's place, it is refused" do
+  far = scan_controller(NULL_IF, "PostsController", "Engine::BaseController")
+  assert_includes place_refusal([far]), "what Engine::BaseController declares runs before it"
+  assert_includes place_refusal([base_controller("  include Billing::Gate\n#{NULL_IF}")]), "what Billing::Gate declares"
+  assert_equal "", place_refusal([base_controller("#{NULL_IF}  include Billing::Gate\n")])
+  assert_includes place_refusal([base_controller("  before_action :load if ENABLED\n#{NULL_IF}")]), "before_action :load"
+  maybe = "  before_action :load\n  skip_before_action :load if ENABLED\n#{NULL_IF}"
+  assert_includes place_refusal([base_controller(maybe)]), "before_action :load"
+  maybe = "  before_action :load\n#{NULL_IF}  protect_from_forgery with: :exception if ENABLED\n"
+  assert_includes place_refusal([base_controller(maybe)]), "before_action :load"
+  assert_includes place_refusal([base_controller("  before_action :load\n  protect_from_forgery(**OPTIONS)\n")]), "before_action :load"
+  called = "  before_action :load\n  guard if: :a?\n  def self.guard(**o) = protect_from_forgery(with: :null_session, **o)\n"
+  assert_includes place_refusal([base_controller(called)]), "4: protect_from_forgery"
+  assert_equal "", place_refusal([base_controller(called.sub("guard if: :a?", "guard only: :show"))])
+end
+
 test "what the forgery check, rate_limit, helper and wrap_parameters do not support is refused with its line" do
   assert_equal "2: protect_from_forgery using: :header_only is not supported: with: takes :exception, :null_session or " \
                ":reset_session, and the token is kept in the session",

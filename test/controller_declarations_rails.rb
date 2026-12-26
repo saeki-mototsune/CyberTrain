@@ -68,7 +68,7 @@ class CdrResetController < CdrBase
   protect_from_forgery with: :reset_session
 end
 
-# The check stays first wherever its line is written.
+# Without a condition the check stays first wherever its line is written.
 class CdrOrderedController < CdrBase
   before_action { |_c| CDR_TRAIL << "first" }
   protect_from_forgery with: :exception
@@ -147,6 +147,83 @@ class CdrConditionController < CdrBase
   def api_key? = request.header("x-key") == "sesame"
 end
 
+# Conditions that read what a callback above the line sets.
+class CdrUserController < CdrBase
+  before_action :load_user
+
+  def run_callback(name)
+    case name
+    when :load_user then load_user
+    else super
+    end
+  end
+
+  def callback_condition?(name)
+    case name
+    when :cookie_user? then cookie_user?
+    when :token_user? then token_user?
+    else super
+    end
+  end
+
+  def who = render(plain: "user=#{@user}")
+
+  private
+
+  def load_user
+    @user = session[:seen]
+    @token = request.header("x-key")
+    CDR_TRAIL << "loaded #{@user}"
+  end
+
+  def cookie_user? = !@user.nil?
+  def token_user? = @token == "sesame"
+end
+
+class CdrPlacedIfController < CdrUserController
+  protect_from_forgery with: :exception, if: :cookie_user?
+  before_action { |_c| CDR_TRAIL << "below" }
+end
+
+class CdrPlacedUnlessController < CdrUserController
+  protect_from_forgery with: :exception, unless: :token_user?
+end
+
+class CdrPlacedNameController < CdrUserController
+  before_action :verify_authenticity_token, if: :cookie_user?
+end
+
+# With prepend: true the condition is asked first, before @token is set.
+class CdrPrependedController < CdrUserController
+  protect_from_forgery with: :null_session, unless: :token_user?, prepend: true
+end
+
+# An empty condition is none.
+class CdrNilConditionController < CdrUserController
+  protect_from_forgery with: :null_session, if: nil, unless: []
+end
+
+class CdrUserStrictController < CdrUserController
+  protect_from_forgery with: :exception
+end
+
+class CdrStrictThenIfController < CdrUserStrictController
+  protect_from_forgery if: :cookie_user?
+end
+
+class CdrIfThenStrictController < CdrPlacedIfController
+  protect_from_forgery with: :exception
+end
+
+# A skip's condition is asked where the check runs.
+class CdrPlacedSkipController < CdrPlacedIfController
+  skip_forgery_protection if: :token_user?
+end
+
+class CdrFirstSkipController < CdrUserStrictController
+  skip_forgery_protection if: :token_user?
+end
+
 class CdrSkipIfController < CdrBase
   skip_forgery_protection if: :api_key?
 
@@ -222,6 +299,15 @@ cdr_draw("/signed_null_kid") { |ctx| CdrSignedNullKidController.new(ctx).process
 cdr_draw("/signed_again") { |ctx| CdrSignedAgainController.new(ctx).process(:who) { |c| c.who } }
 cdr_draw("/stand_in") { |ctx| CdrStandInController.new(ctx).process(:ping) { |c| c.ping } }
 cdr_draw("/condition") { |ctx| CdrConditionController.new(ctx).process(:ping) { |c| c.ping } }
+cdr_draw("/placed_if") { |ctx| CdrPlacedIfController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/placed_unless") { |ctx| CdrPlacedUnlessController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/placed_name") { |ctx| CdrPlacedNameController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/prepended") { |ctx| CdrPrependedController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/nil_condition") { |ctx| CdrNilConditionController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/strict_then_if") { |ctx| CdrStrictThenIfController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/if_then_strict") { |ctx| CdrIfThenStrictController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/placed_skip") { |ctx| CdrPlacedSkipController.new(ctx).process(:who) { |c| c.who } }
+cdr_draw("/first_skip") { |ctx| CdrFirstSkipController.new(ctx).process(:who) { |c| c.who } }
 cdr_draw("/skip_if") { |ctx| CdrSkipIfController.new(ctx).process(:ping) { |c| c.ping } }
 cdr_draw("/skip_name") { |ctx| CdrSkipNameController.new(ctx).process(:write) { |c| c.write } }
 cdr_draw("/skip_name_ping") { |ctx| CdrSkipNameController.new(ctx).process(:ping) { |c| c.ping } }
@@ -307,6 +393,41 @@ test "the conditions of protect_from_forgery and of a skip decide per request" d
   assert_equal "200 pong", cdr_post("/condition", { "x-key" => "sesame" })
   assert_equal REJECTED, cdr_post("/skip_if")
   assert_equal "200 pong", cdr_post("/skip_if", { "x-key" => "sesame" })
+end
+
+# cdr_post, and the callbacks that ran.
+def cdr_trail(path, headers = {})
+  CDR_TRAIL.clear
+  answer = cdr_post(path, headers)
+  "#{answer} | #{CDR_TRAIL.join(", ")}"
+end
+
+test "a condition is asked at the line's place, and reads what a callback above it sets" do
+  assert_equal "#{REJECTED} | loaded yes", cdr_trail("/placed_if")
+  assert_equal "#{REJECTED} | loaded yes", cdr_trail("/placed_unless")
+  assert_equal "200 user=yes | loaded yes", cdr_trail("/placed_unless", { "x-key" => "sesame" })
+  assert_equal "#{REJECTED} | loaded yes", cdr_trail("/placed_name")
+  # A visitor without a session is no cookie_user?.
+  CDR_TRAIL.clear
+  assert_equal "user=", Cybertrain::Test::Client.new(CDR_APP).post("/placed_if", {}).body
+  assert_equal ["loaded ", "below"], CDR_TRAIL
+end
+
+test "a check with prepend: true, or with an empty condition, runs first" do
+  assert_equal "200 user= | loaded ", cdr_trail("/prepended")
+  assert_equal "200 user= | loaded ", cdr_trail("/prepended", { "x-key" => "sesame" })
+  assert_equal "200 user= | loaded ", cdr_trail("/nil_condition")
+end
+
+test "the last line gives the check its place: a child's condition, or a child's line without one" do
+  assert_equal "#{REJECTED} | loaded yes", cdr_trail("/strict_then_if")
+  assert_equal "#{REJECTED} | ", cdr_trail("/if_then_strict")
+end
+
+test "the condition of a skip is asked where the check runs" do
+  assert_equal "#{REJECTED} | loaded yes", cdr_trail("/placed_skip")
+  assert_equal "200 user=yes | loaded yes, below", cdr_trail("/placed_skip", { "x-key" => "sesame" })
+  assert_equal "#{REJECTED} | ", cdr_trail("/first_skip", { "x-key" => "sesame" })
 end
 
 test "skip_before_action :verify_authenticity_token is skip_forgery_protection" do

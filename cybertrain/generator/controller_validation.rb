@@ -58,6 +58,7 @@ module Cybertrain
           CallbackScan.check_skips(info, infos, concerns)
           CallbackScan.check_skip_order(info, infos, concerns)
           CallbackScan.check_splices(info, infos, concerns)
+          CallbackScan.check_forgery_place(info, infos, concerns)
           out << ValidatedController.new(info, helpers, keys, conditions, callback_conditions(info, infos, concerns),
                                          exception_handlers(info, infos, concerns))
         end

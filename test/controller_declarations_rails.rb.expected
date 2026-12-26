@@ -7,6 +7,10 @@ ok   the check stays first in the chain; a later prepend_before_action goes befo
 ok   no callback above protect_from_forgery sees the visitor's session of a failed request
 ok   an application's verify_authenticity_token does not stand in for the check
 ok   the conditions of protect_from_forgery and of a skip decide per request
+ok   a condition is asked at the line's place, and reads what a callback above it sets
+ok   a check with prepend: true, or with an empty condition, runs first
+ok   the last line gives the check its place: a child's condition, or a child's line without one
+ok   the condition of a skip is asked where the check runs
 ok   skip_before_action :verify_authenticity_token is skip_forgery_protection
 ok   a skip with an empty only: skips nothing
 ok   a rescue_from of InvalidAuthenticityToken answers; one of StandardError is not asked
@@ -28,4 +32,4 @@ ok   allow_browser takes if:
 ok   helper and wrap_parameters false are declarations; the rest is refused
 ok   logger is Cybertrain.logger, in an action and in the class
 ok   Rails.env and Rails.logger are CyberTrain's
-30 tests, 98 assertions, 0 failures
+34 tests, 112 assertions, 0 failures

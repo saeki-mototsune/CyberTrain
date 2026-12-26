@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 7a37e8f4206acf14ba0303c0dfe567a753c9784fd3fd90ae841a0fafc14c520d
+source_sha256: 516844f19b0ed1d892a1c4fe807ae19b50130888a8893be3a32077ac5512b897
 ---
 # Configuration
 
@@ -192,9 +192,10 @@ contrôleur, `verify_authenticity_token`, donc
 refusé donne une 403&nbsp;; `protect_from_forgery with: :null_session` exécute
 plutôt l’action avec une session vide, et `with: :reset_session` vide celle du
 visiteur. La vérification s’exécute avant les autres callbacks où que se trouve
-la ligne `protect_from_forgery` (Rails demande pour cela `prepend: true`), donc
-ses `if:` et `unless:` lisent la requête, pas une variable qu’un callback
-affecte. Un contrôleur sous `ActionController::API` n’a pas de vérification.
+la ligne `protect_from_forgery` (Rails demande pour cela `prepend: true`). Avec
+`if:` ou `unless:`, elle s’exécute à la ligne, comme dans Rails, et gen y refuse
+`:null_session` et `:reset_session` sous un autre callback&nbsp;: ajoutez
+`prepend: true`. Un contrôleur sous `ActionController::API` n’a pas de vérification.
 Il a pourtant la session, donc celui qui s’en sert pour connecter des
 personnes déclare `protect_from_forgery`&nbsp;; authentifiez les autres
 appelants d’une API avec leur propre identifiant

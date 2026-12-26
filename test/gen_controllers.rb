@@ -1050,4 +1050,12 @@ test "controllers under ActionController::API defer the CSRF check; the jobs pag
   assert !source.include?("defer!")
 end
 
+test "gen refuses a weak forgery check whose condition would put it below a callback" do
+  info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/application_controller.rb",
+                                                     "class ApplicationController < ActionController::Base\n" \
+                                                     "  before_action :load\n  protect_from_forgery with: :null_session, if: :a?\nend\n")
+  msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllersEmitter.emit([info]) }
+  assert msg.start_with?("app/controllers/application_controller.rb:3: protect_from_forgery with an if: or unless: ")
+end
+
 Cybertrain::Test.run!

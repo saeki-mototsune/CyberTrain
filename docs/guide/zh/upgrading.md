@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: ea774a79995c6359b7261a6196ad5a0ebce87d23a142ecbe31e9fca68994ec9a
+source_sha256: 1b0596465ce7d40b3d521daba7738b5bbd366366f82064c5f04f646bba9bc768
 ---
 # 升级
 
@@ -184,7 +184,7 @@ cybertrain build
 - **skip 上的 `only: []` 什么也不跳过**；以前它会跳过所有动作。`allow_unauthenticated_access` 和 `skip_forgery_protection` 也是如此。gen 会拒绝把自己的默认值原样传下去的类方法 `def self.allow_unauthenticated_access(only: [], except: [])`，这是 0.4 的生成器写出的：请写 `only: nil, except: nil`。gen 看不出 `*actions` 是空的：在那里请不要写 `only:`。
 - **跳过没有任何地方声明过的回调会被拒绝**，写在声明上方的 skip 也一样。请加上 `raise: false`，或删除该行。已经对所有动作跳过的回调不能再次跳过：该控制器的第一个请求会抛出异常。
 - **没有任何 `rescue_from` 接住的错误有自己的状态码**：`RecordNotFound` 以 404 返回 `public/404.html`，不再是 500，也不作为错误上报。生成的 `rescue_from Cybertrain::RecordNotFound` 可以保留，也可以删除。
-- **CSRF 检查是控制器的第一个回调。** 应用中只要有 `skip_forgery_protection`，`prepend_before_action` 就会在检查之前运行，令牌错误的请求也不例外。不应如此的回调请用 `before_action` 声明。此时，令牌错误的直接上传会返回 403。无论 `protect_from_forgery` 写在哪里，检查都保持这个位置；在 Rails 中它会移到该行所在的位置。
+- **CSRF 检查是控制器的第一个回调。** 应用中只要有 `skip_forgery_protection`，`prepend_before_action` 就会在检查之前运行，令牌错误的请求也不例外。不应如此的回调请用 `before_action` 声明。此时，令牌错误的直接上传会返回 403。无论 `protect_from_forgery` 写在哪里，检查都保持这个位置，除非该行带有 `if:` 或 `unless:`：这时它在该行所在的位置运行，在 Rails 中则始终如此。
 - **块以控制器自身的身份运行。** 只写名称来调用类方法的块需要改为 `self.class.per_page`。`{ |c| c.do_thing }` 的行为与以前相同。
 - **只有一个参数的 `rescue_from` 块得到的是错误**，而不是控制器。`{ |c, e| ... }` 的行为与以前相同。`with:` 指定的方法如果有参数，也会得到错误。
 - concern 的 `class_methods` 中声明回调的方法以前不起作用，现在会在调用它的控制器中声明这些回调。请确认这是你想要的。

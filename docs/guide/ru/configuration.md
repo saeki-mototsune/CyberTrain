@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 7a37e8f4206acf14ba0303c0dfe567a753c9784fd3fd90ae841a0fafc14c520d
+source_sha256: 516844f19b0ed1d892a1c4fe807ae19b50130888a8893be3a32077ac5512b897
 ---
 # Конфигурация
 
@@ -187,9 +187,10 @@ c.session_refresh_interval = 1.day
 неверный токен ответ — 403; `protect_from_forgery with: :null_session` вместо
 этого выполняет действие с пустой сессией, а `with: :reset_session` очищает
 сессию посетителя. Проверка выполняется раньше остальных колбэков, где бы ни
-стояла строка `protect_from_forgery` (в Rails для этого нужен `prepend: true`),
-поэтому её `if:` и `unless:` читают запрос, а не переменную, которую
-присваивает колбэк. У контроллера под `ActionController::API` проверки нет, но
+стояла строка `protect_from_forgery` (в Rails для этого нужен `prepend: true`).
+С `if:` или `unless:` она выполняется на месте строки, как в Rails, и тогда
+`:null_session` и `:reset_session` ниже другого колбэка gen отклоняет: добавьте
+`prepend: true`. У контроллера под `ActionController::API` проверки нет, но
 сессия у него есть, поэтому тот, в котором вход держится на сессии, объявляет
 `protect_from_forgery`; остальных вызывающих API аутентифицируйте их
 собственными учётными данными (`authenticate_or_request_with_http_token`).

@@ -371,7 +371,8 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
   `prepend_before_action` runs before it, also for a request with a wrong
   token. Declare as `before_action` what must not. A direct upload with a wrong
   token answers 403 there. The check keeps this place wherever
-  `protect_from_forgery` stands; in Rails it moves to the line.
+  `protect_from_forgery` stands, unless that line has an `if:` or `unless:`:
+  then it runs at the line, as always in Rails.
 - **A block runs as the controller.** One that calls a class method by its bare
   name needs `self.class.per_page`. `{ |c| c.do_thing }` works as before.
 - **A `rescue_from` block with one parameter gets the error**, not the
