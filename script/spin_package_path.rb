@@ -3,11 +3,13 @@
 # spinel-telemetry, the error reports' sender, D117),
 # for the scripts that read or load its source under CRuby: the root of the
 # checkout spin.lock pins, the directory that holds NAME.rb and NAME/*.rb,
-# so it goes on $LOAD_PATH (`-I`) as it does for `spin build`.
+# so it goes on $LOAD_PATH (`-I`) as it does for `spin build`. Or that of a
+# package the examples alone depend on (EXAMPLE_PACKAGES: cybertrain-hotwire,
+# the Turbo Streams), at the commit examples/blog/spin.lock pins.
 #
 # With spin on PATH it is the `-I` directory of `spin flags` that holds
-# NAME.rb: spin fetches the locked commit into its cache first when it is
-# missing. Without spin (the Gate workflow runs CRuby alone), or when `spin
+# NAME.rb (or the file EXAMPLE_PACKAGES names): spin fetches the locked
+# commit into its cache first when it is missing. Without spin (the Gate workflow runs CRuby alone), or when `spin
 # flags` fails (offline with a cold cache, say), the commit spin.lock pins
 # is fetched with git into tmp/NAME-<sha>/ (ignored by git), once. Two
 # processes may do that at once: each fetches into a directory of its own
@@ -39,6 +41,23 @@ module SpinPackagePath
     GIT_IMPLICIT_WORK_TREE GIT_SHALLOW_FILE GIT_GRAFT_FILE GIT_NAMESPACE
   ].to_h { |name| [name, nil] }.freeze
 
+  # The packages the framework does not depend on and the examples do: where
+  # the application is whose spin.toml and spin.lock name the package, and a
+  # file the package holds, which has no NAME.rb.
+  EXAMPLE_PACKAGES = { "cybertrain-hotwire" => ["examples/blog", "cybertrain/streams.rb"] }.freeze
+
+  # The directory whose spin.lock pins package `name`.
+  # @return [String]
+  def self.home(name)
+    File.join(ROOT, EXAMPLE_PACKAGES.fetch(name, ["."])[0])
+  end
+
+  # The file, relative to its root, that package `name` is known by.
+  # @return [String]
+  def self.entry(name)
+    EXAMPLE_PACKAGES.fetch(name, [nil, "#{name}.rb"])[1]
+  end
+
   # The directory of package `name`, fetched when needed; aborts with the
   # reason when it cannot be had.
   # @param name [String] the package, e.g. "spinel-mysql"
@@ -48,17 +67,17 @@ module SpinPackagePath
     @roots[name] ||= from_spin(name) || from_lock(name)
   end
 
-  # The `-I` directory of `spin flags` holding NAME.rb; nil without spin,
-  # or when `spin flags` fails (then the lock decides).
+  # The `-I` directory of `spin flags` holding the package's entry; nil without
+  # spin, or when `spin flags` fails (then the lock decides).
   def self.from_spin(name)
-    out, status = Open3.capture2e(GIT_ENV, "spin", "flags", chdir: ROOT)
+    out, status = Open3.capture2e(GIT_ENV, "spin", "flags", chdir: home(name))
     unless status.success?
       warn "spin_package_path: `spin flags` failed, fetching the commit spin.lock pins instead:\n#{out}"
       return nil
     end
 
-    found = include_dirs(out).find { |d| File.file?(File.join(d, "#{name}.rb")) }
-    abort "spin_package_path: no -I directory of `spin flags` holds #{name}.rb: #{out.strip}" if found.nil?
+    found = include_dirs(out).find { |d| File.file?(File.join(d, entry(name))) }
+    abort "spin_package_path: no -I directory of `spin flags` holds #{entry(name)}: #{out.strip}" if found.nil?
 
     found
   rescue Errno::ENOENT
@@ -77,24 +96,24 @@ module SpinPackagePath
 
   # The commit spin.lock pins, fetched with git into tmp/.
   def self.from_lock(name)
-    lock = File.read(File.join(ROOT, "spin.lock"))
-    entry = lock[/^\[lock\.#{Regexp.escape(name)}\]\n((?:[^\[\n].*\n?)*)/, 1].to_s
-    url = entry[/^git = "([^"]+)"/, 1]
-    sha = entry[/^ref = "([0-9a-f]{40})"/, 1]
+    lock = File.read(File.join(home(name), "spin.lock"))
+    pin = lock[/^\[lock\.#{Regexp.escape(name)}\]\n((?:[^\[\n].*\n?)*)/, 1].to_s
+    url = pin[/^git = "([^"]+)"/, 1]
+    sha = pin[/^ref = "([0-9a-f]{40})"/, 1]
     abort "spin_package_path: spin.lock pins no git commit of #{name}" if url.nil? || sha.nil?
 
     fetch(url, sha, File.join(ROOT, "tmp", "#{name}-#{sha}"), name)
   end
 
   # Commit `sha` of the repository at `url`, checked out into `dir` unless
-  # it already holds NAME.rb.
+  # it already holds the package's entry.
   # @param url [String]
   # @param sha [String] a full commit id
   # @param dir [String]
   # @param name [String]
   # @return [String] dir
   def self.fetch(url, sha, dir, name)
-    return dir if File.file?(File.join(dir, "#{name}.rb"))
+    return dir if File.file?(File.join(dir, entry(name)))
 
     FileUtils.mkdir_p(File.dirname(dir))
     work = Dir.mktmpdir("#{name}-#{sha}.fetch-", File.dirname(dir))
@@ -115,9 +134,9 @@ module SpinPackagePath
     dir
   rescue Errno::EEXIST, Errno::ENOTEMPTY
     FileUtils.rm_rf(work)
-    return dir if File.file?(File.join(dir, "#{name}.rb"))
+    return dir if File.file?(File.join(dir, entry(name)))
 
-    abort "spin_package_path: #{dir} exists but holds no #{name}.rb; remove it and run again"
+    abort "spin_package_path: #{dir} exists but holds no #{entry(name)}; remove it and run again"
   end
 end
 

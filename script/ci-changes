@@ -38,7 +38,8 @@
 #
 # cruby_preview (the framework's tests and the generator under CRuby, no
 # Spinel): true for cybertrain/**, cybertrain.rb, test/**, spin.toml and
-# spin.lock (spinel-http's, spinel-mysql's and spinel-telemetry's pins),
+# spin.lock (spinel-http's, spinel-mysql's and spinel-telemetry's pins), the
+# examples' (cybertrain-hotwire's: test/cruby/check*.rb run the examples),
 # script/spinel_http_path.rb, script/spinel_mysql_path.rb and
 # script/spin_package_path.rb (which find them), script/preview-parity, script/test-cruby, .github/workflows/ci.yml,
 # script/ci-changes and .github/actions/setup-cybertrain/** (whose lock
@@ -196,7 +197,8 @@ decide() {
   static=false
   while IFS= read -r path; do
     case "$path" in
-      cybertrain/* | cybertrain.rb | test/* | spin.toml | spin.lock | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/preview-parity | script/test-cruby | .github/workflows/ci.yml | script/ci-changes | .github/actions/setup-cybertrain/* | \"*) cruby=true ;;
+      cybertrain/* | cybertrain.rb | test/* | spin.toml | spin.lock | examples/blog/spin.toml | examples/blog/spin.lock | examples/chat/spin.toml | examples/chat/spin.lock | \
+        script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/preview-parity | script/test-cruby | .github/workflows/ci.yml | script/ci-changes | .github/actions/setup-cybertrain/* | \"*) cruby=true ;;
     esac
     case "$path" in
       cybertrain/* | cybertrain.rb | exe/* | examples/blog/* | spin.toml | spin.lock | script/preview-e2e | .github/actions/setup-spinel/* | .github/workflows/ci.yml | script/ci-changes | \"*) e2e=true ;;
@@ -365,6 +367,8 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_cruby true script/preview-parity
   expect_cruby true script/test-cruby
   expect_cruby true spin.lock
+  expect_cruby true examples/blog/spin.lock
+  expect_cruby true examples/chat/spin.toml
   expect_cruby true script/spinel_http_path.rb
   expect_cruby true script/spinel_mysql_path.rb
   expect_cruby true script/spin_package_path.rb

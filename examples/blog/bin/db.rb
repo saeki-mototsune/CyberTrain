@@ -1,4 +1,5 @@
 require "cybertrain"
+require "cybertrain/streams"
 require_relative "../config/app"
 require_relative "../gen/migrations"
 

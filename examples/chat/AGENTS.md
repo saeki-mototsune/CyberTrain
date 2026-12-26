@@ -79,8 +79,9 @@ compiled binary serves it; its background build logs to
   run `SPIN_DEBUG=1 cybertrain spin run gen`. It is committed because
   `spin build` compiles what is checked in.
 - `test/`: Rails-shaped tests and `test/fixtures/*.yml`.
-- `spin.toml`, `spin.lock`: the framework dependency; change it
-  with `cybertrain spin lock`, never by editing the lock.
+- `spin.toml`, `spin.lock`: the framework and `cybertrain-hotwire`, the
+  package that holds the Turbo Streams; change them with
+  `cybertrain spin lock`, never by editing the lock.
 
 ## Ruby that Spinel compiles
 
@@ -193,6 +194,7 @@ literally there (gen reads them as text):
 
 - `require "cybertrain/jobs"`: job classes, `Scheduler`, the worker
 - `require "cybertrain/streams"`: Turbo Stream broadcasts and `turbo_stream_from`
+  (the package `cybertrain-hotwire`, a line in `spin.toml`)
 - `require "cybertrain/feeds"`: WebSocket feeds (`Cybertrain::WebSocket.subscribe`)
 - `require "cybertrain/mailer"` / `"cybertrain/mailer/later"`: mail, `deliver_later`
 - `require "cybertrain/cache"`: `Cybertrain::Cache`
