@@ -490,6 +490,11 @@ class CdrNilOpenController < CdrGuardedController
   allow_unauthenticated_access only: nil, except: []
 end
 
+# An empty list is no limit on a callback, which may protect something.
+class CdrEmptyOnlyController < CdrGuardedController
+  before_action :require_authentication, only: []
+end
+
 def cdr_context(path = "/x", headers = {})
   Cybertrain::Context.new(Cybertrain::Request.new("GET", path, headers, "", ""))
 end
@@ -506,6 +511,12 @@ test "allow_unauthenticated_access only: [] opens no action, nil all of them" do
   c = CdrNilOpenController.new(cdr_context)
   c.process(:index) { |x| x.index }
   assert_equal 200, cdr_status(c)
+end
+
+test "before_action only: [] runs for every action" do
+  c = CdrEmptyOnlyController.new(cdr_context)
+  c.process(:index) { |x| x.index }
+  assert_equal 401, cdr_status(c)
 end
 
 # --- rescue_from ---------------------------------------------------------------
@@ -612,6 +623,8 @@ class CdrRaisesController < ActionController::Base
   def bad = raise(ActionController::BadRequest, "odd input")
   def missing = params.require(:post)
   def other = raise(CdrTeapot, "tea")
+  def invalid = raise(Cybertrain::RecordInvalid, "Validation failed: Title can't be blank")
+  def stale = raise(Cybertrain::StaleObjectError.new(Cybertrain::Model.new, "update"))
 
   def redirected
     redirect_to "/elsewhere"
@@ -621,6 +634,7 @@ end
 
 class CdrFindsController < CdrRaisesController
   rescue_from(Cybertrain::RecordNotFound) { |c, e| c.render plain: "own: #{e.message}", status: 404 }
+  rescue_from(ActionController::ParameterMissing) { |c, e| c.render plain: "no #{e.param}", status: 400 }
 end
 
 def cdr_raise(action, &body)
@@ -636,6 +650,8 @@ test "an exception with a status of its own answers it when nothing rescues it" 
   assert_equal "403 text/plain; charset=utf-8 Forbidden", cdr_raise(:token) { |x| x.token }
   assert_equal "429 text/plain; charset=utf-8 Too Many Requests", cdr_raise(:many) { |x| x.many }
   assert_equal "400 text/plain; charset=utf-8 odd input", cdr_raise(:bad) { |x| x.bad }
+  assert_equal "422 text/plain; charset=utf-8 Unprocessable Content", cdr_raise(:invalid) { |x| x.invalid }
+  assert_equal "409 text/plain; charset=utf-8 Conflict", cdr_raise(:stale) { |x| x.stale }
   assert cdr_raise(:missing) { |x| x.missing }.start_with?("400 ")
   assert_raises("CdrTeapot") { cdr_raise(:other) { |x| x.other } }
 end
@@ -648,6 +664,9 @@ test "the 404 drops a redirect written before it, and a rescue_from still comes 
   c = CdrFindsController.new(cdr_context)
   c.process(:record) { |x| x.record }
   assert_equal "404 own: Couldn't find Post with id=9", cdr_answer(c)
+  c = CdrFindsController.new(cdr_context)
+  c.process(:missing) { |x| x.missing }
+  assert_equal "400 no post", cdr_answer(c)
 end
 
 class CdrReraisesController < CdrRaisesController
@@ -841,6 +860,8 @@ test "Rails.env and Rails.logger are CyberTrain's" do
   assert_equal Cybertrain.env, Rails.env
   refute Rails.env.production?
   assert_equal Cybertrain.logger.object_id, Rails.logger.object_id
+  refute Rails.logger.debug?
+  Rails.logger.info { "counted" }
 end
 
 Cybertrain::Test.run!

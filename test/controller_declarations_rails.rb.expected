@@ -17,6 +17,7 @@ ok   a rescue_from of InvalidAuthenticityToken answers; one of StandardError is 
 ok   ActionController::API has no check unless it declares one
 ok   protect_from_forgery refuses what it cannot honour
 ok   allow_unauthenticated_access only: [] opens no action, nil all of them
+ok   before_action only: [] runs for every action
 ok   rescue_from takes several classes, and names as Strings
 ok   a String of rescue_from is looked up in the running controller and its parents
 ok   rescue_from refuses a line without a handler, and what is no class
@@ -32,4 +33,4 @@ ok   allow_browser takes if:
 ok   helper and wrap_parameters false are declarations; the rest is refused
 ok   logger is Cybertrain.logger, in an action and in the class
 ok   Rails.env and Rails.logger are CyberTrain's
-34 tests, 112 assertions, 0 failures
+35 tests, 117 assertions, 0 failures

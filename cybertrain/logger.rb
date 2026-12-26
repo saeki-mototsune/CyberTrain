@@ -544,49 +544,90 @@ module Cybertrain
     end
 
     # Writes `msg` as one line at DEBUG, when the logger's level is `:debug`.
-    # @param msg [String]
+    # @param msg [String] what to write; a block (`debug { "..." }`) gives it
+    #   instead, and runs only when the line is written
     # @return [nil]
     # @api public
-    def debug(msg)
-      log(:debug, msg)
+    def debug(msg = nil)
+      return nil unless debug?
+
+      text = block_given? ? yield.to_s : msg.to_s
+      log(:debug, text)
     end
+
+    # Whether {#debug} writes a line.
+    # @return [Boolean]
+    # @api public
+    def debug? = logs?(:debug)
 
     # Writes `msg` as one line at INFO, when the logger's level is `:info`
     # or lower.
-    # @param msg [String]
+    # @param msg [String] or a block, as {#debug} takes it
     # @return [nil]
     # @api public
-    def info(msg)
-      log(:info, msg)
+    def info(msg = nil)
+      return nil unless info?
+
+      text = block_given? ? yield.to_s : msg.to_s
+      log(:info, text)
     end
+
+    # Whether {#info} writes a line.
+    # @return [Boolean]
+    # @api public
+    def info? = logs?(:info)
 
     # Writes `msg` as one line at WARN, when the logger's level is `:warn`
     # or lower.
-    # @param msg [String]
+    # @param msg [String] or a block, as {#debug} takes it
     # @return [nil]
     # @api public
-    def warn(msg)
-      log(:warn, msg)
+    def warn(msg = nil)
+      return nil unless warn?
+
+      text = block_given? ? yield.to_s : msg.to_s
+      log(:warn, text)
     end
+
+    # Whether {#warn} writes a line.
+    # @return [Boolean]
+    # @api public
+    def warn? = logs?(:warn)
 
     # Writes `msg` as one line at ERROR, when the logger's level is
     # `:error` or lower.
-    # @param msg [String]
+    # @param msg [String] or a block, as {#debug} takes it
     # @return [nil]
     # @api public
-    def error(msg)
-      log(:error, msg)
+    def error(msg = nil)
+      return nil unless error?
+
+      text = block_given? ? yield.to_s : msg.to_s
+      log(:error, text)
     end
+
+    # Whether {#error} writes a line.
+    # @return [Boolean]
+    # @api public
+    def error? = logs?(:error)
 
     # The line before the process gives up (a feeds process whose feed
     # keeps dying: cybertrain/background/supervisor.rb). Written at FATAL,
     # whatever the logger's level.
-    # @param msg [String]
+    # @param msg [String] or a block, as {#debug} takes it
     # @return [nil]
     # @api public
-    def fatal(msg)
-      log(:fatal, msg)
+    def fatal(msg = nil)
+      return nil unless fatal?
+
+      text = block_given? ? yield.to_s : msg.to_s
+      log(:fatal, text)
     end
+
+    # Whether {#fatal} writes a line.
+    # @return [Boolean]
+    # @api public
+    def fatal? = logs?(:fatal)
 
     # Adds `tags` to every line logged on this thread while the block
     # runs, after the request's own, and restores the previous tags when
@@ -647,9 +688,9 @@ module Cybertrain
 
     private
 
-    def log(severity, msg)
-      return unless LEVELS[severity] >= LEVELS[@level]
+    def logs?(severity) = LEVELS.fetch(severity, 0) >= LEVELS.fetch(@level, 0)
 
+    def log(severity, msg)
       # Built whole before the lock is taken (write_line), with this
       # thread's tags (the Scope).
       scope = Logger.current_scope

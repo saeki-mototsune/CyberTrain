@@ -956,6 +956,7 @@ module Cybertrain
     # Unhandled, these answer as in Rails, in plain text or with
     # public/<status>.html: {Params::ParameterMissing} and a malformed query
     # 400, {RecordNotFound} and {RoutingError} 404, {UnknownFormat} 406,
+    # {StaleObjectError} 409, {RecordInvalid} 422,
     # {InvalidAuthenticityToken} 403 (Rails: 422), {TooManyRequests} 429.
     # Anything else is a 500.
     # @example
@@ -1296,11 +1297,12 @@ module Cybertrain
       RESCUE_STATUSES.fetch(name, 0)
     end
 
-    # RecordNotFound by name: the model layer need not be loaded.
+    # The models' by name: the model layer need not be loaded.
     # @api private
     RESCUE_STATUSES = {
       "Cybertrain::RecordNotFound" => 404, "Cybertrain::RoutingError" => 404, "Cybertrain::UnknownFormat" => 406,
-      "Cybertrain::InvalidAuthenticityToken" => 403, "Cybertrain::TooManyRequests" => 429
+      "Cybertrain::InvalidAuthenticityToken" => 403, "Cybertrain::TooManyRequests" => 429,
+      "Cybertrain::RecordInvalid" => 422, "Cybertrain::StaleObjectError" => 409
     }
 
     # Always returns a plain Integer: the result lands in Response#status,
