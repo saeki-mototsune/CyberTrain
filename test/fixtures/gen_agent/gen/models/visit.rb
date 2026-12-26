@@ -36,6 +36,7 @@ class VisitRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("visits", VisitRelation.new("visits"))
 
 class Visit < Cybertrain::Model
   extend Cybertrain::RelationDelegation

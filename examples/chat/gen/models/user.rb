@@ -90,17 +90,6 @@ class UserRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "memberships" then MembershipRelation.new("memberships")
-    when "webhook", "webhooks" then WebhookRelation.new("webhooks")
-    when "boosts" then BoostRelation.new("boosts")
-    when "messages" then MessageRelation.new("messages")
-    when "sessions" then SessionRelation.new("sessions")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -303,6 +292,7 @@ class UserRelation < Cybertrain::Relation
   def bot = where(role: 2)
   def not_bot = where.not(role: 2)
 end
+Cybertrain::Relation.model_table__where("users", UserRelation.new("users"))
 
 class User < Cybertrain::Model
   extend Cybertrain::RelationDelegation

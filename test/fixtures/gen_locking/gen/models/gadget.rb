@@ -37,6 +37,7 @@ class GadgetRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("gadgets", GadgetRelation.new("gadgets"))
 
 class Gadget < Cybertrain::Model
   extend Cybertrain::RelationDelegation

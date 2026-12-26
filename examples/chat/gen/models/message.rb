@@ -92,15 +92,6 @@ class MessageRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "room", "rooms" then RoomRelation.new("rooms")
-    when "user", "users" then UserRelation.new("users")
-    when "boosts" then BoostRelation.new("boosts")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -213,6 +204,7 @@ class MessageRelation < Cybertrain::Relation
 
   def chronological = (order(id: :asc))
 end
+Cybertrain::Relation.model_table__where("messages", MessageRelation.new("messages"))
 
 class Message < Cybertrain::Model
   extend Cybertrain::RelationDelegation

@@ -159,6 +159,7 @@ class NoteRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("notes", NoteRelation.new("notes"))
 
 class Note < Cybertrain::Model
   extend Cybertrain::RelationDelegation

@@ -260,11 +260,9 @@ module Cybertrain
       # What a `where` Hash asks of an association's name (Relation, "hooks
       # of the generated Relation"): `association_key__where` and
       # `association_targets__where` for the belongs_to's,
-      # `association_type__where` for the polymorphic ones,
-      # `association_table__where` and `joined_relation__where` for those a
-      # join can follow. joined_relation__where also takes their tables'
-      # names, an association's name first. A hook without a line keeps the
-      # base method.
+      # `association_type__where` for the polymorphic ones, and
+      # `association_table__where` for those a join can follow. A hook
+      # without a line keeps the base method.
       def self.emit_where_hooks(plans)
         parents = plans.select { |plan| plan.kind == :belongs_to }
         joined = plans.reject { |plan| plan.polymorphic? && plan.kind == :belongs_to }
@@ -277,15 +275,6 @@ module Cybertrain
           "when \"#{p.name}\" then [#{models.map { |m| "\"#{m}\"" }.join(", ")}]"
         end)
         src << where_hook("association_table", joined.map { |p| "when \"#{p.name}\" then \"#{p.target_table}\"" })
-        taken = joined.map { |p| p.name }
-        src << where_hook("joined_relation", joined.map do |p|
-          names = "\"#{p.name}\""
-          unless taken.include?(p.target_table)
-            taken << p.target_table
-            names += ", \"#{p.target_table}\""
-          end
-          "when #{names} then #{p.model}Relation.new(\"#{p.target_table}\")"
-        end)
         src
       end
 

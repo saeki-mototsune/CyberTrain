@@ -104,18 +104,6 @@ class PostRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "author", "authors" then AuthorRelation.new("authors")
-    when "taggings" then TaggingRelation.new("taggings")
-    when "comments" then CommentRelation.new("comments")
-    when "tags" then TagRelation.new("tags")
-    when "labels" then TagRelation.new("tags")
-    when "co_posts", "posts" then PostRelation.new("posts")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -428,6 +416,7 @@ class PostRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("posts", PostRelation.new("posts"))
 
 class Post < Cybertrain::Model
   extend Cybertrain::RelationDelegation

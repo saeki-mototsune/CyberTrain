@@ -87,10 +87,9 @@ module Cybertrain
   # a one-column `pluck` (relations have `pluck_str` /
   # `pluck_int` / `pluck_float`; `pluck` takes two or more columns), a
   # polymorphic `sum` / `minimum` / `maximum` (they come typed: `sum_int`,
-  # `minimum_time`, ...), a `where` over a Range with other than Integer
-  # ends (use `where_between`), deterministic encryption, a transaction
-  # around every `save` (only one that needs it opens one: a counter cache,
-  # nested or pending associated records, a commit callback).
+  # `minimum_time`, ...), deterministic encryption, a transaction around
+  # every `save` (only one that needs it opens one: a counter cache, nested
+  # or pending associated records, a commit callback).
   #
   # Implementation: validations and callbacks are runtime data keyed by model
   # name, since Spinel cannot define methods at runtime.

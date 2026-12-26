@@ -66,14 +66,6 @@ class TagRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "taggings" then TaggingRelation.new("taggings")
-    when "posts" then PostRelation.new("posts")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -180,6 +172,7 @@ class TagRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("tags", TagRelation.new("tags"))
 
 class Tag < Cybertrain::Model
   extend Cybertrain::RelationDelegation

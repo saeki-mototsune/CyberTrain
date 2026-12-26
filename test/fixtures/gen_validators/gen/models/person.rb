@@ -82,14 +82,6 @@ class PersonRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "mentor", "people" then PersonRelation.new("people")
-    when "notes" then NoteRelation.new("notes")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -167,6 +159,7 @@ class PersonRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("people", PersonRelation.new("people"))
 
 class Person < Cybertrain::Model
   extend Cybertrain::RelationDelegation

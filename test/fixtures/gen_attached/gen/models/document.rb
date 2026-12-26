@@ -54,6 +54,7 @@ class DocumentRelation < Cybertrain::Relation
 
   def with_attached_file = (add_include(:file_attachment); self)
 end
+Cybertrain::Relation.model_table__where("documents", DocumentRelation.new("documents"))
 
 class Document < Cybertrain::Model
   extend Cybertrain::RelationDelegation

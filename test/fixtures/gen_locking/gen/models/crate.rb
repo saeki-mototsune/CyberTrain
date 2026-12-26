@@ -37,6 +37,7 @@ class CrateRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("crates", CrateRelation.new("crates"))
 
 class Crate < Cybertrain::Model
   extend Cybertrain::RelationDelegation

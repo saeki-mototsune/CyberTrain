@@ -279,6 +279,8 @@ module Cybertrain
     def self.to_sql(v)
       case v
       when Time then sql_datetime(v)
+      # Before Date, its superclass: its text is that of its instant.
+      when DateTime then sql_datetime(v.to_time)
       when Date then v.to_s
       when Hash then json_text(v)
       when true then 1

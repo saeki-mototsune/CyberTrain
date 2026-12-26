@@ -275,6 +275,21 @@ module Cybertrain
         false
       end
 
+      # Whether a comment to the end of the line starts with the byte `b`,
+      # followed by `after` and `third`: at any `--`. MySQL: at `#`, and at
+      # `--` before a space.
+      # @return [Boolean]
+      def self.relation_line_comment?(b, after, _third)
+        b == 45 && after == 45
+      end
+
+      # Whether `?1` is a parameter that names its bind by its place: yes.
+      # MySQL has only `?`.
+      # @return [Boolean]
+      def self.relation_numbered_parameters?
+        true
+      end
+
       # The LIMIT that means none, for an OFFSET (which SQLite accepts only
       # after a LIMIT). MySQL: "18446744073709551615".
       # @return [String]

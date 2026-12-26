@@ -93,13 +93,6 @@ class LedgerEntryRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "ledger_account", "ledger_accounts" then LedgerAccountRelation.new("ledger_accounts")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -145,6 +138,7 @@ class LedgerEntryRelation < Cybertrain::Relation
 
   def priced_from(low) = (where_between(:amount, low, nil))
 end
+Cybertrain::Relation.model_table__where("ledger_entries", LedgerEntryRelation.new("ledger_entries"))
 
 class LedgerEntry < Cybertrain::Model
   extend Cybertrain::RelationDelegation

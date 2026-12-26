@@ -36,6 +36,7 @@ class CommitNoteRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("commit_notes", CommitNoteRelation.new("commit_notes"))
 
 class CommitNote < Cybertrain::Model
   extend Cybertrain::RelationDelegation

@@ -9,8 +9,8 @@ ok   foreign_key_violation describes the first dangling row, and the migrator's 
 ok   transactional_ddl? is true and ddl_statements is SqliteDDL's
 ok   now_epoch_usec_sql reads the clock in epoch microseconds
 ok   the aggregate float total is TOTAL
-ok   a backslash in a quoted string escapes nothing
+ok   what is text to a condition's placeholders: no backslash escape, -- comments, ?1 parameters
 ok   the schema readers answer SQLite's table_info, index_list, index_info and foreign_key_list rows
 ok   the service statements are the ones the services sent
 ok   the cache and lease writes answer whether a row changed
-15 tests, 71 assertions, 0 failures
+15 tests, 75 assertions, 0 failures

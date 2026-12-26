@@ -161,6 +161,7 @@ class EntryRelation < Cybertrain::Relation
   def messages = (where(entryable_type: "Message"))
   def comments = (where(entryable_type: "Comment"))
 end
+Cybertrain::Relation.model_table__where("entries", EntryRelation.new("entries"))
 
 class Entry < Cybertrain::Model
   extend Cybertrain::RelationDelegation

@@ -37,6 +37,7 @@ class EssayRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("essays", EssayRelation.new("essays"))
 
 class Essay < Cybertrain::Model
   extend Cybertrain::RelationDelegation

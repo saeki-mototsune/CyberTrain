@@ -480,6 +480,10 @@ test "where with a SQL string and binds, and where_sql still works" do
   assert_equal 1, Event.where("name <> 'it\\'s ?' AND views = ?", 1).count
   assert_equal "SELECT * FROM `events` WHERE (name <> 'it\\'s ?' AND id IN (?, ?))",
                Event.where("name <> 'it\\'s ?' AND id IN (:ids)", { ids: [1, 2] }).to_sql
+  # exception: # starts a comment, and -- only before a space: views - (-1).
+  assert_equal 1, Event.where("views = ? # why?\n", 1).count
+  assert_equal 1, Event.where("views = ? -- why?\n", 1).count
+  assert_equal 1, Event.where("views --? = ?", 1, 2).count
   assert_equal 1, Event.where("at = ?", T0).count
   # where with no argument is the relation itself (where.not reads as in Rails).
   assert_equal 3, Event.where.count
@@ -830,6 +834,13 @@ test "where with Time and Date ranges, nil in an Array and subqueries" do
   assert_equal 0, Event.where(at: ...T0).count
   day = Date.new(T0.getutc.year, T0.getutc.month, T0.getutc.day)
   assert_equal Event.where_between(:at, Time.utc(day.year, day.month, day.day), nil).count, Event.where(at: day..).count
+  first = DateTime.new(2026, 10, 1, 9, 0, 0)
+  assert_equal 1, Event.where(at: first).count
+  assert_equal 1, Event.where(at: [first]).count
+  assert_equal 1, Event.where_between(:at, first, first).count
+  assert_equal ["2026-10-01 00:00:00"], Event.where(at: day).binds
+  assert_equal 0, Event.where(at: day).count
+  assert_equal 3, Event.where.not(at: day).count
   assert_equal ["five", "ten"], names_of(Event.where(name: ["five", "ten", nil]).order(:id).to_a)
   top = Event.order(views: :desc).limit(1)
   assert_equal ["ten"], names_of(Event.where(id: top).to_a)

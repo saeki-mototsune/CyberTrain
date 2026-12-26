@@ -36,6 +36,7 @@ class TagRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("tags", TagRelation.new("tags"))
 
 class Tag < Cybertrain::Model
   extend Cybertrain::RelationDelegation

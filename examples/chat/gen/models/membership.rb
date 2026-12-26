@@ -85,14 +85,6 @@ class MembershipRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "room", "rooms" then RoomRelation.new("rooms")
-    when "user", "users" then UserRelation.new("users")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -172,6 +164,7 @@ class MembershipRelation < Cybertrain::Relation
 
   def visible = (where.not(involvement: "invisible"))
 end
+Cybertrain::Relation.model_table__where("memberships", MembershipRelation.new("memberships"))
 
 class Membership < Cybertrain::Model
   extend Cybertrain::RelationDelegation

@@ -37,6 +37,7 @@ class CommitMessageRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("commit_messages", CommitMessageRelation.new("commit_messages"))
 
 class CommitMessage < Cybertrain::Model
   extend Cybertrain::RelationDelegation

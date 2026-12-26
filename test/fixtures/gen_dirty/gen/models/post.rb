@@ -73,6 +73,7 @@ class PostRelation < Cybertrain::Relation
   def live = where(status: 1)
   def not_live = where.not(status: 1)
 end
+Cybertrain::Relation.model_table__where("posts", PostRelation.new("posts"))
 
 class Post < Cybertrain::Model
   extend Cybertrain::RelationDelegation

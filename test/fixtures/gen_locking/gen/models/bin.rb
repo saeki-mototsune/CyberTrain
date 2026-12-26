@@ -36,6 +36,7 @@ class BinRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("bins", BinRelation.new("bins"))
 
 class Bin < Cybertrain::Model
   extend Cybertrain::RelationDelegation

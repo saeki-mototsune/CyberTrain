@@ -83,14 +83,6 @@ class CastingRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "film", "films" then FilmRelation.new("films")
-    when "genre", "genres" then GenreRelation.new("genres")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -168,6 +160,7 @@ class CastingRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("castings", CastingRelation.new("castings"))
 
 class Casting < Cybertrain::Model
   extend Cybertrain::RelationDelegation

@@ -14,7 +14,8 @@ module Cybertrain
     # of the text. `values` is one value per `?`, or one Hash of the
     # `:name`s. A `?` or a `:name` inside quotes or a comment, and `::`, are
     # text. A placeholder without a value and a value without a
-    # placeholder raise ArgumentError.
+    # placeholder raise ArgumentError. Text with SQLite's numbered
+    # parameters (`?1`), which name a bind by its place, stays as it is.
     # @param sql [String]
     # @param values [Array<Object>]
     # @param out [Array<Object>] a Cast.empty_binds
@@ -23,7 +24,7 @@ module Cybertrain
       text = sql.to_s
       starts = Array.new(0) { 0 }
       stops = Array.new(0) { 0 }
-      find_placeholders(text, starts, stops)
+      return numbered(text, values, out) if find_placeholders(text, starts, stops)
       return text if starts.empty? && values.empty?
 
       names = Array.new(0) { "" }
@@ -60,6 +61,18 @@ module Cybertrain
       end
       done << text.byteslice(from, text.bytesize - from).to_s
       done
+    end
+
+    # `text`, whose `?1` stand for one value each: the values bound in order.
+    def self.numbered(text, values, out)
+      values.each do |v|
+        case v
+        when Array, Relation, Hash
+          raise ArgumentError, "where: a list is no value of a numbered parameter in #{text.inspect}"
+        else marks(v, out)
+        end
+      end
+      text
     end
 
     def self.check_names(text, names, given, positional)
@@ -108,22 +121,24 @@ module Cybertrain
     end
 
     # The byte positions of every placeholder of `text`: a `?`, or a `:` and
-    # the name after it.
+    # the name after it. Answers whether the text has a numbered parameter.
     def self.find_placeholders(text, starts, stops)
       n = text.bytesize
+      numbered = false
       i = 0
       while i < n
         b = text.getbyte(i).to_i
         after = i + 1 < n ? text.getbyte(i + 1).to_i : 0
         if b == 39 || b == 34 || b == 96 # ' " `
           i = after_quote(text, i, b, n)
-        elsif b == 45 && after == 45 # --
+        elsif Cybertrain::DB::Dialect.relation_line_comment?(b, after, i + 2 < n ? text.getbyte(i + 2).to_i : 10)
           i += 1 while i < n && text.getbyte(i) != 10
         elsif b == 47 && after == 42 # /*
           i += 3
           i += 1 while i < n && !(text.getbyte(i) == 47 && text.getbyte(i - 1) == 42)
           i += 1
         elsif b == 63 # ?
+          numbered = true if digit?(after) && Cybertrain::DB::Dialect.relation_numbered_parameters?
           starts << i
           i += 1
           stops << i
@@ -138,7 +153,7 @@ module Cybertrain
           i += 1
         end
       end
-      nil
+      numbered
     end
 
     # The position after the quoted text that opens at `i`. A doubled quote
@@ -156,6 +171,7 @@ module Cybertrain
     end
 
     def self.letter?(b) = (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || b == 95
-    def self.word_byte?(b) = letter?(b) || (b >= 48 && b <= 57)
+    def self.word_byte?(b) = letter?(b) || digit?(b)
+    def self.digit?(b) = b >= 48 && b <= 57
   end
 end

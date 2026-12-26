@@ -130,13 +130,6 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         end
       end
 
-      def joined_relation__where(name)
-        case name
-        when "comments" then CommentRelation.new("comments")
-        else super
-        end
-      end
-
       def preload_association(name, records)
         return nil if records.empty?
 
@@ -179,6 +172,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         nil
       end
     end
+    Cybertrain::Relation.model_table__where("posts", PostRelation.new("posts"))
 
     class Post < Cybertrain::Model
       extend Cybertrain::RelationDelegation
@@ -666,13 +660,6 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         end
       end
 
-      def joined_relation__where(name)
-        case name
-        when "post", "posts" then PostRelation.new("posts")
-        else super
-        end
-      end
-
       def preload_association(name, records)
         return nil if records.empty?
 
@@ -716,6 +703,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         nil
       end
     end
+    Cybertrain::Relation.model_table__where("comments", CommentRelation.new("comments"))
 
     class Comment < Cybertrain::Model
       extend Cybertrain::RelationDelegation
@@ -1203,6 +1191,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       end
 
     end
+    Cybertrain::Relation.model_table__where("flags", FlagRelation.new("flags"))
 
     class Flag < Cybertrain::Model
       extend Cybertrain::RelationDelegation

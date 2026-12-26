@@ -74,15 +74,6 @@ class RoomRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "memberships" then MembershipRelation.new("memberships")
-    when "messages" then MessageRelation.new("messages")
-    when "users" then UserRelation.new("users")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -224,6 +215,7 @@ class RoomRelation < Cybertrain::Relation
 
   def ordered = (order(name: :asc))
 end
+Cybertrain::Relation.model_table__where("rooms", RoomRelation.new("rooms"))
 
 class Room < Cybertrain::Model
   extend Cybertrain::RelationDelegation

@@ -217,6 +217,7 @@ class CommentRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("comments", CommentRelation.new("comments"))
 
 class Comment < Cybertrain::Model
   extend Cybertrain::RelationDelegation

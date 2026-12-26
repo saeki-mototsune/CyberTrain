@@ -132,6 +132,7 @@ class PosterRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("posters", PosterRelation.new("posters"))
 
 class Poster < Cybertrain::Model
   extend Cybertrain::RelationDelegation

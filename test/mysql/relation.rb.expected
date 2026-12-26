@@ -20,4 +20,4 @@ ok   having_sql narrows a grouped reader
 ok   distinct puts DISTINCT inside the function
 ok   where with Time and Date ranges, nil in an Array and subqueries
 ok   where_like is case-sensitive, and escapes % _ and \
-22 tests, 250 assertions, 0 failures
+22 tests, 259 assertions, 0 failures

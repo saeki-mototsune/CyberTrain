@@ -61,13 +61,6 @@ class MessageRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "entry", "entries" then EntryRelation.new("entries")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -109,6 +102,7 @@ class MessageRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("messages", MessageRelation.new("messages"))
 
 class Message < Cybertrain::Model
   extend Cybertrain::RelationDelegation

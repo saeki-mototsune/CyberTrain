@@ -492,6 +492,12 @@ module Cybertrain
         scopes.each { |scope| src << scope_relation_method(scope) }
         src << EnumEmitter.enum_relation_methods(model, enums)
         src << "end\n"
+        # A condition on the table, joined, asks this one for its columns.
+        # An STI subclass's Relation is not its table's.
+        return src unless chain.empty?
+
+        name = "\"#{table.name}\""
+        src << "Cybertrain::Relation.model_table__where(#{name}, #{model}Relation.new(#{name}))\n"
         src
       end
 

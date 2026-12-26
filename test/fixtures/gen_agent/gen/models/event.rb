@@ -95,15 +95,6 @@ class EventRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "venue", "venues" then VenueRelation.new("venues")
-    when "slots" then SlotRelation.new("slots")
-    when "badge", "badges" then BadgeRelation.new("badges")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -237,6 +228,7 @@ class EventRelation < Cybertrain::Relation
   def published = where(state: "published")
   def not_published = where.not(state: "published")
 end
+Cybertrain::Relation.model_table__where("events", EventRelation.new("events"))
 
 class Event < Cybertrain::Model
   extend Cybertrain::RelationDelegation

@@ -38,6 +38,7 @@ class WalletRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("wallets", WalletRelation.new("wallets"))
 
 class Wallet < Cybertrain::Model
   extend Cybertrain::RelationDelegation

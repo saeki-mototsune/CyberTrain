@@ -61,13 +61,6 @@ class StudioRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "films" then FilmRelation.new("films")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -110,6 +103,7 @@ class StudioRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("studios", StudioRelation.new("studios"))
 
 class Studio < Cybertrain::Model
   extend Cybertrain::RelationDelegation

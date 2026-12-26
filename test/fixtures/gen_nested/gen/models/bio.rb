@@ -75,13 +75,6 @@ class BioRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "author", "authors" then AuthorRelation.new("authors")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -125,6 +118,7 @@ class BioRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("bios", BioRelation.new("bios"))
 
 class Bio < Cybertrain::Model
   extend Cybertrain::RelationDelegation

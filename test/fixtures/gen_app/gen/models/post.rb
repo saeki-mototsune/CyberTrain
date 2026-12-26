@@ -78,13 +78,6 @@ class PostRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "comments" then CommentRelation.new("comments")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -131,6 +124,7 @@ class PostRelation < Cybertrain::Relation
   def recent = (order(created_at: :desc))
   def min_views(n) = (where("views >= ?", n))
 end
+Cybertrain::Relation.model_table__where("posts", PostRelation.new("posts"))
 
 class Post < Cybertrain::Model
   extend Cybertrain::RelationDelegation

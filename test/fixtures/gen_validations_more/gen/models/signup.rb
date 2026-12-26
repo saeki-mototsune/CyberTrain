@@ -40,6 +40,7 @@ class SignupRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("signups", SignupRelation.new("signups"))
 
 class Signup < Cybertrain::Model
   extend Cybertrain::RelationDelegation

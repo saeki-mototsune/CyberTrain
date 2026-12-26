@@ -410,7 +410,8 @@ module Cybertrain
         add_polymorphic__where add_polymorphic_list__where add_term__where fold_terms__where clear_terms__where
         take_terms__where where_columns__where where_bind_counts__where value_term__where list_term__where
         range_end__where association_key__where association_type__where association_targets__where
-        association_target__where association_table__where joined_relation__where record_class_names__where
+        association_target__where association_table__where of_table__where model_table__where cut_terms__where
+        typed_value__where record_class_names__where
         selected_nothing__where? subquery_column__where subquery_sql__where delete_by
         check_exact_order check_exact_update sql_names? word_char? plain_order_term? lower_bind upper_bind
         hash inspect to_s then raise fail

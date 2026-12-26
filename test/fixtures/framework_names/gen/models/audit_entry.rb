@@ -36,6 +36,7 @@ class AuditEntryRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("audit_entries", AuditEntryRelation.new("audit_entries"))
 
 class AuditEntry < Cybertrain::Model
   extend Cybertrain::RelationDelegation

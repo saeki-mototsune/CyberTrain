@@ -39,6 +39,7 @@ class ReleaseNoteRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("release_notes", ReleaseNoteRelation.new("release_notes"))
 
 class ReleaseNote < Cybertrain::Model
   extend Cybertrain::RelationDelegation

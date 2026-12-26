@@ -85,16 +85,6 @@ class TicketRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "taggings" then TaggingRelation.new("taggings")
-    when "receipt", "receipts" then ReceiptRelation.new("receipts")
-    when "parcels" then ParcelRelation.new("parcels")
-    when "tags" then TagRelation.new("tags")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -312,6 +302,7 @@ class TicketRelation < Cybertrain::Relation
   def phone = where(channel: 1)
   def not_phone = where.not(channel: 1)
 end
+Cybertrain::Relation.model_table__where("tickets", TicketRelation.new("tickets"))
 
 class Ticket < Cybertrain::Model
   extend Cybertrain::RelationDelegation

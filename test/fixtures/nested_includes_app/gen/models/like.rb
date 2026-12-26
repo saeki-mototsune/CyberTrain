@@ -75,13 +75,6 @@ class LikeRelation < Cybertrain::Relation
     end
   end
 
-  def joined_relation__where(name)
-    case name
-    when "comment", "comments" then CommentRelation.new("comments")
-    else super
-    end
-  end
-
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -125,6 +118,7 @@ class LikeRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("likes", LikeRelation.new("likes"))
 
 class Like < Cybertrain::Model
   extend Cybertrain::RelationDelegation

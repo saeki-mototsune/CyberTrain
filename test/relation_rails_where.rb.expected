@@ -1,19 +1,27 @@
 ok   where(association: record) compares the key
 ok   an unsaved record matches no row, not the rows without a key
 ok   a record of another model, or a record under a column, is refused
+ok   a list holds values: a Relation, an Array or a Hash in it is refused, and leaves nothing behind
+ok   a condition that raises leaves the relation as it was
+ok   a record in a list under a plain column is its id, whatever its model, as in Rails
 ok   find_or_create_by, find_or_initialize_by and build set the association
 ok   a polymorphic association compares the type and the key
 ok   a Range of Time, Date, Float and String, closed, half-open and open
 ok   a Date end on a datetime column is its midnight, a Time end on a date column its day
+ok   a value of another time class is the column's: scalars, lists, where_between, a joined table's
+ok   a DateTime keeps its time on a datetime column, and is its day on a date one
 ok   an Array with nil adds IS NULL; one with a Range is refused
 ok   enum and json columns keep their checks
 ok   a Relation is a subquery of its selected column, else of id
 ok   an empty Array and a none relation match no row; negated, every row
 ok   binds stay in step around a subquery: or, joins, dup, update_all, delete_all
 ok   a Hash under an association's name is its table's conditions; a table's name still works
+ok   a table two joins away keeps its columns' types too
+ok   an empty Hash of a joined table matches no row, negated every row, as in Rails
 ok   named placeholders, in any order and more than once
+ok   a comment starts at any -- on SQLite, and SQLite's ?1 parameters are left as they are
 ok   a ? takes a list, a Time, a record; an empty list is NULL
 ok   a missing or an unused value raises
 ok   delete_by deletes what where matches, without callbacks
 ok   each condition keeps the column it is about and how many binds it owns
-18 tests, 212 assertions, 0 failures
+26 tests, 294 assertions, 0 failures

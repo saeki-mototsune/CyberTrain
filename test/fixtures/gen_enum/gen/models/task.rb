@@ -72,6 +72,7 @@ class TaskRelation < Cybertrain::Relation
   def as_feature = where(kind: "f")
   def not_as_feature = where.not(kind: "f")
 end
+Cybertrain::Relation.model_table__where("tasks", TaskRelation.new("tasks"))
 
 class Task < Cybertrain::Model
   extend Cybertrain::RelationDelegation

@@ -37,6 +37,7 @@ class MemoRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("memos", MemoRelation.new("memos"))
 
 class Memo < Cybertrain::Model
   extend Cybertrain::RelationDelegation

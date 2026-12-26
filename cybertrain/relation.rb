@@ -159,9 +159,19 @@ module Cybertrain
     # where(comments: { approved: true }) -> `comments`.`approved` = ?
     # A json column raises ArgumentError: its stored text is not a value
     # to compare; so does an encrypted one.
+    # An error leaves the conditions as they were before the call.
     def add_where(hash)
       drop_preloaded
-      hash.each { |key, value| add_condition__where(self, "", Key.string_of(key), value, true) }
+      terms = @wheres.size
+      binds = @binds.size
+      given = @create_with.dup
+      begin
+        hash.each { |key, value| add_condition__where(self, "", Key.string_of(key), value, true) }
+      rescue StandardError
+        @create_with = given
+        cut_terms__where(terms, binds)
+        raise
+      end
       nil
     end
 
@@ -227,17 +237,24 @@ module Cybertrain
         count += @where_bind_counts[i]
         i += 1
       end
-      while @wheres.size > first
+      cut_terms__where(first, @binds.size)
+      add_term__where(open + sql + close, column, count)
+    end
+
+    # Drops the terms from `terms` on and the binds from `binds` on.
+    def cut_terms__where(terms, binds)
+      while @wheres.size > terms
         @wheres.pop
         @where_columns.pop
         @where_bind_counts.pop
       end
-      add_term__where(open + sql + close, column, count)
+      @binds.pop while @binds.size > binds
+      nil
     end
 
     # One pair of a `where` Hash. `rel` knows the columns and associations
     # `name` is looked up in: this relation, with `table` "", or a joined
-    # table's (joined_relation__where). A plain value of this relation's
+    # table's (Relation.of_table__where). A plain value of this relation's
     # own is also what a record built from it starts with, unless the
     # condition is negated (`positive` false).
     def add_condition__where(rel, table, name, value, positive)
@@ -259,8 +276,10 @@ module Cybertrain
         case value
         when Hash, Array, Range, Relation, Model then nil
         else
-          value = normalize_where_value__norm(name, value) if positive
-          @create_with[name] = value if positive
+          if positive
+            value = Relation.typed_value__where(column_type(name), normalize_where_value__norm(name, value))
+            @create_with[name] = value
+          end
         end
       elsif !Ident.column?(table) || !Ident.column?(name)
         raise ArgumentError, "where: #{table}.#{name} is not a table and column name"
@@ -272,7 +291,7 @@ module Cybertrain
 
     # A Hash under a name that is no column of this table (D148): the
     # conditions of a joined table, given by an association's name or its
-    # own. Its columns keep their types where an association leads to it.
+    # own. An empty one matches no row, as in Rails.
     def add_joined__where(name, hash, positive)
       table = association_table__where(name)
       if table == ""
@@ -281,7 +300,9 @@ module Cybertrain
         raise ArgumentError, "where: #{name} is of the table #{table} itself, which a join cannot tell apart; " \
                              "join it with a JOIN clause String and use where_sql"
       end
-      rel = table == @table ? self : joined_relation__where(name)
+      return add_term__where("1 = 0", "", 0) if hash.empty?
+
+      rel = table == @table ? self : Relation.of_table__where(table)
       hash.each { |key, value| add_condition__where(rel, table, Key.string_of(key), value, positive) }
       nil
     end
@@ -409,16 +430,33 @@ module Cybertrain
     # @api private
     def association_table__where(name) = ""
 
-    # A new relation of the table that `name`, an association or the table
-    # of one, stands for: it knows the columns' types. Here, and for any
-    # other name, one that knows none.
-    # @api private
-    def joined_relation__where(name) = Relation.new(name)
-
     # The model's class names, the table's model first (an STI subclass has
     # several: D164).
     # @api private
     def record_class_names__where = [record_class_name]
+
+    # A relation of each model's table, by the table's name: what a
+    # condition on a joined table asks for its columns' types and its
+    # belongs_to's, however many joins away it is. Filled while the model
+    # files load, only read after.
+    MODEL_TABLES = {}
+
+    # The line gen writes below the Relation of a table's model.
+    # @api private
+    def self.model_table__where(table, rel)
+      MODEL_TABLES[table] = rel
+      nil
+    end
+
+    # The relation that knows the columns of `table`; for a table without a
+    # model, and for an alias a JOIN clause String gave, one that knows
+    # none, so its values are bound as given.
+    # @api private
+    def self.of_table__where(table)
+      return MODEL_TABLES[table] if MODEL_TABLES.key?(table)
+
+      Relation.new(table)
+    end
 
     # --- subqueries ---------------------------------------------------------
 
@@ -581,7 +619,13 @@ module Cybertrain
     def add_where_not(hash)
       drop_preloaded
       first = @wheres.size
-      hash.each { |key, value| add_condition__where(self, "", Key.string_of(key), value, false) }
+      binds = @binds.size
+      begin
+        hash.each { |key, value| add_condition__where(self, "", Key.string_of(key), value, false) }
+      rescue StandardError
+        cut_terms__where(first, binds)
+        raise
+      end
       fold_terms__where(first, "NOT (", " AND ", ")")
     end
 
@@ -635,7 +679,7 @@ module Cybertrain
         # Before `when Array`, the order NOTES rule 8 asks for: on Spinel
         # 2026.09.12 a Time in a polymorphic slot matched Array (status 8
         # has the rule's probe on the pinned build).
-        @binds << Cast.to_sql(value)
+        @binds << rel.bind_for(name, value)
         "#{column} = ?"
       when Array then list_term__where(rel, column, name, value)
       when Range then range_term(rel, column, name, value.begin, value.end, value.exclude_end?)
@@ -657,13 +701,18 @@ module Cybertrain
     end
 
     # `column IN (?, ?)`, with `OR column IS NULL` for a nil among the
-    # values; a record is its id. No value at all matches no row.
+    # values. A record is its id; of which model it is is not checked, as in
+    # Rails (the association's name checks it). No value at all matches no row.
     def list_term__where(rel, column, name, list)
       null = false
       list.each do |v|
         case v
         when nil then null = true
         when Range then raise ArgumentError, "where: #{name} takes no Array of Ranges; join them with or"
+        when Relation
+          raise ArgumentError, "where: #{name} takes no Relation inside an Array; give it by itself"
+        when Array then raise ArgumentError, "where: #{name} takes no Array inside an Array"
+        when Hash then raise ArgumentError, "where: #{name} takes no Hash inside an Array"
         end
       end
       before = @binds.size
@@ -684,9 +733,8 @@ module Cybertrain
     # The term of a Range `from..to` (either end nil for an open range):
     # BETWEEN for a closed inclusive one, `>=` / `<` / `<=` else.
     def range_term(rel, column, name, from, to, exclude_end)
-      type = rel.column_type(name)
-      low = Relation.range_end__where(type, from)
-      high = Relation.range_end__where(type, to)
+      low = Relation.range_end__where(from)
+      high = Relation.range_end__where(to)
       return "1 = 1" if low.nil? && high.nil?
 
       upper = exclude_end ? "<" : "<="
@@ -703,26 +751,42 @@ module Cybertrain
       "#{column} BETWEEN ? AND ?"
     end
 
-    # An end of a Range as its column stores it, since stored datetimes and
-    # dates are compared as text: a Date on a datetime column is its
-    # midnight (UTC), a Time on a date column its day, and a String either
-    # reads is what it says. An infinite Float is an open end.
-    def self.range_end__where(type, value)
+    # An end of a Range; an infinite Float is an open one.
+    def self.range_end__where(value)
       case value
       when Float then value.infinite? ? nil : value
-      when Time then type == :date ? Date.new(value.year, value.month, value.day) : value
-      when Date then type == :datetime ? Time.utc(value.year, value.month, value.day) : value
-      when String
-        read = type == :datetime ? Cast.time_or_nil(value) : nil
-        read.nil? ? value : read
+      else value
+      end
+    end
+
+    # `value` as a column of `type` holds it, since stored datetimes and
+    # dates are compared as text: on a datetime column a Date is its
+    # midnight (UTC), a DateTime its instant and a String that reads as a
+    # time that time; on a date column a Time or DateTime is its day.
+    def self.typed_value__where(type, value)
+      case type
+      when :datetime
+        case value
+        when DateTime then value.to_time
+        when Date then Time.utc(value.year, value.month, value.day)
+        when String
+          read = Cast.time_or_nil(value)
+          read.nil? ? value : read
+        else value
+        end
+      when :date
+        case value
+        when Time, DateTime then Date.new(value.year, value.month, value.day)
+        else value
+        end
       else value
       end
     end
 
     # where_between(:at, t1, t2): `at` >= ? AND `at` <= ? (`<` with
     # exclude_end), what `where(at: t1..t2)` says too, with the bounds as
-    # two arguments. A Time or Date is bound as its
-    # stored text (Cast.to_sql), and SQLite compares that text with the
+    # two arguments. A Time or Date is bound as the stored text of the
+    # column's type (typed_value__where), and SQLite compares that text with the
     # cell's: a Time's is Rails' form (Cast.sql_datetime, no fraction for
     # a whole second), so a bound equals, and sorts with, the cell that
     # CyberTrain or Rails wrote for the same instant. nil for an open end;
@@ -737,14 +801,16 @@ module Cybertrain
       end
 
       name = Key.string_of(column)
+      # Both before either is added: a value may be refused.
+      low = from.nil? ? nil : lower_bind(name, from)
+      high = to.nil? ? nil : upper_bind(name, to, exclude_end)
       unless from.nil?
-        @binds << lower_bind(name, from)
+        @binds << low
         add_term__where("#{quoted} >= ?", name, 1)
       end
       unless to.nil?
-        op = exclude_end ? "<" : "<="
-        @binds << upper_bind(name, to, exclude_end)
-        add_term__where("#{quoted} #{op} ?", name, 1)
+        @binds << high
+        add_term__where("#{quoted} #{exclude_end ? "<" : "<="} ?", name, 1)
       end
       nil
     end
@@ -996,12 +1062,14 @@ module Cybertrain
     # The bind for `column = value`: the bytes of a binary column wrapped
     # in a {DB::Blob}, so SQLite compares BLOB to BLOB (a TEXT bind never
     # equals the stored BLOB); a Blob as it is; an exact_decimal's count
-    # (DecimalUnits.equal_bind); anything else as {Cast.to_sql} writes it.
+    # (DecimalUnits.equal_bind); a time or date as the column's type
+    # (typed_value__where); anything else as {Cast.to_sql} writes it.
     def bind_for(column, value)
       scale = exact_scale(column)
       return DecimalUnits.equal_bind(value, scale) if scale >= 0
 
       value = enum_stored(column, value) if enum_column?(column)
+      value = Relation.typed_value__where(column_type(column), value)
       case value
       when DB::Blob then value
       else binary_column?(column) ? DB::Blob.new(value.to_s) : Cast.to_sql(value)

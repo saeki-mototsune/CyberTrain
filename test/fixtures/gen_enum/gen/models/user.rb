@@ -71,6 +71,7 @@ class UserRelation < Cybertrain::Relation
   def status_done = where(status: 5)
   def not_status_done = where.not(status: 5)
 end
+Cybertrain::Relation.model_table__where("users", UserRelation.new("users"))
 
 class User < Cybertrain::Model
   extend Cybertrain::RelationDelegation

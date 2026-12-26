@@ -147,6 +147,48 @@ test "a record of another model, or a record under a column, is refused" do
   end
 end
 
+test "a list holds values: a Relation, an Array or a Hash in it is refused, and leaves nothing behind" do
+  seed_events
+  seed_poly
+  list = "where: venue_id takes no Relation inside an Array; give it by itself"
+  refused(list) { Event.where(venue: [Venue.where(name: "Hall")]) }
+  refused(list) { Event.where.not(venue: [Venue.find(1), Venue.where(name: "Hall")]) }
+  refused("where: notable_id takes no Relation inside an Array; give it by itself") { Note.where(notable: [Post.all]) }
+  refused("where: id takes no Array inside an Array") { Event.where(id: [[1, 2]]) }
+  refused("where: id takes no Array inside an Array") { Event.where.not(id: [[1, 2]]) }
+  refused("where: id takes no Hash inside an Array") { Event.where.not(id: [1, { a: 1 }]) }
+end
+
+test "a condition that raises leaves the relation as it was" do
+  seed_events
+  rel = Event.where(state: "draft")
+  before = [rel.to_sql, rel.binds.dup, rel.where_columns__where.dup, rel.where_bind_counts__where.dup]
+  same = -> {
+    assert_equal before, [rel.to_sql, rel.binds.dup, rel.where_columns__where.dup, rel.where_bind_counts__where.dup]
+    assert_equal ["one", "three", "lost"], names(rel.dup)
+    assert_equal "draft", Cybertrain::Cast.str(rel.create_with_attrs["state"])
+    assert_equal 1, rel.create_with_attrs.size
+  }
+  assert_raises("ArgumentError") { rel.where(name: "x", state: "published", extras: "{}") }
+  same.call
+  assert_raises("ArgumentError") { rel.where.not(name: "one", extras: "{}") }
+  same.call
+  assert_raises("ArgumentError") { rel.where(state: ["draft", "nonsense"]) }
+  same.call
+  assert_raises("ArgumentError") { rel.where.not(id: [1, 2], state: ["draft", "nonsense"]) }
+  same.call
+  assert_raises("ArgumentError") { rel.where_between(:state, "draft", "nonsense") }
+  same.call
+  assert_raises("ArgumentError") { rel.where("id IN (?) AND name = ?", [1, 2]) }
+  same.call
+end
+
+test "a record in a list under a plain column is its id, whatever its model, as in Rails" do
+  seed_events
+  assert_equal ["two"], names(Event.where(id: [Slot.find(2)]))
+  assert_equal ["one"], names(Event.where(venue_id: [Slot.find(1), nil], name: "one"))
+end
+
 test "find_or_create_by, find_or_initialize_by and build set the association" do
   seed_events
   seed_poly
@@ -225,6 +267,41 @@ test "a Date end on a datetime column is its midnight, a Time end on a date colu
   assert_equal ["one"], names(Event.where(doors_at: first...(first + 1)))
   assert_equal ["one"], names(Event.where(doors_at: "2026-10-01T00:00:00Z".."2026-10-01T23:59:59Z"))
   assert_equal ["one", "two"], names(Event.where(held_on: NOON..(NOON + DAY)))
+end
+
+test "a value of another time class is the column's: scalars, lists, where_between, a joined table's" do
+  seed_events
+  day = Date.new(2026, 10, 2)
+  Event.find(2).update_columns(doors_at: Time.utc(2026, 10, 2))
+  assert_equal ["two"], names(Event.where(doors_at: day..day))
+  assert_equal ["2026-10-02 00:00:00"], Event.where(doors_at: day).binds
+  assert_equal ["two"], names(Event.where(doors_at: day))
+  assert_equal ["two"], names(Event.where(doors_at: [day, nil], name: "two"))
+  assert_equal ["two"], names(Event.where_between(:doors_at, day, day))
+  assert_equal ["one"], names(Event.where.not(doors_at: day))
+  assert_equal "two", Event.find_by!(doors_at: day).name
+  assert_equal ["Hall"], names(Venue.joins(:events).where(events: { doors_at: day }))
+  assert_equal ["one"], names(Event.where(doors_at: "2026-10-01T12:00:00Z"))
+  assert_equal Time.utc(2026, 10, 2), Event.where(doors_at: day).create_with_attrs["doors_at"]
+  # A Time on a date column.
+  late = Time.utc(2026, 10, 2, 23, 30, 0)
+  assert_equal ["two"], names(Event.where(held_on: late))
+  assert_equal ["one", "two"], names(Event.where(held_on: [NOON, late]))
+  assert_equal ["two"], names(Event.where_between(:held_on, late, late))
+  assert_equal ["one"], names(Event.where.not(held_on: late))
+end
+
+test "a DateTime keeps its time on a datetime column, and is its day on a date one" do
+  seed_events
+  noon = DateTime.new(2026, 10, 1, 12, 0, 0)
+  assert_equal ["2026-10-01 12:00:00"], Event.where(doors_at: noon).binds
+  assert_equal ["one"], names(Event.where(doors_at: noon))
+  assert_equal ["one"], names(Event.where(doors_at: [noon]))
+  assert_equal ["one", "two"], names(Event.where(doors_at: noon..))
+  assert_equal ["two"], names(Event.where(doors_at: DateTime.new(2026, 10, 1, 12, 0, 1)..))
+  assert_equal ["one"], names(Event.where_between(:doors_at, noon, noon))
+  assert_equal ["one"], names(Event.where("doors_at = ?", noon))
+  assert_equal ["one"], names(Event.where(held_on: noon))
 end
 
 test "an Array with nil adds IS NULL; one with a Range is refused" do
@@ -323,6 +400,25 @@ test "a Hash under an association's name is its table's conditions; a table's na
   refused("where on a json column (extras) is not supported") { Venue.joins(:events).where(events: { extras: "{}" }) }
 end
 
+test "a table two joins away keeps its columns' types too" do
+  seed_events
+  assert_equal ["Hall", "Hall"], names(Venue.joins(events: :slots).where(slots: { event: Event.find(1) }))
+  assert_equal [], names(Venue.joins(events: :slots).where(slots: { event: Event.new }))
+  refused("where: event takes Event (a record, an Array of them, a Relation or nil), not Venue") do
+    Venue.joins(events: :slots).where(slots: { event: Venue.find(1) })
+  end
+  # A table that is no model's is compared as given.
+  assert_equal ["x"], Event.where(elsewhere: { kind: "x" }).binds
+end
+
+test "an empty Hash of a joined table matches no row, negated every row, as in Rails" do
+  seed_events
+  assert_equal "SELECT `events`.* FROM `events` INNER JOIN `venues` ON `venues`.`id` = `events`.`venue_id` WHERE 1 = 0",
+               Event.joins(:venue).where(venue: {}).to_sql
+  assert_equal 0, Event.joins(:venue).where(venues: {}).count
+  assert_equal 3, Event.joins(:venue).where.not(venue: {}).count
+end
+
 # ---- SQL text -----------------------------------------------------------------
 
 test "named placeholders, in any order and more than once" do
@@ -337,7 +433,20 @@ test "named placeholders, in any order and more than once" do
   quoted = Event.where("name != ':no' AND name != 'it''s :no ?' AND id = :id -- :no ?\n", id: 1)
   assert_equal [1], quoted.binds
   assert_equal ["one"], names(quoted)
-  assert_equal ["a::text = ?", 1], [Cybertrain::SqlBinds.expand("a::text = :a", [{ a: 5 }], Cybertrain::Cast.empty_binds), 1]
+  binds = Cybertrain::Cast.empty_binds
+  assert_equal "a::text = ?", Cybertrain::SqlBinds.expand("a::text = :a", [{ a: 5 }], binds)
+  assert_equal [5], binds
+end
+
+test "a comment starts at any -- on SQLite, and SQLite's ?1 parameters are left as they are" do
+  seed_events
+  rel = Event.where("name = ?1 OR state = ?2 OR name = ?1", "two", "draft")
+  assert_equal "SELECT * FROM `events` WHERE (name = ?1 OR state = ?2 OR name = ?1)", rel.to_sql
+  assert_equal ["two", "draft"], rel.binds
+  assert_equal 4, rel.count
+  assert_equal ["one", "two"], names(Event.where("doors_at >= ?1", NOON))
+  refused("where: a list is no value of a numbered parameter in \"id IN (?1)\"") { Event.where("id IN (?1)", [1, 2]) }
+  assert_equal ["one"], names(Event.where("id = ? --:no ?\n", 1))
 end
 
 test "a ? takes a list, a Time, a record; an empty list is NULL" do
