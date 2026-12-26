@@ -883,7 +883,10 @@ module Cybertrain
                      maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                      sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload
                      where_sql pluck_str pluck_int pluck_float count_by count_by_sql sum_int sum_float increment lock joins
-                     left_outer_joins left_joins]
+                     left_outer_joins left_joins
+                     destroy_by find_sole_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
+                     first_or_create! first_or_initialize first! last! second third take take! sole touch_all
+                     find_in_batches in_batches]
 
       def self.emit_persistence(model, table, scopes, encrypted, enums = ModelInfo.no_enums)
         src = +""
@@ -906,7 +909,7 @@ module Cybertrain
       # decimal columns that declare a scale) and ENCRYPTED_COLUMNS (the
       # model's `encrypts` columns, refused by the bulk writes) -- and insert_all, insert_all! and
       # upsert_all, each one call of Cybertrain::Model.insert_all_into, and
-      # upsert, one call of Cybertrain::Model.upsert_into with the same
+      # upsert, one call of Cybertrain::Model.upsert_row__bulk with the same
       # constants (so it casts by type and refuses an encrypted column)
       # (docs/design.md D46). The empty containers come from typed helpers
       # (NOTES rule 9).
@@ -952,9 +955,9 @@ module Cybertrain
         src << head << pad << "returning, record_timestamps, :update, unique_by, update_only)\n"
         src << "  end\n"
         src << "\n"
-        src << "  def self.upsert(attrs, conflict:, update: {})\n"
-        src << "    Cybertrain::Model.upsert_into(\"#{table.name}\", #{attrs}, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,\n"
-        src << "                                  ENCRYPTED_COLUMNS)\n"
+        src << "  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)\n"
+        src << "    Cybertrain::Model.upsert_row__bulk(\"#{table.name}\", #{attrs}, conflict, update, unique_by, update_only,\n"
+        src << "                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)\n"
         src << "  end\n"
         src << "\n"
         src

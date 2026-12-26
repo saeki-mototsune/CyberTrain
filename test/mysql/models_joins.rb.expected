@@ -8,4 +8,6 @@ ok   delete_all over joins deletes the matched rows only
 ok   a JOIN clause String is kept; an unknown, polymorphic or repeated table join raises
 ok   where takes records, associations' names and subqueries
 ok   order with NULLS, in_order_of, merge and eager_load
-10 tests, 99 assertions, 0 failures
+ok   an insert that loses to a unique index answers the winner's row, whatever the transaction has read
+ok   the finders and class-level writes of Rails
+12 tests, 130 assertions, 0 failures

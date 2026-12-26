@@ -152,8 +152,9 @@ test "with_lock runs the block in a transaction with the record re-read" do
     inside = Cybertrain::DB.in_transaction?
     a.balance = a.balance + 1
     a.save!
+    a.balance
   end
-  assert result.nil?
+  assert_equal 41, result
   assert inside
   refute Cybertrain::DB.in_transaction?
   assert_equal [41, 2], [Wallet.find(a.id).balance, Wallet.find(a.id).lock_version]
@@ -165,6 +166,14 @@ test "with_lock runs the block in a transaction with the record re-read" do
     end
   end
   assert_equal 41, Wallet.find(a.id).balance
+  assert(a.with_lock { raise Cybertrain::DB::Rollback }.nil?)
+end
+
+test "touch_all moves the optimistic lock on, as Rails" do
+  a, = two_wallets
+  before = Wallet.find(a.id).lock_version
+  assert_equal 1, Wallet.where(id: a.id).touch_all
+  assert_equal before + 1, Wallet.find(a.id).lock_version
 end
 
 Cybertrain::Test.run!

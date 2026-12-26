@@ -258,4 +258,67 @@ test "order with NULLS, in_order_of, merge and eager_load" do
   assert_equal ["A", "B", "c"], titles(Film.order(:title))
 end
 
+# What another process does: a row through a connection of its own.
+def rival_film(title, year)
+  conn = Cybertrain::DB::Connection.new(URL)
+  conn.exec_script("INSERT INTO films (title, year) VALUES ('#{title}', #{year})")
+  conn.close
+end
+
+test "an insert that loses to a unique index answers the winner's row, whatever the transaction has read" do
+  Cybertrain::DB.with { |c| c.exec_script("CREATE UNIQUE INDEX films_title ON films (title)") }
+  found = Film.find_or_create_by!(title: "Race") { |f| rival_film("Race", 1977) }
+  assert_equal 1977, found.year
+  count = Film.count
+  Film.transaction do
+    # From here on a plain read has the snapshot of this one.
+    assert_equal count, Film.count
+    Film.create!(title: "Mine")
+    assert_equal 1978, Film.find_or_create_by(title: "Race2") { |f| rival_film("Race2", 1978) }.year
+    assert_equal 1977, Film.create_or_find_by(title: "Race") { |f| Genre.create!(name: "undone") }.year
+    Film.create!(title: "After")
+  end
+  assert_equal count + 3, Film.count
+  # A locking read of one row sees what the snapshot does not.
+  Film.transaction do
+    Film.count
+    rival_film("Seen", 1979)
+    assert Film.where(title: "Seen").first.nil?
+    assert_equal 1979, Film.where(title: "Seen").lock.first!.year
+  end
+  assert_equal 1, Film.where(title: "After").count
+  assert_equal 0, Genre.where(name: "undone").count
+  assert_raises("Cybertrain::DB::UniqueViolation") { Film.where(year: 1).first_or_create(title: "Race") }
+end
+
+test "the finders and class-level writes of Rails" do
+  ids = Film.order(:id).ids
+  assert_equal [ids[1], ids[0]], Film.find(ids[1], ids[0]).map { |f| f.id }
+  assert_raises("Cybertrain::RecordNotFound") { Film.find(ids[0], 0) }
+  assert_equal [ids[1], ids[2]], [Film.second.id, Film.third.id]
+  assert_equal "Race", Film.find_sole_by(title: "Race").title
+  assert_equal 1, Film.where(title: "Race").update_all(["year = year + ?, title = ?", 1, "it's \\"])
+  assert_equal 1978, Film.where(Film.sanitize_sql_array(["title = ?", "it's \\"])).sole.year
+  assert_equal 2, Film.order(:id).limit(2).update_all("year = 1950")
+  assert_equal [1, 2], [Film.distinct.where(year: 1950).count(:year), Film.where(year: 1950).count(:year)]
+  assert_equal 1, Film.order(year: :asc).limit(2).distinct.count(:year)
+  assert_equal 1, Film.upsert({ title: "Up", year: 1 })
+  assert_equal 1, Film.upsert({ title: "Up", year: 2 }, unique_by: :title)
+  assert_equal 2, Film.find_by!(title: "Up").year
+  assert_equal 1, Film.upsert({ id: Film.find_by!(title: "Up").id, title: "Up", year: 3 })
+  assert_equal 3, Film.find_by!(title: "Up").year
+  assert_equal [], Film.insert({ title: "Up" }, returning: [])
+  made = Film.upsert_all([{ title: "Up2" }, { title: "Up3" }], returning: [:id, :title])
+  assert_equal ["Up2", "Up3"], made.map { |row| Film.find(row["id"]).title }
+  assert_raises("Cybertrain::DB::UniqueViolation") { Film.upsert({ title: "Up" }) }
+  total = Film.count
+  seen = Array.new(0) { 0 }
+  Film.find_each(batch_size: 2, order: :desc) { |f| seen << f.id }
+  assert_equal Film.order(id: :desc).ids, seen
+  assert_equal total, Film.in_batches(of: 2).update_all(year: 7)
+  Critique.delete_all
+  assert_equal 1, Film.destroy_by(title: "Up").size
+  assert_equal total - 1, Film.in_batches(of: 2).delete_all
+end
+
 Cybertrain::Test.run!

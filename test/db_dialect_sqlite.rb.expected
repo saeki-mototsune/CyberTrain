@@ -13,4 +13,4 @@ ok   what is text to a condition's placeholders: no backslash escape, -- comment
 ok   the schema readers answer SQLite's table_info, index_list, index_info and foreign_key_list rows
 ok   the service statements are the ones the services sent
 ok   the cache and lease writes answer whether a row changed
-15 tests, 77 assertions, 0 failures
+15 tests, 78 assertions, 0 failures

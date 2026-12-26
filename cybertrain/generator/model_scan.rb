@@ -429,6 +429,15 @@ module Cybertrain
         check_named_joins__rewrite drop_eager__rewrite from_sql__order merge_eager__rewrite named_joins__rewrite
         ranked_sql__order record_cells__order? repeats_records__order? set_part__rewrite take_eager__rewrite
         take_part__rewrite take_create_with__rewrite where_joins__where name_terms__where joined_names__where
+        advance__batch any_row__find batch_cursor__batch batch_records__batch batch_relation__batch bound__batch
+        condition__batch copied__write count_cells__sql counted_cell__sql create_or_find__write create_or_find_by
+        create_or_find_by! destroy destroy_by direction__batch each_record equalities__rewrite find_all__write
+        find_in_batches find_or_create_by! find_sole_by first! first_or_create first_or_create! first_or_initialize
+        found__write! id__batch ids_in_window__find in_batches insert insert! keep_common__where last!
+        literal__sanitize literal_sql__sanitize locked_rows__sql missing_ids__find narrow_to_batch__batch nth__write nth_row__find
+        ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
+        skip__batch sole take take! take_owner__rewrite third touch_all unwindow__find update update_columns__sql
+        update_text__sql upsert_row__bulk
         hash inspect to_s then raise fail
       ]
 

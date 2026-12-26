@@ -2228,13 +2228,14 @@ module Cybertrain
     # Opens a transaction (joining one already open), {#lock!}s the record
     # and runs the block in it. On SQLite the transaction starts with
     # BEGIN IMMEDIATE, so other writers wait for it (the whole database,
-    # not one row). Returns nil, as {DB.transaction} does (D147).
+    # not one row). Returns the block's value, as {DB.transaction} does
+    # (nil after a DB::Rollback).
     # @example
     #   account.with_lock do
     #     account.balance -= 100
     #     account.save!
     #   end
-    # @return [nil]
+    # @return [Object] the block's value
     # @api public
     def with_lock(&block)
       run_with_lock__lock(block)
@@ -2245,7 +2246,6 @@ module Cybertrain
         lock!
         block.call
       end
-      nil
     end
 
     # reload's SELECT, ending with `lock` (a locking clause or "").
@@ -2696,6 +2696,7 @@ module Cybertrain
 end
 
 require "cybertrain/model/bulk_writes"
+require "cybertrain/model/sanitize"
 require "cybertrain/model/secure_password"
 require "cybertrain/model/typed"
 require "cybertrain/stale_object_error"

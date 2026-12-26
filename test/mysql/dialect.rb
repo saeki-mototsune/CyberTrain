@@ -211,6 +211,7 @@ test "the relation pieces: a float total, a derived table's alias, LIKE's escape
   assert_equal " AS cybertrain_sub", Dialect.relation_subquery_alias
   assert_equal " ESCAPE '\\\\'", Dialect.relation_like_escape
   assert Dialect.relation_backslash_escapes?
+  assert_equal "'it''s \\\\ \"x\"'", Dialect.sanitize_quote("it's \\ \"x\"")
   refute Dialect.relation_numbered_parameters?
   assert Dialect.relation_line_comment?(35, 63, 63)
   assert Dialect.relation_line_comment?(45, 45, 32)

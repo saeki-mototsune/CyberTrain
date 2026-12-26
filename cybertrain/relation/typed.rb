@@ -233,12 +233,6 @@ module Cybertrain
       rec
     end
 
-    def find(id)
-      rec = where(id: id).first
-      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} with id=#{id}" if rec.nil?
-      rec
-    end
-
     # A new record with this relation's `where` equality values and
     # `attrs` (D152, Rails' scope_for_create): `post.comments.build(body:
     # "x")` has its post_id.
@@ -294,21 +288,6 @@ module Cybertrain
       nil
     end
 
-    def find_or_create_by(h)
-      rec = find_by(h)
-      return rec unless rec.nil?
-      create_record(h)
-    end
-
-    def find_or_initialize_by(h)
-      rec = find_by(h)
-      return rec unless rec.nil?
-      build_record(h)
-    end
-
-    # delete_all of what `where` matches: no callback runs.
-    def delete_by(cond, *binds) = where(cond, *binds).delete_all
-
     # Loads the records and destroys each, so callbacks run.
     def destroy_all
       out = to_a
@@ -318,32 +297,6 @@ module Cybertrain
         i += 1
       end
       out
-    end
-
-    # Pages by `id > last_id ORDER BY id LIMIT batch` (Relation#batch_rows);
-    # the `includes` are preloaded for each batch.
-    def find_each(batch: 1000, &blk)
-      raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
-      last_id = 0
-      missing = missing_columns(record_column_names)
-      while true
-        found = batch_rows(last_id, batch)
-        out = empty_records
-        i = 0
-        while i < found.size
-          out << load_record(found[i], missing)
-          i += 1
-        end
-        preload_included(out)
-        i = 0
-        while i < out.size
-          last_id = out[i].id
-          blk.call(out[i])
-          i += 1
-        end
-        break if found.size < batch
-      end
-      nil
     end
 
     # A record from a row, marked with the columns select left out.
@@ -375,8 +328,7 @@ module Cybertrain
     def exists?(conditions = nil)
       return row_found__sql? if conditions.nil?
 
-      rel = same_relation
-      copy_chain_to(rel)
+      rel = copied__write
       case conditions
       when Hash, Array then rel.where(conditions)
       when false then return false
@@ -436,10 +388,25 @@ module Cybertrain
     def find_by(...) = all.find_by(...)
     def find_by!(...) = all.find_by!(...)
     def delete_by(...) = all.delete_by(...)
+    def destroy_by(...) = all.destroy_by(...)
+    def find_sole_by(...) = all.find_sole_by(...)
     def find_or_create_by(...) = all.find_or_create_by(...)
+    def find_or_create_by!(...) = all.find_or_create_by!(...)
+    def create_or_find_by(...) = all.create_or_find_by(...)
+    def create_or_find_by!(...) = all.create_or_find_by!(...)
     def find_or_initialize_by(...) = all.find_or_initialize_by(...)
+    def first_or_create(...) = all.first_or_create(...)
+    def first_or_create!(...) = all.first_or_create!(...)
+    def first_or_initialize(...) = all.first_or_initialize(...)
     def first(...) = all.first(...)
+    def first!(...) = all.first!(...)
     def last(...) = all.last(...)
+    def last!(...) = all.last!(...)
+    def second(...) = all.second(...)
+    def third(...) = all.third(...)
+    def take(...) = all.take(...)
+    def take!(...) = all.take!(...)
+    def sole(...) = all.sole(...)
     def count(...) = all.count(...)
     def exists?(...) = all.exists?(...)
     def any?(...) = all.any?(...)
@@ -448,7 +415,10 @@ module Cybertrain
     def update_all(...) = all.update_all(...)
     def delete_all(...) = all.delete_all(...)
     def destroy_all(...) = all.destroy_all(...)
+    def touch_all(...) = all.touch_all(...)
     def find_each(...) = all.find_each(...)
+    def find_in_batches(...) = all.find_in_batches(...)
+    def in_batches(...) = all.in_batches(...)
     def pluck(...) = all.pluck(...)
     def pick(...) = all.pick(...)
     def minimum_int(...) = all.minimum_int(...)
@@ -483,6 +453,45 @@ module Cybertrain
     def sum_int(...) = all.sum_int(...)
     def sum_float(...) = all.sum_float(...)
     def increment(...) = all.increment(...)
+
+    # `Post.destroy(id)`: find, then destroy, so callbacks run; answers the
+    # record, or for an Array of ids the records.
+    def destroy(id)
+      case id
+      when Array
+        found = all.find_all__write(id)
+        found.each { |rec| rec.destroy }
+        return found
+      end
+      rec = all.find(id)
+      rec.destroy
+      rec
+    end
+
+    # `Post.delete(id)`, or an Array of ids: one DELETE, no callback runs.
+    # Answers how many rows went.
+    def delete(id) = all.where(id: id).delete_all
+
+    # `Post.update(id, title: "x")`: find, assign and save. Answers the
+    # record, saved or not (its errors say why).
+    def update(id, attrs)
+      case id
+      when Array, Symbol, Hash
+        raise ArgumentError, "update takes one id; for several records write find(ids).each { |record| record.update(...) }"
+      end
+      rec = all.find(id)
+      rec.update(attrs)
+      rec
+    end
+
+    # insert_all and insert_all! of one row, as Rails.
+    def insert(row, returning: [:id], record_timestamps: true)
+      insert_all([row], returning: returning, record_timestamps: record_timestamps)
+    end
+
+    def insert!(row, returning: [:id], record_timestamps: true)
+      insert_all!([row], returning: returning, record_timestamps: record_timestamps)
+    end
 
     # Rails' class counters: `Post.update_counters(id, views: 1, touch:
     # true)` (id an Integer or an Array of them), `Post.increment_counter(

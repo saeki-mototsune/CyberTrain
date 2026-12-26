@@ -150,6 +150,7 @@ end
 
 test "what is text to a condition's placeholders: no backslash escape, -- comments, ?1 parameters" do
   refute Dialect.relation_backslash_escapes?
+  assert_equal "'it''s \\ \"x\"'", Dialect.sanitize_quote("it's \\ \"x\"")
   assert Dialect.relation_numbered_parameters?
   assert Dialect.relation_line_comment?(45, 45, 63)
   refute Dialect.relation_line_comment?(35, 32, 32)

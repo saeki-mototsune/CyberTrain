@@ -138,18 +138,19 @@ class EventRelation < Cybertrain::Relation
   end
 
   def find_each(batch: 1000, &blk)
-    raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
-    last_id = 0
-    while true
-      found = batch_rows(last_id, batch)
+    walk = batch_cursor__batch("find_each", batch, nil, nil, :asc)
+    more = true
+    while more
+      found = batch_rows(walk)
       i = 0
       while i < found.size
         rec = Event.from_row(found[i])
-        last_id = rec.id
         blk.call(rec)
         i += 1
       end
-      break if found.size < batch
+      break if found.empty?
+
+      more = walk.advance__batch(found.size, Cybertrain::Cast.int(found[found.size - 1]["id"]))
     end
     nil
   end

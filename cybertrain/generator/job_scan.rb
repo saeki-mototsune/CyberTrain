@@ -188,6 +188,7 @@ module Cybertrain
         ["Cybertrain::RecordNotFound", "model"],
         ["Cybertrain::Server::Rejected", "http/server"],
         ["Cybertrain::Session::CookieOverflow", "session"],
+        ["Cybertrain::SoleRecordExceeded", "relation/finders"],
         ["Cybertrain::StaleObjectError", "stale_object_error"],
         ["Cybertrain::Storage::Error", "storage"],
         ["Cybertrain::StrictValidationFailed", "validator"],
@@ -224,8 +225,9 @@ module Cybertrain
       PRELOADED_FILES = [
         "assets", "blob_store", "console", "controller", "db/error", "encryptor",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
-        "migration", "model", "model/secure_password", "pagination", "params", "rendering", "session",
-        "stale_object_error", "template/ast", "template/engine", "template/interpreter", "validator", "views"
+        "migration", "model", "model/secure_password", "pagination", "params", "relation/finders",
+        "rendering", "session", "stale_object_error", "template/ast", "template/engine", "template/interpreter",
+        "validator", "views"
       ]
 
       # The file (under cybertrain/, without .rb) defining a framework

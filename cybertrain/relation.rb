@@ -17,9 +17,10 @@ module Cybertrain
   # `unscope`, `order`, `order_sql`, `reorder`, `reverse_order`,
   # `in_order_of`, `limit`, `offset`, `distinct`, `none`, `having_sql`,
   # `includes`, `preload`, `eager_load`), `dup`, `unscoped`, and the
-  # methods that return records (`to_a`, `each`, `first`, `last`, `find`,
-  # `find_by`, `find_by!`, `find_or_create_by`, `find_or_initialize_by`,
-  # `destroy_all`, `find_each`, `size`, `empty?`, and `preloaded`, which a
+  # methods that return records (`to_a`, `each`, `first`, `last`, `take`,
+  # `sole`, `find`, `find_by`, `find_by!`, `find_or_create_by`,
+  # `create_or_find_by`, `first_or_create`, `destroy_all`, `destroy_by`,
+  # `find_each`, `in_batches`, `size`, `empty?`, and `preloaded`, which a
   # has_many reader uses after `includes`); see
   # {ArticleRelation}. The model class answers each query method too
   # (`Article.where(...)` is `Article.all.where(...)`). The methods
@@ -126,23 +127,42 @@ module Cybertrain
       @association_owners = Array.new(0) { Cybertrain::Model.new }
       @association_name = ""
       @association_through = false
+      # The column values that make a record the owner's (its key, and type
+      # of a polymorphic one).
+      @owner_keys = Cast.empty_hash
       # keyset_page (D196): whether the relation is narrowed to one already.
       @keyset_paged = false
     end
 
     # Marks this relation as `owner.<name>` (D152): `<<`, `delete` and a
-    # through `create` reach the owner's generated collection hooks.
+    # through `create` reach the owner's generated collection hooks. What
+    # its conditions are now, the reader's own, are the owner's keys, which
+    # a built record gets whatever happens to the conditions later (Rails
+    # takes them from the association too, not from the relation).
     # @api private
     def association_owner!(owner, name, through)
       @association_owners.clear
       @association_owners << owner
       @association_name = name
       @association_through = through
+      @create_with.each { |k, v| @owner_keys[k] = v }
       nil
     end
 
+    # What a record built from this relation starts with.
     # @api private
-    def create_with_attrs = @create_with
+    def create_with_attrs
+      return @create_with if @owner_keys.empty?
+
+      out = Cast.empty_hash
+      @create_with.each { |k, v| out[k] = v }
+      @owner_keys.each { |k, v| out[k] = v }
+      out
+    end
+
+    # The part of it that comes from the conditions.
+    # @api private
+    def equalities__rewrite = @create_with
     # @api private
     def association_name = @association_name
     # @api private
@@ -900,6 +920,7 @@ module Cybertrain
         theirs_named.split(",").each { |name| check_joined_as__rewrite(name, @joins, @join_tables) }
       end
       named = Relation.joined_names__where([Relation.joined_names__where(@where_joins), theirs_named])
+      keep_common__where(mine == "" || theirs == "" ? Cast.empty_hash : other.equalities__rewrite)
       clear_terms__where
       @none = false
       if mine == "" || theirs == ""
@@ -911,6 +932,16 @@ module Cybertrain
       Relation.append_binds(@binds, other.condition_binds__where)
       add_term__where("((#{mine}) OR (#{theirs}))", column, @binds.size)
       name_terms__where(0, named)
+    end
+
+    # Leaves of what build takes from the conditions only what holds on both
+    # sides of an `or`, as in Rails: `Post.where(site: 1, draft: true)
+    # .or(Post.where(site: 1, author: 2)).build` has the site alone.
+    def keep_common__where(theirs)
+      kept = Cast.empty_hash
+      @create_with.each { |k, v| kept[k] = v if theirs.key?(k) && theirs[k] == v }
+      @create_with = kept
+      nil
     end
 
     # The one column that all conditions here and those of `others` are
@@ -1405,6 +1436,8 @@ module Cybertrain
       target.take_lock(@lock)
       target.take_joins(@joins, @join_tables)
       target.take_keyset(@keyset_paged)
+      target.take_create_with__rewrite(@create_with)
+      target.take_owner__rewrite(@association_owners, @association_name, @association_through, @owner_keys)
       nil
     end
 
@@ -1582,22 +1615,33 @@ module Cybertrain
     # a UTC Time (see Connection#execute_models) rather than its text;
     # Cast.time_or_nil takes either.
     def rows
-      sql = to_sql
-      # A locking read (lock / FOR UPDATE) takes its lock on the primary.
-      name = statement_name__sql("Load")
-      return Cybertrain::DB.with { |c| c.execute_models(sql, binds, name) } unless @lock.empty?
+      locked_rows__sql(select_sql(record_columns_sql, @order, @limit, @offset), binds)
+    end
 
-      Relation.select_models(sql, binds, name)
+    # The rows of a SELECT of records, with the relation's locking clause: a
+    # locking read (lock / FOR UPDATE) takes its lock on the primary.
+    def locked_rows__sql(sql, values)
+      name = statement_name__sql("Load")
+      return Relation.select_models(sql, values, name) if @lock == ""
+
+      text = sql + Cybertrain::DB::Dialect.relation_lock(@lock)
+      Cybertrain::DB.with { |c| c.execute_models(text, values, name) }
     end
 
     # Counts the rows the relation would return: with a limit or offset the
     # count runs over the windowed subquery (Post.limit(2).count is 2).
+    # Of a column (`count(:body)`, `count("comments.id")` with a join) it
+    # counts the rows where it is not NULL, after `distinct` the different
+    # values.
     # @example
     #   Comment.where(article_id: article.id).count
+    #   Comment.distinct.count(:author)
+    # @param column [Symbol, String, SqlLiteral, nil]
     # @return [Integer]
     # @api public
-    def count
+    def count(column = nil)
       return 0 if @none
+      return count_cells__sql(column) unless column.nil? || column.to_s == "all" || column.to_s == "*"
 
       sql = if @distinct || repeats_records__order?
               # Over the DISTINCT rows, not `SELECT DISTINCT 1` (one row); with
@@ -1614,6 +1658,48 @@ module Cybertrain
             end
       found = Relation.select_rows(sql, @binds, statement_name__sql("Count"))
       Cast.int(found[0]["n"])
+    end
+
+    # count of a column. eager_load counts the different values, as Rails.
+    def count_cells__sql(column)
+      cell = counted_cell__sql(column)
+      word = @distinct || @rows_joined ? "DISTINCT " : ""
+      if windowed?
+        # The order says which rows the window has.
+        inner = select_sql("#{word if @rows_joined && !@distinct}#{cell} AS cybertrain_cell", @order, @limit, @offset)
+        sub = Cybertrain::DB::Dialect.relation_subquery_alias
+        found = Relation.select_rows("SELECT COUNT(cybertrain_cell) AS n FROM (#{inner})#{sub}", binds,
+                                     statement_name__sql("Count"))
+      else
+        sql = qualify("SELECT COUNT(#{word}#{cell}) AS n#{from_sql__order}")
+        refuse_having
+        found = Relation.select_rows(sql, @binds, statement_name__sql("Count"))
+      end
+      Cast.int(found[0]["n"])
+    end
+
+    # The SQL of what count is given: a column, `"table.column"` or
+    # Arel.sql.
+    def counted_cell__sql(column)
+      case column
+      when SqlLiteral
+        check_exact_sql("count", column.text__literal)
+        return column.text__literal
+      when Symbol, String then nil
+      else raise ArgumentError, "count takes the name of a column"
+      end
+      name = Key.string_of(column)
+      dot = name.index(".")
+      table = dot.nil? ? @table : name[0, dot].to_s
+      cell = dot.nil? ? name : name[dot + 1, name.size].to_s
+      unless Ident.column?(table) && Ident.column?(cell)
+        raise ArgumentError, "count: #{name.inspect} is not a column name (mark SQL as such: count(Arel.sql(\"...\")))"
+      end
+      return "#{Relation.quote_ident(table)}.#{Relation.quote_ident(cell)}" unless table == @table
+
+      # Two payloads of one value differ.
+      check_not_encrypted("distinct.count", cell) if @distinct || @rows_joined
+      OWN + Relation.quote_ident(cell)
     end
 
     # Whether the relation matches any row (a `SELECT 1 ... LIMIT 1`).
@@ -1975,17 +2061,45 @@ module Cybertrain
     # NOT NULL one refuses it, where save would store 0 / false / `{}`) and
     # `""` in a string, text or binary one; date or time text that does not
     # parse stores NULL too. `Arel.sql("views + 1")` is written as it
-    # stands. No model is loaded, no
+    # stands. A String is the SET list itself, an Array one with its values
+    # (`["views = views + ?", 2]`, `?` or `:name` as `where` takes them), as
+    # {#update_all_sql}'s. No model is loaded, no
     # callback or validation runs, `updated_at` is left alone. A limit or
     # offset picks the rows by an `id` subselect, as {#delete_all} does.
     # @example
     #   Comment.where(article_id: article.id).update_all(approved: true)
-    # @param hash [Hash{Symbol => Object}] column => value
+    # @param updates [Hash{Symbol => Object}, String, Array] column => value,
+    #   or SQL
     # @return [Integer] the number of rows updated
     # @raise [ArgumentError] on an empty Hash, a key that is not a column
     #   name, or an encrypted column (which only a save can encrypt)
     # @api public
-    def update_all(hash)
+    def update_all(updates)
+      case updates
+      when Hash then update_columns__sql(updates)
+      when String then update_text__sql(updates, Cast.empty_binds)
+      when SqlLiteral then update_text__sql(updates.text__literal, Cast.empty_binds)
+      when Array
+        first = updates[0]
+        values = Cast.empty_array
+        updates.each_with_index { |value, i| values << value if i > 0 }
+        case first
+        when String then update_text__sql(first, values)
+        else raise ArgumentError, "update_all: an Array starts with its SQL String"
+        end
+      else raise ArgumentError, "update_all takes a Hash of columns, SQL, or an Array of SQL and its values"
+      end
+    end
+
+    # update_all of a SET list and the values of its placeholders.
+    def update_text__sql(text, values)
+      binds = Cast.empty_binds
+      sql = SqlBinds.expand_for("update_all", text, values, binds)
+      update_all_sql(sql, binds)
+    end
+
+    # update_all of a Hash.
+    def update_columns__sql(hash)
       raise ArgumentError, "update_all: no attributes" if hash.empty?
       return 0 if @none
 
@@ -2020,6 +2134,36 @@ module Cybertrain
       Relation.execute_write(sql, binds, statement_name__sql("Update All"))
     end
 
+    # Sets `updated_at` (when the table has it) and the named columns to
+    # `time`, now by default, in every matching row with one UPDATE, and
+    # moves the optimistic lock on, as Rails: no model is loaded and no
+    # callback runs, {Model.after_touch} included.
+    # @example
+    #   post.comments.touch_all
+    #   Post.where(id: ids).touch_all(:seen_at, time: Time.utc(2026, 1, 1))
+    # @param names [Array<Symbol, String>]
+    # @param time [Time, nil]
+    # @return [Integer] the number of rows updated
+    # @raise [ArgumentError] for a name that is no column, or with nothing
+    #   to write
+    # @api public
+    def touch_all(*names, time: nil)
+      stamps = Cast.empty_hash
+      now = time.nil? ? Clock.now : time
+      stamps["updated_at"] = now if column_type("updated_at") != :unknown
+      names.each do |given|
+        name = Key.string_of(given)
+        raise ArgumentError, "touch_all: #{name.inspect} is not a column of #{@table}" if column_type(name) == :unknown
+
+        stamps[name] = now
+      end
+      raise ArgumentError, "touch_all: #{@table} has no updated_at; name the columns to touch" if stamps.empty?
+
+      lock = locking_column__lock
+      stamps[lock] = SqlLiteral.new("COALESCE(#{Relation.quote_ident(lock)}, 0) + 1") unless lock == ""
+      update_columns__sql(stamps)
+    end
+
     # The ids of the matching rows, in the relation's order (by id when it
     # has none).
     # @example
@@ -2040,24 +2184,6 @@ module Cybertrain
       out
     end
 
-    # One batch for the generated find_each: up to `batch` rows with
-    # `id > after_id`, by id, under the relation's conditions (its order,
-    # limit and offset are not used, as in Rails' find_each).
-    def batch_rows(after_id, batch)
-      refuse_having
-      id = OWN + Relation.quote_ident("id")
-      where = condition_sql
-      clause = where == "" ? "#{id} > ?" : "(#{where}) AND #{id} > ?"
-      head = (@distinct || repeats_records__order? ? "SELECT DISTINCT " : "SELECT ") + record_columns_sql
-      table = Relation.quote_ident(@table) + @joins.join("")
-      size = batch.to_s
-      sql = qualify("#{head} FROM #{table} WHERE #{clause} ORDER BY #{id} LIMIT #{size}")
-      binds = Cast.empty_binds
-      Relation.append_binds(binds, @binds)
-      binds << after_id
-      Relation.select_models(sql, binds, statement_name__sql("Load"))
-    end
-
     private
 
     # The relation's ORDER BY text, or the quoted primary key when it has
@@ -2073,8 +2199,7 @@ module Cybertrain
     end
 
     def pick_row(order, offset)
-      sql = select_sql(record_columns_sql, order, 1, offset)
-      found = Relation.select_models(sql, binds, statement_name__sql("Load"))
+      found = locked_rows__sql(select_sql(record_columns_sql, order, 1, offset), binds)
       found.empty? ? nil : found[0]
     end
 
@@ -2171,4 +2296,6 @@ require "cybertrain/relation/keyset"
 require "cybertrain/relation/order"
 require "cybertrain/relation/rewrite"
 require "cybertrain/relation/typed"
+require "cybertrain/relation/finders"
+require "cybertrain/relation/batches"
 require "cybertrain/key"

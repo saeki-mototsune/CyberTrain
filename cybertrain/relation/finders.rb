@@ -1,0 +1,284 @@
+# Cybertrain::TypedRelation, continued: the finders, and what finds or
+# creates (find, take, sole, find_or_create_by, create_or_find_by,
+# first_or_create, ...). Required at the end of cybertrain/relation.rb,
+# after relation/typed.rb.
+require "cybertrain/generator/inflector"
+
+module Cybertrain
+  # Raised by `sole` and `find_sole_by` when more than one record matches,
+  # as Rails' ActiveRecord::SoleRecordExceeded.
+  # @api public
+  class SoleRecordExceeded < StandardError
+  end
+
+  class Relation
+    # The row at `index` of the relation's window, by its order (by id when
+    # it has none).
+    def nth_row__find(index)
+      return nil if @none || (@limit >= 0 && index >= @limit)
+
+      pick_row(order_or_id, @offset + index)
+    end
+
+    # A row, by the relation's order if it has one: `take`.
+    def any_row__find
+      return nil if @none || @limit == 0
+
+      pick_row(@order, @offset)
+    end
+
+    # The ids that `find(ids)` looks for: those of the window a limit and
+    # offset leave when no order sorts the records, which then come in the
+    # order of the ids; [] when the query is to sort and cut them itself.
+    def ids_in_window__find(ids)
+      from = @offset < ids.size ? @offset : ids.size
+      count = ids.size - from
+      count = @limit if @limit >= 0 && @limit < count
+      ids[from, count]
+    end
+
+    def ordered__find? = @order != ""
+
+    def unwindow__find
+      @limit = -1
+      @offset = 0
+      @offset_given = false
+      nil
+    end
+
+    # Rails' message for the ids `find` did not find.
+    def self.missing_ids__find(model_name, ids, found, lost)
+      list = ids.map { |id| id.to_s }.join(", ")
+      text = "Couldn't find all #{Inflector.pluralize(model_name)} with 'id': (#{list}) (found #{found} results, but was " \
+             "looking for #{ids.size})."
+      return text if lost.empty?
+
+      many = lost.size > 1
+      "#{text} Couldn't find #{many ? Inflector.pluralize(model_name) : model_name} with id#{"s" if many} " \
+        "#{lost.join(", ")}."
+    end
+  end
+
+  module TypedRelation
+    # The record of an id; for several (`find(1, 2)`, `find([1, 2])`) an
+    # Array of the records in the order of the ids, or of the relation when
+    # it has one. RecordNotFound when one is missing.
+    def find(id, *more)
+      case id
+      when Array
+        raise ArgumentError, "find takes ids or one Array of them" unless more.empty?
+
+        return find_all__write(id)
+      end
+      unless more.empty?
+        ids = Cybertrain::Cast.empty_array
+        ids << id
+        more.each { |other| ids << other }
+        return find_all__write(ids)
+      end
+      rec = where(id: id).first
+      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} with id=#{id}" if rec.nil?
+      rec
+    end
+
+    def find_all__write(given)
+      out = empty_records
+      return out if given.empty?
+
+      ids = Cybertrain::Cast.empty_array
+      keys = Array.new(0) { "" }
+      given.each do |id|
+        next if id.nil? || keys.include?(id.to_s)
+
+        keys << id.to_s
+        ids << id
+      end
+      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} without an ID" if ids.empty?
+
+      rel = copied__write
+      sorted = ordered__find?
+      asked = ids_in_window__find(ids)
+      rel.unwindow__find unless sorted
+      found = rel.where(id: sorted ? ids : asked).to_a
+      at = { "" => 0 }
+      at.delete("")
+      found.each_with_index { |rec, i| at[rec.id.to_s] = i }
+      if at.size != asked.size
+        # With an order and a window the query itself left some out.
+        lost = keys.reject { |key| at.key?(key) || (sorted && asked.size < ids.size) }
+        raise Cybertrain::RecordNotFound,
+              Cybertrain::Relation.missing_ids__find(record_class_name, asked, at.size, lost)
+      end
+      return found if sorted
+
+      asked.each { |id| out << found[at[id.to_s].to_i] if at.key?(id.to_s) }
+      out
+    end
+
+    # A record, in no order but the relation's own; `take(n)` an Array of
+    # up to n.
+    def take(count = nil)
+      unless count.nil?
+        raise ArgumentError, "take: the count must not be negative" if count < 0
+        return to_a.take(count) if records_preloaded?
+
+        rel = copied__write
+        rel.set_limit(count)
+        return rel.to_a
+      end
+      return first if records_preloaded?
+
+      row = any_row__find
+      return nil if row.nil?
+
+      load_one(row)
+    end
+
+    def take! = found__write!(take)
+    def first! = found__write!(first)
+    def last! = found__write!(last)
+    def second = nth__write(1)
+    def third = nth__write(2)
+
+    def nth__write(index)
+      if records_preloaded?
+        return nil if index >= @preloaded.size
+
+        return @preloaded[index]
+      end
+      row = nth_row__find(index)
+      return nil if row.nil?
+
+      load_one(row)
+    end
+
+    def found__write!(rec)
+      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name}" if rec.nil?
+
+      rec
+    end
+
+    # The one record there is: RecordNotFound without one,
+    # SoleRecordExceeded with several.
+    def sole
+      rel = copied__write
+      rel.set_limit(2) if @limit < 0 || @limit > 2
+      rel.order(:id) unless ordered__find?
+      found = records_preloaded? ? @preloaded : rel.to_a
+      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name}" if found.empty?
+      raise Cybertrain::SoleRecordExceeded, "Wanted only one #{record_class_name}" if found.size > 1
+
+      found[0]
+    end
+
+    def find_sole_by(cond, *binds) = where(cond, *binds).sole
+
+    # This relation's chain on another object, without preloaded records.
+    def copied__write
+      rel = same_relation
+      copy_chain_to(rel)
+      rel
+    end
+
+    # --- find or create -----------------------------------------------------
+    #
+    # A new record starts with the relation's own equality conditions and
+    # the ones given, as in Rails; a block gets it before it is saved.
+
+    def find_or_initialize_by(cond, &blk)
+      rec = copied__write.find_by(cond)
+      return rec unless rec.nil?
+
+      made = build(cond)
+      blk.call(made) unless blk.nil?
+      made
+    end
+
+    # The record `cond` finds, else a new one, saved or not (its errors say
+    # why). When another process inserts the row between the two, the unique
+    # index refuses this INSERT and that row is answered
+    # (create_or_find__write).
+    def find_or_create_by(cond, &blk)
+      rec = copied__write.find_by(cond)
+      return rec unless rec.nil?
+
+      create_or_find__write(cond, false, blk)
+    end
+
+    def find_or_create_by!(cond, &blk)
+      rec = copied__write.find_by(cond)
+      return rec unless rec.nil?
+
+      create_or_find__write(cond, true, blk)
+    end
+
+    # Creates first and finds when a unique index refuses the row.
+    def create_or_find_by(cond, &blk) = create_or_find__write(cond, false, blk)
+    def create_or_find_by!(cond, &blk) = create_or_find__write(cond, true, blk)
+
+    # The insert runs in a savepoint when a transaction is open, so that
+    # transaction goes on after a refused one. The row is then read with
+    # FOR UPDATE: on MySQL a plain read in a transaction would not see what
+    # was committed after its first.
+    def create_or_find__write(cond, strict, blk)
+      rec = build(cond)
+      lost = false
+      begin
+        Cybertrain::DB.transaction(requires_new: true) do |_c|
+          blk.call(rec) unless blk.nil?
+          save_built__write(rec, strict)
+          nil
+        end
+      rescue Cybertrain::DB::UniqueViolation
+        lost = true
+      end
+      return rec unless lost
+
+      copied__write.where(cond).lock.first!
+    end
+
+    # Saves what build made; a has_many :through also writes the middle row.
+    def save_built__write(rec, strict)
+      strict ? rec.save! : rec.save
+      association_owner.collection_add__assoc(association_name, rec.id) if association_through? && rec.persisted?
+      nil
+    end
+
+    def first_or_initialize(attrs = {}, &blk)
+      rec = first
+      return rec unless rec.nil?
+
+      made = build(attrs)
+      blk.call(made) unless blk.nil?
+      made
+    end
+
+    def first_or_create(attrs = {}, &blk)
+      rec = first
+      return rec unless rec.nil?
+
+      made = build(attrs)
+      blk.call(made) unless blk.nil?
+      save_built__write(made, false)
+      made
+    end
+
+    def first_or_create!(attrs = {}, &blk)
+      rec = first
+      return rec unless rec.nil?
+
+      made = build(attrs)
+      blk.call(made) unless blk.nil?
+      save_built__write(made, true)
+      made
+    end
+
+    # --- by a condition -----------------------------------------------------
+
+    # delete_all of what `where` matches: no callback runs.
+    def delete_by(cond, *binds) = where(cond, *binds).delete_all
+
+    # destroy_all of what `where` matches: callbacks run.
+    def destroy_by(cond, *binds) = where(cond, *binds).destroy_all
+  end
+end

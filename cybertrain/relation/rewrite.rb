@@ -344,7 +344,6 @@ module Cybertrain
       @create_with.each { |k, v| given[k] = v } if same
       merged = Relation.new(table)
       target.copy_chain_to(merged)
-      merged.take_create_with__rewrite(target.create_with_attrs)
       @unscoped_parts.each { |part| merged.unscope_part__rewrite(part) }
       merged.take_merged_joins__rewrite(@joins, @join_tables)
       merged.take_merged_terms__rewrite(wheres, columns, @where_bind_counts, joins, @binds, given)
@@ -357,14 +356,27 @@ module Cybertrain
         target.check_joined_as__rewrite(name, merged.join_fragments, merged.join_table_names)
       end
       merged.copy_chain_to(target)
-      target.take_create_with__rewrite(merged.create_with_attrs)
       nil
     end
 
     # What build takes from the conditions, copied.
     def take_create_with__rewrite(given)
-      @create_with = Cast.empty_hash
-      given.each { |k, v| @create_with[k] = v }
+      own = Cast.empty_hash
+      given.each { |k, v| own[k] = v }
+      @create_with = own
+      nil
+    end
+
+    # The rest of copy_chain_to: whose association it is, and its keys.
+    def take_owner__rewrite(owners, name, through, keys)
+      owner = owners.empty? ? nil : owners[0]
+      @association_owners.clear
+      @association_owners << owner unless owner.nil?
+      @association_name = name
+      @association_through = through
+      own = Cast.empty_hash
+      keys.each { |k, v| own[k] = v }
+      @owner_keys = own
       nil
     end
 

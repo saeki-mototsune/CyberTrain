@@ -63,6 +63,13 @@ module Cybertrain
       done
     end
 
+    # expand, for a method other than `where`, which an error names.
+    def self.expand_for(method, sql, values, out)
+      expand(sql, values, out)
+    rescue ArgumentError => e
+      raise ArgumentError, e.message.sub("where:", "#{method}:")
+    end
+
     # `text`, whose `?1` stand for one value each: the values bound in order.
     def self.numbered(text, values, out)
       values.each do |v|

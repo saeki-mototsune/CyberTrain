@@ -275,6 +275,17 @@ module Cybertrain
         false
       end
 
+      # `text` as a string literal: quoted, each `'` doubled. MySQL: each
+      # backslash too.
+      # @param text [String]
+      # @return [String]
+      # @raise [ArgumentError] on a NUL character, which would end the SQL
+      def self.sanitize_quote(text)
+        raise ArgumentError, "sanitize_sql_array: a String with a NUL character" if text.include?("\0")
+
+        "'" + text.gsub("'", "''") + "'"
+      end
+
       # Whether a comment to the end of the line starts with the byte `b`,
       # followed by `after` and `third`: at any `--`. MySQL: at `#`, and at
       # `--` before a space.

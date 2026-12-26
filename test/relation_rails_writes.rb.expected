@@ -1,0 +1,22 @@
+ok   find of several ids answers the records in the order of the ids, or the relation's
+ok   find names the ids it did not find, as Rails
+ok   take, take!, first!, last!, second and third
+ok   take, second, third and sole read a preloaded association
+ok   sole and find_sole_by want one record
+ok   find_or_create_by finds, or creates with the relation's own conditions, a block before the save
+ok   find_or_create_by answers an invalid record unsaved; the bang raises
+ok   create_or_find_by answers the row that a unique index protects
+ok   create_or_find_by inside a transaction loses its insert alone
+ok   find_or_create_by that loses a race answers the winner's row
+ok   first_or_create, first_or_create! and first_or_initialize
+ok   what a new record starts with follows the relation
+ok   destroy_by runs the callbacks, delete_by none; destroy, delete and update by id
+ok   touch_all writes the timestamp and the columns named
+ok   update_all takes SQL, SQL with values and Arel.sql beside a Hash
+ok   count of a column leaves the NULLs out
+ok   insert and upsert write one row
+ok   a Date goes into a datetime column as its midnight, a Time into a date one as its day
+ok   find_each and find_in_batches walk by id, either way, between start and finish
+ok   in_batches yields relations, and writes without a block
+ok   sanitize_sql_like, sanitize_sql_array and sanitize_sql
+21 tests, 208 assertions, 0 failures

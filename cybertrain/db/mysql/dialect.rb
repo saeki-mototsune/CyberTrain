@@ -359,6 +359,17 @@ module Cybertrain
         true
       end
 
+      # `text` as a string literal: quoted, each `'` and each backslash
+      # doubled. SQLite: the `'` alone.
+      # @param text [String]
+      # @return [String]
+      # @raise [ArgumentError] on a NUL character, which would end the SQL
+      def self.sanitize_quote(text)
+        raise ArgumentError, "sanitize_sql_array: a String with a NUL character" if text.include?("\0")
+
+        "'" + text.gsub("\\") { "\\\\" }.gsub("'", "''") + "'"
+      end
+
       # Whether a comment to the end of the line starts with the byte `b`,
       # followed by `after` and `third` (a newline at the end of the text):
       # at `#`, and at `--` before a space or a control character
@@ -653,6 +664,10 @@ module Cybertrain
       # @raise [Cybertrain::DB::Error] when `targets` is not exactly the
       #   primary key or a unique index of `table`
       def self.bulk_writes_upsert_sql(conn, table, columns, targets, set_cols, set_exprs, mark)
+        # A row without an id has a new one, which collides with none: a
+        # plain INSERT, which another unique key may still refuse.
+        return "" if targets == ["id"] && !columns.include?("id")
+
         keys = Dialect.upsert_unique_keys(conn, table, false)
         target = Dialect.upsert_target_key(keys, targets)
         if target == ""
