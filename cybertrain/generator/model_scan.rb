@@ -7,6 +7,7 @@ require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/current_scan"
 require "cybertrain/generator/model_callback_scan"
 require "cybertrain/generator/declaration_lines"
+require "cybertrain/generator/model_lift"
 require "cybertrain/generator/secure_password_emitter"
 
 module Cybertrain
@@ -75,7 +76,7 @@ module Cybertrain
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
                   :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts,
-                  :secure_passwords, :attr_writers, :callback_source
+                  :secure_passwords, :attr_writers, :callback_source, :lift
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -116,6 +117,13 @@ module Cybertrain
         @rich_texts = AttachmentInfo.none
         @secure_passwords = SecurePasswordInfo.none
         @attr_writers = Array.new(0) { "" }
+        @lift = ClosureLift.unchanged("")
+      end
+
+      # What the scan read of the file: its closures as methods (ModelLift).
+      def read_from(lift)
+        @lift = lift
+        nil
       end
 
       # A `has_secure_password` line (D256), once per attribute.
@@ -534,7 +542,9 @@ module Cybertrain
       # names the concerns whose `included` body is being read (an
       # `include` in one is expanded too; a cycle through them raises).
       def self.scan_source(file, source, concerns = ConcernScan.no_concern_infos, within = Array.new(0) { "" })
-        source = settled(file, source)
+        # A concern's text is lifted already (scan_concern).
+        lift = within.empty? ? model_lift(file, source) : ClosureLift.unchanged(source)
+        source = settled(file, lift.lift_text)
         class_name = ""
         superclass = ""
         class_line = 0
@@ -746,6 +756,7 @@ module Cybertrain
         writers.each { |w| info.add_attr_writer(w) }
         info.assign_locking_column(locking_column, locking_line) unless locking_column == ""
         info.assign_superclass(superclass, class_line)
+        info.read_from(lift)
         info.assign_callback_source(callback_source)
         nested.each { |n| info.add_nested(n) }
         info.assign_attributes_api(normalizes, attribute_decls, stores)
@@ -758,6 +769,14 @@ module Cybertrain
       # (ModelCallbackScan), its refusals as Errors of this scan.
       def self.callbacks_in(file, view, first)
         ModelCallbackScan.scan_lines(file, view, first, ModelCallbackScan.closing_line(view, first))
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
+      # The file with its closures as methods (ModelLift), a refusal as an
+      # Error of this scan.
+      def self.model_lift(file, source)
+        ModelLift.lifted(file, source)
       rescue ArgumentError => e
         raise Error, e.message
       end
@@ -888,13 +907,13 @@ module Cybertrain
         end
         inner = within.dup
         inner << concern.concern_name
-        info = scan_source(concern.concern_file, concern_source(concern, File.read(concern.concern_file)),
+        info = scan_source(concern.concern_file, concern_source(concern, concern.concern_lift_text),
                            concerns, inner)
         if info.nil?
           msg = "#{concern.concern_file}:#{concern.concern_line}: module #{concern.concern_name} could not be read as a model concern"
           raise Error, msg
         end
-        view = model_view(concern.concern_file, File.read(concern.concern_file))
+        view = model_view(concern.concern_file, concern.concern_lift_text)
         info.callback_source.merge_source(callbacks_in(concern.concern_file, view, concern.concern_line))
         info
       end
@@ -1238,6 +1257,7 @@ module Cybertrain
       def self.collect_validates(file, text, lineno, names, lines, unique, unique_lines, virtuals, virtual_lines,
                                  validations, code)
         refuse_unnamed(file, text, lineno, code)
+        refuse_rule_lambda(file, text, lineno, code)
         collect_conditions(file, text, lineno, names, lines, code)
         custom_rules_on(file, text, lineno, code).each { |v| validations << v }
         collect_uniqueness(text, lineno, unique, unique_lines, code)
@@ -1246,6 +1266,24 @@ module Cybertrain
 
           virtuals << name
           virtual_lines << lineno
+        end
+        nil
+      end
+
+      # Raises Error for a lambda in a rule's options or in message: (its
+      # conditions are methods by now, ModelLift): Model.validates keeps the
+      # options on the class, and Spinel cannot call a lambda from there with
+      # the record. An application's validator gets its options as written.
+      def self.refuse_rule_lambda(file, text, lineno, code)
+        call_parts(text, "validates", code).each do |part|
+          key = word_at(part, 0)
+          next unless VALIDATES_KEYS.include?(key) && part[key.size, 1] == ":"
+
+          value = part[key.size + 1, part.size - key.size - 1].to_s
+          next unless SourceText.blank_quoted(value).match?(/->|\b(?:lambda|proc)\s*(?:\{|do\b)/)
+
+          raise Error, "#{file}:#{lineno}: validates: gen reads no lambda in #{key}:; check the value in a method of " \
+                       "the model and name it with validate :my_check"
         end
         nil
       end
@@ -1657,10 +1695,6 @@ module Cybertrain
         shape = at + "validate takes method names and literal options: " \
                      "validate :name, ..., on: :create, if: :method, unless: :method"
         rest = line[8, line.size - 8].lstrip
-        if rest.start_with?("{") || rest == "do" || rest.start_with?("do ") || rest.start_with?("do|")
-          raise Error, at + "validate takes method names, not a block: validate :name (a block cannot be " \
-                            "called by name under Spinel)"
-        end
         raise Error, shape unless rest.start_with?(":")
 
         names = Array.new(0) { "" }

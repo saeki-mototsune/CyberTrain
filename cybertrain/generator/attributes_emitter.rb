@@ -86,7 +86,7 @@ module Cybertrain
       end
 
       def self.methods(model, table, attributes, stores, normalizes)
-        return "" if attributes.empty? && stores.empty?
+        return "" if attributes.empty? && stores.empty? && normalizes.empty?
 
         src = +"\n"
         attributes.each do |a|

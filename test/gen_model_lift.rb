@@ -1,0 +1,137 @@
+require "cybertrain/test"
+require "cybertrain/generator"
+require "cybertrain/model/callback_chain"
+
+# The closures of a model's declarations as methods (ModelLift, the rules it
+# gives ClosureLift; docs/design.md D266). test/model_declarations.rb runs a
+# generated model that has them.
+
+def lifted(body)
+  Cybertrain::Gen::ModelLift.lifted("app/models/post.rb", "class Post\n#{body}end\n")
+end
+
+# The declaration's lines, then each method as "name(params): body".
+def lines_of(body)
+  result = lifted(body)
+  lines = result.lift_source.lines[1, body.lines.size].to_a.map { |l| l.strip }.reject { |l| l == "" }
+  lines + result.lift_methods.map do |m|
+    "#{m.lifted_name}(#{m.lifted_params}): #{m.lifted_body.lines.map { |l| l.strip }.join("; ")}"
+  end
+end
+
+def lift_refusal(body)
+  assert_raises("ArgumentError") { lifted(body) }
+end
+
+test "a model without closures, and one whose blocks take the record, are left alone" do
+  ["  before_save :a\n  validates :b, presence: true\n",
+   "  before_save { |post| post.slug = \"x\" }\n",
+   "  after_commit { LOG << \"done\" }\n",
+   "  before_save do |post|\n    a, b = post.pair\n    raise \"no\" if a == b\n    post.tags.each { |t| t.touch }\n  end\n",
+   "  def self.build(post) = post\n  before_save { |post| build(post) }\n",
+   "  scope :live, -> { where(a: 1) }\n  after_save { |post| live.count }\n",
+   "  def self.log_with(name)\n    before_save { |_post| LOG << name }\n  end\n",
+   "  around_save { |post, block| block.call }\n",
+   "  validates_each :a do |record, attr, value|\n    record.errors.add(attr, \"x\") if value.nil?\n  end\n"].each do |body|
+    refute lifted(body).lift_changed?
+  end
+end
+
+test "a callback's closure becomes a method, a block only when it needs the record for self" do
+  assert_equal ["before_save :before_save_l2__post", "before_save_l2__post(): self.slug = title"],
+               lines_of("  before_save { self.slug = title }\n")
+  assert_equal ["after_save :after_save_l2__post", "after_save_l2__post(): post = self; notify(post)"],
+               lines_of("  after_save { |post| notify(post) }\n")
+  assert_equal ["after_create_commit :after_create_commit_l2__post, if: :after_create_commit_if_l2__post",
+                "after_create_commit_l2__post(): sync", "after_create_commit_if_l2__post(): live?"],
+               lines_of("  after_create_commit -> { sync }, if: -> { live? }\n")
+  assert_equal ["after_commit :after_commit_l2__post, on: :create", "after_commit_l2__post(): @seen = true"],
+               lines_of("  after_commit on: :create do\n    @seen = true\n  end\n")
+  assert_equal ["around_save :around_save_l2__post", "around_save_l2__post(&block): post = self; log(post.a); block.call"],
+               lines_of("  around_save do |post, block|\n    log(post.a)\n    block.call\n  end\n")
+  assert_equal ["after_save :after_save_l2__post", "after_save_l2__post(): Bus.push(<<~TEXT); saved \#{title}; TEXT"],
+               lines_of("  after_save do\n    Bus.push(<<~TEXT)\n      saved \#{title}\n    TEXT\n  end\n")
+end
+
+test "the block of a line that names methods too runs before them" do
+  assert_equal ["before_save(:before_save_l2__post, :a, if: :b?)", "before_save_l2__post(): self.c = 1"],
+               lines_of("  before_save(:a, if: :b?) { self.c = 1 }\n")
+end
+
+test "two closures on one line, and the same one twice, keep names of their own" do
+  names = lines_of("  before_save -> { a }, -> { a }\n  before_save -> { a }\n")
+  assert_equal ["before_save :before_save_l2__post, :before_save_l2_2__post", "before_save :before_save_l3__post"], names[0, 2]
+  names[2, 3].to_a.each do |line|
+    assert line.split("(")[0].to_s.match?(Cybertrain::ModelCallback::CLOSURE_NAME)
+  end
+end
+
+test "if: and unless: take closures, in an Array with names and in a rule's Hash" do
+  assert_equal ["validates :a, presence: true, if: [:b?, :validates_if_l2__post]", "validates_if_l2__post(): p = self; p.c?"],
+               lines_of("  validates :a, presence: true, if: [:b?, ->(p) { p.c? }]\n")
+  assert_equal ["validates :a, length: { maximum: 3, unless: :validates_unless_l2__post }, on: :create",
+                "validates_unless_l2__post(): long?"],
+               lines_of("  validates :a, length: { maximum: 3, unless: -> { long? } }, on: :create\n")
+  assert_equal ["skip_callback :save, :before, :a, if: :skip_callback_if_l2__post", "skip_callback_if_l2__post(): b?"],
+               lines_of("  skip_callback :save, :before, :a, if: -> { b? }\n")
+  assert_equal ["validates_with Good, limit: ->(x) { x }, if: :validates_with_if_l2__post", "validates_with_if_l2__post(): b?"],
+               lines_of("  validates_with Good, limit: ->(x) { x }, if: -> { b? }\n")
+end
+
+test "validate takes a block or a lambda" do
+  assert_equal ["validate :validate_l2__post, on: :create", "validate_l2__post(): errors.add(:base, \"x\")"],
+               lines_of("  validate on: :create do\n    errors.add(:base, \"x\")\n  end\n")
+  assert_equal ["validate :validate_l2__post", "validate_l2__post(): p = self; p.check"], lines_of("  validate ->(p) { p.check }\n")
+end
+
+test "a callback object's method gets the record" do
+  assert_equal ["before_save :before_save_l2__post", "before_save_l2__post(): Audit.new(:a, 1).before_save(self)"],
+               lines_of("  before_save Audit.new(:a, 1)\n")
+  assert_equal ["after_create_commit :after_create_commit_l2__post, :b, unless: :c?",
+                "after_create_commit_l2__post(): Checks::Audit.after_commit(self)"],
+               lines_of("  after_create_commit Checks::Audit, :b, unless: :c?\n")
+  assert_equal ["around_update :around_update_l2__post", "around_update_l2__post(&around): Audit.around_update(self, &around)"],
+               lines_of("  around_update Audit\n")
+end
+
+test "with_options is taken apart around validations, associations and callbacks" do
+  assert_equal ["validates :a, presence: true, if: :with_options_if_l2__post",
+                "validates :b, length: { maximum: 3 }, if: :c?, presence: true", "with_options_if_l2__post(): live?"],
+               lines_of("  with_options presence: true, if: -> { live? } do\n    validates :a\n" \
+                        "    validates :b, length: { maximum: 3 }, if: :c?\n  end\n")
+  assert_equal ["has_many :a, dependent: :destroy", "has_many :b, class_name: \"C\", dependent: :destroy"],
+               lines_of("  with_options dependent: :destroy do |post|\n    post.has_many :a\n" \
+                        "    post.has_many :b, class_name: \"C\"\n  end\n")
+  assert_equal ["before_save :a, if: :c?", "after_save :b, if: :c?"],
+               lines_of("  with_options if: :c? do\n    before_save :a\n    after_save :b\n  end\n")
+end
+
+test "what cannot be a method is refused with its line" do
+  assert_includes lift_refusal("  before_save { |a, b| a.x(b, c) }\n"),
+                  "app/models/post.rb:2: a block of before_save takes one parameter here (got a, b)"
+  assert_includes lift_refusal("  %w[a b].each do |n|\n    before_save -> { save_as(n) }\n  end\n"),
+                  "app/models/post.rb:3: this block of before_save reads n, a local of the code around it"
+  # A lambda's parameter is no local of the class body.
+  assert_equal ["scope :a, ->(b = nil) { where(b: b) }", "validate :validate_l3__post", "validate_l3__post(): check(b)"],
+               lines_of("  scope :a, ->(b = nil) { where(b: b) }\n  validate { check(b) }\n")
+  assert_includes lift_refusal("  def before_save_l3__post = 1\n"), "app/models/post.rb:2: names like before_save_l3__post are gen's"
+  message = assert_raises("ModelScan::Error") do
+    Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", "class Post\n  validates :a, inclusion: { in: ->(p) { p.b } }\nend\n")
+  end
+  assert_includes message, "app/models/post.rb:2: validates: gen reads no lambda in inclusion:; check the value in a method"
+end
+
+test "the copy keeps the lines of the file, and the scan knows the methods" do
+  body = "  has_many :a\n  before_save -> { x }\n\n  def x = 1\n"
+  result = lifted(body)
+  assert_equal "  def x = 1\n", result.lift_text.lines[4]
+  info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", "class Post\n#{body}end\n")
+  raise "no model" if info.nil?
+
+  assert info.lift.lift_changed?
+  assert_includes info.defined_methods, "before_save_l3__post"
+  assert_equal ["before_save_l3__post"], info.callback_source.source_decls.map { |d| d.decl_names[0].to_s }
+  assert_equal [2], info.associations.map(&:line)
+end
+
+Cybertrain::Test.run!

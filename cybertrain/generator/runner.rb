@@ -176,14 +176,16 @@ module Cybertrain
           stale_files = remove_file(root, MailersEmitter::PATH, check)
         end
         concern_files = Array.new(0) { "" }
-        lifted = LiftedFiles.controller_paths(controllers, controller_concerns)
-        LiftedFiles.check_requires(root, lifted, controller_concerns)
+        concerns = controller_concerns + model_concerns
+        loaded = LiftedFiles.sources(controllers, infos)
+        lifted = LiftedFiles.copied_paths(loaded, concerns)
+        LiftedFiles.check_requires(root, lifted, concerns)
         concern_files_of(controller_concerns, model_concerns, lifted).each do |rel, source|
           outputs << [rel, source]
           concern_files << rel
         end
         lifted_files = Array.new(0) { "" }
-        LiftedFiles.copies_by_path(controllers, controller_concerns).each do |rel, source|
+        LiftedFiles.copies_by_path(loaded, concerns).each do |rel, source|
           outputs << [rel, source]
           lifted_files << rel
         end
@@ -495,7 +497,7 @@ module Cybertrain
       # app/controllers then those of app/models.
       def self.concern_files_of(controller_concerns, model_concerns, lifted)
         out = ConcernsEmitter.module_files(controller_concerns, lifted)
-        ConcernsEmitter.module_files(model_concerns).each { |rel, source| out[rel] = source }
+        ConcernsEmitter.module_files(model_concerns, lifted).each { |rel, source| out[rel] = source }
         out
       end
 
@@ -503,7 +505,7 @@ module Cybertrain
       def self.concern_modules(root)
         ControllerScan.use_root(root)
         concern_files_of(ConcernScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/models"),
-                         Manifest.lifted_controllers(root))
+                         Manifest.lifted_files(root))
       end
 
       # Deletes a generated file that should no longer exist (with `check`,

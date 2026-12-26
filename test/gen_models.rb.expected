@@ -96,7 +96,7 @@ ok   a declaration whose model, foreign key column or counter column does not ex
 ok   a declared belongs_to replaces the reader the same foreign key would give
 ok   a column named like an association cache ivar fails
 ok   scan_source reads validate lines and the if:/unless: Symbols of validates lines
-ok   a lambda or anything but a Symbol in if: or unless: raises with the file and line
+ok   anything but a Symbol or a lambda in if: or unless: raises with the file and line
 ok   a validate line of any other shape raises
 ok   an open bracket in a validates Regexp does not swallow the lines after it
 ok   validate and validates as plain code are not the macros
@@ -130,4 +130,4 @@ ok   uniqueness on a column the model encrypts is refused at generation, with th
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
 ok   accepts_nested_attributes_for: the generated assigner and the refused declarations (D151)
 ok   attributes API: the generated methods and the refused declarations (D154)
-132 tests, 1262 assertions, 0 failures
+132 tests, 1252 assertions, 0 failures

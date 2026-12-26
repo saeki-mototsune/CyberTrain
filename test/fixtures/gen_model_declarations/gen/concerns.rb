@@ -6,3 +6,12 @@
 # (Cybertrain::Controller.concern_insert_at,
 # Cybertrain::Model.model_concern_insert_at). Loaded after the
 # application's classes.
+
+class MdEntry
+  # MdStamped (include MdStamped at app/models/md_entry.rb:2)
+  model_concern_insert_at(0, "MdStamped")
+  before_save :before_save_l5__md_stamped
+
+  validate :validate_l7__md_stamped
+  model_concern_insert_done
+end

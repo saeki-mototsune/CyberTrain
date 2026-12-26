@@ -5,8 +5,8 @@ module Cybertrain
   module Gen
     # gen/lifted/<path under app/> (docs/design.md D262): the rewritten copy of each file whose
     # closures ClosureLift made methods of, or whose with_options it took
-    # apart, and of each controller that loads such a file by
-    # require_relative. The application loads the copy in place of the file
+    # apart, and of each controller or model that loads such a file
+    # by require_relative. The application loads the copy in place of the file
     # (Manifest); a file with nothing to lift has none and is loaded from
     # app/. A concern's copy is gen/concerns/** (ConcernsEmitter), which
     # every concern has.
@@ -15,6 +15,18 @@ module Cybertrain
     # backtrace's line is the file's up to the class's end; a method's
     # comment has the file and line of its closure.
     module LiftedFiles
+      # A controller's or a model's file: its path ("app/models/post.rb"),
+      # the text to load and whether that differs from the file.
+      class LiftedSource
+        attr_reader :source_path, :source_text, :source_changed
+
+        def initialize(source_path, source_text, source_changed)
+          @source_path = source_path
+          @source_text = source_text
+          @source_changed = source_changed
+        end
+      end
+
       DIR = "gen/lifted"
       # Before the path of the file, on a copy's last line: gen sweeps only
       # the files that have it.
@@ -27,22 +39,31 @@ module Cybertrain
       # "app/controllers/x.rb" => "gen/lifted/controllers/x.rb".
       def self.path_of(path) = "#{DIR}/#{path.delete_prefix("app/")}"
 
-      # The application's paths of the controllers that have a copy: those
-      # with something lifted, and those that load a file with a copy by
+      # The controllers and models as the scans read them.
+      def self.sources(controllers, models)
+        out = Array.new(0) { LiftedSource.new("", "", false) }
+        controllers.each { |c| out << LiftedSource.new(ControllerScan.app_path(c.file), c.lift_text, c.lift_changed) }
+        models.each do |m|
+          out << LiftedSource.new(ControllerScan.app_path(m.file), m.lift.lift_text, m.lift.lift_changed?)
+        end
+        out
+      end
+
+      # The application's paths of the files that have a copy: those with
+      # something lifted, and those that load a file with a copy by
       # require_relative, which would load the file itself beside it.
       # `concerns`: their files have copies under gen/concerns.
-      def self.controller_paths(infos, concerns)
+      def self.copied_paths(sources, concerns)
         paths = Array.new(0) { "" }
-        infos.each { |info| paths << ControllerScan.app_path(info.file) if info.lift_changed }
+        sources.each { |s| paths << s.source_path if s.source_changed }
         others = concern_paths(concerns)
         before = -1
         while before < paths.size
           before = paths.size
-          infos.each do |info|
-            path = ControllerScan.app_path(info.file)
-            next if paths.include?(path)
+          sources.each do |s|
+            next if paths.include?(s.source_path)
 
-            paths << path if copied_require(path, info.lift_text, paths + others) > 0
+            paths << s.source_path if copied_require(s.source_path, s.source_text, paths + others) > 0
           end
         end
         paths
@@ -68,8 +89,8 @@ module Cybertrain
         0
       end
 
-      # Raises ArgumentError for a file of the application, no controller and
-      # no concern, that loads a file with a copy: it would be there twice.
+      # Raises ArgumentError for a file of the application, none of `copied`
+      # and no concern, that loads a file with a copy: it would be there twice.
       def self.check_requires(root, copied, concerns)
         known = copied + concern_paths(concerns)
         return nil if known.empty?
@@ -82,24 +103,23 @@ module Cybertrain
             line = copied_require(path, File.read(file), copied)
             next if line.zero?
 
-            msg = "#{path}:#{line}: gen loads this controller from its copy under #{DIR}, so this line would load it a " \
-                  "second time; remove it (gen/app.rb loads the controllers)"
+            msg = "#{path}:#{line}: gen loads this file from its copy under #{DIR}, so this line would load it a " \
+                  "second time; remove it (gen/app.rb loads the controllers and the models)"
             raise ArgumentError, msg
           end
         end
         nil
       end
 
-      # The copy's path => its source, for the controllers that have one.
-      def self.copies_by_path(infos, concerns)
+      # The copy's path => its source, for the files that have one.
+      def self.copies_by_path(sources, concerns)
         out = { "" => "" }
         out.delete("")
-        copied = controller_paths(infos, concerns)
-        infos.each do |info|
-          path = ControllerScan.app_path(info.file)
-          next unless copied.include?(path)
+        copied = copied_paths(sources, concerns)
+        sources.each do |s|
+          next unless copied.include?(s.source_path)
 
-          out[path_of(path)] = copy_source(path, info.lift_text, copied, concern_paths(concerns))
+          out[path_of(s.source_path)] = copy_source(s.source_path, s.source_text, copied, concern_paths(concerns))
         end
         out
       end

@@ -159,7 +159,7 @@ module Cybertrain
       # `included do` and `class_methods do` blocks blank (each line
       # becomes an empty one, so line numbers match the file) and its
       # lifted methods, then a comment naming it as generated. `copied`: the
-      # controllers loaded from a copy (LiftedFiles.controller_paths).
+      # files loaded from a copy (LiftedFiles.copied_paths).
       def self.module_files(concern_infos, copied = Array.new(0) { "" })
         out = { "" => "" }
         out.delete("")

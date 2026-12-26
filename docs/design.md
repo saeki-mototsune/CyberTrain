@@ -2561,13 +2561,14 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Limits: the chain methods still change their receiver (D72). `find_each` and `find_in_batches` need a block; `update` takes one id; `unscoped` takes no block; an Array of Ranges, a Hash inside a joined table's Hash, `reselect` and the columns of a joined table in `select` and `pluck` are not there. The models guide's "Forms that raise" lists them with what to write, and `cybertrain port --report` names those it can read.
 - Tests: test/relation_rails_where.rb, relation_rails_chain.rb, relation_rails_writes.rb, model_joins.rb, gen_models.rb, test/mysql/models_joins.rb; test/cruby/check_models.rb, port_models.rb.
 
-### D266. A model's declarations in any layout
+### D266. A model's declarations in Rails' forms
 
 - Why: the scanners read a declaration as one line with a fixed spelling. Rails applications write them over several lines, in parentheses, with comments between and a comma after the last argument; most refused model files of real applications were refused for that alone.
 - `Gen::DeclarationLines` (cybertrain/generator/declaration_lines.rb) puts each declaration of `ModelScan::MACROS` on the line it starts on, leaving the lines it took blank, before `ModelScan.scan_source` reads the file. Parentheses, `*%i[a b]`, `:if => x`, `-> do ... end` and a heredoc come out as the one spelling the scanners know. It works on ClosureLift's tokens, so a bracket in a String or a comment counts for nothing. The program compiles the application's file as written; only the scanners see this text. A scope's statements are joined with `;`, since gen copies its body into a method.
 - `if:` and `unless:` take an Array of methods on `validates` and its kin, and a rule's Hash takes them, `on:`, `strict:` and `message:` for itself (`presence: { message: "...", if: :x? }`), in place of the line's, as in Rails.
-- Refused: a String in single quotes over several lines, and a declaration with a bracket gen does not find closed.
-- Tests: test/gen_declaration_lines.rb, model_declarations.rb, validators.rb, gen_models.rb.
+- `Gen::ModelLift` gives ClosureLift (D262) a model's rules: `before_save { self.slug = ... }`, `after_create_commit -> { }`, `if: -> { }` on callbacks and validations (in an Array and in a rule's Hash too), `validate do ... end`, and a callback object (`before_save Audit.new`, whose `before_save(record)` the method calls; the object is made at each call). The model is loaded from gen/lifted/models/**. A callback's block that needs nothing of the record but its parameter stays a block, so a model written that way has no copy: `self`, an instance variable or a name that is no local, no class method of the file and none of Ruby's make it a method.
+- Refused: a String in single quotes over several lines; a declaration with a bracket gen does not find closed; a lambda in a rule's options (`inclusion: { in: ->(post) { } }`), which would have to be called from the class with the record; a closure that reads a local of the code around it.
+- Tests: test/gen_declaration_lines.rb, gen_model_lift.rb, model_declarations.rb, validators.rb, gen_models.rb.
 
 ## 5. Request flow
 

@@ -95,15 +95,14 @@ test "a line is read in a class method and under an if, not in an instance metho
 end
 
 test "what gen cannot read is refused with its place and what to write" do
-  assert_equal "app/models/post.rb:3: before_save takes method names or a block, and gen cannot read -> { x }: write " \
+  assert_equal "app/models/post.rb:3: before_save takes method names or a block, and gen cannot read LATE.pop: write " \
                "a method of the model and name it (before_save :my_method)",
-               refusal { scan_model("\n  before_save -> { x }\n") }
+               refusal { scan_model("\n  before_save LATE.pop\n") }
   assert_includes refusal { scan_model("  before_save *NAMES\n") }, "gen cannot read *NAMES"
-  assert_includes refusal { scan_model("  before_save Auditor.new\n") }, "gen cannot read Auditor.new"
   assert_includes refusal { scan_model("  before_save :\"a\#{1}\"\n") }, "gen cannot read"
   assert_equal "app/models/post.rb:2: if: takes a method name (a Symbol) or an Array of them, and gen cannot read " \
-               "-> { draft? }: write a method of the model and name it (if: :my_condition?)",
-               refusal { scan_model("  before_save :a, if: -> { draft? }\n") }
+               "DRAFT: write a method of the model and name it (if: :my_condition?)",
+               refusal { scan_model("  before_save :a, if: DRAFT\n") }
   assert_includes refusal { scan_model("  before_save :a, unless: \"x\"\n") }, "gen cannot read \"x\""
   assert_includes refusal { scan_model("  before_save :a, on: :create\n") }, "before_save has no option on:"
   assert_includes refusal { scan_model("  after_save :a, order: 1\n") }, "after_save has no option order:"

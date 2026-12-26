@@ -412,11 +412,11 @@ module Cybertrain
       end
 
       # The source of a controller's or a controller concern's file as the
-      # application loads it and the scans read it. A model's concern has
-      # no declaration with a rule: its text stays.
+      # application loads it and the scans read it; a model's concern goes
+      # by a model's rules (ModelLift).
       def self.lifted(file, source)
         path = ControllerScan.app_path(file)
-        return ClosureLift.unchanged(source) if path.start_with?("app/models/")
+        return ModelLift.lifted(file, source) if path.start_with?("app/models/")
 
         key = "#{path}\n#{source}"
         found = @lifts[key]

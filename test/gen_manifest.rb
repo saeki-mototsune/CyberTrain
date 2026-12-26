@@ -264,7 +264,7 @@ test "a file that loads a controller with a copy has one too; another one is ref
   assert_equal "require_relative \"other\"\n", gate[1]
   File.write("#{root}/lib/late.rb", "X = 1\nrequire_relative \"../app/controllers/posts_controller\"\n")
   msg = assert_raises("ArgumentError") { Cybertrain::Gen::Runner.run(root, []) }
-  assert_includes msg, "lib/late.rb:2: gen loads this controller from its copy under gen/lifted"
+  assert_includes msg, "lib/late.rb:2: gen loads this file from its copy under gen/lifted"
   FileTree.remove(root)
 end
 

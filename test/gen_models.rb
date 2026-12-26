@@ -3779,14 +3779,11 @@ def validation_error(line)
   end
 end
 
-test "a lambda or anything but a Symbol in if: or unless: raises with the file and line" do
+test "anything but a Symbol or a lambda in if: or unless: raises with the file and line" do
   [
-    "validates :title, presence: true, if: -> { published? }",
-    "validates :title, presence: true, unless: ->(p) { p.draft? }",
     "validates :title, presence: true, if: [:a, \"b\"]",
     "validates :title, presence: true, if: \"published?\"",
-    "validate :check, if: -> { true }",
-    "validate :check, unless: proc { true }"
+    "validate :check, unless: LATE"
   ].each do |line|
     assert_includes validation_error(line), "app/models/post.rb:3: if: and unless: take a Symbol method name or an Array"
   end
@@ -3801,10 +3798,6 @@ test "a validate line of any other shape raises" do
   end
   source = "class Post\n  validate :check # why\n  def check = nil\nend\n"
   assert_equal 1, Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source).custom_validations.size
-  assert_equal "app/models/post.rb:3: validate takes method names, not a block: validate :name (a block cannot " \
-               "be called by name under Spinel)", validation_error("validate do |r| r.errors.add(:base, \"x\") end")
-  assert_equal "app/models/post.rb:3: validate takes method names, not a block: validate :name (a block cannot " \
-               "be called by name under Spinel)", validation_error("validate { |r| r }")
   assert_equal "app/models/post.rb:3: validate: on: takes a context name (a Symbol) or an Array of them " \
                "(got \"save\")", validation_error("validate :check, on: \"save\"")
   assert_equal "app/models/post.rb:3: validate: on: takes a context name (a Symbol) or an Array of them " \
@@ -4026,8 +4019,7 @@ end
 test "a declaration with a bracket gen does not find closed raises" do
   ["scope :recent, -> {", "scope :recent, -> { where(x: { a: 1 }) ", "scope :recent, ->(n { limit(n) }",
    "validates :title, inclusion: { in: [1, 2 }", "has_many :comments, (", "enum :role, [:a,"].each do |line|
-    assert_equal "app/models/post.rb:3: gen cannot read this declaration: what line #{line.include?("[1") ? 3 : 4} " \
-                 "opens or closes has no counterpart it finds", scope_error(line)
+    assert_includes scope_error(line), "what line #{line.include?("[1") ? 3 : 4} opens or closes has no counterpart it finds"
   end
 end
 

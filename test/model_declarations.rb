@@ -11,10 +11,14 @@ require_relative "support/schema_tables"
 # snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 # cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
 require_relative "fixtures/gen_model_declarations/db/schema"
+require_relative "fixtures/gen_model_declarations/app/models/md_audit"
+require_relative "fixtures/gen_model_declarations/gen/concerns/models/concerns/md_stamped"
 require_relative "fixtures/gen_model_declarations/gen/models/md_author"
+require_relative "fixtures/gen_model_declarations/gen/models/md_entry"
 require_relative "fixtures/gen_model_declarations/gen/models/md_post"
 require_relative "fixtures/gen_model_declarations/gen/models/md_remark"
 require_relative "fixtures/gen_model_declarations/app/models/md_author"
+require_relative "fixtures/gen_model_declarations/gen/lifted/models/md_entry"
 require_relative "fixtures/gen_model_declarations/app/models/md_post"
 require_relative "fixtures/gen_model_declarations/app/models/md_remark"
 require_relative "fixtures/gen_model_declarations/gen/concerns"
@@ -77,5 +81,52 @@ test "scopes of several lines and statements, with a heredoc and a String over t
   assert_equal %w[Top], MdPost.busy.to_a.map { |x| x.title }
   assert_equal %w[Off], MdPost.quiet.to_a.map { |x| x.title }
   assert_equal %w[Mid], MdPost.popular.titled("Mid").to_a.map { |x| x.title }
+end
+
+# What the block logs.
+def logged
+  MD_LOG.clear
+  yield
+  MD_LOG.dup
+end
+
+def saved_entry
+  entry = MdEntry.create!(title: "One")
+  MD_LOG.clear
+  entry
+end
+
+test "callbacks with the record as self, in the order they are declared" do
+  entry = MdEntry.new(title: " One ")
+  assert_equal ["concern One", "slug one", "around before", "audit One", "first", "second", "around after", "audited 1",
+                "third", "commit One"], logged { entry.save! }
+  assert_equal "one", entry.slug
+  # Not on create for the update; `if:` with a lambda and a name.
+  entry.title = "Two"
+  assert_equal ["concern Two", "slug two", "around before", "audit Two", "first", "second", "around after", "audited 1",
+                "third", "updated Two"], logged { entry.save! }
+  entry.note = "quiet"
+  assert_equal ["concern Two", "slug two", "audit Two", "first", "second", "audited 1", "third"], logged { entry.save! }
+end
+
+test "the same closure declared twice runs twice" do
+  assert_equal %w[gone gone], logged { saved_entry.destroy }.last(2)
+end
+
+test "conditions that are lambdas, on a line, in an Array, in a rule's Hash and in with_options" do
+  entry = saved_entry
+  assert entry.valid?
+  entry.views = 5
+  refute entry.valid?
+  assert_equal ["Note can't be blank", "Slug is too short (minimum is 4 characters)"], entry.errors.full_messages
+  entry.note = "four"
+  entry.slug = "long"
+  assert entry.valid?
+  entry.views = 12
+  refute entry.valid?
+  assert_equal ["Title has 12 views"], entry.errors.full_messages
+  entry.views = -1
+  refute entry.valid?
+  assert_equal ["Views are below zero", "Views are few"], entry.errors.full_messages
 end
 Cybertrain::Test.run!

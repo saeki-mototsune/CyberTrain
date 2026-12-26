@@ -11,7 +11,11 @@ module Cybertrain
     # take a closure: "*" a positional argument, "&" the trailing block, any
     # other word that keyword's value ("if", "with"). `if` and `unless` also
     # take an Array of closures and names, and their closures are
-    # conditions, whose parameter is the object itself.
+    # conditions, whose parameter is the object itself. "&self" is a trailing
+    # block that is made a method only when its body needs the object for
+    # `self` (a bare name, `self`, `@x`), and stays a block otherwise. "object"
+    # is a positional argument that is an object with a method named after
+    # the callback (`before_save Audit.new`, `before_save Audit`).
     #
     # rule_gives: what the declaration hands the other closures. :self: the
     # object (`before_action { |c| }`); :around: the object and the rest of
@@ -20,10 +24,15 @@ module Cybertrain
     #
     # rule_block_option: the keyword a trailing block's name goes under
     # ("with" for rescue_from), "" to add it to the positional arguments.
+    #
+    # rule_leaves: a closure the rule has no slot for stays as it is written
+    # instead of being refused, and `if:` and `unless:` are read inside an
+    # option's Hash too (`presence: { if: -> { } }`).
     class LiftRule
-      attr_reader :rule_macros, :rule_slots, :rule_gives, :rule_block_option
+      attr_reader :rule_macros, :rule_slots, :rule_gives, :rule_block_option, :rule_leaves
 
-      def initialize(rule_macros, rule_slots, rule_gives, rule_block_option = "")
+      def initialize(rule_macros, rule_slots, rule_gives, rule_block_option = "", rule_leaves = false)
+        @rule_leaves = rule_leaves
         @rule_macros = rule_macros
         @rule_slots = rule_slots
         @rule_gives = rule_gives
@@ -475,12 +484,11 @@ module Cybertrain
     #   model: `LiftRule.new(%w[after_create_commit before_save], %w[* & if
     #   unless], :self)`, `LiftRule.new(%w[validates], %w[if unless], :self)`.
     # - What a rule has no slot for is refused (`only: -> { }`), and so is a
-    #   closure inside another expression: for a model, one in a nested Hash
-    #   (`presence: { if: -> { } }`, `inclusion: { in: ->(r) { } }`). A
-    #   block has at most two parameters, so `validates_each` with its three
-    #   is refused under any rule: leave it out of the rules and read it
-    #   apart. Closures of declarations no rule
-    #   names stay as they are (`scope :x, -> { }`).
+    #   closure inside another expression, unless the rule leaves those
+    #   (rule_leaves), which is what a model's validations need: `inclusion:
+    #   { in: ->(r) { } }` and the three parameters of a validates_each
+    #   block stay for the reader of the line. Closures of declarations no
+    #   rule names stay as they are (`scope :x, -> { }`).
     # - A closure is `-> { }`, `->(x) { }`, `-> do end`, `lambda { }`, `proc
     #   { }`, `Proc.new { }` or a trailing block, on one or several lines.
     #   The declaration starts a line, in the class body, in a block of it
@@ -505,6 +513,16 @@ module Cybertrain
     class ClosureLift
       CONDITIONS = %w[if unless].freeze
       WITH_OPTIONS = "with_options"
+      # Words that are no method of the object: Ruby's keywords and what
+      # Kernel gives every body.
+      RUBY_WORDS = %w[if unless while until case when in then else elsif end do begin rescue ensure retry return next
+                      break redo yield self nil true false and or not super defined? def class module for lambda proc
+                      puts print p pp format sprintf raise fail throw catch loop rand sleep require binding warn
+                      block_given? caller exit abort it _1].freeze
+      # The class methods of a model a block may call bare, which are none of
+      # a record's.
+      CLASS_CALLS = %w[all where find find_by find_by! create create! exists? pluck ids delete_all destroy_all
+                       update_all insert_all upsert_all find_each find_or_create_by find_or_create_by! new].freeze
       NOT_STATEMENTS = %w[if unless while until case begin def class module end return for self super yield].freeze
 
       # @param file [String] the path refusals name
@@ -551,9 +569,13 @@ module Cybertrain
       def self.worth_reading?(source, macros)
         return false if !CodeView.of(source).unclosed.empty?
         return true if source.include?(WITH_OPTIONS)
-        return false unless source.include?("{") || source.include?("do")
 
-        macros.each { |rule| rule.rule_macros.each { |name| return true if source.include?(name) } }
+        blocks = source.include?("{") || source.include?("do")
+        macros.each do |rule|
+          next unless blocks || rule.rule_slots.include?("object")
+
+          rule.rule_macros.each { |name| return true if source.include?(name) }
+        end
         false
       end
 
@@ -762,6 +784,9 @@ module Cybertrain
         end
         return read_def(i, places) if w == "def" && @tokens.keyword?(i)
         return i + 1 if places.empty?
+        # The parameters of a lambda, `->(user = nil) {`, are none of the
+        # class body's locals.
+        return @tokens.close_of(i + 1) + 1 if w == "->" && word(i + 1) == "(" && @tokens.close_of(i + 1) > i
 
         note_local(i, places.last)
         if (w == "do" || w == "{") && @tokens.close_of(i) >= 0
@@ -1129,10 +1154,15 @@ module Cybertrain
       end
 
       def lift_argument(arg, rule, macro, place, names)
+        if arg.arg_key == "" && rule.rule_slots.include?("object") && object?(arg)
+          return lift_object(arg, rule, macro, place, names)
+        end
         return nil unless closures_in?(arg.arg_from, arg.arg_to)
 
         line = line_at(arg.arg_from)
         slot = arg.arg_key == "" ? "*" : arg.arg_key
+        return lift_nested(arg, rule, macro, place, names) if rule.rule_leaves && !rule.rule_slots.include?(slot)
+
         unless rule.rule_slots.include?(slot) && arg.arg_key != "*"
           where = arg.arg_key == "" ? "as an argument" : "in #{arg.arg_key}:"
           refuse(line, "gen makes no method of a lambda #{where} of #{macro}; write a method and give its name")
@@ -1169,6 +1199,46 @@ module Cybertrain
                      "-> { ... }), not inside another expression")
       end
 
+      # The conditions in an option's Hash: `presence: { if: -> { } }`.
+      def lift_nested(arg, rule, macro, place, names)
+        return nil unless word(arg.arg_value) == "{" && @tokens.close_of(arg.arg_value) == arg.arg_to
+
+        split_args(arg.arg_value + 1, arg.arg_to - 1).each do |item|
+          lift_argument(item, rule, macro, place, names) if CONDITIONS.include?(item.arg_key)
+        end
+        nil
+      end
+
+      # Whether the argument is `Audit`, `Checks::Audit` or `Audit.new(...)`.
+      def object?(arg)
+        k = arg.arg_from
+        k += 1 if word(k) == "::"
+        first = word(k)[0, 1].to_s
+        return false unless first >= "A" && first <= "Z"
+
+        k += 2 while word(k + 1) == "::" && k + 2 <= arg.arg_to
+        return true if k == arg.arg_to
+        return false unless word(k + 1) == "." && word(k + 2) == "new"
+
+        k + 2 == arg.arg_to || (word(k + 3) == "(" && @tokens.close_of(k + 3) == arg.arg_to)
+      end
+
+      # `before_save Audit.new` as a method that calls its before_save with
+      # the object (after_create_commit's calls after_commit, as Rails does).
+      def lift_object(arg, rule, macro, place, names)
+        line = line_at(arg.arg_from)
+        owner_line = line_at(place.place_owner_end)
+        called = macro.end_with?("_commit") ? "#{macro.split("_")[0]}_commit" : macro
+        called = macro if macro == "before_commit"
+        around = rule.rule_gives == :around
+        body = "#{plain_text(arg.arg_from, arg.arg_to)}.#{called}(self#{around ? ", &around" : ""})"
+        pad = " " * (@tokens.indent_on(owner_line) + 4)
+        name = unused_name(macro, "*", line, place.place_owner, names)
+        @lifted << LiftedMethod.new(place.place_owner, name, around ? "&around" : "", "#{pad}#{body}\n", line, line,
+                                    macro, owner_line)
+        edit(@tokens.from_of(arg.arg_from), @tokens.to_of(arg.arg_to), ":#{name}")
+      end
+
       def lift_closure(closure, rule, macro, slot, place, names)
         name = method_of(closure, rule, macro, slot, place, names)
         edit(@tokens.from_of(closure.closure_from), @tokens.to_of(closure.closure_close), ":#{name}")
@@ -1181,7 +1251,12 @@ module Cybertrain
         if word(call.call_last) == "lambda" || word(call.call_last) == "proc"
           refuse(line, "Ruby gives this do ... end to #{macro}, not to #{word(call.call_last)}; write -> do ... end")
         end
-        refuse(line, "#{macro} takes no block") unless rule.rule_slots.include?("&")
+        return nil if rule.rule_slots.include?("&self") && !needs_self?(call.call_block, place)
+        unless rule.rule_slots.include?("&") || rule.rule_slots.include?("&self")
+          return nil if rule.rule_leaves
+
+          refuse(line, "#{macro} takes no block")
+        end
         option = rule.rule_block_option
         call.call_args.each do |arg|
           next if option == "" || arg.arg_key != option
@@ -1192,16 +1267,79 @@ module Cybertrain
         body = pipes(call.call_block, params)
         closure = LiftClosure.new(call.call_block, call.call_block, body, @tokens.close_of(call.call_block), params)
         name = method_of(closure, rule, macro, "&", place, names)
-        insert_argument(call, option == "" ? ":#{name}" : "#{option}: :#{name}", option == "")
+        # ActiveSupport's set_callback runs the block of a line before its
+        # names, a controller's callbacks after them.
+        first = rule.rule_slots.include?("&self") || macro == "validate"
+        insert_argument(call, option == "" ? ":#{name}" : "#{option}: :#{name}", option == "", first)
         # `before_action() { }` keeps its parentheses.
         edit(@tokens.to_of(call.call_last), @tokens.to_of(closure.closure_close), "")
       end
 
-      # Writes an argument into a call: after the positional ones, or last
-      # (but before a splat, which may give the same option, and a block
-      # argument).
-      def insert_argument(call, text, positional)
-        before = call.call_args.size
+      # Whether the body of the block that token `open` opens needs the object
+      # as `self`: it reads `self` or an `@x`, or calls a method without a
+      # receiver that is neither Ruby's own nor one of the class's.
+      def needs_self?(open, place)
+        close = @tokens.close_of(open)
+        return true if reads_in_text?(open, close)
+
+        known = place.place_locals + block_locals(open) + class_methods_of_file
+        k = open + 1
+        while k < close
+          w = word(k)
+          known += block_locals(k) if w == "do" || w == "{"
+          known << w if local_name?(w) && ["=", "||=", "&&=", "+=", "-=", ","].include?(word(k + 1)) && assigned?(k)
+          k += 1
+        end
+        k = open + 1
+        while k < close
+          return true if word(k).start_with?("@") || (word(k) == "self" && @tokens.keyword?(k))
+          return true if bare_name?(k) && !known.include?(word(k))
+
+          k += 1
+        end
+        false
+      end
+
+      # Whether a heredoc between tokens open and close has a `#{...}`, whose
+      # names are no tokens.
+      def reads_in_text?(open, close)
+        lines = @tokens.raw_chars.join.lines
+        (line_at(open)..line_at(close)).any? { |n| @tokens.text_line?(n) && lines[n - 1].to_s.include?("\#{") }
+      end
+
+      # Whether the name token k starts an assignment (`a = 1`, `a, b = x`).
+      def assigned?(k)
+        i = k
+        i += 2 while word(i + 1) == "," && local_name?(word(i + 2))
+        word(i + 1) != "," && word(i + 1).end_with?("=") && !%w[== => <= >= !=].include?(word(i + 1)) &&
+          word(k - 1) != "."
+      end
+
+      # Whether token k is a name written without a receiver.
+      def bare_name?(k)
+        w = word(k)
+        return false unless local_name?(w) && @tokens.keyword?(k)
+        return false if ["def", "alias"].include?(word(k - 1)) || word(k - 1) == "::"
+
+        !RUBY_WORDS.include?(w)
+      end
+
+      # The names of the class's own methods and scopes, which a block that
+      # runs with the class as `self` may call.
+      def class_methods_of_file
+        names = CLASS_CALLS.dup
+        @tokens.token_words.each_with_index do |w, k|
+          names << word(k + 3) if w == "def" && word(k + 1) == "self" && word(k + 2) == "."
+          names << word(k + 2) if w == "scope" && word(k + 1) == ":"
+        end
+        names
+      end
+
+      # Writes an argument into a call: after the positional ones (before
+      # them with `first`), or last (but before a splat, which may give the
+      # same option, and a block argument).
+      def insert_argument(call, text, positional, first = false)
+        before = first ? 0 : call.call_args.size
         call.call_args.each_with_index do |arg, k|
           next if before < call.call_args.size
 
