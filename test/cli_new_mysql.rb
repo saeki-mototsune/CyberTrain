@@ -77,7 +77,8 @@ end
 
 test "bin/db.rb requires cybertrain/mysql" do
   assert_equal <<~RUBY, read("shop/bin/db.rb")
-    # The same entry as bin/<app>.rb: the MySQL adapter and every subsystem.
+    # The same entry as bin/<app>.rb: the MySQL adapter and every subsystem
+    # of the framework.
     require "cybertrain/mysql"
     require_relative "../config/app"
     require_relative "../gen/migrations"

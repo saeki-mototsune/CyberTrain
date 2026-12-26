@@ -1026,7 +1026,7 @@ module Cybertrain
 
       # The comment and the require line bin/<app>.rb starts with: the core
       # alone on SQLite; on MySQL cybertrain/mysql, the MySQL adapter and
-      # every subsystem.
+      # every subsystem of the framework (not a package's).
       def self.bin_app_head(database)
         if database == "mysql"
           return <<~RUBY
@@ -1117,7 +1117,8 @@ module Cybertrain
       def self.bin_db(database = "sqlite")
         head = if database == "mysql"
                  <<~RUBY
-                   # The same entry as bin/<app>.rb: the MySQL adapter and every subsystem.
+                   # The same entry as bin/<app>.rb: the MySQL adapter and every subsystem
+                   # of the framework.
                    require "cybertrain/mysql"
                  RUBY
                else
