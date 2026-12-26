@@ -5,7 +5,7 @@ require_relative "support/file_tree"
 
 # `cybertrain update [--skip-test]` (docs/design.md D115): the edits to
 # spin.toml, spin.lock, the Dockerfile and ci.yml (D228: its two stages) by dependency kind, the
-# move to the package that holds the Turbo Streams, the refusals, and the steps after the edits (relock, then `cybertrain test
+# move to the packages that hold the Turbo Streams and the access of agents, the refusals, and the steps after the edits (relock, then `cybertrain test
 # --compiled`'s: gen and the run), with a runner that records them instead of running spin. No
 # spin, no network. CRuby-portable.
 OLD_WORKFLOWS = File.expand_path("test/fixtures/ci_workflows")
@@ -447,6 +447,182 @@ test "which updates move the streams: each to 0.7.0 or later, wherever it comes 
   File.write("spin.toml", File.read("spin.toml").chomp)
   update_edits
   assert_equal "cybertrain = \"0.7.0\"   # the framework\n#{HOTWIRE_LINE}\n", File.read("spin.toml").lines.last(2).join
+end
+
+AGENT = Cybertrain::FeatureCatalog::PACKAGES[1]
+AGENT_LINE = "cybertrain-agent = { git = \"#{AGENT[1]}\", ref = \"#{AGENT[2]}\" }"
+AGENT_REQUIRE = "require \"cybertrain/agent\"\n"
+GEN = "require \"cybertrain/generator\"\nrequire_relative \"../config/routes\"\n"
+GEN_WITH_AGENT = "require \"cybertrain/generator\"\nrequire \"cybertrain/generator/agent\"\nrequire_relative \"../config/routes\"\n"
+AGENT_ADDED = "  added cybertrain-agent, the package that holds the access of agents and other programs since 0.7.0: "
+GEN_ADDED = "  added require \"cybertrain/generator/agent\", gen's part of the access of agents and other programs"
+GRANT = "class AgentToken\n  def self.grant(token) = Cybertrain::Agent::Grant.new(1, 2, \"x\")\nend\n"
+
+# The application, with a bin/gen.rb.
+def agent_app(bin, files = {})
+  streams_app(bin, { "bin/gen.rb" => GEN }.merge(files))
+end
+
+# The packages of the framework's catalog in spin.toml.
+def package_lines
+  File.read("spin.toml").lines.map(&:chomp).select { |line| line.start_with?("cybertrain-") }
+end
+
+# A second update, before the relock and after it, changes nothing.
+def assert_settled
+  paths = ["spin.toml"] + Dir.glob("{app,bin,config,lib,test}/**/*").select { |path| File.file?(path) }.sort
+  before = paths.map { |path| File.binread(path) }
+  update_edits
+  File.write("spin.lock", lock_table("cybertrain", "0.7.0"))
+  assert_equal ["this application is already on cybertrain 0.7.0"], update_edits
+  assert_equal before, paths.map { |path| File.binread(path) }
+end
+
+test "an application that requires cybertrain/agent gets the package, and its line in bin/gen.rb" do
+  core = "require \"cybertrain/core\"\n#{AGENT_REQUIRE}"
+  agent_app(core)
+  said = update_edits
+  assert_equal ["cybertrain = #{git_dep("v0.7.0")}   # the framework", AGENT_LINE], File.read("spin.toml").lines.last(2).map(&:chomp)
+  assert_equal [core + CONFIG_LINE] * 2, programs
+  assert_equal GEN_WITH_AGENT, File.read("bin/gen.rb")
+  assert_equal ["update  spin.toml", "#{AGENT_ADDED}bin/blog.rb:2 requires cybertrain/agent", "update  spin.lock",
+                "update  bin/gen.rb", GEN_ADDED, ""], said[0, 6]
+  assert_settled
+  # A file of the package by its own name.
+  %w[cybertrain/agent/openapi cybertrain/generator/agent cybertrain/generator/permit_scan].each do |spec|
+    agent_app("require \"cybertrain/core\"\n", "lib/x.rb" => "require \"#{spec}\"\n")
+    assert_includes update_edits.join("\n"), "#{AGENT_ADDED}lib/x.rb:1 requires #{spec}"
+    assert_equal [[AGENT_LINE], GEN_WITH_AGENT], [package_lines, File.read("bin/gen.rb")]
+  end
+end
+
+test "an application on the whole framework that names Cybertrain::Agent gets the line in each program that loads it" do
+  agent_app(WHOLE, "app/models/agent_token.rb" => GRANT, "bin/tell.rb" => WHOLE, "test/test_helper.rb" => WHOLE)
+  said = update_edits
+  assert_equal [AGENT_LINE], package_lines
+  assert_equal [WHOLE + AGENT_REQUIRE + CONFIG_LINE] * 2, programs
+  assert_equal [WHOLE + AGENT_REQUIRE, WHOLE], [File.read("bin/tell.rb"), File.read("test/test_helper.rb")]
+  assert_equal GEN_WITH_AGENT, File.read("bin/gen.rb")
+  added = "  added require \"cybertrain/agent\", which require \"cybertrain\" no longer loads"
+  assert_equal ["update  spin.toml", "#{AGENT_ADDED}app/models/agent_token.rb:2 uses Cybertrain::Agent", "update  spin.lock",
+                "update  bin/blog.rb", added, "update  bin/db.rb", added, "update  bin/tell.rb", added,
+                "update  bin/gen.rb", GEN_ADDED, ""], said[0, 12]
+  assert_settled
+end
+
+test "agent: on a route is a use, on cybertrain/core too: the package and the line in bin/gen.rb, the programs as they were" do
+  { "config/routes.rb" => ["Cybertrain::Routes.draw do\n  resources :articles, agent: true\nend\n", 2],
+    "config/routes/api.rb" => ["resources :articles, agent: [:index]\n", 1],
+    "config/routes/v1/api.rb" => ["resources :articles, only: [:index], agent:true\n", 1],
+    "config/routes/a.rb" => ["resources :articles,\n          agent: %i[index show],\n          only: %i[index show]\n", 2],
+    "config/routes/b.rb" => ["resources :articles, agent:\n  [:index]\n", 1],
+    "config/routes/c.rb" => ["resources(:articles, :agent => OPEN)\n", 1],
+    "config/routes/d.rb" => ["resources :a, constraints: { id: /[^#\"]+/, user_agent: /x/ }, agent: true # a \"#\"\n", 1],
+    "config/routes/e.rb" => ["=begin\nagent: true\n=end\nresources :articles, agent: false\nresource :me, agent: true\n", 5] }.each do |path, (text, line)|
+    ["require \"cybertrain/core\"\n", WHOLE].each do |bin|
+      agent_app(bin, path => text)
+      said = update_edits
+      assert_equal [path, AGENT_LINE], [path] + package_lines
+      assert_equal [bin + CONFIG_LINE] * 2, programs
+      assert_equal GEN_WITH_AGENT, File.read("bin/gen.rb")
+      assert_equal ["update  spin.toml", "#{AGENT_ADDED}#{path}:#{line} uses agent:", "update  spin.lock",
+                    "update  bin/gen.rb", GEN_ADDED, ""], said[0, 6]
+      assert_equal text, File.read(path)
+    end
+    assert_settled
+  end
+end
+
+test "an application no program can call is left alone" do
+  # `new`'s commented line, and what stays the framework's.
+  commented = "# require \"cybertrain/agent\"         # tokens with which programs act for users (cybertrain-agent)\n"
+  ["require \"cybertrain/core\"\n#{commented}", WHOLE + commented, "require \"cybertrain/mysql\"\n"].each do |bin|
+    agent_app(bin,
+              "config/routes.rb" => "# resources :articles, agent: true\n" \
+                                    "resources :articles # agent: true opens it\n" \
+                                    "resources :tags, agent: false\nresources :notes, agent: nil\nresources :memos, agent: []\n" \
+                                    "get \"a\", to: \"a#b\", constraints: { user_agent: /curl/ }, defaults: { agent: \"x\" }\n" \
+                                    "get \"b\", to: \"a#b\", constraints: { agent: /curl/ }, defaults: { \"agent\": 1 }\n" \
+                                    "=begin\nresources :articles, agent: true\n=end\n",
+              "config/app.rb" => "C.agent_token_limit = 5\nTOOL = { agent: true }\n",
+              "app/controllers/posts_controller.rb" =>
+                "def index\n  return head(:ok) if agent_request?\n  log(agent: true)\n  Cybertrain::AgentCall.new(1, \"\")\nend\n",
+              "app/models/agent.rb" => "class Agent\n  # Cybertrain::Agent is another\nend\n")
+    said = update_edits
+    assert_equal [], package_lines
+    assert_equal [bin + CONFIG_LINE] * 2, programs
+    assert_equal GEN, File.read("bin/gen.rb")
+    assert_equal ["update  spin.toml", "update  spin.lock", ""], said[0, 3]
+  end
+end
+
+test "an application that uses both packages gets both; what is there of one is kept" do
+  both = { "app/models/agent_token.rb" => GRANT, "app/models/post.rb" => "Cybertrain::Stream.broadcast(\"x\", \"y\")\n",
+           "config/routes.rb" => "resources :articles, agent: true\n" }
+  agent_app(WHOLE, both)
+  said = update_edits
+  assert_equal [HOTWIRE_LINE, AGENT_LINE], package_lines
+  assert_equal [WHOLE + STREAMS_LINE + AGENT_REQUIRE + CONFIG_LINE] * 2, programs
+  assert_equal GEN_WITH_AGENT, File.read("bin/gen.rb")
+  # A file is named once, with all that was added to it.
+  assert_equal ["update  spin.toml",
+                "  added cybertrain-hotwire, the package that holds the Turbo Streams since 0.7.0: app/models/post.rb:1 uses Stream.broadcast",
+                "#{AGENT_ADDED}app/models/agent_token.rb:2 uses Cybertrain::Agent",
+                "update  spin.lock",
+                "update  bin/blog.rb",
+                "  added require \"cybertrain/streams\", which require \"cybertrain\" no longer loads",
+                "  added require \"cybertrain/agent\", which require \"cybertrain\" no longer loads",
+                "update  bin/db.rb"], said[0, 8]
+  assert_settled
+
+  # One of the two is there, the streams as an earlier update left them.
+  agent_app(WHOLE + STREAMS_LINE, both)
+  File.write("spin.toml", "#{File.read("spin.toml")}#{HOTWIRE_LINE}\n")
+  said = update_edits
+  assert_equal [HOTWIRE_LINE, AGENT_LINE], package_lines
+  assert_equal [WHOLE + STREAMS_LINE + AGENT_REQUIRE + CONFIG_LINE] * 2, programs
+  refute said.join("\n").include?("hotwire")
+  assert_settled
+
+  # The other one is, from a path, with its line in bin/gen.rb.
+  own = "cybertrain-agent = { path = \"../agent\" }"
+  lined = "require 'cybertrain/generator/agent'\n#{GEN}"
+  agent_app(WHOLE + AGENT_REQUIRE, both.merge("bin/gen.rb" => lined))
+  File.write("spin.toml", File.read("spin.toml").sub("redis = ", "#{own}\nredis = "))
+  update_edits
+  assert_equal [own, HOTWIRE_LINE], package_lines
+  assert_equal [WHOLE + AGENT_REQUIRE + STREAMS_LINE + CONFIG_LINE] * 2, programs
+  assert_equal lined, File.read("bin/gen.rb")
+  assert_settled
+end
+
+test "the package is there and its line in bin/gen.rb is not: the line; without bin/gen.rb the line to add is said" do
+  routes = { "config/routes.rb" => "resources :articles, agent: true\n" }
+  agent_app("require \"cybertrain/core\"\n", routes)
+  File.write("spin.toml", "#{File.read("spin.toml")}#{AGENT_LINE}\n")
+  File.chmod(0o755, "bin/gen.rb")
+  said = update_edits
+  assert_equal [[AGENT_LINE], GEN_WITH_AGENT, 0o755], [package_lines, File.read("bin/gen.rb"), File.stat("bin/gen.rb").mode & 0o777]
+  assert_equal ["update  spin.toml", "update  spin.lock", "update  bin/gen.rb", GEN_ADDED], said[0, 4]
+
+  streams_app("require \"cybertrain/core\"\n", routes)
+  said = update_edits
+  assert_equal [AGENT_LINE], package_lines
+  refute File.exist?("bin/gen.rb")
+  assert_equal ["update  spin.toml", "#{AGENT_ADDED}config/routes.rb:1 uses agent:", "update  spin.lock",
+                "bin/gen.rb not found: add require \"cybertrain/generator/agent\" after require \"cybertrain/generator\""], said[0, 4]
+end
+
+test "a release before the package moves no agents, and a bin/gen.rb that is not UTF-8 keeps its bytes" do
+  routes = { "config/routes.rb" => "# caf\xE9\nresources :articles, agent: true\n", "bin/gen.rb" => "# \xE9\n#{GEN}" }
+  agent_app(WHOLE, routes)
+  update_edits("0.6.2")
+  assert_equal [], package_lines
+  assert_equal "# \xE9\n#{GEN}".b, File.binread("bin/gen.rb")
+  agent_app(WHOLE, routes)
+  update_edits("0.8.0")
+  assert_equal [AGENT_LINE], package_lines
+  assert_equal "# \xE9\n#{GEN_WITH_AGENT}".b, File.binread("bin/gen.rb")
 end
 
 test "an index dependency names the release, a range included" do

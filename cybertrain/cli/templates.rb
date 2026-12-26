@@ -203,7 +203,7 @@ module Cybertrain
         path = File.join(root, rel)
         line = "require \"#{spec}\""
         unless File.exist?(path)
-          puts "#{rel} not found: add #{line} after require \"cybertrain/generator\""
+          puts missing_gen_program(spec)
           return nil
         end
 
@@ -216,6 +216,13 @@ module Cybertrain
           puts "insert #{rel} (#{line})"
         end
         nil
+      end
+
+      # What to say of an application without bin/gen.rb, whose own program for
+      # gen needs `require "SPEC"`.
+      # @return [String]
+      def self.missing_gen_program(spec)
+        "bin/gen.rb not found: add require \"#{spec}\" after require \"cybertrain/generator\""
       end
 
       # `text` (bin/gen.rb) with `require "SPEC"` after its last line that
