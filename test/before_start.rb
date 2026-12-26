@@ -81,19 +81,6 @@ class BeforeStartProbe < Cybertrain::Feature
   def start_feature(config)
     EVENTS << "start"
     BootWork.running
-    spawn_term
-    nil
-  end
-
-  private
-
-  def spawn_term
-    Thread.new { term_soon }
-  end
-
-  # The role traps TERM right after the starts.
-  def term_soon
-    sleep 0.5
     Process.kill("TERM", Process.pid)
     nil
   end

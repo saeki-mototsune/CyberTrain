@@ -1804,9 +1804,9 @@ argument as its handle.
 - Today: `Console.run` calls `flush` after its banner and after every
   prompt (cybertrain/console.rb, rule 83). Nothing is asked of Spinel.
 
-## Found by Daicho, an application built on CyberTrain
+## Found by an application built on CyberTrain
 
-Reported on 2026-11-05 by the authors of Daicho, an application built on
+Reported on 2026-11-05 by the authors of an application built on
 CyberTrain, from reduced programs: three Spinel behaviours (N, O, P) and
 one refusal that is by design. N's shape is not in the framework. O and P
 are two of the reasons cybertrain/net/socket.rb and `HttpClient` exist
@@ -1815,7 +1815,7 @@ address policy whatever Spinel fixes.
 
 ### N. A method's return type does not follow an ivar widened through an `attr_accessor` writer, and the C does not compile
 
-Daicho's app/lib/daicho/prune.rb hit it in `delete_batches`. CRuby prints
+The application's pruning code hit it in `delete_batches`. CRuby prints
 `0`:
 
 ```ruby
@@ -1935,7 +1935,7 @@ puts(ticks >= 5 ? "other thread ran" : "other thread stalled #{ticks}")
 
 ### A refusal of a never-reached class-method call (by design)
 
-Daicho's test/envelope.rb, which loads part of the framework, met it. CRuby
+One of the application's tests, which loads part of the framework, met it. CRuby
 prints `0`:
 
 ```ruby
@@ -4076,7 +4076,7 @@ it, nor examples/blog. Both functions are the same on matz/spinel master
 
 ### BH. Following containers to their literals takes a third of a large program's analysis
 
-Found on 2026-12-23, from issue #519 (Daicho: about 21 minutes of analysis
+Found on 2026-12-23, from issue #519 (a large application: about 21 minutes of analysis
 for its test program, on 2026.12.14.16721). The program measured is
 examples/blog's test bundle, `spinel gen/tests.rb $(spin flags) -I gen/test
 -I test -c` with `SP_TIMING=1 SPINEL_NO_CACHE=1`, on Linux x86_64 (gcc
