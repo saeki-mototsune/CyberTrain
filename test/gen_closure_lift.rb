@@ -190,6 +190,11 @@ test "a line without the inner with_options block's parameter keeps the outer op
                 "before_action :f, except: :index", "end", "before_action :g", "before_action :i, except: :index",
                 "before_action :j, if: :h?, except: :index", "end"],
                result.lift_source.lines.map { |l| l.strip }.reject { |l| l == "" }[1, 11]
+  deep = lift_body("  with_options only: :a do\n    with_options if: :b do |o|\n      with_options unless: :c do |q|\n" \
+                   "        o.before_action :d\n        q.before_action :e\n        before_action :f\n      end\n    end\n  end\n")
+  assert_equal ["before_action :d, if: :b, only: :a", "before_action :e, unless: :c, only: :a", "before_action :f, only: :a"],
+               deep.lift_source.lines[4, 3].map { |l| l.strip }
+  assert_includes lift_refusal("  with_options only: :a do\n    other.before_action :b\n  end\n"), "(got other); move this line out of the block"
   assert_includes lift_refusal("  with_options only: :a do |o|\n    with_options if: :b do\n      o.before_action :c\n    end\n  end\n"),
                   "4: gen does not read o. inside another with_options that has no parameter"
   assert_includes lift_refusal("  with_options only: :a do |o|\n    guard(o)\n  end\n"), "3: gen reads o, with_options' parameter, only at"
@@ -214,6 +219,15 @@ test "every local of the code around a block is refused, one read in a String to
   assert_includes lift_refusal("  def self.guard role, **o\n    before_action(**o) { check(o) }\n  end\n"), "3: this block #{reads} o"
   assert_includes lift_refusal("  sql = 1\n  before_action { log \"a \#{sql}\" }\n"), "3: this block #{reads} sql"
   assert_includes lift_refusal("  sql = 1\n  before_action do\n    log <<~X\n      a \#{x(sql)}\n    X\n  end\n"), "5: this block #{reads} sql"
+  assert_includes lift_refusal("  LIST.each do |(m, n), *k|\n    before_action { check(n) }\n  end\n"), "3: this block #{reads} n"
+  assert_includes lift_refusal("  LIST.each do |(m, n), *k|\n    before_action { check(k) }\n  end\n"), "3: this block #{reads} k"
+  heredoc = "  id = 1\n  before_action do\n    log <<~%s\n      \#{%s}\n    X\n  end\n"
+  assert_includes lift_refusal(format(heredoc, "X", "a(\"b \#{id}\")")), "5: this block #{reads} id"
+  assert lift_body(format(heredoc, "X", "params[\"id\"]")).lift_changed?
+  assert lift_body(format(heredoc, "'X'", "id")).lift_changed?
+  ["\"\#{params[\"id\"]}\"", "'\#{id}'", "%q(\#{id})"].each do |text|
+    assert lift_body("  id = 1\n  before_action { log #{text} }\n").lift_changed?
+  end
   assert_includes lift_refusal("  before_action { log \"\#{it.x}\" }\n"), "2: name the parameter"
   assert lift_body("  sql = 1\n  before_action { log \"sql \#{a.sql} \#{b(:sql)} \#{@sql}\" } # \#{sql}\n").lift_changed?
   assert lift_body("  sql = 1\n  before_action do\n    # \#{sql}\n    log \"sql\"\n  end\n").lift_changed?

@@ -154,6 +154,9 @@ module Cybertrain
       # So does one whose next line starts with one of these.
       OPEN_STARTS = [".", "&.", "&&", "||"].freeze
 
+      # A line whose one heredoc is <<~'X'.
+      QUOTED_TAG = /\A(?:[^<]|<(?!<))*<<[~-]?'[^<]*\z/
+
       attr_reader :token_words, :token_ats, :token_closes, :raw_chars, :plain_chars, :fault_line
 
       # plain_chars: the source with its comments blank.
@@ -162,13 +165,17 @@ module Cybertrain
         texts = SourceView.of(file, source)
         code = +""
         plain = +""
+        # The lines of a heredoc that reads `#{...}`.
         @text_lines = Array.new(0) { false }
+        opener = ""
         source.lines.each_with_index do |raw, n|
           line = view.codes[n].to_s
           # A division read as a regexp (`a /b`): SourceView's reading.
           line = padded(texts.codes[n].to_s, raw) if view.misread.include?(n + 1)
           code << line
-          @text_lines << (!view.code_start[n] && !view.commented[n])
+          opener = line if line.strip != ""
+          text = !view.code_start[n] && !view.commented[n] && line.strip == ""
+          @text_lines << (text && opener.include?("<<") && !opener.match?(QUOTED_TAG))
           plain << padded(texts.words_on(n), raw)
         end
         @raw_chars = source.chars
@@ -207,15 +214,9 @@ module Cybertrain
         i >= 0 && i + 1 < @token_words.size && to_of(i) == from_of(i + 1)
       end
 
-      # Whether the character at the offset `at` is in a comment.
-      def in_comment?(at) = @plain_chars[at] == " " && @raw_chars[at] != " " && !in_text?(at)
-
-      # Whether the line of the offset is a heredoc's or a String's of
-      # several lines, whose characters are blank as a comment's are.
-      def in_text?(at)
-        line = line_of(at)
-        !@text_lines[line - 1].nil? && @text_lines[line - 1] == true
-      end
+      # Whether the line is a heredoc's text, whose `#{...}` are no tokens (a
+      # String's are).
+      def text_line?(line) = @text_lines[line - 1] == true
 
       # The line (1-based) of the offset `at`.
       def line_of(at)
@@ -233,6 +234,8 @@ module Cybertrain
       end
 
       def line_start(line) = @line_starts[line - 1]
+
+      def line_count = @line_starts.size
 
       # The columns before the first character of the line.
       def indent_on(line)
@@ -275,6 +278,20 @@ module Cybertrain
         k = i - 1
         k -= 1 while k >= 0 && word(k) == "\n"
         k < 0 || !OPEN_ENDS.include?(word(k)) || symbol_or_splat?(k)
+      end
+
+      # Whether token i opens a branch: an `if`, a loop, or a block's `do` or
+      # `{` (a Hash's `{` is none, nor a concern's `included do`).
+      def branch?(i)
+        w = word(i)
+        return true if %w[if unless case while until for].include?(w)
+        return word(i - 1) != "included" && word(i - 1) != "class_methods" if w == "do"
+        return false unless w == "{"
+
+        before = word(i - 1)
+        return true if before == ")" || before == "->" || word(i + 1) == "|" || word(i + 1) == "||"
+
+        SourceText.word_char?(before[0, 1].to_s) && !VALUE_WORDS.include?(before) && before != "return"
       end
 
       # The `=` an endless method's body follows, `def` being token i; -1
@@ -748,8 +765,7 @@ module Cybertrain
 
         note_local(i, places.last)
         if (w == "do" || w == "{") && @tokens.close_of(i) >= 0
-          params = Array.new(0) { "" }
-          pipes(i, params)
+          params = block_locals(i)
           place = places.last
           places << LiftPlace.new(place.place_owner, @tokens.close_of(i), place.place_owner_end,
                                   place.place_class_level || word(i - 1) == "class_methods",
@@ -1063,6 +1079,20 @@ module Cybertrain
         k + 1
       end
 
+      # Every name among the parameters of the block token `open` opens, those
+      # of `|(a, b), *c|` too.
+      def block_locals(open)
+        names = Array.new(0) { "" }
+        return names unless word(open + 1) == "|"
+
+        k = open + 2
+        while word(k) != "|" && word(k) != ""
+          names << word(k) if local_name?(word(k)) && ["|", ",", "(", "*", "**", "&", ";", "\n"].include?(word(k - 1))
+          k += 1
+        end
+        names
+      end
+
       # Lifts the closures of the declaration at token `at`; answers the
       # token to read next.
       def read_declaration(at, place, names)
@@ -1303,22 +1333,37 @@ module Cybertrain
                      "of the block cannot; write a method, or keep the value in a constant")
       end
 
-      # check_locals for the `#{...}` of the block's Strings and heredocs,
-      # and `it` and `_1` there.
+      # check_locals for the `#{...}` of the block's heredocs, and `it` and
+      # `_1` there.
       def check_texts(closure, place, macro)
         raw = @tokens.raw_chars
         at = @tokens.from_of(closure.closure_body)
         stop = @tokens.from_of(closure.closure_close)
-        depth = 0
+        # What is open in the text: "#" a `#{`, "{" a brace in one, or the
+        # quote of a String in one.
+        open = Array.new(0) { "" }
         while at < stop
-          ch = raw[at].to_s
-          if depth.zero?
-            depth = 1 if ch == "#" && raw[at + 1] == "{" && !@tokens.in_comment?(at)
-            at += depth.zero? ? 1 : 2
+          if open.empty? && !@tokens.text_line?(@tokens.line_of(at))
+            line = @tokens.line_of(at) + 1
+            at = line > @tokens.line_count ? stop : @tokens.line_start(line)
             next
           end
-          depth += 1 if ch == "{"
-          depth -= 1 if ch == "}"
+          ch = raw[at].to_s
+          quoted = !open.empty? && (open.last == "\"" || open.last == "'")
+          if open.empty? || quoted
+            if ch == "\\"
+              at += 2
+            elsif ch == "#" && raw[at + 1] == "{" && (open.empty? || open.last == "\"")
+              open << "#"
+              at += 2
+            else
+              open.pop if quoted && ch == open.last
+              at += 1
+            end
+            next
+          end
+          open << ch if ch == "{" || ch == "\"" || ch == "'"
+          open.pop if ch == "}"
           before = raw[at - 1].to_s
           if !SourceText.word_char?(ch) || SourceText.word_char?(before)
             at += 1
@@ -1475,7 +1520,7 @@ module Cybertrain
       # not have. With a parameter only `param.declaration` gets them.
       def add_options(from, to, param, keys, texts)
         if param == ""
-          add_to_bare(from, to, "", keys, texts)
+          add_to_bare(from, to, Array.new(0) { "" }, keys, texts)
         else
           add_to_named(from, to, param, keys, texts)
         end
@@ -1539,7 +1584,7 @@ module Cybertrain
 
       # The lines of a block without a parameter. In a nested with_options
       # that has one, the lines without it are still this block's; `inner`
-      # is that parameter.
+      # is the parameters of those around.
       def add_to_bare(from, to, inner, keys, texts)
         i = from
         while i < to
@@ -1548,13 +1593,14 @@ module Cybertrain
             next
           end
           at = i
-          at += 2 if word(i + 1) == "." && (word(i) == "self" || (inner != "" && word(i) == inner))
-          give_options(at, keys, texts) unless inner != "" && word(i) == inner && at > i
+          named = word(i + 1) == "." && inner.include?(word(i))
+          at += 2 if named || (word(i) == "self" && word(i + 1) == ".")
+          give_options(at, keys, texts) unless named
           call = call_at(at)
           if word(at) == WITH_OPTIONS && call.call_block >= 0
             names = Array.new(0) { "" }
             body = pipes(call.call_block, names)
-            add_to_bare(body, @tokens.close_of(call.call_block), names[0].to_s, keys, texts) unless names.empty?
+            add_to_bare(body, @tokens.close_of(call.call_block), inner + names, keys, texts) unless names.empty?
           end
           i = statement_end(call.call_next)
         end
@@ -1568,7 +1614,7 @@ module Cybertrain
         assigned = word(at + 1) == "=" || word(at + 1) == "||=" || word(at + 1) == "," || word(at + 1) == "."
         if NOT_STATEMENTS.include?(name) || !((first >= "a" && first <= "z") || first == "_") || assigned
           refuse(line_at(at), "gen takes with_options apart only around declarations, one a line " \
-                              "(got #{plain_text(at, at)})")
+                              "(got #{plain_text(at, at)}); move this line out of the block")
         end
         call = call_at(at)
         given = Array.new(0) { "" }

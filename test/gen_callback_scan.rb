@@ -110,6 +110,11 @@ test "a declaration that does not start its statement is refused" do
   assert_includes msg, "gate.rb:4: a concern declares before_action in its `included do ... end` block"
   fine = scan_controller("  guard :before_action, before_action: 1\n  def show = before_action(:a)\n  X.before_action_names\n")
   assert_equal [], decl_words(fine)
+  # Methods of the application's own by a declaration's name.
+  gate = scan_concern("Gate", "  def y; z(rate_limit); end\n  def x\n    z(rate_limit)\n  end\n  def w = z(rate_limit)\n")
+  assert_equal ["y", "x", "w"], gate.concern_defs.map { |d| d.name }
+  assert_equal [], decl_words(scan_controller("  def self.allow_browser(x); super; end\n"))
+  assert_includes assert_raises("ArgumentError") { scan_concern("Gate", "  def self.y; before_action :a; end\n") }, "gate.rb:4:"
   assert_includes refusal_of("  before_action :before_action_l3__posts\n"), "2: names like before_action_l3__posts are gen's"
 end
 
@@ -139,6 +144,23 @@ test "what may not run is refused above the include whose place it counts for" d
     bad = scan_controller("  #{line}\n  include Gate\n#{methods}")
     msg = assert_raises("ArgumentError") { scan.check_splices(bad, [bad], concerns) }
     assert_includes msg, "this before_action may not run, and gen places what Gate declares (include, #{SCAN_FILE}:"
+  end
+  # What a literal, a block or a consumed line opens is closed again.
+  ["LIST = {\n    a: 1,\n    b: 2,\n  }.freeze", "LIST = [{\n    a: 1,\n  }]", "LIST = Foo.new({\n    a: 1 })",
+   "class_attribute :foo, default: {\n    a: 1,\n  }", "X = if FOO\n        1\n      else\n        2\n      end", "x = begin\n    1\n  end",
+   "LIST.each do |n|\n    note n,\n         1\n  end", "LIST.each { |n|\n    note n }", "guard_with do |x|\n    x\n  end",
+   "def x = {\n    a: 1,\n  }", "with(a,\n    b) do\n    c\n  end", "x = {\n    a: ?{ }", "class Gone < StandardError\n    X = 1\n  end"].each do |line|
+    ok = scan_controller("  #{line}\n  before_action :c\n  include Gate\n  def self.guard_with = before_action(:d)\n")
+    assert_nil scan.check_splices(ok, [ok], concerns)
+    inside = scan_controller("  guard\n  include Gate\n  def self.guard\n    #{line}\n    before_action :c\n  end\n") unless line.start_with?("def ", "class ")
+    assert_nil scan.check_splices(inside, [inside], concerns) unless inside.nil?
+  end
+  hashes = scan_concern("Hashes", "  included do\n    x = {\n      a: 1,\n    }\n    before_action :h\n  end\n")
+  both = scan_controller("  include Hashes\n  include Gate\n")
+  assert_nil scan.check_splices(both, [both], [gate, hashes])
+  ["LIST.each { |n|\n    before_action :a\n  }", "with(a,\n    b) do\n    before_action :a\n  end", "x = if FOO\n        before_action :a\n      end"].each do |line|
+    bad = scan_controller("  #{line}\n  include Gate\n")
+    assert_includes assert_raises("ArgumentError") { scan.check_splices(bad, [bad], concerns) }, "may not run"
   end
   fine = scan_controller("  if FOO\n    x\n  end\n  before_action :b\n  include Gate\n  before_action :a if FOO\n  include Plain\n")
   assert_nil scan.check_splices(fine, [fine], concerns)
@@ -203,6 +225,8 @@ test "a skip of a callback nothing declares is refused with its line" do
   assert_includes assert_raises("ArgumentError") { scan.check_skips(kind, [app, kind], [gate]) }, "no after_action :a"
   token = scan_controller("  skip_before_action :verify_authenticity_token\n")
   assert_includes assert_raises("ArgumentError") { scan.check_skips(token, [app, token], [gate]) }, "(write skip_forgery_protection)"
+  late = scan_controller("  LIST = {\n    a: 1,\n  }\n  skip_before_action :b\n  before_action :b\n")
+  assert_includes assert_raises("ArgumentError") { scan.check_skip_order(late, [app, late], [gate]) }, "stands above"
   above = scan_controller("  skip_before_action :b\n  before_action :b\n")
   assert_equal "#{SCAN_FILE}:2: skip_before_action :b stands above the before_action :b it is for (#{SCAN_FILE}:3), which " \
                "raises when it runs; write it below", assert_raises("ArgumentError") { scan.check_skip_order(above, [app, above], [gate]) }

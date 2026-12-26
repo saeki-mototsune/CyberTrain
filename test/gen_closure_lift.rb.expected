@@ -16,4 +16,4 @@ ok   Ruby that only looks like a declaration's closure is left
 ok   what a method cannot do is refused with its line
 ok   a bracket in a character or a String does not hide a block; brackets gen cannot match up are refused
 ok   a model's declarations are lifted with rules of their own
-18 tests, 136 assertions, 0 failures
+18 tests, 150 assertions, 0 failures

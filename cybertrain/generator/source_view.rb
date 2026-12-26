@@ -17,7 +17,7 @@ module Cybertrain
     #
     # Both have the same length, character for character.
     class SourceView
-      attr_reader :lines, :codes
+      attr_reader :lines, :codes, :view_source
 
       # A line's end inside a list of words it opens.
       OPEN_LIST = /%[iIwW][^\w\s]\z/
@@ -31,6 +31,7 @@ module Cybertrain
           msg = "#{file}:#{view.unclosed_line}: #{view.unclosed}; gen cannot read the declarations after it"
           raise ArgumentError, msg
         end
+        @view_source = source
         @origins = Array.new(0) { 0 }
         @lines = Array.new(0) { "" }
         @codes = Array.new(0) { "" }
@@ -255,7 +256,7 @@ module Cybertrain
           after = code[i + name.size, 1].to_s
           own = i >= 5 && code[i - 5, 5] == "self." && (i == 5 || !SourceText.word_char?(code[i - 6, 1].to_s))
           if words.include?(name) && i > 0 && !(i == 5 && own) && (own || !":.@$".include?(before)) &&
-             !(after == ":" && code[i + name.size + 1, 1] != ":") && !code[0, i].to_s.rstrip.end_with?("def")
+             !(after == ":" && code[i + name.size + 1, 1] != ":") && !code[0, own ? i - 5 : i].to_s.rstrip.end_with?("def")
             return name
           end
           i += name.size

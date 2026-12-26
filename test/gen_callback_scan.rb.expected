@@ -11,4 +11,4 @@ ok   gen/concerns.rb counts callback lines, skips and what a called class method
 ok   a class method's call hands its options on; its condition has an arm when it is a method
 ok   the callbacks that may run for an action follow the lines: skipped, declared again, a concern's at its include
 ok   a skip of a callback nothing declares is refused with its line
-13 tests, 105 assertions, 0 failures
+13 tests, 142 assertions, 0 failures

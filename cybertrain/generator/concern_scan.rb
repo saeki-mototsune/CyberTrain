@@ -257,6 +257,7 @@ module Cybertrain
         raws = lift.lift_text.lines
         # A model's concern has no controller's declarations.
         controllers = !path.start_with?("app/models/")
+        method_lines = controllers ? CallbackScan.method_lines(view) : Array.new(0) { 0 }
         lines = view.lines
         is_concern = false
         modules = Array.new(0) { "" }
@@ -323,7 +324,9 @@ module Cybertrain
             next
           end
           refuse_block(file, i, view.codes[i - 1].to_s.strip)
-          refuse_outside_included(path, i, view.codes[i - 1].to_s.strip) if controllers && is_concern
+          if controllers && is_concern && !method_lines.include?(i)
+            refuse_outside_included(path, i, view.codes[i - 1].to_s.strip)
+          end
           im = raw.match(ControllerScan::INCLUDE_LINE)
           if im
             # Module#include takes its arguments last to first.

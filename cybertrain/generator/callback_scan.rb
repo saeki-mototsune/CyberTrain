@@ -80,10 +80,6 @@ module Cybertrain
       # `def x`, `def self.x`, with its visibility before it.
       METHOD = /\A(?:(?:private|protected|public|private_class_method)\s+)?def\s+(self\.)?([A-Za-z_]\w*[?!]?)?/
       SINGLETON = /\A\s*class\s*<<\s*self\b/
-      # A line that opens an `if`, a loop or a block, whose body may run
-      # never or several times.
-      OPENS_BRANCH = /\A(?:\w+\s*=\s*)?(?:if|unless|case|while|until|for)\b|(?:\bdo|\{)(?:\s*\|[^|]*\|)?\z/
-      ENDS = /\bend\z/
       LEAVES = /\b(?:return|next)\b/
 
       attr_reader :decls
@@ -102,9 +98,7 @@ module Cybertrain
         @within = ""
         # The last line (an index) of the statement being read.
         @read_to = -1
-        # The indentation of the open branches, and whether a line above in
-        # the class method may leave it.
-        @branches = Array.new(0) { 0 }
+        # Whether a line above in the class method may leave it.
         @left = false
       end
 
@@ -118,7 +112,6 @@ module Cybertrain
         indent = SourceText.indent_of(code)
         if @method_indent >= 0
           if indent <= @method_indent && SourceText.closing_end?(line)
-            @branches.pop while !@branches.empty? && @branches.last > @method_indent
             @method_indent = -1
             @within = ""
             @left = false
@@ -135,7 +128,7 @@ module Cybertrain
           open_method(at, line, indent)
           return nil
         end
-        follow_branch(line, indent)
+        @left = true if @within != "" && line.match?(LEAVES)
         @read_to = @view.statement_end(at)
         note(@view.text_of(at, @read_to), @view.code_of(at, @read_to), number)
       end
@@ -148,18 +141,9 @@ module Cybertrain
         refuse_buried(code, place)
         return nil if decl.nil?
 
-        decl.note_maybe(@left || !@branches.empty? || CallbackScan.modifier_at(code) < code.size)
+        decl.note_maybe(@left || CallbackScan.modifier_at(code) < code.size)
+        decl.note_maybe(CallbackScan.branch_lines(@view).include?(number))
         @decls << decl
-        nil
-      end
-
-      def follow_branch(line, indent)
-        if SourceText.closing_end?(line) || line.start_with?("}")
-          @branches.pop while !@branches.empty? && indent <= @branches.last
-        elsif line.match?(OPENS_BRANCH) && !line.match?(ENDS)
-          @branches << indent
-        end
-        @left = true if @within != "" && line.match?(LEAVES)
         nil
       end
 
@@ -290,6 +274,56 @@ module Cybertrain
       # What lifted answered, by the path and the source: the scans of one
       # run read a file several times.
       @lifts = { "" => ClosureLift.unchanged("") }
+
+      # The lines (1-based) of a view inside an `if`, a loop or a block, whose
+      # body may run never or several times.
+      def self.branch_lines(view)
+        found = @branches[view.view_source]
+        return found unless found.nil?
+
+        lines = Array.new(0) { 0 }
+        tokens = LiftTokens.new("", view.view_source)
+        tokens.token_words.size.times do |i|
+          close = tokens.close_of(i)
+          next unless close > i && tokens.branch?(i)
+
+          line = tokens.line_of(tokens.from_of(i)) + 1
+          last = tokens.line_of(tokens.from_of(close))
+          while line < last
+            lines << line unless lines.include?(line)
+            line += 1
+          end
+        end
+        @branches[view.view_source] = lines
+        lines
+      end
+
+      # The lines (1-based) of a view in its instance methods.
+      def self.method_lines(view)
+        lines = Array.new(0) { 0 }
+        tokens = LiftTokens.new("", view.view_source)
+        tokens.token_words.size.times do |i|
+          next unless tokens.word(i) == "def" && tokens.keyword?(i) && tokens.word(i + 2) != "."
+
+          line = tokens.line_of(tokens.from_of(i))
+          close = tokens.close_of(i)
+          last = close < 0 ? line : tokens.line_of(tokens.from_of(close))
+          if close < 0 && tokens.endless_at(i) >= 0
+            # The body may start on the line after the `=`.
+            last = tokens.line_of(tokens.from_of(tokens.endless_at(i) + 1))
+            last += 1 if tokens.word(tokens.endless_at(i) + 1) == "\n"
+            last = view.statement_end(last - 1) + 1
+          end
+          while line <= last
+            lines << line
+            line += 1
+          end
+        end
+        lines
+      end
+
+      # branch_lines by the source.
+      @branches = { "" => Array.new(0) { 0 } }
 
       # Where the body of the endless def `code` starts (its size when the
       # body is on the next line), -1 for another def.
