@@ -77,6 +77,10 @@ test "its rules and callbacks run for each model, before the model's own" do
   assert_equal ["Note is too long (maximum is 5 characters)"], card.errors.full_messages
 end
 
+test "a validate method that the model names again runs once" do
+  assert_equal ["counted"], logged { MbBadge.new(title: "x", note: "count").valid? }
+end
+
 test "a model takes out a callback of ApplicationRecord for itself alone" do
   assert_equal " Two ", MbCard.create!(title: " Two ", note: "raw").title
   assert_equal "Two", MbBadge.create!(title: " Two ", note: "raw").title
@@ -130,6 +134,14 @@ test "a concern's class methods run with the model for self" do
   assert_equal "MbAlone one", MbAlone.kept("one")
   assert_equal "MbBadge ", MbBadge.kept(nil)
   assert_equal "MbAlone one", MbAlone.kept(nil)
+end
+
+test "they read the concern's constants, whatever the model has, and its private methods" do
+  MbAlone.delete_all
+  ["a b", "c"].each { |t| MbAlone.create!(title: t) }
+  assert_equal "ab/c", MbAlone.title_list
+  assert_equal [true, false], [MbAlone.short?("ab"), MbAlone.short?("abc")]
+  assert_equal [50, "+"], [MbAlone::LIMIT, MbAlone::SEPARATOR]
 end
 
 test "a model's own class method stays in the place of a concern's" do

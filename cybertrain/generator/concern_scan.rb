@@ -30,6 +30,7 @@ module Cybertrain
     # included_body: the lines between `included do` and its `end`, as
     # written, and included_line_numbers the line number of each;
     # class_method_lines: those of `class_methods do`, and
+    # class_method_body_lines the lines' numbers in the file;
     # class_method_names / class_method_line_numbers its `def`s;
     # concern_includes / include_line_numbers: the module's own `include`
     # lines; concern_ivars: the `@x =` of its methods; concern_callbacks: the
@@ -58,7 +59,7 @@ module Cybertrain
                   :concern_ivars, :concern_callbacks, :concern_defs, :concern_def_errors, :concern_callback_decls,
                   :concern_lift_text,
                   :block_starts, :block_ends, :concern_layouts, :concern_rate_limit_refs,
-                  :concern_unread_includes, :concern_hidden_defs
+                  :concern_unread_includes, :concern_hidden_defs, :class_method_body_lines
 
       def initialize(concern_file, concern_name, concern_line)
         @concern_file = concern_file
@@ -67,6 +68,7 @@ module Cybertrain
         @included_body = Array.new(0) { "" }
         @included_line_numbers = Array.new(0) { 0 }
         @class_method_lines = Array.new(0) { "" }
+        @class_method_body_lines = Array.new(0) { 0 }
         @class_method_names = Array.new(0) { "" }
         @class_method_line_numbers = Array.new(0) { 0 }
         @concern_includes = Array.new(0) { "" }
@@ -528,10 +530,14 @@ module Cybertrain
             return j
           end
 
-          ConcernMethods.refuse_other(path, j, line, indent) if path.start_with?("app/models/")
-          info.class_method_lines << raws[j - 1].to_s
+          text = ConcernMethods.shown(line)
+          ConcernMethods.refuse_other(path, j, text, indent) if path.start_with?("app/models/")
+          info.class_method_lines << (text == line ? raws[j - 1].to_s : ConcernMethods.shown(raws[j - 1].to_s))
+          info.class_method_body_lines << j
           reader.follow_line(j) unless path.start_with?("app/models/")
-          dm = line.match(ControllerScan::DEF_NAME)
+          # `private :a,` and the names on the lines below.
+          j = view.statement_end(j - 1) + 1 if text == "\n" && line.strip != ""
+          dm = text.match(ControllerScan::DEF_NAME)
           if dm
             info.class_method_names << dm[1].to_s
             info.class_method_line_numbers << j

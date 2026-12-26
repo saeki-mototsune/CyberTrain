@@ -10,7 +10,7 @@ class ApplicationRecord < ActiveRecord::Base
   scope :titled, ->(word) { where(title: word) }
 
   validates :title, presence: true, unless: -> { note == "blank" }
-  validate :short_enough
+  validate :short_enough, :counted
   before_validation :tidy
   after_create { MB_LOG << "created #{label}" }
 
@@ -27,6 +27,10 @@ class ApplicationRecord < ActiveRecord::Base
   def label = "#{self.class.name} #{title}"
 
   private
+
+  def counted
+    MB_LOG << "counted" if note == "count"
+  end
 
   def tidy
     self.title = title.strip

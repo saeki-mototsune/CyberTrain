@@ -780,6 +780,18 @@ module Cybertrain
         names
       end
 
+      # The validations as Rails keeps them: a method that a later line names
+      # again (the model's, below ApplicationRecord's or a concern's) runs
+      # where, and when, the last line says.
+      def self.last_of_each(validations)
+        out = no_validations
+        validations.each_with_index do |v, n|
+          below = validations[n + 1, validations.size].to_a.select { |o| o.kind == :method && o.name == v.name }
+          out << v unless v.kind == :method && !below.empty?
+        end
+        out
+      end
+
       # Raises ModelScan::Error for a method of an abstract class above the
       # model (ModelBases) that the class gen writes for the model has too:
       # that one would hide it, where Rails calls the application's.
@@ -801,8 +813,7 @@ module Cybertrain
           taken = d.def_of_class ? singletons.include?(d.def_name) : validated.record_names.include?(d.def_name)
           next unless taken
 
-          what = d.def_of_class ? "def self.#{d.def_name}" : "def #{d.def_name}"
-          raise ModelScan::Error, "#{d.def_place}: #{what}: gen writes a method of this name into #{validated.model} " \
+          raise ModelScan::Error, "#{d.def_place}: #{d.def_text}: gen writes a method of this name into #{validated.model} " \
                                   "(#{info.file}), which hides this one; rename it, or define it in the models"
         end
         nil
@@ -991,7 +1002,7 @@ module Cybertrain
           next unless info.class_name == model
 
           names = info.condition_methods
-          validations = info.custom_validations
+          validations = last_of_each(info.custom_validations)
         end
         validated = ValidatedModel.new(table, model, plans, encrypted, scopes,
                                        dispatched_view_methods(table, plans, view_methods),

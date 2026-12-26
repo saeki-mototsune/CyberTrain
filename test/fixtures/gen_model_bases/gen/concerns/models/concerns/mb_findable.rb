@@ -19,6 +19,17 @@ module MbFindable
 
 
 
+
+
+
+
+
+
+
+
+
+
+
   def twin = self.class.find_titled(title)
 end
 

@@ -10,7 +10,7 @@ class ApplicationRecord < ActiveRecord::Base
 
 
   validates :title, presence: true, unless: :validates_unless_l12__application_record
-  validate :short_enough
+  validate :short_enough, :counted
   before_validation :tidy
   after_create :after_create_l15__application_record
 
@@ -27,6 +27,10 @@ class ApplicationRecord < ActiveRecord::Base
   def label = "#{self.class.name} #{title}"
 
   private
+
+  def counted
+    MB_LOG << "counted" if note == "count"
+  end
 
   def tidy
     self.title = title.strip

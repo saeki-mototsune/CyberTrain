@@ -2,6 +2,9 @@ class MbBadge < ApplicationRecord
   include MbFindable
   include MbPlainWords
 
+  validate :short_enough
+  validate :counted
+
   # In the place of MbPlainWords' and MbFindable's.
   def self.shout(text) = "#{text}?"
   def self.firsts = ["none"]

@@ -11,6 +11,17 @@ module MbFindable
       found.first
     end
 
+    SEPARATOR = "/"
+
+    def title_list = tight(order(:id).to_a.map { |x| x.title }.join(SEPARATOR))
+    def short?(text) = short(text) == text
+
+    private def tight(text) = text.delete(" ")
+
+    def short(text) = text[0, LIMIT]
+
+    private :short
+
     def firsts = order(:id).limit(LIMIT).to_a.map { |x| x.title }
 
     def kept(word)

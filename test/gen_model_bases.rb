@@ -141,6 +141,42 @@ test "a method of an abstract class that gen writes into the models is refused" 
                          "post.rb" => POST })
 end
 
+test "so is one a line makes by name; one that hides nothing is not" do
+  { "attr_accessor :a, :title" => "attr_accessor :title", "alias_method :views, :a" => "alias_method :views",
+    "define_method(:title) { 1 }" => "define_method :title", "class << self\n    attr_reader :table_name\n  end" =>
+    "attr_reader :table_name" }.each do |line, what|
+    message = refusal({ "application_record.rb" => "#{APPLICATION}  #{line}\nend\n", "post.rb" => POST })
+    assert_includes message, ": #{what}: gen writes a method of this name into Post (app/models/post.rb), which hides"
+  end
+  assert_equal "none", refusal({ "application_record.rb" => "#{APPLICATION}  attr_accessor :a\n  alias_method :b, :a\nend\n",
+                                 "post.rb" => POST })
+end
+
+test "a class method with the name of a scope above is refused: a relation would call the scope" do
+  base = "#{APPLICATION}  scope :newest, -> { order(id: :desc) }\nend\n"
+  ["def self.newest = order(:id)", "class << self\n    def newest = order(:id)\n  end"].each do |code|
+    assert_includes refusal({ "application_record.rb" => base, "post.rb" => "class Post < ApplicationRecord\n  #{code}\nend\n" }),
+                    "newest: ApplicationRecord has a scope of this name (app/models/application_record.rb:3), which a " \
+                    "relation would still call; write scope :newest, -> { ... }, or choose another name"
+  end
+  assert_equal "none", refusal({ "application_record.rb" => base,
+                                 "post.rb" => "class Post < ApplicationRecord\n  def newest = 1\nend\n" })
+end
+
+# The names run_custom_validations calls, with their conditions.
+def validations_run(files)
+  generated(files).lines.map { |l| l.strip }.select { |l| l.start_with?("self.") && !l.include?("=") }
+end
+
+test "validate with a name given again runs once, where the last line says; a block each time" do
+  base = "#{APPLICATION}  validate :a, :b\n  def a = 1\n  def b = 1\nend\n"
+  concern = "module Traced\n  extend ActiveSupport::Concern\n  included do\n    validate :c\n  end\n  def c = 1\nend\n"
+  post = "class Post < ApplicationRecord\n  include Traced\n  validate :d, :a, :d\n  validate :c, if: :e?\n" \
+         "  validate { b }\n  validate { b }\n  def d = 1\n  def e? = true\nend\n"
+  assert_equal ["self.b", "self.a", "self.d", "self.c if self.e?", "self.validate_l5__post", "self.validate_l6__post"],
+               validations_run({ "application_record.rb" => base, "concerns/traced.rb" => concern, "post.rb" => post })
+end
+
 test "a second database is refused" do
   assert_equal "app/models/application_record.rb:3: connects_to: an application has one database, that of its " \
                "environment; remove this line",
@@ -208,6 +244,35 @@ test "a private line of class_methods does not reach the included body" do
                 "    private\n\n    def c = new\n  end\nend\n")
   refute out.include?("private")
   assert_includes out, "  def self.c = new\n"
+end
+
+test "the concern's constants keep their module in what gen copies" do
+  out = spliced("#{CONCERN}  LIMIT = 2\n  class Gone < StandardError; end\n\n  included do\n" \
+                "    validates :title, length: { maximum: LIMIT }\n  end\n\n  class_methods do\n    WORDS = %w[a\n" \
+                "               b].freeze\n\n    def a = [name, LIMIT, Other::LIMIT, \"\#{WORDS.size}\"]\n" \
+                "    def b\n      <<~T\n        LIMIT \#{LIMIT}\n      T\n    rescue Gone => e\n      e.LIMIT\n    end\n" \
+                "  end\nend\n")
+  assert_includes out, "module Traced\n  WORDS = %w[a\n             b].freeze\nend\n\nclass Post\n"
+  assert_includes out, "  def self.a = [name, Traced::LIMIT, Other::LIMIT, \"\#{Traced::WORDS.size}\"]\n"
+  assert_includes out, "      LIMIT \#{Traced::LIMIT}\n    T\n  rescue Traced::Gone => e\n    e.LIMIT\n"
+  assert_includes out, "  validates :title, length: { maximum: Traced::LIMIT }\n"
+end
+
+test "private with names or a method in class_methods is left out, on one line or more" do
+  ["private def b = 1", "def b = 1\n    private :b", "def b = 1\n    private :a,\n            :b", "def b = 1\n    private(:b) # x",
+   "def b = 1\n    private_class_method :b"].each do |code|
+    ["all", "1"].each do |body|
+      out = spliced("#{CONCERN}  class_methods do\n    def a = #{body}\n    #{code}\n  end\nend\n")
+      assert_includes out, "  def self.b = 1\n"
+      refute out.include?("private")
+    end
+  end
+end
+
+test "a method inside a block of class_methods is refused" do
+  assert_equal "app/models/concerns/traced.rb:5: gen copies the methods that stand in class_methods itself, and def b " \
+               "is inside another block; move it out",
+               concern_refusal("  extend ActiveSupport::Concern\n  class_methods do\n    if X\n      def b = 1\n    end\n  end\n")
 end
 
 test "class_methods with a method made some other way is refused" do

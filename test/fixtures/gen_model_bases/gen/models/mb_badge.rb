@@ -325,6 +325,7 @@ class MbBadge < ApplicationRecord
 
   def run_custom_validations(context)
     self.short_enough
+    self.counted
     nil
   end
 

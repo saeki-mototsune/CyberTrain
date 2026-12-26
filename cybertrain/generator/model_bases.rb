@@ -19,16 +19,22 @@ module Cybertrain
       # One method an abstract class defines: its name, "file:line", and
       # whether it is one of the class (`def self.x`, `class << self`).
       class BaseDef
-        attr_reader :def_name, :def_place, :def_of_class
+        attr_reader :def_name, :def_place, :def_of_class, :def_text
 
-        def initialize(def_name, def_place, def_of_class)
+        # def_text: what the line writes, `def x` or `attr_reader :x`.
+        def initialize(def_name, def_place, def_of_class, def_text)
           @def_name = def_name
           @def_place = def_place
           @def_of_class = def_of_class
+          @def_text = def_text
         end
       end
 
       DEF = /\A(?:(?:private|protected|public|private_class_method)[ (]\s*)?def\s+(self\.)?([A-Za-z_]\w*[?!=]?)/
+
+      # A line that makes methods by the names it is given, and each name.
+      NAMES = /\A(?:(?:private|protected|public)[ (]\s*)?(attr_accessor|attr_reader|attr_writer|attr|alias_method|define_method|delegate)\b(.*)/
+      ALIAS = /\Aalias\s+:?([A-Za-z_]\w*[?!=]?)\s/
 
       # The one that is abstract by its name, and the framework's (its class
       # is in cybertrain/active_record.rb).
@@ -148,7 +154,7 @@ module Cybertrain
 
       # The methods the abstract class info writes itself (its closures' too).
       def self.defs_of(info)
-        out = Array.new(0) { BaseDef.new("", "", false) }
+        out = no_defs
         return out if info.lift.lift_text == ""
 
         view = ModelScan.model_view(info.file, info.lift.lift_text)
@@ -161,9 +167,32 @@ module Cybertrain
           singleton = -1 if singleton >= 0 && indent <= singleton && SourceText.closing_end?(code)
           singleton = indent if code.start_with?("class << self") && !SourceText.one_line_block?(code)
           m = code.match(DEF)
-          next if m.nil?
+          if m.nil?
+            named_on(code, "#{info.file}:#{i}", singleton >= 0).each { |d| out << d }
+            next
+          end
+          of_class = singleton >= 0 || m[1].to_s != ""
+          out << BaseDef.new(m[2].to_s, "#{info.file}:#{i}", of_class, "def #{"self." if of_class}#{m[2]}")
+        end
+        out
+      end
 
-          out << BaseDef.new(m[2].to_s, "#{info.file}:#{i}", singleton >= 0 || m[1].to_s != "")
+      def self.no_defs = Array.new(0) { BaseDef.new("", "", false, "") }
+
+      # The methods of a line that makes them without a `def`.
+      def self.named_on(code, place, of_class)
+        out = no_defs
+        m = code.match(ALIAS)
+        out << BaseDef.new(m[1].to_s, place, of_class, "alias #{m[1]}") unless m.nil?
+        m = code.match(NAMES)
+        return out if m.nil?
+
+        macro = m[1].to_s
+        # An option's name (`to:`) and its value are none.
+        names = m[2].to_s.split(/\b[a-z_]+:\s/).first.to_s.scan(/:([A-Za-z_]\w*[?!=]?)/).map { |found| found[0].to_s }
+        names = names.first(1) if macro == "alias_method" || macro == "define_method"
+        names.each do |name|
+          out << BaseDef.new(name, place, of_class, "#{macro} :#{name}")
         end
         out
       end
@@ -182,6 +211,25 @@ module Cybertrain
                                 "that of its environment; remove this line"
       end
 
+      # Raises ModelScan::Error for a class method of info with the name of a
+      # scope it inherits. Rails calls that method on a relation too, with the
+      # relation's conditions; gen writes the scope into the relation, so
+      # Post.newest and Post.all.newest would differ.
+      def self.refuse_hidden_scope(info, scopes, base)
+        return nil if scopes.empty?
+
+        defs_of(info).each do |d|
+          next unless d.def_of_class && scopes.any? { |sc| sc.name == d.def_name }
+
+          line = 0
+          scopes.each { |sc| line = sc.line if sc.name == d.def_name }
+          raise ModelScan::Error, "#{d.def_place}: #{d.def_text}: #{base.class_name} has a scope of this name " \
+                                  "(#{base.place(line, d.def_name)}), which a relation would still call; write scope " \
+                                  ":#{d.def_name}, -> { ... }, or choose another name"
+        end
+        nil
+      end
+
       # Adds what base (an abstract class, with what the classes above it
       # declare) has to info, a class below it, as declared before info's
       # own: a scope or an association info declares itself stays info's.
@@ -189,6 +237,7 @@ module Cybertrain
         taken = Array.new(0) { "" }
         info.scopes.each { |sc| taken << sc.name }
         scopes = base.scopes.reject { |sc| taken.include?(sc.name) }
+        refuse_hidden_scope(info, scopes, base)
         info.scopes.each { |sc| scopes << sc }
         info.assign_scopes(scopes)
 

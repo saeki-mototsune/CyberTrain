@@ -83,10 +83,11 @@ module Cybertrain
         out = +""
         concerns.each do |c|
           next if c.class_method_names.empty? || CallbackScan.declares_in_class_methods?(c)
-          next if ConcernMethods.needs_class?(c)
+          source = ConcernMethods.needs_class?(c) ? constants_source(c) : class_methods_source(c)
+          next if source == ""
 
           out << "\n"
-          out << SourceText.wrap_in_scopes(c.concern_name, Array.new(0) { "" }, class_methods_source(c))
+          out << SourceText.wrap_in_scopes(c.concern_name, Array.new(0) { "" }, source)
         end
         out
       end
@@ -149,7 +150,7 @@ module Cybertrain
             place = info.include_validates[k].to_s
             place += ", \"#{info.includes[k]}\"" if ModelCallbackScan.declares_callbacks?(lines)
             spliced << "model_concern_insert_at(#{place})\n"
-            dedent(lines).each { |line| spliced << line }
+            spliced << ConcernMethods.qualified(c, dedent(lines).join, ConcernMethods.constants_of(c))
             spliced << "model_concern_insert_done\n"
           end
           body << "\n" unless body.empty? || body.end_with?("\n\n") || spliced.empty?
@@ -168,16 +169,20 @@ module Cybertrain
       def self.own_class_methods(concern, defined)
         out = +"# #{concern.concern_name}'s class methods (#{ControllerScan.app_path(concern.concern_file)}:" \
                "#{concern.class_method_line_numbers[0]})\n"
-        skipped = false
-        class_method_source_lines(concern).each do |line|
-          m = line.match(/\Adef self\.([A-Za-z_]\w*[?!=]?)/)
-          skipped = defined.include?(m[1].to_s) if m
+        # Its constants are its module's (constants_source).
+        skipped = ConcernMethods.parts(concern, true)
+        ConcernMethods.parts(concern, false).each { |part| skipped << part if defined.include?(part.part_name) }
+        kept = Array.new(0) { "" }
+        cut = false
+        own_method_lines(concern).each_with_index do |line, n|
           # `private` would hold for the methods of the `included` body below,
           # and says nothing about a `def self.x`.
-          next if skipped || line.match?(/\A(?:private|protected|public)\s*(?:#.*)?\z/)
-
-          out << line
+          gone = skipped.any? { |part| part.holds?(n + 1) } || line.match?(/\A\s*(?:private|protected|public)\s*(?:#.*)?\z/)
+          # The blank line below one left out goes with it.
+          kept << line unless gone || (cut && line.strip == "" && (kept.empty? || kept.last.to_s.strip == ""))
+          cut = gone
         end
+        out << ConcernMethods.qualified(concern, dedent(kept).join, ConcernMethods.constants_of(concern))
         out << "\n" unless out.end_with?("\n\n")
         out
       end
@@ -307,15 +312,32 @@ module Cybertrain
         out
       end
 
+      # The constants the block of a concern whose methods go to the models
+      # sets, in the concern's module, as Ruby sets them; "" for none.
+      def self.constants_source(concern)
+        found = ConcernMethods.parts(concern, true)
+        return "" if found.empty?
+
+        kept = Array.new(0) { "" }
+        concern.class_method_lines.each_with_index do |line, n|
+          kept << line if found.any? { |part| part.holds?(n + 1) }
+        end
+        out = +"module #{concern.concern_name.split("::").last}\n"
+        dedent(kept).each { |line| out << (line == "\n" ? line : "  #{line}") }
+        out << "end\n"
+        out
+      end
+
       # The `class_methods` body with its methods as `def self.x`.
-      def self.class_method_source_lines(concern)
+      def self.class_method_source_lines(concern) = dedent(own_method_lines(concern))
+
+      # The same, each line at its place in class_method_lines.
+      def self.own_method_lines(concern)
         out = Array.new(0) { "" }
-        dedent(concern.class_method_lines).each do |line|
-          if line.start_with?("def ") && !line.start_with?("def self.")
-            out << "def self.#{line[4, line.size - 4]}"
-          else
-            out << line
-          end
+        found = ConcernMethods.parts(concern, false)
+        concern.class_method_lines.each_with_index do |line, n|
+          first = found.any? { |part| part.part_first == n + 1 } && !line.match?(/\A\s*def\s+self\./)
+          out << (first ? line.sub(/def\s+/, "def self.") : line)
         end
         out
       end

@@ -7,6 +7,10 @@
 # Cybertrain::Model.model_concern_insert_at). Loaded after the
 # application's classes.
 
+module MbFindable
+  SEPARATOR = "/"
+end
+
 module MbPlainWords
   def self.shout(text) = text.upcase + "!"
 
@@ -31,7 +35,16 @@ class MbAlone
     found.first
   end
 
-  def self.firsts = order(:id).limit(LIMIT).to_a.map { |x| x.title }
+  def self.title_list = tight(order(:id).to_a.map { |x| x.title }.join(MbFindable::SEPARATOR))
+  def self.short?(text) = short(text) == text
+
+  def self.tight(text) = text.delete(" ")
+
+  def self.short(text) = text[0, MbFindable::LIMIT]
+
+
+
+  def self.firsts = order(:id).limit(MbFindable::LIMIT).to_a.map { |x| x.title }
 
   def self.kept(word)
     @kept = word if word
@@ -45,7 +58,7 @@ class MbAlone
 
   def self.stars = starred.count
 
-  # MbHooked (include MbHooked at app/models/mb_alone.rb:3)
+  # MbHooked (include MbHooked at app/models/mb_alone.rb:7)
   model_concern_insert_at(0, "MbHooked")
   scope :starred, -> { where(note: "*") }
   before_save :before_save_l7__mb_hooked
@@ -59,6 +72,15 @@ class MbBadge
     found = found.where(note: note) if note
     found.first
   end
+
+  def self.title_list = tight(order(:id).to_a.map { |x| x.title }.join(MbFindable::SEPARATOR))
+  def self.short?(text) = short(text) == text
+
+  def self.tight(text) = text.delete(" ")
+
+  def self.short(text) = text[0, MbFindable::LIMIT]
+
+
 
   def self.kept(word)
     @kept = word if word
