@@ -20,6 +20,9 @@ module Cybertrain
           float: %w[sum_float], bool: %w[exists? empty? any? none? many?],
           hash: %w[count_by count_by_sql sum_int_by sum_float_by]
         }.flat_map { |kind, names| names.map { |name| [name, kind] } }.to_h.freeze
+        # The kinds of value that are one id.
+        ONE_ID = %i[integer float string symbol].freeze
+        ID_NAME = /\A(?:\w+_)?id\z/
         LISTS = { "ids" => :integer, "pluck_int" => :integer, "pluck_str" => :string, "pluck_float" => :float }.freeze
 
         RECORD_SELF = %w[reload lock! increment decrement toggle assign_attributes dup clone].freeze
@@ -178,21 +181,46 @@ module Cybertrain
         end
 
         # `find(id)` and `take` give a record, `find(ids)`, `find(1, 2)` and
-        # `take(5)` an Array.
+        # `take(5)` an Array. An argument that is not clearly one id leaves
+        # it unknown: a list of ids may come from anywhere.
         def one_or_several(model, name, node, place)
           record = Types.of(:record, model)
           given = node&.arguments&.arguments.to_a
-          return given.empty? ? Types.maybe(record) : Types.array(record) if name == "take"
           return UNKNOWN if given.any?(Prism::SplatNode)
-          return Types.array(record) if given.size > 1
+          # The loads ask by the name alone.
+          return record if node.nil? && name == "find"
+          return given.empty? ? Types.maybe(record) : Types.array(record) if name == "take"
+          return Types.array(record) if given.size > 1 || given.first.is_a?(Prism::ArrayNode)
+          return UNKNOWN if given.empty?
 
-          type = given.empty? ? UNKNOWN : @inference.type_of(given.first, place)
-          return Types.array(record) if type.only&.kind == :array || given.first.is_a?(Prism::ArrayNode)
-          # `find(params[:ids])`: by its name it may be several.
-          return UNKNOWN if type.unknown? && given.first&.slice.to_s.match?(/s\W*\z/)
+          type = @inference.type_of(given.first, place)
+          return Types.array(record) if type.only&.kind == :array
 
-          record
+          one_id?(given.first, type) ? record : UNKNOWN
         end
+
+        # Whether an argument of `find` can be one id alone: a number or a
+        # text, or by its name (`article.id`, `message.user_id`, a variable
+        # `id`, `params[:id]`, `params.expect(:article_id)`,
+        # `Cybertrain::Cast.int(...)`).
+        def one_id?(node, type)
+          unless type.unknown?
+            kinds = type.present.atoms.map(&:kind)
+            return kinds.any? && (kinds - ONE_ID).empty?
+          end
+          return node.name.match?(ID_NAME) if node.is_a?(Prism::LocalVariableReadNode)
+          return false unless node.is_a?(Prism::CallNode)
+
+          keys = node.arguments&.arguments.to_a
+          return node.name.match?(ID_NAME) if keys.empty? && node.block.nil?
+          return true if node.name == :int && node.receiver&.slice == "Cybertrain::Cast"
+          return false unless %i[[] fetch expect require].include?(node.name) && params?(node.receiver)
+
+          key = keys.first
+          (key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)) && key.unescaped.match?(ID_NAME)
+        end
+
+        def params?(node) = node.is_a?(Prism::CallNode) && node.receiver.nil? && node.name == :params
 
         def record(model, name)
           return Types.of(:record, model) if RECORD_SELF.include?(name)

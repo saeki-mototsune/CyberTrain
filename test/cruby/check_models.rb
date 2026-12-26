@@ -84,6 +84,8 @@ test "a method a class, a record, a relation or an Array of records does not hav
   assert_found "model-undefined-method", [
     ["Article.recnt.to_a", 'Article has no class method "recnt"', "Article.recent.to_a"],
     ["Article.first.titel", 'Article has no method "titel"', "Article.first.title"],
+    ["Article.find(1).titel", 'Article has no method "titel"', "Article.find(1).title"],
+    ["Comment.find(Comment.first.article_id).boddy", 'Comment has no method "boddy"', "Comment.find(Comment.first.article_id).body"],
     ["Article.first.titel = 1", 'Article has no method "titel="', "Article.first.title = 1"],
     ["Article.recent.new(title: \"x\")", 'a relation of Article has no method "new"', "Article.recent.build(title: \"x\")"],
     ["Article.recent.map { |one| one.id }", 'a relation of Article has no method "map"',
@@ -105,7 +107,7 @@ end
 test "in a model's own code, a controller's, a job's and a task's" do
   app = CheckApp.of("blog", "app/models/comment.rb" => ["  belongs_to :article\n", "  belongs_to :article\n  def head = boddy\n"],
                             "app/controllers/articles_controller.rb" => ["    @comment = Comment.new\n",
-                                                                         "    @comment = Comment.new\n    @article.titel\n"],
+                                                                         "    @comment = Comment.new\n    @article.titel\n    Article.find(params[:id]).titel\n"],
                             "app/jobs/sweep_job.rb" => <<~RUBY,
                               class SweepJob < Cybertrain::Job
                                 def perform(_id) = Article.old.delete_all
@@ -113,6 +115,7 @@ test "in a model's own code, a controller's, a job's and a task's" do
                             RUBY
                             "lib/tasks/tidy.rake" => "task :tidy do\n  Article.old\nend\n")
   assert_equal ["app/controllers/articles_controller.rb:60 error model-undefined-method: Article has no method \"titel\"",
+                "app/controllers/articles_controller.rb:61 error model-undefined-method: Article has no method \"titel\"",
                 "app/jobs/sweep_job.rb:2 error model-undefined-method: Article has no class method \"old\"",
                 "app/models/comment.rb:10 error model-undefined-method: Comment has no method \"boddy\"",
                 "lib/tasks/tidy.rake:2 error model-undefined-method: Article has no class method \"old\""], app.findings
@@ -306,8 +309,12 @@ test "silent: queries in every form they may have" do
     "Article.find_each(batch_size: 10, start: 1, order: :desc) { |one| one.title }", "Article.count(:title)", "Article.count(:all)",
     "Article.find_in_batches { |all| all.each { |one| one.title } }", "Article.in_batches(of: 5) { |some| some.recent.count }",
     "Article.in_batches.update_all(title: \"x\")", "Article.in_batches(of: 5).each_record { |one| one.title }",
+    "Article.in_batches.map { |some| some.count }", "Article.in_batches.each_with_index { |some, at| some.update_all(title: at.to_s) }",
     "Article.find(1, 2).map(&:title)", "Article.find([1, 2]).each { |one| one.title }", "ids = [1]\n  Article.find(ids).each { |one| one.title }",
-    "Article.find(*[1, 2]).size", "Article.take(2).size", "Article.take!.title", "Article.second.title",
+    "Article.find(*[1, 2]).size", "Article.take(2).size", "Article.find(ENV.fetch(\"IDS\").split(\",\").map(&:to_i)).map { |one| one.title }",
+    "list = ENV.fetch(\"IDS\").split(\",\")\n  Article.find(list.uniq).each { |one| one.title }", "Article.find(Rows.selected).each { |one| one.title }",
+    "Article.find(Rows.id_list).size", "Article.find(JSON.parse(ENV.fetch(\"IDS\"))).each { |one| one.title }",
+    "Article.find(JSON.parse(ENV.fetch(\"IDS\"))[0]).title", "Article.find(Rows.any).size", "Article.take(Rows.any).size", "Article.take!.title", "Article.second.title",
     "Article.where(title: \"x\").first_or_create!(body: \"y\") { |one| one.title = \"z\" }.title",
     "Comment.create_or_find_by(article: Article.first).body", "Article.find_or_create_by!(title: \"x\").title",
     "Article.find_sole_by(title: \"x\").title", "Article.sole.title", "Article.destroy_by(title: \"x\").size",
