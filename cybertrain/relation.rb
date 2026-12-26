@@ -203,6 +203,7 @@ module Cybertrain
     #                      -> `id` IN (SELECT `likes`.`post_id` FROM ...)
     # where(article: a)    -> `article_id` = ?          (association_key__where)
     # where(comments: { approved: true }) -> `comments`.`approved` = ?
+    # where("comments.approved" => true)  -> the same
     # A json column raises ArgumentError: its stored text is not a value
     # to compare; so does an encrypted one.
     # An error leaves the conditions as they were before the call.
@@ -329,6 +330,8 @@ module Cybertrain
     # own is also what a record built from it starts with, unless the
     # condition is negated (`positive` false).
     def add_condition__where(rel, table, name, value, positive)
+      return add_dotted__where(name, value, positive) if table == "" && name.include?(".")
+
       if rel.column_type(name) == :unknown
         case value
         when Hash
@@ -345,7 +348,7 @@ module Cybertrain
       end
       if table == ""
         case value
-        when Hash, Array, Range, Relation, Model then nil
+        when Hash, Array, Range, Relation, Model, SqlLiteral then nil
         else
           if positive
             value = Relation.typed_value__where(column_type(name), normalize_where_value__norm(name, value))
@@ -358,6 +361,25 @@ module Cybertrain
       before = @binds.size
       sql = value_term__where(rel, table, name, value)
       add_term__where(sql, table == "" || table == @table ? name : "#{table}.#{name}", @binds.size - before)
+    end
+
+    # `where("films.title" => value)`: what `films: { title: value }` says.
+    # Under this table's own name it is the column.
+    def add_dotted__where(name, value, positive)
+      at = name.index(".").to_i
+      table = name[0, at].to_s
+      column = name[at + 1, name.size].to_s
+      unless Ident.column?(table) && Ident.column?(column)
+        raise ArgumentError, "where: #{name.inspect} is not a column name or `table.column`"
+      end
+      case value
+      when Hash then raise ArgumentError, "where: #{name} takes a value, not a Hash"
+      end
+      return add_condition__where(self, "", column, value, positive) if table == @table
+
+      pair = Cast.empty_hash
+      pair[column] = value
+      add_joined__where(table, pair, positive)
     end
 
     # A Hash under a name that is no column of this table (D148): the

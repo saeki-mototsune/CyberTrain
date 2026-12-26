@@ -400,6 +400,32 @@ test "a Hash under an association's name is its table's conditions; a table's na
   refused("where on a json column (extras) is not supported") { Venue.joins(:events).where(events: { extras: "{}" }) }
 end
 
+test "a key with the table's name in it is a condition on that table" do
+  seed_events
+  by_name = Event.joins(:venue).where("venues.name" => "Hall")
+  sql = Event.joins(:venue).where(venues: { name: "Hall" }).to_sql
+  assert_equal [sql, ["venues.name"]], [by_name.to_sql, by_name.where_columns__where]
+  assert_equal ["one", "two"], names(by_name)
+  assert_equal sql, Event.joins(:venue).where("venue.name" => "Hall").to_sql
+  assert_equal ["one", "two"], names(Event.joins(:venue).where("venues.name": "Hall"))
+  assert_equal ["three"], names(Event.joins(:venue).where.not("venues.name" => "Hall"))
+  assert_equal ["three"], names(Event.joins(:venue).where("venues.name" => "Hall").rewhere("venues.name" => ["Club", nil]))
+  assert_equal "three", Event.joins(:venue).find_by("venues.name" => "Club").name
+  assert_equal 1, Event.joins(:venue).where("venues.name" => "Hall", "events.name" => "two", state: "published").count
+  spring = Venue.joins(:events).where("events.doors_at" => NOON...(NOON + DAY))
+  assert_equal [["Hall"], ["2026-10-01 12:00:00", "2026-10-02 12:00:00"]], [names(spring), spring.binds]
+  # The table's own name is the column itself.
+  own = Event.where("events.name" => "two")
+  assert_equal [Event.where(name: "two").to_sql, "two"], [own.to_sql, own.build.name]
+  assert_equal ["one"], names(own.rewhere(name: "one"))
+  assert_equal ["one", "two"], names(Event.where("events.venue" => Venue.find(1)))
+  refused("where on a json column (extras) is not supported") { Venue.joins(:events).where("events.extras" => "{}") }
+  refused("where: \"a.b.c\" is not a column name or `table.column`") { Event.where("a.b.c" => 1) }
+  refused("where: \"venues.\" is not a column name or `table.column`") { Event.where("venues." => 1) }
+  refused("where: \"venues.na me\" is not a column name or `table.column`") { Event.where("venues.na me" => 1) }
+  refused("where: venues.name takes a value, not a Hash") { Event.joins(:venue).where("venues.name" => { a: 1 }) }
+end
+
 test "a table two joins away keeps its columns' types too" do
   seed_events
   assert_equal ["Hall", "Hall"], names(Venue.joins(events: :slots).where(slots: { event: Event.find(1) }))

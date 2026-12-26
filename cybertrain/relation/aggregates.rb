@@ -115,7 +115,8 @@ module Cybertrain
     # How many matching rows hold each value of `column`
     # (`SELECT col, COUNT(*) ... GROUP BY col`), keys through Cast.str in
     # ascending order. NULL and `""` share the key `""`. With a limit or
-    # offset the window is grouped (as {#count} counts it).
+    # offset the window is grouped (as {#count} counts it). After eager_load
+    # each record counts once.
     # @example
     #   Comment.all.count_by(:article_id)  # => {"1" => 2, "4" => 1}
     # @param column [Symbol, String] a column name
@@ -123,7 +124,8 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def count_by(column)
-      found = grouped_cell("COUNT", Relation.own_column("count_by", column), "*")
+      group = Relation.own_column("count_by", column)
+      found = repeats_records__order? ? grouped_records__sql(group) : grouped_cell("COUNT", group, "*")
       name = Key.string_of(column)
       exact_keys(found, name)
       return int_totals(found) unless enum_column?(name)
@@ -467,7 +469,7 @@ module Cybertrain
 
     # The function's argument: `DISTINCT expr` under distinct (not for `*`).
     def aggregate_arg(expr)
-      @distinct && expr != "*" ? "DISTINCT #{expr}" : expr
+      @distinct && expr != "*" && !expr.start_with?("DISTINCT ") ? "DISTINCT #{expr}" : expr
     end
 
     # grouped_cell over two column names, both checked.
@@ -533,6 +535,17 @@ module Cybertrain
       Relation.append_binds(binds, write_binds__order)
       Relation.append_binds(binds, @having_binds)
       Relation.select_rows(sql, binds, statement_name__sql(Relation.aggregate_name(func)))
+    end
+
+    # grouped_cell's count where eager_load's joins repeat the records.
+    def grouped_records__sql(group)
+      id = OWN + Relation.quote_ident("id")
+      return grouped_cell("COUNT", group, "DISTINCT #{id}") unless windowed?
+
+      inner = select_sql("#{OWN}*", @order, @limit, @offset)
+      sub = Cybertrain::DB::Dialect.relation_subquery_alias
+      sql = "SELECT #{group.delete(OWN)} AS k, COUNT(*) AS n FROM (#{inner})#{sub} GROUP BY 1 ORDER BY 1"
+      Relation.select_rows(sql, binds, statement_name__sql("Count"))
     end
 
     # Grouped rows as Integers through Cast.int; the NULL and `""` groups,

@@ -196,6 +196,11 @@ test "where takes records, associations' names and subqueries" do
   assert_equal 1, Film.joins(:studio).where(studio: { name: "Acme" }, id: Film.where(year: 2001)).update_all(year: 1999)
   assert_equal [1999], Film.where(title: "Alpha").pluck_int(:year)
   assert_equal 1, Film.where(id: Film.where(title: "Gamma").select(:id)).delete_all
+  dotted = Film.joins(:critiques).where("critiques.stars" => 4..)
+  assert_equal Film.joins(:critiques).where(critiques: { stars: 4.. }).count, dotted.count
+  assert_equal 1, Film.where("films.title" => "Alpha").count
+  assert_equal Film.count, Film.eager_load(:critiques).count_by(:year).values.sum
+  assert_equal 1, Film.eager_load(:critiques).order(critiques: { stars: :desc }).limit(1).count_by(:year).values.sum
 end
 
 # MySQL's own: NULLS FIRST and NULLS LAST are written as an IS NULL term,

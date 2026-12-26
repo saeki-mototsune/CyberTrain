@@ -53,6 +53,9 @@ test "where and find_by normalize the value as the writer does" do
   assert_equal "find@example.com", User.find_by(email: "  FIND@example.com").email
   assert_equal 1, User.where(email: " Find@Example.com ").count
   assert_equal 1, User.where(email: ["find@example.com"]).count
+  assert_equal 1, User.where("users.email" => " Find@Example.com ").count
+  assert_equal "where: email takes a value, not Arel.sql; write where(Arel.sql(\"...\"))",
+               assert_raises("ArgumentError") { User.where(email: Arel.sql("LOWER('X')")) }
   assert_equal "x@y.z", User.normalize_value_for(:email, " X@Y.Z ")
   assert_equal " kept ", User.normalize_value_for(:note, " kept ")
 end

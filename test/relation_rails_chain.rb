@@ -540,6 +540,14 @@ test "eager_load preloads and joins, and still reads each record once" do
   assert_equal [1, 2, 3, 4], film_ids(page)
   assert_equal [1], film_ids(Film.joins(:studio, :critiques).eager_load(:studio, critiques: :critic).where(critiques: { stars: 5 }))
   assert_equal 5, Film.left_joins(:critiques).count
+  # The grouped count counts records too.
+  by_year = { "" => 1, "2001" => 2, "2002" => 1 }
+  assert_equal by_year, Film.eager_load(:critiques).count_by(:year)
+  assert_equal by_year, Film.eager_load(:critiques).order(id: :asc).limit(9).count_by(:year)
+  assert_equal({ "2001" => 1, "2002" => 1 }, Film.eager_load(:critiques).order(critiques: { stars: :desc }).limit(2).count_by(:year))
+  assert_equal by_year, Film.eager_load(:studio).count_by(:year)
+  assert_equal({ "2001" => 2 }, Film.eager_load(:critiques).having_sql("COUNT(DISTINCT films.id) > ?", [1]).count_by(:year))
+  assert_equal 3, Film.left_joins(:critiques).count_by(:year)["2001"]
   # Joins that find one row repeat nothing.
   one = Film.eager_load(:studio).order(studio: { name: :desc }).limit(2)
   refute one.to_sql.include?("DISTINCT")

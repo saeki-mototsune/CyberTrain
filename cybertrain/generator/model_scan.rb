@@ -439,6 +439,7 @@ module Cybertrain
         ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
         skip__batch sole take take! take_owner__rewrite third touch_all unwindow__find update update_columns__sql
         update_text__sql upsert_row__bulk
+        add_dotted__where grouped_records__sql
         hash inspect to_s then raise fail
       ]
 
