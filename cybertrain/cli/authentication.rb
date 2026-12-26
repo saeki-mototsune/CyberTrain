@@ -143,6 +143,7 @@ module Cybertrain
   module CLI
     module Authentication
       CLASS_LINE = "class ApplicationController < Cybertrain::Controller"
+      RAILS_CLASS_LINE = "class ApplicationController < ActionController::Base"
       ROUTE_MARK = "resource :session"
       # The password reset's routes, added after ROUTE_MARK's line to an app
       # whose routes have the sign-in but not these yet.
@@ -339,6 +340,14 @@ module Cybertrain
         end
       end
 
+      # The ApplicationController's class line in `source`, with the framework's
+      # base class under either name; "" without one.
+      def self.class_line(source)
+        return CLASS_LINE if source.include?(CLASS_LINE)
+
+        source.include?(RAILS_CLASS_LINE) ? RAILS_CLASS_LINE : ""
+      end
+
       # The paths it created (generate_with_result's `created`).
       def self.generate(root, invite_only = false, confirmable = false)
         generate_with_result(root, invite_only, confirmable).created
@@ -366,7 +375,7 @@ module Cybertrain
         unless File.exist?(controller_path)
           raise InvalidArgument, "#{controller_path} not found: run this inside a cybertrain app"
         end
-        if File.read(controller_path).index(CLASS_LINE).nil?
+        if class_line(File.read(controller_path)) == ""
           raise InvalidArgument, "#{controller_path} has no `#{CLASS_LINE}` line"
         end
 
@@ -870,7 +879,7 @@ module Cybertrain
           return false
         end
 
-        File.write(path, SourceEdit.insert_after_line(source, CLASS_LINE, "  #{INCLUDE_LINE}\n\n"))
+        File.write(path, SourceEdit.insert_after_line(source, class_line(source), "  #{INCLUDE_LINE}\n\n"))
         puts "insert app/controllers/application_controller.rb (#{INCLUDE_LINE})"
         warn_own_require_admin(source)
         true

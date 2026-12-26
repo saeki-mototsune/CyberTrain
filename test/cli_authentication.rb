@@ -432,6 +432,14 @@ test "only an include Authentication line counts, not a comment or another modul
   assert_equal false, Cybertrain::CLI::Authentication.included?("class A < B\n  include Authentication::X\nend\n")
 end
 
+test "an ApplicationController with Rails' base class takes the include too" do
+  Cybertrain::CLI::NewApp.create("railsbase", "{ path = \"../cybertrain\" }")
+  controller = "railsbase/app/controllers/application_controller.rb"
+  File.write(controller, "class ApplicationController < ActionController::Base\nend\n")
+  assert_equal true, Cybertrain::CLI::Authentication.add_to_application_controller(controller)
+  assert_equal "class ApplicationController < ActionController::Base\n  include Authentication\n\nend\n", read(controller)
+end
+
 test "ApplicationController that already defines require_authentication (0.4's block) is left alone" do
   Cybertrain::CLI::NewApp.create("legacy", "{ path = \"../cybertrain\" }")
   legacy = "class ApplicationController < Cybertrain::Controller\n  before_action :require_authentication\n\n  def require_authentication\n  end\nend\n"
