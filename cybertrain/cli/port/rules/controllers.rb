@@ -219,6 +219,12 @@ module Cybertrain
         define "controllers.helper_macro", :rewrite, :S, doc: "docs/guide/template-language.md",
           found: "`helper` with a block",
           write: "its methods in a module of `app/helpers`, or in the controller with `helper_method`"
+        define "controllers.helper_module", :rewrite, :S, doc: "docs/guide/template-language.md",
+          found: "`helper` with a module of a gem",
+          write: "delete the line, and write in `app/helpers` what the templates call of it: the module is not loaded here"
+        define "controllers.with_options", :rewrite, :S, doc: "docs/guide/requests.md",
+          found: "`with_options` with its block on one line",
+          write: "the block over several lines, a declaration on each and the `end` alone on the last"
         define "controllers.helper_method_target", :rewrite, :S, doc: "cybertrain/generator/controller_validation.rb",
           found: "`helper_method` of a method without a `def`",
           write: "a `def` with that name, which is what the generator looks for"
@@ -232,6 +238,9 @@ module Cybertrain
         define "controllers.rate_limit_option", :rewrite, :S, doc: "cybertrain/rate_limit.rb",
           found: "`rate_limit` with a store of the application's",
           write: "drop it: the counts are in `Cybertrain::Cache`, or in the process with `store: :memory`"
+        define "controllers.rate_limit_method", :rewrite, :S, doc: "cybertrain/rate_limit.rb",
+          found: "`rate_limit` with `by:`, `with:`, `if:` or `unless:` that is no method's name and no lambda",
+          write: "a method's name as a Symbol, or a lambda"
 
         # --- Answering
 

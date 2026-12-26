@@ -15,6 +15,8 @@ FILES = {
   "Gemfile" => %(gem "stripe"\ngem "paper_trail"\n),
   "Gemfile.lock" => "GEM\n  specs:\n    i18n (1.14.7)\n    paper_trail (16.0.0)\n    stripe (13.0.0)\n",
 
+  "app/helpers/tags_helper.rb" => "module TagsHelper\nend\n",
+  "app/helpers/admin/badges_helper.rb" => "module Admin\n  module BadgesHelper\n  end\nend\n",
   "config/routes.rb" => <<~'RUBY',
     Rails.application.routes.draw do #= draw
       root "posts#index"
@@ -276,6 +278,20 @@ FILES = {
       rate_limit to: 10, within: 60, by: -> { request.client_ip }, scope: "tags"
       rate_limit to: 10, within: 60, store: :memory
       rate_limit to: 10, within: 60, store: STORE #= rate_limit_option
+      rate_limit to: 10, within: 60, by: nil, if: :signed_in?, unless: proc { true }
+      rate_limit to: 10, within: 60, by: "ip" #= rate_limit_method
+      rate_limit to: 10, within: 60, with: "ip" #= rate_limit_method
+      rate_limit to: 10, within: 60, if: ENV["X"] #= rate_limit_method
+      rate_limit to: 10, within: 60, unless: [:signed_in?] #= rate_limit_method
+      with_options(only: :index) { before_action :load_two } #= with_options
+      with_options only: :index do |on| on.before_action :load_two #= with_options
+      end
+      with_options only: :index do
+        before_action :load_two
+      end
+      helper Webpacker::Helper #= helper_module
+      helper :all
+      helper "tags", TagsHelper, BadgesHelper
 
       def index
         @tags = Tag.order(:name) #= relation_ivar

@@ -63,6 +63,10 @@ module Cybertrain
           @roots.key?(name[/\A\w+/]) && !name.match?(ControllerScan::RAILS)
         end
 
+        # Whether some module or class of the application may be what name
+        # means there: `helper MailHelper` in `module Admin`.
+        def within?(name) = own?(name) || @entries.each_key.any? { |entry| entry.end_with?("::#{name}") }
+
         # The entry, its modules, then its parent's, as Ruby looks up a method.
         def lineage(entry)
           found = []
@@ -499,11 +503,14 @@ module Cybertrain
           when :protect_from_forgery then add("csrf", call) unless own_forgery?(options)
           when :wrap_parameters
             add("wrap_parameters", call) unless Ast.positional(call).first.is_a?(Prism::FalseNode)
-          when :helper then add("helper_macro", call) if Ast.block?(call)
+          when :helper then on_helper(call)
+          when :with_options then add("with_options", call) if Ast.block?(call) && !over_lines?(call.block)
           when :include then Ast.positional(call).each { |arg| included_module(arg) }
           when :included, :class_methods, :prepended then concern_block(call)
           when :rate_limit
             add("rate_limit_option", call) unless [nil, "cache", "memory"].include?(literal(options["store"]))
+            asked = options.values_at("by", "with", "if", "unless").compact
+            add("rate_limit_method", call) unless asked.all? { |value| method_or_closure?(value) }
           when :helper_method then on_helper_method(call)
           when :layout then on_layout(call, options)
           when :etag then add("etag_block", call) if call.block
@@ -538,10 +545,30 @@ module Cybertrain
         end
 
         def condition?(value)
-          case value
-          when Prism::SymbolNode, Prism::NilNode then true
-          when Prism::ArrayNode then value.elements.all? { |each| condition?(each) }
-          else closure?(value)
+          return value.elements.all? { |each| condition?(each) } if value.is_a?(Prism::ArrayNode)
+
+          method_or_closure?(value)
+        end
+
+        def method_or_closure?(value)
+          value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::NilNode) || closure?(value)
+        end
+
+        # gen reads the block a line at a time.
+        def over_lines?(block)
+          return true if block.body.nil?
+
+          first = block.body.location
+          block.opening_loc.start_line < first.start_line && first.end_line < block.closing_loc.start_line
+        end
+
+        def on_helper(call)
+          add("helper_macro", call) if Ast.block?(call)
+          Ast.positional(call).each do |arg|
+            next unless arg.is_a?(Prism::ConstantReadNode) || arg.is_a?(Prism::ConstantPathNode)
+
+            name = arg.slice.delete_prefix("::")
+            add("helper_module", call, name) unless @index.within?(name)
           end
         end
 
