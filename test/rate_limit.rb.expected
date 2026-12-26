@@ -28,4 +28,5 @@ ok   a with: method that renders nothing is followed by the 429
 ok   if: false skips the limit; unless: true skips it
 ok   two limits with name: on one action count apart
 ok   a cache-store limit inherited from a parent counts each controller apart
-30 tests, 159 assertions, 0 failures
+ok   a limit may follow a skip of a callback that the class's concern declares later
+31 tests, 163 assertions, 0 failures

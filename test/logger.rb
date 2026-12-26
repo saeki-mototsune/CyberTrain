@@ -76,4 +76,41 @@ test "an unrecognized level falls back to :info instead of raising" do
   assert_equal "#{T} INFO still works\n", sink.string
 end
 
+test "a block gives the message, and runs only at a level that is written" do
+  sink = StringIO.new
+  logger = Cybertrain::Logger.new(sink)
+  ran = 0
+  logger.debug { ran += 1; "hidden" }
+  assert_equal 0, ran
+  logger.info { ran += 1; "counted #{ran}" }
+  logger.warn { "b" }
+  logger.error { "c" }
+  logger.fatal { "d" }
+  assert_equal "#{T} INFO counted 1\n#{T} WARN b\n#{T} ERROR c\n#{T} FATAL d\n", sink.string
+end
+
+test "beside a block, the argument is not written, as in Rails" do
+  sink = StringIO.new
+  logger = Cybertrain::Logger.new(sink)
+  logger.info("billing") { "charged" }
+  assert_equal "#{T} INFO charged\n", sink.string
+end
+
+test "what a block answers is written as a String" do
+  sink = StringIO.new
+  logger = Cybertrain::Logger.new(sink)
+  logger.info { 12 }
+  logger.info { nil }
+  logger.info(12)
+  assert_equal "#{T} INFO 12\n#{T} INFO \n#{T} INFO 12\n", sink.string
+end
+
+test "debug? and the others say whether the level is written" do
+  logger = Cybertrain::Logger.new(StringIO.new, :warn)
+  assert_equal [false, false, true, true, true],
+               [logger.debug?, logger.info?, logger.warn?, logger.error?, logger.fatal?]
+  logger.level = :debug
+  assert_equal true, logger.debug?
+end
+
 Cybertrain::Test.run!

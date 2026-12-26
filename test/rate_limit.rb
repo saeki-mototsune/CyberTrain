@@ -202,6 +202,42 @@ class DeltaController < CountedBase
   end
 end
 
+# The body of a generated SessionsController whose concern requires a
+# sign-in: gen/concerns.rb declares require_login once the classes are
+# loaded, after the skip and the limit below. The test declares both.
+class SkippingController < Cybertrain::Controller
+  allow_unauthenticated_access only: :create
+
+  def create
+    render plain: "opened"
+  end
+
+  def show
+    render plain: "shown"
+  end
+
+  def require_authentication
+    head :forbidden
+  end
+
+  def run_callback(name)
+    case name
+    when :require_authentication then require_authentication
+    else super
+    end
+  end
+end
+
+def skipping_status(action)
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new("POST", "/skipping", {}, ""))
+  if action == :create
+    SkippingController.new(ctx).process(:create) { |c| c.create }
+  else
+    SkippingController.new(ctx).process(:show) { |c| c.show }
+  end
+  ctx.response.status
+end
+
 def own_limit(index)
   Cybertrain::RateLimit.all[LoginsController::FIRST_LIMIT + index]
 end
@@ -596,6 +632,18 @@ test "a cache-store limit inherited from a parent counts each controller apart" 
   assert_equal "delta", client.post("/delta").body
   assert_equal 429, client.post("/gamma").status
   assert_equal 429, client.post("/delta").status
+end
+
+test "a limit may follow a skip of a callback that the class's concern declares later" do
+  fresh_client(1000)
+  SkippingController.rate_limit(to: 1, within: 60, only: :create, store: :memory)
+  SkippingController.concern_insert_at(0, 0)
+  SkippingController.before_action :require_authentication
+  SkippingController.concern_insert_done
+  assert_equal 200, skipping_status(:create)
+  assert_equal 429, skipping_status(:create)
+  assert_equal 403, skipping_status(:show)
+  assert_equal 403, skipping_status(:show)
 end
 
 Cybertrain::Test.run!

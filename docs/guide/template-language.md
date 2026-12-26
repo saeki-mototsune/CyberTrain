@@ -475,29 +475,32 @@ another:
 
 ```ruby
 class AdminController < ApplicationController
-  layout "print", only: [:receipt]      # app/views/layouts/print.html.erb
   layout :choose_layout                 # a method: a name, false for none, nil for the parent's
 
   private
 
-  def choose_layout = request.header("Turbo-Frame").to_s.empty? ? "application" : "frame"
+  def choose_layout
+    return "print" if action_name == "receipt"   # app/views/layouts/print.html.erb
+
+    request.header("Turbo-Frame").to_s.empty? ? nil : "frame"
+  end
 end
 ```
 
 `layout "admin"` alone names one layout for every action. `spin run gen`
-reads the `layout` lines (a quoted name, `false`, or a method's Symbol,
-with `only:` / `except:`) and writes the controller's
-`controller_layout(action)`. The declarations are tried in order and **the
-first that applies wins** (Rails lets a later one replace an earlier one);
-a concern's lines count at its `include`. `render layout: "x"` uses
+reads the `layout` line (a quoted name, `false`, a method's Symbol,
+a lambda or `nil`, with `only:` / `except:`) and writes the controller's
+`controller_layout(action)`. **The last line alone counts**, as in Rails: an
+action that its `only:` or `except:` leaves out has the parent's layout, and
+so has `layout nil`. A concern's lines count at its `include`. `render layout: "x"` uses
 `layouts/x` for one call and `render layout: false` none; a leading `layouts/`
 is accepted (`layout "layouts/x"` is `layouts/x`). A `layout` line or
 `render layout:` that names a layout that does not exist raises
 `Cybertrain::MissingTemplate` (`"missing layout layouts/x for AdminController"`,
 a class distinct from `Cybertrain::Template::MissingTemplate`); only the
 default `application` layout is optional (an action renders bare without it). Only html is
-rendered in a layout; another format's template renders without one. Any
-other `layout` argument (`nil`, a lambda, a constant) is refused by gen.
+rendered in a layout; another format's template renders without one. gen
+refuses a constant, an `if:`, and a `layout` line in a class method.
 
 ### Partials and `render`
 

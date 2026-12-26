@@ -27,7 +27,7 @@ end
 
 class ApplicationController
   # Stamped (include Stamped at app/controllers/application_controller.rb:8)
-  concern_insert_at(1, 1)
+  concern_insert_at(1, 1, 0)
   after_action :stamp_response
   concern_insert_done
 end
@@ -41,13 +41,13 @@ class GatedController
   def self.audit_limit(...) = AdminGate.audit_limit(...)
 
   # AdminGate (include AdminGate at app/controllers/gated_controller.rb:5)
-  concern_insert_at(1, 0)
+  concern_insert_at(1, 0, 0)
   before_action :require_admin
   helper_method :admin?
-  after_action { |c| c.response.set_header(gate_header("Per-Page"), per_page.to_s) }
+  after_action :after_action_l12__admin_gate
   concern_insert_done
   # Auditing (include Auditing at app/controllers/gated_controller.rb:6)
-  concern_insert_at(3, 0)
+  concern_insert_at(3, 0, 0)
   before_action :audit
   layout "audit", except: [:show]
   concern_insert_done

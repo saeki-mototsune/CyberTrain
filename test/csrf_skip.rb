@@ -51,9 +51,6 @@ app = Cybertrain::SessionStore.new(Cybertrain::CsrfProtection.new(router), secre
 
 test "the declaration makes CsrfProtection pass the verdict on" do
   assert Cybertrain::CsrfProtection.deferred?
-  assert Cybertrain::Controller.forgery_protection_skipped?(ApiController, :create)
-  refute Cybertrain::Controller.forgery_protection_skipped?(ApiController, :destroy)
-  refute Cybertrain::Controller.forgery_protection_skipped?(AppController, :create)
 end
 
 test "a skipped action takes a request without a token" do

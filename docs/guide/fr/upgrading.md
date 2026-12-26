@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 91f1e10a7e42754b7087a8c23be5527d26213967f757440a8ef7f9a2178dfe78
+source_sha256: b317929175b2de52169ccdef9be6f5dd768daa3a32b1970e45f4160fc5f0594c
 ---
 # Mise à jour
 
@@ -196,6 +196,27 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 - `cybertrain gen` est nouveau&nbsp;: il réécrit `gen/` sans Spinel, ce que `cybertrain check` demande après une modification d’une route ou d’un modèle.
 - `cybertrain test` sort avec le code 2 et `preview unavailable: <reason>` quand CRuby ne peut pas exécuter les tests, par exemple quand Ruby ne peut pas charger `fiddle` (`cybertrain doctor` dit comment l’obtenir). `--compiled` n’en a pas besoin.
 - Les tests système appliquent maintenant `max_body_bytes` et `body_limits` de l’application&nbsp;; leur serveur acceptait des corps jusqu’à 10&nbsp;Mio, quelle que soit la valeur de `max_body_bytes`. Un test système qui envoie plus que votre réglage reçoit une 413, comme en production&nbsp;: augmentez le réglage, ou envoyez moins.
+
+### Depuis 0.6.1&nbsp;: contrôleurs
+
+Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_action`, les lambdas, `if:` et `unless:`, `only: :show`, `ActionController::Base` ([Callbacks](requests.md#callbacks)). Ce que vous avez écrit pour 0.6 fonctionne presque toujours sans changement. Cherchez toutefois ce qui suit, car certaines lignes ont maintenant le sens qu’elles ont dans Rails&nbsp;:
+
+<!-- list: points -->
+- **Plusieurs `after_action` s’exécutent en commençant par le dernier déclaré.** Là où l’ordre compte, inversez les lignes.
+- **Un callback déclaré de nouveau remplace la ligne précédente** de sa classe ou d’un parent, avec ses options et sa place&nbsp;; auparavant, les deux s’exécutaient. Pour deux groupes d’actions, écrivez une seule ligne avec les deux, ou donnez deux noms aux méthodes.
+- **Une String dans `only:` et `except:` nomme une action**, comme un Symbol&nbsp;; auparavant, elle n’en désignait aucune. Deux sortes de lignes cessent donc de protéger une action&nbsp;: `skip_before_action :auth, only: %w[edit]` exécutait `auth` pour `edit` et ne le fait plus, et `before_action :auth, except: %w[show]` l’exécutait pour `show` et ne le fait plus. À l’inverse, `before_action :auth, only: %w[show]` ne s’exécutait jamais, et s’exécute maintenant. Cherchez `%w[` et les guillemets sur les lignes de callbacks et de skips.
+- **Un callback déclaré de nouveau sous un skip s’exécute.** Après `skip_before_action :auth`, un `before_action :auth, only: :edit` plus bas ou dans une sous-classe n’avait aucun effet.
+- **Seule la dernière ligne `layout` compte**&nbsp;; auparavant, c’était la première qui s’appliquait. Écrivez un seul `layout :choose_layout` à la place de plusieurs lignes. `layout nil` est le layout du parent, et gen refuse `layout` dans une méthode de classe.
+- **`only: []` sur un skip n’écarte rien**&nbsp;; il écartait le callback pour toutes les actions. Cela vaut aussi pour `allow_unauthenticated_access` et `skip_forgery_protection`. gen refuse une méthode de classe qui transmet sa propre valeur par défaut, `def self.allow_unauthenticated_access(only: [], except: [])`, que le générateur de 0.4 écrivait&nbsp;: écrivez `only: nil, except: nil`. Il ne peut pas voir qu’un `*actions` est vide&nbsp;: n’y mettez pas de `only:`.
+- **Un skip qui ne trouve pas son callback est refusé.** Si rien ne déclare le callback&nbsp;: supprimez la ligne, ou ajoutez `raise: false`. Si le skip est écrit au-dessus de la déclaration&nbsp;: écrivez-le au-dessous. Si le callback est déjà écarté pour toutes les actions&nbsp;: supprimez le second skip. C’est souvent un `allow_unauthenticated_access` dans un contrôleur dont le parent l’a déjà.
+- **Une erreur qu’aucun `rescue_from` ne prend a son propre statut**&nbsp;: `RecordNotFound` donne une 404 avec `public/404.html`, `RecordInvalid` une 422 et `StaleObjectError` une 409, et non plus une 500, et aucune n’est signalée comme une erreur. Le `rescue_from Cybertrain::RecordNotFound` généré peut rester ou disparaître.
+- **La vérification CSRF est le premier callback du contrôleur.** Avec un `skip_forgery_protection` quelque part dans l’application, un `prepend_before_action` s’exécute avant elle, même pour une requête dont le jeton est faux. Déclarez avec `before_action` ce qui ne doit pas le faire. Un envoi direct avec un jeton faux donne alors une 403. La vérification garde cette place où que se trouve `protect_from_forgery`, sauf si cette ligne a un `if:` ou un `unless:`&nbsp;: elle s’exécute alors à la ligne, comme toujours dans Rails.
+- **Un bloc s’exécute en tant que contrôleur.** Celui qui appelle une méthode de classe par son seul nom a besoin de `self.class.per_page`. `{ |c| c.do_thing }` fonctionne comme avant.
+- **Un bloc de `rescue_from` à un seul paramètre reçoit l’erreur**, et non le contrôleur. `{ |c, e| ... }` fonctionne comme avant. Une méthode nommée par `with:` qui a un paramètre reçoit l’erreur aussi.
+- Les `class_methods` d’un concern qui déclarent des callbacks ne faisaient rien&nbsp;; elles les déclarent maintenant dans le contrôleur qui les appelle. Vérifiez que c’est ce que vous voulez.
+- gen refuse ce qu’il laissait passer&nbsp;: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, un `if:` qui n’est ni un Symbol ni une lambda, `etag` dans le corps de la classe, la déclaration d’un concern en dehors de `included do`, et un `layout :name` ou un `allow_browser block: :name` dont la méthode n’existe pas. Écrivez les noms en toutes lettres, ou une méthode.
+- `def new_action` reste valable. Ne définissez pas à la fois cette méthode et `def new` dans une classe, et ne définissez ni `verify_authenticity_token`, ni `handle_unverified_request`, ni `protect_against_forgery?`, ni `verified_request?`&nbsp;: gen les refuse, car rien ne les appelle.
+- `ActionController` et `Rails` sont maintenant des modules du framework. Renommez une classe ou un module à vous qui porte l’un de ces noms.
 
 ### Depuis 0.6.1&nbsp;: environnements
 

@@ -33,17 +33,21 @@ what to write instead.
 | `pluck`, `maximum`, `sum`, `group(...).sum` | one method, any type | the type is in the name: `pluck_int`, `maximum_int`, `sum_float_by` | models guide, "Querying beyond `where`"; D44, D45; [example](#typed-readers) | test/pluck.rb, test/aggregates.rb |
 | STI: a row whose `type` names no subclass | raises `ActiveRecord::SubclassNotFound` | read as the table's model, as a nil `type` is | models guide, "Single table inheritance"; D164; [example](#an-unknown-sti-type) | test/model_sti.rb |
 | `encrypts :col` | `deterministic: true` makes the column searchable; `update_all`, `insert_all` and `upsert_all` encrypt, `pluck` decrypts; the keys are in the credentials, and a missing one raises at the first use; the attribute is added to `filter_parameters` | string and text columns, no options; `where`, `find_by`, `update_all`, `increment` and the bulk writes raise `ArgumentError`, `uniqueness` stops `spin run gen`, and `pluck` answers the stored payload; an empty stored cell reads as `""` (Rails raises); boot fails without `CYBERTRAIN_ENCRYPTION_KEY`; Rails' payloads are not readable; `filter_parameters` is yours to extend | models guide, "Encrypted columns"; D49; [example](#encrypted-columns) | test/gen_models_compiles.rb, test/gen_models.rb (options, `uniqueness`), test/encryptor.rb (the payload), test/boot_encryption.rb |
-| `where(col: a..b)` with Dates on a datetime column, `record.starts_at = date` | a Date is midnight in `Time.zone` | a Date is midnight in UTC; an Array of Ranges raises | models guide, "Datetimes and `db normalize`"; D43, D263; [example](#ranges) | test/relation_rails_where.rb, test/cast_types.rb |
-| `order(...)` | a column, or a function of one argument; other text raises `ActiveRecord::UnknownAttributeReference` unless `Arel.sql` marks it | the same, and the error is `ArgumentError`; request data goes through an allowlist | models guide, "Ordering"; D263; [example](#order) | test/relation_rails_chain.rb |
-| `includes(:author).references(:author)` | joins the table, so that a condition may name it | `includes` never joins and `references` changes nothing; `eager_load(:author)` joins and preloads | associations guide, "Preloading with `includes`"; D263; [example](#includes-and-references) | test/relation_rails_chain.rb |
-| `find_each`, `find_in_batches` | without a block an Enumerator | without a block `ArgumentError`; `in_batches` takes none too | models guide, "Conditions and finders"; D263; [example](#batches) | test/relation_rails_writes.rb |
-| `upsert(row, ...)`, `insert_all` | answer an `ActiveRecord::Result` | `upsert` answers the number of rows written; the bulk writes and `insert` answer an Array of Hashes | models guide, "Bulk writes"; D263; [example](#upsert) | test/relation_rails_writes.rb, test/bulk_writes.rb |
-| `before_action { ... }`, `before_save { ... }` | the block runs with `self` as the controller or record | the block takes it: `before_action { \|c\| c.authenticate }` | how-it-works; D8; [example](#callback-blocks) | test/controller.rb, test/controller_order.rb, test/model.rb |
-| `def new` in a controller | an action | `def new_action` (the generated routes call the action by that name) | how-it-works; [example](#the-new-action) | test/gen_routes.rb, test/controller.rb |
+| `where(col: a..b)` with Dates on a datetime column, `record.starts_at = date` | a Date is midnight in `Time.zone` | a Date is midnight in UTC; an Array of Ranges raises | models guide, "Datetimes and `db normalize`"; D43, D265; [example](#ranges) | test/relation_rails_where.rb, test/cast_types.rb |
+| `order(...)` | a column, or a function of one argument; other text raises `ActiveRecord::UnknownAttributeReference` unless `Arel.sql` marks it | the same, and the error is `ArgumentError`; request data goes through an allowlist | models guide, "Ordering"; D265; [example](#order) | test/relation_rails_chain.rb |
+| `includes(:author).references(:author)` | joins the table, so that a condition may name it | `includes` never joins and `references` changes nothing; `eager_load(:author)` joins and preloads | associations guide, "Preloading with `includes`"; D265; [example](#includes-and-references) | test/relation_rails_chain.rb |
+| `find_each`, `find_in_batches` | without a block an Enumerator | without a block `ArgumentError`; `in_batches` takes none too | models guide, "Conditions and finders"; D265; [example](#batches) | test/relation_rails_writes.rb |
+| `upsert(row, ...)`, `insert_all` | answer an `ActiveRecord::Result` | `upsert` answers the number of rows written; the bulk writes and `insert` answer an Array of Hashes | models guide, "Bulk writes"; D265; [example](#upsert) | test/relation_rails_writes.rb, test/bulk_writes.rb |
+| `before_save { ... }`, and a model's other callbacks with a block | the block runs with `self` as the record | the block takes it: `before_save { \|order\| order.normalize }` | how-it-works; D8; [example](#callback-blocks) | test/model.rb |
+| A controller's block or lambda that reads a local variable around it | a closure | refused by gen, which makes a method of the block; write a method, or keep the value in a constant | requests guide, "Callbacks"; D262; [example](#closures-in-a-controller) | test/gen_closure_lift.rb |
+| `Time.use_zone(zone) { ... }`, `Time.zone = zone` | another zone for the block, or for the request | neither exists: `Time.zone` is one zone for every request, set by `c.time_zone`. Pass a user's own zone where it is used, with `zone:` or `in_time_zone` | models guide, "A zone for each record"; D81; [example](#a-zone-for-each-user) | test/zoned_time.rb, test/clock.rb |
+| `ActionController::API` | no session unless the application adds it | the session, the cookies and the views are there; no CSRF check, as in Rails, so a controller that signs people in by the session declares `protect_from_forgery` | configuration guide; D127, D263; [example](#api-controllers) | test/controller_declarations_rails.rb |
+| `protect_from_forgery` below a `before_action` | the check runs where the line stands, unless `prepend: true` | without a condition the check runs before the other callbacks wherever the line stands, so the ones above it never see the session of a request that failed it; with `if:` or `unless:` it runs where the line stands, and gen refuses `:null_session` and `:reset_session` there below a callback | configuration guide; D127; [example](#where-the-csrf-check-runs) | test/controller_declarations_rails.rb |
+| `before_action :x, only: []` | runs for no action | runs for every action, so that an empty list never leaves an action unguarded; on a skip, `only: []` skips nothing, as in Rails | requests guide, "Callbacks"; D127; [example](#an-empty-only) | test/controller_declarations_rails.rb |
+| An error that nothing rescues | the status `rescue_responses` gives it, or 500 | the same statuses (404, 406, 409, 422, 429, 400), but a failed CSRF token is 403, not 422 | requests guide, "Callbacks"; D263; [example](#error-statuses) | test/controller_declarations_rails.rb |
+| `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D263; [example](#json-bodies) | test/controller_declarations_rails.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
 | `generates_token_for :x do ... end` | the block runs with `self` as the record; the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the block takes the record; the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
-| `allow_browser block:` | a lambda or a method's name | a method's name | requests guide, "Old browsers"; D256; [example](#old-browsers) | test/allow_browser.rb |
-| `layout "x"` declared twice | the last wins | the first declaration that applies wins | template language, "Per-controller layouts"; [example](#layouts) | test/controller_views.rb |
 | `params.expect` | the value itself for `expect(:id)` and `expect(tags: [])`, `Parameters` for a level, an Array for several keys; `[[:body]]` for a list of records; a file by its own key | one key a call; a `Hash` with String keys, also for a bare key (`{"id" => "3"}`) and a list; a form's indexed records take single brackets (`[:body]`), and `[[:body]]`, `article: :title` and a second key raise `ArgumentError`; a file by its own key is read with `params.upload` (`expect` answers 400 for it). No `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; [example](#paramsexpect) | test/params.rb |
 | `session[:key] = value` | any marshalled object | Strings only | requests guide, "Cookies and the session"; [example](#the-session) | test/session.rb |
 | `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively, `^` and `$` as anchors | configuration guide; [example](#filtered-parameters) | test/middleware.rb |
@@ -212,20 +216,6 @@ generates_token_for :email_confirmation, expires_in: 24.hours do |user|
 end
 ```
 
-### Old browsers
-
-```ruby
-# Rails
-allow_browser versions: :modern, block: -> { redirect_to upgrade_path }
-
-# CyberTrain
-allow_browser versions: :modern, block: :old_browser
-
-def old_browser
-  redirect_to upgrade_path
-end
-```
-
 ### Encrypted columns
 
 ```ruby
@@ -320,44 +310,102 @@ id = Order.upsert_all([{ number: "A-1", title: "Hi" }], unique_by: :number, retu
 
 ```ruby
 # Rails
-before_action(only: [:show]) { set_order }
 before_save { self.title = title.strip }
 
-# CyberTrain: a method the block calls on `c` must be public
-before_action(only: [:show]) { |c| c.set_order }
+# CyberTrain
 before_save { |order| order.title = order.title.strip }
 ```
 
-A callback named by a Symbol (`before_action :set_order`) is written as in
-Rails, and the method may stay private.
+A callback named by a Symbol (`before_save :strip_title`) is written as in
+Rails, and so are a controller's callbacks, with a block or without.
 
-### The `new` action
+### Closures in a controller
 
 ```ruby
 # Rails
-def new
-  @order = Order.new
+def self.require_role(role, **options)
+  before_action(**options) { head :forbidden unless current_user.role == role }
 end
+require_role "editor", only: :update
 
-# CyberTrain: the route, the view and `render :new` keep the name
-def new_action
-  @order = Order.new
+# CyberTrain
+before_action :require_editor, only: :update
+
+def require_editor
+  head :forbidden unless current_user.role == "editor"
 end
 ```
 
-### Layouts
+### A zone for each user
 
 ```ruby
-# Rails: the last line replaces the first
-layout "application"
-layout "admin"
+# Rails
+Time.use_zone(user.time_zone) { user.orders.where(created_at: Time.current.all_day) }
 
-# CyberTrain: keep the line that won
-layout "admin"
+# CyberTrain
+now = Time.current
+day = [now.beginning_of_day(zone: user.time_zone), now.end_of_day(zone: user.time_zone)]
+user.orders.where_between(:created_at, day[0], day[1])
 ```
 
-Lines with conditions add up here, so the narrow one goes first:
-`layout "print", only: [:receipt]`, then `layout "admin"`.
+### API controllers
+
+```ruby
+# Rails, which has no session here
+class Api::BaseController < ActionController::API
+end
+
+# CyberTrain, when the controller reads the session
+class Api::BaseController < ActionController::API
+  protect_from_forgery with: :exception
+end
+```
+
+### Where the CSRF check runs
+
+```ruby
+class ApplicationController < ActionController::Base
+  before_action :load_user
+
+  # Rails: load_user has run, from the visitor's session. CyberTrain: it has not.
+  protect_from_forgery with: :null_session
+
+  # Both: load_user has run, so the condition can read what it set.
+  protect_from_forgery with: :exception, unless: :token_user?
+
+  # CyberTrain refuses this line without prepend: true, and token_user? then
+  # reads the request, not what load_user sets.
+  protect_from_forgery with: :null_session, unless: :token_user?, prepend: true
+end
+```
+
+### An empty `only:`
+
+```ruby
+# Rails: check never runs. CyberTrain: it runs for every action
+before_action :check, only: []
+
+# In both, for no action: no line at all
+```
+
+### Error statuses
+
+```ruby
+# Rails: a failed CSRF token answers 422. CyberTrain: 403, unless the application says otherwise
+rescue_from ActionController::InvalidAuthenticityToken do
+  head :unprocessable_entity
+end
+```
+
+### JSON bodies
+
+```ruby
+# Rails, for the body {"title": "Hi"}
+params.require(:article).permit(:title)
+
+# CyberTrain
+params.permit(:title)
+```
 
 ### The session
 

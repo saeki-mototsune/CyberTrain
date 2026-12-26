@@ -29,7 +29,7 @@ test "a field the action's list does not have" do
   assert_equal ["#{FORM}:22 warning form-field-dropped: this field sends article[cover_filename] to #{BOTH}, and " \
                 "nothing there reads it"], app.findings
   fix = app.report.findings.first.fixes.first
-  assert_equal "add :cover_filename to the list at #{CONTROLLER}:113", fix.description
+  assert_equal "add :cover_filename to the list at #{CONTROLLER}:112", fix.description
   app.change(CONTROLLER, [LIST, "params.require(:article).permit(:title, :body, :cover_filename)"])
   assert_silent app
 end
@@ -59,7 +59,7 @@ test "a list's field and a value's, each permitted as the other" do
                 "this field sends article[body][] to #{BOTH} as a list, and it is permitted as one value: it is dropped",
                 "this field sends article[title] to #{BOTH} as one value, and it is permitted as a list: it is dropped"],
                app.report.findings.map(&:message)
-  assert_equal "write body: [] in the list at #{CONTROLLER}:113", app.report.findings[1].fixes.first.description
+  assert_equal "write body: [] in the list at #{CONTROLLER}:112", app.report.findings[1].fixes.first.description
 end
 
 test "nested attributes, and those the list leaves out" do
@@ -96,6 +96,14 @@ test "read by a callback, a parent, a concern or a method of theirs" do
   assert_silent form(name, nil, CONTROLLER => ["  # GET /articles/1/cover", "  before_action :size, only: [:create]\n  # GET /articles/1/cover"],
                                 "app/controllers/application_controller.rb" => ["  private\n",
                                                                                 "  private\n\n  def size = #{read}\n"])
+  ["before_action -> { #{read} }, only: :create", "around_action :admin?, :size, only: \"create\"",
+   "before_action :admin?, if: -> { #{read} }", "after_action :admin?, unless: [:desktop?, :size]", "prepend_before_action :size",
+   "with_options if: :size do |on|\n    on.before_action :admin?\n  end",
+   "def self.sized(**options) = before_action(:size, **options)\n  sized only: :create"].each do |line|
+    app = form(name, nil, CONTROLLER => ["  # GET /articles/1/cover", "  #{line}\n  # GET /articles/1/cover"],
+                          "app/controllers/application_controller.rb" => ["  private\n", "  private\n\n  def size = #{read}\n"])
+    assert_equal [line, []], [line, app.findings]
+  end
   app = form(name, nil, CONTROLLER => ["  # GET /articles/1/cover", "  before_action :size, only: [:index]\n  # GET /articles/1/cover"],
                         "app/controllers/application_controller.rb" => ["  private\n", "  private\n\n  def size = #{read}\n"])
   assert_equal ["form-field-dropped"], app.report.findings.map(&:rule)
@@ -174,7 +182,7 @@ end
 
 test "a permitted name the record has no attribute for" do
   app = list("params.require(:article).permit(:titel, :body)", FORM => ["    <%= f.text_field :title %>\n", ""])
-  assert_equal ["#{CONTROLLER}:113 warning params-unassignable: Article has no attribute \"titel\": it raises when " \
+  assert_equal ["#{CONTROLLER}:112 warning params-unassignable: Article has no attribute \"titel\": it raises when " \
                 "a request sends it"], app.findings
   assert_silent app.repair
   assert app.text(CONTROLLER).include?("permit(:title, :body)")
@@ -204,7 +212,7 @@ test "a permitted name no form sends, when asked for" do
   app = list("params.require(:article).permit(:title, :body, :cover_key)")
   assert_silent app
   app.enable("params-never-sent")
-  assert_equal ["#{CONTROLLER}:113 warning params-never-sent: no form sends article[cover_key], which is permitted here"],
+  assert_equal ["#{CONTROLLER}:112 warning params-never-sent: no form sends article[cover_key], which is permitted here"],
                app.findings
   assert_silent app.change(FORM, ->(text) { "#{text}<form></form>" })
   assert_silent CheckApp.of("blog").enable("params-never-sent")

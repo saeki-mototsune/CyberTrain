@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 0d5a96c36df6b222cc327a4ebd9f9629ae231e38cc5fe08c3c89c277e2358f40
+source_sha256: eca7685d448ed2b8392edc4fffe2c7ed7a85ef259ef44b64ea5cae00372f6a8a
 ---
 # Cybertrain 模板语言参考
 
@@ -474,16 +474,19 @@ card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", v
 
 ```ruby
 class AdminController < ApplicationController
-  layout "print", only: [:receipt]      # app/views/layouts/print.html.erb
   layout :choose_layout                 # 一个方法：名称，false 表示不用，nil 表示父类的
 
   private
 
-  def choose_layout = request.header("Turbo-Frame").to_s.empty? ? "application" : "frame"
+  def choose_layout
+    return "print" if action_name == "receipt"   # app/views/layouts/print.html.erb
+
+    request.header("Turbo-Frame").to_s.empty? ? nil : "frame"
+  end
 end
 ```
 
-单独的 `layout "admin"` 为所有动作指定一个布局。`spin run gen` 读取 `layout` 行（带引号的名称、`false` 或方法的 Symbol，可带 `only:` / `except:`），并写出控制器的 `controller_layout(action)`。声明按顺序尝试，**第一个适用的胜出**（Rails 中后面的声明会替换前面的）；concern 的行在其 `include` 处计入。`render layout: "x"` 在一次调用中使用 `layouts/x`，`render layout: false` 则不用布局；开头的 `layouts/` 是被接受的（`layout "layouts/x"` 就是 `layouts/x`）。指向不存在布局的 `layout` 行或 `render layout:` 会抛出 `Cybertrain::MissingTemplate`（`"missing layout layouts/x for AdminController"`，与 `Cybertrain::Template::MissingTemplate` 是不同的类）；只有默认的 `application` 布局是可选的（此时动作不带布局渲染）。只有 html 在布局中渲染；其他格式的模板不带布局渲染。其他任何 `layout` 参数（`nil`、lambda、常量）都会被 gen 拒绝。
+单独的 `layout "admin"` 为所有动作指定一个布局。`spin run gen` 读取 `layout` 行（带引号的名称、`false`、方法的 Symbol、lambda 或 `nil`，可带 `only:` / `except:`），并写出控制器的 `controller_layout(action)`。与 Rails 一样，**只有最后一行有效**：被它的 `only:` 或 `except:` 排除的动作使用父类的布局，`layout nil` 也是如此。concern 的行在其 `include` 处计入。`render layout: "x"` 在一次调用中使用 `layouts/x`，`render layout: false` 则不用布局；开头的 `layouts/` 是被接受的（`layout "layouts/x"` 就是 `layouts/x`）。指向不存在布局的 `layout` 行或 `render layout:` 会抛出 `Cybertrain::MissingTemplate`（`"missing layout layouts/x for AdminController"`，与 `Cybertrain::Template::MissingTemplate` 是不同的类）；只有默认的 `application` 布局是可选的（此时动作不带布局渲染）。只有 html 在布局中渲染；其他格式的模板不带布局渲染。gen 会拒绝常量、`if:` 以及类方法中的 `layout` 行。
 
 ### 局部模板与 `render`
 

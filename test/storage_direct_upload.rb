@@ -41,10 +41,11 @@ def md5(data) = Base64.strict_encode64(OpenSSL::Digest::MD5.digest(data))
 
 def blob_count = Cybertrain::DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM active_storage_blobs") }[0]["n"].to_i
 
-def post_blob(body)
+def post_blob(body, forgery_failed = false)
   request = Cybertrain::Request.new("POST", "/rails/active_storage/direct_uploads",
                                     { "host" => "example.test", "content-type" => "application/json" }, body)
   ctx = Cybertrain::Context.new(request)
+  ctx.forgery_failed = forgery_failed
   Cybertrain::Storage::DirectUploads.new(NotFoundApp.new).call(ctx)
   ctx.response
 end
@@ -234,6 +235,14 @@ end
 test "file_field direct_upload: true carries Rails' data-direct-upload-url" do
   html = render_form("<%= form_with model: user, url: \"/u\" do |f| %><%= f.file_field :avatar, direct_upload: true %><% end %>")
   assert_includes html, "<input type=\"file\" name=\"user[avatar]\" id=\"user_avatar\" data-direct-upload-url=\"/rails/active_storage/direct_uploads\">"
+end
+
+test "a failed CSRF token that a controller's skip made CsrfProtection pass on is a 403 here" do
+  before = blob_count
+  response = post_blob(describe("a.png", "image/png", PNG), true)
+  assert_equal 403, response.status
+  assert_equal "Invalid authenticity token", response.body
+  assert_equal before, blob_count
 end
 
 Cybertrain::Test.run!

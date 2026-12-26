@@ -173,6 +173,7 @@ module Cybertrain
           when "spawn" then "ruby.process" if [nil, "Process"].include?(Ast.receiver(node)) && node.arguments
           when "define" then "ruby.data_define" if Ast.receiver(node) == "Data"
           when "month", "year" then "ruby.calendar_duration" if node.receiver.is_a?(Prism::IntegerNode)
+          when "use_zone", "zone=" then "ruby.use_zone" if Ast.receiver(node)&.delete_prefix("::") == "Time"
           when "on_load" then "ruby.rails_patch" if Ast.receiver(node) == "ActiveSupport"
           when "prepend", "include" then "ruby.rails_patch" if Ast.receiver(node)&.match?(RAILS)
           else zoned(node, name)

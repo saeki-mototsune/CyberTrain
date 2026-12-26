@@ -1,0 +1,32 @@
+ok   every signature is read, on one or several lines
+ok   a class method's declarations are read in every form of def
+ok   a name gen cannot see is refused with its line and what to write
+ok   a declaration that does not start its statement is refused
+ok   a list of words over several lines is read
+ok   a closure's callbacks do not replace each other
+ok   what may not run is refused above the include whose place it counts for
+ok   a refusal below a lifted closure names the line of the file
+ok   a concern's declaration outside its included block is refused, those in it are read
+ok   gen/concerns.rb counts callback lines, skips and what a called class method declares
+ok   a class method's call hands its options on; its condition has an arm when it is a method
+ok   the callbacks that may run for an action follow the lines: skipped, declared again, a concern's at its include
+ok   a skip of a callback nothing declares is refused with its line
+ok   a second skip of a callback is refused once a skip took it out for every action
+ok   a repeated skip of Rails 8's own concern names the lines that call it
+ok   a skip with if: nil never applies, as in Rails
+ok   a skip after one that leaves something, or below a new declaration, stays
+ok   the forgery check is a before callback, its skip one of that callback
+ok   a declaration whose first option is if: or unless: is read
+ok   a weak forgery check with a condition is refused below a callback
+ok   a strict, a first or an unconditional forgery check is taken, and one that a skip took out
+ok   the forgery check's place counts the callbacks and the way of parents and concerns
+ok   where gen cannot tell the forgery check's place, it is refused
+ok   what the forgery check, rate_limit, helper and wrap_parameters do not support is refused with its line
+ok   a class method whose default only: [] would skip nothing is refused, not read the other way
+ok   both spellings of the new action in one class are refused, and a forgery check of its own
+ok   a concern's new and forgery methods are judged as the class's
+ok   a private new over a parent's action is refused: the route would still reach it
+ok   Rails' own methods of the forgery check are refused by name, with what to write
+ok   rescue_from &:name is refused
+ok   a String of rescue_from that names no class gen can find is warned of
+31 tests, 254 assertions, 0 failures

@@ -37,20 +37,19 @@ module Cybertrain
 
     # A class or concern whose methods an action can call: the file and the
     # lines (1-based) of its `class` or `module` line and of its `end`.
-    # scope_callback_lines are the lines that may declare its callbacks.
     class PermitScope
-      attr_reader :scope_path, :scope_view, :scope_first, :scope_last, :scope_callback_lines
+      attr_reader :scope_path, :scope_view, :scope_first, :scope_last
 
-      def initialize(scope_path, scope_view, scope_first, scope_last, scope_callback_lines)
+      def initialize(scope_path, scope_view, scope_first, scope_last)
         @scope_path = scope_path
         @scope_view = scope_view
         @scope_first = scope_first
         @scope_last = scope_last
-        @scope_callback_lines = scope_callback_lines
       end
     end
 
-    # A method, or a callback's block, as a list of tokens. body_text is its
+    # A method, a callback's closure among them (ClosureLift), as a list of
+    # tokens. body_text is its
     # source without comments and body_code the same with its literals blank,
     # character for character; token_ats[i] is where token_words[i] starts in
     # both. A "\n" token is one that ends a statement. body_scope is the
@@ -69,7 +68,9 @@ module Cybertrain
       def initialize(body_name, body_path, body_scope, view, first, last)
         @body_name = body_name
         @body_path = body_path
-        @body_line = first
+        @body_line = view.origin_of(first)
+        @body_first = first
+        @body_view = view
         @body_scope = body_scope
         @body_text = +""
         @body_code = +""
@@ -89,7 +90,7 @@ module Cybertrain
 
       # The line of the file the character at offset `at` is on.
       def line_at(at)
-        @body_line + @body_text[0, at].to_s.count("\n")
+        @body_view.origin_of(@body_first + @body_text[0, at].to_s.count("\n"))
       end
 
       # Token i, "" before the first and after the last.
@@ -244,7 +245,7 @@ module Cybertrain
         nil
       end
 
-      def key_of(body, handed) = "#{body.body_path}:#{body.body_line}:#{handed}"
+      def key_of(body, handed) = "#{body.body_path}:#{body.body_line}:#{body.body_name}:#{handed}"
 
       # The walk of body; handed says that a call passes it a permit's value.
       def walk_of(body, handed)
@@ -434,7 +435,7 @@ module Cybertrain
       private
 
       # Notes the parameters; the index of the token after the method's name,
-      # so that their defaults are walked too. A callback's block has no `def`.
+      # so that their defaults are walked too.
       def read_signature
         i = 0
         i += 1 if %w[private protected public].include?(@body.word(0))
@@ -1297,8 +1298,6 @@ module Cybertrain
     # ArgumentError with its file and line, since a wrong list would hide an
     # attribute or offer one the application drops.
     module PermitScan
-      CALLBACKS = %w[before_action after_action].freeze
-      SKIPS = %w[skip_before_action skip_after_action].freeze
       SYMBOL = /\A:([A-Za-z_]\w*[?!]?)\z/
       ONLY_ITSELF = "gen reads one in the action or in a method it calls itself".freeze
 
@@ -1348,7 +1347,8 @@ module Cybertrain
             found = set
           end
         end
-        handed = check_callbacks(reach, action, who, found, sets.empty?)
+        handed = check_callbacks(reach, callback_bodies(scopes, controllers, concerns, class_name, action), who, found,
+                                 sets.empty?)
         whole = handed if whole == ""
         if sets.empty? && whole != "" && %w[create update].include?(action)
           msg = "#{whole}: #{who} hands params on whole, or reads a nested level by hand, and gen finds no permit; " \
@@ -1478,9 +1478,9 @@ module Cybertrain
       # Raises for a permit in a callback that runs for the action, unless the
       # action permits the same: its names would be missing from the set.
       # Answers the first place where one hands `params` on whole, as visit.
-      def self.check_callbacks(reach, action, who, found, empty)
+      def self.check_callbacks(reach, bodies, who, found, empty)
         whole = ""
-        callback_bodies(reach.reach_scopes, action).each do |body|
+        bodies.each do |body|
           sets = no_sets
           handed = visit(reach, body, sets, Array.new(0) { "" })
           whole = handed if whole == ""
@@ -1495,63 +1495,18 @@ module Cybertrain
         whole
       end
 
-      # The methods and blocks of the callbacks that run for `action`.
-      def self.callback_bodies(scopes, action)
+      # The methods of the callbacks that run for `action`, those of closures
+      # included, in the order the chain has them (CallbackScan.running).
+      def self.callback_bodies(scopes, controllers, concerns, class_name, action)
         bodies = no_bodies
-        skipped = Array.new(0) { "" }
-        scopes.each do |scope|
-          scope.scope_callback_lines.each do |n|
-            parts = declared_parts(scope.scope_view, n, SKIPS)
-            next unless !parts.empty? && runs_for?(parts, action, false)
+        info = ConcernScan.controller_named(controllers, class_name)
+        return bodies if info.nil?
 
-            callback_symbols(parts).each { |name| skipped << name }
-          end
-        end
-        scopes.each_with_index do |scope, k|
-          scope.scope_callback_lines.each do |n|
-            parts = declared_parts(scope.scope_view, n, CALLBACKS)
-            next if parts.empty? || !runs_for?(parts, action, true)
-
-            names = callback_symbols(parts)
-            if names.empty?
-              last = block_end(scope.scope_view, n)
-              bodies << PermitBody.new("", scope.scope_path, k, scope.scope_view, n, last)
-            end
-            names.each do |name|
-              body = skipped.include?(name) ? nil : find_method(scopes, 0, name)
-              bodies << body unless body.nil?
-            end
-          end
+        CallbackScan.running(info, controllers, concerns, action).each do |name|
+          body = find_method(scopes, 0, name)
+          bodies << body unless body.nil?
         end
         bodies
-      end
-
-      # The arguments of the declaration on line n when it calls one of
-      # `macros`, [] otherwise.
-      def self.declared_parts(view, n, macros)
-        macro = Unread.macro_at(view.codes[n - 1].to_s.strip, macros)
-        macro = block_macro(view.codes[n - 1].to_s.strip, macros) if macro == ""
-        return Array.new(0) { "" } if macro == ""
-
-        last = view.statement_end(n - 1)
-        ModelScan.call_parts(view.text_of(n - 1, last), macro, view.code_of(n - 1, last))
-      end
-
-      # The macro `code` gives a block and nothing else (`before_action { }`),
-      # which Unread.macro_at does not count as a call.
-      def self.block_macro(code, macros)
-        name = SourceText.word_at(code, 0)
-        rest = code[name.size, code.size - name.size].to_s.strip
-        macros.include?(name) && (rest.start_with?("{") || SourceText.word_at(rest, 0) == "do") ? name : ""
-      end
-
-      def self.callback_symbols(parts)
-        names = Array.new(0) { "" }
-        parts.each do |part|
-          m = part.match(SYMBOL)
-          names << m[1].to_s if m
-        end
-        names
       end
 
       # Whether a declaration's only: and except: take the action;
@@ -1619,7 +1574,7 @@ module Cybertrain
 
       def self.class_scope(info)
         path = ControllerScan.app_path(info.file)
-        view = SourceView.of(path, File.read(info.file))
+        view = SourceView.of(path, info.lift_text)
         wanted = info.class_name.split("::").last.to_s
         first = 0
         last = 0
@@ -1627,7 +1582,8 @@ module Cybertrain
           next unless span.span_name.split("::").last.to_s == wanted
 
           if first > 0
-            msg = "#{path}:#{span.span_first}: #{wanted} is opened twice here (also on line #{first}); write one class"
+            msg = "#{path}:#{view.origin_of(span.span_first)}: #{wanted} is opened twice here (also on line #{first}); " \
+                  "write one class"
             raise ArgumentError, msg
           end
           first = span.span_first
@@ -1637,17 +1593,15 @@ module Cybertrain
           msg = "#{path}:1: gen reads the permits of a controller only when no other class encloses it"
           raise ArgumentError, msg
         end
-        scope = PermitScope.new(path, view, first, last, Array.new(0) { 0 })
-        member_lines(scope).each { |n| scope.scope_callback_lines << n }
-        scope
+        PermitScope.new(path, view, first, last)
       end
 
       def self.concern_scope(info)
         path = ControllerScan.app_path(info.concern_file)
-        view = SourceView.of(path, File.read(info.concern_file))
+        view = SourceView.of(path, info.concern_lift_text)
         first = info.concern_line
         last = ConcernScan.skip_block(view.codes, first, SourceText.indent_of(view.codes[first - 1].to_s))
-        PermitScope.new(path, view, first, last, info.included_line_numbers)
+        PermitScope.new(path, view, first, last)
       end
 
       # The lines (1-based) of a class or concern outside the classes, the
@@ -1686,7 +1640,7 @@ module Cybertrain
             next if m.nil? || m[1].to_s != name
 
             if at > 0
-              msg = "#{scope.scope_path}:#{n}: #{name} is defined twice here (also on line #{at}); gen cannot " \
+              msg = "#{scope.scope_path}:#{scope.scope_view.origin_of(n)}: #{name} is defined twice here (also on line #{at}); gen cannot " \
                     "tell which one runs"
               raise ArgumentError, msg
             end
@@ -1719,26 +1673,6 @@ module Cybertrain
           last = i
         end
         last
-      end
-
-      # The last line of the block a callback on line n is given.
-      def self.block_end(view, n)
-        code = view.codes[n - 1].to_s
-        if code.match?(/\bdo\s*(?:\|[^|]*\|)?\s*\z/)
-          return ConcernScan.skip_block(view.codes, n, SourceText.indent_of(code))
-        end
-
-        depth = 0
-        i = n - 1
-        while i < view.codes.size
-          view.codes[i].to_s.each_char do |ch|
-            depth += 1 if ch == "{"
-            depth -= 1 if ch == "}"
-          end
-          i += 1
-          break if depth <= 0
-        end
-        i
       end
     end
   end

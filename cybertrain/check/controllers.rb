@@ -16,10 +16,24 @@ module Cybertrain
 
         # The actions routed to it, as the route names them ("new").
         def actions = routes.map(&:action).uniq
+
+        # The name of the method a route runs: the `new` action is `def new`
+        # or `def new_action`, whichever class is nearest.
+        def method_name(spec)
+          return spec.method_name if spec.action == spec.method_name
+
+          names = [spec.action, spec.method_name]
+          chain.owners.each { |owner| names.each { |name| return name if owner.methods.key?(name) } }
+          spec.action
+        end
+
+        # The method a route runs, nil for none.
+        def action_method(spec) = chain.method(method_name(spec))
       end
 
-      # A before_action, after_action or rescue_from that names a method, on
-      # a controller. target: the name's node. only, except: the actions, nil
+      # A method that a callback line, a skip or a rescue_from names. kind:
+      # :before, :after, :around or :rescue, or :condition for one of an `if:`
+      # or `unless:`. target: the name's node. only, except: the actions, nil
       # when they are not literal.
       Callback = Struct.new(:kind, :name, :target, :only, :except, :declaration) do
         # Whether it runs for the action: nil when that cannot be read.
@@ -30,8 +44,18 @@ module Cybertrain
         end
       end
 
-      CALLBACKS = { before_action: :before, after_action: :after }.freeze
-      SKIPS = { skip_before_action: :before, skip_after_action: :after }.freeze
+      KINDS = %i[before after around].freeze
+      # The declarations of callbacks and of skips, with their kinds.
+      CALLBACKS = KINDS.flat_map do |kind|
+        [:"#{kind}_action", :"prepend_#{kind}_action", :"append_#{kind}_action"].map { |name| [name, kind] }
+      end.to_h.freeze
+      SKIPS = KINDS.to_h { |kind| [:"skip_#{kind}_action", kind] }.freeze
+      # The declarations that skip a before callback without naming it.
+      SKIPPING = { allow_unauthenticated_access: "require_authentication",
+                   skip_forgery_protection: "verify_authenticity_token" }.freeze
+      # Those whose `if:` and `unless:` name methods.
+      ASKING = [*CALLBACKS.keys, *SKIPS.keys, *SKIPPING.keys, :allow_browser, :protect_from_forgery].freeze
+      CONDITIONS = %w[if unless].freeze
 
       # @return [Array<Controller>]
       attr_reader :all
@@ -49,6 +73,9 @@ module Cybertrain
           Controller.new(name, self.class.path(name), infos[name], owner, @classes.chain(owner), specs)
         end
         @helper_methods = {}
+        @declarations = {}
+        @by_class = {}
+        @callbacks = {}
         @infos = app.controllers
         @concerns = app.controller_concerns
         @helpers = app.helpers
@@ -67,41 +94,76 @@ module Cybertrain
           @classes.object_methods.include?(name) || name.end_with?("_path", "_url")
       end
 
-      # The callbacks of a controller that name a method, its parents' first.
+      # The callbacks of a controller that name a method, in the order
+      # declared, its parents' first. One declared again takes the earlier
+      # one's place, as when the program runs.
       # @return [Array<Callback>]
       def callbacks(controller)
-        declarations(controller).filter_map do |declaration|
-          kind = CALLBACKS[declaration.name]
-          target = declaration.arguments.first
-          if declaration.name == :rescue_from
-            kind = :rescue
-            target = keywords(declaration)["with"]
+        @callbacks[controller.name] ||= declarations(controller).each_with_object([]) do |declaration, found|
+          names(declaration).each do |kind, target|
+            only, except = kind == :rescue ? [[], []] : actions_of(declaration)
+            only, except = except, only if kind == :condition && SKIPS.key?(declaration.name)
+            name = target.unescaped
+            if KINDS.include?(kind) && !declaration.maybe
+              found.reject! { |other| other.kind == kind && other.name == name }
+            end
+            found << Callback.new(kind, name, target, only, except, declaration)
           end
-          next unless kind && target.is_a?(Prism::SymbolNode)
-
-          only, except = kind == :rescue ? [[], []] : actions_of(declaration)
-          Callback.new(kind, target.unescaped, target, only, except, declaration)
         end
       end
 
-      # Whether a skip_before_action or skip_after_action keeps the callback
-      # from the action; true too when one may.
+      # The names of methods a declaration gives as Symbols.
+      # @return [Array<Array(Symbol, Prism::SymbolNode)>] each with its kind,
+      #   as Callback's
+      def names(declaration)
+        given = keywords(declaration)
+        given = {} if given == :unread
+        return [[:rescue, given["with"]]].select { |_, node| symbol?(node) } if declaration.name == :rescue_from
+
+        kind = CALLBACKS[declaration.name]
+        found = kind ? declaration.arguments.grep(Prism::SymbolNode).map { |node| [kind, node] } : []
+        return found unless ASKING.include?(declaration.name)
+
+        asked = given.values_at(*CONDITIONS).compact.flat_map do |node|
+          node.is_a?(Prism::ArrayNode) ? node.elements : [node]
+        end
+        found + asked.grep(Prism::SymbolNode).map { |node| [:condition, node] }
+      end
+
+      # Whether a skip keeps the callback from the action; true too when one
+      # may. Only a skip declared after it counts.
       def skipped?(controller, callback, action)
         declared = declarations(controller)
         return true if skipped_elsewhere?(callback.name, declared)
 
-        declared.any? do |declaration|
-          kind = SKIPS[declaration.name]
-          names = declaration.arguments.map { |argument| Classes.literal(argument) }
-          if declaration.name == :allow_unauthenticated_access
-            kind = :before
-            names = ["require_authentication"]
-          end
-          next false unless kind == callback.kind && (names.include?(callback.name) || names.include?(nil))
-
-          only, except = actions_of(declaration)
-          Callback.new(kind, callback.name, nil, only, except, nil).applies?(action) != false
+        at = declared.index { |declaration| declaration.equal?(callback.declaration) } || -1
+        declared.drop(at + 1).any? do |declaration|
+          skips?(declaration, callback.kind, callback.name) && may_skip?(declaration, action)
         end
+      end
+
+      # Whether a declaration is a skip of the callback, or may be: its names
+      # are not all literal.
+      def skips?(declaration, kind, name)
+        return kind == :before && name == SKIPPING[declaration.name] if SKIPPING.key?(declaration.name)
+        return false unless SKIPS[declaration.name] == kind
+
+        names = declaration.arguments.map { |argument| Classes.literal(argument) }
+        names.include?(name) || names.include?(nil)
+      end
+
+      # Whether a skip leaves its callback out of the action, or may.
+      def may_skip?(declaration, action)
+        given = keywords(declaration)
+        return true if given == :unread
+        return true if given.values_at(*CONDITIONS).any? { |node| node && !node.is_a?(Prism::NilNode) }
+        # `only: []` skips nothing, nor does `if: nil` without a list.
+        return false if given["only"].is_a?(Prism::ArrayNode) && given["only"].elements.empty?
+        return false if CONDITIONS.any? { |name| given.key?(name) } &&
+                        given.values_at("only", "except").all? { |node| node.nil? || node.is_a?(Prism::NilNode) }
+
+        only, except = actions_of(declaration)
+        Callback.new(nil, nil, nil, only, except, nil).applies?(action) != false
       end
 
       # The helper methods (`helper_method :x`) a controller answers its
@@ -121,10 +183,26 @@ module Cybertrain
       end
 
       # The calls of the class bodies a controller is made of, as they run:
-      # its furthest parent's first.
+      # its furthest parent's first, a concern's where it is included. After a
+      # call of a class method of the application's come the framework's
+      # declarations that the method makes.
       # @return [Array<Classes::Declaration>]
-      def declarations(controller)
-        controller.chain.owners.reverse.flat_map(&:declarations)
+      def declarations(controller) = @declarations[controller.name] ||= by_class(controller).flatten(1)
+
+      # The same in one list per class that the lines are of, a concern's
+      # with those of the class that includes it.
+      # @return [Array<Array<Classes::Declaration>>]
+      def by_class(controller)
+        @by_class[controller.name] ||= begin
+          owners = controller.chain.owners
+          classes, modules = owners.partition { |owner| owner.kind == :class }
+          # What is included otherwise than in a class body comes first.
+          written = owners.flat_map(&:declarations).select { |declared| declared.name == :include }
+          named = written.flat_map { |declared| included(declared, owners) }
+          seen = Set.new.compare_by_identity
+          (modules.reject { |owner| named.any? { |other| other.equal?(owner) } } + classes.reverse)
+            .map { |owner| ordered(owner, controller, seen) }
+        end
       end
 
       # The literal `only:` and `except:` of a declaration, [] for none, nil
@@ -133,22 +211,75 @@ module Cybertrain
         given = keywords(declaration)
         return [nil, nil] if given == :unread
 
-        %w[only except].map { |name| given.key?(name) ? Classes.literals(given[name]) : [] }
+        %w[only except].map do |name|
+          given[name].nil? || given[name].is_a?(Prism::NilNode) ? [] : Classes.literals(given[name])
+        end
       end
 
-      # The keywords of a declaration: Classes.pairs, {} when unread.
+      # The keywords of a declaration, those of the `with_options` around it
+      # included: Classes.pairs, {} when unread.
       def keywords(declaration)
-        found = Classes.pairs(declaration.node.arguments&.arguments.to_a.grep(Prism::KeywordHashNode).first)
-        found == :unread && declaration.name == :rescue_from ? {} : found
+        found = [*declaration.around, declaration.node].map { |node| Controllers.options(node) }
+        return found.include?(:unread) ? :unread : found.reduce(:merge) unless declaration.name == :rescue_from
+
+        found.reject { |each| each == :unread }.reduce({}, :merge)
+      end
+
+      # The keywords a call is given itself.
+      def self.options(node)
+        Classes.pairs(node.arguments&.arguments.to_a.grep(Prism::KeywordHashNode).first)
       end
 
       private
+
+      def symbol?(node) = node.is_a?(Prism::SymbolNode)
+
+      # The modules an `include` line names, as Ruby takes them: the last
+      # first.
+      def included(declared, owners)
+        declared.arguments.reverse.filter_map do |argument|
+          written = argument.is_a?(Prism::ConstantReadNode) || argument.is_a?(Prism::ConstantPathNode)
+          found = @classes.find(argument.slice, declared.owner.nesting) if written
+          found if owners.any? { |owner| owner.equal?(found) }
+        end
+      end
+
+      def ordered(owner, controller, seen)
+        return [] unless seen.add?(owner)
+
+        owner.declarations.flat_map do |declared|
+          if declared.name == :include
+            next [declared] + included(declared, controller.chain.owners)
+                              .flat_map { |other| ordered(other, controller, seen) }
+          end
+          [declared] + made(declared, controller, [])
+        end
+      end
+
+      # What a class method called in a class body declares.
+      def made(declared, controller, within)
+        name = declared.name.to_s
+        return [] if @classes.controller_macro?(name) || within.include?(name)
+
+        method = controller.chain.owners.filter_map { |owner| owner.class_methods[name] }.first
+        return [] unless method&.body
+
+        calls_of(method.body).flat_map do |node|
+          inner = Classes::Declaration.new(node, method.source, declared.owner, declared.around, true)
+          @classes.controller_macro?(node.name) ? [inner] : made(inner, controller, [*within, name])
+        end
+      end
+
+      def calls_of(node)
+        own = node.is_a?(Prism::CallNode) && (node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode))
+        (own ? [node] : []) + node.compact_child_nodes.flat_map { |child| calls_of(child) }
+      end
 
       # A skip outside the class bodies (in a macro of the application's)
       # may be any controller's.
       def skipped_elsewhere?(name, declared)
         @loose_skips ||= begin
-          known = @classes.owners.each_value.flat_map(&:declarations).to_set(&:node)
+          known = @classes.owners.each_value.flat_map(&:declarations).to_set(&:node).compare_by_identity
           @classes.calls.select { |call| SKIPS.key?(call.name) && !known.include?(call.node) }
         end
         @loose_skips.any? do |call|

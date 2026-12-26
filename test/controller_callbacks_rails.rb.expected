@@ -1,0 +1,22 @@
+ok   before callbacks run in order, after callbacks in reverse, around callbacks nested
+ok   an around callback runs the action in another locale, and puts the earlier one back
+ok   a before callback that renders halts: the around callbacks entered return, no after callback runs
+ok   an exception passes the around callbacks: ensure runs, the after callbacks do not, rescue_from answers
+ok   an around callback that does not yield leaves out what is inside it, not the after callbacks around it
+ok   an around callback may rescue the action: the after callbacks around it run
+ok   a block runs after the names of its line, and an around block calls the rest of the chain
+ok   a name declared again replaces the earlier declaration of the same kind
+ok   a subclass declaring a parent's name again replaces it for itself only
+ok   prepend_ puts a callback first, before the parents' too; append_ is the plain form
+ok   if: and unless: take one method or several, and all must hold with only:
+ok   only: and except: take a Symbol, a String or an Array of either
+ok   a skip leaves out several names, for some actions or when its condition holds
+ok   a subclass declaring a skipped callback again runs it, and may narrow another further
+ok   a skip with an if: that is nil never applies; raise: false lets the callback be missing
+ok   skipping a callback nothing declared, or one already skipped, raises Rails' ArgumentError
+ok   a concern's lines go where the include was written, whatever later lines did to the chain
+ok   a concern included below a skip declares the skipped callback again
+ok   a lambda, a String or another object that reaches the running program raises
+ok   a name the generated tables do not have raises UnknownCallback
+ok   a closure's callback replaces no earlier one, a method's does
+21 tests, 68 assertions, 0 failures

@@ -29,7 +29,9 @@ module ActiveSupport
   # `include` line among the controller's own (callbacks and `rescue_from`
   # handlers keep that order); each `class_methods` method becomes a method
   # of the concern, which every including class forwards to, so
-  # `self.class.per_page` works in an action. A concern may include
+  # `self.class.per_page` works in an action (those of a concern that
+  # declares callbacks in one are written as the including controller's
+  # own, in `gen/controllers.rb`, so its class body can call them). A concern may include
   # concerns (expanded depth first, each once; a cycle is refused), and a
   # concern an ancestor already includes is not expanded again.
   #
@@ -45,10 +47,8 @@ module ActiveSupport
   # blanked, so a block there may call the including class's methods
   # without a receiver (`scope :visible, -> { where(hidden: 0) }`).
   #
-  # Differences from Rails: `around_action` in an `included` block is
-  # refused in a controller's (there are no around callbacks there); in a
-  # model, a `class_methods` method may not share its name with a scope or
-  # with a class method every model has.
+  # Differences from Rails: in a model, a `class_methods` method may not
+  # share its name with a scope or with a class method every model has.
   # @api public
   module Concern
     # A declaration only: `spin run gen` splices the block's lines into
@@ -67,12 +67,31 @@ module ActiveSupport
     # concern, with the parameters of Cybertrain::Controller's: Spinel
     # compiles the never-run block all the same and resolves its
     # implicit-self calls against the concern (spikes/NOTES.md rule 92).
-    def before_action(name = nil, only: [], except: [], &block) = nil
-    def after_action(name = nil, only: [], except: [], &block) = nil
-    def skip_before_action(name, only: [], except: []) = nil
-    def rate_limit(to:, within:, only: [], except: [], by: :client_ip, with: nil, if: nil, unless: nil, name: "",
-                   store: :cache, redirect_to: "", alert: "") = nil
-    def rescue_from(klass, with: nil, exact: false, &block) = nil
+    def before_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, prepend: false, &block) = nil
+    def prepend_before_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, &block) = nil
+    def append_before_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true,
+                             prepend: false, &block) = nil
+    def after_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, prepend: false, &block) = nil
+    def prepend_after_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, &block) = nil
+    def append_after_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true,
+                            prepend: false, &block) = nil
+    def around_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, prepend: false, &block) = nil
+    def prepend_around_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, &block) = nil
+    def append_around_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true,
+                             prepend: false, &block) = nil
+    def skip_before_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true) = nil
+    def skip_after_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true) = nil
+    def skip_around_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true) = nil
+    def protect_from_forgery(with: nil, store: :session, only: nil, except: nil, if: nil, unless: nil,
+                             prepend: false) = nil
+    def skip_forgery_protection(only: nil, except: nil, if: nil, unless: nil, raise: false) = nil
+    def allow_unauthenticated_access(only: nil, except: nil, if: nil, unless: nil) = nil
+    def allow_browser(versions:, block: nil, only: nil, except: nil, if: nil, unless: nil) = nil
+    def rate_limit(to:, within:, only: nil, except: nil, by: :client_ip, with: nil, if: nil, unless: nil, name: "",
+                   scope: nil, store: :cache, redirect_to: "", alert: "") = nil
+    def rescue_from(*klasses, with: nil, exact: false, &block) = nil
+    def helper(*names, &block) = nil
+    def wrap_parameters(options) = nil
     def helper_method(*names) = nil
     def layout(name = nil, only: [], except: []) = nil
     def content_security_policy(&block) = nil

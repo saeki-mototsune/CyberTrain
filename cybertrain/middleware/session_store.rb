@@ -99,6 +99,8 @@ module Cybertrain
       ctx.flash = Flash.load(ctx.session)
 
       result = super
+      # Not this visitor's session: the browser keeps the cookie it has.
+      return result if ctx.session.detached?
 
       Flash.store(ctx.flash, ctx.session)
       changed = ctx.session.changed?

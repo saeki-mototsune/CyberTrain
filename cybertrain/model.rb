@@ -14,9 +14,9 @@ require "cybertrain/generator/inflector"
 require "cybertrain/generator/inflector"
 
 module Cybertrain
-  # Raised by `find` and {Model#reload} when no row has the id. Map it to a
-  # 404 with `rescue_from Cybertrain::RecordNotFound, with: :record_not_found`
-  # in ApplicationController (the generated app does).
+  # Raised by `find` and {Model#reload} when no row has the id. A
+  # controller answers it with a 404 (public/404.html) unless a `rescue_from`
+  # takes it.
   # @api public
   class RecordNotFound < StandardError
   end

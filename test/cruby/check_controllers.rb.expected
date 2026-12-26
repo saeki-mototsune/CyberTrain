@@ -1,6 +1,7 @@
 ok   a route to an action there is not
 ok   one a resources line draws, misspelled in the controller
-ok   def new, which routes call new_action
+ok   def new and def new_action are both the action new
+ok   what def new runs is the action's as well
 ok   a template alone is no action
 ok   a route to a controller there is not
 ok   a disable comment above the route
@@ -10,7 +11,20 @@ ok   a private method, and one of every object, are not called missing
 ok   a class reopened in another file
 ok   a callback naming a method there is not, and its edit
 ok   after_action, rescue_from, and a concern's
+ok   every callback of a line, of each kind, and the methods it asks first
 ok   an option a callback does not take
+ok   silent: the declarations as Rails writes them
+ok   with_options: its options are those of the lines in it
+ok   a callback declared twice in one class, whose first line is lost for some action
+ok   one that is lost by a condition, in a concern, and by a line with several names
+ok   protect_from_forgery declared again: its first line is gone
+ok   a skip with if: nil skips nothing: what stands below is declared again
+ok   silent: a callback declared again that loses nothing, or not surely
+ok   one declared again after a skip for some actions, in a concern, and with a condition written another way
+ok   two after_action that touch the same thing run in reverse
+ok   silent: after_action lines whose order shows nowhere
+ok   an API controller that signs its writes in by the session
+ok   silent: an API controller with the check, without a session, or that only reads
 ok   one line in a parent of every controller is one finding
 ok   a disable comment beside the callback
 ok   callbacks that are right, or never run
@@ -22,4 +36,4 @@ ok   what a template is rendered with
 ok   silent: a method a block gives another class, or one object, is not the controller's
 ok   silent: an action that is defined twice, or under a class made in a block
 ok   a class method defined by the class's name is its own
-24 tests, 79 assertions, 0 failures
+38 tests, 165 assertions, 0 failures

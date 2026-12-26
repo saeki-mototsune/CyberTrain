@@ -274,7 +274,7 @@ module Cybertrain
           @known = Set.new.compare_by_identity
           @unsure = 0
           spec = controller.routes.find { |route| route.action == action }
-          run(spec.method_name)
+          run(controller.method_name(spec))
           callbacks(app.routed_controllers, controller, action)
         end
 
@@ -358,8 +358,11 @@ module Cybertrain
 
             names = declaration.arguments.map { |node| Classes.literal(node) }
             names += keywords.values.map { |node| Classes.literal(node) } if keywords.is_a?(Hash)
+            names += routed.names(declaration).map { |_, node| node.unescaped }
             unsure do
-              names.compact.each { |name| run(name) }
+              names.compact.uniq.each { |name| run(name) }
+              # A closure may be an argument, or an option's value.
+              [*declaration.around, declaration.node].each { |node| node.arguments&.accept(self) }
               block.accept(self) if block.is_a?(Prism::BlockNode)
             end
           end

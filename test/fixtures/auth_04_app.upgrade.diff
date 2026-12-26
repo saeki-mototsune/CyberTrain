@@ -337,7 +337,7 @@ manual  app/models/session.rb: apply this diff by hand, or re-run with --force t
 manual  app/controllers/sessions_controller.rb: apply this diff by hand, or re-run with --force to overwrite the file
 --- a/app/controllers/sessions_controller.rb
 +++ b/app/controllers/sessions_controller.rb
-@@ -2,14 +2,13 @@
+@@ -2,25 +2,23 @@
  class SessionsController < ApplicationController
    allow_unauthenticated_access only: [:new, :create]
    # Ten sign-in attempts per client address every three minutes, then
@@ -353,11 +353,11 @@ manual  app/controllers/sessions_controller.rb: apply this diff by hand, or re-r
  
    # GET /session/new
 -  # (named new_action: a `new` method would shadow SessionsController.new)
-+  # (named new_action: the generated routes call the `new` action by that name)
-   def new_action
+-  def new_action
++  def new
    end
  
-@@ -17,10 +16,10 @@
+   # POST /session
    def create
      user = User.authenticate_by(email_address: params[:email_address].to_s, password: params[:password].to_s)
      if user.nil?
@@ -370,7 +370,7 @@ manual  app/controllers/sessions_controller.rb: apply this diff by hand, or re-r
        redirect_to after_authentication_url, status: :see_other
      end
    end
-@@ -28,7 +27,18 @@
+@@ -28,7 +26,18 @@
    # DELETE /session
    def destroy
      terminate_session
@@ -393,7 +393,7 @@ manual  app/controllers/sessions_controller.rb: apply this diff by hand, or re-r
 manual  app/controllers/registrations_controller.rb: apply this diff by hand, or re-run with --force to overwrite the file
 --- a/app/controllers/registrations_controller.rb
 +++ b/app/controllers/registrations_controller.rb
-@@ -4,6 +4,10 @@
+@@ -4,9 +4,13 @@
  # Delete it (and its routes) for an invitation-only application.
  class RegistrationsController < ApplicationController
    allow_unauthenticated_access only: [:new, :create]
@@ -403,7 +403,11 @@ manual  app/controllers/registrations_controller.rb: apply this diff by hand, or
 +  rate_limit to: 10, within: 3 * 60, only: [:create], with: :rate_limited
  
    # GET /sign_up
-   def new_action
+-  def new_action
++  def new
+     @user = User.new
+   end
+ 
 @@ -18,10 +22,20 @@
      @user.password_confirmation = fields[:password_confirmation].to_s
      if @user.save
