@@ -1,5 +1,5 @@
 # cybertrain/rails_names: the names a Rails controller uses for what
-# CyberTrain has under its own (docs/design.md D263). Controllers may inherit
+# CyberTrain has under its own (docs/design.md D265). Controllers may inherit
 # ActionController::Base, `rescue_from` and `raise` may name
 # ActionController's exceptions, and Rails.env and Rails.logger answer.
 #

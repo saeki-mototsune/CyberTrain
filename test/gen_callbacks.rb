@@ -103,6 +103,15 @@ test "closures run as the controller, in the order of their lines" do
   assert_equal "410 gone: show | first wrap+ block+ block heredoc2 gone", visit("/closures/show")
 end
 
+test "0.4's allow_unauthenticated_access opens what it opened: every action, or those it is given" do
+  open = ["opened", "opened_every", "opened_some", "opened_else", "opened_none"].map do |name|
+    [browser.get("/#{name}").status, browser.get("/#{name}/show").status]
+  end
+  assert_equal [[401, 401], [200, 200], [200, 401], [401, 200], [401, 401]], open
+  copy = File.read("#{FIXTURE}/gen/lifted/controllers/opened_controller.rb").lines
+  assert_equal "  def self.allow_unauthenticated_access(only: nil, except: nil)\n", copy[5]
+end
+
 test "an around callback without a yield leaves the action out" do
   assert_equal "403 shut | first wrap+ block+ heredoc2 block- wrap-", visit("/closures/edit")
 end

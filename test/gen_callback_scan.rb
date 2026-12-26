@@ -454,6 +454,55 @@ def new_refusal(info, infos, concerns = no_concerns)
   assert_raises("ArgumentError") { Cybertrain::Gen::ControllerValidation.check_new_action(info, infos, concerns) }
 end
 
+def opened_by_04(head, line)
+  "  before_action :require_authentication\n\n  #{head}\n    #{line}\n  end\n"
+end
+
+test "the class method 0.4's authentication generator wrote is read with nil defaults, and named" do
+  head = "def self.allow_unauthenticated_access(only: [], except: [])"
+  line = "skip_before_action(:require_authentication, only: only, except: except)"
+  written = opened_by_04(head, line)
+  nils = scan_controller(written.sub("only: [], except: []", "only: nil, except: nil"))
+  info = scan_controller(written)
+  assert_equal nils.lift_text, info.lift_text
+  assert info.lift_changed
+  refute nils.lift_changed
+  assert_equal decl_words(nils), decl_words(info)
+  assert_equal ["warning: #{SCAN_FILE}:4: def self.allow_unauthenticated_access(only: [], except: []), as CyberTrain 0.4 " \
+                "generated it, opened every action by default, and is still read so: write (only: nil, except: nil), " \
+                "since only: [] on a skip is no action now"], Cybertrain::Gen::OldOpening.warnings([info])
+  assert_equal [], Cybertrain::Gen::OldOpening.warnings([nils])
+  # Spacing, parentheses and comments aside.
+  [["def self.allow_unauthenticated_access only: [ ],  except: []", line],
+   ["def self.allow_unauthenticated_access( only: [], except: [] ) # only: []", "#{line} # all"],
+   [head, "skip_before_action :require_authentication, only: only,except: except"]].each do |name, body|
+    assert_equal 1, Cybertrain::Gen::OldOpening.warnings([scan_controller(opened_by_04(name, body))]).size
+  end
+  # Beside a closure, whose method is written below.
+  both = scan_controller("#{written}  before_action { head :ok }\n")
+  assert_includes both.lift_text, "access(only: nil, except: nil)\n"
+  assert_includes both.lift_text, "  def before_action_l7__posts_controller\n"
+  assert_equal 1, Cybertrain::Gen::OldOpening.warnings([both]).size
+end
+
+test "a method that is not 0.4's word for word stays refused" do
+  head = "def self.allow_unauthenticated_access(only: [], except: [])"
+  line = "skip_before_action(:require_authentication, only: only, except: except)"
+  [["def self.open_access(only: [], except: [])", line],
+   ["def self.allow_unauthenticated_access(only: [])", "skip_before_action(:require_authentication, only: only)"],
+   ["def self.allow_unauthenticated_access(only: [], except: nil)", line],
+   ["def self.allow_unauthenticated_access(only: [], except: [], extra: 1)", line],
+   [head, "skip_before_action(:login, only: only, except: except)"],
+   [head, "skip_before_action(:require_authentication, :login, only: only, except: except)"],
+   [head, "skip_before_action(:require_authentication, only: only, except: except, raise: false)"],
+   [head, "skip_before_action(:require_authentication, only: only)"],
+   [head, "skip_before_action(:require_authentication, only: only, except: except) if ENV[\"X\"]"],
+   [head, "#{line}\n    skip_before_action(:login, raise: false)"],
+   [head, "log(\"x\")\n    #{line}"]].each do |name, body|
+    assert_includes refusal_of(opened_by_04(name, body)), "skips for no action when only is its default []"
+  end
+end
+
 test "both spellings of the new action in one class are refused, and a forgery check of its own" do
   validate = Cybertrain::Gen::ControllerValidation
   both = scan_controller("  def new = 1\n\n  def new_action = 2\n")

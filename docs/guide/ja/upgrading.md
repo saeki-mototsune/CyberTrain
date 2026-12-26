@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 568a4d2190ae8c2b2812f853b3ac2d11ecfadd2c9ba25ea2b3954d452f94310d
+source_sha256: 6b3f0a4a51ea809e003519c836567da3aa6f127ca3e0115b7d4a82bc4bb2138d
 ---
 # アップグレード
 
@@ -183,7 +183,7 @@ cybertrain build
 - **`only:` と `except:` の String は、Symbol と同じくアクションの名前になりました。** これまでは、どのアクションにも当てはまりませんでした。そのため、次の二つの書き方では、守られていたアクションが守られなくなります。`skip_before_action :auth, only: %w[edit]` は、これまで `edit` で `auth` を実行していましたが、今は実行しません。`before_action :auth, except: %w[show]` は、これまで `show` で実行していましたが、今は実行しません。逆に、`before_action :auth, only: %w[show]` は、これまで一度も実行されませんでしたが、今は実行されます。コールバックと skip の行にある `%w[` と引用符を探してください。
 - **skip より下でもう一度宣言したコールバックは、実行されます。** `skip_before_action :auth` のあとに、その下やサブクラスで書いた `before_action :auth, only: :edit` は、これまで何もしませんでした。
 - **`layout` は最後の行だけが効きます。** これまでは、最初に当てはまった行でした。複数の行の代わりに `layout :choose_layout` を一つ書いてください。`layout nil` は親のレイアウトです。クラスメソッドの中の `layout` は gen が拒否します。
-- **skip に付けた `only: []` は、何も外しません。** これまでは、すべてのアクションで外していました。`allow_unauthenticated_access` と `skip_forgery_protection` も同じです。自分の既定値をそのまま渡すクラスメソッド `def self.allow_unauthenticated_access(only: [], except: [])` は、gen が拒否します。0.4 のジェネレーターが書いたものです。`only: nil, except: nil` と書いてください。空の `*actions` は gen には見えないので、そこでは `only:` を付けないでください。
+- **skip に付けた `only: []` は、何も外しません。** これまでは、すべてのアクションで外していました。`allow_unauthenticated_access` と `skip_forgery_protection` も同じです。自分の既定値 `only: []` をそのまま渡すクラスメソッドは、gen が拒否します。`only: nil, except: nil` と書いてください。0.4 のジェネレーターが書いた `def self.allow_unauthenticated_access(only: [], except: [])` は、生成されたままの形なら、これまでどおり既定ですべてのアクションを開きます。gen は書き換えを促す警告を表示します。空の `*actions` は gen には見えないので、そこでは `only:` を付けないでください。
 - **外すコールバックが見つからない skip は拒否します。** どこにも宣言のないコールバックなら、行を消すか、`raise: false` を足してください。宣言より上に書いてあるなら、下に移してください。すでにすべてのアクションで外してあるコールバックをもう一度外しているなら、二つ目を消してください。親がすでに `allow_unauthenticated_access` を書いているコントローラーの `allow_unauthenticated_access` が、よくある例です。
 - **どの `rescue_from` も受けないエラーに、それぞれのステータスが付きました。** 500 ではなく、`RecordNotFound` は `public/404.html` とともに 404、`RecordInvalid` は 422、`StaleObjectError` は 409 を返し、どれもエラーとして報告されません。生成された `rescue_from Cybertrain::RecordNotFound` は、残しても消してもかまいません。
 - **CSRF のチェックは、コントローラーの最初のコールバックになりました。** アプリケーションのどこかに `skip_forgery_protection` があると、`prepend_before_action` はその前に、トークンの誤ったリクエストでも実行されます。それでは困るものは `before_action` で宣言してください。そのとき、トークンの誤ったダイレクトアップロードは 403 を返します。`protect_from_forgery` をどこに書いても、チェックの位置は変わりません。ただし、その行に `if:` か `unless:` があれば、その行の位置で実行します（Rails では常にそうなります）。
