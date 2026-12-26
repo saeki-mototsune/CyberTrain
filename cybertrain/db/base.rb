@@ -497,27 +497,37 @@ module Cybertrain
       rolled_back = false
       value = nil
       hooks_ran = false
+      # Whether this level is still counted in the connection's depth.
+      counted = false
       begin
         begin
           # Before the BEGIN: SQLite refuses the PRAGMA inside a transaction.
           # The check-in below puts the level back.
           conn.durable! if durable
           conn.begin!(immediate: immediate)
+          counted = true
           begin
             value = block.call(conn)
+            run_before_commit_hooks unless joined
           rescue Rollback
             # Outermost: ROLLBACK. Nested: one level counted down, nothing
             # undone (Rails' behaviour, D158).
+            counted = false
             conn.rollback!
             rolled_back = true
           rescue StandardError => e
+            counted = false
             conn.rollback!
             raise e
           end
+          counted = false
           conn.commit! unless rolled_back
         rescue StandardError => e
           failure = e
         ensure
+          # A `throw` out of a nested block (a model's `throw :abort`) ends
+          # its level only: the transaction it joined goes on.
+          conn.commit! if joined && counted
           current.checkin_transaction(conn) unless joined
         end
         hooks_ran = true
@@ -592,6 +602,7 @@ module Cybertrain
         conn.exec_script("SAVEPOINT #{name}")
         begin
           value = block.call(conn)
+          run_before_commit_hooks
         rescue Rollback
           rolled_back = true
         rescue StandardError => e
@@ -606,6 +617,23 @@ module Cybertrain
       raise failure unless failure.nil?
 
       rolled_back ? nil : value
+    end
+
+    # Registers a block that the outermost {DB.transaction} calls before its
+    # COMMIT, inside the transaction, on the thread that runs it; a hook
+    # raising rolls it back. Model's before_commit callbacks stand on it.
+    # @return [nil]
+    # @api private
+    def self.before_commit(&block)
+      BEFORE_COMMIT_HOOKS << block
+      nil
+    end
+
+    BEFORE_COMMIT_HOOKS = []
+
+    def self.run_before_commit_hooks
+      BEFORE_COMMIT_HOOKS.each { |hook| hook.call }
+      nil
     end
 
     # Registers a block that the outermost {DB.transaction} calls when it
