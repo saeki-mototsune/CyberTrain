@@ -48,7 +48,17 @@ class Visit < Cybertrain::Model
   def model_name = "Visit"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("visit", attr)
 
-  attr_writer :came_at, :created_at, :updated_at
+  def came_at=(value)
+    write_attribute(:came_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def came_at
     require_attribute!("came_at")

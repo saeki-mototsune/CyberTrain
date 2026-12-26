@@ -157,7 +157,19 @@ class User < Cybertrain::Model
   def model_name = "User"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("user", attr)
 
-  attr_writer :email_address, :password_digest, :admin, :failed_attempts, :locked_until, :created_at, :updated_at
+  attr_writer :email_address, :password_digest, :admin, :failed_attempts
+
+  def locked_until=(value)
+    write_attribute(:locked_until, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def email_address
     require_attribute!("email_address")

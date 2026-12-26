@@ -131,7 +131,23 @@ class AgentToken < Cybertrain::Model
   def model_name = "AgentToken"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("agent_token", attr)
 
-  attr_writer :user_id, :name, :token_digest, :token_prefix, :expires_at, :last_used_at, :created_at, :updated_at
+  attr_writer :user_id, :name, :token_digest, :token_prefix
+
+  def expires_at=(value)
+    write_attribute(:expires_at, value)
+  end
+
+  def last_used_at=(value)
+    write_attribute(:last_used_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def user_id
     require_attribute!("user_id")

@@ -59,6 +59,18 @@ class User < Cybertrain::Model
 
   attr_writer :settings, :credit
 
+  def email=(value)
+    write_attribute(:email, value)
+  end
+
+  def phone=(value)
+    write_attribute(:phone, value)
+  end
+
+  def name=(value)
+    write_attribute(:name, value)
+  end
+
   def email
     require_attribute!("email")
     @email
@@ -510,18 +522,6 @@ class User < Cybertrain::Model
 
   def note=(value)
     write_attribute(:note, value)
-  end
-
-  def email=(value)
-    write_attribute(:email, value)
-  end
-
-  def phone=(value)
-    write_attribute(:phone, value)
-  end
-
-  def name=(value)
-    write_attribute(:name, value)
   end
 
   def theme

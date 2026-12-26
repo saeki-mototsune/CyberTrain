@@ -49,7 +49,11 @@ class Memo < Cybertrain::Model
   def model_name = "Memo"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("memo", attr)
 
-  attr_writer :title, :size, :written_at
+  attr_writer :title, :size
+
+  def written_at=(value)
+    write_attribute(:written_at, value)
+  end
 
   def title
     require_attribute!("title")

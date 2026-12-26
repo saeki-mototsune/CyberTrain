@@ -1,3 +1,4 @@
+require "stringio"
 require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"
@@ -38,6 +39,8 @@ require_relative "fixtures/gen_agent/app/models/event"
 require_relative "fixtures/gen_agent/app/models/slot"
 require_relative "fixtures/gen_agent/app/models/venue"
 
+# find_each says that it leaves an order out.
+Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
 Cybertrain::DB.connect(":memory:", size: 1)
 Cybertrain::DB.with do |c|
   c.exec_script("PRAGMA foreign_keys = OFF;")

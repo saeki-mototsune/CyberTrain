@@ -683,14 +683,12 @@ module Cybertrain
         # dictionary key.
         src << "  def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name(\"#{Inflector.underscore(model)}\", attr)\n"
         src << "\n"
-        # Plain attr_writer, on purpose: not typed `def x=(v)` writers.
+        # Plain attr_writer, on purpose, but for the normalized, date and
+        # datetime columns: not typed `def x=(v)` writers.
         # Under Spinel a `def x=` on one class breaks the run-time dispatch
         # of an `attr_accessor :x` on another (NOTES rule 43) -- a column
         # named body or status would take Response#body= / #status= down
-        # with it -- and column names are the app's to choose. Probed on
-        # Spinel 2026.09.12: a Time assigned through the raw writer to a
-        # nullable datetime ivar reads back intact once load_row has typed
-        # the ivar via Cast.time_or_nil, so rule 7 does not bite this shape.
+        # with it -- and column names are the app's to choose.
         #
         # A column named like a method the framework calls on the record
         # (Ident::RESERVED_COLUMN_NAMES) or like a Ruby keyword reads as
@@ -713,6 +711,7 @@ module Cybertrain
         # confirmation: true`); Spinel cannot (docs/design.md D145).
         src << "  attr_accessor #{virtuals.map { |n| ":#{n}" }.join(", ")}\n" unless virtuals.empty?
         src << "\n" unless symbols.empty? && virtuals.empty?
+        src << AttributesEmitter.column_writers(def_writers.reject { |n| enum_names.include?(n) })
         table.columns.each do |c|
           next if enum_names.include?(c.name)
 

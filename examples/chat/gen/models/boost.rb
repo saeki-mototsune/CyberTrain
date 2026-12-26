@@ -174,7 +174,15 @@ class Boost < Cybertrain::Model
   def model_name = "Boost"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("boost", attr)
 
-  attr_writer :message_id, :user_id, :content, :created_at, :updated_at
+  attr_writer :message_id, :user_id, :content
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def message_id
     require_attribute!("message_id")

@@ -186,7 +186,15 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def model_name = "Post"
       def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("post", attr)
 
-      attr_writer :title, :body, :created_at, :updated_at
+      attr_writer :title, :body
+
+      def created_at=(value)
+        write_attribute(:created_at, value)
+      end
+
+      def updated_at=(value)
+        write_attribute(:updated_at, value)
+      end
 
       def title
         require_attribute!("title")
@@ -717,7 +725,15 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       def model_name = "Comment"
       def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("comment", attr)
 
-      attr_writer :post_id, :author, :body, :created_at, :updated_at
+      attr_writer :post_id, :author, :body
+
+      def created_at=(value)
+        write_attribute(:created_at, value)
+      end
+
+      def updated_at=(value)
+        write_attribute(:updated_at, value)
+      end
 
       def post_id
         require_attribute!("post_id")
@@ -1995,12 +2011,13 @@ test "select (issue #358): the relation's select, load_record marking left-out c
   assert_includes comment, "  def post\n    require_attribute!(\"post_id\")\n"
 end
 
-test "writers stay attr_writers (no def writers: NOTES rule 43) and order_sql is emitted" do
+test "writers stay attr_writers (NOTES rule 43) but for the date and datetime ones, which cast; order_sql is emitted" do
   post = emit_for("posts")
-  assert_lines(post, ["attr_writer :title, :body, :created_at, :updated_at"])
+  assert_lines(post, ["attr_writer :title, :body"])
+  assert_includes post, "  def created_at=(value)\n    write_attribute(:created_at, value)\n  end\n\n"
+  refute post.include?("  def body=(value)\n"), "a def writer on a model breaks Response#body= under Spinel"
   assert_lines(TYPED_RELATION, ["def order_sql(s) = (add_order_sql(s); self)", "def order_sql(...) = all.order_sql(...)"])
   refute_line(post, "attr_reader :title, :body, :created_at, :updated_at")
-  refute post.include?("  def body=(v)\n"), "a def writer on a model breaks Response#body= under Spinel"
 end
 
 test "the relation emits where (Hash, String or none), not, where_between, or, order by Hash, distinct and none" do
@@ -2021,7 +2038,7 @@ test "the relation emits find_by!, find_or_create_by, find_or_initialize_by, des
                          "def record_class_name = \"Comment\""])
   assert_includes TYPED_RELATION, "      raise Cybertrain::RecordNotFound, \"Couldn't find \#{record_class_name}\" if rec.nil?\n"
   assert_lines(TYPED_RELATION, ["def find_by!(cond, *binds)", "def destroy_all", "out[i].destroy"])
-  assert_lines(FINDERS, ["def find_or_create_by(cond, &blk)", "def find_or_initialize_by(cond, &blk)", "made = build(cond)"])
+  assert_lines(FINDERS, ["def find_or_create_by(cond, &blk)", "def find_or_initialize_by(cond, &blk)", "made = build_given_id__write(cond)", "made = build(attrs)"])
   assert_lines(BATCHES, ["found = batch_rows(walk)", "out << load_record(found[i], missing)", "blk.call(out[i])"])
 end
 
@@ -2402,7 +2419,8 @@ test "a keyword column generates under <column>_column with a note that says key
     '# column "begin" reads as begin_column: "begin" is a Ruby keyword; queries (where, order, find_by) take the SQL name "begin"',
     '# column "end" reads as end_column: "end" is a Ruby keyword; queries (where, order, find_by) take the SQL name "end"',
     '# column "class" reads as class_column: "class" is a Ruby keyword; queries (where, order, find_by) take the SQL name "class"',
-    "attr_writer :title, :begin_column, :end_column, :class_column, :defined",
+    "attr_writer :title, :class_column, :defined",
+    "def begin_column=(value)", "write_attribute(:begin_column, value)", "def end_column=(value)",
     'def self.column_names = ["id", "title", "begin", "end", "class", "defined"]',
     "@end_column = nil",
     '@end_column = Cybertrain::Cast.time_or_nil(row["end"])',
@@ -2916,7 +2934,7 @@ test "every NOT NULL date column gets a presence validation; a defaulted one sta
     end
   end
   shift = Cybertrain::Gen::ModelsEmitter.emit(definition.table("shifts"), definition, [], [])
-  assert_includes shift, "  attr_writer :seen_on, :due_on, :start_on, :made_on, :name\n\n"
+  assert_includes shift, "  attr_writer :name\n\n  def seen_on=(value)\n    write_attribute(:seen_on, value)\n  end\n\n"
   assert_includes shift, "  def name\n    require_attribute!(\"name\")\n    @name\n  end\n\n" \
                          "  validates :seen_on, presence: true\n  validates :start_on, presence: true\n" \
                          "  validates :made_on, presence: true\n\n  def initialize"
@@ -3875,7 +3893,7 @@ test "confirmation: and acceptance: give the attributes that are no column an at
   assert_includes src, "    when :terms then @terms = Cybertrain::Cast.str_or_nil(value)\n"
   assert_not_includes src, "@pin_confirmation"
   assert_not_includes src, ":body = nil"
-  assert_includes virtual_emit(""), "  attr_writer :title, :body, :created_at, :updated_at\n\n"
+  assert_includes virtual_emit(""), "  attr_writer :title, :body\n\n"
   assert_not_includes virtual_emit(""), "attr_accessor"
 end
 

@@ -314,8 +314,28 @@ class Ticket < Cybertrain::Model
   def model_name = "Ticket"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("ticket", attr)
 
-  attr_writer :status, :code, :note, :level, :priority, :seat, :rank, :amount, :urgent, :payload, :extras, :due_on, :opened_on, :closed_on, :account, :starts_at, :ends_at
+  attr_writer :status, :code, :note, :level, :priority, :seat, :rank, :amount, :urgent, :payload, :extras, :account
   attr_accessor :terms
+
+  def due_on=(value)
+    write_attribute(:due_on, value)
+  end
+
+  def opened_on=(value)
+    write_attribute(:opened_on, value)
+  end
+
+  def closed_on=(value)
+    write_attribute(:closed_on, value)
+  end
+
+  def starts_at=(value)
+    write_attribute(:starts_at, value)
+  end
+
+  def ends_at=(value)
+    write_attribute(:ends_at, value)
+  end
 
   def status
     require_attribute!("status")

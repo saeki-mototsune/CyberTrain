@@ -1,3 +1,4 @@
+require "stringio"
 require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"
@@ -11,7 +12,6 @@ require_relative "support/schema_tables"
 # gen/models files of test/fixtures/gen_joins and gen_agent (an enum, a json
 # column, a datetime, timestamps). SQLite is FFI, so the snapshot comes from
 # the compiled binary (spikes/NOTES.md rule 23).
-# cybertrain-test: standalone -- it loads the models of two fixtures, whose classes other tests define too (D143)
 # cybertrain-test: standalone -- it loads the models of two fixtures, whose classes other tests define too (D143)
 require_relative "fixtures/gen_joins/db/schema"
 WRITE_FILM_TABLES = SchemaTables.create_sql(Cybertrain::Schema.current)
@@ -43,6 +43,10 @@ require_relative "fixtures/gen_agent/app/models/slot"
 require_relative "fixtures/gen_agent/app/models/venue"
 require_relative "fixtures/gen_agent/app/models/article"
 require_relative "fixtures/gen_agent/app/models/comment"
+
+# The warnings about an order that a walk in batches leaves out.
+LOG = StringIO.new
+Cybertrain.logger = Cybertrain::Logger.new(LOG)
 
 # A file, so that a second connection can write what the pool's has not seen.
 DB_PATH = "/tmp/cybertrain_relation_rails_writes_#{Process.pid}.sqlite3"
@@ -94,6 +98,28 @@ def event(name, more = {})
 end
 
 # ---- find, take, sole ------------------------------------------------------
+
+test "find, destroy and delete cast an id, one or several alike" do
+  reset!
+  assert_equal [1, 1, 1, 2], [Film.find("01").id, Film.find("1-alpha").id, Film.find(1.0).id, Film.find(" 2").id]
+  assert_equal [1], film_ids(Film.find(["01"]))
+  assert_equal [2, 1], film_ids(Film.find([" 2", "1.0"]))
+  assert_equal [1, 2], film_ids(Film.find([1.0, 2.0]))
+  assert_equal [2, 1], film_ids(Film.find("2abc", "1"))
+  assert_equal [1], film_ids(Film.find(["1", "01", 1]))
+  lost("Couldn't find Film with id=abc") { Film.find("abc") }
+  lost("Couldn't find all Films with 'id': (1, 0) (found 1 results, but was looking for 2). " \
+       "Couldn't find Film with id 0.") { Film.find(["1", "abc"]) }
+  lost("Couldn't find Film without an ID") { Film.find(nil) }
+  lost("Couldn't find Film without an ID") { Film.destroy(nil) }
+  refused("find: [1] is no id") { Film.find([[1]]) }
+  assert_equal [1], film_ids(Film.destroy(["01"]))
+  lost("Couldn't find all Films with 'id': (2, 1) (found 1 results, but was looking for 2). " \
+       "Couldn't find Film with id 1.") { Film.destroy(["2", "01"]) }
+  assert_equal [2, 3, 4], Film.order(:id).ids
+  assert_equal [1, 1, 0], [Film.delete(["02"]), Film.delete("3x"), Film.delete(nil)]
+  assert_equal [4], Film.ids
+end
 
 test "find of several ids answers the records in the order of the ids, or the relation's" do
   reset!
@@ -242,6 +268,27 @@ test "first_or_create, first_or_create! and first_or_initialize" do
   assert_raises("Cybertrain::DB::UniqueViolation") { Film.where(year: 1).first_or_create(title: "Alpha") }
 end
 
+test "a record made for an id keeps it, so the next call finds it" do
+  reset!
+  2.times { assert_equal [77, "x"], [Film.find_or_create_by(id: 77) { |f| f.title = "x" }.id, Film.find(77).title] }
+  2.times { assert_equal 9, Film.where(id: 9).first_or_create(title: "nine").id }
+  2.times { assert_equal 12, Film.where(id: 12).first_or_create!(title: "twelve").id }
+  2.times { assert_equal 13, Film.create_or_find_by(id: "13").id }
+  assert_equal [1, 2, 3, 4, 9, 12, 13, 77], Film.order(:id).ids
+  built = Film.find_or_initialize_by(id: 80)
+  assert_equal [80, true, false], [built.id, built.new_record?, Film.exists?(80)]
+  built.title = "eighty"
+  assert built.save
+  assert_equal ["eighty", false], [Film.find(80).title, built.changed?]
+  built.update!(title: "80")
+  assert_equal ["80", 80], [Film.find(80).title, built.id]
+  # The next one gets its id from the database again.
+  assert_equal 81, Film.create!(title: "next").id
+  refused("a new Film cannot have the id it is asked for by: it is no id") { Film.find_or_create_by(id: "abc") }
+  refused("a new Film cannot have the id it is asked for by: it is no id") { Film.where(id: "abc").first_or_create }
+  assert_equal 10, Film.count
+end
+
 test "what a new record starts with follows the relation" do
   reset!
   assert_equal 5, Film.where(year: 5).dup.build.year
@@ -372,6 +419,29 @@ test "a Date goes into a datetime column as its midnight, a Time into a date one
   assert_equal [Time.utc(2026, 5, 6, 7, 8, 9).to_i, "2026-01-02"], [found.doors_at.to_i, found.held_on.to_s]
 end
 
+test "a date and a datetime writer cast at once, and the same value again is no change" do
+  reset!
+  rec = event("e")
+  rec.held_on = Time.utc(2026, 7, 8, 23, 59)
+  rec.doors_at = Date.new(2026, 5, 6)
+  assert_equal ["2026-07-08", Time.utc(2026, 5, 6).to_i], [rec.held_on.to_s, rec.doors_at.to_i]
+  rec.save!
+  found = Event.find(rec.id)
+  assert_equal ["2026-07-08", Time.utc(2026, 5, 6).to_i], [found.held_on.to_s, found.doors_at.to_i]
+  assert_equal 1, Event.where(held_on: Date.new(2026, 7, 8)).count
+  rec.held_on = Time.utc(2026, 7, 8, 1)
+  rec.doors_at = Date.new(2026, 5, 6)
+  found.held_on = "2026-07-08"
+  found.doors_at = "2026-05-06"
+  assert_equal [false, false], [rec.changed?, found.changed?]
+  found.held_on = nil
+  found.doors_at = nil
+  found.save!
+  assert_equal [nil, nil], [Event.find(rec.id).held_on, Event.find(rec.id).doors_at]
+  found.held_on = "no day"
+  assert_equal [nil, false], [found.held_on, found.valid?]
+end
+
 # ---- batches ---------------------------------------------------------------
 
 test "find_each and find_in_batches walk by id, either way, between start and finish" do
@@ -424,6 +494,59 @@ test "in_batches yields relations, and writes without a block" do
   Film.in_batches(of: 1).each { |films| names << films.count.to_s }
   assert_equal ["Beta", "1"], names
   refused("in_batches: batch must be at least 1 (got 0)") { Film.in_batches(of: 0) }
+end
+
+test "a batch holds the rows it read and no other that comes to match" do
+  reset!
+  Film.where(year: 2001).in_batches(of: 2) do |films|
+    Film.where(id: 2).update_all(year: 2001)
+    assert_equal 2, films.update_all(year: 9)
+  end
+  assert_equal [9, 2001, nil, 9], Film.order(:id).to_a.map { |f| f.year }
+  Film.offset(1).limit(2).in_batches(of: 5) { |films| assert_equal [2, 3], films.order(:id).ids }
+  Film.joins(:studio).in_batches(of: 5) do |films|
+    Film.where(id: 3).update_all(studio_id: 1)
+    assert_equal [1, 2, 4], films.order(:id).ids
+  end
+  # The bare table goes by the range of ids, as in Rails.
+  Film.in_batches(of: 5) { |films| assert films.to_sql.include?("BETWEEN") }
+  Film.where(year: 9).in_batches(of: 5) { |films| refute films.to_sql.include?("BETWEEN") }
+end
+
+test "in_batches.each_record goes by id, down with order: :desc" do
+  reset!
+  seen = Array.new(0) { 0 }
+  Film.in_batches(of: 2, order: :desc).each_record { |f| seen << f.id }
+  assert_equal [4, 3, 2, 1], seen
+  seen.clear
+  Film.order(title: :desc).in_batches(of: 3).each_record { |f| seen << f.id }
+  assert_equal [1, 2, 3, 4], seen
+end
+
+test "in_batches.each_with_index and map" do
+  reset!
+  seen = Array.new(0) { "" }
+  Film.in_batches(of: 3).each_with_index { |films, at| seen << "#{at}: #{films.order(:id).ids.join(",")}" }
+  assert_equal ["0: 1,2,3", "1: 4"], seen
+  assert_equal [3, 1], Film.in_batches(of: 3).map { |films| films.count }
+  refused("in_batches.map takes a block") { Film.in_batches.map }
+end
+
+def order_warnings = LOG.string.scan("Scoped order is ignored: ").size
+
+test "a walk in batches says once that it leaves the order out" do
+  reset!
+  before = order_warnings
+  Film.find_each(batch_size: 1) { |f| f }
+  Film.in_batches(of: 1) { |films| films }
+  assert_equal before, order_warnings
+  Film.order(:title).find_each(batch_size: 1) { |f| f }
+  assert_equal before + 1, order_warnings
+  assert LOG.string.include?("WARN Scoped order is ignored: find_each goes by id (order: :asc or :desc)")
+  Film.order(:title).limit(2).find_in_batches(batch_size: 1) { |films| films }
+  assert_equal before + 2, order_warnings
+  Film.order(:title).in_batches(of: 1).update_all(year: 1)
+  assert_equal before + 3, order_warnings
 end
 
 # ---- sanitize --------------------------------------------------------------

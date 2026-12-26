@@ -1756,7 +1756,7 @@ module Cybertrain
       order = order_or_id
       if windowed?
         sql = select_sql(record_columns_sql, order, @limit, @offset)
-        found = Relation.select_rows(sql, binds, statement_name__sql("Load"))
+        found = locked_rows__sql(sql, binds)
         return found.empty? ? nil : found[found.size - 1]
       end
       pick_row(Relation.reversed__order(order), 0)

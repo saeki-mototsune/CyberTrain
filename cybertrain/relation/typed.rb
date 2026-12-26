@@ -470,7 +470,15 @@ module Cybertrain
 
     # `Post.delete(id)`, or an Array of ids: one DELETE, no callback runs.
     # Answers how many rows went.
-    def delete(id) = all.where(id: id).delete_all
+    def delete(id)
+      ids = Array.new(0) { 0 }
+      case id
+      when Array then id.each { |each| ids << Cybertrain::Relation.id_of__find(each) unless each.nil? }
+      when nil then nil
+      else ids << Cybertrain::Relation.id_of__find(id)
+      end
+      all.where(id: ids).delete_all
+    end
 
     # `Post.update(id, title: "x")`: find, assign and save. Answers the
     # record, saved or not (its errors say why).

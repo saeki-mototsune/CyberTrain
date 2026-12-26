@@ -50,7 +50,19 @@ class AgentEvent < Cybertrain::Model
   def model_name = "AgentEvent"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("agent_event", attr)
 
-  attr_writer :agent_token_id, :token_name, :user_id, :tool_name, :tool_route, :record_key, :argument_names, :result, :status, :request_id, :ip_address, :finished_at, :created_at, :updated_at
+  attr_writer :agent_token_id, :token_name, :user_id, :tool_name, :tool_route, :record_key, :argument_names, :result, :status, :request_id, :ip_address
+
+  def finished_at=(value)
+    write_attribute(:finished_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def agent_token_id
     require_attribute!("agent_token_id")

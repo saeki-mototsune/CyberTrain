@@ -172,7 +172,19 @@ class Post < Cybertrain::Model
   def model_name = "Post"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("post", attr)
 
-  attr_writer :blog_id, :title, :views, :likes, :published, :last_comment_at, :created_at, :updated_at
+  attr_writer :blog_id, :title, :views, :likes, :published
+
+  def last_comment_at=(value)
+    write_attribute(:last_comment_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def blog_id
     require_attribute!("blog_id")

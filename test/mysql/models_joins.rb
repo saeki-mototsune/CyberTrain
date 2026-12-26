@@ -285,6 +285,7 @@ test "an insert that loses to a unique index answers the winner's row, whatever 
     rival_film("Seen", 1979)
     assert Film.where(title: "Seen").first.nil?
     assert_equal 1979, Film.where(title: "Seen").lock.first!.year
+    assert_equal 1979, Film.where(title: "Seen").lock.limit(2).last!.year
   end
   assert_equal 1, Film.where(title: "After").count
   assert_equal 0, Genre.where(name: "undone").count
@@ -295,6 +296,10 @@ test "the finders and class-level writes of Rails" do
   ids = Film.order(:id).ids
   assert_equal [ids[1], ids[0]], Film.find(ids[1], ids[0]).map { |f| f.id }
   assert_raises("Cybertrain::RecordNotFound") { Film.find(ids[0], 0) }
+  # MySQL would read "2abc" and " 2" as 2 by itself, and answer no record for them.
+  assert_equal [ids[1], ids[0]], Film.find(["#{ids[1]}abc", " #{ids[0]}"]).map { |f| f.id }
+  assert_equal ids[1], Film.find("#{ids[1]}abc").id
+  assert_raises("Cybertrain::RecordNotFound") { Film.destroy(["abc"]) }
   assert_equal [ids[1], ids[2]], [Film.second.id, Film.third.id]
   assert_equal "Race", Film.find_sole_by(title: "Race").title
   assert_equal 1, Film.where(title: "Race").update_all(["year = year + ?, title = ?", 1, "it's \\"])
@@ -311,6 +316,14 @@ test "the finders and class-level writes of Rails" do
   made = Film.upsert_all([{ title: "Up2" }, { title: "Up3" }], returning: [:id, :title])
   assert_equal ["Up2", "Up3"], made.map { |row| Film.find(row["id"]).title }
   assert_raises("Cybertrain::DB::UniqueViolation") { Film.upsert({ title: "Up" }) }
+  2.times { assert_equal 5000, Film.find_or_create_by(id: 5000) { |f| f.title = "Kept" }.id }
+  Film.where(id: ids[0]).update_all(year: 41)
+  Film.where(id: ids[2]).update_all(year: 41)
+  Film.where(year: 41).in_batches(of: 5) do |films|
+    Film.where(id: ids[1]).update_all(year: 41)
+    assert_equal 2, films.update_all(year: 42)
+  end
+  assert_equal 41, Film.find(ids[1]).year
   total = Film.count
   seen = Array.new(0) { 0 }
   Film.find_each(batch_size: 2, order: :desc) { |f| seen << f.id }

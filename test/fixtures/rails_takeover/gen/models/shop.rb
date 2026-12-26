@@ -134,7 +134,27 @@ class Shop < Cybertrain::Model
   def model_name = "Shop"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("shop", attr)
 
-  attr_writer :name, :code, :nickname, :notes, :balance, :fee, :reserve, :ratio, :rating, :visits, :settings, :extra, :active, :verified, :opened_on, :opens_at, :last_sale_at, :archived_at, :badge, :created_at, :updated_at
+  attr_writer :name, :code, :nickname, :notes, :balance, :fee, :reserve, :ratio, :rating, :visits, :settings, :extra, :active, :verified, :opens_at, :badge
+
+  def opened_on=(value)
+    write_attribute(:opened_on, value)
+  end
+
+  def last_sale_at=(value)
+    write_attribute(:last_sale_at, value)
+  end
+
+  def archived_at=(value)
+    write_attribute(:archived_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def name
     require_attribute!("name")

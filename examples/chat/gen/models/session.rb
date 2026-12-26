@@ -132,7 +132,19 @@ class Session < Cybertrain::Model
   def model_name = "Session"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("session", attr)
 
-  attr_writer :user_id, :ip_address, :user_agent, :remember, :last_active_at, :created_at, :updated_at
+  attr_writer :user_id, :ip_address, :user_agent, :remember
+
+  def last_active_at=(value)
+    write_attribute(:last_active_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def user_id
     require_attribute!("user_id")

@@ -49,7 +49,15 @@ class CommitMessage < Cybertrain::Model
   def model_name = "CommitMessage"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("commit_message", attr)
 
-  attr_writer :body, :created_at, :updated_at
+  attr_writer :body
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def body
     require_attribute!("body")

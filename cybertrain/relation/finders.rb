@@ -46,6 +46,23 @@ module Cybertrain
       nil
     end
 
+    # What `find` is given as an id, as Rails casts it: "01", 1.0 and
+    # "1-title" are the id 1, on both databases. A record is its id.
+    def self.id_of__find(value)
+      case value
+      when Integer then value
+      when String, Float then Cast.int(value)
+      when Model then value.id
+      else raise ArgumentError, "find: #{value.inspect} is no id"
+      end
+    end
+
+    # Whether a new record is to have an id of its own.
+    def self.names_id__write?(attrs, conditions)
+      attrs.each { |name, value| return !value.nil? if name.to_s == "id" }
+      conditions.key?("id") && !conditions["id"].nil?
+    end
+
     # Rails' message for the ids `find` did not find.
     def self.missing_ids__find(model_name, ids, found, lost)
       list = ids.map { |id| id.to_s }.join(", ")
@@ -76,7 +93,9 @@ module Cybertrain
         more.each { |other| ids << other }
         return find_all__write(ids)
       end
-      rec = where(id: id).first
+      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} without an ID" if id.nil?
+
+      rec = where(id: Cybertrain::Relation.id_of__find(id)).first
       raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} with id=#{id}" if rec.nil?
       rec
     end
@@ -85,13 +104,12 @@ module Cybertrain
       out = empty_records
       return out if given.empty?
 
-      ids = Cybertrain::Cast.empty_array
-      keys = Array.new(0) { "" }
-      given.each do |id|
-        next if id.nil? || keys.include?(id.to_s)
+      ids = Array.new(0) { 0 }
+      given.each do |value|
+        next if value.nil?
 
-        keys << id.to_s
-        ids << id
+        id = Cybertrain::Relation.id_of__find(value)
+        ids << id unless ids.include?(id)
       end
       raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} without an ID" if ids.empty?
 
@@ -100,18 +118,18 @@ module Cybertrain
       asked = ids_in_window__find(ids)
       rel.unwindow__find unless sorted
       found = rel.where(id: sorted ? ids : asked).to_a
-      at = { "" => 0 }
-      at.delete("")
-      found.each_with_index { |rec, i| at[rec.id.to_s] = i }
+      at = { 0 => 0 }
+      at.delete(0)
+      found.each_with_index { |rec, i| at[rec.id] = i }
       if at.size != asked.size
         # With an order and a window the query itself left some out.
-        lost = keys.reject { |key| at.key?(key) || (sorted && asked.size < ids.size) }
+        lost = ids.reject { |id| at.key?(id) || (sorted && asked.size < ids.size) }
         raise Cybertrain::RecordNotFound,
               Cybertrain::Relation.missing_ids__find(record_class_name, asked, at.size, lost)
       end
       return found if sorted
 
-      asked.each { |id| out << found[at[id.to_s].to_i] if at.key?(id.to_s) }
+      asked.each { |id| out << found[at[id].to_i] }
       out
     end
 
@@ -189,8 +207,20 @@ module Cybertrain
       rec = copied__write.find_by(cond)
       return rec unless rec.nil?
 
-      made = build(cond)
+      made = build_given_id__write(cond)
       blk.call(made) unless blk.nil?
+      made
+    end
+
+    # build, for a record that keeps the id it is asked for by: under a new
+    # one the next call would not find it, and add another.
+    def build_given_id__write(attrs)
+      made = build(attrs)
+      if made.id != 0
+        made.keep_id__write
+      elsif Cybertrain::Relation.names_id__write?(attrs, create_with_attrs)
+        raise ArgumentError, "a new #{record_class_name} cannot have the id it is asked for by: it is no id"
+      end
       made
     end
 
@@ -221,7 +251,7 @@ module Cybertrain
     # FOR UPDATE: on MySQL a plain read in a transaction would not see what
     # was committed after its first.
     def create_or_find__write(cond, strict, blk)
-      rec = build(cond)
+      rec = build_given_id__write(cond)
       lost = false
       begin
         Cybertrain::DB.transaction(requires_new: true) do |_c|
@@ -248,28 +278,21 @@ module Cybertrain
       rec = first
       return rec unless rec.nil?
 
-      made = build(attrs)
+      made = build_given_id__write(attrs)
       blk.call(made) unless blk.nil?
       made
     end
 
-    def first_or_create(attrs = {}, &blk)
+    def first_or_create(attrs = {}, &blk) = first_or_create__write(attrs, false, blk)
+    def first_or_create!(attrs = {}, &blk) = first_or_create__write(attrs, true, blk)
+
+    def first_or_create__write(attrs, strict, blk)
       rec = first
       return rec unless rec.nil?
 
-      made = build(attrs)
+      made = build_given_id__write(attrs)
       blk.call(made) unless blk.nil?
-      save_built__write(made, false)
-      made
-    end
-
-    def first_or_create!(attrs = {}, &blk)
-      rec = first
-      return rec unless rec.nil?
-
-      made = build(attrs)
-      blk.call(made) unless blk.nil?
-      save_built__write(made, true)
+      save_built__write(made, strict)
       made
     end
 

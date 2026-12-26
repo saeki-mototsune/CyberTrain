@@ -135,7 +135,23 @@ class Comment < Cybertrain::Model
   def model_name = "Comment"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("comment", attr)
 
-  attr_writer :post_id, :commenter, :body, :approved, :extras, :seen_on, :due_on, :created_at, :updated_at
+  attr_writer :post_id, :commenter, :body, :approved, :extras
+
+  def seen_on=(value)
+    write_attribute(:seen_on, value)
+  end
+
+  def due_on=(value)
+    write_attribute(:due_on, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def post_id
     require_attribute!("post_id")

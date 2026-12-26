@@ -227,7 +227,19 @@ class Room < Cybertrain::Model
   def model_name = "Room"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("room", attr)
 
-  attr_writer :name, :kind, :messages_count, :last_message_at, :created_at, :updated_at
+  attr_writer :name, :kind, :messages_count
+
+  def last_message_at=(value)
+    write_attribute(:last_message_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def name
     require_attribute!("name")

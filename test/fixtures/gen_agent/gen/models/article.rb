@@ -119,7 +119,15 @@ class Article < Cybertrain::Model
   def model_name = "Article"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("article", attr)
 
-  attr_writer :title, :body, :created_at, :updated_at
+  attr_writer :title, :body
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def title
     require_attribute!("title")

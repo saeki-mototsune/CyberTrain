@@ -52,8 +52,24 @@ class Signup < Cybertrain::Model
   def model_name = "Signup"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("signup", attr)
 
-  attr_writer :email, :code, :nickname, :spam_trap, :newsletter, :starts_on, :ends_on, :opens_at, :closes_at, :seats, :price
+  attr_writer :email, :code, :nickname, :spam_trap, :newsletter, :seats, :price
   attr_accessor :email_confirmation, :code_confirmation, :terms_of_service, :eula
+
+  def starts_on=(value)
+    write_attribute(:starts_on, value)
+  end
+
+  def ends_on=(value)
+    write_attribute(:ends_on, value)
+  end
+
+  def opens_at=(value)
+    write_attribute(:opens_at, value)
+  end
+
+  def closes_at=(value)
+    write_attribute(:closes_at, value)
+  end
 
   def email
     require_attribute!("email")

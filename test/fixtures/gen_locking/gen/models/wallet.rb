@@ -50,7 +50,15 @@ class Wallet < Cybertrain::Model
   def model_name = "Wallet"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("wallet", attr)
 
-  attr_writer :owner, :balance, :lock_version, :created_at, :updated_at
+  attr_writer :owner, :balance, :lock_version
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def owner
     require_attribute!("owner")

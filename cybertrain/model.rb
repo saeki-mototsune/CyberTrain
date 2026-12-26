@@ -1380,6 +1380,7 @@ module Cybertrain
     def initialize
       @id = 0
       @persisted = false
+      @kept_id__write = false
       # Made on first use: a page that lists loaded records never validates
       # them, and an Errors (with its Hash and seed Array) per record was a
       # few dozen allocations per request.
@@ -1638,6 +1639,14 @@ module Cybertrain
 
     def set_id(v)
       @id = v
+      nil
+    end
+
+    # Has the INSERT write this new record's id, which it leaves to the
+    # database otherwise (Relation#build_given_id__write).
+    # @api private
+    def keep_id__write
+      @kept_id__write = true
       nil
     end
 
@@ -2580,6 +2589,8 @@ module Cybertrain
       write_attribute(:created_at, now) if column?("created_at") && read_attribute(:created_at).nil?
       write_attribute(:updated_at, now) if column?("updated_at") && read_attribute(:updated_at).nil?
       row = to_row
+      kept = @kept_id__write && @id != 0
+      row["id"] = @id if kept
       marks = Array.new(row.size) { "?" }
       columns = row.keys.map { |k| Cybertrain::DB::Dialect.quote_ident(k) }
       sql = "INSERT INTO #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} (#{columns.join(", ")}) VALUES (#{marks.join(", ")})"
@@ -2596,7 +2607,8 @@ module Cybertrain
         c.execute(sql, binds, statement)
         c.last_insert_id
       end
-      @id = new_id
+      @id = new_id unless kept
+      @kept_id__write = false
       @persisted = true
       @malformed_names__cast = Model::NO_COLUMNS
       nil

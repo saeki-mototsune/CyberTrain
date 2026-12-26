@@ -113,16 +113,47 @@ module Cybertrain
       BatchCursor.new(method, size, start, finish, order, @limit, @offset)
     end
 
-    # Narrows this relation to the ids from `low` to `high`, a batch: the
-    # limit and offset have picked it already.
-    def narrow_to_batch__batch(low, high)
+    # Whether the relation is the table as it stands: every row between two
+    # ids is then in their batch.
+    def bare__batch?
+      condition_sql == "" && @joins.empty? && @having == "" && !windowed? && !@none
+    end
+
+    # The most rows of a batch that its ids pick: a batch's own statements
+    # bind them, beside values of their own.
+    def most_ids__batch(size)
+      return size if bare__batch?
+
+      most = (Cybertrain::DB.with { |c| c.variable_limit } - @binds.size) / 2
+      most = 1 if most < 1
+      size < most ? size : most
+    end
+
+    # Narrows this relation to a batch, whose rows a limit and offset have
+    # picked already: the ids read, so that a row which has come to meet the
+    # conditions since is not among them, or their range on a bare table.
+    def narrow_to_batch__batch(rows, bare)
       drop_preloaded
       @limit = -1
       @offset = 0
       @offset_given = false
-      @binds << low
-      @binds << high
+      ids = Cast.empty_array
+      rows.each { |row| ids << Cast.int(row["id"]) }
+      return add_conditions__where({ id: ids }, Cast.empty_array) unless bare
+
+      first = Cast.int(ids[0])
+      last = Cast.int(ids[ids.size - 1])
+      @binds << (first < last ? first : last)
+      @binds << (first < last ? last : first)
       add_term__where("#{OWN}#{Relation.quote_ident("id")} BETWEEN ? AND ?", "", 2)
+    end
+
+    # As Rails: batches go by id, whatever order the relation has.
+    def warn_order__batch(method)
+      return nil if @order == ""
+
+      Cybertrain.logger.warn("Scoped order is ignored: #{method} goes by id (order: :asc or :desc)")
+      nil
     end
   end
 
@@ -181,27 +212,40 @@ module Cybertrain
     def each(&blk)
       raise ArgumentError, "in_batches.each takes a block" if blk.nil?
 
-      walk = @relation.batch_cursor__batch("in_batches", @of, @start, @finish, @order)
-      more = true
-      while more
-        found = @relation.batch_rows(walk, true)
-        break if found.empty?
+      @relation.walk_batches__batch(@of, @start, @finish, @order, blk)
+    end
 
-        first = Cast.int(found[0]["id"])
-        last = Cast.int(found[found.size - 1]["id"])
-        # Before the block, which may change the rows.
-        more = walk.advance__batch(found.size, last)
-        blk.call(@relation.batch_relation__batch(first < last ? first : last, first < last ? last : first))
+    # {#each}, with the number of the batch, from 0.
+    # @api public
+    def each_with_index(&blk)
+      raise ArgumentError, "in_batches.each_with_index takes a block" if blk.nil?
+
+      at = 0
+      each do |batch|
+        blk.call(batch, at)
+        at += 1
       end
       nil
     end
 
-    # Yields each record, a batch loaded at a time.
+    # What the block answers for each batch.
+    # @return [Array]
+    # @api public
+    def map(&blk)
+      raise ArgumentError, "in_batches.map takes a block" if blk.nil?
+
+      out = Cast.empty_array
+      each { |batch| out << blk.call(batch) }
+      out
+    end
+
+    # Yields each record, a batch loaded at a time, by id in the direction of
+    # `order:`.
     # @api public
     def each_record(&blk)
       raise ArgumentError, "in_batches.each_record takes a block" if blk.nil?
 
-      each { |batch| batch.to_a.each { |record| blk.call(record) } }
+      each { |batch| batch.reorder(id: @order).to_a.each { |record| blk.call(record) } }
       nil
     end
   end
@@ -215,6 +259,7 @@ module Cybertrain
       raise ArgumentError, "find_each takes a block (it answers no Enumerator)" if blk.nil?
 
       walk = batch_cursor__batch("find_each", batch.nil? ? batch_size : batch, start, finish, order)
+      warn_order__batch("find_each")
       more = true
       while more
         out = batch_records__batch(walk)
@@ -235,6 +280,7 @@ module Cybertrain
       raise ArgumentError, "find_in_batches takes a block (it answers no Enumerator)" if blk.nil?
 
       walk = batch_cursor__batch("find_in_batches", batch_size, start, finish, order)
+      warn_order__batch("find_in_batches")
       more = true
       while more
         out = batch_records__batch(walk)
@@ -250,21 +296,29 @@ module Cybertrain
     # block too, so that the method has one return type.
     def in_batches(of: 1000, start: nil, finish: nil, order: :asc, &blk)
       batches = BatchEnumerator.new(self, of, start, finish, order)
-      walk = batch_cursor__batch("in_batches", of, start, finish, order)
-      return batches if blk.nil?
+      # Refuses wrong options at once, without a block too.
+      batch_cursor__batch("in_batches", of, start, finish, order)
+      warn_order__batch("in_batches")
+      walk_batches__batch(of, start, finish, order, blk) unless blk.nil?
+      batches
+    end
 
+    # The walk of in_batches and of what it answers.
+    def walk_batches__batch(of, start, finish, order, blk)
+      walk = batch_cursor__batch("in_batches", of < 1 ? of : most_ids__batch(of), start, finish, order)
+      bare = bare__batch?
       more = true
       while more
         found = batch_rows(walk, true)
         break if found.empty?
 
-        first = Cybertrain::Cast.int(found[0]["id"])
-        last = Cybertrain::Cast.int(found[found.size - 1]["id"])
         # Before the block, which may change the rows.
-        more = walk.advance__batch(found.size, last)
-        blk.call(batch_relation__batch(first < last ? first : last, first < last ? last : first))
+        more = walk.advance__batch(found.size, Cybertrain::Cast.int(found[found.size - 1]["id"]))
+        batch = copied__write
+        batch.narrow_to_batch__batch(found, bare)
+        blk.call(batch)
       end
-      batches
+      nil
     end
 
     def batch_records__batch(walk)
@@ -278,13 +332,6 @@ module Cybertrain
       end
       preload_included(out)
       out
-    end
-
-    # The batch of the ids from `low` to `high` as a relation.
-    def batch_relation__batch(low, high)
-      rel = copied__write
-      rel.narrow_to_batch__batch(low, high)
-      rel
     end
   end
 end

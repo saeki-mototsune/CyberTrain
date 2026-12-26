@@ -183,7 +183,7 @@ class Article < Cybertrain::Model
   #   Article.find(1, 2)
   # @see ArticleRelation#find
   # @param ids [Array<Integer, String>] a String (such as `params[:id]`) is
-  #   compared as SQLite compares it with the integer column
+  #   read as a number, as Rails reads it: "01" is 1
   # @return [Article, Array<Article>]
   # @raise [Cybertrain::RecordNotFound] `"Couldn't find Article with id=..."`
   # @api public
