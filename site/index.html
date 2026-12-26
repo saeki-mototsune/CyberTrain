@@ -278,7 +278,7 @@
     <div class="sec-head"><span class="sec-num" aria-hidden="true">02</span><p class="sec-label">What works today</p></div>
     <div class="sec-body">
       <h2 id="feat-h">What you reach for in Rails, already here.</h2>
-      <p class="lead">Everything below works end to end today, and <code>examples/blog</code>, the Rails Getting Started blog, is built on it. Jobs, Turbo Streams, feeds, mail, the cache, rate limiting and error reports are one <code>require</code> line each, so an app compiles only what it uses.</p>
+      <p class="lead">Everything below works end to end today, and <code>examples/blog</code>, the Rails Getting Started blog, is built on it. Jobs, feeds, mail, the cache, rate limiting and error reports are one <code>require</code> line each, and Turbo Streams a line and the package cybertrain-hotwire, so an app compiles only what it uses.</p>
     </div>
     <ul class="features sec-full">
       <li class="feature"><span class="feat-idx" aria-hidden="true">01</span><h3>Routing and controllers</h3><p><code>resources</code>, namespaces, formats and <code>respond_to</code>, <code>before_action</code>, concerns and strong parameters, generated into plain Ruby at build time.</p><p class="feat-ref"><a href="guide/requests.html">Requests</a></p></li>
@@ -374,7 +374,7 @@
       <article class="part" aria-labelledby="part-fw">
         <div class="part-head"><p class="part-k">Spinel package</p><h3 id="part-fw">The framework</h3></div>
         <p class="part-what">The library your app is built on.</p>
-        <div class="part-fact"><p class="fact-k">What is in it</p><p>Routing and controllers, sessions and CSRF protection, the template interpreter, SQLite and MySQL models and migrations, the optional subsystems (jobs, Turbo Streams, mail, cache), the test framework, and the code generator behind <code>spin run gen</code>. The HTTP server is <a href="https://github.com/saeki-mototsune/spinel-http" rel="noopener">spinel-http</a>, a library of its own that the framework depends on, as are the MySQL client, <a href="https://github.com/saeki-mototsune/spinel-mysql" rel="noopener">spinel-mysql</a>, and the error reports&rsquo; sender, <a href="https://github.com/saeki-mototsune/spinel-telemetry" rel="noopener">spinel-telemetry</a>.</p></div>
+        <div class="part-fact"><p class="fact-k">What is in it</p><p>Routing and controllers, sessions and CSRF protection, the template interpreter, SQLite and MySQL models and migrations, the optional subsystems (jobs, mail, cache), the test framework, and the code generator behind <code>spin run gen</code>. The HTTP server is <a href="https://github.com/saeki-mototsune/spinel-http" rel="noopener">spinel-http</a>, a library of its own that the framework depends on, as are the MySQL client, <a href="https://github.com/saeki-mototsune/spinel-mysql" rel="noopener">spinel-mysql</a>, and the error reports&rsquo; sender, <a href="https://github.com/saeki-mototsune/spinel-telemetry" rel="noopener">spinel-telemetry</a>.</p></div>
         <div class="part-fact"><p class="fact-k">How you get it</p><p>You don&rsquo;t install it. Your app&rsquo;s <code>spin.toml</code> names the release tag of this repository that matches your <code>cybertrain</code> command, and <code>spin lock</code> fetches it, with spinel-http, spinel-mysql and spinel-telemetry, into spin&rsquo;s cache and pins all four commits in <code>spin.lock</code>. Nothing is copied into your app.</p></div>
       </article>
       <article class="part" aria-labelledby="part-cli">

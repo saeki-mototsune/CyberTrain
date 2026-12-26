@@ -170,7 +170,8 @@ starts and stops the subsystems in a fixed order of its own. On a
 scaffolded application, the core alone compiles 4,085 methods instead of
 5,301 and analyses in 95 s instead of 148 s; a full build takes 183 s
 instead of 261 s, and an edit to a controller about 114 s instead of 172 s
-([docs/performance-next.md](../performance-next.md)).
+([docs/performance-next.md](../performance-next.md)). The larger figures are
+`require "cybertrain"` as measured when it still loaded the streams.
 
 `cybertrain new` writes `require "cybertrain/core"` into `bin/<app>.rb` and
 `bin/db.rb` (which loads `config/app.rb`, so it needs the same lines), and

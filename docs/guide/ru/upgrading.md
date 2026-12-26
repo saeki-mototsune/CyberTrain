@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 5633cca4cb2b7b65e1622dfe493540aeb3bc9f163a8310bd88213ce819bf87f1
+source_sha256: 571269e5c41a2a49c70df038f3f53b0b55aa4870808f73d150c622f41a83f656
 ---
 # Обновление
 
@@ -201,7 +201,7 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
-- Для хелпера представления и проверки в тесте gen называет строку и пакет. Для кода на Ruby — нет: в приложении, которое только вызывает `Cybertrain::Stream.broadcast*`, об отсутствующем пакете сообщает компилятор. Переводя приложение вручную, найдите в нём `Stream.broadcast`.
+- Для хелпера представления и проверки в тесте gen называет строку и пакет. Для кода на Ruby — нет: приложение, которое только вызывает `Cybertrain::Stream.broadcast*`, собирается и без этой строки — компилятор лишь предупреждает `uninitialized constant Cybertrain::Stream`, — а дойдя до вызова, выбрасывает `NameError`. Переводя приложение вручную, найдите в нём `Stream.broadcast`.
 - Файл, который вы запускаете через `cybertrain spin test` и который использует проверки рассылок, добавляет `require "cybertrain/test_help/streams"`: в `cybertrain/test_help/all` их больше нет.
 - Для `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, настроек `stream_*` и собственных Server-Sent Events действия (`stream`, `Cybertrain::SSE`) пакет не нужен. Приложение на `cybertrain/core`, у которого строка потоков стоит только ради `Cybertrain::SSE`, может вместо неё подключить `cybertrain/http/sse`.
 

@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: b6a3318baf9a4bdb83ed8edbe2271f828b3cba3c42704f38d11a17fd9f61a220
+source_sha256: ebd47f5eee83688dae9d6299d530844dc9b8db941e370cb5b590f738c323b6a4
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -285,7 +285,8 @@ Une action peut garder sa propre réponse ouverte, comme le fait
 l’action, sur le thread de la connexion, et lui donne le socket sous la forme
 d’un `Cybertrain::Sink`. `stream` et le `Sink` sont dans le cœur&nbsp;;
 `Cybertrain::SSE`, qu’utilise l’exemple, vient avec
-`require "cybertrain"`, et une application sur `cybertrain/core` requiert
+`require "cybertrain"` et avec `require "cybertrain/streams"`, et une
+application sur `cybertrain/core` sans la ligne des flux requiert
 `cybertrain/http/sse` elle-même.
 
 ```ruby app/controllers/reports_controller.rb (extrait)

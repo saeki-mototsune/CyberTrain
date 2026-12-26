@@ -1,5 +1,5 @@
 ---
-source_sha256: be29c5735dba9079ae158f8e3d6572bbac78d8041f5f01db35547da8272c29fd
+source_sha256: 31a6ffe8b7bdccc3508de586d554a12277644ad56e62365064fdd6ed85d05593
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -106,7 +106,7 @@ Spinel は、プログラムが require したすべてのファイルを解析�
 | `require "cybertrain/telemetry"` | テレメトリーの送信側：`CYBERTRAIN_TELEMETRY_DSN` で各エラー報告を、エンベロープのプロトコルを受け付けるコレクター（GlitchTip や Sentry 互換のサービス）に送る（[エラー報告](logs-and-errors.md#error-reporting)）。`HttpClient` と TLS を読み込む。`bin/<app>.rb` だけに書く |
 | `require "cybertrain"` | `cybertrain/streams` を除く、上のすべての行（テレメトリーの送信側を通じて `HttpClient` と TLS も）。`cybertrain/websocket` と `cybertrain/sse` は別の行のまま |
 
-どの行も `require "cybertrain/core"` の後に書きます（`cybertrain/jobs` と `cybertrain/feeds` は自分でコアを読み込みますが、ほかの行は読み込みません）。行の順序は関係ありません：フレームワークはサブシステムを自分の決まった順序で起動・停止します。スキャフォールドしたアプリでは、コアだけなら 5,301 ではなく 4,085 メソッドをコンパイルし、解析は 148 秒ではなく 95 秒です。フルビルドは 261 秒ではなく 183 秒、コントローラーの編集 1 回は約 172 秒ではなく約 114 秒です（[docs/performance-next.md](../performance-next.md)）。
+どの行も `require "cybertrain/core"` の後に書きます（`cybertrain/jobs` と `cybertrain/feeds` は自分でコアを読み込みますが、ほかの行は読み込みません）。行の順序は関係ありません：フレームワークはサブシステムを自分の決まった順序で起動・停止します。スキャフォールドしたアプリでは、コアだけなら 5,301 ではなく 4,085 メソッドをコンパイルし、解析は 148 秒ではなく 95 秒です。フルビルドは 261 秒ではなく 183 秒、コントローラーの編集 1 回は約 172 秒ではなく約 114 秒です（[docs/performance-next.md](../performance-next.md)）。大きいほうの数値は、`require "cybertrain"` がまだストリームを読み込んでいたときに測ったものです。
 
 `cybertrain new` は `bin/<app>.rb` と `bin/db.rb`（`config/app.rb` を読み込むので同じ行が必要）に `require "cybertrain/core"` を書き、その下にサブシステムごとのコメントアウトした行を並べます。使うものを両方のファイルでコメントから外し、ビルドから外したいものはコメントに戻します。`cybertrain generate job` は両方の `require "cybertrain/jobs"` を、`generate mailer` は `cybertrain/mailer` と `cybertrain/mailer/later` を、`generate authentication` はそのコードが使う 4 行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later`、`cybertrain/rate_limit`：ジョブページ、`deliver_later` で送るメール、レート制限つきのサインイン）を、`generate agent_tokens` は `cybertrain/agent` をコメントから外します。パッケージ cybertrain-hotwire にある `generate hotwire` は `cybertrain/streams` をコメントから外します。それ以外の行は自分でコメントから外します。コメントアウトした行のないファイル（0.7.0 より前に作ったアプリケーション）には、ジェネレーターが行を追加します。`cybertrain new --database=mysql` で作ったアプリケーションは、代わりに `cybertrain/mysql` を require します。これはフレームワークのすべてのサブシステムを読み込むので、行を追加するのは `generate hotwire` だけです（[設定の「MySQL」](configuration.md#mysql)）。`bin/<app>.rb` に `require "cybertrain"` があるアプリケーションも、同じものを読み込みます。この行をコアと使う行に置き換えると、ビルドが速くなります。
 

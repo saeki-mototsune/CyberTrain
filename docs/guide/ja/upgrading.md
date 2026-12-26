@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 5633cca4cb2b7b65e1622dfe493540aeb3bc9f163a8310bd88213ce819bf87f1
+source_sha256: 571269e5c41a2a49c70df038f3f53b0b55aa4870808f73d150c622f41a83f656
 ---
 # アップグレード
 
@@ -180,7 +180,7 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
-- ビューのヘルパーとテストのアサーションについては、gen が足りない行とパッケージを示します。Ruby のコードについては示しません。`Cybertrain::Stream.broadcast*` を呼ぶだけのアプリケーションでは、パッケージがないことを知らせるのはコンパイラーです。手で移すときは `Stream.broadcast` を検索してください。
+- ビューのヘルパーとテストのアサーションについては、gen が足りない行とパッケージを示します。Ruby のコードについては示しません。`Cybertrain::Stream.broadcast*` を呼ぶだけのアプリケーションは、この行がなくてもビルドできます。コンパイラーは警告 `uninitialized constant Cybertrain::Stream` を出すだけで、呼び出しに届いたときに `NameError` が発生します。手で移すときは `Stream.broadcast` を検索してください。
 - `cybertrain spin test` で実行する、ブロードキャストのアサーションを使うファイルには、`require "cybertrain/test_help/streams"` を加えます。`cybertrain/test_help/all` には、もう含まれていません。
 - `turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、`stream_*` の設定、アクション自身の Server-Sent Events（`stream`、`Cybertrain::SSE`）には、パッケージは要りません。`cybertrain/core` のアプリケーションで、ストリームの行が `Cybertrain::SSE` のためだけにあるなら、代わりに `cybertrain/http/sse` を require できます。
 

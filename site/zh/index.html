@@ -278,7 +278,7 @@
     <div class="sec-head"><span class="sec-num" aria-hidden="true">02</span><p class="sec-label">现已可用</p></div>
     <div class="sec-body">
       <h2 id="feat-h">在 Rails 里最先用到的东西，这里都有。</h2>
-      <p class="lead">下面列出的一切如今都能端到端地工作，Rails Getting Started 的博客 <code>examples/blog</code> 就构建在它之上。作业、Turbo Streams、feeds、邮件、缓存、限流和错误报告各只需一行 <code>require</code>，应用只编译它用到的部分。</p>
+      <p class="lead">下面列出的一切如今都能端到端地工作，Rails Getting Started 的博客 <code>examples/blog</code> 就构建在它之上。作业、feeds、邮件、缓存、限流和错误报告各只需一行 <code>require</code>，Turbo Streams 则需一行加上软件包 cybertrain-hotwire，应用只编译它用到的部分。</p>
     </div>
     <ul class="features sec-full">
       <li class="feature"><span class="feat-idx" aria-hidden="true">01</span><h3>路由和控制器</h3><p><code>resources</code>、命名空间、格式与 <code>respond_to</code>、<code>before_action</code>、concern 和 strong parameters，在构建时生成为普通的 Ruby 代码。</p><p class="feat-ref"><a href="guide/requests.html">请求</a></p></li>
@@ -374,7 +374,7 @@
       <article class="part" aria-labelledby="part-fw">
         <div class="part-head"><p class="part-k">Spinel 包</p><h3 id="part-fw">框架</h3></div>
         <p class="part-what">你的应用所基于的库。</p>
-        <div class="part-fact"><p class="fact-k">包含什么</p><p>路由和控制器、会话与 CSRF 防护、模板解释器、SQLite 和 MySQL 模型及迁移、可选的子系统（作业、Turbo Streams、邮件、缓存）、测试框架，以及 <code>spin run gen</code> 背后的代码生成器。HTTP 服务器是 <a href="https://github.com/saeki-mototsune/spinel-http" rel="noopener">spinel-http</a>，框架所依赖的一个独立库；MySQL 客户端 <a href="https://github.com/saeki-mototsune/spinel-mysql" rel="noopener">spinel-mysql</a> 和错误报告的发送器 <a href="https://github.com/saeki-mototsune/spinel-telemetry" rel="noopener">spinel-telemetry</a> 也是如此。</p></div>
+        <div class="part-fact"><p class="fact-k">包含什么</p><p>路由和控制器、会话与 CSRF 防护、模板解释器、SQLite 和 MySQL 模型及迁移、可选的子系统（作业、邮件、缓存）、测试框架，以及 <code>spin run gen</code> 背后的代码生成器。HTTP 服务器是 <a href="https://github.com/saeki-mototsune/spinel-http" rel="noopener">spinel-http</a>，框架所依赖的一个独立库；MySQL 客户端 <a href="https://github.com/saeki-mototsune/spinel-mysql" rel="noopener">spinel-mysql</a> 和错误报告的发送器 <a href="https://github.com/saeki-mototsune/spinel-telemetry" rel="noopener">spinel-telemetry</a> 也是如此。</p></div>
         <div class="part-fact"><p class="fact-k">如何获取</p><p>你不需要安装它。你的应用的 <code>spin.toml</code> 指定本仓库与你的 <code>cybertrain</code> 命令相对应的发布标签，<code>spin lock</code> 会把它连同 spinel-http、spinel-mysql 和 spinel-telemetry 一起拉取到 spin 的缓存中，并在 <code>spin.lock</code> 中锁定这四个提交。不会有任何内容被复制到你的应用中。</p></div>
       </article>
       <article class="part" aria-labelledby="part-cli">

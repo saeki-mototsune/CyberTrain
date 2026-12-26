@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: be29c5735dba9079ae158f8e3d6572bbac78d8041f5f01db35547da8272c29fd
+source_sha256: 31a6ffe8b7bdccc3508de586d554a12277644ad56e62365064fdd6ed85d05593
 ---
 # 工作原理
 
@@ -106,7 +106,7 @@ Spinel 会分析程序 require 的每个文件，而这种对整个程序的分�
 | `require "cybertrain/telemetry"` | 遥测发送器：`CYBERTRAIN_TELEMETRY_DSN` 把每个错误报告发送到接受 envelope 协议的收集器（GlitchTip，或与 Sentry 兼容的服务）（[错误报告](logs-and-errors.md#error-reporting)）；加载 `HttpClient` 和 TLS。只写在 `bin/<app>.rb` 中 |
 | `require "cybertrain"` | 以上除 `cybertrain/streams` 之外所有的行（因此也通过遥测发送器加载 `HttpClient` 和 TLS）；`cybertrain/websocket` 和 `cybertrain/sse` 仍需各写一行 |
 
-每一行都写在 `require "cybertrain/core"` 之后（`cybertrain/jobs` 和 `cybertrain/feeds` 会自己加载核心，其他行不会），行的顺序无关紧要：框架按自己的固定顺序启动和停止各子系统。在一个用脚手架生成的应用上，只用核心时编译 4,085 个方法而不是 5,301 个，分析用 95 秒而不是 148 秒；完整构建用 183 秒而不是 261 秒，修改一次控制器约 114 秒而不是约 172 秒（[docs/performance-next.md](../performance-next.md)）。
+每一行都写在 `require "cybertrain/core"` 之后（`cybertrain/jobs` 和 `cybertrain/feeds` 会自己加载核心，其他行不会），行的顺序无关紧要：框架按自己的固定顺序启动和停止各子系统。在一个用脚手架生成的应用上，只用核心时编译 4,085 个方法而不是 5,301 个，分析用 95 秒而不是 148 秒；完整构建用 183 秒而不是 261 秒，修改一次控制器约 114 秒而不是约 172 秒（[docs/performance-next.md](../performance-next.md)）。较大的数字是 `require "cybertrain"` 还加载流时测得的。
 
 `cybertrain new` 在 `bin/<app>.rb` 和 `bin/db.rb`（它加载 `config/app.rb`，所以需要相同的行）中写入 `require "cybertrain/core"`，并在它下面为每个子系统写一行注释掉的 require：在两个文件中取消注释你用到的行，想让某个子系统不参与构建时再把它注释掉。`cybertrain generate job` 在两者中取消注释 `require "cybertrain/jobs"`，`generate mailer` 取消注释 `cybertrain/mailer` 和 `cybertrain/mailer/later`，`generate authentication` 取消注释其代码用到的四行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`：作业页面、用 `deliver_later` 发送的邮件、有速率限制的登录），`generate agent_tokens` 取消注释 `cybertrain/agent`；软件包 cybertrain-hotwire 自带的 `generate hotwire` 取消注释 `cybertrain/streams`；其余的行由你自己取消注释。如果文件里没有这些注释行（0.7.0 之前创建的应用），生成器会添加所需的行。用 `cybertrain new --database=mysql` 创建的应用改为 require `cybertrain/mysql`，它会加载框架的所有子系统，所以只有 `generate hotwire` 会向它添加一行（[配置中的“MySQL”](configuration.md#mysql)）。`bin/<app>.rb` 中有 `require "cybertrain"` 的应用加载的内容相同；把这一行换成核心加上用到的行，构建就会变快。
 

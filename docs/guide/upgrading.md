@@ -322,9 +322,11 @@ require "cybertrain/streams"
 
 <!-- list: points -->
 - gen names the line and the package for a view helper and a test assertion. It
-  does not for Ruby code: in an application that only calls
-  `Cybertrain::Stream.broadcast*`, the compiler is what reports the missing
-  package. Search for `Stream.broadcast` when you move by hand.
+  does not for Ruby code: an application that only calls
+  `Cybertrain::Stream.broadcast*` still builds without the line, with the
+  compiler's warning `uninitialized constant Cybertrain::Stream`, and raises
+  `NameError` when it reaches the call. Search for `Stream.broadcast` when you
+  move by hand.
 - A file you run with `cybertrain spin test` that uses the broadcast assertions
   adds `require "cybertrain/test_help/streams"`:
   `cybertrain/test_help/all` no longer has them.

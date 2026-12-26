@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 5633cca4cb2b7b65e1622dfe493540aeb3bc9f163a8310bd88213ce819bf87f1
+source_sha256: 571269e5c41a2a49c70df038f3f53b0b55aa4870808f73d150c622f41a83f656
 ---
 # 升级
 
@@ -180,7 +180,7 @@ require "cybertrain/streams"
 ```
 
 <!-- list: points -->
-- 对于视图辅助方法和测试断言，gen 会指出缺少的行和软件包；对于 Ruby 代码则不会：如果应用只调用 `Cybertrain::Stream.broadcast*`，报告缺少软件包的是编译器。手动迁移时，请搜索 `Stream.broadcast`。
+- 对于视图辅助方法和测试断言，gen 会指出缺少的行和软件包；对于 Ruby 代码则不会：只调用 `Cybertrain::Stream.broadcast*` 的应用没有这一行也能构建，编译器只给出警告 `uninitialized constant Cybertrain::Stream`，执行到该调用时才抛出 `NameError`。手动迁移时，请搜索 `Stream.broadcast`。
 - 用 `cybertrain spin test` 运行、并且用到广播断言的文件，要加上 `require "cybertrain/test_help/streams"`：`cybertrain/test_help/all` 不再包含它们。
 - `turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、`stream_*` 设置，以及动作自己的 Server-Sent Events（`stream`、`Cybertrain::SSE`）不需要软件包。基于 `cybertrain/core` 的应用如果只是为了 `Cybertrain::SSE` 才写了流的那一行，可以改为 require `cybertrain/http/sse`。
 

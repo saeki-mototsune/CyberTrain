@@ -1,6 +1,6 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: b6a3318baf9a4bdb83ed8edbe2271f828b3cba3c42704f38d11a17fd9f61a220
+source_sha256: ebd47f5eee83688dae9d6299d530844dc9b8db941e370cb5b590f738c323b6a4
 ---
 # 实时：推送到浏览器的流
 
@@ -159,7 +159,7 @@ partial 由 `Cybertrain::Views.render_partial` 渲染，它在没有请求的情
 
 ## 从动作中流式输出
 
-动作可以让自己的响应保持打开，就像 Rails 的 `ActionController::Live` 那样：`stream` 在动作之后、在连接的线程上运行这个块，并把套接字作为 `Cybertrain::Sink` 交给它。`stream` 和 `Sink` 在核心之中；示例用到的 `Cybertrain::SSE` 随 `require "cybertrain"` 加载，基于 `cybertrain/core` 的应用要自己 require `cybertrain/http/sse`。
+动作可以让自己的响应保持打开，就像 Rails 的 `ActionController::Live` 那样：`stream` 在动作之后、在连接的线程上运行这个块，并把套接字作为 `Cybertrain::Sink` 交给它。`stream` 和 `Sink` 在核心之中；示例用到的 `Cybertrain::SSE` 随 `require "cybertrain"` 或 `require "cybertrain/streams"` 加载，基于 `cybertrain/core` 又没有流那一行的应用要自己 require `cybertrain/http/sse`。
 
 ```ruby app/controllers/reports_controller.rb（节选）
 def progress

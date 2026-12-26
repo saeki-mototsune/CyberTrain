@@ -265,7 +265,8 @@ An action can keep its own response open, as Rails' `ActionController::Live`
 does: `stream` runs the block after the action, on the connection's thread,
 and gives it the socket as a `Cybertrain::Sink`. `stream` and the `Sink` are
 in the core; `Cybertrain::SSE`, which the example uses, comes with
-`require "cybertrain"`, and an application on `cybertrain/core` requires
+`require "cybertrain"` and with `require "cybertrain/streams"`, and an
+application on `cybertrain/core` without the streams' line requires
 `cybertrain/http/sse` itself.
 
 ```ruby app/controllers/reports_controller.rb (excerpt)
