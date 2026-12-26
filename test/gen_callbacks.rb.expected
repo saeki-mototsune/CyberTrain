@@ -6,7 +6,9 @@ ok   closures run as the controller, in the order of their lines
 ok   an around callback without a yield leaves the action out
 ok   a child's closures and its parent's do not meet
 ok   with_options gives its options to each declaration
+ok   a closure in a class method is a callback of its own at each call, in a class, its child and from a concern
+ok   a line without the inner with_options block's parameter has the outer block's options
 ok   a skip above an include does not reach the callback the concern declares again
 ok   rate_limit's and allow_browser's closures answer
 ok   the last layout counts, and a lambda's nil is the parent's
-11 tests, 35 assertions, 0 failures
+13 tests, 47 assertions, 0 failures

@@ -5,7 +5,8 @@ module Cybertrain
   module Gen
     # gen/lifted/<path under app/> (docs/design.md D262): the rewritten copy of each file whose
     # closures ClosureLift made methods of, or whose with_options it took
-    # apart. The application loads the copy in place of the file
+    # apart, and of each controller that loads such a file by
+    # require_relative. The application loads the copy in place of the file
     # (Manifest); a file with nothing to lift has none and is loaded from
     # app/. A concern's copy is gen/concerns/** (ConcernsEmitter), which
     # every concern has.
@@ -23,51 +24,120 @@ module Cybertrain
       # "app/controllers/x.rb" => "gen/lifted/controllers/x.rb".
       def self.path_of(path) = "#{DIR}/#{path.delete_prefix("app/")}"
 
-      # The application's paths of the controllers that have a copy.
-      def self.controller_paths(infos)
+      # The application's paths of the controllers that have a copy: those
+      # with something lifted, and those that load a file with a copy by
+      # require_relative, which would load the file itself beside it.
+      # `concerns`: their files have copies under gen/concerns.
+      def self.controller_paths(infos, concerns)
         paths = Array.new(0) { "" }
         infos.each { |info| paths << ControllerScan.app_path(info.file) if info.lift_changed }
+        others = concern_paths(concerns)
+        before = -1
+        while before < paths.size
+          before = paths.size
+          infos.each do |info|
+            path = ControllerScan.app_path(info.file)
+            next if paths.include?(path)
+
+            paths << path if copied_require(path, info.lift_text, paths + others) > 0
+          end
+        end
         paths
       end
 
+      def self.concern_paths(concerns)
+        paths = Array.new(0) { "" }
+        concerns.each { |c| paths << ControllerScan.app_path(c.concern_file) }
+        paths
+      end
+
+      # The line (1-based) of `text`, the file `path`, that loads one of the
+      # files `copied` by require_relative; 0 for none.
+      def self.copied_require(path, text, copied)
+        return 0 unless text.include?("require_relative")
+
+        text.lines.each_with_index do |line, n|
+          m = line.match(REQUIRE)
+          next if m.nil?
+
+          return n + 1 if copied.include?("#{required_path(path, m[3].to_s).delete_suffix(".rb")}.rb")
+        end
+        0
+      end
+
+      # Raises ArgumentError for a file of the application, no controller and
+      # no concern, that loads a file with a copy: it would be there twice.
+      def self.check_requires(root, copied, concerns)
+        known = copied + concern_paths(concerns)
+        return nil if known.empty?
+
+        ["app", "lib", "config"].each do |dir|
+          SourceText.ruby_files("#{root}/#{dir}").each do |file|
+            path = file.delete_prefix("#{root}/")
+            next if known.include?(path)
+
+            line = copied_require(path, File.read(file), copied)
+            next if line.zero?
+
+            msg = "#{path}:#{line}: gen loads this controller from its copy under #{DIR}, so this line would load it a " \
+                  "second time; remove it (gen/app.rb loads the controllers)"
+            raise ArgumentError, msg
+          end
+        end
+        nil
+      end
+
       # The copy's path => its source, for the controllers that have one.
-      def self.copies_by_path(infos)
+      def self.copies_by_path(infos, concerns)
         out = { "" => "" }
         out.delete("")
-        copied = controller_paths(infos)
+        copied = controller_paths(infos, concerns)
         infos.each do |info|
-          next unless info.lift_changed
-
           path = ControllerScan.app_path(info.file)
-          out[path_of(path)] = copy_source(path, info.lift_text, copied)
+          next unless copied.include?(path)
+
+          out[path_of(path)] = copy_source(path, info.lift_text, copied, concern_paths(concerns))
         end
         out
       end
 
-      def self.copy_source(path, text, copied)
-        out = +""
-        text.lines.each_with_index do |line, n|
-          rebased = line.strip.start_with?("require_relative") ? rebased_require(line, path, n + 1, copied) : line
-          out << rebased
-        end
+      def self.copy_source(path, text, copied, concerns)
+        out = rebased(path, path_of(path), text, copied, concerns)
         out << "\n" unless out.empty? || out.end_with?("\n")
         out << "\n#{FOOTER}#{path}. Do not edit.\n"
         out
       end
 
+      # `text` with its require_relative lines as the copy `copy` of the file
+      # `path` has to write them.
+      def self.rebased(path, copy, text, copied, concerns)
+        out = +""
+        text.lines.each_with_index do |line, n|
+          if line.strip.start_with?("require_relative")
+            out << rebased_require(line, path, copy, n + 1, copied, concerns)
+          else
+            out << line
+          end
+        end
+        out
+      end
+
+      def self.required_path(path, name) = SourceText.normalize_path("#{File.dirname(path)}/#{name}")
+
       # A `require_relative "x"` line as the copy has to write it, for its
-      # own directory.
-      def self.rebased_require(line, path, number, copied)
+      # own directory; a file with a copy is loaded from that.
+      def self.rebased_require(line, path, copy, number, copied, concerns)
         m = line.match(REQUIRE)
         if m.nil?
-          msg = "#{path}:#{number}: require_relative needs a string literal here (gen rebases it for the copy under " \
-                "#{DIR}/)"
+          msg = "#{path}:#{number}: require_relative needs a string literal here (gen rebases it for the copy " \
+                "#{copy})"
           raise ArgumentError, msg
         end
-        target = SourceText.normalize_path("#{File.dirname(path)}/#{m[3]}")
+        target = required_path(path, m[3].to_s)
         file = target.end_with?(".rb") ? target : "#{target}.rb"
         target = path_of(target) if copied.include?(file)
-        "#{m[1]}\"#{SourceText.relative_path(File.dirname(path_of(path)), target)}\"#{m[4]}"
+        target = "gen/concerns/#{target.delete_prefix("app/")}" if concerns.include?(file)
+        "#{m[1]}\"#{SourceText.relative_path(File.dirname(copy), target)}\"#{m[4]}"
       end
     end
   end

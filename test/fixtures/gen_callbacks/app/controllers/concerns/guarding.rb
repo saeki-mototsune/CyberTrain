@@ -19,6 +19,10 @@ module Guarding
 
     def guard_token = before_action -> { mark "token" }
 
+    def keyed(**options)
+      before_action(**options) { head :payment_required unless params[:key] == "k" }
+    end
+
     def unguard(**options) = skip_before_action(:check_guard, **options)
   end
 

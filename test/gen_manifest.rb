@@ -240,6 +240,34 @@ test "runner --check reports stale files and writes nothing" do
   assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, ["--check"])
 end
 
+test "a file that loads a controller with a copy has one too; another one is refused" do
+  root = Dir.mktmpdir("cybertrain-required")
+  dir = "#{root}/app/controllers"
+  Cybertrain::Gen::SourceText.make_dirs("#{dir}/concerns")
+  Cybertrain::Gen::SourceText.make_dirs("#{root}/lib")
+  File.write("#{dir}/application_controller.rb", "class ApplicationController < Cybertrain::Controller\n  before_action { load }\n  def load = 1\nend\n")
+  File.write("#{dir}/base_controller.rb", "require_relative \"application_controller\"\nclass BaseController < ApplicationController\nend\n")
+  File.write("#{dir}/posts_controller.rb", "require_relative \"base_controller.rb\"\nclass PostsController < BaseController\nend\n")
+  File.write("#{dir}/alone_controller.rb", "class AloneController < Cybertrain::Controller\nend\n")
+  File.write("#{dir}/concerns/gate.rb", "require_relative \"../application_controller\"\nrequire_relative \"other\"\nmodule Gate\n  extend ActiveSupport::Concern\nend\n")
+  File.write("#{dir}/concerns/other.rb", "module Other\n  extend ActiveSupport::Concern\nend\n")
+  draw_routes
+  assert_equal 0, Cybertrain::Gen::Runner.run(root, [])
+  assert_equal 0, Cybertrain::Gen::Runner.run(root, ["--check"])
+  app = File.read("#{root}/gen/app.rb")
+  ["application", "base", "posts"].each { |name| assert_includes app, "require_relative \"lifted/controllers/#{name}_controller\"\n" }
+  assert_includes app, "require_relative \"../app/controllers/alone_controller\"\n"
+  assert_includes File.read("#{root}/gen/lifted/controllers/base_controller.rb"), "require_relative \"application_controller\"\n"
+  assert_includes File.read("#{root}/gen/lifted/controllers/posts_controller.rb"), "require_relative \"base_controller.rb\"\n"
+  gate = File.read("#{root}/gen/concerns/controllers/concerns/gate.rb").lines
+  assert_equal "require_relative \"../../../lifted/controllers/application_controller\"\n", gate[0]
+  assert_equal "require_relative \"other\"\n", gate[1]
+  File.write("#{root}/lib/late.rb", "X = 1\nrequire_relative \"../app/controllers/posts_controller\"\n")
+  msg = assert_raises("ArgumentError") { Cybertrain::Gen::Runner.run(root, []) }
+  assert_includes msg, "lib/late.rb:2: gen loads this controller from its copy under gen/lifted"
+  FileTree.remove(root)
+end
+
 # --- the copies of controllers with closures (LiftedFiles) -------------------
 
 test "a controller with closures is loaded from a copy; the copy goes when they do, a file of someone else's stays" do

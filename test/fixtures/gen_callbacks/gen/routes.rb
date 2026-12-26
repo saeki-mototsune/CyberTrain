@@ -16,6 +16,19 @@ module Gen
       router.add_action("GET", "/skips", "skips") { |ctx| SkipsController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("GET", "/skips/open", "skips_open") { |ctx| SkipsController.new(ctx).process(:open) { |c| c.open } }
       router.add_action("GET", "/limited", "limited") { |ctx| LimitedController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/roles", "roles") { |ctx| RolesController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/roles/show", "roles_show") { |ctx| RolesController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/roles/edit", "roles_edit") { |ctx| RolesController.new(ctx).process(:edit) { |c| c.edit } }
+      router.add_action("GET", "/roles/keyed", "roles_keyed") { |ctx| RolesController.new(ctx).process(:keyed) { |c| c.keyed } }
+      router.add_action("GET", "/roles/locked", "roles_locked") { |ctx| RolesController.new(ctx).process(:locked) { |c| c.locked } }
+      router.add_action("GET", "/kids", "kids") { |ctx| RoleKidsController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/kids/show", "kids_show") { |ctx| RoleKidsController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/kids/edit", "kids_edit") { |ctx| RoleKidsController.new(ctx).process(:edit) { |c| c.edit } }
+      router.add_action("GET", "/kids/keyed", "kids_keyed") { |ctx| RoleKidsController.new(ctx).process(:keyed) { |c| c.keyed } }
+      router.add_action("GET", "/kids/locked", "kids_locked") { |ctx| RoleKidsController.new(ctx).process(:locked) { |c| c.locked } }
+      router.add_action("GET", "/kids/kept", "kids_kept") { |ctx| RoleKidsController.new(ctx).process(:kept) { |c| c.kept } }
+      router.add_action("GET", "/nested", "nested") { |ctx| NestedController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/nested/show", "nested_show") { |ctx| NestedController.new(ctx).process(:show) { |c| c.show } }
       router.add_action("GET", "/admin/closures", "admin_closures") { |ctx| Admin::ClosuresController.new(ctx).process(:index) { |c| c.index } }
       router
     end
@@ -47,6 +60,32 @@ module Gen
       when "skips_open_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/skips/open", options)
       when "limited_path" then Cybertrain::Gen.with_options("/limited", options)
       when "limited_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/limited", options)
+      when "roles_path" then Cybertrain::Gen.with_options("/roles", options)
+      when "roles_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/roles", options)
+      when "roles_show_path" then Cybertrain::Gen.with_options("/roles/show", options)
+      when "roles_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/roles/show", options)
+      when "roles_edit_path" then Cybertrain::Gen.with_options("/roles/edit", options)
+      when "roles_edit_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/roles/edit", options)
+      when "roles_keyed_path" then Cybertrain::Gen.with_options("/roles/keyed", options)
+      when "roles_keyed_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/roles/keyed", options)
+      when "roles_locked_path" then Cybertrain::Gen.with_options("/roles/locked", options)
+      when "roles_locked_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/roles/locked", options)
+      when "kids_path" then Cybertrain::Gen.with_options("/kids", options)
+      when "kids_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids", options)
+      when "kids_show_path" then Cybertrain::Gen.with_options("/kids/show", options)
+      when "kids_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids/show", options)
+      when "kids_edit_path" then Cybertrain::Gen.with_options("/kids/edit", options)
+      when "kids_edit_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids/edit", options)
+      when "kids_keyed_path" then Cybertrain::Gen.with_options("/kids/keyed", options)
+      when "kids_keyed_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids/keyed", options)
+      when "kids_locked_path" then Cybertrain::Gen.with_options("/kids/locked", options)
+      when "kids_locked_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids/locked", options)
+      when "kids_kept_path" then Cybertrain::Gen.with_options("/kids/kept", options)
+      when "kids_kept_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/kids/kept", options)
+      when "nested_path" then Cybertrain::Gen.with_options("/nested", options)
+      when "nested_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/nested", options)
+      when "nested_show_path" then Cybertrain::Gen.with_options("/nested/show", options)
+      when "nested_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/nested/show", options)
       when "admin_closures_path" then Cybertrain::Gen.with_options("/admin/closures", options)
       when "admin_closures_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/closures", options)
       else raise ArgumentError, "unknown route helper '#{name}'"
@@ -154,6 +193,110 @@ module Gen
 
     def limited_url(options = {})
       Cybertrain.url_root + limited_path(options)
+    end
+
+    def roles_path(options = {})
+      Cybertrain::Gen.with_options("/roles", options)
+    end
+
+    def roles_url(options = {})
+      Cybertrain.url_root + roles_path(options)
+    end
+
+    def roles_show_path(options = {})
+      Cybertrain::Gen.with_options("/roles/show", options)
+    end
+
+    def roles_show_url(options = {})
+      Cybertrain.url_root + roles_show_path(options)
+    end
+
+    def roles_edit_path(options = {})
+      Cybertrain::Gen.with_options("/roles/edit", options)
+    end
+
+    def roles_edit_url(options = {})
+      Cybertrain.url_root + roles_edit_path(options)
+    end
+
+    def roles_keyed_path(options = {})
+      Cybertrain::Gen.with_options("/roles/keyed", options)
+    end
+
+    def roles_keyed_url(options = {})
+      Cybertrain.url_root + roles_keyed_path(options)
+    end
+
+    def roles_locked_path(options = {})
+      Cybertrain::Gen.with_options("/roles/locked", options)
+    end
+
+    def roles_locked_url(options = {})
+      Cybertrain.url_root + roles_locked_path(options)
+    end
+
+    def kids_path(options = {})
+      Cybertrain::Gen.with_options("/kids", options)
+    end
+
+    def kids_url(options = {})
+      Cybertrain.url_root + kids_path(options)
+    end
+
+    def kids_show_path(options = {})
+      Cybertrain::Gen.with_options("/kids/show", options)
+    end
+
+    def kids_show_url(options = {})
+      Cybertrain.url_root + kids_show_path(options)
+    end
+
+    def kids_edit_path(options = {})
+      Cybertrain::Gen.with_options("/kids/edit", options)
+    end
+
+    def kids_edit_url(options = {})
+      Cybertrain.url_root + kids_edit_path(options)
+    end
+
+    def kids_keyed_path(options = {})
+      Cybertrain::Gen.with_options("/kids/keyed", options)
+    end
+
+    def kids_keyed_url(options = {})
+      Cybertrain.url_root + kids_keyed_path(options)
+    end
+
+    def kids_locked_path(options = {})
+      Cybertrain::Gen.with_options("/kids/locked", options)
+    end
+
+    def kids_locked_url(options = {})
+      Cybertrain.url_root + kids_locked_path(options)
+    end
+
+    def kids_kept_path(options = {})
+      Cybertrain::Gen.with_options("/kids/kept", options)
+    end
+
+    def kids_kept_url(options = {})
+      Cybertrain.url_root + kids_kept_path(options)
+    end
+
+    def nested_path(options = {})
+      Cybertrain::Gen.with_options("/nested", options)
+    end
+
+    def nested_url(options = {})
+      Cybertrain.url_root + nested_path(options)
+    end
+
+    def nested_show_path(options = {})
+      Cybertrain::Gen.with_options("/nested/show", options)
+    end
+
+    def nested_show_url(options = {})
+      Cybertrain.url_root + nested_show_path(options)
     end
 
     def admin_closures_path(options = {})

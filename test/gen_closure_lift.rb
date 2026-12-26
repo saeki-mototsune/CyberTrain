@@ -162,6 +162,63 @@ test "with_options is taken apart: its options go where a declaration does not g
                 "", "", "before_action :z"], result.lift_source.lines[1, 9].map { |l| l.strip }
 end
 
+test "a line without the inner with_options block's parameter keeps the outer options" do
+  result = lift_body(<<~'RUBY'.lines.map { |l| "  #{l}" }.join)
+    self.with_options only: :show do
+      with_options if: :beta? do |o|
+        o.before_action :a
+        self.skip_before_action :b
+        o.with_options unless: :c? do |p|
+          p.before_action :d
+          before_action :e
+        end
+      end
+    end
+    with_options except: :index do |o|
+      if FOO
+        o.before_action :f
+      end
+      before_action :g
+      o.with_options if: :h? do |p|
+        o.before_action :i
+        p.before_action :j
+      end
+    end
+  RUBY
+  assert_equal ["before_action :a, if: :beta?, only: :show", "self.skip_before_action :b, only: :show",
+                "before_action :d, unless: :c?, if: :beta?, only: :show", "before_action :e, only: :show", "if FOO",
+                "before_action :f, except: :index", "end", "before_action :g", "before_action :i, except: :index",
+                "before_action :j, if: :h?, except: :index", "end"],
+               result.lift_source.lines.map { |l| l.strip }.reject { |l| l == "" }[1, 11]
+  assert_includes lift_refusal("  with_options only: :a do |o|\n    with_options if: :b do\n      o.before_action :c\n    end\n  end\n"),
+                  "4: gen does not read o. inside another with_options that has no parameter"
+  assert_includes lift_refusal("  with_options only: :a do |o|\n    guard(o)\n  end\n"), "3: gen reads o, with_options' parameter, only at"
+end
+
+test "a closure after a backslash, in parentheses of its own, or below a list of words" do
+  assert_equal ":before_action_l3__posts_controller, only: :show",
+               lifted_line(lift_body("  before_action \\\n    -> { a }, only: :show\n"), 3)
+  assert_equal "before_action :before_action_l2__posts_controller, only: :show",
+               lifted_line(lift_body("  before_action (-> { a }), only: :show\n"), 2)
+  result = lift_body("  with_options only: %i[\n    index\n    show\n  ] do\n    before_action { a }\n  end\n")
+  assert_equal "before_action :before_action_l6__posts_controller, only: %i[ index show ]", lifted_line(result, 6)
+end
+
+test "every local of the code around a block is refused, one read in a String too" do
+  reads = "of before_action reads"
+  assert_includes lift_refusal("  a, (b, *c) = 1, [2, 3]\n  before_action { check(b) }\n"), "3: this block #{reads} b"
+  assert_includes lift_refusal("  a, (b, *c) = 1, [2, 3]\n  before_action { check(c) }\n"), "3: this block #{reads} c"
+  assert_includes lift_refusal("  for z in LIST do\n    before_action { check(z) }\n  end\n"), "3: this block #{reads} z"
+  assert_includes lift_refusal("  begin\n    x\n  rescue Gone => e\n    before_action { check(e) }\n  end\n"), "5: this block #{reads} e"
+  assert_includes lift_refusal("  def self.guard role, b = f(1, 2), **o\n    before_action(**o) { check(role) }\n  end\n"), "3: this block #{reads} role"
+  assert_includes lift_refusal("  def self.guard role, **o\n    before_action(**o) { check(o) }\n  end\n"), "3: this block #{reads} o"
+  assert_includes lift_refusal("  sql = 1\n  before_action { log \"a \#{sql}\" }\n"), "3: this block #{reads} sql"
+  assert_includes lift_refusal("  sql = 1\n  before_action do\n    log <<~X\n      a \#{x(sql)}\n    X\n  end\n"), "5: this block #{reads} sql"
+  assert_includes lift_refusal("  before_action { log \"\#{it.x}\" }\n"), "2: name the parameter"
+  assert lift_body("  sql = 1\n  before_action { log \"sql \#{a.sql} \#{b(:sql)} \#{@sql}\" } # \#{sql}\n").lift_changed?
+  assert lift_body("  sql = 1\n  before_action do\n    # \#{sql}\n    log \"sql\"\n  end\n").lift_changed?
+end
+
 test "a concern's closures are methods of the module, a namespaced class's carry its name" do
   concern = lift("module Admin\n  module Gate\n    extend ActiveSupport::Concern\n\n    included do\n      before_action { check }\n    end\n\n" \
                  "    class_methods do\n      def guard = before_action -> { check }\n    end\n  end\nend\n",

@@ -159,7 +159,7 @@ end
 test "an option a callback does not take" do
   assert_equal ["#{ARTICLES}:4 error callback-undefined-method: before_action takes only: and except:, not if: it raises " \
                 "as the class is read"], articles("before_action :set_article, if: :local?").findings
-  assert_equal 1, articles("skip_before_action :set_article, unless: :local?, only: [:show]").findings.size
+  assert_equal 1, articles("skip_before_action :resume_session, unless: :local?, only: [:show]").findings.size
   # What the message says.
   said = CheckApp.of("blog").run("-r", "cybertrain/preview", "-e", <<~RUBY)
     require "cybertrain"

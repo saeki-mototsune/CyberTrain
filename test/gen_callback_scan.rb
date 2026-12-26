@@ -95,6 +95,55 @@ test "a name gen cannot see is refused with its line and what to write" do
   assert_includes refusal_of("  before_action :a; skip_before_action :b\n"), "2: gen reads skip_before_action only at the start"
 end
 
+test "a declaration that does not start its statement is refused" do
+  only = "gen reads"
+  ["if FOO then before_action :b end", "FOO and before_action :b", "FOO && before_action(:c)", "Y = before_action :a",
+   "[before_action(:a)]", "private(before_action(:a))", "x ? self.before_action(:a) : nil", "FOO && rescue_from(Gone, with: :a)",
+   "def self.guard; before_action { b }; end", "FOO && before_action { b }"].each do |line|
+    assert_includes refusal_of("  #{line}\n"), "2: #{only}"
+  end
+  msg = assert_raises("ArgumentError") do
+    Cybertrain::Gen::ControllerScan.scan_source(SCAN_FILE, "class PostsController < A; before_action { b }\nend\n")
+  end
+  assert_includes msg, "#{SCAN_FILE}:1: gen reads before_action only at the start of a line"
+  msg = assert_raises("ArgumentError") { scan_concern("Gate", "  FOO && before_action(:a)\n") }
+  assert_includes msg, "gate.rb:4: a concern declares before_action in its `included do ... end` block"
+  fine = scan_controller("  guard :before_action, before_action: 1\n  def show = before_action(:a)\n  X.before_action_names\n")
+  assert_equal [], decl_words(fine)
+  assert_includes refusal_of("  before_action :before_action_l3__posts\n"), "2: names like before_action_l3__posts are gen's"
+end
+
+test "a list of words over several lines is read" do
+  posts = scan_controller("  before_action :a, only: %i[\n    show\n    edit\n  ], if: %i[x?\n    y?]\n  layout \"b\", only: %i[\n    show\n  ]\n" \
+                          "  before_action :c, only: %i[\n    index # show\n  ]\n")
+  assert_equal ["x?", "y?"], posts.callback_decls[0].decl_conditions
+  assert_equal "a", running(posts, [posts], no_concerns, "edit")
+  assert_equal "c", running(posts, [posts], no_concerns, "index")
+  assert_equal ["show"], posts.layouts[0].layout_only
+end
+
+test "a closure's callbacks do not replace each other" do
+  posts = scan_controller("  def self.role(**o)\n    before_action(**o) { a }\n  end\n  role only: :index\n  role only: :show\n")
+  assert_equal "before_action_l3__posts_controller", running(posts, [posts], no_concerns, "index")
+  assert_equal "before_action_l3__posts_controller", running(posts, [posts], no_concerns, "show")
+end
+
+test "what may not run is refused above the include whose place it counts for" do
+  gate = scan_concern("Gate", "  included do\n    before_action :g\n  end\n")
+  plain = scan_concern("Plain", "  included do\n    helper_method :g\n  end\n")
+  concerns = [gate, plain]
+  scan = Cybertrain::Gen::CallbackScan
+  ["before_action :a if FOO", "if FOO\n    before_action :a\n  end", "guard if FOO", "early",
+   "LIST.each do |x|\n    before_action :a\n  end"].each do |line|
+    methods = "  def self.guard = before_action(:a)\n  def self.early\n    return if FOO\n\n    before_action :a\n  end\n"
+    bad = scan_controller("  #{line}\n  include Gate\n#{methods}")
+    msg = assert_raises("ArgumentError") { scan.check_splices(bad, [bad], concerns) }
+    assert_includes msg, "this before_action may not run, and gen places what Gate declares (include, #{SCAN_FILE}:"
+  end
+  fine = scan_controller("  if FOO\n    x\n  end\n  before_action :b\n  include Gate\n  before_action :a if FOO\n  include Plain\n")
+  assert_nil scan.check_splices(fine, [fine], concerns)
+end
+
 test "a refusal below a lifted closure names the line of the file" do
   source = "class PostsController < ApplicationController\n  before_action { load }\nend\n\nbefore_action :late\n"
   msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllerScan.scan_source(SCAN_FILE, source) }
@@ -154,6 +203,13 @@ test "a skip of a callback nothing declares is refused with its line" do
   assert_includes assert_raises("ArgumentError") { scan.check_skips(kind, [app, kind], [gate]) }, "no after_action :a"
   token = scan_controller("  skip_before_action :verify_authenticity_token\n")
   assert_includes assert_raises("ArgumentError") { scan.check_skips(token, [app, token], [gate]) }, "(write skip_forgery_protection)"
+  above = scan_controller("  skip_before_action :b\n  before_action :b\n")
+  assert_equal "#{SCAN_FILE}:2: skip_before_action :b stands above the before_action :b it is for (#{SCAN_FILE}:3), which " \
+               "raises when it runs; write it below", assert_raises("ArgumentError") { scan.check_skip_order(above, [app, above], [gate]) }
+  include_below = scan_controller("  skip_before_action :g\n  include Gate\n")
+  assert_includes assert_raises("ArgumentError") { scan.check_skip_order(include_below, [app, include_below], [gate]) }, "stands above"
+  again = scan_controller("  skip_before_action :a\n  before_action :a\n")
+  assert_nil scan.check_skip_order(again, [app, again], [gate])
   # Nothing is known of a parent gen did not scan.
   far = scan_controller("  skip_before_action :typo\n", "PostsController", "Engine::BaseController")
   assert_nil scan.check_skips(far, [far], [gate])

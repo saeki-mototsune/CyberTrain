@@ -19,7 +19,19 @@ class ApplicationController < Cybertrain::Controller
   end
   rescue_from Denied, with: :denied_with
 
+  # Called for each action it closes, by a class and its child.
+  def self.require_role(role = "admin", **options)
+    before_action -> { head :forbidden unless params[:admin] == "1" }, **options
+    around_action(**options) { |c, action| c.role_step("role+", &action) }
+    after_action(**options) { mark "role-" }
+  end
+
   def self.traced(**options) = after_action :note_trace, **options
+
+  def role_step(word)
+    mark word
+    yield
+  end
 
   private
 

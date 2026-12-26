@@ -153,7 +153,8 @@ module Cybertrain
 
       # The controllers under root that have a copy, from root's own scan.
       def self.lifted_controllers(root)
-        LiftedFiles.controller_paths(ControllerScan.scan_dir("#{root}/app/controllers"))
+        dir = "#{root}/app/controllers"
+        LiftedFiles.controller_paths(ControllerScan.scan_dir(dir), ConcernScan.scan_dir(dir))
       end
 
       # The framework files gen/app.rb requires, whatever bin/NAME.rb does:

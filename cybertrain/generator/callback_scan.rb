@@ -18,7 +18,9 @@ module Cybertrain
     # decl_options: the options as written ("only: [:show]", "**options").
     # decl_conditions: the methods of its if: and unless:. decl_within: the
     # class method it stands in, "" in the class body. decl_place: its file
-    # and line, for a refusal. decl_text: the whole statement.
+    # and line, for a refusal. decl_text: the whole statement. maybe?:
+    # whether it may not run as often as it is written: it has an `if`
+    # modifier, or stands in an `if` or a loop.
     class CallbackDecl
       attr_reader :decl_macro, :decl_kind, :decl_skip, :decl_names, :decl_options, :decl_conditions, :decl_line,
                   :decl_place, :decl_within, :decl_text
@@ -35,6 +37,14 @@ module Cybertrain
         @decl_place = decl_place
         @decl_within = decl_within
         @decl_text = decl_text
+        @maybe = false
+      end
+
+      def maybe? = @maybe
+
+      def note_maybe(maybe)
+        @maybe = true if maybe
+        nil
       end
 
       # Whether it is a before, after or around callback, or a skip of one.
@@ -42,8 +52,9 @@ module Cybertrain
         @decl_kind == "before" || @decl_kind == "after" || @decl_kind == "around"
       end
 
-      # The same line, called with `options` in place of its `**` ones.
-      def called_with(options)
+      # The same line, called with `options` in place of its `**` ones by a
+      # line that may not run.
+      def called_with(options, maybe)
         merged = Array.new(0) { "" }
         splat = false
         @decl_options.each do |text|
@@ -54,8 +65,10 @@ module Cybertrain
           end
         end
         options.each { |text| merged << text } if splat
-        CallbackDecl.new(@decl_macro, @decl_kind, @decl_skip, @decl_names, merged, @decl_conditions, @decl_line,
-                         @decl_place, "", @decl_text)
+        called = CallbackDecl.new(@decl_macro, @decl_kind, @decl_skip, @decl_names, merged, @decl_conditions,
+                                  @decl_line, @decl_place, "", @decl_text)
+        called.note_maybe(@maybe || maybe)
+        called
       end
     end
 
@@ -67,6 +80,11 @@ module Cybertrain
       # `def x`, `def self.x`, with its visibility before it.
       METHOD = /\A(?:(?:private|protected|public|private_class_method)\s+)?def\s+(self\.)?([A-Za-z_]\w*[?!]?)?/
       SINGLETON = /\A\s*class\s*<<\s*self\b/
+      # A line that opens an `if`, a loop or a block, whose body may run
+      # never or several times.
+      OPENS_BRANCH = /\A(?:\w+\s*=\s*)?(?:if|unless|case|while|until|for)\b|(?:\bdo|\{)(?:\s*\|[^|]*\|)?\z/
+      ENDS = /\bend\z/
+      LEAVES = /\b(?:return|next)\b/
 
       attr_reader :decls
 
@@ -84,6 +102,10 @@ module Cybertrain
         @within = ""
         # The last line (an index) of the statement being read.
         @read_to = -1
+        # The indentation of the open branches, and whether a line above in
+        # the class method may leave it.
+        @branches = Array.new(0) { 0 }
+        @left = false
       end
 
       # Line `number` (1-based) of the view.
@@ -96,8 +118,10 @@ module Cybertrain
         indent = SourceText.indent_of(code)
         if @method_indent >= 0
           if indent <= @method_indent && SourceText.closing_end?(line)
+            @branches.pop while !@branches.empty? && @branches.last > @method_indent
             @method_indent = -1
             @within = ""
+            @left = false
             return nil
           end
           return nil if @within == ""
@@ -111,6 +135,7 @@ module Cybertrain
           open_method(at, line, indent)
           return nil
         end
+        follow_branch(line, indent)
         @read_to = @view.statement_end(at)
         note(@view.text_of(at, @read_to), @view.code_of(at, @read_to), number)
       end
@@ -120,8 +145,32 @@ module Cybertrain
       def note(text, code, number)
         place = "#{@path}:#{@view.origin_of(number)}"
         decl = CallbackScan.callback_decl(text, code, number, place, @within)
-        @decls << decl unless decl.nil?
+        refuse_buried(code, place)
+        return nil if decl.nil?
+
+        decl.note_maybe(@left || !@branches.empty? || CallbackScan.modifier_at(code) < code.size)
+        @decls << decl
         nil
+      end
+
+      def follow_branch(line, indent)
+        if SourceText.closing_end?(line) || line.start_with?("}")
+          @branches.pop while !@branches.empty? && indent <= @branches.last
+        elsif line.match?(OPENS_BRANCH) && !line.match?(ENDS)
+          @branches << indent
+        end
+        @left = true if @within != "" && line.match?(LEAVES)
+        nil
+      end
+
+      # Raises ArgumentError for a declaration that does not start its
+      # statement, and for a with_options ClosureLift left.
+      def refuse_buried(code, place)
+        name = Unread.buried_macro(code, CallbackScan::CALLED)
+        name = "with_options" if name == "" && code.match?(/\A(?:self\.)?with_options\b/)
+        return nil if name == ""
+
+        raise ArgumentError, "#{place}: #{Unread.hidden_text(name)}"
       end
 
       def open_method(at, line, indent)
@@ -138,7 +187,11 @@ module Cybertrain
         @read_to = @view.statement_end(at)
         code = @view.code_of(at, @read_to)
         body = CallbackScan.endless_body(code)
-        return nil if body < 0
+        if body < 0
+          # `def self.guard; before_action { x }; end`.
+          refuse_buried(code, "#{@path}:#{@view.origin_of(at + 1)}") if name != ""
+          return nil
+        end
 
         text = @view.text_of(at, @read_to)
         if body >= code.size && @read_to + 1 < @view.codes.size
@@ -170,6 +223,13 @@ module Cybertrain
       LIMITS = %w[rate_limit http_basic_authenticate_with allow_browser].freeze
       # Those whose if: and unless: go through callback_condition? too.
       FORGERY = %w[protect_from_forgery skip_forgery_protection].freeze
+      # Every declaration that adds to a controller's callbacks or handlers.
+      CALLED = (BEFORE + AFTER + AROUND + SKIPS + LIMITS + FORGERY +
+                %w[rescue_from allow_unauthenticated_access with_options]).freeze
+      # The names ClosureLift makes are its own: the controller reads them as
+      # a closure's (Cybertrain::Callback::CLOSURE_NAME), which replaces no
+      # earlier callback.
+      RESERVED = /\b(?:prepend_|append_)?(?:before|after|around)_action_l\d+(?:_\d+)?__\w*/
       SYMBOL = /\A:([A-Za-z_]\w*[?!]?)\z/
       OPTION = /\A([a-z_]\w*):\s*(.*)\z/m
       ROCKET = /\A:([a-z_]\w*)\s*=>\s*(.*)\z/m
@@ -214,6 +274,13 @@ module Cybertrain
         found = @lifts[key]
         return found unless found.nil?
 
+        source.lines.each_with_index do |line, n|
+          next unless line.include?("_action_l") && line.match?(RESERVED)
+
+          msg = "#{path}:#{n + 1}: names like before_action_l3__posts are gen's, for the methods it makes of blocks; " \
+                "choose another"
+          raise ArgumentError, msg
+        end
         found = ClosureLift.lift(path, source, lift_rules)
         SourceView.of(path, found.lift_text).number_lines(found.line_origins) if found.lift_changed?
         @lifts[key] = found
@@ -528,13 +595,15 @@ module Cybertrain
 
         found = method_decls(name, info, infos, concerns)
         if found.empty? && base_skip?(decl)
-          out << CallbackDecl.new("skip_before_action", "before", true, ["require_authentication"], decl.decl_options,
+          skip = CallbackDecl.new("skip_before_action", "before", true, ["require_authentication"], decl.decl_options,
                                   Array.new(0) { "" }, decl.decl_line, decl.decl_place, "", decl.decl_text)
+          skip.note_maybe(decl.maybe?)
+          out << skip
         end
         inner = stack.dup
         inner << name
         found.each do |d|
-          expand_decl(d.called_with(decl.decl_options), info, infos, concerns, inner).each { |c| out << c }
+          expand_decl(d.called_with(decl.decl_options, decl.maybe?), info, infos, concerns, inner).each { |c| out << c }
         end
         out
       end
@@ -599,7 +668,7 @@ module Cybertrain
       end
 
       # The callbacks that may run for `action`, the chain of the class
-      # played back as Controller.chain_for does: a name declared again
+      # played back as Controller.chain_for does: a method declared again
       # replaces the earlier one, and a skip takes it out when it is sure to
       # cover the action (a condition may not hold).
       def self.running(info, infos, concerns, action)
@@ -615,7 +684,8 @@ module Cybertrain
               names.each_with_index { |n, k| at = k if n == name && kinds[k] == d.decl_kind }
               next if d.decl_skip && (at < 0 || !surely_skips?(d.decl_options, action))
 
-              if at >= 0
+              # A closure's callback replaces none (Controller.drop_duplicate).
+              if at >= 0 && (d.decl_skip || !":#{name}".match?(RESERVED))
                 names.delete_at(at)
                 kinds.delete_at(at)
                 runs.delete_at(at)
@@ -674,6 +744,72 @@ module Cybertrain
                   "in the controller, its parents or its concerns (#{fix})"
             raise ArgumentError, msg
           end
+        end
+        nil
+      end
+
+      # Raises ArgumentError for a skip written above the declaration it is
+      # for, in one class: the chain has nothing to skip at that point.
+      def self.check_skip_order(info, infos, concerns)
+        chain = ancestry(info, infos)
+        return nil unless BASES.include?(chain[0].superclass_name)
+
+        known = Array.new(0) { "" }
+        chain.each do |klass|
+          lines_of(klass, infos, concerns).each { |d| note_names(d, known) } unless klass.class_name == info.class_name
+        end
+        lines = lines_of(info, infos, concerns)
+        lines.each_with_index do |d, k|
+          note_names(d, known)
+          next if !d.decl_skip || d.maybe? || d.decl_options.include?("raise: false")
+
+          d.decl_names.each do |name|
+            next if known.include?("#{d.decl_kind} #{name}")
+
+            below = declared_below(lines, k + 1, d.decl_kind, name)
+            next if below == ""
+
+            msg = "#{d.decl_place}: #{d.decl_macro} :#{name} stands above the #{d.decl_kind}_action :#{name} it is for " \
+                  "(#{below}), which raises when it runs; write it below"
+            raise ArgumentError, msg
+          end
+        end
+        nil
+      end
+
+      def self.declared_below(lines, from, kind, name)
+        k = from
+        while k < lines.size
+          d = lines[k]
+          return d.decl_place if d.decl_named? && !d.decl_skip && d.decl_kind == kind && d.decl_names.include?(name)
+
+          k += 1
+        end
+        ""
+      end
+
+      # Raises ArgumentError for a declaration that may not run above an
+      # `include` whose concern declares some: gen/concerns.rb places the
+      # concern's by the count of those above it.
+      def self.check_splices(info, infos, concerns)
+        from = Array.new(0) { 0 }
+        own = ConcernScan.own_concerns(info, infos, concerns, from)
+        spliced = no_decls
+        own.each_with_index do |c, n|
+          body = body_lines(c.concern_callback_decls, info, infos, concerns)
+          line = info.include_lines[from[n]]
+          above = lines_above(info, line, infos, concerns)
+          spliced.each { |d| above << d }
+          above.each do |d|
+            beside = d.decl_kind == "rescue" ? rescue_count(body) : callback_count(body) + skip_count(body)
+            next unless d.maybe? && beside > 0
+
+            msg = "#{d.decl_place}: this #{d.decl_macro} may not run, and gen places what #{c.concern_name} declares " \
+                  "(include, #{ControllerScan.app_path(info.file)}:#{line}) by the lines above it; ask the condition in " \
+                  "if: :name, or write the line below the include"
+            raise ArgumentError, msg
+          end
+          body.each { |d| spliced << d }
         end
         nil
       end

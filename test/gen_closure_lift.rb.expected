@@ -8,9 +8,12 @@ ok   a rescue_from closure takes the exception, and is its with:
 ok   rate_limit, allow_browser, layout, protect_from_forgery and etag closures are lifted
 ok   next in the closure's own body leaves the method; an inner block's stays
 ok   with_options is taken apart: its options go where a declaration does not give them
+ok   a line without the inner with_options block's parameter keeps the outer options
+ok   a closure after a backslash, in parentheses of its own, or below a list of words
+ok   every local of the code around a block is refused, one read in a String too
 ok   a concern's closures are methods of the module, a namespaced class's carry its name
 ok   Ruby that only looks like a declaration's closure is left
 ok   what a method cannot do is refused with its line
 ok   a bracket in a character or a String does not hide a block; brackets gen cannot match up are refused
 ok   a model's declarations are lifted with rules of their own
-15 tests, 108 assertions, 0 failures
+18 tests, 136 assertions, 0 failures

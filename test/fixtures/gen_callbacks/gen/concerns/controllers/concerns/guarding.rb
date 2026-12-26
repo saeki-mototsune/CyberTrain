@@ -22,6 +22,10 @@ module Guarding
 
 
 
+
+
+
+
   def wrap_guard
     mark "wrap+"
     yield
@@ -48,6 +52,11 @@ module Guarding
   # app/controllers/concerns/guarding.rb:20 (before_action)
   def before_action_l20__guarding
     mark "token"
+  end
+
+  # app/controllers/concerns/guarding.rb:23 (before_action)
+  def before_action_l23__guarding
+    head :payment_required unless params[:key] == "k"
   end
 end
 

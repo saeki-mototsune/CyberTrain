@@ -141,7 +141,8 @@ module Cybertrain
     # A source file as tokens over the code CodeView leaves, with the token
     # that closes each opener. token_ats are offsets in the source.
     class LiftTokens
-      OPERATORS = %w[||= &&= === <=> ... <<~ <<- <<= **= || && == =~ => != !~ &. :: -> >= <= << >> ** += -= *= /= |= ..].freeze
+      OPERATORS = %w[||= &&= === <=> ... <<~ <<- <<= **= || && == =~ => != !~ &. :: -> >= <= << >> ** += -= *=
+                     /= |= ..].freeze
       BLOCK_WORDS = %w[class module def do begin case if unless while until for].freeze
       MODIFIERS = %w[if unless while until].freeze
       # A word after which `if x` opens a block; after any other it is a modifier.
@@ -161,12 +162,14 @@ module Cybertrain
         texts = SourceView.of(file, source)
         code = +""
         plain = +""
+        @text_lines = Array.new(0) { false }
         source.lines.each_with_index do |raw, n|
           line = view.codes[n].to_s
           # A division read as a regexp (`a /b`): SourceView's reading.
           line = padded(texts.codes[n].to_s, raw) if view.misread.include?(n + 1)
           code << line
-          plain << padded(texts.lines[n].to_s, raw)
+          @text_lines << (!view.code_start[n] && !view.commented[n])
+          plain << padded(texts.words_on(n), raw)
         end
         @raw_chars = source.chars
         @code_chars = code.chars
@@ -202,6 +205,16 @@ module Cybertrain
       # Whether nothing stands between tokens i and i + 1.
       def joined?(i)
         i >= 0 && i + 1 < @token_words.size && to_of(i) == from_of(i + 1)
+      end
+
+      # Whether the character at the offset `at` is in a comment.
+      def in_comment?(at) = @plain_chars[at] == " " && @raw_chars[at] != " " && !in_text?(at)
+
+      # Whether the line of the offset is a heredoc's or a String's of
+      # several lines, whose characters are blank as a comment's are.
+      def in_text?(at)
+        line = line_of(at)
+        !@text_lines[line - 1].nil? && @text_lines[line - 1] == true
       end
 
       # The line (1-based) of the offset `at`.
@@ -352,7 +365,9 @@ module Cybertrain
 
         before = i.zero? ? " " : chars[i - 1].to_s
         what = chars[i + 1].to_s
-        " \n([{,=".include?(before) && !["", " ", "\n", "\\"].include?(what) && !SourceText.word_char?(chars[i + 2].to_s)
+        return false if !" \n([{,=".include?(before) || ["", " ", "\n", "\\"].include?(what)
+
+        !SourceText.word_char?(chars[i + 2].to_s)
       end
 
       # The bracket closing token i, before token_closes is filled.
@@ -443,7 +458,11 @@ module Cybertrain
     #   model: `LiftRule.new(%w[after_create_commit before_save], %w[* & if
     #   unless], :self)`, `LiftRule.new(%w[validates], %w[if unless], :self)`.
     # - What a rule has no slot for is refused (`only: -> { }`), and so is a
-    #   closure inside another expression. Closures of declarations no rule
+    #   closure inside another expression: for a model, one in a nested Hash
+    #   (`presence: { if: -> { } }`, `inclusion: { in: ->(r) { } }`). A
+    #   block has at most two parameters, so `validates_each` with its three
+    #   is refused under any rule: leave it out of the rules and read it
+    #   apart. Closures of declarations no rule
     #   names stay as they are (`scope :x, -> { }`).
     # - A closure is `-> { }`, `->(x) { }`, `-> do end`, `lambda { }`, `proc
     #   { }`, `Proc.new { }` or a trailing block, on one or several lines.
@@ -639,6 +658,10 @@ module Cybertrain
 
         call = call_at(at)
         line = line_at(at)
+        self_at = word(at - 1) == "." ? at - 2 : at
+        unless @tokens.starts_line?(self_at)
+          refuse(line, "gen reads with_options only at the start of a line of its own in the class body")
+        end
         if call.call_block < 0
           refuse(line, "gen reads with_options only with a block: with_options only: :show do ... end")
         end
@@ -801,7 +824,11 @@ module Cybertrain
         end
         k = own ? i + 3 : i + 1
         locals = Array.new(0) { "" }
-        k = read_params(k + 1, locals) if word(k + 1) == "("
+        if word(k + 1) == "("
+          k = read_params(k + 1, locals)
+        elsif endless < 0
+          k = read_bare_params(k, locals)
+        end
         place = places.last
         if endless >= 0
           places << LiftPlace.new(place.place_owner, statement_end(endless + 1), place.place_owner_end, false, locals)
@@ -829,10 +856,31 @@ module Cybertrain
         close
       end
 
-      # Notes a local the class body assigns at token i (`limit = 5`).
+      # The same of `def self.guard role, **options`; answers the last token
+      # before the line's end.
+      def read_bare_params(name_at, locals)
+        k = name_at
+        until word(k + 1) == "\n" || word(k + 1) == ";" || word(k + 1) == ""
+          if k == name_at || word(k) == ","
+            n = k + 1
+            n += 1 while word(n) == "*" || word(n) == "**" || word(n) == "&"
+            locals << word(n) if local_name?(word(n))
+          end
+          k = k != name_at && @tokens.close_of(k) > k ? @tokens.close_of(k) : k + 1
+        end
+        k
+      end
+
+      # Notes a local the class body assigns at token i: `limit = 5`,
+      # `a, (b, *c) = LIST`, `for a, b in LIST`, `rescue Gone => e`.
       def note_local(i, place)
         w = word(i)
-        return nil unless (w >= "a" && w < "{") || w.start_with?("_")
+        note_targets(i + 1, "in", place) if w == "for" && @tokens.keyword?(i)
+        note_targets(i, "=", place) if @tokens.starts_line?(i) || word(i - 1) == ";"
+        if w == "=>" && line_names_rescue?(i)
+          note_targets(i + 1, "\n", place)
+        end
+        return nil unless local_name?(w)
 
         after = word(i + 1)
         return nil unless after == "=" || after == "||=" || (after == "," && @tokens.starts_line?(i))
@@ -840,6 +888,32 @@ module Cybertrain
 
         place.place_locals << w unless place.place_locals.include?(w)
         nil
+      end
+
+      # Notes the names of tokens i.. up to `stop`, when nothing but names,
+      # commas, splats and parentheses comes before it.
+      def note_targets(i, stop, place)
+        found = Array.new(0) { "" }
+        k = i
+        until word(k) == stop
+          w = word(k)
+          if local_name?(w)
+            found << w
+          elsif !["(", ")", ",", "*"].include?(w)
+            return nil
+          end
+          k += 1
+        end
+        found.each { |w| place.place_locals << w unless place.place_locals.include?(w) }
+        nil
+      end
+
+      def local_name?(w) = (w >= "a" && w < "{") || w.start_with?("_")
+
+      def line_names_rescue?(i)
+        k = i
+        k -= 1 until k < 0 || word(k) == "\n" || word(k) == ";" || word(k) == "rescue"
+        k >= 0 && word(k) == "rescue"
       end
 
       # The token after the statement token i is in.
@@ -916,7 +990,7 @@ module Cybertrain
       end
 
       def add_arg(args, from, to)
-        from += 1 while from <= to && word(from) == "\n"
+        from += 1 while from <= to && (word(from) == "\n" || word(from) == "\\")
         to -= 1 while to >= from && word(to) == "\n"
         return nil if from > to
 
@@ -1038,6 +1112,15 @@ module Cybertrain
           lift_closure(closure, rule, macro, slot, place, names)
           return nil
         end
+        # `before_action (-> { })`, the space making them no call's.
+        if word(arg.arg_value) == "(" && @tokens.close_of(arg.arg_value) == arg.arg_to
+          closure = closure_at(arg.arg_value + 1)
+          if !closure.nil? && closure.closure_close == arg.arg_to - 1
+            name = method_of(closure, rule, macro, slot, place, names)
+            edit(@tokens.from_of(arg.arg_value), @tokens.to_of(arg.arg_to), ":#{name}")
+            return nil
+          end
+        end
         list = CONDITIONS.include?(slot) && word(arg.arg_value) == "[" && @tokens.close_of(arg.arg_value) == arg.arg_to
         found = list
         if list
@@ -1071,7 +1154,9 @@ module Cybertrain
         refuse(line, "#{macro} takes no block") unless rule.rule_slots.include?("&")
         option = rule.rule_block_option
         call.call_args.each do |arg|
-          refuse(line, "#{macro} is given both #{option}: and a block; keep one") if option != "" && arg.arg_key == option
+          next if option == "" || arg.arg_key != option
+
+          refuse(line, "#{macro} is given both #{option}: and a block; keep one")
         end
         params = Array.new(0) { "" }
         body = pipes(call.call_block, params)
@@ -1207,11 +1292,52 @@ module Cybertrain
           outer = place.place_locals.include?(w) && !closure.closure_params.include?(w) &&
                   word(k - 1) != "." && word(k - 1) != "&." && !(word(k - 1) == ":" && @tokens.joined?(k - 1)) &&
                   !@tokens.label?(k) && !(word(k + 1) == "(" && @tokens.joined?(k))
-          if outer
-            refuse(line_at(k), "this block of #{macro} reads #{w}, a local of the code around it, which the method gen " \
-                               "makes of the block cannot; write a method, or keep the value in a constant")
-          end
+          refuse_outer(line_at(k), macro, w) if outer
           k += 1
+        end
+        check_texts(closure, place, macro)
+      end
+
+      def refuse_outer(line, macro, name)
+        refuse(line, "this block of #{macro} reads #{name}, a local of the code around it, which the method gen makes " \
+                     "of the block cannot; write a method, or keep the value in a constant")
+      end
+
+      # check_locals for the `#{...}` of the block's Strings and heredocs,
+      # and `it` and `_1` there.
+      def check_texts(closure, place, macro)
+        raw = @tokens.raw_chars
+        at = @tokens.from_of(closure.closure_body)
+        stop = @tokens.from_of(closure.closure_close)
+        depth = 0
+        while at < stop
+          ch = raw[at].to_s
+          if depth.zero?
+            depth = 1 if ch == "#" && raw[at + 1] == "{" && !@tokens.in_comment?(at)
+            at += depth.zero? ? 1 : 2
+            next
+          end
+          depth += 1 if ch == "{"
+          depth -= 1 if ch == "}"
+          before = raw[at - 1].to_s
+          if !SourceText.word_char?(ch) || SourceText.word_char?(before)
+            at += 1
+            next
+          end
+          name = +""
+          while at < stop && SourceText.word_char?(raw[at].to_s)
+            name << raw[at].to_s
+            at += 1
+          end
+          after = raw[at].to_s
+          next if ".:@$".include?(before) || "(?!".include?(after) || (after == ":" && raw[at + 1] != ":")
+
+          line = @tokens.line_of(at - 1)
+          mine = closure.closure_params.include?(name)
+          refuse_outer(line, macro, name) if place.place_locals.include?(name) && !mine
+          next unless closure.closure_params.empty? && (name == "it" || name == "_1")
+
+          refuse(line, "name the parameter of this block of #{macro} (#{name} is not read)")
         end
         nil
       end
@@ -1311,8 +1437,10 @@ module Cybertrain
         i = 0
         while i < @tokens.token_words.size && found < 0
           places.pop while !places.empty? && places.last.place_end >= 0 && i >= places.last.place_end
-          if word(i) == WITH_OPTIONS && !places.empty? && @tokens.starts_line?(i) && declaration_at(i) == i
-            found = i
+          starts = @tokens.starts_line?(i) || word(i - 1) == ";" || i == @endless_body
+          at = !places.empty? && starts ? declaration_at(i) : -1
+          if at >= 0 && word(at) == WITH_OPTIONS
+            found = at
           elsif word(i) == "def" || word(i) == "class" || word(i) == "module" || !places.empty?
             i = step_over(i, places)
           else
@@ -1325,7 +1453,9 @@ module Cybertrain
       # read_at without lifting.
       def step_over(i, places)
         w = word(i)
-        return open_class(i, places) if (w == "class" || w == "module") && @tokens.keyword?(i) && @tokens.close_of(i) >= 0
+        if (w == "class" || w == "module") && @tokens.keyword?(i) && @tokens.close_of(i) >= 0
+          return open_class(i, places)
+        end
         return read_def(i, places) if w == "def" && @tokens.keyword?(i)
 
         i + 1
@@ -1344,6 +1474,73 @@ module Cybertrain
       # Gives each declaration of a with_options block the options it does
       # not have. With a parameter only `param.declaration` gets them.
       def add_options(from, to, param, keys, texts)
+        if param == ""
+          add_to_bare(from, to, "", keys, texts)
+        else
+          add_to_named(from, to, param, keys, texts)
+        end
+      end
+
+      # The `param.declaration` lines of tokens from...to, those in an `if`
+      # or a nested with_options with a parameter of its own included.
+      def add_to_named(from, to, param, keys, texts)
+        i = from
+        while i < to
+          unless word(i) == param && !(word(i - 1) == "." || word(i - 1) == "&.") && !@tokens.label?(i) &&
+                 !(word(i - 1) == ":" && @tokens.joined?(i - 1))
+            inner = inner_options(i)
+            if inner >= 0
+              call = call_at(inner)
+              names = Array.new(0) { "" }
+              pipes(call.call_block, names) if call.call_block >= 0
+              # Its own `param` hides this one.
+              if names.include?(param)
+                i = call.call_next
+                next
+              end
+              refuse_named(call, param) if call.call_block >= 0 && names.empty?
+            end
+            i += 1
+            next
+          end
+          unless word(i + 1) == "." && @tokens.starts_line?(i)
+            refuse(line_at(i), "gen reads #{param}, with_options' parameter, only at the start of a line: " \
+                               "#{param}.before_action :name")
+          end
+          edit(@tokens.from_of(i), @tokens.from_of(i + 2), "")
+          give_options(i + 2, keys, texts)
+          i += 2
+        end
+        nil
+      end
+
+      # Whether token i is with_options at the start of a statement, or after
+      # a parameter there: its token, else -1.
+      def inner_options(i)
+        return -1 unless word(i) == WITH_OPTIONS && !@tokens.label?(i)
+        return i if @tokens.starts_line?(i)
+
+        word(i - 1) == "." && @tokens.starts_line?(i - 2) ? i : -1
+      end
+
+      # In a nested with_options without a parameter, the options of `param`
+      # alone would go to its line; expanded, both would.
+      def refuse_named(call, param)
+        k = call.call_block + 1
+        while k < @tokens.close_of(call.call_block)
+          if word(k) == param && word(k + 1) == "." && @tokens.starts_line?(k)
+            refuse(line_at(k), "gen does not read #{param}. inside another with_options that has no parameter; write " \
+                               "the line outside it")
+          end
+          k += 1
+        end
+        nil
+      end
+
+      # The lines of a block without a parameter. In a nested with_options
+      # that has one, the lines without it are still this block's; `inner`
+      # is that parameter.
+      def add_to_bare(from, to, inner, keys, texts)
         i = from
         while i < to
           if word(i) == "\n" || word(i) == ";"
@@ -1351,31 +1548,34 @@ module Cybertrain
             next
           end
           at = i
-          if param != ""
-            unless word(i) == param && word(i + 1) == "."
-              stop = statement_end(i)
-              i = @tokens.close_of(i) > i ? @tokens.close_of(i) + 1 : stop
-              next
-            end
-            edit(@tokens.from_of(i), @tokens.from_of(i + 2), "")
-            at = i + 2
-          end
-          name = word(at)
-          first = name[0, 1].to_s
-          assigned = word(at + 1) == "=" || word(at + 1) == "||=" || word(at + 1) == "," || word(at + 1) == "."
-          if NOT_STATEMENTS.include?(name) || !((first >= "a" && first <= "z") || first == "_") || assigned
-            refuse(line_at(at), "gen takes with_options apart only around declarations, one a line " \
-                                "(got #{plain_text(at, at)})")
-          end
+          at += 2 if word(i + 1) == "." && (word(i) == "self" || (inner != "" && word(i) == inner))
+          give_options(at, keys, texts) unless inner != "" && word(i) == inner && at > i
           call = call_at(at)
-          given = Array.new(0) { "" }
-          call.call_args.each { |arg| given << arg.arg_key }
-          add = Array.new(0) { "" }
-          keys.each_with_index { |key, k| add << texts[k].to_s unless given.include?(key) }
-          insert_options(call, add.join(", ")) unless add.empty?
-          i = call.call_next
-          i = statement_end(i)
+          if word(at) == WITH_OPTIONS && call.call_block >= 0
+            names = Array.new(0) { "" }
+            body = pipes(call.call_block, names)
+            add_to_bare(body, @tokens.close_of(call.call_block), names[0].to_s, keys, texts) unless names.empty?
+          end
+          i = statement_end(call.call_next)
         end
+        nil
+      end
+
+      # Adds the options to the declaration at token `at`.
+      def give_options(at, keys, texts)
+        name = word(at)
+        first = name[0, 1].to_s
+        assigned = word(at + 1) == "=" || word(at + 1) == "||=" || word(at + 1) == "," || word(at + 1) == "."
+        if NOT_STATEMENTS.include?(name) || !((first >= "a" && first <= "z") || first == "_") || assigned
+          refuse(line_at(at), "gen takes with_options apart only around declarations, one a line " \
+                              "(got #{plain_text(at, at)})")
+        end
+        call = call_at(at)
+        given = Array.new(0) { "" }
+        call.call_args.each { |arg| given << arg.arg_key }
+        add = Array.new(0) { "" }
+        keys.each_with_index { |key, k| add << texts[k].to_s unless given.include?(key) }
+        insert_options(call, add.join(", ")) unless add.empty?
         nil
       end
 

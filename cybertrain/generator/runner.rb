@@ -172,16 +172,17 @@ module Cybertrain
           stale_files = remove_file(root, MailersEmitter::PATH, check)
         end
         concern_files = Array.new(0) { "" }
-        concern_files_of(controller_concerns, model_concerns).each do |rel, source|
+        lifted = LiftedFiles.controller_paths(controllers, controller_concerns)
+        LiftedFiles.check_requires(root, lifted, controller_concerns)
+        concern_files_of(controller_concerns, model_concerns, lifted).each do |rel, source|
           outputs << [rel, source]
           concern_files << rel
         end
         lifted_files = Array.new(0) { "" }
-        LiftedFiles.copies_by_path(controllers).each do |rel, source|
+        LiftedFiles.copies_by_path(controllers, controller_concerns).each do |rel, source|
           outputs << [rel, source]
           lifted_files << rel
         end
-        lifted = LiftedFiles.controller_paths(controllers)
         # gen/mailboxes.rb only while app/mailboxes has a class (D170).
         mailboxes = MailboxScan.scan_dir("#{root}/app/mailboxes")
         mailboxes_rb = "#{root}/#{MailboxesEmitter::PATH}"
@@ -488,8 +489,8 @@ module Cybertrain
 
       # gen/concerns/<path under app/> => source, for the concerns of
       # app/controllers then those of app/models.
-      def self.concern_files_of(controller_concerns, model_concerns)
-        out = ConcernsEmitter.module_files(controller_concerns)
+      def self.concern_files_of(controller_concerns, model_concerns, lifted)
+        out = ConcernsEmitter.module_files(controller_concerns, lifted)
         ConcernsEmitter.module_files(model_concerns).each { |rel, source| out[rel] = source }
         out
       end
@@ -497,7 +498,8 @@ module Cybertrain
       # concern_files_of from root's own scans (see concerns_source).
       def self.concern_modules(root)
         ControllerScan.use_root(root)
-        concern_files_of(ConcernScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/models"))
+        concern_files_of(ConcernScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/models"),
+                         Manifest.lifted_controllers(root))
       end
 
       # Deletes a generated file that should no longer exist (with `check`,

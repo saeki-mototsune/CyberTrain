@@ -2,6 +2,7 @@ require "cybertrain/generator/source_text"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/callback_scan"
+require "cybertrain/generator/lifted_files"
 require "cybertrain/generator/model_scan"
 
 module Cybertrain
@@ -135,13 +136,19 @@ module Cybertrain
       # gen/concerns/<path under app/> => the concern's file with its
       # `included do` and `class_methods do` blocks blank (each line
       # becomes an empty one, so line numbers match the file) and its
-      # lifted methods, then a comment naming it as generated.
-      def self.module_files(concern_infos)
+      # lifted methods, then a comment naming it as generated. `copied`: the
+      # controllers loaded from a copy (LiftedFiles.controller_paths).
+      def self.module_files(concern_infos, copied = Array.new(0) { "" })
         out = { "" => "" }
         out.delete("")
         concern_infos.each do |c|
           path = ControllerScan.app_path(c.concern_file)
-          out["gen/concerns/#{path.delete_prefix("app/")}"] = module_source(c, c.concern_lift_text)
+          copy = "gen/concerns/#{path.delete_prefix("app/")}"
+          source = c.concern_lift_text
+          if source.include?("require_relative")
+            source = LiftedFiles.rebased(path, copy, source, copied, LiftedFiles.concern_paths(concern_infos))
+          end
+          out[copy] = module_source(c, source)
         end
         out
       end

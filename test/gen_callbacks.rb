@@ -35,7 +35,7 @@ def fixture_outputs
     "gen/app.rb" => Cybertrain::Gen::Manifest.emit(FIXTURE)
   }
   Cybertrain::Gen::Runner.concern_modules(FIXTURE).each { |rel, source| out[rel] = source }
-  Cybertrain::Gen::LiftedFiles.copies_by_path(controllers).each { |rel, source| out[rel] = source }
+  Cybertrain::Gen::LiftedFiles.copies_by_path(controllers, concerns).each { |rel, source| out[rel] = source }
   out
 end
 
@@ -112,6 +112,25 @@ test "with_options gives its options to each declaration" do
   assert_equal "200 index | wrap+ block+ two block- wrap-", visit("/grouped?three=1")
   assert_equal "200 show | wrap+ block+ one block- wrap-", visit("/grouped/show")
   assert_equal "200 show | wrap+ block+ one three block- wrap-", visit("/grouped/show?three=1")
+end
+
+test "a closure in a class method is a callback of its own at each call, in a class, its child and from a concern" do
+  assert_equal 403, browser.get("/roles").status
+  assert_equal 403, browser.get("/roles/show").status
+  assert_equal "200 index | wrap+ block+ role+ role- block- wrap-", visit("/roles?admin=1")
+  assert_equal "200 edit | wrap+ block+ block- wrap-", visit("/roles/edit")
+  assert_equal 402, browser.get("/roles/keyed").status
+  assert_equal 402, browser.get("/roles/locked").status
+  assert_equal 200, browser.get("/roles/keyed?key=k").status
+  # The child's calls leave the parent's.
+  assert_equal [403, 403, 403], ["/kids", "/kids/show", "/kids/edit"].map { |path| browser.get(path).status }
+  assert_equal [402, 402, 402], ["/kids/keyed", "/kids/locked", "/kids/kept"].map { |path| browser.get(path).status }
+end
+
+test "a line without the inner with_options block's parameter has the outer block's options" do
+  assert_equal 401, browser.get("/nested").status
+  assert_equal "200 show | wrap+ block+ block- wrap-", visit("/nested/show")
+  assert_equal "200 show | wrap+ block+ four block- wrap-", visit("/nested/show?beta=1")
 end
 
 test "a skip above an include does not reach the callback the concern declares again" do

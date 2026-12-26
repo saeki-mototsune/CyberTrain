@@ -19,6 +19,9 @@ module Cybertrain
     class SourceView
       attr_reader :lines, :codes
 
+      # A line's end inside a list of words it opens.
+      OPEN_LIST = /%[iIwW][^\w\s]\z/
+
       # Raises ArgumentError ("<file>:<line>: the heredoc <<~X is not
       # closed ...") when a literal does not close: the rest of the file
       # would read as its text, and every declaration there would be lost.
@@ -31,6 +34,11 @@ module Cybertrain
         @origins = Array.new(0) { 0 }
         @lines = Array.new(0) { "" }
         @codes = Array.new(0) { "" }
+        # The lines with a part of a %i[...] or %w[...] of several lines
+        # (index => text), and those that start inside one.
+        @words = { -1 => "" }
+        @in_words = { -1 => true }
+        listing = false
         source.lines.each_with_index do |raw, n|
           if view.misread.include?(n + 1)
             # A division read as a regexp (`a /b`): only the quoted Strings
@@ -42,6 +50,13 @@ module Cybertrain
           end
           code = view.codes[n].to_s.rstrip
           @codes << "#{code}\n"
+          if listing && !view.code_start[n]
+            @words[n] = code == "" ? raw.rstrip : raw[0, code.size].to_s
+            @in_words[n] = true
+          end
+          listing = code.match?(OPEN_LIST) if code != ""
+          # What follows the opener on its line is words too, no comment.
+          @words[n] = raw.rstrip if listing && code != ""
           text = view.code_start[n] ? raw[0, code.size].to_s : code
           @lines << "#{text}\n"
         end
@@ -73,12 +88,13 @@ module Cybertrain
       # The index of the last line of the statement that starts on line
       # `from` (an index): it runs on while it ends in a comma or a
       # backslash, or leaves a ( or a [ open. A block's `{` or `do` does not
-      # carry it on.
+      # carry it on; a list of words (`%i[`) does.
       def statement_end(from)
         i = from
         code = @codes[from].to_s.rstrip
         depth = SourceView.open_brackets(code)
-        while i + 1 < @codes.size && (depth > 0 || code.end_with?(",") || code.end_with?("\\"))
+        while i + 1 < @codes.size &&
+              (depth > 0 || code.end_with?(",") || code.end_with?("\\") || @in_words.key?(i + 1))
           i += 1
           nxt = @codes[i].to_s.strip
           next if nxt == ""
@@ -89,23 +105,39 @@ module Cybertrain
         i
       end
 
-      # Lines from..to (indexes) as one stripped line of `lines`.
-      def text_of(from, to) = SourceView.join(@lines, from, to)
+      # Lines from..to (indexes) as one stripped line of `lines`, the words
+      # of a list over several lines (`%i[`) in it.
+      def text_of(from, to) = join(@lines, from, to, false)
 
       # The same of `codes`: as long as text_of, character for character.
-      def code_of(from, to) = SourceView.join(@codes, from, to)
+      def code_of(from, to) = join(@codes, from, to, true)
 
-      def self.join(list, from, to)
+      # Line n (an index) with its words, when it starts inside a list.
+      def words_on(n) = @words.key?(n) ? "#{@words[n]}\n" : @lines[n].to_s
+
+      def join(list, from, to, blank)
         out = +""
         i = from
         while i <= to
           part = list[i].to_s.strip
+          part = words_part(i, blank) if @words.key?(i)
           part = part[0, part.size - 1].to_s.rstrip if part.end_with?("\\") && i < to
           out << " " unless out.empty? || part.empty?
           out << part
           i += 1
         end
         out
+      end
+
+      # Line i of a list of words, stripped, or the code in its place.
+      def words_part(i, blank)
+        text = @words[i].to_s
+        words = text.strip
+        return words unless blank
+
+        code = @codes[i].to_s.rstrip
+        code = "#{code}#{" " * (text.size - code.size)}" if code.size < text.size
+        code[SourceText.indent_of(text), words.size].to_s
       end
 
       # The code a statement on line `at` (an index) needs for its
@@ -204,6 +236,29 @@ module Cybertrain
             return name if name != ""
           end
           i += 1
+        end
+        ""
+      end
+
+      # A call of one of `words` that does not start the stripped statement
+      # `code` (`FOO && before_action(:a)`, `if x then before_action :a end`,
+      # `y = before_action :a`), "" for none.
+      def self.buried_macro(code, words)
+        i = 0
+        while i < code.size
+          name = SourceText.word_at(code, i)
+          if name == ""
+            i += 1
+            next
+          end
+          before = i.zero? ? "" : code[i - 1, 1].to_s
+          after = code[i + name.size, 1].to_s
+          own = i >= 5 && code[i - 5, 5] == "self." && (i == 5 || !SourceText.word_char?(code[i - 6, 1].to_s))
+          if words.include?(name) && i > 0 && !(i == 5 && own) && (own || !":.@$".include?(before)) &&
+             !(after == ":" && code[i + name.size + 1, 1] != ":") && !code[0, i].to_s.rstrip.end_with?("def")
+            return name
+          end
+          i += name.size
         end
         ""
       end

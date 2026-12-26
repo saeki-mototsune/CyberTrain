@@ -455,4 +455,27 @@ test "a name the generated tables do not have raises UnknownCallback" do
   assert_equal "unknown callback condition :unknown? in CbrGhostController (run `spin run gen`)", msg
 end
 
+# A class method's closure, as gen names its method, replaces nothing.
+class CbrClosureController < CbrBaseController
+  def self.role(**options) = before_action(:before_action_l9__cbr, **options)
+  role only: :index
+  role only: :show
+  before_action :b1, only: :index
+  before_action :b1, only: :show
+
+  def before_action_l9__cbr = CBR_TRAIL << "role"
+
+  def run_callback(name)
+    name == :before_action_l9__cbr ? before_action_l9__cbr : super
+  end
+end
+
+test "a closure's callback replaces no earlier one, a method's does" do
+  controller = CbrClosureController.new(cbr_ctx(""))
+  cbr_run(controller, :index)
+  assert_equal "role index", CBR_TRAIL.join(" ")
+  cbr_run(CbrClosureController.new(cbr_ctx("")), :show)
+  assert_equal "role b1 show", CBR_TRAIL.join(" ")
+end
+
 Cybertrain::Test.run!

@@ -13,6 +13,11 @@ module Cybertrain
   # A skip line's entries are Callbacks too: `kind` and `name` say which
   # callback, the rest when it is left out.
   class Callback
+    # The names gen gives the method of a closure
+    # (Gen::CallbackScan::RESERVED, which no application's may have): one per closure, however often its
+    # line runs.
+    CLOSURE_NAME = /\A(?:prepend_|append_)?(?:before|after|around)_action_l\d+(?:_\d+)?__/
+
     attr_reader :kind, :name, :block, :limit_id, :basic_id, :browser_id
 
     # The `if:` and `unless:` methods, dispatched through the controller's
@@ -42,6 +47,20 @@ module Cybertrain
       @unless_names = Array.new(0) { :x }
       @conditional = false
       @narrowed_by = Array.new(0) { self }
+      @replaces = false
+    end
+
+    # Notes a declaration's name: one by a method's name takes the place of
+    # an earlier one, a closure's does not, as in Rails.
+    # @return [nil]
+    def note_name
+      @replaces = !@name.to_s.match?(CLOSURE_NAME)
+      nil
+    end
+
+    # Whether declaring it takes an earlier callback of its name out.
+    def replaces_earlier?
+      @replaces
     end
 
     # Sets the conditions; `given` is whether the line wrote an `if:` or an

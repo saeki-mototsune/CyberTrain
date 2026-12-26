@@ -1,10 +1,14 @@
 ok   every signature is read, on one or several lines
 ok   a class method's declarations are read in every form of def
 ok   a name gen cannot see is refused with its line and what to write
+ok   a declaration that does not start its statement is refused
+ok   a list of words over several lines is read
+ok   a closure's callbacks do not replace each other
+ok   what may not run is refused above the include whose place it counts for
 ok   a refusal below a lifted closure names the line of the file
 ok   a concern's declaration outside its included block is refused, those in it are read
 ok   gen/concerns.rb counts callback lines, skips and what a called class method declares
 ok   a class method's call hands its options on; its condition has an arm when it is a method
 ok   the callbacks that may run for an action follow the lines: skipped, declared again, a concern's at its include
 ok   a skip of a callback nothing declares is refused with its line
-9 tests, 56 assertions, 0 failures
+13 tests, 105 assertions, 0 failures

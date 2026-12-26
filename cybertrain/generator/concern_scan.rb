@@ -398,6 +398,8 @@ module Cybertrain
       # it would be the module's and lost: line `number`, `code` stripped.
       def self.refuse_outside_included(path, number, code)
         macro = Unread.macro_at(code, ControllerScan::MACROS)
+        macro = Unread.buried_macro(code, CallbackScan::CALLED) if macro == ""
+        macro = SourceText.word_at(code, 0) if macro == "" && code.match?(CallbackScan::BARE_BLOCK)
         return nil if macro == ""
 
         msg = "#{path}:#{number}: a concern declares #{macro} in its `included do ... end` block"

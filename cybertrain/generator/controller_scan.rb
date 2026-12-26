@@ -757,6 +757,7 @@ module Cybertrain
 
           at = span.span_first
           hidden = Unread.hidden_macro(view.codes[at - 1].to_s.strip, MACROS, false)
+          hidden = Unread.buried_macro(view.codes[at - 1].to_s.strip, CallbackScan::CALLED) if hidden == ""
           if hidden != ""
             why = Unread.hidden_text(hidden)
           elsif at != chosen && controller_needs_gen?(view, span)

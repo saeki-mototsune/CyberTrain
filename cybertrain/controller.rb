@@ -458,6 +458,7 @@ module Cybertrain
       unless_names = Controller.condition_list(unless_value)
       Controller.name_symbols__callbacks(names).each do |name|
         cb = Callback.new(kind, name, nil, only_list, except_list)
+        cb.note_name
         cb.add_conditions(if_names, unless_names, true)
         callbacks << cb
       end
@@ -921,13 +922,14 @@ module Cybertrain
     end
 
     # Takes out the callback that `callback` declares again. One without a
-    # name (a block, a rate_limit) repeats nothing.
+    # name (a block, a rate_limit) repeats nothing, nor does a closure gen
+    # made a method of: a class method that declares one adds a callback at
+    # each call.
     # @api private
     def self.drop_duplicate(chain, callback)
-      name = callback.name
-      return nil if name.nil?
+      return nil unless callback.replaces_earlier?
 
-      at = Controller.chain_index(chain, callback.kind, name)
+      at = Controller.chain_index(chain, callback.kind, callback.name)
       chain.delete_at(at) if at >= 0
       nil
     end

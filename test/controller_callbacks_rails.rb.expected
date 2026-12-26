@@ -17,4 +17,5 @@ ok   a concern's lines go where the include was written, whatever later lines di
 ok   a concern included below a skip declares the skipped callback again
 ok   a lambda, a String or another object that reaches the running program raises
 ok   a name the generated tables do not have raises UnknownCallback
-19 tests, 62 assertions, 0 failures
+ok   a closure's callback replaces no earlier one, a method's does
+20 tests, 64 assertions, 0 failures

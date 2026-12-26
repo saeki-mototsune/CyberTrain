@@ -8,6 +8,10 @@ class ApplicationController < Cybertrain::Controller
 
   def self.guard_token = before_action :before_action_l20__guarding
 
+  def self.keyed(**options)
+    before_action(:before_action_l23__guarding, **options)
+  end
+
   def self.unguard(**options) = skip_before_action(:check_guard, **options)
 
   def view_assigns
@@ -18,15 +22,19 @@ class ApplicationController < Cybertrain::Controller
     case name
     when :rescue_from_l13__application_controller then rescue_from_l13__application_controller(rescued_exception)
     when :denied_with then denied_with(rescued_exception)
+    when :before_action_l24__application_controller then before_action_l24__application_controller
+    when :after_action_l26__application_controller then after_action_l26__application_controller
     when :note_trace then note_trace
     when :check_guard then check_guard
     when :before_action_l20__guarding then before_action_l20__guarding
+    when :before_action_l23__guarding then before_action_l23__guarding
     else super
     end
   end
 
   def run_around(name, &block)
     case name
+    when :around_action_l25__application_controller then around_action_l25__application_controller(&block)
     when :wrap_guard then wrap_guard(&block)
     when :around_action_l8__guarding then around_action_l8__guarding(&block)
     else super
@@ -126,6 +134,27 @@ class LimitedController < ApplicationController
   end
 end
 
+class NestedController < ApplicationController
+  def view_assigns
+    { "trail" => @trail }
+  end
+
+  def run_callback(name)
+    case name
+    when :auth then auth
+    when :four then four
+    else super
+    end
+  end
+
+  def callback_condition?(name)
+    case name
+    when :beta? then !!beta?
+    else super
+    end
+  end
+end
+
 class PlainController < ApplicationController
   def view_assigns
     { "trail" => @trail }
@@ -142,6 +171,12 @@ class PlainController < ApplicationController
     return super unless layout_action__ == "show"
 
     "layouts/second"
+  end
+end
+
+class RolesController < ApplicationController
+  def view_assigns
+    { "trail" => @trail }
   end
 end
 
@@ -170,6 +205,12 @@ module Admin
       else super
       end
     end
+  end
+end
+
+class RoleKidsController < RolesController
+  def view_assigns
+    { "trail" => @trail }
   end
 end
 
