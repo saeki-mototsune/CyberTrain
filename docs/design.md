@@ -2561,6 +2561,14 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Limits: the chain methods still change their receiver (D72). `find_each` and `find_in_batches` need a block; `update` takes one id; `unscoped` takes no block; an Array of Ranges, a Hash inside a joined table's Hash, `reselect` and the columns of a joined table in `select` and `pluck` are not there. The models guide's "Forms that raise" lists them with what to write, and `cybertrain port --report` names those it can read.
 - Tests: test/relation_rails_where.rb, relation_rails_chain.rb, relation_rails_writes.rb, model_joins.rb, gen_models.rb, test/mysql/models_joins.rb; test/cruby/check_models.rb, port_models.rb.
 
+### D266. A model's declarations in any layout
+
+- Why: the scanners read a declaration as one line with a fixed spelling. Rails applications write them over several lines, in parentheses, with comments between and a comma after the last argument; most refused model files of real applications were refused for that alone.
+- `Gen::DeclarationLines` (cybertrain/generator/declaration_lines.rb) puts each declaration of `ModelScan::MACROS` on the line it starts on, leaving the lines it took blank, before `ModelScan.scan_source` reads the file. Parentheses, `*%i[a b]`, `:if => x`, `-> do ... end` and a heredoc come out as the one spelling the scanners know. It works on ClosureLift's tokens, so a bracket in a String or a comment counts for nothing. The program compiles the application's file as written; only the scanners see this text. A scope's statements are joined with `;`, since gen copies its body into a method.
+- `if:` and `unless:` take an Array of methods on `validates` and its kin, and a rule's Hash takes them, `on:`, `strict:` and `message:` for itself (`presence: { message: "...", if: :x? }`), in place of the line's, as in Rails.
+- Refused: a String in single quotes over several lines, and a declaration with a bracket gen does not find closed.
+- Tests: test/gen_declaration_lines.rb, model_declarations.rb, validators.rb, gen_models.rb.
+
 ## 5. Request flow
 
 1. `Server` (spinel-http's, aliased in `cybertrain/http/server.rb`) parses HTTP/1.1 on the accepted socket, and `ContextHandler` builds the `Context` around the `Request` and runs the middleware stack on it.

@@ -2793,7 +2793,7 @@ end
 
 test "the rules of D145 refuse malformed options when declared" do
   [
-    [{ absence: { x: 1 } }, "validates: absence: takes true or false"],
+    [{ absence: { x: 1 } }, "validates: absence: takes true or allow_nil:, allow_blank:, on:, message:, if:, unless:, strict: (got x:)"],
     [{ comparison: true }, "validates: comparison: takes a Hash of options"],
     [{ comparison: {} }, "validates: comparison: takes one of greater_than:"],
     [{ comparison: { more_than: 1 } }, "validates: comparison: takes greater_than:"],

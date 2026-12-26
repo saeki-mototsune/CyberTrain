@@ -156,11 +156,11 @@ module Cybertrain
     #   through the generated `unique_value_taken?`.
     # - On every rule: `allow_nil:` skips nil, `allow_blank:` nil and blank
     #   Strings; `on: :create | :update` runs it for a new or a persisted
-    #   record only; `if:` / `unless:` name a method of the model (a Symbol:
-    #   the generator writes the `validation_condition?` table that calls it,
-    #   and refuses a lambda and the `:if =>` / `"if":` spellings; a name the
-    #   table lacks raises ArgumentError); `message:` replaces the default (also inside
-    #   a rule's Hash, for that rule).
+    #   record only; `if:` / `unless:` name a method of the model, or an Array
+    #   of them (Symbols: the generator writes the `validation_condition?`
+    #   table that calls them; a name the table lacks raises ArgumentError);
+    #   `message:` replaces the default. Any of these inside a rule's Hash
+    #   is that rule's alone.
     #
     # An unknown option or a value of the wrong kind raises ArgumentError
     # when the model loads, and the line declares nothing. For cross-field
@@ -234,8 +234,8 @@ module Cybertrain
     # `validate :check_dates, :check_totals, on: :update, if: :published?,
     # unless: :imported?`. The generator reads the line as text (like
     # {.scope}) and writes `run_custom_validations` calling each method by
-    # name; at run time this method does nothing. One line, Symbol method
-    # names defined in the model file, and `on:` / `if:` / `unless:` with
+    # name; at run time this method does nothing. Symbol method names
+    # defined in the model file, and `on:` / `if:` / `unless:` with
     # literal values; a block or a lambda stops the generator.
     # @example
     #   validate :ends_after_start

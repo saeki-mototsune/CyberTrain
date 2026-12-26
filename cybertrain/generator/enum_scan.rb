@@ -305,8 +305,8 @@ module Cybertrain
         end
         pos += 1 if closing && pos < tokens.size && tokens[pos] == ")"
         if pos < tokens.size
-          message = "#{where}: enum :#{info.enum_attr}: cannot read #{tokens[pos]} here (write the enum on one line, " \
-                    "with literal labels and options)"
+          message = "#{where}: enum :#{info.enum_attr}: cannot read #{tokens[pos]} here (write the enum with " \
+                    "literal labels and options)"
           enum_refuse message
         end
         info.set_enum_affixes(prefix, suffix)
@@ -338,7 +338,7 @@ module Cybertrain
         return nil if pos < tokens.size && tokens[pos] == token
 
         got = pos < tokens.size ? tokens[pos] : "the end of the line"
-        enum_refuse "#{where}: enum: expected #{what}, got #{got} (write the enum on one line)"
+        enum_refuse "#{where}: enum: expected #{what}, got #{got}"
       end
 
       # `:word` -> "word"; "" for any other token.

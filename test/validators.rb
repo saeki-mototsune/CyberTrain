@@ -397,6 +397,36 @@ test "one validates line for two attributes, under if:" do
   assert_equal ["is invalid"], thing.errors[:slug]
 end
 
+# The messages of the rules of one `validates` line for a record.
+def messages_of(thing, context, line)
+  thing.errors.clear
+  Cybertrain::Validator.build_all([:note, line]).each { |v| v.validate(thing, context) }
+  thing.errors.full_messages
+end
+
+test "if: and unless: take an Array of methods, and a rule's Hash has conditions of its own" do
+  thing = Thing.new
+  blank = ["Note can't be blank"]
+  both = { presence: true, if: [:needs_note?, :strict?], unless: [:draft_mode?] }
+  thing.needs_note = true
+  assert_equal [], messages_of(thing, :create, both)
+  thing.strict = true
+  assert_equal blank, messages_of(thing, :create, both)
+  thing.draft_mode = true
+  assert_equal [], messages_of(thing, :create, both)
+  thing.draft_mode = false
+  either = { presence: true, unless: [:draft_mode?, :strict?] }
+  assert_equal [], messages_of(thing, :create, either)
+  thing.strict = false
+  assert_equal blank, messages_of(thing, :create, either)
+  # The rule's own if: and on: in place of the line's.
+  own = { presence: { message: "is needed", if: :draft_mode?, on: :update }, if: :needs_note?, on: :create }
+  assert_equal [], messages_of(thing, :update, own)
+  thing.draft_mode = true
+  assert_equal ["Note is needed"], messages_of(thing, :update, own)
+  assert_equal [], messages_of(thing, :create, own)
+end
+
 test "run_custom_validations runs after the declared rules with the context" do
   thing = Thing.new(name: "admin", handle: "root")
   assert thing.valid?
@@ -420,7 +450,7 @@ end
 
 test "the rules of D145 refuse malformed options when declared" do
   [
-    [{ absence: { x: 1 } }, "validates: absence: takes true or false"],
+    [{ absence: { x: 1 } }, "validates: absence: takes true or allow_nil:, allow_blank:, on:, message:, if:, unless:, strict: (got x:)"],
     [{ comparison: true }, "validates: comparison: takes a Hash of options"],
     [{ comparison: {} }, "validates: comparison: takes one of greater_than:"],
     [{ comparison: { more_than: 1 } }, "validates: comparison: takes greater_than:"],

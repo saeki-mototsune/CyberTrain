@@ -83,7 +83,7 @@ module Cybertrain
         rest = args_of(line, "normalizes")
         m = rest.match(/\A(.*?)\bwith:\s*->\s*\(?\s*([a-z_][a-z0-9_]*)\s*\)?\s*\{(.*)\}\s*(,\s*apply_to_nil:\s*(true|false))?\s*\z/)
         if m.nil?
-          raise ModelScan::Error, "#{where}: normalizes takes attribute Symbols and with: -> value { ... } on one line " \
+          raise ModelScan::Error, "#{where}: normalizes takes attribute Symbols and with: -> value { ... } " \
                        "(and apply_to_nil: true or false)"
         end
 

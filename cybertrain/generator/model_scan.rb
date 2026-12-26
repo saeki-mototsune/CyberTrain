@@ -6,6 +6,7 @@ require "cybertrain/generator/enum_scan"
 require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/current_scan"
 require "cybertrain/generator/model_callback_scan"
+require "cybertrain/generator/declaration_lines"
 require "cybertrain/generator/secure_password_emitter"
 
 module Cybertrain
@@ -533,6 +534,7 @@ module Cybertrain
       # names the concerns whose `included` body is being read (an
       # `include` in one is expanded too; a cycle through them raises).
       def self.scan_source(file, source, concerns = ConcernScan.no_concern_infos, within = Array.new(0) { "" })
+        source = settled(file, source)
         class_name = ""
         superclass = ""
         class_line = 0
@@ -575,12 +577,6 @@ module Cybertrain
         concern_names = Array.new(0) { "" }
         concern_from = Array.new(0) { 0 }
         validates_calls = 0
-        # A `validates` call continued on the next lines (a trailing comma,
-        # a backslash or an open bracket): its text so far, and its line.
-        pending = +""
-        pending_line = 0
-        pending_indent = 0
-        pending_code = +""
         in_private = false
         lineno = 0
         view = model_view(file, source)
@@ -589,27 +585,6 @@ module Cybertrain
           lineno += 1
           line = raw.strip
           code = view.codes[lineno - 1].to_s.strip
-          # A line back at the call's own indent (or left of it) that does
-          # not close a bracket is the next statement: an unbalanced
-          # bracket inside a Regexp literal cannot swallow the class.
-          if pending != "" && line != "" && SourceText.indent_of(raw) <= pending_indent && !line.start_with?(")") &&
-             !line.start_with?("}") && !line.start_with?("]")
-            collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines,
-                              virtuals, virtual_lines, validations, pending_code)
-            pending = +""
-          end
-          if pending != ""
-            next if line == ""
-
-            pending << " " << line
-            pending_code << " " << code
-            next if continued?(pending_code)
-
-            collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines,
-                              virtuals, virtual_lines, validations, pending_code)
-            pending = +""
-            next
-          end
           next if line == ""
 
           indent = SourceText.indent_of(raw)
@@ -650,16 +625,8 @@ module Cybertrain
             associations << delegated_type_on(file, line, lineno, associations)
           elsif def_indent < 0 && validates_line?(line)
             validates_calls += 1
-            if continued?(code)
-              pending << line
-              pending_code = +""
-              pending_code << code
-              pending_line = lineno
-              pending_indent = indent
-            else
-              collect_validates(file, line, lineno, conditions, condition_lines, unique, unique_lines, virtuals,
-                                virtual_lines, validations, code)
-            end
+            collect_validates(file, line, lineno, conditions, condition_lines, unique, unique_lines, virtuals,
+                              virtual_lines, validations, code)
           elsif def_indent < 0 && validate_line?(line)
             validate_on(file, line, lineno).each { |v| validations << v }
           elsif def_indent < 0 && macro_line?(line, "validates_with")
@@ -667,10 +634,6 @@ module Cybertrain
           elsif def_indent < 0 && macro_line?(line, "validates_associated")
             validates_associated_on(file, line, lineno).each { |v| validations << v }
           elsif def_indent < 0 && macro_line?(line, "validates_each")
-            if continued?(line)
-              raise Error, "#{file}:#{lineno}: validates_each must name its attributes and options on one line, " \
-                           "then its block"
-            end
             head = line
             at = head.index(" do")
             at = head.index("{") if at.nil?
@@ -766,10 +729,6 @@ module Cybertrain
           end
           def_indent = indent if class_name != "" && def_indent < 0 && skip_indent < 0 && def_opens_body?(line)
         end
-        if pending != ""
-          collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines, virtuals,
-                            virtual_lines, validations, pending_code)
-        end
         return nil if class_name == ""
 
         refuse_outside(file, view, class_line, class_name)
@@ -799,6 +758,14 @@ module Cybertrain
       # (ModelCallbackScan), its refusals as Errors of this scan.
       def self.callbacks_in(file, view, first)
         ModelCallbackScan.scan_lines(file, view, first, ModelCallbackScan.closing_line(view, first))
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
+      # The source with each declaration on its first line, a refusal as an
+      # Error of this scan.
+      def self.settled(file, source)
+        DeclarationLines.of(file, source, MACROS)
       rescue ArgumentError => e
         raise Error, e.message
       end
@@ -1203,7 +1170,7 @@ module Cybertrain
       # with the file and line. Whether each names a string or text column
       # is the emitter's check (it has the schema).
       def self.encrypts_on(file, line, lineno)
-        shape = "#{file}:#{lineno}: encrypts must be one line of column names: encrypts :name, ... " \
+        shape = "#{file}:#{lineno}: encrypts takes column names: encrypts :name, ... " \
                 "(no options: deterministic encryption is not supported)"
         rest = line[8, line.size - 8].strip
         if rest.start_with?("(")
@@ -1228,7 +1195,7 @@ module Cybertrain
         names
       end
 
-      # Whether a `validates` call goes on past this text: it ends with a
+      # Whether a job's or a mailer's declaration goes on past this text: it ends with a
       # comma or a backslash, or a ( [ { is still open (quoted text skipped).
       def self.continued?(text)
         return true if text.end_with?(",") || text.end_with?("\\")
@@ -1390,8 +1357,9 @@ module Cybertrain
                 (code[i, 3] == "if:" || code[i, 7] == "unless:")
             key_size = code[i, 3] == "if:" ? 3 : 7
             rest = text[i + key_size, text.size - i - key_size].lstrip
-            name = condition_value(file, lineno, rest)
-            unless names.include?(name)
+            condition_value(file, lineno, rest).split(" ").each do |name|
+              next if names.include?(name)
+
               names << name
               lines << lineno
             end
@@ -1424,18 +1392,50 @@ module Cybertrain
         nil
       end
 
-      # The method name of an if: / unless: value (`:published?`), which
-      # must be all of the value; raises Error otherwise.
+      # The method names of an if: / unless: value, space-separated
+      # (`:published?`, `[:published?, :live?]`), which must be all of the
+      # value (condition_size); raises Error otherwise.
       def self.condition_value(file, lineno, rest)
-        name = rest.start_with?(":") ? method_name_at(rest, 1) : ""
-        after = rest[name.size + 1, rest.size - name.size - 1].to_s.lstrip
-        if name == "" || (name[0] >= "0" && name[0] <= "9") ||
-           !(after == "" || after.start_with?(",") || after.start_with?(")") || after.start_with?("}"))
+        size = condition_size(rest)
+        after = rest[size, rest.size - size].to_s.lstrip
+        if size.zero? || !(after == "" || after.start_with?(",") || after.start_with?(")") || after.start_with?("}"))
           value = rest.split(",")[0].to_s.strip
-          raise Error, "#{file}:#{lineno}: if: and unless: take a Symbol method name (got #{value}): " \
-                       "name a method of the model"
+          raise Error, "#{file}:#{lineno}: if: and unless: take a Symbol method name or an Array of them (got " \
+                       "#{value}): name a method of the model"
         end
-        name
+        condition_names(rest[0, size].to_s).join(" ")
+      end
+
+      # The length of the if: / unless: value `rest` starts with: a method's
+      # name or an Array of them; 0 for anything else.
+      def self.condition_size(rest)
+        return symbol_name(rest) == "" ? 0 : symbol_name(rest).size + 1 unless rest.start_with?("[")
+
+        close = rest.index("]")
+        return 0 if close.nil? || condition_names(rest[0, close + 1].to_s).include?("")
+
+        close + 1
+      end
+
+      # The names of `:a` or `[:a, :b]`, "" for an item that is none.
+      def self.condition_names(value)
+        return [symbol_name(value)] unless value.start_with?("[")
+
+        names = Array.new(0) { "" }
+        value[1, value.size - 2].to_s.split(",").each do |part|
+          item = part.strip
+          next if item == ""
+
+          name = symbol_name(item)
+          names << (name.size + 1 == item.size ? name : "")
+        end
+        names
+      end
+
+      # "ready?" of a text that starts with `:ready?`, else "".
+      def self.symbol_name(text)
+        name = text.start_with?(":") ? method_name_at(text, 1) : ""
+        name != "" && name[0] >= "0" && name[0] <= "9" ? "" : name
       end
 
       # A method name at `from`: word characters and an optional ? or !.
@@ -1528,8 +1528,6 @@ module Cybertrain
       def self.validates_with_on(file, line, lineno)
         at = "#{file}:#{lineno}: "
         out = Array.new(0) { CustomValidationInfo.new("", "", "", "", "", 0) }
-        raise Error, at + "validates_with must be one line: validates_with Klass, key: value" if continued?(line)
-
         classes = Array.new(0) { "" }
         options = Array.new(0) { "" }
         on = ""
@@ -1570,8 +1568,6 @@ module Cybertrain
       def self.validates_associated_on(file, line, lineno)
         at = "#{file}:#{lineno}: "
         out = Array.new(0) { CustomValidationInfo.new("", "", "", "", "", 0) }
-        raise Error, at + "validates_associated must be one line" if continued?(line)
-
         names = Array.new(0) { "" }
         on = ""
         condition_if = ""
@@ -1658,7 +1654,7 @@ module Cybertrain
 
       def self.validate_on(file, line, lineno)
         at = "#{file}:#{lineno}: "
-        shape = at + "validate must be one line of method names and literal options: " \
+        shape = at + "validate takes method names and literal options: " \
                      "validate :name, ..., on: :create, if: :method, unless: :method"
         rest = line[8, line.size - 8].lstrip
         if rest.start_with?("{") || rest == "do" || rest.start_with?("do ") || rest.start_with?("do|")
@@ -1700,7 +1696,8 @@ module Cybertrain
             else
               condition_unless = value
             end
-            rest = rest[value.size + 1, rest.size - value.size - 1].lstrip
+            size = condition_size(rest)
+            rest = rest[size, rest.size - size].to_s.lstrip
           elsif key == "on"
             size = context_list_size(rest)
             raise Error, shape if rest == ""
@@ -1787,7 +1784,7 @@ module Cybertrain
       def self.association_on(file, line, lineno, earlier)
         kind = association_kind(line)
         at = "#{file}:#{lineno}: "
-        shape = at + "#{kind} must be one line with literal options: #{kind} :name, option: value, ..."
+        shape = at + "#{kind} takes a name and literal options: #{kind} :name, option: value, ..."
         rest = line[kind.size, line.size - kind.size].lstrip
         raise Error, shape unless rest.start_with?(":")
 
@@ -1923,7 +1920,7 @@ module Cybertrain
       # Array of String literals naming at least one model.
       def self.delegated_type_on(file, line, lineno, earlier)
         at = "#{file}:#{lineno}: "
-        shape = at + "delegated_type must be one line: delegated_type :name, types: %w[Model ...] " \
+        shape = at + "delegated_type is read as delegated_type :name, types: %w[Model ...] " \
                      "(then dependent: :destroy, optional: true)"
         rest = line[14, line.size - 14].to_s.lstrip
         raise Error, shape unless rest.start_with?(":")
@@ -2090,7 +2087,7 @@ module Cybertrain
       # one line, with a free name (RESERVED_SCOPE_NAMES, `earlier`).
       def self.scope_on(file, line, lineno, earlier)
         at = "#{file}:#{lineno}: "
-        shape = at + "scope must be a one-line lambda: scope :name, ->(args) { ... }"
+        shape = at + "scope takes a lambda: scope :name, ->(args) { ... }"
         rest = line[5, line.size - 5].lstrip
         raise Error, shape unless rest.start_with?(":")
 

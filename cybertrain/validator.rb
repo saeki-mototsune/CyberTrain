@@ -109,8 +109,8 @@ module Cybertrain
   # :foreign_key. Unset options keep a
   # sentinel or nil: minimum / maximum / exact_length are -1, the Regexps and the
   # numericality limits nil (each read is guarded), message "" (the Rails
-  # default then), condition_if / condition_unless / scope_attr nil, the
-  # on: contexts an empty Array (every context).
+  # default then), scope_attr nil, the methods of if: and unless: and the
+  # on: contexts empty Arrays (no condition, every context).
   class Validator
     # The keys Model.validates takes beside the rules, applied to each rule
     # of the line.
@@ -174,8 +174,8 @@ module Cybertrain
       @strict = false
       @each_index = -1
       @message = ""
-      @condition_if = nil
-      @condition_unless = nil
+      @if_list = Array.new(0) { :base }
+      @unless_list = Array.new(0) { :base }
     end
 
     # The Validators of one `validates` call: `args` are its attribute
@@ -273,8 +273,8 @@ module Cybertrain
         when :message then @message = Validator.option_text(key, value)
         when :on then @on_list = Validator.context_names(value)
         when :strict then @strict = Validator.option_flag(key, value)
-        when :if then @condition_if = Validator.condition_name(key, value)
-        when :unless then @condition_unless = Validator.condition_name(key, value)
+        when :if then @if_list = Validator.condition_names(key, value)
+        when :unless then @unless_list = Validator.condition_names(key, value)
         end
       end
       nil
@@ -292,8 +292,6 @@ module Cybertrain
       when false, nil
         false
       when Hash
-        raise ArgumentError, "validates: #{@kind}: takes true or false" if @kind == :presence || @kind == :absence
-
         value.each { |k, x| apply_rule_option(k.to_s.to_sym, x) }
         if @kind == :format && @pattern.nil? && @without.nil?
           raise ArgumentError, "validates: format: takes with: or without: a Regexp"
@@ -311,18 +309,16 @@ module Cybertrain
       end
     end
 
-    # One key of a rule's Hash (`length: { maximum: 40 }`). message:,
-    # allow_nil: and allow_blank: there apply to that rule alone.
+    # One key of a rule's Hash (`length: { maximum: 40 }`). An option of the
+    # whole line (COMMON_OPTIONS) there is that rule's alone, in place of
+    # the line's.
     def apply_rule_option(key, value)
-      case key
-      when :message then @message = Validator.option_text(key, value)
-      when :allow_nil then @allow_nil = Validator.option_flag(key, value)
-      when :allow_blank then @allow_blank = Validator.option_flag(key, value)
-      when :strict then @strict = Validator.option_flag(key, value)
-      end
-      return nil if key == :message || key == :allow_nil || key == :allow_blank || key == :strict
+      return apply_common({ key => value }) if COMMON_OPTIONS.include?(key)
 
       case @kind
+      when :presence, :absence
+        raise ArgumentError, "validates: #{@kind}: takes true or #{COMMON_OPTIONS.map { |k| "#{k}:" }.join(", ")} " \
+                             "(got #{key}:)"
       when :length then apply_length(key, value)
       when :inclusion, :exclusion then apply_list(key, value)
       when :format then apply_format(key, value)
@@ -561,15 +557,22 @@ module Cybertrain
       out
     end
 
-    # if: / unless: name a method of the model (the generated
+    # if: / unless: name methods of the model (the generated
     # validation_condition? calls it); a lambda cannot be called by name
     # under Spinel, so it is refused here as the generator refuses it.
-    def self.condition_name(key, value)
-      case value
-      when Symbol then value.to_sym
-      when String then value.to_sym
-      else raise ArgumentError, "validates: #{key}: takes a Symbol method name"
+    def self.condition_names(key, value)
+      names = Array.new(0) { :base }
+      items = [value]
+      items = value if value.is_a?(Array)
+      items.each do |item|
+        case item
+        when Symbol then names << item.to_sym
+        when String then names << item.to_sym
+        when nil then next
+        else raise ArgumentError, "validates: #{key}: takes a Symbol method name or an Array of them"
+        end
       end
+      names
     end
 
     # Adds this rule's messages for `record` to its errors. `context` is
@@ -580,11 +583,8 @@ module Cybertrain
     def validate(record, context)
       return nil if !@on_list.empty? && !@on_list.include?(context)
 
-      cond = @condition_if
-      return nil if !cond.nil? && !record.validation_condition?(cond)
-
-      cond = @condition_unless
-      return nil if !cond.nil? && record.validation_condition?(cond)
+      @if_list.each { |name| return nil unless record.validation_condition?(name) }
+      @unless_list.each { |name| return nil if record.validation_condition?(name) }
 
       value = record.read_attribute(@attr)
       return nil if value.nil? && @allow_nil
@@ -657,10 +657,8 @@ module Cybertrain
 
       limits = Array.new(0) { "" }
       limits << "when #{runs}" unless runs == :always
-      cond = @condition_if
-      limits << "if #{cond}" unless cond.nil?
-      cond = @condition_unless
-      limits << "unless #{cond}" unless cond.nil?
+      limits << "if #{@if_list.join(" and ")}" unless @if_list.empty?
+      limits << "unless #{@unless_list.join(" or ")}" unless @unless_list.empty?
       if limits.empty?
         if (@kind == :presence || @kind == :foreign_key) && !filled
           Validator.raise_schema_floor(out, "minLength", 1) if type == :string && !@allow_blank && !out.key?("enum")
@@ -689,7 +687,7 @@ module Cybertrain
     # @api private
     def refuses_value?(value, context)
       return false if value == :given || schema_context(context) != :always
-      return false if !@condition_if.nil? || !@condition_unless.nil?
+      return false unless @if_list.empty? && @unless_list.empty?
       return false if value.nil? && @allow_nil
 
       blank = Validator.blank?(value)

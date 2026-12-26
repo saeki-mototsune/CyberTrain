@@ -250,7 +250,7 @@ end
 test "a model's macro gen cannot read is refused with its line and its spelling" do
   { "scope \"recent\", -> { limit(1) }" => "gen cannot read this scope; write it as scope :name, ->(args) { ... }",
     "has_many \"comments\"" => "gen cannot read this has_many; write it as has_many :name, option: value",
-    "belongs_to(\n    :blog)" => "gen cannot read this belongs_to; write it as belongs_to :name, option: value",
+    "belongs_to \"blog\"" => "gen cannot read this belongs_to; write it as belongs_to :name, option: value",
     "validate \"check\"" => "gen cannot read this validate; write it as validate :method",
     "self.has_one :cover" => "gen cannot read this has_one; write it as has_one :name, option: value",
     "%w[a b].each { |n| scope n, -> { limit(1) } }" => "gen reads scope #{ONLY_AT_START}",

@@ -1,0 +1,9 @@
+ok   a file with nothing to settle is answered as it is
+ok   arguments over several lines, with comments between and a comma after the last
+ok   a call's parentheses go, when nothing follows it
+ok   lists of names and options with arrows
+ok   a scope's body over several lines
+ok   Strings over several lines and heredocs
+ok   a block after the arguments stays on its lines
+ok   the scan reads every macro over several lines, each at its first line
+8 tests, 146 assertions, 0 failures

@@ -819,8 +819,8 @@ module Cybertrain
           info.callback_source.source_decls.each { |d| (d.decl_names + d.decl_conditions).each { |n| names << n } }
           info.condition_methods.each { |n| names << n }
           info.custom_validations.each do |v|
-            names << v.condition_if
-            names << v.condition_unless
+            v.condition_if.split(" ").each { |n| names << n }
+            v.condition_unless.split(" ").each { |n| names << n }
           end
         end
         names.select { |n| n.end_with?("?") }
@@ -1510,7 +1510,7 @@ module Cybertrain
             raise ModelScan::Error, "#{where}:#{v.line}: validates_associated :#{v.name} names no association of " \
                                     "#{model}: declare it with has_many, has_one or belongs_to"
           end
-          [v.name, v.condition_if, v.condition_unless].each do |name|
+          ([v.name] + v.condition_if.split(" ") + v.condition_unless.split(" ")).each do |name|
             next if name == "" || known.include?(name)
             next if name == v.name && v.kind != :method
 

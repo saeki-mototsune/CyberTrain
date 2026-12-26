@@ -438,8 +438,8 @@ module Cybertrain
             contexts = v.on.split(" ").map { |name| "context == :#{name}" }
             checks << (contexts.size == 1 ? contexts[0] : "(#{contexts.join(" || ")})")
           end
-          checks << "self.#{v.condition_if}" if v.condition_if != ""
-          checks << "!self.#{v.condition_unless}" if v.condition_unless != ""
+          v.condition_if.split(" ").each { |name| checks << "self.#{name}" }
+          v.condition_unless.split(" ").each { |name| checks << "!self.#{name}" }
           if v.kind == :associated && !checks.empty?
             src << "    if #{checks.join(" && ")}\n"
             src << "      #{call}\n"
