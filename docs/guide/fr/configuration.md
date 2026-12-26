@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 0401092032b3109ab106ce74acd7357940204e23610a2775efa12352d6313bc2
+source_sha256: 44ac9a3bb51232b5ba6f5b1950a57807908981e10be99e7cdf4d3c4465f00b5a
 ---
 # Configuration
 
@@ -185,13 +185,17 @@ de même chargée.
 
 **`skip_forgery_protection`&nbsp;:** un contrôleur peut aussi retirer la
 vérification, comme dans Rails&nbsp;: `skip_forgery_protection` dans le corps
-de la classe, ou avec `only:` / `except:` pour certaines actions, et ses
-sous-classes en héritent. Le jeton est toujours lu avant le routage&nbsp;; dès
-qu’un contrôleur le déclare, une requête dont le jeton échoue continue, et une
-action que l’exemption ne couvre pas répond 403 avant tout callback (de même
-qu’un chemin qu’aucune route ne prend). Dans les deux cas la session est
-chargée, donc authentifiez les appelants d’une API avec leur propre
-identifiant (`authenticate_or_request_with_http_token`).
+de la classe, ou avec `only:`, `except:`, `if:` ou `unless:`, et ses
+sous-classes en héritent. La vérification est le premier callback du
+contrôleur, `verify_authenticity_token`, donc
+`skip_before_action :verify_authenticity_token` fait la même chose. Un jeton
+refusé donne une 403&nbsp;; `protect_from_forgery with: :null_session` exécute
+plutôt l’action avec une session vide, et `with: :reset_session` vide celle du
+visiteur. Un contrôleur sous `ActionController::API` n’a pas de vérification.
+Il a pourtant la session, donc celui qui s’en sert pour connecter des
+personnes déclare `protect_from_forgery`&nbsp;; authentifiez les autres
+appelants d’une API avec leur propre identifiant
+(`authenticate_or_request_with_http_token`).
 
 **Jobs et flux&nbsp;:** en plus des variables ci-dessus, `config/app.rb` règle
 `scheduler_interval` (1&nbsp;s, le tick du scheduler), `job_poll_interval`
@@ -354,8 +358,7 @@ Cybertrain.configure do |c|
 end
 ```
 
-`Cybertrain.env` est l’équivalent de `Rails.env`, une chaîne qui répond à des
-questions&nbsp;:
+`Cybertrain.env`, ou `Rails.env`, est une chaîne qui répond à des questions&nbsp;:
 
 ```ruby
 Cybertrain.env                # => "staging"

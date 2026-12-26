@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 0d5a96c36df6b222cc327a4ebd9f9629ae231e38cc5fe08c3c89c277e2358f40
+source_sha256: eca7685d448ed2b8392edc4fffe2c7ed7a85ef259ef44b64ea5cae00372f6a8a
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -474,16 +474,19 @@ card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", v
 
 ```ruby
 class AdminController < ApplicationController
-  layout "print", only: [:receipt]      # app/views/layouts/print.html.erb
   layout :choose_layout                 # メソッド：名前、なしなら false、親のものなら nil
 
   private
 
-  def choose_layout = request.header("Turbo-Frame").to_s.empty? ? "application" : "frame"
+  def choose_layout
+    return "print" if action_name == "receipt"   # app/views/layouts/print.html.erb
+
+    request.header("Turbo-Frame").to_s.empty? ? nil : "frame"
+  end
 end
 ```
 
-`layout "admin"` だけなら、すべてのアクションに一つのレイアウトを指定します。`spin run gen` は `layout` の行（引用符付きの名前、`false`、メソッドの Symbol に、`only:` / `except:`）を読み、コントローラーの `controller_layout(action)` を書きます。宣言は順に試され、**最初に当てはまったものが勝ちます**（Rails では後の宣言が前のものを置き換えます）。コンサーンの行はその `include` の位置で数えます。`render layout: "x"` はその呼び出しだけ `layouts/x` を使い、`render layout: false` はレイアウトなしです。先頭の `layouts/` は受け付けます（`layout "layouts/x"` は `layouts/x` です）。存在しないレイアウトを指す `layout` の行や `render layout:` は `Cybertrain::MissingTemplate`（`"missing layout layouts/x for AdminController"`。`Cybertrain::Template::MissingTemplate` とは別のクラスです）を発生させます。省略できるのは既定の `application` レイアウトだけです（そのときアクションはレイアウトなしで描画されます）。レイアウトの中にレンダリングされるのは html だけで、ほかのフォーマットのテンプレートはレイアウトなしです。それ以外の `layout` の引数（`nil`、ラムダ、定数）は gen が拒否します。
+`layout "admin"` だけなら、すべてのアクションに一つのレイアウトを指定します。`spin run gen` は `layout` の行（引用符付きの名前、`false`、メソッドの Symbol、ラムダ、`nil` のどれかに、`only:` / `except:`）を読み、コントローラーの `controller_layout(action)` を書きます。Rails と同じく、**効くのは最後の行だけです**。その `only:` や `except:` から外れたアクションには親のレイアウトを使い、`layout nil` も同じです。コンサーンの行はその `include` の位置で数えます。`render layout: "x"` はその呼び出しだけ `layouts/x` を使い、`render layout: false` はレイアウトなしです。先頭の `layouts/` は受け付けます（`layout "layouts/x"` は `layouts/x` です）。存在しないレイアウトを指す `layout` の行や `render layout:` は `Cybertrain::MissingTemplate`（`"missing layout layouts/x for AdminController"`。`Cybertrain::Template::MissingTemplate` とは別のクラスです）を発生させます。省略できるのは既定の `application` レイアウトだけです（そのときアクションはレイアウトなしで描画されます）。レイアウトの中にレンダリングされるのは html だけで、ほかのフォーマットのテンプレートはレイアウトなしです。定数、`if:`、クラスメソッドの中の `layout` の行は gen が拒否します。
 
 ### パーシャルと `render`
 

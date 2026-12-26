@@ -1,5 +1,5 @@
 ---
-source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
+source_sha256: 4e868e89d34d9464febd0989c4997a199506bca227e6a4726a1c375c4381f0a0
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -61,7 +61,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `route-unknown-helper` | erreur | un helper `_path` ou `_url` qu’aucune route ne fournit |
 | `route-helper-arguments` | erreur | un helper de route sans une valeur pour chaque segment |
 | `route-missing-action` | erreur | une route vers un contrôleur ou une action qui n’existe pas |
-| `callback-undefined-method` | erreur | un callback qui nomme une méthode que le contrôleur n’a pas, ou qui a une option qu’il ne prend pas (`if:`) |
+| `callback-undefined-method` | erreur | un callback qui nomme une méthode que le contrôleur n’a pas, ou qui a une option qu’il ne prend pas |
 | `model-undefined-method` | erreur | une méthode qu’un modèle, un enregistrement ou une relation n’a pas |
 | `model-unknown-column` | erreur | une requête qui nomme une colonne ou une association que le modèle n’a pas |
 | `model-unassignable-key` | erreur | une clé de `new`, `create` ou `update` que ni colonne ni méthode d’écriture n’accepte |
@@ -83,6 +83,9 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `params-never-sent` | avertissement, inactive | un paramètre permis qu’aucun formulaire n’envoie |
 | `validates-unknown-attribute` | avertissement | la validation de quelque chose qui n’est pas un attribut du modèle |
 | `callback-unknown-action` | avertissement | un `only:` ou un `except:` qui ne nomme aucune action du contrôleur |
+| `callback-declared-again` | avertissement | un callback déclaré deux fois dans une classe, dont la seconde ligne perd une action que la première avait |
+| `callback-after-order` | avertissement | deux `after_action` d’une classe qui utilisent la même valeur, et dépendent donc de l’exécution qui commence par le dernier déclaré |
+| `csrf-unprotected-session` | avertissement | un contrôleur sous `ActionController::API` qui trouve son utilisateur par la session ou un cookie, sans `protect_from_forgery` |
 | `template-unassigned-ivar` | avertissement | une variable d’instance que rien ne donne au template |
 | `template-ignored-argument` | avertissement | une option que le helper d’un template ignore |
 | `i18n-locale-gap` | avertissement | un texte que certaines des locales disponibles n’ont pas |
@@ -154,7 +157,9 @@ GET /articles/:id/cover leads to ArticlesController#covers, which is not defined
 before_action names set_artcle, which ArticlesController does not define [callback-undefined-method]
 ```
 
-`resources` trace une route vers chacune de sept actions, et chacune a besoin de sa méthode dans le contrôleur&nbsp;: un template seul ne suffit pas. Écartez avec `only:` ou `except:` les actions que le contrôleur n’a pas. Un callback est ici un `before_action`, un `after_action` ou un `rescue_from` avec `with:`.
+`resources` trace une route vers chacune de sept actions, et chacune a besoin de sa méthode dans le contrôleur&nbsp;: un template seul ne suffit pas. Écartez avec `only:` ou `except:` les actions que le contrôleur n’a pas. Un callback est ici [`before_action` ou l’un de ses semblables](requests.md#callbacks), leur `if:` et leur `unless:`, ou le `with:` d’un `rescue_from` ou d’un `rate_limit`.
+
+Un nom déclaré de nouveau remplace la ligne précédente, comme dans Rails&nbsp;: `before_action :check, only: :edit` suivi de `before_action :check, only: :update` laisse donc `edit` sans contrôle, et `callback-declared-again` nomme les actions perdues. Écrivez une seule ligne, `only: [:edit, :update]`.
 
 ### Traductions
 
@@ -284,7 +289,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-Une validation ne lit que les colonnes et les attributs déclarés&nbsp;: celle d’une association ou d’une méthode échoue donc pour chaque enregistrement. `validates :author, presence: true` en est une, et un `belongs_to` vérifie lui-même son enregistrement. `only:` et `except:` prennent un Array de Symbols&nbsp;: `only: :show` et `only: %w[show]` sont signalés aussi, car le premier lève une exception et le second n’est égal à aucune action. Un concern ou une classe parente peut nommer n’importe laquelle des sept actions d’une ressource, quelles que soient celles du contrôleur. Une variable d’instance est tenue pour donnée dès qu’un contrôleur qui rend le template l’affecte, dans une action, un callback ou un concern.
+Une validation ne lit que les colonnes et les attributs déclarés&nbsp;: celle d’une association ou d’une méthode échoue donc pour chaque enregistrement. `validates :author, presence: true` en est une, et un `belongs_to` vérifie lui-même son enregistrement. Un concern ou une classe parente peut nommer n’importe laquelle des sept actions d’une ressource, quelles que soient celles du contrôleur. Une variable d’instance est tenue pour donnée dès qu’un contrôleur qui rend le template l’affecte, dans une action, un callback ou un concern.
 
 ### Fichiers générés
 

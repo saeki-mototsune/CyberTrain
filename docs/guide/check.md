@@ -60,7 +60,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `route-unknown-helper` | error | a `_path` or `_url` helper that no route has |
 | `route-helper-arguments` | error | a route helper without a value for each segment |
 | `route-missing-action` | error | a route to a controller or an action that does not exist |
-| `callback-undefined-method` | error | a callback that names a method the controller does not have, or has an option it does not take (`if:`) |
+| `callback-undefined-method` | error | a callback that names a method the controller does not have, or has an option it does not take |
 | `model-undefined-method` | error | a method that a model, a record or a relation does not have |
 | `model-unknown-column` | error | a query that names a column or an association the model does not have |
 | `model-unassignable-key` | error | a key in `new`, `create` or `update` that no column or writer takes |
@@ -82,6 +82,9 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `params-never-sent` | warning, off | a permitted parameter that no form sends |
 | `validates-unknown-attribute` | warning | a validation of something that is no attribute of the model |
 | `callback-unknown-action` | warning | an `only:` or `except:` that names no action of the controller |
+| `callback-declared-again` | warning | a callback declared twice in one class, of which the second line loses an action the first had |
+| `callback-after-order` | warning | two `after_action`s of a class that use the same value, and so depend on running the last declared first |
+| `csrf-unprotected-session` | warning | a controller under `ActionController::API` that finds its user by the session or a cookie, without `protect_from_forgery` |
 | `template-unassigned-ivar` | warning | an instance variable that nothing gives the template |
 | `template-ignored-argument` | warning | an option that a template's helper ignores |
 | `i18n-locale-gap` | warning | a text that some of the available locales do not have |
@@ -153,7 +156,9 @@ GET /articles/:id/cover leads to ArticlesController#covers, which is not defined
 before_action names set_artcle, which ArticlesController does not define [callback-undefined-method]
 ```
 
-`resources` draws a route to each of seven actions, and each needs its method in the controller: a template alone is not enough. Leave out the actions the controller does not have with `only:` or `except:`. A callback is a `before_action`, an `after_action` or a `rescue_from` with `with:`.
+`resources` draws a route to each of seven actions, and each needs its method in the controller: a template alone is not enough. Leave out the actions the controller does not have with `only:` or `except:`. A callback is any of [`before_action` and its kin](requests.md#callbacks), their `if:` and `unless:`, or the `with:` of a `rescue_from` or a `rate_limit`.
+
+A name declared again replaces the line before it, as in Rails, so `before_action :check, only: :edit` followed by `before_action :check, only: :update` leaves `edit` unchecked: `callback-declared-again` names the lost actions. Write one line, `only: [:edit, :update]`.
 
 ### Translations
 
@@ -283,7 +288,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-A validation reads columns and declared attributes only, so one of an association or of a method fails for every record: `validates :author, presence: true` is one, and a `belongs_to` checks its record by itself. `only:` and `except:` take an Array of Symbols: `only: :show` and `only: %w[show]` are reported too, as the first raises and the second equals no action. A concern or a class above may name any of the seven actions of a resource, whichever a controller has. An instance variable counts as given when any controller that renders the template assigns it, in an action, a callback or a concern.
+A validation reads columns and declared attributes only, so one of an association or of a method fails for every record: `validates :author, presence: true` is one, and a `belongs_to` checks its record by itself. A concern or a class above may name any of the seven actions of a resource, whichever a controller has. An instance variable counts as given when any controller that renders the template assigns it, in an action, a callback or a concern.
 
 ### Generated files
 

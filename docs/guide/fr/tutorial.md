@@ -1,5 +1,5 @@
 ---
-source_sha256: 16e8f10945ae7c81cf00cc6786d1eaf8ad5429d3f7f76669dfc29f6a8672725d
+source_sha256: 8c2c108df5276f76c4d98c3c1448fda13a878c55613a13f19fbfb5f8bd7e24ea
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -188,18 +188,11 @@ l’application, `.github/workflows/ci.yml` lance les tests sur GitHub
 ligne de l’arborescence est la configuration Kamal de
 l’[étape 19](advanced-tutorial.md#ship).
 
-`ApplicationController` commence ainsi, pour qu’un enregistrement introuvable
-donne une 404 via `rescue_from`&nbsp;:
+`ApplicationController` est vide au départ. Un enregistrement introuvable donne
+une 404 avec `public/404.html`, comme dans Rails&nbsp;:
 
 ```ruby app/controllers/application_controller.rb
 class ApplicationController < Cybertrain::Controller
-  rescue_from Cybertrain::RecordNotFound, with: :record_not_found
-
-  private
-
-  def record_not_found
-    render plain: "Not Found", status: :not_found
-  end
 end
 ```
 
@@ -292,7 +285,7 @@ cybertrain db migrate
 
 > [!WHY]
 > Un CRUD complet, à la Rails jusqu’aux strong params et au flash suivi d’une
-> redirection, à deux choses près que Spinel impose partout.
+> redirection.
 
 ```ruby app/controllers/articles_controller.rb
 # app/controllers/articles_controller.rb (index/show/edit are as plain as
@@ -300,7 +293,7 @@ cybertrain db migrate
 class ArticlesController < ApplicationController
   before_action :set_article, only: [:show, :edit, :update, :destroy]
 
-  def new_action   # the `new` action: the generated routes call new_action
+  def new
     @article = Article.new
   end
 
@@ -326,27 +319,16 @@ class ArticlesController < ApplicationController
 end
 ```
 
-> [!RULE] new_action
-> ### `new_action`, pas `new`
->
-> L’action `new` s’écrit `new_action`&nbsp;: les routes générées l’appellent
-> sous ce nom. Le renommage date du moment où il était consigné que Spinel ne
-> compilait pas une méthode d’instance nommée `new` à côté de
-> `ArticlesController.new(ctx)`&nbsp;; des programmes réduits de cette forme
-> compilent avec la version épinglée, et le nom reste l’API. La route `GET /articles/new` y mène toujours&nbsp;; vous renommez
-> seulement la méthode. La vue reste `new.html.erb` et `render :new` ne change
-> pas.
-
 > [!RULE] Règle Spinel&nbsp;: callbacks
-> ### Les callbacks reçoivent le contrôleur explicitement
+> ### Le bloc d’un callback devient une méthode
 >
-> Un callback sous forme de bloc reçoit le contrôleur (ou l’enregistrement) en
-> argument&nbsp;: `before_action { |c| c.do_thing }`, et non
-> `before_action { do_thing }`. Rails exécute le bloc en tant que contrôleur avec
-> `instance_exec`&nbsp;; sous Spinel, un `@article` dans un tel bloc se lirait
-> nil, sans erreur. Les
-> actions et les callbacks sont appelés par leur nom littéral, jamais via
-> `send`.
+> `before_action { head :forbidden }` s’exécute en tant que contrôleur, comme
+> dans Rails&nbsp;: `spin run gen` en écrit le bloc comme une méthode du
+> contrôleur. Le bloc ne peut donc pas lire une variable locale du code qui
+> l’entoure. Le callback d’un modèle, lui, reçoit l’enregistrement,
+> `before_save { |article| article.normalize }`&nbsp;: sous Spinel, un `@title`
+> dans un tel bloc se lirait nil, sans erreur. Les actions et les callbacks
+> sont appelés par leur nom littéral, jamais via `send`.
 
 Le scaffold écrit le contrôleur complet, avec aussi `index`, `show`, `edit`,
 `update` et `destroy`&nbsp;; l’extrait ci-dessus les omet. Dans `index`,

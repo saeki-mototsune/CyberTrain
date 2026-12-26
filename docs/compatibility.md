@@ -35,12 +35,12 @@ what to write instead.
 | `encrypts :col` | `deterministic: true` makes the column searchable; `update_all`, `insert_all` and `upsert_all` encrypt, `pluck` decrypts; the keys are in the credentials, and a missing one raises at the first use; the attribute is added to `filter_parameters` | string and text columns, no options; `where`, `find_by`, `update_all`, `increment` and the bulk writes raise `ArgumentError`, `uniqueness` stops `spin run gen`, and `pluck` answers the stored payload; an empty stored cell reads as `""` (Rails raises); boot fails without `CYBERTRAIN_ENCRYPTION_KEY`; Rails' payloads are not readable; `filter_parameters` is yours to extend | models guide, "Encrypted columns"; D49; [example](#encrypted-columns) | test/gen_models_compiles.rb, test/gen_models.rb (options, `uniqueness`), test/encryptor.rb (the payload), test/boot_encryption.rb |
 | `where(col: a..b)` | any Range | Integer Ranges; a Time or Date range is `where_between` | D43; [example](#ranges) | test/relation_where.rb |
 | `order(...)` | any SQL string | `column [ASC\|DESC]` lists only; raw SQL is `order_sql`, request data goes through an allowlist | models guide, "Ordering"; [example](#order) | test/query_extras.rb |
-| `before_action { ... }`, `before_save { ... }` | the block runs with `self` as the controller or record | the block takes it: `before_action { \|c\| c.authenticate }` | how-it-works; D8; [example](#callback-blocks) | test/controller.rb, test/controller_order.rb, test/model.rb |
-| `def new` in a controller | an action | `def new_action` (the generated routes call the action by that name) | how-it-works; [example](#the-new-action) | test/gen_routes.rb, test/controller.rb |
+| `before_save { ... }`, and a model's other callbacks with a block | the block runs with `self` as the record | the block takes it: `before_save { \|order\| order.normalize }` | how-it-works; D8; [example](#callback-blocks) | test/model.rb |
+| A controller's block or lambda that reads a local variable around it | a closure | refused by gen, which makes a method of the block; write a method, or keep the value in a constant | requests guide, "Callbacks"; D262; [example](#closures-in-a-controller) | test/gen_closure_lift.rb |
+| `ActionController::API` | no session unless the application adds it | the session, the cookies and the views are there; no CSRF check, as in Rails, so a controller that signs people in by the session declares `protect_from_forgery` | configuration guide; D127, D263; [example](#api-controllers) | test/controller_declarations_rails.rb |
+| `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D263; [example](#json-bodies) | test/controller_declarations_rails.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
 | `generates_token_for :x do ... end` | the block runs with `self` as the record; the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the block takes the record; the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
-| `allow_browser block:` | a lambda or a method's name | a method's name | requests guide, "Old browsers"; D256; [example](#old-browsers) | test/allow_browser.rb |
-| `layout "x"` declared twice | the last wins | the first declaration that applies wins | template language, "Per-controller layouts"; [example](#layouts) | test/controller_views.rb |
 | `params.expect` | the value itself for `expect(:id)` and `expect(tags: [])`, `Parameters` for a level, an Array for several keys; `[[:body]]` for a list of records; a file by its own key | one key a call; a `Hash` with String keys, also for a bare key (`{"id" => "3"}`) and a list; a form's indexed records take single brackets (`[:body]`), and `[[:body]]`, `article: :title` and a second key raise `ArgumentError`; a file by its own key is read with `params.upload` (`expect` answers 400 for it). No `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; [example](#paramsexpect) | test/params.rb |
 | `session[:key] = value` | any marshalled object | Strings only | requests guide, "Cookies and the session"; [example](#the-session) | test/session.rb |
 | `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively, `^` and `$` as anchors | configuration guide; [example](#filtered-parameters) | test/middleware.rb |
@@ -211,20 +211,6 @@ generates_token_for :email_confirmation, expires_in: 24.hours do |user|
 end
 ```
 
-### Old browsers
-
-```ruby
-# Rails
-allow_browser versions: :modern, block: -> { redirect_to upgrade_path }
-
-# CyberTrain
-allow_browser versions: :modern, block: :old_browser
-
-def old_browser
-  redirect_to upgrade_path
-end
-```
-
 ### Encrypted columns
 
 ```ruby
@@ -282,44 +268,54 @@ Order.order(SORTS.fetch(params[:sort].to_s, "id"))
 
 ```ruby
 # Rails
-before_action(only: [:show]) { set_order }
 before_save { self.title = title.strip }
 
-# CyberTrain: a method the block calls on `c` must be public
-before_action(only: [:show]) { |c| c.set_order }
+# CyberTrain
 before_save { |order| order.title = order.title.strip }
 ```
 
-A callback named by a Symbol (`before_action :set_order`) is written as in
-Rails, and the method may stay private.
+A callback named by a Symbol (`before_save :strip_title`) is written as in
+Rails, and so are a controller's callbacks, with a block or without.
 
-### The `new` action
+### Closures in a controller
 
 ```ruby
 # Rails
-def new
-  @order = Order.new
+def self.require_role(role, **options)
+  before_action(**options) { head :forbidden unless current_user.role == role }
 end
+require_role "editor", only: :update
 
-# CyberTrain: the route, the view and `render :new` keep the name
-def new_action
-  @order = Order.new
+# CyberTrain
+before_action :require_editor, only: :update
+
+def require_editor
+  head :forbidden unless current_user.role == "editor"
 end
 ```
 
-### Layouts
+### API controllers
 
 ```ruby
-# Rails: the last line replaces the first
-layout "application"
-layout "admin"
+# Rails, which has no session here
+class Api::BaseController < ActionController::API
+end
 
-# CyberTrain: keep the line that won
-layout "admin"
+# CyberTrain, when the controller reads the session
+class Api::BaseController < ActionController::API
+  protect_from_forgery with: :exception
+end
 ```
 
-Lines with conditions add up here, so the narrow one goes first:
-`layout "print", only: [:receipt]`, then `layout "admin"`.
+### JSON bodies
+
+```ruby
+# Rails, for the body {"title": "Hi"}
+params.require(:article).permit(:title)
+
+# CyberTrain
+params.permit(:title)
+```
 
 ### The session
 

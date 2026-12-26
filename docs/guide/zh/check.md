@@ -1,5 +1,5 @@
 ---
-source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
+source_sha256: 4e868e89d34d9464febd0989c4997a199506bca227e6a4726a1c375c4381f0a0
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -61,7 +61,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `route-unknown-helper` | 错误 | 没有任何路由提供的 `_path` 或 `_url` 辅助方法 |
 | `route-helper-arguments` | 错误 | 没有为每个路径段提供值的路由辅助方法 |
 | `route-missing-action` | 错误 | 指向不存在的控制器或动作的路由 |
-| `callback-undefined-method` | 错误 | 指定了控制器中没有的方法、或带有它不接受的选项（`if:`）的回调 |
+| `callback-undefined-method` | 错误 | 指定了控制器中没有的方法、或带有它不接受的选项的回调 |
 | `model-undefined-method` | 错误 | 模型、记录或关系没有的方法 |
 | `model-unknown-column` | 错误 | 指定了模型没有的列或关联的查询 |
 | `model-unassignable-key` | 错误 | 传给 `new`、`create` 或 `update`、而没有列或写入方法接受的键 |
@@ -83,6 +83,9 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `params-never-sent` | 警告，关闭 | 没有任何表单发送的已允许参数 |
 | `validates-unknown-attribute` | 警告 | 对并非模型属性的东西的验证 |
 | `callback-unknown-action` | 警告 | 没有指明控制器任何动作的 `only:` 或 `except:` |
+| `callback-declared-again` | 警告 | 在一个类中声明了两次的回调，第二行漏掉了第一行有的动作 |
+| `callback-after-order` | 警告 | 一个类中使用同一个值的两个 `after_action`，它们因此依赖从最后声明的开始执行 |
+| `csrf-unprotected-session` | 警告 | `ActionController::API` 之下、通过会话或 cookie 找到用户却没有 `protect_from_forgery` 的控制器 |
 | `template-unassigned-ivar` | 警告 | 没有任何东西传给模板的实例变量 |
 | `template-ignored-argument` | 警告 | 模板的辅助方法忽略的选项 |
 | `i18n-locale-gap` | 警告 | 部分可用语言区域没有的文本 |
@@ -154,7 +157,9 @@ GET /articles/:id/cover leads to ArticlesController#covers, which is not defined
 before_action names set_artcle, which ArticlesController does not define [callback-undefined-method]
 ```
 
-`resources` 为七个动作各画出路由，每个动作都需要控制器中有对应的方法：只有模板是不够的。控制器没有的动作，请用 `only:` 或 `except:` 去掉。回调指 `before_action`、`after_action`，以及带 `with:` 的 `rescue_from`。
+`resources` 为七个动作各画出路由，每个动作都需要控制器中有对应的方法：只有模板是不够的。控制器没有的动作，请用 `only:` 或 `except:` 去掉。回调指 [`before_action` 及其同类](requests.md#callbacks)、它们的 `if:` 和 `unless:`，以及 `rescue_from` 或 `rate_limit` 的 `with:`。
+
+再次声明的名称会替换前面那一行，与 Rails 一样，所以 `before_action :check, only: :edit` 之后再写 `before_action :check, only: :update`，`edit` 就不再受检查：`callback-declared-again` 会指出漏掉的动作。请写成一行，`only: [:edit, :update]`。
 
 ### 翻译
 
@@ -284,7 +289,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-验证只读取列和声明的属性，所以对关联或方法的验证在每条记录上都会失败：`validates :author, presence: true` 就是一例，而 `belongs_to` 会自己检查它的记录。`only:` 和 `except:` 接受 Symbol 的数组：`only: :show` 和 `only: %w[show]` 也会报告，因为前者会抛出异常，后者不等于任何动作。concern 或上层类可以写资源的七个动作中的任何一个，不论控制器有哪几个。只要渲染该模板的任何一个控制器在动作、回调或 concern 中赋过值，实例变量就算已给出。
+验证只读取列和声明的属性，所以对关联或方法的验证在每条记录上都会失败：`validates :author, presence: true` 就是一例，而 `belongs_to` 会自己检查它的记录。concern 或上层类可以写资源的七个动作中的任何一个，不论控制器有哪几个。只要渲染该模板的任何一个控制器在动作、回调或 concern 中赋过值，实例变量就算已给出。
 
 ### 生成的文件
 

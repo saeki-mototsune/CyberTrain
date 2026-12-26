@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: 0d5a96c36df6b222cc327a4ebd9f9629ae231e38cc5fe08c3c89c277e2358f40
+source_sha256: eca7685d448ed2b8392edc4fffe2c7ed7a85ef259ef44b64ea5cae00372f6a8a
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -474,16 +474,19 @@ card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", v
 
 ```ruby
 class AdminController < ApplicationController
-  layout "print", only: [:receipt]      # app/views/layouts/print.html.erb
   layout :choose_layout                 # метод: имя, false — без макета, nil — макет родителя
 
   private
 
-  def choose_layout = request.header("Turbo-Frame").to_s.empty? ? "application" : "frame"
+  def choose_layout
+    return "print" if action_name == "receipt"   # app/views/layouts/print.html.erb
+
+    request.header("Turbo-Frame").to_s.empty? ? nil : "frame"
+  end
 end
 ```
 
-`layout "admin"` сам по себе задаёт один макет для всех действий. `spin run gen` читает строки `layout` (имя в кавычках, `false` или Symbol метода, с `only:` / `except:`) и пишет `controller_layout(action)` контроллера. Объявления перебираются по порядку, и **побеждает первое подходящее** (в Rails более позднее объявление заменяет более раннее); строки concern считаются на месте его `include`. `render layout: "x"` использует `layouts/x` для одного вызова, а `render layout: false` — никакого; начальный `layouts/` допускается (`layout "layouts/x"` — это `layouts/x`). Строка `layout` или `render layout:`, называющие несуществующий макет, вызывают `Cybertrain::MissingTemplate` (`"missing layout layouts/x for AdminController"`, класс, отличный от `Cybertrain::Template::MissingTemplate`); необязателен только макет `application` по умолчанию (действие тогда рендерится без макета). В макете отрисовывается только html; шаблон другого формата отрисовывается без него. Любой другой аргумент `layout` (`nil`, лямбда, константа) gen отклоняет.
+`layout "admin"` сам по себе задаёт один макет для всех действий. `spin run gen` читает строку `layout` (имя в кавычках, `false`, Symbol метода, лямбда или `nil`, с `only:` / `except:`) и пишет `controller_layout(action)` контроллера. **Действует только последняя строка**, как в Rails: действие, которое исключают её `only:` или `except:`, получает макет родителя, и `layout nil` даёт то же самое. Строки concern считаются на месте его `include`. `render layout: "x"` использует `layouts/x` для одного вызова, а `render layout: false` — никакого; начальный `layouts/` допускается (`layout "layouts/x"` — это `layouts/x`). Строка `layout` или `render layout:`, называющие несуществующий макет, вызывают `Cybertrain::MissingTemplate` (`"missing layout layouts/x for AdminController"`, класс, отличный от `Cybertrain::Template::MissingTemplate`); необязателен только макет `application` по умолчанию (действие тогда рендерится без макета). В макете отрисовывается только html; шаблон другого формата отрисовывается без него. gen отклоняет константу, `if:` и строку `layout` в методе класса.
 
 ### Партиалы и `render`
 

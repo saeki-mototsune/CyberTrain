@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 81f21c8fe4dbc1dcc3464aae67e67b90ad484eb782ae8b63b67e895949ad87a1
+source_sha256: a569cc8ac73b9d994ca29161927d8283a851366aa1a6b6d0534c393eb8d137d3
 ---
 # Запросы
 
@@ -179,6 +179,36 @@ after_action { |c| c.response.drop_header("Vary") }
 render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count", html: @count.to_s)]
 ```
 
+## Колбэки
+
+`before_action`, `after_action` и `around_action` пишутся как в Rails:
+
+```ruby
+class ArticlesController < ApplicationController
+  before_action :set_article, :require_owner, only: %w[edit update]
+  before_action -> { head :forbidden }, only: :destroy, unless: :admin?
+  around_action :use_time_zone
+  after_action { response.set_header("Cache-Control", "no-store") }
+  skip_before_action :require_authentication, only: :index
+
+  rescue_from Billing::Declined do |error|
+    render plain: error.message, status: :payment_required
+  end
+
+  private
+
+  def use_time_zone(&block) = Time.use_zone(current_user.time_zone, &block)
+end
+```
+
+<!-- list: points -->
+- Сначала идут колбэки родительских классов, затем колбэки каждого класса в порядке записи. `after_action` выполняются, начиная с объявленного последним. `prepend_before_action` ставит колбэк перед всеми остальными. `before_action`, который отрендерил ответ или сделал редирект, останавливает остальные колбэки и действие.
+- Имя, объявленное ещё раз в том же классе или в подклассе, заменяет прежнюю строку вместе с её параметрами и местом.
+- `skip_before_action`, `skip_after_action` и `skip_around_action` убирают колбэк, объявленный выше них. Имя, которое нигде не объявлено, gen отклоняет, если в строке нет `raise: false`. `only: []` у пропуска ничего не пропускает.
+- Блок или лямбда выполняется от имени контроллера: gen делает из него приватный метод. Поэтому он не может читать локальную переменную окружающего кода, например параметр метода класса, который его объявляет; такой блок gen отклоняет с номером строки. Параметры блока должны быть названы (без `it` и `_1`).
+- gen читает имена из текста, поэтому это явно записанные Symbol: `before_action(*NAMES)` и `before_action(&:check)` отклоняются.
+- На ошибку, которую не берёт ни один `rescue_from`, ответ такой же, как в Rails: `Cybertrain::RecordNotFound` и `ActionController::RoutingError` дают 404 (`public/404.html`), `ActionController::UnknownFormat` — 406, а то, для чего статус не задан, — 500. Отличается только неверный CSRF-токен: 403 вместо 422 в Rails.
+
 ## Concerns и `helper_method`
 
 Concern контроллера — это модуль в `app/controllers/concerns/`, как в Rails:
@@ -198,7 +228,7 @@ module AdminGate
 end
 ```
 
-Контроллер, в котором написано `include AdminGate`, получает то, что объявляет блок `included` (`before_action`, `skip_before_action`, `after_action`, `skip_after_action`, `http_basic_authenticate_with`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), на месте `include` и в порядке записи, а в его действиях работает `self.class.per_page`. Concerns могут включать concerns: gen разворачивает их в глубину, каждый один раз, и отклоняет цикл, называя его (`concern cycle: A includes B includes A`). `include A, B` включает B первым, как Ruby, поэтому блок `included` и колбэки B идут раньше, чем у A. `around_action` отклоняется (around-колбэков нет). Присваивания `@x =` в методах concern — переменные представления контроллера. Формы записи, которые принимает gen, — в разделе [Что читает генератор](how-it-works.md#what-the-generator-reads).
+Контроллер, в котором написано `include AdminGate`, получает то, что объявляет блок `included` ([колбэки](#callbacks), `http_basic_authenticate_with`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), на месте `include` и в порядке записи, а в его действиях работает `self.class.per_page`. Concerns могут включать concerns: gen разворачивает их в глубину, каждый один раз, и отклоняет цикл, называя его (`concern cycle: A includes B includes A`). `include A, B` включает B первым, как Ruby, поэтому блок `included` и колбэки B идут раньше, чем у A. Присваивания `@x =` в методах concern — переменные представления контроллера. Формы записи, которые принимает gen, — в разделе [Что читает генератор](how-it-works.md#what-the-generator-reads).
 
 Spinel компилирует никогда не выполняемые блоки `included` и `class_methods`, поэтому gen разворачивает их сам: он записывает каждый concern в `gen/concerns/<путь под app/>`, опустошив эти два блока (файлы приложения загружают эти копии), а `gen/concerns.rb` заново открывает каждый включающий класс со вставленными объявлениями и переадресацией для каждого метода `class_methods`. Такой метод может называться так же, как метод экземпляра concern, включающего класса или его предков: переадресация — метод класса, а копия, которую записывает gen, не определяет для него метода экземпляра. `include` модуля, который не является concern (`include Comparable`, имя без файла под `app/*/concerns`), остаётся Ruby как есть, поэтому опечатка в имени concern — это `NameError` при загрузке приложения, а не сообщение gen. gen ищет имя так же, как Ruby, сначала в модулях самого класса, поэтому `include Gate` внутри `module Admin` подключает `Admin::Gate`. Имя, которое не приводит ни к одному concern, но оканчивается именем concern (`include Gate`, когда есть только `Admin::Gate`), останавливает gen: Ruby подключил бы другой модуль или выбросил бы исключение, и блок `included` этого concern потерялся бы.
 
@@ -292,7 +322,7 @@ class ApiKeysController < ApplicationController
 end
 ```
 
-Каждое объявление засчитывает не более `to` запросов за окно в `within` секунд для каждого клиента и контроллера, а затем отвечает 429 с заголовком `Retry-After` (сколько секунд осталось в окне) или делает редирект, если задан `redirect_to:`. Остальные опции называют методы контроллера: `by:` — ключ (по умолчанию `:client_ip`, `:remote_addr` для собеседника соединения или метод вроде `account_key`, чей nil или `""` вызывает исключение, а не считает всех клиентов вместе), `with:` — что ответить вместо этого (если он ничего не рендерит, следует 429), `if:` / `unless:` — когда лимит действует (пропущенный запрос не засчитывается). Контроллер с двумя лимитами даёт каждому свой `name:` (gen отклоняет второй лимит с тем же именем в одном контроллере, включая лимиты родителей, и имя с `:`). `within:` задаётся в секундах, `only:`/`except:` принимают массивы.
+Каждое объявление засчитывает не более `to` запросов за окно в `within` секунд для каждого клиента и контроллера, а затем отвечает 429 с заголовком `Retry-After` (сколько секунд осталось в окне) или делает редирект, если задан `redirect_to:`. Остальные опции называют методы контроллера или принимают лямбды, которые выполняются от его имени: `by:` — ключ (по умолчанию `:client_ip`, `:remote_addr` для собеседника соединения или метод вроде `account_key`, чей nil или `""` вызывает исключение, а не считает всех клиентов вместе), `with:` — что ответить вместо этого (если он ничего не рендерит, следует 429), `if:` / `unless:` — когда лимит действует (пропущенный запрос не засчитывается). Контроллер с двумя лимитами даёт каждому свой `name:` (gen отклоняет второй лимит с тем же именем в одном контроллере, включая лимиты родителей, и имя с `:`). Контроллеры с одинаковым `scope:` считаются вместе. `within:` задаётся в секундах.
 
 Счётчики живут в `Cybertrain::Cache`, в базе данных приложения, поэтому все процессы, обслуживающие приложение, считают вместе, а счётчики переживают перезапуск; окна фиксированные и выровнены по часам (`now / within`). `store: :memory` держит счётчик на процесс: каждый процесс считает сам по себе, в таблице не более чем на 10 000 ключей (когда она заполнена, место освобождают истёкшие окна, а затем самые старые), которая теряется при перезапуске, с окном, которое открывается с первым запросом ключа, и с блокировкой, которую берёт каждый запрос к ограниченному действию (называйте действия через `only:`). В тесте `Cybertrain::RateLimit.reset_all!` забывает все счётчики (таблицы в памяти и строки лимитов в кэше; `cybertrain test` делает это перед каждым тестом), а оба хранилища читают часы фреймворка, так что `travel 1.minute` или `travel_to` переносит тест за пределы окна ([Путешествие во времени](testing.md#time-travel)).
 
@@ -350,9 +380,8 @@ Opera 106 или новее и никакого Internet Explorer. Hash назы
 `versions: { safari: 16.4, firefox: 121, ie: false }`, где `false` отклоняет все
 версии. Браузер, который не назван, бот и клиент без `User-Agent` пропускаются.
 
-`only:` и `except:` выбирают действия. `block: :old_browser` называет метод
-контроллера, который ответит вместо страницы; лямбда, как в Rails, не
-принимается.
+`only:` и `except:` выбирают действия. `block:` отвечает вместо страницы: это
+метод контроллера (`block: :old_browser`) или лямбда.
 
 ## Идентификатор запроса
 
@@ -491,8 +520,6 @@ class AdminController < ApplicationController
   http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
 end
 ```
-
-`skip_after_action :log_response, only: [:health]` убирает именованный after-колбэк так же, как `skip_before_action` убирает before-колбэк.
 
 ## Строки запроса и тела
 

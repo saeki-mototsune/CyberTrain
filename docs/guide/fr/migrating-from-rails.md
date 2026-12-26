@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 60be4e92abdfe1184676130aba0b342a98bab745320030de29f3b11588b03073
+source_sha256: da8a3c3dfbba5459ae77c81ef8ca9f02de5adf51e92fbb8b6462dc8d59996ac5
 ---
 # Migrer depuis Rails
 
@@ -261,8 +261,7 @@ Un fichier Rails et son équivalent CyberTrain ont le même chemin et, pour l’
 class ArticlesController < ApplicationController
   before_action :set_article, only: [:show, :edit, :update, :destroy]
 
-  # Le `def new` de Rails : la route et la vue gardent leur nom
-  def new_action
+  def new
     @article = Article.new
   end
 
@@ -279,7 +278,7 @@ end
 
 <!-- list: points -->
 - Routes&nbsp;: les blocs imbriqués reçoivent le mapper, `resources :posts do |posts| posts.resources :comments end`&nbsp;; une contrainte est une classe qui répond à `matches?`, pas une lambda, et il n’y a pas de `mount` ([Routage](requests.md#routing)).
-- Contrôleurs&nbsp;: `def new` devient `def new_action`&nbsp;; un bloc de callback reçoit le contrôleur, `before_action { |c| c.do_thing }`&nbsp;; les concerns vivent dans `app/controllers/concerns` et sont développées à la construction ([Concerns](requests.md#concerns-and-helper_method)).
+- Contrôleurs&nbsp;: la ligne de la classe, `def new` et les callbacks restent, avec leurs blocs, leurs lambdas et leurs conditions&nbsp;; un bloc ne peut pas lire une variable locale autour de lui ([Callbacks](requests.md#callbacks)). Les concerns vivent dans `app/controllers/concerns` et sont développées à la construction ([Concerns](requests.md#concerns-and-helper_method)).
 - Modèles&nbsp;: les colonnes et les associations issues des clés étrangères viennent de `db/schema.rb`, donc un fichier de modèle contient les validations, les scopes, les callbacks et les méthodes&nbsp;; `class Article` n’a pas besoin de superclasse. Les requêtes qui renvoient une valeur ont une forme typée, `pluck_int`, `maximum_int`, et un intervalle de Time s’écrit `where_between` ([Requêtes au-delà de `where`](models.md#querying-beyond-where)). `has_secure_password` et `generates_token_for` restent tels quels, sauf que le bloc du jeton reçoit l’enregistrement ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)).
 - Vues&nbsp;: l’ERB est interprété sur un ensemble fixe de méthodes, donc une vue appelle les attributs des modèles et les helpers, pas du Ruby arbitraire&nbsp;; déplacez la logique dans des helpers ou dans le contrôleur ([Différences avec l’ERB de Rails](template-language.md#differences-from-rails-erb)).
 - Assets&nbsp;: l’organisation est celle de Propshaft et d’importmap-rails, `cybertrain importmap pin` pour `bin/importmap pin` ([Assets](assets.md)).

@@ -269,6 +269,50 @@ a target and one of `partial:` with `locals:` or `html:`, and `remove`):
 render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count", html: @count.to_s)]
 ```
 
+## Callbacks
+
+`before_action`, `after_action` and `around_action` are written as in Rails:
+
+```ruby
+class ArticlesController < ApplicationController
+  before_action :set_article, :require_owner, only: %w[edit update]
+  before_action -> { head :forbidden }, only: :destroy, unless: :admin?
+  around_action :use_time_zone
+  after_action { response.set_header("Cache-Control", "no-store") }
+  skip_before_action :require_authentication, only: :index
+
+  rescue_from Billing::Declined do |error|
+    render plain: error.message, status: :payment_required
+  end
+
+  private
+
+  def use_time_zone(&block) = Time.use_zone(current_user.time_zone, &block)
+end
+```
+
+<!-- list: points -->
+- The callbacks of the parent classes come first, then each class's in the
+  order written. The `after_action`s run the last declared first.
+  `prepend_before_action` puts one before all others. A `before_action` that
+  renders or redirects stops the rest and the action.
+- A name declared again, in the class or in a subclass, replaces the earlier
+  line, its options and its place included.
+- `skip_before_action`, `skip_after_action` and `skip_around_action` leave out
+  a callback declared above them. gen refuses a name that nothing declares,
+  unless the line says `raise: false`. `only: []` on a skip skips nothing.
+- A block or a lambda runs as the controller: gen makes a private method of
+  it. So it cannot read a local variable of the code around it, such as a
+  parameter of the class method that declares it; gen refuses one that does,
+  with its line, and wants its parameters named (no `it` or `_1`).
+- gen reads the names from the text, so they are Symbols written out:
+  `before_action(*NAMES)` and `before_action(&:check)` are refused.
+- An error that no `rescue_from` takes answers as in Rails: a
+  `Cybertrain::RecordNotFound` or an `ActionController::RoutingError` is a 404
+  (`public/404.html`), an `ActionController::UnknownFormat` a 406, and what is
+  not listed there a 500. Only a failed CSRF token differs, with 403 for
+  Rails' 422.
+
 ## Concerns and `helper_method`
 
 A controller concern is a module in `app/controllers/concerns/`, as in
@@ -290,14 +334,13 @@ end
 ```
 
 A controller that writes `include AdminGate` gets what the `included`
-block declares (`before_action`, `skip_before_action`, `after_action`, `skip_after_action`,
-`http_basic_authenticate_with`,
+block declares ([callbacks](#callbacks), `http_basic_authenticate_with`,
 `helper_method`, `rate_limit`, `rescue_from`, `layout`), at the place of the
 `include` and in the order written, and `self.class.per_page` works in its
 actions. Concerns may include concerns: gen expands them depth first, each
 once, and refuses a cycle by name (`concern cycle: A includes B includes
 A`). `include A, B` includes B first, as Ruby does, so B's `included` block
-and callbacks come before A's. `around_action` is refused (there are no around callbacks). The
+and callbacks come before A's. The
 `@x =` assignments in a concern's methods are the controller's view
 variables. The forms gen takes are in
 [What the generator reads](how-it-works.md#what-the-generator-reads).
@@ -509,15 +552,16 @@ end
 Each declaration counts at most `to` requests per window of `within`
 seconds for each client and controller, then answers 429 with a
 `Retry-After` header (the seconds left in the window), or redirects when
-given `redirect_to:`. The other options name controller methods: `by:` the
+given `redirect_to:`. The other options name controller methods, or are
+lambdas that run as the controller: `by:` the
 key (`:client_ip` by default, `:remote_addr` for the connection's peer, or
 a method such as `account_key`, whose nil or `""` raises rather than count
 every client together), `with:` what to answer instead (when it renders
 nothing, the 429 follows), `if:` / `unless:` when the limit applies (a
 skipped request is not counted). A controller with two limits gives each
 its own `name:` (gen refuses a second limit with the same name in one
-controller, its parents' included, and a name holding `:`). `within:` is in
-seconds and `only:`/`except:` take Arrays.
+controller, its parents' included, and a name holding `:`). `scope:` counts
+the controllers that give the same one together. `within:` is in seconds.
 
 The counts live in `Cybertrain::Cache`, in the application's database, so
 every process serving the app counts together and the counts survive a
@@ -588,8 +632,8 @@ versions itself, `versions: { safari: 16.4, firefox: 121, ie: false }`, where
 `false` refuses every version. A browser that is not named, a bot and a client
 without a `User-Agent` are let in.
 
-`only:` and `except:` choose the actions. `block: :old_browser` names a method
-of the controller that answers instead; Rails' lambda is not taken.
+`only:` and `except:` choose the actions. `block:` answers instead: a method
+of the controller (`block: :old_browser`) or a lambda.
 
 ## The request id
 
@@ -780,9 +824,6 @@ class AdminController < ApplicationController
   http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
 end
 ```
-
-`skip_after_action :log_response, only: [:health]` removes a named after
-callback the way `skip_before_action` removes a before callback.
 
 ## Query strings and bodies
 

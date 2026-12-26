@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
+source_sha256: f06a9ffa2325abc485b789685bb1bdc7dc8e64d83b18cddcc32b5c09bf3c6caa
 ---
 # アップグレード
 
@@ -172,6 +172,25 @@ cybertrain build
 - `cybertrain gen` が加わりました。Spinel なしで `gen/` を書き直します。ルートやモデルを変えたあとに `cybertrain check` が求めるコマンドです。
 - CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
 - システムテストに、アプリケーションの `max_body_bytes` と `body_limits` が効くようになりました。これまでテスト用のサーバーは、`max_body_bytes` の値にかかわらず 10 MiB までのボディを受け取っていました。設定より大きなボディを送るシステムテストは、本番と同じく 413 になります。設定を引き上げるか、送る量を減らしてください。
+
+### 0.6.1 から：コントローラー
+
+コントローラーで Rails の書き方が使えるようになりました。`def new`、`around_action`、ラムダ、`if:` と `unless:`、`only: :show`、`ActionController::Base` です（[コールバック](requests.md#callbacks)）。0.6 向けに書いたものは、ほとんどそのまま動きます。ただし、Rails での意味に変わった行があるので、次のものを探してください：
+
+<!-- list: points -->
+- **複数の `after_action` は、最後に宣言したものから実行します。** 順序が大事なところでは、行を逆に並べてください。
+- **もう一度宣言したコールバックは、前の行に取って代わります。** 同じクラスの行も親の行も、オプションと位置ごと置き換わります。これまでは両方が実行されていました。二組のアクションに効かせるなら、両方を 1 行に書くか、メソッドを二つの名前に分けてください。
+- **`layout` は最後の行だけが効きます。** これまでは、最初に当てはまった行でした。複数の行の代わりに `layout :choose_layout` を一つ書いてください。`layout nil` は親のレイアウトです。クラスメソッドの中の `layout` は gen が拒否します。
+- **skip に付けた `only: []` は、何も外しません。** これまでは、すべてのアクションで外していました。`allow_unauthenticated_access` と `skip_forgery_protection` も同じです。自分の既定値をそのまま渡すクラスメソッド `def self.allow_unauthenticated_access(only: [], except: [])` は、gen が拒否します。0.4 のジェネレーターが書いたものです。`only: nil, except: nil` と書いてください。空の `*actions` は gen には見えないので、そこでは `only:` を付けないでください。
+- **どこにも宣言のないコールバックの skip は拒否します。** 宣言より上に書いた skip も同じです。`raise: false` を足すか、行を消してください。すでにすべてのアクションで外してあるコールバックは、もう一度外せません。そのコントローラーへの最初のリクエストで例外になります。
+- **どの `rescue_from` も受けないエラーに、それぞれのステータスが付きました。** `RecordNotFound` は 500 ではなく、`public/404.html` とともに 404 を返し、エラーとして報告されません。生成された `rescue_from Cybertrain::RecordNotFound` は、残しても消してもかまいません。
+- **CSRF のチェックは、コントローラーの最初のコールバックになりました。** アプリケーションのどこかに `skip_forgery_protection` があると、`prepend_before_action` はその前に、トークンの誤ったリクエストでも実行されます。それでは困るものは `before_action` で宣言してください。そのとき、トークンの誤ったダイレクトアップロードは 403 を返します。
+- **ブロックは、コントローラー自身として動きます。** クラスメソッドを名前だけで呼んでいるものは、`self.class.per_page` と書く必要があります。`{ |c| c.do_thing }` はこれまでどおり動きます。
+- **引数が一つの `rescue_from` のブロックは、コントローラーではなくエラーを受け取ります。** `{ |c, e| ... }` はこれまでどおり動きます。`with:` で指定したメソッドも、引数があればエラーを受け取ります。
+- コールバックを宣言するコンサーンの `class_methods` は、これまで何もしていませんでしたが、呼び出したコントローラーに宣言するようになりました。それでよいかを確かめてください。
+- これまで読み飛ばしていたものを、gen が拒否するようになりました：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、Symbol でもラムダでもない `if:`、クラス本体の `etag`、`included do` の外にあるコンサーンの宣言です。名前を並べて書くか、メソッドにしてください。
+- `def new_action` はこれからも使えます。一つのクラスに `def new` と両方を定義しないでください。`verify_authenticity_token` を自分で定義することもできません。
+- `ActionController` と `Rails` は、フレームワークのモジュールになりました。同じ名前のクラスやモジュールを自分で定義していれば、名前を変えてください。
 
 ### 0.6.1 から：環境
 

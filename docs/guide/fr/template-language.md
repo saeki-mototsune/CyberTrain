@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 0d5a96c36df6b222cc327a4ebd9f9629ae231e38cc5fe08c3c89c277e2358f40
+source_sha256: eca7685d448ed2b8392edc4fffe2c7ed7a85ef259ef44b64ea5cae00372f6a8a
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -474,16 +474,19 @@ Une action se rend dans `app/views/layouts/application.html.erb` (quand il exist
 
 ```ruby
 class AdminController < ApplicationController
-  layout "print", only: [:receipt]      # app/views/layouts/print.html.erb
   layout :choose_layout                 # une méthode : un nom, false pour aucun, nil pour celui du parent
 
   private
 
-  def choose_layout = request.header("Turbo-Frame").to_s.empty? ? "application" : "frame"
+  def choose_layout
+    return "print" if action_name == "receipt"   # app/views/layouts/print.html.erb
+
+    request.header("Turbo-Frame").to_s.empty? ? nil : "frame"
+  end
 end
 ```
 
-`layout "admin"` seul nomme un layout pour toutes les actions. `spin run gen` lit les lignes `layout` (un nom entre guillemets, `false`, ou le Symbol d’une méthode, avec `only:` / `except:`) et écrit le `controller_layout(action)` du contrôleur. Les déclarations sont essayées dans l’ordre et **la première qui s’applique l’emporte** (Rails laisse une déclaration ultérieure remplacer une antérieure)&nbsp;; les lignes d’un concern comptent à son `include`. `render layout: "x"` utilise `layouts/x` pour un appel et `render layout: false` aucun&nbsp;; un `layouts/` initial est accepté (`layout "layouts/x"` vaut `layouts/x`). Une ligne `layout` ou un `render layout:` qui nomme un layout inexistant lève `Cybertrain::MissingTemplate` (`"missing layout layouts/x for AdminController"`, une classe distincte de `Cybertrain::Template::MissingTemplate`)&nbsp;; seul le layout `application` par défaut est facultatif (l’action se rend alors sans layout). Seul le html est rendu dans un layout&nbsp;; le template d’un autre format se rend sans. Tout autre argument de `layout` (`nil`, une lambda, une constante) est refusé par gen.
+`layout "admin"` seul nomme un layout pour toutes les actions. `spin run gen` lit la ligne `layout` (un nom entre guillemets, `false`, le Symbol d’une méthode, une lambda ou `nil`, avec `only:` / `except:`) et écrit le `controller_layout(action)` du contrôleur. **Seule la dernière ligne compte**, comme dans Rails&nbsp;: une action que son `only:` ou son `except:` écarte a le layout du parent, et `layout nil` donne le même résultat. Les lignes d’un concern comptent à son `include`. `render layout: "x"` utilise `layouts/x` pour un appel et `render layout: false` aucun&nbsp;; un `layouts/` initial est accepté (`layout "layouts/x"` vaut `layouts/x`). Une ligne `layout` ou un `render layout:` qui nomme un layout inexistant lève `Cybertrain::MissingTemplate` (`"missing layout layouts/x for AdminController"`, une classe distincte de `Cybertrain::Template::MissingTemplate`)&nbsp;; seul le layout `application` par défaut est facultatif (l’action se rend alors sans layout). Seul le html est rendu dans un layout&nbsp;; le template d’un autre format se rend sans. gen refuse une constante, un `if:` et une ligne `layout` dans une méthode de classe.
 
 ### Partiels et `render`
 

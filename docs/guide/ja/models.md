@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 94d1268bfc31c94f8d8bba4764335d0b24aa6481ab0eb004a5f50a2440900f8b
+source_sha256: 75c5a337b82ee53d31d69f76d67b66f1553aea03ca703ece5da011a468dff505
 ---
 # モデルとデータベース
 
@@ -514,7 +514,7 @@ Rails との違い:
 
 - ロックするかどうかは `cybertrain gen` が db/schema.rb とモデルファイルから決めるので、カラムを足したら（どのマイグレーションの後とも同じく）実行してください。整数でないロック用カラムや、存在しないカラムを指す `self.locking_column` はそこで拒否されます。`lock_optimistically = false` はありません。
 - SQLite には `FOR UPDATE` がないので、Rails の SQLite アダプタと同じく `lock` と `lock!` は SQL に何も足しません。代わりに `with_lock` はトランザクションを `BEGIN IMMEDIATE` で始めるので、他の書き込みはそれが終わるまで待ちます。ロックされるのは 1 行ではなくデータベース全体です。
-- 捕捉されない `StaleObjectError` は `RecordNotFound` と同じく 500 です（Rails は 409 Conflict）。別の応答にするには `rescue_from Cybertrain::StaleObjectError` を使います。
+- 捕捉されない `StaleObjectError` は 500 です（Rails は 409 Conflict）。別の応答にするには `rescue_from Cybertrain::StaleObjectError` を使います。
 - `with_lock` は（`Cybertrain::DB.transaction` と同じく）nil を返し、トランザクションのオプションは受けません。
 
 ## バリデーション

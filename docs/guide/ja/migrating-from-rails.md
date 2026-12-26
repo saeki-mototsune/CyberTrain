@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 60be4e92abdfe1184676130aba0b342a98bab745320030de29f3b11588b03073
+source_sha256: da8a3c3dfbba5459ae77c81ef8ca9f02de5adf51e92fbb8b6462dc8d59996ac5
 ---
 # Rails からの移行
 
@@ -261,8 +261,7 @@ Rails のファイルと、それに対応する CyberTrain のファイルは�
 class ArticlesController < ApplicationController
   before_action :set_article, only: [:show, :edit, :update, :destroy]
 
-  # Rails の `def new`。ルートとビューは名前を変えない
-  def new_action
+  def new
     @article = Article.new
   end
 
@@ -279,7 +278,7 @@ end
 
 <!-- list: points -->
 - ルート：ネストしたブロックはマッパーを受け取ります（`resources :posts do |posts| posts.resources :comments end`）。制約はラムダではなく `matches?` を持つクラスで書き、`mount` はありません（[ルーティング](requests.md#routing)）。
-- コントローラー：`def new` は `def new_action` です。コールバックのブロックはコントローラーを受け取ります（`before_action { |c| c.do_thing }`）。コンサーンは `app/controllers/concerns` に置き、ビルド時に展開されます（[コンサーン](requests.md#concerns-and-helper_method)）。
+- コントローラー：クラスの行、`def new`、コールバックは、ブロック、ラムダ、条件も含めてそのままです。ブロックは、まわりのローカル変数を読めません（[コールバック](requests.md#callbacks)）。コンサーンは `app/controllers/concerns` に置き、ビルド時に展開されます（[コンサーン](requests.md#concerns-and-helper_method)）。
 - モデル：カラムと外部キーからの関連付けは `db/schema.rb` から来るので、モデルのファイルにはバリデーション、スコープ、コールバック、メソッドを書きます。`class Article` にスーパークラスは要りません。値を返すクエリには型付きの形（`pluck_int`、`maximum_int`）があり、Time の範囲は `where_between` です（[`where` の先のクエリ](models.md#querying-beyond-where)）。`has_secure_password` と `generates_token_for` はそのまま使えますが、トークンのブロックはレコードを引数に取ります（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
 - ビュー：ERB は決まったメソッドの集合に対してインタプリタで実行されるので、ビューが呼ぶのはモデルの属性とヘルパーで、任意の Ruby ではありません。ロジックはヘルパーかコントローラーに移します（[Rails の ERB との違い](template-language.md#differences-from-rails-erb)）。
 - アセット：配置は Propshaft と importmap-rails のもので、`bin/importmap pin` の代わりに `cybertrain importmap pin` を使います（[アセット](assets.md)）。

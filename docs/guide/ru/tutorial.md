@@ -1,5 +1,5 @@
 ---
-source_sha256: 16e8f10945ae7c81cf00cc6786d1eaf8ad5429d3f7f76669dfc29f6a8672725d
+source_sha256: 8c2c108df5276f76c4d98c3c1448fda13a878c55613a13f19fbfb5f8bd7e24ea
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -180,18 +180,11 @@ map из `config/importmap.rb` с помощью `javascript_importmap_tags`;
 ([Непрерывная интеграция](testing.md#continuous-integration)), а последняя
 строка дерева — конфигурация Kamal из [шага 19](advanced-tutorial.md#ship).
 
-`ApplicationController` изначально выглядит так, поэтому отсутствующая запись
-через `rescue_from` превращается в 404:
+`ApplicationController` изначально пуст. На отсутствующую запись ответ — 404 с
+`public/404.html`, как в Rails:
 
 ```ruby app/controllers/application_controller.rb
 class ApplicationController < Cybertrain::Controller
-  rescue_from Cybertrain::RecordNotFound, with: :record_not_found
-
-  private
-
-  def record_not_found
-    render plain: "Not Found", status: :not_found
-  end
 end
 ```
 
@@ -283,7 +276,7 @@ cybertrain db migrate
 
 > [!WHY]
 > Полный CRUD в духе Rails, вплоть до strong params и связки «flash, затем
-> редирект», — за исключением двух вещей, которые Spinel навязывает везде.
+> редирект».
 
 ```ruby app/controllers/articles_controller.rb
 # app/controllers/articles_controller.rb (index/show/edit are as plain as
@@ -291,7 +284,7 @@ cybertrain db migrate
 class ArticlesController < ApplicationController
   before_action :set_article, only: [:show, :edit, :update, :destroy]
 
-  def new_action   # the `new` action: the generated routes call new_action
+  def new
     @article = Article.new
   end
 
@@ -317,25 +310,15 @@ class ArticlesController < ApplicationController
 end
 ```
 
-> [!RULE] new_action
-> ### `new_action`, а не `new`
->
-> Действие `new` пишется как `new_action`: сгенерированные маршруты вызывают
-> его под этим именем. Метод переименовали, когда за Spinel было записано, что
-> он не компилирует метод экземпляра с именем `new` рядом с
-> `ArticlesController.new(ctx)`; сокращённые программы такого вида на
-> закреплённом выпуске компилируются, а имя осталось как API. Маршрут `GET /articles/new`
-> по-прежнему ведёт к нему; вы лишь переименовываете метод. Представление
-> по-прежнему называется `new.html.erb`, а `render :new` не меняется.
-
 > [!RULE] Правило Spinel: колбэки
-> ### Колбэки получают контроллер явно
+> ### Блок колбэка становится методом
 >
-> Колбэк-блок получает контроллер (или запись) как аргумент:
-> `before_action { |c| c.do_thing }`, а не `before_action { do_thing }`. Rails
-> выполняет блок от имени контроллера через `instance_exec`; под Spinel
-> `@article` в таком блоке читался бы как nil, без ошибки. Действия и колбэки вызываются по их буквальному
-> имени, никогда через `send`.
+> `before_action { head :forbidden }` выполняется от имени контроллера, как в
+> Rails: `spin run gen` записывает блок как его метод. Поэтому блок не может
+> читать локальную переменную окружающего кода. Колбэк модели получает запись,
+> `before_save { |article| article.normalize }`: под Spinel `@title` в таком
+> блоке читался бы как nil, без ошибки. Действия и колбэки вызываются по их
+> буквальному имени, никогда через `send`.
 
 Скаффолд создаёт полный контроллер, включая также `index`, `show`, `edit`,
 `update` и `destroy`; во фрагменте выше они опущены. В `index` скаффолд пишет

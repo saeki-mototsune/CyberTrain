@@ -1,5 +1,5 @@
 ---
-source_sha256: 16e8f10945ae7c81cf00cc6786d1eaf8ad5429d3f7f76669dfc29f6a8672725d
+source_sha256: 8c2c108df5276f76c4d98c3c1448fda13a878c55613a13f19fbfb5f8bd7e24ea
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -108,17 +108,10 @@ blog/
 
 レイアウトは `stylesheet_link_tag` で `app/assets/stylesheets/application.css` を読み込み、`javascript_importmap_tags` で `config/importmap.rb` のインポートマップを通じて `app/javascript/application.js` を読み込みます。`spin run gen` がこの 2 つをダイジェスト付きで `public/assets/` に書き出し、そこは git の管理から外してあります（[アセット](assets.md)を参照）。`.env.example` にはアプリが読む環境変数の一覧があり、`.github/workflows/ci.yml` は GitHub 上でテストを実行します（[継続的インテグレーション](testing.md#continuous-integration)）。ツリーの最後の行は [ステップ 19](advanced-tutorial.md#ship) の Kamal 用の設定です。
 
-`ApplicationController` は最初は次のようになっており、レコードが見つからない場合は `rescue_from` によって 404 になります：
+`ApplicationController` は最初は空です。レコードが見つからないときは、Rails と同じく `public/404.html` とともに 404 を返します：
 
 ```ruby app/controllers/application_controller.rb
 class ApplicationController < Cybertrain::Controller
-  rescue_from Cybertrain::RecordNotFound, with: :record_not_found
-
-  private
-
-  def record_not_found
-    render plain: "Not Found", status: :not_found
-  end
 end
 ```
 
@@ -191,7 +184,7 @@ cybertrain db migrate
 ## ArticlesController
 
 > [!WHY]
-> 完全な CRUD で、Strong Parameters やフラッシュを設定してからのリダイレクトに至るまで Rails 流です。ただし、Spinel がどこでも強制する 2 つの点だけは異なります。
+> 完全な CRUD で、Strong Parameters やフラッシュを設定してからのリダイレクトに至るまで Rails 流です。
 
 ```ruby app/controllers/articles_controller.rb
 # app/controllers/articles_controller.rb (index/show/edit are as plain as
@@ -199,7 +192,7 @@ cybertrain db migrate
 class ArticlesController < ApplicationController
   before_action :set_article, only: [:show, :edit, :update, :destroy]
 
-  def new_action   # the `new` action: the generated routes call new_action
+  def new
     @article = Article.new
   end
 
@@ -225,15 +218,10 @@ class ArticlesController < ApplicationController
 end
 ```
 
-> [!RULE] new_action
-> ### `new` ではなく `new_action`
->
-> `new` アクションは `new_action` と書きます。生成されたルートがこの名前で呼び出すからです。この名前は、`ArticlesController.new(ctx)` と並ぶ `new` という名前のインスタンスメソッドを Spinel がコンパイルできないと記録されていた時期に付けられました。同じ形の小さなプログラムは、ピン留めされたリリースではコンパイルできますが、名前は API としてそのまま残っています。ルート `GET /articles/new` は引き続きこのメソッドに対応し、変えるのはメソッド名だけです。ビューは `new.html.erb` のままで、`render :new` も変わりません。
-
 > [!RULE] Spinel のルール：コールバック
-> ### コールバックはコントローラーを明示的に受け取る
+> ### コールバックのブロックはメソッドになる
 >
-> ブロックのコールバックはコントローラー（またはレコード）を引数として受け取ります：`before_action { |c| c.do_thing }` と書き、`before_action { do_thing }` とは書きません。Rails は `instance_exec` でブロックをコントローラー自身として実行しますが、Spinel ではそうしたブロックの中の `@article` が、エラーも出さずに nil になります。アクションとコールバックはリテラルの名前で呼び出され、`send` は決して使われません。
+> `before_action { head :forbidden }` は、Rails と同じくコントローラー自身として動きます。`spin run gen` がブロックをそのメソッドとして書き出すからです。そのため、ブロックはまわりのコードのローカル変数を読めません。モデルのコールバックは、代わりにレコードを受け取ります（`before_save { |article| article.normalize }`）。Spinel では、そうしたブロックの中の `@title` が、エラーも出さずに nil になるからです。アクションとコールバックはリテラルの名前で呼び出され、`send` は決して使われません。
 
 スキャフォールドは `index`、`show`、`edit`、`update`、`destroy` も含めたコントローラー全体を書き出しますが、上の抜粋では省略しています。`index` では、スキャフォールドが `@articles = Article.all.to_a` と書きます。
 

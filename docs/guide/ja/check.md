@@ -1,5 +1,5 @@
 ---
-source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
+source_sha256: 4e868e89d34d9464febd0989c4997a199506bca227e6a4726a1c375c4381f0a0
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -61,7 +61,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `route-unknown-helper` | エラー | どのルートにもない `_path` や `_url` のヘルパー |
 | `route-helper-arguments` | エラー | セグメントの値が足りないルートヘルパー |
 | `route-missing-action` | エラー | 存在しないコントローラーやアクションへのルート |
-| `callback-undefined-method` | エラー | コントローラーにないメソッドを指すか、受け取らないオプション（`if:`）を持つコールバック |
+| `callback-undefined-method` | エラー | コントローラーにないメソッドを指すか、受け取らないオプションを持つコールバック |
 | `model-undefined-method` | エラー | モデル、レコード、リレーションにないメソッド |
 | `model-unknown-column` | エラー | モデルにないカラムや関連を指すクエリー |
 | `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
@@ -83,6 +83,9 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `params-never-sent` | 警告、無効 | どのフォームも送らない、許可されたパラメーター |
 | `validates-unknown-attribute` | 警告 | モデルの属性ではないもののバリデーション |
 | `callback-unknown-action` | 警告 | コントローラーのどのアクションも指さない `only:` や `except:` |
+| `callback-declared-again` | 警告 | 一つのクラスで二度宣言され、二つ目の行で、一つ目にあったアクションが抜けるコールバック |
+| `callback-after-order` | 警告 | 同じ値を使い、そのため最後に宣言したものから実行されることに左右される、一つのクラスの二つの `after_action` |
+| `csrf-unprotected-session` | 警告 | `ActionController::API` の下にあり、`protect_from_forgery` なしに、セッションか cookie で利用者を特定するコントローラー |
 | `template-unassigned-ivar` | 警告 | テンプレートに何からも渡されないインスタンス変数 |
 | `template-ignored-argument` | 警告 | テンプレートのヘルパーが無視するオプション |
 | `i18n-locale-gap` | 警告 | 使えるロケールの一部にない文言 |
@@ -154,7 +157,9 @@ GET /articles/:id/cover leads to ArticlesController#covers, which is not defined
 before_action names set_artcle, which ArticlesController does not define [callback-undefined-method]
 ```
 
-`resources` は 7 つのアクションそれぞれにルートを引き、どれにもコントローラーのメソッドが要ります。テンプレートがあるだけでは足りません。コントローラーにないアクションは `only:` か `except:` で外します。コールバックとは、`before_action`、`after_action`、`with:` の付いた `rescue_from` のことです。
+`resources` は 7 つのアクションそれぞれにルートを引き、どれにもコントローラーのメソッドが要ります。テンプレートがあるだけでは足りません。コントローラーにないアクションは `only:` か `except:` で外します。コールバックとは、[`before_action` とその仲間](requests.md#callbacks)、それらの `if:` と `unless:`、`rescue_from` や `rate_limit` の `with:` のことです。
+
+もう一度宣言した名前は、Rails と同じく前の行に取って代わります。そのため `before_action :check, only: :edit` のあとに `before_action :check, only: :update` と書くと、`edit` は確かめられません。`callback-declared-again` は、抜けたアクションの名前を挙げます。`only: [:edit, :update]` と 1 行で書いてください。
 
 ### 翻訳
 
@@ -284,7 +289,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-バリデーションが読むのはカラムと宣言した属性だけなので、関連付けやメソッドを対象にすると、どのレコードでも失敗します。`validates :author, presence: true` がその例で、`belongs_to` は相手のレコードを自分で確かめます。`only:` と `except:` は Symbol の配列を取ります。`only: :show` は例外になり、`only: %w[show]` はどのアクションとも等しくないので、どちらも報告します。concern や上のクラスは、コントローラーがどれを持つかにかかわらず、リソースの 7 つのアクションのどれを挙げてもかまいません。インスタンス変数は、テンプレートをレンダリングするコントローラーのどれかが、アクション、コールバック、concern のどれかで代入していれば、渡されているとみなします。
+バリデーションが読むのはカラムと宣言した属性だけなので、関連付けやメソッドを対象にすると、どのレコードでも失敗します。`validates :author, presence: true` がその例で、`belongs_to` は相手のレコードを自分で確かめます。concern や上のクラスは、コントローラーがどれを持つかにかかわらず、リソースの 7 つのアクションのどれを挙げてもかまいません。インスタンス変数は、テンプレートをレンダリングするコントローラーのどれかが、アクション、コールバック、concern のどれかで代入していれば、渡されているとみなします。
 
 ### 生成されるファイル
 

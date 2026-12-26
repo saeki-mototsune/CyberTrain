@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 0401092032b3109ab106ce74acd7357940204e23610a2775efa12352d6313bc2
+source_sha256: 44ac9a3bb51232b5ba6f5b1950a57807908981e10be99e7cdf4d3c4465f00b5a
 ---
 # 設定
 
@@ -139,7 +139,7 @@ cookie が書かれてから `session_refresh_interval` 以上たったリクエ
 
 **CSRF を除外するプレフィックス：** `csrf_exempt_prefixes` は、`"/api/"` のように、プログラムが独自の資格情報で呼び出すエンドポイントのためのものです。各プレフィックスは `/` で始まって `/` で終わり、`/` だけであってはならず、そうでなければ起動に失敗します。プレフィックスは送られたままのパスに対して照合されるので、パーセントエンコードした綴りも引き続きチェックされます。他のルートがプレフィックス以下のパスに一致してはならず、除外されたコントローラーは認証をセッションに頼ってはなりません。そこでもセッションは読み込まれるためです。
 
-**`skip_forgery_protection`：** Rails と同じく、コントローラー側でチェックを外すこともできます。クラス本体に `skip_forgery_protection` と書くか、`only:` / `except:` で一部のアクションに限ります。サブクラスにも引き継がれます。トークンはルーティングの前に読まれますが、どれかのコントローラーがこれを宣言していると、トークンが通らないリクエストも先へ進み、スキップの対象でないアクションはコールバックを実行する前に 403 を返します（どのルートにも一致しないパスも同じです）。どちらの方法でもセッションは読み込まれるので、API の呼び出し元は独自の資格情報で認証してください（`authenticate_or_request_with_http_token`）。
+**`skip_forgery_protection`：** Rails と同じく、コントローラー側でチェックを外すこともできます。クラス本体に `skip_forgery_protection` と書くか、`only:`、`except:`、`if:`、`unless:` で範囲を限ります。サブクラスにも引き継がれます。チェックはコントローラーの最初のコールバック `verify_authenticity_token` なので、`skip_before_action :verify_authenticity_token` も同じ働きをします。トークンが通らなければ 403 を返します。`protect_from_forgery with: :null_session` なら代わりに空のセッションでアクションを実行し、`with: :reset_session` なら訪問者のセッションを空にします。`ActionController::API` の下のコントローラーにはチェックがありません。セッションはあるので、それでサインインを扱うものには `protect_from_forgery` を宣言してください。ほかの API の呼び出し元は、独自の資格情報で認証してください（`authenticate_or_request_with_http_token`）。
 
 **ジョブとストリーム：** 上の変数のほかに、`config/app.rb` では `scheduler_interval`（1 秒、スケジューラーのティック）、`job_poll_interval`（1 秒、手の空いたジョブスレッドが待つ時間）、`job_max_attempts`（5）、`job_heartbeat_interval`（30 秒）、`job_heartbeat_stale`（300 秒、間隔より長く）、`job_drain_timeout`（10 秒、`SIGTERM` が実行中のジョブを待つ時間）、`scheduler_lease_ttl`（30 秒、`scheduler_interval` の 2 倍以上）と、ストリームの設定 `stream_poll_ms`、`stream_retention`、`stream_ping_interval`、`stream_max_connections`、`stream_max_message`、`stream_max_backlog`（[上限と設定](realtime.md#limits-and-settings)）を設定します。範囲外の値なら、起動はその名前を示すメッセージを出して止まります。
 
@@ -170,7 +170,7 @@ Cybertrain.configure do |c|
 end
 ```
 
-`Cybertrain.env` は `Rails.env` にあたる文字列で、問い合わせのメソッドを持ちます：
+`Cybertrain.env`（`Rails.env` とも書けます）は文字列で、問い合わせのメソッドを持ちます：
 
 ```ruby
 Cybertrain.env                # => "staging"
