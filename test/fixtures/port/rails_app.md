@@ -86,7 +86,7 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | --- | --- |
 | `rails` | CyberTrain |
 | `importmap-rails` | built in; files that gems supplied go into vendor/javascript |
-| `turbo-rails` | pin `@hotwired/turbo`; the helpers keep their names |
+| `turbo-rails` | the package `cybertrain-hotwire`, then `cybertrain generate hotwire`, which pins `@hotwired/turbo`; the helpers keep their names |
 | `stimulus-rails` | pin Stimulus and its loader |
 | `jbuilder` | `render json:` with a Hash |
 | `solid_queue` | jobs are a table, run by the server or `./<app> worker` |
