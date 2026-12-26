@@ -35,6 +35,13 @@ class MdEntry
   end
   after_destroy -> { log "gone" }
   after_destroy -> { log "gone" }
+  with_options if: :counted? do
+    before_destroy { |entry| MD_LOG << "goes #{entry.title}" }
+  end
+  before_destroy { mark }
+
+  def self.mark = MD_LOG << "the class"
+  def mark = MD_LOG << "marked #{title}"
 
   def counted? = true
   def loud = note != "quiet"

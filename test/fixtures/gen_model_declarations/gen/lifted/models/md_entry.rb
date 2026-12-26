@@ -36,6 +36,13 @@ class MdEntry
   after_destroy :after_destroy_l36__md_entry
   after_destroy :after_destroy_l37__md_entry
 
+    before_destroy(if: :counted?) { |entry| MD_LOG << "goes #{entry.title}" }
+
+  before_destroy :before_destroy_l41__md_entry
+
+  def self.mark = MD_LOG << "the class"
+  def mark = MD_LOG << "marked #{title}"
+
   def counted? = true
   def loud = note != "quiet"
 
@@ -149,6 +156,11 @@ class MdEntry
   # app/models/md_entry.rb:37 (after_destroy)
   def after_destroy_l37__md_entry
     log "gone"
+  end
+
+  # app/models/md_entry.rb:41 (before_destroy)
+  def before_destroy_l41__md_entry
+    mark
   end
 end
 

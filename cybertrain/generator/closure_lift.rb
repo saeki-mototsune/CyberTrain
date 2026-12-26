@@ -513,12 +513,17 @@ module Cybertrain
     class ClosureLift
       CONDITIONS = %w[if unless].freeze
       WITH_OPTIONS = "with_options"
-      # Words that are no method of the object: Ruby's keywords and what
-      # Kernel gives every body.
+      # Words that are no method of the object: Ruby's keywords, and what
+      # Kernel gives every body and no class defines anew. A name such as
+      # `format`, `p` or `sleep` may be a column's or a method's, and is
+      # Kernel's in the method made as well.
       RUBY_WORDS = %w[if unless while until case when in then else elsif end do begin rescue ensure retry return next
                       break redo yield self nil true false and or not super defined? def class module for lambda proc
-                      puts print p pp format sprintf raise fail throw catch loop rand sleep require binding warn
-                      block_given? caller exit abort it _1].freeze
+                      raise throw catch loop require binding block_given? caller it _1].freeze
+      # What makes methods of the object by the names it is given.
+      NAMED = %w[attr_accessor attr_reader attr_writer attribute has_many has_one belongs_to has_and_belongs_to_many
+                 has_one_attached has_many_attached has_rich_text has_secure_token store_accessor delegate alias_method
+                 alias_attribute define_method].freeze
       # The class methods of a model a block may call bare, which are none of
       # a record's.
       CLASS_CALLS = %w[all where find find_by find_by! create create! exists? pluck ids delete_all destroy_all
@@ -528,13 +533,14 @@ module Cybertrain
       # @param file [String] the path refusals name
       # @param source [String]
       # @param macros [Array<LiftRule>]
+      # @param columns [Array<String>] names the object answers beside those of the file
       # @return [LiftResult]
       # @raise [ArgumentError] "<file>:<line>: ..." for what cannot be lifted
-      def self.lift(file, source, macros)
+      def self.lift(file, source, macros, columns = Array.new(0) { "" })
         return unchanged(source) unless worth_reading?(source, macros)
 
         names = Array.new(0) { "" }
-        first = ClosureLift.new(file, source, macros)
+        first = ClosureLift.new(file, source, macros, columns)
         first.lift_closures(names)
         text = first.edited
         methods = first.lifted
@@ -615,8 +621,9 @@ module Cybertrain
 
       attr_reader :lifted
 
-      def initialize(file, source, macros)
+      def initialize(file, source, macros, columns = Array.new(0) { "" })
         @file = file
+        @columns = columns
         @macros = macros
         @tokens = LiftTokens.new(file, source)
         @lifted = ClosureLift.no_methods
@@ -797,7 +804,10 @@ module Cybertrain
                                   place.place_locals + params)
           return i + 1
         end
-        return i + 1 unless @tokens.starts_line?(i) || i == @endless_body
+        unless @tokens.starts_line?(i) || i == @endless_body
+          refuse_passed_over(i, places.last)
+          return i + 1
+        end
 
         at = declaration_at(i)
         at < 0 ? i + 1 : read_declaration(at, places.last, names)
@@ -818,6 +828,37 @@ module Cybertrain
         code = "#{name} *x" if word(at + 1) == "*" || word(at + 1) == "**"
         code = "#{name} [" if word(at + 1) == "["
         Unread.macro_at(code, [name]) == "" ? -1 : at
+      end
+
+      # Refuses the declaration the token i calls anywhere but at the start
+      # of a line (after a `;`, in a block's braces) when a closure of it
+      # needs the object: read_at lifts none there.
+      def refuse_passed_over(i, place)
+        w = word(i)
+        rule = rule_for(w)
+        return nil if rule.nil? || @tokens.label?(i)
+
+        before = word(i - 1)
+        if before == "." || before == "&."
+          return nil unless word(i - 2) == "self" || @receivers.include?(word(i - 2))
+        elsif !@tokens.keyword?(i)
+          return nil
+        end
+        return nil if declaration_at(i) < 0 || !left_to_lift?(call_at(i), rule, place)
+
+        refuse(line_at(i), "gen reads #{w} only at the start of a line of its own in the class body")
+      end
+
+      # Whether a call has a closure that read_declaration would lift.
+      def left_to_lift?(call, rule, place)
+        call.call_args.each do |arg|
+          next unless closures_in?(arg.arg_from, arg.arg_to)
+
+          return true if !rule.rule_leaves || CONDITIONS.include?(arg.arg_key)
+        end
+        return false if call.call_block < 0
+
+        rule.rule_slots.include?("&") || (rule.rule_slots.include?("&self") && needs_self?(call.call_block, place))
       end
 
       def rule_for(name)
@@ -1277,34 +1318,82 @@ module Cybertrain
 
       # Whether the body of the block that token `open` opens needs the object
       # as `self`: it reads `self` or an `@x`, or calls a method without a
-      # receiver that is neither Ruby's own nor one of the class's.
+      # receiver that is none of Ruby's own. One with a parameter may call the
+      # class's methods so and keep the class as `self`, unless the object
+      # has the name too, which is refused.
       def needs_self?(open, place)
         close = @tokens.close_of(open)
         return true if reads_in_text?(open, close)
 
-        known = place.place_locals + block_locals(open) + class_methods_of_file
+        given = block_locals(open)
+        own = given.empty? ? Array.new(0) { "" } : names_of_file(true) + CLASS_CALLS
+        # The locals so far, each with the token its scope ends at.
+        names = place.place_locals + given
+        ends = Array.new(names.size) { close }
+        open_blocks = [close]
+        unsure = -1
         k = open + 1
         while k < close
           w = word(k)
-          known += block_locals(k) if w == "do" || w == "{"
-          known << w if local_name?(w) && ["=", "||=", "&&=", "+=", "-=", ","].include?(word(k + 1)) && assigned?(k)
-          k += 1
-        end
-        k = open + 1
-        while k < close
-          return true if word(k).start_with?("@") || (word(k) == "self" && @tokens.keyword?(k))
-          return true if bare_name?(k) && !known.include?(word(k))
+          open_blocks.pop while open_blocks.size > 1 && k > open_blocks.last
+          if w == "%" && @tokens.joined?(k) && %w[w i].include?(word(k + 1)) && @tokens.close_of(k + 2) > k
+            # %w[a b]: words, no names.
+            k = @tokens.close_of(k + 2) + 1
+            next
+          end
+          if w == "do" || w == "{" || w == "->"
+            inner = closure_at(k)
+            last = inner.nil? ? @tokens.close_of(k) : inner.closure_close
+            found = inner.nil? ? block_locals(k) : inner.closure_params
+            found.each do |name|
+              names << name
+              ends << last
+            end
+            open_blocks << last if last > k && (w != "{" || word(k + 1) == "|")
+          elsif local_name?(w) && ["=", "||=", "&&=", "+=", "-=", ","].include?(word(k + 1)) && assigned?(k)
+            names << w
+            ends << open_blocks.last.to_i
+          end
+          return true if w.start_with?("@") || (w == "self" && @tokens.keyword?(k))
 
+          if bare_name?(k) && !local_at?(names, ends, w, k)
+            return true unless own.include?(w)
+
+            unsure = k if unsure < 0 && (@columns.include?(w) || names_of_file(false).include?(w))
+          end
           k += 1
         end
+        refuse_unsure(open, unsure, given[0].to_s) if unsure >= 0
         false
       end
 
-      # Whether a heredoc between tokens open and close has a `#{...}`, whose
-      # names are no tokens.
+      def local_at?(names, ends, name, at)
+        names.each_with_index { |n, i| return true if n == name && at <= ends[i] }
+        false
+      end
+
+      def refuse_unsure(open, at, given)
+        w = word(at)
+        refuse(line_at(at), "#{w} in this block (line #{line_at(open)}) is a method of the class and one of the " \
+                            "record; write #{given}.#{w} for the record's, or the class's name before it")
+      end
+
+      # Whether a heredoc opened between tokens open and close has a
+      # `#{...}`, whose names are no tokens. The text of one that the last
+      # line opens is below it.
       def reads_in_text?(open, close)
         lines = @tokens.raw_chars.join.lines
-        (line_at(open)..line_at(close)).any? { |n| @tokens.text_line?(n) && lines[n - 1].to_s.include?("\#{") }
+        last = line_at(close)
+        k = close - 1
+        k -= 1 while k > open && line_at(k) == last && !heredoc_at?(k)
+        if k > open && line_at(k) == last
+          last += 1 while @tokens.text_line?(last + 1)
+        end
+        (line_at(open)..last).any? { |n| @tokens.text_line?(n) && lines[n - 1].to_s.include?("\#{") }
+      end
+
+      def heredoc_at?(k)
+        (word(k) == "<<~" || word(k) == "<<-" || (word(k) == "<<" && heredoc_tag?(k + 1))) && @tokens.joined?(k)
       end
 
       # Whether the name token k starts an assignment (`a = 1`, `a, b = x`).
@@ -1324,13 +1413,29 @@ module Cybertrain
         !RUBY_WORDS.include?(w)
       end
 
-      # The names of the class's own methods and scopes, which a block that
-      # runs with the class as `self` may call.
-      def class_methods_of_file
-        names = CLASS_CALLS.dup
+      # The names of the methods the file gives the class (`def self.x`,
+      # those of `class << self` and `class_methods do`, scopes), or with
+      # `of_class` false those it gives the object.
+      def names_of_file(of_class)
+        names = Array.new(0) { "" }
+        class_until = -1
         @tokens.token_words.each_with_index do |w, k|
-          names << word(k + 3) if w == "def" && word(k + 1) == "self" && word(k + 2) == "."
-          names << word(k + 2) if w == "scope" && word(k + 1) == ":"
+          singleton = (w == "class" && word(k + 1) == "<<") || (w == "module" && word(k + 1) == "ClassMethods") ||
+                      (w == "do" && word(k - 1) == "class_methods")
+          class_until = [class_until, @tokens.close_of(k)].max if singleton
+          if w == "def"
+            own = word(k + 1) == "self" && word(k + 2) == "."
+            names << word(own ? k + 3 : k + 1) if of_class == (own || k < class_until)
+          elsif of_class
+            names << word(k + 2) if w == "scope" && word(k + 1) == ":"
+          elsif NAMED.include?(w) && @tokens.starts_line?(k)
+            i = k + 1
+            i += 1 if word(i) == "("
+            while word(i) == ":" && @tokens.joined?(i)
+              names << word(i + 1)
+              i += word(i + 2) == "," ? 3 : 2
+            end
+          end
         end
         names
       end
@@ -1338,7 +1443,7 @@ module Cybertrain
       # Writes an argument into a call: after the positional ones (before
       # them with `first`), or last (but before a splat, which may give the
       # same option, and a block argument).
-      def insert_argument(call, text, positional, first = false)
+      def insert_argument(call, text, positional, first = false, joined = false)
         before = first ? 0 : call.call_args.size
         call.call_args.each_with_index do |arg, k|
           next if before < call.call_args.size
@@ -1357,7 +1462,7 @@ module Cybertrain
           edit(at, at, text)
         else
           at = @tokens.to_of(call.call_at)
-          edit(at, at, " #{text}")
+          edit(at, at, joined ? text : " #{text}")
         end
         nil
       end
@@ -1586,8 +1691,7 @@ module Cybertrain
         last = line_at(closure.closure_close)
         k = closure.closure_close - 1
         while k >= closure.closure_body && line_at(k) == last
-          opener = word(k) == "<<~" || word(k) == "<<-" || (word(k) == "<<" && heredoc_tag?(k + 1))
-          if opener && @tokens.joined?(k)
+          if heredoc_at?(k)
             refuse(line, "the text of the heredoc is below the end of this block of #{macro}; write the block as do ... " \
                          "end over several lines")
           end
@@ -1772,7 +1876,9 @@ module Cybertrain
           edit(at, at, "#{text}, ")
           return nil
         end
-        insert_argument(call, text, false)
+        # A block in braces takes its options in parentheses.
+        braces = call.call_args.empty? && !call.call_paren && word(call.call_block) == "{"
+        insert_argument(call, braces ? "(#{text})" : text, false, false, braces)
       end
     end
   end

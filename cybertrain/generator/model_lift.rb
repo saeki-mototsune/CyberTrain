@@ -40,7 +40,8 @@ module Cybertrain
       # @raise [ArgumentError] "<file>:<line>: ..." for what cannot be lifted
       def self.lifted(file, source)
         path = ControllerScan.app_path(file)
-        key = "#{path}\n#{source}"
+        columns = columns_of(source)
+        key = "#{path}\n#{columns.join(",")}\n#{source}"
         found = @lifts[key]
         return found unless found.nil?
 
@@ -50,10 +51,29 @@ module Cybertrain
           raise ArgumentError, "#{path}:#{n + 1}: names like before_save_l3__post are gen's, for the methods it makes " \
                                "of blocks; choose another"
         end
-        found = ClosureLift.lift(path, source, lift_rules)
+        found = ClosureLift.lift(path, source, lift_rules, columns)
         SourceView.of(path, found.lift_text).number_lines(found.line_origins) if found.lift_changed?
         @lifts[key] = found
         found
+      end
+
+      # The columns the records of the file's class have: those of the table
+      # its name gives, of every table when there is none (a concern, an STI
+      # subclass, another table_name).
+      def self.columns_of(source)
+        names = Array.new(0) { "" }
+        schema = Schema.current
+        return names if schema.nil?
+
+        m = source.match(/^\s*class\s+([A-Z][\w:]*)/)
+        own = m.nil? ? "" : Inflector.pluralize(Inflector.underscore(m[1].to_s.split("::").last.to_s))
+        own = "" unless schema.tables.any? { |t| t.name == own }
+        schema.tables.each do |t|
+          next unless own == "" || t.name == own
+
+          t.columns.each { |c| names << c.name }
+        end
+        names
       end
 
       # What lifted answered, by the path and the source: the scans of one

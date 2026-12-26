@@ -378,6 +378,7 @@ class MdEntry < Cybertrain::Model
 
   def call_view_method(name)
     case name
+    when :mark then self.mark
     when :counted? then self.counted?
     when :loud then self.loud
     else nil
@@ -387,7 +388,7 @@ class MdEntry < Cybertrain::Model
   def attribute_or_method?(name)
     case name
     when :id, :title, :slug, :note, :views then true
-    when :counted?, :loud then true
+    when :mark, :counted?, :loud then true
     else false
     end
   end
@@ -446,6 +447,7 @@ class MdEntry < Cybertrain::Model
     when :after_update_commit_l33__md_entry then after_update_commit_l33__md_entry
     when :after_destroy_l36__md_entry then after_destroy_l36__md_entry
     when :after_destroy_l37__md_entry then after_destroy_l37__md_entry
+    when :before_destroy_l41__md_entry then before_destroy_l41__md_entry
     else super
     end
     nil
@@ -464,6 +466,7 @@ class MdEntry < Cybertrain::Model
     when :around_save_unless_l18__md_entry then !!around_save_unless_l18__md_entry
     when :loud then !!loud
     when :after_update_commit_if_l33__md_entry then !!after_update_commit_if_l33__md_entry
+    when :counted? then !!counted?
     else super
     end
   end

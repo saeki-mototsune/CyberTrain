@@ -1,5 +1,6 @@
 require "cybertrain/test"
 require "cybertrain/generator"
+require "cybertrain/schema"
 require "cybertrain/model/callback_chain"
 
 # The closures of a model's declarations as methods (ModelLift, the rules it
@@ -53,6 +54,57 @@ test "a callback's closure becomes a method, a block only when it needs the reco
                lines_of("  after_save do\n    Bus.push(<<~TEXT)\n      saved \#{title}\n    TEXT\n  end\n")
 end
 
+test "a bare name in a block without a parameter is the record's, whatever the class has" do
+  assert_equal ["after_save :after_save_l2__post", "def self.expire = 1", "after_save_l2__post(): expire"],
+               lines_of("  after_save { expire }\n  def self.expire = 1\n")
+  # A name that Kernel has too; one of a block inside, read outside it.
+  ["format", "p", "sleep", "test", "where(a: 1)", "%w[a].each { |x| x }; x", "x if (x = 1).nil?"].each do |code|
+    assert lifted("  after_save { LOG << 1; #{code} }\n").lift_changed?
+  end
+  ["%w[a].each { |x| LOG << x }", "x = 1; LOG << x", "throw :abort", "raise \"no\"",
+   "%w[a].each { |x| y = x; LOG << y }"].each do |code|
+    refute lifted("  after_save { #{code} }\n").lift_changed?
+  end
+end
+
+test "a block with a parameter calls the class's methods, unless the record has the name" do
+  ["def self.build(x) = x", "class << self\n    def build(x) = x\n  end", "scope :build, ->(x) { all }"].each do |code|
+    refute lifted("  #{code}\n  before_save { |post| build(post) }\n").lift_changed?
+  end
+  ["def build(x) = x", "has_many :build", "attr_accessor :a, :build"].each do |code|
+    assert_equal "app/models/post.rb:4: build in this block (line 4) is a method of the class and one of the record; " \
+                 "write post.build for the record's, or the class's name before it",
+                 lift_refusal("  def self.build(x) = x\n  #{code}\n  before_save { |post| build(post) }\n")
+  end
+  assert lifted("  def self.build(x) = x\n  def build = 1\n  before_save { |post| build(post); @a = 1 }\n").lift_changed?
+end
+
+test "a column's name counts as the record's" do
+  Cybertrain::Schema.define do |s|
+    s.create_table("posts") { |t| t.string "build" }
+    s.create_table("notes") { |t| t.string "make" }
+  end
+  body = "  def self.build(x) = x\n  def self.make(x) = x\n"
+  assert_includes lift_refusal("#{body}  before_save { |post| build(post) }\n"), "app/models/post.rb:4: build in this block"
+  refute lifted("#{body}  before_save { |post| make(post) }\n").lift_changed?
+  Cybertrain::Schema.reset!
+end
+
+test "a closure that needs the record anywhere but at the start of a line is refused" do
+  own = "gen reads before_save only at the start of a line of its own in the class body"
+  ["before_save :a; before_save { x }", "%w[a b].each { |n| before_save { self.a = n } }", "LOG << 1; before_save -> { x }",
+   "before_save { LOG << 1 }; before_save { x }", "%w[a b].each { |n| self.before_save { x } }"].each do |line|
+    assert_equal "app/models/post.rb:2: #{own}", lift_refusal("  #{line}\n")
+  end
+  assert_equal "app/models/post.rb:1: #{own}", assert_raises("ArgumentError") {
+    Cybertrain::Gen::ModelLift.lifted("app/models/post.rb", "class Post; before_save { x }; end\n")
+  }
+  refute lifted("  before_save { |a| a.b }; before_save { |a| a.c }\n").lift_changed?
+  assert_includes lift_refusal("  after_save { LOG << <<~T }\n    here \#{title}\n  T\n"),
+                  "app/models/post.rb:2: the text of the heredoc is below the end of this block of after_save"
+  refute lifted("  after_save { LOG << <<~T }\n    here\n  T\n").lift_changed?
+end
+
 test "the block of a line that names methods too runs before them" do
   assert_equal ["before_save(:before_save_l2__post, :a, if: :b?)", "before_save_l2__post(): self.c = 1"],
                lines_of("  before_save(:a, if: :b?) { self.c = 1 }\n")
@@ -104,6 +156,10 @@ test "with_options is taken apart around validations, associations and callbacks
                         "    post.has_many :b, class_name: \"C\"\n  end\n")
   assert_equal ["before_save :a, if: :c?", "after_save :b, if: :c?"],
                lines_of("  with_options if: :c? do\n    before_save :a\n    after_save :b\n  end\n")
+  assert_equal ["before_save(if: :c?) { |p| p.a = 1 }", "after_commit(on: :create, if: :c?) { LOG << 1 }",
+                "after_save if: :c? do |p|", "p.b", "end"],
+               lines_of("  with_options if: :c? do\n    before_save { |p| p.a = 1 }\n" \
+                        "    after_commit(on: :create) { LOG << 1 }\n    after_save do |p|\n      p.b\n    end\n  end\n")
 end
 
 test "what cannot be a method is refused with its line" do
