@@ -16,9 +16,11 @@ require "zlib"
 
 EmbeddedLoader = Cybertrain::Preview::Embedded
 FRAMEWORK = File.expand_path("../..", __dir__)
-# The packages the blog is built from: the framework's, and cybertrain-hotwire.
+# The packages the blog is built from: the framework's, cybertrain-hotwire and
+# cybertrain-agent.
 PACKAGES = [FRAMEWORK] + $LOAD_PATH.map(&:to_s).select do |dir|
-  Dir.glob("spinel-*.rb", base: dir).any? || File.file?(File.join(dir, "cybertrain/streams.rb"))
+  Dir.glob("spinel-*.rb", base: dir).any? ||
+    %w[cybertrain/streams.rb cybertrain/agent.rb].any? { |file| File.file?(File.join(dir, file)) }
 end
 
 ADDED = {

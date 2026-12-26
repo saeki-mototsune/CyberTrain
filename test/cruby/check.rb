@@ -18,7 +18,7 @@ ROOT = File.realpath(Dir.mktmpdir("cybertrain-check"))
 at_exit { FileUtils.rm_rf(ROOT) }
 
 # The packages the examples are built from, on the load path as `spin flags` puts them there.
-PACKAGES = %w[spinel-http spinel-telemetry cybertrain-hotwire].map do |name|
+PACKAGES = %w[spinel-http spinel-telemetry cybertrain-hotwire cybertrain-agent].map do |name|
   "-I#{$LOAD_PATH.find { |entry| File.basename(entry).start_with?("#{name}-") }}"
 end
 
@@ -224,9 +224,12 @@ end
 
 test "a rule stopped by what should not be so: never passed, never `no problems`" do
   dir = copy("blog")
-  status, report = json(dir, packages: [])
+  # Only what its bin/gen.rb needs: without that gen refuses, a finding.
+  gen_only = PACKAGES.select { |flag| File.file?(File.join(flag.delete_prefix("-I"), "cybertrain/generator/agent.rb")) }
+  assert_equal 1, gen_only.size
+  status, report = json(dir, packages: gen_only)
   assert_equal [0, "incomplete", []], [status, report["status"], report["findings"]]
-  status, out, = check(dir, "--freshness", packages: [])
+  status, out, = check(dir, "--freshness", packages: gen_only)
   assert_equal 0, status
   refute out.include?("no problems")
   assert_includes out, "not checked: i18n-missing-argument, i18n-missing-key, i18n-locale-gap, i18n-argument-mismatch: "
