@@ -80,6 +80,7 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/packages.rb",
     "cybertrain/cli/update.rb",
     "cybertrain/cli/ci_migration.rb",
+    "cybertrain/cli/package_migration.rb",
     "cybertrain/cli/importmap.rb",
     "cybertrain/cli/console.rb",
     "cybertrain/cli/generator_base.rb",
