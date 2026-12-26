@@ -84,7 +84,8 @@ reactions, search and a bot API, in one compiled binary.
   `agent: true` on a route lets a program call its actions with a token of
   one of the app's users, under the same `before_action`s and validations as
   the browser, with an MCP server for Claude Code and other agents, an
-  OpenAPI document and a log of every call.
+  OpenAPI document and a log of every call, from the package
+  [cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent).
 - **Other generators**: scaffold, file upload
   ([advanced tutorial](https://www.cybertrain.dev/guide/advanced-tutorial.html#attachments)),
   helper, component, job, mailer, mailbox and task, and the migrations of
@@ -155,9 +156,10 @@ the realtime endpoint (`turbo_stream_from @article` on a page,
 database; jobs are delivered at least once), `./blog feeds` for WebSocket
 subscriptions, and `./blog console` for a prompt over the models. A new
 app's `bin/blog.rb` requires only the core; jobs, feeds, the mailer, the
-cache, rate limiting, access tokens for programs and sending error reports
-to a collector are one `require` line each, and Turbo Streams a line and the
-package cybertrain-hotwire, so an app compiles only what it uses
+cache, rate limiting and sending error reports to a collector are one
+`require` line each, and Turbo Streams and access tokens for programs come
+with the packages cybertrain-hotwire and cybertrain-agent, so an app compiles
+only what it uses
 ([subsystems](https://www.cybertrain.dev/guide/how-it-works.html#subsystems)).
 
 Or try it with nothing installed:

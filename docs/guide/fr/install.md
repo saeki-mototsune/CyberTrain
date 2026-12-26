@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: c2fa867aaf2459c87b6a2663b568c52a779a8b38d8d50ea9a0ba0a48f832215e
+source_sha256: 4893c7f3690c133fdd32ee2438e6ba737bce4654e44ff21d45a43b3668e0b990
 ---
 # Installer cybertrain
 
@@ -114,7 +114,8 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   confirmer son adresse par e-mail à un nouveau compte avant qu’il puisse se
   connecter, et `--force` écrase les fichiers pour lesquels une seconde
   exécution n’affiche sinon qu’un diff ([Authentification](authentication.md)).
-- `cybertrain generate agent_tokens [--force]` permet aux agents IA et à
+- `cybertrain generate agent_tokens [--force]`, du paquet cybertrain-agent,
+  permet aux agents IA et à
   d’autres programmes d’appeler les actions des routes qui ont `agent:`, au
   nom de l’utilisateur qui a émis le jeton&nbsp;: deux tables et leurs
   modèles, la page `/account/agent_tokens`, les tâches `agent_token` et des

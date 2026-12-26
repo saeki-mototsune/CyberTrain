@@ -1,5 +1,5 @@
 ---
-source_sha256: 65a49d00e20a3b0a12b74aa50ef1296fe76e2b87a151a6de2805aba56be22a92
+source_sha256: 818ac638c97d961330fbbedb3d1f1e05c52daf26387a000f533d6375c7f7cb70
 description: "编写一个为 cybertrain generate 添加生成器的 gem，并与 spin 包配对：用于注册的文件名、基类、适用的版本，以及命令如何找到它。"
 ---
 # 来自 gem 的生成器
@@ -132,6 +132,7 @@ end
 | `add_route(source)` | 在 `config/routes.rb` 顶部加入一行或一个块，已存在时除外 |
 | `add_package(name, git:, ref:)` | 在 `spin.toml` 中加入依赖，该名称已存在时除外；也可用 `version:` 或 `path:` |
 | `add_subsystem(feature)` | 在 `bin/<app>.rb` 和 `bin/db.rb` 中加入 `require "cybertrain/jobs"` 之类的行 |
+| `add_gen_extension(spec)` | 在 `bin/gen.rb` 中加入 `require "cybertrain/generator/payments"` 之类的行，用于扩充 `spin run gen` 所写内容的软件包 |
 | `file_name(name)`、`class_name(name)` | 从任一形式得到 `line_item` 和 `LineItem`；其他内容会被拒绝 |
 | `refuse(message)` | 输出 `error: message` 并以退出状态 1 停止 |
 

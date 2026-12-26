@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 2ce8ea4ec87136e519385fa82b22b8e12a824d28c902886a344a5654f15c4d81
+source_sha256: 313b3a9365471124c40bc0125022f6250671ecef55da554851b1d52cd9f7d213
 ---
 # Конфигурация
 
@@ -76,7 +76,7 @@ end
 | `CYBERTRAIN_AUTH_LOCKOUT_PERIOD` | `auth_lockout_period` | `3600`: сколько секунд длится блокировка; не меньше 1 |
 | `CYBERTRAIN_AUTH_REMEMBER_FOR` | `auth_remember_for` | `2592000` (30 дней): сколько секунд длится вход с «оставаться в системе»; не меньше 1 |
 | `CYBERTRAIN_AUTH_IDLE_TIMEOUT` | `auth_idle_timeout` | `604800` (7 дней): через сколько секунд без запросов заканчивается вход; `0` отключает |
-| `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60`: запросов в минуту с одним токеном доступа; `0` отключает лимит. Этой и трём следующим переменным нужен `cybertrain/agent` ([ИИ-агенты и другие программы](agents.md#settings)) |
+| `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60`: запросов в минуту с одним токеном доступа; `0` отключает лимит. Этой и трём следующим переменным нужен `cybertrain/agent` из пакета cybertrain-agent ([ИИ-агенты и другие программы](agents.md#settings)) |
 | `CYBERTRAIN_AGENT_FAILURE_LIMIT` | `agent_failure_limit` | `20`: запросов в минуту с недействительным токеном доступа на адрес клиента, после чего все запросы с токеном с этого адреса получают 429; `0` отключает лимит |
 | `CYBERTRAIN_OPENAPI_PATH` | `openapi_path` | `"/openapi.json"`: где находится документ OpenAPI; пустое значение его отключает. Путь начинается с `/` и не совпадает с другим путём фреймворка или инструмента |
 | `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`: где ИИ-агенты находят сервер MCP ([Подключение ИИ-агента](agents.md#connecting-an-ai-agent)); пустое значение его отключает. Путь начинается с `/` и не совпадает с другим путём фреймворка или маршрута |

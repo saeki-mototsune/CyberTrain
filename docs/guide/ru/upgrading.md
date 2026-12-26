@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 571269e5c41a2a49c70df038f3f53b0b55aa4870808f73d150c622f41a83f656
+source_sha256: f632f037a151570d97395ed797c3d1c24b30fa97905f891fd6be014cd69da9f0
 ---
 # Обновление
 
@@ -204,6 +204,33 @@ require "cybertrain/streams"
 - Для хелпера представления и проверки в тесте gen называет строку и пакет. Для кода на Ruby — нет: приложение, которое только вызывает `Cybertrain::Stream.broadcast*`, собирается и без этой строки — компилятор лишь предупреждает `uninitialized constant Cybertrain::Stream`, — а дойдя до вызова, выбрасывает `NameError`. Переводя приложение вручную, найдите в нём `Stream.broadcast`.
 - Файл, который вы запускаете через `cybertrain spin test` и который использует проверки рассылок, добавляет `require "cybertrain/test_help/streams"`: в `cybertrain/test_help/all` их больше нет.
 - Для `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, настроек `stream_*` и собственных Server-Sent Events действия (`stream`, `Cybertrain::SSE`) пакет не нужен. Приложение на `cybertrain/core`, у которого строка потоков стоит только ради `Cybertrain::SSE`, может вместо неё подключить `cybertrain/http/sse`.
+
+### С 0.6.1: ИИ-агенты и другие программы
+
+**Доступ для ИИ-агентов и других программ появился в 0.7.0, и это пакет cybertrain-agent** ([Настройка](agents.md#setting-it-up)). В приложении на 0.6.1 или старше ничего менять не нужно.
+
+Приложению, которое следовало за веткой `main` фреймворка и пользовалось там этим доступом, теперь нужен пакет. `require "cybertrain"` и `require "cybertrain/mysql"` больше не загружают `cybertrain/agent`, `cybertrain generate agent_tokens` приходит с пакетом, а `spin run gen` отклоняет маршрут с `agent:`, пока в `bin/gen.rb` нет строки пакета. Токены и файлы приложения остаются как есть.
+
+`cybertrain update` переводит такое приложение и печатает, что добавил и где нашёл первое использование. Вручную добавьте пакет в `spin.toml` до `cybertrain spin lock`:
+
+```toml spin.toml (фрагмент)
+[dependencies]
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+```
+
+затем его строку в `bin/gen.rb`, под `require "cybertrain/generator"`:
+
+```ruby bin/gen.rb (фрагмент)
+require "cybertrain/generator/agent"
+```
+
+а если в `bin/<app>.rb` и `bin/db.rb` стоит `require "cybertrain"` или `require "cybertrain/mysql"`, то ниже — и эту строку:
+
+```ruby bin/<app>.rb (фрагмент)
+require "cybertrain/agent"
+```
+
+Чтобы отказаться от этого доступа, уберите из маршрутов все `agent:` и запустите `spin run gen`: он удалит `gen/agent.rb`, даже если строки в `bin/gen.rb` уже нет. Модели токенов называют `Cybertrain::Agent`, поэтому, пока они есть в приложении, оставьте пакет и его строки. Строку в `bin/gen.rb` убирайте раньше пакета.
 
 ### С 0.6.1: тесты
 

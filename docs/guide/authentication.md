@@ -285,9 +285,10 @@ it was. Account changes and deletions (so also wrong current passwords)
 are limited to ten every three minutes per client address and per user,
 and a wrong current password does not count toward lockout.
 
-With `cybertrain generate agent_tokens`, the page links to the user's access
-tokens, and a new password ends them too
-([AI agents and other programs](agents.md#tokens)).
+With the package cybertrain-agent and its `cybertrain generate agent_tokens`,
+the page links to the user's access tokens, and a new password ends them too
+([AI agents and other programs](agents.md#tokens)). `generate authentication
+--force` keeps the lines this needs.
 
 ## Admin users and the jobs page
 
