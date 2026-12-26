@@ -143,6 +143,8 @@ end
 
 test "the aggregate float total is TOTAL" do
   assert_equal "TOTAL(v)", Dialect.relation_float_total("v")
+  assert_equal "v DESC NULLS LAST", Dialect.relation_order_nulls("v", " DESC", false)
+  assert_equal "v NULLS FIRST", Dialect.relation_order_nulls("v", "", true)
   assert_equal "TOTAL(DISTINCT `views`)", Dialect.relation_float_total("DISTINCT `views`")
 end
 

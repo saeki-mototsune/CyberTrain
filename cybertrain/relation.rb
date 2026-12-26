@@ -13,8 +13,10 @@ module Cybertrain
   # Each generated model gets its own subclass, `<Model>Relation`, which
   # includes Cybertrain::TypedRelation (cybertrain/relation/typed.rb) for
   # the chainable query methods (`where`, `not`, `where_sql`, `where_like`,
-  # `where_between`, `or`, `order`, `order_sql`, `limit`, `offset`,
-  # `distinct`, `none`, `having_sql`, `includes`, `preload`), `dup`, and the
+  # `where_between`, `or`, `rewhere`, `invert_where`, `excluding`, `merge`,
+  # `unscope`, `order`, `order_sql`, `reorder`, `reverse_order`,
+  # `in_order_of`, `limit`, `offset`, `distinct`, `none`, `having_sql`,
+  # `includes`, `preload`, `eager_load`), `dup`, `unscoped`, and the
   # methods that return records (`to_a`, `each`, `first`, `last`, `find`,
   # `find_by`, `find_by!`, `find_or_create_by`, `find_or_initialize_by`,
   # `destroy_all`, `find_each`, `size`, `empty?`, and `preloaded`, which a
@@ -47,7 +49,12 @@ module Cybertrain
   # is why these setters return nil (docs/design.md D137).
   # @api public
   class Relation
-    attr_reader :binds
+    # The values of the `?` of {#to_sql}, in order.
+    def binds = @order_binds.empty? ? @binds : joined_binds__order
+
+    # The conditions' binds alone.
+    # @api private
+    def condition_binds__where = @binds
 
     def initialize(table)
       @table = table
@@ -61,6 +68,14 @@ module Cybertrain
       # (rule 9).
       @binds = Cast.empty_binds
       @order = ""
+      # The binds of @order (in_order_of), and whether reorder set it, which
+      # makes a merge replace the other relation's order.
+      @order_binds = Cast.empty_binds
+      @reordered = false
+      # What unscope took off (unscope_part__rewrite).
+      @unscoped_parts = Array.new(0) { "" }
+      # eager_load: the records are read each once, whatever the joins.
+      @rows_joined = false
       @limit = -1
       @offset = 0
       @distinct = false
@@ -86,7 +101,8 @@ module Cybertrain
       # none.
       @lock = ""
       # joins / left_outer_joins (D148): the JOIN clauses after FROM, and
-      # the tables they bring in (one join per table).
+      # the tables: the relation's own, then one name per join, "" for a
+      # clause given as a String. One join per table.
       @joins = Array.new(0) { "" }
       @join_tables = Array.new(0) { "" }
       # build / create (D152): the column values of the `where(col: value)`
@@ -183,6 +199,7 @@ module Cybertrain
       when nil then nil
       when Hash then add_where(cond)
       when String then add_where_sql(cond, binds)
+      when SqlLiteral then add_where_sql(cond.text__literal, binds)
       when Array
         return nil if cond.empty?
 
@@ -481,9 +498,12 @@ module Cybertrain
     # statement around it, which MySQL reads only from a derived table when
     # that statement changes it.
     # @api private
-    def subquery_sql__where(outer = "")
+    def subquery_sql__where(outer = "") = subquery_of__where(subquery_column__where, outer)
+
+    # subquery_sql__where of the column `name`, whatever select names.
+    # @api private
+    def subquery_of__where(name, outer)
       refuse_having
-      name = subquery_column__where
       check_not_json("where", name)
       check_not_encrypted("where", name)
       column = Relation.quote_ident(name)
@@ -492,6 +512,10 @@ module Cybertrain
 
       Cybertrain::DB::Dialect.relation_window_ids(column, sql)
     end
+
+    # The binds of subquery_sql__where.
+    # @api private
+    def subquery_binds__where = windowed? ? binds : @binds
 
     # A model's `normalizes` (D154) rewrites a scalar where value as its
     # writer does; its Relation overrides this.
@@ -689,8 +713,10 @@ module Cybertrain
                                "columns of one scale"
         end
         inner = value.subquery_sql__where(@table)
-        Relation.append_binds(@binds, value.binds)
+        Relation.append_binds(@binds, value.subquery_binds__where)
         "#{column} IN (#{inner})"
+      when SqlLiteral
+        raise ArgumentError, "where: #{name} takes a value, not Arel.sql; write where(Arel.sql(\"...\"))"
       when Model
         raise ArgumentError, "where: #{name} takes a value, not a #{value.model_name}; write #{name}: record.id, " \
                              "or the association's name"
@@ -713,6 +739,7 @@ module Cybertrain
           raise ArgumentError, "where: #{name} takes no Relation inside an Array; give it by itself"
         when Array then raise ArgumentError, "where: #{name} takes no Array inside an Array"
         when Hash then raise ArgumentError, "where: #{name} takes no Hash inside an Array"
+        when SqlLiteral then raise ArgumentError, "where: #{name} takes no Arel.sql inside an Array"
         end
       end
       before = @binds.size
@@ -829,6 +856,7 @@ module Cybertrain
 
       mine = condition_sql
       theirs = other.condition_sql
+      column = @none ? "" : common_column__where(other.where_columns__where)
       clear_terms__where
       @none = false
       if mine == "" || theirs == ""
@@ -837,8 +865,20 @@ module Cybertrain
       end
 
       # `a.or(a)` hands in @binds itself: append_binds reads the size first.
-      Relation.append_binds(@binds, other.binds)
-      add_term__where("((#{mine}) OR (#{theirs}))", "", @binds.size)
+      Relation.append_binds(@binds, other.condition_binds__where)
+      add_term__where("((#{mine}) OR (#{theirs}))", column, @binds.size)
+    end
+
+    # The one column that all conditions here and those of `others` are
+    # about, "" when there is none: rewhere and unscope then replace the
+    # `or` of them as a whole, as in Rails.
+    def common_column__where(others)
+      return "" if @where_columns.empty?
+
+      column = @where_columns[0]
+      @where_columns.each { |other| return "" unless other == column }
+      others.each { |other| return "" unless other == column }
+      column
     end
 
     def clear_terms__where
@@ -850,7 +890,7 @@ module Cybertrain
 
     # What `or` requires two relations to share, as one String.
     def relation_shape
-      "#{@order}|#{@limit}|#{@offset}|#{@distinct}|#{@having}"
+      "#{@order}|#{@order_binds.map { |v| v.to_s.inspect }.join(",")}|#{@limit}|#{@offset}|#{@distinct}|#{@having}"
     end
 
     # The WHERE text without the keyword ("" for none): the terms ANDed,
@@ -885,16 +925,31 @@ module Cybertrain
 
     # joins / left_outer_joins (D148): each spec an association path
     # (join_through, the generated class's join_path) or a JOIN clause
-    # String, kept as given.
+    # String, kept as given. An error leaves the joins as they were.
     def add_join_specs(specs, kind)
       drop_preloaded
+      joins = @joins.size
+      tables = @join_tables.size
       @join_tables << @table if @join_tables.empty?
-      specs.each do |spec|
-        case spec
-        when String then @joins << " #{spec.strip}"
-        else Relation.include_spec_paths([spec]).each { |path| join_through(path, kind) }
+      begin
+        specs.each do |spec|
+          case spec
+          when String
+            @joins << " #{spec.strip}"
+            @join_tables << ""
+          else Relation.include_spec_paths([spec]).each { |path| join_through(path, kind) }
+          end
         end
+      rescue StandardError
+        cut_joins__rewrite(joins, tables)
+        raise
       end
+      nil
+    end
+
+    def cut_joins__rewrite(joins, tables)
+      @joins.pop while @joins.size > joins
+      @join_tables.pop while @join_tables.size > tables
       nil
     end
 
@@ -902,11 +957,20 @@ module Cybertrain
     # INNER join of each association, and its table's id IS (NOT) NULL.
     def add_presence_joins(names, missing)
       drop_preloaded
+      joins = @joins.size
+      tables = @join_tables.size
+      terms = @wheres.size
       @join_tables << @table if @join_tables.empty?
-      names.each do |name|
-        table = join_through(Key.string_of(name), missing ? " LEFT OUTER JOIN " : " INNER JOIN ")
-        id = "#{Relation.quote_ident(table)}.#{Relation.quote_ident("id")}"
-        add_term__where(missing ? "#{id} IS NULL" : "#{id} IS NOT NULL", "#{table}.id", 0)
+      begin
+        names.each do |name|
+          table = join_through(Key.string_of(name), missing ? " LEFT OUTER JOIN " : " INNER JOIN ")
+          id = "#{Relation.quote_ident(table)}.#{Relation.quote_ident("id")}"
+          add_term__where(missing ? "#{id} IS NULL" : "#{id} IS NOT NULL", "#{table}.id", 0)
+        end
+      rescue StandardError
+        cut_joins__rewrite(joins, tables)
+        cut_terms__where(terms, @binds.size)
+        raise
       end
       nil
     end
@@ -927,10 +991,7 @@ module Cybertrain
     def self.add_join(joins, tables, kind, table, on)
       clause = "#{kind}#{Relation.quote_ident(table)} ON #{on}"
       return table if joins.include?(clause)
-      if tables.include?(table)
-        raise ArgumentError, "joins: #{table} is already in the query (joining a table twice needs aliases, " \
-                             "which are not supported; use a JOIN clause String)"
-      end
+      Relation.refuse_join__rewrite(table) if tables.include?(table)
 
       joins << clause
       tables << table
@@ -1130,82 +1191,6 @@ module Cybertrain
       add_term__where("(#{text})", "", own.size)
     end
 
-    # order("title DESC, id"): a comma-separated list of `column [ASC|DESC]`,
-    # each column quoted. Anything else (expressions, functions, a stray
-    # `;`) raises ArgumentError. The order string is the DEVELOPER's (an
-    # allowlisted value, a literal), so a bad one is a programmer error and
-    # a 500 at error level, not a 400: it is not the client's fault. Request
-    # data must never reach `order` unvalidated, because even a well-formed
-    # term can name a column that does not exist (a DB::Error, a 500) or a
-    # secret column (ordering by it leaks the values' relative order). Only
-    # an allowlist is safe: Post.order(SORTS.fetch(params[:sort].to_s, "id")).
-    # The term is shown with String#inspect (identical on both runtimes), so
-    # a decoded newline in it cannot forge a log line. Raw ORDER BY text goes
-    # through add_order_sql (the models' `order_sql`). A Symbol is taken as
-    # its name (order(:title) is the common Rails spelling; the column still
-    # goes through Ident.column?) and nil as no order. One Key.string_of up
-    # front (not to_s: NOTES rule 125), so a non-String never reaches `strip`
-    # as a NoMethodError.
-    def set_order(order)
-      drop_preloaded
-      stripped = Key.string_of(order).strip
-      if stripped == ""
-        @order = ""
-        return nil
-      end
-      terms = Array.new(0) { "" }
-      # split drops trailing empty strings, so "title," needs this check; a
-      # leading comma yields an empty first term the loop rejects itself.
-      if stripped.end_with?(",")
-        raise ArgumentError, "order: #{stripped.inspect} is not `column [ASC|DESC]` (use order_sql for raw SQL)"
-      end
-      stripped.split(",").each do |fragment|
-        term = fragment.strip
-        words = term.split(" ")
-        bad = words.size == 0 || words.size > 2 || !Ident.column?(words[0])
-        dir = words.size == 2 ? words[1].upcase : ""
-        bad = true if dir != "" && dir != "ASC" && dir != "DESC"
-        if bad
-          raise ArgumentError, "order: #{term.inspect} is not `column [ASC|DESC]` " \
-                               "(use order_sql for raw SQL)"
-        end
-        quoted = OWN + Relation.quote_ident(words[0])
-        terms << (dir == "" ? quoted : "#{quoted} #{dir}")
-      end
-      @order = terms.join(", ")
-      nil
-    end
-
-    # order(views: :desc, name: :asc): each key a column (checked and
-    # quoted), each value :asc or :desc (a String works too, any case).
-    def set_order_hash(hash)
-      drop_preloaded
-      terms = Array.new(0) { "" }
-      hash.each do |key, dir|
-        quoted = Relation.own_column("order", key)
-        word = Key.string_of(dir).upcase
-        unless word == "ASC" || word == "DESC"
-          raise ArgumentError, "order: #{key.to_s.inspect} => #{dir.to_s.inspect} is not :asc or :desc"
-        end
-
-        terms << "#{quoted} #{word}"
-      end
-      @order = terms.join(", ")
-      nil
-    end
-
-    # A raw ORDER BY fragment, stored verbatim: order_sql("lower(title) DESC").
-    # Never pass request data here. `last` reverses the order by splitting on
-    # commas and flipping ASC/DESC (Relation.reverse_order), which is right for
-    # `order` output but can mangle raw text with commas inside parentheses
-    # (`COALESCE(a, b)`); call `order_sql` with the reversed text yourself then.
-    def add_order_sql(sql)
-      drop_preloaded
-      check_exact_order(sql)
-      @order = sql
-      nil
-    end
-
     def set_limit(n)
       drop_preloaded
       @limit = n
@@ -1363,6 +1348,7 @@ module Cybertrain
     # and the included association names and nested paths.
     def copy_chain_to(target)
       target.take_chain(@wheres, @binds, @order, @limit, @offset, @distinct, @none)
+      target.take_order__order(@order_binds, @reordered, @unscoped_parts, @rows_joined)
       target.take_terms__where(@where_columns, @where_bind_counts)
       target.take_having(@having, @having_binds, @includes)
       target.take_nested_includes(@include_paths)
@@ -1370,6 +1356,18 @@ module Cybertrain
       target.take_lock(@lock)
       target.take_joins(@joins, @join_tables)
       target.take_keyset(@keyset_paged)
+      nil
+    end
+
+    # The rest of copy_chain_to: the order's binds, whether reorder set it,
+    # what unscope took off and whether eager_load joined.
+    def take_order__order(binds, reordered, parts, rows_joined)
+      @order_binds.clear
+      Relation.append_binds(@order_binds, binds)
+      @reordered = reordered
+      @unscoped_parts.clear
+      parts.each { |part| @unscoped_parts << part }
+      @rows_joined = rows_joined
       nil
     end
 
@@ -1416,7 +1414,8 @@ module Cybertrain
     # and "id", which every record keeps (a record is saved, destroyed and
     # preloaded by it). Each name must be a column of the table
     # (column_type, from the generated subclass); a String or a Symbol. A
-    # later select replaces the list. The readers of the columns left out
+    # later select adds to the list, as in Rails (`unscope(:select)` clears
+    # it). The readers of the columns left out
     # raise MissingAttributeError, and `save` leaves them as they are.
     # Only the record readers use it (to_a, each, first, last, find,
     # find_by, find_each): count, exists?, pluck and the aggregates keep
@@ -1426,7 +1425,9 @@ module Cybertrain
 
       list = Array.new(0) { "" }
       list << "id"
+      @select_columns.each { |name| list << name unless name == "id" }
       asked = Array.new(0) { "" }
+      @select_names.each { |name| asked << name }
       names.each do |n|
         name = Key.string_of(n)
         if name != "id" && column_type(name) == :unknown
@@ -1531,9 +1532,20 @@ module Cybertrain
       sql = to_sql
       # A locking read (lock / FOR UPDATE) takes its lock on the primary.
       name = statement_name__sql("Load")
-      return Cybertrain::DB.with { |c| c.execute_models(sql, @binds, name) } unless @lock.empty?
+      found = if @lock.empty? then Relation.select_models(sql, binds, name)
+              else Cybertrain::DB.with { |c| c.execute_models(sql, binds, name) }
+              end
+      return found unless @rows_joined
 
-      Relation.select_models(sql, @binds, name)
+      # eager_load's joins repeat a record: its first row stands for it.
+      seen = { 0 => true }
+      seen.delete(0)
+      found.select do |row|
+        id = Cast.int(row["id"])
+        fresh = !seen.key?(id)
+        seen[id] = true
+        fresh
+      end
     end
 
     # Counts the rows the relation would return: with a limit or offset the
@@ -1545,7 +1557,7 @@ module Cybertrain
     def count
       return 0 if @none
 
-      sql = if @distinct
+      sql = if @distinct || @rows_joined
               # Over the DISTINCT rows, not `SELECT DISTINCT 1` (one row); with
               # `*` every row is distinct, so this equals the plain count.
               inner = select_sql("#{OWN}*", "", @limit, @offset)
@@ -1575,7 +1587,7 @@ module Cybertrain
 
       # Under distinct, `SELECT DISTINCT 1` is one row, so an offset would
       # skip past every match: probe whole rows, as page does.
-      probe = @distinct ? "#{OWN}*" : "1 AS one"
+      probe = @distinct || @rows_joined ? "#{OWN}*" : "1 AS one"
       sql = select_sql(probe, "", 1, @offset)
       found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
       !found.empty?
@@ -1596,7 +1608,7 @@ module Cybertrain
 
       sql = +"DELETE FROM #{Relation.quote_ident(@table)}"
       sql << write_scope_sql
-      Relation.execute_write(sql, @binds, statement_name__sql("Delete All"))
+      Relation.execute_write(sql, write_binds__order, statement_name__sql("Delete All"))
     end
 
     # The first row by the relation's order (by id when it has none), from
@@ -1616,10 +1628,10 @@ module Cybertrain
       order = order_or_id
       if windowed?
         sql = select_sql(record_columns_sql, order, @limit, @offset)
-        found = Relation.select_rows(sql, @binds, statement_name__sql("Load"))
+        found = Relation.select_rows(sql, binds, statement_name__sql("Load"))
         return found.empty? ? nil : found[found.size - 1]
       end
-      pick_row(Relation.reverse_order(order), 0)
+      pick_row(Relation.reversed__order(order), 0)
     end
 
     # --- pagination (issue #75) ---------------------------------------------
@@ -1651,7 +1663,7 @@ module Cybertrain
       n = Page.clamp_number(number, Params.max_page)
       skip = (n - 1) * per
       # Under distinct, `SELECT DISTINCT 1` would be one row.
-      probe = @distinct ? "#{OWN}*" : "1 AS one"
+      probe = @distinct || @rows_joined ? "#{OWN}*" : "1 AS one"
       sql = select_sql(probe, "", per + 1, skip)
       found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
       @limit = per
@@ -1720,22 +1732,6 @@ module Cybertrain
         "#{quote_ident(middle)} WHERE #{quote_ident(middle_key)} = ?)"
     end
 
-    # "title DESC, id" -> "title ASC, id DESC"
-    def self.reverse_order(order)
-      terms = order.split(",").map do |term|
-        t = term.strip
-        upper = t.upcase
-        if upper.end_with?(" DESC")
-          t[0, t.size - 5] + " ASC"
-        elsif upper.end_with?(" ASC")
-          t[0, t.size - 4] + " DESC"
-        else
-          t + " DESC"
-        end
-      end
-      terms.join(", ")
-    end
-
     # --- LIKE, pluck, aggregates and increment (issue #74) ------------------
     # Typed one-column reads: Spinel needs one return type per method, so
     # pluck and sum come in flavours (pluck_str, pluck_int, pluck_float,
@@ -1798,7 +1794,7 @@ module Cybertrain
       scale = exact_scale(Key.string_of(column))
       binds << (scale >= 0 ? DecimalUnits.exactly(by, scale, "increment: by:") : Cast.to_sql(by))
       sql << write_scope_sql
-      Relation.append_binds(binds, @binds)
+      Relation.append_binds(binds, write_binds__order)
       Relation.execute_write(sql, binds, statement_name__sql("Update All"))
     end
 
@@ -1852,7 +1848,7 @@ module Cybertrain
       table = Relation.quote_ident(@table)
       sql = +"UPDATE #{table} SET #{sets.join(", ")}"
       sql << write_scope_sql
-      Relation.append_binds(binds, @binds)
+      Relation.append_binds(binds, write_binds__order)
       Relation.execute_write(sql, binds, statement_name__sql("Update All"))
     end
 
@@ -1920,7 +1916,7 @@ module Cybertrain
       table = Relation.quote_ident(@table)
       text = +"UPDATE #{table} SET #{sql}"
       text << write_scope_sql
-      Relation.append_binds(all, @binds)
+      Relation.append_binds(all, write_binds__order)
       Relation.execute_write(text, all, statement_name__sql("Update All"))
     end
 
@@ -1935,7 +1931,8 @@ module Cybertrain
     # integer, float, decimal, boolean, date, datetime or json column (so a
     # NOT NULL one refuses it, where save would store 0 / false / `{}`) and
     # `""` in a string, text or binary one; date or time text that does not
-    # parse stores NULL too. No model is loaded, no
+    # parse stores NULL too. `Arel.sql("views + 1")` is written as it
+    # stands. No model is loaded, no
     # callback or validation runs, `updated_at` is left alone. A limit or
     # offset picks the rows by an `id` subselect, as {#delete_all} does.
     # @example
@@ -1953,9 +1950,15 @@ module Cybertrain
       binds = Cast.empty_binds
       hash.each do |key, value|
         quoted = Relation.checked_column("update_all", key)
-        sets << "#{quoted} = ?"
         name = Key.string_of(key)
         check_not_encrypted("update_all", name)
+        case value
+        when SqlLiteral
+          check_exact_sql("update_all", "#{name} = #{value.text__literal}")
+          sets << "#{quoted} = #{value.text__literal}"
+          next
+        end
+        sets << "#{quoted} = ?"
         value = enum_stored(name, value) if enum_column?(name)
         type = column_type(name)
         # A hand-written relation that knows no types binds as where does
@@ -1970,7 +1973,7 @@ module Cybertrain
       set_list = sets.join(", ")
       sql = +"UPDATE #{table} SET #{set_list}"
       sql << write_scope_sql
-      Relation.append_binds(binds, @binds)
+      Relation.append_binds(binds, write_binds__order)
       Relation.execute_write(sql, binds, statement_name__sql("Update All"))
     end
 
@@ -1984,7 +1987,7 @@ module Cybertrain
       id = OWN + Relation.quote_ident("id")
       columns = "#{id} AS v"
       sql = select_sql(columns, order_or_id, @limit, @offset)
-      found = Relation.select_rows(sql, @binds, statement_name__sql("Ids"))
+      found = Relation.select_rows(sql, binds, statement_name__sql("Ids"))
       out = Array.new(0) { 0 }
       i = 0
       while i < found.size
@@ -2002,7 +2005,7 @@ module Cybertrain
       id = OWN + Relation.quote_ident("id")
       where = condition_sql
       clause = where == "" ? "#{id} > ?" : "(#{where}) AND #{id} > ?"
-      head = (@distinct ? "SELECT DISTINCT " : "SELECT ") + record_columns_sql
+      head = (@distinct || @rows_joined ? "SELECT DISTINCT " : "SELECT ") + record_columns_sql
       table = Relation.quote_ident(@table) + @joins.join("")
       size = batch.to_s
       sql = qualify("#{head} FROM #{table} WHERE #{clause} ORDER BY #{id} LIMIT #{size}")
@@ -2028,9 +2031,21 @@ module Cybertrain
 
     def pick_row(order, offset)
       sql = select_sql(record_columns_sql, order, 1, offset)
-      found = Relation.select_models(sql, @binds, statement_name__sql("Load"))
+      found = Relation.select_models(sql, binds, statement_name__sql("Load"))
       found.empty? ? nil : found[0]
     end
+
+    # The conditions' binds and then the order's.
+    def joined_binds__order
+      out = Cast.empty_binds
+      Relation.append_binds(out, @binds)
+      Relation.append_binds(out, @order_binds)
+      out
+    end
+
+    # The binds of write_scope_sql, which names the order only to pick a
+    # window's rows.
+    def write_binds__order = windowed? ? binds : @binds
 
     # The WHERE of an UPDATE or DELETE over this relation: its conditions,
     # or, with a limit or offset, the window picked by an `id` subselect
@@ -2073,7 +2088,13 @@ module Cybertrain
     end
 
     def select_from_sql(columns, order, limit, offset, always = false)
-      head = @distinct ? "SELECT DISTINCT" : "SELECT"
+      # eager_load's joins repeat a record, which is wanted once. An ordered
+      # list without a window is left to `rows`: MySQL orders DISTINCT rows
+      # by no column of a joined table.
+      once = limit == 1 && offset == 0 || (limit < 0 && offset == 0 && order != "" && columns == record_columns_sql)
+      rows = @rows_joined && !once && (columns == "#{OWN}*" || columns == record_columns_sql ||
+                              columns == "#{OWN}#{Relation.quote_ident("id")} AS v")
+      head = @distinct || rows ? "SELECT DISTINCT" : "SELECT"
       sql = +"#{head} #{columns} FROM #{Relation.quote_ident(@table)}"
       @joins.each { |j| sql << j }
       where = condition_sql
@@ -2094,5 +2115,7 @@ end
 require "cybertrain/relation/sql_binds"
 require "cybertrain/relation/aggregates"
 require "cybertrain/relation/keyset"
+require "cybertrain/relation/order"
+require "cybertrain/relation/rewrite"
 require "cybertrain/relation/typed"
 require "cybertrain/key"

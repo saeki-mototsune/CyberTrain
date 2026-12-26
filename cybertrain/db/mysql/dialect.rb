@@ -410,6 +410,17 @@ module Cybertrain
         ""
       end
 
+      # An ORDER BY term with its NULLs at one end: `expr` and its direction
+      # ("", " ASC" or " DESC") behind whether it is NULL, since MySQL has
+      # no NULLS FIRST or NULLS LAST, which SQLite writes.
+      # @param expr [String]
+      # @param direction [String]
+      # @param first [Boolean]
+      # @return [String]
+      def self.relation_order_nulls(expr, direction, first)
+        "#{expr} IS #{first ? "NOT " : ""}NULL, #{expr}#{direction}"
+      end
+
       # Whether a value read from a keyset cursor may be compared with a
       # column of type `type` (Relation#column_type). A cursor is not
       # signed, and MySQL raises for a text that is no date beside a DATE or

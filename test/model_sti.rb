@@ -70,6 +70,16 @@ test "a subclass's queries see its rows and its descendants'" do
   assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?) AND `level` = ?", Admin.where(level: 5).to_sql
 end
 
+test "a subclass keeps its class condition through unscoped, reorder and merge" do
+  assert_equal "SELECT * FROM `users` WHERE `type` IN (?, ?)", Admin.unscoped.to_sql
+  assert_equal ["Ada:admin", "Sam:super admin"], names(Admin.where(name: "Sam").limit(1).unscoped.order(:id))
+  assert_equal ["Sam:super admin"], names(SuperAdmin.unscoped)
+  assert_equal "SELECT * FROM `users`", User.where(name: "Sam").unscoped.to_sql
+  assert_equal ["Sam:super admin", "Ada:admin"], names(Admin.order(:id).reorder(id: :desc))
+  assert_equal ["Sam:super admin"], names(User.where(level: 9).merge(Admin.all))
+  assert_equal ["Ada:admin"], names(Admin.excluding(SuperAdmin.all))
+end
+
 test "where takes a record or a Relation of a subclass under the association's name" do
   ada = Admin.find_by!(name: "Ada")
   mine = Note.create!(user_id: ada.id, body: "ada's")

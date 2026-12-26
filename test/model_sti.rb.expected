@@ -2,6 +2,7 @@ ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
 ok   new and create write the class name to type; the table model leaves it nil
 ok   the table model's queries build each row's class
 ok   a subclass's queries see its rows and its descendants'
+ok   a subclass keeps its class condition through unscoped, reorder and merge
 ok   where takes a record or a Relation of a subclass under the association's name
 ok   a writer in a subclass's file is called for its name, in its own subclasses too
 ok   callbacks run for the table model, then for the record's own classes
@@ -13,4 +14,4 @@ ok   a subclass may not declare associations and the other declarations of the t
 ok   a subclass needs a type column, and cannot be a table's model
 ok   a class whose superclass is no model is left alone
 ok   delegated_type takes types: first, as a literal list, then dependent: :destroy and optional:
-15 tests, 75 assertions, 0 failures
+16 tests, 82 assertions, 0 failures

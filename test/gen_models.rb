@@ -2004,16 +2004,8 @@ end
 test "the relation emits where (Hash, String or none), not, where_between, or, order by Hash, distinct and none" do
   post = emit_for("posts")
   assert_lines(post, ["include Cybertrain::TypedRelation"])
-  assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
-    def order(o)
-      case o
-      when Hash then set_order_hash(o)
-      else set_order(o)
-      end
-      self
-    end
-  RUBY
-  assert_lines(TYPED_RELATION, ["def where(cond = nil, *binds) = (add_conditions__where(cond, binds); self)",
+  assert_lines(TYPED_RELATION, ["def order(*args) = (add_orders__order(args); self)",
+                                "def where(cond = nil, *binds) = (add_conditions__where(cond, binds); self)",
                       "def not(cond, *binds) = (add_conditions_not__where(cond, binds); self)",
                       "def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)",
                       "def or(other) = (merge_or(other); self)",
@@ -2057,8 +2049,9 @@ end
 test "the model class delegates every DELEGATED query method to all, and has create!" do
   flag = emit_for("flags")
   names = Cybertrain::Gen::ModelsEmitter::DELEGATED
-  assert_equal %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
-                  delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
+  assert_equal %w[where where_like where_between order order_sql reorder in_order_of
+                  rewhere invert_where excluding without unscope unscoped merge eager_load references
+                  limit offset distinct none select ids find find_by find_by! delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
                   destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
                   maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                   maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by

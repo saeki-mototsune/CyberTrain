@@ -198,4 +198,44 @@ test "where takes records, associations' names and subqueries" do
   assert_equal 1, Film.where(id: Film.where(title: "Gamma").select(:id)).delete_all
 end
 
+# MySQL's own: NULLS FIRST and NULLS LAST are written as an IS NULL term,
+# and a DELETE or UPDATE with a window keeps its order's binds in step.
+test "order with NULLS, in_order_of, merge and eager_load" do
+  Critique.delete_all
+  Casting.delete_all
+  Film.delete_all
+  acme = Studio.find_by!(name: "Acme")
+  ann = Critic.find_by!(name: "Ann")
+  Film.create!(title: "b", year: 2002, studio_id: acme.id)
+  Film.create!(title: "A", year: 2001)
+  Film.create!(title: "c")
+  assert_equal "SELECT * FROM `films` ORDER BY `year` IS NULL, `year` DESC", Film.order("year DESC NULLS LAST").to_sql
+  assert_equal ["b", "A", "c"], titles(Film.order("year DESC NULLS LAST"))
+  assert_equal ["c", "A", "b"], titles(Film.order("year ASC NULLS FIRST"))
+  assert_equal ["c", "A", "b"], titles(Film.order("year DESC NULLS LAST").reverse_order)
+  assert_equal "c", Film.order("year DESC NULLS LAST").last&.title
+  assert_equal ["A", "b", "c"], titles(Film.order("LOWER(title)"))
+  assert_equal ["c", "b", "A"], titles(Film.order(Arel.sql("FIELD(title, 'c', 'b')")).reverse_order.order(:id).reorder(title: :desc))
+
+  assert_equal ["c", "A"], titles(Film.in_order_of(:title, ["c", "A"]))
+  assert_equal ["c", "A", "b"], titles(Film.in_order_of(:year, [nil, 2001], filter: false))
+  assert_equal 1, Film.where(year: [2001, 2002]).in_order_of(:title, ["b", "A"]).limit(1).update_all(year: 2010)
+  assert_equal [2010], Film.where(title: "b").pluck_int(:year)
+  assert_equal ["b"], titles(Film.where(id: Film.in_order_of(:title, ["b", "c"]).limit(1)).where(year: 2010))
+
+  b = Film.find_by!(title: "b")
+  a = Film.find_by!(title: "A")
+  Critique.create!(film_id: b.id, critic_id: ann.id, stars: 1)
+  Critique.create!(film_id: b.id, critic_id: ann.id, stars: 5)
+  Critique.create!(film_id: a.id, critic_id: ann.id, stars: 4)
+  assert_equal ["A"], titles(Film.joins(:critiques).merge(Critique.where(stars: 2..4)))
+  assert_equal ["b", "A", "b"], titles(Film.joins(:critiques).merge(Critique.order(stars: :desc)))
+  assert_equal ["b", "A"], titles(Film.eager_load(:critiques).where(critiques: { stars: 1.. }).order(critiques: { stars: :desc }))
+  assert_equal 2, Film.eager_load(:critiques).where(critiques: { stars: 1.. }).count
+  assert_equal ["A", "c"], titles(Film.excluding(b).order(title: :asc))
+  assert_equal ["A", "c"], titles(Film.excluding(Film.order(:id).limit(1)).order(title: :asc))
+  assert_equal 2, Film.excluding(Film.where(title: "c")).update_all(title: Arel.sql("UPPER(title)"))
+  assert_equal ["A", "B", "c"], titles(Film.order(:title))
+end
+
 Cybertrain::Test.run!

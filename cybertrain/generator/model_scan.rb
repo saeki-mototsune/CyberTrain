@@ -414,6 +414,17 @@ module Cybertrain
         typed_value__where record_class_names__where
         selected_nothing__where? subquery_column__where subquery_sql__where delete_by
         check_exact_order check_exact_update sql_names? word_char? plain_order_term? lower_bind upper_bind
+        add_eager_joins__rewrite add_excluded__rewrite add_excluding__rewrite add_merge__rewrite add_order_hash__order
+        add_order_terms__order add_order_words__order add_orders__order append_order__order cell_sql__pluck
+        cell_type__pluck check_excluded__rewrite clear_order__order common_column__where condition_binds__where
+        cut_joins__rewrite drop_joins__rewrite drop_terms__rewrite eager_load excluding give_merge__rewrite
+        in_order_of invert_where joined_binds__order merge order_column__order order_joined__order
+        order_primary__order order_term__order order_text__order references reorder reverse_order rewhere
+        set_in_order_of__order set_inverted__rewrite set_reorder__order set_reversed__order set_rewhere__rewrite
+        set_unscope__rewrite subquery_binds__where subquery_of__where take_merged_joins__rewrite
+        take_merged_loads__rewrite take_merged_order__rewrite take_merged_rest__rewrite take_merged_terms__rewrite
+        take_merged_window__rewrite take_order__order unscope unscope_column__rewrite unscope_part__rewrite unscoped
+        whole_table__rewrite without write_binds__order
         hash inspect to_s then raise fail
       ]
 

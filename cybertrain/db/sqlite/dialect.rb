@@ -327,6 +327,17 @@ module Cybertrain
         ""
       end
 
+      # An ORDER BY term with its NULLs at one end: `expr` and its direction
+      # ("", " ASC" or " DESC"), then NULLS FIRST or NULLS LAST. MySQL has
+      # neither and sorts by whether the value is NULL first.
+      # @param expr [String]
+      # @param direction [String]
+      # @param first [Boolean]
+      # @return [String]
+      def self.relation_order_nulls(expr, direction, first)
+        "#{expr}#{direction} NULLS #{first ? "FIRST" : "LAST"}"
+      end
+
       # Whether a value read from a keyset cursor may be compared with a
       # column of type `type` (Relation#column_type): anything may, since
       # SQLite compares values of different types without an error. MySQL

@@ -24,4 +24,4 @@ ok   a ? takes a list, a Time, a record; an empty list is NULL
 ok   a missing or an unused value raises
 ok   delete_by deletes what where matches, without callbacks
 ok   each condition keeps the column it is about and how many binds it owns
-26 tests, 294 assertions, 0 failures
+26 tests, 295 assertions, 0 failures

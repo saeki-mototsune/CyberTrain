@@ -217,7 +217,7 @@ test "a cursor that is not one of the order's is a client fault" do
 end
 
 test "what a programmer gets wrong is an ArgumentError" do
-  own = "keyset_page: the order must be the table's own columns (order(\"created_at DESC\")), not order_sql"
+  own = "keyset_page: the order must be the table's own columns (order(\"created_at DESC\")), not SQL"
   assert_equal own, assert_raises("ArgumentError") { KeysetRow.all.order_sql("lower(title)").keyset_page }
   assert_equal own, assert_raises("ArgumentError") { KeysetRow.all.order_sql("title DESC").keyset_page }
   assert_equal "keyset_page: order by on a json column (meta) is not supported",

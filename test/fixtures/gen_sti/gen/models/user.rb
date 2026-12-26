@@ -581,6 +581,7 @@ class AdminRelation < Cybertrain::Relation
   def build_record(attrs) = Admin.new(attrs)
   def record_class_name = "Admin"
   def record_class_names__where = ["User", "Admin"]
+  def whole_table__rewrite = Admin.all
   def check_include(path) = AdminRelation.check_include_path(path)
   def join_through(path, kind) = AdminRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -751,6 +752,7 @@ class GuestRelation < Cybertrain::Relation
   def build_record(attrs) = Guest.new(attrs)
   def record_class_name = "Guest"
   def record_class_names__where = ["User", "Guest"]
+  def whole_table__rewrite = Guest.all
   def check_include(path) = GuestRelation.check_include_path(path)
   def join_through(path, kind) = GuestRelation.join_path(path, kind, join_fragments, join_table_names)
 
@@ -894,6 +896,7 @@ class SuperAdminRelation < Cybertrain::Relation
   def build_record(attrs) = SuperAdmin.new(attrs)
   def record_class_name = "SuperAdmin"
   def record_class_names__where = ["User", "Admin", "SuperAdmin"]
+  def whole_table__rewrite = SuperAdmin.all
   def check_include(path) = SuperAdminRelation.check_include_path(path)
   def join_through(path, kind) = SuperAdminRelation.join_path(path, kind, join_fragments, join_table_names)
 

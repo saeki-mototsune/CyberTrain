@@ -106,12 +106,12 @@ module Cybertrain
       @order.split(",").each do |fragment|
         words = fragment.strip.split(" ")
         # set_order and set_order_hash mark each column (OWN); anything else
-        # came from order_sql.
+        # came from order_sql or names a function, a joined table or NULLS.
         own = words.size == 1 || (words.size == 2 && (words[1] == "ASC" || words[1] == "DESC"))
         own = false if own && !words[0].start_with?(OWN + quote)
         unless own
           raise ArgumentError, "keyset_page: the order must be the table's own columns " \
-                               "(order(\"created_at DESC\")), not order_sql"
+                               "(order(\"created_at DESC\")), not SQL"
         end
 
         name = words[0].delete(OWN + quote)

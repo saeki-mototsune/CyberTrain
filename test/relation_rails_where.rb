@@ -515,7 +515,9 @@ test "each condition keeps the column it is about and how many binds it owns" do
   joined = Venue.joins(:events).where(events: { name: "one" })
   assert_equal ["events.name"], joined.where_columns__where
   either = Event.where(id: 1).or(Event.where(id: [2, 3]))
-  assert_equal [[""], [3]], [either.where_columns__where, either.where_bind_counts__where]
+  assert_equal [["id"], [3]], [either.where_columns__where, either.where_bind_counts__where]
+  mixed_or = Event.where(id: 1).or(Event.where(name: "x"))
+  assert_equal [[""], [2]], [mixed_or.where_columns__where, mixed_or.where_bind_counts__where]
   assert_equal [], Event.where(id: 1).or(Event.all).where_columns__where
   paged = Event.where(id: 1..9)
   paged.keyset_page(per: 2)

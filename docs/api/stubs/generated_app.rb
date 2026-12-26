@@ -117,8 +117,10 @@ class Article < Cybertrain::Model
   # Every query method of {ArticleRelation} is also a class method, the same
   # method of `all` (the class extends Cybertrain::RelationDelegation,
   # docs/design.md D137): `where`, `where_like`,
-  # `where_between`, `order`, `order_sql`, `limit`, `offset`, `distinct`,
-  # `none`, `ids`, `find`, `find_by`, `find_by!`, `find_or_create_by`,
+  # `where_between`, `order`, `order_sql`, `reorder`, `in_order_of`,
+  # `rewhere`, `invert_where`, `excluding`, `without`, `unscope`,
+  # `unscoped`, `merge`, `eager_load`, `references`, `limit`, `offset`,
+  # `distinct`, `none`, `ids`, `find`, `find_by`, `find_by!`, `find_or_create_by`,
   # `find_or_initialize_by`, `first`, `last`, `count`, `exists?`,
   # `update_all`, `delete_all`, `destroy_all`, `find_each`, `pluck`,
   # `pick`, `minimum_int`, `minimum_float`, `minimum_time`, `maximum_int`,
@@ -127,8 +129,8 @@ class Article < Cybertrain::Model
   # `maximum_float_sql`, `average_sql`, `having_sql`, `includes`,
   # `preload`, `where_sql`, `pluck_str`, `pluck_int`, `pluck_float`,
   # `count_by`, `count_by_sql`, `sum_int`, `sum_float` and `increment`. Not
-  # delegated: `or` and `not` (they take or follow a relation), `page`, `to_sql`, and
-  # `to_a`, `each`, `size`, `empty?`. The ones documented here are the
+  # delegated: `or` and `not` (they take or follow a relation),
+  # `reverse_order`, `page`, `to_sql`, and `to_a`, `each`, `size`, `empty?`. The ones documented here are the
   # common ones.
   # @see ArticleRelation#where
   # @example
@@ -154,11 +156,10 @@ class Article < Cybertrain::Model
   def self.where_like(column, text) = all.where_like(column, text)
 
   # @see ArticleRelation#order
-  # @param order [String, Symbol, Hash{Symbol => Symbol}] `column [ASC|DESC]`,
-  #   comma-separated, or `{ column: :asc | :desc }`
+  # @param args [Array<String, Symbol, Hash, Cybertrain::SqlLiteral, nil>]
   # @return [ArticleRelation]
   # @api public
-  def self.order(order) = all.order(order)
+  def self.order(*args) = all.order(*args)
 
   # @see ArticleRelation#order_sql
   # @param sql [String] raw ORDER BY text; never request data
@@ -629,29 +630,105 @@ class ArticleRelation < Cybertrain::Relation
   # @api public
   def where_like(column, text) = (add_where_like(column, text); self)
 
-  # Sets the order, replacing any earlier one. Takes only comma-separated
-  # `column [ASC|DESC]` terms (a Symbol is a column name; nil or `""`
-  # removes the order). Request data must go through an allowlist first,
-  # since even a well-formed term can name a column the client must not
-  # sort by.
+  # Orders by the terms given, behind those there are already
+  # ({#reorder} replaces them). A String is a comma-separated list of
+  # `column [ASC|DESC]`; a column may name its table (`articles.title`),
+  # stand in a function of one argument (`LOWER(title)`) and be followed by
+  # `COLLATE name` and `NULLS FIRST` or `NULLS LAST`. A Hash of a joined
+  # table's columns goes under its name or its association's. nil and `""`
+  # add nothing. Request data must go through an allowlist first, since
+  # even a well-formed term can name a column the client must not sort by.
   # @example
-  #   Article.order("created_at DESC, id")
+  #   Article.order(:title, created_at: :desc)
+  #   Article.order("created_at DESC NULLS LAST, id")
   #   SORTS = { "title" => "title", "newest" => "created_at DESC" }
   #   Article.order(SORTS.fetch(params[:sort].to_s, "id"))
-  #   Article.order(created_at: :desc, id: :asc)
-  # @param order [String, Symbol, Hash{Symbol => Symbol}, nil] a Hash maps
-  #   each column to `:asc` or `:desc`
+  #   Article.joins(:comments).order(comments: { id: :desc })
+  #   Article.order(Arel.sql("LENGTH(title) + LENGTH(body)"))
+  # @param args [Array<String, Symbol, Hash, Cybertrain::SqlLiteral, nil>]
   # @return [self]
-  # @raise [ArgumentError] for anything else (`lower(title)`,
-  #   `articles.title`): use {#order_sql} for raw SQL
+  # @raise [ArgumentError] for anything else, and for no argument: mark raw
+  #   SQL with `Arel.sql`, or use {#order_sql}
   # @api public
-  def order(order); end
+  def order(*args) = (add_orders__order(args); self)
 
-  # Sets a raw ORDER BY fragment, replacing any earlier order. Never pass
-  # request data. {#last} reverses it by flipping ASC/DESC around commas,
-  # which can mangle text such as `COALESCE(a, b)`.
+  # {#order}, in place of the order so far; `reorder(nil)` leaves none.
+  # @return [self]
+  # @api public
+  def reorder(*args) = (set_reorder__order(args); self)
+
+  # Turns every term of the order around; by `id` descending without one.
+  # @return [self]
+  # @api public
+  def reverse_order = (set_reversed__order; self)
+
+  # The rows with one of the values in this column, in the order of the
+  # values.
   # @example
-  #   Article.order_sql("lower(title)")
+  #   Article.in_order_of(:status, ["draft", "published"])
+  # @param column [Symbol, String] a column name
+  # @param values [Array]
+  # @param filter [Boolean] false keeps the other rows too, at the end
+  # @return [self]
+  # @raise [ArgumentError] when `column` is not a column of the table
+  # @api public
+  def in_order_of(column, values, filter: true) = (set_in_order_of__order(column, values, filter); self)
+
+  # {#where}, in place of the earlier conditions on the same columns
+  # (conditions written as SQL text stay).
+  # @example
+  #   Article.where(title: "a", body: "b").rewhere(title: "c")
+  # @return [self]
+  # @api public
+  def rewhere(cond, *binds) = (set_rewhere__rewrite(cond, binds); self)
+
+  # Negates the conditions so far, as a whole.
+  # @return [self]
+  # @api public
+  def invert_where = (set_inverted__rewrite; self)
+
+  # Leaves out records, given as records, their ids, Arrays of these or a
+  # relation. `without` is the same.
+  # @example
+  #   Article.excluding(@article).limit(5)
+  # @return [self]
+  # @raise [ArgumentError] for a record or a relation of another model
+  # @api public
+  def excluding(*given) = (add_excluding__rewrite(given); self)
+
+  # Takes parts of the query off: `:where`, `:order`, `:limit`, `:offset`,
+  # `:select`, `:includes`, `:preload`, `:joins`, `:left_outer_joins`,
+  # `:lock`, `:having`, or with `where:` the conditions on those columns.
+  # @example
+  #   Article.recent.unscope(:order, where: :status)
+  # @return [self]
+  # @raise [ArgumentError] for another name
+  # @api public
+  def unscope(*args) = (set_unscope__rewrite(args); self)
+
+  # A new relation of all the model's rows. Takes no block.
+  # @return [ArticleRelation]
+  # @api public
+  def unscoped(&blk); end
+
+  # Adds what another relation asks for. Of the same model: its conditions
+  # replace the ones on the same columns, its limit, offset and lock win, and
+  # its order, select, joins and includes are added. Of another model: its
+  # conditions, joins and order, under its table's name, which a `joins`
+  # has to bring in. A Hash is conditions, as for {#where}.
+  # @example
+  #   Article.joins(:comments).merge(Comment.where(approved: true))
+  # @param other [Cybertrain::Relation, Hash]
+  # @return [self]
+  # @raise [ArgumentError] for a select or includes of another model's, and
+  #   for a second join of a table
+  # @api public
+  def merge(other) = (add_merge__rewrite(other); self)
+
+  # Adds a raw ORDER BY fragment, as `order(Arel.sql(sql))` does. Never pass
+  # request data. {#last} and {#reverse_order} turn it around term by term.
+  # @example
+  #   Article.order_sql("COALESCE(title, body) DESC")
   # @param sql [String]
   # @return [self]
   # @api public
@@ -688,7 +765,8 @@ class ArticleRelation < Cybertrain::Relation
   # {Cybertrain::MissingAttributeError} from its reader and from
   # `read_attribute`, is not in `attributes` / `to_json`, and `save` leaves
   # it as it is stored; `update` / `write_attribute` of it load it. A name
-  # that is not a column raises ArgumentError.
+  # that is not a column raises ArgumentError. A second `select` adds to the
+  # list (`unscope(:select)` empties it).
   # @example
   #   Article.select(:id, :title).order(created_at: :desc).limit(20)
   # @param names [Array<Symbol, String>] column names
@@ -738,6 +816,22 @@ class ArticleRelation < Cybertrain::Relation
   # @return [ArticleRelation]
   # @api public
   def preload(*names) = includes(*names)
+
+  # {#includes}, and a LEFT OUTER JOIN of each association named, so that
+  # {#where} and {#order} may use its table. Each record is loaded once.
+  # @example
+  #   Article.eager_load(:comments).where(comments: { approved: true })
+  # @param names [Array<Symbol, Hash>] a nested name is preloaded, not joined
+  # @return [ArticleRelation]
+  # @raise [ArgumentError] for an unknown or a polymorphic association
+  # @api public
+  def eager_load(*names); end
+
+  # Changes nothing: Rails' hint for `includes`. Use `joins` or
+  # {#eager_load} to name another table in a condition.
+  # @return [self]
+  # @api public
+  def references(*names) = self
 
   # The relation answers `to_a`, `each`, `first`, `last`, `size` and
   # `empty?` from `records` until a chain method changes it: what a

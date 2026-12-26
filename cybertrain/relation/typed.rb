@@ -22,6 +22,9 @@ module Cybertrain
   #     def record_class_name = "Post"
   #     def check_include(path) = PostRelation.check_include_path(path)
   #     def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
+  #
+  # and, for an STI subclass, record_class_names__where and
+  # whole_table__rewrite.
   module TypedRelation
     # `where(hash)`, `where("sql ?", binds)`, `where("sql :name", name: v)`,
     # `where(["sql ?", v])`, and `where` alone for `where.not(...)` (D43).
@@ -32,13 +35,35 @@ module Cybertrain
     def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)
     def or(other) = (merge_or(other); self)
 
-    def order(o)
-      case o
-      when Hash then set_order_hash(o)
-      else set_order(o)
-      end
-      self
+    # `rewhere(title: "x")`: in place of the earlier conditions on title.
+    def rewhere(cond, *binds) = (set_rewhere__rewrite(cond, binds); self)
+    def invert_where = (set_inverted__rewrite; self)
+    # `excluding(post, other)`, `excluding(posts)`, `excluding(5)`.
+    def excluding(*given) = (add_excluding__rewrite(given); self)
+    def without(*given) = (add_excluding__rewrite(given); self)
+
+    # `order(:title, id: :desc)`, added to the order there is; `reorder`
+    # replaces it.
+    def order(*args) = (add_orders__order(args); self)
+    def reorder(*args) = (set_reorder__order(args); self)
+    def reverse_order = (set_reversed__order; self)
+    def in_order_of(column, values, filter: true) = (set_in_order_of__order(column, values, filter); self)
+    # `unscope(:order, where: :title)`.
+    def unscope(*args) = (set_unscope__rewrite(args); self)
+    # A relation of a model or a Hash of conditions.
+    def merge(other) = (add_merge__rewrite(other); self)
+
+    # A new relation of all the model's rows: there is no default_scope to
+    # take off.
+    def unscoped(&blk)
+      raise ArgumentError, "unscoped takes no block: call the query on what it answers" unless blk.nil?
+
+      whole_table__rewrite
     end
+
+    # Every row of the model; an STI subclass's generated Relation overrides
+    # it with its own class's (D164).
+    def whole_table__rewrite = same_relation
 
     def order_sql(s) = (add_order_sql(s); self)
     def limit(n) = (set_limit(n); self)
@@ -76,6 +101,22 @@ module Cybertrain
     end
 
     def preload(*names) = includes(*names)
+
+    # includes, with a LEFT OUTER JOIN of each first-level association, so
+    # that conditions and the order may name its table.
+    def eager_load(*names)
+      Cybertrain::Relation.include_spec_paths(names).each { |path| check_include(path) }
+      add_eager_joins__rewrite(names)
+      includes(*names)
+      self
+    end
+
+    # Rails' hint for includes; joins and eager_load say it here.
+    def references(*names)
+      raise ArgumentError, "references: name at least one table" if names.empty?
+
+      self
+    end
 
     # Preloads the nested paths of an `includes` on records another
     # relation loaded (D95).
@@ -350,6 +391,17 @@ module Cybertrain
     def where_between(...) = all.where_between(...)
     def order(...) = all.order(...)
     def order_sql(...) = all.order_sql(...)
+    def reorder(...) = all.reorder(...)
+    def in_order_of(...) = all.in_order_of(...)
+    def rewhere(...) = all.rewhere(...)
+    def invert_where(...) = all.invert_where(...)
+    def excluding(...) = all.excluding(...)
+    def without(...) = all.without(...)
+    def unscope(...) = all.unscope(...)
+    def unscoped(...) = all.unscoped(...)
+    def merge(...) = all.merge(...)
+    def eager_load(...) = all.eager_load(...)
+    def references(...) = all.references(...)
     def limit(...) = all.limit(...)
     def offset(...) = all.offset(...)
     def distinct(...) = all.distinct(...)

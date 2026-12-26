@@ -522,6 +522,7 @@ module Cybertrain
         src << "  def record_class_name = \"#{model}\"\n"
         unless chain.empty?
           src << "  def record_class_names__where = [#{chain.map { |n| "\"#{n}\"" }.join(", ")}]\n"
+          src << "  def whole_table__rewrite = #{model}.all\n"
         end
         src << "  def check_include(path) = #{model}Relation.check_include_path(path)\n"
         src << "  def join_through(path, kind) = #{model}Relation.join_path(path, kind, join_fragments, join_table_names)\n"
@@ -874,8 +875,9 @@ module Cybertrain
       # (a Relation's pager), `to_sql`, and the Array-like readers `to_a`,
       # `each`, `size`, `empty?`, which Rails' model class does not answer
       # either.
-      DELEGATED = %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
-                     delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
+      DELEGATED = %w[where where_like where_between order order_sql reorder in_order_of
+                     rewhere invert_where excluding without unscope unscoped merge eager_load references
+                     limit offset distinct none select ids find find_by find_by! delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
                      destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
                      maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                      maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by

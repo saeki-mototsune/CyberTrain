@@ -106,10 +106,12 @@ module Cybertrain
         list.join(", ")
       when Relation
         inner = value.subquery_sql__where
-        Relation.append_binds(out, value.binds)
+        Relation.append_binds(out, value.subquery_binds__where)
         inner
       when Range
         raise ArgumentError, "where: a Range is no value of a placeholder; compare its two ends"
+      when SqlLiteral
+        raise ArgumentError, "where: Arel.sql is no value of a placeholder; write it in the text"
       when Model
         # An unsaved record has no id: NULL, which nothing equals.
         out << (value.id == 0 ? nil : value.id)

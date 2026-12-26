@@ -1975,13 +1975,14 @@ test "order validates its columns and quotes them" do
   assert_equal Post.order("title").to_sql, Post.order(:title).to_sql
   assert_equal 'SELECT * FROM `posts` ORDER BY `title`', Post.order(:title).to_sql
   assert_equal 'SELECT * FROM `posts`', Post.order(nil).to_sql
-  ["title; DROP TABLE posts", "title DESC; DROP", "lower(title)", "title, ", ",title", "title DESCX",
-   "title DESC id", "1title", "posts.title", "title--"].each do |bad|
+  ["title; DROP TABLE posts", "title DESC; DROP", "lower(title, 1)", "title, ", ",title", "title DESCX",
+   "title DESC id", "1title", "a.b.title", "title--"].each do |bad|
     message = assert_raises("ArgumentError") { Post.order(bad) }
-    assert message.include?("order_sql"), "message for #{bad} should point to order_sql"
+    assert message.include?("order(Arel.sql("), "message for #{bad} should point to Arel.sql"
     assert message.include?("is not `column [ASC|DESC]`")
   end
-  assert_equal "order: \"title; DROP TABLE posts\" is not `column [ASC|DESC]` (use order_sql for raw SQL)",
+  assert_equal "order: \"title; DROP TABLE posts\" is not `column [ASC|DESC]` " \
+               "(mark raw SQL as such: order(Arel.sql(\"...\")))",
                assert_raises("ArgumentError") { Post.order("title; DROP TABLE posts") }
   # The term is shown escaped: a decoded newline in it (?sort=a%0Ab) cannot
   # forge a second log line or body line.
@@ -1997,8 +1998,8 @@ end
 
 test "reverse_order flips quoted order terms (used by last)" do
   reset_tables
-  assert_equal "`title` ASC, `id` DESC", Cybertrain::Relation.reverse_order("`title` DESC, `id`")
-  assert_equal "`a` DESC", Cybertrain::Relation.reverse_order("`a` ASC")
+  assert_equal "`title` ASC, `id` DESC", Cybertrain::Relation.reversed__order("`title` DESC, `id`")
+  assert_equal "`a` DESC", Cybertrain::Relation.reversed__order("`a` ASC")
   ["Bravo", "Alpha", "Charlie"].each { |t| Post.create(title: t) }
   assert_equal "Alpha", Post.order("title DESC").last.title
   assert_equal "Charlie", Post.order("title").last.title
