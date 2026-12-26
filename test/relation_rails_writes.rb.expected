@@ -10,6 +10,8 @@ ok   find_or_create_by answers an invalid record unsaved; the bang raises
 ok   create_or_find_by answers the row that a unique index protects
 ok   create_or_find_by inside a transaction loses its insert alone
 ok   find_or_create_by that loses a race answers the winner's row
+ok   a write of another process waits for one with a uniqueness validation, instead of locking it out
+ok   what finds or creates takes a Hash, whether the row is there or not
 ok   first_or_create, first_or_create! and first_or_initialize
 ok   a record made for an id keeps it, so the next call finds it
 ok   what a new record starts with follows the relation
@@ -27,4 +29,4 @@ ok   in_batches.each_record goes by id, down with order: :desc
 ok   in_batches.each_with_index and map
 ok   a walk in batches says once that it leaves the order out
 ok   sanitize_sql_like, sanitize_sql_array and sanitize_sql
-29 tests, 353 assertions, 0 failures
+31 tests, 374 assertions, 0 failures

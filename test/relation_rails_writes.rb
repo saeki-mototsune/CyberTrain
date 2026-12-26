@@ -83,6 +83,38 @@ def rival(sql)
   conn.close
 end
 
+# SQL a rival commits as soon as the next film is built, that is after
+# find_or_create_by found none and before its transaction begins.
+BEFORE_BEGIN = Array.new(0) { "" }
+
+class FilmRelation
+  def build_record(attrs)
+    rival(BEFORE_BEGIN.shift.to_s) unless BEFORE_BEGIN.empty?
+    Film.new(attrs)
+  end
+end
+
+# SQL a rival tries between the validations of an article and its INSERT,
+# without waiting for a lock, and what became of it.
+BEFORE_INSERT = Array.new(0) { "" }
+RIVALS = Array.new(0) { "" }
+
+def rival_now(sql)
+  conn = Cybertrain::DB::Connection.new(DB_PATH)
+  conn.exec_script("PRAGMA busy_timeout = 0")
+  begin
+    conn.exec_script(sql)
+    RIVALS << "committed"
+  rescue Cybertrain::DB::Error => e
+    RIVALS << (e.message.include?("locked") ? "locked" : e.message)
+  end
+  conn.close
+end
+
+class Article
+  before_save { |_article| rival_now(BEFORE_INSERT.shift.to_s) unless BEFORE_INSERT.empty? }
+end
+
 def film_ids(films) = films.map { |f| f.id }
 
 def refused(expected, &blk)
@@ -269,16 +301,43 @@ end
 
 test "find_or_create_by that loses a race answers the winner's row" do
   reset!
-  found = Film.find_or_create_by(title: "Race") do |f|
-    f.year = 1
-    rival("INSERT INTO films (title, year) VALUES ('Race', 1977)")
-  end
+  BEFORE_BEGIN << "INSERT INTO films (title, year) VALUES ('Race', 1977)"
+  found = Film.find_or_create_by(title: "Race") { |f| f.year = 1 }
   assert_equal [1977, false], [found.year, found.new_record?]
-  strict = Film.find_or_create_by!(title: "Race2") do |f|
-    rival("INSERT INTO films (title, year) VALUES ('Race2', 1978)")
-  end
-  assert_equal 1978, strict.year
-  assert_equal 6, Film.count
+  BEFORE_BEGIN << "INSERT INTO films (title, year) VALUES ('Race2', 1978)"
+  assert_equal 1978, Film.find_or_create_by!(title: "Race2").year
+  assert_equal [6, 0], [Film.count, BEFORE_BEGIN.size]
+end
+
+test "a write of another process waits for one with a uniqueness validation, instead of locking it out" do
+  reset!
+  RIVALS.clear
+  studio = "INSERT INTO studios (name) VALUES ('Rival')"
+  body = "long enough to be valid"
+  BEFORE_INSERT << studio
+  assert_equal false, Article.find_or_create_by(title: "One") { |a| a.body = body }.new_record?
+  BEFORE_INSERT << studio
+  assert_equal false, Article.find_or_create_by!(title: "Two") { |a| a.body = body }.new_record?
+  BEFORE_INSERT << studio
+  assert_equal false, Article.create_or_find_by(title: "Three", body: body).new_record?
+  BEFORE_INSERT << studio
+  assert_equal false, Article.create_or_find_by!(title: "Four", body: body).new_record?
+  assert_equal ["locked", "locked", "locked", "locked"], RIVALS
+  assert_equal [4, 2], [Article.count, Studio.count]
+  # The validation sees the row there is, as in Rails.
+  assert_equal [true, true], [Article.create_or_find_by(title: "One", body: body).new_record?, Article.count == 4]
+  assert_raises("Cybertrain::RecordInvalid") { Article.create_or_find_by!(title: "One", body: body) }
+end
+
+test "what finds or creates takes a Hash, whether the row is there or not" do
+  reset!
+  refused("find_or_create_by takes a Hash of attributes") { Film.find_or_create_by("title = 'Alpha'") }
+  refused("find_or_create_by takes a Hash of attributes") { Film.find_or_create_by("title = 'Nope'") }
+  refused("find_or_create_by! takes a Hash of attributes") { Film.find_or_create_by!(["title = ?", "Alpha"]) }
+  refused("find_or_initialize_by takes a Hash of attributes") { Film.find_or_initialize_by("title = 'Alpha'") }
+  refused("create_or_find_by takes a Hash of attributes") { Film.create_or_find_by("title = 'Alpha'") }
+  refused("create_or_find_by! takes a Hash of attributes") { Film.create_or_find_by!(nil) }
+  assert_equal 4, Film.count
 end
 
 test "first_or_create, first_or_create! and first_or_initialize" do

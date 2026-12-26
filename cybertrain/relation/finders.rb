@@ -58,6 +58,14 @@ module Cybertrain
       end
     end
 
+    # What finds or creates builds a record from its condition.
+    def self.check_attributes__find(method, cond)
+      case cond
+      when Hash then nil
+      else raise ArgumentError, "#{method} takes a Hash of attributes"
+      end
+    end
+
     # The id a new record is asked to have, nil for none.
     def self.given_id__write(attrs, conditions)
       attrs.each { |name, value| return value if name.to_s == "id" }
@@ -223,6 +231,7 @@ module Cybertrain
     # the ones given, as in Rails; a block gets it before it is saved.
 
     def find_or_initialize_by(cond, &blk)
+      Cybertrain::Relation.check_attributes__find("find_or_initialize_by", cond)
       rec = copied__write.find_by(cond)
       return rec unless rec.nil?
 
@@ -250,6 +259,7 @@ module Cybertrain
     # index refuses this INSERT and that row is answered
     # (create_or_find__write).
     def find_or_create_by(cond, &blk)
+      Cybertrain::Relation.check_attributes__find("find_or_create_by", cond)
       rec = copied__write.find_by(cond)
       return rec unless rec.nil?
 
@@ -257,6 +267,7 @@ module Cybertrain
     end
 
     def find_or_create_by!(cond, &blk)
+      Cybertrain::Relation.check_attributes__find("find_or_create_by!", cond)
       rec = copied__write.find_by(cond)
       return rec unless rec.nil?
 
@@ -264,18 +275,27 @@ module Cybertrain
     end
 
     # Creates first and finds when a unique index refuses the row.
-    def create_or_find_by(cond, &blk) = create_or_find__write(cond, false, blk)
-    def create_or_find_by!(cond, &blk) = create_or_find__write(cond, true, blk)
+    def create_or_find_by(cond, &blk)
+      Cybertrain::Relation.check_attributes__find("create_or_find_by", cond)
+      create_or_find__write(cond, false, blk)
+    end
+
+    def create_or_find_by!(cond, &blk)
+      Cybertrain::Relation.check_attributes__find("create_or_find_by!", cond)
+      create_or_find__write(cond, true, blk)
+    end
 
     # The insert runs in a savepoint when a transaction is open, so that
     # transaction goes on after a refused one. The row is then read with
     # FOR UPDATE: on MySQL a plain read in a transaction would not see what
-    # was committed after its first.
+    # was committed after its first. On SQLite the write lock is taken at
+    # BEGIN: a uniqueness validation reads first, and the INSERT of a
+    # transaction that has read fails for good once another process commits.
     def create_or_find__write(cond, strict, blk)
       rec = build_given_id__write(cond)
       lost = false
       begin
-        Cybertrain::DB.transaction(requires_new: true) do |_c|
+        Cybertrain::DB.transaction(immediate: true, requires_new: true) do |_c|
           blk.call(rec) unless blk.nil?
           save_built__write(rec, strict)
           nil
