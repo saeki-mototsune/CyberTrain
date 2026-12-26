@@ -6,7 +6,6 @@ class ArticleRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Article.new }
   def record_column_names = Article.column_names
   def same_relation = ArticleRelation.new(@table)
-  def create_record(attrs) = Article.create(attrs)
   def build_record(attrs) = Article.new(attrs)
   def record_class_name = "Article"
   def check_include(path) = ArticleRelation.check_include_path(path)

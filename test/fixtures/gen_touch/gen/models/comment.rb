@@ -6,7 +6,6 @@ class CommentRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Comment.new }
   def record_column_names = Comment.column_names
   def same_relation = CommentRelation.new(@table)
-  def create_record(attrs) = Comment.create(attrs)
   def build_record(attrs) = Comment.new(attrs)
   def record_class_name = "Comment"
   def check_include(path) = CommentRelation.check_include_path(path)

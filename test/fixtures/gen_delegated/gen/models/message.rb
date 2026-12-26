@@ -6,7 +6,6 @@ class MessageRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Message.new }
   def record_column_names = Message.column_names
   def same_relation = MessageRelation.new(@table)
-  def create_record(attrs) = Message.create(attrs)
   def build_record(attrs) = Message.new(attrs)
   def record_class_name = "Message"
   def check_include(path) = MessageRelation.check_include_path(path)

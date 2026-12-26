@@ -668,6 +668,21 @@ module Cybertrain
       cells
     end
 
+    # A bulk write's row, and its rows, for the STI class `name`: its `type`
+    # is the class unless the row says another.
+    def self.sti_row__bulk(row, name)
+      cells = Model.bulk_cells(row)
+      cells["type"] = name unless cells.key?("type")
+      cells
+    end
+
+    def self.sti_rows__bulk(rows, name)
+      out = [Model.bulk_empty_row]
+      out.clear
+      rows.each { |row| out << Model.sti_row__bulk(row, name) }
+      out
+    end
+
     # The conflict clause of a bulk statement (the adapter's
     # DB::Dialect.bulk_writes_ignore_tail / bulk_writes_upsert_sql, which on
     # MySQL checks `targets` against `table`'s unique keys over `c`; "" for

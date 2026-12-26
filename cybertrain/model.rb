@@ -82,8 +82,8 @@ module Cybertrain
   # Associations come from the schema's foreign keys and from
   # {.has_many} / {.has_one} / {.belongs_to} lines in the app/models file.
   #
-  # Not available (compared with ActiveRecord): `eager_load`
-  # (`includes` and `joins` are), `inverse_of`, around callbacks,
+  # Not available (compared with ActiveRecord): `inverse_of`, around
+  # callbacks,
   # a one-column `pluck` (relations have `pluck_str` /
   # `pluck_int` / `pluck_float`; `pluck` takes two or more columns), a
   # polymorphic `sum` / `minimum` / `maximum` (they come typed: `sum_int`,

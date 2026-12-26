@@ -6,7 +6,6 @@ class GadgetRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Gadget.new }
   def record_column_names = Gadget.column_names
   def same_relation = GadgetRelation.new(@table)
-  def create_record(attrs) = Gadget.create(attrs)
   def build_record(attrs) = Gadget.new(attrs)
   def record_class_name = "Gadget"
   def check_include(path) = GadgetRelation.check_include_path(path)

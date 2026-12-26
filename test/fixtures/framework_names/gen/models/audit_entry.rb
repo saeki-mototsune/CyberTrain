@@ -6,7 +6,6 @@ class AuditEntryRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { AuditEntry.new }
   def record_column_names = AuditEntry.column_names
   def same_relation = AuditEntryRelation.new(@table)
-  def create_record(attrs) = AuditEntry.create(attrs)
   def build_record(attrs) = AuditEntry.new(attrs)
   def record_class_name = "AuditEntry"
   def check_include(path) = AuditEntryRelation.check_include_path(path)

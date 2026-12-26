@@ -7,7 +7,6 @@ class UserRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { User.new }
   def record_column_names = User.column_names
   def same_relation = UserRelation.new(@table)
-  def create_record(attrs) = User.create(attrs)
   def build_record(attrs) = User.new(attrs)
   def record_class_name = "User"
   def check_include(path) = UserRelation.check_include_path(path)

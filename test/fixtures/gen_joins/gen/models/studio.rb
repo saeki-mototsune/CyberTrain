@@ -6,7 +6,6 @@ class StudioRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Studio.new }
   def record_column_names = Studio.column_names
   def same_relation = StudioRelation.new(@table)
-  def create_record(attrs) = Studio.create(attrs)
   def build_record(attrs) = Studio.new(attrs)
   def record_class_name = "Studio"
   def check_include(path) = StudioRelation.check_include_path(path)

@@ -6,7 +6,6 @@ class CommitNoteRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { CommitNote.new }
   def record_column_names = CommitNote.column_names
   def same_relation = CommitNoteRelation.new(@table)
-  def create_record(attrs) = CommitNote.create(attrs)
   def build_record(attrs) = CommitNote.new(attrs)
   def record_class_name = "CommitNote"
   def check_include(path) = CommitNoteRelation.check_include_path(path)

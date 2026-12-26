@@ -6,7 +6,6 @@ class SlotRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Slot.new }
   def record_column_names = Slot.column_names
   def same_relation = SlotRelation.new(@table)
-  def create_record(attrs) = Slot.create(attrs)
   def build_record(attrs) = Slot.new(attrs)
   def record_class_name = "Slot"
   def check_include(path) = SlotRelation.check_include_path(path)

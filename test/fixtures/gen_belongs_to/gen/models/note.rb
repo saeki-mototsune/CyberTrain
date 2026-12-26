@@ -6,7 +6,6 @@ class NoteRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Note.new }
   def record_column_names = Note.column_names
   def same_relation = NoteRelation.new(@table)
-  def create_record(attrs) = Note.create(attrs)
   def build_record(attrs) = Note.new(attrs)
   def record_class_name = "Note"
   def check_include(path) = NoteRelation.check_include_path(path)

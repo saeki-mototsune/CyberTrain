@@ -6,7 +6,6 @@ class RoomRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Room.new }
   def record_column_names = Room.column_names
   def same_relation = RoomRelation.new(@table)
-  def create_record(attrs) = Room.create(attrs)
   def build_record(attrs) = Room.new(attrs)
   def record_class_name = "Room"
   def check_include(path) = RoomRelation.check_include_path(path)

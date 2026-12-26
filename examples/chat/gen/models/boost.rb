@@ -6,7 +6,6 @@ class BoostRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Boost.new }
   def record_column_names = Boost.column_names
   def same_relation = BoostRelation.new(@table)
-  def create_record(attrs) = Boost.create(attrs)
   def build_record(attrs) = Boost.new(attrs)
   def record_class_name = "Boost"
   def check_include(path) = BoostRelation.check_include_path(path)

@@ -111,6 +111,26 @@ test "a subclass runs the table model's validations, then its own" do
   assert Admin.new(name: "admin", level: 1).valid?
 end
 
+test "the bulk writes of a subclass fill in its type; one that is given stays" do
+  made = Admin.insert_all([{ name: "b1", level: 1 }, { name: "b2", level: 2 }])
+  assert_equal ["b1:admin", "b2:admin"], names(User.where(id: made.map { |row| row["id"] }).order(:id))
+  SuperAdmin.insert({ name: "b3" })
+  Guest.insert!({ name: "b4", type: "Admin" })
+  Guest.insert_all!([{ "name" => "b5", "type" => nil }])
+  Guest.upsert_all([{ name: "b6" }])
+  Admin.upsert({ name: "b7" })
+  Admin.upsert({ name: "b8", created_at: Time.at(0), updated_at: Time.at(0) }, conflict: [:id])
+  User.insert({ name: "b9" })
+  assert_equal ["b3:super admin", "b4:admin", "b5:user", "b6:guest", "b7:admin", "b8:admin", "b9:user"],
+               names(User.where(name: %w[b3 b4 b5 b6 b7 b8 b9]).order(:name))
+  assert_nil User.find_by!(name: "b9").type
+  # A row that is there takes the type too.
+  uma = User.find_by!(name: "b9")
+  Guest.upsert({ id: uma.id, name: "b9" })
+  assert_equal ["b9:guest"], names(User.where(id: uma.id))
+  User.where_like(:name, "b").delete_all
+end
+
 test "the table model's associations work on a subclass" do
   ada = Admin.find_by!(name: "Ada")
   Note.create!(user_id: ada.id, body: "hi")

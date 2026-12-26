@@ -6,7 +6,6 @@ class PostRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Post.new }
   def record_column_names = Post.column_names
   def same_relation = PostRelation.new(@table)
-  def create_record(attrs) = Post.create(attrs)
   def build_record(attrs) = Post.new(attrs)
   def record_class_name = "Post"
   def check_include(path) = PostRelation.check_include_path(path)

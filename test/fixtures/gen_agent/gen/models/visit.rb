@@ -6,7 +6,6 @@ class VisitRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Visit.new }
   def record_column_names = Visit.column_names
   def same_relation = VisitRelation.new(@table)
-  def create_record(attrs) = Visit.create(attrs)
   def build_record(attrs) = Visit.new(attrs)
   def record_class_name = "Visit"
   def check_include(path) = VisitRelation.check_include_path(path)

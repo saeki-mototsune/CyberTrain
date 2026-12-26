@@ -222,6 +222,8 @@ module Cybertrain
         src << "    rec.save!\n"
         src << "    rec\n"
         src << "  end\n"
+        src << "\n"
+        src << emit_sti_bulk_writes(sub.chain[0], name, table, validated.enums).chomp
         unless sub.view_methods.empty?
           src << "\n"
           src << "  def call_view_method(name)\n"
@@ -517,7 +519,6 @@ module Cybertrain
         src << "  def empty_records = Array.new(0) { #{model}.new }\n"
         src << "  def record_column_names = #{model}.column_names\n"
         src << "  def same_relation = #{model}Relation.new(@table)\n"
-        src << "  def create_record(attrs) = #{model}.create(attrs)\n"
         src << "  def build_record(attrs) = #{model}.new(attrs)\n"
         src << "  def record_class_name = \"#{model}\"\n"
         unless chain.empty?
@@ -941,8 +942,27 @@ module Cybertrain
         rows = enums.empty? ? "rows" : "#{model}.enum_rows(rows)"
         attrs = enums.empty? ? "attrs" : "#{model}.enum_row(attrs)"
         src << EnumEmitter.enum_bulk_methods(model, enums)
-        head = "    Cybertrain::Model.insert_all_into(\"#{table.name}\", #{rows}, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,\n"
+        src << emit_bulk_methods(table, rows, attrs, "COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS")
+        src
+      end
+
+      # The bulk writes of an STI subclass: the table's model's, whose rows
+      # get the class's name as their `type` unless they have one, as in
+      # Rails (InsertAll#resolve_sti).
+      def self.emit_sti_bulk_writes(model, name, table, enums)
+        rows = "Cybertrain::Model.sti_rows__bulk(rows, \"#{name}\")"
+        attrs = "Cybertrain::Model.sti_row__bulk(attrs, \"#{name}\")"
+        rows = "#{model}.enum_rows(#{rows})" unless enums.empty?
+        attrs = "#{model}.enum_row(#{attrs})" unless enums.empty?
+        emit_bulk_methods(table, rows, attrs, "#{model}::COLUMN_TYPES, #{model}::DECIMAL_SCALES, #{model}::ENCRYPTED_COLUMNS")
+      end
+
+      # insert_all, insert_all!, upsert_all and upsert, given the source of
+      # their rows and of the table's three constants.
+      def self.emit_bulk_methods(table, rows, attrs, constants)
+        head = "    Cybertrain::Model.insert_all_into(\"#{table.name}\", #{rows}, #{constants},\n"
         pad = "                                      "
+        src = +""
         src << "  def self.insert_all(rows, returning: [:id], record_timestamps: true)\n"
         src << head << pad << "returning, record_timestamps, :nothing, nil, nil)\n"
         src << "  end\n"
@@ -957,7 +977,7 @@ module Cybertrain
         src << "\n"
         src << "  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)\n"
         src << "    Cybertrain::Model.upsert_row__bulk(\"#{table.name}\", #{attrs}, conflict, update, unique_by, update_only,\n"
-        src << "                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)\n"
+        src << "                                       record_timestamps, #{constants})\n"
         src << "  end\n"
         src << "\n"
         src

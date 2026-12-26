@@ -6,7 +6,6 @@ class MemoRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Memo.new }
   def record_column_names = Memo.column_names
   def same_relation = MemoRelation.new(@table)
-  def create_record(attrs) = Memo.create(attrs)
   def build_record(attrs) = Memo.new(attrs)
   def record_class_name = "Memo"
   def check_include(path) = MemoRelation.check_include_path(path)

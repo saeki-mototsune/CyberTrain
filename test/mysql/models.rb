@@ -502,7 +502,7 @@ class UserRelation < Cybertrain::Relation
   end
 
   def where(h) = (add_where(h); self)
-  def order(o) = (set_order_hash(o); self)
+  def order(o) = (set_order(o); self)
   def limit(n) = (set_limit(n); self)
 
   def includes(*names)
@@ -760,7 +760,7 @@ end
 
 class ProfileRelation < Cybertrain::Relation
   def where(h) = (add_where(h); self)
-  def order(o) = (set_order_hash(o); self)
+  def order(o) = (set_order(o); self)
   def limit(n) = (set_limit(n); self)
 
   def to_a
@@ -888,7 +888,7 @@ class NoteRelation < Cybertrain::Relation
   end
 
   def where(h) = (add_where(h); self)
-  def order(o) = (set_order_hash(o); self)
+  def order(o) = (set_order(o); self)
   def limit(n) = (set_limit(n); self)
 
   def includes(*names)
@@ -1093,7 +1093,7 @@ end
 
 class TaskRelation < Cybertrain::Relation
   def where(h) = (add_where(h); self)
-  def order(o) = (set_order_hash(o); self)
+  def order(o) = (set_order(o); self)
   def limit(n) = (set_limit(n); self)
 
   def to_a
@@ -1215,7 +1215,7 @@ end
 
 class AuditRelation < Cybertrain::Relation
   def where(h) = (add_where(h); self)
-  def order(o) = (set_order_hash(o); self)
+  def order(o) = (set_order(o); self)
   def limit(n) = (set_limit(n); self)
 
   def to_a

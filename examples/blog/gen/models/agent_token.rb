@@ -6,7 +6,6 @@ class AgentTokenRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { AgentToken.new }
   def record_column_names = AgentToken.column_names
   def same_relation = AgentTokenRelation.new(@table)
-  def create_record(attrs) = AgentToken.create(attrs)
   def build_record(attrs) = AgentToken.new(attrs)
   def record_class_name = "AgentToken"
   def check_include(path) = AgentTokenRelation.check_include_path(path)

@@ -6,7 +6,6 @@ class BinRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Bin.new }
   def record_column_names = Bin.column_names
   def same_relation = BinRelation.new(@table)
-  def create_record(attrs) = Bin.create(attrs)
   def build_record(attrs) = Bin.new(attrs)
   def record_class_name = "Bin"
   def check_include(path) = BinRelation.check_include_path(path)

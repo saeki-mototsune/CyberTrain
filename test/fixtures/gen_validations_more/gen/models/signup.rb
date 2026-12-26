@@ -6,7 +6,6 @@ class SignupRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Signup.new }
   def record_column_names = Signup.column_names
   def same_relation = SignupRelation.new(@table)
-  def create_record(attrs) = Signup.create(attrs)
   def build_record(attrs) = Signup.new(attrs)
   def record_class_name = "Signup"
   def check_include(path) = SignupRelation.check_include_path(path)

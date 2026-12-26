@@ -6,7 +6,6 @@ class PhotoRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Photo.new }
   def record_column_names = Photo.column_names
   def same_relation = PhotoRelation.new(@table)
-  def create_record(attrs) = Photo.create(attrs)
   def build_record(attrs) = Photo.new(attrs)
   def record_class_name = "Photo"
   def check_include(path) = PhotoRelation.check_include_path(path)

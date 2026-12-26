@@ -7,7 +7,6 @@ class LedgerEntryRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { LedgerEntry.new }
   def record_column_names = LedgerEntry.column_names
   def same_relation = LedgerEntryRelation.new(@table)
-  def create_record(attrs) = LedgerEntry.create(attrs)
   def build_record(attrs) = LedgerEntry.new(attrs)
   def record_class_name = "LedgerEntry"
   def check_include(path) = LedgerEntryRelation.check_include_path(path)

@@ -6,7 +6,6 @@ class TaskRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Task.new }
   def record_column_names = Task.column_names
   def same_relation = TaskRelation.new(@table)
-  def create_record(attrs) = Task.create(attrs)
   def build_record(attrs) = Task.new(attrs)
   def record_class_name = "Task"
   def check_include(path) = TaskRelation.check_include_path(path)

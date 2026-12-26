@@ -6,7 +6,6 @@ class BadgeRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Badge.new }
   def record_column_names = Badge.column_names
   def same_relation = BadgeRelation.new(@table)
-  def create_record(attrs) = Badge.create(attrs)
   def build_record(attrs) = Badge.new(attrs)
   def record_class_name = "Badge"
   def check_include(path) = BadgeRelation.check_include_path(path)

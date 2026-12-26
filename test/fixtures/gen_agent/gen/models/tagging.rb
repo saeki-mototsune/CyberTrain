@@ -6,7 +6,6 @@ class TaggingRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Tagging.new }
   def record_column_names = Tagging.column_names
   def same_relation = TaggingRelation.new(@table)
-  def create_record(attrs) = Tagging.create(attrs)
   def build_record(attrs) = Tagging.new(attrs)
   def record_class_name = "Tagging"
   def check_include(path) = TaggingRelation.check_include_path(path)

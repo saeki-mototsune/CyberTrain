@@ -6,7 +6,6 @@ class UserRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { User.new }
   def record_column_names = User.column_names
   def same_relation = UserRelation.new(@table)
-  def create_record(attrs) = User.create(attrs)
   def build_record(attrs) = User.new(attrs)
   def record_class_name = "User"
   def check_include(path) = UserRelation.check_include_path(path)
@@ -585,7 +584,6 @@ class AdminRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Admin.new }
   def record_column_names = Admin.column_names
   def same_relation = AdminRelation.new(@table)
-  def create_record(attrs) = Admin.create(attrs)
   def build_record(attrs) = Admin.new(attrs)
   def record_class_name = "Admin"
   def record_class_names__where = ["User", "Admin"]
@@ -726,6 +724,26 @@ class Admin < User
     rec
   end
 
+  def self.insert_all(rows, returning: [:id], record_timestamps: true)
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.sti_rows__bulk(rows, "Admin"), User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                      returning, record_timestamps, :nothing, nil, nil)
+  end
+
+  def self.insert_all!(rows, returning: [:id], record_timestamps: true)
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.sti_rows__bulk(rows, "Admin"), User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                      returning, record_timestamps, :raise, nil, nil)
+  end
+
+  def self.upsert_all(rows, unique_by: [:id], update_only: nil, returning: [:id], record_timestamps: true)
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.sti_rows__bulk(rows, "Admin"), User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                      returning, record_timestamps, :update, unique_by, update_only)
+  end
+
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("users", Cybertrain::Model.sti_row__bulk(attrs, "Admin"), conflict, update, unique_by, update_only,
+                                       record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS)
+  end
+
   def call_view_method(name)
     case name
     when :can_moderate? then self.can_moderate?
@@ -756,7 +774,6 @@ class GuestRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Guest.new }
   def record_column_names = Guest.column_names
   def same_relation = GuestRelation.new(@table)
-  def create_record(attrs) = Guest.create(attrs)
   def build_record(attrs) = Guest.new(attrs)
   def record_class_name = "Guest"
   def record_class_names__where = ["User", "Guest"]
@@ -891,6 +908,26 @@ class Guest < User
     rec.save!
     rec
   end
+
+  def self.insert_all(rows, returning: [:id], record_timestamps: true)
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.sti_rows__bulk(rows, "Guest"), User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                      returning, record_timestamps, :nothing, nil, nil)
+  end
+
+  def self.insert_all!(rows, returning: [:id], record_timestamps: true)
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.sti_rows__bulk(rows, "Guest"), User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                      returning, record_timestamps, :raise, nil, nil)
+  end
+
+  def self.upsert_all(rows, unique_by: [:id], update_only: nil, returning: [:id], record_timestamps: true)
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.sti_rows__bulk(rows, "Guest"), User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                      returning, record_timestamps, :update, unique_by, update_only)
+  end
+
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("users", Cybertrain::Model.sti_row__bulk(attrs, "Guest"), conflict, update, unique_by, update_only,
+                                       record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS)
+  end
 end
 
 class SuperAdminRelation < Cybertrain::Relation
@@ -900,7 +937,6 @@ class SuperAdminRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { SuperAdmin.new }
   def record_column_names = SuperAdmin.column_names
   def same_relation = SuperAdminRelation.new(@table)
-  def create_record(attrs) = SuperAdmin.create(attrs)
   def build_record(attrs) = SuperAdmin.new(attrs)
   def record_class_name = "SuperAdmin"
   def record_class_names__where = ["User", "Admin", "SuperAdmin"]
@@ -1036,5 +1072,25 @@ class SuperAdmin < Admin
     rec = SuperAdmin.new(attrs)
     rec.save!
     rec
+  end
+
+  def self.insert_all(rows, returning: [:id], record_timestamps: true)
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.sti_rows__bulk(rows, "SuperAdmin"), User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                      returning, record_timestamps, :nothing, nil, nil)
+  end
+
+  def self.insert_all!(rows, returning: [:id], record_timestamps: true)
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.sti_rows__bulk(rows, "SuperAdmin"), User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                      returning, record_timestamps, :raise, nil, nil)
+  end
+
+  def self.upsert_all(rows, unique_by: [:id], update_only: nil, returning: [:id], record_timestamps: true)
+    Cybertrain::Model.insert_all_into("users", Cybertrain::Model.sti_rows__bulk(rows, "SuperAdmin"), User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS,
+                                      returning, record_timestamps, :update, unique_by, update_only)
+  end
+
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("users", Cybertrain::Model.sti_row__bulk(attrs, "SuperAdmin"), conflict, update, unique_by, update_only,
+                                       record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS)
   end
 end

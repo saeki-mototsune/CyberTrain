@@ -6,7 +6,6 @@ class SessionRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Session.new }
   def record_column_names = Session.column_names
   def same_relation = SessionRelation.new(@table)
-  def create_record(attrs) = Session.create(attrs)
   def build_record(attrs) = Session.new(attrs)
   def record_class_name = "Session"
   def check_include(path) = SessionRelation.check_include_path(path)

@@ -6,7 +6,6 @@ class EntryRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Entry.new }
   def record_column_names = Entry.column_names
   def same_relation = EntryRelation.new(@table)
-  def create_record(attrs) = Entry.create(attrs)
   def build_record(attrs) = Entry.new(attrs)
   def record_class_name = "Entry"
   def check_include(path) = EntryRelation.check_include_path(path)

@@ -362,7 +362,7 @@ module Cybertrain
         attribute partial_updates create_with_attrs delete normalize_where_value__norm normalizes store_accessor
         initialize binds add_where add_where_not check_not_json range_term add_where_between merge_or
         relation_shape condition_sql set_distinct set_none column_type decimal_scale binary_column? bind_for
-        encrypted_column? check_not_encrypted add_where_sql set_order set_order_hash add_order_sql set_limit set_offset to_sql rows count exists?
+        encrypted_column? check_not_encrypted add_where_sql set_order add_order_sql set_limit set_offset to_sql rows count exists?
         delete_all first_row last_row page add_where_like pluck_str pluck_int pluck_float count_by count_by_sql
         sum_int sum_float increment update_all update_all_sql ids batch_rows pluck_rows aggregate_cell
         order_or_id windowed? pick_row write_scope_sql select_sql json_names
@@ -379,7 +379,7 @@ module Cybertrain
         includes preload preloaded empty? any? none? many?
         where not where_sql where_like where_between or order order_sql limit offset distinct none to_a each
         first last find_by find_by! find find_or_create_by find_or_initialize_by destroy_all find_each size
-        record_from_row empty_records record_column_names same_relation create_record build_record record_class_name
+        record_from_row empty_records record_column_names same_relation build_record record_class_name
         check_include dup
         all create create! from_row table_name column_names human_attribute_name new name class
         validates before_validation before_save after_save before_create after_create before_update
@@ -438,7 +438,7 @@ module Cybertrain
         literal__sanitize literal_sql__sanitize locked_rows__sql missing_ids__find narrow_to_batch__batch nth__write nth_row__find
         ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
         skip__batch sole take take! take_owner__rewrite third touch_all unwindow__find update update_columns__sql
-        update_text__sql upsert_row__bulk
+        update_text__sql upsert_row__bulk sti_row__bulk sti_rows__bulk
         add_dotted__where grouped_records__sql
         hash inspect to_s then raise fail
       ]

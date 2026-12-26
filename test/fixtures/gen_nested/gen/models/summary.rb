@@ -6,7 +6,6 @@ class SummaryRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Summary.new }
   def record_column_names = Summary.column_names
   def same_relation = SummaryRelation.new(@table)
-  def create_record(attrs) = Summary.create(attrs)
   def build_record(attrs) = Summary.new(attrs)
   def record_class_name = "Summary"
   def check_include(path) = SummaryRelation.check_include_path(path)

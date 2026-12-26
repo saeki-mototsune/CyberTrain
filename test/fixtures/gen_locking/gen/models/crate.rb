@@ -6,7 +6,6 @@ class CrateRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Crate.new }
   def record_column_names = Crate.column_names
   def same_relation = CrateRelation.new(@table)
-  def create_record(attrs) = Crate.create(attrs)
   def build_record(attrs) = Crate.new(attrs)
   def record_class_name = "Crate"
   def check_include(path) = CrateRelation.check_include_path(path)

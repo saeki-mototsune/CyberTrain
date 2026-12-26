@@ -6,7 +6,6 @@ class ProfileRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Profile.new }
   def record_column_names = Profile.column_names
   def same_relation = ProfileRelation.new(@table)
-  def create_record(attrs) = Profile.create(attrs)
   def build_record(attrs) = Profile.new(attrs)
   def record_class_name = "Profile"
   def check_include(path) = ProfileRelation.check_include_path(path)

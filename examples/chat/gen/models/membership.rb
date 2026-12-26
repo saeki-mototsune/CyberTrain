@@ -6,7 +6,6 @@ class MembershipRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Membership.new }
   def record_column_names = Membership.column_names
   def same_relation = MembershipRelation.new(@table)
-  def create_record(attrs) = Membership.create(attrs)
   def build_record(attrs) = Membership.new(attrs)
   def record_class_name = "Membership"
   def check_include(path) = MembershipRelation.check_include_path(path)

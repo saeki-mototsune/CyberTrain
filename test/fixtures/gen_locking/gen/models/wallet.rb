@@ -6,7 +6,6 @@ class WalletRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Wallet.new }
   def record_column_names = Wallet.column_names
   def same_relation = WalletRelation.new(@table)
-  def create_record(attrs) = Wallet.create(attrs)
   def build_record(attrs) = Wallet.new(attrs)
   def record_class_name = "Wallet"
   def check_include(path) = WalletRelation.check_include_path(path)

@@ -6,7 +6,6 @@ class AccountRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Account.new }
   def record_column_names = Account.column_names
   def same_relation = AccountRelation.new(@table)
-  def create_record(attrs) = Account.create(attrs)
   def build_record(attrs) = Account.new(attrs)
   def record_class_name = "Account"
   def check_include(path) = AccountRelation.check_include_path(path)

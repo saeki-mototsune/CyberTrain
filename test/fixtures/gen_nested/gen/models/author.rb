@@ -6,7 +6,6 @@ class AuthorRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Author.new }
   def record_column_names = Author.column_names
   def same_relation = AuthorRelation.new(@table)
-  def create_record(attrs) = Author.create(attrs)
   def build_record(attrs) = Author.new(attrs)
   def record_class_name = "Author"
   def check_include(path) = AuthorRelation.check_include_path(path)

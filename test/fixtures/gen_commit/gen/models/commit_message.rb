@@ -6,7 +6,6 @@ class CommitMessageRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { CommitMessage.new }
   def record_column_names = CommitMessage.column_names
   def same_relation = CommitMessageRelation.new(@table)
-  def create_record(attrs) = CommitMessage.create(attrs)
   def build_record(attrs) = CommitMessage.new(attrs)
   def record_class_name = "CommitMessage"
   def check_include(path) = CommitMessageRelation.check_include_path(path)

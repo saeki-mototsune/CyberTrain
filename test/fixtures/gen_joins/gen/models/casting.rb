@@ -6,7 +6,6 @@ class CastingRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Casting.new }
   def record_column_names = Casting.column_names
   def same_relation = CastingRelation.new(@table)
-  def create_record(attrs) = Casting.create(attrs)
   def build_record(attrs) = Casting.new(attrs)
   def record_class_name = "Casting"
   def check_include(path) = CastingRelation.check_include_path(path)

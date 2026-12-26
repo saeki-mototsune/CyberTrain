@@ -7,7 +7,6 @@ class EssayRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Essay.new }
   def record_column_names = Essay.column_names
   def same_relation = EssayRelation.new(@table)
-  def create_record(attrs) = Essay.create(attrs)
   def build_record(attrs) = Essay.new(attrs)
   def record_class_name = "Essay"
   def check_include(path) = EssayRelation.check_include_path(path)

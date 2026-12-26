@@ -6,7 +6,6 @@ class CritiqueRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Critique.new }
   def record_column_names = Critique.column_names
   def same_relation = CritiqueRelation.new(@table)
-  def create_record(attrs) = Critique.create(attrs)
   def build_record(attrs) = Critique.new(attrs)
   def record_class_name = "Critique"
   def check_include(path) = CritiqueRelation.check_include_path(path)

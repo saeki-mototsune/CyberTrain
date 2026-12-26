@@ -75,7 +75,6 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def empty_records = Array.new(0) { Post.new }
       def record_column_names = Post.column_names
       def same_relation = PostRelation.new(@table)
-      def create_record(attrs) = Post.create(attrs)
       def build_record(attrs) = Post.new(attrs)
       def record_class_name = "Post"
       def check_include(path) = PostRelation.check_include_path(path)
@@ -599,7 +598,6 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       def empty_records = Array.new(0) { Comment.new }
       def record_column_names = Comment.column_names
       def same_relation = CommentRelation.new(@table)
-      def create_record(attrs) = Comment.create(attrs)
       def build_record(attrs) = Comment.new(attrs)
       def record_class_name = "Comment"
       def check_include(path) = CommentRelation.check_include_path(path)
@@ -1177,7 +1175,6 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       def empty_records = Array.new(0) { Flag.new }
       def record_column_names = Flag.column_names
       def same_relation = FlagRelation.new(@table)
-      def create_record(attrs) = Flag.create(attrs)
       def build_record(attrs) = Flag.new(attrs)
       def record_class_name = "Flag"
       def check_include(path) = FlagRelation.check_include_path(path)
@@ -2034,7 +2031,7 @@ end
 
 test "the relation emits find_by!, find_or_create_by, find_or_initialize_by, destroy_all and find_each" do
   comment = emit_for("comments")
-  assert_lines(comment, ["def create_record(attrs) = Comment.create(attrs)", "def build_record(attrs) = Comment.new(attrs)",
+  assert_lines(comment, ["def build_record(attrs) = Comment.new(attrs)",
                          "def record_class_name = \"Comment\""])
   assert_includes TYPED_RELATION, "      raise Cybertrain::RecordNotFound, \"Couldn't find \#{record_class_name}\" if rec.nil?\n"
   assert_lines(TYPED_RELATION, ["def find_by!(cond, *binds)", "def destroy_all", "out[i].destroy"])

@@ -6,7 +6,6 @@ class WebhookRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Webhook.new }
   def record_column_names = Webhook.column_names
   def same_relation = WebhookRelation.new(@table)
-  def create_record(attrs) = Webhook.create(attrs)
   def build_record(attrs) = Webhook.new(attrs)
   def record_class_name = "Webhook"
   def check_include(path) = WebhookRelation.check_include_path(path)

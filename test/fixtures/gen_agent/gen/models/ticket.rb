@@ -6,7 +6,6 @@ class TicketRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Ticket.new }
   def record_column_names = Ticket.column_names
   def same_relation = TicketRelation.new(@table)
-  def create_record(attrs) = Ticket.create(attrs)
   def build_record(attrs) = Ticket.new(attrs)
   def record_class_name = "Ticket"
   def check_include(path) = TicketRelation.check_include_path(path)

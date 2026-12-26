@@ -6,7 +6,6 @@ class BlogRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Blog.new }
   def record_column_names = Blog.column_names
   def same_relation = BlogRelation.new(@table)
-  def create_record(attrs) = Blog.create(attrs)
   def build_record(attrs) = Blog.new(attrs)
   def record_class_name = "Blog"
   def check_include(path) = BlogRelation.check_include_path(path)

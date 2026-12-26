@@ -6,7 +6,6 @@ class AgentEventRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { AgentEvent.new }
   def record_column_names = AgentEvent.column_names
   def same_relation = AgentEventRelation.new(@table)
-  def create_record(attrs) = AgentEvent.create(attrs)
   def build_record(attrs) = AgentEvent.new(attrs)
   def record_class_name = "AgentEvent"
   def check_include(path) = AgentEventRelation.check_include_path(path)

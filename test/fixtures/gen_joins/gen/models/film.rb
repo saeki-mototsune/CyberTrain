@@ -6,7 +6,6 @@ class FilmRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Film.new }
   def record_column_names = Film.column_names
   def same_relation = FilmRelation.new(@table)
-  def create_record(attrs) = Film.create(attrs)
   def build_record(attrs) = Film.new(attrs)
   def record_class_name = "Film"
   def check_include(path) = FilmRelation.check_include_path(path)

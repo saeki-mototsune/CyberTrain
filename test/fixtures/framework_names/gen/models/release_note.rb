@@ -6,7 +6,6 @@ class ReleaseNoteRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { ReleaseNote.new }
   def record_column_names = ReleaseNote.column_names
   def same_relation = ReleaseNoteRelation.new(@table)
-  def create_record(attrs) = ReleaseNote.create(attrs)
   def build_record(attrs) = ReleaseNote.new(attrs)
   def record_class_name = "ReleaseNote"
   def check_include(path) = ReleaseNoteRelation.check_include_path(path)

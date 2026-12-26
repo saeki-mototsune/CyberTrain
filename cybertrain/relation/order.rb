@@ -35,17 +35,10 @@ module Cybertrain
       append_order__order(order_text__order("order", args))
     end
 
-    # add_orders__order of one argument that is no Hash.
+    # add_orders__order of one argument.
     def set_order(order)
       args = Cast.empty_array
       args << order
-      add_orders__order(args)
-    end
-
-    # order(views: :desc, name: :asc).
-    def set_order_hash(hash)
-      args = Cast.empty_array
-      args << hash
       add_orders__order(args)
     end
 

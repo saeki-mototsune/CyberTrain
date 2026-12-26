@@ -6,7 +6,6 @@ class LikeRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Like.new }
   def record_column_names = Like.column_names
   def same_relation = LikeRelation.new(@table)
-  def create_record(attrs) = Like.create(attrs)
   def build_record(attrs) = Like.new(attrs)
   def record_class_name = "Like"
   def check_include(path) = LikeRelation.check_include_path(path)

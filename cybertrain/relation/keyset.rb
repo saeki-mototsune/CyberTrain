@@ -106,8 +106,8 @@ module Cybertrain
       quote = Relation.quote_ident("id")[0, 1].to_s
       @order.split(",").each do |fragment|
         words = fragment.strip.split(" ")
-        # set_order and set_order_hash mark each column (OWN); anything else
-        # came from order_sql or names a function, a joined table or NULLS.
+        # order marks each column (OWN); anything else came from order_sql or
+        # names a function, a joined table or NULLS.
         own = words.size == 1 || (words.size == 2 && (words[1] == "ASC" || words[1] == "DESC"))
         own = false if own && !words[0].start_with?(OWN + quote)
         unless own

@@ -6,7 +6,6 @@ class VenueRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Venue.new }
   def record_column_names = Venue.column_names
   def same_relation = VenueRelation.new(@table)
-  def create_record(attrs) = Venue.create(attrs)
   def build_record(attrs) = Venue.new(attrs)
   def record_class_name = "Venue"
   def check_include(path) = VenueRelation.check_include_path(path)

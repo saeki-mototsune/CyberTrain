@@ -62,13 +62,7 @@ class EventRelation < Cybertrain::Relation
   def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)
   def or(other) = (merge_or(other); self)
 
-  def order(o)
-    case o
-    when Hash then set_order_hash(o)
-    else set_order(o)
-    end
-    self
-  end
+  def order(o) = (set_order(o); self)
 
   def order_sql(s) = (add_order_sql(s); self)
   def limit(n) = (set_limit(n); self)
@@ -311,13 +305,7 @@ class ReadingRelation < Cybertrain::Relation
     self
   end
 
-  def order(o)
-    case o
-    when Hash then set_order_hash(o)
-    else set_order(o)
-    end
-    self
-  end
+  def order(o) = (set_order(o); self)
 
   def limit(n) = (set_limit(n); self)
   def offset(n) = (set_offset(n); self)

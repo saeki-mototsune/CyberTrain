@@ -6,7 +6,6 @@ class BioRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Bio.new }
   def record_column_names = Bio.column_names
   def same_relation = BioRelation.new(@table)
-  def create_record(attrs) = Bio.create(attrs)
   def build_record(attrs) = Bio.new(attrs)
   def record_class_name = "Bio"
   def check_include(path) = BioRelation.check_include_path(path)

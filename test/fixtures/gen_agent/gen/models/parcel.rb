@@ -6,7 +6,6 @@ class ParcelRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Parcel.new }
   def record_column_names = Parcel.column_names
   def same_relation = ParcelRelation.new(@table)
-  def create_record(attrs) = Parcel.create(attrs)
   def build_record(attrs) = Parcel.new(attrs)
   def record_class_name = "Parcel"
   def check_include(path) = ParcelRelation.check_include_path(path)

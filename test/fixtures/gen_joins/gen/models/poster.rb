@@ -6,7 +6,6 @@ class PosterRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Poster.new }
   def record_column_names = Poster.column_names
   def same_relation = PosterRelation.new(@table)
-  def create_record(attrs) = Poster.create(attrs)
   def build_record(attrs) = Poster.new(attrs)
   def record_class_name = "Poster"
   def check_include(path) = PosterRelation.check_include_path(path)

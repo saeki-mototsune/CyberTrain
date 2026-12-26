@@ -6,7 +6,6 @@ class EventRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Event.new }
   def record_column_names = Event.column_names
   def same_relation = EventRelation.new(@table)
-  def create_record(attrs) = Event.create(attrs)
   def build_record(attrs) = Event.new(attrs)
   def record_class_name = "Event"
   def check_include(path) = EventRelation.check_include_path(path)

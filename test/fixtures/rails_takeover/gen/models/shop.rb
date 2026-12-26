@@ -6,7 +6,6 @@ class ShopRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Shop.new }
   def record_column_names = Shop.column_names
   def same_relation = ShopRelation.new(@table)
-  def create_record(attrs) = Shop.create(attrs)
   def build_record(attrs) = Shop.new(attrs)
   def record_class_name = "Shop"
   def check_include(path) = ShopRelation.check_include_path(path)
