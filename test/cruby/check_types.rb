@@ -260,7 +260,7 @@ test "the arguments that are columns: every one the framework calls so" do
 end
 # What the relation and gen call themselves.
 INNER = %w[count_cells__sql counted_cell__sql exact_scale! range_term add_where_between bind_for take_select add_where_like pluck_rows aggregate_cell grouped_by
-           grouped_exact exact_keys grouped_cell cell_rows add_term__where list_term__where take_terms__where cell_sql__pluck
+           grouped_exact exact_keys grouped_cell grouped_records__sql cell_rows add_term__where list_term__where take_terms__where cell_sql__pluck
            cell_type__pluck set_in_order_of__order drop_terms__rewrite take_merged_terms__rewrite
            take_merged_loads__rewrite record_cells__order? ranked_sql__order].freeze
 
