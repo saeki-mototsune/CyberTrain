@@ -17,6 +17,8 @@ module Cybertrain
     # called.
     #
     #   first    Config#before_start's lambdas (Roles.run_before_start)
+    #   traps    TERM, before the listener opens: from the first request it
+    #            accepts, a stop lets the requests finish
     #   starts   the features' early starts (Features.start_features_early:
     #            with cybertrain/streams, Stream::Poller when the endpoint
     #            is mounted), the listener, the features
@@ -48,6 +50,7 @@ module Cybertrain
         @server = nil
         @rebuilder = nil
         @restart_requested = false
+        @stop_requested = false
         @serving = false
         @socket_fd = -1
         @handler = nil
@@ -136,6 +139,7 @@ module Cybertrain
         Roles.run_before_start(config, "server")
         srv = http_server
         late_work = false
+        previous_term = trap_term(srv)
         begin
           # Before the listener (with cybertrain/streams, the stream
           # poller: its start position, MAX(id), must come before any
@@ -144,6 +148,7 @@ module Cybertrain
           srv.start # bind first: a PortInUse error must not come after the banner
           # The supervisor waits for this file before it sends traffic here.
           Dev::Supervision.mark_ready if supervised
+          stop_if_requested(srv)
           # The supervisor prints one banner for the whole session.
           print_boot_banner unless supervised
           # After boot connected the database and SPINEL_WORKERS is set;
@@ -153,6 +158,7 @@ module Cybertrain
           # cybertrain/feeds, the services files like cybertrain/websocket
           # registered when required).
           Features.start_features(config)
+          stop_if_requested(srv)
           Desktop.listening(config.port)
           if config.development? && !supervised
             serve_development(srv)
@@ -160,6 +166,9 @@ module Cybertrain
             late_work = serve_until_term(srv)
           end
         ensure
+          # The handler the role replaced, so an in-process caller's own
+          # works again.
+          trap("TERM", previous_term)
           # Also when a start above raised (D66): each stop is a no-op for
           # what never started, so nothing this role began outlives it. The
           # address first: nobody listens there any more, and the rest can
@@ -215,10 +224,9 @@ module Cybertrain
       # gen ran) is only picked up by the next change.
       def serve_development(srv)
         rebuilder = @rebuilder
-        previous_term = trap_term(srv)
         previous_hup = trap("HUP") { request_restart }
         watcher = Dev::Watcher.new(Dev::WATCHED, 0.5, ["gen/"], Dev::IGNORED)
-        watch_and_wait(srv, rebuilder, watcher, previous_term, previous_hup)
+        watch_and_wait(srv, rebuilder, watcher, previous_hup)
       end
 
       # Production, and development under `cybertrain server`: no
@@ -231,10 +239,9 @@ module Cybertrain
       # whether that end came with work left (IdleExit#late_work?).
       # @return [Boolean]
       def serve_until_term(srv)
-        previous_term = trap_term(srv)
         idle = idle_exit_for(srv)
         idle.start_watching unless idle.nil?
-        wait_for_stop(srv, previous_term)
+        srv.wait
         return false if idle.nil?
 
         idle.stop_watching
@@ -269,20 +276,34 @@ module Cybertrain
       # Installs the TERM trap and answers the handler it replaced. Flags
       # only (safe in a trap): the job threads stop claiming while the
       # requests drain, so Job.stop! waits out only what is left of its
-      # job_drain_timeout, inside systemd's TimeoutStopSec.
+      # job_drain_timeout, inside systemd's TimeoutStopSec. A start sets
+      # those flags the other way, so the role's own remembers a TERM that
+      # came before it (#stop_if_requested).
       def trap_term(srv)
+        @stop_requested = false
         trap("TERM") do
+          @stop_requested = true
           srv.request_stop
           Features.request_stop_features
         end
       end
 
+      # Asks again for a stop that a start has overwritten (Server#start
+      # and Job.start! each set their running flag).
+      def stop_if_requested(srv)
+        return nil unless @stop_requested
+
+        srv.request_stop
+        Features.request_stop_features
+        nil
+      end
+
       # The development server's lifetime. When it ends without an exec
       # (SIGTERM, or an in-process caller's Server#stop) the watcher is
       # stopped, so a later edit does not rebuild an application nobody
-      # serves, and the TERM and HUP handlers the role replaced are given
-      # back, as the other roles give theirs back.
-      def watch_and_wait(srv, rebuilder, watcher, previous_term, previous_hup)
+      # serves, and the HUP handler the role replaced is given back
+      # (#run_server gives back TERM's).
+      def watch_and_wait(srv, rebuilder, watcher, previous_hup)
         watcher.start { |paths| rebuild_after_change(rebuilder, paths) }
         @serving = true
         spawn_restart_monitor(srv)
@@ -293,19 +314,7 @@ module Cybertrain
       ensure
         @serving = false
         watcher.stop
-        trap("TERM", previous_term)
         trap("HUP", previous_hup)
-      end
-
-      # The production wait: until the TERM trap (or Server#stop) ends it,
-      # then the handler the role replaced is given back, so an in-process
-      # caller's own TERM handler works again once the role has returned.
-      # @param previous_term [Object] what trap("TERM") answered
-      def wait_for_stop(srv, previous_term)
-        srv.wait
-        nil
-      ensure
-        trap("TERM", previous_term)
       end
 
       # What the SIGHUP handler does: nothing but set a flag.
