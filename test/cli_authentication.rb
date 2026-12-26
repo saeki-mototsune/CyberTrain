@@ -401,14 +401,6 @@ test "writes the Authentication concern and includes it" do
   assert_equal <<~RUBY, read("shop/app/controllers/application_controller.rb")
     class ApplicationController < Cybertrain::Controller
       include Authentication
-
-      rescue_from Cybertrain::RecordNotFound, with: :record_not_found
-
-      private
-
-      def record_not_found
-        render plain: "Not Found", status: :not_found
-      end
     end
   RUBY
 end
@@ -437,7 +429,7 @@ test "an ApplicationController with Rails' base class takes the include too" do
   controller = "railsbase/app/controllers/application_controller.rb"
   File.write(controller, "class ApplicationController < ActionController::Base\nend\n")
   assert_equal true, Cybertrain::CLI::Authentication.add_to_application_controller(controller)
-  assert_equal "class ApplicationController < ActionController::Base\n  include Authentication\n\nend\n", read(controller)
+  assert_equal "class ApplicationController < ActionController::Base\n  include Authentication\nend\n", read(controller)
 end
 
 test "ApplicationController that already defines require_authentication (0.4's block) is left alone" do
@@ -469,7 +461,7 @@ end
 test "the controllers open their sign-in actions and the views post to the routes" do
   sessions = read("shop/app/controllers/sessions_controller.rb")
   assert_includes sessions, "class SessionsController < ApplicationController\n  allow_unauthenticated_access only: [:new, :create]\n"
-  assert_includes sessions, "def new_action\n"
+  assert_includes sessions, "def new\n"
   # Sign-in attempts are rate limited, as Rails' generator does; the
   # exhausted client gets rate_limited's answer.
   assert_includes sessions, "  rate_limit to: 10, within: 3 * 60, only: [:create], with: :rate_limited\n"
@@ -789,7 +781,7 @@ end
 
 # Every key the generated app/** looks up, lazy keys resolved: a view's
 # by its path; a controller's by the action whose `def` encloses the call
-# (new_action is the new action), and refused after `private`, where no
+# (new_action is the new action too), and refused after `private`, where no
 # action name holds (F12: those use absolute keys).
 def used_keys(app)
   keys = Array.new(0) { "" }
@@ -1528,7 +1520,7 @@ PASSWORDS_CONTROLLER = <<~RUBY
     before_action :no_referrer, only: [:edit, :update]
 
     # GET /passwords/new
-    def new_action
+    def new
     end
 
     # POST /passwords

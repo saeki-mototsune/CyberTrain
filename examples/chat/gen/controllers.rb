@@ -163,6 +163,8 @@ class PasswordsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class RegistrationsController < ApplicationController
@@ -176,6 +178,8 @@ class RegistrationsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class RoomsController < ApplicationController
@@ -189,6 +193,8 @@ class RoomsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class SearchesController < ApplicationController
@@ -208,6 +214,8 @@ class SessionsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class UsersController < ApplicationController

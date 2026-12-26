@@ -59,14 +59,14 @@ test "one a resources line draws, misspelled in the controller" do
 end
 
 test "def new and def new_action are both the action new" do
-  assert_silent CheckApp.of("blog", ARTICLES => ["def new_action", "def new"])
+  assert_silent CheckApp.of("blog", ARTICLES => ["def new", "def new_action"])
   # Of a class above, of a concern, and one that calls the other.
   above = "  def new\n    head :ok\n  end\n\n  private\n"
-  assert_silent CheckApp.of("blog", APPLICATION => ["  private\n", above], ARTICLES => ["def new_action", "def fresh"])
+  assert_silent CheckApp.of("blog", APPLICATION => ["  private\n", above], ARTICLES => ["def new", "def fresh"])
   assert_silent articles("include Opened\n", "app/controllers/concerns/opened.rb" =>
                                                "module Opened\n  extend ActiveSupport::Concern\n\n  def new = head(:ok)\nend\n")
-                  .change(ARTICLES, ["def new_action", "def fresh"])
-  app = CheckApp.of("blog", ARTICLES => ["def new_action", "def neww"])
+                  .change(ARTICLES, ["def new", "def fresh"])
+  app = CheckApp.of("blog", ARTICLES => ["def new", "def neww"])
   assert_equal "GET /articles/new leads to ArticlesController#new, which is not defined", one(app).message
   assert_equal [["neww"], "define new in ArticlesController, or draw the route without it (only:, except:)"],
                [one(app).did_you_mean, one(app).fixes.last.description]
@@ -74,7 +74,7 @@ end
 
 test "what def new runs is the action's as well" do
   ["def new", "def new_action"].each do |line|
-    app = CheckApp.of("blog", ARTICLES => ["def new_action\n", "#{line}\n    render \"nowhere\"\n    return\n"])
+    app = CheckApp.of("blog", ARTICLES => ["def new\n", "#{line}\n    render \"nowhere\"\n    return\n"])
     assert_equal [%w[error render-missing-template]], app.report.findings.map { |found| [found.severity, found.rule] }
   end
 end

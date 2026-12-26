@@ -879,7 +879,9 @@ module Cybertrain
           return false
         end
 
-        File.write(path, SourceEdit.insert_after_line(source, class_line(source), "  #{INCLUDE_LINE}\n\n"))
+        line = class_line(source)
+        blank = source.include?("#{line}\nend") ? "" : "\n"
+        File.write(path, SourceEdit.insert_after_line(source, line, "  #{INCLUDE_LINE}\n#{blank}"))
         puts "insert app/controllers/application_controller.rb (#{INCLUDE_LINE})"
         warn_own_require_admin(source)
         true
@@ -1870,8 +1872,7 @@ module Cybertrain
             rate_limit to: 10, within: 3 * 60, only: [:create], with: :rate_limited
 
             # GET /session/new
-            # (named new_action: the generated routes call the `new` action by that name)
-            def new_action
+            def new
             end
 
             # POST /session
@@ -1937,7 +1938,7 @@ module Cybertrain
             rate_limit to: 10, within: 3 * 60, only: [:create], with: :rate_limited
 
             # GET /sign_up
-            def new_action
+            def new
               @user = User.new
             end
 
@@ -2102,7 +2103,7 @@ module Cybertrain
             before_action :no_referrer, only: [:edit, :update]
 
             # GET /passwords/new
-            def new_action
+            def new
             end
 
             # POST /passwords
@@ -2321,7 +2322,7 @@ module Cybertrain
             before_action :no_referrer, only: [:show]
 
             # GET /confirmations/new
-            def new_action
+            def new
             end
 
             # POST /confirmations
@@ -2781,7 +2782,7 @@ module Cybertrain
             end
 
             # GET /setup
-            def new_action
+            def new
               @user = User.new
             end
 

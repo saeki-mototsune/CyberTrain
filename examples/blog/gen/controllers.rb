@@ -110,6 +110,8 @@ class ArticlesController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class CommentsController < ApplicationController
@@ -150,6 +152,8 @@ class PasswordsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class SessionsController < ApplicationController
@@ -163,6 +167,8 @@ class SessionsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class SetupController < ApplicationController
@@ -176,6 +182,8 @@ class SetupController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 require "cybertrain/jobs_page"
