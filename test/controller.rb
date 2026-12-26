@@ -650,32 +650,21 @@ test "an action a skip does not list still runs the callback" do
 end
 
 test "a skip with except: keeps the callback for the listed actions only" do
-  skips = Cybertrain::Controller.skips_for(SessionsController)
-  assert_equal 2, skips.size
-  assert_equal "track", skips[1].name.to_s
-  assert skips[1].applies?(:new)
-  refute skips[1].applies?(:destroy)
+  chain = Cybertrain::Controller.chain_for(SessionsController)
+  assert_equal ["require_login", "track"], chain.map { |cb| cb.name.to_s }
+  skips = chain[1].narrowed_by
+  assert_equal 1, skips.size
+  assert_equal "track", skips[0].name.to_s
+  assert skips[0].applies?(:new)
+  refute skips[0].applies?(:destroy)
 end
 
 test "a subclass inherits its parent's skips" do
   c = secure("guest", :new)
   assert_equal "guest sign in", c.response.body
   assert_equal [], SKIPPED
-  assert_equal 2, Cybertrain::Controller.skips_for(GuestSessionsController).size
-  assert_equal 0, Cybertrain::Controller.skips_for(SecureController).size
-  assert_equal 0, Cybertrain::Controller.skips_for(ControllerPostsController).size
-end
-
-test "skipped? matches by name and action, never a block callback" do
-  skips = Cybertrain::Controller.skips_for(SessionsController)
-  named = Cybertrain::Callback.new(:before, :require_login, nil, [], [])
-  assert Cybertrain::Controller.skipped?(skips, named, :new)
-  refute Cybertrain::Controller.skipped?(skips, named, :destroy)
-  other = Cybertrain::Callback.new(:before, :set_post, nil, [], [])
-  refute Cybertrain::Controller.skipped?(skips, other, :new)
-  block = Cybertrain::Callback.new(:before, nil, nil, [], [])
-  refute Cybertrain::Controller.skipped?(skips, block, :new)
-  assert_equal 0, Cybertrain::Controller::NO_SKIPS.size
+  assert_equal [1, 1], Cybertrain::Controller.chain_for(GuestSessionsController).map { |cb| cb.narrowed_by.size }
+  assert_equal [0, 0], Cybertrain::Controller.chain_for(SecureController).map { |cb| cb.narrowed_by.size }
 end
 
 test "allow_unauthenticated_access skips require_authentication for the listed actions" do
@@ -691,13 +680,13 @@ test "allow_unauthenticated_access skips require_authentication for the listed a
   assert_equal 403, c.response.status
   assert_equal "", c.response.body
   assert_equal ["require_authentication"], SKIPPED
-  skips = Cybertrain::Controller.skips_for(PasswordsController)
+  skips = Cybertrain::Controller.chain_for(PasswordsController)[0].narrowed_by
   assert_equal 1, skips.size
   assert_equal "require_authentication", skips[0].name.to_s
   assert skips[0].applies?(:new)
   assert skips[0].applies?(:create)
   refute skips[0].applies?(:destroy)
-  assert_equal 0, Cybertrain::Controller.skips_for(AuthBaseController).size
+  assert_equal 0, Cybertrain::Controller.chain_for(AuthBaseController)[0].narrowed_by.size
 end
 
 test "allow_unauthenticated_access with no actions opens all of them; except: keeps the listed ones" do
@@ -719,14 +708,14 @@ test "allow_unauthenticated_access with no actions opens all of them; except: ke
 end
 
 test "allow_unauthenticated_access answers nil and records one skip on the calling class" do
-  assert_equal 0, Cybertrain::Controller.skips_for(LaterOpenedController).size
+  assert_equal 0, Cybertrain::Controller.chain_for(LaterOpenedController)[0].narrowed_by.size
   assert_nil LaterOpenedController.allow_unauthenticated_access(only: [:show])
-  skips = Cybertrain::Controller.skips_for(LaterOpenedController)
+  skips = Cybertrain::Controller.chain_for(LaterOpenedController)[0].narrowed_by
   assert_equal 1, skips.size
   assert_equal "require_authentication", skips[0].name.to_s
   assert skips[0].applies?(:show)
   refute skips[0].applies?(:index)
-  assert_equal 0, Cybertrain::Controller.skips_for(AuthBaseController).size
+  assert_equal 0, Cybertrain::Controller.chain_for(AuthBaseController)[0].narrowed_by.size
 end
 
 test "status_code maps symbols and passes integers through" do
@@ -955,9 +944,10 @@ def jobs_get(klass, user)
   "#{c.response.status} #{c.response.body} #{JOBS_CHAIN.join(",")}"
 end
 
+# The declaration repeats the parent's, so it replaces it: the check runs once.
 test "a jobs page guarded by require_authentication alone does not let a visitor in" do
   assert_equal "303  resume_session,require_authentication", jobs_get("authentication", "")
-  assert_equal "200 JOBS resume_session,require_authentication,require_authentication", jobs_get("authentication", "ann")
+  assert_equal "200 JOBS resume_session,require_authentication", jobs_get("authentication", "ann")
 end
 
 test "a jobs page guarded by another method keeps authentication in front of it" do

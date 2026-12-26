@@ -46,7 +46,7 @@ module ActiveSupport
   # without a receiver (`scope :visible, -> { where(hidden: 0) }`).
   #
   # Differences from Rails: `around_action` in an `included` block is
-  # refused (there are no around callbacks); in a model, a `class_methods`
+  # refused by `spin run gen`; in a model, a `class_methods`
   # method may not share its name with a scope or with a class method
   # every model has; and a model concern's callbacks (`before_save` and the rest) run after
   # all of the model's own, wherever the `include` stands (Rails runs them
@@ -69,9 +69,21 @@ module ActiveSupport
     # concern, with the parameters of Cybertrain::Controller's: Spinel
     # compiles the never-run block all the same and resolves its
     # implicit-self calls against the concern (spikes/NOTES.md rule 92).
-    def before_action(name = nil, only: [], except: [], &block) = nil
-    def after_action(name = nil, only: [], except: [], &block) = nil
-    def skip_before_action(name, only: [], except: []) = nil
+    def before_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, prepend: false, &block) = nil
+    def prepend_before_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, &block) = nil
+    def append_before_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true,
+                             prepend: false, &block) = nil
+    def after_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, prepend: false, &block) = nil
+    def prepend_after_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, &block) = nil
+    def append_after_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true,
+                            prepend: false, &block) = nil
+    def around_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, prepend: false, &block) = nil
+    def prepend_around_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true, &block) = nil
+    def append_around_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true,
+                             prepend: false, &block) = nil
+    def skip_before_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true) = nil
+    def skip_after_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true) = nil
+    def skip_around_action(*names, only: nil, except: nil, if: nil, unless: nil, raise: true) = nil
     def rate_limit(to:, within:, only: [], except: [], by: :client_ip, with: nil, if: nil, unless: nil, name: "",
                    store: :cache, redirect_to: "", alert: "") = nil
     def rescue_from(klass, with: nil, exact: false, &block) = nil

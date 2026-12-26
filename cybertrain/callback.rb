@@ -1,14 +1,29 @@
 module Cybertrain
-  # One before_action/after_action declaration. Symbol callbacks (name) are
-  # dispatched through the controller's generated run_callback(name) case
-  # table; block callbacks receive the controller as their argument, because
+  # One callback of a before_action, after_action or around_action line (a
+  # line naming two methods makes two). `kind` is :before, :after or :around.
+  # Symbol callbacks (name) are dispatched through the controller's generated
+  # run_callback(name) case table, or run_around(name) for an around one;
+  # block callbacks receive the controller as their argument, because
   # Spinel cannot instance_exec a stored block. A rate_limit declaration is a
   # before callback with neither: limit_id is its index in RateLimit.all
   # (-1 for every other callback), and Controller#run_one calls the
   # controller's own method for it rather than a stored block (a call from a
   # stored block does not type its callee, NOTES rule 30).
+  #
+  # A skip line's entries are Callbacks too: `kind` and `name` say which
+  # callback, the rest when it is left out.
   class Callback
     attr_reader :kind, :name, :block, :limit_id, :basic_id, :browser_id
+
+    # The `if:` and `unless:` methods, dispatched through the controller's
+    # generated callback_condition?(name).
+    # @return [Array<Symbol>]
+    attr_reader :if_names, :unless_names
+
+    # The skips that leave this callback out in some cases only
+    # (Controller.chain_for).
+    # @return [Array<Callback>]
+    attr_reader :narrowed_by
 
     # basic_id: an http_basic_authenticate_with declaration's index in
     # HttpBasic::ALL (D149), and browser_id an allow_browser line's in
@@ -23,12 +38,102 @@ module Cybertrain
       @limit_id = limit_id
       @basic_id = basic_id
       @browser_id = browser_id
+      @if_names = Array.new(0) { :x }
+      @unless_names = Array.new(0) { :x }
+      @conditional = false
+      @narrowed_by = Array.new(0) { self }
     end
 
+    # Sets the conditions; `given` is whether the line wrote an `if:` or an
+    # `unless:` at all, even an empty one (see {#skips_always?}).
+    # @return [nil]
+    def add_conditions(if_names, unless_names, given)
+      @if_names = if_names
+      @unless_names = unless_names
+      @conditional = given
+      nil
+    end
+
+    # Whether `only:` and `except:` let it run for this action.
     def applies?(action)
       return false if !@only.empty? && !@only.include?(action)
 
       !@except.include?(action)
+    end
+
+    # Whether the line has an `only:` or an `except:`.
+    def lists_actions?
+      !@only.empty? || !@except.empty?
+    end
+
+    # For a skip: whether it leaves the callback out of every action. As in
+    # Rails, an `if: nil` makes a skip that never applies, not one that
+    # always does.
+    def skips_always?
+      !lists_actions? && !@conditional
+    end
+
+    # A copy of this callback which `skip` leaves out in some cases.
+    # @param skip [Callback]
+    # @return [Callback]
+    def narrowed(skip)
+      copy = Callback.new(@kind, @name, @block, @only, @except, @limit_id, @basic_id, @browser_id)
+      copy.add_conditions(@if_names, @unless_names, @conditional)
+      @narrowed_by.each { |s| copy.narrowed_by << s }
+      copy.narrowed_by << skip
+      copy
+    end
+  end
+
+  # One line of a controller's class body that changes its callbacks:
+  # `before_action :a, :b` is one line with two callbacks. `line_op` is
+  # :append, :prepend or :skip. Controller.chain_for plays the lines of a
+  # class and its parents back in order, so a line is never removed from the
+  # list and the positions of {Controller.concern_insert_at}, which count
+  # lines, hold whatever a later line does to the chain.
+  class CallbackLine
+    attr_reader :line_op, :line_callbacks
+
+    # `required`: a skip's `raise:`.
+    def initialize(line_op, line_callbacks, required)
+      @line_op = line_op
+      @line_callbacks = line_callbacks
+      @required = required
+    end
+
+    # Whether a skip of a callback that nothing declared raises.
+    def line_required?
+      @required
+    end
+  end
+
+  # How far one request has come through its callbacks: the chain, the
+  # action, whether a before callback halted, and what became of the action
+  # (:waiting, :started or :finished).
+  class CallbackRun
+    attr_reader :run_chain, :run_action_name, :run_stage
+
+    def initialize(run_chain, run_action_name)
+      @run_chain = run_chain
+      @run_action_name = run_action_name
+      @halted = false
+      @run_stage = :waiting
+    end
+
+    def run_halted?
+      @halted
+    end
+
+    # @return [nil]
+    def run_halt!
+      @halted = true
+      nil
+    end
+
+    # @return [nil]
+    def run_stage!(stage)
+      @run_stage = stage
+      nil
     end
   end
 

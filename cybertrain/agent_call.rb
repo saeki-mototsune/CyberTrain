@@ -26,10 +26,11 @@ module Cybertrain
     #   an exception outside StandardError
     # - `:refused`: the before callbacks finished without asking for the
     #   user (Controller#agent_user_id), so the action did not run
-    # - `:halted`: a before callback answered
+    # - `:halted`: a before callback answered, or an around callback did not
+    #   run the action
     # - `:limited`: a rate limit was reached (#agent_retry_after has the seconds)
-    # - `:raised`: a StandardError, whether or not a rescue_from handler
-    #   answered it; but `:limited` stays when a rate limit's `with:` method
+    # - `:raised`: a StandardError, whether or not a rescue_from handler (or
+    #   an around callback) answered it; but `:limited` stays when a rate limit's `with:` method
     #   raised what a handler answered
     # - `:done`: the action finished
     # @return [Symbol]

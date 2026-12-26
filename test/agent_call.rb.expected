@@ -8,6 +8,10 @@ ok   a before callback that answers is :halted
 ok   a rate limit is :limited with the seconds, however it answers
 ok   a with: method that raises what no rescue_from takes is :raised
 ok   an after callback that raises is :raised, though the action has run
+ok   an action inside an around callback runs once, its callbacks too, and is :done
+ok   an around callback that answers instead of the action, or a halt inside one, is :halted
+ok   an exception of the action that an around callback answers is :raised
+ok   a refusal inside around callbacks: 403, no after callback, no assigns, whatever they do next
 ok   a by: method that answers the request itself is :halted
 ok   an exception is :raised, whether rescue_from answers it or it goes on
 ok   a finished action is :done and its instance variables are kept
@@ -15,4 +19,4 @@ ok   a template renders without its layout for an agent only
 ok   an application's own agent_request? does not take its layout away
 ok   without an agent call, marked and unmarked routes behave as before
 ok   a feature's entry has the router and sits outside the session and the CSRF check
-17 tests, 112 assertions, 0 failures
+21 tests, 134 assertions, 0 failures

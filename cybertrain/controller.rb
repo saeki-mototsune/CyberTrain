@@ -80,8 +80,8 @@ module Cybertrain
   #   it after adding one (`cybertrain server` does).
   # - A block callback takes the controller as its argument
   #   (`before_action { |c| ... }`), so it can call public methods only.
-  # - `skip_before_action :name, only: [...]` leaves out a named callback a
-  #   parent declared; `skip_after_action` does the same for an after one.
+  # - A lambda given to a callback or to its `if:` is made a method by
+  #   `spin run gen`; the running program takes names only.
   # - `render` and `redirect_to` do not end the action, and a second one
   #   replaces the first; `return` after them when more code follows.
   # - Every controller also has the route helpers (`article_path(...)`,
@@ -96,8 +96,9 @@ module Cybertrain
   # gen/controllers.rb overrides in each controller with a case table.
   # @api public
   class Controller
-    CALLBACKS = {}   # class name => Array<Callback>
-    SKIPS = {}       # class name => Array<Callback> (kind :skip, by name)
+    # class name => Array<CallbackLine>: every declaration and every skip, of
+    # all kinds, in the order written.
+    CALLBACKS = {}
     FORGERY_SKIPS = {} # class name => Array<Callback> (skip_forgery_protection)
     RESCUES = {}     # class name => Array<RescueHandler>
     # class name => its content_security_policy (a typed seed, emptied:
@@ -105,7 +106,7 @@ module Cybertrain
     CSP_POLICIES = { "" => ContentSecurityPolicy.new }
     CSP_POLICIES.delete("")
     # While gen/concerns.rb splices a concern's `included` body into a
-    # class: class name => the index its next callback / rescue goes to.
+    # class: class name => the index its next callback line / rescue goes to.
     CONCERN_CALLBACK_AT = {}
     CONCERN_RESCUE_AT = {}
 
@@ -164,47 +165,157 @@ module Cybertrain
     DEFAULT_LAYOUT = [true, ""][0]
 
     HTML_CONTENT_TYPE = "text/html; charset=utf-8"
-    # What run_before_callbacks consults when no controller declared a skip:
-    # seeded with the element type and emptied (spikes/NOTES.md rule 9).
-    NO_SKIPS = Array.new(0) { Callback.new(:skip, nil, nil, [], [], -1) }
+    # The `if:` and `unless:` default of the callback declarations, which
+    # tells one not given from an `if: nil`; boxed like DEFAULT_STATUS. A
+    # Symbol no method has, so that nothing an application writes equals it:
+    # an `if: false` read as not given would make a skip hold always.
+    NO_CONDITION = [:"no condition", nil, [:x]][0]
 
-    # Runs a method or a block before the action. The chain runs the
-    # parent classes' callbacks first, then each class's in declaration order,
-    # and stops at the first callback that renders, redirects or calls
-    # {#head}: the action, the implicit render and the after callbacks are
-    # then skipped.
+    # Runs methods or a block before the action. The callbacks of a
+    # controller are one chain, the parent classes' first, then each
+    # class's in the order written; it stops at the first before callback
+    # that renders, redirects or calls {#head}: the action, the implicit
+    # render and the after callbacks are then skipped.
     #
-    # One method name per call. The method is called without a receiver, so
-    # it may be private; it must be named on the same line as
-    # `before_action` for `spin run gen` to find it.
+    # The methods are called without a receiver, so they may be private;
+    # name them on the same line as `before_action` for `spin run gen` to
+    # find them.
+    #
+    # A name declared again, in the class or in a subclass, replaces the
+    # earlier declaration, its options and its place included, as in Rails.
+    # `only:` and `if:` together must both hold.
     #
     # @example
     #   before_action :set_article, only: [:show, :edit, :update, :destroy]
+    #   before_action :require_login, :load_account, unless: :public_page?
     #   before_action(except: [:index, :show]) { |c| c.head :forbidden unless c.session[:user_id] }
-    # @param name [Symbol, nil] a method of this controller, or nil with a block
-    # @param only [Array<Symbol>] run for these actions only (`:new` for
-    #   `new_action`)
-    # @param except [Array<Symbol>] run for every action but these
+    # @param names [Array<Symbol>] methods of this controller; a block runs
+    #   after them
+    # @param only [Symbol, String, Array, nil] run for these actions only
+    #   (`:new` for `new_action`); nil or an empty Array for every action
+    # @param except [Symbol, String, Array, nil] run for every action but these
+    # @param if [Symbol, Array<Symbol>] methods that must all answer true
+    # @param unless [Symbol, Array<Symbol>] methods that must all answer false
+    # @param raise [Boolean] taken as Rails takes it, without effect here
+    # @param prepend [Boolean] put it first in the chain
     # @yieldparam controller [Controller] the controller (no implicit self)
     # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
     # @api public
-    def self.before_action(name = nil, only: [], except: [], &block)
-      add_callback(Callback.new(:before, name, block, only, except, -1))
+    def self.before_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                           raise: true, prepend: false, &block)
+      declare_callbacks(:before, names, block, only, except, binding.local_variable_get(:if),
+                        binding.local_variable_get(:unless), prepend)
     end
 
-    # Runs a method or a block after the action and its implicit render,
-    # in the same order as {.before_action} (not reversed). Skipped when a
-    # before callback halted or anything raised.
+    # Runs methods or a block after the action and its implicit render, the
+    # last declared first (the reverse of {.before_action}'s order, as in
+    # Rails). Skipped when a before callback halted or anything raised.
+    # Takes {.before_action}'s parameters.
     # @example
+    #   after_action :log_visit, only: :show
     #   after_action { |c| c.response.set_header("Cache-Control", "no-store") }
-    # @param name [Symbol, nil]
-    # @param only [Array<Symbol>]
-    # @param except [Array<Symbol>]
     # @yieldparam controller [Controller]
     # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
     # @api public
-    def self.after_action(name = nil, only: [], except: [], &block)
-      add_callback(Callback.new(:after, name, block, only, except, -1))
+    def self.after_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                          raise: true, prepend: false, &block)
+      declare_callbacks(:after, names, block, only, except, binding.local_variable_get(:if),
+                        binding.local_variable_get(:unless), prepend)
+    end
+
+    # Runs methods around the action: what a method does before its `yield`
+    # runs in the chain's order, `yield` runs the later callbacks, the
+    # action and its implicit render, and what follows it runs after them.
+    # The part after `yield` also runs when a later before callback halted;
+    # when something raised, only an `ensure` (or a `rescue`) does. A method
+    # that does not yield leaves out all that comes after it in the chain,
+    # the action included.
+    #
+    # Takes {.before_action}'s parameters. A block takes the controller and
+    # the rest of the chain, to be called.
+    # @example
+    #   around_action :use_time_zone
+    #   around_action { |controller, action| action.call }
+    #
+    #   private
+    #
+    #   def use_time_zone(&block)
+    #     Time.use_zone(current_user.time_zone, &block)
+    #   end
+    # @yieldparam controller [Controller]
+    # @yieldparam action [Proc]
+    # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
+    # @api public
+    def self.around_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                           raise: true, prepend: false, &block)
+      declare_callbacks(:around, names, block, only, except, binding.local_variable_get(:if),
+                        binding.local_variable_get(:unless), prepend)
+    end
+
+    # {.before_action}, put first in the chain: before the parent classes'
+    # callbacks too. Of several names the last ends up first, as in Rails.
+    # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
+    # @api public
+    def self.prepend_before_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                                   raise: true, &block)
+      declare_callbacks(:before, names, block, only, except, binding.local_variable_get(:if),
+                        binding.local_variable_get(:unless), true)
+    end
+
+    # Another name of {.before_action}, as in Rails.
+    # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
+    # @api public
+    def self.append_before_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                                  raise: true, prepend: false, &block)
+      declare_callbacks(:before, names, block, only, except, binding.local_variable_get(:if),
+                        binding.local_variable_get(:unless), prepend)
+    end
+
+    # {.after_action}, put first in the chain: before the parent classes'
+    # callbacks too. Of several names the last ends up first, as in Rails.
+    # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
+    # @api public
+    def self.prepend_after_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                                  raise: true, &block)
+      declare_callbacks(:after, names, block, only, except, binding.local_variable_get(:if),
+                        binding.local_variable_get(:unless), true)
+    end
+
+    # Another name of {.after_action}, as in Rails.
+    # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
+    # @api public
+    def self.append_after_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                                 raise: true, prepend: false, &block)
+      declare_callbacks(:after, names, block, only, except, binding.local_variable_get(:if),
+                        binding.local_variable_get(:unless), prepend)
+    end
+
+    # {.around_action}, put first in the chain: before the parent classes'
+    # callbacks too. Of several names the last ends up first, as in Rails.
+    # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
+    # @api public
+    def self.prepend_around_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                                   raise: true, &block)
+      declare_callbacks(:around, names, block, only, except, binding.local_variable_get(:if),
+                        binding.local_variable_get(:unless), true)
+    end
+
+    # Another name of {.around_action}, as in Rails.
+    # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
+    # @api public
+    def self.append_around_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                                  raise: true, prepend: false, &block)
+      declare_callbacks(:around, names, block, only, except, binding.local_variable_get(:if),
+                        binding.local_variable_get(:unless), prepend)
     end
 
     # Requires HTTP Basic credentials for every action (or `only:` /
@@ -263,19 +374,131 @@ module Cybertrain
                                 -1, id))
     end
 
-    # only: / except: as an Array of Symbols (one Symbol is a list of one).
+    # only: / except: as an Array of Symbols; a Symbol or a String is a list
+    # of one, nil an empty one. Anything else raises: a skip whose list went
+    # unread would open every action.
+    # @api private
     def self.action_list(value)
       out = Array.new(0) { :x }
       case value
-      when Symbol then out << value
-      when Array then value.each { |v| out << v }
+      when nil then return out
+      when Array then value.each { |v| out << Controller.action_symbol(v) }
+      else out << Controller.action_symbol(value)
       end
       out
     end
 
+    # @api private
+    def self.action_symbol(value)
+      case value
+      when Symbol then value
+      when String then value.to_sym
+      else
+        msg = "only: and except: take action names, a Symbol, a String or an Array of them (got #{value.inspect})"
+        raise ArgumentError, msg
+      end
+    end
+
+    # An if: / unless: as an Array of method names.
+    # @api private
+    def self.condition_list(value)
+      out = Array.new(0) { :x }
+      case value
+      when nil, NO_CONDITION then return out
+      when Array then value.each { |v| out << Controller.condition_symbol(v) }
+      else out << Controller.condition_symbol(value)
+      end
+      out
+    end
+
+    # @api private
+    def self.condition_symbol(value)
+      case value
+      when Symbol then value
+      when String
+        msg = "Passing string to be evaluated in :if and :unless conditional options is not supported. " \
+              "Pass a symbol for an instance method, or a lambda, proc or block, instead."
+        raise ArgumentError, msg
+      else
+        msg = "if: and unless: take method names when the program runs; " \
+              "`spin run gen` makes a method of a lambda (run it)"
+        raise ArgumentError, msg
+      end
+    end
+
+    # The method names of a callback or skip line, each a Symbol
+    # (ControllerScan.callback_names answers Strings, hence another name:
+    # NOTES rule 34).
+    # @api private
+    def self.name_symbols__callbacks(names)
+      out = Array.new(0) { :x }
+      names.each do |value|
+        case value
+        when Symbol then out << value
+        when String
+          msg = "Passing string to define a callback is not supported (got #{value.inspect}); pass a Symbol"
+          raise ArgumentError, msg
+        else
+          msg = "a callback is a method name when the program runs; " \
+                "`spin run gen` makes a method of a lambda (run it)"
+          raise ArgumentError, msg
+        end
+      end
+      out
+    end
+
+    # The line of a before_action, after_action or around_action, the
+    # names' callbacks first and then the block's.
+    # @api private
+    def self.declare_callbacks(kind, names, block, only, except, if_value, unless_value, prepend)
+      callbacks = Array.new(0) { Callback.new(kind, nil, nil, [:x], [:x]) }
+      only_list = Controller.action_list(only)
+      except_list = Controller.action_list(except)
+      if_names = Controller.condition_list(if_value)
+      unless_names = Controller.condition_list(unless_value)
+      Controller.name_symbols__callbacks(names).each do |name|
+        cb = Callback.new(kind, name, nil, only_list, except_list)
+        cb.add_conditions(if_names, unless_names, true)
+        callbacks << cb
+      end
+      unless block.nil?
+        cb = Callback.new(kind, nil, block, only_list, except_list)
+        cb.add_conditions(if_names, unless_names, true)
+        callbacks << cb
+      end
+      add_callback_line(CallbackLine.new(prepend ? :prepend : :append, callbacks, false))
+    end
+
+    # The line of a skip_before_action, skip_after_action or
+    # skip_around_action. Whether the callbacks exist shows only once every
+    # line is in ({.chain_for}): gen/concerns.rb adds a concern's after the
+    # classes are loaded.
+    # @api private
+    def self.declare_skips(kind, names, only, except, if_value, unless_value, required)
+      skips = Array.new(0) { Callback.new(kind, nil, nil, [:x], [:x]) }
+      only_list = Controller.action_list(only)
+      except_list = Controller.action_list(except)
+      if_names = Controller.condition_list(if_value)
+      unless_names = Controller.condition_list(unless_value)
+      given = if_value != NO_CONDITION || unless_value != NO_CONDITION
+      Controller.name_symbols__callbacks(names).each do |name|
+        skip = Callback.new(kind, name, nil, only_list, except_list)
+        skip.add_conditions(if_names, unless_names, given)
+        skips << skip
+      end
+      add_callback_line(CallbackLine.new(:skip, skips, required))
+    end
+
+    # A line of one callback (rate_limit, http_basic_authenticate_with,
+    # allow_browser).
     def self.add_callback(callback)
+      add_callback_line(CallbackLine.new(:append, [callback], false))
+    end
+
+    # @api private
+    def self.add_callback_line(line)
       list = (CALLBACKS[self.name] ||= [])
-      list.insert(Controller.take_insert_index(CONCERN_CALLBACK_AT, self.name, list.size), callback)
+      list.insert(Controller.take_insert_index(CONCERN_CALLBACK_AT, self.name, list.size), line)
       nil
     end
 
@@ -299,16 +522,36 @@ module Cybertrain
 
     # Written by gen/concerns.rb (`spin run gen`) around the `included`
     # body of a concern it splices into this class: until
-    # {.concern_insert_done}, the callbacks and `rescue_from` handlers the
-    # body declares go to these positions of the class's own lists (the
-    # count of declarations above the `include` line), not to the end, so
-    # they run where the `include` was written. Not for application code.
+    # {.concern_insert_done}, the callback lines and `rescue_from` handlers
+    # the body declares go to these positions of the class's own lists, not
+    # to the end, so they run where the `include` was written. The
+    # positions are the counts of declarations above the `include` line,
+    # those of concerns spliced before it included. A callback line counts
+    # one, however many names it has and whatever a later line does to
+    # them. The skips above the `include` are counted apart; without that
+    # count the body goes before the skips written next to the `include`.
+    # Not for application code.
     # @param callbacks_index [Integer]
     # @param rescues_index [Integer]
+    # @param skips_index [Integer]
     # @return [nil]
     # @api public
-    def self.concern_insert_at(callbacks_index, rescues_index)
-      CONCERN_CALLBACK_AT[self.name] = callbacks_index
+    def self.concern_insert_at(callbacks_index, rescues_index, skips_index = 0)
+      list = CALLBACKS[self.name]
+      at = 0
+      unless list.nil?
+        lines = 0
+        skips = 0
+        while at < list.size && (lines < callbacks_index || skips < skips_index)
+          if list[at].line_op == :skip
+            skips += 1
+          else
+            lines += 1
+          end
+          at += 1
+        end
+      end
+      CONCERN_CALLBACK_AT[self.name] = at
       CONCERN_RESCUE_AT[self.name] = rescues_index
       nil
     end
@@ -412,39 +655,65 @@ module Cybertrain
       nil
     end
 
-    # Leaves out a named before callback a parent class (or this one)
-    # declared, for every action or for `only:` / `except:` some. The
-    # usual shape is an `ApplicationController` that requires a signed-in
-    # user everywhere and a controller that opens its sign-in actions:
+    # Leaves out named before callbacks that a parent class, a concern or
+    # an earlier line of this class declared, for every action or in some
+    # cases only. The usual shape is an `ApplicationController` that
+    # requires a signed-in user everywhere and a controller that opens its
+    # sign-in actions:
     #
     #     class SessionsController < ApplicationController
     #       skip_before_action :require_authentication, only: [:new, :create]
     #
-    # A skip declared in a class applies to it and its subclasses. Block
-    # callbacks have no name and cannot be skipped. {.allow_unauthenticated_access}
-    # is this for `:require_authentication`.
-    # @param name [Symbol] the callback's method name
-    # @param only [Array<Symbol>] skip it for these actions only
-    # @param except [Array<Symbol>] skip it for every action but these
+    # A skip holds for the class and its subclasses, until one declares the
+    # callback again. Block callbacks have no name and cannot be skipped.
+    # {.allow_unauthenticated_access} is this for `:require_authentication`.
+    #
+    # As in Rails, `if:` and `unless:` each widen the skip rather than
+    # limit an `only:`: `only: :show, if: :admin?` skips the callback for
+    # `show`, and for every action when `admin?` answers true.
+    #
+    # Skipping a callback nothing declared raises an ArgumentError at the
+    # controller's first request, or whenever its chain is first built.
+    # @param names [Array<Symbol>] the callbacks' method names
+    # @param only [Symbol, String, Array, nil] skip for these actions only
+    # @param except [Symbol, String, Array, nil] skip for every action but these
+    # @param if [Symbol, Array<Symbol>] skip when one of these methods
+    #   answers true
+    # @param unless [Symbol, Array<Symbol>] skip when one of these methods
+    #   answers false
+    # @param raise [Boolean] `false` lets a callback be missing
     # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
     # @api public
-    def self.skip_before_action(name, only: [], except: [])
-      (SKIPS[self.name] ||= []) << Callback.new(:skip, name, nil, only, except, -1)
-      nil
+    def self.skip_before_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                                raise: true)
+      declare_skips(:before, names, only, except, binding.local_variable_get(:if),
+                    binding.local_variable_get(:unless), raise)
     end
 
-    # {.skip_before_action} for a named after callback (Rails'
-    # skip_after_action, D149).
+    # {.skip_before_action} for after callbacks (Rails' skip_after_action,
+    # D149).
     # @example
     #   skip_after_action :log_response, only: [:health]
-    # @param name [Symbol]
-    # @param only [Array<Symbol>]
-    # @param except [Array<Symbol>]
     # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
     # @api public
-    def self.skip_after_action(name, only: [], except: [])
-      (SKIPS[self.name] ||= []) << Callback.new(:skip_after, name, nil, only, except, -1)
-      nil
+    def self.skip_after_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                               raise: true)
+      declare_skips(:after, names, only, except, binding.local_variable_get(:if),
+                    binding.local_variable_get(:unless), raise)
+    end
+
+    # {.skip_before_action} for around callbacks.
+    # @example
+    #   skip_around_action :use_time_zone, only: :health
+    # @return [nil]
+    # @raise [ArgumentError] for a name or a condition that is not a Symbol
+    # @api public
+    def self.skip_around_action(*names, only: nil, except: nil, if: NO_CONDITION, unless: NO_CONDITION,
+                                raise: true)
+      declare_skips(:around, names, only, except, binding.local_variable_get(:if),
+                    binding.local_variable_get(:unless), raise)
     end
 
     # Opens actions to visitors who are not signed in, as Rails 8's
@@ -485,7 +754,8 @@ module Cybertrain
     # @return [nil]
     # @api public
     def self.skip_forgery_protection(only: [], except: [])
-      (FORGERY_SKIPS[self.name] ||= []) << Callback.new(:skip, :verify_authenticity_token, nil, only, except, -1)
+      (FORGERY_SKIPS[self.name] ||= []) << Callback.new(:before, :verify_authenticity_token, nil,
+                                                        Controller.action_list(only), Controller.action_list(except))
       CsrfProtection.defer!
       nil
     end
@@ -511,44 +781,6 @@ module Cybertrain
             j += 1
           end
         end
-        i += 1
-      end
-      false
-    end
-
-    # The skips that apply to klass: its own and its ancestors', up to
-    # Controller (the class is passed in, as for lineage).
-    def self.skips_for(klass)
-      skips = []
-      names = Controller.lineage(klass)
-      i = 0
-      while i < names.size
-        list = SKIPS[names[i]]
-        unless list.nil?
-          j = 0
-          while j < list.size
-            skips << list[j]
-            j += 1
-          end
-        end
-        i += 1
-      end
-      skips
-    end
-
-    # Whether a skip in `skips` names this callback for this action.
-    def self.skipped?(skips, cb, action)
-      name = cb.name
-      return false if name.nil?
-
-      # A skip_before_action skips a before callback, a skip_after_action
-      # an after one.
-      kind = cb.kind == :after ? :skip_after : :skip
-      i = 0
-      while i < skips.size
-        skip = skips[i]
-        return true if skip.kind == kind && skip.name == name && skip.applies?(action)
-
         i += 1
       end
       false
@@ -621,24 +853,100 @@ module Cybertrain
       names
     end
 
-    # The callbacks that apply to klass, parents' first (the class is
-    # passed in, as for lineage).
-    def self.chain_for(klass)
+    # The callback lines of klass and its parents, the parents' first (the
+    # class is passed in, as for lineage).
+    # @param klass [Class]
+    # @return [Array<CallbackLine>]
+    # @api private
+    def self.callback_lines(klass)
       names = Controller.lineage(klass)
-      chain = []
+      lines = Array.new(0) { CallbackLine.new(:append, [], false) }
       i = names.size - 1
       while i >= 0
         list = CALLBACKS[names[i]]
         unless list.nil?
           j = 0
           while j < list.size
-            chain << list[j]
+            lines << list[j]
             j += 1
           end
         end
         i -= 1
       end
+      lines
+    end
+
+    # The callbacks that apply to klass in the order of the chain:
+    # {.callback_lines} played back as ActiveSupport's CallbackChain does.
+    # @param klass [Class]
+    # @return [Array<Callback>]
+    # @raise [ArgumentError] for a skip of a callback that nothing declared
+    # @api private
+    def self.chain_for(klass)
+      chain = Array.new(0) { Callback.new(:before, nil, nil, [:x], [:x]) }
+      lines = Controller.callback_lines(klass)
+      i = 0
+      while i < lines.size
+        line = lines[i]
+        callbacks = line.line_callbacks
+        j = 0
+        while j < callbacks.size
+          case line.line_op
+          when :skip then Controller.skip_in_chain(chain, callbacks[j], line.line_required?)
+          when :prepend
+            Controller.drop_duplicate(chain, callbacks[j])
+            chain.insert(0, callbacks[j])
+          else
+            Controller.drop_duplicate(chain, callbacks[j])
+            chain << callbacks[j]
+          end
+          j += 1
+        end
+        i += 1
+      end
       chain
+    end
+
+    # The index in chain of the callback with this kind and name, -1 for
+    # none.
+    # @api private
+    def self.chain_index(chain, kind, name)
+      i = 0
+      while i < chain.size
+        return i if chain[i].kind == kind && chain[i].name == name
+
+        i += 1
+      end
+      -1
+    end
+
+    # Takes out the callback that `callback` declares again. One without a
+    # name (a block, a rate_limit) repeats nothing.
+    # @api private
+    def self.drop_duplicate(chain, callback)
+      name = callback.name
+      return nil if name.nil?
+
+      at = Controller.chain_index(chain, callback.kind, name)
+      chain.delete_at(at) if at >= 0
+      nil
+    end
+
+    # @api private
+    def self.skip_in_chain(chain, skip, required)
+      at = Controller.chain_index(chain, skip.kind, skip.name)
+      if at < 0
+        return nil unless required
+
+        msg = "#{skip.kind.to_s.capitalize} process_action callback #{skip.name.inspect} has not been defined"
+        raise ArgumentError, msg
+      end
+      if skip.skips_always?
+        chain.delete_at(at)
+      else
+        chain[at] = chain[at].narrowed(skip)
+      end
+      nil
     end
 
     def self.rescues_for(klass)
@@ -823,8 +1131,9 @@ module Cybertrain
 
     # Runs the before callbacks (stopping as soon as one renders or
     # redirects), the action body (the block), the implicit render, then the
-    # after callbacks. An exception is handed to the first matching
-    # rescue_from handler, or re-raised when there is none.
+    # after callbacks, the around callbacks nested among them. An exception
+    # is handed to the first matching rescue_from handler, or re-raised when
+    # there is none.
     #
     # The work happens in run_action, which takes the block as a plain Proc:
     # Spinel inlines a method that yields at every call site with self typed
@@ -850,6 +1159,30 @@ module Cybertrain
 
     def run_callback(name)
       raise UnknownCallback, "unknown callback :#{name} in #{self.class.name} (run `spin run gen`)"
+    end
+
+    # Runs the around_action method `name`, whose `yield` is the block:
+    # gen/controllers.rb overrides it with a `case` over the controller's
+    # around_action names (`when :use_time_zone then use_time_zone(&block)`),
+    # then `super`.
+    # @param name [Symbol]
+    # @yield the rest of the chain and the action
+    # @raise [UnknownCallback] for a name no table has
+    # @api private
+    def run_around(name, &block)
+      raise UnknownCallback, "unknown around callback :#{name} in #{self.class.name} (run `spin run gen`)"
+    end
+
+    # Whether the `if:` / `unless:` method `name` of a callback or a skip
+    # answers true: gen/controllers.rb overrides it with a `case` over
+    # those names (`when :admin? then !!admin?`), then `super`.
+    # @param name [Symbol]
+    # @return [Boolean]
+    # @raise [UnknownCallback] for a name no table has
+    # @api private
+    def callback_condition?(name)
+      msg = "unknown callback condition :#{name} in #{self.class.name} (run `spin run gen`)"
+      raise UnknownCallback, msg
     end
 
     # The key a `rate_limit by: :name` declaration counts this request
@@ -1805,30 +2138,23 @@ module Cybertrain
         return nil
       end
       Controller.assign_csp_policy(@ctx, self.class)
-      # Built once per request and walked by both passes.
-      chain = Controller.chain_for(self.class)
+      # Built once per request.
+      run = CallbackRun.new(Controller.chain_for(self.class), action)
       agent = @ctx.agent_call
       begin
-        if run_before_callbacks(chain, action)
-          # The callbacks let a visitor pass, not the agent's user
-          # (#agent_user_id): refused even where anyone may run the action.
-          if !agent.nil? && !agent.resumed?
-            agent.agent_finish(:refused)
-            head :forbidden
-            return nil
-          end
-          body.call(self)
-          default_render(action) unless performed?
-          run_after_callbacks(chain, action)
-          agent.agent_finish(:done) unless agent.nil?
+        run_chain__callbacks(run, 0, body)
+        unless agent.nil?
+          record_outcome__callbacks(agent, run)
+          agent.keep_assigns(view_assigns) unless agent.agent_outcome == :refused
         end
-        agent.keep_assigns(view_assigns) unless agent.nil?
       rescue StandardError => e
         limited = !agent.nil? && agent.agent_outcome == :limited
         # Before the handler, which may raise again.
         unless agent.nil?
+          # An around callback can raise after the refusal it saw.
+          refused = agent.agent_outcome == :refused
           agent.agent_finish(:raised)
-          agent.keep_assigns(view_assigns)
+          agent.keep_assigns(view_assigns) unless refused
         end
         # An action's bad JSON.parse goes through rescue_with_handler
         # like any other exception: a `rescue_from JSON::ParserError`
@@ -1846,40 +2172,151 @@ module Cybertrain
       nil
     end
 
-    # false when a callback rendered or redirected (the chain halts). A
-    # while loop, not `each` with a `return` inside the block: under Spinel
-    # a return out of a block costs a setjmp and a Proc on every call.
-    def run_before_callbacks(chain, action)
-      # The skip list is walked only in a program that declared one: an app
-      # without skip_before_action pays nothing here.
-      skips = SKIPS.empty? ? NO_SKIPS : Controller.skips_for(self.class)
-      i = 0
-      n = chain.size
-      while i < n
+    # Runs the chain from index `from` on, and inside it the action. The
+    # before callbacks run on the way in and the after callbacks on the way
+    # out, last declared first; an around callback runs the rest of the
+    # chain as its block, so an after callback declared before it runs once
+    # it has returned. As in Rails, only a before callback halts: past an
+    # around callback that did not yield, the after callbacks declared
+    # before it still run.
+    #
+    # A while loop, not `each` with a `return` inside the block: under
+    # Spinel a return out of a block costs a setjmp and a Proc on every
+    # call.
+    def run_chain__callbacks(run, from, body)
+      chain = run.run_chain
+      nested = false
+      i = from
+      while i < chain.size && !nested && !run.run_halted?
         cb = chain[i]
-        if cb.kind == :before && cb.applies?(action) && !Controller.skipped?(skips, cb, action)
-          run_one(cb)
-          if performed?
-            agent = @ctx.agent_call
-            # A rate limit that was reached has recorded itself.
-            agent.agent_finish(:halted) unless agent.nil? || agent.agent_outcome == :limited
-            return false
-          end
+        if cb.kind == :before
+          run_before__callbacks(cb, run) if applies__callbacks?(cb, run.run_action_name)
+        elsif cb.kind == :around && applies__callbacks?(cb, run.run_action_name)
+          run_around__callbacks(cb, run, i + 1, body)
+          nested = true
         end
+        i += 1
+      end
+      run_body__callbacks(run, body) unless nested || run.run_halted?
+      # Up to the around callback, if one ran the rest.
+      while i > from && !run.run_halted?
+        i -= 1
+        cb = chain[i]
+        run_one(cb) if cb.kind == :after && applies__callbacks?(cb, run.run_action_name)
+      end
+      nil
+    end
+
+    def run_before__callbacks(cb, run)
+      run_one(cb)
+      return nil unless performed?
+
+      run.run_halt!
+      agent = @ctx.agent_call
+      # A rate limit that was reached has recorded itself.
+      agent.agent_finish(:halted) unless agent.nil? || agent.agent_outcome == :limited
+      nil
+    end
+
+    def run_around__callbacks(cb, run, from, body)
+      name = cb.name
+      if name.nil?
+        cb.block.call(self, proc { run_chain__callbacks(run, from, body) })
+      else
+        run_around(name) { run_chain__callbacks(run, from, body) }
+      end
+      nil
+    end
+
+    # The action and its implicit render, once every before callback let
+    # the request pass.
+    def run_body__callbacks(run, body)
+      agent = @ctx.agent_call
+      # The callbacks let a visitor pass, not the agent's user
+      # (#agent_user_id): refused even where anyone may run the action.
+      if !agent.nil? && !agent.resumed?
+        agent.agent_finish(:refused)
+        head :forbidden
+        run.run_halt!
+        return nil
+      end
+      run.run_stage!(:started)
+      body.call(self)
+      default_render(run.run_action_name) unless performed?
+      run.run_stage!(:finished)
+      nil
+    end
+
+    # What became of an agent's call when nothing raised out of the chain. A
+    # halt, a refusal and a rate limit have recorded themselves; an around
+    # callback may have answered instead of the action, or taken its
+    # exception.
+    def record_outcome__callbacks(agent, run)
+      return nil if run.run_halted? || agent.agent_outcome == :limited
+
+      case run.run_stage
+      when :finished then agent.agent_finish(:done)
+      when :started then agent.agent_finish(:raised)
+      else agent.agent_finish(:halted)
+      end
+      nil
+    end
+
+    # Whether the callback runs for this action and request: its `only:`,
+    # `except:`, `if:` and `unless:` all hold and no skip covers it.
+    def applies__callbacks?(cb, action)
+      return false unless cb.applies?(action) && conditions_hold__callbacks?(cb)
+
+      skips = cb.narrowed_by
+      i = 0
+      while i < skips.size
+        return false if skip_covers__callbacks?(skips[i], action)
+
         i += 1
       end
       true
     end
 
-    def run_after_callbacks(chain, action)
-      skips = SKIPS.empty? ? NO_SKIPS : Controller.skips_for(self.class)
+    def conditions_hold__callbacks?(cb)
+      names = cb.if_names
       i = 0
-      while i < chain.size
-        cb = chain[i]
-        run_one(cb) if cb.kind == :after && cb.applies?(action) && !Controller.skipped?(skips, cb, action)
+      while i < names.size
+        return false unless callback_condition?(names[i])
+
         i += 1
       end
-      nil
+      names = cb.unless_names
+      i = 0
+      while i < names.size
+        return false if callback_condition?(names[i])
+
+        i += 1
+      end
+      true
+    end
+
+    # Whether a skip with options leaves the callback out here: each option
+    # is enough by itself (ActiveSupport's merge_conditional_options turns
+    # a skip's `if:` into the callback's `unless:` and the other way
+    # round). `only:` and `except:` together count as one, both to hold.
+    def skip_covers__callbacks?(skip, action)
+      return true if skip.lists_actions? && skip.applies?(action)
+
+      names = skip.if_names
+      i = 0
+      while i < names.size
+        return true if callback_condition?(names[i])
+
+        i += 1
+      end
+      names = skip.unless_names
+      i = 0
+      while i < names.size
+        return true unless callback_condition?(names[i])
+
+        i += 1
+      end
+      false
     end
 
     def run_one(cb)

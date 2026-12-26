@@ -455,17 +455,19 @@ module Cybertrain
       limit = RateLimit.new(to, within, by_remote_addr, redirect_to, alert, by_method, with, if_method, unless_method,
                             name, memory_store)
       id = RateLimit.register(limit)
-      add_callback(Callback.new(:before, nil, nil, only, except, id))
+      add_callback(Callback.new(:before, nil, nil, Controller.action_list(only), Controller.action_list(except), id))
     end
 
     # Whether a rate_limit of klass or of its parents has this name. The
-    # class is passed in, as to chain_for.
+    # class is passed in, as to chain_for. Reads the lines, not the chain: a
+    # class body may skip a callback its concern has yet to declare.
     # @api private
     def self.rate_limit_named?(klass, name)
-      chain = chain_for(klass)
+      lines = Controller.callback_lines(klass)
       i = 0
-      while i < chain.size
-        id = chain[i].limit_id
+      while i < lines.size
+        callbacks = lines[i].line_callbacks
+        id = callbacks.empty? ? -1 : callbacks[0].limit_id
         return true if id >= 0 && RateLimit.all[id].limit_name == name
 
         i += 1
