@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 0401092032b3109ab106ce74acd7357940204e23610a2775efa12352d6313bc2
+source_sha256: 2ce8ea4ec87136e519385fa82b22b8e12a824d28c902886a344a5654f15c4d81
 ---
 # Конфигурация
 
@@ -504,7 +504,7 @@ end
 Приложение собирается для одной базы данных: SQLite, по умолчанию, или MySQL 8.0 (`docs/design.md`, D96; CI проверяет 8.0.46, более новые выпуски пока не проверяются). Выбор делает точка входа `cybertrain`, которую подключают `bin/<app>.rb` и `bin/db.rb`, при сборке приложения (gen читает ту, что в `bin/<app>.rb`; держите обе одинаковыми); во время работы ничто его не переключает:
 
 ```ruby bin/<app>.rb (excerpt)
-require "cybertrain/mysql"   # все подсистемы; "cybertrain/core/mysql" — только ядро
+require "cybertrain/mysql"   # все подсистемы фреймворка; "cybertrain/core/mysql" — только ядро
 ```
 
 `cybertrain new NAME --database=mysql` пишет эту строку, объясняет `DATABASE_URL` в `config/app.rb` и `.env.example` (там две закомментированные строки: база для разработки и база `_test`, которая нужна `cybertrain test`, обе с `?ssl_mode=disabled` для локального сервера), передаёт её как секрет в `config/deploy.yml` и `.kamal/secrets` и пишет workflow CI, который запускает тесты на сервисе MySQL. Следующие шаги, которые печатает команда, экспортируют `DATABASE_URL` для разработки и запускают `cybertrain db create` перед `cybertrain db migrate`. Команда отклоняет `--database`, указанный дважды, и любой параметр, которого у неё нет (`-d mysql`, `--databse=mysql`), прежде чем что-либо записать. Модели, миграции и тесты одинаковы на обеих базах; [Модели и база данных](models.md#mysql) перечисляет, где MySQL отвечает иначе.
@@ -546,7 +546,7 @@ export DATABASE_URL='mysql://app:PASSWORD@shop.abc123.ap-northeast-1.rds.amazona
 desc "Create the framework's tables"
 task :install_tables do
   Cybertrain::Job.install!
-  Cybertrain::Stream.install!
+  Cybertrain::Stream.install!   # если есть cybertrain/streams
   Cybertrain::Cache.install!
 end
 ```

@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: 0d5a96c36df6b222cc327a4ebd9f9629ae231e38cc5fe08c3c89c277e2358f40
+source_sha256: a87dc0a0bd49a3ce571592cd79cb3f199d43aba608095c4caba77311c1de3af3
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -28,7 +28,7 @@ source_sha256: 0d5a96c36df6b222cc327a4ebd9f9629ae231e38cc5fe08c3c89c277e2358f40
 | `engine.rb` | Загружает исходники `.html.erb` — с диска из корневого каталога или из встроенной таблицы `gen/views.rb` (`Engine.embedded`), — разбирает их (и при необходимости кэширует), отрисовывает с макетом |
 | `limits.rb` | `MAX_RENDER_DEPTH`, предел вложенности отрисовки по умолчанию |
 | `helper_object.rb` | `HelperObject`, основа объекта-хелпера подсистемы (построитель `turbo_stream`) |
-| `turbo_stream_builder.rb`, `stream_helpers.rb` | Загружаются `cybertrain/streams`: построитель `turbo_stream`, а также `turbo_stream_from`, `signed_stream_name`, `stream_source_path` |
+| `turbo_stream_builder.rb`, `stream_helpers.rb` | В пакете cybertrain-hotwire, загружаются `cybertrain/streams`: построитель `turbo_stream`, а также `turbo_stream_from`, `signed_stream_name`, `stream_source_path` |
 
 </details>
 
@@ -267,7 +267,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 
 ## Хелперы и построитель форм
 
-Каждый вызов без получателя идёт в `Helpers#helper_call` (`helpers.rb`), который пробует по порядку: встроенные хелперы ниже; хелперы загруженной подсистемы (`turbo_stream_from`, `turbo_stream`, `signed_stream_name` и `stream_source_path` существуют при `require "cybertrain/streams"`); внутри шаблона [компонента](#components) — методы представления этого компонента (для вызова без блока); в запросе — методы контроллера, объявленные через `helper_method` ([Concerns и `helper_method`](requests.md#concerns-and-helper_method)); имя, оканчивающееся на `_path`/`_url`, как сгенерированный хелпер маршрута (через `Cybertrain::Views.url_resolver`, возбуждая `"no routes"`, пока приложение его не установит); [хелперы приложения](#application-helpers); иначе возбуждает `"undefined helper 'name'"`.
+Каждый вызов без получателя идёт в `Helpers#helper_call` (`helpers.rb`), который пробует по порядку: встроенные хелперы ниже; хелперы загруженной подсистемы (`turbo_stream_from`, `turbo_stream`, `signed_stream_name` и `stream_source_path` существуют при `require "cybertrain/streams"` из пакета [cybertrain-hotwire](realtime.md#adding-the-package)); внутри шаблона [компонента](#components) — методы представления этого компонента (для вызова без блока); в запросе — методы контроллера, объявленные через `helper_method` ([Concerns и `helper_method`](requests.md#concerns-and-helper_method)); имя, оканчивающееся на `_path`/`_url`, как сгенерированный хелпер маршрута (через `Cybertrain::Views.url_resolver`, возбуждая `"no routes"`, пока приложение его не установит); [хелперы приложения](#application-helpers); иначе возбуждает `"undefined helper 'name'"`.
 
 | Хелпер | Сигнатура | Примечания / пример |
 | --- | --- | --- |

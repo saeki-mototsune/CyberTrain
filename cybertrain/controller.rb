@@ -1122,10 +1122,10 @@ module Cybertrain
     #   record, pass {Model#as_json} or {Model#to_json}.
     # - `partial:` `_<name>.html.erb` (`"form"` in this controller's
     #   directory, `"comments/comment"` in another), never in a layout.
-    # - `turbo_stream:` a `<turbo-stream>` element ({#turbo_stream} builds
-    #   them) or an Array of them, joined, as
+    # - `turbo_stream:` a `<turbo-stream>` element (`turbo_stream`, of the
+    #   package cybertrain-hotwire, builds them) or an Array of them, joined, as
     #   `text/vnd.turbo-stream.html`, never in a layout. A plain String is
-    #   refused: build the elements with {#turbo_stream}.
+    #   refused: build the elements with `turbo_stream`.
     #
     # It does not end the action: a later `render` or `redirect_to`
     # replaces it.
@@ -1208,7 +1208,7 @@ module Cybertrain
     # this controller's directory, or another's for "comments/comment";
     # strict locals checked; the controller's helpers and instance
     # variables), as HTML. What `render partial:` sends and the
-    # {#turbo_stream} builder wraps.
+    # `turbo_stream` builder wraps.
     # @param name [String]
     # @param locals [Hash{Symbol => Object}]
     # @return [String]

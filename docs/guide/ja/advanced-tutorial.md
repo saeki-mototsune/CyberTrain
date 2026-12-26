@@ -1,5 +1,5 @@
 ---
-source_sha256: 237b1ee81b0f4501e10c4755d2aa06226b3a9be18e8c496da0c3c6809be1d974
+source_sha256: 4a8dbcea4caee23fb6dd11255a44858a1b847caed2b288f7edce7b0416793d74
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -107,15 +107,22 @@ end
 ## Turbo でコメントをライブ更新する
 
 > [!WHY]
-> あるブラウザーで投稿されたコメントは、その記事を開いているすべてのページに、再読み込みなしで現れてほしいものです。Rails 8 のアプリと同じく、これは Turbo Streams で実現します。サーバーのほかにインストールするものも、起動するものもありません。
+> あるブラウザーで投稿されたコメントは、その記事を開いているすべてのページに、再読み込みなしで現れてほしいものです。Rails 8 のアプリと同じく、これは Turbo Streams で実現します。Turbo Streams はアプリケーションに組み込んでコンパイルするパッケージで、サーバーのほかに起動するものはありません。
 
 ### Turbo を読み込む
 
-`cybertrain new` は `config/importmap.rb` に `application` のピンだけを書き出し、`app/javascript/application.js` の `import "@hotwired/turbo"` はコメントアウトのままにしています。Turbo のピンを追加し、import のコメントを外してください：
+Turbo Streams はパッケージ cybertrain-hotwire です。追加して、付属のジェネレーターを実行します：
+
+```shell ターミナル — blog/
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain generate hotwire
+```
+
+`cybertrain new` は `config/importmap.rb` に `application` のピンだけを書き出し、`app/javascript/application.js` の `import "@hotwired/turbo"` はコメントアウトのままにしています。ジェネレーターは最新の Turbo のピンを追加し、import のコメントを外します：
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/+esm"
 ```
 
 ```javascript app/javascript/application.js
@@ -124,7 +131,7 @@ import "@hotwired/turbo"
 
 レイアウトの `javascript_importmap_tags` がインポートマップと `import "application"` を書き出すので、これですべてのページで Turbo が動きます（[インポートマップ](assets.md#the-import-map)）。
 
-Turbo Streams のサーバー側はサブシステムです：`bin/blog.rb` のコアの行の下にあるその行をコメントから外し、`bin/db.rb` の同じ行もコメントから外します。これがないと、`spin run gen` は下の `turbo_stream_from` で止まり、必要な行を示します。
+Turbo Streams のサーバー側はサブシステムです：ジェネレーターは、`bin/blog.rb` のコアの行の下にあるその行と、`bin/db.rb` の同じ行をコメントから外します。これがないと、`spin run gen` は下の `turbo_stream_from` で止まり、必要な行とパッケージを示します。
 
 ```ruby bin/blog.rb（抜粋）
 require "cybertrain/core"

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 0401092032b3109ab106ce74acd7357940204e23610a2775efa12352d6313bc2
+source_sha256: 2ce8ea4ec87136e519385fa82b22b8e12a824d28c902886a344a5654f15c4d81
 ---
 # 設定
 
@@ -268,7 +268,7 @@ end
 アプリケーションは 1 つのデータベース向けにビルドされます。既定の SQLite か、MySQL 8.0 です（`docs/design.md` の D96。CI は 8.0.46 でテストしており、それより新しいリリースはまだテストしていません）。どちらになるかは、`bin/<app>.rb` と `bin/db.rb` が require する `cybertrain` のエントリで、アプリケーションをビルドするときに決まります（gen が読むのは `bin/<app>.rb` のものです。2 つは同じにしてください）。実行時に切り替えるものはありません：
 
 ```ruby bin/<app>.rb (excerpt)
-require "cybertrain/mysql"   # すべてのサブシステム。"cybertrain/core/mysql" はコアだけ
+require "cybertrain/mysql"   # フレームワークのすべてのサブシステム。"cybertrain/core/mysql" はコアだけ
 ```
 
 `cybertrain new NAME --database=mysql` はこの行を書き、`config/app.rb` と `.env.example` で `DATABASE_URL` を説明し（`.env.example` にはコメントにした行が 2 つあります。開発用のデータベースと、`cybertrain test` が必要とする `_test` のもので、どちらもローカルのサーバー向けに `?ssl_mode=disabled` が付いています）、`config/deploy.yml` と `.kamal/secrets` でそれをシークレットとして渡し、テストを MySQL のサービスに対して実行する CI のワークフローを書きます。表示する次の手順は、開発用の `DATABASE_URL` を export し、`cybertrain db migrate` の前に `cybertrain db create` を実行します。`--database` を 2 回指定したときと、持っていないオプション（`-d mysql`、`--databse=mysql`）は、何も書く前に拒否します。モデル、マイグレーション、テストはどちらでも同じです。MySQL で答えが変わるところは[モデルとデータベース](models.md#mysql)にまとめてあります。
@@ -310,7 +310,7 @@ export DATABASE_URL='mysql://app:PASSWORD@shop.abc123.ap-northeast-1.rds.amazona
 desc "Create the framework's tables"
 task :install_tables do
   Cybertrain::Job.install!
-  Cybertrain::Stream.install!
+  Cybertrain::Stream.install!   # cybertrain/streams を使うとき
   Cybertrain::Cache.install!
 end
 ```

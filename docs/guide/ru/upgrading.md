@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: a7e0309d66f159cc6a4d1ec17a0f7f00eef9f4703b756c3872c8d4e3b26ad0f6
+source_sha256: 5633cca4cb2b7b65e1622dfe493540aeb3bc9f163a8310bd88213ce819bf87f1
 ---
 # Обновление
 
@@ -89,6 +89,8 @@ cybertrain spin lock
 <!-- list: points -->
 - `Dockerfile`: `gem install cybertrain -v X.Y.Z`. Образ собирается этой командой, и её `cybertrain build` останавливается, когда версия не та, что зафиксирована.
 - `.github/workflows/ci.yml`: тег после `setup-cybertrain@` ([Непрерывная интеграция](testing.md#continuous-integration)). `cybertrain update` ещё и переводит на две ступени файл, в котором их пока нет ([Заметки по версиям](#notes-by-version)).
+
+Когда релиз выносит часть фреймворка в пакет, `cybertrain update` ещё и добавляет этот пакет и его строку require в приложение, которое ею пользуется; сами строки приведены в заметках версии.
 
 Пока команда и `spin.lock` не совпадают, `server`, `build`, `db`, `test` и `generate` останавливаются с кодом выхода 1 и сообщением «`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`» до того, как запустят spin или запишут файл. `cybertrain spin ...` никогда не проверяется.
 
@@ -180,6 +182,28 @@ cybertrain build
 Разделы после этого содержат то, что каждый релиз требует сверх порядка действий, от новых к старым. Раздел назван по двум релизам, между которыми он лежит, и разделён по темам. Заметки релиза пишутся здесь и больше нигде: руководство по теме описывает фреймворк таким, какой он есть, а порядок действий выше не называет ни одного релиза.
 
 ## С 0.6 на 0.7
+
+### С 0.6.1: Turbo Streams
+
+**Turbo Streams теперь — пакет cybertrain-hotwire** ([Добавление пакета](realtime.md#adding-the-package)): рассылки (`Cybertrain::Stream`), конечная точка потоков и её сервер WebSocket, `turbo_stream_from`, `signed_stream_name`, `stream_source_path`, построитель `turbo_stream`, а также `assert_broadcasts`, `assert_no_broadcasts` и `assert_turbo_stream`. `require "cybertrain"` и `require "cybertrain/mysql"` их больше не загружают. Строка `require "cybertrain/streams"` осталась прежней, и ни один вызов не меняется.
+
+`cybertrain update` переводит приложение, которое ими пользуется, и печатает, что добавил и где нашёл первое использование. Вручную добавьте пакет в `spin.toml` до `cybertrain spin lock`:
+
+```toml spin.toml (фрагмент)
+[dependencies]
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+```
+
+а если в `bin/<app>.rb` и `bin/db.rb` стоит `require "cybertrain"` или `require "cybertrain/mysql"`, то ниже — и эту строку:
+
+```ruby bin/<app>.rb (фрагмент)
+require "cybertrain/streams"
+```
+
+<!-- list: points -->
+- Для хелпера представления и проверки в тесте gen называет строку и пакет. Для кода на Ruby — нет: в приложении, которое только вызывает `Cybertrain::Stream.broadcast*`, об отсутствующем пакете сообщает компилятор. Переводя приложение вручную, найдите в нём `Stream.broadcast`.
+- Файл, который вы запускаете через `cybertrain spin test` и который использует проверки рассылок, добавляет `require "cybertrain/test_help/streams"`: в `cybertrain/test_help/all` их больше нет.
+- Для `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, настроек `stream_*` и собственных Server-Sent Events действия (`stream`, `Cybertrain::SSE`) пакет не нужен. Приложение на `cybertrain/core`, у которого строка потоков стоит только ради `Cybertrain::SSE`, может вместо неё подключить `cybertrain/http/sse`.
 
 ### С 0.6.1: тесты
 

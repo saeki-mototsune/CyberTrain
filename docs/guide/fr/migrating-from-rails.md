@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 60be4e92abdfe1184676130aba0b342a98bab745320030de29f3b11588b03073
+source_sha256: c1ed5f83f21496843df23effcef4cc78b0b9e5f077b7e42c4a8a9060b5400cf6
 ---
 # Migrer depuis Rails
 
@@ -231,7 +231,7 @@ Chacun est un sous-système que l’application requiert dans `bin/<app>.rb` ([S
 - Les classes Active Job deviennent des classes de job dans `app/jobs`, avec `perform_later`, `retry_on` et les tâches récurrentes&nbsp;; la file est une table de la base de l’application ([Travail en arrière-plan](background-and-operations.md#background-work)).
 - Les classes Action Mailer gardent leur forme&nbsp;: `mail(to:, subject:)`, les vues, `deliver_later` ([Classes de mailer](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` devient `Cybertrain::Cache.fetch`, avec des valeurs String ([Le magasin de cache](background-and-operations.md#the-cache-store)).
-- Les diffusions Action Cable et Turbo Streams gardent les noms de leurs helpers, sur Server-Sent Events ou WebSocket ([Temps réel](realtime.md)).
+- Les diffusions Action Cable et Turbo Streams gardent les noms de leurs helpers, dans le paquet cybertrain-hotwire, sur Server-Sent Events ou WebSocket ([Temps réel](realtime.md)).
 - Les appels `Net::HTTP` et Faraday deviennent `Cybertrain::HttpClient` ([HTTP sortant](external-services.md#outbound-http)).
 
 `has_one_attached`, `has_many_attached` et `has_rich_text` lisent et écrivent les tables Active Storage et Action Text de Rails, et les fichiers que le service disque ou S3 de Rails a rangés ([Fichiers attachés et texte riche](attachments.md))&nbsp;; les boîtes aux lettres d’Action Mailbox et son ingress relay passent aussi, sur la table de Rails ([Recevoir des e-mails](external-services.md#receiving-e-mail)).

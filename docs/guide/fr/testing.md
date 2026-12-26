@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test sous CRuby ou compilées ; appels sortants, jobs, logs, CI."
-source_sha256: af205686a46cd0461981edaf01b111c2a7850ab134a466c48f5aea9591ad84bb
+source_sha256: 2b87863d4210176adceab27fd590ac5ae3968b095b36c73d34aab6a5027b16d8
 ---
 # Tester une application
 
@@ -186,13 +186,14 @@ sous-système viennent avec sa ligne, sans rien ajouter à
 | `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
 | `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
 | `cybertrain/mailer/later` | celles des deux lignes ci-dessus, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
-| `cybertrain/streams` | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
+| `cybertrain/streams`, du paquet [cybertrain-hotwire](realtime.md#adding-the-package) | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
 | `cybertrain/telemetry` | `Test::TelemetryReceiver` |
 
 Un test qui en utilise une sans la ligne est refusé avant toute
 compilation&nbsp;:
 `test/models/user_test.rb:9: assert_emails needs require "cybertrain/mailer" in bin/blog.rb`.
-Une application sur `cybertrain` les a toutes, de même que celle dont
+Une application sur `cybertrain` les a toutes sauf celles de
+`cybertrain/streams`, dont il lui faut aussi la ligne, de même que celle dont
 `bin/<app>.rb` ne contient aucune ligne d’entrée du framework que gen
 puisse lire.
 

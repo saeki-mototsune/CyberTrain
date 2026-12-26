@@ -137,18 +137,28 @@ The helper's test passes as it was generated. Run them as in
 
 > [!WHY]
 > A comment posted in one browser should appear on every open page of that
-> article without a reload. As in a Rails 8 app, that is Turbo Streams, and
-> there is nothing to install or to start beside the server.
+> article without a reload. As in a Rails 8 app, that is Turbo Streams. They
+> are a package compiled into the application, and there is nothing to start
+> beside the server.
 
 ### Load Turbo
 
+Turbo Streams are the package cybertrain-hotwire. Add it, and run the generator
+it brings:
+
+```shell terminal — blog/
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain generate hotwire
+```
+
 `cybertrain new` wrote `config/importmap.rb` with the `application` pin only
 and left `import "@hotwired/turbo"` commented in
-`app/javascript/application.js`. Add the Turbo pin and uncomment the import:
+`app/javascript/application.js`. The generator adds the pin of the latest Turbo
+and uncomments the import:
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/+esm"
 ```
 
 ```javascript app/javascript/application.js
@@ -159,9 +169,10 @@ The layout's `javascript_importmap_tags` writes the import map and
 `import "application"`, so every page now runs Turbo
 ([The import map](assets.md#the-import-map)).
 
-The server side of Turbo Streams is a subsystem: uncomment its line
-under the core's in `bin/blog.rb`, and the same line in `bin/db.rb`. Without it,
-`spin run gen` stops at the `turbo_stream_from` below and names the line.
+The server side of Turbo Streams is a subsystem: the generator uncomments its
+line under the core's in `bin/blog.rb`, and the same line in `bin/db.rb`. Without
+it, `spin run gen` stops at the `turbo_stream_from` below and names the line and
+the package.
 
 ```ruby bin/blog.rb (excerpt)
 require "cybertrain/core"

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 0d5a96c36df6b222cc327a4ebd9f9629ae231e38cc5fe08c3c89c277e2358f40
+source_sha256: a87dc0a0bd49a3ce571592cd79cb3f199d43aba608095c4caba77311c1de3af3
 ---
 # Cybertrain 模板语言参考
 
@@ -28,7 +28,7 @@ Cybertrain 的视图（`app/views/**/*.html.erb`）看起来像 Rails 的 ERB，
 | `engine.rb` | 加载 `.html.erb` 源代码——从某个根目录下的磁盘，或从嵌入的 `gen/views.rb` 表（`Engine.embedded`）——解析它们（并可选择缓存），连同布局一起渲染 |
 | `limits.rb` | `MAX_RENDER_DEPTH`，渲染嵌套层数的默认上限 |
 | `helper_object.rb` | `HelperObject`，子系统的辅助对象（`turbo_stream` 构建器）的基类 |
-| `turbo_stream_builder.rb`、`stream_helpers.rb` | 由 `cybertrain/streams` 加载：`turbo_stream` 构建器，以及 `turbo_stream_from`、`signed_stream_name`、`stream_source_path` |
+| `turbo_stream_builder.rb`、`stream_helpers.rb` | 位于软件包 cybertrain-hotwire 中，由 `cybertrain/streams` 加载：`turbo_stream` 构建器，以及 `turbo_stream_from`、`signed_stream_name`、`stream_source_path` |
 
 </details>
 
@@ -267,7 +267,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 
 ## 辅助方法与表单构建器
 
-每个不带接收者的调用都交给 `Helpers#helper_call`（`helpers.rb`），它依次尝试：下面的内置辅助方法；已加载子系统的辅助方法（`turbo_stream_from`、`turbo_stream`、`signed_stream_name` 和 `stream_source_path` 在有 `require "cybertrain/streams"` 时才存在）；在[组件](#components)的模板中，该组件的视图方法（调用不带块时）；在请求中，控制器的 `helper_method` 方法（[Concern 与 `helper_method`](requests.md#concerns-and-helper_method)）；把以 `_path`/`_url` 结尾的名称当作生成的路由辅助方法（通过 `Cybertrain::Views.url_resolver`，在应用安装解析器之前会抛出 `"no routes"`）；[应用的辅助方法](#application-helpers)；否则抛出 `"undefined helper 'name'"`。
+每个不带接收者的调用都交给 `Helpers#helper_call`（`helpers.rb`），它依次尝试：下面的内置辅助方法；已加载子系统的辅助方法（`turbo_stream_from`、`turbo_stream`、`signed_stream_name` 和 `stream_source_path` 在有软件包 [cybertrain-hotwire](realtime.md#adding-the-package) 的 `require "cybertrain/streams"` 时才存在）；在[组件](#components)的模板中，该组件的视图方法（调用不带块时）；在请求中，控制器的 `helper_method` 方法（[Concern 与 `helper_method`](requests.md#concerns-and-helper_method)）；把以 `_path`/`_url` 结尾的名称当作生成的路由辅助方法（通过 `Cybertrain::Views.url_resolver`，在应用安装解析器之前会抛出 `"no routes"`）；[应用的辅助方法](#application-helpers)；否则抛出 `"undefined helper 'name'"`。
 
 | 辅助方法 | 签名 | 说明 / 示例 |
 | --- | --- | --- |

@@ -134,6 +134,10 @@ the application has them:
   update` also moves a file from before the two stages to them
   ([Notes by version](#notes-by-version)).
 
+When a release moves a part of the framework into a package, `cybertrain
+update` also adds the package and its require line to an application that uses
+it; the version's notes have the lines.
+
 Until the command and `spin.lock` agree, `server`, `build`, `db`, `test` and
 `generate` stop with exit status 1 and `error: this application's framework
 is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`,
@@ -288,6 +292,47 @@ release are written here and nowhere else: the guide of a topic describes
 the framework as it is, and the procedure above names no release.
 
 ## From 0.6 to 0.7
+
+### From 0.6.1: Turbo Streams
+
+**Turbo Streams are now the package cybertrain-hotwire**
+([Adding the package](realtime.md#adding-the-package)): the broadcasts
+(`Cybertrain::Stream`), the stream endpoint and its WebSocket server,
+`turbo_stream_from`, `signed_stream_name`, `stream_source_path`, the
+`turbo_stream` builder, and `assert_broadcasts`, `assert_no_broadcasts` and
+`assert_turbo_stream`. `require "cybertrain"` and `require "cybertrain/mysql"`
+no longer load them. `require "cybertrain/streams"` is the same line as before,
+and no call changes.
+
+`cybertrain update` moves an application that uses them, and prints what it
+added and where it found the first use. By hand, add the package to `spin.toml`,
+before `cybertrain spin lock`:
+
+```toml spin.toml (excerpt)
+[dependencies]
+cybertrain-hotwire = { git = "https://github.com/saeki-mototsune/cybertrain-hotwire", ref = "v0.1.0" }
+```
+
+and, where `bin/<app>.rb` and `bin/db.rb` have `require "cybertrain"` or
+`require "cybertrain/mysql"`, this line below it:
+
+```ruby bin/<app>.rb (excerpt)
+require "cybertrain/streams"
+```
+
+<!-- list: points -->
+- gen names the line and the package for a view helper and a test assertion. It
+  does not for Ruby code: in an application that only calls
+  `Cybertrain::Stream.broadcast*`, the compiler is what reports the missing
+  package. Search for `Stream.broadcast` when you move by hand.
+- A file you run with `cybertrain spin test` that uses the broadcast assertions
+  adds `require "cybertrain/test_help/streams"`:
+  `cybertrain/test_help/all` no longer has them.
+- `turbo_frame_tag`, `dom_id`, `format.turbo_stream`, `render turbo_stream:`, the
+  `stream_*` settings and an action's own Server-Sent Events (`stream`,
+  `Cybertrain::SSE`) need no package. An application on `cybertrain/core` that has
+  the streams' line only for `Cybertrain::SSE` can require `cybertrain/http/sse`
+  in its place.
 
 ### From 0.6.1: testing
 
