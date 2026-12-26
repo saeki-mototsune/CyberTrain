@@ -232,7 +232,7 @@ Only `name = expr` for one plain local — no `@ivar = ...`, no `arr[0] = ...`/`
 | `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)` (an Array of Arrays) `zip(other)`, and the block methods of [Blocks](#blocks) | `post.comments.any?` |
 | `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` (the `[key, value]` pairs), plus `h[key]` and the block methods of [Blocks](#blocks) | `flash.key?(:notice)` |
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, plus `errors[:attr]` | `post.errors.full_messages.join(', ')` |
-| `Params` | `key?(k)` `empty?`, plus `params[key]` | `params[:id]` |
+| `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |
 | `true`/`false` | `to_s` | `published.to_s` |

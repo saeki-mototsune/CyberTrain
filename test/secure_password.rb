@@ -2,6 +2,7 @@ require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"
 require "cybertrain/schema"
+require "cybertrain/http/query"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
@@ -103,6 +104,11 @@ test "authenticate_by answers the record, or nil" do
   assert Account.authenticate_by(email_address: "eve@example.com", password: "").nil?
   assert_raises(ArgumentError) { Account.authenticate_by(email_address: "eve@example.com") }
   assert_raises(ArgumentError) { Account.authenticate_by(password: "correct horse") }
+  # parameters nothing permitted would let the client pick the column
+  sent = Cybertrain::Query.parse("user[id]=#{eve.id}&user[email_address]=eve@example.com&user[password]=correct+horse")
+  assert_raises("UnfilteredParameters") { Account.authenticate_by(sent[:user]) }
+  assert_equal eve.id, Account.authenticate_by(sent.expect(user: [:email_address, :password])).id
+  assert_raises(ArgumentError) { Account.authenticate_by(["password", "id"]) }
 end
 
 test "a bcrypt digest from Rails signs in and is replaced, unless the password changed meanwhile" do

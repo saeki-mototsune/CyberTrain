@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: eca7685d448ed2b8392edc4fffe2c7ed7a85ef259ef44b64ea5cae00372f6a8a
+source_sha256: 76132df12da0b00a5c91217d2375019b17fd6b575d47218cd2f031de771a106e
 ---
 # Cybertrain 模板语言参考
 
@@ -233,7 +233,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)`（由 Array 组成的 Array） `zip(other)`，以及[块](#blocks)中带块的方法 | `post.comments.any?` |
 | `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a`（`[key, value]` 对），以及 `h[key]` 和[块](#blocks)中带块的方法 | `flash.key?(:notice)` |
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`，以及 `errors[:attr]` | `post.errors.full_messages.join(', ')` |
-| `Params` | `key?(k)` `empty?`，以及 `params[key]` | `params[:id]` |
+| `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`，以及 `params[key]` | `params[:id]` |
 | `Page`（`Relation#page`） | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |
 | `true`/`false` | `to_s` | `published.to_s` |

@@ -1,12 +1,12 @@
 require_relative "support/check_app"
 
 # form-field-dropped, form-missing-scope, form-unknown-field,
-# params-unassignable and, with --enable, params-never-sent: each on copies of
-# examples/blog (support/check_app.rb).
+# params-unassignable, params-name-on-value and, with --enable,
+# params-never-sent: each on copies of examples/blog (support/check_app.rb).
 
 FORM = "app/views/articles/_form.html.erb"
 CONTROLLER = "app/controllers/articles_controller.rb"
-LIST = "params.require(:article).permit(:title, :body)"
+LIST = "params.expect(article: [:title, :body])"
 FIELD = "    <%= f.text_area :body %>\n"
 
 # The blog with this written after the form's body field, and the list, if
@@ -204,6 +204,45 @@ test "a permitted name that is taken out, or that a setter of the model's takes"
   own = { "app/models/article.rb" => ["  validates :title, presence: true\n",
                                       "  validates :title, presence: true\n  def assign_attributes(given)\n    super\n  end\n"] }
   assert_silent list("params.require(:article).permit(:title, :body, :nickname)", own)
+end
+
+# --- params-name-on-value -------------------------------------------------------------------
+
+def on_values(app) = app.report.findings.select { |found| found.rule == "params-name-on-value" }
+
+test "a name asked of the value that expect answers (D266)" do
+  pin = "User.find_by(email_address: params.expect(:pin)[\"pin\"])\n    #{LIST}"
+  app = list(pin)
+  assert_equal ["#{CONTROLLER}:112 error params-name-on-value: params.expect(:pin) answers the value now, not a level: " \
+                "[\"pin\"] of it is nil, or part of its text"], app.findings
+  assert_equal 1, app.report.exit_status
+  assert_silent app.repair
+  assert app.text(CONTROLLER).include?("find_by(email_address: params.expect(:pin))")
+end
+
+test "a name asked of a local that holds the value" do
+  app = list("pin = params.expect(:pin)\n    User.find_by(email_address: pin[:pin])\n    #{LIST}")
+  assert_equal ["#{CONTROLLER}:113 error params-name-on-value: params.expect(:pin) answers the value now, not a level: " \
+                "[:pin] of it raises TypeError"], app.findings
+  assert_silent app.repair
+  app = list("ids = params.expect(ids: [])\n    logger.info(ids[\"ids\"].to_s)\n    #{LIST}")
+  assert_equal ["params.expect(ids: []) answers a list now, not a level: [\"ids\"] of it raises TypeError"], on_values(app).map(&:message)
+  app = list("both = params.expect(:title, article: [:title])\n    logger.info(both[\"title\"].to_s)\n    #{LIST}")
+  assert_equal ["params.expect(:title, article: [:title]) answers a list now, not a level: [\"title\"] of it raises TypeError"], on_values(app).map(&:message)
+end
+
+test "what expect answers, asked for what it has" do
+  [
+    "logger.info(params.expect(:n)[0].to_s)",
+    "logger.info(params.expect(ids: [])[0].to_s)",
+    "logger.info(params.expect(article: [:title])[\"title\"].to_s)",
+    "given = params.expect(article: [:title])\n    logger.info(given[:title].to_s)",
+    "given = params.expect(:n)\n    given = { \"n\" => given } if given == \"1\"\n    logger.info(given[\"n\"].to_s)",
+    "id, list = params.expect(:id, ids: [])\n    logger.info(list[0].to_s + id)",
+    "given = { \"n\" => params.expect(:n) }\n    logger.info(given[\"n\"].to_s)",
+    "logger.info(params.expect(*NAMES)[\"n\"].to_s)",
+    "name = \"n\"\n    logger.info(params.expect(:n)[name].to_s)"
+  ].each { |text| assert_equal [text, []], [text, on_values(list("#{text}\n    #{LIST}"))] }
 end
 
 # --- params-never-sent ------------------------------------------------------------------------

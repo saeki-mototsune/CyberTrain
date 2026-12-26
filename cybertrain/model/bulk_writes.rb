@@ -185,7 +185,7 @@ module Cybertrain
     # datetime, ...): one Hash per row actually inserted or updated, so a
     # skipped duplicate has none. `returning` empty or nil returns `[]`.
     # @param table [String]
-    # @param rows [Array<Hash{Symbol, String => Object}>]
+    # @param given [Array<Hash{Symbol, String => Object}>] the rows
     # @param column_types [Hash{String => Symbol}] every column, `id` included
     # @param scales [Hash{String => Integer}] decimal column => scale
     # @param encrypted [Array<String>] the encrypted columns
@@ -198,13 +198,14 @@ module Cybertrain
     # @param update_only [Array<Symbol, String>, Symbol, String, false, nil]
     #   the columns an upsert may set; false (as `[]`) sets none
     # @return [Array<Hash{String => Object}>]
+    # @raise [ForbiddenAttributesError] for parameters nothing permitted
     # @raise [ArgumentError] on rows with no keys or different key sets, a name that is
     #   not a column of the table, an encrypted column, an upsert without
     #   `unique_by`, or a `returning`, `unique_by` or `update_only` that is
     #   neither an Array, a Symbol or String, false nor nil
     # @raise [Cybertrain::DB::Error] when SQLite refuses a statement
     #   (a constraint, a duplicate under insert_all!); nothing is written
-    def self.insert_all_into(table, rows, column_types, scales, encrypted, returning, record_timestamps, on_conflict,
+    def self.insert_all_into(table, given, column_types, scales, encrypted, returning, record_timestamps, on_conflict,
                              unique_by, update_only)
       caller_name = Model.bulk_method_name(on_conflict)
       out = [Model.bulk_empty_row]
@@ -228,14 +229,9 @@ module Cybertrain
 
         raise ArgumentError, "#{caller_name}: returning: #{name} is an exact_decimal column; read it with pluck_decimal"
       end
-      return out if rows.empty?
+      return out if given.empty?
 
-      rows.each do |row|
-        next unless row.is_a?(Params)
-
-        raise ForbiddenAttributesError, "#{caller_name}: a row is request parameters: give it as " \
-                                        "params.permit(...), a Hash"
-      end
+      rows = Model.bulk_given(given)
       # The first row's keys are the column list; every row must have the
       # same set.
       columns = Array.new(0) { "" }
@@ -466,6 +462,23 @@ module Cybertrain
         end
       end
       nil
+    end
+
+    # The rows given to insert_all or upsert_all, each as PermittedParams.assignable answers it.
+    # @api private
+    def self.bulk_given(given)
+      case given
+      when Array
+        rows = [Model.bulk_empty_row]
+        rows.clear
+        given.each { |row| rows << PermittedParams.assignable(row) }
+        rows
+      when Params
+        PermittedParams.assignable(given)
+        raise ArgumentError, "insert_all and upsert_all take an Array of rows, got one row"
+      else
+        raise ArgumentError, "insert_all and upsert_all take an Array of rows, got #{given.class.name}"
+      end
     end
 
     # The key insert_all's `returning:` reads its rows back by, for rows

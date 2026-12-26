@@ -154,7 +154,7 @@ HITS = {
   "views.rich_text_options" => "<%= form_with model: @a do |f| %><%= f.rich_text_area :x, rows: 3 %><% end %>",
   "views.errors_each" => "<% @article.errors.each do |e| %>x<% end %>",
   "views.errors_method" => "<%= @article.errors.messages %>",
-  "views.params_method" => "<%= params.fetch(:q) %>",
+  "views.params_method" => "<%= params.permit(:q) %>",
   "views.first_n" => "<%= @articles.first(4).size %>",
   "views.core_method" => "<%= @article.title.split(\" \").size %>",
   "views.format_operator" => "<%= \"%.1f\" % @x %>",
@@ -574,7 +574,8 @@ end
 test "the values' methods are those the interpreter answers" do
   arms = SOURCE["interpreter"].scan(/when ((?::[a-z_]+[?]?(?:,\s*)?)+)/).flat_map { |(names)| names.scan(/[a-z_]+\??/) }
   assert_equal [], TABLES::VALUES - arms
-  assert_equal [], TABLES::CORE & arms
+  # Only Params answers dig; a Hash has none.
+  assert_equal %w[dig], TABLES::CORE & arms
   assert_equal [], TABLES::QUERIES & arms
 end
 

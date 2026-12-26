@@ -45,7 +45,7 @@ what to write instead.
 | `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D263; [example](#json-bodies) | test/controller_declarations_rails.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
 | `generates_token_for :x do ... end` | the block runs with `self` as the record; the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the block takes the record; the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
-| `params.expect` | the value itself for `expect(:id)` and `expect(tags: [])`, `Parameters` for a level, an Array for several keys; `[[:body]]` for a list of records; a file by its own key | one key a call; a `Hash` with String keys, also for a bare key (`{"id" => "3"}`) and a list; a form's indexed records take single brackets (`[:body]`), and `[[:body]]`, `article: :title` and a second key raise `ArgumentError`; a file by its own key is read with `params.upload` (`expect` answers 400 for it). No `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; [example](#paramsexpect) | test/params.rb |
+| `params.expect` | a nested `*_attributes: [:name]` takes one record; a form's indexed ones need `[[:name]]`; `expect!` answers 500 instead of 400 | the same answers, but a nested `*_attributes: [:name]` takes indexed records too, and there is no `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; D266 | test/params_rails.rb |
 | `session[:key] = value` | any marshalled object | Strings only | requests guide, "Cookies and the session"; [example](#the-session) | test/session.rb |
 | `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively, `^` and `$` as anchors | configuration guide; [example](#filtered-parameters) | test/middleware.rb |
 | `Rails.cache.fetch` | any object | Strings; `fetch_hash`, `fetch_array`, `fetch_int` for the rest | operations guide, "The cache store"; D54; [example](#the-cache) | test/cache.rb |
@@ -382,25 +382,6 @@ session[:order_id] = order.id.to_s                # read with .to_i
 session[:cart] = JSON.generate({ "ids" => [1, 2] })
 cart = Cybertrain::Cast.hash(JSON.parse(session[:cart] || "{}"))
 ids = Cybertrain::Cast.array(cart["ids"])
-```
-
-### `params.expect`
-
-```ruby
-# Rails
-order = Order.find(params.expect(:id))
-ids = params.expect(ids: [])
-title, attributes = params.expect(:title, order: [:note, line_items_attributes: [[:id, :name]]])
-attributes[:note]
-avatar = params.expect(:avatar)                   # an uploaded file
-
-# CyberTrain
-order = Order.find(params.expect(:id)["id"])      # or params[:id]
-ids = params.expect(ids: [])["ids"]
-title = params.expect(:title)["title"]
-attributes = params.expect(order: [:note, line_items_attributes: [:id, :name]])
-attributes["note"]
-avatar = params.upload(:avatar)                   # nil when none was sent
 ```
 
 ### Filtered parameters

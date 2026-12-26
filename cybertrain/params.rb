@@ -23,6 +23,7 @@
 # programs (the db CLI, the mailer, the scheduler) load this file, and
 # loading Query beside Config there miscompiles ENV reads
 # (docs/spinel-feedback.md AS), so this file must not load client_error.rb.
+require "json"
 require "cybertrain/http/params"
 require "cybertrain/http/parameter_filter"
 require "cybertrain/http/extra_faults"
@@ -403,16 +404,32 @@ module Cybertrain
       out
     end
 
-    # {#to_unsafe_h} of permitted parameters ({#permit!}).
+    # {#to_unsafe_h} of permitted parameters ({#permit!}). With a block, the
+    # pairs it answers.
+    # @yield [key, value] answers `[key, value]`
     # @return [PermittedParams]
     # @raise [UnfilteredParameters] unless {#permitted?}, as in Rails:
     #   {#permit} answers what a model may take, {#to_unsafe_h} all of it
     # @api public
     def to_h
       raise UnfilteredParameters, "unable to convert unpermitted parameters to hash" unless all_permitted?
+      return to_unsafe_h unless block_given?
 
-      to_unsafe_h
+      out = PermittedParams.fresh
+      to_unsafe_h.each do |k, v|
+        pair = yield(k, v)
+        out[pair[0]] = pair[1]
+      end
+      out
     end
+
+    # Permitted parameters as a JSON object, as `render json:` and
+    # `JSON.generate` write them.
+    # @return [String]
+    # @raise [UnfilteredParameters] unless {#permitted?}, as in Rails:
+    #   `params.to_unsafe_h.to_json` writes whatever was sent
+    # @api public
+    def to_json(*_state) = JSON.generate(to_h)
 
     # A value as {#to_unsafe_h} holds it.
     def self.unsafe_value(value)
@@ -518,8 +535,10 @@ module Cybertrain
     # {#permit} does, then requires every key they name, and answers the
     # values themselves: the String of a bare key, the permitted Hash of a
     # nested level, the Array of a list; of several keys, the Array of their
-    # values. A list of records is written with two pairs of brackets, as in
-    # Rails (`items: [[:name]]`); a form's indexed records also with one.
+    # values. A list of records, a form's indexed ones too, is written with
+    # two pairs of brackets, as in Rails (`items: [[:name]]`): one pair is one
+    # level. Below a level, `*_attributes: [:name]` takes a form's indexed
+    # records too (Rails wants `[[:name]]` there as well).
     # @example
     #   def article_params
     #     params.expect(article: [:title, :body, tags: []])
@@ -596,9 +615,15 @@ module Cybertrain
     end
 
     # Whether this level is a form's list of records
-    # (`post[comments_attributes][0][body]`): nested levels only, each
-    # under an index, as Rails' fields_for_style? reads it.
+    # (`post[comments_attributes][0][body]`): a nested level under an index,
+    # whatever is beside it, as Rails' nested_attributes? reads it.
     def fields_for_style?
+      @children.each_key { |k| return true if Params.index_name?(k) }
+      false
+    end
+
+    # Whether nothing but numbered levels is here.
+    def numbered_only?
       return false if @children.empty? || !@values.empty? || !@lists.empty?
 
       @children.each_key { |k| return false unless Params.index_name?(k) }
@@ -615,7 +640,7 @@ module Cybertrain
       return false if !@uploads.empty? || !@upload_lists.empty?
 
       holder = @children[""]
-      !holder.nil? && holder.fields_for_style?
+      !holder.nil? && holder.numbered_only?
     end
 
     # The records of a #record_level?, in the order sent.
@@ -719,7 +744,7 @@ module Cybertrain
     # `{"0" => {...}, "1" => {...}}` (D151).
     def permitted_each(filters, explicit)
       out = PermittedParams.fresh
-      @children.each { |k, child| out[k] = child.permitted_by(filters, explicit) }
+      @children.each { |k, child| out[k] = child.permitted_by(filters, explicit) if Params.index_name?(k) }
       out
     end
 
@@ -1007,7 +1032,7 @@ module Cybertrain
 
       if child.record_level?
         out[k] = child.permitted_records(filters, explicit) if records_only || !explicit
-      elsif !numbered && child.fields_for_style?
+      elsif !numbered && (records_only || !explicit || k.end_with?("_attributes")) && child.fields_for_style?
         out[k] = child.permitted_each(filters, explicit)
       elsif !records_only
         out[k] = child.permitted_by(filters, explicit)

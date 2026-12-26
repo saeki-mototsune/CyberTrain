@@ -64,6 +64,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `model-undefined-method` | error | a method that a model, a record or a relation does not have |
 | `model-unknown-column` | error | a query that names a column or an association the model does not have |
 | `model-unassignable-key` | error | a key in `new`, `create` or `update` that no column or writer takes |
+| `params-name-on-value` | error | a name asked of the value or the list that `params.expect` answers, `params.expect(:id)["id"]` |
 | `query-unsupported` | error | a query written in a way its method refuses |
 | `i18n-missing-key` | error | a translation that no dictionary has |
 | `i18n-missing-argument` | error | a translation whose `%{name}` the call does not give |
@@ -265,6 +266,8 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 ```
 
 The check knows which actions a form is sent to from its `model:` or `url:`, and follows what they read: `permit`, `expect`, `params[:name]`, and the callbacks and concerns that run with them. A field that is disabled or read-only, that only a script uses (`data:`), or that the code names anywhere else is left alone, and so is an action that hands its parameters on to something the check cannot follow. An `<input>` written as HTML is not looked at.
+
+`params.expect(:id)` answers the value itself, so a name asked of it, `params.expect(:id)["id"]`, is nil or raises, and a query given that nil looks for `IS NULL`. `params-name-on-value` finds it on the call and through a local variable (`pin = params.expect(:pin)`, then `pin["pin"]`); gen refuses the first. Delete the brackets.
 
 ### Names that do nothing
 

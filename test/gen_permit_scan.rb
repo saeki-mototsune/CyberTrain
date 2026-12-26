@@ -2,6 +2,7 @@ require "tmpdir"
 require "fileutils"
 require "cybertrain/test"
 require "cybertrain/generator/permit_scan"
+require "cybertrain/generator/expect_scan"
 require_relative "support/file_tree"
 
 # What gen reads of an action's strong parameters (Gen::PermitScan): each
@@ -84,6 +85,55 @@ end
 def action_refusal(code)
   permits_refusal(posts_dir("  def create\n    #{code}\n  end"), "PostsController", "create")
     .delete_prefix("app/controllers/posts_controller.rb:")
+end
+
+# What ExpectScan says of one line of a controller, "" when nothing.
+def expect_refusal(line)
+  Cybertrain::Gen::ExpectScan.check_source("app/controllers/x.rb", "class X\n  def show\n    #{line}\n  end\nend\n")
+  ""
+rescue ArgumentError => e
+  e.message
+end
+
+test "a name asked of the value params.expect answers is refused (D266)" do
+  at = "app/controllers/x.rb:3: "
+  assert_equal "#{at}expect(:pin) answers the value now: delete [\"pin\"]",
+               expect_refusal('Account.find_by(pin_digest: params.expect(:pin)["pin"])')
+  assert_equal "#{at}expect(:id) answers the value now: delete [:id]", expect_refusal("Post.find(params.expect(:id)[:id])")
+  assert_equal "#{at}expect(\"id\") answers the value now: delete ['id']", expect_refusal("x = params.expect(\"id\")['id'].to_i")
+  assert_equal "#{at}expect(ids: []) answers the list now: delete [\"ids\"]", expect_refusal('x = params.expect(ids: [])["ids"]')
+  assert_equal "#{at}expect(:a, b: [:c]) answers a list of the values now: " \
+               "take its values apart (a, b = params.expect(...)) and delete [\"a\"]",
+               expect_refusal('x = params.expect(:a, b: [:c])["a"]')
+  # Over several lines, inside a String's interpolation, after a good one.
+  assert_equal "#{at}expect(:pin) answers the value now: delete [\"pin\"]", expect_refusal("x = params.expect(\n :pin # it\n)[\"pin\"]")
+  assert_equal "#{at}expect(:q) answers the value now: delete [:q]", expect_refusal('x = "a#{params.expect(:q)[:q]}"')
+  assert_equal "#{at}expect(:b) answers the value now: delete [:b]", expect_refusal("x = params.expect(:a) + params.expect(:b)[:b]")
+end
+
+test "what params.expect may be asked for is left alone" do
+  assert_equal "", expect_refusal("x = params.expect(:n)[0]")
+  assert_equal "", expect_refusal("x = params.expect(:n)[0, 3]")
+  assert_equal "", expect_refusal("x = params.expect(ids: [])[0]")
+  assert_equal "", expect_refusal('x = params.expect(user: [:name])["name"]')
+  assert_equal "", expect_refusal('x = params.expect(comments: [[:body]])["0"]')
+  assert_equal "", expect_refusal('x = params.expect(*NAMES)["name"]')
+  assert_equal "", expect_refusal('x = params.expect(name)["name"]')
+  assert_equal "", expect_refusal('x = my_params.expect(:id)["id"]')
+  assert_equal "", expect_refusal('# params.expect(:id)["id"]')
+  assert_equal "", expect_refusal("x = 'params.expect(:id)[\"id\"]'")
+  assert_equal "", expect_refusal("x = [params.expect(:id), [:id]]")
+end
+
+test "ExpectScan reads the concerns and the other code of app/" do
+  app = File.dirname(permits_dir("concerns/pins.rb" => "module Pins\n  def pin = params.expect(:pin)[\"pin\"]\nend\n"))
+  msg = ""
+  begin
+    Cybertrain::Gen::ExpectScan.check_dirs(app)
+  rescue ArgumentError => e
+    msg = e.message
+  end
+  assert_equal "#{app}/controllers/concerns/pins.rb:2: expect(:pin) answers the value now: delete [\"pin\"]", msg
 end
 
 test "require, expect and permit alone are read, with lists and nested levels" do

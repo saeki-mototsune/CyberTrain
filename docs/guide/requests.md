@@ -400,22 +400,27 @@ end
 # => {"title" => "Hi", "body" => "...", "tags" => ["a", "b"], "meta" => {"source" => "rss"}}
 ```
 
-`permit` takes the same forms: a key permits a String, `key: []` a list of
-Strings and `key: [...]` a nested level. A filter that is not an Array
-(`permit(meta: :source)`, `expect(article: :title)`) or that holds an Array
-(`[[:title]]`) raises `ArgumentError`: it is a mistake in the code, not a
-bad request, so it is not a 400. A value of the wrong kind and an
-unlisted key are dropped; a listed key permits the file uploaded under it
-(`key: []` the files of a `multiple: true` field), for a
-[has_one_attached](attachments.md) assigned through the attributes. `expect` returns the level under
-its one key, and raises `Params::ParameterMissing` (answered 400) when that
-key is absent, of the wrong kind, or permits nothing. `params.expect(:id)`
-reads one String and answers `{"id" => "3"}`; `params.expect(tags: [])`
-answers a non-empty list the same way. Both return `Hash{String =>
-Object}`: values are Strings, Arrays of Strings, nested Hashes or listed
-uploaded files, so
-narrow a value with `Cybertrain::Cast.str` (or `.to_s`) before calling
-String methods on it.
+`permit` takes the same forms: a key permits one value (a String, or the
+file uploaded under it, for a [has_one_attached](attachments.md) assigned
+through the attributes), `key: []` a list of them (the files of a
+`multiple: true` field too) and `key: [...]` a nested level; `meta: :source`
+is `meta: [:source]`. A value of the wrong kind and an unlisted key are
+dropped. `[[...]]` permits a list of records, `expect(comments: [[:body]])`;
+under `*_attributes`, `[...]` takes a form's indexed records as well.
+
+`expect` returns what is under its key: the level's permitted parameters,
+the value itself for a bare name (`params.expect(:id)` is `"3"`) and the
+list for `params.expect(tags: [])`. Several filters answer an Array, `email,
+password = params.expect(:email, :password)`. It raises
+`Params::ParameterMissing` (answered 400) when a key is absent, blank, of the
+wrong kind, or permits nothing. Permitted parameters are read by Symbol or
+String (`attributes[:title]`), and their values are Strings, lists, nested
+levels and files, so narrow a value with `Cybertrain::Cast.str` (or `.to_s`)
+before calling String methods on it.
+
+A name asked of the value is a mistake, `params.expect(:id)["id"]`: gen
+refuses it, and [`cybertrain check`](check.md) reports it through a local
+variable too.
 
 ## Downloads, HTTP caching and status codes
 
@@ -859,8 +864,9 @@ A body sent as `application/json` (an API client, `fetch`, a bot) fills
 shape a form's have: a string as it is, a number as its text (`"12"`),
 `true` and `false` as `"true"` and `"false"`, an object as a nested level,
 an array of scalars as a list (`params.list(:tags)`, `tags: []` in
-`permit`), and a root array under `_json`. `null` leaves its key out, and
-an object or array inside an array is left out, as a form cannot send one.
+`permit`), an array of objects as a list of records (`items: [[:name]]`),
+and a root array under `_json`. `null` leaves its key out, and so are an
+array inside an array and an object among scalars.
 The body's keys win over the query string's, and the route's segments
 (`:id`) over both. A body that is not JSON (`QueryMalformed`), past the
 nesting limit above or holding more than 4096 values (only the values it

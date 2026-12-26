@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: eca7685d448ed2b8392edc4fffe2c7ed7a85ef259ef44b64ea5cae00372f6a8a
+source_sha256: 76132df12da0b00a5c91217d2375019b17fd6b575d47218cd2f031de771a106e
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -233,7 +233,7 @@ Uniquement `name = expr` pour une seule variable locale simple — pas de `@ivar
 | `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)` (un Array d’Arrays) `zip(other)`, et les méthodes à bloc de [Blocs](#blocks) | `post.comments.any?` |
 | `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a` (les paires `[key, value]`), plus `h[key]` et les méthodes à bloc de [Blocs](#blocks) | `flash.key?(:notice)` |
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, plus `errors[:attr]` | `post.errors.full_messages.join(', ')` |
-| `Params` | `key?(k)` `empty?`, plus `params[key]` | `params[:id]` |
+| `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |
 | `true`/`false` | `to_s` | `published.to_s` |

@@ -10,7 +10,7 @@ require "cybertrain/generator/url_support"
 require_relative "support/log_capture"
 require_relative "support/schema_tables"
 
-# The parameters as a Rails controller reads them (docs/design.md D264):
+# The parameters as a Rails controller reads them (docs/design.md D266):
 # `params[:x]` of any kind, fetch and dig, permitted parameters read by Symbol
 # or String, expect and require answering values, and what a model does with
 # parameters, permitted or not. Rails 8.1's
@@ -219,14 +219,58 @@ end
 test "the copies a block makes are still read by Symbol" do
   h = sent("a=1&b=&c=3").permit(:a, :b, :c)
   assert_equal "1", h.reject { |_k, v| v.empty? }[:a]
-  # Hash's own select: a plain Hash with the String keys
-  assert_equal({ "c" => "3" }, h.select { |k, _v| k == "c" })
   assert_equal ["a", "c"], h.compact_blank.keys
   assert_equal "3", h.compact_blank[:c]
   assert_equal "1!", h.transform_values { |v| "#{v}!" }[:a]
+  assert_equal "3", h.select { |k, _v| k == "c" }[:c]
+  assert_equal "3", h.filter { |k, _v| k == "c" }[:c]
+  assert_equal "1", h.transform_keys { |k| "#{k}#{k}" }[:aa]
   h[:n] = nil
   assert_equal ["a", "b", "c"], h.compact.keys
   assert_equal "1", h.compact[:a]
+end
+
+test "every other method that takes or gives a key takes a Symbol for a String" do
+  h = sent("a=1&b=2&c=3").permit(:a, :b, :c)
+  assert_equal ["1", nil, "2"], h.values_at(:a, :z, "b")
+  assert_equal ["1", "2"], h.fetch_values(:a, "b")
+  assert_raises("ParameterMissing") { h.fetch_values(:a, :z) }
+  assert_equal ["b", "2"], h.assoc(:b)
+  assert_nil h.assoc(:z)
+  assert_equal "9", h.store(:a, "9")
+  h.update(b: "8", d: "4")
+  assert_equal ["a", "b", "c", "d"], h.keys
+  assert_equal "9 8", "#{h["a"]} #{h["b"]}"
+  h.reverse_merge!(a: "no", e: "5")
+  assert_equal "9 5", "#{h[:a]} #{h[:e]}"
+  taken = h.extract!(:e, :z)
+  assert_equal({ "e" => "5" }, taken)
+  refute h.key?(:e)
+  assert_equal({ "a" => "9" }, h.to_h.slice!(:a))
+  h.delete_if { |k, _v| k == "d" }
+  h.replace(x: "1")
+  assert_equal "1", h["x"]
+  assert_equal ["x"], h.keys
+  assert h.any? { |k, v| k == "x" && v == "1" }
+end
+
+test "to_h with a block makes the pairs it answers" do
+  p = sent("p[title]=x&p[n]=1")
+  pairs = p.require(:p).permit(:title, :n).to_h { |k, v| ["my_#{k}".to_sym, "#{v}!"] }
+  assert_equal({ "my_title" => "x!", "my_n" => "1!" }, pairs)
+  assert_equal "x!", pairs[:my_title]
+  assert_raises("UnfilteredParameters") { p.to_h { |k, v| [k, v] } }
+  assert_equal "1?", p[:p].permit!.to_h { |k, v| [k, "#{v}?"] }[:n]
+end
+
+test "parameters as JSON: an object when permitted, else UnfilteredParameters" do
+  p = sent("p[title]=x&p[tags][]=a&p[at][n]=1&items[][n]=1")
+  assert_raises("UnfilteredParameters") { p[:p].to_json }
+  assert_raises("UnfilteredParameters") { JSON.generate(p[:p]) }
+  assert_raises("UnfilteredParameters") { JSON.generate({ "x" => p[:p] }) }
+  assert_equal "{\"title\":\"x\",\"tags\":[\"a\"],\"at\":{\"n\":\"1\"}}", JSON.generate(p[:p].dup.permit!)
+  assert_equal "x", JSON.parse(p[:p].dup.permit!.to_json)["title"]
+  assert_equal "{\"at\":{\"n\":\"1\"}}", JSON.generate(p[:p].permit(at: [:n]))
 end
 
 test "merging unpermitted parameters raises instead of letting them through" do
@@ -269,6 +313,16 @@ test "expect answers the values themselves" do
   assert_equal "5", both[0]
   assert_equal "Ann", both[1][:name]
   assert_equal 3, both.size
+end
+
+test "one pair of brackets is one level in expect: numbered records need [[...]], *_attributes aside" do
+  p = sent("post[0][title]=x&form[title]=t&form[comments_attributes][0][body]=c&form[rows][0][n]=1&a[0][n]=1&a[x]=2")
+  assert_raises("ParameterMissing") { p.expect(post: [:title]) }
+  assert_equal({ "0" => { "title" => "x" } }, p.expect(post: [[:title]]))
+  assert_equal({ "title" => "t", "comments_attributes" => { "0" => { "body" => "c" } }, "rows" => {} },
+               p.expect(form: [:title, rows: [:n], comments_attributes: [:body]]))
+  # permit takes both; any numbered level makes a level one of records
+  assert_equal({ "a" => { "0" => { "n" => "1" } } }, p.permit(a: [:n, :x]))
 end
 
 test "expect answers a wrong shape with ParameterMissing" do
@@ -375,6 +429,36 @@ test "unpermitted parameters raise ForbiddenAttributesError in every one of them
   mixed = Cybertrain::Params.new.permit!
   mixed[:comments_attributes] = raw[:comments_attributes]
   assert_raises("ForbiddenAttributesError") { Post.new(mixed) }
+end
+
+test "only a Hash is attributes: a list or a String would let the client pick what to blank" do
+  post = Post.create!(title: "Safe")
+  list = sent("post[]=title&post[]=id")[:post]
+  text = sent("post=title")[:post]
+  message = "when assigning attributes, you must pass a Hash as an argument, Array passed"
+  assert_equal message, assert_raises("ArgumentError") { post.update(list) }
+  assert_raises("ArgumentError") { post.update(text) }
+  assert_raises("ArgumentError") { post.assign_attributes(list) }
+  assert_raises("ArgumentError") { post.update_columns(list) }
+  assert_raises("ArgumentError") { Post.new(list) }
+  assert_raises("ArgumentError") { Post.new(text) }
+  assert_raises("ArgumentError") { Post.create(list) }
+  assert_raises("ArgumentError") { post.comments.build(list) }
+  assert_raises("ArgumentError") { Post.where(id: post.id).update_all(list) }
+  assert_raises("ArgumentError") { Post.upsert(list, conflict: [:id]) }
+  assert_raises("ArgumentError") { Post.where.not(list) }
+  assert_raises("ArgumentError") { Post.insert_all(list) }
+  assert_raises("ForbiddenAttributesError") { Post.insert_all(sent("a[title]=1")[:a]) }
+  assert_raises("ForbiddenAttributesError") { Post.insert_all(sent("a[][title]=1")[:a]) }
+  assert_equal "Safe", post.reload.title
+end
+
+test "a level, a list or a file is no bind of a SQL fragment" do
+  Post.create!(title: "Safe")
+  level = sent("a[x]=1")[:a]
+  assert_raises("ArgumentError") { Post.where("title <> ?", level) }
+  assert_raises("ArgumentError") { Post.where("id < ?", sent("a[]=1")[:a]) }
+  assert_raises("ArgumentError") { Post.where("title <> ?", png("x.png")) }
 end
 
 test "find, find_by and where with whatever a client sent: no crash, no wider query" do

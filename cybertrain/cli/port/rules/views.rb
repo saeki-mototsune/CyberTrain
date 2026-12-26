@@ -298,7 +298,7 @@ module Cybertrain
           found: "`errors.messages`, `errors.full_messages_for` and others",
           write: "`errors[:title]` or `errors.full_messages`"
         define "views.params_method", :rewrite, :S, doc: template,
-          found: "`params.fetch`, `params.permit` and others in a view",
+          found: "`params.permit`, `params.to_h` and others in a view",
           write: "`params[:key]`, or a value the controller made"
         define "views.first_n", :rewrite, :S, doc: interpreter,
           found: "`first(4)`, `last(n)` in a view",

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: eca7685d448ed2b8392edc4fffe2c7ed7a85ef259ef44b64ea5cae00372f6a8a
+source_sha256: 76132df12da0b00a5c91217d2375019b17fd6b575d47218cd2f031de771a106e
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -233,7 +233,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `Array` | `size`/`length`/`count` `empty?` `any?` `first` `last` `reverse` `include?(x)` `join(sep)` `to_a` `sum` `min` `max` `sort` `uniq` `compact` `flatten` `take(n)` `drop(n)` `each_slice(n)`（Array の Array） `zip(other)`、および[ブロック](#blocks)のブロック付きメソッド | `post.comments.any?` |
 | `Hash` | `key?(k)` `fetch(k, default)` `size`/`length`/`count` `empty?` `any?` `keys` `values` `to_a`（`[key, value]` の組）、および `h[key]` と[ブロック](#blocks)のブロック付きメソッド | `flash.key?(:notice)` |
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`、および `errors[:attr]` | `post.errors.full_messages.join(', ')` |
-| `Params` | `key?(k)` `empty?`、および `params[key]` | `params[:id]` |
+| `Params` | `key?(k)`/`has_key?(k)`/`include?(k)` `fetch(k)` `fetch(k, default)` `dig(k, ...)` `empty?`、および `params[key]` | `params[:id]` |
 | `Page`（`Relation#page`） | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
 | `Symbol` | `to_s` | `:draft.to_s` |
 | `true`/`false` | `to_s` | `published.to_s` |

@@ -8,6 +8,7 @@ require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/concerns_emitter"
 require "cybertrain/generator/lifted_files"
 require "cybertrain/generator/rescue_names"
+require "cybertrain/generator/expect_scan"
 require "cybertrain/generator/agent_emitter"
 require "cybertrain/generator/manifest"
 require "cybertrain/schema"
@@ -143,6 +144,7 @@ module Cybertrain
         # modules go to the controllers too: a helper_method may not shadow one.
         controllers = ControllerScan.scan_dir("#{root}/app/controllers")
         controller_concerns = ConcernScan.scan_dir("#{root}/app/controllers")
+        ExpectScan.check_dirs("#{root}/app")
         # Before a file goes: the permits the agent tools are made from.
         permits = AgentEmitter.permit_refusal(Cybertrain::Routes.specs, controllers, controller_concerns)
         unless permits.empty?

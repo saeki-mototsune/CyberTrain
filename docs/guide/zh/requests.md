@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: efcad12ab7eea8f53be2a66e8c270839b2d5ddbf64206553b9ea7cfc8a8cfad1
+source_sha256: dce1aa11d43b705f5cb531e42798d3bb29c9dbfa76c6c0dd7a3b5fbe2dc102a5
 ---
 # 请求
 
@@ -240,7 +240,11 @@ end
 # => {"title" => "Hi", "body" => "...", "tags" => ["a", "b"], "meta" => {"source" => "rss"}}
 ```
 
-`permit` 接受同样的形式：一个键允许一个 String，`key: []` 允许 String 的列表，`key: [...]` 允许一层嵌套。不是 Array 的过滤器（`permit(meta: :source)`、`expect(article: :title)`）或含有 Array 的过滤器（`[[:title]]`）会抛出 `ArgumentError`：这是代码里的错误，不是错误的请求，所以不是 400。类型不对的值和未列出的键会被丢弃；列出的键允许其下上传的文件（`key: []` 允许 `multiple: true` 字段的文件），以便通过属性赋值给 [has_one_attached](attachments.md)。`expect` 返回其唯一键之下的那一层，当该键不存在、类型不对或什么都不允许时，抛出 `Params::ParameterMissing`（以 400 响应）。`params.expect(:id)` 读取一个 String 并返回 `{"id" => "3"}`；`params.expect(tags: [])` 同样返回一个非空列表。两者都返回 `Hash{String => Object}`：值是 String、String 的 Array、嵌套的 Hash 或列出的上传文件，所以在对值调用 String 方法之前，先用 `Cybertrain::Cast.str`（或 `.to_s`）收窄它。
+`permit` 接受同样的形式：一个键允许一个值（String，或其下上传的文件，以便通过属性赋值给 [has_one_attached](attachments.md)），`key: []` 允许它们的列表（也包括 `multiple: true` 字段的文件），`key: [...]` 允许一层嵌套；`meta: :source` 就是 `meta: [:source]`。类型不对的值和未列出的键会被丢弃。`[[...]]` 允许记录的列表，如 `expect(comments: [[:body]])`；在 `*_attributes` 之下，`[...]` 也接受表单中带编号的记录。
+
+`expect` 返回键之下的内容：一层时是允许的参数，只有名字时是值本身（`params.expect(:id)` 是 `"3"`），`params.expect(tags: [])` 则是列表。多个过滤器返回 Array：`email, password = params.expect(:email, :password)`。当键不存在、为空、类型不对或什么都不允许时，抛出 `Params::ParameterMissing`（以 400 响应）。允许的参数可用 Symbol 或 String 读取（`attributes[:title]`），值是 String、列表、嵌套的层或文件，所以在对值调用 String 方法之前，先用 `Cybertrain::Cast.str`（或 `.to_s`）收窄它。
+
+向这个值询问名字，即 `params.expect(:id)["id"]`，是错误：gen 会拒绝它，[`cybertrain check`](check.md) 也会报告经由局部变量的写法。
 
 ## 下载、HTTP 缓存与状态码
 
@@ -456,7 +460,7 @@ end
 
 `Cookies.parse` 则会原样保留这样的值。带有无效序列的路径（原始的，或某个路径段经百分号解码后出现的）同样返回 400；路径中格式错误的转义保持原样，因匹配不到而返回 404。查询字符串、表单正文和 JSON 正文各自最多嵌套 32 层、最多容纳 4096 对（JSON 则按值计），超过则返回 400。
 
-以 `application/json` 发送的请求体（API 客户端、`fetch`、机器人）也会填入 `params`，与 Rails 的 JSON 参数解析器相同：`{"message": {"body": "Hi"}}` 可以用 `params.expect(message: [:body])` 读取。它的值采用表单值的形状：字符串保持原样，数字为其文本（`"12"`），`true` 和 `false` 为 `"true"` 和 `"false"`，对象为嵌套的一层，标量数组为列表（`params.list(:tags)`，`permit` 中的 `tags: []`），根数组放在 `_json` 下。`null` 不放入它的键，数组中的对象或数组被略去，因为表单也无法发送。请求体的键优先于查询字符串，路由的段（`:id`）优先于两者。不是 JSON 的请求体（`QueryMalformed`）、超过上面的嵌套上限的，或含有超过 4096 个值的（只计算被放入的值：`null` 和被略去的内容不计），会让 `params` 只含查询字符串和路由的段，读取 `params` 时抛出它的 `QueryInvalid`，与 Rails 从 `params` 抛出 `ParseError` 相同。`rescue_from Cybertrain::QueryInvalid` 让应用以回答其他错误的方式回答它（例如 JSON API 的错误信封）；没有它时请求回答 400。从不读取 `params` 的动作（自己解析 `request.body` 的动作）照常运行，与任何请求体时一样。
+以 `application/json` 发送的请求体（API 客户端、`fetch`、机器人）也会填入 `params`，与 Rails 的 JSON 参数解析器相同：`{"message": {"body": "Hi"}}` 可以用 `params.expect(message: [:body])` 读取。它的值采用表单值的形状：字符串保持原样，数字为其文本（`"12"`），`true` 和 `false` 为 `"true"` 和 `"false"`，对象为嵌套的一层，标量数组为列表（`params.list(:tags)`，`permit` 中的 `tags: []`），对象数组为记录的列表（`items: [[:name]]`），根数组放在 `_json` 下。`null` 不放入它的键，数组中的数组和混在标量中的对象也被略去。请求体的键优先于查询字符串，路由的段（`:id`）优先于两者。不是 JSON 的请求体（`QueryMalformed`）、超过上面的嵌套上限的，或含有超过 4096 个值的（只计算被放入的值：`null` 和被略去的内容不计），会让 `params` 只含查询字符串和路由的段，读取 `params` 时抛出它的 `QueryInvalid`，与 Rails 从 `params` 抛出 `ParseError` 相同。`rescue_from Cybertrain::QueryInvalid` 让应用以回答其他错误的方式回答它（例如 JSON API 的错误信封）；没有它时请求回答 400。从不读取 `params` 的动作（自己解析 `request.body` 的动作）照常运行，与任何请求体时一样。
 
 请求本身不保存参数树（路由器构建 `params`，中间件只读取一个键）；需要完整参数树的应用自己解析，`Query.parse(request.utf8_query_string)`，并自行管理结果。
 

@@ -2089,6 +2089,17 @@ module Cybertrain
               assert_redirected_to "/"
             end
 
+            test "a list in the password's place sets no password" do
+              # password[]=...: what the form never sends, dropped as in Rails.
+              request_reset("one@example.com")
+              perform_enqueued_jobs
+              token = token_in(last_mail_link)
+              list = [NEW_PASSWORD]
+              put "/passwords/#{token}", params: { password: list, password_confirmation: list }
+              assert_redirected_to "/passwords/#{token}/edit"
+              assert Cybertrain::Password.verify?("password", User.find(users(:one).id).password_digest)
+            end
+
             test "the mail is stored with the dictionary's subject" do
               with_config("test", NO_HOSTS, "https://shop.example/") do
                 request_reset("one@example.com")

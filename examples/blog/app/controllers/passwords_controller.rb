@@ -48,8 +48,9 @@ class PasswordsController < ApplicationController
     if user.nil?
       invalid_link
     else
-      user.password = params[:password].to_s
-      user.password_confirmation = params[:password_confirmation].to_s
+      given = params.permit(:password, :password_confirmation)
+      user.password = given["password"].to_s
+      user.password_confirmation = given["password_confirmation"].to_s
       if user.save
         user.clear_failed_attempts!
         Session.where(user_id: user.id).delete_all

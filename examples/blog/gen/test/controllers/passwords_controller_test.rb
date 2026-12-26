@@ -346,6 +346,17 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/"
   end; nil; end
 
+  def test_a_list_in_the_password_s_place_sets_no_password; begin
+    # password[]=...: what the form never sends, dropped as in Rails.
+    request_reset("one@example.com")
+    perform_enqueued_jobs
+    token = token_in(last_mail_link)
+    list = [NEW_PASSWORD]
+    put "/passwords/#{token}", params: { password: list, password_confirmation: list }
+    assert_redirected_to "/passwords/#{token}/edit"
+    assert Cybertrain::Password.verify?("password", User.find(users(:one).id).password_digest)
+  end; nil; end
+
   def test_the_mail_is_stored_with_the_dictionary_s_subject; begin
     with_config("test", NO_HOSTS, "https://shop.example/") do
       request_reset("one@example.com")

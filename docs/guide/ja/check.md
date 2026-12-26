@@ -1,5 +1,5 @@
 ---
-source_sha256: 42799164a476592e5630dee076a7b2a5a1dc8131677fe507c556407499a52bac
+source_sha256: a7c83b8689374b08545031c0e69bf1cbfc1f795cc6714006579ee3023313cc77
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -65,6 +65,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-undefined-method` | エラー | モデル、レコード、リレーションにないメソッド |
 | `model-unknown-column` | エラー | モデルにないカラムや関連を指すクエリー |
 | `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
+| `params-name-on-value` | エラー | `params.expect` が返す値やリストに名前を尋ねるもの（`params.expect(:id)["id"]`） |
 | `query-unsupported` | エラー | そのメソッドが拒否する書き方のクエリー |
 | `i18n-missing-key` | エラー | どの辞書にもない翻訳 |
 | `i18n-missing-argument` | エラー | テキストの `%{name}` に、呼び出しが値を渡していない翻訳 |
@@ -266,6 +267,8 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 ```
 
 フォームがどのアクションに送られるかは `model:` や `url:` から分かります。検査は、そのアクションが読むもの、つまり `permit`、`expect`、`params[:name]` と、一緒に動くコールバックや concern を追います。無効または読み取り専用のフィールド、スクリプトだけが使うフィールド（`data:`）、コードのほかの場所に名前の出てくるフィールドは対象外です。追えないものへパラメーターを渡すアクションも同じです。HTML で書いた `<input>` は見ません。
+
+`params.expect(:id)` は値そのものを返すので、それに名前を尋ねる `params.expect(:id)["id"]` は nil になるか例外を出し、その nil を渡されたクエリーは `IS NULL` を探します。`params-name-on-value` は、呼び出しに直接書かれたものも、ローカル変数を経由したもの（`pin = params.expect(:pin)` の後の `pin["pin"]`）も見つけます。前者は gen も拒否します。角括弧を消してください。
 
 ### 何の働きもしない名前
 

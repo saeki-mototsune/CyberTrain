@@ -178,7 +178,7 @@ module Cybertrain
         ATTACHABLE = %w[attachable_sgid to_attachable_partial_path attachable_plain_text_representation
                         attachable_content_type to_editor_content_attachment_partial_path].freeze
         ERRORS = %w[any? empty? count size full_messages key? include? present? blank? nil? [] each].freeze
-        PARAMS = %w[[] key? empty? present? blank? nil?].freeze
+        PARAMS = %w[[] key? has_key? include? member? fetch dig empty? present? blank? nil?].freeze
 
         # Ruby's and Active Support's methods that no value has.
         CORE = %w[

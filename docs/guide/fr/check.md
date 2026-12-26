@@ -1,5 +1,5 @@
 ---
-source_sha256: 42799164a476592e5630dee076a7b2a5a1dc8131677fe507c556407499a52bac
+source_sha256: a7c83b8689374b08545031c0e69bf1cbfc1f795cc6714006579ee3023313cc77
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -65,6 +65,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `model-undefined-method` | erreur | une méthode qu’un modèle, un enregistrement ou une relation n’a pas |
 | `model-unknown-column` | erreur | une requête qui nomme une colonne ou une association que le modèle n’a pas |
 | `model-unassignable-key` | erreur | une clé de `new`, `create` ou `update` que ni colonne ni méthode d’écriture n’accepte |
+| `params-name-on-value` | erreur | un nom demandé à la valeur ou à la liste que renvoie `params.expect`, `params.expect(:id)["id"]` |
 | `query-unsupported` | erreur | une requête écrite d’une façon que sa méthode refuse |
 | `i18n-missing-key` | erreur | une traduction qu’aucun dictionnaire ne contient |
 | `i18n-missing-argument` | erreur | une traduction dont l’appel ne donne pas le `%{name}` |
@@ -266,6 +267,8 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 ```
 
 La vérification sait par `model:` ou `url:` à quelles actions un formulaire est envoyé, et suit ce qu’elles lisent&nbsp;: `permit`, `expect`, `params[:name]`, ainsi que les callbacks et les concerns exécutés avec elles. Un champ désactivé ou en lecture seule, un champ réservé à un script (`data:`) ou que le code nomme ailleurs est laissé de côté, de même qu’une action qui passe ses paramètres à quelque chose que la vérification ne peut pas suivre. Un `<input>` écrit en HTML n’est pas examiné.
+
+`params.expect(:id)` renvoie la valeur elle-même, donc un nom qu’on lui demande, `params.expect(:id)["id"]`, vaut nil ou lève une erreur, et une requête qui reçoit ce nil cherche `IS NULL`. `params-name-on-value` le trouve sur l’appel et à travers une variable locale (`pin = params.expect(:pin)`, puis `pin["pin"]`)&nbsp;; gen refuse le premier. Supprimez les crochets.
 
 ### Des noms sans effet
 

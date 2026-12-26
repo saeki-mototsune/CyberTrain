@@ -2,7 +2,7 @@
 # Hash with String keys, read by Symbol or String. A subclass of Hash, so
 # everything that takes a Hash of attributes (the model writers, a form
 # helper, JSON.generate, `case v when Hash`) takes it as it is
-# (docs/design.md D264).
+# (docs/design.md D266).
 require "cybertrain/key"
 
 module Cybertrain
@@ -18,10 +18,9 @@ module Cybertrain
   # The attributes `permit` and `expect` let through, ready for `Model.new`
   # or {Model#update}: a Hash whose keys are Strings and which `[]`, `fetch`,
   # `key?` and the others read by Symbol or String alike, as Rails'
-  # permitted parameters do. A nested level is a PermittedParams too. What
-  # this class does not define is Hash's: `select`, `filter` and
-  # `transform_keys` answer a plain Hash, read by its String keys, and
-  # `update` writes the key it is given: merge with {#merge!}.
+  # permitted parameters do. A nested level is a PermittedParams too. Every
+  # method of Hash's that takes or makes a key is defined here for that; the
+  # others are Hash's own, and their blocks are given the String keys.
   # @example
   #   attrs = params.require(:article).permit(:title, :body)
   #   attrs[:title]                          # => "Hi", as attrs["title"]
@@ -52,9 +51,11 @@ module Cybertrain
     # What a model takes for its attributes: a Hash (a PermittedParams is one)
     # as it is, and {Params} only when they are permitted (Params#permit!) or
     # empty. Every method that reads attributes out of an argument asks this
-    # first, since Params#each yields whatever the client sent.
+    # first, since Params#each yields whatever the client sent, and a list's
+    # items would be read as names (`user[]=password_digest`).
     # @return [Hash]
-    # @raise [ForbiddenAttributesError]
+    # @raise [ForbiddenAttributesError] for parameters nothing permitted
+    # @raise [ArgumentError] for anything else, as in Rails
     # @api private
     def self.assignable(attrs)
       case attrs
@@ -64,17 +65,25 @@ module Cybertrain
 
         raise ForbiddenAttributesError, "the parameters are not permitted: name what may be set with " \
                                         "params.expect(key: [:name]) or params.require(:key).permit(:name)"
-      else attrs
+      when Hash then attrs
+      else
+        message = "when assigning attributes, you must pass a Hash as an argument, #{attrs.class.name} passed"
+        raise ArgumentError, message
       end
     end
 
-    # The pairs of what a merge is given. Parameters nothing permitted raise
-    # (Params#to_h), so a merge does not carry them to a model.
+    # The pairs of what a merge or an authenticate_by is given. Parameters
+    # nothing permitted raise (Params#to_h), so neither takes a name that the
+    # client chose; nil has none.
     # @api private
     def self.pairs_of(other)
       case other
       when Params then other.to_h
-      else other
+      when nil then PermittedParams.fresh
+      when Hash then other
+      else
+        message = "a Hash or permitted parameters are needed here, got #{other.class.name}"
+        raise ArgumentError, message
       end
     end
 
@@ -150,11 +159,107 @@ module Cybertrain
     end
 
     # {#merge} into this one.
+    # @yield [key, old, new] the value for a key that both have
     # @return [PermittedParams] self
     # @api public
     def merge!(other)
-      PermittedParams.pairs_of(other).each { |k, v| self[k] = v }
+      PermittedParams.pairs_of(other).each do |k, v|
+        name = Key.string_of(k)
+        self[name] = block_given? && key?(name) ? yield(name, self[name], v) : v
+      end
       self
+    end
+
+    # {#merge!}, by its other name.
+    # @api public
+    def update(other)
+      PermittedParams.pairs_of(other).each do |k, v|
+        name = Key.string_of(k)
+        self[name] = block_given? && key?(name) ? yield(name, self[name], v) : v
+      end
+      self
+    end
+
+    # {#[]=}, answering the value.
+    # @api public
+    def store(key, value)
+      self[key] = value
+      value
+    end
+
+    # Only `other`'s pairs from here on.
+    # @return [PermittedParams] self
+    # @api public
+    def replace(other)
+      given = PermittedParams.of(PermittedParams.pairs_of(other))
+      clear
+      given.each { |k, v| self[k] = v }
+      self
+    end
+
+    # The values under the keys, nil for an absent one.
+    # @return [Array]
+    # @api public
+    def values_at(*keys)
+      out = Params.mixed_list
+      keys.each { |key| out << self[key] }
+      out
+    end
+
+    # {#values_at}, with the block's value for an absent key.
+    # @raise [Params::ParameterMissing] for an absent key without a block
+    # @api public
+    def fetch_values(*keys)
+      out = Params.mixed_list
+      keys.each do |key|
+        k = Key.string_of(key)
+        out << (block_given? && !key?(k) ? yield(k) : fetch(k))
+      end
+      out
+    end
+
+    # The key, as a String, and its value; nil when it is absent.
+    # @return [Array, nil]
+    # @api public
+    def assoc(key)
+      k = Key.string_of(key)
+      key?(k) ? [k, self[k]] : nil
+    end
+
+    # Takes the listed keys out and answers them.
+    # @return [PermittedParams]
+    # @api public
+    def extract!(*keys)
+      out = PermittedParams.fresh
+      keys.each { |key| out[key] = delete(key) if key?(key) }
+      out
+    end
+
+    # Drops all but the listed keys.
+    # @return [PermittedParams] self
+    # @api public
+    def slice!(*keys)
+      kept = Array.new(0) { "" }
+      keys.each { |key| kept << Key.string_of(key) }
+      self.keys.each { |k| delete(k) unless kept.include?(k) }
+      self
+    end
+
+    # A copy with the pairs the block answers true for.
+    # @return [PermittedParams]
+    # @api public
+    def select
+      out = PermittedParams.fresh
+      each { |k, v| out[k] = v if yield(k, v) }
+      out
+    end
+
+    # {#select}, by its other name.
+    # @api public
+    def filter
+      out = PermittedParams.fresh
+      each { |k, v| out[k] = v if yield(k, v) }
+      out
     end
 
     # A copy without the pairs the block answers true for.
@@ -185,6 +290,24 @@ module Cybertrain
       out
     end
 
+    # A copy with each key the block answers for the String key.
+    # @return [PermittedParams]
+    # @api public
+    def transform_keys
+      out = PermittedParams.fresh
+      each { |k, v| out[yield(k)] = v }
+      out
+    end
+
+    # {#transform_keys} of this one.
+    # @return [PermittedParams] self
+    # @api public
+    def transform_keys!
+      out = PermittedParams.fresh
+      each { |k, v| out[yield(k)] = v }
+      replace(out)
+    end
+
     # A copy with those pairs of `other` whose keys are not here.
     # @param other [Hash]
     # @return [PermittedParams]
@@ -199,6 +322,14 @@ module Cybertrain
     # @api public
     def with_defaults(other) = reverse_merge(other)
 
+    # {#reverse_merge} into this one.
+    # @return [PermittedParams] self
+    # @api public
+    def reverse_merge!(other)
+      PermittedParams.pairs_of(other).each { |k, v| self[k] = v unless key?(k) }
+      self
+    end
+
     # A copy of this level.
     # @return [PermittedParams]
     # @api public
@@ -209,10 +340,21 @@ module Cybertrain
     end
 
     # The same pairs, still read by Symbol or String (Rails answers a Hash
-    # with indifferent access).
+    # with indifferent access). With a block, the pairs it answers.
+    # @yield [key, value] answers `[key, value]`
     # @return [PermittedParams]
     # @api public
-    def to_h = dup
+    def to_h
+      return dup unless block_given?
+
+      out = PermittedParams.fresh
+      each do |k, v|
+        pair = yield(k, v)
+        out[pair[0]] = pair[1]
+      end
+      out
+    end
+
     def to_unsafe_h = dup
 
     # Always true: only permitted values are in it.

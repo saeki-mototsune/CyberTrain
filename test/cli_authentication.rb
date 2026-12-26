@@ -1555,8 +1555,9 @@ PASSWORDS_CONTROLLER = <<~RUBY
       if user.nil?
         invalid_link
       else
-        user.password = params[:password].to_s
-        user.password_confirmation = params[:password_confirmation].to_s
+        given = params.permit(:password, :password_confirmation)
+        user.password = given["password"].to_s
+        user.password_confirmation = given["password_confirmation"].to_s
         if user.save
           user.clear_failed_attempts!
           Session.where(user_id: user.id).delete_all
@@ -2411,7 +2412,7 @@ test "--confirmable writes the confirmation files and columns" do
              "      # its link (the token is bound to it): whoever asked for it may be\n" \
              "      # the one the owner is taking the account back from.\n" \
              "      user.unconfirmed_email = nil\n"
-  assert_includes passwords, "      user.password_confirmation = params[:password_confirmation].to_s\n#{withdraw}      if user.save\n"
+  assert_includes passwords, "      user.password_confirmation = given[\"password_confirmation\"].to_s\n#{withdraw}      if user.save\n"
   assert_equal 1, passwords.scan("unconfirmed_email =").size
   assert_equal PASSWORDS_CONTROLLER, passwords.sub("        # The link went to email_address: a reset proves that mailbox, as a\n" \
                                                    "        # confirmation link does (--confirmable). A new address waiting\n" \

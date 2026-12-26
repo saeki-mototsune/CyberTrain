@@ -1448,9 +1448,17 @@ module Cybertrain
         when :[]
           fail_at(node, "wrong number of arguments for '[]'") if args.empty?
           p[hash_key(args[0])]
-        when :key?
-          fail_at(node, "wrong number of arguments for 'key?'") if args.empty?
+        when :key?, :has_key?, :include?, :member?
+          fail_at(node, "wrong number of arguments for '#{name}'") if args.empty?
           p.key?(hash_key(args[0]))
+        when :fetch
+          fail_at(node, "wrong number of arguments for 'fetch'") if args.empty?
+          key = hash_key(args[0])
+          # A missing key raises ParameterMissing (a 400), as in a controller.
+          args.size > 1 ? p.fetch(key, args[1]) : p.fetch(key)
+        when :dig
+          fail_at(node, "wrong number of arguments for 'dig'") if args.empty?
+          Cybertrain::Params.dig_into(p[hash_key(args[0])], args.drop(1))
         when :empty? then p.empty?
         else undefined(node, name, "Params")
         end

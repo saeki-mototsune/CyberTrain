@@ -1,5 +1,5 @@
 ---
-source_sha256: 42799164a476592e5630dee076a7b2a5a1dc8131677fe507c556407499a52bac
+source_sha256: a7c83b8689374b08545031c0e69bf1cbfc1f795cc6714006579ee3023313cc77
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -65,6 +65,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-undefined-method` | 错误 | 模型、记录或关系没有的方法 |
 | `model-unknown-column` | 错误 | 指定了模型没有的列或关联的查询 |
 | `model-unassignable-key` | 错误 | 传给 `new`、`create` 或 `update`、而没有列或写入方法接受的键 |
+| `params-name-on-value` | 错误 | 向 `params.expect` 返回的值或列表询问名字，如 `params.expect(:id)["id"]` |
 | `query-unsupported` | 错误 | 以其方法拒绝的写法写出的查询 |
 | `i18n-missing-key` | 错误 | 任何词典中都没有的翻译 |
 | `i18n-missing-argument` | 错误 | 文本中有 `%{name}`，而调用没有给出值的翻译 |
@@ -266,6 +267,8 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 ```
 
 检查从 `model:` 或 `url:` 得知表单发送到哪些动作，并跟踪这些动作读取什么：`permit`、`expect`、`params[:name]`，以及随之运行的回调和 concern。已禁用或只读的字段、只供脚本使用的字段（`data:`）、代码在别处提到名字的字段，都不作检查；把参数交给检查无法跟踪之处的动作也一样。直接用 HTML 写的 `<input>` 不看。
+
+`params.expect(:id)` 返回值本身，所以向它询问名字的 `params.expect(:id)["id"]` 得到 nil 或抛出异常，而收到这个 nil 的查询会去找 `IS NULL`。`params-name-on-value` 既能发现直接写在调用上的，也能发现经由局部变量的（`pin = params.expect(:pin)`，之后 `pin["pin"]`）；前者 gen 也会拒绝。删掉方括号即可。
 
 ### 不起作用的名字
 

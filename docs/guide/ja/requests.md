@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: efcad12ab7eea8f53be2a66e8c270839b2d5ddbf64206553b9ea7cfc8a8cfad1
+source_sha256: dce1aa11d43b705f5cb531e42798d3bb29c9dbfa76c6c0dd7a3b5fbe2dc102a5
 ---
 # リクエスト
 
@@ -247,7 +247,11 @@ end
 # => {"title" => "Hi", "body" => "...", "tags" => ["a", "b"], "meta" => {"source" => "rss"}}
 ```
 
-`permit` も同じ形を受け取ります：キーは String を、`key: []` は String のリストを、`key: [...]` は入れ子の階層を許可します。Array でないフィルター（`permit(meta: :source)`、`expect(article: :title)`）や、Array を含むフィルター（`[[:title]]`）は `ArgumentError` を発生させます。これは不正なリクエストではなくコードの誤りなので、400 にはなりません。種類の違う値と列挙していないキーは捨てられます。列挙したキーはその下にアップロードされたファイルを許可し(`key: []` は `multiple: true` のフィールドのファイル)、属性で代入する [has_one_attached](attachments.md) に渡せます。`expect` はただ一つのキーの下の階層を返し、そのキーがない、種類が違う、何も許可しないときは `Params::ParameterMissing`（400 で応答）を発生させます。`params.expect(:id)` は String を一つ読んで `{"id" => "3"}` を返し、`params.expect(tags: [])` は空でないリストを同じ形で返します。どちらも `Hash{String => Object}` を返します：値は String、String の Array、入れ子の Hash、列挙したアップロードファイルのどれかなので、String のメソッドを呼ぶ前に `Cybertrain::Cast.str`（または `.to_s`）で型を絞ってください。
+`permit` も同じ形を受け取ります：キーは値を一つ（String、またはその下にアップロードされたファイル。属性で代入する [has_one_attached](attachments.md) に渡せます）、`key: []` はそのリスト（`multiple: true` のフィールドのファイルも）、`key: [...]` は入れ子の階層を許可します。`meta: :source` は `meta: [:source]` と同じです。種類の違う値と列挙していないキーは捨てられます。`[[...]]` はレコードのリストを許可します（`expect(comments: [[:body]])`）。`*_attributes` の下では、`[...]` もフォームの番号付きレコードを受け取ります。
+
+`expect` はキーの下にあるものを返します：階層なら許可されたパラメーター、名前だけなら値そのもの（`params.expect(:id)` は `"3"`）、`params.expect(tags: [])` ならリストです。フィルターが複数なら Array を返します（`email, password = params.expect(:email, :password)`）。キーがない、空、種類が違う、何も許可しないときは `Params::ParameterMissing`（400 で応答）を発生させます。許可されたパラメーターは Symbol でも String でも読めます（`attributes[:title]`）。値は String、リスト、入れ子の階層、ファイルのどれかなので、String のメソッドを呼ぶ前に `Cybertrain::Cast.str`（または `.to_s`）で型を絞ってください。
+
+値に名前を尋ねる `params.expect(:id)["id"]` は誤りです。gen はこれを拒否し、[`cybertrain check`](check.md) はローカル変数を経由したものも報告します。
 
 ## ダウンロード、HTTP キャッシュ、ステータスコード
 
@@ -463,7 +467,7 @@ end
 
 `Cookies.parse` はそうした値を代わりに生のまま保持します。不正なバイト列を含むパス（生のもの、またはセグメント内でパーセントデコードされたもの）も 400 になります。パス内の形式の壊れたエスケープは文字どおりに扱われ、一致しないので 404 です。クエリ文字列、フォームのボディ、JSON のボディは、それぞれネストは最大 32 階層、ペアは最大 4096 個（JSON では値の数）までで、それを超えると 400 です。
 
-`application/json` で送られたボディ（API クライアント、`fetch`、ボット）も、Rails の JSON パラメーターパーサーと同じく `params` を埋めます：`{"message": {"body": "Hi"}}` は `params.expect(message: [:body])` で読めます。値はフォームの値と同じ形になります：文字列はそのまま、数値はその文字列（`"12"`）、`true` と `false` は `"true"` と `"false"`、オブジェクトは入れ子の階層、スカラーの配列はリスト（`params.list(:tags)`、`permit` では `tags: []`）、ルートの配列は `_json` の下に入ります。`null` はそのキーを入れず、配列の中のオブジェクトや配列は、フォームが送れないのと同じく取り込みません。ボディのキーはクエリ文字列に勝ち、ルートのセグメント（`:id`）はその両方に勝ちます。JSON でないボディ（`QueryMalformed`）、上の入れ子の上限を超えるもの、値が 4096 個より多いもの（数えるのは取り込む値だけで、`null` や取り込まないものは数えません）は、`params` をクエリ文字列とルートのセグメントだけにし、`params` を読むとその `QueryInvalid` が上がります。Rails が `ParseError` を `params` から上げるのと同じです。`rescue_from Cybertrain::QueryInvalid` があれば、アプリケーションが他のエラーと同じ形（JSON API のエラーの封筒など）で答えられ、無ければ 400 になります。`params` を読まないアクション（`request.body` を自分で解析するもの）は、他のボディのときと同じく実行されます。
+`application/json` で送られたボディ（API クライアント、`fetch`、ボット）も、Rails の JSON パラメーターパーサーと同じく `params` を埋めます：`{"message": {"body": "Hi"}}` は `params.expect(message: [:body])` で読めます。値はフォームの値と同じ形になります：文字列はそのまま、数値はその文字列（`"12"`）、`true` と `false` は `"true"` と `"false"`、オブジェクトは入れ子の階層、スカラーの配列はリスト（`params.list(:tags)`、`permit` では `tags: []`）、オブジェクトの配列はレコードのリスト（`items: [[:name]]`）、ルートの配列は `_json` の下に入ります。`null` はそのキーを入れず、配列の中の配列と、スカラーに混ざったオブジェクトも取り込みません。ボディのキーはクエリ文字列に勝ち、ルートのセグメント（`:id`）はその両方に勝ちます。JSON でないボディ（`QueryMalformed`）、上の入れ子の上限を超えるもの、値が 4096 個より多いもの（数えるのは取り込む値だけで、`null` や取り込まないものは数えません）は、`params` をクエリ文字列とルートのセグメントだけにし、`params` を読むとその `QueryInvalid` が上がります。Rails が `ParseError` を `params` から上げるのと同じです。`rescue_from Cybertrain::QueryInvalid` があれば、アプリケーションが他のエラーと同じ形（JSON API のエラーの封筒など）で答えられ、無ければ 400 になります。`params` を読まないアクション（`request.body` を自分で解析するもの）は、他のボディのときと同じく実行されます。
 
 リクエストは自前のパラメーターツリーを持ちません（`params` は Router が組み立て、ミドルウェアはキーをひとつ読みます）。ツリー全体が欲しいアプリは自分でパースし（`Query.parse(request.utf8_query_string)`）、結果を自分で管理します。
 
