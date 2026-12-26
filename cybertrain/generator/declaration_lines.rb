@@ -43,6 +43,16 @@ module Cybertrain
         lines.settled_text
       end
 
+      # The source with the lines of each declaration of `macros` blank.
+      def self.without(file, source, macros)
+        view = SourceView.of(file, source)
+        return source if view.codes.none? { |code| Unread.macro_at(code.strip, macros) != "" }
+
+        lines = DeclarationLines.new(file, source, macros)
+        lines.blank
+        lines.settled_text
+      end
+
       # Whether the declaration that line i starts (if it does) is written
       # in one of the ways settle rewrites.
       def self.unsettled?(view, code, i, macros)
@@ -86,6 +96,30 @@ module Cybertrain
             i = settle_at(i, lines)
           else
             i += 1
+          end
+        end
+        @settled_text = lines.join
+        nil
+      end
+
+      # Leaves the declarations out.
+      def blank
+        lines = @source.lines
+        i = 0
+        while i < @tokens.token_words.size
+          n = line_at(i)
+          unless @macros.include?(word(i)) && @tokens.starts_line?(i) &&
+                 Unread.macro_at(@lines.codes[n - 1].to_s.strip, @macros) != ""
+            i += 1
+            next
+          end
+          i = statement_end(i)
+          tail = i - 1
+          tail -= 1 while word(tail) == "\n"
+          last = heredocs_end(@tokens.line_of(@tokens.to_of(tail) - 1))
+          while n <= last
+            lines[n - 1] = "\n"
+            n += 1
           end
         end
         @settled_text = lines.join

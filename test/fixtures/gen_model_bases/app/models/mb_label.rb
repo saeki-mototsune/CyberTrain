@@ -1,0 +1,2 @@
+class MbLabel < MbTagged
+end

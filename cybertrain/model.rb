@@ -66,11 +66,13 @@ module Cybertrain
 
   # Base class of every model.
   #
-  # You never subclass it by hand: `spin run gen` writes one subclass per table
-  # in `db/schema.rb` into `gen/models/<singular>.rb` (attribute accessors,
+  # You never write a table's class by hand: `spin run gen` writes one subclass
+  # per table in `db/schema.rb` into `gen/models/<singular>.rb` (attribute accessors,
   # casts, finders and the associations read off foreign keys; see {Article}
   # for the full generated surface), and `app/models/<singular>.rb` reopens it,
-  # with no superclass, for validations, callbacks and your own methods:
+  # with no superclass or with Rails' `< ApplicationRecord` (the application's
+  # class above its models, app/models/application_record.rb), for
+  # validations, callbacks and your own methods:
   #
   #     # app/models/article.rb
   #     class Article
@@ -121,6 +123,9 @@ module Cybertrain
     # model name => the keys of its `validates` lines that name an app's
     # validator (`email:` for EmailValidator), written by gen.
     CUSTOM_VALIDATION_KEYS = {}
+    # model name => the abstract classes above it whose rules it has too
+    # ({.inherit_declarations__callbacks}), the topmost first.
+    INHERITED_RULES = {}
     # What generated from_row passes to new: never written to (initialize
     # skips assign_attributes for an empty Hash), so one serves every row.
     NO_ATTRIBUTES = {}
@@ -236,7 +241,7 @@ module Cybertrain
     # {.scope}) and writes `run_custom_validations` calling each method by
     # name; at run time this method does nothing. Symbol method names
     # defined in the model file, and `on:` / `if:` / `unless:` with
-    # literal values; a block or a lambda stops the generator.
+    # literal values; of a block or a lambda gen makes a method of the model.
     # @example
     #   validate :ends_after_start
     #
@@ -551,6 +556,27 @@ module Cybertrain
       nil
     end
 
+    # Rails' line of ApplicationRecord, the class above every model:
+    # `spin run gen` reads it. Its methods are inherited, and what it
+    # declares (scopes, validations, callbacks, `include` of a concern) holds
+    # for each model below it.
+    # @example
+    #   class ApplicationRecord < ActiveRecord::Base
+    #     primary_abstract_class
+    #   end
+    # @return [nil]
+    # @api public
+    def self.primary_abstract_class = nil
+
+    # Rails' `self.abstract_class = true`, for a class of app/models that has
+    # no table and that models inherit from; read by `spin run gen`.
+    # @param abstract [Boolean]
+    # @return [nil]
+    # @api public
+    def self.abstract_class=(abstract)
+      nil
+    end
+
     # The optimistic locking column (Rails' default name). A table with an
     # integer `lock_version` column locks optimistically; the generated
     # class answers its own column (D147).
@@ -862,7 +888,16 @@ module Cybertrain
     # @api private
     def self.secure_token_length(model_name, attribute)
       key = "#{model_name}:#{attribute}"
-      SECURE_TOKEN_LENGTHS.key?(key) ? SECURE_TOKEN_LENGTHS[key] : MINIMUM_TOKEN_LENGTH
+      return SECURE_TOKEN_LENGTHS[key] if SECURE_TOKEN_LENGTHS.key?(key)
+
+      above = INHERITED_RULES[model_name]
+      unless above.nil?
+        above.each do |name|
+          key = "#{name}:#{attribute}"
+          return SECURE_TOKEN_LENGTHS[key] if SECURE_TOKEN_LENGTHS.key?(key)
+        end
+      end
+      MINIMUM_TOKEN_LENGTH
     end
 
     # The Thread.current key of the records written in this thread's open
@@ -969,8 +1004,18 @@ module Cybertrain
     end
 
     def self.validators_for(model_name)
-      list = VALIDATORS[model_name]
-      list.nil? ? Array.new(0) { Validator.new(:base, :presence) } : list
+      own = VALIDATORS[model_name]
+      own = Array.new(0) { Validator.new(:base, :presence) } if own.nil?
+      above = INHERITED_RULES[model_name]
+      return own if above.nil?
+
+      list = Array.new(0) { Validator.new(:base, :presence) }
+      above.each do |name|
+        rules = VALIDATORS[name]
+        rules.each { |v| list << v } unless rules.nil?
+      end
+      own.each { |v| list << v }
+      list
     end
 
     def self.now_string

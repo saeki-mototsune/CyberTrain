@@ -2,6 +2,9 @@ require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/helper_scan"
+require "cybertrain/generator/concern_hook"
+require "cybertrain/generator/declaration_lines"
+require "cybertrain/generator/concern_methods"
 
 module Cybertrain
   module Gen
@@ -181,6 +184,9 @@ module Cybertrain
       # lost without a word, so gen stops. `place` ("file:line: ")
       # prefixes the message.
       def self.resolve_include(name, nesting, concerns, place)
+        # From the top level, wherever the line stands.
+        return name.delete_prefix("::") if name.start_with?("::")
+
         nesting.each do |outer|
           candidate = "#{outer}::#{name}"
           return candidate unless find(concerns, candidate).nil?
@@ -248,6 +254,11 @@ module Cybertrain
         nil
       end
 
+      # A model concern's lines, with each of its own `include`s on one.
+      def self.settled_view(path, source)
+        SourceView.of(path, DeclarationLines.of(path, source, ["include"]))
+      end
+
       # nil when the file opens no module. The concern is the module whose
       # body holds the first statement (`module Admin` around `module Gate`
       # is Admin::Gate; a file of empty modules names its innermost one). A
@@ -260,12 +271,16 @@ module Cybertrain
         # A model's concern has no controller's declarations.
         controllers = !path.start_with?("app/models/")
         method_lines = controllers ? CallbackScan.method_lines(view) : Array.new(0) { 0 }
+        view = ConcernScan.settled_view(path, lift.lift_text) unless controllers
         lines = view.lines
         is_concern = false
         modules = Array.new(0) { "" }
         indents = Array.new(0) { 0 }
         module_lines = Array.new(0) { 0 }
         info = ConcernInfo.new(file, "", 0)
+        # A model concern's hook, taken apart before its lines are read.
+        hook = controllers ? nil : ConcernHook.new(path, view)
+        extends = !hook.nil? && hook.extends?
         visibility = VisibilityReader.new
         found = false
         innermost = ""
@@ -282,6 +297,17 @@ module Cybertrain
             modules.pop
             indents.pop
             module_lines.pop
+            next
+          end
+          if raw.match?(CLASS_METHODS_MODULE) && !controllers && (is_concern || extends) && !modules.empty? &&
+             (!found || modules.last == info.concern_name)
+            next if SourceText.one_line_block?(line)
+
+            info = ConcernInfo.new(file, modules.last.to_s, module_lines.last) unless found
+            found = true
+            info.block_starts << i
+            i = read_class_methods(info, view, raws, i, indent)
+            info.block_ends << i
             next
           end
           if raw.match?(CLASS_METHODS_MODULE) && is_concern
@@ -310,6 +336,10 @@ module Cybertrain
           next unless modules.last == info.concern_name
 
           is_concern = true if raw.match?(CONCERN_LINE)
+          if !hook.nil? && hook.takes?(i)
+            i = read_hook(file, info, hook, view, raws)
+            next
+          end
           if line.start_with?("class ") || line.start_with?("class<<")
             i = skip_block(lines, i, indent) unless line.include?(";")
             next
@@ -330,7 +360,7 @@ module Cybertrain
           if controllers && is_concern && !method_lines.include?(i)
             refuse_outside_included(path, i, view.codes[i - 1].to_s.strip)
           end
-          im = raw.match(ControllerScan::INCLUDE_LINE)
+          im = raw.match(controllers ? ControllerScan::INCLUDE_LINE : ModelScan::INCLUDE_LINE)
           if im
             # Module#include takes its arguments last to first.
             im[1].to_s.split(",").reverse.each do |name|
@@ -498,6 +528,7 @@ module Cybertrain
             return j
           end
 
+          ConcernMethods.refuse_other(path, j, line, indent) if path.start_with?("app/models/")
           info.class_method_lines << raws[j - 1].to_s
           reader.follow_line(j) unless path.start_with?("app/models/")
           dm = line.match(ControllerScan::DEF_NAME)
@@ -507,6 +538,25 @@ module Cybertrain
           end
         end
         j
+      end
+
+      # Reads the hook that gen takes apart (ConcernHook): each class_eval
+      # body as an `included do` one; answers the index after the hook.
+      def self.read_hook(file, info, hook, view, raws)
+        from = hook.hook_first
+        hook.evals.each_with_index do |line, k|
+          if line > from
+            info.block_starts << from
+            info.block_ends << line - 1
+          end
+          info.block_starts << line
+          indent = SourceText.indent_of(view.lines[line - 1].to_s)
+          info.block_ends << read_included(file, info, view, raws, line, indent)
+          from = hook.eval_ends[k] + 1
+        end
+        info.block_starts << from
+        info.block_ends << hook.hook_last
+        hook.hook_last
       end
 
       def self.find(concerns, name)

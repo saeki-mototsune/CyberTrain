@@ -2,6 +2,7 @@ require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/ident"
 require "cybertrain/generator/concern_scan"
+require "cybertrain/generator/model_bases"
 require "cybertrain/generator/enum_scan"
 require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/current_scan"
@@ -76,7 +77,7 @@ module Cybertrain
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
                   :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts,
-                  :secure_passwords, :attr_writers, :callback_source, :lift
+                  :secure_passwords, :attr_writers, :callback_source, :lift, :model_base, :inherited_concerns
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -118,6 +119,147 @@ module Cybertrain
         @secure_passwords = SecurePasswordInfo.none
         @attr_writers = Array.new(0) { "" }
         @lift = ClosureLift.unchanged("")
+        @model_base = ""
+        @inherited_concerns = Array.new(0) { "" }
+        @abstract = false
+        @declares_rules = false
+        @inherits_rules = false
+        @merged_places = { "" => "" }
+      end
+
+      # The class above a model that is no model itself, as its file names
+      # it: "ApplicationRecord", "ActiveRecord::Base", another abstract
+      # class (ModelBases); "" for none and for Cybertrain::Model.
+      def assign_model_base(name)
+        @model_base = name
+        nil
+      end
+
+      # That the class has no table: one of ModelBases.
+      def abstract!
+        @abstract = true
+        nil
+      end
+
+      def abstract? = @abstract
+
+      # That some line of the class, or of a concern it includes, adds a
+      # rule or a callback as the file loads.
+      def declares_rules!
+        @declares_rules = true
+        nil
+      end
+
+      def declares_rules? = @declares_rules || !@callback_source.source_decls.empty?
+
+      # Whether a class of ModelBases above this one does.
+      def inherits_rules? = @inherits_rules
+
+      def assign_scopes(list)
+        @scopes = list
+        nil
+      end
+
+      def assign_associations(list)
+        @associations = list
+        nil
+      end
+
+      def assign_custom_validations(list)
+        @custom_validations = list
+        nil
+      end
+
+      # "file:line" of a declaration on that line that names `name`: of this
+      # file, or of the concern or the abstract class it came from.
+      def place(line, name)
+        file = @merged_places["#{line}:#{name}"]
+        "#{file.nil? ? @file : file}:#{line}"
+      end
+
+      def note_place(part, line, name)
+        place = part.place(line, name)
+        @merged_places["#{line}:#{name}"] = place[0, place.size - line.to_s.size - 1].to_s
+        nil
+      end
+
+      # What an abstract class above this one (ModelBases.merge) declares of
+      # the kinds a concern's are added for as the file is read; a name this
+      # class declares too stays its own.
+      def take_base(part)
+        @inherits_rules = part.inherits_rules? || part.declares_rules?
+        part.concern_names.each { |name| @inherited_concerns << name }
+        part.inherited_concerns.each { |name| @inherited_concerns << name }
+        part.defined_methods.each { |n| @defined_methods << n unless @defined_methods.include?(n) }
+        part.view_methods.each { |n| @view_methods << n unless @view_methods.include?(n) }
+        part.condition_methods.each_with_index do |name, k|
+          next if @condition_methods.include?(name)
+
+          @condition_methods << name
+          @condition_lines << part.condition_lines[k]
+          note_place(part, part.condition_lines[k], name)
+        end
+        part.encrypted.each_with_index do |name, k|
+          next if @encrypted.include?(name)
+
+          @encrypted << name
+          @encrypted_lines << part.encrypted_lines[k]
+          note_place(part, part.encrypted_lines[k], name)
+        end
+        part.unique_columns.each_with_index do |name, k|
+          @unique_columns << name
+          @unique_lines << part.unique_lines[k]
+          note_place(part, part.unique_lines[k], name)
+        end
+        part.virtual_attributes.each_with_index do |name, k|
+          note_place(part, part.virtual_lines[k], name) unless @virtual_attributes.include?(name)
+          add_virtual_attribute(name, part.virtual_lines[k])
+        end
+        part.enums.each { |e| @enums << e if @enums.none? { |own| own.enum_attr == e.enum_attr } }
+        part.secure_passwords.each { |sp| add_secure_password(sp) }
+        part.attr_writers.each { |w| add_attr_writer(w) }
+        nil
+      end
+
+      # What a concern or an abstract class declares of the other kinds.
+      def take_declarations(part)
+        part.custom_validations.each { |v| note_place(part, v.line, v.name) }
+        part.condition_methods.each_with_index { |name, k| note_place(part, part.condition_lines[k], name) }
+        part.secure_tokens.each_with_index do |name, k|
+          note_place(part, part.secure_token_lines[k], name) unless @secure_tokens.include?(name)
+          add_secure_token(name, part.secure_token_lines[k])
+        end
+        part.attachments.each do |a|
+          note_place(part, a.line, a.name)
+          add_attachment(a)
+        end
+        part.rich_texts.each do |a|
+          note_place(part, a.line, a.name)
+          add_rich_text(a)
+        end
+        part.nested.each do |n|
+          note_place(part, n.line, n.name)
+          add_nested(n)
+        end
+        part.normalizes.each do |n|
+          n.names.each { |name| note_place(part, n.line, name) }
+          @normalizes << n
+        end
+        part.attribute_decls.each do |a|
+          next if @attribute_decls.any? { |own| own.name == a.name }
+
+          note_place(part, a.line, a.name)
+          @attribute_decls << a
+        end
+        part.store_accessors.each do |s|
+          note_place(part, s.line, s.store)
+          @store_accessors << s
+        end
+        if @locking_column == "" && part.locking_column != ""
+          note_place(part, part.locking_line, part.locking_column)
+          assign_locking_column(part.locking_column, part.locking_line)
+        end
+        nil
       end
 
       # What the scan read of the file: its closures as methods (ModelLift).
@@ -410,6 +552,7 @@ module Cybertrain
         run_before_commit_callbacks__transaction add_line__callbacks before_create_quietly__callbacks
         build_tables__callbacks check_event__callbacks commit_actions__callbacks concern_place__callbacks
         condition_name__callbacks conditions__callbacks contexts__callbacks declare__callbacks
+        inherit_declarations__callbacks primary_abstract_class abstract_class=
         names__callbacks no_names__callbacks note_lineage__callbacks runs_before__callbacks? table__callbacks
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
         model_concern_insert_at model_concern_insert_done validates_with validates_associated validates_each
@@ -474,6 +617,9 @@ module Cybertrain
                   has_many_attached has_one has_one_attached has_rich_text has_secure_password has_secure_token
                   normalizes scope store_accessor validate validates validates_associated validates_each
                   validates_with].freeze
+
+      # An `include` line, on one line (settled).
+      INCLUDE_LINE = /\A\s*include\s+((?:::)?[A-Z][\w:]*(?:\s*,\s*(?:::)?[A-Z][\w:]*)*)\s*(?:#.*)?\z/
 
       # How each is written, for the refusal of one gen cannot read.
       MACRO_USAGE = {
@@ -541,7 +687,11 @@ module Cybertrain
       # `include A, B` brings in B, then A, as Module#include does. within
       # names the concerns whose `included` body is being read (an
       # `include` in one is expanded too; a cycle through them raises).
-      def self.scan_source(file, source, concerns = ConcernScan.no_concern_infos, within = Array.new(0) { "" })
+      #
+      # bases: the abstract classes a model may inherit from
+      # (ModelBases.scan_dir), whose declarations are added to its own.
+      def self.scan_source(file, source, concerns = ConcernScan.no_concern_infos, within = Array.new(0) { "" },
+                           bases = ModelBases.none)
         # A concern's text is lifted already (scan_concern).
         lift = within.empty? ? model_lift(file, source) : ClosureLift.unchanged(source)
         source = settled(file, lift.lift_text)
@@ -587,6 +737,10 @@ module Cybertrain
         concern_names = Array.new(0) { "" }
         concern_from = Array.new(0) { 0 }
         validates_calls = 0
+        model_base = ""
+        base = nil
+        parts = ModelBases.none
+        rules = false
         in_private = false
         lineno = 0
         view = model_view(file, source)
@@ -617,6 +771,11 @@ module Cybertrain
             if class_name != ""
               class_indent = indent
               superclass = superclass_in(line)
+              model_base = superclass == "" ? written_superclass(line).delete_prefix("::") : superclass
+              model_base = "" if model_base == "Cybertrain::Model" || !within.empty?
+              base = ModelBases.find(bases, model_base)
+              superclass = "" unless base.nil?
+              model_base = "" unless superclass == ""
               class_line = lineno
             end
           elsif skip_indent >= 0
@@ -644,6 +803,7 @@ module Cybertrain
           elsif def_indent < 0 && macro_line?(line, "validates_associated")
             validates_associated_on(file, line, lineno).each { |v| validations << v }
           elsif def_indent < 0 && macro_line?(line, "validates_each")
+            rules = true
             head = line
             at = head.index(" do")
             at = head.index("{") if at.nil?
@@ -674,9 +834,9 @@ module Cybertrain
             locking_line = lineno
           elsif def_indent < 0 && EnumScan.enum_line?(line)
             enums << enum_on(file, line, lineno, enums)
-          elsif def_indent < 0 && raw.match?(ControllerScan::INCLUDE_LINE)
+          elsif def_indent < 0 && raw.match?(INCLUDE_LINE)
             names_text = ""
-            im = raw.match(ControllerScan::INCLUDE_LINE)
+            im = raw.match(INCLUDE_LINE)
             names_text = im[1].to_s if im
             # Module#include takes its arguments last to first.
             # A concern written relative to its module (ConcernScan.resolve_include):
@@ -691,8 +851,11 @@ module Cybertrain
               include_validates << validates_calls
               ConcernScan.expand([name], concerns).each do |c|
                 next if concern_names.include?(c.concern_name)
+                # As Module#include of a module that a class above has.
+                next if !base.nil? && ModelBases.concern?(base, c.concern_name)
 
                 scanned = scan_concern(c, concerns, within)
+                parts << scanned
                 concern_names << c.concern_name
                 concern_from << includes.size - 1
                 merge_concern(scanned, scopes, associations, validations, conditions, condition_lines, defined,
@@ -716,6 +879,8 @@ module Cybertrain
                 end
               end
             end
+          elsif def_indent < 0 && ModelBases.database_call?(line)
+            ModelBases.refuse_database(file, lineno, line)
           elsif line == "private" || line == "protected"
             in_private = true
           elsif line == "public"
@@ -762,6 +927,11 @@ module Cybertrain
         info.assign_attributes_api(normalizes, attribute_decls, stores)
         enums.each { |e| info.add_enum(e) }
         virtuals.each_with_index { |name, k| info.add_virtual_attribute(name, virtual_lines[k]) }
+        rules = true if validates_calls > 0 || !secure_tokens.empty? || parts.any? { |x| x.declares_rules? }
+        info.declares_rules! if rules
+        parts.each { |x| info.take_declarations(x) }
+        info.assign_model_base(model_base)
+        ModelBases.merge(info, base) unless base.nil?
         info
       end
 
@@ -784,7 +954,7 @@ module Cybertrain
       # The source with each declaration on its first line, a refusal as an
       # Error of this scan.
       def self.settled(file, source)
-        DeclarationLines.of(file, source, MACROS)
+        DeclarationLines.of(file, source, MACROS + ["include"])
       rescue ArgumentError => e
         raise Error, e.message
       end
@@ -907,8 +1077,8 @@ module Cybertrain
         end
         inner = within.dup
         inner << concern.concern_name
-        info = scan_source(concern.concern_file, concern_source(concern, concern.concern_lift_text),
-                           concerns, inner)
+        text = settled(concern.concern_file, concern.concern_lift_text)
+        info = scan_source(concern.concern_file, concern_source(concern, text), concerns, inner)
         if info.nil?
           msg = "#{concern.concern_file}:#{concern.concern_line}: module #{concern.concern_name} could not be read as a model concern"
           raise Error, msg
@@ -937,7 +1107,9 @@ module Cybertrain
 
             # The body of an `included` block is model code; the rest of
             # the block goes.
-            keep = false if n == start || n == stop || !lines[start - 1].to_s.match?(ConcernScan::INCLUDED_OPEN)
+            opener = lines[start - 1].to_s
+            body = opener.match?(ConcernScan::INCLUDED_OPEN) || opener.match?(ConcernHook::EVAL_OPEN)
+            keep = false if n == start || n == stop || !body
           end
           if n == concern.concern_line
             out << (" " * SourceText.indent_of(raw)) << "class " << concern.concern_name.split("::").last.to_s << "\n"
@@ -2200,8 +2372,10 @@ module Cybertrain
       def self.scan_dir(dir)
         infos = Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) }
         concerns = ConcernScan.scan_dir(dir)
+        bases = ModelBases.scan_dir(dir, concerns)
         Dir.glob(dir + "/*.rb").sort.each do |path|
-          info = scan_source(path, File.read(path), concerns)
+          info = bases.find { |b| b.file == path }
+          info = scan_source(path, File.read(path), concerns, Array.new(0) { "" }, bases) if info.nil?
           infos << info unless info.nil?
         end
         refuse_nested_files(dir)
@@ -2284,6 +2458,12 @@ module Cybertrain
       # "class Admin < User" -> "User"; "" without a superclass, for a
       # MODEL_BASES one, and for any line that is not a `class` line.
       def self.superclass_in(line)
+        parent = written_superclass(line).delete_prefix("::")
+        MODEL_BASES.include?(parent) ? "" : parent
+      end
+
+      # The superclass the `class` line names, "" for none.
+      def self.written_superclass(line)
         name = class_name_in(line)
         return "" if name == ""
 
@@ -2296,7 +2476,7 @@ module Cybertrain
           break unless SourceText.word_char?(ch) || ch == ":"
           parent << ch
         end
-        MODEL_BASES.include?(parent) ? "" : parent
+        parent
       end
 
       # "def summary = title[0, 3]" -> "summary"; "" when the line is not a

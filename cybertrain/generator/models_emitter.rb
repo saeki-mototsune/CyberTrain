@@ -733,7 +733,8 @@ module Cybertrain
         def_writers = AttributesEmitter.def_writer_columns(table, normalizes)
         plain = names.reject { |n| enum_names.include?(n) || def_writers.include?(n) }
         symbols = plain.map { |n| ":#{reader_name(n)}" }.join(", ")
-        src << "class #{model} < Cybertrain::Model\n"
+        base = validated.nil? || validated.model_base == "" ? "Cybertrain::Model" : validated.model_base
+        src << "class #{model} < #{base}\n"
         # The class's query methods, `Article.where(...)` as
         # `Article.all.where(...)` (DELEGATED, D43, D137).
         src << "  extend Cybertrain::RelationDelegation\n"
@@ -741,6 +742,7 @@ module Cybertrain
         src << "  include Cybertrain::TypedRecord\n"
         src << "  extend Cybertrain::TypedRecord::ClassMethods\n"
         src << "  extend Cybertrain::ExactDecimal::Delegation\n" unless exact_columns(table).empty?
+        src << "  inherit_declarations__callbacks\n" if !validated.nil? && validated.inherits_rules?
         src << "\n"
         src << "  def self.table_name = \"#{table.name}\"\n"
         src << "  def self.column_names = [\"id\", #{quoted}]\n"

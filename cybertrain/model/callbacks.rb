@@ -436,6 +436,20 @@ module Cybertrain
       nil
     end
 
+    # Written by gen into a model below an abstract class that declares
+    # callbacks or rules (ApplicationRecord): those of the classes above
+    # this one, which their files have declared by now or, for a concern's,
+    # will, are this one's too.
+    # @api private
+    def self.inherit_declarations__callbacks
+      Model.note_lineage__callbacks(self)
+      above = CALLBACK_LINEAGES[self.name].dup
+      above.pop
+      INHERITED_RULES[self.name] = above
+      Model.build_tables__callbacks(self.name)
+      nil
+    end
+
     # Builds the table of model_name and of the classes under it.
     # @api private
     def self.build_tables__callbacks(model_name)

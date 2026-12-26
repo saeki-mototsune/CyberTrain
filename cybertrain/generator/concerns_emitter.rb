@@ -1,5 +1,6 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/concern_scan"
+require "cybertrain/generator/concern_methods"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/callback_scan"
@@ -29,7 +30,9 @@ module Cybertrain
     # the blanked copy defines no instance method for it.
     #
     # Models get the same: per model that
-    # includes concerns, the forwarders and each concern's `included` body
+    # includes concerns, the forwarders (or, when a method of the concern
+    # needs the model for `self`, as `def drafts = where(live: false)` does,
+    # the methods themselves: ConcernMethods) and each concern's `included` body
     # between `model_concern_insert_at(validators_index, concern)` and
     # `model_concern_insert_done` (emit_models).
     #
@@ -80,6 +83,7 @@ module Cybertrain
         out = +""
         concerns.each do |c|
           next if c.class_method_names.empty? || CallbackScan.declares_in_class_methods?(c)
+          next if ConcernMethods.needs_class?(c)
 
           out << "\n"
           out << SourceText.wrap_in_scopes(c.concern_name, Array.new(0) { "" }, class_methods_source(c))
@@ -113,25 +117,43 @@ module Cybertrain
           own = ConcernScan.concerns_named(info.concern_names, concern_infos)
           body = +""
           # As Module#include, which runs `included` once: not again in an STI
-          # subclass of a model that has the concern.
+          # subclass of a model that has the concern, nor below an abstract
+          # class that has it.
           above = concerns_above(info, model_infos)
+          # A method the model's file defines itself stays that one.
+          defined = Array.new(0) { "" }
+          if own.any? { |c| !c.class_method_names.empty? }
+            ModelBases.defs_of(info).each { |d| defined << d.def_name if d.def_of_class }
+          end
           own.each do |c|
-            c.class_method_names.each { |m| body << "def self.#{m}(...) = #{c.concern_name}.#{m}(...)\n" }
+            if ConcernMethods.needs_class?(c)
+              # A class below one that has them inherits them.
+              body << own_class_methods(c, defined) unless above.include?(c.concern_name)
+            else
+              c.class_method_names.each do |m|
+                body << "def self.#{m}(...) = #{c.concern_name}.#{m}(...)\n" unless defined.include?(m)
+              end
+            end
           end
           spliced = +""
           where = ControllerScan.app_path(info.file)
           own.each_with_index do |c, n|
-            next if c.included_body.empty? || above.include?(c.concern_name)
+            next if above.include?(c.concern_name)
+
+            lines = c.included_body
+            lines = DeclarationLines.without(where, lines.join, ModelBases::MODEL_ONLY).lines if info.abstract?
+            next if lines.all? { |line| line.strip == "" }
 
             k = info.concern_from[n]
             spliced << "# #{c.concern_name} (include #{info.includes[k]} at #{where}:#{info.include_lines[k]})\n"
             place = info.include_validates[k].to_s
-            place += ", \"#{info.includes[k]}\"" if ModelCallbackScan.declares_callbacks?(c.included_body)
+            place += ", \"#{info.includes[k]}\"" if ModelCallbackScan.declares_callbacks?(lines)
             spliced << "model_concern_insert_at(#{place})\n"
-            dedent(c.included_body).each { |line| spliced << line }
+            dedent(lines).each { |line| spliced << line }
             spliced << "model_concern_insert_done\n"
           end
-          body << "\n" unless body.empty? || spliced.empty?
+          body << "\n" unless body.empty? || body.end_with?("\n\n") || spliced.empty?
+          body = body.chomp if spliced.empty? && body.end_with?("\n\n")
           body << spliced
           next if body.empty?
 
@@ -141,15 +163,32 @@ module Cybertrain
         out
       end
 
-      # The concerns that the models above an STI subclass include (D164).
+      # The class methods of a model's concern as the model's own, without
+      # those that it defines.
+      def self.own_class_methods(concern, defined)
+        out = +"# #{concern.concern_name}'s class methods (#{ControllerScan.app_path(concern.concern_file)}:" \
+               "#{concern.class_method_line_numbers[0]})\n"
+        skipped = false
+        class_method_source_lines(concern).each do |line|
+          m = line.match(/\Adef self\.([A-Za-z_]\w*[?!=]?)/)
+          skipped = defined.include?(m[1].to_s) if m
+          out << line unless skipped
+        end
+        out << "\n" unless out.end_with?("\n\n")
+        out
+      end
+
+      # The concerns that the classes above a model include: an STI
+      # subclass's models (D164), the abstract classes (ModelBases).
       def self.concerns_above(info, model_infos)
-        names = Array.new(0) { "" }
+        names = info.inherited_concerns.dup
         parent = info.superclass
         while parent != ""
           found = model_infos.find { |other| other.class_name == parent }
           break if found.nil?
 
           found.concern_names.each { |name| names << name }
+          found.inherited_concerns.each { |name| names << name }
           parent = found.superclass
         end
         names
@@ -209,6 +248,10 @@ module Cybertrain
           indent = SourceText.indent_of(view.codes[i].to_s)
           opened = -1 if opened >= 0 && indent <= opened && SourceText.closing_end?(code)
           opened = indent if code.start_with?("class << self")
+          if concern.block_starts.each_with_index.any? { |start, k| i + 1 >= start && i + 1 <= concern.block_ends[k] }
+            i += 1
+            next
+          end
           return i + 1 if code.match?(/\Adef\s+[A-Za-z]\w*\.included\b/)
           return i + 1 if code.match?(/\bdefine_singleton_method[\s(]+:included\b/)
           return i + 1 if opened >= 0 && code.match?(/\bdef\s+included\b/)
@@ -221,7 +264,9 @@ module Cybertrain
       # That line, with what include_hook does first in its body.
       def self.noting_hook(concern, view, line)
         raw = view.lines[line - 1].to_s.rstrip
-        found = raw.match(/\A(\s*def\s+(?:[A-Za-z]\w*\.)?included(?:\s*\(\s*|\s+)([a-z_]\w*)\s*\)?)\s*(=\s*[^\s].*)?\z/)
+        found = raw.match(/\A(\s*(?:(?:private|protected|public)\s+)?def\s+(?:[A-Za-z]\w*\.)?included(?:\s*\(\s*|\s+)([a-z_]\w*)\s*\)?)\s*(=\s*[^\s].*|;.*)?\z/)
+        # An endless one that goes on below.
+        found = nil if view.statement_end(line - 1) > line - 1
         if found.nil?
           raise ModelScan::Error, "#{ControllerScan.app_path(concern.concern_file)}:#{line}: gen adds a line to the " \
                                "concern's included hook and cannot read this one: write def self.included(base) on " \
@@ -229,7 +274,7 @@ module Cybertrain
         end
         note = "Cybertrain::Model.note_include__callbacks(#{found[2]}, \"#{concern.concern_name}\")"
         body = found[3].to_s
-        return "#{found[1]}; #{note}\n" if body == ""
+        return "#{found[1]}; #{note}#{body}\n" if body == "" || body.start_with?(";")
 
         "#{found[1]} = (#{note}; #{body[1, body.size - 1].to_s.strip})\n"
       end

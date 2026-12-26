@@ -149,10 +149,20 @@ module Cybertrain
         # (`class << self`, `class_methods do`) the line is in, -1 for none.
         in_method = -1
         in_class_methods = -1
+        # Of a method of that block, -1 for none.
+        in_singleton = -1
         while i < to && i < view.codes.size
           code = view.codes[i].to_s.strip
           indent = SourceText.indent_of(view.codes[i].to_s)
-          note_methods(out, view, i, code)
+          if in_class_methods < 0
+            note_methods(out, view, i, code)
+          elsif in_singleton >= 0
+            # A class method may give the class methods as it runs.
+            out.open_source! if code.match?(INNER_CALL) || code.match?(INNER_EVAL) || code.match?(INNER_INCLUDE)
+            in_singleton = -1 if indent <= in_singleton && SourceText.closing_end?(code)
+          elsif SourceText.def_opens_body?(code)
+            in_singleton = indent
+          end
           if in_method >= 0
             in_method = -1 if indent <= in_method && SourceText.closing_end?(code)
           elsif in_class_methods >= 0 && indent <= in_class_methods && SourceText.closing_end?(code)

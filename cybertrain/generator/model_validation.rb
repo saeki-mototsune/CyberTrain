@@ -338,7 +338,7 @@ module Cybertrain
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
                   :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors,
                   :sti_subclasses, :attachments, :rich_texts, :secure_passwords, :secure_defined, :attr_writers,
-                  :callback_source, :predicates, :record_names
+                  :callback_source, :predicates, :record_names, :model_base
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -369,7 +369,19 @@ module Cybertrain
         @callback_source = ModelCallbackSource.new
         @predicates = Array.new(0) { Cybertrain::Schema::Column.new("", :integer, false, nil, nil) }
         @record_names = Array.new(0) { "" }
+        @model_base = ""
+        @inherits_rules = false
       end
+
+      # The class the model inherits from ("" for Cybertrain::Model), and
+      # whether a class above it declares rules or callbacks (ModelBases).
+      def assign_model_base(name, rules)
+        @model_base = name
+        @inherits_rules = rules
+        nil
+      end
+
+      def inherits_rules? = @inherits_rules
 
       # The columns with a `published?` (ModelValidation.predicate_columns).
       def assign_predicates(columns)
@@ -735,7 +747,7 @@ module Cybertrain
       # The first module the class includes that is no concern, so that gen
       # has not read its methods; "" for none.
       def self.unread_module(info)
-        concerns = info.concern_names.map { |name| name.split("::").last.to_s }
+        concerns = (info.concern_names + info.inherited_concerns).map { |name| name.split("::").last.to_s }
         info.callback_source.source_includes.each do |name|
           return name unless concerns.include?(name) || name == "Comparable" || name == "Enumerable"
         end
@@ -764,6 +776,47 @@ module Cybertrain
           next unless line.start_with?("  attr_")
 
           line.scan(/:([A-Za-z_0-9]+)/) { |name| names << name[0].to_s }
+        end
+        names
+      end
+
+      # Raises ModelScan::Error for a method of an abstract class above the
+      # model (ModelBases) that the class gen writes for the model has too:
+      # that one would hide it, where Rails calls the application's.
+      def self.check_hidden_methods(info, validated, infos)
+        base = ModelBases.find(infos, info.model_base)
+        return nil if base.nil?
+
+        defs = ModelBases.defs_of(base)
+        above = base
+        until above.nil?
+          above = ModelBases.find(infos, above.model_base)
+          ModelBases.defs_of(above).each { |d| defs << d } unless above.nil?
+        end
+        return nil if defs.empty?
+
+        validated.assign_record_names(record_names(validated)) if validated.record_names.empty?
+        singletons = generated_class_methods(validated)
+        defs.each do |d|
+          taken = d.def_of_class ? singletons.include?(d.def_name) : validated.record_names.include?(d.def_name)
+          next unless taken
+
+          what = d.def_of_class ? "def self.#{d.def_name}" : "def #{d.def_name}"
+          raise ModelScan::Error, "#{d.def_place}: #{what}: gen writes a method of this name into #{validated.model} " \
+                                  "(#{info.file}), which hides this one; rename it, or define it in the models"
+        end
+        nil
+      end
+
+      # The class methods of the class gen writes, with those its query
+      # methods are extended with.
+      def self.generated_class_methods(validated)
+        names = ModelsEmitter::DELEGATED.dup
+        inside = false
+        ModelsEmitter.emit_validated(validated).each_line do |line|
+          inside = line.start_with?("class #{validated.model} <") if line.start_with?("class ")
+          found = line.match(/\A  def self\.([A-Za-z_0-9]+[?!=]?)/)
+          names << found[1].to_s if inside && found
         end
         names
       end
@@ -962,6 +1015,8 @@ module Cybertrain
           check_validation_methods(model, info, plans, validated, infos)
           check_callbacks(info, infos[0, 0], validated, infos)
           validated.assign_callback_source(info.callback_source)
+          validated.assign_model_base(info.model_base, info.inherits_rules?)
+          check_hidden_methods(info, validated, infos)
         end
         validated
       end
@@ -982,7 +1037,7 @@ module Cybertrain
           validated.attribute_decls.each { |a| taken << a.name }
           info.attachments.each do |a|
             macro = a.many ? "has_many_attached" : "has_one_attached"
-            at = "#{info.file}:#{a.line}: #{macro} :#{a.name}"
+            at = "#{info.place(a.line, a.name)}: #{macro} :#{a.name}"
             if taken.include?(a.name) || table.columns.any? { |c| c.name == a.name }
               raise ModelScan::Error, "#{at}: #{a.name} is already a column, association or attribute of #{class_name}"
             end
@@ -1013,7 +1068,7 @@ module Cybertrain
           validated.attribute_decls.each { |a| taken << a.name }
           validated.attachments.each { |a| taken << a.name }
           info.rich_texts.each do |a|
-            at = "#{info.file}:#{a.line}: has_rich_text :#{a.name}"
+            at = "#{info.place(a.line, a.name)}: has_rich_text :#{a.name}"
             if taken.include?(a.name) || table.columns.any? { |c| c.name == a.name }
               raise ModelScan::Error, "#{at}: #{a.name} is already a column, association, attachment or attribute " \
                                       "of #{class_name}"
@@ -1045,7 +1100,7 @@ module Cybertrain
           validated.enums.each { |e| taken << e.enum_attr }
           validated.virtual_attributes.each { |v| taken << v }
           info.attribute_decls.each do |a|
-            at = "#{info.file}:#{a.line}: attribute :#{a.name}"
+            at = "#{info.place(a.line, a.name)}: attribute :#{a.name}"
             if table.columns.any? { |c| c.name == a.name }
               raise ModelScan::Error, "#{at}: #{a.name} is a column; its type comes from db/schema.rb"
             end
@@ -1053,7 +1108,7 @@ module Cybertrain
             taken << a.name
           end
           info.store_accessors.each do |st|
-            at = "#{info.file}:#{st.line}: store_accessor :#{st.store}"
+            at = "#{info.place(st.line, st.store)}: store_accessor :#{st.store}"
             column = table.columns.find { |c| c.name == st.store }
             if column.nil? || column.type != :json
               raise ModelScan::Error, "#{at}: #{st.store} is not a json column of #{table.name}"
@@ -1066,7 +1121,7 @@ module Cybertrain
           end
           info.normalizes.each do |n|
             n.names.each do |name|
-              at = "#{info.file}:#{n.line}: normalizes :#{name}"
+              at = "#{info.place(n.line, name)}: normalizes :#{name}"
               next if info.attribute_decls.any? { |a| a.name == name }
 
               column = table.columns.find { |c| c.name == name }
@@ -1198,7 +1253,7 @@ module Cybertrain
           next unless info.class_name == class_name
 
           info.nested.each do |n|
-            at = "#{info.file}:#{n.line}: accepts_nested_attributes_for :#{n.name}"
+            at = "#{info.place(n.line, n.name)}: accepts_nested_attributes_for :#{n.name}"
             found = -1
             plans.each_with_index { |p, k| found = k if p.declared && p.name == n.name }
             raise ModelScan::Error, "#{at}: #{class_name} has no association #{n.name}" if found < 0
@@ -1230,7 +1285,7 @@ module Cybertrain
           next if info.locking_column == ""
 
           name = info.locking_column
-          at = "#{info.file}:#{info.locking_line}: self.locking_column = :#{name}"
+          at = "#{info.place(info.locking_line, name)}: self.locking_column = :#{name}"
         end
         type = :none
         table.columns.each { |c| type = c.type if c.name == name }
@@ -1325,7 +1380,7 @@ module Cybertrain
           next unless info.class_name == class_name
 
           info.secure_tokens.each_with_index do |name, i|
-            at = "#{info.file}:#{info.secure_token_lines[i]}: has_secure_token :#{name}"
+            at = "#{info.place(info.secure_token_lines[i], name)}: has_secure_token :#{name}"
             type = :none
             table.columns.each { |c| type = c.type if c.name == name }
             raise ModelScan::Error, "#{at} names no column of #{table.name}" if type == :none
@@ -1357,13 +1412,13 @@ module Cybertrain
 
             reason = Ident.unusable_reason(name)
             unless reason == ""
-              raise ModelScan::Error, "#{info.file}:#{info.virtual_lines[i]}: validates reads the attribute #{name}, " \
+              raise ModelScan::Error, "#{info.place(info.virtual_lines[i], name)}: validates reads the attribute #{name}, " \
                                       "a name the framework uses (#{reason}): rename the attribute"
             end
             # A model method of that name must be its public reader without
             # parameters (view_methods): read_attribute calls it so.
             if info.defined_methods.include?(name) && !info.view_methods.include?(name)
-              raise ModelScan::Error, "#{info.file}:#{info.virtual_lines[i]}: validates reads the attribute #{name}, " \
+              raise ModelScan::Error, "#{info.place(info.virtual_lines[i], name)}: validates reads the attribute #{name}, " \
                                       "and the model's `def #{name}` is private or takes parameters: make it a " \
                                       "public reader without parameters, or remove it"
             end
@@ -1444,7 +1499,7 @@ module Cybertrain
           i = 0
           while i < info.encrypted.size
             name = info.encrypted[i]
-            at = "#{info.file}:#{info.encrypted_lines[i]}: encrypts :#{name}"
+            at = "#{info.place(info.encrypted_lines[i], name)}: encrypts :#{name}"
             type = :none
             table.columns.each { |c| type = c.type if c.name == name }
             raise ModelScan::Error, "#{at} names no column of #{table.name}" if type == :none
@@ -1459,7 +1514,7 @@ module Cybertrain
           while j < info.unique_columns.size
             name = info.unique_columns[j]
             if info.encrypted.include?(name)
-              raise ModelScan::Error, "#{info.file}:#{info.unique_lines[j]}: validates :#{name}, uniqueness: " \
+              raise ModelScan::Error, "#{info.place(info.unique_lines[j], name)}: validates :#{name}, uniqueness: " \
                                       "#{name} is encrypted (encrypts :#{name}), and its stored payloads never " \
                                       "compare equal: uniqueness on an encrypted column is not supported"
             end
@@ -1486,7 +1541,7 @@ module Cybertrain
         i = 0
         while i < info.condition_methods.size
           name = info.condition_methods[i]
-          at = "#{where}:#{info.condition_lines[i]}: if: / unless: :#{name}"
+          at = "#{info.place(info.condition_lines[i], name)}: if: / unless: :#{name}"
           i += 1
           deferred = info.callback_source.source_deferred_conditions
           next if known.include?(name) || deferred.include?(name)
@@ -1507,19 +1562,19 @@ module Cybertrain
         end
         info.custom_validations.each do |v|
           if v.kind == :associated && plans.none? { |plan| plan.name == v.name }
-            raise ModelScan::Error, "#{where}:#{v.line}: validates_associated :#{v.name} names no association of " \
-                                    "#{model}: declare it with has_many, has_one or belongs_to"
+            raise ModelScan::Error, "#{info.place(v.line, v.name)}: validates_associated :#{v.name} names no " \
+                                    "association of #{model}: declare it with has_many, has_one or belongs_to"
           end
           ([v.name] + v.condition_if.split(" ") + v.condition_unless.split(" ")).each do |name|
             next if name == "" || known.include?(name)
             next if name == v.name && v.kind != :method
 
             what = name == v.name ? "validate :#{name}" : "validate :#{v.name}: if: / unless: :#{name}"
-            refuse_withheld_predicate("#{where}:#{v.line}: #{what}", name, chain, validated)
+            refuse_withheld_predicate("#{info.place(v.line, v.name)}: #{what}", name, chain, validated)
             next if hidden || generated_method?(name, validated)
 
-            raise ModelScan::Error, "#{where}:#{v.line}: #{what} names no method of #{model}: define it in " \
-                                    "#{where} (the generated run_custom_validations calls it)"
+            raise ModelScan::Error, "#{info.place(v.line, v.name)}: #{what} names no method of #{model}: " \
+                                    "define it in #{where} (the generated run_custom_validations calls it)"
           end
         end
         nil
