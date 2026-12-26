@@ -40,6 +40,16 @@ module Gen
       router.add_action("GET", "/form_kids/new", "new_form_kid") { |ctx| FormKidsController.new(ctx).process(:new) { |c| c.new_action } }
       router.add_action("GET", "/old_forms/new", "new_old_form") { |ctx| OldFormsController.new(ctx).process(:new) { |c| c.new_action } }
       router.add_action("POST", "/hooks", "hooks") { |ctx| HooksController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("GET", "/opened", "opened") { |ctx| OpenedController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/opened/show", "opened_show") { |ctx| OpenedController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/opened_every", "opened_every") { |ctx| OpenedEveryController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/opened_every/show", "opened_every_show") { |ctx| OpenedEveryController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/opened_some", "opened_some") { |ctx| OpenedSomeController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/opened_some/show", "opened_some_show") { |ctx| OpenedSomeController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/opened_else", "opened_else") { |ctx| OpenedElseController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/opened_else/show", "opened_else_show") { |ctx| OpenedElseController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/opened_none", "opened_none") { |ctx| OpenedNoneController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/opened_none/show", "opened_none_show") { |ctx| OpenedNoneController.new(ctx).process(:show) { |c| c.show } }
       router.add_action("GET", "/admin/closures", "admin_closures") { |ctx| Admin::ClosuresController.new(ctx).process(:index) { |c| c.index } }
       router
     end
@@ -117,6 +127,26 @@ module Gen
       when "new_old_form_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/old_forms/new", options)
       when "hooks_path" then Cybertrain::Gen.with_options("/hooks", options)
       when "hooks_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/hooks", options)
+      when "opened_path" then Cybertrain::Gen.with_options("/opened", options)
+      when "opened_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened", options)
+      when "opened_show_path" then Cybertrain::Gen.with_options("/opened/show", options)
+      when "opened_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened/show", options)
+      when "opened_every_path" then Cybertrain::Gen.with_options("/opened_every", options)
+      when "opened_every_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_every", options)
+      when "opened_every_show_path" then Cybertrain::Gen.with_options("/opened_every/show", options)
+      when "opened_every_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_every/show", options)
+      when "opened_some_path" then Cybertrain::Gen.with_options("/opened_some", options)
+      when "opened_some_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_some", options)
+      when "opened_some_show_path" then Cybertrain::Gen.with_options("/opened_some/show", options)
+      when "opened_some_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_some/show", options)
+      when "opened_else_path" then Cybertrain::Gen.with_options("/opened_else", options)
+      when "opened_else_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_else", options)
+      when "opened_else_show_path" then Cybertrain::Gen.with_options("/opened_else/show", options)
+      when "opened_else_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_else/show", options)
+      when "opened_none_path" then Cybertrain::Gen.with_options("/opened_none", options)
+      when "opened_none_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_none", options)
+      when "opened_none_show_path" then Cybertrain::Gen.with_options("/opened_none/show", options)
+      when "opened_none_show_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/opened_none/show", options)
       when "admin_closures_path" then Cybertrain::Gen.with_options("/admin/closures", options)
       when "admin_closures_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/closures", options)
       else raise ArgumentError, "unknown route helper '#{name}'"
@@ -408,6 +438,86 @@ module Gen
 
     def hooks_url(options = {})
       Cybertrain.url_root + hooks_path(options)
+    end
+
+    def opened_path(options = {})
+      Cybertrain::Gen.with_options("/opened", options)
+    end
+
+    def opened_url(options = {})
+      Cybertrain.url_root + opened_path(options)
+    end
+
+    def opened_show_path(options = {})
+      Cybertrain::Gen.with_options("/opened/show", options)
+    end
+
+    def opened_show_url(options = {})
+      Cybertrain.url_root + opened_show_path(options)
+    end
+
+    def opened_every_path(options = {})
+      Cybertrain::Gen.with_options("/opened_every", options)
+    end
+
+    def opened_every_url(options = {})
+      Cybertrain.url_root + opened_every_path(options)
+    end
+
+    def opened_every_show_path(options = {})
+      Cybertrain::Gen.with_options("/opened_every/show", options)
+    end
+
+    def opened_every_show_url(options = {})
+      Cybertrain.url_root + opened_every_show_path(options)
+    end
+
+    def opened_some_path(options = {})
+      Cybertrain::Gen.with_options("/opened_some", options)
+    end
+
+    def opened_some_url(options = {})
+      Cybertrain.url_root + opened_some_path(options)
+    end
+
+    def opened_some_show_path(options = {})
+      Cybertrain::Gen.with_options("/opened_some/show", options)
+    end
+
+    def opened_some_show_url(options = {})
+      Cybertrain.url_root + opened_some_show_path(options)
+    end
+
+    def opened_else_path(options = {})
+      Cybertrain::Gen.with_options("/opened_else", options)
+    end
+
+    def opened_else_url(options = {})
+      Cybertrain.url_root + opened_else_path(options)
+    end
+
+    def opened_else_show_path(options = {})
+      Cybertrain::Gen.with_options("/opened_else/show", options)
+    end
+
+    def opened_else_show_url(options = {})
+      Cybertrain.url_root + opened_else_show_path(options)
+    end
+
+    def opened_none_path(options = {})
+      Cybertrain::Gen.with_options("/opened_none", options)
+    end
+
+    def opened_none_url(options = {})
+      Cybertrain.url_root + opened_none_path(options)
+    end
+
+    def opened_none_show_path(options = {})
+      Cybertrain::Gen.with_options("/opened_none/show", options)
+    end
+
+    def opened_none_show_url(options = {})
+      Cybertrain.url_root + opened_none_show_path(options)
     end
 
     def admin_closures_path(options = {})

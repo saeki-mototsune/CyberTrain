@@ -32,6 +32,10 @@ Cybertrain::Routes.draw do
   resources :form_kids, only: [:new, :create]
   resources :old_forms, only: [:new]
   resources :hooks, only: [:create]
+  %w[opened opened_every opened_some opened_else opened_none].each do |name|
+    get "/#{name}", to: "#{name}#index"
+    get "/#{name}/show", to: "#{name}#show"
+  end
   namespace :admin do |admin|
     admin.get "/closures", to: "closures#index"
   end

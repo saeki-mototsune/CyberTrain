@@ -119,7 +119,8 @@ module Cybertrain
       attr_reader :file, :class_name, :superclass_name, :ivars, :callbacks,
                   :includes, :include_lines,
                   :method_names, :module_prefix, :helper_methods, :helper_method_lines, :defs, :def_errors, :layouts,
-                  :rate_limit_refs, :unread_includes, :callback_decls, :lift_text, :lift_changed, :hidden_defs
+                  :rate_limit_refs, :unread_includes, :callback_decls, :lift_text, :lift_changed, :hidden_defs,
+                  :opening_line
 
       # includes: the module names of the class's `include` lines, in the
       # order Ruby includes them (`include A, B` includes B first, so B's
@@ -144,6 +145,7 @@ module Cybertrain
       # lift_text: the source the scan read, its closures lifted
       # (ClosureLift), and lift_changed whether that differs from the file.
       # hidden_defs: the names of the defs that are not public.
+      # opening_line: the line of the class method OldOpening reads, or 0.
       def initialize(file, class_name, superclass_name, ivars, callbacks,
                      includes = Array.new(0) { "" }, include_lines = Array.new(0) { 0 },
                      method_names = Array.new(0) { "" }, module_prefix = "")
@@ -167,9 +169,11 @@ module Cybertrain
         @hidden_defs = Array.new(0) { "" }
         @lift_text = ""
         @lift_changed = false
+        @opening_line = 0
       end
 
-      def read_from(lift_text, lift_changed)
+      def read_from(lift_text, lift_changed, opening_line)
+        @opening_line = opening_line
         @lift_text = lift_text
         @lift_changed = lift_changed
         nil
@@ -383,7 +387,7 @@ module Cybertrain
         refuse_outside(file, view, chosen)
         info = ControllerInfo.new(file, class_name, superclass_name, ivars, CallbackScan.callback_methods(reader.decls),
                                   includes, include_lines, method_names, prefix)
-        info.read_from(lift.lift_text, lift.lift_changed?)
+        info.read_from(lift.lift_text, lift.lift_changed?, OldOpening.line_in(path, source))
         reader.decls.each { |d| info.callback_decls << d }
         rate_limit_refs = CallbackScan.rate_limits_in(reader.decls)
         helper_methods.each { |n| info.helper_methods << n }

@@ -363,10 +363,12 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
   parent's layout, and gen refuses `layout` in a class method.
 - **`only: []` on a skip skips nothing**; it skipped every action. This goes for
   `allow_unauthenticated_access` and `skip_forgery_protection` too. gen refuses
-  a class method that hands on its own default,
-  `def self.allow_unauthenticated_access(only: [], except: [])`, which 0.4's
-  generator wrote: write `only: nil, except: nil`. It cannot see a
-  `*actions` that is empty: leave the `only:` out there.
+  a class method that hands on its own default `only: []`: write
+  `only: nil, except: nil`. The one 0.4's generator wrote,
+  `def self.allow_unauthenticated_access(only: [], except: [])`, still opens
+  every action by default when it stands as generated, and gen prints a
+  warning to change it. gen cannot see a `*actions` that is empty: leave the
+  `only:` out there.
 - **A skip that finds no callback is refused.** Of a callback that nothing
   declares: delete the line, or add `raise: false`. Written above the
   declaration: write it below. A second skip of a callback that is skipped for

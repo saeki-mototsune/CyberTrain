@@ -323,6 +323,14 @@ test "a skip with if: nil skips nothing: what stands below is declared again" do
                app.findings
 end
 
+test "0.4's allow_unauthenticated_access is not refused, another method with its default is" do
+  opened = lambda do |name|
+    "def self.#{name}(only: [], except: [])\n  skip_before_action(:require_authentication, only: only, except: except)\nend\n"
+  end
+  assert_silent articles(opened.call("allow_unauthenticated_access"))
+  assert_equal ["gen-refused"], articles(opened.call("open_all")).report.findings.map(&:rule)
+end
+
 test "silent: a callback declared again that loses nothing, or not surely" do
   [
     "before_action :guard, only: :show\nbefore_action :guard",

@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: b317929175b2de52169ccdef9be6f5dd768daa3a32b1970e45f4160fc5f0594c
+source_sha256: 17da16c4378f63decbc801109f05124b45922cc7b987447fa6cbfd1ea32e66fb
 ---
 # 升级
 
@@ -183,7 +183,7 @@ cybertrain build
 - **`only:` 和 `except:` 中的 String 现在与 Symbol 一样是动作的名称**；以前它不匹配任何动作。因此有两种写法会让动作失去保护：`skip_before_action :auth, only: %w[edit]` 以前仍对 `edit` 执行 `auth`，现在不再执行；`before_action :auth, except: %w[show]` 以前对 `show` 执行，现在不再执行。反过来，`before_action :auth, only: %w[show]` 以前从不执行，现在会执行。请在回调和 skip 的行中查找 `%w[` 和引号。
 - **在 skip 下方再次声明的回调会执行。** 写了 `skip_before_action :auth` 之后，在它下方或子类中的 `before_action :auth, only: :edit` 以前不起作用。
 - **只有最后一行 `layout` 有效**；以前是第一个适用的有效。请用一行 `layout :choose_layout` 代替多行。`layout nil` 是父类的布局，gen 会拒绝类方法中的 `layout`。
-- **skip 上的 `only: []` 什么也不跳过**；以前它会跳过所有动作。`allow_unauthenticated_access` 和 `skip_forgery_protection` 也是如此。gen 会拒绝把自己的默认值原样传下去的类方法 `def self.allow_unauthenticated_access(only: [], except: [])`，这是 0.4 的生成器写出的：请写 `only: nil, except: nil`。gen 看不出 `*actions` 是空的：在那里请不要写 `only:`。
+- **skip 上的 `only: []` 什么也不跳过**；以前它会跳过所有动作。`allow_unauthenticated_access` 和 `skip_forgery_protection` 也是如此。gen 会拒绝把自己的默认值 `only: []` 原样传下去的类方法：请写 `only: nil, except: nil`。0.4 的生成器写出的 `def self.allow_unauthenticated_access(only: [], except: [])` 只要保持生成时的样子，默认仍然开放所有动作，gen 会打印警告，提醒您修改它。gen 看不出 `*actions` 是空的：在那里请不要写 `only:`。
 - **找不到回调的 skip 会被拒绝。** 如果没有任何地方声明过该回调：删除该行，或加上 `raise: false`。如果写在声明上方：移到下方。如果该回调已经对所有动作跳过，又跳过了一次：删除第二个。常见的例子是父类已经写了 `allow_unauthenticated_access`，而控制器又写了一次。
 - **没有任何 `rescue_from` 接住的错误有自己的状态码**：`RecordNotFound` 以 404 返回 `public/404.html`，`RecordInvalid` 返回 422，`StaleObjectError` 返回 409，都不再是 500，也都不作为错误上报。生成的 `rescue_from Cybertrain::RecordNotFound` 可以保留，也可以删除。
 - **CSRF 检查是控制器的第一个回调。** 应用中只要有 `skip_forgery_protection`，`prepend_before_action` 就会在检查之前运行，令牌错误的请求也不例外。不应如此的回调请用 `before_action` 声明。此时，令牌错误的直接上传会返回 403。无论 `protect_from_forgery` 写在哪里，检查都保持这个位置，除非该行带有 `if:` 或 `unless:`：这时它在该行所在的位置运行，在 Rails 中则始终如此。

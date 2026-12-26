@@ -1,6 +1,7 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/closure_lift"
+require "cybertrain/generator/old_opening"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/model_scan"
@@ -429,7 +430,17 @@ module Cybertrain
                 "choose another"
           raise ArgumentError, msg
         end
-        found = ClosureLift.lift(path, source, lift_rules)
+        opening = OldOpening.line_in(path, source)
+        if opening == 0
+          found = ClosureLift.lift(path, source, lift_rules)
+        else
+          text = OldOpening.rewritten(source, opening)
+          found = ClosureLift.lift(path, text, lift_rules)
+          unless found.lift_changed?
+            origins = Array.new(text.lines.size) { |n| n + 1 }
+            found = LiftResult.new(true, text, ClosureLift.no_methods, text, origins)
+          end
+        end
         SourceView.of(path, found.lift_text).number_lines(found.line_origins) if found.lift_changed?
         @lifts[key] = found
         found
