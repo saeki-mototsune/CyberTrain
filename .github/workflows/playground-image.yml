@@ -45,6 +45,7 @@ on:
       - "cybertrain/version.rb"
       - "cybertrain/app_name.rb"
       - "cybertrain/shell.rb"
+      - "cybertrain/spin_stamp.rb"
       - "cybertrain/test_files.rb"
       - "cybertrain/test/args.rb"
       - "cybertrain/ident.rb"
