@@ -834,7 +834,9 @@ module Cybertrain
     # @param store [Symbol] `:session`
     # @param only [Symbol, String, Array, nil] check these actions only
     # @param except [Symbol, String, Array, nil] check every action but these
-    # @param if [Symbol, Array<Symbol>] check when these methods answer true
+    # @param if [Symbol, Array<Symbol>] check when these methods answer true;
+    #   a method that reads what another callback sets finds it unset, and
+    #   the check is then skipped
     # @param unless [Symbol, Array<Symbol>] check when these methods answer
     #   false
     # @param prepend [Boolean] taken for Rails' sake: the check is always first
