@@ -215,6 +215,11 @@ RUN git init -q -b main \
 # The startup build's rule as the supervisor reads it, once nothing more is written: the
 # binary is newer than every *.rb of the blog (Build.binary_stale?) and of
 # the other -I directories of `spin flags` (the framework), and spin agrees.
+# spin also compares the blog directory's own time, which PLAYGROUND.md and
+# .git moved past the binary's. Here spin still says "up to date", by the
+# absolute paths it recorded; in a copy those name another directory, and it
+# would compile. Nothing the binary is built from has changed since, so the
+# time goes back to spin.toml's, and a copy is checked too.
 # No -I directory, or none but the blog's, would check nothing: that fails.
 RUN set -eu; \
     dirs=$(spin flags | tr ' ' '\n' | awk 'take { print $0; take = 0; next } $0 == "-I" { take = 1; next } /^-I./ { print substr($0, 3) }'); \
@@ -227,7 +232,11 @@ RUN set -eu; \
       abort "spin flags names no -I directory but the blog: #{ARGV.join(", ")}" if others.empty?; \
       newer = others.select { |dir| build.newer_ruby?(dir, since, true, "") }; \
       abort "a Ruby file is as new as build/bin/blog or newer in #{newer.join(", ")}" unless newer.empty?' $dirs; \
-    spin build blog | grep -F "(up to date)"
+    touch -r spin.toml .; \
+    spin build blog | grep -F "(up to date)"; \
+    cp -a /workspace/blog /tmp/blog-copy; \
+    (cd /tmp/blog-copy && spin build blog | grep -F "(up to date)"); \
+    rm -rf /tmp/blog-copy
 
 EXPOSE 3000
 CMD ["playground-server"]

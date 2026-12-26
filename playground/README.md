@@ -136,7 +136,10 @@ nothing.
 - A CRuby child, which serves after an edit, finds the shim's libraries
   cached and compiles nothing either.
 - Both spin and the supervisor decide what is fresh by file times, so copy
-  the blog only with `cp -a` (or `tar`), which keep them.
+  the blog only with `cp -a` (or `tar`), which keep them. spin also
+  compares the blog directory's own time, so the image sets it back to
+  `spin.toml`'s once its last file is written, and the image build checks
+  that a copy is up to date.
 
 Not baked in: `tmp/secret_key` (each container makes its own on first start,
 so no two visitors share a key), `CYBERTRAIN_HOST` (set at run time), the
