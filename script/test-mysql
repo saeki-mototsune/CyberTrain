@@ -64,6 +64,8 @@
 # usage: script/test-mysql [file...]           run these files (default: all of test/mysql/*.rb);
 #                                              each directly in test/mysql/, given once
 #        script/test-mysql --regen [file...]   rewrite their snapshots from the compiled binaries
+#        script/test-mysql --check             only check the URL, as every run does first
+#                                              (script/test-bundle --mysql, which CI runs, asks it)
 #        script/test-mysql --blog [-n NAME]    examples/blog's tests on MySQL (arguments go to `cybertrain test --compiled`)
 #
 # Exit status 2 when the URL is not set or not a test server's, or an
@@ -72,11 +74,15 @@ set -u
 
 regen=false
 blog=false
+check=false
 if [ "${1:-}" = "--regen" ]; then
   regen=true
   shift
 elif [ "${1:-}" = "--blog" ]; then
   blog=true
+  shift
+elif [ "${1:-}" = "--check" ]; then
+  check=true
   shift
 fi
 
@@ -130,6 +136,8 @@ if [ "$test_host" != true ] && [ "${CYBERTRAIN_TEST_MYSQL_ANY_HOST:-}" != 1 ]; t
   echo "  if that server is a test server all the same." >&2
   exit 2
 fi
+
+[ "$check" = false ] || exit 0
 
 cd "$(dirname "$0")/.." || exit 2
 

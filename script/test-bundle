@@ -48,6 +48,22 @@
 # the refusal is printed as a note. The test's name is taken off ARGV before
 # the file runs.
 #
+# Some files cannot share a program with every test but can with a few: the
+# tests of one fixture app, whose models other fixtures define too, or those
+# that load cybertrain/test_help, whose reset hooks run before every test of
+# the program. Such a file names its program in a comment line of its own,
+#   # cybertrain-test: bundle <name> -- <why>
+# and is built with the set's other files of that <name>, as a program beside
+# the set's own (build/test-bundle/<name>-<set>.rb). script/test-groups gives
+# the files of one <name> one shard.
+#
+# With --mysql the files are test/mysql/*.rb, the MySQL adapter's integration
+# tests (CYBERTRAIN_TEST_MYSQL_URL names the server, which script/test-mysql
+# --check has to accept). What is not bundled, or fails there, runs under
+# script/test-mysql instead of spin test; the program is compiled at its
+# optimisation level, spinel's default, run as it runs one (SPINEL_WORKERS=1),
+# and may not link libsqlite3 either.
+#
 # The binary is reused while its key is unchanged: script/test-binaries'
 # key (the toolchain and every file of the program's load graph) of the
 # generated program, kept beside it as <name>.key. Anything else compiles it
@@ -68,6 +84,8 @@
 #   script/test-bundle [--fallback] [FILE...]          every test/*.rb, or FILE...
 #   script/test-bundle [--fallback] --shard I N        script/test-shard's shard I of N
 #   script/test-bundle [--fallback] --shard --macos I N   the macOS share of it (script/test-shard --macos)
+#   script/test-bundle [--fallback] --mysql [FILE...]     every test/mysql/*.rb, or FILE...
+#   script/test-bundle [--fallback] --mysql --shard I N   those at positions I, I + N, ... of the sorted list
 #   script/test-bundle --list [--fallback] [...]       print each file as
 #                                                      `bundled` or `standalone`
 #   script/test-bundle --generate OUT FILE...          write the program only
@@ -88,6 +106,7 @@ require "digest"
 ROOT = File.expand_path("..", __dir__)
 BUILD = "build/test-bundle"
 MARKER = /\A#\s*cybertrain-test:\s*standalone\b(.*)\z/
+GROUP_MARKER = /\A#\s*cybertrain-test:\s*bundle\b(.*)\z/
 # A run still going after this many seconds is stopped and fails.
 RUN_LIMIT = Integer(ENV.fetch("CYBERTRAIN_TEST_BUNDLE_RUN_LIMIT", "600"))
 SKIP_STATUS = 77
@@ -116,6 +135,7 @@ end
 
 def usage
   warn "usage: script/test-bundle [--list] [--fallback] [--shard [--macos] I N | FILE...]"
+  warn "       script/test-bundle [--list] [--fallback] --mysql [--shard I N | FILE...]"
   warn "       script/test-bundle --generate OUT FILE..."
   warn "       script/test-bundle --check-names [--strict]"
   warn "       script/test-bundle --self-test"
@@ -130,6 +150,18 @@ def standalone_reason(path, src)
     reason = m[1].sub(/\A\s*--\s*/, "").strip
     raise Refusal.new(path, number, "a standalone comment needs a reason: `# cybertrain-test: standalone -- <why>`") if reason.empty?
     return reason
+  end
+  nil
+end
+
+# The program a file's bundle comment names; nil when it has none (the set's
+# own program). Raises Refusal for one without a name or a reason.
+def group_name(path, src)
+  src.each_line.with_index(1) do |line, number|
+    m = GROUP_MARKER.match(line.chomp) or next
+    named = m[1].match(/\A\s+([a-z][a-z0-9_]*)\s+--\s*\S/)
+    raise Refusal.new(path, number, "a bundle comment needs a name and a reason: `# cybertrain-test: bundle <name> -- <why>`") unless named
+    return named[1]
   end
   nil
 end
@@ -306,9 +338,11 @@ end
 
 # One test file cut into the program's three parts: requires, declarations
 # (top level) and the CtF_NAME module's text. Raises Refusal.
-Piece = Struct.new(:name, :requires, :decls, :module_text, :decl_names, :hoisted)
+Piece = Struct.new(:name, :requires, :decls, :module_text, :decl_names, :hoisted, :path)
 
-def cut(path, src, bundle_dir: BUILD)
+# grouped: the file chose the tests it shares a program with (its bundle
+# comment), so it may load what acts on all of them.
+def cut(path, src, bundle_dir: BUILD, grouped: false)
   name = File.basename(path, ".rb")
   raise Refusal.new(path, 1, "the test's name must be a Ruby identifier to name its module") unless name.match?(/\A[a-z_][a-z0-9_]*\z/)
 
@@ -363,7 +397,7 @@ def cut(path, src, bundle_dir: BUILD)
       arg = node.arguments&.arguments&.first
       raise Refusal.new(path, first, "#{node.name} takes a string literal here") unless arg.is_a?(Prism::StringNode)
 
-      if node.name == :require && arg.unescaped.match?(PROGRAM_WIDE)
+      if !grouped && node.name == :require && arg.unescaped.match?(PROGRAM_WIDE)
         raise Refusal.new(path, first, "#{arg.unescaped} registers reset hooks that would run before every bundled test")
       end
       requires << if node.name == :require
@@ -404,7 +438,7 @@ def cut(path, src, bundle_dir: BUILD)
   module_text = +"module CtF_#{name}\n  extend self\n\n"
   module_text << mod.join << "\n" unless mod.empty?
   module_text << "  def self.ct_run\n" << run.join << "    nil\n  end\nend\n"
-  Piece.new(name, requires, decls, module_text, decl_names, hoisted)
+  Piece.new(name, requires, decls, module_text, decl_names, hoisted, path)
 end
 
 # A constant a class reads moves to the program's top level, out of reach of
@@ -525,7 +559,9 @@ def program(pieces)
     out << p.module_text << "\n"
   end
   # The test's name leaves ARGV before the test runs, as if run on its own.
-  out << "case ARGV.shift\n"
+  # A test that runs its binary again gives that child no name: it takes the one
+  # run_one put in the environment.
+  out << "case ARGV.shift || ENV.fetch(\"CYBERTRAIN_TEST_BUNDLE_RUN\", \"\")\n"
   pieces.each { |p| out << "when #{p.name.inspect} then CtF_#{p.name}.ct_run\n" }
   out << "else\n"
   out << "  STDERR.puts \"usage: #{File.basename(BUILD)} TEST (one of: #{pieces.map(&:name).join(' ')})\"\n"
@@ -534,14 +570,15 @@ def program(pieces)
   out
 end
 
-# Splits files into [pieces, standalone] where standalone is
-# [[file, reason], ...]. Refusals raise unless fallback, which moves the
+# Splits files into [programs, standalone]: programs is { group => pieces },
+# the set's own program under nil, and standalone is [[file, reason], ...]. Refusals raise unless fallback, which moves the
 # refused file to standalone (and, for a name two files define, the later one).
 def plan(files, fallback:, bundle_dir: BUILD)
-  pieces = []
+  programs = Hash.new { |h, k| h[k] = [] }
   standalone = []
-  owners = {}
-  consts = {}
+  # Two files clash only within one program.
+  owners_of = Hash.new { |h, k| h[k] = {} }
+  consts_of = Hash.new { |h, k| h[k] = {} }
   files.each do |file|
     src = File.read(File.join(ROOT, file), encoding: "UTF-8")
     begin
@@ -550,7 +587,10 @@ def plan(files, fallback:, bundle_dir: BUILD)
         standalone << [file, reason]
         next
       end
-      piece = cut(file, src, bundle_dir: bundle_dir)
+      group = group_name(file, src)
+      owners = owners_of[group]
+      consts = consts_of[group]
+      piece = cut(file, src, bundle_dir: bundle_dir, grouped: !group.nil?)
       clash = piece.decl_names.find { |n, at| owners.key?(n) && name_owner(owners[n]) != name_owner(at) }
       if clash
         name, at = clash
@@ -564,17 +604,19 @@ def plan(files, fallback:, bundle_dir: BUILD)
         end
       end
       piece.hoisted.each { |n, (_, text)| consts[n] ||= [file, text] }
-      pieces << piece
+      programs[group] << piece
     rescue Refusal => e
       raise unless fallback
 
       standalone << [file, "refused: #{e}"]
     end
   end
-  [pieces, standalone]
+  [programs, standalone]
 end
 
 def test_files(args)
+  return mysql_files(args) if $mysql
+
   if args[0] == "--shard"
     # --macos: script/test-shard's macOS share (the programs macOS runs).
     macos = !args.delete("--macos").nil?
@@ -593,7 +635,25 @@ def test_files(args)
   [files, args.empty? ? "all" : "files"]
 end
 
+# script/test-mysql's programs: those in test/mysql/ itself.
+def mysql_files(args)
+  all = Dir.chdir(ROOT) { Dir.glob("test/mysql/*.rb").sort }
+  if args[0] == "--shard"
+    usage unless args.size == 3 && args[1..].all? { |a| a.match?(/\A\d{1,9}\z/) } && args[1].to_i < args[2].to_i
+    index, total = args[1..].map(&:to_i)
+    return [all.select.with_index { |_, i| i % total == index }, "mysql#{index}of#{total}"]
+  end
+  unknown = args - all
+  unless unknown.empty?
+    warn "script/test-bundle: #{unknown.first}: not a test/mysql/*.rb of this checkout"
+    exit 2
+  end
+  [args.empty? ? all : args, args.empty? ? "mysql" : "mysql-files"]
+end
+
 def snapshot(test)
+  return File.join(ROOT, "test", "mysql", "#{test}.rb.expected") if $mysql
+
   base = File.join(ROOT, "test", "#{test}.rb.expected")
   darwin = "#{base}.darwin"
   RUBY_PLATFORM.include?("darwin") && File.file?(darwin) ? darwin : base
@@ -611,7 +671,20 @@ def spinel_compile(source, binary)
   return false unless status.success?
 
   puts "test-bundle: compiling #{source}"
-  system("spinel", *flags.split, "-O", "1", source, "-o", binary, chdir: ROOT) && File.file?(File.join(ROOT, binary))
+  level = $mysql ? [] : ["-O", "1"]
+  return false unless system("spinel", *flags.split, *level, source, "-o", binary, chdir: ROOT) && File.file?(File.join(ROOT, binary))
+  return true unless $mysql && links_sqlite?(File.join(ROOT, binary))
+
+  puts "test-bundle: #{binary} links libsqlite3, which no MySQL program may; script/test-mysql names the test"
+  false
+end
+
+# As script/test-mysql asks of each program (Linux; false without ldd).
+def links_sqlite?(path)
+  out, = Open3.capture2e("ldd", path)
+  out.include?("sqlite")
+rescue Errno::ENOENT
+  false
 end
 
 # A local build: the binary beside the program, reused while its key (every
@@ -694,7 +767,9 @@ end
 
 def run_one(binary, test, out_file)
   File.open(out_file, "w") do |out|
-    pid = Process.spawn(binary, test, out: out, err: out, in: File::NULL, chdir: ROOT)
+    env = { "CYBERTRAIN_TEST_BUNDLE_RUN" => test }
+    env["SPINEL_WORKERS"] = "1" if $mysql
+    pid = Process.spawn(env, binary, test, out: out, err: out, in: File::NULL, chdir: ROOT)
     begin
       Timeout.timeout(RUN_LIMIT) { Process.wait(pid) }
       $?
@@ -710,6 +785,7 @@ end
 # under <cache>/spin. Returns [ok, binaries newly stored].
 def spin_test(files, cache)
   return [true, 0] if files.empty?
+  return mysql_test(files, cache) if $mysql
   return [system("spin", "test", *files, chdir: ROOT), 0] unless cache
 
   dir = File.join(cache, "spin")
@@ -722,10 +798,26 @@ def spin_test(files, cache)
   [ok, out[/(\d+) of them new/, 1].to_i]
 end
 
+# The same under script/test-mysql, which reuses and stores by itself.
+def mysql_test(files, cache)
+  env = { "GITHUB_OUTPUT" => nil, "CYBERTRAIN_TEST_BINARIES" => cache && File.join(cache, "mysql") }
+  added = 0
+  ok = IO.popen([env, "script/test-mysql", *files, chdir: ROOT]) do |out|
+    out.each_line do |line|
+      print line
+      added = line[/(\d+) of them new/, 1].to_i if line.start_with?("test-binaries: stored")
+    end
+    out.close
+    $?.success?
+  end
+  [ok, added]
+end
+
 def run(args, fallback:)
+  exit 2 if $mysql && !system("script/test-mysql", "--check", chdir: ROOT)
   files, name = test_files(args)
   begin
-    pieces, standalone = plan(files, fallback: fallback)
+    programs, standalone = plan(files, fallback: fallback)
   rescue Refusal => e
     puts "test-bundle: #{e}"
     puts "test-bundle: mark the file `# cybertrain-test: standalone -- <why>`, or fix it (--fallback runs it standalone)"
@@ -734,83 +826,92 @@ def run(args, fallback:)
   standalone.each { |file, why| puts "note #{File.basename(file)} runs standalone: #{why}" if why.start_with?("refused: ") }
   cache = ENV["CYBERTRAIN_TEST_BINARIES"].to_s
   cache = cache.empty? ? nil : File.expand_path(cache)
-  failures = 0
-  passed = 0
-  skipped = 0
-  new_binaries = 0
-  # Bundled files that fail are run again under spin test, whose verdict
-  # stands: a failure of the bundle alone is reported, not counted.
   recheck = []
   bundle_only = []
-  unless pieces.empty?
-    FileUtils.mkdir_p(File.join(ROOT, BUILD, "out"))
-    source = File.join(BUILD, "#{name}.rb")
-    binary = File.join(BUILD, name)
-    text = program(pieces)
-    path = File.join(ROOT, source)
-    File.write(path, text) unless File.file?(path) && File.read(path) == text
-    if cache
-      built, runnable, changed, stored = cached_compile(cache, name, source, binary, pieces)
-      new_binaries += 1 if stored
-    else
-      built = compile(source, binary)
-      runnable = File.join(ROOT, binary)
-      changed = []
-    end
-    if built == :failed
-      puts "note the bundle did not compile; its #{pieces.size} files run standalone"
-      recheck.concat(pieces.map { |p| "test/#{p.name}.rb" })
-      pieces = []
-    end
-    changed.each { |p| recheck << "test/#{p.name}.rb" }
-    pieces -= changed
-    pieces.each do |piece|
-      test = "#{piece.name}.rb"
-      out_file = File.join(ROOT, BUILD, "out", "#{piece.name}.out")
-      status = run_one(runnable, piece.name, out_file)
-      actual = File.read(out_file)
-      if status != :timeout && status.exitstatus == SKIP_STATUS
-        reason = actual.chomp
-        puts reason.empty? ? "skip #{test}" : "skip #{test}#{reason.include?("\n") ? "\n" : ': '}#{reason}"
-        skipped += 1
-        next
-      end
-      expected = File.file?(snapshot(piece.name)) ? File.read(snapshot(piece.name)) : ""
-      if status != :timeout && status.success? && actual == expected
-        puts "ok   #{test} (bundled#{built == :cached ? ', cached' : ''})"
-        passed += 1
-        next
-      end
-      how = if status == :timeout then " (stopped after #{RUN_LIMIT} s)"
-            elsif status.exitstatus then status.success? ? "" : " (exit status #{status.exitstatus})"
-            else " (signal #{status.termsig})"
-            end
-      puts "FAIL #{test}#{how} (bundled; checked again under spin test below)"
-      if actual != expected
-        puts "--- expected"
-        print expected
-        puts "--- actual"
-        print actual
-      end
-      recheck << "test/#{test}"
-      bundle_only << test
-    end
-    puts "#{passed}/#{pieces.size - skipped} bundled passed" + (skipped.positive? ? ", #{skipped} skipped" : "")
+  stored = 0
+  programs.each do |group, pieces|
+    again, failed, new = run_program([group, name].compact.join("-"), pieces, cache)
+    recheck.concat(again)
+    bundle_only.concat(failed)
+    stored += new
   end
   ok, added = spin_test(standalone.map(&:first) + recheck, cache)
-  new_binaries += added
-  failures += 1 unless ok
   if ok && !bundle_only.empty?
     puts "note #{bundle_only.join(', ')} failed only in the bundle: mark it standalone, with why, or make it independent of what else the program loads"
   end
-  File.write(ENV["GITHUB_OUTPUT"], "new=#{new_binaries}\n", mode: "a") if cache && ENV["GITHUB_OUTPUT"].to_s != ""
-  failures.positive? ? 1 : 0
+  File.write(ENV["GITHUB_OUTPUT"], "new=#{stored + added}\n", mode: "a") if cache && ENV["GITHUB_OUTPUT"].to_s != ""
+  ok ? 0 : 1
+end
+
+# Builds the pieces' program and runs each. Returns [files to run again
+# under spin test, whose verdict stands; names of those that failed here;
+# binaries newly stored].
+def run_program(name, pieces, cache)
+  recheck = []
+  bundle_only = []
+  passed = 0
+  skipped = 0
+  FileUtils.mkdir_p(File.join(ROOT, BUILD, "out"))
+  source = File.join(BUILD, "#{name}.rb")
+  binary = File.join(BUILD, name)
+  text = program(pieces)
+  path = File.join(ROOT, source)
+  File.write(path, text) unless File.file?(path) && File.read(path) == text
+  stored = false
+  if cache
+    built, runnable, changed, stored = cached_compile(cache, name, source, binary, pieces)
+  else
+    built = compile(source, binary)
+    runnable = File.join(ROOT, binary)
+    changed = []
+  end
+  if built == :failed
+    puts "note the bundle #{name} did not compile; its #{pieces.size} files run standalone"
+    return [pieces.map(&:path), [], 0]
+  end
+  recheck.concat(changed.map(&:path))
+  pieces -= changed
+  pieces.each do |piece|
+    test = "#{piece.name}.rb"
+    out_file = File.join(ROOT, BUILD, "out", "#{piece.name}.out")
+    status = run_one(runnable, piece.name, out_file)
+    actual = File.read(out_file)
+    if status != :timeout && status.exitstatus == SKIP_STATUS
+      reason = actual.chomp
+      puts reason.empty? ? "skip #{test}" : "skip #{test}#{reason.include?("\n") ? "\n" : ': '}#{reason}"
+      skipped += 1
+      next
+    end
+    expected = File.file?(snapshot(piece.name)) ? File.read(snapshot(piece.name)) : ""
+    if status != :timeout && status.success? && actual == expected
+      puts "ok   #{test} (bundled#{built == :cached ? ', cached' : ''})"
+      passed += 1
+      next
+    end
+    how = if status == :timeout then " (stopped after #{RUN_LIMIT} s)"
+          elsif status.exitstatus then status.success? ? "" : " (exit status #{status.exitstatus})"
+          else " (signal #{status.termsig})"
+          end
+    puts "FAIL #{test}#{how} (bundled; checked again under #{$mysql ? 'script/test-mysql' : 'spin test'} below)"
+    if actual != expected
+      puts "--- expected"
+      print expected
+      puts "--- actual"
+      print actual
+    end
+    recheck << piece.path
+    bundle_only << test
+  end
+  puts "#{passed}/#{pieces.size - skipped} bundled passed (#{name})" + (skipped.positive? ? ", #{skipped} skipped" : "")
+  [recheck, bundle_only, stored ? 1 : 0]
 end
 
 def list(args, fallback:)
   files, = test_files(args)
-  pieces, standalone = plan(files, fallback: fallback)
-  pieces.each { |p| puts "bundled    test/#{p.name}.rb" }
+  programs, standalone = plan(files, fallback: fallback)
+  programs.each do |group, pieces|
+    pieces.each { |p| puts "bundled    #{p.path}#{" -- with #{group}" if group}" }
+  end
   standalone.each { |file, why| puts "standalone #{file} -- #{why}" }
   0
 rescue Refusal => e
@@ -831,7 +932,8 @@ def check_names(strict:)
   Dir.chdir(ROOT) { Dir.glob("test/*.rb").sort }.each do |file|
     src = File.read(File.join(ROOT, file), encoding: "UTF-8")
     begin
-      next if standalone_reason(file, src)
+      # A name matters only within one program; plan refuses a clash in a group.
+      next if standalone_reason(file, src) || group_name(file, src)
     rescue Refusal => e
       puts e
       next
@@ -928,6 +1030,15 @@ def self_test
   check.call("module class constant calling a later method refused", refused.call("Pt = Struct.new(mk)\ndef mk = :x\n", /cannot call mk/))
   check.call("test_help refused", refused.call("require \"cybertrain/test_help\"\n", /reset hooks/))
   check.call("test_help/all refused", refused.call("require \"cybertrain/test_help/all\"\n", /reset hooks/))
+  check.call("test_help allowed in a named bundle", cut("test/sample.rb", "require \"cybertrain/test_help/all\"\n", grouped: true).requires.size == 1)
+  check.call("bundle name read", group_name("test/sample.rb", "# x\n# cybertrain-test: bundle test_help -- its hooks\n") == "test_help")
+  check.call("no bundle comment", group_name("test/sample.rb", "# cybertrain-test: standalone -- bundle x\n").nil?)
+  ["# cybertrain-test: bundle\n", "# cybertrain-test: bundle storage\n", "# cybertrain-test: bundle -- why\n"].each do |comment|
+    group_name("test/sample.rb", comment)
+    check.call("#{comment.chomp} refused", false)
+  rescue Refusal
+    check.call("#{comment.chomp} refused", true)
+  end
   check.call("constant ||= refused", refused.call("LIMIT ||= 3\n", /constant assigned below/))
   check.call("constant in a block refused", refused.call("[1].each { X = 1 }\n", /constant assigned below/))
   check.call("nested require_relative refused", refused.call("if true\n  require_relative \"x\"\nend\n", /require_relative below/))
@@ -953,6 +1064,7 @@ end
 
 args = ARGV.dup
 fallback = !args.delete("--fallback").nil?
+$mysql = !args.delete("--mysql").nil?
 case args[0]
 when "--self-test"
   usage unless args.size == 1
@@ -966,7 +1078,9 @@ when "--generate"
   out = args[1]
   files = args[2..]
   begin
-    pieces, = plan(files, fallback: false, bundle_dir: File.dirname(File.expand_path(out)))
+    programs, = plan(files, fallback: false, bundle_dir: File.dirname(File.expand_path(out)))
+    pieces = programs.values.first || []
+    raise Refusal.new(files.first, 1, "these files belong to #{programs.size} programs") if programs.size > 1
   rescue Refusal => e
     puts "test-bundle: #{e}"
     exit 1

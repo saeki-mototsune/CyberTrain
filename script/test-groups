@@ -12,8 +12,9 @@
 # The groups: as many as there are shards, of equal size. Each starts with
 # the ungrouped test that loads the least and takes, one by one, the test
 # that adds the fewest lines to what the group loads. Then the tests that
-# run standalone, longest first, each go to the shard with the least to
-# compile. What a compile takes is estimated from the lines it loads
+# run standalone, and the sets of tests that share a program of their own
+# (`# cybertrain-test: bundle <name>`), longest first, each go to the shard
+# with the least to compile; such a set is never split. What a compile takes is estimated from the lines it loads
 # (seconds), fitted to the CI runs of 2026-12-25 on Spinel
 # 2026.12.23.20499.
 #
@@ -38,8 +39,9 @@ def bundle_seconds(lines) = lines.zero? ? 0.0 : 40 + lines * 0.00275
 # Seconds a standalone test adds to its shard, where spin test compiles four at a time.
 def standalone_seconds(lines) = [lines * 0.00392 - 35, 10].max / 4
 
-# { test => shard }. loads: { test => [path, ...] }; lines: { path => count }.
-def assign(bundled, standalone, loads, lines, total)
+# { test => shard }. named: the sets that share a program of their own, each an
+# Array of tests; loads: { test => [path, ...] }; lines: { path => count }.
+def assign(bundled, standalone, named, loads, lines, total)
   weight = ->(paths) { paths.sum { |p| lines.fetch(p) } }
   size = (bundled.size / total.to_f).ceil
   left = bundled.sort_by { |t| [weight.call(loads[t]), t] }
@@ -57,11 +59,12 @@ def assign(bundled, standalone, loads, lines, total)
     end
     seconds[shard] = bundle_seconds(weight.call(group.keys))
   end
-  costs = standalone.to_h { |t| [t, standalone_seconds(weight.call(loads[t]))] }
-  standalone.sort_by { |t| [-costs[t], t] }.each do |test|
+  costs = standalone.to_h { |t| [[t], standalone_seconds(weight.call(loads[t]))] }
+  named.each { |tests| costs[tests] = bundle_seconds(weight.call(tests.flat_map { |t| loads[t] }.uniq)) }
+  costs.sort_by { |tests, cost| [-cost, tests] }.each do |tests, cost|
     shard = seconds.each_index.min_by { |i| [seconds[i], i] }
-    shards[test] = shard
-    seconds[shard] += costs[test]
+    tests.each { |test| shards[test] = shard }
+    seconds[shard] += cost
   end
   [shards, seconds]
 end
@@ -73,19 +76,21 @@ def output(*cmd)
 end
 
 def write(total)
-  kinds = output("ruby", "script/test-bundle", "--list", "--fallback").scan(%r{^(bundled|standalone)\s+(test/\S+\.rb)})
-  bundled, standalone = kinds.partition { |kind, _| kind == "bundled" }.map { |list| list.map(&:last) }
+  kinds = output("ruby", "script/test-bundle", "--list", "--fallback").scan(%r{^(bundled|standalone)\s+(test/\S+\.rb)(?: -- with (\S+))?})
+  own, rest = kinds.partition { |kind, _, set| kind == "bundled" && set }
+  named = own.group_by(&:last).values.map { |list| list.map { |_, test| test } }
+  bundled, standalone = rest.partition { |kind,| kind == "bundled" }.map { |list| list.map { |_, test| test } }
   loads = Hash.new { |h, k| h[k] = [] }
   output("ruby", "script/test-binaries", "loads").each_line(chomp: true) do |line|
     test, path = line.split("\t", 2)
     loads[test] << path
   end
   # A test whose graph could not be read is named with itself alone.
-  unread = (bundled + standalone).select { |t| loads[t].size < 2 }
+  unread = (bundled + standalone + named.flatten).select { |t| loads[t].size < 2 }
   abort "test-groups: no load graph for #{unread.join(', ')}" unless unread.empty?
 
   lines = loads.values.flatten.uniq.to_h { |p| [p, File.file?(File.join(ROOT, p)) ? File.foreach(File.expand_path(p, ROOT)).count : 0] }
-  shards, seconds = assign(bundled, standalone, loads, lines, total)
+  shards, seconds = assign(bundled, standalone, named, loads, lines, total)
   text = +"# Which shard of framework-tests runs a test. Written by script/test-groups.\ntotal #{total}\n"
   shards.sort.each { |test, shard| text << "#{File.basename(test)} #{shard}\n" }
   File.write(LIST, text)
@@ -96,11 +101,11 @@ end
 def self_test
   loads = {
     "a1" => %w[core a], "a2" => %w[core a], "b1" => %w[core b big], "b2" => %w[core b big],
-    "s1" => %w[core big], "s2" => %w[core]
+    "s1" => %w[core big], "s2" => %w[core], "n1" => %w[core a], "n2" => %w[core a b]
   }
   lines = { "core" => 20_000, "a" => 1_000, "b" => 1_000, "big" => 100_000 }
-  shards, = assign(%w[b1 a1 b2 a2], %w[s1 s2], loads, lines, 2)
-  want = { "a1" => 0, "a2" => 0, "b1" => 1, "b2" => 1, "s1" => 0, "s2" => 0 }
+  shards, = assign(%w[b1 a1 b2 a2], %w[s1 s2], [%w[n1 n2]], loads, lines, 2)
+  want = { "a1" => 0, "a2" => 0, "b1" => 1, "b2" => 1, "s1" => 0, "s2" => 0, "n1" => 0, "n2" => 0 }
   return puts("test-groups self-test ok") if shards == want
 
   warn "script/test-groups: self-test: got #{shards.sort.to_h}, expected #{want}"

@@ -1,4 +1,4 @@
-# cybertrain-test: standalone -- its fixture defines User, which other fixtures define too (D167)
+# cybertrain-test: bundle storage -- the gen_attached fixture defines User, which other fixtures define too (D143)
 require "socket"
 require "cybertrain/test"
 require "cybertrain/db"

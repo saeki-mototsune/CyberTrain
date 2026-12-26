@@ -1,3 +1,4 @@
+# cybertrain-test: bundle test_help -- it requires cybertrain/test_help, whose reset hooks run before every test of the program (D143)
 # The class form's lifecycle (docs/design.md D82):
 # hand-written classes in the shape gen's rewrite writes (every test
 # method, setup and teardown ends in nil, rule 34), driven by hand

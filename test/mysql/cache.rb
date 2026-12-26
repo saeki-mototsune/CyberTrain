@@ -1,3 +1,4 @@
+# cybertrain-test: standalone -- it checks that nothing schedules the prune, which holds only in a program without the jobs subsystem (D143)
 require "cybertrain/db/base"
 require "cybertrain/db/mysql"
 require "cybertrain/db/schema_dumper"
