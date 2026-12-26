@@ -1,8 +1,9 @@
 # The framework without its optional subsystems. Add the ones the
 # application uses after it, here and in bin/db.rb: cybertrain/jobs,
-# cybertrain/streams, cybertrain/feeds, cybertrain/mailer (and
-# cybertrain/mailer/later), cybertrain/cache, cybertrain/rate_limit;
-# or require "cybertrain" for all of them. `generate job` and
+# cybertrain/feeds, cybertrain/mailer (and cybertrain/mailer/later),
+# cybertrain/cache, cybertrain/rate_limit; or require "cybertrain" for
+# all of them. cybertrain/streams (Turbo Streams) comes from the package
+# cybertrain-hotwire and has its line either way. `generate job` and
 # `generate authentication` add theirs; `spin run gen` names the
 # line a view's helper needs. cybertrain/telemetry (error reports
 # to a collector) goes here only.
