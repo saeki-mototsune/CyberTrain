@@ -12,21 +12,28 @@
 module Cybertrain
   module FeatureCatalog
     # One row per subsystem line: name, require line, view helpers, roles,
-    # commands, other subsystems the line loads (lists space-separated).
+    # commands, other subsystems the line loads (lists space-separated), and
+    # the package that holds it (PACKAGES), "" for the framework's own.
     # turbo_frame_tag and dom_id are the core's, not streams'.
     ROWS = [
-      ["jobs", "cybertrain/jobs", "", "worker", "jobs", ""],
-      ["streams", "cybertrain/streams", "turbo_stream_from turbo_stream signed_stream_name stream_source_path", "", "", ""],
-      ["feeds", "cybertrain/feeds", "", "feeds", "", ""],
-      ["mailer", "cybertrain/mailer", "", "", "", ""],
-      ["mailer/later", "cybertrain/mailer/later", "", "", "", "mailer jobs"],
-      ["cache", "cybertrain/cache", "", "", "", ""],
-      ["rate_limit", "cybertrain/rate_limit", "", "", "", "cache"],
+      ["jobs", "cybertrain/jobs", "", "worker", "jobs", "", ""],
+      ["streams", "cybertrain/streams", "turbo_stream_from turbo_stream signed_stream_name stream_source_path", "", "", "",
+       "cybertrain-hotwire"],
+      ["feeds", "cybertrain/feeds", "", "feeds", "", "", ""],
+      ["mailer", "cybertrain/mailer", "", "", "", "", ""],
+      ["mailer/later", "cybertrain/mailer/later", "", "", "", "mailer jobs", ""],
+      ["cache", "cybertrain/cache", "", "", "", "", ""],
+      ["rate_limit", "cybertrain/rate_limit", "", "", "", "cache", ""],
       # gen/app.rb requires it for an application with `agent:` routes.
-      ["agent", "cybertrain/agent", "", "", "", "rate_limit cache"],
+      ["agent", "cybertrain/agent", "", "", "", "rate_limit cache", ""],
       # The error reporter's telemetry sender (loads spinel-telemetry,
       # HttpClient and TLS).
-      ["telemetry", "cybertrain/telemetry", "", "", "", ""]
+      ["telemetry", "cybertrain/telemetry", "", "", "", "", ""]
+    ].freeze
+
+    # The spin packages that hold a subsystem: [package name, git URL, ref].
+    PACKAGES = [
+      ["cybertrain-hotwire", "https://github.com/saeki-mototsune/cybertrain-hotwire", "v0.1.0"]
     ].freeze
 
     # Other framework files whose require loads a subsystem: [require
@@ -40,7 +47,8 @@ module Cybertrain
       ["cybertrain/mailbox", "mailer/later"]
     ].freeze
 
-    # The line that loads every subsystem.
+    # The line that loads every subsystem of the framework (a package's needs
+    # its own line beside it).
     EVERYTHING = "cybertrain"
     # The same with the MySQL adapter (docs/design.md D96).
     EVERYTHING_MYSQL = "cybertrain/mysql"
@@ -61,6 +69,48 @@ module Cybertrain
       i = 0
       while i < ROWS.size
         return ROWS[i][1] if ROWS[i][0] == name
+
+        i += 1
+      end
+      ""
+    end
+
+    # The subsystem whose require line is `line`; "" for another line.
+    # @param line [String]
+    # @return [String]
+    def self.subsystem_of(line)
+      i = 0
+      while i < ROWS.size
+        return ROWS[i][0] if ROWS[i][1] == line
+
+        i += 1
+      end
+      ""
+    end
+
+    # The package that holds the subsystem `name`; "" for the framework's
+    # own and for an unknown name.
+    # @param name [String]
+    # @return [String]
+    def self.package_of(name)
+      i = 0
+      while i < ROWS.size
+        return ROWS[i][6] if ROWS[i][0] == name
+
+        i += 1
+      end
+      ""
+    end
+
+    # The command that adds `package` to an application; "" for one that is
+    # not in PACKAGES.
+    # @param package [String]
+    # @return [String]
+    def self.add_command(package)
+      i = 0
+      while i < PACKAGES.size
+        row = PACKAGES[i]
+        return "cybertrain spin add #{row[0]} --git #{row[1]} --ref #{row[2]}" if row[0] == package
 
         i += 1
       end
@@ -89,14 +139,17 @@ module Cybertrain
       out
     end
 
-    # The subsystems `require "LINE"` loads: all of them for "cybertrain"
-    # and "cybertrain/mysql", the line's own and those it loads besides, none for another line.
+    # The subsystems `require "LINE"` loads: all of the framework's own for
+    # "cybertrain" and "cybertrain/mysql", the line's own and those it loads
+    # besides, none for another line.
     # @param line [String] the require's argument
     # @return [Array<String>]
     def self.loaded_by(line)
-      return subsystem_names if line == EVERYTHING || line == EVERYTHING_MYSQL
-
       out = Array.new(0) { "" }
+      if line == EVERYTHING || line == EVERYTHING_MYSQL
+        ROWS.each { |row| out << row[0] if row[6].empty? }
+        return out
+      end
       ROWS.each do |row|
         next unless row[1] == line
 
@@ -135,7 +188,20 @@ module Cybertrain
     # @param name [String] the binary's name
     # @return [String]
     def self.missing_helper_message(path, line, helper, name)
-      "#{path}:#{line}: #{helper} needs require \"#{require_line(helper_subsystem(helper))}\" in bin/#{name}.rb"
+      "#{path}:#{line}: #{helper} needs #{requirement(helper_subsystem(helper), name)}"
+    end
+
+    # The line the subsystem `subsystem` needs in bin/NAME.rb and, for a
+    # package's, the command that adds the package.
+    # @param subsystem [String]
+    # @param name [String] the binary's name
+    # @return [String]
+    def self.requirement(subsystem, name)
+      line = "require \"#{require_line(subsystem)}\" in bin/#{name}.rb"
+      package = package_of(subsystem)
+      return line if package.empty?
+
+      "#{line}, from the package #{package} (#{add_command(package)})"
     end
   end
 end

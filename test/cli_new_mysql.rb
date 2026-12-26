@@ -52,10 +52,11 @@ test "bin/shop.rb requires cybertrain/mysql first" do
   assert_equal <<~RUBY, read("shop/bin/shop.rb")
     # The whole framework with the MySQL adapter: the database is the one
     # DATABASE_URL names (config/app.rb). cybertrain/mysql loads every
-    # subsystem (jobs, streams, feeds, mailer, cache, rate_limit) and the
+    # subsystem (jobs, feeds, mailer, cache, rate_limit) and the
     # telemetry sender (error reports to a collector, once
     # CYBERTRAIN_TELEMETRY_DSN is set), so `generate job` and `generate
-    # authentication` add no line here.
+    # authentication` add no line here. Turbo Streams have their own,
+    # require "cybertrain/streams", from the package cybertrain-hotwire.
     require "cybertrain/mysql"
     require_relative "../gen/views"      # embedded build: sets CYBERTRAIN_ENV=production by default
     require_relative "../config/app"     # so it comes before the config
@@ -194,9 +195,13 @@ test "AGENTS.md says the application is on MySQL and requires cybertrain/mysql" 
                 "  A column named like a framework method or a Ruby",
                 "`bin/shop.rb` and `bin/db.rb` require `cybertrain/mysql`: the",
                 "whole framework with the MySQL adapter, every subsystem (jobs,",
-                "streams, feeds, mailer, cache, rate_limit) and the telemetry sender, so",
-                "no feature needs a line of its own. Keep that line first in both",
-                "files: it is how the application is built for MySQL."], added
+                "feeds, mailer, cache, rate_limit) and the telemetry sender, so no",
+                "feature of the framework needs a line of its own. Keep that line",
+                "first in both files: it is how the application is built for MySQL.",
+                "Turbo Stream broadcasts and `turbo_stream_from` are not in it: add",
+                "`require \"cybertrain/streams\"` below it, from the package",
+                "`cybertrain-hotwire`",
+                "(`#{Cybertrain::FeatureCatalog.add_command("cybertrain-hotwire")}`)."], added
   assert_includes gone, "- SQLite only. A column named like a framework method or a Ruby"
   assert_includes gone, "  job handlers. `bin/db.rb` must require the same subsystems."
   assert_equal "The generators uncomment the lines their code needs.", gone[gone.size - 1]
@@ -209,8 +214,9 @@ test "README.md names DATABASE_URL and the cybertrain/mysql line, not SQLite's r
                 "cybertrain db create   # the database DATABASE_URL names",
                 "`bin/shop.rb` and `bin/db.rb` require `cybertrain/mysql`: the",
                 "whole framework with the MySQL adapter and every subsystem (jobs,",
-                "streams, feeds, mailer, cache, rate_limit), so the generators add no",
-                "require line. Keep it the first line of both files: it is how the",
+                "feeds, mailer, cache, rate_limit), so the generators add no",
+                "require line but that of a package's subsystem (Turbo Streams:",
+                "cybertrain-hotwire). Keep it the first line of both files: it is how the",
                 "application is built for MySQL. The database is the one DATABASE_URL",
                 "names (`config/app.rb`, `.env.example`).",
                 "set CYBERTRAIN_SECRET_KEY_BASE and DATABASE_URL, the production database's).",

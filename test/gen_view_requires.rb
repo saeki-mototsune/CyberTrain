@@ -4,9 +4,10 @@ require "cybertrain/generator"
 
 # `spin run gen` refuses a view that calls a helper of a subsystem
 # bin/NAME.rb does not require (Gen::ViewRequires, docs/design.md D85): file, line, helper and the require to add, exit 1,
-# nothing written, with or without --check. `require "cybertrain/streams"`
-# or `require "cybertrain"` accepts the view; a tree with no bin/NAME.rb
-# (a fixture) refuses nothing. A helper's name inside a string, a comment,
+# nothing written, with or without --check. The stream helpers' line comes from a
+# package, cybertrain-hotwire: the refusal says how to add it, and `require
+# "cybertrain"` does not load it. A tree with no bin/NAME.rb (a fixture)
+# refuses nothing. A helper's name inside a string, a comment,
 # a `<%# %>` tag, after a receiver or as a `name:` key is not a call.
 
 ROOT = Dir.mktmpdir("cybertrain-gen-view-requires")
@@ -39,9 +40,10 @@ def write_bin(text)
   nil
 end
 
+ADD = "cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0"
 REFUSALS = [
-  "app/views/articles/show.html.erb:3: turbo_stream_from needs require \"cybertrain/streams\" in bin/shop.rb",
-  "app/components/feed_component.html.erb:2: turbo_stream needs require \"cybertrain/streams\" in bin/shop.rb"
+  "app/views/articles/show.html.erb:3: turbo_stream_from needs require \"cybertrain/streams\" in bin/shop.rb, from the package cybertrain-hotwire (#{ADD})",
+  "app/components/feed_component.html.erb:2: turbo_stream needs require \"cybertrain/streams\" in bin/shop.rb, from the package cybertrain-hotwire (#{ADD})"
 ].freeze
 
 test "a stream helper without cybertrain/streams is refused, with file and line" do
@@ -60,9 +62,37 @@ test "require \"cybertrain/streams\" accepts the views" do
   assert_equal 0, Cybertrain::Gen::ViewRequires.problems(ROOT).size
 end
 
-test "require \"cybertrain\" accepts the views" do
-  write_bin("require \"cybertrain\"\n")
+test "require \"cybertrain\" alone does not: the stream helpers are a package's" do
+  assert_equal ADD, Cybertrain::FeatureCatalog.add_command("cybertrain-hotwire")
+  ["cybertrain", "cybertrain/mysql"].each do |entry|
+    write_bin("require \"#{entry}\"\n")
+    assert_equal REFUSALS.join("\n"), Cybertrain::Gen::ViewRequires.problems(ROOT).join("\n")
+    write_bin("require \"#{entry}\"\nrequire \"cybertrain/streams\"\n")
+    assert_equal 0, Cybertrain::Gen::ViewRequires.problems(ROOT).size
+  end
+end
+
+test "turbo_frame_tag and dom_id need no line and no package" do
+  write_bin("require \"cybertrain/core\"\n")
+  show = "#{ROOT}/app/views/articles/show.html.erb"
+  feed = "#{ROOT}/app/components/feed_component.html.erb"
+  kept = [File.read(show), File.read(feed)]
+  File.write(show, "<%= dom_id(@article) %> <%= turbo_frame_tag \"x\" do %><% end %>\n")
+  File.write(feed, "<p>feed</p>\n")
   assert_equal 0, Cybertrain::Gen::ViewRequires.problems(ROOT).size
+  File.write(show, kept[0])
+  File.write(feed, kept[1])
+end
+
+test "the catalog knows which package holds a subsystem" do
+  catalog = Cybertrain::FeatureCatalog
+  assert_equal "cybertrain-hotwire", catalog.package_of("streams")
+  assert_equal "", catalog.package_of("jobs")
+  assert_equal "", catalog.package_of("nothing")
+  assert_equal "", catalog.add_command("")
+  assert_equal ["streams"], catalog.loaded_by("cybertrain/streams")
+  refute catalog.loaded_by("cybertrain").include?("streams")
+  refute catalog.loaded_by("cybertrain/mysql").include?("streams")
 end
 
 test "a commented-out line does not count" do

@@ -101,6 +101,25 @@ test "an app that requires \"cybertrain\" gets no line" do
   assert_nil File.read("mall/bin/db.rb").index("\nrequire \"cybertrain/jobs\"")
 end
 
+test "an app that requires \"cybertrain\" gets the line of a package's subsystem, once" do
+  add = lambda { |features| Cybertrain::CLI::Templates.add_requires("mall", features) }
+  before = File.read("mall/bin/mall.rb")
+  add.call(["cybertrain/jobs"])
+  assert_equal before, File.read("mall/bin/mall.rb")
+  add.call(["cybertrain/jobs", "cybertrain/streams"])
+  ["mall/bin/mall.rb", "mall/bin/db.rb"].each do |path|
+    text = File.read(path)
+    assert_equal 1, text.split("\n").count { |l| l.start_with?("require \"cybertrain/streams\"") }
+    assert_nil text.index("\nrequire \"cybertrain/jobs\"")
+  end
+  added = File.read("mall/bin/mall.rb")
+  add.call(["cybertrain/streams"])
+  assert_equal added, File.read("mall/bin/mall.rb")
+  # A line the catalog has no row for is the framework's, as before.
+  add.call(["cybertrain/net/tls"])
+  assert_equal added, File.read("mall/bin/mall.rb")
+end
+
 test "a name given as the class name is not doubled: SendDigestJob is send_digest_job.rb" do
   assert_equal 0, generate(["SendDigestJob"])
   refute File.exist?("shop/app/jobs/send_digest_job_job.rb")

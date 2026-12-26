@@ -153,6 +153,7 @@ Gem::Specification.new do |spec|
     "cybertrain/generator/inflector.rb",
     "cybertrain/generator/dialect.rb",
     "cybertrain/ident.rb",
+    "cybertrain/feature_catalog.rb",
     "exe/cybertrain",
     "README.md"
   ]

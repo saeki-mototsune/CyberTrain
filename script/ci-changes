@@ -100,6 +100,7 @@
 #                cybertrain/cli.rb, exe/**, cybertrain/generator/**,
 #                cybertrain/generator.rb, cybertrain/version.rb,
 #                cybertrain/app_name.rb, cybertrain/ident.rb,
+#                cybertrain/feature_catalog.rb,
 #                cybertrain/shell.rb, spin.toml, spin.lock, cybertrain.gemspec, ci.yml,
 #                script/ci-changes
 #
@@ -216,7 +217,7 @@ decide() {
     case "$path" in
       .github/actions/setup-cybertrain/* | cybertrain/cli/* | cybertrain/cli.rb | exe/* | \
         cybertrain/generator/* | cybertrain/generator.rb | cybertrain/version.rb | \
-        cybertrain/app_name.rb | cybertrain/ident.rb | cybertrain/shell.rb | spin.toml | spin.lock | \
+        cybertrain/app_name.rb | cybertrain/ident.rb | cybertrain/feature_catalog.rb | cybertrain/shell.rb | spin.toml | spin.lock | \
         cybertrain.gemspec | .github/workflows/ci.yml | script/ci-changes | \"*) setup_action=true ;;
     esac
     case "$path" in

@@ -48,6 +48,7 @@ on:
       - "cybertrain/test_files.rb"
       - "cybertrain/test/args.rb"
       - "cybertrain/ident.rb"
+      - "cybertrain/feature_catalog.rb"
       - "cybertrain/crypto.rb"
       - "cybertrain/licenses.rb"
       - "cybertrain/static_parts.rb"

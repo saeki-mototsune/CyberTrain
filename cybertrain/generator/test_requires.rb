@@ -17,7 +17,8 @@ module Cybertrain
     # bin/NAME.rb is read as Dialect reads it. Without the file, or
     # with none of the four entries in it (its requires are in a file it
     # loads), gen cannot tell what the application compiles: the
-    # program requires everything, as every one did before.
+    # program requires all of the framework (a package's subsystem is not in
+    # it: its helpers come with its line).
     module TestRequires
       # The subsystems that have test helpers, in the order their files are
       # required: [name, what a test names of them, the other files that
@@ -46,13 +47,21 @@ module Cybertrain
         whole = out.empty? || out.include?(FeatureCatalog::EVERYTHING) || out.include?(FeatureCatalog::EVERYTHING_MYSQL)
         out << dialect.entry if out.empty?
         out << HELP
-        if whole
-          out << "#{HELP}/all"
-          return out
-        end
+        out << "#{HELP}/all" if whole
         loaded = loaded_names(root, out)
-        HELPERS.each { |row| out << "#{HELP}/#{row[0]}" if loaded.include?(row[0]) }
+        HELPERS.each do |row|
+          next if whole && in_all?(row[0])
+
+          out << "#{HELP}/#{row[0]}" if loaded.include?(row[0])
+        end
         out
+      end
+
+      # Whether cybertrain/test_help/all has the helpers of `subsystem`: the
+      # framework's own subsystems', not a package's.
+      # @return [Boolean]
+      def self.in_all?(subsystem)
+        FeatureCatalog.package_of(subsystem).empty?
       end
 
       # What bin/NAME.rb requires of the framework; empty when it is
@@ -82,9 +91,9 @@ module Cybertrain
 
       # The first use, in a test file, of a helper whose subsystem the
       # application does not load, as a refusal: `test/a_test.rb:4:
-      # assert_emails needs require "cybertrain/mailer" in bin/shop.rb`. ""
-      # for none. A helper the tests define themselves, or whose file they
-      # require, is theirs.
+      # assert_emails needs require "cybertrain/mailer" in bin/shop.rb` (and
+      # the package, for a package's). "" for none. A helper the tests define
+      # themselves, or whose file they require, is theirs.
       # @param root [String]
       # @param files [Array<Cybertrain::Gen::TestFile>]
       # @return [String]
@@ -108,13 +117,13 @@ module Cybertrain
         needs = Array.new(0) { "" }
         rows.each do |row|
           next if row[2].split(" ").any? { |file| required.include?(file) }
-          next if required.include?("#{HELP}/#{row[0]}") || required.include?("#{HELP}/all")
+          next if required.include?("#{HELP}/#{row[0]}") || (in_all?(row[0]) && required.include?("#{HELP}/all"))
 
           row[1].split(" ").each do |word|
             next if defined_in?(views, word)
 
             words << word
-            needs << FeatureCatalog.require_line(row[0])
+            needs << row[0]
           end
         end
         files.each_with_index do |f, k|
@@ -122,8 +131,8 @@ module Cybertrain
             words.each_with_index do |word, w|
               next unless names?(code, word)
 
-              bin = "bin/#{ViewRequires.package_name(root)}.rb"
-              return "#{f.test_path}:#{i + 1}: #{word} needs require \"#{needs[w]}\" in #{bin}"
+              needed = FeatureCatalog.requirement(needs[w], ViewRequires.package_name(root))
+              return "#{f.test_path}:#{i + 1}: #{word} needs #{needed}"
             end
           end
         end
