@@ -36,8 +36,8 @@ class SetupController < ApplicationController
 
   # POST /setup
   def create
-    fields = params.expect(user: [:email_address, :password, :password_confirmation])
-    @user = User.new(fields.slice(:email_address))
+    fields = params.require(:user)
+    @user = User.new(fields.permit(:email_address))
     @user.password = fields[:password].to_s
     @user.password_confirmation = fields[:password_confirmation].to_s
     # The no-user check and the insert are one write transaction
