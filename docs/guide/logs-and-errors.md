@@ -25,7 +25,9 @@ application does (systemd's journal, Kamal and Docker collect it):
 A line is the time in UTC with milliseconds (in a test it follows
 `travel_to`), the level in capitals, the tags in brackets and the message.
 `Cybertrain.logger` has `debug`, `info`, `warn`, `error` and `fatal`, each
-taking one String. Lines from several threads never mix: each line is built
+taking one String, or a block that gives it and runs only when the level is
+written: `Cybertrain.logger.debug { report.inspect }`. `debug?` to `fatal?`
+answer whether it is. Lines from several threads never mix: each line is built
 whole and written with one write under a lock that is held for that write
 only. A write that fails (a closed pipe) drops the line; logging never
 raises into its caller. A reader that stops reading standard output (a full

@@ -29,7 +29,7 @@ class PortSetupTest < Cybertrain::Test::Case
     "test/models/order_test.rb" => "require \"test_helper\"\n\nclass OrderTest < ActiveSupport::TestCase\nend\n",
     "db/schema.rb" => "ActiveRecord::Schema[8.1].define(version: 1) do\n  create_table \"orders\" do |t|\n  end\nend\n"
   }.freeze
-  DECISION = "class OrdersController < ApplicationController\n  around_action :x\n\n  def index\n  end\nend\n".freeze
+  DECISION = "<%= form_with model: @order do |form| %><%= form.rich_text_area :note do %><% end %><% end %>\n".freeze
   APP = { "spin.toml" => "", "config/routes.rb" => "", "AGENTS.md" => "# shop\n", "CLAUDE.md" => "@AGENTS.md\n" }.freeze
 
   def self.place(root, files)
@@ -109,7 +109,7 @@ class PortSetupTest < Cybertrain::Test::Case
   end
 
   test "a decision is asked once, and named where it is waited for" do
-    apps(rails: { "app/controllers/orders_controller.rb" => DECISION }) do
+    apps(rails: { "app/views/orders/edit.html.erb" => DECISION }) do
       setup_port
       progress = text("port/progress.md")
       asked = progress[/^- \[ \] 1\. (.*?)\. Options: .*\. Decided:$/, 1]

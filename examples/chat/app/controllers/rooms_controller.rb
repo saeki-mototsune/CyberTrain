@@ -36,7 +36,7 @@ class RoomsController < ApplicationController
     end
   end
 
-  def new_action
+  def new
     @room = Room.new(kind: "open")
     @people = User.not_bot.by_name.to_a
   end

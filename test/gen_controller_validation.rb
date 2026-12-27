@@ -122,6 +122,46 @@ test "a rate_limit naming an undefined method stops gen at its line, nothing wri
   end
 end
 
+test "a layout or an allow_browser block: naming an undefined method stops gen at its line" do
+  file = "app/controllers/posts_controller.rb"
+  tail = " :zebra in PostsController: no def zebra in the controller, its parents or its concerns"
+  head = "class PostsController < ApplicationController\n"
+  assert_equal "#{file}:2: layout#{tail}", refusal({ file => "#{head}  layout :zebra\nend\n" })
+  named = scanned(file, "class PostsController < Cybertrain::Controller\n  layout :action_name\nend\n")
+  concerns = Cybertrain::Gen::ConcernScan.no_concern_infos
+  assert_nil Cybertrain::Gen::ControllerValidation.check_named_methods(named, [named], concerns)
+  assert_equal "#{file}:3: allow_browser block:#{tail}",
+               refusal({ file => "#{head}\n  allow_browser versions: :modern, block: :zebra\nend\n" })
+  concern = "module Gate\n  extend ActiveSupport::Concern\n\n  included do\n    layout :zebra\n  end\nend\n"
+  assert_equal "app/controllers/concerns/gate.rb:5: layout#{tail}",
+               refusal({ "app/controllers/concerns/gate.rb" => concern, file => "#{head}  include Gate\nend\n" })
+end
+
+test "a layout or a block: method that comes from where gen has not looked is not refused" do
+  file = "app/controllers/posts_controller.rb"
+  validation = Cybertrain::Gen::ControllerValidation
+  no_concerns = Cybertrain::Gen::ConcernScan.no_concern_infos
+  ["  include Lay\n", "  attr_reader :other, :zebra\n", "  alias zebra plain\n", "  alias_method :zebra, :plain\n",
+   "  alias_method \"zebra\", \"plain\"\n", "  attr_accessor :zebra\n", "  private attr_reader :zebra\n",
+   "  attr_reader :other,\n              :zebra\n"].each do |from|
+    ["  layout :zebra\n", "  allow_browser versions: :modern, block: :zebra\n"].each do |line|
+      named = scanned(file, "class PostsController < Cybertrain::Controller\n#{from}#{line}end\n")
+      assert_nil validation.check_named_methods(named, [named], no_concerns)
+      app = scanned("app/controllers/application_controller.rb",
+                    "class ApplicationController < Cybertrain::Controller\n#{from}end\n")
+      child = scanned(file, "class PostsController < ApplicationController\n#{line}end\n")
+      assert_nil validation.check_named_methods(child, [app, child], no_concerns)
+    end
+  end
+  # Another method's, and a comment's, are none of its name.
+  ["  attr_reader :zebra_two\n", "  # alias zebra plain\n", "  attr_writer :zebra\n",
+   "  alias plain zebra\n"].each do |from|
+    named = scanned(file, "class PostsController < Cybertrain::Controller\n#{from}  layout :zebra\nend\n")
+    msg = assert_raises("ArgumentError") { validation.check_named_methods(named, [named], no_concerns) }
+    assert_includes msg, "no def zebra"
+  end
+end
+
 test "a cycle of concerns stops gen at the include that closes it, one no class includes too" do
   a = "module A\n  extend ActiveSupport::Concern\n  include B\nend\n"
   b = "module B\n  extend ActiveSupport::Concern\n\n  include A\nend\n"

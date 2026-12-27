@@ -18,8 +18,8 @@ and how to run the measurement again are in [docs/benchmark.md](../benchmark.md)
 and `config/routes.rb`'s `Routes.draw` DSL to get table and route *data*.
 Separately it does a **lexical scan** (regexes, not a parser — Spinel exposes
 none at run time) of `app/controllers/**/*.rb` and `app/models/**/*.rb` for
-`@ivar =` assignments, `before_action`/`after_action`/`rescue_from ... with:`
-names, `helper_method`, `layout` and `rate_limit` lines, `include`s of
+`@ivar =` assignments, the callbacks and `rescue_from`s with their blocks,
+`helper_method`, `layout` and `rate_limit` lines, `include`s of
 concerns and zero-argument `def`s. It scans `app/helpers`,
 `app/components`, `app/jobs`, `app/mailers` and `test/` the same way, and reads the
 `require "cybertrain/..."` lines of `bin/<app>.rb`
@@ -34,6 +34,9 @@ From that it writes plain, readable Ruby under `gen/`:
 - `gen/routes.rb`: the route table, the dispatcher, the `*_path`/`*_url` helpers;
 - `gen/controllers.rb`: `view_assigns`, `run_callback`, the `helper_method`
   table and `controller_layout` per controller;
+- `gen/lifted/controllers/**`: a copy of each controller that gives a block
+  or a lambda to a callback, with a method in its place, loaded instead of the
+  file ([Callbacks](requests.md#callbacks));
 - `gen/concerns.rb` and `gen/concerns/**`: the concerns' `included` blocks
   spliced into each including class, and the concern modules with those
   blocks blanked ([Concerns](requests.md#concerns-and-helper_method));
@@ -74,7 +77,7 @@ a String, a Regexp or a heredoc is a declaration.
 
 | In | gen reads | Over several lines |
 | --- | --- | --- |
-| `app/controllers/**/*.rb` | `before_action`, `after_action`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, the `include` of a concern, and every `@x =` in a method, each target of a multiple assignment included | yes, but for `include` |
+| `app/controllers/**/*.rb` | the callbacks with their skips, `with_options`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, `allow_browser`, `protect_from_forgery`, the `include` of a concern, and every `@x =` in a method, each target of a multiple assignment included | yes, but for `include` |
 | `app/controllers/**/*.rb`, the actions a route opens with `agent:` | the names in their `permit` or `expect` ([What gen refuses](agents.md#what-gen-refuses)) | yes |
 | `app/controllers/concerns`, `app/models/concerns` | the `included do` block, with the declarations of the including class, the `class_methods do` block and the methods | as in the class |
 | `app/models/*.rb` | the associations, `scope`, `enum`, `validates` and its kin, `attribute` and the other class-level macros, and the public `def`s without parameters | `validates` only |
@@ -616,9 +619,8 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | Rack, its middleware, and any gem in a `Gemfile` | No Rack compatibility; a small fixed middleware set; Spinel's own `spin-index`, limited to what compiles under its Ruby subset |
 | minitest / RSpec | Rails-shaped test classes (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) and fixtures, which `spin run gen` rewrites into one program that `cybertrain test` runs under CRuby and `cybertrain test --compiled` runs compiled; reflection-based runners can't work ahead-of-time ([Testing an app](testing.md)) |
 | Full backtrace on an exception | Class, message, the raise point (`file:line:in 'Class#method'`), request line, template name/line — a Spinel release build keeps the raise point's frame alone, and none for a builtin's own error (`nil.foo`) |
-| `def new` | `def new_action`: the route `GET /posts/new` and the view `new.html.erb` keep their names, only the method is renamed |
-| `before_action { do_thing }` (implicit `self`) | `before_action { \|c\| c.do_thing }` — callbacks take the controller/record explicitly: under Spinel an `@x` in a stored block run with `instance_exec` reads nil, without an error |
-| `skip_before_action :x` | The same, for named before callbacks (a block callback has no name to skip); `skip_after_action :x` likewise for named after callbacks |
+| `before_action`, `rescue_from`, `layout -> { }` | The same, with blocks and lambdas that run as the controller; one that reads a local variable around it is refused ([Callbacks](requests.md#callbacks)) |
+| `before_save { normalize }` (implicit `self`) | `before_save { \|record\| record.normalize }` — a model's callback takes the record: under Spinel an `@x` in a stored block run with `instance_exec` reads nil, without an error |
 | `ActiveSupport::Concern` included at run time | Concerns in `app/controllers/concerns` and `app/models/concerns`, expanded by `spin run gen` into the including classes; an `include` names a concern, and a model concern's `class_methods` name may not be a scope of the model or a class method every model has ([Concerns](requests.md#concerns-and-helper_method)) |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — nested blocks take the mapper explicitly |
 | `resource :session` | The same six actions on `SessionsController`; a block (`do \|session\| ... end`) adds member routes and nested resources ([Routing](requests.md#routing)) |

@@ -1005,9 +1005,8 @@ What differs from Rails:
   there, as in Rails' SQLite adapter. `with_lock` instead starts its
   transaction with `BEGIN IMMEDIATE`, so other writers wait until it ends:
   the whole database is locked, not one row.
-- An uncaught `StaleObjectError` is a 500, as `RecordNotFound` is (Rails
-  answers 409 Conflict); `rescue_from Cybertrain::StaleObjectError` to
-  answer otherwise.
+- An uncaught `StaleObjectError` answers 409 Conflict, as in Rails;
+  `rescue_from Cybertrain::StaleObjectError` to answer otherwise.
 - `with_lock` takes no arguments: no transaction options, and no clause (call
   `lock!("FOR SHARE")` in a transaction for one).
 

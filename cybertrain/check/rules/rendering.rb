@@ -360,7 +360,7 @@ module Cybertrain
 
           # The application's `def` an action runs, nil for none.
           def action_method(controller, action)
-            method = controller.chain.method(action) || (action == "new" && controller.chain.method("new_action"))
+            method = controller.action_method(controller.routes.find { |spec| spec.action == action })
             return nil unless method && method.node.is_a?(Prism::DefNode) && method.visibility == :public
 
             method.owner.name == Classes::CONTROLLER ? nil : method
@@ -378,14 +378,19 @@ module Cybertrain
 
           def answered_before?(controller, action)
             @routed.declarations(controller).any? do |declaration|
-              next false unless %i[before_action after_action].include?(declaration.name)
+              next false unless Controllers::CALLBACKS.key?(declaration.name)
+              next true if answers_node?(controller, declaration.node.block, [], bare: true)
 
-              target = declaration.arguments.first
-              next answers_node?(controller, declaration.node.block, [], bare: true) if target.nil?
-
-              method = target.is_a?(Prism::SymbolNode) && controller.chain.method(target.unescaped)
-              !method || answers?(controller, method, [], bare: true)
+              declaration.arguments.any? { |target| callback_answers?(controller, target) }
             end
+          end
+
+          # target: a callback's name or its closure.
+          def callback_answers?(controller, target)
+            return answers_node?(controller, target.body, [], bare: true) if target.is_a?(Prism::LambdaNode)
+
+            method = target.is_a?(Prism::SymbolNode) && controller.chain.method(target.unescaped)
+            !method || answers?(controller, method, [], bare: true)
           end
 
           # Whether a method may answer the request, itself or in what it

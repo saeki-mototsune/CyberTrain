@@ -67,7 +67,7 @@ module Cybertrain
 
             form.targets.uniq { |spec| [spec.controller, spec.action] }.map do |spec|
               controller = @routed[spec.controller_class]
-              method = controller&.chain&.method(spec.method_name)
+              method = controller&.action_method(spec)
               return nil if method.nil? || method.owner.name == Classes::CONTROLLER
 
               [spec, @reads.of(controller, spec.action)]

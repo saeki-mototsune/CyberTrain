@@ -145,10 +145,9 @@ class MessagesController < ApplicationController
   end
 
   def controller_layout(layout_action__)
-    if layout_action__ == "index"
-      return ""
-    end
-    super
+    return super unless layout_action__ == "index"
+
+    ""
   end
 end
 
@@ -164,6 +163,8 @@ class PasswordsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class RegistrationsController < ApplicationController
@@ -177,6 +178,8 @@ class RegistrationsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class RoomsController < ApplicationController
@@ -190,6 +193,8 @@ class RoomsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class SearchesController < ApplicationController
@@ -209,6 +214,8 @@ class SessionsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class UsersController < ApplicationController
@@ -223,6 +230,8 @@ require "cybertrain/jobs_page"
 # rows in Cybertrain::JobsPage, in the application's layout, behind its
 # before_action and CSRF protection.
 class CybertrainJobsController < ApplicationController
+  # Whatever ApplicationController says of the CSRF check, these buttons have it.
+  protect_from_forgery with: :exception
   # jobs_page's skip_before_action: (config/routes.rb): require_authentication
   # does not run here, so :require_admin alone decides who sees the page.
   skip_before_action :require_authentication

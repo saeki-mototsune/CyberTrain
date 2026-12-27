@@ -152,15 +152,9 @@ module Cybertrain
 
         # --- The class and its declarations
 
-        define "controllers.base", :rewrite, :S, doc: "cybertrain/cli/templates.rb",
-          found: "`< ActionController::Base`",
-          write: "`< Cybertrain::Controller`, with the generated `rescue_from Cybertrain::RecordNotFound`",
-          silent: "without it a missing record answers 500, not 404"
-        define "controllers.api_base", :rewrite, :S, doc: controller,
-          found: "`< ActionController::API` or `Metal`",
-          write: "`< Cybertrain::Controller`, `skip_forgery_protection` and the generated " \
-                 "`rescue_from Cybertrain::RecordNotFound`",
-          silent: "without the `rescue_from` a missing record answers 500, not 404"
+        define "controllers.api_base", :rewrite, :S, doc: "cybertrain/rails_names.rb",
+          found: "`< ActionController::Metal`",
+          write: "`< ActionController::API`"
         define "controllers.foreign_base", :unsupported, :L, doc: differences,
           found: "a controller whose parent class comes from a gem or Rails",
           write: "write the actions it inherits, or keep its paths in Rails"
@@ -183,76 +177,50 @@ module Cybertrain
           found: "a concern without `included do` / `class_methods do`",
           write: "`included do` and `class_methods do`, each on a line of its own",
           silent: "a `self.included` hook runs without the generator reading its declarations"
-        define "controllers.def_new", :rewrite, :S, doc: "docs/compatibility.md",
-          found: "`def new`",
-          write: "`def new_action`"
-        define "controllers.allow_browser", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`allow_browser` with a lambda as `block:`",
-          write: "a method that answers, and its name: `block: :old_browser`"
         define "controllers.importmap_etag", :rewrite, :S, doc: routing,
           found: "`stale_when_importmap_changes`",
           write: "delete: ETags already include the build"
         define "controllers.etag_block", :rewrite, :S, doc: controller,
           found: "`etag { ... }`",
           write: "put its value in the String given to `fresh_when etag:`"
-        define "controllers.around_action", :unsupported, :L, doc: routing,
-          found: "`around_action`",
-          write: "a `before_action` and an `after_action`, or a method the action calls with a block",
-          decide: "split it into before and after, call it in the action, or drop it"
-        define "controllers.prepend_callback", :rewrite, :M, doc: controller,
-          found: "`prepend_before_action`, `append_before_action` and the like",
-          write: "`before_action` at the place where it has to run; those of a parent class always run first"
-        define "controllers.bare_only", :rewrite, :S, doc: controller,
-          found: "`only: :show` (a bare Symbol) in controllers",
-          write: "`only: [:show]`"
-        define "controllers.string_only", :rewrite, :S, doc: "cybertrain/callback.rb",
-          found: "`only:` or `except:` with Strings in controllers",
-          write: "Symbols: `only: [:show]`",
-          silent: "no action matches: with `only:` the callback never runs, with `except:` always"
-        define "controllers.several_callbacks", :rewrite, :S, doc: controller,
-          found: "`before_action :a, :b`",
-          write: "one line for each name, in the same order"
         define "controllers.callback_condition", :rewrite, :S, doc: controller,
-          found: "`before_action ..., if:` / `unless:`",
-          write: "the condition as the first line of the method: `return unless ...`"
-        define "controllers.callback_block", :rewrite, :S, doc: differences,
-          found: "`before_action do ... end`",
-          write: "`before_action { |c| c.do_thing }`, or a named method"
+          found: "`if:` or `unless:` of a callback with a String or an object",
+          write: "a method's name as a Symbol, a lambda, or an Array of them"
+        define "controllers.callback_block", :rewrite, :S, doc: "cybertrain/generator/closure_lift.rb",
+          found: "a declaration's block or lambda that reads a local variable around it, `it` or `_1`",
+          write: "a method in its place, the value kept in a constant, or a named parameter: a block here becomes " \
+                 "a method of the controller"
         define "controllers.callback_object", :rewrite, :S, doc: controller,
-          found: "a callback given as a lambda, an object or a String",
-          write: "`before_action { |c| c.do_thing }`, or a method's name as a Symbol"
+          found: "a callback given as an object, a String, `*names` or `&:name`",
+          write: "a method's name as a Symbol, or a block"
         define "controllers.callback_option", :rewrite, :S, doc: controller,
-          found: "`raise: false` and other options on a callback",
-          write: "`only:` and `except:` are the options; drop the others"
-        define "controllers.repeated_callback", :rewrite, :M, doc: controller,
-          found: "a callback declared again in a subclass",
-          write: "declare it once, or give the second another name",
-          silent: "it runs twice, or where the second line excluded it"
-        define "controllers.after_action_order", :check, :S, doc: controller,
-          found: "several `after_action` in one class",
-          write: "list them in the order they have to run",
-          silent: "Rails runs the last one first; here they run in the order written"
+          found: "an option a callback does not take",
+          write: "drop it: `only:`, `except:`, `if:`, `unless:`, `raise:` and `prepend:` are the options"
         define "controllers.unknown_callback", :check, :M, doc: controller,
           found: "a callback whose method the application does not define",
           write: "write the method when a gem brought it"
-        define "controllers.macro_options", :rewrite, :S, doc: controller,
-          found: "a class method that passes `**options` on to a callback",
-          write: "`def self.name(only: [], except: [])` that passes both on; `allow_unauthenticated_access` is built in"
-        define "controllers.with_options", :rewrite, :S, doc: controller,
-          found: "`with_options` around callbacks",
-          write: "the options on each line"
         define "controllers.csrf", :rewrite, :M, doc: controller,
-          found: "`protect_from_forgery`",
-          write: "delete: the token check is always on. `csrf_meta_tags` goes in the layouts, and " \
-                 "`skip_forgery_protection` in a controller whose clients send no token",
-          silent: "a form or `fetch` without a token answers 403"
-        define "controllers.csrf_skip", :rewrite, :S, doc: controller,
-          found: "`skip_before_action :verify_authenticity_token`",
-          write: "`skip_forgery_protection`",
-          silent: "the check stays on, and requests without a token answer 403"
+          found: "`protect_from_forgery` with `using:`, `store:` or a class of the application",
+          write: "`with: :exception`, `:null_session` or `:reset_session`: a token kept in the session is what is checked"
+        define "controllers.forgery_method", :rewrite, :S, doc: controller,
+          found: "a method that replaces Rails' forgery check (`handle_unverified_request`, `verified_request?`, ...)",
+          write: "`protect_from_forgery with:`, `rescue_from ActionController::InvalidAuthenticityToken`, or " \
+                 "`skip_forgery_protection if: :name`: gen refuses the method, which nothing would call"
+        define "controllers.forgery_place", :rewrite, :S, doc: controller,
+          found: "`protect_from_forgery with: :null_session` (or `:reset_session`) with an `if:` or `unless:`, " \
+                 "below a callback",
+          write: "add `prepend: true`, or drop the condition: gen refuses the line, since the callback above it " \
+                 "would read the session of a forged request"
+        define "controllers.allow_forgery_protection", :rewrite, :S, doc: controller,
+          found: "`self.allow_forgery_protection =`",
+          write: "`skip_forgery_protection` for false, nothing for true: there is no such setting, and the line " \
+                 "raises when the class loads"
+        define "controllers.repeated_skip", :rewrite, :S, doc: controller,
+          found: "a skip of a callback that a line above, or a parent class, skips for every action already",
+          write: "delete it, or add `raise: false`: gen refuses it, since the second skip raises"
         define "controllers.wrap_parameters", :rewrite, :M, doc: routing,
           found: "`wrap_parameters`",
-          write: "delete: a JSON body is not wrapped, so clients send `{\"article\": {...}}`, or the action " \
+          write: "delete all but `wrap_parameters false`: a JSON body is not wrapped, so clients send `{\"article\": {...}}`, or the action " \
                  "reads the keys at the top"
         define "controllers.csp_condition", :unsupported, :M, doc: controller,
           found: "`content_security_policy` with `if:`, `only:` or `false`",
@@ -261,8 +229,14 @@ module Cybertrain
           found: "`permissions_policy` or `content_security_policy_report_only` in a controller",
           write: "`c.permissions_policy` and `c.content_security_policy_report_only` in config/app.rb"
         define "controllers.helper_macro", :rewrite, :S, doc: "docs/guide/template-language.md",
-          found: "`helper`",
-          write: "delete: every module of `app/helpers` is there in every template"
+          found: "`helper` with a block",
+          write: "its methods in a module of `app/helpers`, or in the controller with `helper_method`"
+        define "controllers.helper_module", :rewrite, :S, doc: "docs/guide/template-language.md",
+          found: "`helper` with a module of a gem",
+          write: "delete the line, and write in `app/helpers` what the templates call of it: the module is not loaded here"
+        define "controllers.with_options", :rewrite, :S, doc: "docs/guide/requests.md",
+          found: "`with_options` with its block on one line",
+          write: "the block over several lines, a declaration on each and the `end` alone on the last"
         define "controllers.helper_method_target", :rewrite, :S, doc: "cybertrain/generator/controller_validation.rb",
           found: "`helper_method` of a method without a `def`",
           write: "a `def` with that name, which is what the generator looks for"
@@ -271,24 +245,17 @@ module Cybertrain
           found: "`helper_method` of a method with `*rest`, `**options`, `...` or more than three optional parameters",
           write: "name every parameter: a template passes values by position or keyword"
         define "controllers.layout_value", :rewrite, :S, doc: "cybertrain/generator/controller_scan.rb",
-          found: "`layout` with a lambda, a constant, `nil` or a condition",
-          write: "`layout :choose_layout`, a method that answers the name"
-        define "controllers.layout_twice", :rewrite, :S, doc: "docs/compatibility.md",
-          found: "`layout` declared twice in one class",
-          write: "the narrower one (`only:`) first",
-          silent: "the first that applies wins, not the last"
-        define "controllers.rate_limit_lambda", :rewrite, :S, doc: "cybertrain/rate_limit.rb",
-          found: "`rate_limit` with a lambda",
-          write: "a method's name: `with: :slow_down, by: :account_key`"
+          found: "`layout` with a constant, a condition, or Strings in `only:`",
+          write: "`layout :choose_layout`, a method that answers the name; `only:` takes Symbols"
+        define "controllers.layout_method", :check, :S, doc: controller,
+          found: "`layout :name` whose method the application does not define",
+          write: "write the method when a gem brought it, `layout \"name\"` for a layout of that name"
         define "controllers.rate_limit_option", :rewrite, :S, doc: "cybertrain/rate_limit.rb",
-          found: "`rate_limit` with `store:` or `scope:`",
-          write: "drop it: the counts are in the application's database, and each controller has its own"
-        define "controllers.rescue_block", :rewrite, :S, doc: controller,
-          found: "`rescue_from` with a block",
-          write: "`rescue_from(X) { |c, e| c.head :not_found }`: the controller comes first; or `with: :a_method`"
-        define "controllers.rescue_several", :rewrite, :S, doc: controller,
-          found: "`rescue_from` with several classes",
-          write: "one line for each class"
+          found: "`rate_limit` with a store of the application's",
+          write: "drop it: the counts are in `Cybertrain::Cache`, or in the process with `store: :memory`"
+        define "controllers.rate_limit_method", :rewrite, :S, doc: "cybertrain/rate_limit.rb",
+          found: "`rate_limit` with `by:`, `with:`, `if:` or `unless:` that is no method's name and no lambda",
+          write: "a method's name as a Symbol, or a lambda"
 
         # --- Answering
 
@@ -529,12 +496,10 @@ module Cybertrain
         define "controllers.error_record", :rewrite, :M, doc: "cybertrain/model.rb",
           found: "`rescue ActiveRecord::RecordInvalid => error` that reads `error.record`",
           write: "`if article.save ... else article.errors`: the error carries a message and no record"
-        define "controllers.parameter_missing", :rewrite, :S, doc: "cybertrain/params.rb",
-          found: "`ActionController::ParameterMissing`",
-          write: "`Cybertrain::Params::ParameterMissing`"
-        define "controllers.http_error", :rewrite, :S, doc: controller,
-          found: "`ActionController::BadRequest`, `RoutingError` and the like",
-          write: "`render plain: \"...\", status: :bad_request` (or `:not_found`): these classes do not exist"
+        define "controllers.http_error", :rewrite, :S, doc: "cybertrain/rails_names.rb",
+          found: "an error of `ActionController` that does not exist here",
+          write: "`BadRequest`, `ParameterMissing`, `RoutingError`, `UnknownFormat`, `InvalidAuthenticityToken` and " \
+                 "`TooManyRequests` exist; for another, `render plain: \"...\", status: :bad_request`"
         define "controllers.database_error", :rewrite, :S, doc: "cybertrain/db/error.rb",
           found: "another error of Active Record",
           write: "`Cybertrain::DB::Error` or one of its subclasses, `Cybertrain::StaleObjectError`"
@@ -544,15 +509,9 @@ module Cybertrain
         define "controllers.time_zone", :rewrite, :S, doc: "cybertrain/zoned_time.rb",
           found: "`ActiveSupport::TimeZone[name]`",
           write: "`Time.find_zone!(name)` and `rescue ArgumentError`: IANA names only, so a stored `Tokyo` is converted"
-        define "controllers.logger", :rewrite, :S, doc: "docs/guide/logs-and-errors.md",
-          found: "`Rails.logger` / `logger`",
-          write: "`Cybertrain.logger`"
         define "controllers.cache", :rewrite, :S, doc: "docs/compatibility.md",
           found: "`Rails.cache`",
           write: "`Cybertrain::Cache.fetch` for Strings, `fetch_int` and `fetch_hash` for the others"
-        define "controllers.rails_env", :rewrite, :S, doc: "docs/guide/configuration.md",
-          found: "`Rails.env`",
-          write: "`Cybertrain.env`, with the same questions: `Cybertrain.env.production?`"
         define "controllers.rails_object", :rewrite, :S, doc: "docs/guide/configuration.md",
           found: "`Rails.application`, `Rails.root` and the like",
           write: "a setting in config/app.rb or the environment, and paths from the working directory"

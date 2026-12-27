@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 452de1aac4226335136e54a7b18c2ec7a032baa0812dc6e95311f1b0af8db1b6
+source_sha256: 2238cd2359d480e9349bc9bc6f3e40cd56a69c55a75ea9e3e7733c1112f15327
 ---
 # Requêtes
 
@@ -183,6 +183,39 @@ Un contrôleur construit des réponses Turbo Stream avec `turbo_stream`, du paqu
 render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count", html: @count.to_s)]
 ```
 
+## Callbacks
+
+`before_action`, `after_action` et `around_action` s’écrivent comme dans Rails&nbsp;:
+
+```ruby
+class ArticlesController < ApplicationController
+  before_action :set_article, :require_owner, only: %w[edit update]
+  before_action -> { head :forbidden }, only: :destroy, unless: :admin?
+  around_action :use_locale
+  after_action { response.set_header("Cache-Control", "no-store") }
+  skip_before_action :require_authentication, only: :index
+
+  rescue_from Billing::Declined do |error|
+    render plain: error.message, status: :payment_required
+  end
+
+  private
+
+  def use_locale(&block) = I18n.with_locale(current_user.locale, &block)
+end
+```
+
+<!-- list: points -->
+- Les callbacks des classes parentes viennent d’abord, puis ceux de chaque classe dans l’ordre écrit. Les `after_action` s’exécutent en commençant par le dernier déclaré. `prepend_before_action` en place un avant tous les autres. Un `before_action` qui rend une réponse ou redirige arrête les suivants et l’action.
+- Un nom déclaré de nouveau, dans la classe ou dans une sous-classe, remplace la ligne précédente, y compris ses options et sa place.
+- `skip_before_action`, `skip_after_action` et `skip_around_action` écartent un callback déclaré au-dessus d’eux. gen refuse un nom que rien ne déclare, ou qu’une ligne au-dessus écarte déjà pour toutes les actions, sauf si la ligne porte `raise: false`.
+- `only: []` sur un skip n’écarte rien. Sur un callback, ce n’est pas une limite&nbsp;: le callback s’exécute pour toutes les actions, alors que Rails ne l’exécute pour aucune.
+- Un bloc ou une lambda s’exécute en tant que contrôleur&nbsp;: gen en fait une méthode privée. Il ne peut donc pas lire une variable locale du code qui l’entoure, comme un paramètre de la méthode de classe qui le déclare&nbsp;; gen refuse celui qui le fait, avec sa ligne, et veut des paramètres nommés (ni `it` ni `_1`).
+- gen lit les noms dans le texte, ce sont donc des Symbols écrits en toutes lettres&nbsp;: `before_action(*NAMES)` et `before_action(&:check)` sont refusés.
+- Une erreur qu’aucun `rescue_from` ne prend reçoit la même réponse que dans Rails&nbsp;: une `Cybertrain::RecordNotFound` ou une `ActionController::RoutingError` donne une 404 (`public/404.html`), une `ActionController::UnknownFormat` une 406, une `Cybertrain::StaleObjectError` une 409, une `Cybertrain::RecordInvalid` une 422, et ce qui n’a pas de statut prévu une 500. Seul un jeton CSRF refusé diffère, avec 403 au lieu du 422 de Rails. Une erreur que le gestionnaire lève lui-même reçoit la même réponse.
+- `rescue_from` accepte aussi le nom d’une classe en String. gen avertit quand il ne trouve aucune classe de ce nom, puisque la ligne ne prend alors rien&nbsp;: `"ActiveRecord::RecordNotFound"` en est un exemple, et s’écrit ici `Cybertrain::RecordNotFound`.
+- `logger` dans un contrôleur est `Cybertrain.logger`.
+
 ## Concerns et `helper_method`
 
 Un concern de contrôleur est un module dans `app/controllers/concerns/`, comme dans Rails&nbsp;:
@@ -202,7 +235,7 @@ module AdminGate
 end
 ```
 
-Un contrôleur qui écrit `include AdminGate` reçoit ce que déclare le bloc `included` (`before_action`, `skip_before_action`, `after_action`, `skip_after_action`, `http_basic_authenticate_with`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), à la place de l’`include` et dans l’ordre écrit, et `self.class.per_page` fonctionne dans ses actions. Les concerns peuvent inclure des concerns&nbsp;: gen les développe en profondeur d’abord, chacun une fois, et refuse un cycle en le nommant (`concern cycle: A includes B includes A`). `include A, B` inclut B d’abord, comme Ruby, donc le bloc `included` et les callbacks de B passent avant ceux de A. `around_action` est refusé (il n’y a pas de callbacks around). Les affectations `@x =` dans les méthodes d’un concern sont des variables de vue du contrôleur. Les formes que gen accepte sont dans [Ce que lit le générateur](how-it-works.md#what-the-generator-reads).
+Un contrôleur qui écrit `include AdminGate` reçoit ce que déclare le bloc `included` ([callbacks](#callbacks), `http_basic_authenticate_with`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), à la place de l’`include` et dans l’ordre écrit, et `self.class.per_page` fonctionne dans ses actions. Les concerns peuvent inclure des concerns&nbsp;: gen les développe en profondeur d’abord, chacun une fois, et refuse un cycle en le nommant (`concern cycle: A includes B includes A`). `include A, B` inclut B d’abord, comme Ruby, donc le bloc `included` et les callbacks de B passent avant ceux de A. Les affectations `@x =` dans les méthodes d’un concern sont des variables de vue du contrôleur. Les formes que gen accepte sont dans [Ce que lit le générateur](how-it-works.md#what-the-generator-reads).
 
 Spinel compile les blocs `included` et `class_methods`, qui ne s’exécutent jamais, donc gen les développe lui-même&nbsp;: il écrit chaque concern dans `gen/concerns/<chemin sous app/>` avec ces deux blocs vidés (les fichiers de l’application chargent ces copies), et `gen/concerns.rb` rouvre chaque classe qui l’inclut avec les déclarations insérées et un renvoi par méthode de `class_methods`. Une telle méthode peut porter le nom d’une méthode d’instance du concern, d’une classe qui l’inclut ou de ses ancêtres&nbsp;: le renvoi est une méthode de classe, et la copie qu’écrit gen ne définit aucune méthode d’instance pour elle. Un `include` d’un module qui n’est pas un concern (`include Comparable`, un nom sans fichier sous `app/*/concerns`) est laissé tel quel à Ruby, si bien qu’un nom de concern mal orthographié est une `NameError` au chargement de l’application, pas un message de gen. gen cherche un nom comme Ruby, d’abord dans les modules de la classe elle-même&nbsp;: `include Gate` dans `module Admin` inclut donc `Admin::Gate`. Un nom qui n’atteint aucun concern mais se termine par le nom d’un concern (`include Gate` quand seul `Admin::Gate` existe) arrête gen&nbsp;: Ruby inclurait un autre module ou lèverait une erreur, et le bloc `included` du concern serait perdu.
 
@@ -296,7 +329,7 @@ class ApiKeysController < ApplicationController
 end
 ```
 
-Chaque déclaration compte au plus `to` requêtes par fenêtre de `within` secondes pour chaque client et chaque contrôleur, puis répond 429 avec un en-tête `Retry-After` (les secondes restantes de la fenêtre), ou redirige quand `redirect_to:` est fourni. Les autres options nomment des méthodes du contrôleur&nbsp;: `by:` la clé (`:client_ip` par défaut, `:remote_addr` pour le pair de la connexion, ou une méthode comme `account_key`, dont un nil ou un `""` lève une erreur plutôt que de compter tous les clients ensemble), `with:` ce qu’il faut répondre à la place (quand elle ne rend rien, la 429 suit), `if:` / `unless:` quand la limite s’applique (une requête écartée n’est pas comptée). Un contrôleur avec deux limites donne à chacune son propre `name:` (gen refuse une seconde limite du même nom dans un contrôleur, ceux de ses parents compris, et un nom contenant `:`). `within:` est en secondes et `only:`/`except:` prennent des Array.
+Chaque déclaration compte au plus `to` requêtes par fenêtre de `within` secondes pour chaque client et chaque contrôleur, puis répond 429 avec un en-tête `Retry-After` (les secondes restantes de la fenêtre), ou redirige quand `redirect_to:` est fourni. Les autres options nomment des méthodes du contrôleur, ou sont des lambdas qui s’exécutent en tant que contrôleur&nbsp;: `by:` la clé (`:client_ip` par défaut, `:remote_addr` pour le pair de la connexion, ou une méthode comme `account_key`, dont un nil ou un `""` lève une erreur plutôt que de compter tous les clients ensemble), `with:` ce qu’il faut répondre à la place (quand elle ne rend rien, la 429 suit), `if:` / `unless:` quand la limite s’applique (une requête écartée n’est pas comptée). Un contrôleur avec deux limites donne à chacune son propre `name:` (gen refuse une seconde limite du même nom dans un contrôleur, ceux de ses parents compris, et un nom contenant `:`). `scope:` compte ensemble les contrôleurs qui donnent le même. `within:` est en secondes.
 
 Les compteurs vivent dans `Cybertrain::Cache`, dans la base de données de l’application, si bien que tous les processus qui servent l’application comptent ensemble et que les compteurs survivent à un redémarrage&nbsp;; les fenêtres sont fixes et alignées sur l’horloge (`now / within`). `store: :memory` garde un compteur par processus&nbsp;: chaque processus compte de son côté, dans une table d’au plus 10&nbsp;000 clés (quand elle est pleine, les fenêtres expirées puis les plus anciennes font de la place), perdue au redémarrage, avec une fenêtre qui s’ouvre à la première requête d’une clé et un verrou pris par chaque requête vers une action limitée (nommez les actions avec `only:`). Dans un test, `Cybertrain::RateLimit.reset_all!` oublie tous les compteurs (les tables en mémoire et les lignes de limitation du cache&nbsp;; `cybertrain test` le fait avant chaque test), et les deux stores lisent l’horloge du framework, si bien que `travel 1.minute` ou `travel_to` fait passer un test au-delà d’une fenêtre ([Voyager dans le temps](testing.md#time-travel)).
 
@@ -360,9 +393,8 @@ Firefox 121 et Opera 106 ou plus récents, et aucun Internet Explorer. Un Hash
 nomme lui-même les versions, `versions: { safari: 16.4, firefox: 121, ie: false }`, où `false` refuse toutes les versions. Un navigateur qui n’est pas nommé, un
 robot et un client sans `User-Agent` sont admis.
 
-`only:` et `except:` choisissent les actions. `block: :old_browser` nomme une
-méthode du contrôleur qui répond à la place&nbsp;; la lambda de Rails n’est pas
-acceptée.
+`only:` et `except:` choisissent les actions. `block:` répond à la place&nbsp;:
+une méthode du contrôleur (`block: :old_browser`) ou une lambda.
 
 ## L’identifiant de requête
 
@@ -504,8 +536,6 @@ class AdminController < ApplicationController
   http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
 end
 ```
-
-`skip_after_action :log_response, only: [:health]` retire un callback after nommé comme `skip_before_action` retire un callback before.
 
 ## Chaînes de requête et corps
 

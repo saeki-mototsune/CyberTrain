@@ -18,6 +18,7 @@ ok   templates that are there, in each format and by every way to name one
 ok   render on another object, and by a class nothing routes to
 ok   a parent's render, judged for the controllers that run it
 ok   what no routed action surely runs: warnings, and errors once one does
+ok   a method that a skipped callback names is no longer surely run
 ok   a parent's action its only routed child overrides: a warning
 ok   a declared layout there is not: an error only where an action uses it
 ok   pages and layouts named with their .erb
@@ -40,4 +41,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-42 tests, 168 assertions, 0 failures
+43 tests, 186 assertions, 0 failures

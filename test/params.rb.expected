@@ -1,5 +1,6 @@
 ok   require returns the nested Params when present and non-empty
 ok   require raises ParameterMissing when absent or empty
+ok   ParameterMissing answers the key that is missing
 ok   permit returns only listed scalar keys that are present
 ok   expect returns the permitted shape
 ok   expect raises 400's ParameterMissing for a missing key or a wrong shape
@@ -20,4 +21,4 @@ ok   permit puts date_select's parts back together
 ok   permit takes a form's indexed records under a nested key
 ok   expect differs from Rails: a Hash with String keys, a bare key's entry, no lone file
 ok   expect takes a form's indexed records with one pair of brackets, where Rails needs two
-22 tests, 89 assertions, 0 failures
+23 tests, 91 assertions, 0 failures

@@ -189,11 +189,18 @@ there.
 
 **`skip_forgery_protection`:** a controller can leave the check out
 instead, as in Rails: `skip_forgery_protection` in the class body, or with
-`only:` / `except:` for some actions, and its subclasses inherit it. The
-token is still read before routing; once a controller declares it, a request
-whose token fails goes on, and an action the skip does not cover answers 403
-before any callback runs (a path no route takes, too). Either way the
-session is loaded, so authenticate API callers with their own credential
+`only:`, `except:`, `if:` or `unless:`, and its subclasses inherit it. The
+check is the controller's first callback, `verify_authenticity_token`, so
+`skip_before_action :verify_authenticity_token` does the same. A failed token
+answers 403; `protect_from_forgery with: :null_session` runs the action with
+an empty session instead, and `with: :reset_session` empties the visitor's.
+The check runs before the other callbacks wherever the `protect_from_forgery`
+line stands (Rails needs `prepend: true` for that). With `if:` or `unless:` it
+runs at the line, as in Rails, and gen refuses `:null_session` and
+`:reset_session` there below another callback: add `prepend: true`.
+A controller under `ActionController::API` has no check. It does have the
+session, so one that signs people in by it declares `protect_from_forgery`;
+authenticate other API callers with their own credential
 (`authenticate_or_request_with_http_token`).
 
 **Jobs and streams:** besides the variables above, `config/app.rb` sets
@@ -337,8 +344,7 @@ Cybertrain.configure do |c|
 end
 ```
 
-`Cybertrain.env` is the counterpart of `Rails.env`, a String that answers
-questions:
+`Cybertrain.env`, or `Rails.env`, is a String that answers questions:
 
 ```ruby
 Cybertrain.env                # => "staging"

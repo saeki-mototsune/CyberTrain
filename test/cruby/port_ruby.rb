@@ -71,6 +71,10 @@ PORT_RUBY = {
 
       def times
         Time.zone.now #> ruby.zoned_time
+        Time.use_zone("Asia/Tokyo") { Time.current } #> ruby.use_zone
+        ::Time.use_zone("Asia/Tokyo") { Time.current } #> ruby.use_zone
+        Time.zone = "Asia/Tokyo" #> ruby.use_zone
+        Clock.use_zone("Asia/Tokyo") { 1 }
         Time.now
         starts_at.in_time_zone("UTC").beginning_of_day
         starts_at.in_time_zone("UTC").advance(days: -1)

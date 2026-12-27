@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 2ce8ea4ec87136e519385fa82b22b8e12a824d28c902886a344a5654f15c4d81
+source_sha256: ee931dcb8a63187949c6d55259e00fc60f9467a40e544cdfa533c7be89210b35
 ---
 # 配置
 
@@ -139,7 +139,7 @@ c.session_refresh_interval = 1.day
 
 **免除 CSRF 的前缀：** `csrf_exempt_prefixes` 用于由程序携带自己的凭据调用的端点，例如 `"/api/"`。每个前缀都必须以 `/` 开头和结尾，且不能只是 `/`，否则启动失败。前缀与发送时的路径进行匹配，所以百分号编码的写法仍会被检查。任何其他路由都不得匹配该前缀下的路径，并且被豁免的控制器不得依赖会话进行身份验证，因为那里仍然会加载会话。
 
-**`skip_forgery_protection`：** 也可以像 Rails 一样在控制器中关闭检查：在类体中写 `skip_forgery_protection`，或用 `only:` / `except:` 限定部分动作，子类会继承它。令牌仍在路由之前读取；只要有控制器声明了它，令牌未通过的请求也会继续向下传递，跳过范围之外的动作会在任何回调运行之前返回 403（没有路由匹配的路径也一样）。两种方式下会话都会被加载，所以请用调用方自己的凭据验证 API 调用方（`authenticate_or_request_with_http_token`）。
+**`skip_forgery_protection`：** 也可以像 Rails 一样在控制器中关闭检查：在类体中写 `skip_forgery_protection`，或加上 `only:`、`except:`、`if:` 或 `unless:`，子类会继承它。这项检查是控制器的第一个回调 `verify_authenticity_token`，所以 `skip_before_action :verify_authenticity_token` 的作用相同。令牌未通过时返回 403；`protect_from_forgery with: :null_session` 则改为以空会话运行动作，`with: :reset_session` 会清空访问者的会话。无论 `protect_from_forgery` 写在哪一行，检查都在其他回调之前运行（Rails 需要 `prepend: true` 才会如此）。带有 `if:` 或 `unless:` 时，检查与 Rails 一样在该行所在的位置运行；此时如果 `:null_session` 或 `:reset_session` 位于其他回调之下，gen 会拒绝，请加上 `prepend: true`。`ActionController::API` 之下的控制器没有这项检查，但有会话，所以用会话让人登录的控制器要声明 `protect_from_forgery`；其他 API 调用方请用它们自己的凭据验证（`authenticate_or_request_with_http_token`）。
 
 **作业与流**：除了上面的变量，`config/app.rb` 还设置 `scheduler_interval`（1 秒，调度器的心跳间隔）、`job_poll_interval`（1 秒，空闲的作业线程等待的时间）、`job_max_attempts`（5）、`job_heartbeat_interval`（30 秒）、`job_heartbeat_stale`（300 秒，必须大于心跳间隔）、`job_drain_timeout`（10 秒，`SIGTERM` 等待运行中作业的时间）和 `scheduler_lease_ttl`（30 秒，至少是 `scheduler_interval` 的两倍），以及流的设置 `stream_poll_ms`、`stream_retention`、`stream_ping_interval`、`stream_max_connections`、`stream_max_message` 和 `stream_max_backlog`（[限制与设置](realtime.md#limits-and-settings)）。超出范围的值会让启动停止，并给出指明该值的消息。
 
@@ -170,7 +170,7 @@ Cybertrain.configure do |c|
 end
 ```
 
-`Cybertrain.env` 相当于 `Rails.env`，是一个可以提问的字符串：
+`Cybertrain.env`（也可以写 `Rails.env`）是一个可以提问的字符串：
 
 ```ruby
 Cybertrain.env                # => "staging"

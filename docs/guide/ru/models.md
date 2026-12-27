@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 76e5151f8004cee3cb5e67fae085f5b40177e4ea191af068a4259a16f4548429
+source_sha256: 41bb6bd8babe2f5dc1bf1f2178bee679a7ec1deaa5f1528b45d79f99d2acb4fb
 ---
 # Модели и база данных
 
@@ -969,7 +969,7 @@ end                                        # => the block's value
 
 - Блокировку определяет `cybertrain gen` по db/schema.rb и файлу модели, поэтому запустите его после добавления столбца (как после любой миграции). Нецелочисленный столбец блокировки или `self.locking_column`, не называющий столбца, отвергаются там же. `lock_optimistically = false` недоступно.
 - В SQLite нет `FOR UPDATE`: `lock` и `lock!` там ничего не добавляют в SQL, как и адаптер SQLite в Rails. Вместо этого `with_lock` начинает транзакцию с `BEGIN IMMEDIATE`, и другие писатели ждут её окончания: блокируется вся база данных, а не одна строка.
-- Неперехваченный `StaleObjectError` даёт 500, как `RecordNotFound` (Rails отвечает 409 Conflict); чтобы ответить иначе, используйте `rescue_from Cybertrain::StaleObjectError`.
+- Неперехваченный `StaleObjectError` даёт 409 Conflict, как в Rails; чтобы ответить иначе, используйте `rescue_from Cybertrain::StaleObjectError`.
 - `with_lock` не принимает аргументов: ни параметров транзакции, ни выражения (для выражения вызовите `lock!("FOR SHARE")` в транзакции).
 
 ## Валидации

@@ -180,6 +180,105 @@ class AgentCallUnhookedController < Cybertrain::Controller
   end
 end
 
+# Around callbacks: one around every action, and one an action that answers
+# itself, takes the action's exception or raises once the rest is done.
+class AgentCallAroundController < AgentCallBaseController
+  around_action :wrap
+  around_action :gate, only: :gated
+  around_action :mend, only: [:mended, :mended_before]
+  around_action :late, only: :late_raise
+  before_action :stop_here, only: :halted
+  before_action :break_down, only: :mended_before
+  after_action :note_after
+
+  def index
+    AGENT_CALL_RAN << "index"
+    @title = "Around"
+    render plain: "around"
+  end
+
+  def mended
+    AGENT_CALL_RAN << "mended"
+    raise ArgumentError, "mend me"
+  end
+
+  def wrap
+    AGENT_CALL_RAN << "wrap+"
+    yield
+    AGENT_CALL_RAN << "wrap-"
+  end
+
+  def gate
+    render plain: "gate"
+  end
+
+  def mend
+    yield
+  rescue ArgumentError
+    render plain: "mended"
+  end
+
+  def late
+    yield
+    raise ArgumentError, "late"
+  end
+
+  def stop_here
+    head :not_found
+  end
+
+  def break_down
+    raise ArgumentError, "before"
+  end
+
+  def note_after
+    AGENT_CALL_RAN << "after"
+  end
+
+  def run_callback(name)
+    case name
+    when :stop_here then stop_here
+    when :break_down then break_down
+    when :note_after then note_after
+    else super
+    end
+  end
+
+  def run_around(name, &block)
+    case name
+    when :wrap then wrap(&block)
+    when :gate then gate
+    when :mend then mend(&block)
+    when :late then late(&block)
+    else super
+    end
+  end
+
+  def view_assigns
+    { "title" => @title }
+  end
+end
+
+# Nothing asks for the agent's user: refused, inside an around callback.
+class AgentCallAroundUnhookedController < AgentCallAroundController
+  skip_before_action :resume_session
+  rescue_from(ArgumentError) { |c, _e| c.render plain: "late", status: :bad_request }
+
+  def view_assigns
+    { "title" => "Secret" }
+  end
+end
+
+# A rate limit inside an around callback, which goes on after the refusal; in
+# late_raise it raises then.
+class AgentCallAroundLimitedController < AgentCallAroundController
+  rate_limit to: 1, within: 60, store: :memory, name: "around"
+end
+
+class AgentCallAroundLimitedLateController < AgentCallAroundLimitedController
+  rescue_from(ArgumentError) { |c, _e| c.render plain: "late", status: :bad_request }
+end
+
 class AgentCallLimitedController < AgentCallBaseController
   rate_limit to: 1, within: 60, only: [:plain], store: :memory, name: "plain"
   rate_limit to: 1, within: 60, only: [:with_method], store: :memory, name: "with", with: :slow_down
@@ -444,8 +543,91 @@ test "an after callback that raises is :raised, though the action has run" do
   ctx = agent_call_send("GET", "/broken_after")
   assert_equal 400, ctx.response.status
   assert_equal :raised, ctx.agent_call.agent_outcome
-  assert_equal "broken_after,after", AGENT_CALL_RAN.join(",")
+  # The last declared runs first, so note_after never does.
+  assert_equal "broken_after", AGENT_CALL_RAN.join(",")
   assert_equal "Saved", ctx.agent_call.agent_assigns["title"]
+end
+
+# An action of the two controllers above, as an agent of user 7 calls it.
+def agent_call_around(controller, action)
+  AGENT_CALL_RAN.clear
+  case action
+  when :mended then controller.process(:mended) { |c| c.mended }
+  when :gated then controller.process(:gated) { |c| c.index }
+  when :halted then controller.process(:halted) { |c| c.index }
+  when :mended_before then controller.process(:mended_before) { |c| c.index }
+  when :late_raise then controller.process(:late_raise) { |c| c.index }
+  else controller.process(:index) { |c| c.index }
+  end
+  AGENT_CALL_RAN.join(",")
+end
+
+def agent_call_context
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/around", {}, ""))
+  ctx.agent_call = Cybertrain::AgentCall.new(7, "")
+  ctx
+end
+
+test "an action inside an around callback runs once, its callbacks too, and is :done" do
+  ctx = agent_call_context
+  assert_equal "wrap+,index,after,wrap-", agent_call_around(AgentCallAroundController.new(ctx), :index)
+  assert_equal :done, ctx.agent_call.agent_outcome
+  assert_equal "Around", ctx.agent_call.agent_assigns["title"]
+end
+
+test "an around callback that answers instead of the action, or a halt inside one, is :halted" do
+  ctx = agent_call_context
+  assert_equal "wrap+,wrap-", agent_call_around(AgentCallAroundController.new(ctx), :gated)
+  assert_equal "gate", ctx.response.body
+  assert_equal :halted, ctx.agent_call.agent_outcome
+  ctx = agent_call_context
+  assert_equal "wrap+,wrap-", agent_call_around(AgentCallAroundController.new(ctx), :halted)
+  assert_equal 404, ctx.response.status
+  assert_equal :halted, ctx.agent_call.agent_outcome
+end
+
+test "an exception of the action that an around callback answers is :raised" do
+  ctx = agent_call_context
+  assert_equal "wrap+,mended,wrap-", agent_call_around(AgentCallAroundController.new(ctx), :mended)
+  assert_equal "mended", ctx.response.body
+  assert_equal :raised, ctx.agent_call.agent_outcome
+  # A before callback's exception: the action never started.
+  ctx = agent_call_context
+  assert_equal "wrap+,wrap-", agent_call_around(AgentCallAroundController.new(ctx), :mended_before)
+  assert_equal :halted, ctx.agent_call.agent_outcome
+end
+
+test "a refusal inside around callbacks: 403, no after callback, no assigns, whatever they do next" do
+  ctx = agent_call_context
+  assert_equal "wrap+,wrap-", agent_call_around(AgentCallAroundUnhookedController.new(ctx), :index)
+  assert_equal 403, ctx.response.status
+  assert_equal :refused, ctx.agent_call.agent_outcome
+  assert_equal 0, ctx.agent_call.agent_assigns.size
+  ctx = agent_call_context
+  assert_equal "wrap+", agent_call_around(AgentCallAroundUnhookedController.new(ctx), :late_raise)
+  assert_equal 400, ctx.response.status
+  assert_equal :raised, ctx.agent_call.agent_outcome
+  assert_equal 0, ctx.agent_call.agent_assigns.size
+end
+
+test "a rate limit reached inside an around callback is :limited, whatever that does next" do
+  travel_to(Time.at(1_800_000_000)) do
+    ctx = agent_call_context
+    assert_equal "wrap+,index,after,wrap-", agent_call_around(AgentCallAroundLimitedController.new(ctx), :index)
+    assert_equal :done, ctx.agent_call.agent_outcome
+    ctx = agent_call_context
+    assert_equal "wrap+,wrap-", agent_call_around(AgentCallAroundLimitedController.new(ctx), :index)
+    assert_equal 429, ctx.response.status
+    assert_equal :limited, ctx.agent_call.agent_outcome
+    assert_equal 60, ctx.agent_call.agent_retry_after
+    # The around callback raises after the refusal it saw, and a rescue_from
+    # answers.
+    agent_call_around(AgentCallAroundLimitedLateController.new(agent_call_context), :index)
+    ctx = agent_call_context
+    assert_equal "wrap+", agent_call_around(AgentCallAroundLimitedLateController.new(ctx), :late_raise)
+    assert_equal 400, ctx.response.status
+    assert_equal :limited, ctx.agent_call.agent_outcome
+  end
 end
 
 test "a by: method that answers the request itself is :halted" do
