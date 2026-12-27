@@ -547,8 +547,8 @@ module Cybertrain
 
       # `@post.cover_file = params.nested(:post).upload(:cover)` after the
       # line that builds the record in create, and in update once @post is
-      # loaded: after `@post = Post.find(params[:id])` when update has that
-      # line, else right after `def update` when `before_action :set_post`
+      # loaded: after `@post = Post.find(params.expect(:id))`, or the same with
+      # `params[:id]`, when update has that line, else right after `def update` when `before_action :set_post`
       # covers update. permit stays as it is: it returns Strings only, so a
       # file can only arrive through this explicit assignment. An action the
       # scaffold shape does not have gets the line printed instead.
@@ -578,9 +578,14 @@ module Cybertrain
 
         updated = ""
         def_at = line_start(source, "def update", "exact")
-        find = "@#{s} = #{spec.class_name}.find(params[:id])"
+        find = "@#{s} = #{spec.class_name}.find(params.expect(:id))"
         if def_at >= 0
-          find_at = line_start_between(source, find, line_end(source, def_at), method_end(source, def_at))
+          from = line_end(source, def_at)
+          find_at = line_start_between(source, find, from, method_end(source, def_at))
+          if find_at < 0
+            older = "@#{s} = #{spec.class_name}.find(params[:id])"
+            find_at = line_start_between(source, older, from, method_end(source, def_at))
+          end
           if find_at >= 0
             updated = insert_line_after(source, find_at, 0, line)
           elsif set_record_coverage(source, spec, "update") == "yes"

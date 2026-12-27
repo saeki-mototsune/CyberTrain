@@ -119,8 +119,8 @@ module Authentication
   # `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)`
   # to keep the browser that changed it signed in.
   def start_new_session_for(user, remember: false)
-    started = Session.create(user_id: user.id, ip_address: request.client_ip,
-                             user_agent: request.header("user-agent").to_s,
+    started = Session.create(user_id: user.id, ip_address: request.remote_ip,
+                             user_agent: request.user_agent.to_s,
                              remember: remember, last_active_at: Time.current)
     session.restart_lifetime!
     session.stamp_lifetime!(session_limit(remember), remember)

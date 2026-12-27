@@ -674,15 +674,21 @@ end
 # Update must have loaded @card before the assignment runs, or it is a
 # NoMethodError on nil for every PATCH.
 test "update gets the assignment only where the record is loaded" do
-  File.write("bare/app/models/card.rb", "class Card\nend\n")
-  File.write("bare/app/controllers/cards_controller.rb",
-             "class CardsController < ApplicationController\n  before_action :set_card, only: [:show]\n\n  def show\n  end\n\n  def update\n    @card = Card.find(params[:id])\n" \
-             "    if @card.update(card_params)\n    end\n  end\n\n  private\n\n  def card_params\n    params.require(:card).permit()\n  end\nend\n")
-  Cybertrain::CLI::Attachment.generate("bare", "card", "face", false)
-  controller = read("bare/app/controllers/cards_controller.rb")
-  assert_includes controller, "  def update\n    @card = Card.find(params[:id])\n    @card.face_file = params.nested(:card).upload(:face)\n    if @card"
-  # A form of nothing but files sends no card[...] key without a file.
-  assert_includes controller, "params.nested(:card).permit()"
+  [["Card", "params.expect(:id)"], ["Tile", "params[:id]"]].each do |name, id|
+    s = name.downcase
+    File.write("bare/app/models/#{s}.rb", "class #{name}\nend\n")
+    File.write("bare/app/controllers/#{s}s_controller.rb",
+               "class #{name}sController < ApplicationController\n  before_action :set_#{s}, only: [:show]\n\n" \
+               "  def show\n  end\n\n  def update\n    @#{s} = #{name}.find(#{id})\n" \
+               "    if @#{s}.update(#{s}_params)\n    end\n  end\n\n  private\n\n" \
+               "  def #{s}_params\n    params.require(:#{s}).permit()\n  end\nend\n")
+    Cybertrain::CLI::Attachment.generate("bare", s, "face", false)
+    controller = read("bare/app/controllers/#{s}s_controller.rb")
+    assert_includes controller, "  def update\n    @#{s} = #{name}.find(#{id})\n" \
+                                "    @#{s}.face_file = params.nested(:#{s}).upload(:face)\n    if @#{s}"
+    # A form of nothing but files sends no card[...] key without a file.
+    assert_includes controller, "params.nested(:#{s}).permit()"
+  end
   # set_list loads @list but not for update; and before_action :set_list
   # without only: covers every action, the download included.
   File.write("bare/app/models/list.rb", "class List\nend\n")

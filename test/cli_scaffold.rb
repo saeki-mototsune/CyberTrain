@@ -205,7 +205,7 @@ test "the controller follows the Rails scaffold shape" do
       private
 
       def set_post
-        @post = Post.find(params[:id])
+        @post = Post.find(params.expect(:id))
       end
 
       def post_params

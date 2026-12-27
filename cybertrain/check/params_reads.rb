@@ -36,8 +36,6 @@ module Cybertrain
       # The methods that read the one name they are given.
       READERS = %i[[] fetch list upload uploads attachable attachables key? has_key? include? member? delete
                    page_number].freeze
-      # Those that answer the level of the one name they are given.
-      LEVELS = %i[[] fetch dig require required nested].freeze
       # A nested level with whatever is in it.
       ANY = :any
       # Those that say something of a whole level, and read no name of it.

@@ -323,8 +323,8 @@ test "writes the Authentication concern and includes it" do
       # `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)`
       # to keep the browser that changed it signed in.
       def start_new_session_for(user, remember: false)
-        started = Session.create(user_id: user.id, ip_address: request.client_ip,
-                                 user_agent: request.header("user-agent").to_s,
+        started = Session.create(user_id: user.id, ip_address: request.remote_ip,
+                                 user_agent: request.user_agent.to_s,
                                  remember: remember, last_active_at: Time.current)
         session.restart_lifetime!
         session.stamp_lifetime!(session_limit(remember), remember)
@@ -1556,8 +1556,8 @@ PASSWORDS_CONTROLLER = <<~RUBY
         invalid_link
       else
         given = params.permit(:password, :password_confirmation)
-        user.password = given["password"].to_s
-        user.password_confirmation = given["password_confirmation"].to_s
+        user.password = given[:password].to_s
+        user.password_confirmation = given[:password_confirmation].to_s
         if user.save
           user.clear_failed_attempts!
           Session.where(user_id: user.id).delete_all
@@ -2412,7 +2412,7 @@ test "--confirmable writes the confirmation files and columns" do
              "      # its link (the token is bound to it): whoever asked for it may be\n" \
              "      # the one the owner is taking the account back from.\n" \
              "      user.unconfirmed_email = nil\n"
-  assert_includes passwords, "      user.password_confirmation = given[\"password_confirmation\"].to_s\n#{withdraw}      if user.save\n"
+  assert_includes passwords, "      user.password_confirmation = given[:password_confirmation].to_s\n#{withdraw}      if user.save\n"
   assert_equal 1, passwords.scan("unconfirmed_email =").size
   assert_equal PASSWORDS_CONTROLLER, passwords.sub("        # The link went to email_address: a reset proves that mailbox, as a\n" \
                                                    "        # confirmation link does (--confirmable). A new address waiting\n" \

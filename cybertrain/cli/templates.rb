@@ -2088,7 +2088,7 @@ module Cybertrain
             private
 
             def set_#{s}
-              @#{s} = #{res.class_name}.find(params[:id])
+              @#{s} = #{res.class_name}.find(params.expect(:id))
             end
 
             def #{s}_params
