@@ -198,6 +198,14 @@ test "notice and alert are the flash's messages, a local or a helper of that nam
   assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= notice(1) %>") }
 end
 
+test "flash.notice and flash.alert" do
+  helpers = Cybertrain::Template::Helpers.new(controller_with_session)
+  assert_equal "Saved!|", render_with(helpers, "<%= flash.notice %>|<% if flash.alert %>alert<% end %>")
+  assert_equal "|yes", render_inline("<%= flash.notice %>|<% if flash.alert.nil? %>yes<% end %>")
+  assert_raises("Cybertrain::Template::RuntimeError") { render_with(helpers, "<%= flash.notice(1) %>") }
+  assert_raises("Cybertrain::Template::RuntimeError") { render_with(helpers, "<%= {a: 1}.notice %>") }
+end
+
 test "flash, params and request_path come from the controller" do
   helpers = Cybertrain::Template::Helpers.new(controller_with_session)
   assert_equal "Saved!|ruby|/posts/7", render_with(helpers, "<%= flash[:notice] %>|<%= params[:q] %>|<%= request_path %>")

@@ -604,10 +604,20 @@ module Cybertrain
 
         recv = eval_expr(n.ia, env)
         return nil if recv.nil? && n.iint == 1
+        return index(recv, n.istr, n) if flash_reader?(n, recv)
 
         blk = n.ib
         block = blk.ikind == INode::K_BLOCK ? blk : nil
         call_method(recv, n.isym, n.istr, eval_args(n, env), eval_kwargs(n, env), block, env, n)
+      end
+
+      # `flash.notice` and `flash.alert`: `flash` is a Hash in a template.
+      def flash_reader?(n, recv)
+        return false unless n.isym == :notice || n.isym == :alert
+        return false unless recv.is_a?(Hash) && n.ikids.empty? && n.ipairs.empty?
+
+        from = n.ia
+        from.istr == "flash" && (from.ikind == INode::K_LVAR || (from.ikind == INode::K_CALL && from.ia.ikind == INode::K_NONE))
       end
 
       def eval_helper_call(n, env)

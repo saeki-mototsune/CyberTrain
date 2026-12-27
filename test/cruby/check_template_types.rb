@@ -166,7 +166,7 @@ test "silent: what records, lists and values answer" do
     "<% @hash.each do |key, value| %><%= key %><%= value %><% end %><%= @hash[\"a\"] %>",
     "<%= @day.nil? %><%= l(@day) %><%= @page.next? %><%= @page.number %><%= @count + 1 %>",
     "<%= @draft.errors.any? %><%= @draft.errors[:title].size %><% @draft.errors.full_messages.each do |one| %><%= one.upcase %><% end %>",
-    "<%= tag.article(\"x\") %><%= tag.custom_name %><%= turbo_stream.remove \"x\" %><%= params[:q].to_s %><%= flash[:notice] %>",
+    "<%= tag.article(\"x\") %><%= tag.custom_name %><%= turbo_stream.remove \"x\" %><%= params[:q].to_s %><%= flash[:notice] %><%= flash.notice %><%= flash.alert.to_s %>",
     "<%= form_with model: @draft do |f| %><%= f.label :title %><%= f.file_field :cover %><%= f.submit %><% end %>",
     "<%= render \"row\", article: @article, note: \"x\" %><%= render component: \"card\", comment: @comments.first, size: 2 %>",
     "<%= newest_titles.first %><%= newest_titles.join(\",\").upcase %>"

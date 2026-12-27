@@ -177,6 +177,19 @@ module Cybertrain
       @current[k] = value.to_s
     end
 
+    # {FlashNow}'s write: this request's alone, also over one queued before it.
+    # nil leaves none.
+    def show_now(key, value)
+      k = Key.string_of(key)
+      @queued.delete(k)
+      @queued_order.delete(k)
+      return set_now(k, value) unless value.nil?
+
+      @current.delete(k)
+      @current_order.delete(k)
+      nil
+    end
+
     def queued_keys
       @queued_order
     end
@@ -229,7 +242,7 @@ module Cybertrain
     # @param value [Object] stored as `value.to_s`
     # @api public
     def []=(key, value)
-      @flash.set_now(key, value)
+      @flash.show_now(key, value)
     end
 
     # @return [String, nil]
@@ -239,11 +252,11 @@ module Cybertrain
 
     # @api public
     def notice=(message)
-      @flash.set_now(:notice, message) unless message.nil?
+      @flash.show_now(:notice, message)
     end
 
     def alert=(message)
-      @flash.set_now(:alert, message) unless message.nil?
+      @flash.show_now(:alert, message)
     end
   end
 end

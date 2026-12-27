@@ -173,4 +173,26 @@ test "notice, alert, key?, any? and to_h" do
   assert_equal "here", flash.now.notice
 end
 
+test "flash.now over a queued message is this request's alone" do
+  session = Cybertrain::Session.new
+  flash = Cybertrain::Flash.load(session)
+  flash[:notice] = "queued"
+  flash[:alert] = "next"
+  flash.now[:notice] = "now"
+  assert_equal "now", flash[:notice]
+  assert_equal({ "alert" => "next" }, flash_after(flash, session))
+  flash = flash_with_three(session)
+  flash.keep
+  flash.now.notice = "again"
+  flash.now.alert = nil
+  assert_equal "again", flash[:notice]
+  assert_nil flash[:alert]
+  assert_equal({ "info" => "i" }, flash_after(flash, session))
+  # Kept, or queued, after it: the next request's too.
+  flash = Cybertrain::Flash.new
+  flash.now[:notice] = "n"
+  flash.keep(:notice)
+  assert_equal({ "notice" => "n" }, flash_after(flash, session))
+end
+
 Cybertrain::Test.run!
