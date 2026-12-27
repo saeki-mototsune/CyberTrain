@@ -1,6 +1,7 @@
 # What script/auth-e2e's scenarios share, sourced after lib.sh: the
 # build-and-test of an app, the SMTP receiver, and the copies of
 # test/fixtures/auth_04_app the upgrade04 scenarios start from.
+# The package cybertrain-agent's script/served-e2e sources this file too.
 
 # shellcheck shell=bash
 

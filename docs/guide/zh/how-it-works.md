@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 0f085ae77a67cfaa5046ff65867a3d797e156e7951d40d25237800390a0dc9ab
+source_sha256: 11ead4bde0fa610d59767a62267e21d31925486c9d5fe97175cba8697eb6806c
 ---
 # 工作原理
 

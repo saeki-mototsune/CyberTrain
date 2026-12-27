@@ -184,13 +184,13 @@ both files, and comment one out again to leave it out of the build.
 the jobs page, mail sent with `deliver_later`, rate-limited sign-in).
 `generate hotwire`, which the package cybertrain-hotwire brings, uncomments
 `cybertrain/streams`, and `generate agent_tokens`, which cybertrain-agent
-brings, `cybertrain/agent`; the other lines are yours to uncomment. In a file without the commented lines
-(an application made before 0.7.0) the generators add theirs. An application made with `cybertrain new
---database=mysql` requires `cybertrain/mysql` instead, which loads every
-subsystem of the framework, so only `generate hotwire` and
-`generate agent_tokens` add a line to it
-([MySQL](configuration.md#mysql)). An application whose `bin/<app>.rb` has
-`require "cybertrain"` loads the same; replacing that line with the core
+brings, `cybertrain/agent`; the other lines are yours to uncomment. In a file
+without the commented lines (an application made before 0.7.0) the generators
+add theirs. An application made with `cybertrain new --database=mysql`
+requires `cybertrain/mysql` instead, which loads every subsystem of the
+framework, so only `generate hotwire` and `generate agent_tokens` add a line
+to it ([MySQL](configuration.md#mysql)). An application whose `bin/<app>.rb`
+has `require "cybertrain"` loads the same; replacing that line with the core
 and the lines it uses makes it build faster.
 
 `cybertrain/net/tls`, the TLS layer of `HttpClient` and `WebSocket`, is not
