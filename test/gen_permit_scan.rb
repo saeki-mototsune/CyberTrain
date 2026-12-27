@@ -142,12 +142,16 @@ test "ExpectScan reads the concerns and the other code of app/" do
   assert_equal "#{app}/controllers/concerns/pins.rb:2: expect(:pin) answers the value now: delete [\"pin\"]", msg
 end
 
-# What AnswerScan says of one line of a controller, "" when nothing.
-def answer_refusal(line)
-  source = "class X\n  def show\n    #{line}\n  end\nend\n"
-  stored = { "session_id" => "an Integer" }
-  Cybertrain::Gen::AnswerScan.note_stored("app/controllers/x.rb", source, stored)
-  Cybertrain::Gen::AnswerScan.check_source("app/controllers/x.rb", source, stored)
+# The method of the generated concern that stores the Session row's id.
+STARTS = "  def start(user)\n    started = Session.create(user_id: user.id,\n                             ip_address: \"\")\n" \
+         "    session[:session_id] = started.id\n  end\n"
+
+# What AnswerScan says of these lines of a controller, "" when nothing.
+def answer_refusal(lines, file = "app/controllers/x.rb", more = STARTS)
+  source = "class X\n  def show\n    #{lines}\n  end\n#{more}end\n"
+  stores = Cybertrain::Gen::SessionStores.new(%w[User Session])
+  stores.note(file, source)
+  Cybertrain::Gen::AnswerScan.check_source(file, source, stores)
   ""
 rescue ArgumentError => e
   e.message
@@ -156,24 +160,30 @@ end
 test "a request.format read as the Symbol it was is refused (D266)" do
   at = "app/controllers/x.rb:3: request.format is an object now, and"
   matched = "#{at} no `when :json` matches it: write case request.format.to_sym"
-  assert_equal matched, answer_refusal("case request.format")
-  assert_equal matched, answer_refusal("x = case request.format # which")
-  assert_equal matched, answer_refusal("case request.format when :json then 1 end")
-  assert_equal matched, answer_refusal("case (request.format)")
-  assert_equal matched, answer_refusal("case request.format()")
-  assert_equal matched, answer_refusal("case request.format\n\n    # which\n    when :json then 1\n    end")
+  ["case request.format\n    when :json then 1\n    end", "x = case request.format # which\n    when :json then 1\n    end",
+   "case request.format when :json then 1 end", "case (request.format)\n    when :json\n    end",
+   "case request.format()\n    when :json\n    end", "case request.format\n\n    # which\n    when :json then 1\n    end",
+   # Any branch, and any of its values.
+   "case request.format\n    when \"text/html\" then 1\n    when :json then 2\n    end",
+   "case request.format\n    when \"text/html\", :json then 1\n    end", "case request.format\n    when JSON,\n         :xml then 1\n    end",
+   "case request.format when \"text/html\" then 1 when :json then 2 end",
+   "case request.format\n    when \"text/html\"\n      case x\n      when 1 then 2\n      end\n    when :json then 2\n    end"].each do |lines|
+    assert_equal matched, answer_refusal(lines)
+  end
   turned = "#{at} no Symbol on the left equals it: write request.format == :json"
   assert_equal turned, answer_refusal("return if :json == request.format")
   assert_equal turned, answer_refusal("x = 1 unless :html != request.format && y")
   listed = "#{at} no list of Symbols includes it: write request.format.to_sym there"
   ["head :ok if [:json, :xml].include?(request.format)", "x = %i[json xml].include? request.format",
    "x = %i[json xml].include?(request.format) && y", "i = [:json].index(request.format)", "x = [:json].member?( request.format() )",
-   "x = KNOWN.include?(request.format)\n  end\n  KNOWN = %i[json].freeze\n  def y"].each do |line|
+   "x = KNOWN.include?(request.format)\n  end\n  KNOWN = %i[json].freeze\n  def y",
+   "x = KNOWN.include?(request.format)\n  end\n  KNOWN = [\n    :json,\n    :xml\n  ].freeze\n  def y"].each do |line|
     assert_equal listed, answer_refusal(line)
   end
   keyed = "#{at} no key of a Hash is it: write request.format.to_sym there"
-  ["LABELS[request.format]", "x = { json: 1 }[request.format]", "{ json: 1 }.fetch(request.format, 2)",
-   "x = LABELS.fetch request.format"].each { |line| assert_equal keyed, answer_refusal(line) }
+  labels = "\n  end\n  LABELS = {\n    json: 1,\n    :xml => { a: 1 }\n  }.freeze\n  def y"
+  ["x = { json: 1 }[request.format]", "{ json: 1 }.fetch(request.format, 2)", "LABELS[request.format]#{labels}",
+   "x = LABELS.fetch request.format#{labels}"].each { |line| assert_equal keyed, answer_refusal(line) }
   texted = "app/controllers/x.rb:3: request.format.to_s is the MIME type now (\"application/json\"): write request.format == :json"
   ["x if request.format.to_s == \"json\"", "x if request.format.to_s != 'json'", "x if \"json\" == request.format.to_s"].each do |line|
     assert_equal texted, answer_refusal(line)
@@ -189,8 +199,37 @@ test "a request.format read as the object it is passes" do
    "request.format.to_s == \"application/json\"", "request.format.to_s == wanted", "Rails.cache.fetch(request.format)",
    "x = \"request.format.to_s == 'json'\"", "x if a == :json || request.format == :xml",
    "LABELS[request.format.to_sym]", "LABELS.fetch(request.format.to_sym, 1)"].each do |line|
-    assert_equal "", answer_refusal(line)
+    assert_equal ["", line], [answer_refusal(line), line]
   end
+end
+
+test "a request.format that may be right, whatever the rest of the application does, passes" do
+  ["head :ok if params[:types].include?(request.format)", "head :ok if ALLOWED[:api].include?(request.format)",
+   "head :ok if Types::JSON == request.format", "x = a ? b : [\"text/html\"].include?(request.format)",
+   "render json: { a: 1 }, only: [:a] if [\"text/html\"].include?(request.format)",
+   "x = @cache.fetch(request.format) { 1 }", "x = cache_store.fetch(request.format) { 1 }", "x = http.fetch(request.format)",
+   "x = Registry[request.format]", "x = Registry.fetch(request.format)", "x = Other::LABELS[request.format]",
+   "x = params[:labels][request.format]", "x = { \"text/html\" => 1 }[request.format]",
+   "x = { json: 1, \"text/html\" => 2 }[request.format]", "x = { json: 1, **more }[request.format]",
+   "x = KNOWN.include?(request.format)\n  end\n  KNOWN = [:json].map { |s| Mime[s] }\n  def y",
+   "x = KNOWN.include?(request.format)\n  end\n  KNOWN = [:json, \"text/html\"].freeze\n  def y",
+   "x = KNOWN[request.format]\n  end\n  KNOWN = { json: 1 }.transform_keys(&:to_s)\n  def y",
+   "x = KNOWN[request.format]\n  end\n  KNOWN = Hash.new { |h, k| h[k] = 1 }\n  def y",
+   "x = :json == request.format\n      .to_sym", "case request.format\n      .to_sym\n    when :json then 1\n    end",
+   "x if \"application/\" + \"json\" == request.format.to_s", "x if request.format.to_s == \"text\" + \"/html\"",
+   "x if export.request.format.to_s == \"json\"",
+   # A `request` of the application's own.
+   "request = ExportRequest.first\n    x if :pdf == request.format",
+   "x\n  end\n  def y(request)\n    x if :pdf == request.format"].each do |line|
+    assert_equal ["", line], [answer_refusal(line), line]
+  end
+  ["when JSON_TYPE then 1", "when Types::JSON then 1", "when *TYPES then 1", "when nil then 1", "when /json/ then 1",
+   "when ->(f) { f == :json } then 1", "when (\"text/html\") then 1", "in \"text/html\" then 1", "when Mime[:json] then 1",
+   "when \"text/html\" then :json", "when \"text/html\"\n      render(when: :json)",
+   "when \"text/html\"\n      case x\n      when :json then 2\n      end"].each do |branch|
+    assert_equal ["", branch], [answer_refusal("case request.format\n    #{branch}\n    end"), branch]
+  end
+  assert_equal "", answer_refusal("x if :pdf == request.format", "app/models/export.rb")
 end
 
 test "a session value asked what only a String has is refused" do
@@ -208,10 +247,13 @@ test "a session value asked what only a String has is refused" do
   assert_equal "app/controllers/x.rb:3: session[:session_id] #{says} session[:session_id].to_s",
                answer_refusal("return if session[:session_id].nil? || session[:session_id].empty?")
   # Another name, where the application stores what is no String.
-  stores = "  def y\n    session[:user_id] = user.id\n    session[:on] = true\n    session[:n] ||= 0 if x\n" \
+  stores = "  def y\n    @user = User.find_by(name: \"a\")\n    session[:user_id] = @user.id if @user\n    session[:on] = true\n" \
+           "    session[:n] ||= 0 if x\n    session[:n] += 1\n    session[:n] = nil\n    session[:row] = User.create!(name: x(1)).id\n" \
            "    session[:t] = \"a\"\n    session[:sid] = session.id\n  end\n"
   assert_equal "app/controllers/x.rb:3: session[:user_id] #{says} id = session[:user_id].to_s",
                answer_refusal("id = session[:user_id]\n    #{asked}\n  end\n#{stores}  def z")
+  assert_equal "app/controllers/x.rb:3: session[:row] #{says} session[:row].to_s",
+               answer_refusal("session[:row].empty?\n  end\n#{stores}  def z")
   assert_equal "app/controllers/x.rb:3: session[:on] answers what was stored now, true or false, which has no upcase: " \
                "write session[:on] == true", answer_refusal("x = session[:on]&.upcase\n  end\n#{stores}  def z")
   assert_equal "app/controllers/x.rb:3: session[:n] answers what was stored now, an Integer, which has no strip: write " \
@@ -229,24 +271,78 @@ test "a session value read as what it is passes" do
    "id = session[:session_id]\n    return nil if id.nil? || id.size > 18", "id = session[:session_id]\n    ids.each { |id| id.empty? }",
    "id = session[:session_id]\n    return if id.is_a?(String) && id.empty?", "x = \"session[:session_id].empty?\"",
    "@session[:session_id].empty?", "id = session[:session_id].to_s if x\n    #{asked}"].each do |lines|
-    assert_equal "", answer_refusal(lines)
+    assert_equal ["", lines], [answer_refusal(lines), lines]
+  end
+end
+
+test "a session value that is guarded, or a variable given another, passes" do
+  ["id = session[:session_id]\n    return unless id.is_a?(String)\n    id.empty?",
+   "return unless session[:session_id].is_a?(String)\n    session[:session_id].empty?",
+   "return if Integer === session[:session_id]\n    session[:session_id].empty?",
+   "id = session[:session_id]\n    f = ->(id) { id.empty? }", "id = session[:session_id]\n    f = -> id { id.empty? }",
+   "id = session[:session_id]\n    f = lambda do |a, id|\n      id.empty?\n    end",
+   "id = session[:session_id]\n    id, x = \"a\", 2\n    id.empty?", "id = session[:session_id]\n    x, id = 2, \"a\"\n    id.empty?",
+   "id = session[:session_id]\n    id += \"a\"\n    id.empty?", "id = session[:session_id]\n    for id in names\n      id.empty?\n    end",
+   "id = session[:session_id]\n    case id\n    when Integer then 1\n    else id.empty?\n    end",
+   "id = session[:session_id] if x\n    id.empty?", "x\n    session[:session_id].empty?\n  rescue NoMethodError\n    1",
+   "session = { session_id: \"x\" }\n    session[:session_id].empty?",
+   "x\n  end\n  def y(session)\n    session[:session_id].empty?"].each do |lines|
+    assert_equal ["", lines], [answer_refusal(lines), lines]
+  end
+end
+
+test "a session value of which the stores do not surely say what it is passes" do
+  [ # What is no record, or may be another thing.
+    "session[:a] = checkout.id", "checkout = Checkout.new\n    session[:a] = checkout.id", "session[:a] = SecureRandom.hex(16)",
+    "user = User.first\n    session[:a] = user.id.to_s", "user = User.first\n    user = guest if x\n    session[:a] = user.id",
+    "user = User.first || guest\n    session[:a] = user.id", "user = User.first\n      .token\n    session[:a] = user.id",
+    "users.each { |user| session[:a] = user.id }", "session[:a] = Oauth::User.find(1).id", "session[:a] = 123.to_s",
+    # Stored in two ways.
+    "session[:a] = 1\n    session[:a] = [1]", "session[:a] = 1\n    session[\"a\"] = \"x\"", "session[:a] = 1\n    session[:a] = true",
+    "session[:a] = 1\n    session[:a] = session[:b] = \"x\"", "session[:a] = 1\n    session[:a], x = \"x\", 1",
+    "session[:a] = 1\n    session[:a] =\n      \"x\"", "session[:a] = 1\n    ctx.session[:a] = \"x\"", "session[:a] = 1\n    @session[:a] = \"x\"",
+    # Stored where the name is not seen.
+    "session[:a] = 1\n    session[key] = \"x\"", "session[:a] = 1\n    session.update(a: \"x\")", "session[:a] = 1\n    Cart.new(session)",
+    "session[:a] = 1\n    all = session"
+  ].each do |lines|
+    assert_equal ["", lines], [answer_refusal("session[:a].empty?\n  end\n  def y\n    #{lines}"), lines]
+  end
+  # The generated name too, once the application stores its own text there.
+  ["SecureRandom.hex(16)", "row.id.to_s"].each do |text|
+    assert_equal "", answer_refusal("session[:session_id] = #{text}\n    return if session[:session_id].empty?")
   end
 end
 
 test "the whole application says what the session holds" do
-  app = "#{Dir.mktmpdir("answers", PERMITS_TMP)}/app"
+  root = Dir.mktmpdir("answers", PERMITS_TMP)
+  app = "#{root}/app"
   FileUtils.mkdir_p("#{app}/controllers")
-  File.write("#{app}/controllers/a.rb", "class A\n  def x\n    session[:user_id].empty?\n  end\nend\n")
-  Cybertrain::Gen::AnswerScan.check_dirs(app)
-  File.write("#{app}/controllers/b.rb", "class B\n  def x\n    session[:user_id] = @user.id\n  end\nend\n")
-  msg = ""
-  begin
-    Cybertrain::Gen::AnswerScan.check_dirs(app)
+  FileUtils.mkdir_p("#{app}/services")
+  FileUtils.mkdir_p("#{root}/lib")
+  refused = lambda do
+    Cybertrain::Gen::AnswerScan.check_dirs(app, %w[User])
+    ""
   rescue ArgumentError => e
-    msg = e.message
+    e.message
   end
-  assert_equal "#{app}/controllers/a.rb:3: session[:user_id] answers what was stored now, an Integer, which has no empty?: " \
-               "write session[:user_id].to_s", msg
+  File.write("#{app}/controllers/a.rb", "class A\n  def x\n    session[:user_id].empty?\n  end\nend\n")
+  assert_equal "", refused.call
+  File.write("#{app}/controllers/b.rb", "class B\n  def x\n    user = User.find(1)\n    session[:user_id] = user.id\n  end\nend\n")
+  says = "#{app}/controllers/a.rb:3: session[:user_id] answers what was stored now, an Integer, which has no empty?: " \
+         "write session[:user_id].to_s"
+  assert_equal says, refused.call
+  # A store that no controller has counts too, and a file gen cannot read.
+  ["#{app}/services/s.rb", "#{root}/lib/l.rb"].each do |path|
+    File.write(path, "class S\n  def x(session)\n    session[:user_id] = \"a\"\n  end\nend\n")
+    assert_equal "", refused.call
+    File.write(path, "class S\n  def x\n    session.x(<<~A)\n  end\nend\n")
+    assert_equal "", refused.call
+    File.delete(path)
+  end
+  assert_equal says, refused.call
+  # A class of another kind by the model's name.
+  File.write("#{app}/services/s.rb", "module Oauth\n  class User\n  end\nend\n")
+  assert_equal "", refused.call
 end
 
 test "require, expect and permit alone are read, with lists and nested levels" do

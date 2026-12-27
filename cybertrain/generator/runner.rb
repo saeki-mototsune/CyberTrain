@@ -146,7 +146,7 @@ module Cybertrain
         controllers = ControllerScan.scan_dir("#{root}/app/controllers")
         controller_concerns = ConcernScan.scan_dir("#{root}/app/controllers")
         ExpectScan.check_dirs("#{root}/app")
-        AnswerScan.check_dirs("#{root}/app")
+        AnswerScan.check_dirs("#{root}/app", Runner.model_names)
         # Before a file goes: the permits the agent tools are made from.
         permits = AgentEmitter.permit_refusal(Cybertrain::Routes.specs, controllers, controller_concerns)
         unless permits.empty?
@@ -314,6 +314,16 @@ module Cybertrain
         return 0 unless File.exist?(path) && File.read(path).start_with?(AgentEmitter::HEADER)
 
         remove_file(root, AgentEmitter::PATH, check)
+      end
+
+      # The model classes db/schema.rb calls for, none without one.
+      def self.model_names
+        names = Array.new(0) { "" }
+        schema = Cybertrain::Schema.current
+        return names if schema.nil?
+
+        ModelNaming.modelled_tables(schema).each { |t| names << ModelNaming.model_class_name(t.name) }
+        names
       end
 
       # "<path>:<line>: partial indexes (where:) are not supported on
