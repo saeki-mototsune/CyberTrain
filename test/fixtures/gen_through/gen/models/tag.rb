@@ -6,7 +6,6 @@ class TagRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Tag.new }
   def record_column_names = Tag.column_names
   def same_relation = TagRelation.new(@table)
-  def create_record(attrs) = Tag.create(attrs)
   def build_record(attrs) = Tag.new(attrs)
   def record_class_name = "Tag"
   def check_include(path) = TagRelation.check_include_path(path)
@@ -56,6 +55,14 @@ class TagRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Tag"
     end
     ""
+  end
+
+  def association_table__where(name)
+    case name
+    when "taggings" then "taggings"
+    when "posts" then "posts"
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -164,6 +171,7 @@ class TagRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("tags", TagRelation.new("tags"))
 
 class Tag < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -362,9 +370,9 @@ class Tag < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("tags", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("tags", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def taggings

@@ -439,8 +439,9 @@ module Cybertrain
         end
 
         # What asks for rows without a word on which.
-        PLAIN_ENDS = %w[to_a each map select reject sort_by first last size count empty? exists? find ids pluck
-                        pluck_int pluck_str pluck_float find_each].freeze
+        PLAIN_ENDS = %w[to_a each map select reject sort_by first first! last last! second third take take! sole
+                        size count empty? exists? find ids pluck
+                        pluck_int pluck_str pluck_float find_each find_in_batches in_batches].freeze
         HARMLESS = /\A(?:render|redirect_to|paginate|puts|p|print|fresh_when|stale\?|include\?|==|!=|<<|push|raise|_path|_url)\z|_(?:path|url)\z/
 
         def harmless?(node) = node.name.match?(HARMLESS)
@@ -639,7 +640,11 @@ module Cybertrain
           return scope(list, name, given, named) if @models.scope?(list.model, name)
 
           list.query &&= asking(list.query, list.model, node, name) unless PLAIN_ENDS.include?(name)
+          # What it was given to load may go, or come from the other relation.
+          list.source.open = true if %w[merge unscope].include?(name)
           return conditions(list, node, name, given, named) if Types::Framework.chained.include?(name)
+          # Another relation of the model's: it asks for nothing yet.
+          return nil if name == "unscoped"
           return list.dup if name == "dup"
           return list if name == "all"
 
@@ -658,14 +663,17 @@ module Cybertrain
         def asking(query, model, node, name)
           given = node.arguments&.arguments.to_a
           case name
-          when "where", "find_by", "find_by!", "find_or_create_by", "find_or_initialize_by"
+          when "where", "find_by", "find_by!", "find_sole_by", "delete_by", "destroy_by", "find_or_create_by",
+               "find_or_create_by!", "find_or_initialize_by"
             return query if given.empty?
 
             condition(query, model, given.first)
           when "where_between" then compare(query, model, given.first, :ranges)
           when "order" then ordered(query, given)
+          when "reorder" then ordered(query.with(orders: []), given)
           when "limit", "page", "keyset_page" then query.with(limited: true)
-          when "not", "where_like", "offset", "distinct", "includes", "preload", "lock", "select", "all", "dup"
+          when "not", "where_like", "offset", "distinct", "includes", "preload", "references", "lock", "select", "all",
+               "dup"
             query
           end
         end
@@ -760,7 +768,7 @@ module Cybertrain
         # The records of a batch: what they were loaded with is not followed.
         def batched(list, node)
           source = @loads.source(list.model, list.source.at, open: true)
-          iterate(List.new(list.model, source, [], nil, nil, false, nil, true, false), node)
+          iterate(List.new(list.model, source, [], nil, nil, false, nil, true, false), node) if node.block
           nil
         end
 

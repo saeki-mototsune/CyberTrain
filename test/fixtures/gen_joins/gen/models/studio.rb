@@ -6,7 +6,6 @@ class StudioRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Studio.new }
   def record_column_names = Studio.column_names
   def same_relation = StudioRelation.new(@table)
-  def create_record(attrs) = Studio.create(attrs)
   def build_record(attrs) = Studio.new(attrs)
   def record_class_name = "Studio"
   def check_include(path) = StudioRelation.check_include_path(path)
@@ -54,6 +53,13 @@ class StudioRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "films" then "films"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -96,6 +102,7 @@ class StudioRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("studios", StudioRelation.new("studios"))
 
 class Studio < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -290,9 +297,9 @@ class Studio < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("studios", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("studios", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def films

@@ -17,37 +17,72 @@ module Cybertrain
   #     def empty_records = Array.new(0) { Post.new }
   #     def record_column_names = Post.column_names
   #     def same_relation = PostRelation.new(@table)
-  #     def create_record(attrs) = Post.create(attrs)
   #     def build_record(attrs) = Post.new(attrs)
   #     def record_class_name = "Post"
   #     def check_include(path) = PostRelation.check_include_path(path)
   #     def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
+  #
+  # and, for an STI subclass, record_class_names__where and
+  # whole_table__rewrite.
   module TypedRelation
-    # `where(hash)`, `where("sql ?", binds)`, and `where` alone for
-    # `where.not(...)` (D43). A Hash | String parameter dispatches by case.
-    def where(cond = nil, *binds)
-      case cond
-      when nil then nil
-      when Hash then add_where(cond)
-      when String then add_where_sql(cond, binds)
-      else raise ArgumentError, "where takes a Hash or a SQL String"
-      end
-      self
-    end
-
-    def not(h) = (add_where_not(h); self)
+    # `where(hash)`, `where("sql ?", binds)`, `where("sql :name", name: v)`,
+    # `where(["sql ?", v])`, and `where` alone for `where.not(...)` (D43).
+    def where(cond = nil, *binds) = (add_conditions__where(cond, binds); self)
+    def not(cond, *binds) = (add_conditions_not__where(cond, binds); self)
     def where_sql(s, b = []) = (add_where_sql(s, b); self)
     def where_like(c, t) = (add_where_like(c, t); self)
     def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)
     def or(other) = (merge_or(other); self)
 
-    def order(o)
-      case o
-      when Hash then set_order_hash(o)
-      else set_order(o)
+    # `rewhere(title: "x")`: in place of the earlier conditions on title.
+    def rewhere(cond, *binds) = (set_rewhere__rewrite(cond, binds); self)
+    def invert_where = (set_inverted__rewrite; self)
+    # `excluding(post, other)`, `excluding(posts)`, `excluding(5)`.
+    def excluding(*given) = (add_excluding__rewrite(given); self)
+    def without(*given) = (add_excluding__rewrite(given); self)
+
+    # `order(:title, id: :desc)`, added to the order there is; `reorder`
+    # replaces it.
+    def order(*args) = (add_orders__order(args); self)
+    def reorder(*args) = (set_reorder__order(args); self)
+    def reverse_order = (set_reversed__order; self)
+    def in_order_of(column, values, filter: true) = (set_in_order_of__order(column, values, filter); self)
+    # `unscope(:order, where: :title)`.
+    def unscope(*args) = (set_unscope__rewrite(args); self)
+    # A relation, or a Hash of the parts of a query as Rails' has them:
+    # `merge(where: { title: "x" }, order: :id)`.
+    def merge(other)
+      case other
+      when Hash
+        given = same_relation
+        other.each { |key, value| given.take_part__rewrite(Cybertrain::Key.string_of(key), value) }
+        add_merge__rewrite(given)
+      else add_merge__rewrite(other)
       end
       self
     end
+
+    # One of them, on a new relation.
+    def take_part__rewrite(name, value)
+      case name
+      when "includes", "preload" then includes(value)
+      when "eager_load" then eager_load(value)
+      else set_part__rewrite(name, value)
+      end
+      nil
+    end
+
+    # A new relation of all the model's rows: there is no default_scope to
+    # take off.
+    def unscoped(&blk)
+      raise ArgumentError, "unscoped takes no block: call the query on what it answers" unless blk.nil?
+
+      whole_table__rewrite
+    end
+
+    # Every row of the model; an STI subclass's generated Relation overrides
+    # it with its own class's (D164).
+    def whole_table__rewrite = same_relation
 
     def order_sql(s) = (add_order_sql(s); self)
     def limit(n) = (set_limit(n); self)
@@ -85,6 +120,22 @@ module Cybertrain
     end
 
     def preload(*names) = includes(*names)
+
+    # includes, with a LEFT OUTER JOIN of each first-level association, so
+    # that conditions and the order may name its table.
+    def eager_load(*names)
+      Cybertrain::Relation.include_spec_paths(names).each { |path| check_include(path) }
+      add_eager_joins__rewrite(names)
+      includes(*names)
+      self
+    end
+
+    # Rails' hint for includes; joins and eager_load say it here.
+    def references(*names)
+      raise ArgumentError, "references: name at least one table" if names.empty?
+
+      self
+    end
 
     # Preloads the nested paths of an `includes` on records another
     # relation loaded (D95).
@@ -173,17 +224,11 @@ module Cybertrain
       load_one(r)
     end
 
-    def find_by(h) = where(h).first
+    def find_by(cond, *binds) = where(cond, *binds).first
 
-    def find_by!(h)
-      rec = find_by(h)
+    def find_by!(cond, *binds)
+      rec = find_by(cond, *binds)
       raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name}" if rec.nil?
-      rec
-    end
-
-    def find(id)
-      rec = where(id: id).first
-      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} with id=#{id}" if rec.nil?
       rec
     end
 
@@ -242,18 +287,6 @@ module Cybertrain
       nil
     end
 
-    def find_or_create_by(h)
-      rec = find_by(h)
-      return rec unless rec.nil?
-      create_record(h)
-    end
-
-    def find_or_initialize_by(h)
-      rec = find_by(h)
-      return rec unless rec.nil?
-      build_record(h)
-    end
-
     # Loads the records and destroys each, so callbacks run.
     def destroy_all
       out = to_a
@@ -263,32 +296,6 @@ module Cybertrain
         i += 1
       end
       out
-    end
-
-    # Pages by `id > last_id ORDER BY id LIMIT batch` (Relation#batch_rows);
-    # the `includes` are preloaded for each batch.
-    def find_each(batch: 1000, &blk)
-      raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
-      last_id = 0
-      missing = missing_columns(record_column_names)
-      while true
-        found = batch_rows(last_id, batch)
-        out = empty_records
-        i = 0
-        while i < found.size
-          out << load_record(found[i], missing)
-          i += 1
-        end
-        preload_included(out)
-        i = 0
-        while i < out.size
-          last_id = out[i].id
-          blk.call(out[i])
-          i += 1
-        end
-        break if found.size < batch
-      end
-      nil
     end
 
     # A record from a row, marked with the columns select left out.
@@ -314,19 +321,16 @@ module Cybertrain
     def size = records_preloaded? ? @preloaded.size : count
     def empty? = records_preloaded? ? @preloaded.empty? : !exists?
 
-    # `Post.exists?(5)`, `Post.exists?(slug: "x")`: exists? of the relation
-    # with that id or those conditions added, on a copy, as Rails.
+    # `Post.exists?(5)`, `Post.exists?(slug: "x")`, `Post.exists?(["slug =
+    # ?", "x"])`: exists? of the relation with that id or those conditions
+    # added, on a copy, as Rails.
     def exists?(conditions = nil)
       return row_found__sql? if conditions.nil?
 
-      rel = same_relation
-      copy_chain_to(rel)
+      rel = copied__write
       case conditions
-      when Hash then rel.where(conditions)
+      when Hash, Array then rel.where(conditions)
       when false then return false
-      when Array
-        message = "exists? takes an id or a Hash of columns: write where(...).exists? for SQL"
-        raise ArgumentError, message
       else rel.where(id: conditions)
       end
       rel.row_found__sql?
@@ -358,6 +362,17 @@ module Cybertrain
     def where_between(...) = all.where_between(...)
     def order(...) = all.order(...)
     def order_sql(...) = all.order_sql(...)
+    def reorder(...) = all.reorder(...)
+    def in_order_of(...) = all.in_order_of(...)
+    def rewhere(...) = all.rewhere(...)
+    def invert_where(...) = all.invert_where(...)
+    def excluding(...) = all.excluding(...)
+    def without(...) = all.without(...)
+    def unscope(...) = all.unscope(...)
+    def unscoped(...) = all.unscoped(...)
+    def merge(...) = all.merge(...)
+    def eager_load(...) = all.eager_load(...)
+    def references(...) = all.references(...)
     def limit(...) = all.limit(...)
     def offset(...) = all.offset(...)
     def distinct(...) = all.distinct(...)
@@ -371,10 +386,26 @@ module Cybertrain
     def find(...) = all.find(...)
     def find_by(...) = all.find_by(...)
     def find_by!(...) = all.find_by!(...)
+    def delete_by(...) = all.delete_by(...)
+    def destroy_by(...) = all.destroy_by(...)
+    def find_sole_by(...) = all.find_sole_by(...)
     def find_or_create_by(...) = all.find_or_create_by(...)
+    def find_or_create_by!(...) = all.find_or_create_by!(...)
+    def create_or_find_by(...) = all.create_or_find_by(...)
+    def create_or_find_by!(...) = all.create_or_find_by!(...)
     def find_or_initialize_by(...) = all.find_or_initialize_by(...)
+    def first_or_create(...) = all.first_or_create(...)
+    def first_or_create!(...) = all.first_or_create!(...)
+    def first_or_initialize(...) = all.first_or_initialize(...)
     def first(...) = all.first(...)
+    def first!(...) = all.first!(...)
     def last(...) = all.last(...)
+    def last!(...) = all.last!(...)
+    def second(...) = all.second(...)
+    def third(...) = all.third(...)
+    def take(...) = all.take(...)
+    def take!(...) = all.take!(...)
+    def sole(...) = all.sole(...)
     def count(...) = all.count(...)
     def exists?(...) = all.exists?(...)
     def any?(...) = all.any?(...)
@@ -383,7 +414,10 @@ module Cybertrain
     def update_all(...) = all.update_all(...)
     def delete_all(...) = all.delete_all(...)
     def destroy_all(...) = all.destroy_all(...)
+    def touch_all(...) = all.touch_all(...)
     def find_each(...) = all.find_each(...)
+    def find_in_batches(...) = all.find_in_batches(...)
+    def in_batches(...) = all.in_batches(...)
     def pluck(...) = all.pluck(...)
     def pick(...) = all.pick(...)
     def minimum_int(...) = all.minimum_int(...)
@@ -418,6 +452,56 @@ module Cybertrain
     def sum_int(...) = all.sum_int(...)
     def sum_float(...) = all.sum_float(...)
     def increment(...) = all.increment(...)
+
+    # `Post.destroy(id)`: find, then destroy, so callbacks run; answers the
+    # record, or for an Array of ids the records.
+    def destroy(id)
+      case id
+      when Array
+        found = all.find_all__write(id)
+        found.each { |rec| rec.destroy }
+        return found
+      end
+      rec = all.find(id)
+      rec.destroy
+      rec
+    end
+
+    # `Post.delete(id)`, or an Array of ids: one DELETE, no callback runs.
+    # Answers how many rows went.
+    def delete(id)
+      given = Cybertrain::Cast.empty_array
+      case id
+      when Array then id.each { |each| given << each }
+      else given << id
+      end
+      ids = Array.new(0) { 0 }
+      given.each do |each|
+        ids << Cybertrain::Relation.id_of__find(each) if !each.nil? && Cybertrain::Cast.int_fits?(each)
+      end
+      all.where(id: ids).delete_all
+    end
+
+    # `Post.update(id, title: "x")`: find, assign and save. Answers the
+    # record, saved or not (its errors say why).
+    def update(id, attrs)
+      case id
+      when Array, Symbol, Hash
+        raise ArgumentError, "update takes one id; for several records write find(ids).each { |record| record.update(...) }"
+      end
+      rec = all.find(id)
+      rec.update(attrs)
+      rec
+    end
+
+    # insert_all and insert_all! of one row, as Rails.
+    def insert(row, returning: [:id], record_timestamps: true)
+      insert_all([row], returning: returning, record_timestamps: record_timestamps)
+    end
+
+    def insert!(row, returning: [:id], record_timestamps: true)
+      insert_all!([row], returning: returning, record_timestamps: record_timestamps)
+    end
 
     # Rails' class counters: `Post.update_counters(id, views: 1, touch:
     # true)` (id an Integer or an Array of them), `Post.increment_counter(

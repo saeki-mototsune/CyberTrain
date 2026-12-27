@@ -14,7 +14,6 @@ class KeysetRowRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { KeysetRow.new }
   def record_column_names = KeysetRow.column_names
   def same_relation = KeysetRowRelation.new(@table)
-  def create_record(attrs) = KeysetRow.new(attrs)
   def build_record(attrs) = KeysetRow.new(attrs)
   def record_class_name = "KeysetRow"
   def check_include(path) = path

@@ -8,13 +8,16 @@ module Cybertrain
         # but nothing raises.
         class Unasked
           # The relation's methods that ask without its order.
-          UNORDERED = %w[count size empty? exists? any? none? many? page find_each delete_all update_all update_all_sql increment
-                         update_counters touch_all].to_set.freeze
+          UNORDERED = %w[count size empty? exists? any? none? many? page find_each find_in_batches in_batches delete_all delete_by update_all update_all_sql
+                         increment update_counters touch_all].to_set.freeze
           SUMMARY = /\A(?:count_by|sum_|minimum_|maximum_|average)/
           # Those of them that pick the rows of a window by it.
-          WRITING = %w[delete_all update_all update_all_sql increment update_counters touch_all].freeze
+          WRITING = %w[delete_all delete_by update_all update_all_sql increment update_counters touch_all].freeze
           # What is compared only with an order's or a condition's column.
-          CONDITIONS = %w[where not where_like where_between].freeze
+          CONDITIONS = %w[where not where_like where_between rewhere merge].freeze
+          ORDERS = %w[order reorder].freeze
+          # What takes back a part of the chain before it.
+          TAKE_BACK = %w[unscope unscoped merge].freeze
 
           # @param types [Types::Inference]
           # @param use [Types::Inference::Use]
@@ -26,7 +29,7 @@ module Cybertrain
           # @param value [Prism::Node, nil] what the column is compared with
           # @return [String, nil] nil when the database is asked for the column
           def reason(value)
-            nothing(value) || emptied || (ends if @use.name == "order" || CONDITIONS.include?(@use.name))
+            nothing(value) || emptied || (ends if ORDERS.include?(@use.name) || CONDITIONS.include?(@use.name))
           end
 
           private
@@ -57,14 +60,15 @@ module Cybertrain
 
           # What the calls that follow do with it.
           def ends
-            order = @use.name == "order"
+            order = ORDERS.include?(@use.name)
             after.each do |call|
               name = call.name.to_s
               return "#{name} runs no query" if name == "to_sql" || (of_any?(name) && !HANDED.include?(name))
-              next if Types::Framework.chained.include?(name) && !name.start_with?("order")
+              return "#{name} may take it back" if TAKE_BACK.include?(name) || (name == "rewhere" && !order)
+              return "a later reorder takes its place" if name == "reorder" && order
+              return "#{name} may take it back" if takes_back?(name)
+              next if Types::Framework.chained.include?(name) || scope?(name)
               return nil unless order
-              return "a later order takes its place" if name.start_with?("order")
-              return "#{name} may set another order" if scope?(name)
 
               return UNORDERED.include?(name) || name.match?(SUMMARY) ? unordered(name) : nil
             end
@@ -83,6 +87,15 @@ module Cybertrain
           def scope?(name)
             model = @use.model
             !model.nil? && @types.models.scope?(model.of, name)
+          end
+
+          # A scope the lines of which, or of a scope they call, name a method
+          # that does.
+          def takes_back?(name, seen = [])
+            return false if seen.include?(name) || !scope?(name)
+
+            words = @types.models.scope(@use.model.of, name)&.arguments&.[](1)&.slice.to_s.scan(/[a-z_]\w*[?!]?/)
+            words.any? { |word| (TAKE_BACK + %w[reorder rewhere]).include?(word) || takes_back?(word, seen + [name]) }
           end
 
           def after = @after ||= @types.calls_after(@use.node)

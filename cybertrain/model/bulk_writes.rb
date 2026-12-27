@@ -31,9 +31,21 @@ module Cybertrain
     #               conflict: [:project_id, :key],
     #               update: { calls: "calls + excluded.calls",
     #                         max_ms: "MAX(max_ms, excluded.max_ms)" })
+    #
+    # Without `conflict:` it is Rails' `upsert(row)`, one row of a generated
+    # model's `upsert_all`: a row that is there under `unique_by` (the
+    # primary key by default) gets every supplied value (`update_only:`
+    # narrows them), and `created_at` / `updated_at` are filled in unless
+    # `record_timestamps: false`.
+    # @example
+    #   Stat.upsert({ key: "GET /", calls: 1 }, unique_by: :key)
     # @param attrs [Hash{Symbol => Object}] the row to insert
-    # @param conflict [Array<Symbol>] the conflict target's columns
-    # @param update [Hash{Symbol => String}] column => SQL expression
+    # @param conflict [Array<Symbol>, nil] the conflict target's columns
+    # @param update [Hash{Symbol => String}] column => SQL expression, with
+    #   `conflict:`
+    # @param unique_by [Array<Symbol>, Symbol, nil]
+    # @param update_only [Array<Symbol>, Symbol, nil]
+    # @param record_timestamps [Boolean]
     # @return [Integer] rows written: 1 inserted or updated, 0 when an empty
     #   `update` skipped a conflicting row
     # @raise [ArgumentError] on an empty `attrs` or `conflict`, a name
@@ -41,9 +53,47 @@ module Cybertrain
     # @raise [DB::Error] when SQLite refuses the statement (no UNIQUE index
     #   matches `conflict`, a NOT NULL column is missing)
     # @api public
-    def self.upsert(attrs, conflict:, update: {})
-      Model.upsert_into(table_name, attrs, conflict, update, Model.no_column_types, Model.no_decimal_scales,
-                        Model.no_encrypted_columns)
+    def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+      Model.upsert_row__bulk(table_name, attrs, conflict, update, unique_by, update_only, record_timestamps,
+                             Model.no_column_types, Model.no_decimal_scales, Model.no_encrypted_columns)
+    end
+
+    # {.upsert} in its two forms: with `conflict` upsert_into as it is, else
+    # the row, its timestamps and what a collision sets, worked out as
+    # upsert_all does.
+    def self.upsert_row__bulk(table, attrs, conflict, update, unique_by, update_only, record_timestamps, column_types,
+                              scales, encrypted)
+      unless conflict.nil?
+        unless unique_by.nil? && update_only.nil?
+          raise ArgumentError, "upsert: conflict: goes with update:, not with unique_by: or update_only:"
+        end
+
+        return Model.upsert_into(table, attrs, conflict, update, column_types, scales, encrypted)
+      end
+      raise ArgumentError, "upsert: update: goes with conflict:" unless update.empty?
+      raise ArgumentError, "upsert: no attributes" if attrs.empty?
+
+      row = Model.bulk_cells(attrs)
+      if record_timestamps
+        now = Model.now_string
+        row["created_at"] = now if column_types.key?("created_at") && !row.key?("created_at")
+        row["updated_at"] = now if column_types.key?("updated_at") && !row.key?("updated_at")
+      end
+      names = Array.new(0) { "" }
+      row.each_key { |name| names << Model.bulk_column("upsert", name, column_types) }
+      targets = Model.bulk_columns("upsert", "unique_by", unique_by.nil? ? "id" : unique_by, column_types)
+      raise ArgumentError, "upsert: unique_by names no column" if targets.empty?
+
+      only = Model.bulk_columns("upsert", "update_only", update_only, column_types)
+      Model.refuse_encrypted("upsert", "unique_by: ", targets, encrypted)
+      Model.refuse_encrypted("upsert", "update_only: ", only, encrypted)
+      sets = { "" => "" }
+      sets.delete("")
+      updated = Model.bulk_updated_columns(names, targets, !update_only.nil?, only, record_timestamps, column_types)
+      updated.each do |name|
+        sets[name] = "excluded.#{Cybertrain::DB::Dialect.quote_ident(name)}"
+      end
+      Model.upsert_into(table, row, targets, sets, column_types, scales, encrypted)
     end
 
     # The work of {.upsert}, given the table and its schema: a class method
@@ -116,6 +166,7 @@ module Cybertrain
     # as a count of the last decimal place.
     def self.check_exact_update(name, expr)
       return nil if expr.strip == "excluded.#{name}" || expr.strip == name
+      return nil if expr == "excluded.#{Cybertrain::DB::Dialect.quote_ident(name)}"
       return nil if expr.delete(" ") == "#{name}+excluded.#{name}"
 
       raise ArgumentError, "upsert: update: #{name} is an exact_decimal column, stored as a count of its last decimal " \
@@ -353,7 +404,8 @@ module Cybertrain
     # - The id window, only where every row is new: the rows supply no
     #   `id`, the table has one (AUTO_INCREMENT), and no row can collide
     #   (insert_all!, which raises on a duplicate; insert_all on a table
-    #   with no unique index but its primary key). The ids one INSERT makes
+    #   with no unique index but its primary key; upsert_all by the id, which
+    #   is then new). The ids one INSERT makes
     #   are in row order, from the first
     #   (DB::Dialect.bulk_writes_first_insert_id), `step` apart
     #   (DB::Dialect.bulk_writes_id_step: MySQL's auto_increment_increment),
@@ -393,7 +445,9 @@ module Cybertrain
 
       Cybertrain::DB.transaction do |c|
         keys = Array.new(0) { "" }
-        if on_conflict == :update
+        if on_conflict == :update && targets == ["id"] && !supplied_id
+          # Each row gets a new id: the id window.
+        elsif on_conflict == :update
           targets.each { |name| keys << name }
         elsif supplied_id
           keys << "id"
@@ -580,7 +634,10 @@ module Cybertrain
     # schema has, else ArgumentError.
     def self.bulk_column(caller_name, name, column_types)
       Relation.checked_column(caller_name, name)
-      raise ArgumentError, "#{caller_name}: #{name} is not a column of this table" unless column_types.key?(name)
+      # A hand-written model's upsert knows no columns.
+      unless column_types.key?(name) || column_types.empty?
+        raise ArgumentError, "#{caller_name}: #{name} is not a column of this table"
+      end
 
       name
     end
@@ -609,6 +666,21 @@ module Cybertrain
       cells = Model.bulk_empty_row
       row.each { |k, v| cells[k.to_s] = v }
       cells
+    end
+
+    # A bulk write's row, and its rows, for the STI class `name`: its `type`
+    # is the class unless the row says another.
+    def self.sti_row__bulk(row, name)
+      cells = Model.bulk_cells(row)
+      cells["type"] = name unless cells.key?("type")
+      cells
+    end
+
+    def self.sti_rows__bulk(rows, name)
+      out = [Model.bulk_empty_row]
+      out.clear
+      rows.each { |row| out << Model.sti_row__bulk(row, name) }
+      out
     end
 
     # The conflict clause of a bulk statement (the adapter's

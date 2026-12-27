@@ -75,10 +75,11 @@ module Cybertrain
       end
       # By id, not by the condition again: a row inserted between the two
       # reads would push the last one out of the page, past the cursor.
-      @wheres << keyset_ids_term(ids)
+      add_term__where(keyset_ids_term(ids), "id", ids.size)
       @order = order
       @limit = per
       @offset = 0
+      @offset_given = true
       @keyset_paged = true
       next_cursor = more ? KeysetCursor.dump("#{@table} #{order}", keyset_values(found[per - 1], terms.size)) : ""
       KeysetPage.new(per, cursor == "", next_cursor)
@@ -105,13 +106,13 @@ module Cybertrain
       quote = Relation.quote_ident("id")[0, 1].to_s
       @order.split(",").each do |fragment|
         words = fragment.strip.split(" ")
-        # set_order and set_order_hash mark each column (OWN); anything else
-        # came from order_sql.
+        # order marks each column (OWN); anything else came from order_sql or
+        # names a function, a joined table or NULLS.
         own = words.size == 1 || (words.size == 2 && (words[1] == "ASC" || words[1] == "DESC"))
         own = false if own && !words[0].start_with?(OWN + quote)
         unless own
           raise ArgumentError, "keyset_page: the order must be the table's own columns " \
-                               "(order(\"created_at DESC\")), not order_sql"
+                               "(order(\"created_at DESC\")), not SQL"
         end
 
         name = words[0].delete(OWN + quote)
@@ -232,7 +233,7 @@ module Cybertrain
       terms.each { |t| columns << "#{t.quoted_column} AS k#{columns.size}" }
       where = condition_sql
       where = where == "" || clause == "" ? where + clause : "(#{where}) AND #{clause}"
-      sql = +"#{@distinct ? "SELECT DISTINCT" : "SELECT"} #{columns.join(", ")} FROM #{Relation.quote_ident(@table)}"
+      sql = +"#{@distinct || repeats_records__order? ? "SELECT DISTINCT" : "SELECT"} #{columns.join(", ")} FROM #{Relation.quote_ident(@table)}"
       sql << @joins.join("")
       sql << " WHERE " << where unless where == ""
       sql << " ORDER BY " << order << " LIMIT " << limit.to_s

@@ -6,7 +6,6 @@ class RoomRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Room.new }
   def record_column_names = Room.column_names
   def same_relation = RoomRelation.new(@table)
-  def create_record(attrs) = Room.create(attrs)
   def build_record(attrs) = Room.new(attrs)
   def record_class_name = "Room"
   def check_include(path) = RoomRelation.check_include_path(path)
@@ -63,6 +62,15 @@ class RoomRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Room"
     end
     ""
+  end
+
+  def association_table__where(name)
+    case name
+    when "memberships" then "memberships"
+    when "messages" then "messages"
+    when "users" then "users"
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -206,6 +214,7 @@ class RoomRelation < Cybertrain::Relation
 
   def ordered = (order(name: :asc))
 end
+Cybertrain::Relation.model_table__where("rooms", RoomRelation.new("rooms"))
 
 class Room < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -217,7 +226,19 @@ class Room < Cybertrain::Model
   def model_name = "Room"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("room", attr)
 
-  attr_writer :name, :kind, :messages_count, :last_message_at, :created_at, :updated_at
+  attr_writer :name, :kind, :messages_count
+
+  def last_message_at=(value)
+    write_attribute(:last_message_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def name
     require_attribute!("name")
@@ -630,9 +651,9 @@ class Room < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("rooms", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("rooms", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def memberships

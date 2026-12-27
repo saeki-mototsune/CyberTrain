@@ -459,9 +459,13 @@ end
   ([Concerns](requests.md#concerns-and-helper_method)).
 - Models: the columns and associations from foreign keys come from
   `db/schema.rb`, so a model file holds validations, scopes, callbacks and
-  methods; `class Article` needs no superclass. Queries that return a value
-  have a typed form, `pluck_int`, `maximum_int`, and a Time range is
-  `where_between` ([Querying beyond `where`](models.md#querying-beyond-where)).
+  methods; `class Article` needs no superclass. `where`, `order`, `merge`,
+  the finders and the batches keep their spelling, but for a few forms
+  ([Forms that raise](models.md#forms-that-raise)). Queries that return a value
+  have a typed form, `pluck_int`, `maximum_int`
+  ([Querying beyond `where`](models.md#querying-beyond-where)). A chain method
+  changes the relation it is called on: where two queries start from one, write
+  `base.dup.where(...)`.
   `has_secure_password` and `generates_token_for` stay as they are, except that
   the token's block takes the record
   ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)).

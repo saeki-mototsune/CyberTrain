@@ -16,6 +16,8 @@ PIECES = File.read("#{SUPPORT}/unfollowed.rb", encoding: "UTF-8").split(/^# == (
 # so that each is looked at alone.
 ALONE = /eval|exec|\bsend|const_set|define_|Class\.new|instance_variable_set|method\(|extend\b|refine|<<|map!|replace|swap|unshift|\] \+?= /
 
+# A scope that puts its own order in place of any other.
+NEWEST_FIRST = "  scope :newest_first, -> { reorder(id: :desc) }".freeze
 # The pages: file => text.
 PAGES = File.read("#{SUPPORT}/unfollowed_app.txt", encoding: "UTF-8").split(/^== (\S+)\n/).drop(1).each_slice(2).to_h.merge(
   "config/routes.rb" => ["  root \"articles#index\"\n", <<~RUBY.gsub(/^(?=.)/, "  ")],
@@ -31,6 +33,7 @@ PAGES = File.read("#{SUPPORT}/unfollowed_app.txt", encoding: "UTF-8").split(/^==
   RUBY
   "app/models/article.rb" => ->(text) { text.sub(/^end\s*\z/, <<~RUBY) },
     \x20 accepts_nested_attributes_for :comments
+    #{NEWEST_FIRST}
 
       def comments = Comment.where(article_id: id)
 
@@ -51,8 +54,11 @@ UNASKED = {
   "Article.order(\"titel DESC\").exists?" => "exists? does not look at the order",
   "Article.order(titel: :asc).empty?" => "empty? does not look at the order",
   "Article.order(:titel).where(id: 1).size" => "size does not look at the order",
-  "Article.order(:titel).order(:id).to_a" => "a later order takes its place",
-  "Article.order(:titel).recent.to_a" => "recent may set another order",
+  "Article.order(:titel).order(:id).reorder(:id).to_a" => "a later reorder takes its place",
+  "Article.order(:titel).unscope(:order).to_a" => "unscope may take it back",
+  "Article.where(titel: 1).unscope(where: :titel).to_a" => "unscope may take it back",
+  "Article.where(titel: 1).unscoped.to_a" => "unscoped may take it back",
+  "Article.order(:titel).newest_first.to_a" => "newest_first may take it back",
   "Article.order(:titel).find_each { |one| one.title }" => "find_each does not look at the order",
   "Article.where(id: 0).order(:titel).delete_all" => "delete_all does not look at the order",
   "Article.order(:titel).count_by(:title)" => "count_by does not look at the order",
@@ -68,6 +74,7 @@ UNASKED = {
 # The same where something does.
 ASKED = [
   "Article.order(:titel).to_a", "Article.order(:titel).first", "Article.order(:titel).ids", "Article.where(titel: 1).count",
+  "Article.order(:titel).order(:id).to_a", "Article.order(:titel).recent.to_a", "Article.reorder(:id, :titel).to_a", "Article.in_order_of(:titel, [1]).count",
   "(Article.order(:titel)).last", "Article.order(:titel).limit(1).delete_all", "Article.order(:titel).pluck_str(:body)",
   "Article.where(titel: 1).order(:id).exists?", "Article.where(titel: [1]).to_a", "Article.order(:titel).find_by(id: 1)",
   "Article.joins(:comments).where(comments: { boddy: 1 }).count", "Article.first.update_columns({})",
@@ -162,7 +169,8 @@ end
 test "a warning where the name is wrong and nothing raises, an error where something does" do
   assert_equal [], RAISED.keys & UNASKED.keys
   lines = UNASKED.keys
-  app = CheckApp.of("blog", "lib/probe.rb" => lines_of(lines))
+  scoped = ["  scope :recent,", "#{NEWEST_FIRST}\n  scope :recent,"]
+  app = CheckApp.of("blog", "lib/probe.rb" => lines_of(lines), "app/models/article.rb" => scoped)
   assert_equal(UNASKED.values.each_with_index.map do |why, at|
     "lib/probe.rb:#{at + 2} warning model-unknown-column: Article has no column \"titel\", and nothing fails: #{why}"
   end, app.findings)

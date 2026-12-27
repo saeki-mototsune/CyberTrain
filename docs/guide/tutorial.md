@@ -643,8 +643,8 @@ Both `button_to ... [@article, comment]` and
 > ```
 >
 > In the view, `article.comments.size` answers from the preloaded comments.
-> Rails' `where(created_at: from..)` is `where_between` here: a Range in
-> a `where` Hash takes Integer ends ([Conditions and finders](models.md#conditions-and-finders)).
+> `where_between` takes its two ends apart, nil for an open one; Rails'
+> `where(created_at: from..)` works too ([Conditions and finders](models.md#conditions-and-finders)).
 
 <!-- step 12 #test stage: Build time · `cybertrain test` -->
 ## Test it
