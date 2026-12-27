@@ -1,4 +1,3 @@
-require "cybertrain/check/expect_answers"
 require "cybertrain/check/rules/assignments"
 require "cybertrain/generator/expect_argument"
 

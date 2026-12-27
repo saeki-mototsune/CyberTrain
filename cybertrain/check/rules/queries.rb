@@ -1,4 +1,3 @@
-require "cybertrain/check/expect_answers"
 require "cybertrain/check/pending_migrations"
 require "cybertrain/check/rules/queries/arguments"
 require "cybertrain/check/rules/queries/request_text"
