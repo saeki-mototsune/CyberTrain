@@ -79,13 +79,48 @@ test "the whole framework, or no entry gen can read, loads every helper" do
   assert_equal whole, required_by(app_with("bin/shop.rb" => "HELP = <<~TEXT\n  require \"cybertrain/core\"\nTEXT\n"))
 end
 
-test "what gen/app.rb requires itself counts: a mailer class, a mailbox" do
+test "what gen/app.rb requires itself counts: a mailer class, and what a line loads besides" do
   mailer = "class NewsMailer < Cybertrain::Mailer::Base\n  def news\n    mail(to: \"a@example.com\", subject: \"x\")\n  end\nend\n"
   root = app_with("bin/shop.rb" => CORE, "app/mailers/news_mailer.rb" => mailer,
                   "test/news_test.rb" => "class NewsTest < ActionMailer::TestCase\n  test \"a\" do\n    assert_no_emails\n  end\nend\n")
   assert_equal ["mailer"], Cybertrain::Gen::TestRequires.loaded_names(root, ["cybertrain/core"])
   assert_equal "", refusal_of(root)
-  assert_equal ["jobs", "mailer", "mailer/later"], Cybertrain::FeatureCatalog.loaded_by("cybertrain/mailbox")
+  assert_equal ["mailbox", "jobs", "mailer", "mailer/later"], Cybertrain::FeatureCatalog.loaded_by("cybertrain/mailbox")
+end
+
+# Stands for the package cybertrain-mailbox's, for the application at
+# mail_root: what gen/app.rb requires for its mailboxes.
+class GenTestRequiresMailbox < Cybertrain::Gen::Extension
+  attr_accessor :mail_root
+
+  def initialize
+    @mail_root = ""
+  end
+
+  def extension_name = "mailbox"
+
+  def extension_requires(root)
+    out = Array.new(0) { "" }
+    out << "cybertrain/mailbox" if root == @mail_root
+    out
+  end
+end
+
+test "a mailbox brings the helpers of jobs, mail and deliver_later, by gen/app.rb's require or bin/NAME.rb's" do
+  helpers = "cybertrain/test_help cybertrain/test_help/jobs cybertrain/test_help/mailer cybertrain/test_help/mailer/later " \
+            "cybertrain/test/bundle"
+  uses = "class XTest < ActiveSupport::TestCase\n  test \"x\" do\n    perform_enqueued_jobs { assert_enqueued_emails(1) { y } }\n" \
+         "    assert_emails 1\n  end\nend\n"
+  root = app_with("bin/shop.rb" => CORE, "test/x_test.rb" => uses)
+  assert_includes refusal_of(root), "perform_enqueued_jobs needs require \"cybertrain/jobs\""
+  extension = GenTestRequiresMailbox.new
+  extension.mail_root = root
+  assert Cybertrain::Gen::Extensions.register_extension(extension)
+  assert_equal "", refusal_of(root)
+  assert_equal "cybertrain/core #{helpers}", required_by(root)
+  lined = app_with("bin/shop.rb" => "#{CORE}require \"cybertrain/mailbox\"\n", "test/x_test.rb" => uses)
+  assert_equal "", refusal_of(lined)
+  assert_equal "cybertrain/core cybertrain/mailbox #{helpers}", required_by(lined)
 end
 
 def core_test(body, bin = CORE)

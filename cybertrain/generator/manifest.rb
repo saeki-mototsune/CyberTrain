@@ -7,7 +7,6 @@ require "cybertrain/generator/job_scan"
 require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/task_scan"
 require "cybertrain/generator/mailer_preview_scan"
-require "cybertrain/generator/mailbox_scan"
 require "cybertrain/generator/extension"
 
 module Cybertrain
@@ -100,13 +99,6 @@ module Cybertrain
         # registrations end gen/mailers.rb.
         MailerPreviewScan.files(root).each { |f| lines << "../#{f}" } if mailer_classes
         lines << "mailers" if mailer_classes
-        # The mailboxes (app/mailboxes, D170), application_mailbox first,
-        # then gen/mailboxes.rb (their routing and callbacks).
-        mailbox_files = rb_files(root, "app/mailboxes")
-        mailbox_base = "app/mailboxes/application_mailbox"
-        lines << "../#{mailbox_base}" if mailbox_files.include?(mailbox_base)
-        mailbox_files.each { |f| lines << "../#{f}" unless f == mailbox_base }
-        lines << "mailboxes" if mailbox_classes?(root)
         # The concerns before the classes that include them, each after
         # the concerns it includes.
         concerns = concern_files(root, "app/controllers")
@@ -157,8 +149,8 @@ module Cybertrain
       end
 
       # The framework files gen/app.rb requires, whatever bin/NAME.rb does:
-      # the jobs' exception classes', the mailer classes' base and the
-      # mailboxes', then what the extensions name.
+      # the jobs' exception classes' and the mailer classes' base, then what
+      # the extensions name.
       # @param root [String]
       # @return [Array<String>]
       def self.framework_specs(root)
@@ -167,14 +159,11 @@ module Cybertrain
         # Mailer classes inherit Cybertrain::Mailer::Base, which renders
         # views and so is not part of cybertrain/mailer (D98).
         out << "cybertrain/mailer/base" if mailer_classes?(root)
-        out << "cybertrain/mailbox" if mailbox_classes?(root)
         Extensions.requires(root).each { |spec| out << spec }
         out
       end
 
       def self.mailer_classes?(root) = !MailerScan.scan_dir("#{root}/app/mailers").empty?
-
-      def self.mailbox_classes?(root) = !MailboxScan.scan_dir("#{root}/app/mailboxes").empty?
 
       # Whether a file of root/app/models has an `encrypts` line.
       def self.encrypts_declared?(root)

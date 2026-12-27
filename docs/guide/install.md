@@ -151,11 +151,12 @@ from there, from `cybertrain new` to `cybertrain build`.
 - `cybertrain generate action_text` writes the migration of Rails' Action
   Text table, which `has_rich_text` reads and writes
   ([Rich text](attachments.md#rich-text)).
-- `cybertrain generate action_mailbox` writes the migration of Rails' Action
+- `cybertrain generate action_mailbox`, from the package cybertrain-mailbox,
+  writes the migration of Rails' Action
   Mailbox table and `app/mailboxes/application_mailbox.rb`; it needs
   `generate active_storage` first, for the raw messages are blobs.
-  `cybertrain generate mailbox NAME` adds `app/mailboxes/NAME_mailbox.rb`, a
-  mailbox with `process` ([Receiving e-mail](external-services.md#receiving-e-mail)).
+  `cybertrain generate mailbox NAME`, from the same package, adds
+  `app/mailboxes/NAME_mailbox.rb`, a mailbox with `process` ([Receiving e-mail](external-services.md#receiving-e-mail)).
 - `cybertrain generate NAME ...` with any other name runs a generator of
   one of the application's packages or of an installed gem, and `cybertrain
   generate --help` lists them all

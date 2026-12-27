@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 3da3398c8f8f2f80cb95647c066a92224e016f5549620ec6243b203c56ca7757
+source_sha256: 70327b1342ce050f9cafa30b35041171f4a7d3905ab926d31fb84df7b165957d
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -398,12 +398,17 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
 
 ## 接收电子邮件
 
+接收邮件的功能在 spin 软件包 [cybertrain-mailbox](https://github.com/saeki-mototsune/cybertrain-mailbox) 中。把它添加到应用，然后运行它自带的生成器：
+
 ```sh
+cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0
 cybertrain generate active_storage    # the raw messages are blobs
 cybertrain generate action_mailbox    # Rails' table, app/mailboxes/application_mailbox.rb
 cybertrain generate mailbox support
 cybertrain db migrate
 ```
+
+`action_mailbox` 和 `mailbox` 都会在 `bin/gen.rb` 中加上 `require "cybertrain/generator/mailbox"`；有了这一行，`spin run gen` 就会根据 `app/mailboxes` 写出 `gen/mailboxes.rb`。如果 mailbox 是手写的，请自己把这一行加在 `require "cybertrain/generator"` 下面。`bin/` 中的程序不需要加任何行：`gen/app.rb` 会 require `cybertrain/mailbox`。
 
 ```ruby
 # app/mailboxes/application_mailbox.rb
@@ -446,4 +451,12 @@ assert inbound.delivered?
 - `receive_inbound_email_from_mail` 和 `receive_inbound_email_from_source` 在测试中立即保存并路由一封邮件，与 Rails 的辅助方法在执行作业后的效果相同。
 - （暂）不提供：按 lambda 或方法名路由，SendGrid、Mailgun、Mandrill 和 Postmark 的 ingress，incineration（行和原始邮件会一直保留到被删除；`inbound_email.destroy` 删除一条），around_processing，以及 conductor 页面。
 
-设计说明：[docs/design.md](../design.md) D169 和 D170。
+要读取通过其他途径到达应用的邮件，请 require `cybertrain/inbound_mail` 并调用 `Cybertrain::InboundMail.parse(bytes)`。这同样需要软件包，但不需要 `bin/gen.rb` 中的那一行。
+
+没有那一行时，gen 遇到以下情况会停止，并且什么都不写：`app/mailboxes` 中有 Ruby 文件；作业的 `retry_on` 或 `discard_on` 引用了 `Cybertrain::InboundMail::TooLarge` 或 `Cybertrain::Mailbox::RoutingError`。提示中带有添加软件包的命令：
+
+```text
+app/mailboxes: needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+```
+
+设计说明：[docs/design.md](../design.md) D169、D170 和 D268。

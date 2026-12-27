@@ -20,8 +20,9 @@
 # line `require "cybertrain/streams"`; the tokens, tools, REST and MCP
 # servers with which a program calls the actions `agent:` opens in
 # config/routes.rb are the package cybertrain-agent's, with the line
-# `require "cybertrain/agent"`, which gen/app.rb has too. No file this one
-# requires may name a subsystem (script/check-core-closure).
+# `require "cybertrain/agent"`, which gen/app.rb has too; what receives mail
+# (app/mailboxes) is the package cybertrain-mailbox's, required by gen/app.rb.
+# No file this one requires may name a subsystem (script/check-core-closure).
 #
 # This entry is the core with the SQLite adapter: cybertrain/core/common
 # (everything but the adapter) and cybertrain/db (cybertrain/db/base plus

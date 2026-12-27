@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: c961f304e464586d6f084f5f3bb4a3a8b14a12cf3c12b84faf97540042fade51
+source_sha256: 82ac4e810e48ff0917f92539a239b7c7a02f2fa75ad8ca43b653cd469350c5a6
 ---
 # 升级
 
@@ -210,6 +210,29 @@ require "cybertrain/agent"
 ```
 
 要放弃这项功能，请从路由中去掉所有 `agent:` 并运行 `spin run gen`，它会删除 `gen/agent.rb`，即使 `bin/gen.rb` 中已没有那一行。令牌的模型引用了 `Cybertrain::Agent`，所以只要应用中还有这些模型，就请保留软件包和它的行；`bin/gen.rb` 中的那一行要先于软件包去掉。
+
+### 从 0.6.1：接收邮件
+
+**接收邮件的功能现在是软件包 cybertrain-mailbox**（[接收电子邮件](external-services.md#receiving-e-mail)）：包括 `Cybertrain::Mailbox`、`Cybertrain::InboundMail`、relay ingress、辅助方法 `receive_inbound_email_from_mail` 和 `receive_inbound_email_from_source`，以及 `cybertrain generate action_mailbox` 和 `generate mailbox`。你的 mailbox 及其测试、数据表和其中的邮件、ingress 的路径和密码都保持不变。只发送邮件的应用无需任何改动。
+
+`cybertrain update` 会迁移接收邮件的应用，并打印它添加了什么，以及在哪里找到第一处使用。算作使用的有：`app/mailboxes` 中的 Ruby 文件，对 `cybertrain/mailbox` 或 `cybertrain/inbound_mail` 的 `require`，以及 `Cybertrain::InboundMail::TooLarge` 或 `Cybertrain::Mailbox::RoutingError` 这两个名称（例如写在作业的 `retry_on` 中）。手动迁移时，在运行 `cybertrain spin lock` 之前把软件包加入 `spin.toml`：
+
+```toml spin.toml（节选）
+[dependencies]
+cybertrain-mailbox = { git = "https://github.com/saeki-mototsune/cybertrain-mailbox", ref = "v0.1.0" }
+```
+
+并把它的那一行加入 `bin/gen.rb`，放在 `require "cybertrain/generator"` 下面：
+
+```ruby bin/gen.rb（节选）
+require "cybertrain/generator/mailbox"
+```
+
+<!-- list: points -->
+- `bin/<app>.rb` 和 `bin/db.rb` 不需要新的行：和以前一样，由 `gen/app.rb` require `cybertrain/mailbox`。
+- 在 `bin/gen.rb` 有这一行之前，`spin run gen` 遇到 `app/mailboxes` 中的 Ruby 文件，或作业的 `retry_on` 或 `discard_on` 中的错误名称时会停止，打印添加软件包的命令，并且什么都不写。只有 `require` 时不会停止，但构建需要该软件包。
+- 在 `gen/app.rb` 中，`app/mailboxes` 的行现在排在 `app/controllers` 的行之后，而不是之前。`gen/mailboxes.rb` 与以前相同。控制器可以在方法中引用 mailbox，但不能再在类体中引用。
+- 要停止接收邮件，请删除 `app/mailboxes` 及其测试和上述其他使用，然后运行 `spin run gen`，它会删除 `gen/mailboxes.rb`，即使 `bin/gen.rb` 中已没有那一行。`bin/gen.rb` 中的那一行要先于软件包去掉。数据表和原始邮件会留在数据库中，直到你把它们删除。
 
 ### 从 0.6.1：测试
 

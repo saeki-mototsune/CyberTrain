@@ -200,7 +200,7 @@ test "before load, gen runs with the packages on the load path: the framework's 
   Dir.mktmpdir("preview-packages") do |dir|
     dir = File.realpath(dir)
     files = { "http" => "spinel-any.rb", "hotwire" => "cybertrain/streams.rb", "agent" => "cybertrain/agent.rb",
-              "rails" => "rails.rb", "command" => "cybertrain/cli.rb" }
+              "mailbox" => "cybertrain/mailbox.rb", "rails" => "rails.rb", "command" => "cybertrain/cli.rb" }
     files.each do |name, file|
       path = File.join(dir, name, file)
       FileUtils.mkdir_p(File.dirname(path))
@@ -210,7 +210,7 @@ test "before load, gen runs with the packages on the load path: the framework's 
     saved = $LOAD_PATH.dup
     begin
       $LOAD_PATH.replace(dirs)
-      assert_equal [FRAMEWORK] + dirs.first(3), EmbeddedLoader.send(:found_packages)
+      assert_equal [FRAMEWORK] + dirs.first(4), EmbeddedLoader.send(:found_packages)
     ensure
       $LOAD_PATH.replace(saved)
     end

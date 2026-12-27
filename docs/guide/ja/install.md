@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: 4893c7f3690c133fdd32ee2438e6ba737bce4654e44ff21d45a43b3668e0b990
+source_sha256: ac1c1bda152b7ebfff5fb1e52ad0bfc5e00435838a23bde9d69741aa2f3dbb7f
 ---
 # インストール
 
@@ -55,7 +55,7 @@ cybertrain doctor
 - `cybertrain generate task NAMESPACE [action ...] [--force]` は、アクションごとに空のタスクを一つ持つ `lib/tasks/NAMESPACE.rake` と、各タスクを実行するテストを追加します（[タスク](background-and-operations.md#tasks)）。
 - `cybertrain generate active_storage` は、`has_one_attached` と `has_many_attached` が読み書きする Rails の Active Storage のテーブルのマイグレーションを書きます（[添付ファイル](attachments.md#attached-files)）。
 - `cybertrain generate action_text` は、`has_rich_text` が読み書きする Rails の Action Text のテーブルのマイグレーションを書きます（[リッチテキスト](attachments.md#rich-text)）。
-- `cybertrain generate action_mailbox` は、Rails の Action Mailbox のテーブルのマイグレーションと `app/mailboxes/application_mailbox.rb` を書きます。生のメッセージはブロブなので、先に `generate active_storage` が必要です。`cybertrain generate mailbox NAME` は、`process` を持つメールボックス `app/mailboxes/NAME_mailbox.rb` を追加します（[メールの受信](external-services.md#receiving-e-mail)）。
+- パッケージ cybertrain-mailbox にある `cybertrain generate action_mailbox` は、Rails の Action Mailbox のテーブルのマイグレーションと `app/mailboxes/application_mailbox.rb` を書きます。生のメッセージはブロブなので、先に `generate active_storage` が必要です。同じパッケージの `cybertrain generate mailbox NAME` は、`process` を持つメールボックス `app/mailboxes/NAME_mailbox.rb` を追加します（[メールの受信](external-services.md#receiving-e-mail)）。
 - ほかの名前の `cybertrain generate NAME ...` は、アプリケーションのパッケージかインストールされた gem のジェネレータを実行します。`cybertrain generate --help` はすべてを一覧にします（[gem のジェネレータ](generator-gems.md)）。
 - `cybertrain db migrate` は生成を行い、未適用のマイグレーションを適用して、もう一度生成します（`./build/bin/gen; ./build/bin/db migrate; ./build/bin/gen`。それぞれ上と同じく先にビルドされます）。`cybertrain migration` もエイリアスとして残されています。
 - `cybertrain db COMMAND...` は生成の後に、その他のデータベースコマンドを実行します（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（実行後にもう一度生成します）、`schema`（マイグレーションを行わず、いまのデータベースから `db/schema.rb` を書き出します）、`schema:dump`、`create`。SQLite ではさらに `backup` と `vacuum`（[運用](background-and-operations.md#operations-backups-vacuum-health-check)）、`normalize`（[日時と `db normalize`](models.md#datetimes-and-db-normalize)）、MySQL では `drop`（[設定の「MySQL」](configuration.md#mysql)）。

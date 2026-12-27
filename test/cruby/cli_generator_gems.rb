@@ -243,6 +243,10 @@ test "a generator that left the framework names its package, and runs from there
     end
     assert_equal ["error: generate hotwire needs the package cybertrain-hotwire (#{ADD_HOTWIRE})\n", 1],
                  b.command("g", "hotwire")
+    mailbox = "needs the package cybertrain-mailbox (#{ADD_HOTWIRE.gsub("hotwire", "mailbox")})"
+    [["action_mailbox"], ["mailbox", "orders"], ["mailbox"], ["mailbox", "--help"]].each do |args|
+      assert_equal ["error: generate #{args[0]} #{mailbox}\n", 1], b.command("generate", *args)
+    end
     assert_equal before, Dir.glob("#{b.app}/**/*").sort
 
     # The command spin builds cannot load a package's generator.
@@ -250,6 +254,10 @@ test "a generator that left the framework names its package, and runs from there
     out, code = b.run(*compiled, "generate", "agent_tokens")
     assert_equal ["error: generate agent_tokens needs the package cybertrain-agent (#{ADD_AGENT}), and the cybertrain " \
                   "that `gem install cybertrain` installs\n", 1], [out, code]
+    [["action_mailbox"], ["mailbox", "orders"]].each do |args|
+      assert_equal ["error: generate #{args[0]} #{mailbox}, and the cybertrain that `gem install cybertrain` installs\n", 1],
+                   b.run(*compiled, "generate", *args)
+    end
 
     # Depended on, not locked: the package is named, and why it was not read.
     depend!(b.app, "cybertrain-agent = { git = \"https://example.com/cybertrain-agent\", ref = \"v0.1.0\" }")

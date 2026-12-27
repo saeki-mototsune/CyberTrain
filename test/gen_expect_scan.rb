@@ -393,6 +393,13 @@ test "the whole application says what the session holds" do
     File.delete(path)
   end
   assert_equal says, refused.call
+  # A link to nothing stores nothing, and is none of these scans' to stop at.
+  FileUtils.mkdir_p("#{root}/config")
+  gone = ["#{app}/services/gone.rb", "#{root}/lib/gone.rb", "#{root}/config/gone.rb"]
+  gone.each { |path| File.symlink("/nowhere/x.rb", path) }
+  assert_equal says, refused.call
+  Cybertrain::Gen::ExpectScan.check_dirs(app, %w[User])
+  gone.each { |path| File.unlink(path) }
   # A class of another kind by the model's name.
   File.write("#{app}/services/s.rb", "module Oauth\n  class User\n  end\nend\n")
   assert_equal "", refused.call

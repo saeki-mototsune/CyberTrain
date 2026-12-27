@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 4893c7f3690c133fdd32ee2438e6ba737bce4654e44ff21d45a43b3668e0b990
+source_sha256: ac1c1bda152b7ebfff5fb1e52ad0bfc5e00435838a23bde9d69741aa2f3dbb7f
 ---
 # Установка
 
@@ -153,10 +153,12 @@ cybertrain doctor
 - `cybertrain generate action_text` записывает миграцию таблицы Action Text из
   Rails, которую читает и пишет `has_rich_text`
   ([Форматированный текст](attachments.md#rich-text)).
-- `cybertrain generate action_mailbox` записывает миграцию таблицы Action
+- `cybertrain generate action_mailbox` из пакета cybertrain-mailbox
+  записывает миграцию таблицы Action
   Mailbox из Rails и `app/mailboxes/application_mailbox.rb`; сначала нужен
   `generate active_storage`, потому что сырые письма — это блобы.
-  `cybertrain generate mailbox NAME` добавляет `app/mailboxes/NAME_mailbox.rb`,
+  `cybertrain generate mailbox NAME` из того же пакета добавляет
+  `app/mailboxes/NAME_mailbox.rb`,
   почтовый ящик с `process`
   ([Приём почты](external-services.md#receiving-e-mail)).
 - `cybertrain generate NAME ...` с любым другим именем запускает генератор

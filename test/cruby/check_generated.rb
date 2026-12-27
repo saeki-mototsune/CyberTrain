@@ -39,8 +39,7 @@ test "a new application, with one of everything" do
   assert_equal [], generated("empty").findings
   app = generated("shop", "authentication --confirmable", "scaffold Product name:string price:integer",
                   "scaffold Review body:text product:references photo:attachment", "mailer UserMailer welcome",
-                  "component Card title", "helper prices", "job sweep", "task sweep", "active_storage", "action_text",
-                  "action_mailbox", "mailbox orders")
+                  "component Card title", "helper prices", "job sweep", "task sweep", "active_storage", "action_text")
   assert File.file?(app.path("app/views/reviews/_form.html.erb"))
   assert_equal [], app.findings
   # Its tables, which say what its records have, are there once it is migrated.

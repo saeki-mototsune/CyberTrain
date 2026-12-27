@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 3da3398c8f8f2f80cb95647c066a92224e016f5549620ec6243b203c56ca7757
+source_sha256: 70327b1342ce050f9cafa30b35041171f4a7d3905ab926d31fb84df7b165957d
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -951,12 +951,24 @@ La conception&nbsp;: [docs/design.md](../design.md) D27, D57, D98 et D156.
 
 ## Recevoir des e-mails
 
+La réception d’e-mails est le paquet spin
+[cybertrain-mailbox](https://github.com/saeki-mototsune/cybertrain-mailbox).
+Ajoutez-le à l’application et lancez les générateurs qu’il apporte&nbsp;:
+
 ```sh
+cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0
 cybertrain generate active_storage    # the raw messages are blobs
 cybertrain generate action_mailbox    # Rails' table, app/mailboxes/application_mailbox.rb
 cybertrain generate mailbox support
 cybertrain db migrate
 ```
+
+`action_mailbox` et `mailbox` ajoutent aussi `require
+"cybertrain/generator/mailbox"` à `bin/gen.rb`, ligne avec laquelle `spin run
+gen` écrit `gen/mailboxes.rb` à partir de `app/mailboxes`. Si vous écrivez les
+mailboxes à la main, ajoutez cette ligne vous-même, sous `require
+"cybertrain/generator"`. Les programmes de `bin/` n’ont besoin d’aucune
+ligne&nbsp;: `gen/app.rb` requiert `cybertrain/mailbox`.
 
 ```ruby
 # app/mailboxes/application_mailbox.rb
@@ -1033,4 +1045,17 @@ Mailbox de Rails se lit telle quelle.
   suppression&nbsp;; `inbound_email.destroy` en supprime un),
   around_processing et les pages du conductor.
 
-La conception&nbsp;: [docs/design.md](../design.md) D169 et D170.
+Pour lire un message qui arrive à l’application par une autre voie, requérez
+`cybertrain/inbound_mail` et appelez `Cybertrain::InboundMail.parse(bytes)`. Il
+faut là aussi le paquet, mais pas la ligne de `bin/gen.rb`.
+
+Sans cette ligne, gen s’arrête, et n’écrit rien, sur un fichier Ruby de
+`app/mailboxes` et sur une tâche dont le `retry_on` ou le `discard_on` nomme `Cybertrain::InboundMail::TooLarge` ou
+`Cybertrain::Mailbox::RoutingError`. Le message contient la commande qui ajoute
+le paquet&nbsp;:
+
+```text
+app/mailboxes: needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+```
+
+La conception&nbsp;: [docs/design.md](../design.md) D169, D170 et D268.

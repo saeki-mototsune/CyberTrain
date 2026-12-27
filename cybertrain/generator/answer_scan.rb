@@ -69,9 +69,13 @@ module Cybertrain
       # @param records [Array<String>] its model classes
       def self.check_dirs(app, records)
         stores = SessionStores.new(records)
-        files = SourceText.ruby_files(app)
+        files = Array.new(0) { "" }
         root = File.dirname(app)
-        ["#{root}/lib", "#{root}/config"].each { |dir| SourceText.ruby_files(dir).each { |path| files << path } }
+        [app, "#{root}/lib", "#{root}/config"].each do |dir|
+          # A link to nothing stores nothing; the scan of its directory, if
+          # one needs the file, stops there.
+          SourceText.ruby_files(dir).each { |path| files << path if File.file?(path) }
+        end
         texts = files.map { |path| File.read(path) }
         # The classes first: a store asks whether `User` is the model.
         texts.each { |text| stores.note_classes(text) if text.valid_encoding? }

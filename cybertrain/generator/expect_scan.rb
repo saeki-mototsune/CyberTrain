@@ -26,7 +26,7 @@ module Cybertrain
       def self.check_dirs(app, models)
         takers = ExpectArgument.new(models)
         [app, "#{File.dirname(app)}/lib"].each do |dir|
-          SourceText.ruby_files(dir).each { |path| takers.note(path, File.read(path)) }
+          SourceText.ruby_files(dir).each { |path| takers.note(path, File.read(path)) if File.file?(path) }
         end
         DIRS.each do |dir|
           SourceText.ruby_files("#{app}/#{dir}").each { |path| check_source(path, File.read(path), takers) }

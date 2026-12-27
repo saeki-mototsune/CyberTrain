@@ -20,7 +20,8 @@ module Cybertrain
         DELIVER = { deliver_later: :deliver_rule }.freeze
         HOOKS = { register_interceptor: :hook_rule, register_observer: :hook_rule,
                   register_interceptors: :hook_rule, register_observers: :hook_rule }.freeze
-        # What `mail` answers in a mailbox, cybertrain/inbound_mail.rb.
+        # What `mail` answers in a mailbox: public methods of InboundMail, the
+        # package cybertrain-mailbox's, which compares this list with them.
         INBOUND_MAIL = %i[header subject from to cc bcc reply_to recipients message_id in_reply_to date multipart?
                           mime_type text_part html_part attachments decoded].freeze
 

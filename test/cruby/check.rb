@@ -138,6 +138,21 @@ test "what a package adds to gen and is not there: the package and the command, 
   assert_equal [1, "", 1], [status, err, out.scan("cybertrain spin add").size]
   assert_includes out, "config/routes.rb:1:1: error: agent: #{needs} [gen-refused]\n"
 
+  # A mailbox needs another package's, and a job that names an error of it.
+  mailbox = needs.gsub("generator/agent", "generator/mailbox").gsub("cybertrain-agent", "cybertrain-mailbox")
+  mailed = copy("chat")
+  edit(mailed, "app/mailboxes/application_mailbox.rb") { "class ApplicationMailbox < Cybertrain::Mailbox::Base\nend\n" }
+  status, out, err = check(mailed, "--freshness", packages: without)
+  assert_equal [1, "", 1], [status, err, out.scan("cybertrain spin add").size]
+  assert_includes out, "bin/gen.rb:1:1: error: app/mailboxes: #{mailbox} [gen-refused]\n"
+  FileUtils.rm_r(File.join(mailed, "app/mailboxes"))
+  edit(mailed, "app/jobs/late_job.rb") do
+    "class LateJob < Cybertrain::Job::Base\n  retry_on Cybertrain::InboundMail::TooLarge\n\n  def perform(args)\n  end\nend\n"
+  end
+  status, out, err = check(mailed, "--freshness", packages: without)
+  assert_equal [1, "", 1], [status, err, out.scan("cybertrain spin add").size]
+  assert_includes out, "app/jobs/late_job.rb:1:1: error: Cybertrain::InboundMail::TooLarge #{mailbox} [gen-refused]\n"
+
   # The line is there and the package is not.
   lined = copy("chat")
   edit(lined, "bin/gen.rb") { |text| text.sub("\n", "\nrequire \"cybertrain/generator/agent\"\n") }

@@ -278,13 +278,13 @@
     <div class="sec-head"><span class="sec-num" aria-hidden="true">02</span><p class="sec-label">现已可用</p></div>
     <div class="sec-body">
       <h2 id="feat-h">在 Rails 里最先用到的东西，这里都有。</h2>
-      <p class="lead">下面列出的一切如今都能端到端地工作，Rails Getting Started 的博客 <code>examples/blog</code> 就构建在它之上。作业、feeds、邮件、缓存、限流和错误报告各只需一行 <code>require</code>，Turbo Streams 和 AI 代理的访问功能则来自软件包 cybertrain-hotwire 和 cybertrain-agent，应用只编译它用到的部分。</p>
+      <p class="lead">下面列出的一切如今都能端到端地工作，Rails Getting Started 的博客 <code>examples/blog</code> 就构建在它之上。作业、feeds、邮件、缓存、限流和错误报告各只需一行 <code>require</code>，Turbo Streams、AI 代理的访问功能和邮件接收则来自软件包 cybertrain-hotwire、cybertrain-agent 和 cybertrain-mailbox，应用只编译它用到的部分。</p>
     </div>
     <ul class="features sec-full">
       <li class="feature"><span class="feat-idx" aria-hidden="true">01</span><h3>路由和控制器</h3><p><code>resources</code>、命名空间、格式与 <code>respond_to</code>、<code>before_action</code>、concern 和 strong parameters，在构建时生成为普通的 Ruby 代码。</p><p class="feat-ref"><a href="guide/requests.html">请求</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">02</span><h3>ERB 视图和组件</h3><p>布局、局部模板、<code>form_with</code>、数字和 Turbo 辅助方法、视图组件和应用辅助方法。开发环境下视图从磁盘读取，修改后无需重新构建。</p><p class="feat-ref"><a href="guide/template-language.html">模板语言</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">03</span><h3>SQLite 与 MySQL 模型</h3><p>迁移、Rails 的验证器、来自外键或一行声明的关联及 <code>includes</code>、单表继承与 delegated type、锁、加密列。每个查询都使用绑定参数。</p><p class="feat-ref"><a href="guide/models.html">模型与数据库</a> <span aria-hidden="true">&middot;</span> <a href="guide/associations.html">关联</a></p></li>
-      <li class="feature"><span class="feat-idx" aria-hidden="true">04</span><h3>脚手架和生成器</h3><p><code>cybertrain generate scaffold</code> 会写出迁移、模型、控制器、视图和测试；辅助方法、组件、作业、邮件类、邮箱和任务也有生成器。生成的代码归你所有，可随意修改。</p><p class="feat-ref"><a href="guide/install.html#the-cybertrain-command">cybertrain 命令</a></p></li>
+      <li class="feature"><span class="feat-idx" aria-hidden="true">04</span><h3>脚手架和生成器</h3><p><code>cybertrain generate scaffold</code> 会写出迁移、模型、控制器、视图和测试；辅助方法、组件、作业、邮件类和任务也有生成器。生成的代码归你所有，可随意修改。</p><p class="feat-ref"><a href="guide/install.html#the-cybertrain-command">cybertrain 命令</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">05</span><h3>实时开发循环</h3><p><code>cybertrain server</code> 监视你的代码；修改 Ruby 后，CRuby 预览会在一秒内响应，同时 Spinel 在后台构建；随后编译好的二进制文件接管同一个端口。构建失败时，预览继续提供服务，并显示编译器输出。</p><p class="feat-ref"><a href="guide/how-it-works.html#the-development-loop">开发循环</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">06</span><h3>生成登录功能</h3><p><code>cybertrain generate authentication</code> 会把登录、注册或仅限邀请、密码重置、邮箱确认、账户锁定、记住我、账户页面和管理员用户写进你的应用。</p><p class="feat-ref"><a href="guide/authentication.html">认证</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">07</span><h3>安全的默认设置</h3><p>加密 cookie 会话（AES-256-GCM）、flash 和 CSRF 防护默认开启；内容安全策略、<code>force_ssl</code>、主机检查和限流也都已内置。</p><p class="feat-ref"><a href="guide/requests.html#cookies-and-the-session">Cookie 与会话</a></p></li>
@@ -379,7 +379,7 @@
       <article class="part" aria-labelledby="part-cli">
         <div class="part-head"><p class="part-k">RubyGem</p><h3 id="part-cli"><code>cybertrain</code> 命令</h3></div>
         <p class="part-what">用来创建、构建和运行你的应用的工具。</p>
-        <div class="part-fact"><p class="fact-k">包含什么</p><p>只有 <code>cybertrain</code> 命令：<code>new</code>、<code>generate</code>（scaffold、authentication、attachment、active_storage、action_text、action_mailbox、mailbox、job、component、helper、mailer、task）、<code>db</code>、<code>server</code>、<code>console</code>、<code>build</code>、<code>test</code>、<code>update</code>、<code>importmap</code>、<code>secret</code>、<code>spin</code>、<code>setup</code>、<code>doctor</code> 和 <code>version</code>。框架和 Spinel 都不在这个 gem 里。</p></div>
+        <div class="part-fact"><p class="fact-k">包含什么</p><p>只有 <code>cybertrain</code> 命令：<code>new</code>、<code>generate</code>（scaffold、authentication、attachment、active_storage、action_text、job、component、helper、mailer、task）、<code>db</code>、<code>server</code>、<code>console</code>、<code>build</code>、<code>test</code>、<code>update</code>、<code>importmap</code>、<code>secret</code>、<code>spin</code>、<code>setup</code>、<code>doctor</code> 和 <code>version</code>。框架和 Spinel 都不在这个 gem 里。</p></div>
         <div class="part-fact"><p class="fact-k">如何获取</p><p><code>gem install cybertrain</code>。首次使用时，它会把锁定的 Spinel 版本构建到 <code>~/.cybertrain</code> 中，除非你的 <code>PATH</code> 上已经有该版本。</p></div>
       </article>
     </div>
