@@ -2,6 +2,7 @@ ok   request.format through a local variable, used as the Symbol it was
 ok   request.format in a String
 ok   silent: request.format as the object it is
 ok   a session value compared with the text it was
+ok   a session value looked up among texts, or matched by when
 ok   silent: a session value that is text, or compared as what it is
 ok   an id is a number where the variable surely holds a record
-6 tests, 74 assertions, 0 failures
+7 tests, 94 assertions, 0 failures

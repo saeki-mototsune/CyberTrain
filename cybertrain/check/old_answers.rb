@@ -182,6 +182,7 @@ module Cybertrain
                      "write case #{shown}.to_sym")
             end
             typed(node.predicate, conditions)
+            matched(node.predicate, conditions)
             super
           end
 
@@ -292,6 +293,7 @@ module Cybertrain
 
             list = node.receiver
             typed(asked, list.elements) if list.is_a?(Prism::ArrayNode)
+            matched(asked, list.elements) if list.is_a?(Prism::ArrayNode) && LISTS.include?(node.name)
             return unless held?(asked) || format?(asked)
 
             named = list.is_a?(Prism::ConstantReadNode) && @stores.symbols.include?(list.name)
@@ -299,6 +301,21 @@ module Cybertrain
 
             report(FORMAT, asked, "#{asked.slice} is an object now, which no Symbol of #{named ? list.name : "the list"} equals",
                    "write #{asked.slice}.to_sym")
+          end
+
+          # `["true", "1"].include?(session[:admin])` and `case session[:admin]`
+          # over `when "true"`. Silent when something beside the texts may
+          # match the value as it is now.
+          def matched(read, texts)
+            key = session_key(read) or return
+            return unless texts.any? && texts.all?(Prism::StringNode)
+
+            was = texts.map(&:unescaped).grep(WAS_TEXT).first
+            kinds = @stores.kinds.fetch(key, [])
+            return if was.nil? || (kinds.any? && kinds.all?(:text))
+
+            report(SESSION, read, "#{read.slice} keeps the type it was stored with now, and #{shown_text(was)}",
+                   "write #{read.slice}.to_s where the texts are compared")
           end
 
           # `session[:admin] == "true"`, and with what the client sent.

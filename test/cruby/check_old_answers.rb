@@ -101,6 +101,26 @@ test "a session value compared with the text it was" do
   ].each { |lines| assert_equal [lines, ["session-value-text"]], [lines, rules_in(lines, STORE)] }
 end
 
+test "a session value looked up among texts, or matched by when" do
+  assert_equal ["session-value-text: session[:admin] keeps the type it was stored with now, and true is not \"true\" | write " \
+                "session[:admin].to_s where the texts are compared"],
+               found_in("head :ok if [\"true\", \"1\"].include?(session[:admin])", STORE)
+  [
+    "head :ok if %w[1 2].include?(session[:n])", "head :ok if [\"true\", \"1\"].include?(session.fetch(:admin, nil))",
+    "on = session[:admin]\nhead :ok if [\"true\"].include?(on)", "case session[:admin]\nwhen \"true\" then head :ok\nend",
+    "on = session[:nowhere]\ncase on\nwhen \"yes\", \"true\" then head :ok\nend", "case session[:n]\nwhen \"1\" then head :ok\nend"
+  ].each { |lines| assert_equal [lines, ["session-value-text"]], [lines, rules_in(lines, STORE)] }
+  [
+    "head :ok if [\"true\", \"1\"].include?(session[:seen])", "head :ok if [\"true\"].include?(session[:admin].to_s)",
+    "head :ok if [true, \"true\"].include?(session[:admin])", "head :ok if %w[a b].include?(session[:admin])",
+    "head :ok if [\"1\", 1].include?(session[:n])", "case session[:admin]\nwhen true, \"true\" then head :ok\nend",
+    "case session[:admin]\nwhen true then head :ok\nwhen \"true\" then head :ok\nend",
+    "case session[:admin].to_s\nwhen \"true\" then head :ok\nend", "case session[:seen]\nwhen \"true\" then head :ok\nend",
+    "case session[:step]\nwhen \"2\" then head :ok\nend", "case session[:admin]\nwhen \"yes\" then head :ok\nend",
+    "case session[:n]\nwhen Integer, \"1\" then head :ok\nend", "case params[:admin]\nwhen \"true\" then head :ok\nend"
+  ].each { |lines| assert_equal [lines, []], [lines, rules_in(lines, STORE)] }
+end
+
 test "silent: a session value that is text, or compared as what it is" do
   [
     "head :ok if session[:admin] == true", "head :ok if session[:admin].to_s == \"true\"", "head :ok if session[:n] == 1",
