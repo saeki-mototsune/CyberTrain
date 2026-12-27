@@ -401,6 +401,12 @@ module Cybertrain
       apply_rule_option(key, value)
     end
 
+    # What `validates!` says.
+    def strict!
+      @strict = true
+      nil
+    end
+
     # This rule with what the record answers for its options now.
     def resolved(record)
       made = Validator.new(@attr, @kind)

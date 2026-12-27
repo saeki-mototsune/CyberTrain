@@ -62,7 +62,7 @@ module Cybertrain
           options.each { |option| values << "#{name}.#{option}" }
           rules << LiftRule.new(RuleScan.macros_of(name), %w[if unless], :self, "", true, options)
         end
-        rules << LiftRule.new(["validates"], %w[if unless], :self, "", true, values)
+        rules << LiftRule.new(["validates", "validates!"], %w[if unless], :self, "", true, values)
         rules << LiftRule.new(["generates_token_for"], %w[&self], :self, "with", true)
         rules
       end

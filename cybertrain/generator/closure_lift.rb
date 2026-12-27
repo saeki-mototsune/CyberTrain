@@ -924,6 +924,7 @@ module Cybertrain
         return at if word(at + 1) == "{" || word(at + 1) == "do" || word(at + 1) == "(" || @tokens.label?(at + 1)
 
         # A local or a call without arguments (`layout = x`, `layout`).
+        name = name.delete_suffix("!")
         code = "#{name} #{plain_text(at + 1, at + 1)}"
         code = "#{name} ::" if word(at + 1) == "::"
         code = "#{name} *x" if word(at + 1) == "*" || word(at + 1) == "**"
@@ -1802,6 +1803,7 @@ module Cybertrain
       def unused_name(macro, slot, line, owner, names)
         what = CONDITIONS.include?(slot) ? "#{macro}_#{slot}" : macro
         tail = Inflector.underscore(owner).split("/").join("__")
+        what = what.delete("!")
         name = "#{what}_l#{line}__#{tail}"
         k = 2
         while names.include?(name)

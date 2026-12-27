@@ -204,6 +204,19 @@ module Cybertrain
       add_validators__rule(Validator.build_all(args, custom.nil? ? Array.new(0) { :base } : custom))
     end
 
+    # {.validates} with `strict: true`: a rule that fails raises
+    # {StrictValidationFailed}.
+    # @param args [Array<Symbol, Hash>] as {.validates} takes them
+    # @return [nil]
+    # @raise [ArgumentError] for an unknown option or a malformed value
+    # @api public
+    def self.validates!(*args)
+      custom = CUSTOM_VALIDATION_KEYS[self.name]
+      built = Validator.build_all(args, custom.nil? ? Array.new(0) { :base } : custom)
+      built.each { |rule| rule.strict! }
+      add_validators__rule(built)
+    end
+
     # The rules of one call, at the end of the list or where the concern
     # being spliced has them; counted as a call of the model's own.
     # @api private
@@ -1850,6 +1863,9 @@ module Cybertrain
     # @raise [StrictValidationFailed] when a `strict: true` rule fails
     # @api public
     def valid?(context = nil)
+      case context
+      when Array then raise ArgumentError, "valid? takes one context; ask for each of them"
+      end
       errors.clear
       @malformed_rejected__cast = false
       ctx = context.nil? ? (new_record? ? :create : :update) : context

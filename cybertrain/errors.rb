@@ -20,20 +20,29 @@ module Cybertrain
       @messages.delete(:base)
     end
 
-    # Adds a message for an attribute; `:base` for the record as a whole.
+    # Adds a message for an attribute; `:base` for the record as a whole. A
+    # Symbol is a key of `errors.messages`, looked up as the rules' own
+    # messages are (`errors.add(:slug, :blank)`); the options fill its
+    # `%{...}`, `count:` picking the plural form too.
     # @example
     #   before_validation { |r| r.errors.add(:base, "Pick a date") if r.starts_on.nil? }
     # @param attr [Symbol]
-    # @param message [String] e.g. `"is taken"`, shown after the humanized
-    #   attribute by {#full_messages}
+    # @param message [String, Symbol] e.g. `"is taken"`, shown after the
+    #   humanized attribute by {#full_messages}
+    # @param options [Hash{Symbol => Object}]
     # @return [nil]
     # @api public
-    def add(attr, message)
+    def add(attr, message, options = {})
+      text = +""
+      case message
+      when Symbol then text << I18n.error_message(@model_key, attr, message, options)
+      else text << message.to_s
+      end
       list = @messages[attr]
       if list.nil?
-        @messages[attr] = [message]
+        @messages[attr] = [text]
       else
-        list << message
+        list << text
       end
       nil
     end

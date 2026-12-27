@@ -210,6 +210,11 @@ test "a callback's block may make locals in every way Ruby has" do
                lines_of("  after_save { |post; found| found = post.log(1); notify(found) }\n")
 end
 
+test "validates! takes a lambda in if: too" do
+  assert_equal ["validates! :title, presence: true, if: :validates_if_l2__post", "validates_if_l2__post(): draft"],
+               lines_of("  validates! :title, presence: true, if: -> { draft }\n")
+end
+
 test "a value beside => is no local" do
   ["post.log a: marks", "post.update \"a\" => marks", "post.update(\"a\" => marks)", "p({ 1 => marks })", "p(post.a/marks)"].each do |call|
     assert_includes lift_refusal("  after_save { |post| #{call} }\n"), "gen finds marks in this block (line 2)"

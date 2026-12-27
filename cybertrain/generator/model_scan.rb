@@ -809,6 +809,11 @@ module Cybertrain
             hidden_def = !line.start_with?("public")
             line = line.sub(ControllerScan::VISIBILITY, "")
           end
+          # `validates! :a, presence: true`, read as `validates`.
+          if line.start_with?("validates! ") || line.start_with?("validates!(")
+            line = "validates#{line[10, line.size - 10]}"
+            code = "validates#{code[10, code.size - 10]}"
+          end
           if class_name != "" && indent > class_indent
             refuse_unread(file, view, lineno, def_indent, skip_indent, def_indent >= 0 ? def_indent : class_indent)
           end
