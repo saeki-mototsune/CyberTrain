@@ -28,5 +28,4 @@ ok   the form builder's methods are those it answers
 ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
-ok   the actions of turbo_stream are those it answers
-31 tests, 730 assertions, 0 failures
+30 tests, 729 assertions, 0 failures

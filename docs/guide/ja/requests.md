@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: efcad12ab7eea8f53be2a66e8c270839b2d5ddbf64206553b9ea7cfc8a8cfad1
+source_sha256: 2238cd2359d480e9349bc9bc6f3e40cd56a69c55a75ea9e3e7733c1112f15327
 ---
 # リクエスト
 
@@ -172,7 +172,7 @@ after_action { |c| c.response.drop_header("Vary") }
 
 `respond_to` がなければ、アクションは `<action>.<format>.erb` があればそれを描画し（`create.turbo_stream.erb`、レイアウトなし、そのフォーマットの Content-Type）、なければ 406 を返します。html では `<action>.html.erb` をレイアウトの中で描画します。アクションは `render json:` で JSON を返します。ブロックの中の `render :edit` は、そのブロックがマッチしたフォーマットのテンプレートを描画します（`format.turbo_stream` の中なら `edit.turbo_stream.erb`）。`render "sessions/new"` は `app/views` の別のディレクトリのテンプレートを描画します。その中で名前だけで描画するパーシャルは、このコントローラーのディレクトリから探します。
 
-コントローラーは `turbo_stream` で Turbo Stream の応答を組み立てます（turbo-rails のビルダー：`replace`、`update`、`append`、`prepend`、`before`、`after` はそれぞれターゲットと、`locals:` 付きの `partial:` か `html:` のどちらかを取り、`remove` もあります）：
+コントローラーは、パッケージ [cybertrain-hotwire](realtime.md#adding-the-package) の `turbo_stream` で Turbo Stream の応答を組み立てます（turbo-rails のビルダー：`replace`、`update`、`append`、`prepend`、`before`、`after` はそれぞれターゲットと、`locals:` 付きの `partial:` か `html:` のどちらかを取り、`remove` もあります）：
 
 ```ruby
 render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count", html: @count.to_s)]

@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 40d29d2e19974cbdad6b5866708c54b4a4685de8552e44975d10ad50c6413dc6
+source_sha256: ca5ea2bd3d4a859ad118305d49067c3c9847433a0af7df590aa0e9225a4c8adc
 ---
 # Переход с Rails
 
@@ -231,7 +231,7 @@ cd shop
 - Классы Active Job становятся классами заданий в `app/jobs`, с `perform_later`, `retry_on` и задачами по расписанию; очередь — таблица в базе данных приложения ([Фоновая работа](background-and-operations.md#background-work)).
 - Классы Action Mailer сохраняют свою форму: `mail(to:, subject:)`, представления, `deliver_later` ([Классы почтовиков](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` становится `Cybertrain::Cache.fetch` со значениями-строками ([Хранилище кеша](background-and-operations.md#the-cache-store)).
-- Рассылки Action Cable и Turbo Streams сохраняют имена хелперов и идут через Server-Sent Events или WebSocket ([Реальное время](realtime.md)).
+- Рассылки Action Cable и Turbo Streams находятся в пакете cybertrain-hotwire, сохраняют имена хелперов и идут через Server-Sent Events или WebSocket ([Реальное время](realtime.md)).
 - Вызовы `Net::HTTP` и Faraday становятся `Cybertrain::HttpClient` ([Исходящий HTTP](external-services.md#outbound-http)).
 
 `has_one_attached`, `has_many_attached` и `has_rich_text` читают и пишут таблицы Active Storage и Action Text из Rails и файлы, которые сохранила дисковая служба или служба S3 Rails ([Прикреплённые файлы и форматированный текст](attachments.md)); почтовые ящики Action Mailbox и его relay-ingress переносятся на таблице Rails ([Приём почты](external-services.md#receiving-e-mail)).

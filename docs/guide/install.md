@@ -225,7 +225,8 @@ from there, from `cybertrain new` to `cybertrain build`.
   differently ([Compare the answers](migrating-from-rails.md#compare-the-answers)).
 - `cybertrain update [VERSION] [--skip-test]` moves the application to this
   command's release: it edits `spin.toml`, `spin.lock`, the `Dockerfile`
-  and the CI workflow, then relocks and runs the tests, compiled; `--skip-test` makes
+  and the CI workflow, adds a package that the release moved a part of the
+  framework into when the application uses it, then relocks and runs the tests, compiled; `--skip-test` makes
   the edits only; `VERSION` names another release to move to
   ([Upgrading](upgrading.md#change-the-version)).
 - `cybertrain importmap pin NAME[@VERSION] [--download]` pins the npm package

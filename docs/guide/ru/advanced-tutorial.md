@@ -1,5 +1,5 @@
 ---
-source_sha256: 237b1ee81b0f4501e10c4755d2aa06226b3a9be18e8c496da0c3c6809be1d974
+source_sha256: 4a8dbcea4caee23fb6dd11255a44858a1b847caed2b288f7edce7b0416793d74
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -141,18 +141,27 @@ end
 > [!WHY]
 > Комментарий, отправленный в одном браузере, должен появиться на каждой
 > открытой странице этой статьи без перезагрузки. Как и в приложении на
-> Rails 8, это Turbo Streams, и ничего не нужно ни устанавливать, ни запускать
-> рядом с сервером.
+> Rails 8, это Turbo Streams. Это пакет, который компилируется вместе с
+> приложением, и рядом с сервером ничего не нужно запускать.
 
 ### Подключение Turbo
 
+Turbo Streams — это пакет cybertrain-hotwire. Добавьте его и запустите
+генератор, который в нём есть:
+
+```shell терминал — blog/
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain generate hotwire
+```
+
 `cybertrain new` записал в `config/importmap.rb` только пин `application` и оставил
 `import "@hotwired/turbo"` закомментированным в
-`app/javascript/application.js`. Добавьте пин Turbo и раскомментируйте импорт:
+`app/javascript/application.js`. Генератор добавляет пин последнего Turbo и
+раскомментирует импорт:
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/+esm"
 ```
 
 ```javascript app/javascript/application.js
@@ -163,9 +172,10 @@ import "@hotwired/turbo"
 `import "application"`, так что теперь Turbo работает на каждой странице
 ([Import map](assets.md#the-import-map)).
 
-Серверная часть Turbo Streams — подсистема: раскомментируйте её строку
-под строкой ядра в `bin/blog.rb` и ту же строку в `bin/db.rb`. Без неё `spin run gen`
-остановится на `turbo_stream_from` ниже и назовёт нужную строку.
+Серверная часть Turbo Streams — подсистема: генератор раскомментирует её
+строку под строкой ядра в `bin/blog.rb` и ту же строку в `bin/db.rb`. Без неё
+`spin run gen` остановится на `turbo_stream_from` ниже и назовёт нужную строку и
+пакет.
 
 ```ruby bin/blog.rb (фрагмент)
 require "cybertrain/core"

@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 40d29d2e19974cbdad6b5866708c54b4a4685de8552e44975d10ad50c6413dc6
+source_sha256: ca5ea2bd3d4a859ad118305d49067c3c9847433a0af7df590aa0e9225a4c8adc
 ---
 # Rails からの移行
 
@@ -231,7 +231,7 @@ Rails の SQLite データベースを新しいアプリケーションのデー
 - Active Job のクラスは、`app/jobs` のジョブクラスになり、`perform_later`、`retry_on`、定期タスクが使えます。キューはアプリケーションのデータベースのテーブルです（[バックグラウンド処理](background-and-operations.md#background-work)）。
 - Action Mailer のクラスは同じ形のままです：`mail(to:, subject:)`、ビュー、`deliver_later`（[メーラークラス](external-services.md#mailer-classes)）。
 - `Rails.cache.fetch` は `Cybertrain::Cache.fetch` になり、値は String です（[キャッシュストア](background-and-operations.md#the-cache-store)）。
-- Action Cable と Turbo Streams のブロードキャストは、ヘルパーの名前はそのままで、Server-Sent Events か WebSocket の上で動きます（[リアルタイム](realtime.md)）。
+- Action Cable と Turbo Streams のブロードキャストは、パッケージ cybertrain-hotwire にあり、ヘルパーの名前はそのままで、Server-Sent Events か WebSocket の上で動きます（[リアルタイム](realtime.md)）。
 - `Net::HTTP` と Faraday の呼び出しは `Cybertrain::HttpClient` になります（[外向きの HTTP](external-services.md#outbound-http)）。
 
 `has_one_attached`、`has_many_attached`、`has_rich_text` は Rails の Active Storage と Action Text のテーブル、そして Rails のディスクサービスや S3 サービスが保存したファイルをそのまま読み書きします（[添付ファイルとリッチテキスト](attachments.md)）。Action Mailbox のメールボックスとリレーのイングレスも Rails のテーブルのまま移せます（[メールを受け取る](external-services.md#receiving-e-mail)）。

@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: af205686a46cd0461981edaf01b111c2a7850ab134a466c48f5aea9591ad84bb
+source_sha256: 2b87863d4210176adceab27fd590ac5ae3968b095b36c73d34aab6a5027b16d8
 ---
 # 测试应用
 
@@ -107,10 +107,10 @@ CRuby 无法运行测试时，`cybertrain test` 输出一行原因 `preview unav
 | `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
 | `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
 | `cybertrain/mailer/later` | 上面两行的，以及 `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
-| `cybertrain/streams` | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
+| `cybertrain/streams`，来自软件包 [cybertrain-hotwire](realtime.md#adding-the-package) | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
 | `cybertrain/telemetry` | `Test::TelemetryReceiver` |
 
-测试用到某个辅助方法却没有相应的行时，会在编译任何东西之前被拒绝：`test/models/user_test.rb:9: assert_emails needs require "cybertrain/mailer" in bin/blog.rb`。基于 `cybertrain` 的应用拥有全部辅助方法；`bin/<app>.rb` 中没有 gen 能读到的框架入口行的应用也是如此。
+测试用到某个辅助方法却没有相应的行时，会在编译任何东西之前被拒绝：`test/models/user_test.rb:9: assert_emails needs require "cybertrain/mailer" in bin/blog.rb`。基于 `cybertrain` 的应用拥有除 `cybertrain/streams` 之外的全部辅助方法（后者还需要自己的那一行）；`bin/<app>.rb` 中没有 gen 能读到的框架入口行的应用也是如此。
 
 除非 `config/app.rb` 自己设置了同样的东西，程序会像 Rails 那样准备测试环境：关闭防伪造保护，请求日志不输出（级别 `:none`，仍会写出错误行），日志行为文本（不读取导出的 `CYBERTRAIN_LOG_FORMAT`），不向收集器发送错误报告（导出的 `CYBERTRAIN_TELEMETRY_DSN` 会被清空），邮件保存在 `Mailer.deliveries` 中（`:test`），关闭 `force_ssl`（测试时不读取变量 `CYBERTRAIN_MAIL_DELIVERY_METHOD` 和 `CYBERTRAIN_FORCE_SSL`，即使它们的值无效），上传的文件写入 `tmp/test_uploads/`，每次运行时清空，并且不做主机检查，也不使用文件的源（导出的 `CYBERTRAIN_HOSTS` 或 `CYBERTRAIN_FILES_ORIGIN` 不会打开它们）。`*_url` 辅助方法的主机 `www.example.com` 始终是允许的主机。
 

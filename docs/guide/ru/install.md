@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 9a5ba638a5e5db8bb4a292d44e45cc6d3e94ec547ba5338a464481b6112444a4
+source_sha256: c2fa867aaf2459c87b6a2663b568c52a779a8b38d8d50ea9a0ba0a48f832215e
 ---
 # Установка
 
@@ -228,7 +228,8 @@ cybertrain doctor
   ([Сравнить ответы](migrating-from-rails.md#compare-the-answers)).
 - `cybertrain update [VERSION] [--skip-test]` переводит приложение на релиз этой
   команды: правит `spin.toml`, `spin.lock`, `Dockerfile` и workflow CI,
-  затем перефиксирует зависимости и запускает тесты скомпилированными; `--skip-test` только
+  добавляет пакет, в который релиз вынес часть фреймворка, если приложение
+  ею пользуется, затем перефиксирует зависимости и запускает тесты скомпилированными; `--skip-test` только
   вносит правки, а `VERSION` называет другой релиз, на который нужно
   перейти ([Обновление](upgrading.md#change-the-version)).
 - `cybertrain importmap pin NAME[@VERSION] [--download]` закрепляет npm-пакет

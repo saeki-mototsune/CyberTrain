@@ -1,5 +1,5 @@
 ---
-source_sha256: 237b1ee81b0f4501e10c4755d2aa06226b3a9be18e8c496da0c3c6809be1d974
+source_sha256: 4a8dbcea4caee23fb6dd11255a44858a1b847caed2b288f7edce7b0416793d74
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -107,15 +107,22 @@ end
 ## 用 Turbo 实时推送评论
 
 > [!WHY]
-> 在一个浏览器中发表的评论，应该无需刷新就出现在所有打开着这篇文章的页面上。和 Rails 8 应用一样，这靠的是 Turbo Streams，而且除了服务器之外，没有任何东西需要安装或启动。
+> 在一个浏览器中发表的评论，应该无需刷新就出现在所有打开着这篇文章的页面上。和 Rails 8 应用一样，这靠的是 Turbo Streams。它是一个编译进应用的软件包，除了服务器之外，没有任何东西需要启动。
 
 ### 加载 Turbo
 
-`cybertrain new` 写出的 `config/importmap.rb` 只有 `application` 这一个 pin，并把 `app/javascript/application.js` 中的 `import "@hotwired/turbo"` 留成了注释。添加 Turbo 的 pin，并取消 import 的注释：
+Turbo Streams 就是软件包 cybertrain-hotwire。添加它，并运行它自带的生成器：
+
+```shell 终端 — blog/
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain generate hotwire
+```
+
+`cybertrain new` 写出的 `config/importmap.rb` 只有 `application` 这一个 pin，并把 `app/javascript/application.js` 中的 `import "@hotwired/turbo"` 留成了注释。生成器会添加最新版 Turbo 的 pin，并取消 import 的注释：
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/+esm"
 ```
 
 ```javascript app/javascript/application.js
@@ -124,7 +131,7 @@ import "@hotwired/turbo"
 
 布局中的 `javascript_importmap_tags` 会写出 import map 和 `import "application"`，所以现在每个页面都会运行 Turbo（[import map](assets.md#the-import-map)）。
 
-Turbo Streams 的服务器端是一个子系统：在 `bin/blog.rb` 中取消注释核心那一行下面它的那一行，并在 `bin/db.rb` 中取消注释同样的一行。没有它，`spin run gen` 会停在下面的 `turbo_stream_from` 处，并指出需要的那一行。
+Turbo Streams 的服务器端是一个子系统：生成器会在 `bin/blog.rb` 中取消注释核心那一行下面它的那一行，并在 `bin/db.rb` 中取消注释同样的一行。没有它，`spin run gen` 会停在下面的 `turbo_stream_from` 处，并指出需要的那一行和软件包。
 
 ```ruby bin/blog.rb（节选）
 require "cybertrain/core"

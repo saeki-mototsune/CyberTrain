@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: efcad12ab7eea8f53be2a66e8c270839b2d5ddbf64206553b9ea7cfc8a8cfad1
+source_sha256: 2238cd2359d480e9349bc9bc6f3e40cd56a69c55a75ea9e3e7733c1112f15327
 ---
 # Requêtes
 
@@ -177,7 +177,7 @@ after_action { |c| c.response.drop_header("Vary") }
 
 Sans `respond_to`, une action rend `<action>.<format>.erb` quand il existe (`create.turbo_stream.erb`, sans layout, avec le type de contenu du format) et répond 406 sinon&nbsp;; pour le html, elle rend `<action>.html.erb` dans le layout. Une action répond en JSON avec `render json:`. Dans un bloc, `render :edit` rend le template du format que ce bloc a retenu (`edit.turbo_stream.erb` dans `format.turbo_stream`). `render "sessions/new"` rend un template d’un autre répertoire de `app/views`&nbsp;; un partial qu’il rend par un nom seul est cherché dans le répertoire de ce contrôleur.
 
-Un contrôleur construit des réponses Turbo Stream avec `turbo_stream` (le constructeur de turbo-rails&nbsp;: `replace`, `update`, `append`, `prepend`, `before`, `after`, chacun avec une cible et l’un de `partial:` avec `locals:` ou `html:`, et `remove`)&nbsp;:
+Un contrôleur construit des réponses Turbo Stream avec `turbo_stream`, du paquet [cybertrain-hotwire](realtime.md#adding-the-package) (le constructeur de turbo-rails&nbsp;: `replace`, `update`, `append`, `prepend`, `before`, `after`, chacun avec une cible et l’un de `partial:` avec `locals:` ou `html:`, et `remove`)&nbsp;:
 
 ```ruby
 render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count", html: @count.to_s)]

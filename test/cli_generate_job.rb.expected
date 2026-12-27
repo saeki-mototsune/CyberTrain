@@ -164,6 +164,15 @@ insert config/deploy.yml (the worker role, uncommented)
 next:
   cybertrain test        # test/jobs/audit_job_test.rb among the others
 ok   an app that requires "cybertrain" gets no line
+identical bin/mall.rb (require "cybertrain" loads cybertrain/jobs)
+identical bin/db.rb (require "cybertrain" loads cybertrain/jobs)
+insert bin/mall.rb (require "cybertrain/streams")
+insert bin/db.rb (require "cybertrain/streams")
+identical bin/mall.rb (require "cybertrain/streams")
+identical bin/db.rb (require "cybertrain/streams")
+identical bin/mall.rb (require "cybertrain" loads cybertrain/net/tls)
+identical bin/db.rb (require "cybertrain" loads cybertrain/net/tls)
+ok   an app that requires "cybertrain" gets the line of a package's subsystem, once
 identical app/jobs/send_digest_job.rb
 identical test/jobs/send_digest_job_test.rb
 identical bin/shop.rb (require "cybertrain/jobs")
@@ -211,4 +220,4 @@ error: bad --retry 'TimeoutError:60:0': use Klass:wait:attempts (wait in seconds
 error: bad --retry 'timeout:60:3': use Klass:wait:attempts (wait in seconds or polynomially_longer, attempts 1 or more)
 error: ./config/routes.rb not found: run this inside a cybertrain app
 ok   bad names, bad --retry values and usage are rejected
-10 tests, 47 assertions, 0 failures
+11 tests, 54 assertions, 0 failures

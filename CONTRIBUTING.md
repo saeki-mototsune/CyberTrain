@@ -864,6 +864,7 @@ change in someone else's code arrives as a pull request, not as a surprise:
 | spinel-http, the HTTP layer | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-http release ([Working on spinel-http](#working-on-spinel-http)) |
 | spinel-mysql, the MySQL driver | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-mysql release ([spinel-mysql](#spinel-mysql)) |
 | spinel-telemetry, the error reports' sender | `ref` (a `vX.Y.Z` tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-telemetry release ([spinel-telemetry](#spinel-telemetry)) |
+| cybertrain-hotwire, the Turbo Streams, which the examples depend on and the framework does not | `ref` in the `spin.toml` of `examples/blog` and `examples/chat`, the commit in their `spin.lock`; for applications `FeatureCatalog::PACKAGES` (`cybertrain/feature_catalog.rb`) and the commands in `docs/guide` | By hand, in all of them, after a cybertrain-hotwire release |
 | Gems a workflow installs (`yard`, `kramdown`, `kramdown-parser-gfm`, `rouge`, `kamal`) | `-v "~> X.Y"`: a fixed minor, the newest patch | By hand, in every workflow that installs the gem and in [docs/guide/README.md](docs/guide/README.md) |
 | `@modelcontextprotocol/client`, the MCP client of the end-to-end leg `auth-agent-tokens` | The exact version in [script/e2e.d/mcp_client/package.json](script/e2e.d/mcp_client/package.json), its dependencies with their checksums in the `package-lock.json` beside it | By hand (`npm install --package-lock-only --save-exact` in that directory), with the version that [docs/guide/agents.md](docs/guide/agents.md) and its translations name |
 | `prism`, for building Spinel | The exact version Spinel's Makefile names | With Spinel |
@@ -953,6 +954,10 @@ A change reaches cybertrain in two steps:
    git diff spin.lock             # the new commit under [lock.spinel-http]
    ```
 
+   Write the new `[lock.spinel-http]` table into `examples/blog/spin.lock` and
+   `examples/chat/spin.lock` too: spin reads an application's own lock and no
+   other, and `script/gate` checks that these repeat the framework's pins.
+
    cybertrain's CI then builds and tests the framework and the example
    application against that commit. Applications get it with the next
    cybertrain release, when they relock
@@ -1025,7 +1030,8 @@ before the gem is pushed:
    give it the new version and, to move to another Spinel release, the new
    `Cybertrain::SPINEL_TAG`. It runs
    [script/bump-version](script/bump-version), which also moves
-   `SPINEL_TAG` in `ci.yml` and the numbers the tests expect. It needs the
+   `SPINEL_TAG` in `ci.yml`, the framework's version in the examples'
+   `spin.lock` and the numbers the tests expect. It needs the
    repository secret `RELEASE_PR_TOKEN` (a fine-grained personal access
    token for this repository with Contents, Pull requests and Workflows:
    read and write; Workflows because a Spinel bump changes `ci.yml`): a

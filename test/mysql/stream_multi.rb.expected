@@ -1,2 +1,0 @@
-ok   every committed broadcast of 3 writer processes is delivered once, in id order
-1 tests, 8 assertions, 0 failures

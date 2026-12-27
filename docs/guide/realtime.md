@@ -7,6 +7,28 @@ Push changes to open pages without a reload: Turbo Streams over Server-Sent
 Events or WebSocket, a broadcast from an action, a job or a feed, and the same
 streams for your own JavaScript.
 
+## Adding the package
+
+Broadcasts, the stream endpoint and the stream helpers are in the spin
+package [cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-hotwire).
+Add it to the application and run its generator:
+
+```shell terminal — the app's directory
+cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0
+cybertrain generate hotwire
+```
+
+The generator adds `require "cybertrain/streams"` to `bin/<app>.rb` and
+`bin/db.rb`, pins Turbo and imports it ([Turbo Streams](#turbo-streams)), and
+leaves what is there already as it is. `require "cybertrain"` and
+`require "cybertrain/mysql"` do not load the streams, so the line stands beside
+them too. Without it `spin run gen` stops at the first `turbo_stream_from` and
+names the line and the package ([Subsystems](how-it-works.md#subsystems)).
+
+An application needs no package for `turbo_frame_tag`, `dom_id`,
+`format.turbo_stream`, `render turbo_stream:` or
+[streaming from an action](#streaming-from-an-action).
+
 ## How a broadcast reaches a page
 
 A page subscribes to one or more named streams; anything in the application
@@ -46,16 +68,10 @@ endpoint. `config.stream_path = ""` turns the whole feature off.
 
 [Turbo](https://turbo.hotwired.dev) updates a page from
 `<turbo-stream action="append" target="comments">` elements, the way Rails 8
-applications do. Load Turbo through the import map: pin it with
-`cybertrain importmap pin @hotwired/turbo` (or add the `pin` line to
-`config/importmap.rb` yourself) and uncomment `import "@hotwired/turbo"` in
-`app/javascript/application.js`, which `cybertrain new` writes commented out
-([The import map](assets.md#the-import-map)), and subscribe a page with
-`turbo_stream_from`.
-Broadcasts, the stream endpoint and the stream helpers need
-`require "cybertrain/streams"` in `bin/<app>.rb` and `bin/db.rb`; without
-it `spin run gen` stops at the first `turbo_stream_from` and names the
-line ([Subsystems](how-it-works.md#subsystems)):
+applications do. `cybertrain generate hotwire` loads Turbo through the import
+map ([The import map](assets.md#the-import-map)): it pins the latest release,
+as `cybertrain importmap pin @hotwired/turbo` does, and uncomments the import
+that `cybertrain new` wrote. Then subscribe a page with `turbo_stream_from`:
 
 ```ruby config/importmap.rb
 pin "application"
@@ -249,7 +265,8 @@ An action can keep its own response open, as Rails' `ActionController::Live`
 does: `stream` runs the block after the action, on the connection's thread,
 and gives it the socket as a `Cybertrain::Sink`. `stream` and the `Sink` are
 in the core; `Cybertrain::SSE`, which the example uses, comes with
-`require "cybertrain/streams"`, and an application without that line requires
+`require "cybertrain"` and with `require "cybertrain/streams"`, and an
+application on `cybertrain/core` without the streams' line requires
 `cybertrain/http/sse` itself.
 
 ```ruby app/controllers/reports_controller.rb (excerpt)

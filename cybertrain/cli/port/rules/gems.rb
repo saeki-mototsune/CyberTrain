@@ -74,7 +74,9 @@ module Cybertrain
         gems %w[rails], :rewrite, :L, "CyberTrain", moving
         gems %w[importmap-rails], :rewrite, :S,
              "built in; files that gems supplied go into vendor/javascript", assets
-        gems %w[turbo-rails], :rewrite, :S, "pin `@hotwired/turbo`; the helpers keep their names", assets
+        gems %w[turbo-rails], :rewrite, :S,
+             "the package `cybertrain-hotwire`, then `cybertrain generate hotwire`, which pins `@hotwired/turbo`; " \
+             "the helpers keep their names", assets
         gems %w[stimulus-rails], :rewrite, :S, "pin Stimulus and its loader", assets
         gems %w[jbuilder active_model_serializers jsonapi-serializer blueprinter alba oj rabl], :rewrite, :M,
              "`render json:` with a Hash", requests
