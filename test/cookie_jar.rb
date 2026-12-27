@@ -284,8 +284,8 @@ def cookie_sent(options, host = "app.example.com")
   response.cookies[0].to_s
 end
 
-def cookie_error(options)
-  cookie_sent(options)
+def cookie_error(options, host = "app.example.com")
+  cookie_sent(options, host)
   "nothing"
 rescue StandardError => e
   "#{e.class.name}: #{e.message}"
@@ -383,11 +383,20 @@ test "domain: request.host never raises for the Host a client sent" do
   base = "x=1; Path=/; HttpOnly; SameSite=Lax"
   assert_equal "#{base}; Domain=my_app.example.com", cookie_sent({ value: "1", domain: "my_app.example.com" }, "my_app.example.com")
   assert_equal "#{base}; Domain=example.com", cookie_sent({ value: "1", domain: :all }, "my_app.example.com")
-  ["x;y.com", "x y.com", "[::1]", "a%b", "a,b"].each do |host|
+  ["x;y.com", "x y.com", "[::1]", "a%b", "a,b", ".x;y", "..x;y", "x;y.", ".x;y."].each do |host|
     assert_equal base, cookie_sent({ value: "1", domain: host }, host)
     assert_equal base, cookie_sent({ value: "1", domain: ".#{host}" }, host)
     assert_equal base, cookie_sent({ value: "1", domain: [host] }, host)
   end
+  ["a.b;c.com", "b;c.com", "a.b;c.com.", ".x;y", "a.b.c;d", "a..b;c"].each do |host|
+    request = Cybertrain::Request.new("GET", "/", { "host" => host }, "")
+    assert_equal base, cookie_sent({ value: "1", domain: request.domain }, request.host)
+    assert_equal base, cookie_sent({ value: "1", domain: ".#{request.domain}" }, request.host)
+    assert_equal base, cookie_sent({ value: "1", domain: [request.domain] }, request.host)
+  end
+  # The application's own mistake stays one.
+  assert_equal "ArgumentError: cookies: domain: \"b;c.org\" is not a domain name",
+               cookie_error({ value: "1", domain: "b;c.org" }, "a.b;c.com")
 end
 
 test "a domain that is no name is refused, and so is a Proc" do

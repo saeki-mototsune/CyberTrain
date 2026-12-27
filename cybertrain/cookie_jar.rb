@@ -332,8 +332,9 @@ module Cybertrain
     end
 
     # "; Domain=example.com" for a `domain:`, "" for none.
-    # The request's host is none either where it is no name: the client wrote
-    # it, and `domain: request.host` is no error of the application's.
+    # The request's host, or a part of it, is none either where it is no name:
+    # the client wrote it, and `domain: request.host` and `request.domain` are
+    # no error of the application's.
     # @raise [ArgumentError] for a name with anything but letters, digits,
     #   "-", "_" and "." in it, and for another kind of value
     # @api private
@@ -352,9 +353,10 @@ module Cybertrain
         raise ArgumentError, message
       end
       return "" if name.empty?
-      return "" if name.delete_prefix(".") == @host && !CookieJar.domain_name?(@host)
 
       unless CookieJar.domain_name?(name)
+        return "" if @host.include?(name.delete_prefix("."))
+
         message = "cookies: domain: #{name.inspect} is not a domain name"
         raise ArgumentError, message
       end
