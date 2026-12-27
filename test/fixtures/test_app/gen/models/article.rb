@@ -6,7 +6,6 @@ class ArticleRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Article.new }
   def record_column_names = Article.column_names
   def same_relation = ArticleRelation.new(@table)
-  def create_record(attrs) = Article.create(attrs)
   def build_record(attrs) = Article.new(attrs)
   def record_class_name = "Article"
   def check_include(path) = ArticleRelation.check_include_path(path)
@@ -65,6 +64,27 @@ class ArticleRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "author" then "author_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "author" then ["User"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "author" then "users"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -108,6 +128,7 @@ class ArticleRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("articles", ArticleRelation.new("articles"))
 
 class Article < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -119,7 +140,19 @@ class Article < Cybertrain::Model
   def model_name = "Article"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("article", attr)
 
-  attr_writer :title, :body, :author_id, :published, :published_at, :price, :created_at, :updated_at
+  attr_writer :title, :body, :author_id, :published, :price
+
+  def published_at=(value)
+    write_attribute(:published_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def title
     require_attribute!("title")
@@ -621,9 +654,9 @@ class Article < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("articles", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("articles", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def author

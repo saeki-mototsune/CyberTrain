@@ -453,14 +453,30 @@ test "only a Hash is attributes: a list or a String would let the client pick wh
   assert_equal "Safe", post.reload.title
 end
 
-test "a level, a list or a file is no bind of a SQL fragment" do
+test "a level or a file is no bind of a SQL fragment; a list is one of IN (?)" do
   Post.create!(title: "Safe")
   level = sent("a[x]=1")[:a]
   assert_raises("ArgumentError") { Post.where("title <> ?", level) }
-  assert_raises("ArgumentError") { Post.where("id < ?", sent("a[]=1")[:a]) }
+  assert_raises("ArgumentError") { Post.where("title <> :t", t: level) }
+  assert_raises("ArgumentError") { Post.where("title <> :x", level) }
+  assert_raises("ArgumentError") { Post.where(["title <> ?", level]) }
+  assert_raises("ArgumentError") { Post.where.not("title = ?", level) }
+  assert_raises("ArgumentError") { Post.where("title NOT IN (?)", sent("a[][x]=1")[:a]) }
+  assert_raises("ArgumentError") { Post.where("title NOT IN (?)", [png("x.png")]) }
+  assert_raises("ArgumentError") { Post.delete_by("title <> ?", level) }
+  assert_raises("ArgumentError") { Post.sanitize_sql_array(["title <> ?", level]) }
+  assert_raises("ArgumentError") { Post.having_sql("COUNT(*) > ?", [level]) }
+  assert_raises("ArgumentError") { Post.where(title: "Safe").update_all(["title = ?", level]) }
+  assert_raises("ArgumentError") { Post.where(title: "Safe").update_all_sql("title = ?", [level]) }
+  assert_raises("ArgumentError") { Post.where(title: "Safe").update_all_sql("title = ?", [png("x.png")]) }
   assert_raises("ArgumentError") { Post.where("title <> ?", png("x.png")) }
   assert_raises("ArgumentError") { Post.where("title <> ?", sent("p[a][x]=1").require(:p).permit(a: [:x])[:a]) }
   assert_raises("ArgumentError") { Post.where_sql("title <> ?", [{ "x" => "1" }]) }
+  names = sent("a[]=Safe&a[]=zz")[:a]
+  safe = Post.where(title: "Safe").count
+  assert_equal safe, Post.where("title IN (?)", names).count
+  assert_equal safe, Post.where("title IN (:names)", names: names).count
+  assert_equal 1, Post.where("title = :title", sent("title=Safe&x=1").permit(:title)).limit(1).to_a.size
 end
 
 test "find, find_by and where with whatever a client sent: no crash, no wider query" do
@@ -470,7 +486,9 @@ test "find, find_by and where with whatever a client sent: no crash, no wider qu
   Post.create!(title: "b")
   assert_equal a.id, Post.find(sent("id=#{a.id}")[:id]).id
   list = sent("id[]=#{a.id}&t[]=a&t[]=zz")
-  assert_raises("RecordNotFound") { Post.find(list[:id]) }
+  # As in Rails, a list of ids finds a list of records.
+  assert_equal [a.id], Post.find(list[:id]).map { |post| post.id }
+  assert_raises("RecordNotFound") { Post.find(sent("id[]=#{a.id}&id[]=0")[:id]) }
   assert_equal a.id, Post.find_by(id: list[:id]).id
   assert_equal 1, Post.where(title: list[:t]).count
   level = sent("id[x]=#{a.id}&t[x]=a&r[][x]=a")
@@ -484,6 +502,126 @@ test "find, find_by and where with whatever a client sent: no crash, no wider qu
   assert_equal 0, Post.where(title: sent("t=")[:none]).count
   assert_nil Post.find_by(id: png("x.png"))
   assert_raises("RecordNotFound") { Post.find(nil) }
+  assert_raises("RecordNotFound") { Post.find(png("x.png")) }
+  assert_raises("RecordNotFound") { Post.find(sent("id[][x]=1")[:id]) }
+end
+
+test "a level, records or a file as a condition match no row, in every method that takes one" do
+  Comment.where("1 = 1").delete_all
+  Post.where("1 = 1").delete_all
+  a = Post.create!(title: "a")
+  b = Post.create!(title: "b")
+  comment = Comment.create!(post_id: a.id, body: "c")
+  bad = Cybertrain::Params.new
+  bad[:level] = sent("x=a")
+  bad[:records] = [sent("x=a")]
+  bad[:file] = png("x.png")
+  bad[:files] = [png("x.png")]
+  bad.keys.each do |kind|
+    value = bad[kind]
+    counts = [
+      Post.where(title: value).count, Post.where.not(title: value).count, Post.where(id: a.id).rewhere(id: value).count,
+      Post.merge(where: { title: value }).count, Post.merge(Post.where(title: value)).count,
+      Post.where("posts.title" => value).count, Post.where.not("posts.title" => value).count,
+      Comment.where(post: value).count, Comment.where.not(post: value).count,
+      Comment.joins(:post).where(post: { title: value }).count, Comment.joins(:post).where.not(post: { title: value }).count,
+      Comment.joins(:post).where("posts.title" => value).count,
+      Post.delete_by(title: value), Post.destroy_by(id: value).size, Post.delete(value),
+      Post.where(title: value).update_all(title: "gone"), Comment.increment_counter(:post_id, value),
+      Comment.update_counters(value, post_id: 1), Post.in_order_of(:title, kind.end_with?("s") ? value : [value]).count
+    ]
+    assert_equal "#{kind} #{Array.new(counts.size) { 0 }}", "#{kind} #{counts}"
+    refute Post.exists?(title: value), kind
+    assert_nil Post.find_by(title: value)
+    assert_raises("RecordNotFound") { Post.find_sole_by(title: value) }
+    assert_raises("RecordNotFound") { Post.find_by!(title: value) }
+    assert_raises("RecordNotFound") { Post.destroy(value) }
+    assert_raises("ArgumentError") { Post.excluding(value) }
+    # The id is asked for, and no record can have it.
+    assert_raises("ArgumentError") { Post.find_or_create_by(id: value) }
+    assert_raises("ArgumentError") { Post.find_or_initialize_by(id: value) }
+    assert_raises("ArgumentError") { Post.where(id: value).update_all({}) }
+  end
+  assert_equal 0, Post.where(id: sent("n[x]=1")[:n]..).count
+  assert_raises("RecordNotFound") { Post.update(sent("id[x]=1")[:id], title: "x") }
+  assert_raises("ArgumentError") { Post.update(sent("id[]=#{a.id}")[:id], title: "x") }
+  assert_raises("ArgumentError") { Post.in_order_of(:title, sent("t[a]=1")[:t]) }
+  assert_equal ["a", "b"], Post.order(:id).to_a.map { |post| post.title }
+  assert_equal [a.id, b.id], Post.order(:id).ids
+  assert_equal a.id, comment.reload.post_id
+end
+
+test "the finders and writers under Rails' names take permitted parameters" do
+  Comment.where("1 = 1").delete_all
+  Post.where("1 = 1").delete_all
+  attrs = sent("title=T&admin=1").permit(:title)
+  post = Post.find_or_create_by!(attrs)
+  assert_equal "T", post.title
+  assert_equal post.id, Post.find_or_create_by!(attrs).id
+  assert_equal post.id, Post.find_sole_by(attrs).id
+  assert_equal 1, Post.where(title: "zz").rewhere(attrs).count
+  assert_equal 1, Post.merge(where: attrs).count
+  assert_equal 0, Post.where.not(attrs).count
+  assert_equal "A", Post.create_or_find_by(attrs.merge(title: "A")).title
+  assert_equal "B", Post.create_or_find_by!(attrs.merge(title: "B")).title
+  assert_equal "C", Post.where(title: "none").first_or_create(attrs.merge(title: "C")).title
+  assert_equal "D", Post.where(title: "none").first_or_create!(attrs.merge(title: "D")).title
+  assert_equal "E", Post.where(title: "none").first_or_initialize(attrs.merge(title: "E")).title
+  assert_equal "U", Post.update(post.id, attrs.merge(title: "U")).title
+  assert_equal 1, Post.insert(attrs.merge(title: "I")).size
+  assert_equal 1, Post.insert!(attrs.merge(title: "J")).size
+  assert_equal 1, Post.upsert_all([attrs.merge(title: "K")]).size
+  Post.upsert(attrs.merge(id: post.id, title: "V"))
+  assert_equal "V", post.reload.title
+  assert_equal ["V", "A", "B", "C", "D", "I", "J", "K"], Post.order(:id).to_a.map { |each| each.title }
+  assert_equal 1, Post.delete_by(sent("title=I&x=1").permit(:title))
+  assert_equal 1, Post.destroy_by(sent("title=J&x=1").permit(:title)).size
+  assert_equal 1, Post.where(sent("title=V").permit!).count
+  assert_equal "P", Post.find_or_create_by(sent("title=P").permit!).title
+end
+
+test "and refuse unpermitted ones, a list and a String" do
+  p = sent("post[title]=T&list[]=title&list[]=id&text=title&none=")
+  raw = p[:post]
+  post = Post.create!(title: "Safe")
+  count = Post.count
+  assert_raises("ForbiddenAttributesError") { Post.find_or_create_by!(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.create_or_find_by(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.create_or_find_by!(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.where(title: "none").first_or_create(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.where(title: "none").first_or_create!(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.where(title: "none").first_or_initialize(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.update(post.id, raw) }
+  assert_raises("ForbiddenAttributesError") { Post.insert(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.insert!(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.upsert(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.upsert(raw, unique_by: :id) }
+  assert_raises("ForbiddenAttributesError") { Post.upsert_all([raw]) }
+  assert_raises("ForbiddenAttributesError") { Post.where(id: post.id).update_counters(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.update_counters(post.id, raw) }
+  assert_raises("ForbiddenAttributesError") { Post.find_by!(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.find_sole_by(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.delete_by(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.destroy_by(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.where(id: post.id).rewhere(raw) }
+  assert_raises("ForbiddenAttributesError") { Post.merge(where: raw) }
+  assert_raises("ArgumentError") { Post.merge(raw) }
+  [p[:list], p[:text]].each do |given|
+    assert_raises("ArgumentError") { Post.find_or_create_by!(given) }
+    assert_raises("ArgumentError") { Post.create_or_find_by(given) }
+    assert_raises("ArgumentError") { Post.create_or_find_by!(given) }
+    assert_raises("ArgumentError") { Post.where(title: "none").first_or_create(given) }
+    assert_raises("ArgumentError") { Post.where(title: "none").first_or_create!(given) }
+    assert_raises("ArgumentError") { Post.where(title: "none").first_or_initialize(given) }
+    assert_raises("ArgumentError") { Post.update(post.id, given) }
+    assert_raises("ArgumentError") { Post.insert(given) }
+    assert_raises("ArgumentError") { Post.insert!(given) }
+    assert_raises("ArgumentError") { Post.upsert(given) }
+    assert_raises("ArgumentError") { Post.upsert_all([given]) }
+    assert_raises("ArgumentError") { Post.where(id: post.id).update_counters(given) }
+  end
+  assert_equal count, Post.count
+  assert_equal "Safe", post.reload.title
 end
 
 test "a value of another kind given to one attribute is its text, never an error" do

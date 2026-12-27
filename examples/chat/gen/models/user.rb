@@ -6,7 +6,6 @@ class UserRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { User.new }
   def record_column_names = User.column_names
   def same_relation = UserRelation.new(@table)
-  def create_record(attrs) = User.create(attrs)
   def build_record(attrs) = User.new(attrs)
   def record_class_name = "User"
   def check_include(path) = UserRelation.check_include_path(path)
@@ -77,6 +76,17 @@ class UserRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for User"
     end
     ""
+  end
+
+  def association_table__where(name)
+    case name
+    when "memberships" then "memberships"
+    when "webhook" then "webhooks"
+    when "boosts" then "boosts"
+    when "messages" then "messages"
+    when "sessions" then "sessions"
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -281,6 +291,7 @@ class UserRelation < Cybertrain::Relation
   def bot = where(role: 2)
   def not_bot = where.not(role: 2)
 end
+Cybertrain::Relation.model_table__where("users", UserRelation.new("users"))
 
 class User < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -292,7 +303,19 @@ class User < Cybertrain::Model
   def model_name = "User"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("user", attr)
 
-  attr_writer :email_address, :password_digest, :failed_attempts, :locked_until, :created_at, :updated_at, :name, :bot_token
+  attr_writer :email_address, :password_digest, :failed_attempts, :name, :bot_token
+
+  def locked_until=(value)
+    write_attribute(:locked_until, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def email_address
     require_attribute!("email_address")
@@ -950,9 +973,9 @@ class User < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("users", User.enum_row(attrs), conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("users", User.enum_row(attrs), conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def memberships

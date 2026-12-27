@@ -6,7 +6,6 @@ class PostRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Post.new }
   def record_column_names = Post.column_names
   def same_relation = PostRelation.new(@table)
-  def create_record(attrs) = Post.create(attrs)
   def build_record(attrs) = Post.new(attrs)
   def record_class_name = "Post"
   def check_include(path) = PostRelation.check_include_path(path)
@@ -73,6 +72,7 @@ class PostRelation < Cybertrain::Relation
   def live = where(status: 1)
   def not_live = where.not(status: 1)
 end
+Cybertrain::Relation.model_table__where("posts", PostRelation.new("posts"))
 
 class Post < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -84,7 +84,19 @@ class Post < Cybertrain::Model
   def model_name = "Post"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("post", attr)
 
-  attr_writer :title, :views, :published, :published_at, :meta, :price, :note, :created_at, :updated_at
+  attr_writer :title, :views, :published, :meta, :price, :note
+
+  def published_at=(value)
+    write_attribute(:published_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def title
     require_attribute!("title")
@@ -789,9 +801,9 @@ class Post < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("posts", Post.enum_row(attrs), conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("posts", Post.enum_row(attrs), conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

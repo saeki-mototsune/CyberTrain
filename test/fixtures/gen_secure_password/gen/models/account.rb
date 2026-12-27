@@ -6,7 +6,6 @@ class AccountRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Account.new }
   def record_column_names = Account.column_names
   def same_relation = AccountRelation.new(@table)
-  def create_record(attrs) = Account.create(attrs)
   def build_record(attrs) = Account.new(attrs)
   def record_class_name = "Account"
   def check_include(path) = AccountRelation.check_include_path(path)
@@ -55,6 +54,13 @@ class AccountRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "notes" then "notes"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -97,6 +103,7 @@ class AccountRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("accounts", AccountRelation.new("accounts"))
 
 class Account < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -108,7 +115,15 @@ class Account < Cybertrain::Model
   def model_name = "Account"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("account", attr)
 
-  attr_writer :email_address, :password_digest, :pin_digest, :created_at, :updated_at
+  attr_writer :email_address, :password_digest, :pin_digest
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def email_address
     require_attribute!("email_address")
@@ -489,9 +504,9 @@ class Account < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("accounts", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("accounts", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def notes

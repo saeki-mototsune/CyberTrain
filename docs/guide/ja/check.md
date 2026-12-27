@@ -1,5 +1,5 @@
 ---
-source_sha256: 24e2e3b43af0b486736228b9b9543341dce31a912d5ef20053e26985370e42d8
+source_sha256: 9545215f452e0dc936f230096eb9e5271a45990dfeacea7212804ed866e1b13c
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -72,6 +72,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `gen-refused` | エラー | ジェネレーターが受け付けない宣言 |
 | `stale-lock` | エラー | `cybertrain spin lock` の書くとおりでない `spin.lock` |
 | `stale-gen` | エラー | ジェネレーターの書くとおりでない `gen/` のファイル |
+| `query-request-sql` | 警告 | `where` や `exists?` などのただ一つの引数になっている、リクエストのリスト（`where(params.list(:ids))`）。SQL テキストとして扱われる |
 | `n-plus-one` | 警告 | リストのレコードごとに 1 回ずつ読まれる関連付けやクエリー |
 | `index-foreign-key` | 警告 | カラムにインデックスのない `belongs_to` |
 | `index-uniqueness` | 警告 | 一意インデックスのない `uniqueness` バリデーション |

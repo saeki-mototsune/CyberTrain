@@ -1,5 +1,5 @@
 ---
-source_sha256: 8c2c108df5276f76c4d98c3c1448fda13a878c55613a13f19fbfb5f8bd7e24ea
+source_sha256: 36fac8349dd25c380bcb6174837b3f594797383c0d4f3effe4fc23bc9629a673
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -657,9 +657,9 @@ rendre de nouveau avec un commentaire neuf.
 > ```
 >
 > Dans la vue, `article.comments.size` répond à partir des commentaires
-> préchargés. Le `where(created_at: from..)` de Rails s’écrit ici
-> `where_between`, car une Range dans un Hash de `where` prend des
-> bornes Integer ([Conditions
+> préchargés. `where_between` prend ses deux bornes séparément, nil pour une
+> borne ouverte&nbsp;; le `where(created_at: from..)` de Rails fonctionne
+> aussi ([Conditions
 > et recherches](models.md#conditions-and-finders)).
 
 <!-- step 12 #test stage: Compilation · `cybertrain test` -->

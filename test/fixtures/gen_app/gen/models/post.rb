@@ -6,7 +6,6 @@ class PostRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Post.new }
   def record_column_names = Post.column_names
   def same_relation = PostRelation.new(@table)
-  def create_record(attrs) = Post.create(attrs)
   def build_record(attrs) = Post.new(attrs)
   def record_class_name = "Post"
   def check_include(path) = PostRelation.check_include_path(path)
@@ -71,6 +70,13 @@ class PostRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "comments" then "comments"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -117,6 +123,7 @@ class PostRelation < Cybertrain::Relation
   def recent = (order(created_at: :desc))
   def min_views(n) = (where("views >= ?", n))
 end
+Cybertrain::Relation.model_table__where("posts", PostRelation.new("posts"))
 
 class Post < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -128,7 +135,19 @@ class Post < Cybertrain::Model
   def model_name = "Post"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("post", attr)
 
-  attr_writer :title, :body, :views, :price, :comments_count, :meta, :published_on, :secret_note, :thumbnail, :hidden, :created_at, :updated_at
+  attr_writer :title, :body, :views, :price, :comments_count, :meta, :secret_note, :thumbnail, :hidden
+
+  def published_on=(value)
+    write_attribute(:published_on, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def title
     require_attribute!("title")
@@ -820,9 +839,9 @@ class Post < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("posts", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("posts", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def comments

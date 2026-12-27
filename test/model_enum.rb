@@ -168,6 +168,8 @@ test "where, find_by and where.not take labels" do
   assert User.where(role: 2).exists?
   assert_raises("ArgumentError") { User.where(role: :owner).count }
   assert_equal 0, User.where(status: nil).where.not(status: nil).count
+  assert_equal 3, User.where(status: [nil]).where(role: [:member, :bot, "administrator"]).count
+  assert_equal ["bob", "cy"], User.where(role: User.where(role: [:administrator, :bot]).select(:role)).order(:id).pluck_str(:name)
 end
 
 test "update_all, create and the bulk writes take labels" do
@@ -300,6 +302,11 @@ test "the bulk writes of a model with an enum take only permitted parameters too
   sent = Cybertrain::Query.parse("row[title]=x&row[status]=active&rows[][title]=x&names[]=title")
   count = Task.count
   assert_raises("ForbiddenAttributesError") { Task.upsert(sent[:row], conflict: [:id]) }
+  assert_raises("ForbiddenAttributesError") { Task.upsert(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { Task.insert(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { Task.insert!(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { Task.where(id: 1).update_all(sent[:row]) }
+  assert_equal 0, Task.where(state: sent[:row]).count + Task.where.not(state: sent[:row]).count
   assert_raises("ForbiddenAttributesError") { Task.insert_all([sent[:row]]) }
   assert_raises("ForbiddenAttributesError") { Task.insert_all(sent[:rows]) }
   assert_raises("ForbiddenAttributesError") { Task.insert_all(sent[:row]) }
