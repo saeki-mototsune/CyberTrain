@@ -429,12 +429,13 @@ module Cybertrain
       # is further in), -1 for none, and for a constant whose value gen
       # cannot tell: set twice or in a branch, or changed in place.
       def assignment(tokens, name)
+        return -1 if changed?(tokens, name, Array.new(0) { "" })
+
         best = -1
         indent = 0
         twice = false
         tokens.token_words.each_with_index do |w, k|
           next unless w == name && tokens.word(k - 1) != "::"
-          return -1 if changed_at?(tokens, k) && !in_method?(tokens, k)
           next unless tokens.word(k + 1) == "=" && tokens.starts_line?(k)
 
           at = tokens.indent_on(tokens.line_of(tokens.from_of(k)))
@@ -446,6 +447,38 @@ module Cybertrain
           twice = false
         end
         twice || (best >= 0 && !in_class_body?(tokens, best)) ? -1 : best
+      end
+
+      # Whether the class body changes what `name` holds, under that name
+      # (`Post::KINDS` too) or another it gives it (`ALL = KINDS`).
+      def changed?(tokens, name, seen)
+        return false if seen.include?(name)
+
+        seen << name
+        tokens.token_words.each_with_index do |w, k|
+          next unless w == name && (tokens.word(k - 1) != "::" || of_file?(tokens, tokens.word(k - 2)))
+          return true if changed_at?(tokens, k) && !in_method?(tokens, k)
+
+          from = k
+          from -= 2 while tokens.word(from - 1) == "::"
+          other = tokens.word(from - 2)
+          alone = ["", "\n", ";"].include?(tokens.word(k + 1))
+          next unless alone && tokens.word(from - 1) == "=" && SourceText.word_char?(other[0, 1].to_s)
+          return true if changed?(tokens, other, seen)
+        end
+        false
+      end
+
+      # Whether the file opens a class or module of that name.
+      def of_file?(tokens, name)
+        tokens.token_words.each_with_index do |w, k|
+          next unless (w == "class" || w == "module") && tokens.keyword?(k)
+
+          i = k + 1
+          i += 2 while tokens.word(i + 1) == "::"
+          return true if tokens.word(i) == name
+        end
+        false
       end
 
       # The methods that change their receiver, beside those with a `!`.

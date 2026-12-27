@@ -1449,7 +1449,8 @@ module Cybertrain
         pipes(open, params)
         return true if params.size > (rule.rule_gives == :around ? 2 : 1)
 
-        free = free_names(open, close, place.place_locals + given)
+        sets = text_sets(@tokens.from_of(open), text_stop(open, close))
+        free = free_names(open, close, place.place_locals + given + sets)
         return !free.empty? if given.empty?
 
         own = names_of_file(true) + @class_names + CLASS_CALLS
@@ -1476,7 +1477,7 @@ module Cybertrain
           end
         end
         # The `#{...}` of the heredocs.
-        names = place.place_locals + given + locals_in(open, close)
+        names = place.place_locals + given + sets + locals_in(open, close)
         text_reads(@tokens.from_of(open), text_stop(open, close)).each do |at|
           w = text_word(at)
           next if names.include?(w) || (!w.start_with?("@") && w != "self" && RUBY_WORDS.include?(w))
@@ -1489,6 +1490,8 @@ module Cybertrain
             unsure_line = @tokens.line_of(at) if unsure == ""
             unsure = w if unsure == ""
           elsif whose == :nobody
+            next if defined_in_text?(at)
+
             refuse_unknown(@tokens.line_of(at), line_at(open), w, given[0].to_s, place)
           elsif whose == :object
             needed = w if needed == ""
@@ -1588,7 +1591,8 @@ module Cybertrain
         own = names_of_file(true) + @class_names + CLASS_CALLS
         theirs = names_of_file(false) + @object_names
         last = closure.closure_close
-        free_names(closure.closure_body - 1, last, place.place_locals + given).each do |k|
+        sets = text_sets(@tokens.from_of(closure.closure_body), @tokens.from_of(last))
+        free_names(closure.closure_body - 1, last, place.place_locals + given + sets).each do |k|
           w = word(k)
           whose = w == "self" ? :class : owner_of(w, own, theirs)
           whose = :class if whose == :both
@@ -1600,11 +1604,12 @@ module Cybertrain
           tos << (w == "self" ? @tokens.to_of(k) : @tokens.from_of(k))
           texts << (w == "self" ? owner : "#{owner}.")
         end
-        names = given + locals_in(closure.closure_open, last)
+        names = given + sets + locals_in(closure.closure_open, last)
         text_reads(@tokens.from_of(closure.closure_body), @tokens.from_of(last)).each do |at|
           w = text_word(at)
           next if names.include?(w) || (!w.start_with?("@") && w != "self" && RUBY_WORDS.include?(w))
-          next if owner_of(w, own, theirs) == :kernel
+          whose = owner_of(w, own, theirs)
+          next if whose == :kernel || (whose == :nobody && defined_in_text?(at))
 
           refuse(@tokens.line_of(at), "#{w} in the text of this block of #{macro} has no receiver; write the " \
                                       "record's name or the class's before it")
@@ -1713,6 +1718,19 @@ module Cybertrain
         return false if LiftLocals.flags?(@tokens, k)
 
         !RUBY_WORDS.include?(w)
+      end
+
+      # The locals that the `#{...}` of the heredocs between the offsets set.
+      def text_sets(at, stop)
+        raw = @tokens.raw_chars
+        text_reads(at, stop).select { |k| raw[k, 200].join.match?(/\A[a-z_]\w*\s*(?:\|\||&&|[-+*\/|])?=(?![=~>])/) }
+                            .map { |k| SourceText.word_at(raw[k, 200].join, 0) }.uniq
+      end
+
+      # of_defined? for the name at the offset `at` of a heredoc.
+      def defined_in_text?(at)
+        from = [at - 20, 0].max
+        @tokens.raw_chars[from, at - from].join.match?(/defined\?[ (]*\z/)
       end
 
       # Whether token k is what a `defined?` asks about.

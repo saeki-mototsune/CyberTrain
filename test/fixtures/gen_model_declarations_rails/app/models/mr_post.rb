@@ -51,4 +51,12 @@ class MrPost < ApplicationRecord
   scope :named, ->(title) { find_by(title: title) }
   scope :unless_any, ->(title) { where(title: title).exists? ? where(views: 0) : nil }
   scope :unchanged, -> { all }
+  scope :titled_any, ->(titles) { titles.map { |t| where(title: t) }.reduce(:or) }
+  scope :titled_each, lambda { |titles|
+    found = none
+    while (title = titles.shift)
+      found = found.or(where(title: title))
+    end
+    found
+  }
 end

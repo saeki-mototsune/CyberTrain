@@ -16,4 +16,4 @@ ok   an attribute's type and default
 ok   what a normalizes calls
 ok   an attribute declaration gen cannot read is refused with what to write
 ok   an attribute declaration is checked against the table
-18 tests, 185 assertions, 0 failures
+18 tests, 196 assertions, 0 failures

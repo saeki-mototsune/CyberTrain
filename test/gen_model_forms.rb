@@ -60,6 +60,10 @@ test "each query a scope's body starts is of a copy of the relation" do
   [["where(a: 1).or(where(b: 2))", "((dup.where(a: 1).or(dup.where(b: 2))) || self)"],
    ["where(a: 1)", "(where(a: 1))"],
    ["all", "(dup)"],
+   ["[1].map { |x| where(id: x) }.reduce(:or)", "(([1].map { |x| dup.where(id: x) }.reduce(:or)) || self)"],
+   ["[1].sum { |x| where(id: x).count }", "([1].sum { |x| dup.where(id: x).count })"],
+   ["where(id: [1].map { |x| x + 1 })", "(where(id: [1].map { |x| x + 1 }))"],
+   ["r = where(id: 1) while X", "((r = dup.where(id: 1) while X) || self)"],
    ["all.where(a: 1).limit(2)", "(dup.where(a: 1).limit(2))"],
    ["merge(self)", "(dup.merge(dup))"],
    ["puts(1); where(a: format(\"x\"), b: [Post.count])", "(puts(1); where(a: format(\"x\"), b: [Post.count]))"],
@@ -126,14 +130,16 @@ test "a constant whose value gen cannot tell from its first assignment is no enu
         "out, or in a constant of the class"
   [["K = %i[a b]", "K = %i[b a]"], ["if true", "  K = %i[a b]", "end"], ["K = %i[a b]", "K.reverse!"], ["K = %i[a b]", "K << :c"],
    ["K = { a: 1 }", "K[:b] = 2"], ["K = %w[a b]", "K.each(&:upcase!)"],
-   ["K = %w[a b]", "K.each { |k| k.upcase! }"], ["K = %w[a b]", "K.first << \"c\""]].each do |lines|
+   ["K = %w[a b]", "K.each { |k| k.upcase! }"], ["K = %w[a b]", "K.first << \"c\""],
+   ["K = %i[a b]", "Post::K << :c"], ["K = %i[a b]", "ALL = K", "ALL << :c"], ["K = %i[a b]", "ALL = Post::K; MORE = ALL", "MORE.push(:c)"]].each do |lines|
     msg = assert_raises("ModelScan::Error") { ModelForms.scan(lines + ["enum :x, K"]) }
     assert_equal "app/models/post.rb:#{lines.size + 2}: #{why}", msg
   end
   # Read, or changed when the enum has been declared.
   [["K = %i[a b].freeze", "K.each { |k| attr_accessor k }"], ["K = %i[a b]", "def self.add(k) = K << k"],
    ["class Other", "  K = %i[z]", "end", "K = %i[a b]"], ["K = %i[a b]", "def add(k)", "  K.push(k)", "end"],
-   ["K = %i[a b]", "FIRST = K[0]", "ALL = K.map(&:to_s)", "MORE = K.dup.push(:c)"]].each do |lines|
+   ["K = %i[a b]", "FIRST = K[0]", "ALL = K.map(&:to_s)", "MORE = K.dup.push(:c)"],
+   ["K = %i[a b]", "Other::K << :c", "ALL = K", "ALL.each { |k| k }"]].each do |lines|
     assert_equal ["a", "b"], ModelForms.scan(lines + ["enum :x, K"]).enums.last.enum_labels
   end
 end

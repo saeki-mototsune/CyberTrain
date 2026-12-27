@@ -13,6 +13,7 @@ ok   a callback's block may make locals in every way Ruby has
 ok   validates! takes a lambda in if: too
 ok   a value beside => is no local
 ok   the parameters of a block in a heredoc's text are its own
+ok   a local a heredoc's text sets, and defined? in one, are no names of the record
 ok   a closure that needs the record anywhere but at the start of a line is refused
 ok   the block of a line that names methods too runs before them
 ok   two closures on one line, and the same one twice, keep names of their own
@@ -26,4 +27,4 @@ ok   such a lambda may not call the record's methods without its name
 ok   a name in a callback's block that is neither the record's nor the class's is refused
 ok   the scopes of an enum are the class's names, its predicates the record's
 ok   the copy keeps the lines of the file, and the scan knows the methods
-28 tests, 201 assertions, 0 failures
+29 tests, 205 assertions, 0 failures

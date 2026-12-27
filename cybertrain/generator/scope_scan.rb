@@ -65,6 +65,9 @@ module Cybertrain
       # answers the relation.
       FINDERS = %w[first last take second third fourth fifth find_by].freeze
 
+      # Those of an Array that answer nil for an empty one.
+      REDUCERS = %w[reduce inject find detect min max min_by max_by presence].freeze
+
       # The ScopeInfo of `line`.
       # @raise [ArgumentError] "<file>:<line>: ..."
       def self.scope_info(file, line, lineno)
@@ -224,12 +227,14 @@ module Cybertrain
         # The last call of the body: `where(...).first`.
         last = close - 1
         last -= 1 while last > from && [";", "\n"].include?(tokens.word(last))
-        if tokens.word(last) == ")"
+        while [")", "}", "end"].include?(tokens.word(last))
           i = last
           i -= 1 while i > from && tokens.close_of(i) != last
+          break if i == from || (tokens.word(last) == "}" && !tokens.branch?(i))
+
           last = i - 1
         end
-        FINDERS.include?(tokens.word(last)) && tokens.word(last - 1) != ":"
+        (FINDERS + REDUCERS).include?(tokens.word(last)) && tokens.word(last - 1) != ":"
       end
 
       # The parameters' text cut at its commas.
@@ -345,7 +350,7 @@ module Cybertrain
       # Writes `dup.` before each call the scope's code makes on its relation,
       # and for `self` and `all`: a chain method changes its receiver, and
       # `where(a).or(where(b))` would be one relation in both places. A scope
-      # that makes one call and answers it needs none.
+      # that makes one call, once, and answers it needs none.
       def self.on_copies(scope, locals)
         calls = Array.new(0) { "" }
         params = copied(scope, scope.params, locals, calls)
@@ -363,7 +368,12 @@ module Cybertrain
         out = +""
         at = 0
         chars = text.chars
+        # The last token of what may run more than once: a block, a loop, an
+        # inner lambda.
+        again = repeats_line?(tokens) ? tokens.token_words.size : -1
         tokens.token_words.each_with_index do |w, k|
+          again = [again, tokens.close_of(k)].max if %w[do { while until for].include?(w) && tokens.branch?(k)
+          seen = calls.size
           if w == "self" && tokens.keyword?(k)
             out << chars[at, tokens.from_of(k) - at].join << "dup"
             at = tokens.to_of(k)
@@ -378,9 +388,18 @@ module Cybertrain
             next
           end
           calls << w
+          calls << w if seen + 1 == calls.size && k <= again
         end
         out << chars[at, chars.size - at].join
         out
+      end
+
+      # Whether the code has a `r = where(...) while more`.
+      def self.repeats_line?(tokens)
+        tokens.token_words.each_with_index do |w, k|
+          return true if %w[while until].include?(w) && tokens.keyword?(k) && tokens.close_of(k) < 0
+        end
+        false
       end
 
       # Whether token k is a local the code gives a value, no constant alone,

@@ -61,6 +61,8 @@ class MrPostRelation < Cybertrain::Relation
   def named(title) = ((dup.find_by(title: title)) || self)
   def unless_any(title) = ((dup.where(title: title).exists? ? dup.where(views: 0) : nil) || self)
   def unchanged = (dup)
+  def titled_any(titles) = ((titles.map { |t| dup.where(title: t) }.reduce(:or)) || self)
+  def titled_each(titles) = ((found = dup.none; while (title = titles.shift); found = found.dup.or(dup.where(title: title)); end; found) || self)
 end
 Cybertrain::Relation.model_table__where("mr_posts", MrPostRelation.new("mr_posts"))
 
@@ -440,6 +442,8 @@ class MrPost < ApplicationRecord
   def self.named(title) = all.named(title)
   def self.unless_any(title) = all.unless_any(title)
   def self.unchanged = all.unchanged
+  def self.titled_any(titles) = all.titled_any(titles)
+  def self.titled_each(titles) = all.titled_each(titles)
 
   COLUMN_TYPES = {
     "id" => :integer,
@@ -565,6 +569,8 @@ class MrNoteRelation < Cybertrain::Relation
   def named(title) = ((dup.find_by(title: title)) || self)
   def unless_any(title) = ((dup.where(title: title).exists? ? dup.where(views: 0) : nil) || self)
   def unchanged = (dup)
+  def titled_any(titles) = ((titles.map { |t| dup.where(title: t) }.reduce(:or)) || self)
+  def titled_each(titles) = ((found = dup.none; while (title = titles.shift); found = found.dup.or(dup.where(title: title)); end; found) || self)
   def short = (where("length(title) <= ?", MrNote::SHORT))
   def famous(least: MrPost::POPULAR) = (short.where("views >= ?", least))
 end
@@ -611,6 +617,8 @@ class MrNote < MrPost
   def self.named(title) = all.named(title)
   def self.unless_any(title) = all.unless_any(title)
   def self.unchanged = all.unchanged
+  def self.titled_any(titles) = all.titled_any(titles)
+  def self.titled_each(titles) = all.titled_each(titles)
   def self.short = all.short
   def self.famous(least: MrPost::POPULAR) = all.famous(least: least)
 

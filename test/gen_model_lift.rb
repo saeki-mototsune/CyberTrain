@@ -229,6 +229,14 @@ test "the parameters of a block in a heredoc's text are its own" do
   assert_includes lift_refusal("#{head}\#{[1].map { |t| t }} \#{t}\n    T\n  end\n"), "app/models/post.rb:5: gen finds t in this block"
 end
 
+test "a local a heredoc's text sets, and defined? in one, are no names of the record" do
+  head = "  def self.say(x) = LOG << x\n  after_save do |post|\n    say(<<~T)\n      "
+  ["\#{n = post.title} \#{n}", "\#{defined?(zork)}"].each do |text|
+    refute lifted("#{head}#{text}\n    T\n  end\n").lift_changed?
+  end
+  assert_includes lift_refusal("#{head}\#{zork}\n    T\n  end\n"), "app/models/post.rb:5: gen finds zork in this block"
+end
+
 test "a closure that needs the record anywhere but at the start of a line is refused" do
   own = "gen reads before_save only at the start of a line of its own in the class body"
   ["before_save :a; before_save { x }", "%w[a b].each { |n| before_save { self.a = n } }", "LOG << 1; before_save -> { x }",
