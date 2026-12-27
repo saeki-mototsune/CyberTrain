@@ -72,6 +72,8 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `stale-lock` | error | `spin.lock` is not what `cybertrain spin lock` writes |
 | `stale-gen` | error | a file of `gen/` is not what the generator writes |
 | `query-request-sql` | warning | a value of the request as a query's condition, which is SQL text: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, a local variable too, and `where(params.list(:ids))`, which raises |
+| `request-format-symbol` | warning | `request.format`, an object, used as a Symbol or a name through a local variable or in a String, `"export.#{request.format}"` |
+| `session-value-text` | warning | a session value compared with text that it is not stored as, `session[:admin] == "true"` |
 | `n-plus-one` | warning | an association or a query read once for each record of a list |
 | `index-foreign-key` | warning | a `belongs_to` whose column has no index |
 | `index-uniqueness` | warning | a `uniqueness` validation without a unique index |
@@ -269,6 +271,8 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 The check knows which actions a form is sent to from its `model:` or `url:`, and follows what they read: `permit`, `expect`, `params[:name]`, and the callbacks and concerns that run with them. A field that is disabled or read-only, that only a script uses (`data:`), or that the code names anywhere else is left alone, and so is an action that hands its parameters on to something the check cannot follow. An `<input>` written as HTML is not looked at.
 
 `params.expect(:id)` answers the value itself, so a name asked of it, `params.expect(:id)["id"]`, is nil or raises, and a query given that nil looks for `IS NULL`. `params-name-on-value` finds it on the call and through a local variable (`pin = params.expect(:pin)`, then `pin["pin"]`), and through a method that is nothing but the call (`def pin_param = params.expect(:pin)`); gen refuses the first. Delete the brackets. A String that is not the name, `params.expect(:token)["-"]`, is Ruby's substring test, and is left alone.
+
+`request.format` is an object, and its text is the MIME type: `"export.#{request.format}"` ends in `application/json`, and after `kind = request.format` neither `when :json` nor `%i[json xml].include?(kind)` finds it. Write `request.format.to_sym`. `request-format-symbol` is silent where a MIME type is meant, as in a header, a `content_type:`, a log line or an error's message. A session value keeps the type it was stored with, so `session[:admin] == "true"` is false after `session[:admin] = true`, and `session[:user_id] == params[:id]` after `session[:user_id] = user.id`. `session-value-text` compares with every place that stores the name, and is silent where each stores text. Where it can be sure of either, gen stops before the check does.
 
 ### Names that do nothing
 

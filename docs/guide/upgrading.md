@@ -451,6 +451,70 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
 - `ActionController` and `Rails` are modules of the framework now. Rename a
   class or module of your own with one of these names.
 
+### From 0.6.1: params, session, cookies and the request
+
+`params`, `request`, `session`, `flash` and `cookies` answer what they do in
+Rails ([What the request says](requests.md#what-the-request-says),
+[Cookies and the session](requests.md#cookies-and-the-session)). Run
+`cybertrain gen` and `cybertrain check` after the move: gen stops at a line
+that is surely written for the old answer, and check warns where one may be.
+Then look for these.
+
+<!-- list: points -->
+- **`params.expect(:id)` answers the value**, not a Hash with the name in it.
+  Write `params.expect(:id)` where you had `params.expect(:id)["id"]`.
+- **Session values keep their type.** `session[:user_id] = user.id` read back
+  as `"5"` and now as `5`: `.empty?` on it raises and `== "5"` is false, while
+  `.to_i` and `User.find_by(id: session[:user_id])` work with both. In the
+  `Authentication` concern that `cybertrain generate authentication` wrote,
+  `resume_session` needs `.to_s`:
+
+  ```ruby
+  id = session[:session_id].to_s
+  return nil if id.empty? || id.size > 18
+  ```
+
+  gen stops at the old lines and says so. It cannot tell, and says nothing, when
+  the application hands `session` to another object, stores under a computed
+  key or calls `session.update`: then write the `.to_s` by hand.
+- **A session of 0.6 still opens, with the Strings it holds.** So
+  `session[:admin] = false` of 0.6 is the String `"false"`, which counts as
+  true. Compare with `== true`, or change `secret_key_base`, which signs
+  everyone out. After a rollback to 0.6 it reads every value as a String again.
+- **`request.format` is an object**, no Symbol. `request.format == :json` and
+  `respond_to` work as before. Write `case request.format.to_sym` before
+  `when :json`, and `.to_sym` where a test compares it or a list or a Hash is
+  asked for it. `"#{request.format}"` is the MIME type now, `"application/json"`.
+  For an extension that is not registered `to_sym` is nil, where the format was
+  `:unknown`.
+- **A name with `_` is no header**: `request.headers["x_token"]` is nil, as in
+  Rails. Write `request.headers["X-Token"]`.
+- **`expires:` of a cookie raises for what is no time**, a String for one; it
+  gave a cookie that ends with the browser. An Integer below 1,500,000,000 is a
+  duration from now, so `expires: 1.hour` works.
+- **`flash.now[:notice]` takes the place of a message set by
+  `flash[:notice] =`** in the same request; the next page showed that one too.
+- **Unpermitted parameters raise.** `Article.new(params[:article])` and
+  `update(params.nested(:article))` raise
+  `ActiveModel::ForbiddenAttributesError`, and `to_h` of such parameters
+  `ActionController::UnfilteredParameters`. Permit the names, or say
+  `to_unsafe_h`.
+- **`params.require(:user).permit(:name)` with `user=x` is a 500**, as in Rails;
+  it was a 400. Write `params.expect(user: [:name])` for the 400. A value of
+  spaces counts as missing for `require` and `expect`.
+- **A list of the request is no SQL**: `where(params[:ids])` raises. Name the
+  column, `where(id: params[:ids])`. `params[:ids]` is an Array but its `class`
+  is not, so write `is_a?(Array)` in place of `.class == Array`.
+- **`params[:id]` can be a list or a level.** It was nil for `?id[]=1`; now
+  `Article.find(params[:id])` answers an Array there. `params.expect(:id)`
+  answers 400.
+- `params[:controller]` and `params[:action]` are set, so a request's parameter
+  of one of these names is not seen.
+- `notice`, `alert` and `reset_session` are methods of every controller now. A
+  method or an action of yours with one of these names takes the framework's
+  place: rename it if you want both. In a template your own helper or local
+  goes first.
+
 ### From 0.6.1: environments
 
 - **An environment other than development and test gets production's

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 00183095bff6bbd3021454194cb0dcab4224dc5d64593b77e4947e1b9cfeb223
+source_sha256: cd4f914b09dbcb0783846157b0bae11f2a3a95d390673eb5805b2894b39354c7
 ---
 # アップグレード
 
@@ -217,6 +217,32 @@ require "cybertrain/streams"
 - これまで読み飛ばしていたものを、gen が拒否するようになりました：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、Symbol でもラムダでもない `if:`、クラス本体の `etag`、`included do` の外にあるコンサーンの宣言、そのメソッドがない `layout :name` と `allow_browser block: :name` です。名前を並べて書くか、メソッドにしてください。
 - `def new_action` はこれからも使えます。一つのクラスに `def new` と両方を定義しないでください。`verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?`、`verified_request?` を自分で定義することもできません。どこからも呼ばれないので、gen が拒否します。
 - `ActionController` と `Rails` は、フレームワークのモジュールになりました。同じ名前のクラスやモジュールを自分で定義していれば、名前を変えてください。
+
+### 0.6.1 から：params、セッション、cookie、リクエスト
+
+`params`、`request`、`session`、`flash`、`cookies` は、Rails と同じものを返すようになりました（[リクエストが伝えること](requests.md#what-the-request-says)、[Cookie とセッション](requests.md#cookies-and-the-session)）。移したあとに `cybertrain gen` と `cybertrain check` を実行してください。以前の答えに合わせて書かれたことが確実な行では gen が止まり、その可能性がある行では check が警告します。そのうえで、次のものを探してください。
+
+<!-- list: points -->
+- **`params.expect(:id)` は値を返します。** その名前を持つ Hash ではありません。`params.expect(:id)["id"]` と書いていたところは `params.expect(:id)` にしてください。
+- **セッションの値は型を保ちます。** `session[:user_id] = user.id` は、これまで `"5"` として読めましたが、今は `5` です。`.empty?` は例外になり、`== "5"` は false です。`.to_i` と `User.find_by(id: session[:user_id])` はどちらでも動きます。`cybertrain generate authentication` が書いたコンサーン `Authentication` では、`resume_session` に `.to_s` が要ります：
+
+  ```ruby
+  id = session[:session_id].to_s
+  return nil if id.empty? || id.size > 18
+  ```
+
+  以前の行では gen が止まり、そのことを伝えます。アプリケーションが `session` を別のオブジェクトに渡す、計算したキーで保存する、`session.update` を呼ぶ、のいずれかの場合、gen には判断できず、何も言いません。そのときは `.to_s` を自分で書いてください。
+- **0.6 のセッションは、入っている String のまま、これまでどおり開けます。** そのため、0.6 の `session[:admin] = false` は String の `"false"` で、真として扱われます。`== true` と比べるか、`secret_key_base` を変えてください（全員がサインアウトします）。0.6 に戻すと、どの値もまた String として読まれます。
+- **`request.format` はオブジェクトで**、Symbol ではありません。`request.format == :json` と `respond_to` はこれまでどおり動きます。`when :json` の前には `case request.format.to_sym` と書き、テストで比べるところや、リストや Hash から探すところには `.to_sym` を付けてください。`"#{request.format}"` は MIME タイプ `"application/json"` になりました。登録されていない拡張子では、これまでフォーマットは `:unknown` でしたが、`to_sym` は nil です。
+- **`_` を含む名前はヘッダーではありません**：Rails と同じく `request.headers["x_token"]` は nil です。`request.headers["X-Token"]` と書いてください。
+- **cookie の `expires:` は、時刻でないもの（たとえば String）に例外を出します。** これまでは、ブラウザーを閉じると消える cookie になっていました。1,500,000,000 未満の Integer は今からの期間なので、`expires: 1.hour` が使えます。
+- **`flash.now[:notice]` は、同じリクエストの `flash[:notice] =` で設定したメッセージに取って代わります。** これまでは、次のページにそのメッセージも表示されました。
+- **許可していないパラメーターは例外になります。** `Article.new(params[:article])` と `update(params.nested(:article))` は `ActiveModel::ForbiddenAttributesError` を、そうしたパラメーターの `to_h` は `ActionController::UnfilteredParameters` を発生させます。名前を許可するか、`to_unsafe_h` と書いてください。
+- **`user=x` が来たときの `params.require(:user).permit(:name)` は**、Rails と同じく **500 です**。これまでは 400 でした。400 にするには `params.expect(user: [:name])` と書いてください。`require` と `expect` は、空白だけの値を、ないものとして扱います。
+- **リクエストのリストは SQL ではありません**：`where(params[:ids])` は例外になります。`where(id: params[:ids])` のようにカラムの名前を書いてください。`params[:ids]` は Array ですが、その `class` は Array ではないので、`.class == Array` の代わりに `is_a?(Array)` と書いてください。
+- **`params[:id]` はリストや階層にもなります。** `?id[]=1` のとき、これまでは nil でしたが、今は `Article.find(params[:id])` が Array を返します。`params.expect(:id)` は 400 を返します。
+- `params[:controller]` と `params[:action]` が設定されるようになったので、リクエストが送った同じ名前のパラメーターは見えません。
+- `notice`、`alert`、`reset_session` は、すべてのコントローラーのメソッドになりました。この名前のメソッドやアクションを自分で定義していると、フレームワークのものに取って代わります。両方を使うなら名前を変えてください。テンプレートでは、自分のヘルパーやローカル変数が優先されます。
 
 ### 0.6.1 から：環境
 

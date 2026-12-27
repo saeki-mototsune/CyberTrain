@@ -1,5 +1,5 @@
 ---
-source_sha256: 1286af2eb4aa0075e45775c32a0c0e2db2139d98f4a09d51044e445530db9f4a
+source_sha256: 5b4b80f0bae0f2dd552c9d4ad16a60e88259dbf6e9522e4b504131504e1d4053
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -73,6 +73,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `stale-lock` | エラー | `cybertrain spin lock` の書くとおりでない `spin.lock` |
 | `stale-gen` | エラー | ジェネレーターの書くとおりでない `gen/` のファイル |
 | `query-request-sql` | 警告 | クエリの条件にそのまま渡した、リクエストの値。SQL テキストとして扱われる：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`、ローカル変数を通したもの、および例外になる `where(params.list(:ids))` |
+| `request-format-symbol` | 警告 | オブジェクトである `request.format` を、ローカル変数を通して、または String の中で、Symbol や名前として使うもの：`"export.#{request.format}"` |
+| `session-value-text` | 警告 | セッションの値を、保存したときの型と違うテキストと比べるもの：`session[:admin] == "true"` |
 | `n-plus-one` | 警告 | リストのレコードごとに 1 回ずつ読まれる関連付けやクエリー |
 | `index-foreign-key` | 警告 | カラムにインデックスのない `belongs_to` |
 | `index-uniqueness` | 警告 | 一意インデックスのない `uniqueness` バリデーション |
@@ -270,6 +272,8 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 フォームがどのアクションに送られるかは `model:` や `url:` から分かります。検査は、そのアクションが読むもの、つまり `permit`、`expect`、`params[:name]` と、一緒に動くコールバックや concern を追います。無効または読み取り専用のフィールド、スクリプトだけが使うフィールド（`data:`）、コードのほかの場所に名前の出てくるフィールドは対象外です。追えないものへパラメーターを渡すアクションも同じです。HTML で書いた `<input>` は見ません。
 
 `params.expect(:id)` は値そのものを返すので、それに名前を尋ねる `params.expect(:id)["id"]` は nil になるか例外を出し、その nil を渡されたクエリーは `IS NULL` を探します。`params-name-on-value` は、呼び出しに直接書かれたものも、ローカル変数を経由したもの（`pin = params.expect(:pin)` の後の `pin["pin"]`）も、その呼び出しだけのメソッド（`def pin_param = params.expect(:pin)`）を経由したものも見つけます。最初のものは gen も拒否します。角括弧を消してください。名前と違う String（`params.expect(:token)["-"]`）は Ruby の部分文字列の検査なので、報告しません。
+
+`request.format` はオブジェクトで、そのテキストは MIME タイプです。`"export.#{request.format}"` は `application/json` で終わり、`kind = request.format` の後では `when :json` も `%i[json xml].include?(kind)` も一致しません。`request.format.to_sym` と書いてください。ヘッダー、`content_type:`、ログの行、エラーのメッセージのように MIME タイプを意図している場所では、`request-format-symbol` は何も報告しません。セッションの値は保存したときの型を保つので、`session[:admin] = true` の後の `session[:admin] == "true"` は false で、`session[:user_id] = user.id` の後の `session[:user_id] == params[:id]` も false です。`session-value-text` は、その名前に保存しているすべての場所と照らし合わせ、どこもテキストを保存していれば何も報告しません。どちらも、確実にわかる場合は、検査より先に gen が止まります。
 
 ### 何の働きもしない名前
 

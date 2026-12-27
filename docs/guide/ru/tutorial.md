@@ -1,5 +1,5 @@
 ---
-source_sha256: 36fac8349dd25c380bcb6174837b3f594797383c0d4f3effe4fc23bc9629a673
+source_sha256: 095d91c0c4262819c4833364c81c122817e35c33b42279254a25229d263fbc54
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -301,11 +301,11 @@ class ArticlesController < ApplicationController
   private
 
   def set_article
-    @article = Article.find(params[:id])
+    @article = Article.find(params.expect(:id))
   end
 
   def article_params
-    params.require(:article).permit(:title, :body)
+    params.expect(article: [:title, :body])
   end
 end
 ```
@@ -519,7 +519,7 @@ class CommentsController < ApplicationController
   end
 
   def comment_params
-    params.require(:comment).permit(:commenter, :body)
+    params.expect(comment: [:commenter, :body])
   end
 end
 ```

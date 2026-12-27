@@ -1,6 +1,6 @@
 ---
 description: "ИИ-агенты и другие программы вызывают готовые действия приложения от имени пользователя: agent: true в маршруте, токен на программу, MCP, OpenAPI и журнал."
-source_sha256: e91561f6b25759413c15bc9a6c4c893b63045dea5cfca0329fed9c36221ebe05
+source_sha256: 397e9f36258ea646bf1cf4524da7df8fbad66d1f6f54fd94302fb3aa21c56883
 ---
 # ИИ-агенты и другие программы
 
@@ -132,7 +132,7 @@ Claude Code или другому агенту, рассказывает раз�
 
 ```ruby app/controllers/articles_controller.rb (фрагмент)
   def article_params
-    params.require(:article).permit(:title, :body)
+    params.expect(article: [:title, :body])
   end
 ```
 
@@ -196,7 +196,7 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `permit` под `if` или после `&&` | один `permit` для всех и `before_action`, который отказывает |
 | два разных `permit` в одном действии | один список |
 | список в списке, `comments_attributes: [[:body]]` | `comments_attributes: [:body]`, в том числе для нескольких записей |
-| `params` целиком переданы другому объекту, а `permit` не видно | `params.require(:article).permit(...)`, и передайте его |
+| `params` целиком переданы другому объекту, а `permit` не видно | `params.expect(article: [...])`, и передайте его |
 | разрешено имя, которое есть и в пути (`:id`) | уберите его из `permit` |
 | `permit` в `before_action` или через два метода | в действии или в методе, который оно вызывает само |
 

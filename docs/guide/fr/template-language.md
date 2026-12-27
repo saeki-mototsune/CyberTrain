@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 972fedd58e165ba39d629d529990ad5aceb776f83bb8ec71d687b73a223ff3ed
+source_sha256: 3c1248528e9c9348a8f8627e6b8e1366a936a5818f59d24ede0604270bcf5d08
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -313,7 +313,7 @@ Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essai
 | `javascript_include_tag` | `javascript_include_tag("legacy", nonce:, defer: true)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>` (`.js` ajouté s’il manque)&nbsp;; toute autre option est écrite comme attribut |
 | `image_tag` | `image_tag(source, alt:, size:, class:)` | `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">` pour `size: "16x16"` (ou `"16"`)&nbsp;; aucun `alt` n’est inventé, `alt: ""` est écrit |
 | `javascript_importmap_tags` | `javascript_importmap_tags(entry = "application")` | l’import map, un lien `modulepreload` par pin préchargé et `import "application"`, chacun avec le nonce quand une politique s’applique ([Assets](assets.md#the-import-map))&nbsp;; a besoin d’une requête |
-| `flash` | | à la manière d’un `Hash`&nbsp;: `flash[:notice]` |
+| `flash`, `notice`, `alert` | | à la manière d’un `Hash`&nbsp;: `flash[:notice]`&nbsp;; `notice` et `flash.notice` sont le même message, `alert` et `flash.alert` celui de `:alert`. Une variable locale ou un helper à vous nommé `notice` ou `alert` passe d’abord |
 | `params` | | les `Cybertrain::Params` courants |
 | `request_path` | | le chemin courant, `""` sans contrôleur |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` tel quel, `Model` → route de membre, `[parent, child]` → route imbriquée, `[:admin, record]` → route dans un namespace&nbsp;; les mots-clés sont ajoutés comme un helper de chemin les ajoute (`url_for("/x", format: :csv)` → `/x.csv`) |

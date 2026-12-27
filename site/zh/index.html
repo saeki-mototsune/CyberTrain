@@ -349,7 +349,7 @@
           <tr><th scope="row"><span class="cmp-n">02</span>重新加载</th><td data-label="Rails">修改代码，正在运行的应用会自动加载</td><td data-label="CyberTrain">Ruby 的改动立即通过 CRuby 预览生效；构建完成后，编译好的二进制文件接管端口（<code>cybertrain server</code>）</td></tr>
           <tr><th scope="row"><span class="cmp-n">03</span>模型回调</th><td data-label="Rails"><code>before_save { normalize }</code>（隐式 <code>self</code>）</td><td data-label="CyberTrain"><code>before_save { |record| record.normalize }</code>——块显式接收记录；在 Spinel 下，用 <code>instance_exec</code> 运行存储的块时，其中的 <code>@x</code> 会读出 nil</td></tr>
           <tr><th scope="row"><span class="cmp-n">04</span>嵌套路由</th><td data-label="Rails"><code>resources :posts do resources :comments end</code></td><td data-label="CyberTrain"><code>resources :posts do |posts| posts.resources :comments end</code>——嵌套块需要显式接收 mapper</td></tr>
-          <tr><th scope="row"><span class="cmp-n">05</span>会话</th><td data-label="Rails">会话可以保存任何经 marshal 序列化的对象</td><td data-label="CyberTrain">会话值只能是 String，使用 AES-256-GCM 加密的 cookie</td></tr>
+          <tr><th scope="row"><span class="cmp-n">05</span>Cookie</th><td data-label="Rails">签名和加密的 cookie 可以保存任何 JSON 值</td><td data-label="CyberTrain">签名和加密的 cookie 保存 String；会话值保留其类型</td></tr>
           <tr><th scope="row"><span class="cmp-n">06</span>数据库</th><td data-label="Rails">多种数据库适配器</td><td data-label="CyberTrain">SQLite（通过 FFI）或 MySQL 8.0（用 Ruby 编写的客户端），在构建应用时选定</td></tr>
           <tr><th scope="row"><span class="cmp-n">07</span>测试</th><td data-label="Rails">minitest / RSpec</td><td data-label="CyberTrain">Rails 风格的测试类和 fixtures，合成一个程序，由 <code>cybertrain test</code> 用 CRuby 或编译后运行——基于反射的测试运行器无法在 AOT 编译下工作</td></tr>
         </tbody>

@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: 972fedd58e165ba39d629d529990ad5aceb776f83bb8ec71d687b73a223ff3ed
+source_sha256: 3c1248528e9c9348a8f8627e6b8e1366a936a5818f59d24ede0604270bcf5d08
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -313,7 +313,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `javascript_include_tag` | `javascript_include_tag("legacy", nonce:, defer: true)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>` (`.js` добавляется, если его нет); любой другой параметр пишется как атрибут |
 | `image_tag` | `image_tag(source, alt:, size:, class:)` | `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">` при `size: "16x16"` (или `"16"`); `alt` не придумывается, `alt: ""` записывается |
 | `javascript_importmap_tags` | `javascript_importmap_tags(entry = "application")` | import map, ссылка `modulepreload` на каждый предзагружаемый pin и `import "application"`, каждый с nonce, когда действует политика ([Ассеты](assets.md#the-import-map)); нужен запрос |
-| `flash` | | похож на `Hash`: `flash[:notice]` |
+| `flash`, `notice`, `alert` | | похож на `Hash`: `flash[:notice]`; `notice` и `flash.notice` — одно и то же сообщение, `alert` и `flash.alert` — сообщение `:alert`. Если есть локальная переменная или ваш хелпер с именем `notice` или `alert`, берётся он |
 | `params` | | текущие `Cybertrain::Params` |
 | `request_path` | | текущий путь, `""` без контроллера |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` как есть, `Model` → маршрут элемента, `[parent, child]` → вложенный маршрут, `[:admin, record]` → маршрут в пространстве имён; именованные аргументы добавляются так же, как их добавляет хелпер пути (`url_for("/x", format: :csv)` → `/x.csv`) |

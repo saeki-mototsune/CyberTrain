@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 8bb61f7755f79a855cfea4e3a3d3c8bcc0342b96e16aaffa043a2f55b2ace6c0
+source_sha256: 8ed30459ef4291792cd1ce3540e133b0fd48ee25e8df80f8c8333142ed4da700
 ---
 # 工作原理
 
@@ -306,7 +306,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | `namespace`、`scope`、格式与 `respond_to` | 相同（[路由](requests.md#routing)、[格式](requests.md#formats-and-respond_to)）；JSON 用 `render json:` 返回（没有 jbuilder 模板） |
 | `constraints`、glob 段、`mount` | 段约束、主机约束、对象约束和 glob 段与 Rails 相同，只是用一个响应 `matches?` 的类代替 lambda（[glob 与约束](requests.md#globs-and-constraints)）；没有 Rack，所以没有 `mount` |
 | Rack 对 gzip 压缩的请求体保持原样 | 以 `Content-Encoding: gzip` 发送的请求体通过 `request.decoded_body` 获取，在 10 MiB 的上限内解压；损坏或过大的请求体返回 400；`request.body` 仍然是发送时的原样（[查询字符串与请求体](requests.md#query-strings-and-bodies)） |
-| 会话可以保存任何序列化的对象 | 会话的值只能是 String，与 Rails 的 cookie store 一样存放在用 AES-256-GCM 加密的 cookie 中（[Cookie 与会话](requests.md#cookies-and-the-session)） |
+| 签名和加密的 cookie 可保存任何 JSON 值及其到期时间 | 它们保存一个 String，到期只由浏览器执行（[Cookie 与会话](requests.md#cookies-and-the-session)） |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` 是一个 String 数组，按子串不区分大小写地匹配（不支持正则表达式或 lambda）；它作用于请求日志和开发时的错误页面（[过滤的参数](configuration.md#configuration-and-environment-variables)） |
 | 多种数据库适配器 | 通过 FFI 的 SQLite，或通过框架自带客户端的 MySQL 8.0；每次构建一种，由 `bin/NAME.rb` require 的入口决定（[MySQL](models.md#mysql)） |
 | `Article.transaction { ... }` 返回块的值；`raise ActiveRecord::Rollback`；`requires_new: true` 保存点 | 相同，使用 `Cybertrain::DB::Rollback`；块会得到连接（[事务](models.md#transactions)） |

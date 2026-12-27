@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 00183095bff6bbd3021454194cb0dcab4224dc5d64593b77e4947e1b9cfeb223
+source_sha256: cd4f914b09dbcb0783846157b0bae11f2a3a95d390673eb5805b2894b39354c7
 ---
 # Mise à jour
 
@@ -241,6 +241,32 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 - gen refuse ce qu’il laissait passer&nbsp;: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, un `if:` qui n’est ni un Symbol ni une lambda, `etag` dans le corps de la classe, la déclaration d’un concern en dehors de `included do`, et un `layout :name` ou un `allow_browser block: :name` dont la méthode n’existe pas. Écrivez les noms en toutes lettres, ou une méthode.
 - `def new_action` reste valable. Ne définissez pas à la fois cette méthode et `def new` dans une classe, et ne définissez ni `verify_authenticity_token`, ni `handle_unverified_request`, ni `protect_against_forgery?`, ni `verified_request?`&nbsp;: gen les refuse, car rien ne les appelle.
 - `ActionController` et `Rails` sont maintenant des modules du framework. Renommez une classe ou un module à vous qui porte l’un de ces noms.
+
+### Depuis 0.6.1&nbsp;: params, session, cookies et requête
+
+`params`, `request`, `session`, `flash` et `cookies` renvoient ce qu’ils renvoient dans Rails ([Ce que dit la requête](requests.md#what-the-request-says), [Cookies et session](requests.md#cookies-and-the-session)). Lancez `cybertrain gen` et `cybertrain check` après le passage&nbsp;: gen s’arrête sur une ligne écrite à coup sûr pour l’ancienne réponse, et check avertit là où il peut y en avoir une. Cherchez ensuite ceci.
+
+<!-- list: points -->
+- **`params.expect(:id)` renvoie la valeur**, pas un Hash qui contient ce nom. Écrivez `params.expect(:id)` là où vous aviez `params.expect(:id)["id"]`.
+- **Les valeurs de session gardent leur type.** `session[:user_id] = user.id` se relisait `"5"` et se relit maintenant `5`&nbsp;: `.empty?` lève une erreur et `== "5"` est faux, tandis que `.to_i` et `User.find_by(id: session[:user_id])` marchent avec les deux. Dans le concern `Authentication` écrit par `cybertrain generate authentication`, `resume_session` a besoin de `.to_s`&nbsp;:
+
+  ```ruby
+  id = session[:session_id].to_s
+  return nil if id.empty? || id.size > 18
+  ```
+
+  gen s’arrête sur les anciennes lignes et le dit. Il ne peut pas le savoir, et ne dit rien, quand l’application passe `session` à un autre objet, stocke sous une clé calculée ou appelle `session.update`&nbsp;: écrivez alors le `.to_s` vous-même.
+- **Une session de 0.6 s’ouvre encore, avec les Strings qu’elle contient.** Le `session[:admin] = false` de 0.6 est donc la String `"false"`, qui compte comme vraie. Comparez avec `== true`, ou changez `secret_key_base`, ce qui déconnecte tout le monde. Après un retour à 0.6, chaque valeur se relit de nouveau comme une String.
+- **`request.format` est un objet**, pas un Symbol. `request.format == :json` et `respond_to` marchent comme avant. Écrivez `case request.format.to_sym` avant `when :json`, et `.to_sym` là où un test le compare ou là où on le cherche dans une liste ou un Hash. `"#{request.format}"` est maintenant le type MIME, `"application/json"`. Pour une extension non enregistrée, `to_sym` vaut nil, là où le format était `:unknown`.
+- **Un nom avec `_` n’est pas un en-tête**&nbsp;: `request.headers["x_token"]` vaut nil, comme dans Rails. Écrivez `request.headers["X-Token"]`.
+- **`expires:` d’un cookie lève une erreur pour ce qui n’est pas une date**, une String par exemple&nbsp;; il donnait un cookie qui finit avec le navigateur. Un Integer inférieur à 1&nbsp;500&nbsp;000&nbsp;000 est une durée à partir de maintenant, donc `expires: 1.hour` marche.
+- **`flash.now[:notice]` prend la place d’un message fixé par `flash[:notice] =`** dans la même requête&nbsp;; la page suivante affichait aussi celui-là.
+- **Les paramètres non autorisés lèvent une erreur.** `Article.new(params[:article])` et `update(params.nested(:article))` lèvent `ActiveModel::ForbiddenAttributesError`, et `to_h` sur de tels paramètres `ActionController::UnfilteredParameters`. Autorisez les noms, ou écrivez `to_unsafe_h`.
+- **`params.require(:user).permit(:name)` avec `user=x` est une 500**, comme dans Rails&nbsp;; c’était une 400. Écrivez `params.expect(user: [:name])` pour obtenir la 400. Une valeur faite d’espaces compte comme absente pour `require` et `expect`.
+- **Une liste de la requête n’est pas du SQL**&nbsp;: `where(params[:ids])` lève une erreur. Nommez la colonne, `where(id: params[:ids])`. `params[:ids]` est un Array, mais sa `class` n’est pas Array&nbsp;; écrivez donc `is_a?(Array)` à la place de `.class == Array`.
+- **`params[:id]` peut être une liste ou un niveau.** Il valait nil pour `?id[]=1`&nbsp;; maintenant `Article.find(params[:id])` renvoie alors un Array. `params.expect(:id)` répond 400.
+- `params[:controller]` et `params[:action]` sont définis, donc un paramètre de la requête qui porte l’un de ces noms ne se voit pas.
+- `notice`, `alert` et `reset_session` sont désormais des méthodes de tout contrôleur. Une méthode ou une action à vous qui porte l’un de ces noms prend la place de celle du framework&nbsp;: renommez-la si vous voulez les deux. Dans un template, votre propre helper ou variable locale passe d’abord.
 
 ### Depuis 0.6.1&nbsp;: environnements
 

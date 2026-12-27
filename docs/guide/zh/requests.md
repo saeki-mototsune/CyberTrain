@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 9fb960a1439ffe3252c0dd7a8bb5bc5eb38b81912371e78d504f9562438ad32b
+source_sha256: 013928da447dcb7e9e0b93e33b914899bf935120582f8e6fa26783204bd61f39
 ---
 # 请求
 
@@ -134,7 +134,9 @@ resolve("Basket") { [:basket] }
 get "/files/:name", to: "files#show", format: false   # /files/report.v2 的 name 是 "report.v2"
 ```
 
-`request.format` 是一个 Symbol：有扩展名时取自 Rails 注册的类型（`:html`、`:json`、`:csv`、`:xml`、`:pdf`、`:turbo_stream` 等；`jpg` 是 `:jpeg`，`htm` 是 `:html`，`txt` 是 `:text`），其他扩展名为 `:unknown`。没有扩展名时它来自 `Accept`：列出 `text/vnd.turbo-stream.html` 时为 `:turbo_stream`，列出 `application/json` 且之前没有 `text/html` 时为 `:json`，否则为 `:html`（`q=0` 的类型不计）。
+`request.format` 与 Rails 一样是一个对象：用 `request.format.json?` 和 `request.format == :json` 询问它，`to_sym` 是 Symbol，`to_s` 是 MIME 类型（`"application/json"`），`"#{request.format}"` 写出的也是 MIME 类型。在 `case` 中请写 `case request.format.to_sym`：`when :json` 从不匹配对象本身，gen 会拒绝它。在列表中查找时也要用 Symbol：`%i[json xml].include?(request.format.to_sym)`。
+
+有扩展名时，类型取自 Rails 注册的类型（`html`、`json`、`csv`、`xml`、`pdf`、`turbo_stream` 等；`jpg` 是 `:jpeg`，`htm` 是 `:html`，`txt` 是 `:text`）。对其他扩展名，`request.format.nil?` 为 true，`to_sym` 为 nil。没有扩展名时，类型来自 `Accept`：列出 `text/vnd.turbo-stream.html` 时为 `:turbo_stream`，列出 `application/json` 且之前没有 `text/html` 时为 `:json`，否则为 `:html`（`q=0` 的类型不计）。`request.formats` 列出客户端接受的所有类型；在 `before_action` 中写 `request.format = :json`，可以指定动作以哪种类型响应。类型不能注册，也没有变体（`request.variant` 会抛出异常）。
 
 ```ruby
 def show
@@ -231,7 +233,43 @@ Spinel 会编译从不运行的 `included` 和 `class_methods` 块，所以由 g
 
 在控制器或 concern 的 `included` 块中写 `helper_method :current_user, :admin?`，就可以在该控制器的模板以及它们渲染的组件和局部模板中，带参数调用这些控制器方法。gen 会拒绝以下名称：框架辅助方法的名称、以 `_path` 或 `_url` 结尾的名称、由 `app/helpers` 中的模块定义的名称、在控制器及其父类或 concern 中没有 `def` 的名称，以及模板无法传入其参数（`*rest`、`**opts`、`...`）的名称。错误信息以该 `helper_method` 所在的文件和行号开头，且 gen 不会写出任何内容。
 
+## 请求说了什么
+
+`request` 的方法名与 Rails 中相同：
+
+```ruby
+request.url                        # => "https://shop.example.com/orders?page=2"
+request.path                       # => "/orders"；fullpath 还包含查询字符串
+request.remote_ip                  # => "203.0.113.7"，与 client_ip 相同
+request.user_agent                 # => "Mozilla/5.0 ..."，没有则为 nil
+request.referer                    # => 前一个页面，没有则为 nil
+request.xhr?                       # => 有 X-Requested-With: XMLHttpRequest 时为 true
+request.headers["X-Token"]         # => "abc"，没有则为 nil；不区分大小写
+request.env["HTTP_X_TOKEN"]        # 同一个请求头
+request.query_parameters[:page]    # => "2"；request_parameters 是请求体中的
+request.raw_post                   # => 请求体，一个 String，与 request.body 相同
+```
+
+`host`、`domain`、`subdomain`、`port`、`protocol`、`ssl?` 和 `url` 返回客户端在 `Host` 请求头中写的内容，在受信任的代理之后则返回代理对该连接的说明；所以不要用它们构造邮件中的链接。`request.request_method` 是路由匹配到的动词，对带有 `_method=patch` 的表单是 `"PATCH"`。`request.method` 和 `request.method_symbol`（`:patch`）也一样，而 Rails 中这两个返回浏览器发送的动词。
+
+请求头的名称由字母、数字和 `-` 组成。与 Rails 一样，向 `request.headers` 询问其他名称，得到的是服务器的值：`request.headers["REMOTE_ADDR"]` 是客户端的连接地址，而 `request.headers["x_token"]` 无论客户端发送什么都是 nil。`request.env` 包含请求头和 CGI 的名称（`REQUEST_METHOD`、`PATH_INFO`、`QUERY_STRING`、`REMOTE_ADDR` 等），并且只读。它下面没有 Rack，所以中间件的键（`omniauth.auth`、`rack.session`）读出来是 nil。
+
+`request.body` 就是 String 本身，不是流：它没有 `read`，也没有 `rewind`。
+
 ## 参数：`params.expect` 与嵌套的 `permit`
+
+`params[:x]` 返回请求以该名称发送的内容：一个 String、一层（`params[:user][:name]`）、一个列表、一个上传的文件，或 nil。键可以是 Symbol 或 String。
+
+```ruby
+params[:user][:name]                    # 一层仍然是 Params
+params.fetch(:page, 1).to_i             # 没有 page 时用默认值
+params.dig(:filter, :tag)               # 中间缺了一步则为 nil
+params[:ids].map(&:to_i)                # 列表，?ids[]=3&ids[]=4
+Article.find(params.expect(:id))        # 没有 id 或它是列表时返回 400
+params.slice(:page, :sort).permit(:page, :sort)
+```
+
+得到其中哪一种由客户端决定：对 `?user=x`，第一行是在向 String 询问 `:name`，请求与 Rails 中一样以 500 结束，而 `params.expect(user: [:name])` 返回 400。凡是期望 String 的地方都可能来一个列表。对 `?id[]=1&id[]=2`，`Article.find(params[:id])` 返回记录的 Array，所以路由中没有 `:id` 的动作要用 `params.expect(:id)` 取它。`params.list(:ids)`、`params.nested(:user)`、`params.int(:per, default: 20, min: 1, max: 100)` 和 `params.upload(:avatar)` 各自只返回一种类型：请求发送了别的内容时，依次是空列表、空的一层、默认值和 nil。
 
 ```ruby
 def article_params
@@ -245,6 +283,21 @@ end
 `expect` 返回键之下的内容：一层时是允许的参数，只有名字时是值本身（`params.expect(:id)` 是 `"3"`），`params.expect(tags: [])` 则是列表。多个过滤器返回 Array：`email, password = params.expect(:email, :password)`。当键不存在、为空、类型不对或什么都不允许时，抛出 `Params::ParameterMissing`（以 400 响应）。允许的参数可用 Symbol 或 String 读取（`attributes[:title]`），值是 String、列表、嵌套的层或文件，所以在对值调用 String 方法之前，先用 `Cybertrain::Cast.str`（或 `.to_s`）收窄它。
 
 向这个值询问名字，即 `params.expect(:id)["id"]`，是错误：gen 会拒绝它，[`cybertrain check`](check.md) 也会报告经由局部变量或方法的写法。那里的其他 String 是 Ruby 的子串测试，如 `params.expect(:token)["-"]`。
+
+`params.require(:article)` 返回该层、一个值或一个列表，什么都没有时返回 400。`params.require(:article).permit(:title)` 与 `expect` 的区别在于客户端写 `article=x` 的情况：与 Rails 一样，结果是 500。
+
+只有允许的参数才能到达记录。`Article.new(params[:article])` 抛出 `ActiveModel::ForbiddenAttributesError`，对什么都没有允许过的参数调用 `to_h` 抛出 `ActionController::UnfilteredParameters`。`permit!` 允许该层中的一切；`to_unsafe_h` 以 Hash 返回全部内容，可用于日志或签名。
+
+作为查询条件的参数是值，绝不是 SQL：
+
+```ruby
+Article.where(id: params[:ids])                 # id 在其中的行
+Article.where("title = ?", params[:title])
+Article.where(params.permit(:status, :author))  # 列名由 permit 指定
+Article.where(params[:ids])                     # 抛出异常：列表不是 SQL
+```
+
+有两种写法需要小心。第一，由列表得到的 Array（`params[:ids].map(&:strip)`、`compact`、`+`）又成了普通的 Array；从会话或 json 列读回的列表，以及 `params.keys` 也是如此。把它作为唯一的参数交给 `where` 时，它的第一个文本就是 SQL，而这段文本是客户端写的：请写明列名，`where(id: ids)`。第二，允许的参数可能是空的。请求中没有 `id` 时，`Article.delete_by(params.permit(:id))` 与 Rails 中一样会删除所有文章：请用 `params.expect(:id)`。
 
 ## 下载、HTTP 缓存与状态码
 
@@ -294,12 +347,36 @@ cookies.permanent[:locale] = "ja"
 cookies.signed[:user_id] = "5"     # 客户端可以读，但不能改
 cookies.encrypted[:card] = "4242"  # 既不能读也不能改
 cookies.signed[:user_id]           # => "5"，被改过则为 nil
-cookies.delete(:theme)
+cookies.permanent.signed[:device] = "a1"   # signed.permanent 效果相同
+cookies.delete(:theme)             # 带上写入时的 path: 和 domain:
 ```
 
-写入接受一个 String，或一个带 `value:`、`expires:`（Time）、`max_age:`、`path:`、`httponly:`、`secure:` 和 `same_site:` 的 Hash。cookie 写入时带 `Path=/`、`HttpOnly` 和 `SameSite=Lax`，会话 cookie 带 `Secure` 时（生产环境中，或开启 `force_ssl` 时）也带 `Secure`，除非写入时另有指定。`permanent` 写入 20 年的 `Max-Age`。签名的值是用从 `secret_key_base` 派生的密钥计算的 HMAC-SHA256；加密的值是用另一个密钥的 AES-256-GCM；两者都绑定到各自 cookie 的名称，因此换一个名称既无法验证也无法解密，被改过的值读出来是 nil。同一请求中写入后再读取，得到的是写入的值。在 jar 之下，`Cybertrain::Cookies.serialize(name, value, expires: time)` 构造一个 `Set-Cookie` 值；省略 `expires:`（它的默认值是 `Cybertrain::Cookies::NO_EXPIRES` 而不是 nil，这是出于 Spinel 的原因：见 spikes/NOTES.md 第 109 条规则）或传入 nil 都不会写出 `Expires`。
+值以 String 写入，也以 String 读出，签名的值也不例外。写入接受该值，或一个带 `value:`、`expires:`、`max_age:`、`path:`、`httponly:`、`secure:`、`same_site:` 和 `domain:`（一个名称、一个列表，或表示所有子域名的 `:all`）的 Hash。`expires:` 是 Time、Date 或时长（`1.hour`），其他内容会抛出异常。时长在这里是 Integer，所以小于 1,500,000,000 的 Integer 从现在算起，不小于它的则是自 1970 年起的秒数。`cookies.key?(:theme)`、`fetch`、`each` 和 `to_h` 读取浏览器发送的内容，其中签名和加密的值仍是封好的。cookie 写入时带 `Path=/`、`HttpOnly` 和 `SameSite=Lax`，会话 cookie 带 `Secure` 时（生产环境中，或开启 `force_ssl` 时）也带 `Secure`，除非写入时另有指定。`permanent` 写入 20 年的 `Max-Age`。签名的值是用从 `secret_key_base` 派生的密钥计算的 HMAC-SHA256；加密的值是用另一个密钥的 AES-256-GCM；两者都绑定到各自 cookie 的名称，因此换一个名称既无法验证也无法解密，被改过的值读出来是 nil。同一请求中写入后再读取，得到的是写入的值。cookie 何时到期由浏览器执行：签名或加密的值中不含它的 `expires:`，所以客户端保存下来的值在到期之后仍然有效。如果这有影响，请把时间放进值里。在 jar 之下，`Cybertrain::Cookies.serialize(name, value, expires: time)` 构造一个 `Set-Cookie` 值；省略 `expires:`（它的默认值是 `Cybertrain::Cookies::NO_EXPIRES` 而不是 nil，这是出于 Spinel 的原因：见 spikes/NOTES.md 第 109 条规则）或传入 nil 都不会写出 `Expires`。
 
-会话 cookie 与 Rails 的 cookie store 一样，用 AES-256-GCM 加密并认证，使用从 `secret_key_base` 派生的专用密钥：客户端既不能读取也不能修改它。无法解密的 cookie（被改过的、来自别处的或旧的签名 cookie）会作为空会话加载，超过 4096 字节的 cookie 也是如此；cookie 会超过 4096 字节的会话，或 `name=value` 超过 4096 字节的 jar cookie，在写入时抛出 `Session::CookieOverflow`。值仍然是 String。更换 `secret_key_base` 会让所有人退出登录。
+会话 cookie 与 Rails 的 cookie store 一样，用 AES-256-GCM 加密并认证，使用从 `secret_key_base` 派生的专用密钥：客户端既不能读取也不能修改它。无法解密的 cookie（被改过的、来自别处的或旧的签名 cookie）会作为空会话加载，超过 4096 字节的 cookie 也是如此；cookie 会超过 4096 字节的会话，或 `name=value` 超过 4096 字节的 jar cookie，在写入时抛出 `Session::CookieOverflow`。更换 `secret_key_base` 会让所有人退出登录。
+
+```ruby
+session[:user_id] = user.id                    # Integer，读回来也是 Integer
+session[:cart] = { "ids" => [3, 5] }
+session.dig(:cart, "ids")                      # => [3, 5]
+session.fetch(:locale, "en")
+session.delete(:cart)
+```
+
+会话的值保持自己的类型，与 Rails 使用 JSON 的会话一样：String、Integer、Float、`true`、`false`，以及由它们组成的 Array 和 Hash。从下一个请求起，Symbol 读出来是 String，Hash 的键也是 String。其他内容保存为它的 `to_s`，所以请保存记录的 `id`，而不是记录。
+
+`reset_session` 丢弃一切，并以新的 id 和新的 CSRF 令牌开始一个会话：请在保存登录者之前调用它。cookie 就是整个会话，服务器上什么也不保存。因此，与 Rails 的 cookie store 一样，旧 cookie 的副本在 `reset_session` 之后仍能打开，直到有效期结束。必须立即结束的会话需要有一行可供查询，[生成的认证](authentication.md)就为每次登录保存一行。
+
+### flash 消息
+
+```ruby
+flash[:notice] = "Saved."              # 用于下一个请求
+flash.now[:alert] = "Not saved."       # 用于现在渲染的页面
+flash.keep                             # 本次请求的消息再保留一次
+flash.discard(:notice)                 # 还是不留给下一个请求
+```
+
+`notice` 和 `alert` 在动作和模板中都读取 `flash[:notice]` 和 `flash[:alert]`。消息是 String。`flash[:notice]` 读取的是随本次请求到来的消息：与 Rails 不同，刚为下一个请求设置的消息还不在那里。`flash.now[:alert]` 也会取代为下一个请求设置的 alert。
 
 ## 限流与客户端地址
 

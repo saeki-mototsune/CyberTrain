@@ -606,7 +606,7 @@ module Cybertrain
             `resources :posts do |posts| posts.resources :comments end`.
             A constraint is a Hash or an object with `matches?`, not a lambda;
             there is no `mount`.
-          - Session values are Strings only.
+          - Session values keep their JSON type; store a record's id, not the record.
           - JSON is `render json:` with Hashes and Arrays (no jbuilder).
           - An API that authenticates its callers itself skips CSRF with
             `skip_forgery_protection` in its controller, or a base class of

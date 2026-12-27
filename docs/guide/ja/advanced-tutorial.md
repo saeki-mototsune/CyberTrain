@@ -1,5 +1,5 @@
 ---
-source_sha256: 4a8dbcea4caee23fb6dd11255a44858a1b847caed2b288f7edce7b0416793d74
+source_sha256: 803a81181ab5e0703b63096afa741ab8ae42284eca0135c4a9dc81df22ca1c49
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -645,7 +645,7 @@ kamal deploy   # 以降のデプロイ
 > 思わぬところでつまずく前に知っておきたい、制限とクセ。
 
 <!-- list: points know -->
-- セッションに保持できるのは String のみで、暗号化した cookie に入ります。
+- 署名付きの cookie と暗号化した cookie に入るのは String です。セッションは JSON の型を保ちます。
 - データベースは Spinel の FFI を経由する SQLite か MySQL 8.0 で、ビルドごとに 1 つです。
 - バックトレースはフレーム 1 つだけです：エラーにはクラス、メッセージ、`raise` した行、リクエスト行、テンプレート名と行番号が表示されます。
 - ビュー内で属性名を書き間違えると例外になります（`undefined method 'titel' for Article`）。`nil` が入っているカラムは空としてレンダリングされます。

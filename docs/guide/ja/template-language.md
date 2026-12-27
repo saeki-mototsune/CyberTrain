@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 972fedd58e165ba39d629d529990ad5aceb776f83bb8ec71d687b73a223ff3ed
+source_sha256: 3c1248528e9c9348a8f8627e6b8e1366a936a5818f59d24ede0604270bcf5d08
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -313,7 +313,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `javascript_include_tag` | `javascript_include_tag("legacy", nonce:, defer: true)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>`（`.js` がなければ付ける）。ほかのオプションは属性として書く |
 | `image_tag` | `image_tag(source, alt:, size:, class:)` | `size: "16x16"`（または `"16"`）なら `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">`。`alt` を勝手に作らず、`alt: ""` は書く |
 | `javascript_importmap_tags` | `javascript_importmap_tags(entry = "application")` | インポートマップ、プリロードする pin ごとの `modulepreload` のリンク、`import "application"`。ポリシーがあればどれにも nonce を付ける（[アセット](assets.md#the-import-map)）。リクエストが必要 |
-| `flash` | | `Hash` のようなもの：`flash[:notice]` |
+| `flash`、`notice`、`alert` | | `Hash` のようなもの：`flash[:notice]`。`notice` と `flash.notice` は同じメッセージ、`alert` と `flash.alert` は `:alert` のメッセージ。`notice` や `alert` という名前のローカル変数や自分のヘルパーがあれば、そちらが優先される |
 | `params` | | 現在の `Cybertrain::Params` |
 | `request_path` | | 現在のパス。コントローラーがなければ `""` |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` はそのまま、`Model` → メンバーのルート、`[parent, child]` → ネストしたルート、`[:admin, record]` → namespace のルート。キーワードはパスヘルパーと同じように付く（`url_for("/x", format: :csv)` → `/x.csv`） |

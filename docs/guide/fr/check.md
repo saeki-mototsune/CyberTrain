@@ -1,5 +1,5 @@
 ---
-source_sha256: 1286af2eb4aa0075e45775c32a0c0e2db2139d98f4a09d51044e445530db9f4a
+source_sha256: 5b4b80f0bae0f2dd552c9d4ad16a60e88259dbf6e9522e4b504131504e1d4053
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -73,6 +73,8 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `stale-lock` | erreur | `spin.lock` n’est pas ce qu’écrit `cybertrain spin lock` |
 | `stale-gen` | erreur | un fichier de `gen/` n’est pas ce qu’écrit le générateur |
 | `query-request-sql` | avertissement | une valeur de la requête comme condition d’une requête SQL, qui est alors du texte SQL&nbsp;: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, aussi par une variable locale, et `where(params.list(:ids))`, qui lève une erreur |
+| `request-format-symbol` | avertissement | `request.format`, un objet, utilisé comme un Symbol ou un nom à travers une variable locale ou dans une String, `"export.#{request.format}"` |
+| `session-value-text` | avertissement | une valeur de session comparée à un texte alors qu’elle n’est pas stockée comme texte, `session[:admin] == "true"` |
 | `n-plus-one` | avertissement | une association ou une requête lue une fois pour chaque enregistrement d’une liste |
 | `index-foreign-key` | avertissement | un `belongs_to` dont la colonne n’a pas d’index |
 | `index-uniqueness` | avertissement | une validation `uniqueness` sans index unique |
@@ -270,6 +272,8 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 La vérification sait par `model:` ou `url:` à quelles actions un formulaire est envoyé, et suit ce qu’elles lisent&nbsp;: `permit`, `expect`, `params[:name]`, ainsi que les callbacks et les concerns exécutés avec elles. Un champ désactivé ou en lecture seule, un champ réservé à un script (`data:`) ou que le code nomme ailleurs est laissé de côté, de même qu’une action qui passe ses paramètres à quelque chose que la vérification ne peut pas suivre. Un `<input>` écrit en HTML n’est pas examiné.
 
 `params.expect(:id)` renvoie la valeur elle-même, donc un nom qu’on lui demande, `params.expect(:id)["id"]`, vaut nil ou lève une erreur, et une requête qui reçoit ce nil cherche `IS NULL`. `params-name-on-value` le trouve sur l’appel et à travers une variable locale (`pin = params.expect(:pin)`, puis `pin["pin"]`), et à travers une méthode qui n’est que cet appel (`def pin_param = params.expect(:pin)`)&nbsp;; gen refuse le premier. Supprimez les crochets. Une String qui n’est pas le nom, `params.expect(:token)["-"]`, est le test de sous-chaîne de Ruby et n’est pas signalée.
+
+`request.format` est un objet, et son texte est le type MIME&nbsp;: `"export.#{request.format}"` finit par `application/json`, et après `kind = request.format`, ni `when :json` ni `%i[json xml].include?(kind)` ne le trouve. Écrivez `request.format.to_sym`. `request-format-symbol` ne dit rien là où l’on veut un type MIME, comme dans un en-tête, un `content_type:`, une ligne de journal ou le message d’une erreur. Une valeur de session garde le type avec lequel elle a été stockée, donc `session[:admin] == "true"` est faux après `session[:admin] = true`, et `session[:user_id] == params[:id]` l’est après `session[:user_id] = user.id`. `session-value-text` confronte la comparaison à chaque endroit qui stocke ce nom, et ne dit rien si tous stockent du texte. Quand l’un ou l’autre cas est certain, gen s’arrête avant la vérification.
 
 ### Des noms sans effet
 

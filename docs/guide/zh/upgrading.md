@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 00183095bff6bbd3021454194cb0dcab4224dc5d64593b77e4947e1b9cfeb223
+source_sha256: cd4f914b09dbcb0783846157b0bae11f2a3a95d390673eb5805b2894b39354c7
 ---
 # 升级
 
@@ -217,6 +217,32 @@ require "cybertrain/streams"
 - gen 现在会拒绝以前略过的写法：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、既不是 Symbol 也不是 lambda 的 `if:`、类体中的 `etag`、concern 中写在 `included do` 之外的声明，以及没有相应方法的 `layout :name` 和 `allow_browser block: :name`。请逐个写出名称，或写成方法。
 - `def new_action` 仍然有效。不要在一个类中同时定义它和 `def new`，也不要自己定义 `verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?` 或 `verified_request?`：没有代码会调用它们，所以 gen 会拒绝。
 - `ActionController` 和 `Rails` 现在是框架的模块。如果你自己的类或模块用了其中的名称，请改名。
+
+### 从 0.6.1：params、会话、cookie 与请求
+
+`params`、`request`、`session`、`flash` 和 `cookies` 现在返回与 Rails 中相同的内容（[请求说了什么](requests.md#what-the-request-says)、[Cookie 与会话](requests.md#cookies-and-the-session)）。迁移之后请运行 `cybertrain gen` 和 `cybertrain check`：对于确定是按旧行为写的代码行，gen 会停下；对于可能是的，check 会给出警告。然后查找以下各项。
+
+<!-- list: points -->
+- **`params.expect(:id)` 返回值本身**，而不是带有该名称的 Hash。原来写 `params.expect(:id)["id"]` 的地方，请写 `params.expect(:id)`。
+- **会话的值保持自己的类型。** `session[:user_id] = user.id` 以前读出来是 `"5"`，现在是 `5`：对它调用 `.empty?` 会抛出异常，`== "5"` 为 false，而 `.to_i` 和 `User.find_by(id: session[:user_id])` 对两者都有效。在 `cybertrain generate authentication` 写出的 concern `Authentication` 中，`resume_session` 需要 `.to_s`：
+
+  ```ruby
+  id = session[:session_id].to_s
+  return nil if id.empty? || id.size > 18
+  ```
+
+  遇到旧的写法，gen 会停下并说明。如果应用把 `session` 交给另一个对象、用计算出来的键保存，或调用 `session.update`，gen 无法判断，也不会提示：这时请自己写上 `.to_s`。
+- **0.6 的会话仍然能打开，其中保存的是 String。** 所以 0.6 的 `session[:admin] = false` 是 String `"false"`，会被当作真。请用 `== true` 比较，或更换 `secret_key_base`，后者会让所有人退出登录。回退到 0.6 之后，每个值又会读作 String。
+- **`request.format` 是对象**，不是 Symbol。`request.format == :json` 和 `respond_to` 与以前一样有效。在 `when :json` 之前请写 `case request.format.to_sym`；在测试中比较它，或在列表或 Hash 中查找它时，请加上 `.to_sym`。`"#{request.format}"` 现在是 MIME 类型 `"application/json"`。对未注册的扩展名，以前格式是 `:unknown`，现在 `to_sym` 是 nil。
+- **带 `_` 的名称不是请求头**：与 Rails 一样，`request.headers["x_token"]` 为 nil。请写 `request.headers["X-Token"]`。
+- **cookie 的 `expires:` 遇到不是时间的内容（例如 String）会抛出异常**；以前得到的是随浏览器关闭而结束的 cookie。小于 1,500,000,000 的 Integer 是从现在算起的时长，所以 `expires: 1.hour` 可以使用。
+- **`flash.now[:notice]` 会取代同一请求中用 `flash[:notice] =` 设置的消息**；以前下一个页面还会显示那条消息。
+- **未允许的参数会抛出异常。** `Article.new(params[:article])` 和 `update(params.nested(:article))` 抛出 `ActiveModel::ForbiddenAttributesError`，对这样的参数调用 `to_h` 抛出 `ActionController::UnfilteredParameters`。请允许这些名称，或写 `to_unsafe_h`。
+- **请求为 `user=x` 时，`params.require(:user).permit(:name)` 是 500**，与 Rails 一样；以前是 400。想要 400 请写 `params.expect(user: [:name])`。对 `require` 和 `expect` 来说，只含空白的值视为不存在。
+- **请求中的列表不是 SQL**：`where(params[:ids])` 会抛出异常。请写明列名，`where(id: params[:ids])`。`params[:ids]` 是 Array，但它的 `class` 不是，所以请用 `is_a?(Array)` 代替 `.class == Array`。
+- **`params[:id]` 可能是列表或一层。** 对 `?id[]=1` 它以前是 nil；现在 `Article.find(params[:id])` 在这种情况下返回 Array。`params.expect(:id)` 返回 400。
+- `params[:controller]` 和 `params[:action]` 现在已被设置，所以看不到请求中同名的参数。
+- `notice`、`alert` 和 `reset_session` 现在是每个控制器的方法。如果你自己的方法或动作用了其中的名称，它会取代框架的方法：两者都要用时请改名。在模板中，你自己的辅助方法或局部变量优先。
 
 ### 从 0.6.1：环境
 

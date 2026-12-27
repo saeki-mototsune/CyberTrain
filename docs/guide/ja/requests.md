@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 9fb960a1439ffe3252c0dd7a8bb5bc5eb38b81912371e78d504f9562438ad32b
+source_sha256: 013928da447dcb7e9e0b93e33b914899bf935120582f8e6fa26783204bd61f39
 ---
 # リクエスト
 
@@ -141,7 +141,9 @@ resolve("Basket") { [:basket] }
 get "/files/:name", to: "files#show", format: false   # /files/report.v2 の name は "report.v2"
 ```
 
-`request.format` は Symbol です：拡張子があれば、Rails に登録された型（`:html`、`:json`、`:csv`、`:xml`、`:pdf`、`:turbo_stream` など。`jpg` は `:jpeg`、`htm` は `:html`、`txt` は `:text`）から決まり、それ以外の拡張子は `:unknown` です。拡張子がなければ `Accept` から決まります：`text/vnd.turbo-stream.html` があれば `:turbo_stream`、`application/json` があってその前に `text/html` がなければ `:json`、それ以外は `:html` です（`q=0` の型は除きます）。
+`request.format` は Rails と同じくオブジェクトです。`request.format.json?` や `request.format == :json` で尋ね、`to_sym` が Symbol、`to_s` が MIME タイプ（`"application/json"`）を返します。`"#{request.format}"` が書き出すのも MIME タイプです。`case` では `case request.format.to_sym` と書いてください。`when :json` がオブジェクトそのものに一致することはなく、gen が拒否します。リストから探すときも Symbol を使います：`%i[json xml].include?(request.format.to_sym)`。
+
+型は、拡張子があれば、Rails に登録された型（`html`、`json`、`csv`、`xml`、`pdf`、`turbo_stream` など。`jpg` は `:jpeg`、`htm` は `:html`、`txt` は `:text`）から決まります。それ以外の拡張子では `request.format.nil?` が true になり、`to_sym` は nil です。拡張子がなければ `Accept` から決まります：`text/vnd.turbo-stream.html` があれば `:turbo_stream`、`application/json` があってその前に `text/html` がなければ `:json`、それ以外は `:html` です（`q=0` の型は除きます）。`request.formats` はクライアントが受け取れる型をすべて並べます。`before_action` で `request.format = :json` と書けば、アクションが応答する型を決められます。型を登録することはできず、バリアントもありません（`request.variant` は例外になります）。
 
 ```ruby
 def show
@@ -238,7 +240,43 @@ Spinel は実行されることのない `included` と `class_methods` のブ�
 
 コントローラー、またはコンサーンの `included` ブロックに `helper_method :current_user, :admin?` と書くと、そのコントローラーのメソッドを、そのコントローラーのテンプレートと、そこから描画するコンポーネントとパーシャルから、引数付きで呼べるようになります。フレームワークのヘルパーの名前、`_path` や `_url` で終わる名前、`app/helpers` のモジュールが定義する名前、コントローラー・その親・そのコンサーンに `def` がない名前、テンプレートから引数を渡せない（`*rest`、`**opts`、`...`）名前は、gen が拒否します。エラーは `helper_method` のファイルと行番号で始まり、gen は何も書きません。
 
+## リクエストが伝えること
+
+`request` のメソッドは、Rails と同じ名前です：
+
+```ruby
+request.url                        # => "https://shop.example.com/orders?page=2"
+request.path                       # => "/orders"。fullpath はクエリも含む
+request.remote_ip                  # => "203.0.113.7"。client_ip と同じ
+request.user_agent                 # => "Mozilla/5.0 ..."、なければ nil
+request.referer                    # => 直前のページ、なければ nil
+request.xhr?                       # => X-Requested-With: XMLHttpRequest なら true
+request.headers["X-Token"]         # => "abc"、なければ nil。大文字と小文字は区別しない
+request.env["HTTP_X_TOKEN"]        # 同じヘッダー
+request.query_parameters[:page]    # => "2"。request_parameters はボディのもの
+request.raw_post                   # => ボディの String。request.body も同じ
+```
+
+`host`、`domain`、`subdomain`、`port`、`protocol`、`ssl?`、`url` は、クライアントが `Host` ヘッダーに書いたものを返し、信頼するプロキシの後ろでは、プロキシが接続について伝えたものを返します。そのため、メールに載せるリンクをこれらから組み立てないでください。`request.request_method` はルートが一致した動詞で、`_method=patch` を持つフォームなら `"PATCH"` です。`request.method` と `request.method_symbol`（`:patch`）も同じです。Rails のこの二つは、ブラウザーが送ったものを返します。
+
+ヘッダーの名前に使えるのは、英字、数字、`-` です。Rails と同じく、`request.headers` にそれ以外の名前を尋ねると、サーバーの値を尋ねたことになります。`request.headers["REMOTE_ADDR"]` はクライアントの接続元で、`request.headers["x_token"]` はクライアントが何を送っても nil です。`request.env` にはヘッダーと CGI の名前（`REQUEST_METHOD`、`PATH_INFO`、`QUERY_STRING`、`REMOTE_ADDR` など）があり、読み取り専用です。下に Rack はないので、ミドルウェアのキー（`omniauth.auth`、`rack.session`）は nil です。
+
+`request.body` はストリームではなく String そのものです。`read` も `rewind` もありません。
+
 ## パラメーター：`params.expect` と入れ子の `permit`
+
+`params[:x]` は、リクエストがその名前で送ったものを返します：String、階層（`params[:user][:name]`）、リスト、アップロードされたファイル、または nil です。キーは Symbol でも String でもかまいません。
+
+```ruby
+params[:user][:name]                    # 階層もまた Params
+params.fetch(:page, 1).to_i             # page がなければ既定値
+params.dig(:filter, :tag)               # 途中がなければ nil
+params[:ids].map(&:to_i)                # リスト。?ids[]=3&ids[]=4
+Article.find(params.expect(:id))        # id がないか、リストなら 400
+params.slice(:page, :sort).permit(:page, :sort)
+```
+
+どれになるかを決めるのはクライアントです。`?user=x` が来ると、1 行目は String に `:name` を尋ねることになり、Rails と同じくリクエストは 500 で終わります。`params.expect(user: [:name])` なら 400 を返します。String を想定しているどの場所にも、リストが来ることがあります。`Article.find(params[:id])` は `?id[]=1&id[]=2` に対してレコードの Array を返すので、ルートに `:id` がないアクションでは `params.expect(:id)` で受け取ってください。`params.list(:ids)`、`params.nested(:user)`、`params.int(:per, default: 20, min: 1, max: 100)`、`params.upload(:avatar)` は、それぞれ一つの型だけを返します。リクエストが別のものを送ったときは、順に、空のリスト、空の階層、既定値、nil です。
 
 ```ruby
 def article_params
@@ -252,6 +290,21 @@ end
 `expect` はキーの下にあるものを返します：階層なら許可されたパラメーター、名前だけなら値そのもの（`params.expect(:id)` は `"3"`）、`params.expect(tags: [])` ならリストです。フィルターが複数なら Array を返します（`email, password = params.expect(:email, :password)`）。キーがない、空、種類が違う、何も許可しないときは `Params::ParameterMissing`（400 で応答）を発生させます。許可されたパラメーターは Symbol でも String でも読めます（`attributes[:title]`）。値は String、リスト、入れ子の階層、ファイルのどれかなので、String のメソッドを呼ぶ前に `Cybertrain::Cast.str`（または `.to_s`）で型を絞ってください。
 
 値に名前を尋ねる `params.expect(:id)["id"]` は誤りです。gen はこれを拒否し、[`cybertrain check`](check.md) はローカル変数やメソッドを経由したものも報告します。それ以外の String は Ruby の部分文字列の検査です（`params.expect(:token)["-"]`）。
+
+`params.require(:article)` は階層、値、リストのどれかを返し、何もなければ 400 になります。`params.require(:article).permit(:title)` が `expect` と違うのは、クライアントが `article=x` と書いたときです。Rails と同じく 500 になります。
+
+レコードに届くのは、許可されたパラメーターだけです。`Article.new(params[:article])` は `ActiveModel::ForbiddenAttributesError` を、何も許可していないパラメーターの `to_h` は `ActionController::UnfilteredParameters` を発生させます。`permit!` は階層にあるものをすべて許可します。`to_unsafe_h` はそのすべてを Hash で返すので、ログや署名に使えます。
+
+クエリの条件に渡したパラメーターは値であり、SQL にはなりません：
+
+```ruby
+Article.where(id: params[:ids])                 # id がこのどれかである行
+Article.where("title = ?", params[:title])
+Article.where(params.permit(:status, :author))  # permit が名前を挙げたカラム
+Article.where(params[:ids])                     # 例外：リストは SQL ではない
+```
+
+注意が要る書き方が二つあります。一つ目は、リストから自分で作った Array（`params[:ids].map(&:strip)`、`compact`、`+`）です。これは普通の Array に戻っています。セッションや json カラムから読み戻したリストと `params.keys` も同じです。それを `where` にただ一つの引数として渡すと、最初のテキストが SQL になり、それを書いたのはクライアントです。`where(id: ids)` のようにカラムの名前を書いてください。二つ目は、許可されたパラメーターが空になりうることです。`Article.delete_by(params.permit(:id))` は、リクエストに `id` がないと、Rails と同じくすべての記事を削除します。`params.expect(:id)` を使ってください。
 
 ## ダウンロード、HTTP キャッシュ、ステータスコード
 
@@ -301,12 +354,36 @@ cookies.permanent[:locale] = "ja"
 cookies.signed[:user_id] = "5"     # クライアントは読めるが、書き換えられない
 cookies.encrypted[:card] = "4242"  # 読むことも書き換えることもできない
 cookies.signed[:user_id]           # => "5"、書き換えられていれば nil
-cookies.delete(:theme)
+cookies.permanent.signed[:device] = "a1"   # signed.permanent も同じ
+cookies.delete(:theme)             # 書いたときの path: と domain: を付ける
 ```
 
-書き込みには String か、`value:`、`expires:`（Time）、`max_age:`、`path:`、`httponly:`、`secure:`、`same_site:` を持つ Hash を渡します。Cookie は `Path=/`、`HttpOnly`、`SameSite=Lax` で書かれ、セッション Cookie が `Secure` のとき（本番、または `force_ssl` のとき）は `Secure` も付きます。書き込みで別の指定をすればそちらが使われます。`permanent` は 20 年の `Max-Age` を書きます。署名付きの値は `secret_key_base` から導いた鍵での HMAC-SHA256、暗号化した値は別の鍵での AES-256-GCM です。どちらもその Cookie の名前に結び付いているので、別の名前では検証も復号もできず、書き換えられた値は nil として読まれます。同じリクエストの中で書いた後に読むと、書いた値が返ります。jar の下では、`Cybertrain::Cookies.serialize(name, value, expires: time)` が `Set-Cookie` の値を 1 つ作ります。`expires:` を省く（既定値は nil ではなく `Cybertrain::Cookies::NO_EXPIRES` で、Spinel の事情によります：spikes/NOTES.md のルール 109 を参照）か nil を渡すと、`Expires` は書かれません。
+値は、署名付きのものも含めて String として書かれ、String として読まれます。書き込みには値か、`value:`、`expires:`、`max_age:`、`path:`、`httponly:`、`secure:`、`same_site:`、`domain:`（名前、リスト、またはすべてのサブドメインを表す `:all`）を持つ Hash を渡します。`expires:` は Time、Date、または `1.hour` のような期間で、それ以外は例外になります。期間はここでは Integer なので、1,500,000,000 未満の Integer は今からの秒数、それ以上は 1970 年からの秒数です。`cookies.key?(:theme)`、`fetch`、`each`、`to_h` はブラウザーが送ったものを読み、署名付きの値と暗号化した値は封をされたままです。Cookie は `Path=/`、`HttpOnly`、`SameSite=Lax` で書かれ、セッション Cookie が `Secure` のとき（本番、または `force_ssl` のとき）は `Secure` も付きます。書き込みで別の指定をすればそちらが使われます。`permanent` は 20 年の `Max-Age` を書きます。署名付きの値は `secret_key_base` から導いた鍵での HMAC-SHA256、暗号化した値は別の鍵での AES-256-GCM です。どちらもその Cookie の名前に結び付いているので、別の名前では検証も復号もできず、書き換えられた値は nil として読まれます。同じリクエストの中で書いた後に読むと、書いた値が返ります。Cookie の期限を守るのはブラウザーです。署名付きの値も暗号化した値も `expires:` を含まないので、クライアントが保存しておいた値は期限の後も有効です。それでは困るときは、時刻を値の中に入れてください。jar の下では、`Cybertrain::Cookies.serialize(name, value, expires: time)` が `Set-Cookie` の値を 1 つ作ります。`expires:` を省く（既定値は nil ではなく `Cybertrain::Cookies::NO_EXPIRES` で、Spinel の事情によります：spikes/NOTES.md のルール 109 を参照）か nil を渡すと、`Expires` は書かれません。
 
-セッション Cookie は、Rails の cookie store と同じく AES-256-GCM で暗号化・認証され、`secret_key_base` から導いた専用の鍵を使います：クライアントは読むことも書き換えることもできません。復号できない Cookie（書き換えられたもの、別のアプリのもの、以前の署名付きのもの）は空のセッションとして読み込まれ、4096 バイトを超えるものも同じです。Cookie が 4096 バイトを超えるセッション、または `name=value` が 4096 バイトを超えるジャーの Cookie は、書き込むときに `Session::CookieOverflow` を発生させます。値は String のままです。`secret_key_base` を変えると、全員がサインアウトします。
+セッション Cookie は、Rails の cookie store と同じく AES-256-GCM で暗号化・認証され、`secret_key_base` から導いた専用の鍵を使います：クライアントは読むことも書き換えることもできません。復号できない Cookie（書き換えられたもの、別のアプリのもの、以前の署名付きのもの）は空のセッションとして読み込まれ、4096 バイトを超えるものも同じです。Cookie が 4096 バイトを超えるセッション、または `name=value` が 4096 バイトを超えるジャーの Cookie は、書き込むときに `Session::CookieOverflow` を発生させます。`secret_key_base` を変えると、全員がサインアウトします。
+
+```ruby
+session[:user_id] = user.id                    # Integer。読んでも Integer
+session[:cart] = { "ids" => [3, 5] }
+session.dig(:cart, "ids")                      # => [3, 5]
+session.fetch(:locale, "en")
+session.delete(:cart)
+```
+
+セッションの値は、JSON を使う Rails のセッションと同じく型を保ちます：String、Integer、Float、`true`、`false`、およびそれらの Array と Hash です。次のリクエストからは、Symbol は String として読まれ、Hash のキーは String になります。それ以外のものは `to_s` の結果が保存されるので、レコードではなくレコードの `id` を保存してください。
+
+`reset_session` はすべてを捨て、新しい id と新しい CSRF トークンでセッションを始めます。サインインした人を保存する前に呼んでください。セッションは Cookie がすべてで、サーバーは何も持ちません。そのため、Rails の cookie store と同じく、古い Cookie の写しは `reset_session` の後も、有効期間が終わるまで開けます。すぐに終わらせなければならないセッションには、問い合わせる行が要ります。[生成された認証](authentication.md)は、サインインごとに 1 行を持ちます。
+
+### フラッシュ
+
+```ruby
+flash[:notice] = "Saved."              # 次のリクエスト用
+flash.now[:alert] = "Not saved."       # 今レンダリングするページ用
+flash.keep                             # このリクエストのメッセージをもう一度
+flash.discard(:notice)                 # やはり次のリクエストには渡さない
+```
+
+`notice` と `alert` は、アクションでもテンプレートでも `flash[:notice]` と `flash[:alert]` を読みます。メッセージは String です。`flash[:notice]` が読むのは、このリクエストとともに届いたものです。Rails と違い、次のリクエストのために今設定したメッセージは、まだそこにありません。`flash.now[:alert]` は、次のリクエストのために設定した alert にも取って代わります。
 
 ## レート制限とクライアントのアドレス
 

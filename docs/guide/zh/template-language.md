@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 972fedd58e165ba39d629d529990ad5aceb776f83bb8ec71d687b73a223ff3ed
+source_sha256: 3c1248528e9c9348a8f8627e6b8e1366a936a5818f59d24ede0604270bcf5d08
 ---
 # Cybertrain 模板语言参考
 
@@ -313,7 +313,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `javascript_include_tag` | `javascript_include_tag("legacy", nonce:, defer: true)` | `<script src="/assets/legacy-1a2b3c4d.js"></script>`（缺少时加上 `.js`）；其他选项写成属性 |
 | `image_tag` | `image_tag(source, alt:, size:, class:)` | `size: "16x16"`（或 `"16"`）时为 `<img src="/assets/logo-1a2b3c4d.svg" alt="Logo" width="16" height="16">`；不会自行生成 `alt`，`alt: ""` 会被写出 |
 | `javascript_importmap_tags` | `javascript_importmap_tags(entry = "application")` | import map、每个预加载 pin 的 `modulepreload` 链接以及 `import "application"`，有策略生效时每个都带 nonce（[资源](assets.md#the-import-map)）；需要请求 |
-| `flash` | | 类似 `Hash`：`flash[:notice]` |
+| `flash`、`notice`、`alert` | | 类似 `Hash`：`flash[:notice]`；`notice` 与 `flash.notice` 是同一条消息，`alert` 与 `flash.alert` 是 `:alert` 的消息。如果有名为 `notice` 或 `alert` 的局部变量或你自己的辅助方法，则优先使用它们 |
 | `params` | | 当前的 `Cybertrain::Params` |
 | `request_path` | | 当前路径，没有控制器时为 `""` |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` 原样返回，`Model` → 成员路由，`[parent, child]` → 嵌套路由，`[:admin, record]` → 命名空间路由；关键字按路径辅助方法的方式附加（`url_for("/x", format: :csv)` → `/x.csv`） |

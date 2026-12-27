@@ -1,6 +1,6 @@
 ---
 description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, MCP, OpenAPI et un journal."
-source_sha256: e91561f6b25759413c15bc9a6c4c893b63045dea5cfca0329fed9c36221ebe05
+source_sha256: 397e9f36258ea646bf1cf4524da7df8fbad66d1f6f54fd94302fb3aa21c56883
 ---
 # Agents IA et autres programmes
 
@@ -140,7 +140,7 @@ types dans la table&nbsp;:
 
 ```ruby app/controllers/articles_controller.rb (extrait)
   def article_params
-    params.require(:article).permit(:title, :body)
+    params.expect(article: [:title, :body])
   end
 ```
 
@@ -207,7 +207,7 @@ courants&nbsp;:
 | un `permit` sous un `if`, ou après `&&` | un seul `permit` pour tous, et un `before_action` qui refuse |
 | deux `permit` différents dans une même action | une seule liste |
 | une liste dans la liste, `comments_attributes: [[:body]]` | `comments_attributes: [:body]`, pour plusieurs enregistrements aussi |
-| `params` remis entier à un autre objet, sans `permit` en vue | `params.require(:article).permit(...)`, et passez cela |
+| `params` remis entier à un autre objet, sans `permit` en vue | `params.expect(article: [...])`, et passez cela |
 | un nom permis que le chemin a aussi (`:id`) | retirez-le du `permit` |
 | un `permit` dans un `before_action`, ou à deux méthodes de là | dans l’action, ou dans une méthode qu’elle appelle elle-même |
 

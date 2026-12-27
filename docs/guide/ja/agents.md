@@ -1,6 +1,6 @@
 ---
 description: "AI エージェントなどのプログラムが、アプリの既存のアクションをユーザーとして呼べるようにします。ルートの agent: true、プログラムごとのトークン、MCP、OpenAPI、監査ログ。"
-source_sha256: e91561f6b25759413c15bc9a6c4c893b63045dea5cfca0329fed9c36221ebe05
+source_sha256: 397e9f36258ea646bf1cf4524da7df8fbad66d1f6f54fd94302fb3aa21c56883
 ---
 # AI エージェントとほかのプログラム
 
@@ -94,7 +94,7 @@ Content-Type: application/json; charset=utf-8
 
 ```ruby app/controllers/articles_controller.rb （抜粋）
   def article_params
-    params.require(:article).permit(:title, :body)
+    params.expect(article: [:title, :body])
   end
 ```
 
@@ -141,7 +141,7 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `if` の中や `&&` の後の `permit` | 全員に同じ `permit` を 1 つと、拒否する `before_action` |
 | 1 つのアクションにある、内容の違う 2 つの `permit` | 1 つのリスト |
 | リストの中のリスト、`comments_attributes: [[:body]]` | `comments_attributes: [:body]`。レコードが複数でも同じ |
-| `permit` が見当たらないまま、ほかのオブジェクトに丸ごと渡される `params` | `params.require(:article).permit(...)` と書き、それを渡す |
+| `permit` が見当たらないまま、ほかのオブジェクトに丸ごと渡される `params` | `params.expect(article: [...])` と書き、それを渡す |
 | パスにもある名前（`:id`）の許可 | `permit` から外す |
 | `before_action` の中や、2 段先のメソッドの `permit` | アクションの中か、アクションが直接呼ぶメソッドの中 |
 

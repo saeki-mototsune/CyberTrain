@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 9fb960a1439ffe3252c0dd7a8bb5bc5eb38b81912371e78d504f9562438ad32b
+source_sha256: 013928da447dcb7e9e0b93e33b914899bf935120582f8e6fa26783204bd61f39
 ---
 # Запросы
 
@@ -139,7 +139,9 @@ basket)` используют для модели; маршрут с одним 
 get "/files/:name", to: "files#show", format: false   # у /files/report.v2 name равно "report.v2"
 ```
 
-`request.format` — это Symbol: по расширению, из зарегистрированных в Rails типов (`:html`, `:json`, `:csv`, `:xml`, `:pdf`, `:turbo_stream`, ...; `jpg` — это `:jpeg`, `htm` — `:html`, `txt` — `:text`), и `:unknown` для любого другого расширения. Без расширения он берётся из `Accept`: `:turbo_stream`, если там есть `text/vnd.turbo-stream.html`, `:json`, если есть `application/json` и перед ним нет `text/html`, иначе `:html` (тип с `q=0` не учитывается).
+`request.format` — это объект, как в Rails: его спрашивают через `request.format.json?` и `request.format == :json`, `to_sym` возвращает Symbol, а `to_s` — тип MIME (`"application/json"`); его же записывает и `"#{request.format}"`. В `case` пишите `case request.format.to_sym`: `when :json` никогда не совпадает с самим объектом, и gen отклоняет такую строку. В списке тоже ищите Symbol: `%i[json xml].include?(request.format.to_sym)`.
+
+Тип берётся по расширению, из зарегистрированных в Rails типов (`html`, `json`, `csv`, `xml`, `pdf`, `turbo_stream`, ...; `jpg` — это `:jpeg`, `htm` — `:html`, `txt` — `:text`). Для любого другого расширения `request.format.nil?` возвращает true, а `to_sym` — nil. Без расширения тип берётся из `Accept`: `:turbo_stream`, если там есть `text/vnd.turbo-stream.html`, `:json`, если есть `application/json` и перед ним нет `text/html`, иначе `:html` (тип с `q=0` не учитывается). `request.formats` перечисляет все типы, которые принимает клиент, а `request.format = :json` в `before_action` задаёт тип, в котором отвечает действие. Зарегистрировать свой тип нельзя, и вариантов нет (`request.variant` вызывает ошибку).
 
 ```ruby
 def show
@@ -239,7 +241,43 @@ Concerns моделей лежат в `app/models/concerns/` и работают
 
 `helper_method :current_user, :admin?` в контроллере или в блоке `included` concern делает эти методы контроллера вызываемыми из шаблонов этого контроллера, а также из компонентов и partial-шаблонов, которые они рендерят, с аргументами. gen отклоняет имя, которое является хелпером фреймворка, оканчивается на `_path` или `_url`, определено модулем в `app/helpers`, не имеет `def` в контроллере, его родителях или его concerns, или параметры которого шаблон передать не может (`*rest`, `**opts`, `...`). Ошибка начинается с файла и строки этого `helper_method`, и gen ничего не записывает.
 
+## Что сообщает запрос
+
+Имена у `request` те же, что в Rails:
+
+```ruby
+request.url                        # => "https://shop.example.com/orders?page=2"
+request.path                       # => "/orders"; в fullpath есть и строка запроса
+request.remote_ip                  # => "203.0.113.7", то же, что client_ip
+request.user_agent                 # => "Mozilla/5.0 ..." или nil
+request.referer                    # => предыдущая страница или nil
+request.xhr?                       # => true при X-Requested-With: XMLHttpRequest
+request.headers["X-Token"]         # => "abc" или nil; регистр букв не важен
+request.env["HTTP_X_TOKEN"]        # тот же заголовок
+request.query_parameters[:page]    # => "2"; request_parameters — параметры тела
+request.raw_post                   # => тело, String, как и request.body
+```
+
+`host`, `domain`, `subdomain`, `port`, `protocol`, `ssl?` и `url` возвращают то, что клиент написал в заголовке `Host`, а за доверенным прокси — то, что прокси сообщает о соединении; поэтому не стройте из них ссылку для письма. `request.request_method` — это глагол, с которым совпал маршрут: `"PATCH"` для формы с `_method=patch`. То же возвращают `request.method` и `request.method_symbol` (`:patch`), а в Rails они сообщают, что отправил браузер.
+
+Имя заголовка состоит из букв, цифр и `-`. Как и в Rails, любое другое имя, спрошенное у `request.headers`, — это значение сервера: `request.headers["REMOTE_ADDR"]` — адрес соединения клиента, а `request.headers["x_token"]` — nil, что бы клиент ни отправил. В `request.env` есть заголовки и имена CGI (`REQUEST_METHOD`, `PATH_INFO`, `QUERY_STRING`, `REMOTE_ADDR`, ...), и он доступен только для чтения. Под ним нет Rack, поэтому ключ middleware (`omniauth.auth`, `rack.session`) читается как nil.
+
+`request.body` — это сама String, а не поток: у неё нет ни `read`, ни `rewind`.
+
 ## Параметры: `params.expect` и вложенный `permit`
+
+`params[:x]` возвращает то, что запрос отправил под этим именем: String, уровень (`params[:user][:name]`), список, загруженный файл или nil. Ключи — Symbol или String.
+
+```ruby
+params[:user][:name]                    # уровень — это снова Params
+params.fetch(:page, 1).to_i             # значение по умолчанию, если page нет
+params.dig(:filter, :tag)               # nil, если какого-то шага нет
+params[:ids].map(&:to_i)                # список, ?ids[]=3&ids[]=4
+Article.find(params.expect(:id))        # 400, если id нет или это список
+params.slice(:page, :sort).permit(:page, :sort)
+```
+
+Что из этого придёт, выбирает клиент: при `?user=x` первая строка спрашивает `:name` у String, и запрос завершается ответом 500, как в Rails, тогда как `params.expect(user: [:name])` отвечает 400. Список может оказаться везде, где ожидается String. `Article.find(params[:id])` возвращает Array записей для `?id[]=1&id[]=2`, поэтому действие, в маршруте которого нет `:id`, берёт его через `params.expect(:id)`. `params.list(:ids)`, `params.nested(:user)`, `params.int(:per, default: 20, min: 1, max: 100)` и `params.upload(:avatar)` возвращают каждый только один тип: если запрос отправил что-то другое, это соответственно пустой список, пустой уровень, значение по умолчанию и nil.
 
 ```ruby
 def article_params
@@ -253,6 +291,21 @@ end
 `expect` возвращает то, что лежит под ключом: разрешённые параметры уровня, само значение для одного имени (`params.expect(:id)` — это `"3"`) и список для `params.expect(tags: [])`. Несколько фильтров дают Array: `email, password = params.expect(:email, :password)`. Он вызывает `Params::ParameterMissing` (ответ 400), если ключа нет, он пуст, неподходящего вида или ничего не разрешает. Разрешённые параметры читаются по Symbol или String (`attributes[:title]`), а их значения — String, списки, вложенные уровни и файлы, поэтому сужайте значение через `Cybertrain::Cast.str` (или `.to_s`), прежде чем вызывать на нём методы String.
 
 Спрашивать имя у значения, `params.expect(:id)["id"]`, — ошибка: gen отказывается от такой строки, а [`cybertrain check`](check.md) сообщает о ней и через локальную переменную или метод. Любая другая String там — проверка подстроки в Ruby, `params.expect(:token)["-"]`.
+
+`params.require(:article)` возвращает уровень, значение или список и отвечает 400, если там ничего нет. `params.require(:article).permit(:title)` отличается от `expect`, когда клиент пишет `article=x`: это 500, как в Rails.
+
+До записи доходят только разрешённые параметры. `Article.new(params[:article])` вызывает `ActiveModel::ForbiddenAttributesError`, а `to_h` у параметров, которые никто не разрешал, — `ActionController::UnfilteredParameters`. `permit!` разрешает всё, что есть на уровне, а `to_unsafe_h` возвращает всё это как Hash — для журнала или подписи.
+
+Параметры в условии запроса к базе — это значения, но никогда не SQL:
+
+```ruby
+Article.where(id: params[:ids])                 # строки с этими id
+Article.where("title = ?", params[:title])
+Article.where(params.permit(:status, :author))  # столбцы, названные в permit
+Article.where(params[:ids])                     # вызывает ошибку: список — не SQL
+```
+
+Две вещи требуют внимания. Array, который вы получили из списка (`params[:ids].map(&:strip)`, `compact`, `+`), — снова обычный Array; то же верно для списка, прочитанного из сессии или столбца json, и для `params.keys`. Если передать его в `where` единственным аргументом, его первый текст станет SQL, а написал его клиент: называйте столбец, `where(id: ids)`. И разрешённые параметры могут быть пустыми. `Article.delete_by(params.permit(:id))` удаляет все статьи, если в запросе нет `id`, как в Rails: используйте `params.expect(:id)`.
 
 ## Отдача файлов, HTTP-кэширование и коды статуса
 
@@ -302,12 +355,36 @@ cookies.permanent[:locale] = "ja"
 cookies.signed[:user_id] = "5"     # клиент может прочитать, но не изменить
 cookies.encrypted[:card] = "4242"  # ни прочитать, ни изменить
 cookies.signed[:user_id]           # => "5" или nil, если его изменили
-cookies.delete(:theme)
+cookies.permanent.signed[:device] = "a1"   # signed.permanent — то же самое
+cookies.delete(:theme)             # с теми path: и domain:, с которыми её записали
 ```
 
-Запись принимает String или Hash с `value:`, `expires:` (Time), `max_age:`, `path:`, `httponly:`, `secure:` и `same_site:`. Cookies записываются с `Path=/`, `HttpOnly` и `SameSite=Lax`, а также `Secure`, когда он есть у cookie сессии (в production или с `force_ssl`), если запись не указывает иного. `permanent` пишет `Max-Age` на 20 лет. Подписанное значение — это HMAC-SHA256 под ключом, выведенным из `secret_key_base`; зашифрованное — AES-256-GCM под другим ключом; каждое привязано к имени своей cookie, поэтому под другим именем оно не проверяется и не расшифровывается, а изменённое значение читается как nil. Значение, прочитанное после записи в том же запросе, — записанное. Ниже jar `Cybertrain::Cookies.serialize(name, value, expires: time)` строит одно значение `Set-Cookie`; если опустить `expires:` (его значение по умолчанию — `Cybertrain::Cookies::NO_EXPIRES`, а не nil, по причине, связанной со Spinel: см. правило 109 в spikes/NOTES.md) или передать nil, `Expires` не пишется.
+Значение записывается и читается как String, подписанное тоже. Запись принимает значение или Hash с `value:`, `expires:`, `max_age:`, `path:`, `httponly:`, `secure:`, `same_site:` и `domain:` (имя, список или `:all` для всех поддоменов). `expires:` — это Time, Date или длительность, `1.hour`; всё остальное вызывает ошибку. Длительности здесь — Integer, поэтому Integer меньше 1 500 000 000 отсчитывается от текущего момента, а начиная с этого числа — это секунды с 1970 года. `cookies.key?(:theme)`, `fetch`, `each` и `to_h` читают то, что прислал браузер; подписанные и зашифрованные значения там ещё запечатаны. Cookies записываются с `Path=/`, `HttpOnly` и `SameSite=Lax`, а также `Secure`, когда он есть у cookie сессии (в production или с `force_ssl`), если запись не указывает иного. `permanent` пишет `Max-Age` на 20 лет. Подписанное значение — это HMAC-SHA256 под ключом, выведенным из `secret_key_base`; зашифрованное — AES-256-GCM под другим ключом; каждое привязано к имени своей cookie, поэтому под другим именем оно не проверяется и не расшифровывается, а изменённое значение читается как nil. Значение, прочитанное после записи в том же запросе, — записанное. За сроком cookie следит браузер: подписанное или зашифрованное значение не содержит своего `expires:`, поэтому то, которое клиент сохранил, действительно и после этого срока. Если это важно, поместите время в само значение. Ниже jar `Cybertrain::Cookies.serialize(name, value, expires: time)` строит одно значение `Set-Cookie`; если опустить `expires:` (его значение по умолчанию — `Cybertrain::Cookies::NO_EXPIRES`, а не nil, по причине, связанной со Spinel: см. правило 109 в spikes/NOTES.md) или передать nil, `Expires` не пишется.
 
-Cookie сессии шифруется и аутентифицируется AES-256-GCM, как cookie store в Rails, под собственным ключом, выведенным из `secret_key_base`: клиент не может ни прочитать, ни изменить её. Cookie, которая не расшифровывается (изменённая, чужая или старая подписанная), загружается как пустая сессия, как и cookie больше 4096 байт; сессия, cookie которой превысила бы 4096 байт, или cookie из jar, у которой `name=value` их превышает, при записи вызывает `Session::CookieOverflow`. Значения остаются String. Смена `secret_key_base` разлогинивает всех.
+Cookie сессии шифруется и аутентифицируется AES-256-GCM, как cookie store в Rails, под собственным ключом, выведенным из `secret_key_base`: клиент не может ни прочитать, ни изменить её. Cookie, которая не расшифровывается (изменённая, чужая или старая подписанная), загружается как пустая сессия, как и cookie больше 4096 байт; сессия, cookie которой превысила бы 4096 байт, или cookie из jar, у которой `name=value` их превышает, при записи вызывает `Session::CookieOverflow`. Смена `secret_key_base` разлогинивает всех.
+
+```ruby
+session[:user_id] = user.id                    # Integer, и читается как Integer
+session[:cart] = { "ids" => [3, 5] }
+session.dig(:cart, "ids")                      # => [3, 5]
+session.fetch(:locale, "en")
+session.delete(:cart)
+```
+
+Значение сессии сохраняет свой тип, как в Rails с JSON: String, Integer, Float, `true`, `false`, а также Array и Hash из них. Начиная со следующего запроса Symbol читается как String, а ключи Hash — это String. Всё остальное сохраняется как его `to_s`, поэтому сохраняйте `id` записи, а не запись.
+
+`reset_session` отбрасывает всё и начинает сессию с новым id и новым токеном CSRF: вызывайте его до того, как сохраните, кто вошёл. Cookie — это вся сессия, сервер не хранит ничего. Поэтому копия старой cookie открывается и после `reset_session`, пока не истечёт её срок, как с cookie store в Rails. Сессии, которая должна закончиться сразу, нужна строка в базе, у которой можно спросить: [сгенерированная аутентификация](authentication.md) хранит такую для каждого входа.
+
+### Flash
+
+```ruby
+flash[:notice] = "Saved."              # для следующего запроса
+flash.now[:alert] = "Not saved."       # для страницы, которая рендерится сейчас
+flash.keep                             # сообщения этого запроса ещё на один раз
+flash.discard(:notice)                 # всё-таки не для следующего запроса
+```
+
+`notice` и `alert` читают `flash[:notice]` и `flash[:alert]` — и в действии, и в шаблоне. Сообщения — это String. `flash[:notice]` читает то, что пришло с этим запросом: в отличие от Rails, сообщения, только что заданного для следующего запроса, там ещё нет. `flash.now[:alert]` также занимает место сообщения `alert`, заданного для следующего запроса.
 
 ## Ограничение частоты запросов и адрес клиента
 

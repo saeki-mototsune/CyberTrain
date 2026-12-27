@@ -1,5 +1,5 @@
 ---
-source_sha256: 1286af2eb4aa0075e45775c32a0c0e2db2139d98f4a09d51044e445530db9f4a
+source_sha256: 5b4b80f0bae0f2dd552c9d4ad16a60e88259dbf6e9522e4b504131504e1d4053
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -73,6 +73,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `stale-lock` | 错误 | `spin.lock` 不是 `cybertrain spin lock` 会写出的内容 |
 | `stale-gen` | 错误 | `gen/` 中的某个文件不是生成器会写出的内容 |
 | `query-request-sql` | 警告 | 请求中的值直接作为查询条件，会被当作 SQL 文本：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`，经局部变量传递的也算，以及会抛出异常的 `where(params.list(:ids))` |
+| `request-format-symbol` | 警告 | `request.format` 是对象，却经局部变量或在 String 中被当作 Symbol 或名称使用，如 `"export.#{request.format}"` |
+| `session-value-text` | 警告 | 会话的值与文本比较，而保存时并不是文本，如 `session[:admin] == "true"` |
 | `n-plus-one` | 警告 | 对列表的每条记录各读取一次的关联或查询 |
 | `index-foreign-key` | 警告 | 列上没有索引的 `belongs_to` |
 | `index-uniqueness` | 警告 | 没有唯一索引的 `uniqueness` 验证 |
@@ -270,6 +272,8 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 检查从 `model:` 或 `url:` 得知表单发送到哪些动作，并跟踪这些动作读取什么：`permit`、`expect`、`params[:name]`，以及随之运行的回调和 concern。已禁用或只读的字段、只供脚本使用的字段（`data:`）、代码在别处提到名字的字段，都不作检查；把参数交给检查无法跟踪之处的动作也一样。直接用 HTML 写的 `<input>` 不看。
 
 `params.expect(:id)` 返回值本身，所以向它询问名字的 `params.expect(:id)["id"]` 得到 nil 或抛出异常，而收到这个 nil 的查询会去找 `IS NULL`。`params-name-on-value` 既能发现直接写在调用上的，也能发现经由局部变量的（`pin = params.expect(:pin)`，之后 `pin["pin"]`），以及经由只含这一调用的方法的（`def pin_param = params.expect(:pin)`）；第一种 gen 也会拒绝。删掉方括号即可。与名字不同的 String，如 `params.expect(:token)["-"]`，是 Ruby 的子串测试，不会报告。
+
+`request.format` 是一个对象，它的文本是 MIME 类型：`"export.#{request.format}"` 以 `application/json` 结尾，而在 `kind = request.format` 之后，`when :json` 和 `%i[json xml].include?(kind)` 都匹配不到它。请写 `request.format.to_sym`。在本来就需要 MIME 类型的地方，如请求头或响应头、`content_type:`、日志行或错误信息，`request-format-symbol` 不会报告。会话的值保持保存时的类型，所以 `session[:admin] = true` 之后 `session[:admin] == "true"` 为 false，`session[:user_id] = user.id` 之后 `session[:user_id] == params[:id]` 也为 false。`session-value-text` 会对照保存该名称的每一处，如果每一处保存的都是文本，就不报告。对于能够确定的情况，gen 会先于检查停下。
 
 ### 不起作用的名字
 

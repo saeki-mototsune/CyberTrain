@@ -869,7 +869,7 @@ jobs:
   #                scaffold with an attachment, `cybertrain test` (every
   #                generated test passes), build, gen --check, then the
   #                attachment uploaded through the served binary and
-  #                downloaded with send_blob's headers. About 10 minutes.
+  #                downloaded with send_blob's headers. About 17 minutes.
   #   test-command script/test-command-e2e (`cybertrain test`'s filters,
   #                failures and exits on test/fixtures/test_app, each
   #                under CRuby without Spinel and compiled, two
