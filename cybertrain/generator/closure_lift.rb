@@ -2,6 +2,7 @@ require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/code_view"
 require "cybertrain/generator/inflector"
+require "cybertrain/generator/lift_locals"
 
 module Cybertrain
   module Gen
@@ -537,7 +538,8 @@ module Cybertrain
       # Kernel's in the method made as well.
       RUBY_WORDS = %w[if unless while until case when in then else elsif end do begin rescue ensure retry return next
                       break redo yield self nil true false and or not super defined? def class module for lambda proc
-                      raise throw catch loop require binding block_given? caller it _1].freeze
+                      raise throw catch loop require binding block_given? caller it _1 _2 _3 _4 _5 _6 _7 _8 _9 __method__
+                      __dir__ __FILE__ __LINE__ __ENCODING__].freeze
       # What makes methods of the object by the names it is given.
       NAMED = %w[attr_accessor attr_reader attr_writer attribute has_many has_one belongs_to has_and_belongs_to_many
                  has_one_attached has_many_attached has_rich_text has_secure_token store_accessor delegate alias_method
@@ -552,6 +554,8 @@ module Cybertrain
       # they do not ask for the record, unless it has the name.
       KERNEL_CALLS = %w[puts print p pp putc printf format sprintf sleep rand srand warn gets select system spawn fork
                         exec exit exit! abort at_exit test trap open].freeze
+      # The letters of %w[...] and its like.
+      PERCENTS = %w[w i s q W I Q r x].freeze
       NOT_STATEMENTS = %w[if unless while until case begin def class module end return for self super yield].freeze
 
       # @param file [String] the path refusals name
@@ -1032,6 +1036,9 @@ module Cybertrain
             n = k + 1
             n += 1 while word(n) == "\n" || word(n) == "*" || word(n) == "**" || word(n) == "&"
             locals << word(n) if SourceText.word_char?(word(n)[0, 1].to_s)
+          elsif w == ";"
+            # What follows are the block's own locals, `->(a; found) { }`.
+            break
           end
           k = w != "(" && @tokens.close_of(k) > k ? @tokens.close_of(k) : k + 1
         end
@@ -1053,50 +1060,13 @@ module Cybertrain
         k
       end
 
-      # Notes a local the class body assigns at token i: `limit = 5`,
-      # `a, (b, *c) = LIST`, `for a, b in LIST`, `rescue Gone => e`.
+      # Notes a local the class body assigns at token i.
       def note_local(i, place)
-        w = word(i)
-        note_targets(i + 1, "in", place) if w == "for" && @tokens.keyword?(i)
-        note_targets(i, "=", place) if @tokens.starts_line?(i) || word(i - 1) == ";"
-        if w == "=>" && line_names_rescue?(i)
-          note_targets(i + 1, "\n", place)
-        end
-        return nil unless local_name?(w)
-
-        after = word(i + 1)
-        return nil unless after == "=" || after == "||=" || (after == "," && @tokens.starts_line?(i))
-        return nil if word(i - 1) == "." || (word(i - 1) == ":" && @tokens.joined?(i - 1))
-
-        place.place_locals << w unless place.place_locals.include?(w)
+        LiftLocals.bound_at(@tokens, i).each { |w| place.place_locals << w unless place.place_locals.include?(w) }
         nil
       end
 
-      # Notes the names of tokens i.. up to `stop`, when nothing but names,
-      # commas, splats and parentheses comes before it.
-      def note_targets(i, stop, place)
-        found = Array.new(0) { "" }
-        k = i
-        until word(k) == stop
-          w = word(k)
-          if local_name?(w)
-            found << w
-          elsif !["(", ")", ",", "*"].include?(w)
-            return nil
-          end
-          k += 1
-        end
-        found.each { |w| place.place_locals << w unless place.place_locals.include?(w) }
-        nil
-      end
-
-      def local_name?(w) = (w >= "a" && w < "{") || w.start_with?("_")
-
-      def line_names_rescue?(i)
-        k = i
-        k -= 1 until k < 0 || word(k) == "\n" || word(k) == ";" || word(k) == "rescue"
-        k >= 0 && word(k) == "rescue"
-      end
+      def local_name?(w) = LiftLocals.name?(w)
 
       # The token after the statement token i is in.
       def statement_end(i)
@@ -1224,16 +1194,21 @@ module Cybertrain
         LiftClosure.new(k, open, body, @tokens.close_of(open), params)
       end
 
-      # The parameters after the `{` or `do` token `open`; answers the first
-      # token of the body.
+      # The parameters after the `{` or `do` token `open`, without the block's
+      # own locals (`|post; found|`); answers the first token of the body.
       def pipes(open, params)
         return open + 2 if word(open + 1) == "||"
         return open + 1 unless word(open + 1) == "|"
 
         k = open + 2
         name = +""
+        own = false
         while word(k) != "|" && word(k) != "" && word(k) != "\n"
-          if word(k) == ","
+          own = true if word(k) == ";"
+          if own
+            k += 1
+            next
+          elsif word(k) == ","
             params << name
             name = +""
           else
@@ -1254,6 +1229,22 @@ module Cybertrain
         k = open + 2
         while word(k) != "|" && word(k) != ""
           names << word(k) if local_name?(word(k)) && ["|", ",", "(", "*", "**", "&", ";", "\n"].include?(word(k - 1))
+          k += 1
+        end
+        names
+      end
+
+      # The locals of its own a lambda names after its parameters,
+      # `->(a; found) { }`.
+      def lambda_locals(closure)
+        names = Array.new(0) { "" }
+        k = closure.closure_from + 1
+        return names unless word(k) == "("
+
+        own = false
+        while k < closure.closure_open
+          own = true if word(k) == ";"
+          names << word(k) if own && local_name?(word(k))
           k += 1
         end
         names
@@ -1453,7 +1444,9 @@ module Cybertrain
         given = block_locals(open)
         return true if given.empty? && reads_in_text?(open, close)
         # method_params refuses it.
-        return true if given.size > (rule.rule_gives == :around ? 2 : 1)
+        params = Array.new(0) { "" }
+        pipes(open, params)
+        return true if params.size > (rule.rule_gives == :around ? 2 : 1)
 
         free = free_names(open, close, place.place_locals + given)
         return !free.empty? if given.empty?
@@ -1478,7 +1471,7 @@ module Cybertrain
             call_line = line_at(k) if call == ""
             call = word(k) if call == ""
           when :object then needed = word(k) if needed == ""
-          when :nobody then lost = k if lost < 0
+          when :nobody then lost = k if lost < 0 && !of_defined?(k)
           end
         end
         # The `#{...}` of the heredocs.
@@ -1545,23 +1538,25 @@ module Cybertrain
         while k < close
           w = word(k)
           open_blocks.pop while open_blocks.size > 1 && k > open_blocks.last
-          if w == "%" && @tokens.joined?(k) && %w[w i].include?(word(k + 1)) && @tokens.close_of(k + 2) > k
-            # %w[a b]: words, no names.
-            k = @tokens.close_of(k + 2) + 1
+          if w == "%" && @tokens.joined?(k) && PERCENTS.include?(word(k + 1)) && @tokens.close_of(k + 2) > k
+            # %w[a b]: words, no names; the others may have a `#{...}`.
+            k = %w[w i s q].include?(word(k + 1)) ? @tokens.close_of(k + 2) + 1 : k + 2
             next
           end
           if w == "do" || w == "{" || w == "->"
             inner = closure_at(k)
             last = inner.nil? ? @tokens.close_of(k) : inner.closure_close
-            given = inner.nil? ? block_locals(k) : inner.closure_params
+            given = inner.nil? ? block_locals(k) : inner.closure_params + lambda_locals(inner)
             given.each do |name|
               names << name
               ends << last
             end
             open_blocks << last if last > k && (w != "{" || word(k + 1) == "|")
-          elsif local_name?(w) && ["=", "||=", "&&=", "+=", "-=", ","].include?(word(k + 1)) && assigned?(k)
-            names << w
-            ends << open_blocks.last.to_i
+          else
+            LiftLocals.bound_at(@tokens, k).each do |name|
+              names << name
+              ends << open_blocks.last.to_i
+            end
           end
           own = w.start_with?("@") || (w == "self" && @tokens.keyword?(k))
           found << k if own || (bare_name?(k) && !local_at?(names, ends, w, k))
@@ -1576,7 +1571,7 @@ module Cybertrain
         k = open + 1
         while k < close
           w = word(k)
-          names << w if local_name?(w) && ["=", "||=", "&&=", "+=", "-=", ","].include?(word(k + 1)) && assigned?(k)
+          names.concat(LiftLocals.bound_at(@tokens, k))
           names.concat(block_locals(k)) if w == "do" || w == "{"
           k += 1
         end
@@ -1596,7 +1591,7 @@ module Cybertrain
           w = word(k)
           whose = w == "self" ? :class : owner_of(w, own, theirs)
           whose = :class if whose == :both
-          next if whose == :kernel
+          next if whose == :kernel || (whose == :nobody && of_defined?(k))
 
           refuse_of_object(line_at(k), macro, w, given) if whose == :object
           refuse_unknown(line_at(k), line_at(closure.closure_open), w, given[0].to_s, place) if whose == :nobody
@@ -1709,22 +1704,18 @@ module Cybertrain
         (word(k) == "<<~" || word(k) == "<<-" || (word(k) == "<<" && heredoc_tag?(k + 1))) && @tokens.joined?(k)
       end
 
-      # Whether the name token k starts an assignment (`a = 1`, `a, b = x`).
-      def assigned?(k)
-        i = k
-        i += 2 while word(i + 1) == "," && local_name?(word(i + 2))
-        word(i + 1) != "," && word(i + 1).end_with?("=") && !%w[== => <= >= !=].include?(word(i + 1)) &&
-          word(k - 1) != "."
-      end
-
       # Whether token k is a name written without a receiver.
       def bare_name?(k)
         w = word(k)
         return false unless local_name?(w) && @tokens.keyword?(k)
         return false if ["def", "alias"].include?(word(k - 1)) || word(k - 1) == "::"
+        return false if LiftLocals.flags?(@tokens, k)
 
         !RUBY_WORDS.include?(w)
       end
+
+      # Whether token k is what a `defined?` asks about.
+      def of_defined?(k) = word(k - 1) == "defined?" || (word(k - 1) == "(" && word(k - 2) == "defined?")
 
       # What the `prefix:` of the delegate whose arguments start at token i
       # puts before each name: "owner_" for `to: :owner, prefix: true`.

@@ -189,6 +189,33 @@ test "so do the associations gen makes of the schema's foreign keys" do
   Cybertrain::Schema.reset!
 end
 
+test "a callback's block may make locals in every way Ruby has" do
+  ["  after_commit do |post|\n    LOG << post.title\n    raise \"x\"\n  rescue StandardError => e\n    LOG << e.message\n  end\n",
+   "  after_save { |post| begin; post.log(1); rescue => e; p e; end }\n",
+   "  after_save do |post|\n    case post.opts\n    in { a: } then p a\n    in { b: Integer => n, tags: [first, *rest] } if n > 1\n" \
+   "      p n, first, rest\n    in ^post | nil then p 1\n    in /ab/i then p 2\n    end\n  end\n",
+   "  after_save { |post| post.opts => { a:, **more }; p a, more }\n",
+   "  after_save { |post| post.pair(1)[0] => x; p x if post.opts in { a: y } and y }\n",
+   "  after_save { |post| for i, j in post.list do p i, j end }\n",
+   "  after_save { |post| (a, *b), post.x, c = post.list; p a, b, c }\n",
+   "  after_save { |post| /(?<year>\\d+)/i =~ post.title; p year, post.a/post.b }\n",
+   "  after_save { |post| if %r{(?<year>\\d+)/(?<mon>\\d+)}x =~ post.title then p year, mon end }\n",
+   "  after_save { |post| p defined?(foo), defined?(foo.bar), __method__, __FILE__, %q(a b), post.map { _1 + _2 } }\n",
+   "  after_save { |post; found| p found; found = post.log(1) }\n",
+   "  after_save { |post| f = ->(x; y) { y = x }; post.each { |a; b| b = a }; f.call(1) }\n"].each do |body|
+    refute lifted(body).lift_changed?
+  end
+  # The block's own locals are no parameters of the method's.
+  assert_equal ["after_save :after_save_l2__post", "after_save_l2__post(): post = self; found = post.log(1); notify(found)"],
+               lines_of("  after_save { |post; found| found = post.log(1); notify(found) }\n")
+end
+
+test "a value beside => is no local" do
+  ["post.log a: marks", "post.update \"a\" => marks", "post.update(\"a\" => marks)", "p({ 1 => marks })", "p(post.a/marks)"].each do |call|
+    assert_includes lift_refusal("  after_save { |post| #{call} }\n"), "gen finds marks in this block (line 2)"
+  end
+end
+
 test "the parameters of a block in a heredoc's text are its own" do
   head = "  def self.say(x) = LOG << x\n  after_save do |post|\n    say(<<~T)\n      "
   ["\#{[1, 2].map { |t| t + 1 }.join(\",\")} \#{post.title}", "\#{[[1, 2]].map do |a, b| a + b end}"].each do |text|

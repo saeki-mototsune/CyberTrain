@@ -9,6 +9,8 @@ ok   the names of concerns and of the classes above count too
 ok   a column's name counts as the record's
 ok   a name an alias or a macro gives the record counts, wherever it stands
 ok   so do the associations gen makes of the schema's foreign keys
+ok   a callback's block may make locals in every way Ruby has
+ok   a value beside => is no local
 ok   the parameters of a block in a heredoc's text are its own
 ok   a closure that needs the record anywhere but at the start of a line is refused
 ok   the block of a line that names methods too runs before them
@@ -23,4 +25,4 @@ ok   such a lambda may not call the record's methods without its name
 ok   a name in a callback's block that is neither the record's nor the class's is refused
 ok   the scopes of an enum are the class's names, its predicates the record's
 ok   the copy keeps the lines of the file, and the scan knows the methods
-25 tests, 177 assertions, 0 failures
+27 tests, 200 assertions, 0 failures

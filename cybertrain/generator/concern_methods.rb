@@ -272,21 +272,12 @@ module Cybertrain
           elsif w == "|" || w == "->"
             i = note_parameters(tokens, i + 1, to, names)
             next
-          elsif local?(w) && tokens.word(i - 1) != "."
-            after = tokens.word(i + 1)
-            assigns = after == "=" || %w[||= &&= += -= *= /= <<=].include?(after)
-            names << w if assigns || tokens.word(i - 1) == "=>" || (after == "," && listed?(tokens, i, to))
+          else
+            names.concat(LiftLocals.bound_at(tokens, i))
           end
           i += 1
         end
         names
-      end
-
-      # Whether token i is among the names of `a, b = pair`.
-      def self.listed?(tokens, i, to)
-        k = i
-        k += 2 while k + 2 < to && tokens.word(k + 1) == "," && local?(tokens.word(k + 2))
-        tokens.word(k + 1) == "="
       end
 
       # Adds the parameters from token k on, up to the closing `|` or `)`;
