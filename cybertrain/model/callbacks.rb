@@ -670,7 +670,7 @@ module Cybertrain
 
     # @api private
     def run_callbacks__transaction(committed, action)
-      return nil if committed && action == Model::ROW_GONE
+      return nil if action == Model::ROW_GONE
 
       run_event_in__callbacks(callbacks_of_record, committed ? :commit : :rollback, action.to_sym)
       nil

@@ -246,7 +246,7 @@ test "touch runs the update commit callbacks, in a transaction of its own" do
   assert_equal ["commit a open=false", "update_commit a", "save_commit a", "update_or_destroy_commit a"], COMMIT_LOG
 end
 
-test "a destroy that finds no row runs no after_commit, and a rollback puts the record back" do
+test "a destroy that finds no row runs no transaction callback, and a rollback puts the record back" do
   reset_messages
   message = committed_message("a")
   other = CommitMessage.find(message.id)
@@ -268,7 +268,7 @@ test "a destroy that finds no row runs no after_commit, and a rollback puts the 
     COMMIT_LOG << "undone"
   end
   assert fourth.persisted?
-  assert_equal ["rollback b id>0=true open=false", "undone"], COMMIT_LOG
+  assert_equal ["undone"], COMMIT_LOG
 end
 
 test "on: refuses anything but :create, :update and :destroy" do
