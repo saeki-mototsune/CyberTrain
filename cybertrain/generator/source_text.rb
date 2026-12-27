@@ -17,7 +17,7 @@ module Cybertrain
           if File.directory?(path)
             ruby_files(path).each { |f| files << f }
           elsif entry.end_with?(".rb")
-            files << path if !entry.start_with?(".") || File.file?(path)
+            files << path if !entry.start_with?(".#") || File.file?(path)
           end
         end
         files.sort

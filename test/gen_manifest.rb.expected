@@ -228,4 +228,4 @@ identical gen/console.rb
 identical gen/public.rb
 identical gen/app.rb
 ok   an editor's lock, a link to nothing, stops gen beside neither a lifted controller nor a concern
-13 tests, 72 assertions, 0 failures
+13 tests, 76 assertions, 0 failures

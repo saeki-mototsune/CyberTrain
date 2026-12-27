@@ -319,6 +319,10 @@ test "an editor's lock, a link to nothing, stops gen beside neither a lifted con
     assert_equal 0, Cybertrain::Gen::Runner.run(root, ["--check"])
     assert_equal 0, Cybertrain::Gen::Runner.run(root, [])
     assert_equal app, File.read("#{root}/gen/app.rb")
+    # One that is no lock, where gen reads the file, still stops it.
+    File.symlink("/nowhere/x.rb", "#{root}/app/controllers/gone_controller.rb")
+    message = assert_raises("Errno::ENOENT") { Cybertrain::Gen::Runner.run(root, ["--check"]) }
+    assert_includes message, "app/controllers/gone_controller.rb"
     FileTree.remove(root)
   end
 end
