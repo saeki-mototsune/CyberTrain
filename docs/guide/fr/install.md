@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: ac1c1bda152b7ebfff5fb1e52ad0bfc5e00435838a23bde9d69741aa2f3dbb7f
+source_sha256: 20e37bcd52b70a5e72608137722ef41347c308927d4e11f6d4d699bfed5f8b54
 ---
 # Installer cybertrain
 
@@ -103,8 +103,9 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   (alias `g scaffold`) ajoute une ressource à l’application du répertoire
   courant&nbsp;; un champ `parent:references` est la colonne `parent_id`, et
   `--any` concerne un champ de pièce jointe (plus bas).
-- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`
-  y ajoute la connexion par adresse e-mail et mot de passe&nbsp;: les tables
+- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`,
+  du paquet cybertrain-authentication,
+  ajoute à l’application la connexion par adresse e-mail et mot de passe&nbsp;: les tables
   users et sessions, les modèles `User` et `Session`, le concern
   `Authentication` qu’inclut `ApplicationController`, les contrôleurs et vues
   de connexion, d’inscription, de réinitialisation du mot de passe et de

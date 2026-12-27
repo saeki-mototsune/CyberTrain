@@ -17,7 +17,8 @@ require "zlib"
 EmbeddedLoader = Cybertrain::Preview::Embedded
 FRAMEWORK = File.expand_path("../..", __dir__)
 # The packages the blog is built from: the framework's, cybertrain-hotwire and
-# cybertrain-agent.
+# cybertrain-agent. It also depends on cybertrain-authentication, which holds a
+# generator alone: there is nothing to load.
 PACKAGES = [FRAMEWORK] + $LOAD_PATH.map(&:to_s).select do |dir|
   Dir.glob("spinel-*.rb", base: dir).any? ||
     %w[cybertrain/streams.rb cybertrain/agent.rb].any? { |file| File.file?(File.join(dir, file)) }

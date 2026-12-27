@@ -99,10 +99,10 @@ from there, from `cybertrain new` to `cybertrain build`.
   (alias `g scaffold`) adds a resource to the application in the current
   directory; a `parent:references` field is the `parent_id` column, and
   `--any` goes with an attachment field (below).
-- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`
-  adds email-and-password sign-in to it: users and sessions tables, `User`
-  and `Session` models, the `Authentication` concern that
-  `ApplicationController` includes, the sign-in, sign-up, password-reset and
+- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`,
+  from the package cybertrain-authentication, adds email-and-password sign-in
+  to the application: users and sessions tables, `User` and `Session` models,
+  the `Authentication` concern that `ApplicationController` includes, the sign-in, sign-up, password-reset and
   account controllers and views, the routes, the jobs page behind
   `require_admin`, the subsystem lines it needs in `bin/<app>.rb` and
   `bin/db.rb`, and tests. `--invite-only` leaves the sign-up page out,

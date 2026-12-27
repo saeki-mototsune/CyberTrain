@@ -1,5 +1,5 @@
 ---
-source_sha256: 818ac638c97d961330fbbedb3d1f1e05c52daf26387a000f533d6375c7f7cb70
+source_sha256: f87ac2e64b70e4a7eb7512250ee575d152391641130344e9cb0d65297e5427f1
 description: "编写一个为 cybertrain generate 添加生成器的 gem，并与 spin 包配对：用于注册的文件名、基类、适用的版本，以及命令如何找到它。"
 ---
 # 来自 gem 的生成器
@@ -69,7 +69,7 @@ cybertrain generate payments LineItem
 | 在哪里运行 | 编译进应用 | 在 `cybertrain` 命令中，运行一次 |
 | 应用如何获得它 | `spin.toml` 中的一行 | `gem install my-gem` |
 
-控制器、视图、模型和迁移由生成器写入应用，而不是放进包里：构建只从应用自己的目录读取它们。这样使用者就可以修改它们。`cybertrain generate authentication` 也是这样做的，框架就是它的包。
+控制器、视图、模型和迁移由生成器写入应用，而不是放进包里：构建只从应用自己的目录读取它们。这样使用者就可以修改它们。`cybertrain generate authentication` 也是这样做的：生成器在包 cybertrain-authentication 中，基础部分在框架中。
 
 让包保持小巧，名称保持独特（一个模块，`SpinelMyLib`）：Spinel 把它和应用编译成同一个程序。
 

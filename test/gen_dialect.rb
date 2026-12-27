@@ -2,7 +2,6 @@ require "tmpdir"
 require "cybertrain/test"
 require "cybertrain/schema"
 require "cybertrain/generator"
-require "cybertrain/cli"
 
 # The generator learns the adapter (docs/design.md D96): Dialect.detect reads
 # the first `require "cybertrain..."` of bin/NAME.rb, Dialect.for answers the
@@ -209,17 +208,6 @@ test "gen on a MySQL app writes its models, fixtures and test program for MySQL"
   assert_includes tests, "require \"cybertrain/mysql\"\nrequire \"cybertrain/test_help\"\nrequire \"cybertrain/test_help/all\"\nrequire \"cybertrain/test/bundle_mysql\"\n"
 end
 
-test "the generated account test checks the refused deletion by the adapter's own error" do
-  sqlite = Cybertrain::CLI::Authentication.accounts_controller_test(false)
-  assert_equal sqlite, Cybertrain::CLI::Authentication.accounts_controller_test(false, "sqlite")
-  assert_includes sqlite, "      assert_includes log.string, \" ERROR \"\n      assert_includes log.string, \"account not deleted: FOREIGN KEY constraint failed\"\n"
-  assert_nil sqlite.index("ForeignKeyViolation")
-  mysql = Cybertrain::CLI::Authentication.accounts_controller_test(false, "mysql")
-  assert_includes mysql, "      assert_includes log.string, \" ERROR \"\n      assert_includes log.string, \"account not deleted: \"\n" \
-                         "      assert_raises(Cybertrain::DB::ForeignKeyViolation) { User.find(ann.id).destroy }\n"
-  assert_nil mysql.index("FOREIGN KEY constraint failed")
-end
-
 test "require \"cybertrain/mysql\" loads every subsystem of the framework, as require \"cybertrain\" does" do
   everything = Cybertrain::FeatureCatalog.subsystem_names - ["streams", "agent", "mailbox"]
   assert_equal everything, Cybertrain::FeatureCatalog.loaded_by("cybertrain")
@@ -231,21 +219,6 @@ test "require \"cybertrain/mysql\" loads every subsystem of the framework, as re
   assert_equal 1, Cybertrain::Gen::ViewRequires.problems(root).size
   File.write("#{root}/bin/shop.rb", "require \"cybertrain/mysql\"\nrequire \"cybertrain/streams\"\n")
   assert_equal [], Cybertrain::Gen::ViewRequires.problems(root)
-end
-
-test "the generated user command and first-run test connect to DATABASE_URL's database on MySQL" do
-  sqlite = Cybertrain::CLI::Authentication.user_command("shop", true)
-  assert_equal sqlite, Cybertrain::CLI::Authentication.user_command("shop", true, false, "sqlite")
-  assert_includes sqlite, "Cybertrain::DB.connect(Cybertrain.config.database_path, size: 1)"
-  mysql = Cybertrain::CLI::Authentication.user_command("shop", true, false, "mysql")
-  assert_includes mysql, "Cybertrain::DB.connect(Cybertrain.config.database_url, size: 1)"
-  assert_nil mysql.index("database_path")
-  test_sqlite = Cybertrain::CLI::Authentication.first_run_test("shop")
-  assert_equal test_sqlite, Cybertrain::CLI::Authentication.first_run_test("shop", "sqlite")
-  assert_includes test_sqlite, "Cybertrain::DB.connect(Cybertrain.config.database_path, size: Cybertrain.config.pool_size)"
-  test_mysql = Cybertrain::CLI::Authentication.first_run_test("shop", "mysql")
-  assert_includes test_mysql, "Cybertrain::DB.connect(Cybertrain.config.database_url, size: Cybertrain.config.pool_size)"
-  assert_nil test_mysql.index("database_path")
 end
 
 test "gen builds a SQLite app whose bin/NAME.rb spells the require another way" do
@@ -292,25 +265,6 @@ test "gen on a MySQL app stops at a partial index, writing nothing; on SQLite it
   File.write("#{sqlite}/db/migrate/20270101000000_add_index.rb", PARTIAL_MIGRATION)
   assert_equal 0, Cybertrain::Gen::Runner.run(sqlite, [])
   assert File.exist?("#{sqlite}/gen/migrations.rb")
-end
-
-test "the generated account test makes its notes table in the adapter's DDL" do
-  sqlite = Cybertrain::CLI::Authentication.accounts_controller_test(false)
-  assert_includes sqlite, "      c.execute(\"CREATE TABLE account_notes (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users (id))\")\n"
-  mysql = Cybertrain::CLI::Authentication.accounts_controller_test(true, "mysql")
-  assert_includes mysql, "      c.execute(\"CREATE TABLE account_notes (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, " \
-                         "user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES users (id)) ENGINE=InnoDB\")\n"
-  assert_nil mysql.index("INTEGER PRIMARY KEY")
-  assert_nil mysql.index("@NOTES_TABLE@")
-end
-
-test "the generated lockout UPDATE sets the lock first on MySQL, which assigns left to right" do
-  sqlite = Cybertrain::CLI::Authentication.user_model("shop")
-  assert_equal sqlite, Cybertrain::CLI::Authentication.user_model("shop", false, "sqlite")
-  assert_includes sqlite, "    User.where(id: id).update_all_sql(count + \", \" + lock, [limit, limit, ends])\n"
-  mysql = Cybertrain::CLI::Authentication.user_model("shop", true, "mysql")
-  assert_includes mysql, "    User.where(id: id).update_all_sql(lock + \", \" + count, [limit, ends, limit])\n"
-  assert_nil mysql.index("@COUNT_UPDATE@")
 end
 
 Cybertrain::Test.run!

@@ -4,6 +4,7 @@ require "cybertrain/cli"
 require "cybertrain/template"
 require "cybertrain/test"
 require "cybertrain/generator/crc32"
+require_relative "support/authenticated_app"
 require_relative "support/file_tree"
 
 # `cybertrain generate attachment MODEL FIELD` and the scaffold type
@@ -369,7 +370,7 @@ end
 
 test "with authentication the generated test signs in first" do
   Cybertrain::CLI::NewApp.create("club", "{ path = \"../cybertrain\" }")
-  Cybertrain::CLI::Authentication.generate("club")
+  AuthenticatedApp.add("club", false)
   Cybertrain::CLI::Scaffold.generate("club", "post", ["title:string"])
   Cybertrain::CLI::Attachment.generate("club", "post", "cover", false)
   spec = read("club/test/integration/post_cover_attachment_test.rb")
@@ -388,7 +389,7 @@ end
 
 test "with --confirmable authentication the signed-in user is the fixtures' confirmed one" do
   Cybertrain::CLI::NewApp.create("guard", "{ path = \"../cybertrain\" }")
-  Cybertrain::CLI::Authentication.generate("guard", false, true)
+  AuthenticatedApp.add("guard", true)
   Cybertrain::CLI::Scaffold.generate("guard", "post", ["title:string"])
   Cybertrain::CLI::Attachment.generate("guard", "post", "cover", false)
   spec = read("guard/test/integration/post_cover_attachment_test.rb")
@@ -402,7 +403,7 @@ end
 test "where show is public the download joins it, and the test's values meet the length rules" do
   Cybertrain::CLI::NewApp.create("blog", "{ path = \"../cybertrain\" }")
   Cybertrain::CLI::Scaffold.generate("blog", "article", ["title:string", "body:text"])
-  Cybertrain::CLI::Authentication.generate("blog")
+  AuthenticatedApp.add("blog", false)
   model = read("blog/app/models/article.rb").sub("  validates :title, presence: true\n", "  validates :title, presence: true\n  validates :body, presence: true, length: { minimum: 10 }\n")
   File.write("blog/app/models/article.rb", model)
   controller_path = "blog/app/controllers/articles_controller.rb"
@@ -424,7 +425,7 @@ end
 test "a download stays private where show is, and a maximum length cuts the value" do
   Cybertrain::CLI::NewApp.create("desk", "{ path = \"../cybertrain\" }")
   Cybertrain::CLI::Scaffold.generate("desk", "memo", ["title:string"])
-  Cybertrain::CLI::Authentication.generate("desk")
+  AuthenticatedApp.add("desk", false)
   model = read("desk/app/models/memo.rb").sub("validates :title, presence: true\n", "validates :title, presence: true, length: { maximum: 3 }\n")
   File.write("desk/app/models/memo.rb", model)
   controller_path = "desk/app/controllers/memos_controller.rb"
@@ -441,7 +442,7 @@ end
 test "show restrictions are preserved or attachment generation is refused" do
   Cybertrain::CLI::NewApp.create("yard", "{ path = \"../cybertrain\" }")
   Cybertrain::CLI::Scaffold.generate("yard", "plan", ["title:string"])
-  Cybertrain::CLI::Authentication.generate("yard")
+  AuthenticatedApp.add("yard", false)
   controller_path = "yard/app/controllers/plans_controller.rb"
   closed_line = "  allow_unauthenticated_access only: [:index, :show], except: [:show]\n"
   add_after_class(controller_path, closed_line)
@@ -451,7 +452,7 @@ test "show restrictions are preserved or attachment generation is refused" do
 
   Cybertrain::CLI::NewApp.create("barn", "{ path = \"../cybertrain\" }")
   Cybertrain::CLI::Scaffold.generate("barn", "plan", ["title:string"])
-  Cybertrain::CLI::Authentication.generate("barn")
+  AuthenticatedApp.add("barn", false)
   controller_path = "barn/app/controllers/plans_controller.rb"
   source = read(controller_path).sub("ApplicationController\n", "ApplicationController\n  allow_unauthenticated_access only: [:index, :show]\n")
   File.write(controller_path, source.sub("  before_action :set_plan, only: [:show, :edit, :update, :destroy]\n", ""))
@@ -461,14 +462,14 @@ test "show restrictions are preserved or attachment generation is refused" do
   public_line = "  allow_unauthenticated_access only: [:index, :show]\n"
   Cybertrain::CLI::NewApp.create("loft", "{ path = \"../cybertrain\" }")
   Cybertrain::CLI::Scaffold.generate("loft", "plan", ["title:string"])
-  Cybertrain::CLI::Authentication.generate("loft")
+  AuthenticatedApp.add("loft", false)
   controller_path = "loft/app/controllers/plans_controller.rb"
   add_after_class(controller_path, "#{public_line}  before_action :hide_drafts, only: [:show]\n")
   refuse_download("loft", "plan", "photo")
 
   Cybertrain::CLI::NewApp.create("shed", "{ path = \"../cybertrain\" }")
   Cybertrain::CLI::Scaffold.generate("shed", "plan", ["title:string"])
-  Cybertrain::CLI::Authentication.generate("shed")
+  AuthenticatedApp.add("shed", false)
   controller_path = "shed/app/controllers/plans_controller.rb"
   add_after_class(controller_path, public_line)
 
@@ -480,7 +481,7 @@ test "show restrictions are preserved or attachment generation is refused" do
   ].each do |app, callback|
     Cybertrain::CLI::NewApp.create(app, "{ path = \"../cybertrain\" }")
     Cybertrain::CLI::Scaffold.generate(app, "plan", ["title:string"])
-    Cybertrain::CLI::Authentication.generate(app)
+    AuthenticatedApp.add(app, false)
     controller_path = "#{app}/app/controllers/plans_controller.rb"
     add_after_class(controller_path, "#{public_line}#{callback}")
     refuse_download(app, "plan", "photo")
@@ -502,7 +503,7 @@ test "a show with a body is refused, and accepted with --show-checks-nothing as 
   ].each do |app, show|
     Cybertrain::CLI::NewApp.create(app, "{ path = \"../cybertrain\" }")
     Cybertrain::CLI::Scaffold.generate(app, "plan", ["title:string"])
-    Cybertrain::CLI::Authentication.generate(app)
+    AuthenticatedApp.add(app, false)
     controller_path = "#{app}/app/controllers/plans_controller.rb"
     add_after_class(controller_path, public_line)
     File.write(controller_path, read(controller_path).sub("  def show\n  end\n", show))
@@ -556,7 +557,7 @@ end
 test "a show-only policy is refused for authenticated users too" do
   Cybertrain::CLI::NewApp.create("restricted", "{ path = \"../cybertrain\" }")
   Cybertrain::CLI::Scaffold.generate("restricted", "plan", ["title:string"])
-  Cybertrain::CLI::Authentication.generate("restricted")
+  AuthenticatedApp.add("restricted", false)
   path = "restricted/app/controllers/plans_controller.rb"
   source = read(path).sub("ApplicationController\n", "ApplicationController\n  before_action :require_owner, only: [:show]\n")
   File.write(path, source)
@@ -577,7 +578,7 @@ end
 test "inherited show-only authorization cannot be bypassed by a public download" do
   Cybertrain::CLI::NewApp.create("inherited", "{ path = \"../cybertrain\" }")
   Cybertrain::CLI::Scaffold.generate("inherited", "plan", ["title:string"])
-  Cybertrain::CLI::Authentication.generate("inherited")
+  AuthenticatedApp.add("inherited", false)
   path = "inherited/app/controllers/plans_controller.rb"
   File.write(path, read(path).sub("ApplicationController\n", "ApplicationController\n  allow_unauthenticated_access only: [:index, :show]\n"))
   parent = "inherited/app/controllers/application_controller.rb"
@@ -599,7 +600,7 @@ end
 test "the Authentication concern's callbacks count as ApplicationController's" do
   Cybertrain::CLI::NewApp.create("concerned", "{ path = \"../cybertrain\" }")
   Cybertrain::CLI::Scaffold.generate("concerned", "plan", ["title:string"])
-  Cybertrain::CLI::Authentication.generate("concerned")
+  AuthenticatedApp.add("concerned", false)
   path = "concerned/app/controllers/plans_controller.rb"
   File.write(path, read(path).sub("ApplicationController\n", "ApplicationController\n  allow_unauthenticated_access only: [:index, :show]\n"))
   concern = "concerned/app/controllers/concerns/authentication.rb"
@@ -641,26 +642,6 @@ test "unknown inherited policies and asymmetric skips refuse attachment scaffold
     assert_includes message, "cannot preserve show's authorization"
     assert_equal before, attachment_tree("unknown")
   end
-end
-
-# The other order (CI's end-to-end app): the test was written without a
-# sign-in, and every action redirects once authentication is added.
-test "authentication generated after the attachment adds the sign-in to its test" do
-  Cybertrain::CLI::NewApp.create("guild", "{ path = \"../cybertrain\" }")
-  Cybertrain::CLI::Scaffold.generate("guild", "product", ["name:string"])
-  Cybertrain::CLI::Attachment.generate("guild", "product", "photo", true)
-  path = "guild/test/integration/product_photo_attachment_test.rb"
-  refute read(path).include?("sign_in_as"), "no sign-in before authentication"
-  File.write("guild/test/integration/notes_attachment_test.rb", "# written by hand\n")
-  Cybertrain::CLI::Authentication.generate("guild")
-  spec = read(path)
-  assert_includes spec, "  setup do\n    # A user signed in through the form: the controller's actions need one.\n" \
-                        "    sign_in_as users(:one)\n" \
-                        "    # Uploaded files land here, not in storage/uploads.\n"
-  assert_equal 1, count_of(spec, "sign_in_as")
-  assert_equal "# written by hand\n", read("guild/test/integration/notes_attachment_test.rb")
-  Cybertrain::CLI::Authentication.generate("guild")
-  assert_equal spec, read(path)
 end
 
 test "a controller without a shared lookup cannot generate an unscoped download" do

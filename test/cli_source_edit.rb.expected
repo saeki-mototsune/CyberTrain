@@ -1,0 +1,13 @@
+ok   insert_before_line inserts at the start of the line
+ok   insert_after_line keeps the rest of the file
+ok   LineDiff.unified writes diff -u's hunks
+ok   LineDiff.unified output applies with patch -p1
+ok   only an include Authentication line counts, not a comment or another module
+create app/note.txt
+identical app/note.txt
+manual  app/note.txt (diff below)
+force  app/note.txt
+create db/migrate/1_a.rb
+exist db/migrate/1_a.rb
+ok   record_file never overwrites an edited file without force, and says what to apply
+6 tests, 46 assertions, 0 failures

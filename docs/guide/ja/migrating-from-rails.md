@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: b108c8cb5243bf3d26983fc7d2c4004594c1dfe760e64c9f9c411bf54d2893a2
+source_sha256: ab7a6866249d3acf9bf538540780ac57c81814ee03b1dda88ee89486b4e318c7
 ---
 # Rails からの移行
 
@@ -218,6 +218,13 @@ cd shop
 Rails の SQLite データベースを新しいアプリケーションのデータベースのパスにコピーし（MySQL なら `DATABASE_URL` をそのデータベースに向け）、`cybertrain db schema` を実行します。コピーは SQLite のバックアップ（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`）で取るか、Rails を止めてから取ります。動いている Rails の下でファイルをコピーしてはいけません。コミット済みの書き込みがまだ `-wal` ファイルにあることがあります。これはデータベースから `db/schema.rb` を書き、モデルはそこから生成されます。`cybertrain test` は `db/migrate` だけからデータベースを作るので、Rails のマイグレーションも同じファイル名でコピーし、スーパークラスを `Cybertrain::Migration::Base` にします。そのバージョンはすでにデータベースにあるので、そこで再び実行されることはありません。何がそのまま使えて何が使えないか（結合テーブルや整数でないキーなど）は [Rails が作ったデータベースの引き継ぎ](models.md#taking-over-a-database-rails-created) にあります。
 
 ### ユーザーのサインイン
+
+パッケージ cybertrain-authentication を追加して、そのジェネレーターを実行します：
+
+```shell ターミナル — CyberTrain アプリケーションのディレクトリ
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
 
 `cybertrain generate authentication` は、サインイン、サインアップ、パスワードリセット、アカウントのページを、アプリケーションが持つコードとして、Rails 8 のジェネレーターの形で書きます（[認証](authentication.md#generating-it)）。そのマイグレーションは `users` と `sessions` のテーブルを作ります。Rails に同じ名前のテーブルがあるときは、この 2 つを、生成されたモデルが使い Rails のテーブルにないカラムを追加するマイグレーションに置き換えます。生成されたモデルは `email_address` と `password_digest` を読みます。Rails がアドレスとダイジェストを別の名前で持っているとき（Devise の `email` と `encrypted_password`）は、同じマイグレーションで新しいカラムにコピーします。Devise のダイジェストも、`config.pepper` を設定していなければ bcrypt です。Rails 側のサインインのページを移植するときは、`User` の `has_secure_password` をそのまま残します（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
 

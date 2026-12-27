@@ -342,6 +342,13 @@ what does not, join tables and non-integer keys among them, is in
 
 ### Signing users in
 
+Add the package cybertrain-authentication and run its generator:
+
+```shell terminal — the CyberTrain application's directory
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
+
 `cybertrain generate authentication` writes the sign-in, sign-up, password
 reset and account pages as code the application owns, in the shape of
 Rails 8's generator ([Authentication](authentication.md#generating-it)). Its

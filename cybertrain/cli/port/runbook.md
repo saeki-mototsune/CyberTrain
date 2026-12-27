@@ -128,8 +128,9 @@ Two things the replay cannot show, as it runs in the test environment on
   answers 422, so copy `public/422.html` to `public/403.html` too.
 
 Put the sign-in into place early, as it answers the first request of most
-recordings: `cybertrain generate authentication`, over Rails' `users` table (the
-migration guide, "Signing users in"). An application with a sign-in of its own
+recordings: add the package cybertrain-authentication and run `cybertrain
+generate authentication`, over Rails' `users` table (the migration guide,
+"Signing users in", has both commands). An application with a sign-in of its own
 (other tables, other pages) is ported like any other resource instead.
 
 With cybertrain-rails, Rails signs users in until the end and passes them along

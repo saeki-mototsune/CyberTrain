@@ -828,32 +828,17 @@ jobs:
   # its applications in a scratch directory with this checkout as their
   # framework:
   #
-  #   auth-*       script/auth-e2e: auth-signup, auth-invite and
-  #                auth-confirmable each a new app with a scaffold and
-  #                `generate authentication` (sign-up, --invite-only,
-  #                --confirmable), every test the app has run by
-  #                `cybertrain test`, the binary served and probed with
-  #                curl and the user command, the mails (reset; with
-  #                --confirmable the confirmations) through an SMTP
-  #                receiver, the account page.
-  #                auth-upgrade04: the generator over
-  #                test/fixtures/auth_04_app (an app v0.4.1 generated),
-  #                its diffs applied with patch, built and every test
-  #                passing; then --force over another copy,
-  #                whose tree must equal a patched copy's file for file
-  #                (but for the generator's output, patch's log and the
-  #                migration's timestamp), so it is not built on its own
-  #                (until 2026-11-24 it was a leg of its own, a second
-  #                build of the same tree). auth-upgrade04-backstop:
-  #                --confirmable over a migrated copy with a 0.4 user; the
-  #                concern refusing an unconfirmed account through 0.4's
-  #                sessions controller (one test program; that state's
-  #                release build is no longer made).
-  #                auth-upgrade04-confirmable: the same copy, made again,
-  #                with that controller's diff applied too, built and every
-  #                test passing (one leg until 2026-12-07). The sign-up
-  #                leg runs the installed gem's CLI (script/e2e-legs says
-  #                which CLI each leg runs), the others this checkout's.
+  #   auth-signup  script/auth-e2e signup: script/application-e2e of the
+  #                package cybertrain-authentication, at the commit
+  #                examples/blog/spin.lock pins, against this checkout: a
+  #                new app with a scaffold and `generate authentication`,
+  #                every test the app has run by `cybertrain test`, the
+  #                binary served and probed with curl and the user command,
+  #                the reset's mail through an SMTP receiver, the account
+  #                page. It runs the installed gem's CLI (script/e2e-legs
+  #                says which CLI each leg runs). The other variants
+  #                (--invite-only, --confirmable, the upgrades from 0.4) run
+  #                in the package's CI, on CyberTrain's main every week.
   #                Where a leg builds and tests an app, the test program
   #                compiles in a copy of it at the same time as the release
   #                build (each mostly one core of Spinel's analysis): about
@@ -1052,9 +1037,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.macos == 'true' && needs.changes.outputs.e2e == 'true'
     runs-on: macos-latest
-    # Provisional until the first runs are read: script/auth-e2e's six
-    # variants took 52 minutes together on macOS in the old `test` job
-    # (CI run 45119922201), under 9 each.
+    # Provisional until the first runs are read: the six variants
+    # script/auth-e2e had took 52 minutes together on macOS in the old
+    # `test` job (CI run 45119922201), under 9 each.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

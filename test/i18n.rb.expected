@@ -13,4 +13,6 @@ ok   l with :default, :short, :long and a pattern in en and ja
 ok   l refuses what it cannot format
 ok   l renders a Time in Time.zone, or once in zone:; a Date as it is
 ok   every bundled date and time format formats in every bundled locale
-15 tests, 190 assertions, 0 failures
+ok   the texts of an application's authentication are in the en and ja dictionaries
+ok   the texts that --confirmable and --invite-only add are in both dictionaries
+17 tests, 425 assertions, 0 failures

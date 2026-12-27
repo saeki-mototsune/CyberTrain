@@ -247,6 +247,10 @@ test "AGENTS.md tells an AI agent where the app is not Rails; CLAUDE.md imports 
   ["cybertrain-hotwire", "cybertrain-agent"].each do |package|
     assert_includes agents, "from\n  the package `#{package}`\n  (`#{Cybertrain::FeatureCatalog.add_command(package)}`)\n"
   end
+  # The sign-in's generator is a package's: the commands name it apart.
+  assert_includes agents, "  # also: attachment, job, component, helper\n"
+  assert_includes agents, "`cybertrain generate\nauthentication`, from the package `cybertrain-authentication`\n" \
+                          "(`#{Cybertrain::FeatureCatalog.add_command("cybertrain-authentication")}`)."
   assert_equal "@AGENTS.md\n", read("blog/CLAUDE.md")
   assert_includes read("blog/README.md"), "`AGENTS.md` tells AI coding agents"
 end

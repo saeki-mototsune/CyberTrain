@@ -380,7 +380,8 @@ module Cybertrain
           silent: "it is not read: the text is always in `<div class=\"trix-content\">`"
         define "views.gem_template", :rewrite, :M, doc: template,
           found: "a gem's templates, replaced (kaminari/, devise/ and the like)",
-          write: "`paginate` has its own markup; sign-in pages come from `cybertrain generate authentication`",
+          write: "`paginate` has its own markup; sign-in pages come from " \
+                 "`cybertrain generate authentication`, of the package `cybertrain-authentication`",
           silent: "nothing reads them"
         define "views.view_component", :rewrite, :S, doc: template,
           found: "`< ViewComponent::Base`",

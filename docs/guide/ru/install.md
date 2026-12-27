@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: ac1c1bda152b7ebfff5fb1e52ad0bfc5e00435838a23bde9d69741aa2f3dbb7f
+source_sha256: 20e37bcd52b70a5e72608137722ef41347c308927d4e11f6d4d699bfed5f8b54
 ---
 # Установка
 
@@ -102,7 +102,8 @@ cybertrain doctor
   поле `parent:references` — это столбец `parent_id`, а `--any` относится
   к полю-вложению (ниже).
 - `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`
-  добавляет в него вход по адресу почты и паролю: таблицы users и sessions,
+  из пакета cybertrain-authentication
+  добавляет в приложение вход по адресу почты и паролю: таблицы users и sessions,
   модели `User` и `Session`, concern `Authentication`, который включает
   `ApplicationController`, контроллеры и представления входа, регистрации,
   сброса пароля и учётной записи, маршруты, страницу задач за

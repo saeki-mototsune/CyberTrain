@@ -1,0 +1,26 @@
+What `cybertrain generate authentication` wrote into two applications named
+shop: plain/ without a flag, confirmable/ with --confirmable. Not whole
+applications: the files that the framework's own code reads, looks for or
+edits in an application with authentication.
+
+  app/controllers/concerns/authentication.rb   `generate attachment` reads its
+                                               callbacks; agent tokens add lines
+  test/support/session_test_helper.rb          tells the generators that tests
+                                               sign in (Templates.signs_in_tests?)
+  test/fixtures/users.yml                      its users
+  app/models/user.rb, app/views/accounts/edit.html.erb,
+  app/controllers/{accounts,passwords}_controller.rb, lib/tasks/user.rake
+                                               the other files that agent tokens
+                                               add lines to (CLI::AgentTokenEdits)
+
+test/support/authenticated_app.rb copies one of them into a test's
+application. They stand for the applications that exist, so they are a fixed
+text: do not write them again when the generator changes.
+
+Written once, on 2026-12-27, with the generator of commit 93f98c87, in an
+empty directory, $REPO being the checkout:
+
+  export CYBERTRAIN_TIMESTAMP=20260925120000
+  ruby -I$REPO $REPO/exe/cybertrain new shop --path ../.. --skip-spin
+  cd shop
+  ruby -I$REPO $REPO/exe/cybertrain generate authentication [--confirmable]

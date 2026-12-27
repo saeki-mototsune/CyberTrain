@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication écrit la connexion dans l’app comme Rails 8, plus l’apport de Devise : mot de passe oublié, confirmation, verrouillage."
-source_sha256: 11a17bd69fa148b4ca5372887c998537b3e55ff9a3a80c21930c18222687917c
+source_sha256: 7f356434fbb8509336003b24d95b950d2f39213c3321a4a4733fd8535afab7f6
 ---
 # Authentification
 
@@ -8,12 +8,17 @@ source_sha256: 11a17bd69fa148b4ca5372887c998537b3e55ff9a3a80c21930c18222687917c
 
 ## Le générer
 
+Le générateur est le paquet spin [cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication). Ajoutez-le à l’application, puis lancez-le avec les options voulues&nbsp;:
+
 ```shell terminal — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
 cybertrain generate authentication                  # une page d’inscription publique
 cybertrain generate authentication --invite-only    # sans inscription : les utilisateurs viennent de la ligne de commande ou de /setup
 cybertrain generate authentication --confirmable    # (dans les deux modes) les nouvelles adresses se confirment par courriel
 cybertrain db migrate
 ```
+
+Le paquet ne contient que le générateur. Le code qu’il écrit n’appelle que le framework&nbsp;: l’application n’a de nouveau besoin du paquet que pour relancer le générateur. Sans le paquet, `cybertrain generate authentication` n’écrit rien et affiche la ligne `spin add` ci-dessus. Lancez-le avec le `cybertrain` qu’installe `gem install cybertrain`&nbsp;: la commande que construit `spin install` ne peut pas exécuter le générateur d’un paquet.
 
 Il écrit, dans l’application&nbsp;:
 
@@ -246,11 +251,11 @@ les tests (`test/authentication.rb`, `admin.rb`, `remember_me.rb`,
 générateur nomme chacun avec le fichier qui le remplace&nbsp;; `--force` les
 supprime.
 
-`script/auth-e2e signup invite confirmable upgrade04` dans ce dépôt construit des applications avec le générateur et les pilote de bout en bout.
+`script/auth-e2e signup` dans ce dépôt construit une application avec le générateur et la pilote de bout en bout. La CI du paquet fait de même avec `--invite-only`, avec `--confirmable` et avec une application que 0.4 a générée.
 
 ## Relancer le générateur
 
-Relancez le générateur dans une application qu’une version antérieure a générée. Il écrit les fichiers manquants, une migration avec les colonnes qui manquent aux migrations existantes, et les modifications&nbsp;; pour chaque fichier qu’il écrirait en entier et qui existe avec un autre contenu, il ne change rien et affiche un diff. Dans une application que 0.4 a générée&nbsp;:
+Relancez le générateur dans une application qu’une version antérieure a générée. Si l’application n’a pas encore le paquet, ajoutez-le d’abord ([Le générer](#generating-it)). Le générateur écrit les fichiers manquants, une migration avec les colonnes qui manquent aux migrations existantes, et les modifications&nbsp;; pour chaque fichier qu’il écrirait en entier et qui existe avec un autre contenu, il ne change rien et affiche un diff. Dans une application que 0.4 a générée&nbsp;:
 
 ```text sortie — cybertrain generate authentication (extrait)
 exist db/migrate/20260925120000_create_users.rb

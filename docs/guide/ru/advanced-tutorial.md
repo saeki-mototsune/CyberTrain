@@ -1,5 +1,5 @@
 ---
-source_sha256: 803a81181ab5e0703b63096afa741ab8ae42284eca0135c4a9dc81df22ca1c49
+source_sha256: a788836da560eb804207ce1c6ab5eb8b79c3d734a50c0b6af48034b282115167
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -466,7 +466,11 @@ $ curl http://127.0.0.1:3000/articles.json
 > по адресу почты и паролю — в виде кода, которым владеет приложение, а не
 > подключаемого движка.
 
+Генератор находится в пакете cybertrain-authentication. Добавьте пакет и запустите
+генератор:
+
 ```shell терминал — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
 cybertrain generate authentication
 cybertrain db migrate    # создаёт таблицы users и sessions
 ```

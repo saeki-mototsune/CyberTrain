@@ -2,14 +2,17 @@ require "tmpdir"
 require "cybertrain/cli"
 require "cybertrain/test"
 require "cybertrain/locales/bundled"
+require_relative "support/authenticated_app"
 require_relative "support/file_tree"
 
 # The lines with which an application's authentication knows a program's
-# token and a new password ends the tokens (CLI::AgentTokenEdits): that
-# `generate authentication`, with --force too, keeps them in an application
-# that has app/models/agent_token.rb, and where each is put. The package
-# cybertrain-agent writes them with `generate agent_tokens`, and its tests
-# hold that generator; none of its files is needed here.
+# token and a new password ends the tokens (CLI::AgentTokenEdits): that a
+# generator which writes one of those files again through
+# CLI::Authentication.record_file, with --force too, keeps them in an
+# application that has app/models/agent_token.rb, and where each is put. The
+# package cybertrain-agent writes them with `generate agent_tokens`, and
+# cybertrain-authentication writes the files; their tests hold the
+# generators, and none of their files is needed here.
 AGENT_EDITS_TMP = Dir.mktmpdir("cybertrain-cli-agent-token-edits")
 Dir.chdir(AGENT_EDITS_TMP)
 
@@ -28,12 +31,23 @@ def read(path)
   File.read(path)
 end
 
-# An application with authentication in one of its modes, and nothing of the
-# tokens.
-def authenticated_app(name, invite_only, confirmable, database = "sqlite")
-  Cybertrain::CLI::NewApp.create(name, "{ path = \"../cybertrain\" }", database)
-  Cybertrain::CLI::Authentication.generate(name, invite_only, confirmable)
+# An application with authentication (test/fixtures/authenticated_app), and
+# nothing of the tokens.
+def authenticated_app(name, confirmable)
+  Cybertrain::CLI::NewApp.create(name, "{ path = \"../cybertrain\" }")
+  AuthenticatedApp.add(name, confirmable)
   nil
+end
+
+# Writes the authentication's files into the application again as a generator
+# does, from texts that know nothing of the tokens.
+def write_again(name, confirmable, force)
+  result = Cybertrain::CLI::Authentication::GenerateResult.new(Array.new(0) { "" }, Array.new(0) { "" }, Array.new(0) { "" }, Array.new(0) { "" })
+  Cybertrain::CLI::AgentTokenEdits::EDITED_FILES.each do |path|
+    text = read("#{AuthenticatedApp.source(confirmable)}/#{path}")
+    Cybertrain::CLI::Authentication.record_file(result, name, path, text, force)
+  end
+  result
 end
 
 # What `generate agent_tokens` leaves that matters here: the tokens' model,
@@ -59,38 +73,28 @@ def tree_text(root)
   out
 end
 
-test "generate authentication, with --force too, keeps every line in any mode" do
-  [["signup", false, false], ["invite", true, false], ["confirm", false, true], ["both", true, true]].each do |mode|
+test "a file written again, with --force too, keeps every line in either mode" do
+  [["signup", false], ["confirm", true]].each do |mode|
     name = mode[0].to_s
-    invite_only = mode[1] == true
-    confirmable = mode[2] == true
-    authenticated_app(name, invite_only, confirmable)
+    confirmable = mode[1] == true
+    authenticated_app(name, confirmable)
     add_tokens(name)
     before = tree_text(name)
     [false, true].each do |force|
-      auth = Cybertrain::CLI::Authentication.generate_with_result(name, invite_only, confirmable, force)
-      assert_equal [], auth.created
-      assert_equal [], auth.manual
-      assert_equal [], auth.forced
+      result = write_again(name, confirmable, force)
+      assert_equal [], result.created
+      assert_equal [], result.manual
+      assert_equal [], result.forced
       assert before == tree_text(name), "#{name}, force #{force}"
     end
   end
-end
-
-test "the command keeps them: generate authentication --force, without the package" do
-  before = tree_text("signup")
-  Dir.chdir("signup")
-  status = Cybertrain::CLI.run(["generate", "authentication", "--force"])
-  Dir.chdir("..")
-  assert_equal 0, status
-  assert before == tree_text("signup")
 end
 
 test "--force puts an edited file back with the lines" do
   Cybertrain::CLI::AgentTokenEdits::EDITED_FILES.each do |path|
     whole = read("signup/#{path}")
     File.write("signup/#{path}", "# edited\n#{whole}")
-    Cybertrain::CLI::Authentication.generate_with_result("signup", false, false, true)
+    assert_equal [path], write_again("signup", false, true).forced
     assert_equal whole, read("signup/#{path}")
   end
 end
@@ -101,7 +105,7 @@ test "a new password ends the tokens, and a program's request has its user" do
   assert_includes user, "\n  after_rollback { |user| nil }\n\n  MIN_PASSWORD_LENGTH = 8\n"
   assert user.end_with?("    AgentToken.where(user_id: id).delete_all if replaced == 1\n    nil\n  end\nend\n")
   concern = read("signup/#{AGENT_EDITS_CONCERN}")
-  assert_includes concern, "    @current_session = nil\n    @current_user = nil\n    return resume_agent if agent_request?\n    id = session[:session_id].to_s\n"
+  assert_includes concern, "    @current_session = nil\n    @current_user = nil\n    return resume_agent if agent_request?\n    id = session[:session_id]\n"
   assert_includes concern, "  def resume_agent\n    user = User.find_by(id: agent_user_id)\n    if user.nil?\n      head :forbidden\n    else\n" \
                            "      @current_user = user\n    end\n    nil\n  end\n\n  # Sends a visitor to the sign-in page"
   assert_includes read("confirm/#{AGENT_EDITS_CONCERN}"), "    if user.nil? || !user.confirmed?\n      head :forbidden\n"
@@ -110,21 +114,12 @@ test "a new password ends the tokens, and a program's request has its user" do
 end
 
 test "an application without the tokens' model gets none of them" do
-  authenticated_app("bare", false, false)
-  Cybertrain::CLI::Authentication.generate_with_result("bare", false, false, true)
+  authenticated_app("bare", false)
+  assert_equal [], write_again("bare", false, true).forced
   Cybertrain::CLI::AgentTokenEdits::EDITED_FILES.each do |path|
     text = read("bare/#{path}").downcase
     refute text.include?("agent_token") || text.include?("agent token"), path
   end
-end
-
-test "an application on MySQL keeps them too" do
-  authenticated_app("fleet", false, false, "mysql")
-  add_tokens("fleet")
-  before = tree_text("fleet")
-  auth = Cybertrain::CLI::Authentication.generate_with_result("fleet", false, false, true)
-  assert_equal [], auth.forced
-  assert before == tree_text("fleet")
 end
 
 test "an edited concern gets the hook after the lines that reset it" do
@@ -139,7 +134,7 @@ end
 
 test "lines go into the module, class and method they belong to, wherever else their text is" do
   edits = Cybertrain::CLI::AgentTokenEdits
-  source = Cybertrain::CLI::Authentication.authentication_concern("shop", false)
+  source = read("#{AuthenticatedApp.source(false)}/#{AGENT_EDITS_CONCERN}")
   # Another module with a resume_session and a resume_agent, and another
   # method of the concern with the hook's line.
   other = "module Kiosk\n  def resume_session\n    @current_user = nil\n    nil\n  end\n\n  def resume_agent\n    nil\n  end\nend\n\n"
@@ -148,7 +143,7 @@ test "lines go into the module, class and method they belong to, wherever else t
   refute mine == other + source
   edited = edits.edit(AGENT_EDITS_CONCERN, mine)
   assert edited.start_with?(other)
-  assert_includes edited, "    @current_session = nil\n    @current_user = nil\n    return resume_agent if agent_request?\n    id = session[:session_id].to_s\n"
+  assert_includes edited, "    @current_session = nil\n    @current_user = nil\n    return resume_agent if agent_request?\n    id = session[:session_id]\n"
   assert_equal 2, edited.split("  def resume_agent\n").size - 1
   assert_equal edited, edits.edit(AGENT_EDITS_CONCERN, edited)
 

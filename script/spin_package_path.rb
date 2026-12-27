@@ -5,7 +5,9 @@
 # checkout spin.lock pins, the directory that holds NAME.rb and NAME/*.rb,
 # so it goes on $LOAD_PATH (`-I`) as it does for `spin build`. Or that of a
 # package the examples alone depend on (EXAMPLE_PACKAGES: cybertrain-hotwire,
-# the Turbo Streams; cybertrain-agent, the agent access), at the commit examples/blog/spin.lock pins.
+# the Turbo Streams; cybertrain-agent, the agent access;
+# cybertrain-authentication, the generator of the sign-in), at the commit
+# examples/blog/spin.lock pins.
 #
 # With spin on PATH it is the `-I` directory of `spin flags` that holds
 # NAME.rb (or the file EXAMPLE_PACKAGES names): spin fetches the locked
@@ -46,7 +48,8 @@ module SpinPackagePath
   # file the package holds, which has no NAME.rb.
   EXAMPLE_PACKAGES = {
     "cybertrain-hotwire" => ["examples/blog", "cybertrain/streams.rb"],
-    "cybertrain-agent" => ["examples/blog", "cybertrain/agent.rb"]
+    "cybertrain-agent" => ["examples/blog", "cybertrain/agent.rb"],
+    "cybertrain-authentication" => ["examples/blog", "cybertrain/generators/authentication_generator.rb"]
   }.freeze
 
   # The directory whose spin.lock pins package `name`.

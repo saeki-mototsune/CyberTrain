@@ -59,8 +59,7 @@ module Cybertrain
       # whose files need one uncomments its line, or adds it when the file
       # has none: `generate job` cybertrain/jobs,
       # `generate authentication` cybertrain/jobs, cybertrain/mailer,
-      # cybertrain/mailer/later and cybertrain/rate_limit
-      # (Authentication::SUBSYSTEM_REQUIRES).
+      # cybertrain/mailer/later and cybertrain/rate_limit.
 
       # The line that loads every subsystem of the framework.
       EVERYTHING_REQUIRE = "require \"cybertrain\""
@@ -451,9 +450,9 @@ module Cybertrain
                    "line for each of those: uncomment the ones the application uses, in\n" \
                    "both files. What is not required is not compiled, so the build is\n" \
                    "shorter. `cybertrain generate job` uncomments\n" \
-                   "`require \"cybertrain/jobs\"`, `generate authentication` the jobs,\n" \
-                   "mailer, `mailer/later` and `rate_limit` lines; `spin run gen`\n" \
-                   "names the line a view's helper needs.\n",
+                   "`require \"cybertrain/jobs\"`, `generate authentication`, of the package\n" \
+                   "`cybertrain-authentication`, the jobs, mailer, `mailer/later` and\n" \
+                   "`rate_limit` lines; `spin run gen` names the line a view's helper needs.\n",
                    "`bin/#{package}.rb` and `bin/db.rb` require `cybertrain/mysql`: the\n" \
                    "whole framework with the MySQL adapter and every subsystem (jobs,\n" \
                    "feeds, mailer, cache, rate_limit), so the generators add no\n" \
@@ -507,9 +506,9 @@ module Cybertrain
           line for each of those: uncomment the ones the application uses, in
           both files. What is not required is not compiled, so the build is
           shorter. `cybertrain generate job` uncomments
-          `require "cybertrain/jobs"`, `generate authentication` the jobs,
-          mailer, `mailer/later` and `rate_limit` lines; `spin run gen`
-          names the line a view's helper needs.
+          `require "cybertrain/jobs"`, `generate authentication`, of the package
+          `cybertrain-authentication`, the jobs, mailer, `mailer/later` and
+          `rate_limit` lines; `spin run gen` names the line a view's helper needs.
 
           To deploy, copy `dist/` to a machine with the same OS and CPU, then
           `cd dist && ./#{package} migrate && ./#{package}` (production by default;
@@ -620,7 +619,7 @@ module Cybertrain
           ## Commands
 
           ```sh
-          cybertrain generate scaffold post title:string body:text  # also: authentication, attachment, job, component, helper
+          cybertrain generate scaffold post title:string body:text  # also: attachment, job, component, helper
           cybertrain db migrate                       # regenerate gen/, apply db/migrate, regenerate (rewrites db/schema.rb)
           cybertrain test                             # every test under CRuby: seconds, nothing compiled
           cybertrain test test/models/post_test.rb    # one file; -n /text/ for the tests whose name contains text
@@ -633,6 +632,10 @@ module Cybertrain
           cybertrain server                           # development server on http://127.0.0.1:3000
           cybertrain help                             # every command and option
           ```
+
+          Sign-in, with its pages and tests, is `cybertrain generate
+          authentication`, from the package `cybertrain-authentication`
+          (`#{FeatureCatalog.add_command("cybertrain-authentication")}`).
 
           Compiling is slow (tens of seconds to minutes). While you work, run
           `cybertrain test`, which compiles nothing; run the compiled tests
@@ -1023,9 +1026,9 @@ module Cybertrain
       end
 
       # The jobs page line is a comment: a new application has no
-      # require_admin. `cybertrain generate authentication` provides one (the
-      # Authentication concern's) and draws the page behind it
-      # (CLI::Authentication.enable_jobs_page), as
+      # require_admin. `cybertrain generate authentication`, of the package
+      # cybertrain-authentication, provides one (the Authentication concern's)
+      # and draws the page behind it, as
       #   jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
       # so that require_admin alone answers a visitor (404).
       def self.routes

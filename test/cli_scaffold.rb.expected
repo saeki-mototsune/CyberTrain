@@ -56,6 +56,152 @@ ok   scaffold writes the migration, model, controller and views, with fixtures a
 ok   the migration creates the table with its columns and timestamps
 ok   scaffold writes fixtures, a model test and a controller test
 ok   no generator writes test/support/app_test.rb
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/signs.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20260925120000_create_products.rb
+create app/models/product.rb
+create test/models/product_test.rb
+create test/fixtures/products.yml
+create app/controllers/products_controller.rb
+create app/views/products/index.html.erb
+create app/views/products/show.html.erb
+create app/views/products/new.html.erb
+create app/views/products/edit.html.erb
+create app/views/products/_form.html.erb
+create test/controllers/products_controller_test.rb
+route resources :products
+create db/migrate/20260925120001_create_orders.rb
+create app/models/order.rb
+create test/models/order_test.rb
+create test/fixtures/orders.yml
+create app/controllers/orders_controller.rb
+create app/views/orders/index.html.erb
+create app/views/orders/show.html.erb
+create app/views/orders/new.html.erb
+create app/views/orders/edit.html.erb
+create app/views/orders/_form.html.erb
+create test/controllers/orders_controller_test.rb
+route resources :orders
+ok   in an application with authentication the controller test signs in
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/ownusers.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20260925120000_create_users.rb
+create app/models/user.rb
+create test/models/user_test.rb
+create test/fixtures/users.yml
+create app/controllers/users_controller.rb
+create app/views/users/index.html.erb
+create app/views/users/show.html.erb
+create app/views/users/new.html.erb
+create app/views/users/edit.html.erb
+create app/views/users/_form.html.erb
+create test/controllers/users_controller_test.rb
+route resources :users
+create db/migrate/20260925120001_create_posts.rb
+create app/models/post.rb
+create test/models/post_test.rb
+create test/fixtures/posts.yml
+create app/controllers/posts_controller.rb
+create app/views/posts/index.html.erb
+create app/views/posts/show.html.erb
+create app/views/posts/new.html.erb
+create app/views/posts/edit.html.erb
+create app/views/posts/_form.html.erb
+create test/controllers/posts_controller_test.rb
+route resources :posts
+create db/migrate/20260925120002_add_cover_to_posts.rb
+insert app/views/posts/_form.html.erb (cover file field, multipart: true)
+insert app/views/posts/show.html.erb (cover)
+insert app/models/post.rb (attachment cover)
+insert app/controllers/posts_controller.rb (def cover)
+insert app/controllers/posts_controller.rb (:cover in before_action :set_post)
+insert app/controllers/posts_controller.rb (cover_file= in create)
+insert app/controllers/posts_controller.rb (cover_file= in update)
+route post_cover (GET /posts/:id/cover)
+identical .gitignore (/storage/uploads/ already ignored)
+create test/fixtures/files/cover.png
+create test/integration/post_cover_attachment_test.rb
+ok   a user scaffold without authentication signs nobody in
 ok   the model validates presence of the first string field
 ok   the controller follows the Rails scaffold shape
 ok   the views use the template subset and the form builder
@@ -150,7 +296,7 @@ error: 'hash' would shadow a method of the generated model (Cybertrain::Model); 
 error: 'raise' would shadow a method of the generated model (Cybertrain::Model); pick another resource
 error: ./config/routes.rb not found: run this inside a cybertrain app
 error: usage: cybertrain generate scaffold NAME field:type ... [--any]
-error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate authentication`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
+error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
 ok   bad input is rejected before anything is written
 create spin.toml
 create .gitignore
@@ -305,4 +451,4 @@ create test/controllers/audit_entries_controller_test.rb
 route resources :audit_entries
 ok   a field named like a framework method must answer that method's type
 ok   the migration timestamp comes from the clock without CYBERTRAIN_TIMESTAMP
-24 tests, 262 assertions, 0 failures
+26 tests, 276 assertions, 0 failures

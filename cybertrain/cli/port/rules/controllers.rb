@@ -1,4 +1,5 @@
 require "cybertrain/cli/port/rule"
+require "cybertrain/feature_catalog"
 
 module Cybertrain
   module CLI
@@ -138,7 +139,9 @@ module Cybertrain
           write: "an action that answers the same"
         define "routes.devise", :rewrite, :L, doc: "docs/guide/authentication.md",
           found: "routes of Devise",
-          write: "`cybertrain generate authentication`, whose pages and routes the application owns",
+          write: "the package `cybertrain-authentication` " \
+                 "(`#{FeatureCatalog.add_command("cybertrain-authentication")}`), then " \
+                 "`cybertrain generate authentication`, whose pages and routes the application owns",
           decide: "generate CyberTrain's authentication, or keep signing in with Rails until the end"
         define "routes.signed_in_scope", :rewrite, :M, doc: routing,
           found: "`authenticate` or `authenticated` around routes",

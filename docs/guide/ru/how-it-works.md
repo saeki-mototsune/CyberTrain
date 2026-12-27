@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 9941f811b143f4d5efa1d4482ff398a5c1b4c993e35e6a6dcb8dafe610cec2d5
+source_sha256: 36cc9256e658c9c09ddffbf8486da378dd596d0ee7a7c84365b2844284e4e584
 ---
 
 # Как это работает
@@ -169,7 +169,7 @@ Spinel анализирует каждый файл, который требуе
 её строку снова.
 `cybertrain generate job` раскомментирует в обоих файлах `require "cybertrain/jobs"`,
 `generate mailer` — `cybertrain/mailer` и `cybertrain/mailer/later`,
-а `generate authentication` — четыре строки, которые использует его код
+а `generate authentication` из пакета cybertrain-authentication — четыре строки, которые использует его код
 (`cybertrain/jobs`, `cybertrain/mailer`, `cybertrain/mailer/later` и
 `cybertrain/rate_limit`: страница заданий, письма через `deliver_later`, вход
 с ограничением частоты). `generate hotwire` из пакета cybertrain-hotwire
@@ -552,7 +552,7 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | Propshaft, importmap-rails | Та же раскладка (`app/assets`, `app/javascript`, `vendor/javascript`, `config/importmap.rb`), `spin run gen` ставит дайджест и пишет в `public/assets/`; `cybertrain importmap pin [--download]` вместо `bin/importmap pin`, Turbo в комплект не входит ([Ассеты](assets.md)) |
 | i18n в Rails, словари rails-i18n, `I18n.t`, `t(".title")` | Тот же API и ключи, английский и японский встроены; `config/locales/*.yml` компилируются `spin run gen` из подмножества YAML (без якорей, псевдонимов и тегов), списки — через `I18n.translate_list` ([Интернационализация](i18n.md)) |
 | Action Cable, `turbo_stream_from`, `broadcast_append_to` | Те же имена хелперов, в пакете cybertrain-hotwire, поверх подписанных потоков, доставляемых через Server-Sent Events или WebSocket из одной таблицы базы данных приложения; без классов каналов ([Реальное время](realtime.md)) |
-| `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication` пишет ту же структуру плюс страницу регистрации, а модель может и сама объявить `has_secure_password` ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)); пароли используют PBKDF2-HMAC-SHA256 (дайджесты bcrypt, записанные Rails, проверяются и заменяются при входе); сброс пароля, подтверждение, блокировка и «оставаться в системе» тоже генерируются, как их добавил бы Devise ([Аутентификация](authentication.md)) |
+| `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication` из пакета cybertrain-authentication пишет ту же структуру плюс страницу регистрации, а модель может и сама объявить `has_secure_password` ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)); пароли используют PBKDF2-HMAC-SHA256 (дайджесты bcrypt, записанные Rails, проверяются и заменяются при входе); сброс пароля, подтверждение, блокировка и «оставаться в системе» тоже генерируются, как их добавил бы Devise ([Аутентификация](authentication.md)) |
 | Active Storage, `has_one_attached :cover` | `has_one_attached` / `has_many_attached` на таблицах и дисковой раскладке Rails, диск или S3-совместимый бакет, с `variant` и прямыми загрузками ([Прикреплённые файлы](attachments.md#attached-files), [Варианты изображений](attachments.md#image-variants), [Прямые загрузки](attachments.md#direct-uploads)); или `cybertrain generate attachment`, пять столбцов `cover_*` и методы модели, которыми владеет приложение, отдаются через `send_blob` ([Добавление обложки](advanced-tutorial.md#attachments)) |
 | Action Text, `has_rich_text :content` | `has_rich_text` на таблице Rails `action_text_rich_texts`, `f.rich_text_area` с Trix из import map, очистка при показе; без встроенных вложений ([Форматированный текст](attachments.md#rich-text)) |
 | `Net::HTTP`, Faraday | `Cybertrain::HttpClient` для вебхуков и API: каждое ожидание ограничено, непубличные адреса назначения по умолчанию отвергаются, редиректы только по просьбе, потоковые и gzip-ответы, парсер Server-Sent Events, keep-alive только по просьбе (см. [Исходящий HTTP](external-services.md#outbound-http)); `Net::HTTP` тоже компилируется, но не ограничивает запрос целиком |

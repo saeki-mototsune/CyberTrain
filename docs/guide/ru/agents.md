@@ -1,6 +1,6 @@
 ---
 description: "ИИ-агенты и другие программы вызывают готовые действия приложения от имени пользователя: agent: true в маршруте, токен на программу, MCP, OpenAPI и журнал."
-source_sha256: 430699757838a79e7d600b0fe1d3e1812f0ea5a232f7b4c64871aa9b5f133797
+source_sha256: c7bc434804ad0eeddc49e2c95f404b20b9ae31b1e2ac83bf302a243b7f839b6c
 ---
 # ИИ-агенты и другие программы
 
@@ -13,8 +13,15 @@ source_sha256: 430699757838a79e7d600b0fe1d3e1812f0ea5a232f7b4c64871aa9b5f133797
 
 ## Настройка
 
-Нужно приложение с `cybertrain generate authentication`
-([Аутентификация](authentication.md)). В примере это блог со скаффолдом
+Нужно приложение со входом, который пишет `cybertrain generate authentication`
+([Аутентификация](authentication.md)). Если входа ещё нет, сначала добавьте его:
+
+```shell терминал — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
+
+В примере это блог со скаффолдом
 статей, где `Article` требует заголовок и текст не короче десяти символов.
 
 Доступ для агентов — это пакет spin
@@ -22,7 +29,7 @@ source_sha256: 430699757838a79e7d600b0fe1d3e1812f0ea5a232f7b4c64871aa9b5f133797
 его в приложение и запустите генератор, который в нём есть:
 
 ```shell терминал — blog/
-cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1
 cybertrain generate agent_tokens
 ```
 
@@ -218,8 +225,8 @@ gen останавливается и на маршруте с `agent:`, ког�
 не записывается, а каждое сообщение содержит команду, которая добавляет пакет:
 
 ```text
-config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
-bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
 ```
 
 Второе печатают `cybertrain gen` и `cybertrain check`. `spin run gen` сначала

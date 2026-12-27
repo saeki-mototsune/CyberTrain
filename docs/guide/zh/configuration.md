@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 7b9600ac8efd0660d5bf1578f8065a880339c8306b966c210d576df7c6688cab
+source_sha256: ca139e82fcb6c7b53b59f0d7611dbe85ebeca3ec7ab997f27c8fb0305b1dd76a
 ---
 # 配置
 
@@ -275,7 +275,7 @@ require "cybertrain/mysql"   # 框架的所有子系统；"cybertrain/core/mysql
 
 为 SQLite 创建的应用程序，改掉两个文件中的这一行（数据留在 SQLite 文件中），然后：
 
-- 如果有认证，用生成时的标志（`--invite-only`、`--confirmable`）加上 `--force` 再运行一次 `cybertrain generate authentication`。它会重写 MySQL 形式不同的文件：`lib/tasks/user.rake` 和 `test/integration/first_run_test.rb`（它们连接 `database_url` 而不是 `database_path`）、`app/models/user.rb`（锁定的 UPDATE，按 MySQL 的赋值顺序；使用 `--confirmable` 时，确认的重复按其类 `Cybertrain::DB::UniqueViolation` 来 rescue）、`test/controllers/accounts_controller_test.rb`（其表的 DDL 和被拒绝删除的错误类）、使用 `--invite-only` 时的 `app/controllers/setup_controller.rb`（对第一个用户的检查是一次加锁读取：[模型与数据库](models.md#mysql)），以及使用 `--confirmable` 时的 `test/controllers/confirmations_controller_test.rb`（其制造竞争的触发器）。之后改过的文件请阅读差异。
+- 如果有认证，用生成时的标志（`--invite-only`、`--confirmable`）加上 `--force` 再运行一次 `cybertrain generate authentication`；如果应用没有它的软件包，请先添加（[生成](authentication.md#generating-it)）。它会重写 MySQL 形式不同的文件：`lib/tasks/user.rake` 和 `test/integration/first_run_test.rb`（它们连接 `database_url` 而不是 `database_path`）、`app/models/user.rb`（锁定的 UPDATE，按 MySQL 的赋值顺序；使用 `--confirmable` 时，确认的重复按其类 `Cybertrain::DB::UniqueViolation` 来 rescue）、`test/controllers/accounts_controller_test.rb`（其表的 DDL 和被拒绝删除的错误类）、使用 `--invite-only` 时的 `app/controllers/setup_controller.rb`（对第一个用户的检查是一次加锁读取：[模型与数据库](models.md#mysql)），以及使用 `--confirmable` 时的 `test/controllers/confirmations_controller_test.rb`（其制造竞争的触发器）。之后改过的文件请阅读差异。
 - 在 `Dockerfile`、`config/deploy.yml`、`.kamal/secrets` 和 `.github/workflows/ci.yml` 中做 `new --database=mysql` 所做的修改：把 `DATABASE_URL` 作为密钥传入、在 CI 中加入 MySQL 服务、让 worker 角色保持注释（见下文）。
 
 数据库是 `DATABASE_URL` 指定的那个（`database_url`，在 `config/app.rb` 运行之前读取）：
