@@ -27,8 +27,11 @@ module Cybertrain
       READ = '(?<![\w.@:$])request\.format(?:\(\s*\))?'
       ALONE = '(?![\w(&?!.]|\s*(?:==|!=|=~))'
       CASED = /\bcase\b\s*\(?\s*#{READ}\s*\)?\s*(?:;|(?=\bwhen\b)|\z)/
-      # A `when`, a nested `case`, and the values of a branch.
-      BRANCH = /(?<![\w.:@$])(when|case)(?=[\s(\[*])/
+      # A word with what makes it no keyword (`.end`, `:when`, `if:`), or a sign.
+      TOKEN = /[.:@$]*\w+[?!:]?|\S/
+      # After these an `if` starts a value, with its own `end`; after anything
+      # else on its line it is a modifier, which has none.
+      VALUE_STARTS = ["", "=", "(", "[", "{", ",", ";", "|", "&", "!", ">", "then", "else", "do"].freeze
       VALUES_END = /\bthen\b|;/
       SYMBOL = /\A\(?\s*:(?:\w+[?!]?|"\s*"|'\s*')\s*\)?\z/
       TURNED = /(?<![\w:&?)\]])(?<!\? ):\w+\s*[!=]=\s*#{READ}#{ALONE}/
@@ -46,7 +49,7 @@ module Cybertrain
       HASH_NAMED = /(?<![\w:.])([A-Z]\w*)(?:\[\s*#{READ}\s*\]|\.fetch(?:\s*\(\s*|\s+)#{READ}#{ALONE})/
       # Read in the line with its Strings: a word, which no MIME type is.
       TEXT = /#{READ}\.to_s\s*[!=]=\s*(?:"\w+"|'\w+')(?!\s*[+%*.\["'\\])/
-      TEXT_TURNED = /(?<![+%*\\\s])\s*(?:"\w+"|'\w+')\s*[!=]=\s*#{READ}\.to_s(?![\w.])/
+      TEXT_TURNED = /(?<![+%*\\\s"'])\s*(?:"\w+"|'\w+')\s*[!=]=\s*#{READ}\.to_s(?![\w.])/
       SAYS = "request.format is an object now, and"
 
       # `session[:user_id]`, `session["user_id"]`, `session.fetch(:user_id, "")`.
@@ -121,13 +124,13 @@ module Cybertrain
         return "#{SAYS} no Symbol on the left equals it: write request.format == :json" if code.match?(TURNED)
 
         named = code.match(LIST_NAMED)
-        if code.match?(LISTED) || (!named.nil? && constant(view, named[1].to_s).match?(/\A#{SYMBOL_LIST}\z/))
+        if code.match?(LISTED) || (!named.nil? && constant(view, n, named[1].to_s).match?(/\A#{SYMBOL_LIST}\z/))
           return "#{SAYS} no list of Symbols includes it: write request.format.to_sym there"
         end
 
         hash = code.match(HASH_ASKED)
         keyed = code.match(HASH_NAMED)
-        if (!hash.nil? && symbol_keys?(hash[1].to_s)) || (!keyed.nil? && symbol_keys?(constant(view, keyed[1].to_s)))
+        if (!hash.nil? && symbol_keys?(hash[1].to_s)) || (!keyed.nil? && symbol_keys?(constant(view, n, keyed[1].to_s)))
           return "#{SAYS} no key of a Hash is it: write request.format.to_sym there"
         end
         line = view.lines[n].to_s
@@ -146,45 +149,52 @@ module Cybertrain
       end
 
       # Whether a `when` of the case has a Symbol among its values. `rest` is
-      # what follows `case request.format` on line n (an index). A `when` that
-      # comes before another `case` is its own; that one is passed over, up
-      # to the `end` at its indent, and the first branch says the column of
-      # those after it.
+      # what follows `case request.format` on line n (an index). The words are
+      # counted to the case's own `end`, so that no `when` of another case, in
+      # it or around it, is taken for one of it.
       def self.symbol_branch?(codes, n, rest)
+        first = rest.strip.empty? ? SessionStores.next_code(codes, n) : rest
+        # `in` compares by a pattern.
+        return false unless first.match?(/\A[\s;]*when\b/)
+
+        depth = 1
+        looping = false
+        before = "case"
         i = n
-        column = -1
         text = rest
         while i < codes.size
-          m = text.match(BRANCH)
+          m = text.match(TOKEN)
           if m.nil?
             i += 1
             text = codes[i].to_s
-            return false if text.match?(/\A\s*(?:private\s+)?def\s/)
-          elsif m[1].to_s == "when"
-            here = codes[i].to_s.size - text.size + m.pre_match.size
-            return false if column >= 0 && i > n && here != column
-
-            column = here if column < 0 && i > n
-            return true if symbol_value?(codes, i, m.post_match)
-
-            text = m.post_match
-          else
-            i = nested_end(codes, i)
-            text = i < codes.size ? codes[i].to_s.sub(/\A\s*end\b/, "") : ""
+            looping = false
+            before = "" unless before == "\\"
+            next
           end
+          word = m[0].to_s
+          case word
+          when "when"
+            return true if depth == 1 && symbol_value?(codes, i, m.post_match)
+          when "end"
+            depth -= 1
+            return false if depth == 0
+          when "def", "class", "module" then return false
+          when "do"
+            # That of `while x do` opens nothing.
+            depth += 1 unless looping
+            looping = false
+          when "case", "begin" then depth += 1
+          when "if", "unless" then depth += 1 if VALUE_STARTS.include?(before)
+          when "while", "until", "for"
+            if VALUE_STARTS.include?(before)
+              depth += 1
+              looping = true
+            end
+          end
+          before = word
+          text = m.post_match
         end
         false
-      end
-
-      # The line that ends the block line i opens, by its indent.
-      def self.nested_end(codes, i)
-        indent = SourceText.indent_of(codes[i].to_s)
-        return i + 1 if codes[i].to_s.match?(/\bend\s*\z/)
-
-        k = i + 1
-        k += 1 while k < codes.size &&
-                     !(codes[k].to_s.match?(/\A\s*end\b/) && SourceText.indent_of(codes[k].to_s) == indent)
-        k
       end
 
       # Whether one of a branch's values, which `text` starts with, is a Symbol.
@@ -216,19 +226,40 @@ module Cybertrain
         parts
       end
 
-      # The code of the list or Hash the file gives the constant, `.freeze`
-      # aside; "" for another value, and for a constant given two.
-      def self.constant(view, name)
+      # The code of the frozen list or Hash that a class around line n gives
+      # the constant; "" for any other: one that is not frozen may be added to
+      # anywhere, and one of another class, or of none, may not be the one
+      # Ruby finds.
+      def self.constant(view, n, name)
         found = ""
-        view.codes.each_with_index do |code, n|
+        view.codes.each_with_index do |code, at|
           m = code.match(/(?<![\w:.])#{name}\s*(?:\|\|)?=(?![=~>])\s*/)
           next if m.nil?
-          return "" unless found == ""
+          return "" unless found == "" && class_around?(view.codes, at, n)
 
-          found = literal(view.codes, n, m.post_match)
+          found = literal(view.codes, at, m.post_match)
           return "" if found == ""
         end
         found
+      end
+
+      # Whether line `at` stands in the body of a class or a module, by its
+      # indent, and line n before the `end` of that one.
+      def self.class_around?(codes, at, n)
+        indent = SourceText.indent_of(codes[at].to_s)
+        k = at - 1
+        k -= 1 while k >= 0 && (codes[k].to_s.strip.empty? || SourceText.indent_of(codes[k].to_s) >= indent)
+        return false if k < 0 || n < k || !codes[k].to_s.match?(/\A\s*(?:class|module)\s+[A-Z]/)
+
+        opened = SourceText.indent_of(codes[k].to_s)
+        k += 1
+        while k < n
+          code = codes[k].to_s
+          return false if !code.strip.empty? && SourceText.indent_of(code) <= opened
+
+          k += 1
+        end
+        true
       end
 
       # The literal `text` starts with, over the lines below n too.
@@ -241,7 +272,8 @@ module Cybertrain
         end
         return "" if SessionStores.goes_on?(codes, k)
 
-        whole.strip.delete_suffix(".freeze").gsub(/\s+/, " ")
+        whole = whole.strip
+        whole.end_with?(".freeze") ? whole.delete_suffix(".freeze").gsub(/\s+/, " ") : ""
       end
 
       # Whether a Hash's code has Symbols for keys, all of them.
@@ -258,12 +290,14 @@ module Cybertrain
         code = view.codes[n].to_s
         m = line.match(/#{HELD.source}#{ASKED}/)
         if !m.nil? && code[m.pre_match.size, SESSION.size] == SESSION
-          return "" if guarded?(view, n)
+          key = "#{m[1]}#{m[2]}#{m[3]}#{m[4]}#{m[5]}#{m[6]}"
+          return "" if guarded?(view, n) || checked_before?(view, n, key)
+          return "" unless reached?(m.pre_match, m.post_match, held_by(key))
 
           asked = m[7].to_s
           read = m[0].to_s
           read = read[0, read.size - asked.size].to_s.delete_suffix(".").delete_suffix("&")
-          return told("#{m[1]}#{m[2]}#{m[3]}#{m[4]}#{m[5]}#{m[6]}", read, asked, "", stores)
+          return told(key, read, asked, "", stores)
         end
 
         held = line.match(HELD_BY_LOCAL)
@@ -274,6 +308,8 @@ module Cybertrain
         return "" if asked == ""
 
         key = "#{held[3]}#{held[4]}#{held[5]}#{held[6]}#{held[7]}#{held[8]}"
+        return "" if checked_before?(view, n, key)
+
         told(key, held[2].to_s, asked, "#{name} = ", stores)
       end
 
@@ -294,12 +330,59 @@ module Cybertrain
           code = view.codes[i].to_s
           return "" if code.match?(TURNS) || SessionStores.rebound?(code, name)
 
+          read = "(?<![\\w.@:$])#{name}(?![\\w?!:])"
           m = code.match(asks)
-          return guarded?(view, i) ? "" : m[1].to_s unless m.nil?
+          unless m.nil?
+            return guarded?(view, i) || !reached?(m.pre_match, m.post_match, read) ? "" : m[1].to_s
+          end
+          return "" unless let_through?(code, read)
 
           i += 1
         end
         ""
+      end
+
+      # What reads the session value of this name, for let_through?.
+      def self.held_by(key)
+        "session(?:\\[\\s*|\\.fetch\\(\\s*)[:\"']#{key}\\b[\"']?\\s*(?:\\]|(?:,[^()]*)?\\))"
+      end
+
+      # Whether the lines of the method above n do more with the session value
+      # than ask whether it is nil.
+      def self.checked_before?(view, n, key)
+        read = held_by(key)
+        i = SessionStores.method_start(view, n)
+        while i < n
+          return true unless let_through?(view.lines[i].to_s.gsub(/#{read}\s*(?:\|\||\+)?=(?![=~>])/, ""), read)
+
+          i += 1
+        end
+        false
+      end
+
+      # Whether a number comes to the question, given what the line has before
+      # it and, in a modifier's condition, after it.
+      def self.reached?(before, after, read)
+        return false unless let_through?(before, read)
+
+        m = after.match(/\b(if|unless|while|until)\b(.*)\z/m)
+        return true if m.nil?
+
+        nothing = m[1].to_s == "unless" ? /\A\s*#{read}\.nil\?\s*\z/ : /\A\s*#{read}\s*\z/
+        condition = m[2].to_s
+        condition.match?(nothing) || let_through?(condition, read)
+      end
+
+      # Whether `code`, which reads the value by `read`, lets a number through
+      # for sure: it has no read, or only asks whether there is a value.
+      # Another method of the value, or one of the application's own that is
+      # given it (`text?(id)`), may keep a number out.
+      def self.let_through?(code, read)
+        absent = /!#{read}\.nil\?\s*&&|(?<!!)#{read}\.nil\?\s*\|\||
+                  \breturn\b.*\bif\s+#{read}\.nil\?\s*\z|\A\s*unless\s+#{read}\.nil\?\s*\z/x
+        given = /(?<!!)#{read}\s*&&|\breturn\b.*\bunless\s+#{read}\s*\z|
+                 \A\s*if\s+#{read}\s*\z|\A\s*(?:puts|p)\s+#{read}\s*\z/x
+        !code.gsub(absent, "").gsub(given, "").match?(/#{read}/)
       end
 
       # Whether the method asks, anywhere, what kind of value something is.

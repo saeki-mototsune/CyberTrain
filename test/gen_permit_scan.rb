@@ -167,7 +167,10 @@ test "a request.format read as the Symbol it was is refused (D266)" do
    "case request.format\n    when \"text/html\" then 1\n    when :json then 2\n    end",
    "case request.format\n    when \"text/html\", :json then 1\n    end", "case request.format\n    when JSON,\n         :xml then 1\n    end",
    "case request.format when \"text/html\" then 1 when :json then 2 end",
-   "case request.format\n    when \"text/html\"\n      case x\n      when 1 then 2\n      end\n    when :json then 2\n    end"].each do |lines|
+   "case request.format\n    when \"text/html\"\n      case x\n      when 1 then 2\n      end\n    when :json then 2\n    end",
+   "case request.format\n    when \"text/html\" then x = if a then 1 end\n    when :json then 2\n    end",
+   "case request.format\n    when \"text/html\"\n      list.each do |a|\n        next if a\n      end\n    when :json then 2\n    end",
+   "case request.format\n    when \"text/html\" then case x when 1 then 2 end\n    when :json then 2\n    end"].each do |lines|
     assert_equal matched, answer_refusal(lines)
   end
   turned = "#{at} no Symbol on the left equals it: write request.format == :json"
@@ -215,13 +218,39 @@ test "a request.format that may be right, whatever the rest of the application d
    "x = KNOWN.include?(request.format)\n  end\n  KNOWN = [:json, \"text/html\"].freeze\n  def y",
    "x = KNOWN[request.format]\n  end\n  KNOWN = { json: 1 }.transform_keys(&:to_s)\n  def y",
    "x = KNOWN[request.format]\n  end\n  KNOWN = Hash.new { |h, k| h[k] = 1 }\n  def y",
+   # A constant that something may add to, or that may be another's.
+   "x = KNOWN.include?(request.format)\n  end\n  KNOWN = [:json]\n  KNOWN << \"text/html\"\n  def y",
+   "x = KNOWN[request.format]\n  end\n  KNOWN = { json: 1 }\n  KNOWN[\"text/html\"] = 2\n  def y",
+   "x = KNOWN[request.format]\n  end\n  KNOWN = { json: 1 }\n  KNOWN.default = 2\n  def y",
+   "x = KNOWN[request.format]\n  end\n  KNOWN = { json: 1 }\n  def y",
+   "x = KNOWN.include?(request.format)\n  end\n  class Export\n    KNOWN = [:json].freeze\n  end\n  def y",
+   "x = KNOWN.include?(request.format)\n  end\nend\nclass Export\n  KNOWN = [:json].freeze\n  def y",
+   "x = KNOWN.include?(request.format)\n  end\nend\nKNOWN = [:json].freeze\nclass Export\n  def y",
    "x = :json == request.format\n      .to_sym", "case request.format\n      .to_sym\n    when :json then 1\n    end",
    "x if \"application/\" + \"json\" == request.format.to_s", "x if request.format.to_s == \"text\" + \"/html\"",
    "x if export.request.format.to_s == \"json\"",
+   "x if \"a/\" \"b\" == request.format.to_s",
    # A `request` of the application's own.
    "request = ExportRequest.first\n    x if :pdf == request.format",
    "x\n  end\n  def y(request)\n    x if :pdf == request.format"].each do |line|
     assert_equal ["", line], [answer_refusal(line), line]
+  end
+  # Another case, around it, beside it or in it.
+  ["case kind\nwhen :a\n  x = case request.format when JSON_T then 1 end\nwhen :b then 2\nend",
+   "case kind\nwhen :a\n  case request.format\n  in \"text/html\" then 1\n  end\nwhen :b then 2\nend",
+   "case kind\nwhen :a then case request.format when \"text/html\" then 1 end\nwhen :b then 2\nend",
+   "case request.format\nin \"text/html\" then 1\nelse 2\nend\ncase x\nwhen :b then 2\nend",
+   "case request.format in \"text/html\" then 1 end\ncase x\nwhen :b then 2\nend",
+   "x = case request.format when JSON_T then 1 end\ny = case z\n    when :b then 2\n    end",
+   "case kind\nwhen :a\n  case request.format\n  when \"text/html\" then if a then b end\n  end\nwhen :b then 2\nend",
+   "case kind\nwhen :a\n  case request.format\n  when \"text/html\"\n    b if a\n    c while a\n  end\nwhen :b then 2\nend",
+   "case kind\nwhen :a\n  case request.format\n  when \"text/html\"\n    while a do b end\n    begin\n      c\n    end\n  end\nwhen :b\nend",
+   "case kind\nwhen :a\n  case request.format\n  when \"text/html\"\n    b \\\n      if a\n  end\nwhen :b then 2\nend",
+   "case kind\nwhen :a\ncase request.format\nwhen \"text/html\" then 1\nend\nwhen :b then 2\nend",
+   "case request.format\nwhen \"text/html\" then foo(case x when :k then 2 end)\nend",
+   "case request.format\nwhen \"text/html\" then if a then case x when :k then 1 end end\nend",
+   "case request.format\nwhen \"text/html\"\n  foo(case x\n      when 1 then 2\n  when :q then 1\n  end)\nend"].each do |lines|
+    assert_equal ["", lines], [answer_refusal(lines), lines]
   end
   ["when JSON_TYPE then 1", "when Types::JSON then 1", "when *TYPES then 1", "when nil then 1", "when /json/ then 1",
    "when ->(f) { f == :json } then 1", "when (\"text/html\") then 1", "in \"text/html\" then 1", "when Mime[:json] then 1",
@@ -238,7 +267,9 @@ test "a session value asked what only a String has is refused" do
   asked = "return nil if id.nil? || id.empty? || id.size > 18"
   ["id = session[:session_id]\n    #{asked}", "id = session[:session_id]\n\n    #{asked}",
    "id = session[:session_id]\n    # a comment\n    #{asked}", "id = session[:session_id]\n    puts id\n    #{asked}",
-   "id = session[:session_id] || \"\"\n    #{asked}"].each do |lines|
+   "id = session[:session_id] || \"\"\n    #{asked}", "id = session[:session_id]\n    return if id && !id.empty?",
+   "id = session[:session_id]\n    return unless id\n    return if x && id.empty?",
+   "id = session[:session_id]\n    id.empty? unless id.nil?"].each do |lines|
     assert_equal at, answer_refusal(lines)
   end
   assert_equal at.gsub("[:session_id]", "[\"session_id\"]"), answer_refusal("id = session[\"session_id\"]\n    #{asked}")
@@ -285,6 +316,14 @@ test "a session value that is guarded, or a variable given another, passes" do
    "id = session[:session_id]\n    id += \"a\"\n    id.empty?", "id = session[:session_id]\n    for id in names\n      id.empty?\n    end",
    "id = session[:session_id]\n    case id\n    when Integer then 1\n    else id.empty?\n    end",
    "id = session[:session_id] if x\n    id.empty?", "x\n    session[:session_id].empty?\n  rescue NoMethodError\n    1",
+   # By a method of the application's own, or a way out that a number takes.
+   "id = session[:session_id]\n    return id.empty? if text?(id)", "id = session[:session_id]\n    return id.empty? if text? id",
+   "id = session[:session_id]\n    text?(id) && id.empty?", "id = session[:session_id]\n    return unless text?(id)\n    id.empty?",
+   "id = session[:session_id]\n    check!(id)\n    id.empty?", "id = session[:session_id]\n    known = text?(id)\n    id.empty? if known",
+   "id = session[:session_id]\n    id.empty? unless id.integer?", "id = session[:session_id]\n    id.positive? || id.empty?",
+   "id = session[:session_id]\n    return unless id.nil?\n    id.empty?",
+   "return if number?(session[:session_id])\n    session[:session_id].empty?", "session[:session_id].empty? if text?(session[:session_id])",
+   "return if number?(session[:session_id])\n    id = session[:session_id]\n    id.empty?",
    "session = { session_id: \"x\" }\n    session[:session_id].empty?",
    "x\n  end\n  def y(session)\n    session[:session_id].empty?"].each do |lines|
     assert_equal ["", lines], [answer_refusal(lines), lines]
