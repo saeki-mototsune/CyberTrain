@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: b94093e5c386a82473d8dc11e19944b60a092f9b6014aecd7864c3189d606d37
+source_sha256: d3db28882fc587e1af39abeb16f25dba43a45ff9fb8fd60c1179eb58fa36c4f6
 ---
 # モデルとデータベース
 
@@ -648,7 +648,7 @@ end
 - `length` は `minimum`、`maximum`、`is`、`in`（または `within`）を取り、メッセージには `too_short`、`too_long`、`wrong_length` を取ります。`minimum`、`is`、`in` では nil は短すぎる値です。通すには `allow_nil: true` を付けてください。
 - `inclusion` と `exclusion` は Array か Range を取ります。Range は数値、String、Date、Time のもので、片方の端が開いていても構いません。
 - `format` は `with:` か `without:` を取り、nil を `""` として読みます。
-- `numericality` は `comparison` の限度、`in:`、`odd:`、`even:`、`only_integer:` を取ります。調べるのは代入されたままの値です：`"12"`、`" 3 "`、`"1_000"` は数値で、`"abc"` と `"12abc"` は違います。`3.7` は integer カラムでも整数ではありません。
+- `numericality` は `comparison` の限度、`in:`、`odd:`、`even:`、`only_integer:` を取ります。調べるのは代入されたままの値です：`"12"`、`" 3 "`、`"1_000"` は数値で、`"abc"` と `"12abc"` は違います。`3.7` は integer カラムでも整数ではありません。decimal はカラムの scale に丸めた値で比べます。拒否された値は、フォームに入力されたまま表示されます。
 - ルールには短い形（`length: 2..5`、`inclusion: %w[a b]`、`format: /x/`）と、古い書き方（`validates_presence_of :title`、`validates_length_of` など）もあります。`validates!` は `strict: true` を付けた `validates` です。
 - 一覧、限度、パターン、`message:` には、メソッドを名指しする Symbol か、レコードを取るラムダも書けます。バリデーションのたびに呼ばれます。こうしたラムダは、レコードのメソッドを引数に対して呼びます：`in: ->(event) { event.kinds }`。
 - `if:`、`unless:`、`on:`、`message:`、`strict:`、`allow_nil:`、`allow_blank:` は、行に書くか、一つのルールの Hash の中に書いてそのルールだけに効かせます。
@@ -714,7 +714,7 @@ end
 
 `validate` は、メソッドの名前（private のものも）かブロックを取り、その行は `validates` のルールのあとに順に実行されます。`if:` と `unless:` は Symbol、ラムダ、その両方の Array を取ります。Symbol が名指しするのは、モデルのメソッド、カラム、関連付け、または述語です。述語は、boolean カラムの `published?` や、ほかのカラムの `title?`（title が空でなければ true）です。boolean カラムの述語はいつもあり、ほかのカラムの述語は、コールバックかバリデーションが名指ししたときにできます。何も答えない名前は gen が拒否します。
 
-`errors.add` は、メッセージか辞書のキーを取ります：`errors.add(:title, :too_short, count: 3)`。`errors.details` はありません。
+`errors.add` は、メッセージか辞書のキーを取ります：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` は「不正な値」のメッセージを加えます。`errors.details` はありません。
 
 ### 独自のバリデータ
 

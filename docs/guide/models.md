@@ -1140,7 +1140,8 @@ and writes a message on `:base` alone.
 - `numericality` takes the limits of `comparison`, `in:`, `odd:`, `even:` and
   `only_integer:`. It asks about the value as it was assigned: `"12"`, `" 3 "`
   and `"1_000"` are numbers, `"abc"` and `"12abc"` are not, and `3.7` is no
-  integer for an integer column either.
+  integer for an integer column either. A decimal is compared as it is rounded
+  to the column's scale. A form shows a refused value as it was typed.
 - A rule has a short form, `length: 2..5`, `inclusion: %w[a b]`,
   `format: /x/`, and the old spelling, `validates_presence_of :title`,
   `validates_length_of` and so on. `validates!` is `validates` with
@@ -1252,7 +1253,8 @@ predicate always, another one when a callback or a validation names it. gen
 refuses a name that nothing answers.
 
 `errors.add` takes the message, or a key of the dictionary:
-`errors.add(:title, :too_short, count: 3)`. There is no `errors.details`.
+`errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` says that it is
+invalid. There is no `errors.details`.
 
 ### Custom validators
 

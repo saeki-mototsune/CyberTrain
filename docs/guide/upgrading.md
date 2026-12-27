@@ -691,7 +691,9 @@ Validations:
 - **`numericality` asks about the value as it was assigned.** `"abc"`, `"12abc"`
   and true are refused, where 0, 12 and 1 were saved, and so are `3.7` and `"1e2"`
   with `only_integer: true`. `" 3 "` and `"1_000"` are numbers. A column with
-  such a rule reads as a number at once after `post.views = "3"`.
+  such a rule reads as a number at once after `post.views = "3"`, a form shows a
+  refused value as it was typed, and a decimal is compared as it is rounded to its
+  scale: `"0.001"` at scale 2 is not greater than 0.
 - **`format: { with: }` reads nil as `""`**, so a pattern that takes the empty text
   takes nil. Add `presence: true` where it must not.
 - `errors.add(:title, :blank)` adds the dictionary's message; it added the Symbol.
@@ -704,8 +706,15 @@ Attributes and concerns:
   ends of a Range, and `update_all`. Code that normalized the value itself for
   these can stop.
 - `reload` gives an `attribute` that is no column its default again.
+- **White space alone is nil for an integer, float or decimal column that may be
+  NULL**, as `""` is. It was 0.
 - **A module outside `concerns/` that has `extend ActiveSupport::Concern` below a
-  nested class is a concern now**, and what it declares runs. gen passed over it.
+  nested class is a concern now**, and what it declares runs. gen passed over it,
+  and over a concern that stands in another module below a class, a constant or a
+  method.
+- **A concern in the file of a class, or beside another concern, stops gen** when it
+  has an `included` or a `class_methods` block, which gen lost. Move the module to a
+  file of its own.
 - `add_model_callback`, `transactional_model?` and `counter_cached?` of
   `Cybertrain::Model` are gone. They were internal.
 

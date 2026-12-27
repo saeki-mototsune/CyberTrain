@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: b94093e5c386a82473d8dc11e19944b60a092f9b6014aecd7864c3189d606d37
+source_sha256: d3db28882fc587e1af39abeb16f25dba43a45ff9fb8fd60c1179eb58fa36c4f6
 ---
 # Модели и база данных
 
@@ -1100,7 +1100,8 @@ integer», «must be greater than or equal to 0», «has already been taken»,
 - `numericality` принимает границы `comparison`, `in:`, `odd:`, `even:` и
   `only_integer:`. Проверяется значение в том виде, в каком его присвоили: `"12"`,
   `" 3 "` и `"1_000"` — числа, `"abc"` и `"12abc"` — нет, а `3.7` — не целое и для
-  столбца integer.
+  столбца integer. decimal сравнивается округлённым до scale столбца.
+  Отклонённое значение форма показывает так, как его ввели.
 - У правила есть краткая форма, `length: 2..5`, `inclusion: %w[a b]`,
   `format: /x/`, и старая запись, `validates_presence_of :title`,
   `validates_length_of` и так далее. `validates!` — это `validates` со
@@ -1214,7 +1215,8 @@ Symbol, лямбду или Array из них. Symbol называет мето�
 называет колбэк или валидация. Имя, на которое ничто не отвечает, gen отклоняет.
 
 `errors.add` принимает сообщение или ключ словаря:
-`errors.add(:title, :too_short, count: 3)`. `errors.details` нет.
+`errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` сообщает, что
+значение неверно. `errors.details` нет.
 
 ### Собственные валидаторы
 

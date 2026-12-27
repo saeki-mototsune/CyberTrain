@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 6cbd8f378a76464fa0b9db7059dc1d4d3472ceebe8380b681ee7b8457e36a963
+source_sha256: cd8a60396d97f616fb4d52f4088fd1570e1231a44acbc908017bd37b78829a23
 ---
 # Mise à jour
 
@@ -353,7 +353,7 @@ Validations&nbsp;:
 <!-- list: points -->
 - **`length:` avec `minimum:`, `is:`, `in:` ou `within:` refuse nil**, tout comme `maximum:` à côté de `allow_nil: false` ou `allow_blank: false`. Ajoutez `allow_nil: true` là où la valeur peut manquer.
 - **false est vide**, de même qu’un Array vide, un Hash vide et les espaces d’Unicode. `presence: true` sur un booléen refuse false&nbsp;: écrivez `inclusion: { in: [true, false] }`. `absence: true` accepte false, et `allow_blank: true` le saute. Une colonne json NOT NULL avec `presence: true` refuse `{}`. Un outil pour les [agents](agents.md) exige aussi ces arguments.
-- **`numericality` examine la valeur telle qu’elle a été affectée.** `"abc"`, `"12abc"` et true sont refusés, là où 0, 12 et 1 étaient enregistrés, de même que `3.7` et `"1e2"` avec `only_integer: true`. `" 3 "` et `"1_000"` sont des nombres. Une colonne qui a une telle règle se lit comme un nombre dès `post.views = "3"`.
+- **`numericality` examine la valeur telle qu’elle a été affectée.** `"abc"`, `"12abc"` et true sont refusés, là où 0, 12 et 1 étaient enregistrés, de même que `3.7` et `"1e2"` avec `only_integer: true`. `" 3 "` et `"1_000"` sont des nombres. Une colonne qui a une telle règle se lit comme un nombre dès `post.views = "3"`, un formulaire montre une valeur refusée telle qu’elle a été saisie, et un decimal est comparé une fois arrondi à son scale&nbsp;: `"0.001"` au scale 2 n’est pas supérieur à 0.
 - **`format: { with: }` lit nil comme `""`**&nbsp;: un motif qui accepte le texte vide accepte donc nil. Ajoutez `presence: true` là où il ne le doit pas.
 - `errors.add(:title, :blank)` ajoute le message du dictionnaire&nbsp;; il ajoutait le Symbol.
 - `valid?([:a, :b])` lève `ArgumentError`. Demandez un contexte à la fois.
@@ -363,7 +363,9 @@ Attributs et concerns&nbsp;:
 <!-- list: points -->
 - **`normalizes` s’applique à plus de requêtes**&nbsp;: `where.not`, chaque valeur d’un Array, les extrémités d’une Range, et `update_all`. Le code qui normalisait lui-même la valeur pour elles peut s’en passer.
 - `reload` rend sa valeur par défaut à un `attribute` qui n’est pas une colonne.
-- **Un module hors de `concerns/` qui a `extend ActiveSupport::Concern` sous une classe imbriquée est maintenant un concern**, et ce qu’il déclare s’exécute. gen l’ignorait.
+- **Des espaces seuls valent nil pour une colonne integer, float ou decimal qui peut être NULL**, comme `""`. Ils valaient 0.
+- **Un module hors de `concerns/` qui a `extend ActiveSupport::Concern` sous une classe imbriquée est maintenant un concern**, et ce qu’il déclare s’exécute. gen l’ignorait, ainsi qu’un concern placé dans un autre module sous une classe, une constante ou une méthode.
+- **Un concern dans le fichier d’une classe, ou à côté d’un autre concern, arrête gen** quand il a un bloc `included` ou `class_methods`, que gen perdait. Déplacez le module dans son propre fichier.
 - `add_model_callback`, `transactional_model?` et `counter_cached?` de `Cybertrain::Model` ont disparu. Ces méthodes étaient internes.
 
 ### Depuis 0.6.1&nbsp;: vues

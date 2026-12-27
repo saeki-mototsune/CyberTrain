@@ -370,7 +370,8 @@ class's own modules first, so `include Gate` inside `module Admin` brings in
 `Admin::Gate`. A name that reaches no concern but ends in a concern's name
 (`include Gate` where only `Admin::Gate` exists) stops gen: Ruby would
 include some other module or raise, and the concern's `included` block
-would be lost.
+would be lost. A concern stands in a file of its own: gen refuses one with
+such blocks in the file of a class or beside another concern.
 
 Model concerns live in `app/models/concerns/` and work the same way: their
 `included` block may hold any of the model's class-level declarations

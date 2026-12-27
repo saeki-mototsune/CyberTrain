@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: b94093e5c386a82473d8dc11e19944b60a092f9b6014aecd7864c3189d606d37
+source_sha256: d3db28882fc587e1af39abeb16f25dba43a45ff9fb8fd60c1179eb58fa36c4f6
 ---
 # 模型与数据库
 
@@ -648,7 +648,7 @@ end
 - `length` 接受 `minimum`、`maximum`、`is` 和 `in`（或 `within`），以及用于消息的 `too_short`、`too_long` 和 `wrong_length`。对 `minimum`、`is` 和 `in` 来说，nil 太短：要放行请加 `allow_nil: true`。
 - `inclusion` 和 `exclusion` 接受 Array 或 Range，元素可以是数字、String、Date 或 Time，Range 的一端也可以是开放的。
 - `format` 接受 `with:` 或 `without:`，并把 nil 当作 `""`。
-- `numericality` 接受 `comparison` 的各种界限、`in:`、`odd:`、`even:` 和 `only_integer:`。它检查的是赋入时的值：`"12"`、`" 3 "` 和 `"1_000"` 是数字，`"abc"` 和 `"12abc"` 不是；即使是 integer 列，`3.7` 也不是整数。
+- `numericality` 接受 `comparison` 的各种界限、`in:`、`odd:`、`even:` 和 `only_integer:`。它检查的是赋入时的值：`"12"`、`" 3 "` 和 `"1_000"` 是数字，`"abc"` 和 `"12abc"` 不是；即使是 integer 列，`3.7` 也不是整数。decimal 按列的 scale 舍入后再比较。被拒绝的值在表单中按输入的原样显示。
 - 规则有简写，如 `length: 2..5`、`inclusion: %w[a b]`、`format: /x/`，也有旧写法 `validates_presence_of :title`、`validates_length_of` 等。`validates!` 就是带 `strict: true` 的 `validates`。
 - 列表、界限、模式和 `message:` 都可以是指明方法的 Symbol，或接受记录的 lambda，每次校验时都会询问。这样的 lambda 要在参数上调用记录的方法：`in: ->(event) { event.kinds }`。
 - `if:`、`unless:`、`on:`、`message:`、`strict:`、`allow_nil:` 和 `allow_blank:` 可以写在行上，也可以写在某一条规则的 Hash 中，只对该规则有效。
@@ -714,7 +714,7 @@ end
 
 `validate` 接受方法名（私有方法也可以）或一个块，这些行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:` 接受 Symbol、lambda 或两者组成的 Array。Symbol 指向模型的方法、列、关联或谓词：boolean 列的 `published?`，或其他列的 `title?`（title 不为空白时为 true）。boolean 列总有谓词；其他列的谓词只在某个回调或校验用到它的名字时才有。没有任何东西回应的名字会被 gen 拒绝。
 
-`errors.add` 接受消息或字典的键：`errors.add(:title, :too_short, count: 3)`。没有 `errors.details`。
+`errors.add` 接受消息或字典的键：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` 加入表示值无效的消息。没有 `errors.details`。
 
 ### 自定义校验器
 

@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: b94093e5c386a82473d8dc11e19944b60a092f9b6014aecd7864c3189d606d37
+source_sha256: d3db28882fc587e1af39abeb16f25dba43a45ff9fb8fd60c1179eb58fa36c4f6
 ---
 # Modèles et base de données
 
@@ -1149,7 +1149,9 @@ donne «&nbsp;Author&nbsp;»), et écrit seul un message sur `:base`.
 - `numericality` prend les limites de `comparison`, `in:`, `odd:`, `even:` et
   `only_integer:`. Elle examine la valeur telle qu’elle a été affectée&nbsp;: `"12"`,
   `" 3 "` et `"1_000"` sont des nombres, `"abc"` et `"12abc"` non, et `3.7` n’est
-  pas un entier, même pour une colonne integer.
+  pas un entier, même pour une colonne integer. Un decimal est comparé une fois
+  arrondi au scale de la colonne. Un formulaire montre une valeur refusée telle
+  qu’elle a été saisie.
 - Une règle a une forme courte, `length: 2..5`, `inclusion: %w[a b]`,
   `format: /x/`, et l’ancienne écriture, `validates_presence_of :title`,
   `validates_length_of`, etc. `validates!` est `validates` avec `strict: true`.
@@ -1267,7 +1269,8 @@ Une colonne booléenne a toujours son prédicat, une autre quand un callback ou 
 validation le nomme. gen refuse un nom auquel rien ne répond.
 
 `errors.add` prend le message, ou une clé du dictionnaire&nbsp;:
-`errors.add(:title, :too_short, count: 3)`. Il n’y a pas d’`errors.details`.
+`errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` dit que la
+valeur n’est pas valide. Il n’y a pas d’`errors.details`.
 
 ### Validateurs personnalisés
 
