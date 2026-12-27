@@ -144,7 +144,10 @@ end
 
 # What AnswerScan says of one line of a controller, "" when nothing.
 def answer_refusal(line)
-  Cybertrain::Gen::AnswerScan.check_source("app/controllers/x.rb", "class X\n  def show\n    #{line}\n  end\nend\n")
+  source = "class X\n  def show\n    #{line}\n  end\nend\n"
+  stored = { "session_id" => "an Integer" }
+  Cybertrain::Gen::AnswerScan.note_stored("app/controllers/x.rb", source, stored)
+  Cybertrain::Gen::AnswerScan.check_source("app/controllers/x.rb", source, stored)
   ""
 rescue ArgumentError => e
   e.message
@@ -156,26 +159,94 @@ test "a request.format read as the Symbol it was is refused (D266)" do
   assert_equal matched, answer_refusal("case request.format")
   assert_equal matched, answer_refusal("x = case request.format # which")
   assert_equal matched, answer_refusal("case request.format when :json then 1 end")
+  assert_equal matched, answer_refusal("case (request.format)")
+  assert_equal matched, answer_refusal("case request.format()")
+  assert_equal matched, answer_refusal("case request.format\n\n    # which\n    when :json then 1\n    end")
   turned = "#{at} no Symbol on the left equals it: write request.format == :json"
   assert_equal turned, answer_refusal("return if :json == request.format")
   assert_equal turned, answer_refusal("x = 1 unless :html != request.format && y")
   listed = "#{at} no list of Symbols includes it: write request.format.to_sym there"
-  assert_equal listed, answer_refusal("head :ok if [:json, :xml].include?(request.format)")
+  ["head :ok if [:json, :xml].include?(request.format)", "x = %i[json xml].include? request.format",
+   "x = %i[json xml].include?(request.format) && y", "i = [:json].index(request.format)", "x = [:json].member?( request.format() )",
+   "x = KNOWN.include?(request.format)\n  end\n  KNOWN = %i[json].freeze\n  def y"].each do |line|
+    assert_equal listed, answer_refusal(line)
+  end
+  keyed = "#{at} no key of a Hash is it: write request.format.to_sym there"
+  ["LABELS[request.format]", "x = { json: 1 }[request.format]", "{ json: 1 }.fetch(request.format, 2)",
+   "x = LABELS.fetch request.format"].each { |line| assert_equal keyed, answer_refusal(line) }
+  texted = "app/controllers/x.rb:3: request.format.to_s is the MIME type now (\"application/json\"): write request.format == :json"
+  ["x if request.format.to_s == \"json\"", "x if request.format.to_s != 'json'", "x if \"json\" == request.format.to_s"].each do |line|
+    assert_equal texted, answer_refusal(line)
+  end
+end
+
+test "a request.format read as the object it is passes" do
   ["case request.format.to_sym", "case request.format&.symbol", "request.format == :json", "request.format.json?",
    "[:json].include?(request.format.to_sym)", "x = :json == request.format.to_sym", "case request.format_extension",
-   "# case request.format", "x = \"case request.format\""].each do |line|
+   "# case request.format", "x = \"case request.format\"", "case request.format\n    when \"text/html\" then 1\n    end",
+   "case request.format when \"text/html\" then 1 end", "[\"text/html\"].include?(request.format)",
+   "request.formats.include?(request.format)", "TYPES.include?(request.format)", "x = [request.format]",
+   "request.format.to_s == \"application/json\"", "request.format.to_s == wanted", "Rails.cache.fetch(request.format)",
+   "x = \"request.format.to_s == 'json'\"", "x if a == :json || request.format == :xml",
+   "LABELS[request.format.to_sym]", "LABELS.fetch(request.format.to_sym, 1)"].each do |line|
     assert_equal "", answer_refusal(line)
   end
 end
 
-test "the sign-in check of a concern generated before D266 is refused" do
-  old = "id = session[:session_id]\n    return nil if id.nil? || id.empty? || id.size > 18"
-  assert_equal "app/controllers/x.rb:3: session[:session_id] answers the Integer that was stored now, and an Integer " \
-               "has no empty?: write id = session[:session_id].to_s", answer_refusal(old)
-  ["id = session[:session_id].to_s\n    return nil if id.empty? || id.size > 18", "id = session[:session_id]\n    find(id)",
-   "id = session[:token]\n    return nil if id.empty?", "id = session[:session_id]\n    return if ids.empty?"].each do |lines|
+test "a session value asked what only a String has is refused" do
+  says = "answers what was stored now, an Integer, which has no empty?: write"
+  at = "app/controllers/x.rb:3: session[:session_id] #{says} id = session[:session_id].to_s"
+  asked = "return nil if id.nil? || id.empty? || id.size > 18"
+  ["id = session[:session_id]\n    #{asked}", "id = session[:session_id]\n\n    #{asked}",
+   "id = session[:session_id]\n    # a comment\n    #{asked}", "id = session[:session_id]\n    puts id\n    #{asked}",
+   "id = session[:session_id] || \"\"\n    #{asked}"].each do |lines|
+    assert_equal at, answer_refusal(lines)
+  end
+  assert_equal at.gsub("[:session_id]", "[\"session_id\"]"), answer_refusal("id = session[\"session_id\"]\n    #{asked}")
+  assert_equal at.gsub("[:session_id]", ".fetch(:session_id, \"\")"),
+               answer_refusal("id = session.fetch(:session_id, \"\")\n    #{asked}")
+  assert_equal "app/controllers/x.rb:3: session[:session_id] #{says} session[:session_id].to_s",
+               answer_refusal("return if session[:session_id].nil? || session[:session_id].empty?")
+  # Another name, where the application stores what is no String.
+  stores = "  def y\n    session[:user_id] = user.id\n    session[:on] = true\n    session[:n] ||= 0 if x\n" \
+           "    session[:t] = \"a\"\n    session[:sid] = session.id\n  end\n"
+  assert_equal "app/controllers/x.rb:3: session[:user_id] #{says} id = session[:user_id].to_s",
+               answer_refusal("id = session[:user_id]\n    #{asked}\n  end\n#{stores}  def z")
+  assert_equal "app/controllers/x.rb:3: session[:on] answers what was stored now, true or false, which has no upcase: " \
+               "write session[:on] == true", answer_refusal("x = session[:on]&.upcase\n  end\n#{stores}  def z")
+  assert_equal "app/controllers/x.rb:3: session[:n] answers what was stored now, an Integer, which has no strip: write " \
+               "session[:n].to_s", answer_refusal("session[:n].strip\n  end\n#{stores}  def z")
+  ["session[:t].empty?", "session[:sid].empty?", "session[:other].empty?", "id = session[:t]\n    #{asked}"].each do |lines|
+    assert_equal "", answer_refusal("#{lines}\n  end\n#{stores}  def z")
+  end
+end
+
+test "a session value read as what it is passes" do
+  asked = "return nil if id.empty? || id.size > 18"
+  ["id = session[:session_id].to_s\n    #{asked}", "id = session[:session_id]\n    find(id)",
+   "id = session[:token]\n    #{asked}", "id = session[:session_id]\n    return if ids.empty?",
+   "id = session[:session_id]\n    id = id.to_s\n    #{asked}", "id = session[:session_id]\n    find(id)\n  end\n  def y(id)\n    #{asked}",
+   "id = session[:session_id]\n    return nil if id.nil? || id.size > 18", "id = session[:session_id]\n    ids.each { |id| id.empty? }",
+   "id = session[:session_id]\n    return if id.is_a?(String) && id.empty?", "x = \"session[:session_id].empty?\"",
+   "@session[:session_id].empty?", "id = session[:session_id].to_s if x\n    #{asked}"].each do |lines|
     assert_equal "", answer_refusal(lines)
   end
+end
+
+test "the whole application says what the session holds" do
+  app = "#{Dir.mktmpdir("answers", PERMITS_TMP)}/app"
+  FileUtils.mkdir_p("#{app}/controllers")
+  File.write("#{app}/controllers/a.rb", "class A\n  def x\n    session[:user_id].empty?\n  end\nend\n")
+  Cybertrain::Gen::AnswerScan.check_dirs(app)
+  File.write("#{app}/controllers/b.rb", "class B\n  def x\n    session[:user_id] = @user.id\n  end\nend\n")
+  msg = ""
+  begin
+    Cybertrain::Gen::AnswerScan.check_dirs(app)
+  rescue ArgumentError => e
+    msg = e.message
+  end
+  assert_equal "#{app}/controllers/a.rb:3: session[:user_id] answers what was stored now, an Integer, which has no empty?: " \
+               "write session[:user_id].to_s", msg
 end
 
 test "require, expect and permit alone are read, with lists and nested levels" do

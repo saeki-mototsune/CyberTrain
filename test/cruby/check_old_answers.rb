@@ -1,0 +1,94 @@
+require_relative "support/check_app"
+
+# The rules of `cybertrain check` about lines written for what
+# request.format and the session answered before D266
+# (cybertrain/check/rules/old_answers.rb): each is found, and what is right
+# for the format object and for a typed session value is not.
+
+CheckApp.leave_out "template-unassigned-ivar", "callback-unknown-action", "gen-refused"
+
+ARTICLES = "app/controllers/articles_controller.rb"
+
+# ArticlesController with these lines in an action, and the methods below.
+def lines_in(lines, methods = "")
+  body = "  def edit\n#{lines.gsub(/^(?=.)/, "    ")}\n"
+  CheckApp.of("blog", ARTICLES => ["  def edit\n", "#{methods.gsub(/^(?=.)/, "  ")}\n#{body}"])
+end
+
+def found_in(lines, methods = "")
+  lines_in(lines, methods).report.findings.map { |found| "#{found.rule}: #{found.message} | #{found.fixes.map(&:description).join}" }
+end
+
+def rules_in(lines, methods = "") = lines_in(lines, methods).report.findings.map(&:rule)
+
+test "request.format through a local variable, used as the Symbol it was" do
+  assert_equal ["request-format-symbol: kind is request.format, an object now: no `when :json` matches it | write case kind.to_sym"],
+               found_in("kind = request.format\ncase kind\nwhen :json then head :ok\nend")
+  assert_equal ["request-format-symbol: no Symbol on the left equals request.format, an object now | write kind == :json"],
+               found_in("kind = request.format\nhead :ok if :json == kind")
+  assert_equal ["request-format-symbol: kind.to_s is the MIME type now, \"application/json\" | write kind == :json"],
+               found_in("kind = request.format\nhead :ok if kind.to_s == \"json\"")
+  assert_equal ["request-format-symbol: kind is an object now, which no Symbol of the list equals | write kind.to_sym"],
+               found_in("kind = request.format\nhead :ok if %i[json xml].include?(kind)")
+  # A constant of another file.
+  app = lines_in("head :ok if Formats::KNOWN.nil? || KNOWN_FORMATS.include?(request.format)")
+        .change("app/models/formats.rb", "KNOWN_FORMATS = %i[json xml].freeze\nmodule Formats\n  KNOWN = [].freeze\nend\n")
+  assert_equal ["request.format is an object now, which no Symbol of KNOWN_FORMATS equals"], app.report.findings.map(&:message)
+  ["x = LABELS[kind]", "x = LABELS.fetch(kind, 1)", "x = { json: 1 }[kind]"].each do |line|
+    assert_equal [line, ["request-format-symbol"]],
+                 [line, rules_in("kind = request.format\n#{line}\nhead x", "LABELS = { json: 1 }.freeze")]
+  end
+end
+
+test "request.format in a String" do
+  assert_equal ["request-format-symbol: \#{request.format} is the MIME type now, \"application/json\", not \"json\" | " \
+                "write \#{request.format.to_sym}, or \#{request.format.to_s} for the MIME type"],
+               found_in("send_data \"x\", filename: \"export-\#{request.format}\"")
+  assert_equal ["request-format-symbol"], rules_in("kind = request.format\n@name = \"export-\#{kind}\"")
+end
+
+test "silent: request.format as the object it is" do
+  [
+    "kind = request.format\nhead :ok if kind == :json || kind.json?",
+    "kind = request.format\ncase kind.to_sym\nwhen :json then head :ok\nend",
+    "kind = request.format\ncase kind\nwhen \"application/json\" then head :ok\nend",
+    "kind = request.format\nhead :ok if [\"application/json\"].include?(kind)",
+    "kind = request.format\nhead :ok if kind.to_s == \"application/json\"",
+    "kind = request.format.to_sym\nhead :ok if :json == kind",
+    "kind = :json\nkind = request.format if params[:x]\nhead :ok if :json == kind",
+    "@name = \"export-\#{request.format.to_sym}\"",
+    "@name = \"export-\#{request.format.to_s}\"",
+    "logger.info(\"answers \#{request.format}\")",
+    "head :ok if request.formats.include?(request.format)",
+    "kind = params[:format]\nhead :ok if %w[json].include?(kind)"
+  ].each { |lines| assert_equal [lines, []], [lines, rules_in(lines)] }
+end
+
+STORE = "def store\n  session[:admin] = @article.title.empty?\n  session[:n] = 1\n  session[:user_id] = @article.id\n  " \
+        "session[:step] = params[:step]\n  session[:state] = SecureRandom.hex(16)\n  session[:seen] = \"true\"\nend\n"
+
+test "a session value compared with the text it was" do
+  assert_equal ["session-value-text: session[:admin] keeps the type it was stored with now, and true is not \"true\" | write " \
+                "session[:admin] == true, or .to_s after it where an old session still holds the text"],
+               found_in("head :ok if session[:admin] == \"true\"", STORE)
+  assert_equal ["session-value-text: session[:user_id] keeps the type it was stored with now, and this is text, as every " \
+                "parameter is | write session[:user_id].to_s == params[:id]"],
+               found_in("head :ok if session[:user_id] == params[:id]", STORE)
+  [
+    "head :ok if session[:admin] != \"false\"", "head :ok if \"1\" == session[:n]", "head :ok if session.fetch(:n, \"\") == \"0\"",
+    "head :ok if params[:id] == session[\"user_id\"]", "on = session[:admin]\nhead :ok if on == \"true\"",
+    "head :ok if session[:nowhere] == \"true\""
+  ].each { |lines| assert_equal [lines, ["session-value-text"]], [lines, rules_in(lines, STORE)] }
+end
+
+test "silent: a session value that is text, or compared as what it is" do
+  [
+    "head :ok if session[:admin] == true", "head :ok if session[:admin].to_s == \"true\"", "head :ok if session[:n] == 1",
+    "head :ok if session[:user_id].to_s == params[:id]", "head :ok if session[:user_id] == params[:id].to_i",
+    "head :ok if session[:state] == params[:state]", "head :ok if session[:nowhere] == params[:state]",
+    "head :ok if session[:step] == \"2\"", "head :ok if session[:seen] == \"true\"", "head :ok if session[:admin] == \"yes\"",
+    "session = { admin: \"true\" }\nhead :ok if session[:admin] == \"true\"", "head :ok if @article.title == \"true\""
+  ].each { |lines| assert_equal [lines, []], [lines, rules_in(lines, STORE)] }
+end
+
+Cybertrain::Test.run!
