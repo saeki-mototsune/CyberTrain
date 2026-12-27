@@ -94,7 +94,7 @@ YAML_EXT = %w[.yml .yaml].freeze
 REPO_INPUTS = %r{\A(cybertrain/|cybertrain\.rb\z|cybertrain\.gemspec\z|(examples/(blog|chat)/)?spin\.(toml|lock)\z|exe/|test/|script/|\.github/workflows/ci\.yml\z|playground/Dockerfile\z|examples/blog/Dockerfile\z)}
 # The examples, and the packages each depends on that the framework does not.
 EXAMPLE_PACKAGES = {
-  "examples/blog" => %w[cybertrain-hotwire cybertrain-agent],
+  "examples/blog" => %w[cybertrain-hotwire cybertrain-agent cybertrain-authentication],
   "examples/chat" => %w[cybertrain-hotwire]
 }.freeze
 

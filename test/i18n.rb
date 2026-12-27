@@ -466,7 +466,10 @@ AUTH_KEYS = (AUTH_ACCOUNT_KEYS + AUTH_RESET_KEYS).sort + ["errors.template.heade
              "sessions.create.invalid", "sessions.create.rate_limited", "sessions.destroy.signed_out",
              "sessions.nav.account", "sessions.nav.sign_in", "sessions.nav.sign_out",
              "sessions.new.email_address", "sessions.new.forgot_password", "sessions.new.password", "sessions.new.remember_me",
-             "sessions.new.sign_up", "sessions.new.submit", "sessions.new.title"]
+             "sessions.new.sign_up", "sessions.new.submit", "sessions.new.title"] +
+            # The messages of the generated User's validations.
+            ["errors.messages.blank", "errors.messages.confirmation", "errors.messages.invalid", "errors.messages.taken",
+             "errors.messages.too_short"]
 
 # What --confirmable adds.
 AUTH_CONFIRM_KEYS = ["accounts.cancel_email_change.cancelled", "accounts.edit.cancel_pending", "accounts.edit.pending", "accounts.update.confirm",

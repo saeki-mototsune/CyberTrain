@@ -2,7 +2,8 @@
 # Run the CRuby-only tests: test/cruby/*.rb, which exercise the preview's own
 # code (cybertrain/preview/) and so cannot be compiled by Spinel. Each file
 # runs as `ruby -E UTF-8 -I. -I <spinel-http> -I <spinel-telemetry>
-# -I <cybertrain-hotwire> -I <cybertrain-agent> <file>` (the checkouts spin.lock and the examples'
+# -I <cybertrain-hotwire> -I <cybertrain-agent>
+# -I <cybertrain-authentication> <file>` (the checkouts spin.lock and the examples'
 # spin.lock pin, below) and its stdout and stderr, together, are compared with test/cruby/<name>.rb.expected, the way `spin test` compares a
 # compiled test. `spin test` and script/test-shard glob test/*.rb only and
 # never see these.
@@ -37,12 +38,14 @@ system=$(uname -s | tr '[:upper:]' '[:lower:]')
 # (D117): the checkouts spin.lock pins, fetched when missing, go on the load
 # path beside the repository, as `spin flags` puts them for a compiled test.
 # So do cybertrain-hotwire, the Turbo Streams, and cybertrain-agent, the agent
-# access, which the example applications many of these tests run depend on, as
+# access, which the example applications many of these tests run depend on, and
+# cybertrain-authentication, whose generator some of them run, as
 # examples/blog/spin.lock pins them.
 spinel_http=$(ruby script/spinel_http_path.rb) || exit 2
 spinel_telemetry=$(ruby script/spin_package_path.rb spinel-telemetry) || exit 2
 hotwire=$(ruby script/spin_package_path.rb cybertrain-hotwire) || exit 2
 agent=$(ruby script/spin_package_path.rb cybertrain-agent) || exit 2
+authentication=$(ruby script/spin_package_path.rb cybertrain-authentication) || exit 2
 
 work=$(mktemp -d) || exit 2
 trap 'rm -rf "$work"' EXIT
@@ -58,7 +61,7 @@ for file in "$@"; do
     snapshot="$file.expected.$system"
   fi
   out="$work/out"
-  ruby -E UTF-8 -I. -I "$spinel_http" -I "$spinel_telemetry" -I "$hotwire" -I "$agent" "$file" > "$out" 2>&1
+  ruby -E UTF-8 -I. -I "$spinel_http" -I "$spinel_telemetry" -I "$hotwire" -I "$agent" -I "$authentication" "$file" > "$out" 2>&1
   rc=$?
   if [ "$regen" = true ]; then
     # A failing run is never kept as its own expectation.
