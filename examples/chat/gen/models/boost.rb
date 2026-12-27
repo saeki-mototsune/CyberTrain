@@ -6,7 +6,6 @@ class BoostRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Boost.new }
   def record_column_names = Boost.column_names
   def same_relation = BoostRelation.new(@table)
-  def create_record(attrs) = Boost.create(attrs)
   def build_record(attrs) = Boost.new(attrs)
   def record_class_name = "Boost"
   def check_include(path) = BoostRelation.check_include_path(path)
@@ -59,6 +58,30 @@ class BoostRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Boost"
     end
     ""
+  end
+
+  def association_key__where(name)
+    case name
+    when "message" then "message_id"
+    when "user" then "user_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "message" then ["Message"]
+    when "user" then ["User"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "message" then "messages"
+    when "user" then "users"
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -138,6 +161,7 @@ class BoostRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("boosts", BoostRelation.new("boosts"))
 
 class Boost < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -149,7 +173,15 @@ class Boost < Cybertrain::Model
   def model_name = "Boost"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("boost", attr)
 
-  attr_writer :message_id, :user_id, :content, :created_at, :updated_at
+  attr_writer :message_id, :user_id, :content
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def message_id
     require_attribute!("message_id")
@@ -520,9 +552,9 @@ class Boost < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("boosts", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("boosts", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def message

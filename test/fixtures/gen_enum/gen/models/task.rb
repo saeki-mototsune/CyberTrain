@@ -6,7 +6,6 @@ class TaskRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Task.new }
   def record_column_names = Task.column_names
   def same_relation = TaskRelation.new(@table)
-  def create_record(attrs) = Task.create(attrs)
   def build_record(attrs) = Task.new(attrs)
   def record_class_name = "Task"
   def check_include(path) = TaskRelation.check_include_path(path)
@@ -72,6 +71,7 @@ class TaskRelation < Cybertrain::Relation
   def as_feature = where(kind: "f")
   def not_as_feature = where.not(kind: "f")
 end
+Cybertrain::Relation.model_table__where("tasks", TaskRelation.new("tasks"))
 
 class Task < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -641,9 +641,9 @@ class Task < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("tasks", Task.enum_row(attrs), conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("tasks", Task.enum_row(attrs), conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

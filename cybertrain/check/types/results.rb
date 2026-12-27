@@ -5,15 +5,24 @@ module Cybertrain
       # leads on to a model, or that a template can go wrong with. A name that
       # is not here gives an unknown value.
       class Results
-        RECORD = %w[new build create create! find find_by! find_or_create_by find_or_initialize_by].freeze
-        MAYBE_RECORD = %w[first last find_by].freeze
-        RECORDS = %w[to_a destroy_all].freeze
+        RECORD = %w[new build create create! find_by! find_or_create_by find_or_create_by! find_or_initialize_by
+                    create_or_find_by create_or_find_by! first_or_create first_or_create! first_or_initialize
+                    first! last! take! sole find_sole_by].freeze
+        MAYBE_RECORD = %w[first last second third find_by].freeze
+        RECORDS = %w[to_a destroy_all destroy_by].freeze
+        # Those that hand the block the new record.
+        MAKING = %w[find_or_create_by find_or_create_by! find_or_initialize_by create_or_find_by create_or_find_by!
+                    first_or_create first_or_create! first_or_initialize].freeze
         # A relation's, and its model's class.
         QUERY = {
-          integer: %w[count size delete_all update_all update_all_sql increment update_counters sum_int],
+          integer: %w[count size delete_all delete_by update_all update_all_sql increment update_counters touch_all
+                      sum_int],
           float: %w[sum_float], bool: %w[exists? empty? any? none? many?],
           hash: %w[count_by count_by_sql sum_int_by sum_float_by]
         }.flat_map { |kind, names| names.map { |name| [name, kind] } }.to_h.freeze
+        # The kinds of value that are one id.
+        ONE_ID = %i[integer float string symbol].freeze
+        ID_NAME = /\A(?:\w+_)?id\z/
         LISTS = { "ids" => :integer, "pluck_int" => :integer, "pluck_str" => :string, "pluck_float" => :float }.freeze
 
         RECORD_SELF = %w[reload lock! increment decrement toggle assign_attributes dup clone].freeze
@@ -97,7 +106,7 @@ module Cybertrain
           case atom.kind
           when :record then record(atom.of, name)
           when :class then of_class(atom.of, name, node, place)
-          else relation(atom.of, name)
+          else relation(atom.of, name, node, place)
           end
         end
 
@@ -135,22 +144,32 @@ module Cybertrain
         def item(atom, name)
           case atom.kind
           when :array then ITEM_BLOCKS.include?(name) ? atom.of : UNKNOWN
-          when :relation then %w[each find_each].include?(name) ? Types.of(:record, atom.of) : UNKNOWN
-          when :class then name == "find_each" ? Types.of(:record, atom.of) : UNKNOWN
+          when :relation then name == "each" ? Types.of(:record, atom.of) : of_query(atom, name)
+          when :class then of_query(atom, name)
           when :record then %w[tap then].include?(name) ? Types.of(:record, atom.of) : UNKNOWN
           else UNKNOWN
           end
         end
 
-        def of_class(model, name, _node, _place)
+        def of_query(atom, name)
+          case name
+          when "find_each", *MAKING then Types.of(:record, atom.of)
+          when "find_in_batches" then Types.array(Types.of(:record, atom.of))
+          when "in_batches" then Types.of(:relation, atom.of)
+          else UNKNOWN
+          end
+        end
+
+        def of_class(model, name, node, place)
           return Types.of(:record, model) if %w[new create create!].include?(name)
           return Types.of(:relation, model) if name == "all"
 
-          Framework.delegated.include?(name) ? relation(model, name) : UNKNOWN
+          Framework.delegated.include?(name) ? relation(model, name, node, place) : UNKNOWN
         end
 
-        def relation(model, name)
-          return Types.of(:relation, model) if Framework.chained.include?(name) || name == "dup"
+        def relation(model, name, node, place)
+          return one_or_several(model, name, node, place) if %w[find take].include?(name)
+          return Types.of(:relation, model) if Framework.chained.include?(name) || %w[dup unscoped].include?(name)
           return Types.of(:record, model) if RECORD.include?(name)
           return Types.maybe(Types.of(:record, model)) if MAYBE_RECORD.include?(name)
           return Types.array(Types.of(:record, model)) if RECORDS.include?(name) || name == "each"
@@ -160,6 +179,48 @@ module Cybertrain
 
           QUERY.key?(name) ? Types.plain(QUERY[name]) : UNKNOWN
         end
+
+        # `find(id)` and `take` give a record, `find(ids)`, `find(1, 2)` and
+        # `take(5)` an Array. An argument that is not clearly one id leaves
+        # it unknown: a list of ids may come from anywhere.
+        def one_or_several(model, name, node, place)
+          record = Types.of(:record, model)
+          given = node&.arguments&.arguments.to_a
+          return UNKNOWN if given.any?(Prism::SplatNode)
+          # The loads ask by the name alone.
+          return record if node.nil? && name == "find"
+          return given.empty? ? Types.maybe(record) : Types.array(record) if name == "take"
+          return Types.array(record) if given.size > 1 || given.first.is_a?(Prism::ArrayNode)
+          return UNKNOWN if given.empty?
+
+          type = @inference.type_of(given.first, place)
+          return Types.array(record) if type.only&.kind == :array
+
+          one_id?(given.first, type) ? record : UNKNOWN
+        end
+
+        # Whether an argument of `find` can be one id alone: a number or a
+        # text, or by its name (`article.id`, `message.user_id`, a variable
+        # `id`, `params[:id]`, `params.expect(:article_id)`,
+        # `Cybertrain::Cast.int(...)`).
+        def one_id?(node, type)
+          unless type.unknown?
+            kinds = type.present.atoms.map(&:kind)
+            return kinds.any? && (kinds - ONE_ID).empty?
+          end
+          return node.name.match?(ID_NAME) if node.is_a?(Prism::LocalVariableReadNode)
+          return false unless node.is_a?(Prism::CallNode)
+
+          keys = node.arguments&.arguments.to_a
+          return node.name.match?(ID_NAME) if keys.empty? && node.block.nil?
+          return true if node.name == :int && node.receiver&.slice == "Cybertrain::Cast"
+          return false unless %i[[] fetch expect require].include?(node.name) && params?(node.receiver)
+
+          key = keys.first
+          (key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)) && key.unescaped.match?(ID_NAME)
+        end
+
+        def params?(node) = node.is_a?(Prism::CallNode) && node.receiver.nil? && node.name == :params
 
         def record(model, name)
           return Types.of(:record, model) if RECORD_SELF.include?(name)

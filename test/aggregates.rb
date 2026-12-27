@@ -48,13 +48,7 @@ class ReadingRelation < Cybertrain::Relation
     self
   end
 
-  def order(o)
-    case o
-    when Hash then set_order_hash(o)
-    else set_order(o)
-    end
-    self
-  end
+  def order(o) = (set_order(o); self)
 
   def limit(n) = (set_limit(n); self)
   def offset(n) = (set_offset(n); self)

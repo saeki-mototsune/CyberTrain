@@ -6,7 +6,6 @@ class LikeRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Like.new }
   def record_column_names = Like.column_names
   def same_relation = LikeRelation.new(@table)
-  def create_record(attrs) = Like.create(attrs)
   def build_record(attrs) = Like.new(attrs)
   def record_class_name = "Like"
   def check_include(path) = LikeRelation.check_include_path(path)
@@ -54,6 +53,27 @@ class LikeRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "comment" then "comment_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "comment" then ["Comment"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "comment" then "comments"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -97,6 +117,7 @@ class LikeRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("likes", LikeRelation.new("likes"))
 
 class Like < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -339,9 +360,9 @@ class Like < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("likes", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("likes", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def comment

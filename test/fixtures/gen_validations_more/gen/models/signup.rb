@@ -6,7 +6,6 @@ class SignupRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Signup.new }
   def record_column_names = Signup.column_names
   def same_relation = SignupRelation.new(@table)
-  def create_record(attrs) = Signup.create(attrs)
   def build_record(attrs) = Signup.new(attrs)
   def record_class_name = "Signup"
   def check_include(path) = SignupRelation.check_include_path(path)
@@ -40,6 +39,7 @@ class SignupRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("signups", SignupRelation.new("signups"))
 
 class Signup < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -51,8 +51,24 @@ class Signup < Cybertrain::Model
   def model_name = "Signup"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("signup", attr)
 
-  attr_writer :email, :code, :nickname, :spam_trap, :newsletter, :starts_on, :ends_on, :opens_at, :closes_at, :seats, :price
+  attr_writer :email, :code, :nickname, :spam_trap, :newsletter, :seats, :price
   attr_accessor :email_confirmation, :code_confirmation, :terms_of_service, :eula
+
+  def starts_on=(value)
+    write_attribute(:starts_on, value)
+  end
+
+  def ends_on=(value)
+    write_attribute(:ends_on, value)
+  end
+
+  def opens_at=(value)
+    write_attribute(:opens_at, value)
+  end
+
+  def closes_at=(value)
+    write_attribute(:closes_at, value)
+  end
 
   def email
     require_attribute!("email")
@@ -688,9 +704,9 @@ class Signup < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("signups", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("signups", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

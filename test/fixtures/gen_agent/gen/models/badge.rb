@@ -6,7 +6,6 @@ class BadgeRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Badge.new }
   def record_column_names = Badge.column_names
   def same_relation = BadgeRelation.new(@table)
-  def create_record(attrs) = Badge.create(attrs)
   def build_record(attrs) = Badge.new(attrs)
   def record_class_name = "Badge"
   def check_include(path) = BadgeRelation.check_include_path(path)
@@ -54,6 +53,27 @@ class BadgeRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "event" then "event_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "event" then ["Event"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "event" then "events"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -97,6 +117,7 @@ class BadgeRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("badges", BadgeRelation.new("badges"))
 
 class Badge < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -339,9 +360,9 @@ class Badge < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("badges", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("badges", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def event

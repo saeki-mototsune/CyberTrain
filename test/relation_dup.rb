@@ -55,7 +55,7 @@ test "queries branched from one base with dup do not affect each other or the ba
   base = Post.where("views >= ?", 2).order(title: :asc)
   base_sql = base.to_sql
   top = base.dup.where(views: 3).limit(1)
-  rest = base.dup.where.not(title: "D").order(title: :desc)
+  rest = base.dup.where.not(title: "D").reorder(title: :desc)
   assert_equal ["C"], titles(top)
   assert_equal ["C", "B"], titles(rest)
   assert_equal ["B", "C", "D"], titles(base)
@@ -126,12 +126,12 @@ test "order, order_sql, limit and offset are copied and then independent" do
   copy = base.dup
   assert_equal base.to_sql, copy.to_sql
   assert_equal ["C", "B"], titles(copy)
-  copy.order_sql("views DESC, title ASC").limit(1).offset(0)
-  assert_equal ["C"], titles(copy)
+  copy.reorder("views").order_sql("title DESC").limit(1).offset(0)
+  assert_equal ["A"], titles(copy)
   assert_equal ["C", "B"], titles(base)
   raw = Post.order_sql("lower(title) DESC")
   kept = raw.dup
-  raw.order("title")
+  raw.reorder("title")
   assert_equal ["D", "C", "B", "A"], titles(kept)
   assert_equal ["A", "B", "C", "D"], titles(raw)
 end

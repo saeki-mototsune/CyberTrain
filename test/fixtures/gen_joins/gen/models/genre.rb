@@ -6,7 +6,6 @@ class GenreRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Genre.new }
   def record_column_names = Genre.column_names
   def same_relation = GenreRelation.new(@table)
-  def create_record(attrs) = Genre.create(attrs)
   def build_record(attrs) = Genre.new(attrs)
   def record_class_name = "Genre"
   def check_include(path) = GenreRelation.check_include_path(path)
@@ -54,6 +53,13 @@ class GenreRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "castings" then "castings"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -96,6 +102,7 @@ class GenreRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("genres", GenreRelation.new("genres"))
 
 class Genre < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -290,9 +297,9 @@ class Genre < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("genres", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("genres", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def castings

@@ -6,7 +6,6 @@ class WebhookRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Webhook.new }
   def record_column_names = Webhook.column_names
   def same_relation = WebhookRelation.new(@table)
-  def create_record(attrs) = Webhook.create(attrs)
   def build_record(attrs) = Webhook.new(attrs)
   def record_class_name = "Webhook"
   def check_include(path) = WebhookRelation.check_include_path(path)
@@ -55,6 +54,27 @@ class WebhookRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "user" then "user_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "user" then ["User"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "user" then "users"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -98,6 +118,7 @@ class WebhookRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("webhooks", WebhookRelation.new("webhooks"))
 
 class Webhook < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -109,7 +130,15 @@ class Webhook < Cybertrain::Model
   def model_name = "Webhook"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("webhook", attr)
 
-  attr_writer :user_id, :url, :created_at, :updated_at
+  attr_writer :user_id, :url
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def user_id
     require_attribute!("user_id")
@@ -432,9 +461,9 @@ class Webhook < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("webhooks", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("webhooks", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def user

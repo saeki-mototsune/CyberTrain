@@ -206,8 +206,16 @@ end
 
 test "the relation pieces: a float total, a derived table's alias, LIKE's escape, no limit, a window of ids" do
   assert_equal "COALESCE(SUM(v), 0e0)", Dialect.relation_float_total("v")
+  assert_equal "v IS NULL, v DESC", Dialect.relation_order_nulls("v", " DESC", false)
+  assert_equal "v IS NOT NULL, v", Dialect.relation_order_nulls("v", "", true)
   assert_equal " AS cybertrain_sub", Dialect.relation_subquery_alias
   assert_equal " ESCAPE '\\\\'", Dialect.relation_like_escape
+  assert Dialect.relation_backslash_escapes?
+  assert_equal "'it''s \\\\ \"x\"'", Dialect.sanitize_quote("it's \\ \"x\"")
+  refute Dialect.relation_numbered_parameters?
+  assert Dialect.relation_line_comment?(35, 63, 63)
+  assert Dialect.relation_line_comment?(45, 45, 32)
+  refute Dialect.relation_line_comment?(45, 45, 63)
   assert_equal "18446744073709551615", Dialect.relation_no_limit
   assert_equal "SELECT `id` FROM (SELECT `id` FROM t LIMIT 1) AS cybertrain_sub",
                Dialect.relation_window_ids("`id`", "SELECT `id` FROM t LIMIT 1")

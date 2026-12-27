@@ -1,5 +1,5 @@
 ---
-source_sha256: 8c2c108df5276f76c4d98c3c1448fda13a878c55613a13f19fbfb5f8bd7e24ea
+source_sha256: 36fac8349dd25c380bcb6174837b3f594797383c0d4f3effe4fc23bc9629a673
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -642,9 +642,8 @@ end
 > ```
 >
 > В представлении `article.comments.size` отвечает по предзагруженным
-> комментариям. Рельсовый `where(created_at: from..)` здесь пишется как
-> `where_between`, потому что Range в Hash для `where` принимает концы
-> Integer ([Условия и
+> комментариям. `where_between` принимает два конца отдельно, открытый — это
+> nil; рельсовый `where(created_at: from..)` тоже работает ([Условия и
 > поиск](models.md#conditions-and-finders)).
 
 <!-- step 12 #test stage: Сборка · `cybertrain test` -->

@@ -31,7 +31,8 @@ end
   iterate it as one.
 - Writing a `has_many`, as Rails': `@article.comments.build(body: "x")`,
   `create` and `create!` start from the article's key (from any relation's
-  `where` equality values: `Article.where(draft: true).build`);
+  `where` equality values: `Article.where(draft: true).build`), as do
+  `find_or_create_by` and `first_or_create`;
   `@article.comments << comment` sets the key and saves the comment;
   `@article.comments.delete(comment)` destroys it with `dependent:
   :destroy`, deletes it with `:delete_all` and sets its key to NULL
@@ -48,8 +49,9 @@ end
   `ArgumentError`. Save the parent first: unlike in Rails, saving the comment
   does not save it, and an unsaved one has the id 0, which `optional: true`
   lets through to the row. In attributes from a request, text under `article`
-  is ignored; permit `article_id`. Conditions take the key,
-  `where(article_id: article.id)`, not `where(article: article)`. A
+  is ignored; permit `article_id`. Conditions take the record too:
+  `where(article: article)`, an Array of articles or a relation of them
+  ([Conditions and finders](models.md#conditions-and-finders)). A
   `def article=` in the model's file replaces the generated one
   (`docs/design.md` D230).
 - A declared `belongs_to` without `optional: true` makes the record invalid
@@ -282,8 +284,14 @@ for the record they load, and `find_each` for each batch. On a preloaded `has_ma
 and `exists?` still query, and a chain method (`where`, `order`, ...) drops
 the preload and queries as usual. A preloaded child does not have its
 parent set (`comment.article` reads it, or preload it too, below).
-`eager_load` is not available (`joins` is, see
-[Models and the database](models.md)).
+
+`eager_load(*names)` is `includes` with a LEFT OUTER JOIN of each association,
+for a condition or an order on its table:
+`Article.eager_load(:comments).where(comments: { approved: true })`. Each
+article is loaded once, and its `comments` are all of them; Rails loads only
+the matching ones here. `includes` itself never joins, with
+`references` neither. A nested name is preloaded and not joined, and a
+polymorphic `belongs_to` raises.
 
 Nested associations take Rails' Hash and Array forms, to any depth:
 
@@ -410,8 +418,9 @@ user.can_moderate? if user.is_a?(Admin)
 - The table's model is the class named after the table (`users` ->
   `User`); gen writes each subclass and its Relation into the table
   model's `gen/models` file. The table needs a string column named `type`,
-  which a new record of a subclass starts with its class name. The
-  table's model leaves it nil.
+  which a new record of a subclass starts with its class name, and so does a
+  row of `insert`, `upsert`, `insert_all` or `upsert_all` on the subclass
+  that names no `type`. The table's model leaves it nil.
 - A query of a subclass matches its own name and its descendants'
   (`Admin` reads `SuperAdmin` rows too). A query of the table's model
   reads each row as the class its `type` names; a type no subclass has,

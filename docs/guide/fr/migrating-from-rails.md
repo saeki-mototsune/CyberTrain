@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: da8a3c3dfbba5459ae77c81ef8ca9f02de5adf51e92fbb8b6462dc8d59996ac5
+source_sha256: 40d29d2e19974cbdad6b5866708c54b4a4685de8552e44975d10ad50c6413dc6
 ---
 # Migrer depuis Rails
 
@@ -279,7 +279,7 @@ end
 <!-- list: points -->
 - Routes&nbsp;: les blocs imbriqués reçoivent le mapper, `resources :posts do |posts| posts.resources :comments end`&nbsp;; une contrainte est une classe qui répond à `matches?`, pas une lambda, et il n’y a pas de `mount` ([Routage](requests.md#routing)).
 - Contrôleurs&nbsp;: la ligne de la classe, `def new` et les callbacks restent, avec leurs blocs, leurs lambdas et leurs conditions&nbsp;; un bloc ne peut pas lire une variable locale autour de lui ([Callbacks](requests.md#callbacks)). Les concerns vivent dans `app/controllers/concerns` et sont développées à la construction ([Concerns](requests.md#concerns-and-helper_method)).
-- Modèles&nbsp;: les colonnes et les associations issues des clés étrangères viennent de `db/schema.rb`, donc un fichier de modèle contient les validations, les scopes, les callbacks et les méthodes&nbsp;; `class Article` n’a pas besoin de superclasse. Les requêtes qui renvoient une valeur ont une forme typée, `pluck_int`, `maximum_int`, et un intervalle de Time s’écrit `where_between` ([Requêtes au-delà de `where`](models.md#querying-beyond-where)). `has_secure_password` et `generates_token_for` restent tels quels, sauf que le bloc du jeton reçoit l’enregistrement ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)).
+- Modèles&nbsp;: les colonnes et les associations issues des clés étrangères viennent de `db/schema.rb`, donc un fichier de modèle contient les validations, les scopes, les callbacks et les méthodes&nbsp;; `class Article` n’a pas besoin de superclasse. `where`, `order`, `merge`, les recherches et les parcours par lots gardent leur écriture, à quelques formes près ([Formes qui lèvent une erreur](models.md#forms-that-raise)). Les requêtes qui renvoient une valeur ont une forme typée, `pluck_int`, `maximum_int` ([Requêtes au-delà de `where`](models.md#querying-beyond-where)). Une méthode de chaînage modifie la relation sur laquelle elle est appelée&nbsp;: quand deux requêtes partent de la même, écrivez `base.dup.where(...)`. `has_secure_password` et `generates_token_for` restent tels quels, sauf que le bloc du jeton reçoit l’enregistrement ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)).
 - Vues&nbsp;: l’ERB est interprété sur un ensemble fixe de méthodes, donc une vue appelle les attributs des modèles et les helpers, pas du Ruby arbitraire&nbsp;; déplacez la logique dans des helpers ou dans le contrôleur ([Différences avec l’ERB de Rails](template-language.md#differences-from-rails-erb)).
 - Assets&nbsp;: l’organisation est celle de Propshaft et d’importmap-rails, `cybertrain importmap pin` pour `bin/importmap pin` ([Assets](assets.md)).
 - Traductions&nbsp;: `config/locales/*.yml` et `t(".title")` gardent leurs clés ([Internationalisation](i18n.md)).

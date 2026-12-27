@@ -82,15 +82,14 @@ module Cybertrain
   # Associations come from the schema's foreign keys and from
   # {.has_many} / {.has_one} / {.belongs_to} lines in the app/models file.
   #
-  # Not available (compared with ActiveRecord): `eager_load`
-  # (`includes` and `joins` are), `inverse_of`, around callbacks,
+  # Not available (compared with ActiveRecord): `inverse_of`, around
+  # callbacks,
   # a one-column `pluck` (relations have `pluck_str` /
   # `pluck_int` / `pluck_float`; `pluck` takes two or more columns), a
   # polymorphic `sum` / `minimum` / `maximum` (they come typed: `sum_int`,
-  # `minimum_time`, ...), a `where` over a Range with other than Integer
-  # ends (use `where_between`), deterministic encryption, a transaction
-  # around every `save` (only one that needs it opens one: a counter cache,
-  # nested or pending associated records, a commit callback).
+  # `minimum_time`, ...), deterministic encryption, a transaction around
+  # every `save` (only one that needs it opens one: a counter cache, nested
+  # or pending associated records, a commit callback).
   #
   # Implementation: validations and callbacks are runtime data keyed by model
   # name, since Spinel cannot define methods at runtime.
@@ -1381,6 +1380,7 @@ module Cybertrain
     def initialize
       @id = 0
       @persisted = false
+      @kept_id__write = false
       # Made on first use: a page that lists loaded records never validates
       # them, and an Errors (with its Hash and seed Array) per record was a
       # few dozen allocations per request.
@@ -1639,6 +1639,14 @@ module Cybertrain
 
     def set_id(v)
       @id = v
+      nil
+    end
+
+    # Has the INSERT write this new record's id, which it leaves to the
+    # database otherwise (Relation#build_given_id__write).
+    # @api private
+    def keep_id__write
+      @kept_id__write = true
       nil
     end
 
@@ -2229,13 +2237,14 @@ module Cybertrain
     # Opens a transaction (joining one already open), {#lock!}s the record
     # and runs the block in it. On SQLite the transaction starts with
     # BEGIN IMMEDIATE, so other writers wait for it (the whole database,
-    # not one row). Returns nil, as {DB.transaction} does (D147).
+    # not one row). Returns the block's value, as {DB.transaction} does
+    # (nil after a DB::Rollback).
     # @example
     #   account.with_lock do
     #     account.balance -= 100
     #     account.save!
     #   end
-    # @return [nil]
+    # @return [Object] the block's value
     # @api public
     def with_lock(&block)
       run_with_lock__lock(block)
@@ -2246,7 +2255,6 @@ module Cybertrain
         lock!
         block.call
       end
-      nil
     end
 
     # reload's SELECT, ending with `lock` (a locking clause or "").
@@ -2581,6 +2589,8 @@ module Cybertrain
       write_attribute(:created_at, now) if column?("created_at") && read_attribute(:created_at).nil?
       write_attribute(:updated_at, now) if column?("updated_at") && read_attribute(:updated_at).nil?
       row = to_row
+      kept = @kept_id__write && @id != 0
+      row["id"] = @id if kept
       marks = Array.new(row.size) { "?" }
       columns = row.keys.map { |k| Cybertrain::DB::Dialect.quote_ident(k) }
       sql = "INSERT INTO #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} (#{columns.join(", ")}) VALUES (#{marks.join(", ")})"
@@ -2597,7 +2607,8 @@ module Cybertrain
         c.execute(sql, binds, statement)
         c.last_insert_id
       end
-      @id = new_id
+      @id = new_id unless kept
+      @kept_id__write = false
       @persisted = true
       @malformed_names__cast = Model::NO_COLUMNS
       nil
@@ -2697,6 +2708,7 @@ module Cybertrain
 end
 
 require "cybertrain/model/bulk_writes"
+require "cybertrain/model/sanitize"
 require "cybertrain/model/secure_password"
 require "cybertrain/model/typed"
 require "cybertrain/stale_object_error"
