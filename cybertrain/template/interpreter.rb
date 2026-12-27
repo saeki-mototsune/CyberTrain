@@ -617,7 +617,9 @@ module Cybertrain
         return false unless recv.is_a?(Hash) && n.ikids.empty? && n.ipairs.empty?
 
         from = n.ia
-        from.istr == "flash" && (from.ikind == INode::K_LVAR || (from.ikind == INode::K_CALL && from.ia.ikind == INode::K_NONE))
+        return false unless from.istr == "flash"
+
+        from.ikind == INode::K_LVAR || (from.ikind == INode::K_CALL && from.ia.ikind == INode::K_NONE)
       end
 
       def eval_helper_call(n, env)

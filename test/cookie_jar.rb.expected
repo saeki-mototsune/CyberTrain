@@ -5,9 +5,12 @@ ok   signed.permanent and encrypted.permanent are permanent.signed and permanent
 ok   key?, fetch, each and to_h read the cookies as sent
 ok   same_site as a Symbol, and nil for none
 ok   expires: a Time, or a duration from now
+ok   expires: that is no time is refused, and max_age: nil is none
 ok   domain: a name, a list, or :all
+ok   domain: request.host never raises for the Host a client sent
 ok   a domain that is no name is refused, and so is a Proc
 ok   delete at the domain the cookie was written with
+ok   delete takes the options the cookie was written with
 ok   through a controller, domain: :all is the request's own
 ok   the views delete too
 ok   Secure by default where the session cookie is (Config#session_secure)
@@ -17,4 +20,4 @@ ok   without SessionStore the jar defaults Secure from Cybertrain.config.session
 ok   a cookie over 4096 bytes raises CookieOverflow instead of being dropped by the browser
 ok   Cookies.serialize writes Expires for a Time
 ok   Response#replace_cookie keeps one Set-Cookie per name
-19 tests, 110 assertions, 0 failures
+22 tests, 144 assertions, 0 failures

@@ -30,14 +30,15 @@ module Cybertrain
       TEXT = /\b#{READ}\.to_s\s*[!=]=\s*(?:"\w+"|'\w+')/
       TEXT_TURNED = /(?:"\w+"|'\w+')\s*[!=]=\s*#{READ}\.to_s(?![\w.])/
       TO_TEXT = /#{READ}\.to_s(?!\w)/
-      SYMBOLS = /(?:%[iI]\W|\[\s*:\w)/
+      # Not SYMBOLS: Spinel takes ControllerScan's constant of that name for it.
+      SYMBOL_LIST = /(?:%[iI]\W|\[\s*:\w)/
       SAYS = "request.format is an object now, and"
 
       # `session[:user_id]`, `session["user_id"]`, `session.fetch(:user_id, "")`.
-      KEY = '(?::(\w+)|"(\w+)"|\'(\w+)\')'
-      HELD = /(?<![\w.@:$])session(?:\[\s*#{KEY}\s*\]|\.fetch\(\s*#{KEY}\s*(?:,[^()]*)?\))/
-      ASSIGNED = /\A\s*(\w+)\s*=\s*(#{HELD.source})(?:\s*\|\|\s*(?:""|''))?\s*\z/
-      STORED = /(?<![\w.@:$])session\[\s*#{KEY}\s*\]\s*(?:\|\|)?=\s*([^=~\s].*)\z/
+      SESSION_KEY = '(?::(\w+)|"(\w+)"|\'(\w+)\')'
+      HELD = /(?<![\w.@:$])session(?:\[\s*#{SESSION_KEY}\s*\]|\.fetch\(\s*#{SESSION_KEY}\s*(?:,[^()]*)?\))/
+      HELD_BY_LOCAL = /\A\s*(\w+)\s*=\s*(#{HELD.source})(?:\s*\|\|\s*(?:""|''))?\s*\z/
+      STORED = /(?<![\w.@:$])session\[\s*#{SESSION_KEY}\s*\]\s*(?:\|\|)?=\s*([^=~\s].*)\z/
       # What is surely no String: a record's id, a number, true and false.
       NUMBER = /\A(?:\d+|@?\w+(?:\.\w+)*\.id)\s*(?:;.*|\}.*|\b(?:if|unless)\b.*)?\z/
       TRUTH = /\A(?:true|false)\s*(?:;.*|\}.*|\b(?:if|unless)\b.*)?\z/
@@ -92,8 +93,12 @@ module Cybertrain
           end
         end
         return "#{SAYS} no Symbol on the left equals it: write request.format == :json" if code.match?(TURNED)
-        return "#{SAYS} no list of Symbols includes it: write request.format.to_sym there" if symbols_asked?(code, line, source)
-        return "#{SAYS} no key of a Hash is it: write request.format.to_sym there" if code.match?(KEYED) || fetched?(code)
+        if symbols_asked?(code, line, source)
+          return "#{SAYS} no list of Symbols includes it: write request.format.to_sym there"
+        end
+        if code.match?(KEYED) || fetched?(code)
+          return "#{SAYS} no key of a Hash is it: write request.format.to_sym there"
+        end
         # In a String of its own the code beside it is blank.
         if (line.match?(TEXT) || line.match?(TEXT_TURNED)) && code.match?(TO_TEXT)
           return "request.format.to_s is the MIME type now (\"application/json\"): write request.format == :json"
@@ -109,7 +114,7 @@ module Cybertrain
         return false if m.nil?
 
         list = m[1].to_s
-        return line.match?(SYMBOLS) if list == "]"
+        return line.match?(SYMBOL_LIST) if list == "]"
 
         source.lines.any? { |each| each.match?(/\A\s*#{list}\s*=\s*(?:%[iI]\W|\[\s*:\w)/) }
       end
@@ -152,7 +157,7 @@ module Cybertrain
           return told("#{m[1]}#{m[2]}#{m[3]}#{m[4]}#{m[5]}#{m[6]}", read, asked, "", stored)
         end
 
-        held = line.match(ASSIGNED)
+        held = line.match(HELD_BY_LOCAL)
         return "" if held.nil?
 
         name = held[1].to_s

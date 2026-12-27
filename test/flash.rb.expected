@@ -8,4 +8,5 @@ ok   keep takes one message, or all, to the next request too
 ok   discard leaves a message to this request alone
 ok   delete and clear, for this request and the next
 ok   notice, alert, key?, any? and to_h
-10 tests, 42 assertions, 0 failures
+ok   flash.now over a queued message is this request's alone
+11 tests, 48 assertions, 0 failures

@@ -84,7 +84,9 @@ module Cybertrain
           case node
           when Prism::ArrayNode then node.elements.any? && node.elements.all?(Prism::SymbolNode)
           when Prism::HashNode
-            node.elements.any? && node.elements.all? { |pair| pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode) }
+            node.elements.any? && node.elements.all? do |pair|
+              pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode)
+            end
           else false
           end
         end
@@ -138,8 +140,9 @@ module Cybertrain
           def visit_case_node(node)
             conditions = node.conditions.grep(Prism::WhenNode).flat_map(&:conditions)
             if held?(node.predicate) && conditions.any?(Prism::SymbolNode)
-              report(FORMAT, node.predicate, "#{node.predicate.slice} is request.format, an object now: no `when :json` matches it",
-                     "write case #{node.predicate.slice}.to_sym")
+              shown = node.predicate.slice
+              report(FORMAT, node.predicate, "#{shown} is request.format, an object now: no `when :json` matches it",
+                     "write case #{shown}.to_sym")
             end
             super
           end
@@ -173,12 +176,14 @@ module Cybertrain
 
           # `request.format` itself.
           def format?(node)
-            node.is_a?(Prism::CallNode) && node.name == :format && node.arguments.nil? && node.receiver.is_a?(Prism::CallNode) &&
-              node.receiver.name == :request && node.receiver.arguments.nil?
+            node.is_a?(Prism::CallNode) && node.name == :format && node.arguments.nil? &&
+              node.receiver.is_a?(Prism::CallNode) && node.receiver.name == :request && node.receiver.arguments.nil?
           end
 
           # The local variable that is given it, in one line of the method.
-          def held?(node) = node.is_a?(Prism::LocalVariableReadNode) && format?(@app.params_reads.written(node.name, @method))
+          def held?(node)
+            node.is_a?(Prism::LocalVariableReadNode) && format?(@app.params_reads.written(node.name, @method))
+          end
 
           def compared(node)
             other = node.arguments&.arguments.to_a.first
@@ -241,7 +246,8 @@ module Cybertrain
           # variable that is given it.
           def session_key(node)
             node = @app.params_reads.written(node.name, @method) if node.is_a?(Prism::LocalVariableReadNode)
-            return nil unless node.is_a?(Prism::CallNode) && %i[[] fetch].include?(node.name) && OldAnswers.session?(node.receiver)
+            return nil unless node.is_a?(Prism::CallNode) && %i[[] fetch].include?(node.name) &&
+                              OldAnswers.session?(node.receiver)
 
             first = node.arguments&.arguments.to_a.first
             first && Classes.literal(first)

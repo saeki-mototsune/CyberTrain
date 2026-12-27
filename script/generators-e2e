@@ -21,15 +21,14 @@
 #                                           a second scaffold, and
 #                                           test/integration/post_cover_attachment_test.rb
 #
-# (the new application alone first goes through Spinel's own phase, as it is
-# and with a Symbol in the session)
-#
 # and a controller by hand that reads and writes the request's headers, the
 # session (a Symbol, an Integer and a Hash), the flash and the cookies: in a
 # whole application Spinel infers the types of these from every caller at
-# once, which no program of test/ shows (docs/design.md D266);
+# once, which no program of test/ shows (docs/design.md D266). Before any of
+# it, Spinel's own phase takes the new application as it is, and with a
+# Symbol in the session.
 #
-# then `cybertrain db migrate`, and `cybertrain test --compiled` must exit 0 with
+# Then `cybertrain db migrate`, and `cybertrain test --compiled` must exit 0 with
 # exactly EXPECTED_TESTS tests and 0 failures, every test file reported;
 # then `cybertrain build`, after which `spin run gen -- --check` must find
 # gen/ fresh. The built binary is then migrated and served on a free port,
