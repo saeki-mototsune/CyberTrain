@@ -1,4 +1,7 @@
 ok   silent: a model in Rails' forms, its controller and its views
+ok   class methods in a concern's ClassMethods
 ok   a misspelt name in a query, a controller or a view
 ok   a misspelt name in a callback, a condition, a rule or a scope
-3 tests, 16 assertions, 0 failures
+ok   a misspelt name on the record a rule, a condition or a callback is given
+ok   a misspelt name in the closures of an abstract class
+6 tests, 35 assertions, 0 failures

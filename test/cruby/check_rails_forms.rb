@@ -214,6 +214,50 @@ test "silent: a model in Rails' forms, its controller and its views" do
   assert_equal [], app.findings
 end
 
+# Class methods in `module ClassMethods`: Rails' older form of
+# `class_methods do`.
+FOUND = <<~RUBY
+  module Found
+    extend ActiveSupport::Concern
+
+    module ClassMethods
+      def from_slug(slug) = numbered.find_by!(slug: slug)
+    end
+  end
+RUBY
+# The hook from before ActiveSupport::Concern.
+HOOKED = <<~RUBY
+  module Found
+    def self.included(base)
+      base.extend(ClassMethods)
+      base.class_eval do
+        after_save { log_it("found") }
+      end
+    end
+
+    module ClassMethods
+      def from_slug(slug) = numbered.find_by!(slug: slug)
+    end
+  end
+RUBY
+
+# The findings when Note includes a concern Found of this text and the
+# controller calls this class method of it.
+def with_class_methods(concern, called)
+  CheckApp.of("blog", FORMS.merge(
+                        "app/models/concerns/found.rb" => concern,
+                        "app/models/note.rb" => NOTE.sub("include Slugged\n", "include Slugged, Found\n"),
+                        "app/controllers/notes_controller.rb" => CONTROLLER.sub("Note.by_slug(", "Note.#{called}(")
+                      )).findings.grep_v(/\Anot run/)
+end
+
+test "class methods in a concern's ClassMethods" do
+  assert_equal [], with_class_methods(FOUND, "from_slug")
+  assert_equal [], with_class_methods(HOOKED, "from_slug")
+  assert_equal ["app/controllers/notes_controller.rb:47 error model-undefined-method: " \
+                "Note has no class method \"from_slgu\""], with_class_methods(FOUND, "from_slgu")
+end
+
 test "a misspelt name in a query, a controller or a view" do
   controller = "app/controllers/notes_controller.rb"
   no_column = "#{controller}:5 error model-unknown-column: Note has no column \"subjcet\""
@@ -248,6 +292,34 @@ test "a misspelt name in a callback, a condition, a rule or a scope" do
   assert_equal ["#{note}:16 warning validates-unknown-attribute: Note has no attribute \"slgu\": " \
                 "validates_presence_of reads nil for it"],
                misspelt(note, "validates_presence_of :slug", "validates_presence_of :slgu")
+end
+
+test "a misspelt name on the record a rule, a condition or a callback is given" do
+  note = "app/models/note.rb"
+  line = NOTE.lines.index { |each| each.include?("before_save { self.slug") } + 1
+  ["validates :title, length: { maximum: ->(note) { note.titel } }",
+   "validates :title, presence: { message: ->(note, _data) { note.titel }, if: :theme? }",
+   "validates :title, presence: true, if: ->(note) { note.titel }",
+   "validate { |note| note.titel }",
+   "around_save { |note, block| block.call(note.titel) }",
+   "before_save ->(note) { note.titel }"].each do |wrong|
+    assert_equal ["#{note}:#{line} error model-undefined-method: Note has no method \"titel\""],
+                 misspelt(note, "before_save { self.slug = slug.downcase }", wrong)
+    assert_equal [], misspelt(note, "before_save { self.slug = slug.downcase }", wrong.sub("titel", "title"))
+  end
+end
+
+test "a misspelt name in the closures of an abstract class" do
+  record = "app/models/application_record.rb"
+  scope = "scope :latest, -> { order(id: :desc) }"
+  [["-> { order(", "-> { ordr(", 6, "a relation of Article has no method \"ordr\""],
+   [scope, "#{scope}\n  before_save { labl }", 7, "Article has no method \"labl\""],
+   [scope, "#{scope}\n  before_save { |r| r.labl }", 7, "Article has no method \"labl\""]]
+    .each do |text, wrong, line, message|
+      assert_equal ["#{record}:#{line} error model-undefined-method: #{message}"], misspelt(record, text, wrong)
+    end
+  # One of the models has it.
+  assert_equal [], misspelt(record, scope, "#{scope}\n  before_save { |r| r.slug }")
 end
 
 Cybertrain::Test.run!

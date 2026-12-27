@@ -190,6 +190,7 @@ module Cybertrain
         # A method that a block defines may be the class's after all
         # (`%w[a b].each { def ... }`), but never in place of its own.
         @strays.each { |owner, own, method| (own ? owner.class_methods : owner.methods)[method.name] ||= method }
+        class_methods_modules
         mix_modules
       end
 
@@ -311,6 +312,21 @@ module Cybertrain
         @unread = nil
         @loose = false
         [@words, @rewritten, @patched, @unsure, @mixing, @strays].each(&:clear)
+      end
+
+      # The methods of `module ClassMethods` in a concern are its class
+      # methods, as those of its `class_methods do` are: ActiveSupport::Concern
+      # extends the including class with it, and so does the hook
+      # `def self.included(base)` (Gen::ConcernMethods, Gen::ConcernHook).
+      def class_methods_modules
+        @owners.each_value do |owner|
+          given = @owners["#{owner.name}::ClassMethods"]
+          next unless given && owner.kind == :module
+          next unless owner.extends.any? { |written| written.to_s.delete_prefix("::") == "ActiveSupport::Concern" } ||
+                      owner.class_methods.key?("included")
+
+          owner.class_methods.merge!(given.methods) { |_, own, _| own }
+        end
       end
 
       def mix_modules

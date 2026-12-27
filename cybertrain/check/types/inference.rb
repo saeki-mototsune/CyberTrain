@@ -255,6 +255,19 @@ module Cybertrain
           Types.of(own ? :class : :record, owner.name) if @models.model?(owner.name)
         end
 
+        # The Type of a record (or relation) of any of the models below an
+        # abstract class; nil for another owner.
+        def any_below(owner, kind)
+          return nil if owner.nil? || owner.kind != :class || @models.model?(owner.name)
+
+          @below ||= {}
+          names = @below[owner.name] ||= @models.names.select do |name|
+            found = @classes.owners[name]
+            found && @classes.chain(found).include?(owner)
+          end
+          Types.join(names.map { |name| Types.of(kind, name) }) if names.any?
+        end
+
         # The classes whose instances run an owner's methods: itself and those
         # that inherit from it or include it. nil when one is not known in full.
         # @return [Array<Classes::Owner>, nil]
@@ -312,8 +325,8 @@ module Cybertrain
             scoped = scope_of(call)
             next if scoped.nil? && other_self?(call.node.receiver || call.node)
 
-            place = Place.new(call.owner, false, Types.of(:relation, scoped), nil) if scoped
-            place = Place.new(call.owner, false, Types.of(:record, call.owner.name), nil) if in_closure?(call)
+            place = Place.new(call.owner, false, scoped, nil) if scoped
+            place = Place.new(call.owner, false, self_of(call.owner, :record), nil) if in_closure?(call)
             on = implicit ? implicit_type(call, place) : type_of(call.node.receiver, place)
             next if on.nil?
             next (@unknown_uses += 1) && nil if on.unknown? || on.present.nothing?
@@ -328,13 +341,19 @@ module Cybertrain
           place.self_type unless call.method.nil? && place.self_type&.only&.kind == :class
         end
 
-        # The model in whose `scope` line's lambda a call stands.
+        # The Type of a record or a relation of the model a class is, or of
+        # those below an abstract one; nil for a class of no model.
+        def self_of(owner, kind)
+          @models.model?(owner.name) ? Types.of(kind, owner.name) : any_below(owner, kind)
+        end
+
+        # The Type of the relation in whose `scope` line's lambda a call stands.
         def scope_of(call)
-          return nil unless call.method.nil? && call.owner && @models.model?(call.owner.name)
+          return nil unless call.method.nil? && call.owner
 
           @scoped ||= {}
           @scoped[call.owner.name] ||= lambda_calls(call.owner)
-          @scoped[call.owner.name].key?(call.node) ? call.owner.name : nil
+          @scoped[call.owner.name].key?(call.node) ? self_of(call.owner, :relation) : nil
         end
 
         def lambda_calls(owner)
@@ -354,7 +373,7 @@ module Cybertrain
         # self is the record. One with a parameter is left out: a bare name
         # in it may be the class's.
         def in_closure?(call)
-          return false unless call.method.nil? && call.owner && @models.model?(call.owner.name)
+          return false unless call.method.nil? && call.owner && self_of(call.owner, :record)
 
           @closures ||= {}
           @closures[call.owner.name] ||= closure_calls(call.owner)
@@ -772,6 +791,7 @@ module Cybertrain
               when :value then type_of(node, place)
               when :block then @results.block_item(node, place)
               when :split then apart(@results.block_item(node, place))
+              when :record then @results.record_given(place)
               when :parameter then parameter(node, place)
               else UNKNOWN
               end
