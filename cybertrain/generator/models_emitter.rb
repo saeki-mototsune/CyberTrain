@@ -107,6 +107,8 @@ module Cybertrain
         conditions = validated.condition_methods - validated.callback_source.source_deferred_conditions
         src << emit_validations(model, table, conditions, validated.custom_validations, encrypted,
                                 enums, plans, SecurePasswordEmitter.validation_lines(validated.secure_passwords))
+        src << RuleEmitter.methods(validated.rule_calls)
+        src << emit_unique_in_scopes(model, table, encrypted, validated.rule_calls)
         src << emit_secure_tokens(validated.secure_tokens)
         src << SecurePasswordEmitter.methods(model, validated.secure_passwords, validated.secure_defined,
                                              nullable_digests(table, validated.secure_passwords))
@@ -290,6 +292,11 @@ module Cybertrain
           src << "  end\n"
         end
         src << emit_sti_conditions(sub)
+        src << emit_custom_validations(sub.sti_validations, Array.new(0) { "" }, validated.plans,
+                                       Array.new(0) { "" }, true)
+        src << RuleEmitter.methods(sub.sti_rule_calls)
+        keys = emit_custom_validation_keys(sub.sti_validations)
+        src << "\n#{keys}" unless keys == ""
         src << ModelCallbackEmitter.methods(table, sub.sti_callbacks, sub.sti_callbacks_above)
         src << ModelCallbackEmitter.loaded_hook if sub.sti_loads?
         src << ModelCallbackEmitter.dup_hook if sub.sti_dups?
@@ -298,13 +305,13 @@ module Cybertrain
       end
 
       # A subclass's part of validation_condition?: the if: and unless:
-      # methods that its parent's `validates` lines name and leave to the
-      # subclasses.
+      # methods of its own `validates` lines, and those that its parent's
+      # name and leave to the subclasses.
       def self.emit_sti_conditions(sub)
-        names = Array.new(0) { "" }
+        names = sub.sti_conditions.dup
         sub.sti_callbacks_above.each do |above|
           above.source_deferred_conditions.each do |n|
-            names << n if sub.sti_callbacks.source_methods.include?(n)
+            names << n if sub.sti_callbacks.source_methods.include?(n) && !names.include?(n)
           end
         end
         return "" if names.empty?
@@ -355,6 +362,18 @@ module Cybertrain
         src << emit_custom_validations(validations, validated, plans, passwords)
         enums.each { |e| src << EnumEmitter.enum_validation_method(model, e) if e.enum_validate }
         src
+      end
+
+      # `unique_in_scopes__rule?`, the same for a `scope:` of several columns:
+      # written only for a model that has one.
+      def self.emit_unique_in_scopes(model, table, encrypted, calls)
+        return "" if calls.none? { |c| c.rule_use == :scopes }
+
+        src = emit_unique_value_taken(model, table, encrypted)
+        src = src.sub("unique_value_taken?(attr, value, scope_attr, scope_value, ",
+                      "unique_in_scopes__rule?(attr, value, scopes, ")
+        "\n#{src.sub("rel.where({ scope_attr => scope_value }) unless scope_attr.nil?",
+                     "scopes.each { |name| rel.where({ name => read_attribute(name) }) }")}"
       end
 
       # `unique_value_taken?(attr, value, scope_attr, scope_value,
@@ -424,19 +443,22 @@ module Cybertrain
       # its inclusion validation at the `enum` line.
       # A has_secure_password's own (`passwords`) come next.
       def self.emit_custom_validations(validations, enums = Array.new(0) { "" }, plans = ModelValidation.no_plans,
-                                       passwords = Array.new(0) { "" })
+                                       passwords = Array.new(0) { "" }, inherited = false)
         return "" if validations.empty? && enums.empty? && passwords.empty?
 
         src = +"\n"
         src << "  def run_custom_validations(context)\n"
+        src << "    super\n" if inherited
         enums.each { |name| src << "    #{name}__enum_validate\n" }
         passwords.each { |call| src << "    #{call}\n" }
         validations.each do |v|
           call = custom_validation_call(v, plans)
           checks = Array.new(0) { "" }
           if v.on != ""
-            contexts = v.on.split(" ").map { |name| "context == :#{name}" }
-            checks << (contexts.size == 1 ? contexts[0] : "(#{contexts.join(" || ")})")
+            only = v.on.split(" ").reject { |name| name.start_with?("!") }
+            contexts = only.map { |name| "context == :#{name}" }
+            checks << (contexts.size == 1 ? contexts[0] : "(#{contexts.join(" || ")})") unless contexts.empty?
+            (v.on.split(" ") - only).each { |name| checks << "context != :#{name.delete_prefix("!")}" }
           end
           v.condition_if.split(" ").each { |name| checks << "self.#{name}" }
           v.condition_unless.split(" ").each { |name| checks << "!self.#{name}" }
@@ -466,9 +488,11 @@ module Cybertrain
           many = false
           plans.each { |plan| many = plan.kind == :has_many && !plan.singular? if plan.name == v.name }
           if many
-            "add_associated_error(:#{v.name}) if self.#{v.name}.to_a.map { |r| r.valid? }.include?(false)"
+            "add_associated_error(:#{v.name}) if self.#{v.name}.to_a" \
+              ".map { |r| r.valid?(associated_context__rule(context)) }.include?(false)"
           else
-            "add_associated_error(:#{v.name}) if !self.#{v.name}.nil? && !self.#{v.name}.valid?"
+            "add_associated_error(:#{v.name}) if !self.#{v.name}.nil? && " \
+              "!self.#{v.name}.valid?(associated_context__rule(context))"
           end
         else "self.#{v.name}"
         end

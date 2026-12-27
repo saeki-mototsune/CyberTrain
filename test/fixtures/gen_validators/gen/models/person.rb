@@ -627,10 +627,18 @@ class Person < Cybertrain::Model
     EmailValidator.new({ attributes: [:nickname], allow_nil: true, message: "is no address" }).validate(self) if context == :contact
     WordCountValidator.new({ attributes: [:last_name], allow_blank: true, in: 1..2 }).validate(self)
     if self.check_related?
-      add_associated_error(:notes) if self.notes.to_a.map { |r| r.valid? }.include?(false)
+      add_associated_error(:notes) if self.notes.to_a.map { |r| r.valid?(associated_context__rule(context)) }.include?(false)
     end
     if self.check_related?
-      add_associated_error(:mentor) if !self.mentor.nil? && !self.mentor.valid?
+      add_associated_error(:mentor) if !self.mentor.nil? && !self.mentor.valid?(associated_context__rule(context))
+    end
+    nil
+  end
+
+  def run_each__rule(name, attr, value)
+    case name
+    when :validates_each_l11__person then self.validates_each_l11__person(attr, value)
+    else super
     end
     nil
   end

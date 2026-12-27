@@ -167,7 +167,7 @@ class MdPostRelation < Cybertrain::Relation
   end
 
   def popular(least = 2) = (where("views >= ?", least).order(views: :desc))
-  def titled(word) = (text = word.strip; if text == ""; order(:id); else; where(title: text); end)
+  def titled(word) = ((text = word.strip; if text == ""; order(:id); else; where(title: text); end) || self)
   def busy = (where("views > 0\n  AND \"status\" = ?\n", 1).order(:id))
   def named = (where("title = 'a\#{b}'\n".strip))
   def seen(least) = (where("views   >= ? AND title <> '#{"}a"}'\n", least))

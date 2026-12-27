@@ -7,6 +7,23 @@
 # Cybertrain::Model.model_concern_insert_at). Loaded after the
 # application's classes.
 
+module MrPriced
+  def self.price_range = PRICES
+
+  def self.price_name = "a list"
+end
+
+class MrEvent
+  def self.price_range(...) = MrPriced.price_range(...)
+  def self.price_name(...) = MrPriced.price_name(...)
+
+  # MrPriced (include MrPriced at app/models/mr_event.rb:2)
+  model_concern_insert_at(0)
+  validates :price, inclusion: { in: :validates_l7__mr_priced }, allow_nil: true
+  validates :price, exclusion: { in: :validates_l8__mr_priced, message: :validates_l8_2__mr_priced }, allow_nil: true
+  model_concern_insert_done
+end
+
 class MrPost
   # MrRanked (include MrRanked at app/models/mr_post.rb:3)
   model_concern_insert_at(0)

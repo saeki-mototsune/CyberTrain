@@ -20,7 +20,9 @@ module Cybertrain
     # rule_gives: what the declaration hands the other closures. :self: the
     # object (`before_action { |c| }`); :around: the object and the rest of
     # the chain; :argument: one value (`rescue_from(X) { |e| }`), or with two
-    # parameters the object and the value; :nothing: no parameter.
+    # parameters the object and the value; :nothing: no parameter; :each: the
+    # object, an attribute and its value (`validates_each`), with the class as
+    # `self`.
     #
     # rule_block_option: the keyword a trailing block's name goes under
     # ("with" for rescue_from), "" to add it to the positional arguments.
@@ -28,10 +30,17 @@ module Cybertrain
     # rule_leaves: a closure the rule has no slot for stays as it is written
     # instead of being refused, and `if:` and `unless:` are read inside an
     # option's Hash too (`presence: { if: -> { } }`).
+    #
+    # rule_values: with rule_leaves, the options whose closure answers a value
+    # for an object: "in", or "inclusion.in" for one in an option's Hash. Its
+    # parameter is the object, and `self` the class. VALUE_TEXTS take a Hash
+    # as well (`message: ->(post, data) { }`).
     class LiftRule
-      attr_reader :rule_macros, :rule_slots, :rule_gives, :rule_block_option, :rule_leaves
+      attr_reader :rule_macros, :rule_slots, :rule_gives, :rule_block_option, :rule_leaves, :rule_values
 
-      def initialize(rule_macros, rule_slots, rule_gives, rule_block_option = "", rule_leaves = false)
+      def initialize(rule_macros, rule_slots, rule_gives, rule_block_option = "", rule_leaves = false,
+                     rule_values = Array.new(0) { "" })
+        @rule_values = rule_values
         @rule_leaves = rule_leaves
         @rule_macros = rule_macros
         @rule_slots = rule_slots
@@ -485,10 +494,9 @@ module Cybertrain
     #   unless], :self)`, `LiftRule.new(%w[validates], %w[if unless], :self)`.
     # - What a rule has no slot for is refused (`only: -> { }`), and so is a
     #   closure inside another expression, unless the rule leaves those
-    #   (rule_leaves), which is what a model's validations need: `inclusion:
-    #   { in: ->(r) { } }` and the three parameters of a validates_each
-    #   block stay for the reader of the line. Closures of declarations no
-    #   rule names stay as they are (`scope :x, -> { }`).
+    #   (rule_leaves), which is what a model's validations need: an
+    #   application's validator gets its options as they are written. Closures
+    #   of declarations no rule names stay as they are (`scope :x, -> { }`).
     # - A closure is `-> { }`, `->(x) { }`, `-> do end`, `lambda { }`, `proc
     #   { }`, `Proc.new { }` or a trailing block, on one or several lines.
     #   The declaration starts a line, in the class body, in a block of it
@@ -500,6 +508,8 @@ module Cybertrain
     #   parameter that is the object becomes a local set to `self`, the one of
     #   an :argument rule the method's, an :around rule's second one the
     #   method's block. `next` in the closure's own body becomes `return`.
+    #   Where the class is `self` (rule_values, :each), `self` and the class's
+    #   methods called without a receiver get the class's name.
     # - Refused, with file and line, as nothing a method can do: a local of
     #   the code around the closure, `break`, `it` and `_1`, a condition's
     #   `next value`, more parameters than the declaration gives.
@@ -512,6 +522,14 @@ module Cybertrain
     #   neither a parent's, a subclass's nor a concern's can meet it.
     class ClosureLift
       CONDITIONS = %w[if unless].freeze
+      # The options of rule_values that are a text.
+      VALUE_TEXTS = %w[message too_short too_long wrong_length].freeze
+      # What a method made from another name of the object adds to it.
+      MADE_AFTER = %w[_changed? _was _change _will_change! _before_last_save _in_database _change_to_be_saved
+                      _previously_changed? _previously_was _previous_change _before_type_cast _came_from_user? ? !
+                      ].freeze
+      MADE_BEFORE = %w[saved_change_to_ will_save_change_to_ restore_ clear_ build_ create_ reload_ reset_ regenerate_
+                       authenticate_].freeze
       WITH_OPTIONS = "with_options"
       # Words that are no method of the object: Ruby's keywords, and what
       # Kernel gives every body and no class defines anew. A name such as
@@ -529,7 +547,7 @@ module Cybertrain
       CLASS_CALLS = %w[all where find find_by find_by! create create! exists? pluck ids delete_all destroy_all
                        update_all insert_all upsert_all find_each find_or_create_by find_or_create_by! new count first
                        last order limit offset joins includes distinct sum average minimum maximum select none
-                       table_name column_names name].freeze
+                       table_name column_names name transaction].freeze
       # Kernel's methods that take no receiver: in a block with a parameter
       # they do not ask for the record, unless it has the name.
       KERNEL_CALLS = %w[puts print p pp putc printf format sprintf sleep rand srand warn gets select system spawn fork
@@ -541,13 +559,15 @@ module Cybertrain
       # @param macros [Array<LiftRule>]
       # @param object_names [Array<String>] names the object answers beside those of the file
       # @param class_names [Array<String>] the same of its class
+      # @param known_names [Array<String>] the methods every object has, which its class may have as well
       # @return [LiftResult]
       # @raise [ArgumentError] "<file>:<line>: ..." for what cannot be lifted
-      def self.lift(file, source, macros, object_names = Array.new(0) { "" }, class_names = Array.new(0) { "" })
+      def self.lift(file, source, macros, object_names = Array.new(0) { "" }, class_names = Array.new(0) { "" },
+                    known_names = Array.new(0) { "" })
         return unchanged(source) unless worth_reading?(source, macros)
 
         names = Array.new(0) { "" }
-        first = ClosureLift.new(file, source, macros, object_names, class_names)
+        first = ClosureLift.new(file, source, macros, object_names, class_names, known_names)
         first.lift_closures(names)
         text = first.edited
         methods = first.lifted
@@ -634,8 +654,12 @@ module Cybertrain
 
       attr_reader :lifted
 
-      def initialize(file, source, macros, object_names = Array.new(0) { "" }, class_names = Array.new(0) { "" })
+      def initialize(file, source, macros, object_names = Array.new(0) { "" }, class_names = Array.new(0) { "" },
+                     known_names = Array.new(0) { "" })
         @file = file
+        @known_names = known_names
+        # The full names of the modules read so far.
+        @modules = Array.new(0) { "" }
         @object_names = object_names
         @class_names = class_names
         @macros = macros
@@ -897,11 +921,13 @@ module Cybertrain
         call.call_args.each do |arg|
           next unless closures_in?(arg.arg_from, arg.arg_to)
 
-          return true if !rule.rule_leaves || CONDITIONS.include?(arg.arg_key)
+          return true if !rule.rule_leaves || CONDITIONS.include?(arg.arg_key) || !rule.rule_values.empty?
         end
         return false if call.call_block < 0
 
-        rule.rule_slots.include?("&") || (rule.rule_slots.include?("&self") && needs_self?(call.call_block, place))
+        return true if rule.rule_slots.include?("&")
+
+        rule.rule_slots.include?("&self") && needs_self?(call.call_block, place, rule)
       end
 
       def rule_for(name)
@@ -930,6 +956,7 @@ module Cybertrain
         unless places.empty? || places.last.place_owner == ""
           owner = "#{places.last.place_owner}::#{name}"
         end
+        @modules << owner if word(i) == "module"
         places << LiftPlace.new(owner, close, close, false, Array.new(0) { "" })
         # `class X < Y; ...; end` and the superclass are not declarations.
         k += 1 while word(k) != "\n" && word(k) != ";" && word(k) != "" && k < close
@@ -1283,14 +1310,36 @@ module Cybertrain
                      "-> { ... }), not inside another expression")
       end
 
-      # The conditions in an option's Hash: `presence: { if: -> { } }`.
+      # The conditions and the values in an option's Hash: `presence: { if:
+      # -> { } }`, `inclusion: { in: ->(post) { } }`; or a value itself.
       def lift_nested(arg, rule, macro, place, names)
+        return lift_value(arg, rule, macro, place, names) if rule.rule_values.include?(arg.arg_key)
         return nil unless word(arg.arg_value) == "{" && @tokens.close_of(arg.arg_value) == arg.arg_to
 
         split_args(arg.arg_value + 1, arg.arg_to - 1).each do |item|
           lift_argument(item, rule, macro, place, names) if CONDITIONS.include?(item.arg_key)
+          next unless rule.rule_values.include?("#{arg.arg_key}.#{item.arg_key}")
+
+          lift_value(item, rule, macro, place, names)
         end
         nil
+      end
+
+      # A closure that answers an option's value; one inside another
+      # expression is left to the reader of the line.
+      def lift_value(arg, rule, macro, place, names)
+        from = arg.arg_value
+        to = arg.arg_to
+        if word(from) == "(" && @tokens.close_of(from) == to
+          from += 1
+          to -= 1
+        end
+        closure = closure_at(from)
+        return nil if closure.nil? || closure.closure_close != to
+
+        gives = VALUE_TEXTS.include?(arg.arg_key) ? :message : :value
+        name = method_of(closure, rule, macro, arg.arg_key, place, names, gives)
+        edit(@tokens.from_of(arg.arg_value), @tokens.to_of(arg.arg_to), ":#{name}")
       end
 
       # Whether the argument is `Audit`, `Checks::Audit` or `Audit.new(...)`.
@@ -1335,12 +1384,15 @@ module Cybertrain
         if word(call.call_last) == "lambda" || word(call.call_last) == "proc"
           refuse(line, "Ruby gives this do ... end to #{macro}, not to #{word(call.call_last)}; write -> do ... end")
         end
-        return nil if rule.rule_slots.include?("&self") && !needs_self?(call.call_block, place)
+        return nil if rule.rule_slots.include?("&self") && !needs_self?(call.call_block, place, rule)
         unless rule.rule_slots.include?("&") || rule.rule_slots.include?("&self")
           return nil if rule.rule_leaves
 
           refuse(line, "#{macro} takes no block")
         end
+        # Left a block, which sees the locals around it.
+        return nil if rule.rule_gives == :each && reads_outer?(call.call_block, place)
+
         option = rule.rule_block_option
         call.call_args.each do |arg|
           next if option == "" || arg.arg_key != option
@@ -1363,25 +1415,93 @@ module Cybertrain
       # as `self`: it reads `self` or an `@x`, or calls a method without a
       # receiver that is none of Ruby's own. One with a parameter may call the
       # class's methods and Kernel's so and keep the class as `self`. It is
-      # refused when the object has the name of the class's method too, and
-      # when it needs the object for something else.
-      def needs_self?(open, place)
+      # refused when the object has the name of the class's method too, when
+      # it needs the object for something else, and when gen finds the name on
+      # neither.
+      def needs_self?(open, place, rule)
         close = @tokens.close_of(open)
         given = block_locals(open)
         return true if given.empty? && reads_in_text?(open, close)
+        # method_params refuses it.
+        return true if given.size > (rule.rule_gives == :around ? 2 : 1)
 
-        own = given.empty? ? Array.new(0) { "" } : names_of_file(true) + @class_names + CLASS_CALLS
-        theirs = given.empty? ? Array.new(0) { "" } : names_of_file(false) + @object_names
-        # The locals so far, each with the token its scope ends at.
-        names = place.place_locals + given
-        ends = Array.new(names.size) { close }
-        open_blocks = [close]
+        free = free_names(open, close, place.place_locals + given)
+        return !free.empty? if given.empty?
+
+        own = names_of_file(true) + @class_names + CLASS_CALLS
+        theirs = names_of_file(false) + @object_names
         unsure = -1
+        lost = -1
         # What needs the object, "" for nothing, and the first call of a
         # method that only the class has.
         needed = ""
         call = ""
         call_line = 0
+        free.each do |k|
+          case owner_of(word(k), own, theirs)
+          when :both then unsure = k if unsure < 0
+          when :class
+            call_line = line_at(k) if call == ""
+            call = word(k) if call == ""
+          when :object then needed = word(k) if needed == ""
+          when :nobody then lost = k if lost < 0
+          end
+        end
+        # The `#{...}` of the heredocs.
+        names = place.place_locals + given + locals_in(open, close)
+        text_reads(@tokens.from_of(open), text_stop(open, close)).each do |at|
+          w = text_word(at)
+          next if names.include?(w) || (!w.start_with?("@") && w != "self" && RUBY_WORDS.include?(w))
+
+          whose = owner_of(w, own, theirs)
+          if whose == :class
+            call_line = @tokens.line_of(at) if call == ""
+            call = w if call == ""
+          elsif whose != :kernel
+            needed = w if needed == ""
+          end
+        end
+        refuse_mixed(open, call_line, call, needed, given[0].to_s) if needed != "" && call != ""
+        refuse_unsure(open, unsure, given[0].to_s) if unsure >= 0 && needed == ""
+        refuse_unknown(line_at(lost), line_at(open), word(lost), given[0].to_s, place) if lost >= 0
+        needed != ""
+      end
+
+      # Whose method a name without a receiver is, `own` being the class's
+      # names and `theirs` the object's: :class, :object, :both, :kernel, or
+      # :nobody when gen finds it nowhere.
+      def owner_of(name, own, theirs)
+        return :object if name.start_with?("@") || name == "self"
+        return theirs.include?(name) ? :both : :class if own.include?(name)
+        return :object if theirs.include?(name)
+        return :kernel if KERNEL_CALLS.include?(name)
+
+        @known_names.include?(name) || made_from?(name, theirs) ? :object : :nobody
+      end
+
+      # Whether the name is one made from another of `names`: title_changed?,
+      # build_author, comment_ids.
+      def made_from?(name, names)
+        MADE_AFTER.each { |tail| return true if name.end_with?(tail) && names.include?(name.delete_suffix(tail)) }
+        return true if name.end_with?("_ids") && names.include?(Inflector.pluralize(name.delete_suffix("_ids")))
+
+        MADE_BEFORE.each do |head|
+          next unless name.start_with?(head)
+
+          base = name.delete_prefix(head)
+          return true if names.include?(base) || names.include?(base.delete_suffix("?"))
+        end
+        false
+      end
+
+      # The tokens between open and close that are `self`, an `@x` or a
+      # method called without a receiver, `names` being the locals outside.
+      def free_names(open, close, names)
+        found = Array.new(0) { 0 }
+        names = names.dup
+        # The locals so far, each with the token its scope ends at.
+        ends = Array.new(names.size) { close }
+        open_blocks = [close]
         k = open + 1
         while k < close
           w = word(k)
@@ -1394,8 +1514,8 @@ module Cybertrain
           if w == "do" || w == "{" || w == "->"
             inner = closure_at(k)
             last = inner.nil? ? @tokens.close_of(k) : inner.closure_close
-            found = inner.nil? ? block_locals(k) : inner.closure_params
-            found.each do |name|
+            given = inner.nil? ? block_locals(k) : inner.closure_params
+            given.each do |name|
               names << name
               ends << last
             end
@@ -1404,39 +1524,87 @@ module Cybertrain
             names << w
             ends << open_blocks.last.to_i
           end
-          if w.start_with?("@") || (w == "self" && @tokens.keyword?(k))
-            needed = w if needed == ""
-          elsif bare_name?(k) && !local_at?(names, ends, w, k)
-            if own.include?(w) && theirs.include?(w)
-              unsure = k if unsure < 0
-            elsif own.include?(w)
-              call_line = line_at(k) if call == ""
-              call = w if call == ""
-            elsif given.empty? || !KERNEL_CALLS.include?(w) || theirs.include?(w)
-              needed = w if needed == ""
-            end
-          end
-          return true if given.empty? && needed != ""
+          own = w.start_with?("@") || (w == "self" && @tokens.keyword?(k))
+          found << k if own || (bare_name?(k) && !local_at?(names, ends, w, k))
+          k += 1
+        end
+        found
+      end
+
+      # The locals that the code between open and close assigns.
+      def locals_in(open, close)
+        names = Array.new(0) { "" }
+        k = open + 1
+        while k < close
+          w = word(k)
+          names << w if local_name?(w) && ["=", "||=", "&&=", "+=", "-=", ","].include?(word(k + 1)) && assigned?(k)
+          names.concat(block_locals(k)) if w == "do" || w == "{"
+          k += 1
+        end
+        names
+      end
+
+      # The names in a closure whose `self` is the class, as cuts for body_of:
+      # the class's methods and `self` get the class's name. Refuses what only
+      # the object has, and what gen finds on neither.
+      def class_cuts(closure, macro, place, froms, tos, texts)
+        given = closure.closure_params
+        owner = @modules.include?(place.place_owner) ? "self.class" : place.place_owner
+        own = names_of_file(true) + @class_names + CLASS_CALLS
+        theirs = names_of_file(false) + @object_names
+        last = closure.closure_close
+        free_names(closure.closure_body - 1, last, place.place_locals + given).each do |k|
+          w = word(k)
+          whose = w == "self" ? :class : owner_of(w, own, theirs)
+          whose = :class if whose == :both
+          next if whose == :kernel
+
+          refuse_of_object(line_at(k), macro, w, given) if whose == :object
+          refuse_unknown(line_at(k), line_at(closure.closure_open), w, given[0].to_s, place) if whose == :nobody
+          froms << @tokens.from_of(k)
+          tos << (w == "self" ? @tokens.to_of(k) : @tokens.from_of(k))
+          texts << (w == "self" ? owner : "#{owner}.")
+        end
+        names = given + locals_in(closure.closure_open, last)
+        text_reads(@tokens.from_of(closure.closure_body), @tokens.from_of(last)).each do |at|
+          w = text_word(at)
+          next if names.include?(w) || (!w.start_with?("@") && w != "self" && RUBY_WORDS.include?(w))
+          next if owner_of(w, own, theirs) == :kernel
+
+          refuse(@tokens.line_of(at), "#{w} in the text of this block of #{macro} has no receiver; write the " \
+                                      "record's name or the class's before it")
+        end
+        nil
+      end
+
+      def refuse_of_object(line, macro, name, given)
+        param = given.empty? ? "record" : given[0].to_s
+        hint = "the record is the block's parameter"
+        hint = "write ->(#{param}) { #{param}.#{name} }, whose parameter is the record" if given.empty?
+        hint = "write #{param}.#{name}" if !given.empty? && !name.start_with?("@")
+        refuse(line, "#{name} in this block of #{macro} is the record's, and `self` there is the class; #{hint}")
+      end
+
+      # Whether the block reads a local of the code around it.
+      def reads_outer?(open, place)
+        given = block_locals(open)
+        k = open + 1
+        while k < @tokens.close_of(open)
+          w = word(k)
+          return true if place.place_locals.include?(w) && !given.include?(w) && bare_name?(k) && word(k - 1) != "."
 
           k += 1
         end
-        return false if given.empty?
+        false
+      end
 
-        # The `#{...}` of the heredocs.
-        text_reads(@tokens.from_of(open), text_stop(open, close)).each do |at|
-          w = text_word(at)
-          next if names.include?(w) || (!w.start_with?("@") && w != "self" && RUBY_WORDS.include?(w))
-
-          if own.include?(w) && !theirs.include?(w)
-            call_line = @tokens.line_of(at) if call == ""
-            call = w if call == ""
-          elsif own.include?(w) || !KERNEL_CALLS.include?(w) || theirs.include?(w)
-            needed = w if needed == ""
-          end
-        end
-        refuse_mixed(open, call_line, call, needed, given[0].to_s) if needed != "" && call != ""
-        refuse_unsure(open, unsure, given[0].to_s) if unsure >= 0 && needed == ""
-        needed != ""
+      # A name that gen finds neither on the object nor on the class.
+      def refuse_unknown(line, block_line, name, given, place)
+        owner = "#{place.place_owner}.#{name}"
+        owner = "the class's name and a dot before it" if @modules.include?(place.place_owner)
+        param = given == "" ? "record" : given
+        refuse(line, "gen finds #{name} in this block (line #{block_line}) neither on the record nor on the class; " \
+                     "write #{param}.#{name} for the record's, or #{owner} for the class's")
       end
 
       def local_at?(names, ends, name, at)
@@ -1564,11 +1732,13 @@ module Cybertrain
         nil
       end
 
-      # Adds the LiftedMethod of a closure; answers its name.
-      def method_of(closure, rule, macro, slot, place, names)
+      # Adds the LiftedMethod of a closure, given what `gives` says (the
+      # rule's own for :rule); answers its name.
+      def method_of(closure, rule, macro, slot, place, names, gives = :rule)
         line = line_at(closure.closure_from)
         condition = CONDITIONS.include?(slot)
-        gives = condition ? :self : rule.rule_gives
+        gives = rule.rule_gives if gives == :rule
+        gives = :self if condition
         check_shape(closure, macro, line)
         owner_line = line_at(place.place_owner_end)
         if !@tokens.starts_line?(place.place_owner_end) || owner_line == line
@@ -1577,7 +1747,11 @@ module Cybertrain
         locals = Array.new(0) { "" }
         params = method_params(closure, gives, macro, line, locals)
         check_locals(closure, place, macro)
-        body = body_of(closure, condition, macro, line)
+        froms = Array.new(0) { 0 }
+        tos = Array.new(0) { 0 }
+        texts = Array.new(0) { "" }
+        class_cuts(closure, macro, place, froms, tos, texts) if [:value, :message, :each].include?(gives)
+        body = body_of(closure, condition, macro, line, froms, tos, texts)
         first = line_at(closure.closure_open)
         # A body below its opening line starts on the next one.
         if body.start_with?("\n")
@@ -1634,15 +1808,28 @@ module Cybertrain
       # The parameters of the method, the closure's others in `locals`.
       def method_params(closure, gives, macro, line, locals)
         given = closure.closure_params
-        most = { self: 1, around: 2, argument: 2, nothing: 0 }.fetch(gives, 0)
+        most = { self: 1, around: 2, argument: 2, nothing: 0, value: 1, message: 2, each: 3 }.fetch(gives, 0)
         given.each do |name|
           next if name != "" && SourceText.word_at(name, 0) == name && !(name[0, 1] >= "0" && name[0, 1] <= "9")
 
           refuse(line, "gen reads only plain names as the parameters of a block of #{macro} (got #{name})")
         end
         if given.size > most
-          takes = most == 0 ? "no parameter" : (most == 1 ? "one parameter" : "two parameters")
+          takes = ["no parameter", "one parameter", "two parameters", "three parameters"][most].to_s
           refuse(line, "a block of #{macro} takes #{takes} here (got #{given.join(", ")})")
+        end
+        if gives == :message && given.size < 2 && word(closure.closure_from) != "proc" &&
+           word(closure.closure_from) != "Proc"
+          refuse(line, "Rails calls the lambda of a message with the record and a Hash (model:, attribute:, value:, " \
+                       "count:); write ->(record, data) { ... }")
+        end
+        if gives == :message || gives == :each
+          locals << given[0].to_s unless given.empty?
+          rest = Array.new(0) { "" }
+          (gives == :each ? %w[_attribute _value] : %w[_data]).each_with_index do |name, k|
+            rest << (given.size > k + 1 && given[k + 1] != "_" ? given[k + 1].to_s : name)
+          end
+          return rest.join(", ")
         end
         return "" if given.empty?
 
@@ -1736,14 +1923,12 @@ module Cybertrain
       end
 
       # The closure's body as the method's: as written, `next` of its own
-      # level a `return`.
-      def body_of(closure, condition, macro, line)
+      # level a `return`, and `texts` in the places of froms...tos.
+      def body_of(closure, condition, macro, line, froms, tos, texts)
         first = closure.closure_body
         last = closure.closure_close
         refuse_late_heredoc(closure, macro, line)
         raw = @tokens.raw_chars
-        out = +""
-        at = @tokens.to_of(first - 1)
         k = first
         while k < last
           w = word(k)
@@ -1752,14 +1937,23 @@ module Cybertrain
               refuse(line_at(k), "`next` with a value in a condition of #{macro} is not read; write the condition as " \
                                  "one expression, or a method")
             end
-            out << raw[at, @tokens.from_of(k) - at].join << "return"
-            at = @tokens.to_of(k)
+            i = 0
+            i += 1 while i < froms.size && froms[i] < @tokens.from_of(k)
+            froms.insert(i, @tokens.from_of(k))
+            tos.insert(i, @tokens.to_of(k))
+            texts.insert(i, "return")
           elsif (w == "break" || w == "redo") && @tokens.keyword?(k)
             refuse(line_at(k), "`#{w}` cannot leave this block of #{macro}; write next")
           elsif closure.closure_params.empty? && unnamed_param?(k)
             refuse(line_at(k), "name the parameter of this block of #{macro} (#{w} is not read)")
           end
           k = next_own(k)
+        end
+        out = +""
+        at = @tokens.to_of(first - 1)
+        froms.each_with_index do |from, i|
+          out << raw[at, from - at].join << texts[i].to_s
+          at = tos[i]
         end
         out << raw[at, @tokens.from_of(last) - at].join
         out

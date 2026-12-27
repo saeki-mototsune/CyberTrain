@@ -16,7 +16,7 @@ require_relative "fixtures/gen_sti/gen/models/user"
 require_relative "fixtures/gen_sti/app/models/note"
 require_relative "fixtures/gen_sti/app/models/user"
 require_relative "fixtures/gen_sti/app/models/admin"
-require_relative "fixtures/gen_sti/app/models/guest"
+require_relative "fixtures/gen_sti/gen/lifted/models/guest"
 require_relative "fixtures/gen_sti/app/models/super_admin"
 
 STI_FIXTURE = "test/fixtures/gen_sti"
@@ -185,8 +185,6 @@ end
 test "a subclass may not declare associations and the other declarations of the table's model" do
   {
     "belongs_to :note" => "associations",
-    "validates :name, presence: true, if: :ready?" => "if: / unless: on validates",
-    "validate :check" => "validate, validates_with or validates_associated",
     "validates :name, uniqueness: true" => "uniqueness validations",
     "encrypts :name" => "encrypts",
     "enum :level, { low: 0, high: 1 }" => "enum"

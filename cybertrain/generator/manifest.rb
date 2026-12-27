@@ -193,7 +193,17 @@ module Cybertrain
         out << "cybertrain/agent" if Cybertrain::Routes.agent_routes?
         models = ModelScan.scan_dir("#{root}/app/models")
         out << "cybertrain/active_record" if models.any? { |info| info.model_base == ModelBases::ACTIVE_RECORD }
+        out << "cybertrain/active_model" if active_model?(root)
         out
+      end
+
+      # Whether a file names one of cybertrain/active_model's classes.
+      def self.active_model?(root)
+        ["app/validators", "app/models"].any? do |dir|
+          Dir.glob("#{root}/#{dir}/**/*.rb").any? do |path|
+            File.read(path).match?(/\bActiveModel::(?:Each)?Validator\b/)
+          end
+        end
       end
 
       def self.mailer_classes?(root) = !MailerScan.scan_dir("#{root}/app/mailers").empty?

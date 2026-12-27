@@ -3794,7 +3794,7 @@ test "a validate line of any other shape raises" do
                "(got \"save\")", validation_error("validate :check, on: \"save\"")
   assert_equal "app/models/post.rb:3: validate: on: takes a context name (a Symbol) or an Array of them " \
                "(got [:create)", validation_error("validate :check, on: [:create, \"x\"]")
-  assert_equal "app/models/post.rb:3: validate: unknown option message: (validate takes on:, if:, unless:)",
+  assert_equal "app/models/post.rb:3: validate: unknown option message: (validate takes on:, except_on:, if:, unless:)",
                validation_error("validate :check, message: \"x\"")
 end
 
@@ -3928,7 +3928,7 @@ test "run_custom_validations calls the validators gen names and checks the assoc
       Goodness.new({ fields: [:title] }).validate(self)
       EmailValidator.new({ attributes: [:title] }).validate(self) if context == :x
       if self.ready?
-        add_associated_error(:comments) if self.comments.to_a.map { |r| r.valid? }.include?(false)
+        add_associated_error(:comments) if self.comments.to_a.map { |r| r.valid?(associated_context__rule(context)) }.include?(false)
       end
       nil
     end
@@ -3937,7 +3937,7 @@ test "run_custom_validations calls the validators gen names and checks the assoc
   comment = Cybertrain::Gen::ModelScan.scan_source("app/models/comment.rb",
                                                    "class Comment\n  validates_associated :post\nend\n")
   csrc = Cybertrain::Gen::ModelsEmitter.outputs(model_spec_schema, [comment])["gen/models/comment.rb"]
-  assert_includes csrc, "    add_associated_error(:post) if !self.post.nil? && !self.post.valid?\n"
+  assert_includes csrc, "    add_associated_error(:post) if !self.post.nil? && !self.post.valid?(associated_context__rule(context))\n"
   assert_not_includes csrc, "custom_validation_keys"
 end
 

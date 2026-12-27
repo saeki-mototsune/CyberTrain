@@ -16,4 +16,18 @@ Cybertrain::Schema.define do |s|
     t.integer "rank"
     t.integer "mood"
   end
+
+  s.create_table "mr_events" do |t|
+    t.string "title"
+    t.string "code"
+    t.string "kind"
+    t.string "state"
+    t.string "type"
+    t.integer "seats"
+    t.integer "floor"
+    t.float "price"
+    t.boolean "open"
+    t.date "starts_on"
+    t.date "ends_on"
+  end
 end

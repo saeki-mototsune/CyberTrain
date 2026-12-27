@@ -28,7 +28,7 @@ module Cybertrain
       # The constants a Rails application or its gems define too, renamed
       # whatever {load} is given.
       # @api public
-      ALWAYS_RENAMED = %i[I18n ActiveSupport ActiveRecord ActionMailer ActionDispatch ActionController Rails
+      ALWAYS_RENAMED = %i[I18n ActiveSupport ActiveModel ActiveRecord ActionMailer ActionDispatch ActionController Rails
                           ViewComponent ApplicationController ApplicationHelpers ApplicationHelper
                           ApplicationRecord ApplicationJob ApplicationMailer].freeze
       PREFIX = "Cybertrain".freeze
@@ -43,7 +43,7 @@ module Cybertrain
       FRAMEWORK_ENTRIES = %w[cybertrain cybertrain/mysql cybertrain/core cybertrain/core/mysql].freeze
 
       # The framework's files that define what Rails defines too.
-      CLASHING_FILES = %r{/cybertrain/(?:active_record|active_support|clock|i18n|rails_names)\.rb\z}
+      CLASHING_FILES = %r{/cybertrain/(?:active_model|active_record|active_support|clock|i18n|rails_names)\.rb\z}
 
       # Parts of the framework that no application loads.
       FRAMEWORK_TOOLS = %w[cli generator preview].freeze

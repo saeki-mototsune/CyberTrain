@@ -4,4 +4,12 @@ ok   a scope with next and return
 ok   a scope with keywords, a splat and options, and one that calls others
 ok   the scopes of a concern, of the class above and of an STI subclass read their own constants
 ok   enums of words, of constants and of keywords
-6 tests, 45 assertions, 0 failures
+ok   validates_presence_of and the others take the options of the rule and of the line
+ok   a rule's option is asked of the record at each validation
+ok   in: takes a Range of dates or floats, with open ends, and the class's own list
+ok   numericality in: and even:, a Regexp the record picks, a list of true and false
+ok   a context of the application's own runs its rules, its callbacks and no :create ones
+ok   uniqueness in a scope of several columns
+ok   validate with a block that takes the record, and validators by Rails' names
+ok   a subclass has the rules above it and its own, with conditions and options of its own
+14 tests, 94 assertions, 0 failures

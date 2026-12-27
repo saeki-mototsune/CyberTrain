@@ -2,13 +2,16 @@ require "cybertrain/schema"
 require "cybertrain/generator/closure_lift"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/model_callback_scan"
+require "cybertrain/generator/rule_scan"
 
 module Cybertrain
   module Gen
     # The closures of a model's declarations as methods (ClosureLift, whose
     # contract this fills in for a model; docs/design.md D267): the callback
-    # macros take closures, blocks and callback objects, `validate` closures,
-    # and every `if:` and `unless:` one. The application loads the rewritten
+    # macros take closures, blocks and callback objects, `validate` and
+    # `validates_each` closures, every `if:` and `unless:` one, and the options
+    # of a rule that Rails asks each record for (`in:`, a limit, `message:`)
+    # one. The application loads the rewritten
     # copy (gen/lifted/models/**, for a concern gen/concerns/**), and
     # ModelScan and ConcernScan read it.
     #
@@ -21,7 +24,20 @@ module Cybertrain
     # time without a method.
     module ModelLift
       AROUND = %w[around_save around_create around_update around_destroy].freeze
-      VALIDATIONS = %w[validates validates_associated validates_with validates_each].freeze
+      # The methods of every record (test/cruby/record_methods.rb compares them
+      # with Cybertrain::Model's).
+      RECORD_METHODS = %w[as_json assign_attributes attribute_changed? attribute_missing?
+                          attribute_previously_changed? attributes cache_key
+                          cache_key_with_version cache_version changed? changes clone decrement decrement! destroy
+                          destroy! display dup eql? equal? errors extend freeze frozen? generate_token_for
+                          has_changes_to_save? hash id increment increment! inspect instance_of? instance_variable_get
+                          instance_variable_set invalid? is_a? itself kind_of? lock! method methods model_name
+                          new_record? nil? object_id persisted? public_send read_attribute
+                          regenerate_secure_token reload respond_to? save save!
+                          saved_change_to_attribute? saved_changes? send tap to_json to_param to_s toggle toggle! touch
+                          unreadable_attribute?
+                          update update! update_attribute update_column update_columns valid? validate!
+                          validation_context will_save_change_to_attribute? with_lock write_attribute].freeze
 
       BROUGHT_IN = /^\s*(include|prepend|extend)[ (]\s*([A-Z:][\w:, ]*)/
       ABOVE = /^\s*class\s+[\w:]+\s*<\s*([A-Z:][\w:]*)/
@@ -37,7 +53,15 @@ module Cybertrain
         rules << LiftRule.new(AROUND, %w[* &self object if unless], :around)
         rules << LiftRule.new([ModelCallbackScan::SKIP], %w[if unless], :self)
         rules << LiftRule.new(["validate"], %w[* & if unless], :self)
-        rules << LiftRule.new(VALIDATIONS, %w[if unless], :self, "", true)
+        rules << LiftRule.new(%w[validates_associated validates_with], %w[if unless], :self, "", true)
+        rules << LiftRule.new(["validates_each"], %w[& if unless], :each, "with", true)
+        values = ["message"]
+        RuleScan::OF.values.uniq.each do |name|
+          options = RuleScan.lambda_options(name)
+          options.each { |option| values << "#{name}.#{option}" }
+          rules << LiftRule.new(RuleScan.macros_of(name), %w[if unless], :self, "", true, options)
+        end
+        rules << LiftRule.new(["validates"], %w[if unless], :self, "", true, values)
         rules
       end
 
@@ -50,9 +74,10 @@ module Cybertrain
         path = ControllerScan.app_path(file)
         of_record = columns_of(source)
         of_class = Array.new(0) { "" }
-        # Only a block with a parameter asks whose a name is.
-        if source.include?("|")
+        # Only a block with a parameter asks whose a name is, and an option's.
+        if source.include?("|") || (source.include?("validates") && source.match?(/->|\blambda\b|\bproc\b/))
           root = file[0, file.size - path.size].to_s
+          add_enums(path, source, of_record, of_class)
           add_names(root, path, source, of_record, of_class, [path])
         end
         key = "#{path}\n#{of_record.join(",")}\n#{of_class.join(",")}\n#{source}"
@@ -66,7 +91,7 @@ module Cybertrain
                                "of blocks; choose another"
         end
         text = without_index_by(source)
-        found = ClosureLift.lift(path, text, lift_rules, of_record, of_class)
+        found = ClosureLift.lift(path, text, lift_rules, of_record, of_class, RECORD_METHODS)
         found = ClosureLift.with_methods(path, text, ClosureLift.no_methods) if text != source && !found.lift_changed?
         SourceView.of(path, found.lift_text).number_lines(found.line_origins) if found.lift_changed?
         @lifts[key] = found
@@ -147,7 +172,36 @@ module Cybertrain
         source = File.read("#{root}#{path}")
         ClosureLift.names_in(path, source, false).each { |n| of_record << n }
         ClosureLift.names_in(path, source, true).each { |n| of_class << n }
+        add_enums(path, source, of_record, of_class)
         add_names(root, path, source, of_record, of_class, seen)
+      end
+
+      # Adds the methods the enums of a file make: the scopes and the plural are
+      # the class's, `draft?` and `draft!` the record's. An enum that gen
+      # cannot read is refused by the scan.
+      def self.add_enums(path, source, of_record, of_class)
+        return nil unless source.include?("enum")
+
+        reader = LiteralReader.new(path, source, Array.new(0) { ["", ""] })
+        DeclarationLines.of(path, without_index_by(source), ["enum"]).lines.each_with_index do |raw, n|
+          line = raw.strip
+          next unless EnumScan.enum_line?(line)
+
+          info = enum_at(path, line, n + 1, reader)
+          next if info.nil?
+
+          EnumNames.enum_names_of(info).each do |name|
+            mine = name.end_with?("?") || name.end_with?("!") || name.end_with?("_before_type_cast")
+            mine ? of_record << name : of_class << name
+          end
+        end
+        nil
+      end
+
+      def self.enum_at(path, line, lineno, reader)
+        EnumScan.enum_parse(path, line, lineno, reader)
+      rescue ModelScan::Error, ArgumentError
+        nil
       end
 
       # The file under app/models of the constant `name` written in the file

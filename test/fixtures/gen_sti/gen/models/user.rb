@@ -928,6 +928,14 @@ class Guest < User
     Cybertrain::Model.upsert_row__bulk("users", Cybertrain::Model.sti_row__bulk(attrs, "Guest"), conflict, update, unique_by, update_only,
                                        record_timestamps, User::COLUMN_TYPES, User::DECIMAL_SCALES, User::ENCRYPTED_COLUMNS)
   end
+
+  def run_each__rule(name, attr, value)
+    case name
+    when :validates_each_l2__guest then self.validates_each_l2__guest(attr, value)
+    else super
+    end
+    nil
+  end
 end
 
 class SuperAdminRelation < Cybertrain::Relation

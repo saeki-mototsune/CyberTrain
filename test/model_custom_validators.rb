@@ -20,7 +20,7 @@ require_relative "fixtures/gen_validators/app/validators/email_validator"
 require_relative "fixtures/gen_validators/app/validators/goodness_validator"
 require_relative "fixtures/gen_validators/app/validators/word_count_validator"
 require_relative "fixtures/gen_validators/app/models/note"
-require_relative "fixtures/gen_validators/app/models/person"
+require_relative "fixtures/gen_validators/gen/lifted/models/person"
 
 VALIDATORS_FIXTURE = "test/fixtures/gen_validators"
 

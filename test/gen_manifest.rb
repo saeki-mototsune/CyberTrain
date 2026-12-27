@@ -1,3 +1,4 @@
+require "fileutils"
 require "tmpdir"
 require "cybertrain/test"
 require "cybertrain/generator"
@@ -92,6 +93,15 @@ test "manifest lists gen models and routes, helpers, components and console, the
     require_relative "concerns"
   RUBY
   assert_equal expected, Cybertrain::Gen::Manifest.emit(ROOT)
+end
+
+test "cybertrain/active_model is loaded for an application that names it" do
+  dir = Dir.mktmpdir("cybertrain-active-model")
+  FileUtils.mkdir_p("#{dir}/app/validators")
+  assert_equal [], Cybertrain::Gen::Manifest.framework_specs(dir)
+  File.write("#{dir}/app/validators/a_validator.rb", "class AValidator < ActiveModel::EachValidator\nend\n")
+  assert_equal ["cybertrain/active_model"], Cybertrain::Gen::Manifest.framework_specs(dir)
+  FileUtils.rm_rf(dir)
 end
 
 test "validator files load after the files of the validators they subclass; class names carry their modules" do

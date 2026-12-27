@@ -15,5 +15,9 @@ ok   validate takes a block or a lambda
 ok   a callback object's method gets the record
 ok   with_options is taken apart around validations, associations and callbacks
 ok   what cannot be a method is refused with its line
+ok   a lambda that answers a rule's option becomes a method, whose self is the class
+ok   such a lambda may not call the record's methods without its name
+ok   a name in a callback's block that is neither the record's nor the class's is refused
+ok   the scopes of an enum are the class's names, its predicates the record's
 ok   the copy keeps the lines of the file, and the scan knows the methods
-18 tests, 118 assertions, 0 failures
+22 tests, 142 assertions, 0 failures

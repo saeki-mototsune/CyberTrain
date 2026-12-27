@@ -9,6 +9,7 @@ require "cybertrain/generator/current_scan"
 require "cybertrain/generator/model_callback_scan"
 require "cybertrain/generator/declaration_lines"
 require "cybertrain/generator/model_lift"
+require "cybertrain/generator/rule_scan"
 require "cybertrain/generator/scope_scan"
 require "cybertrain/generator/secure_password_emitter"
 
@@ -79,7 +80,7 @@ module Cybertrain
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
                   :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts,
                   :secure_passwords, :attr_writers, :callback_source, :lift, :model_base, :inherited_concerns,
-                  :constant_owners, :class_methods
+                  :constant_owners, :class_methods, :rule_calls
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -130,6 +131,15 @@ module Cybertrain
         @constant_owners = { "" => "" }
         @constant_owners.delete("")
         @class_methods = Array.new(0) { "" }
+        @rule_calls = RuleCall.none
+      end
+
+      # What a rule calls by its name (RuleScan), once each.
+      def add_rule_call(call)
+        return nil if @rule_calls.any? { |c| c.rule_method == call.rule_method && c.rule_use == call.rule_use }
+
+        @rule_calls << call
+        nil
       end
 
       # The constants a scope of the class can read, each with the class or
@@ -242,6 +252,10 @@ module Cybertrain
       def take_declarations(part)
         part.custom_validations.each { |v| note_place(part, v.line, v.name) }
         part.condition_methods.each_with_index { |name, k| note_place(part, part.condition_lines[k], name) }
+        part.rule_calls.each do |c|
+          note_place(part, c.rule_line, c.rule_method)
+          add_rule_call(c)
+        end
         part.secure_tokens.each_with_index do |name, k|
           note_place(part, part.secure_token_lines[k], name) unless @secure_tokens.include?(name)
           add_secure_token(name, part.secure_token_lines[k])
@@ -556,6 +570,9 @@ module Cybertrain
         inherit_declarations__callbacks primary_abstract_class abstract_class=
         names__callbacks no_names__callbacks note_lineage__callbacks runs_before__callbacks? table__callbacks
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
+        add_validators__rule insert_each__rule validates_absence_of validates_acceptance_of validates_comparison_of
+        validates_confirmation_of validates_exclusion_of validates_format_of validates_inclusion_of
+        validates_length_of validates_numericality_of validates_presence_of validates_size_of validates_uniqueness_of
         model_concern_insert_at model_concern_insert_done validates_with validates_associated validates_each
         custom_validation_keys after_touch update_counters increment_counter decrement_counter touch_names touch_all?
         set_lock take_lock locking_column__lock locking_column locking_column= locking_enabled? with_lock lock! lock
@@ -616,7 +633,10 @@ module Cybertrain
       # script/check-reserved-names compares it with model.rb.
       MACROS = %w[accepts_nested_attributes_for attribute belongs_to delegated_type encrypts enum has_many
                   has_many_attached has_one has_one_attached has_rich_text has_secure_password has_secure_token
-                  normalizes scope store_accessor validate validates validates_associated validates_each
+                  normalizes scope store_accessor validate validates validates_absence_of validates_acceptance_of
+                  validates_associated validates_comparison_of validates_confirmation_of validates_each
+                  validates_exclusion_of validates_format_of validates_inclusion_of validates_length_of
+                  validates_numericality_of validates_presence_of validates_size_of validates_uniqueness_of
                   validates_with].freeze
 
       # An `include` line, on one line (settled).
@@ -642,8 +662,20 @@ module Cybertrain
         "store_accessor" => "store_accessor :column, :key",
         "validate" => "validate :method",
         "validates" => "validates :name, presence: true",
+        "validates_absence_of" => "validates_absence_of :name",
+        "validates_acceptance_of" => "validates_acceptance_of :name",
         "validates_associated" => "validates_associated :name",
+        "validates_comparison_of" => "validates_comparison_of :name, greater_than: 0",
+        "validates_confirmation_of" => "validates_confirmation_of :name",
         "validates_each" => "validates_each :name do |record, attr, value|",
+        "validates_exclusion_of" => "validates_exclusion_of :name, in: [\"one\"]",
+        "validates_format_of" => "validates_format_of :name, with: /x/",
+        "validates_inclusion_of" => "validates_inclusion_of :name, in: [\"one\"]",
+        "validates_length_of" => "validates_length_of :name, maximum: 9",
+        "validates_numericality_of" => "validates_numericality_of :name",
+        "validates_presence_of" => "validates_presence_of :name",
+        "validates_size_of" => "validates_size_of :name, maximum: 9",
+        "validates_uniqueness_of" => "validates_uniqueness_of :name",
         "validates_with" => "validates_with NameValidator"
       }.freeze
 
@@ -742,6 +774,7 @@ module Cybertrain
         base = nil
         parts = ModelBases.none
         rules = false
+        rule_calls = RuleCall.none
         in_private = false
         lineno = 0
         view = model_view(file, source)
@@ -797,6 +830,14 @@ module Cybertrain
             validates_calls += 1
             collect_validates(file, line, lineno, conditions, condition_lines, unique, unique_lines, virtuals,
                               virtual_lines, validations, code)
+            RuleScan.calls_on(call_parts(line, "validates", code), lineno).each { |c| rule_calls << c }
+          elsif def_indent < 0 && RuleScan.macro_of(line) != ""
+            validates_calls += 1
+            text = RuleScan.as_validates(line, code, line)
+            code = RuleScan.as_validates(line, code, code)
+            collect_validates(file, text, lineno, conditions, condition_lines, unique, unique_lines, virtuals,
+                              virtual_lines, validations, code)
+            RuleScan.calls_on(call_parts(text, "validates", code), lineno).each { |c| rule_calls << c }
           elsif def_indent < 0 && validate_line?(line)
             validate_on(file, line, lineno).each { |v| validations << v }
           elsif def_indent < 0 && macro_line?(line, "validates_with")
@@ -809,6 +850,8 @@ module Cybertrain
             at = head.index(" do")
             at = head.index("{") if at.nil?
             head = head[0, at] unless at.nil?
+            made = head.match(/\bwith: :(validates_each_l\w+)/)
+            rule_calls << RuleCall.new(made[1].to_s, :each, lineno) unless made.nil?
             collect_conditions(file, head, lineno, conditions, condition_lines, code[0, head.size].to_s)
           elsif def_indent < 0 && encrypts_line?(line)
             encrypts_on(file, line, lineno).each do |name|
@@ -930,6 +973,7 @@ module Cybertrain
         virtuals.each_with_index { |name, k| info.add_virtual_attribute(name, virtual_lines[k]) }
         rules = true if validates_calls > 0 || !secure_tokens.empty? || parts.any? { |x| x.declares_rules? }
         info.declares_rules! if rules
+        rule_calls.each { |c| info.add_rule_call(c) }
         parts.each { |x| info.take_declarations(x) }
         note_class_names(info, file, source, class_line, within, concerns)
         info.assign_model_base(model_base)
@@ -1466,7 +1510,8 @@ module Cybertrain
           value = part[key.size + 1, part.size - key.size - 1].to_s
           next unless SourceText.blank_quoted(value).match?(/->|\b(?:lambda|proc)\s*(?:\{|do\b)/)
 
-          raise Error, "#{file}:#{lineno}: validates: gen reads no lambda in #{key}:; check the value in a method of " \
+          what = value.match?(/\bconditions:/) ? "a lambda in conditions:" : "this lambda in #{key}:"
+          raise Error, "#{file}:#{lineno}: validates: gen does not read #{what}; check the value in a method of " \
                        "the model and name it with validate :my_check"
         end
         nil
@@ -1687,6 +1732,7 @@ module Cybertrain
         keys = Array.new(0) { "" }
         values = Array.new(0) { "" }
         on_value = ""
+        except_value = ""
         condition_if = ""
         condition_unless = ""
         parts.each do |part|
@@ -1706,6 +1752,8 @@ module Cybertrain
             shared << "#{key}: #{value}"
           elsif key == "on"
             on_value = value
+          elsif key == "except_on"
+            except_value = value
           elsif key == "if"
             condition_if = condition_value(file, lineno, value)
           elsif key == "unless"
@@ -1718,6 +1766,7 @@ module Cybertrain
         return out if keys.empty?
 
         on = on_value == "" ? "" : context_value(file, lineno, on_value, "validates")
+        on = "#{on} #{except_value(file, lineno, except_value, "validates")}".strip unless except_value == ""
         keys.each_with_index do |key, k|
           value = values[k]
           options = Array.new(0) { "" }
@@ -1742,7 +1791,7 @@ module Cybertrain
       # COMMON_OPTIONS; test/gen_models.rb compares them): any other key
       # of a `validates` line names an app's validator.
       VALIDATES_KEYS = %w[presence absence length inclusion exclusion format numericality comparison confirmation
-                          acceptance uniqueness allow_nil allow_blank on message if unless strict]
+                          acceptance uniqueness allow_nil allow_blank on message if unless strict except_on]
 
       # A `validates_with A, B, key: value, on: ..., if: ..., unless: ...`
       # line: one CustomValidationInfo (kind :with) per class, with the
@@ -1767,7 +1816,9 @@ module Cybertrain
 
           value = part[key.size + 1, part.size - key.size - 1].strip
           if key == "on"
-            on = context_value(file, lineno, value, "validates_with")
+            on = "#{context_value(file, lineno, value, "validates_with")} #{on}".strip
+          elsif key == "except_on"
+            on = "#{on} #{except_value(file, lineno, value, "validates_with")}".strip
           elsif key == "if"
             condition_if = condition_value(file, lineno, value)
           elsif key == "unless"
@@ -1802,7 +1853,9 @@ module Cybertrain
           key = word_at(part, 0)
           value = key == "" ? "" : part[key.size + 1, part.size - key.size - 1].to_s.strip
           if key == "on" && part[2, 1] == ":"
-            on = context_value(file, lineno, value, "validates_associated")
+            on = "#{context_value(file, lineno, value, "validates_associated")} #{on}".strip
+          elsif key == "except_on" && part[9, 1] == ":"
+            on = "#{on} #{except_value(file, lineno, value, "validates_associated")}".strip
           elsif key == "if" && part[2, 1] == ":"
             condition_if = condition_value(file, lineno, value)
           elsif key == "unless" && part[6, 1] == ":"
@@ -1828,6 +1881,11 @@ module Cybertrain
                        "(got #{value})"
         end
         context_list_names(value)
+      end
+
+      # The same of except_on:, each name after a "!".
+      def self.except_value(file, lineno, value, macro)
+        context_value(file, lineno, value, macro).split(" ").map { |name| "!#{name}" }.join(" ")
       end
 
       # The arguments of a call (`validates_with A, fields: [:a]`) split at
@@ -1916,18 +1974,20 @@ module Cybertrain
             end
             size = condition_size(rest)
             rest = rest[size, rest.size - size].to_s.lstrip
-          elsif key == "on"
+          elsif key == "on" || key == "except_on"
             size = context_list_size(rest)
             raise Error, shape if rest == ""
             if size <= 0
               value = rest.split(",")[0].to_s.strip
-              raise Error, at + "validate: on: takes a context name (a Symbol) or an Array of them (got #{value})"
+              raise Error, at + "validate: #{key}: takes a context name (a Symbol) or an Array of them (got #{value})"
             end
 
-            on = context_list_names(rest[0, size])
+            given = context_list_names(rest[0, size])
+            given = given.split(" ").map { |name| "!#{name}" }.join(" ") if key == "except_on"
+            on = "#{on} #{given}".strip
             rest = rest[size, rest.size - size].lstrip
           else
-            raise Error, at + "validate: unknown option #{key}: (validate takes on:, if:, unless:)"
+            raise Error, at + "validate: unknown option #{key}: (validate takes on:, except_on:, if:, unless:)"
           end
           raise Error, shape unless rest == "" || rest.start_with?(",")
         end

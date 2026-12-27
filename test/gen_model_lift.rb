@@ -9,8 +9,11 @@ require "cybertrain/model/callback_chain"
 # gives ClosureLift; docs/design.md D267). test/model_declarations.rb runs a
 # generated model that has them.
 
+# Methods of the record that the blocks here call.
+HELPERS = "  def notify(post) = post\n  def log(text) = text\n"
+
 def lifted(body)
-  Cybertrain::Gen::ModelLift.lifted("app/models/post.rb", "class Post\n#{body}end\n")
+  Cybertrain::Gen::ModelLift.lifted("app/models/post.rb", "class Post\n#{body}#{HELPERS}end\n")
 end
 
 # The declaration's lines, then each method as "name(params): body".
@@ -35,7 +38,8 @@ test "a model without closures, and one whose blocks take the record, are left a
    "  scope :live, -> { where(a: 1) }\n  after_save { |post| live.count }\n",
    "  def self.log_with(name)\n    before_save { |_post| LOG << name }\n  end\n",
    "  around_save { |post, block| block.call }\n",
-   "  validates_each :a do |record, attr, value|\n    record.errors.add(attr, \"x\") if value.nil?\n  end\n"].each do |body|
+   # A method would not see the local.
+   "  limit = 5\n  validates_each :a do |record, attr, value|\n    record.errors.add(attr, \"x\") if value > limit\n  end\n"].each do |body|
     refute lifted(body).lift_changed?
   end
 end
@@ -234,9 +238,57 @@ test "what cannot be a method is refused with its line" do
                lines_of("  scope :a, ->(b = nil) { where(b: b) }\n  validate { check(b) }\n")
   assert_includes lift_refusal("  def before_save_l3__post = 1\n"), "app/models/post.rb:2: names like before_save_l3__post are gen's"
   message = assert_raises("ModelScan::Error") do
-    Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", "class Post\n  validates :a, inclusion: { in: ->(p) { p.b } }\nend\n")
+    Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", "class Post\n  validates :a, uniqueness: { conditions: -> { live } }\nend\n")
   end
-  assert_includes message, "app/models/post.rb:2: validates: gen reads no lambda in inclusion:; check the value in a method"
+  assert_includes message, "app/models/post.rb:2: validates: gen does not read a lambda in conditions:; check the value in a method"
+end
+
+test "a lambda that answers a rule's option becomes a method, whose self is the class" do
+  assert_equal ["validates :a, inclusion: { in: :validates_l2__post }", "validates_l2__post(): post = self; post.log(1)"],
+               lines_of("  validates :a, inclusion: { in: ->(post) { post.log(1) } }\n")
+  assert_equal ["LIST = [1]", "def self.list(x) = [x]", "validates :a, exclusion: { within: :validates_l4__post }",
+                "validates_l4__post(): Post.list(LIST) + Post.new.to_a + Post.all.to_a"],
+               lines_of("  LIST = [1]\n  def self.list(x) = [x]\n" \
+                        "  validates :a, exclusion: { within: -> { list(LIST) + new.to_a + self.all.to_a } }\n")
+  assert_equal ["validates_length_of :a, maximum: :validates_length_of_l2__post, message: :validates_length_of_l2_2__post",
+                "validates_length_of_l2__post(): 3", "validates_length_of_l2_2__post(data): \"no \#{data[:value]}\""],
+               lines_of("  validates_length_of :a, maximum: -> { 3 }, message: ->(_, data) { \"no \#{data[:value]}\" }\n")
+  assert_equal ["validates :a, presence: true, message: :validates_l2__post", "validates_l2__post(_data): \"no\""],
+               lines_of("  validates :a, presence: true, message: proc { \"no\" }\n")
+  assert_equal ["validates_each :a, with: :validates_each_l2__post", "validates_each_l2__post(attr, value): record = self; " \
+                                                                     "return if value.nil?; record.log(attr)"],
+               lines_of("  validates_each :a do |record, attr, value|\n    next if value.nil?\n    record.log(attr)\n  end\n")
+end
+
+test "such a lambda may not call the record's methods without its name" do
+  assert_equal "app/models/post.rb:2: log in this block of validates is the record's, and `self` there is the class; write " \
+               "->(record) { record.log }, whose parameter is the record",
+               lift_refusal("  validates :a, inclusion: { in: -> { log(1) } }\n")
+  assert_includes lift_refusal("  validates :a, inclusion: { in: ->(post) { log(post) } }\n"), "the class; write post.log"
+  assert_includes lift_refusal("  validates :a, inclusion: { in: ->(post) { post.log(marks) } }\n"),
+                  "gen finds marks in this block (line 2) neither on the record nor on the class; write post.marks for the " \
+                  "record's, or Post.marks for the class's"
+  assert_includes lift_refusal("  validates :a, length: { maximum: 3, message: -> { \"no\" } }\n"),
+                  "Rails calls the lambda of a message with the record and a Hash"
+end
+
+test "a name in a callback's block that is neither the record's nor the class's is refused" do
+  assert_equal "app/models/post.rb:3: gen finds marks in this block (line 2) neither on the record nor on the class; write " \
+               "post.marks for the record's, or Post.marks for the class's",
+               lift_refusal("  after_save do |post|\n    post.log(marks)\n  end\n")
+  # Every record's own, those made of a name, and Kernel's.
+  ["update!(a: 1)", "log?", "log_changed?", "saved_change_to_log?", "build_log", "is_a?(Post)"].each do |call|
+    assert_equal ["after_save :after_save_l2__post", "after_save_l2__post(): post = self; post.log(\#{call})".sub("\#{call}", call)],
+                 lines_of("  after_save { |post| post.log(#{call}) }\n")
+  end
+  refute lifted("  after_save { |post| puts(post.log(1)) }\n").lift_changed?
+end
+
+test "the scopes of an enum are the class's names, its predicates the record's" do
+  body = "  enum :state, { draft: 0, live: 1 }, prefix: true\n"
+  refute lifted("#{body}  after_save { |post| post.log(state_live.count + states.size) }\n").lift_changed?
+  assert_equal "after_save_l3__post(): post = self; post.log(state_live?)",
+               lines_of("#{body}  after_save { |post| post.log(state_live?) }\n").last
 end
 
 test "the copy keeps the lines of the file, and the scan knows the methods" do

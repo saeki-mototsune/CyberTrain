@@ -6,4 +6,8 @@ ok   a scope calls the class's methods
 ok   what a scope cannot be is refused by name
 ok   an enum's labels are what gen can compute from the text
 ok   an enum gen cannot tell the labels of is refused
-8 tests, 63 assertions, 0 failures
+ok   a rule's older spelling is read as a validates
+ok   what a rule calls by its name
+ok   except_on: of a validate line
+ok   what a rule names has to be a method of the model or its subclass
+12 tests, 85 assertions, 0 failures

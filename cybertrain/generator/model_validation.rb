@@ -266,7 +266,7 @@ module Cybertrain
     # which call_view_method answers on its records.
     class StiSubclass
       attr_reader :name, :parent, :chain, :type_names, :scopes, :view_methods, :own_scopes, :sti_writers,
-                  :sti_callbacks, :sti_callbacks_above
+                  :sti_callbacks, :sti_callbacks_above, :sti_conditions, :sti_validations, :sti_rule_calls
 
       def initialize(name, parent, chain, scopes, own_scopes, view_methods)
         @name = name
@@ -281,6 +281,18 @@ module Cybertrain
         @sti_callbacks_above = Array.new(0) { ModelCallbackSource.new }
         @loads = false
         @initializes = false
+        @sti_conditions = Array.new(0) { "" }
+        @sti_validations = ModelValidation.no_validations
+        @sti_rule_calls = RuleCall.none
+      end
+
+      # What the rules of the subclass's file call: the if: and unless:
+      # methods, its validate lines and what RuleScan reads.
+      def assign_sti_rules(conditions, validations, calls)
+        @sti_conditions = conditions
+        @sti_validations = validations
+        @sti_rule_calls = calls
+        nil
       end
 
       # The callback lines of the subclass's file (ModelInfo#callback_source).
@@ -338,7 +350,7 @@ module Cybertrain
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
                   :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors,
                   :sti_subclasses, :attachments, :rich_texts, :secure_passwords, :secure_defined, :attr_writers,
-                  :callback_source, :predicates, :record_names, :model_base
+                  :callback_source, :predicates, :record_names, :model_base, :rule_calls
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -371,6 +383,13 @@ module Cybertrain
         @record_names = Array.new(0) { "" }
         @model_base = ""
         @inherits_rules = false
+        @rule_calls = RuleCall.none
+      end
+
+      # What the rules call through a table gen writes (RuleEmitter).
+      def assign_rule_calls(calls)
+        @rule_calls = calls
+        nil
       end
 
       # The class the model inherits from ("" for Cybertrain::Model), and
@@ -613,6 +632,7 @@ module Cybertrain
             sub = StiSubclass.new(info.class_name, parent, names, scopes, own_scopes, own)
             sub.assign_sti_writers(own_writers(info.class_name, table, infos, validated.plans, validated))
             assign_sti_callbacks(sub, info, validated, infos)
+            assign_sti_rules(sub, info, validated, infos)
             out.each { |earlier| earlier.add_type_name(info.class_name) if chain.include?(earlier.name) }
             out << sub
             parents << info.class_name
@@ -635,6 +655,73 @@ module Cybertrain
           end
         end
         scopes_of(info, methods, enums)
+      end
+
+      # The rules of the subclass info, whose names its own file, those of
+      # the classes above it or the table give.
+      def self.assign_sti_rules(sub, info, validated, infos)
+        known = known_methods(info, validated)
+        hidden = hidden_methods?(info)
+        infos.each do |other|
+          next if other.class_name == info.class_name || !sub.chain.include?(other.class_name)
+
+          known.concat(known_methods(other, validated))
+          hidden = true if hidden_methods?(other)
+          info.custom_validations.each do |v|
+            next unless v.kind == :method && other.custom_validations.any? { |o| o.kind == :method && o.name == v.name }
+
+            raise ModelScan::Error, "#{info.place(v.line, v.name)}: validate :#{v.name} is #{other.class_name}'s too, " \
+                                    "and would run twice; keep one of them"
+          end
+        end
+        asked = Array.new(0) { ["", "", ""] }
+        info.condition_methods.each_with_index do |name, k|
+          asked << [name, info.place(info.condition_lines[k], name), "if: / unless: :#{name}"]
+        end
+        info.custom_validations.each do |v|
+          at = info.place(v.line, v.name)
+          (v.condition_if.split(" ") + v.condition_unless.split(" ")).each do |n|
+            asked << [n, at, "if: / unless: :#{n}"]
+          end
+          asked << [v.name, at, "validate :#{v.name}"] if v.kind == :method
+          next unless v.kind == :associated && validated.plans.none? { |plan| plan.name == v.name }
+
+          raise ModelScan::Error, "#{info.place(v.line, v.name)}: validates_associated :#{v.name} names no " \
+                                  "association of #{info.class_name}"
+        end
+        calls = called_rules(info, validated)
+        calls.each do |c|
+          asked << [c.rule_method, info.place(c.rule_line, c.rule_method), "the option :#{c.rule_method}"]
+        end
+        asked.each do |name, at, what|
+          next if hidden || known.include?(name) || generated_method?(name, validated)
+
+          raise ModelScan::Error, "#{at}: #{what} names no method of #{info.class_name}: define it in #{info.file}"
+        end
+        sub.assign_sti_rules(info.condition_methods, last_of_each(info.custom_validations), calls)
+        nil
+      end
+
+      # The names of the methods the file of info, the table and the
+      # associations give a record.
+      def self.known_methods(info, validated)
+        known = info.defined_methods.dup
+        validated.source_table.columns.each { |c| known << ModelNaming.reader_name(c.name) }
+        validated.plans.each { |plan| known << plan.name }
+        info.callback_source.source_methods.each { |m| known << m }
+        known
+      end
+
+      # The RuleCalls of info that need a method: an attribute without one of
+      # its own is read as the validated one is (Model#validation_value__rule).
+      def self.called_rules(info, validated)
+        attributes = validated.source_table.columns.map { |c| c.name }
+        validated.virtual_attributes.each { |name| attributes << name }
+        validated.attribute_decls.each { |a| attributes << a.name }
+        own = info.callback_source.source_methods
+        info.rule_calls.reject do |c|
+          c.rule_use == :value && attributes.include?(c.rule_method) && !own.include?(c.rule_method)
+        end
       end
 
       def self.assign_sti_callbacks(sub, info, validated, infos)
@@ -973,8 +1060,6 @@ module Cybertrain
       def self.check_sti_declarations(info, at)
         what = ""
         what = "associations" unless info.associations.empty?
-        what = "if: / unless: on validates" if what == "" && !info.condition_methods.empty?
-        what = "validate, validates_with or validates_associated" if what == "" && !info.custom_validations.empty?
         what = "uniqueness validations" if what == "" && !info.unique_columns.empty?
         what = "confirmation: or acceptance:" if what == "" && !info.virtual_attributes.empty?
         what = "encrypts" if what == "" && !info.encrypted.empty?
@@ -1565,12 +1650,16 @@ module Cybertrain
       # ModelScan::Error with the file and line, rather than the generated
       # validation_condition? / run_custom_validations failing to compile.
       def self.check_validation_methods(model, info, plans, validated, infos)
-        known = Array.new(0) { "" }
-        info.defined_methods.each { |m| known << m }
-        validated.source_table.columns.each { |c| known << ModelNaming.reader_name(c.name) }
-        plans.each { |plan| known << plan.name }
-        info.callback_source.source_methods.each { |m| known << m }
+        known = known_methods(info, validated)
         hidden = hidden_methods?(info)
+        validated.assign_rule_calls(called_rules(info, validated))
+        validated.rule_calls.each do |c|
+          name = c.rule_method
+          next if c.rule_use == :scopes || known.include?(name) || hidden || generated_method?(name, validated)
+
+          raise ModelScan::Error, "#{info.place(c.rule_line, name)}: the option :#{name} of a rule names no method of " \
+                                  "#{model}: define it in #{info.file} (the rule asks it of each record)"
+        end
         chain = [info]
         where = info.file
         i = 0

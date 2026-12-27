@@ -119,4 +119,65 @@ test "an enum gen cannot tell the labels of is refused" do
   end
 end
 
+def rule_calls(lines)
+  ModelForms.scan(lines).rule_calls.map { |c| "#{c.rule_use}:#{c.rule_method}" }
+end
+
+test "a rule's older spelling is read as a validates" do
+  read = lambda { |line| Cybertrain::Gen::RuleScan.as_validates(line, line, line) }
+  assert_equal "validates :a, :b, length: { maximum: 3, if: :x? }",
+               read.call("validates_length_of :a, :b, maximum: 3, if: :x?")
+  assert_equal "validates :a, presence: true", read.call("validates_presence_of(:a)")
+  assert_equal "validates :a, inclusion: { in: [1, 2] }", read.call("validates_inclusion_of(:a, in: [1, 2])")
+  info = ModelForms.scan(["validates_uniqueness_of :a, :b, scope: %i[c d], if: :x?", "validates_confirmation_of :e",
+                          "validates_acceptance_of(", "  :f", ")"])
+  assert_equal %w[a b], info.unique_columns
+  assert_equal ["x?"], info.condition_methods
+  assert_equal %w[e_confirmation f], info.virtual_attributes
+  assert info.declares_rules?
+end
+
+test "what a rule calls by its name" do
+  assert_equal ["value:kinds", "value:low"],
+               rule_calls(["validates :a, inclusion: { in: :kinds }, numericality: { greater_than: :low, less_than: 3 }"])
+  assert_equal ["value:top"], rule_calls(["validates_length_of :a, maximum: :top, message: :too_much"])
+  assert_equal ["scopes:"], rule_calls(["validates :a, uniqueness: { scope: %i[b c] }"])
+  assert_equal [], rule_calls(["validates :a, uniqueness: { scope: :b }, inclusion: { in: %w[a b] }, email: { with: :x }"])
+  assert_equal ["message:validates_l2__post", "each:validates_each_l3__post"],
+               rule_calls(["validates :a, presence: { message: ->(a, b) { \"no\" } }", "validates_each(:a) { |r, a, v| r.x }"])
+end
+
+test "except_on: of a validate line" do
+  v = ModelForms.scan(["validate :a, on: :create, except_on: %i[x y]"]).custom_validations[0]
+  assert_equal "create !x !y", v.on
+  src = Cybertrain::Gen::ModelsEmitter.emit_custom_validations([v])
+  assert_includes src, "    self.a if context == :create && context != :x && context != :y\n"
+end
+
+test "what a rule names has to be a method of the model or its subclass" do
+  schema = Cybertrain::Schema.define(version: "1") do |s|
+    s.create_table "posts" do |t|
+      t.string "kind"
+      t.string "type"
+    end
+  end
+  write = lambda do |post, note|
+    infos = Array.new(0) { Cybertrain::Gen::ModelInfo.empty("", "", Array.new(0) { "" }) }
+    [["post", "class Post\n  #{post}\nend\n"], ["note", "class Note < Post\n  #{note}\nend\n"]].each do |name, text|
+      info = Cybertrain::Gen::ModelScan.scan_source("app/models/#{name}.rb", text)
+      infos << info unless info.nil?
+    end
+    Cybertrain::Gen::ModelsEmitter.outputs(schema, infos)["gen/models/post.rb"].to_s
+  end
+  assert_equal "app/models/post.rb:2: the option :kinds of a rule names no method of Post: define it in " \
+               "app/models/post.rb (the rule asks it of each record)",
+               assert_raises("ModelScan::Error") { write.call("validates :kind, inclusion: { in: :kinds }", "") }
+  refute write.call("validates :kind, comparison: { equal_to: :type }", "").include?("validation_value__rule")
+  assert_equal "app/models/note.rb:2: if: / unless: :odd? names no method of Note: define it in app/models/note.rb",
+               assert_raises("ModelScan::Error") { write.call("", "validates :kind, presence: true, if: :odd?") }
+  assert_equal "app/models/note.rb:2: validate :a is Post's too, and would run twice; keep one of them",
+               assert_raises("ModelScan::Error") { write.call("validate :a\n  def a = 1", "validate :a") }
+  assert_includes write.call("def odd? = true", "validates :kind, presence: true, if: :odd?"), "when :odd? then self.odd?"
+end
+
 Cybertrain::Test.run!

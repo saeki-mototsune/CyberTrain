@@ -140,32 +140,42 @@ module Cybertrain
     #   Integer Range): `"is too short (minimum is n characters)"`, `"is too
     #   long (maximum is m characters)"`, `"is the wrong length (should be n
     #   characters)"`. A `nil` value is left to `presence`.
-    # - `inclusion: { in: }` / `exclusion: { in: }`: an Array of Strings or
-    #   Integers, or a Range of Integers (other ends raise ArgumentError);
-    #   `"is not included in the list"` / `"is reserved"`.
+    # - `inclusion: { in: }` / `exclusion: { in: }` (or the list alone,
+    #   `inclusion: %w[a b]`): an Array of Strings, numbers, true, false, nil,
+    #   Dates or Times, or a Range of numbers, Strings, Dates or Times, open
+    #   ends too; `"is not included in the list"` / `"is reserved"`.
     # - `format: { with: /re/, without: /re/ }`: the value as a String must
     #   match `with:` and must not match `without:`, else `"is invalid"`
     #   (nil fails `with:` unless `allow_nil:`, and passes a `without:`
     #   rule alone).
     # - `numericality: true | { only_integer:, greater_than:,
     #   greater_than_or_equal_to:, equal_to:, less_than:,
-    #   less_than_or_equal_to:, other_than: }`: a String is parsed as a
+    #   less_than_or_equal_to:, other_than:, odd:, even:, in:, only_numeric: }`:
+    #   a String is parsed as a
     #   number first (`"12"` passes, `"abc"` is `"is not a number"`, as is
     #   nil); `only_integer` takes an Integer or an integer String
     #   (`"must be an integer"`; a Float fails it, as in Rails); each failing
     #   comparison adds `"must be greater than 0"` and so on, the limit as
     #   written.
-    # - `uniqueness: true | { scope: :column, case_sensitive: false }`:
+    # - `in:`, the limits of numericality and comparison, `minimum:`,
+    #   `maximum:`, `is:`, `with:`, `without:` and `only_integer:` also take a
+    #   Symbol, a method of the model, or in app/models a lambda (`in: ->(post)
+    #   { post.states }`), called for each record.
+    # - `uniqueness: true | { scope: :column, case_sensitive: false }` (`scope:`
+    #   an Array of columns too):
     #   `"has already been taken"` when another row holds the value
     #   (`LOWER()` on both sides when not case-sensitive; nil is `IS NULL`),
     #   through the generated `unique_value_taken?`.
     # - On every rule: `allow_nil:` skips nil, `allow_blank:` nil and blank
     #   Strings; `on: :create | :update` runs it for a new or a persisted
-    #   record only; `if:` / `unless:` name a method of the model, or an Array
+    #   record only (`on: :publish` in `valid?(:publish)`), `except_on:` in
+    #   the other contexts; `if:` / `unless:` name a method of the model, or an Array
     #   of them (Symbols: the generator writes the `validation_condition?`
     #   table that calls them; a name the table lacks raises ArgumentError);
-    #   `message:` replaces the default. Any of these inside a rule's Hash
-    #   is that rule's alone.
+    #   `message:` replaces the default: a String (with `%{value}`,
+    #   `%{count}`, `%{attribute}` or `%{model}`), a Symbol, a key of
+    #   `errors.messages`, or in app/models a lambda of the record and a Hash
+    #   of those. Any of these inside a rule's Hash is that rule's alone.
     #
     # An unknown option or a value of the wrong kind raises ArgumentError
     # when the model loads, and the line declares nothing. For cross-field
@@ -185,7 +195,13 @@ module Cybertrain
     # @api public
     def self.validates(*args)
       custom = CUSTOM_VALIDATION_KEYS[self.name]
-      built = Validator.build_all(args, custom.nil? ? Array.new(0) { :base } : custom)
+      add_validators__rule(Validator.build_all(args, custom.nil? ? Array.new(0) { :base } : custom))
+    end
+
+    # The rules of one call, at the end of the list or where the concern
+    # being spliced has them; counted as a call of the model's own.
+    # @api private
+    def self.add_validators__rule(built)
       list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
       starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
       if MODEL_CONCERN_AT.key?(self.name)
@@ -201,6 +217,61 @@ module Cybertrain
       end
       nil
     end
+
+    # Rails' older spelling of a rule, one method for each: `validates_length_of
+    # :title, :name, maximum: 40, on: :create, message: "is too long"` is
+    # `validates :title, :name, length: { maximum: 40, on: :create, message:
+    # "is too long" }`, and takes the same options.
+    # @param args [Array<Symbol, Hash>] the attributes, then the options of
+    #   the rule and of the line
+    # @return [nil]
+    # @raise [ArgumentError] for an unknown option or a malformed value
+    # @api public
+    def self.validates_presence_of(*args) = add_validators__rule(Validator.build_of(:presence, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_absence_of(*args) = add_validators__rule(Validator.build_of(:absence, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_length_of(*args) = add_validators__rule(Validator.build_of(:length, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_size_of(*args) = add_validators__rule(Validator.build_of(:length, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_inclusion_of(*args) = add_validators__rule(Validator.build_of(:inclusion, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_exclusion_of(*args) = add_validators__rule(Validator.build_of(:exclusion, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_format_of(*args) = add_validators__rule(Validator.build_of(:format, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_numericality_of(*args) = add_validators__rule(Validator.build_of(:numericality, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_comparison_of(*args) = add_validators__rule(Validator.build_of(:comparison, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_confirmation_of(*args) = add_validators__rule(Validator.build_of(:confirmation, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_acceptance_of(*args) = add_validators__rule(Validator.build_of(:acceptance, args))
+
+    # (see .validates_presence_of)
+    # @api public
+    def self.validates_uniqueness_of(*args) = add_validators__rule(Validator.build_of(:uniqueness, args))
 
     # Written by gen/concerns.rb (`spin run gen`) around the `included`
     # body of a model concern it splices into this class:
@@ -275,9 +346,10 @@ module Cybertrain
     # Rails' `validates_each`: the block is called with the record, the
     # attribute and its value for each attribute, in the order the rules
     # were declared, and adds to `record.errors` itself. Takes allow_nil:,
-    # allow_blank:, on:, if: and unless:. Under Spinel the block's record is
-    # typed Cybertrain::Model: read attributes through `value` or
-    # `record.read_attribute`, not the model's own readers.
+    # allow_blank:, on:, except_on:, if: and unless:. In app/models gen makes
+    # a method of the block (`with:` names it), where the record has the
+    # model's own readers; elsewhere Spinel types it Cybertrain::Model, and
+    # attributes are read through `value` or `record.read_attribute`.
     # @example
     #   validates_each :name, :surname do |record, attr, value|
     #     record.errors.add(attr, "must start with upper case") if value.to_s.match?(/\A[[:lower:]]/)
@@ -287,13 +359,24 @@ module Cybertrain
     # @raise [ArgumentError] without a block or for an unknown option
     # @api public
     def self.validates_each(*args, &block)
-      raise ArgumentError, "validates_each takes a block" if block.nil?
+      if block.nil?
+        built = Validator.build_each(args, -1)
+        return insert_each__rule(built) if built[0].each_named?
+
+        raise ArgumentError, "validates_each takes a block"
+      end
 
       # One list for every model: a block's index is its place in it, so an
       # STI subclass's blocks (D164) are found from any record.
       blocks = (EACH_BLOCKS[""] ||= [])
       built = Validator.build_each(args, blocks.size)
       blocks << block
+      insert_each__rule(built)
+    end
+
+    # The rules of a validates_each call: not counted as a `validates` call.
+    # @api private
+    def self.insert_each__rule(built)
       list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
       if MODEL_CONCERN_AT.key?(self.name)
         at = MODEL_CONCERN_AT[self.name]
@@ -1133,6 +1216,28 @@ module Cybertrain
     def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive) = false
     def validation_condition?(name) = true
     def run_custom_validations(context) = nil
+    # The value of a rule's option that names a method of the record
+    # (`inclusion: { in: :states }`); gen's answers for the names that are no
+    # attribute, those it made of lambdas among them.
+    # @api private
+    def validation_value__rule(name) = read_attribute(name)
+    # The text a message: lambda gives, through the method gen made of it.
+    # @api private
+    def validation_message__rule(name, data) = ""
+    # Calls the method gen made of a validates_each block.
+    # @api private
+    def run_each__rule(name, attr, value) = nil
+    # unique_value_taken? for a `scope:` of several columns; written by gen
+    # for a model that has one.
+    # @api private
+    def unique_in_scopes__rule?(attr, value, scopes, exclude_id, case_sensitive)
+      raise ArgumentError, "uniqueness of #{attr}: scope: has several columns (#{scopes.join(", ")}), and #{model_name} " \
+                           "has no method for them: write the rule in its file in app/models and run spin run gen"
+    end
+    # The context an associated record is validated in: the one given to
+    # valid?, but not :create or :update, which are the record's own (Rails).
+    # @api private
+    def associated_context__rule(context) = context == :create || context == :update ? nil : context
     # The hooks gen writes for `accepts_nested_attributes_for` (D151);
     # these answer for a model without it.
     # @api private
@@ -1341,6 +1446,7 @@ module Cybertrain
       # stored cell could not be read (D188).
       @malformed_names__cast = Model::NO_COLUMNS
       @malformed_rejected__cast = false
+      @validation_context = nil
       @unreadable_names__cast = Model::NO_COLUMNS
     end
 
@@ -1667,10 +1773,23 @@ module Cybertrain
       errors.clear
       @malformed_rejected__cast = false
       ctx = context.nil? ? (new_record? ? :create : :update) : context
-      outcome = run_event_in__callbacks(callbacks_of_record, :validation, ctx)
+      before = @validation_context
+      @validation_context = ctx
+      outcome = :refused
+      begin
+        outcome = run_event_in__callbacks(callbacks_of_record, :validation, ctx)
+      ensure
+        @validation_context = before
+      end
       # An after_validation callback may have added errors.
       outcome == :done && errors.empty?
     end
+
+    # The context the record is being validated in (`:create`, `:update` or
+    # the one given to {#valid?}); nil outside of a validation.
+    # @return [Symbol, nil]
+    # @api public
+    def validation_context = @validation_context
 
     # The rules of {#valid?}: whether the record broke none.
     # @api private
