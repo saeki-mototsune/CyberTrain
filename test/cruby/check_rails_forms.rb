@@ -245,8 +245,8 @@ test "a misspelt name in a callback, a condition, a rule or a scope" do
     end
   assert_equal ["#{note}:31 error gen-refused: after_create_commit: :log_al names no method of Note: define it in " \
                 "./app/models/note.rb (the generated run_callback calls it)"], misspelt(note, ":log_all", ":log_al")
-  assert_equal ["#{note}:16 warning validates-unknown-attribute: Note has no attribute \"slgu\": " \
-                "validates_presence_of reads nil for it"],
+  assert_equal ["#{note}:16 error gen-refused: validates :slgu: Note has no attribute, association or method of this " \
+                "name: add the column with a migration, declare it with attribute :slgu, :string, or define it in ./#{note}"],
                misspelt(note, "validates_presence_of :slug", "validates_presence_of :slgu")
 end
 

@@ -26,35 +26,47 @@ def assert_silent(app) = assert_equal([], app.findings)
 
 # --- validates-unknown-attribute --------------------------------------------------------
 
-test "a validation of a name that is no attribute" do
+test "a validation of a name that nothing answers: gen stops" do
   app = model("  validates :titel, presence: true\n")
-  assert_equal ["#{ARTICLE}:86 warning validates-unknown-attribute: Article has no attribute \"titel\": validates reads " \
-                "nil for it"], app.findings
-  assert_equal ["title"], app.report.findings.first.did_you_mean
-  assert_silent app.repair
-  assert_silent model("  # cybertrain:disable validates-unknown-attribute -- as it was\n  validates :titel, presence: true\n")
+  assert_equal "#{ARTICLE}:86 error gen-refused: validates :titel: Article has no attribute, association or method of this " \
+               "name: add the column with a migration, declare it with attribute :titel, :string, or define it in " \
+               "./#{ARTICLE}", app.findings.first
 end
 
-test "a validation of an association and of a method: neither is read" do
-  app = model("#{TITLE}  validates :comments, presence: true\n  validates :cover_url, presence: true\n" \
-              "  validates :title, uniqueness: { scope: :autor_id }\n")
-  assert_equal ["Article has no attribute \"comments\", which is an association: validates reads nil for it",
-                "Article has no attribute \"cover_url\", which is a method: validates reads nil for it",
-                "Article has no attribute \"autor_id\": validates reads nil for it"], app.report.findings.map(&:message)
-  # What the messages say: the record has both, and is refused.
-  app.change(ARTICLE, ["  validates :title, uniqueness: { scope: :autor_id }\n", ""]).migrate
+test "a uniqueness within what is no column" do
+  app = model("#{TITLE}  validates :title, uniqueness: { scope: :boddy }\n")
+  assert_equal ["#{ARTICLE}:87 warning validates-unknown-attribute: Article has no column \"boddy\": validates cannot read it"],
+               app.findings
+  assert_equal ["body"], app.report.findings.first.did_you_mean
+  assert_silent app.repair
+  assert_silent model("#{TITLE}  # cybertrain:disable validates-unknown-attribute -- as it was\n" \
+                      "  validates :title, uniqueness: { scope: :boddy }\n")
+  assert_equal ["Article has no column \"comments\": validates_uniqueness_of cannot read it",
+                "Article has no column \"cover_url\": validates_uniqueness_of cannot read it"],
+               model("#{TITLE}  validates_uniqueness_of :title, scope: %i[comments cover_url]\n").report.findings.map(&:message)
+end
+
+test "silent: an association, a method and an accessor, which a validation reads" do
+  app = model("#{TITLE}  attr_accessor :pin\n  validates :comments, presence: true\n" \
+              "  validates :cover_url, presence: true\n  validates :pin, length: { maximum: 3 }\n" \
+              "  validates_each(:hidden) { |record, name, value| nil }\n\n  private def hidden = 1\n")
+  assert_silent app
+  app.migrate
   said = app.run("-r", "cybertrain/preview", "-e", <<~RUBY)
     require "cybertrain"
     require "./gen/views"
     require "./config/app"
     require "./gen/app"
     Cybertrain::DB.connect(Cybertrain::DB::Adapter.connect_target(Cybertrain.config), size: 1)
-    article = Article.new(title: "a", body: "long enough, this", cover_key: "k")
+    article = Article.new(title: "a", body: "long enough, this", cover_key: "k", pin: "1234")
     article.save(validate: false)
+    puts article.valid?, article.errors.full_messages
     Comment.create!(article_id: article.id, commenter: "b", body: "c")
-    puts article.cover_url, article.comments.count, article.valid?, article.errors.full_messages
+    article.pin = "123"
+    puts article.valid?
   RUBY
-  assert_equal ["/articles/1/cover?v=", "1", "false", "Comments can't be blank", "Cover url can't be blank"], said.lines.last(5).map(&:strip)
+  assert_equal ["false", "Comments can't be blank", "Pin is too long (maximum is 3 characters)", "true"],
+               said.lines.last(4).map(&:strip)
 end
 
 test "silent: columns, declared attributes and a concern's" do

@@ -199,7 +199,8 @@ PORT_DECLARATIONS = {
       validates_length_of :name, in: -> { 1..2 } #> models.validation_lambda
       validate :name_is_free, if: -> { named? }
       validates_presence_of :name
-      validates :avatar, presence: true #> models.attachment_validation
+      validates :avatar, :account, :pin, presence: true
+      validates :avatar, attached: true, content_type: "image/png" #> models.attachment_validation
       validate :name_is_free, on: :create
       validate do
         errors.add(:name, "x")

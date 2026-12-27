@@ -224,9 +224,9 @@ module Cybertrain
                write: "`class FilledValidator < ActiveModel::EachValidator`, with the check written out",
                doc: models
         define "models.attachment_validation", :check, :S,
-               found: "`validates` on an attached file",
-               write: "`validate :cover_attached`, and a method that adds the error: no guide shows a rule on an " \
-                      "attachment",
+               found: "`attached:`, `content_type:`, `size:` and the like on an attached file, the rules of a gem",
+               write: "`presence: true` for `attached: true`; `validate :cover_is_an_image`, and a method that adds " \
+                      "the error, for the others",
                doc: models
         define "models.callback_missing", :rewrite, :M,
                found: "`set_callback`, `run_callbacks`, `define_model_callbacks` and others",

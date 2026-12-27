@@ -1,5 +1,6 @@
-ok   a validation of a name that is no attribute
-ok   a validation of an association and of a method: neither is read
+ok   a validation of a name that nothing answers: gen stops
+ok   a uniqueness within what is no column
+ok   silent: an association, a method and an accessor, which a validation reads
 ok   silent: columns, declared attributes and a concern's
 ok   an only: and an except: that name no action
 ok   the action new is named by its action, not its method
@@ -18,4 +19,4 @@ ok   a text one locale does not have
 ok   a key written otherwise in the other locale
 ok   texts that take different arguments
 ok   silent: the framework's texts, plural forms, a default:, a region's locale and one that is begun
-20 tests, 62 assertions, 0 failures
+21 tests, 64 assertions, 0 failures
