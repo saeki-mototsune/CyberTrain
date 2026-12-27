@@ -513,7 +513,7 @@ Article.where(params[:ids])                     # raises: a list is no SQL
 
 Two lines need care. An Array you make of a list is an ordinary Array again
 (`params[:ids].map(&:strip)`, `compact`, `+`), and so is a list read back from
-the session or a json column, and `params.keys`. Given to `where` as its one
+the session or a json column. Given to `where` as its one
 argument, its first text is SQL, which the client wrote: name the column,
 `where(id: ids)`. And permitted parameters can be empty.
 `Article.delete_by(params.permit(:id))` deletes every article when the request

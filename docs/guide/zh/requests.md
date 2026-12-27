@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 013928da447dcb7e9e0b93e33b914899bf935120582f8e6fa26783204bd61f39
+source_sha256: 59018efdefa35567d06ac3d3c7a1125995a355b84d5cf48b71defebc29f36987
 ---
 # 请求
 
@@ -297,7 +297,7 @@ Article.where(params.permit(:status, :author))  # 列名由 permit 指定
 Article.where(params[:ids])                     # 抛出异常：列表不是 SQL
 ```
 
-有两种写法需要小心。第一，由列表得到的 Array（`params[:ids].map(&:strip)`、`compact`、`+`）又成了普通的 Array；从会话或 json 列读回的列表，以及 `params.keys` 也是如此。把它作为唯一的参数交给 `where` 时，它的第一个文本就是 SQL，而这段文本是客户端写的：请写明列名，`where(id: ids)`。第二，允许的参数可能是空的。请求中没有 `id` 时，`Article.delete_by(params.permit(:id))` 与 Rails 中一样会删除所有文章：请用 `params.expect(:id)`。
+有两种写法需要小心。第一，由列表得到的 Array（`params[:ids].map(&:strip)`、`compact`、`+`）又成了普通的 Array；从会话或 json 列读回的列表也是如此。把它作为唯一的参数交给 `where` 时，它的第一个文本就是 SQL，而这段文本是客户端写的：请写明列名，`where(id: ids)`。第二，允许的参数可能是空的。请求中没有 `id` 时，`Article.delete_by(params.permit(:id))` 与 Rails 中一样会删除所有文章：请用 `params.expect(:id)`。
 
 ## 下载、HTTP 缓存与状态码
 

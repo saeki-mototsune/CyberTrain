@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 013928da447dcb7e9e0b93e33b914899bf935120582f8e6fa26783204bd61f39
+source_sha256: 59018efdefa35567d06ac3d3c7a1125995a355b84d5cf48b71defebc29f36987
 ---
 # リクエスト
 
@@ -304,7 +304,7 @@ Article.where(params.permit(:status, :author))  # permit が名前を挙げた�
 Article.where(params[:ids])                     # 例外：リストは SQL ではない
 ```
 
-注意が要る書き方が二つあります。一つ目は、リストから自分で作った Array（`params[:ids].map(&:strip)`、`compact`、`+`）です。これは普通の Array に戻っています。セッションや json カラムから読み戻したリストと `params.keys` も同じです。それを `where` にただ一つの引数として渡すと、最初のテキストが SQL になり、それを書いたのはクライアントです。`where(id: ids)` のようにカラムの名前を書いてください。二つ目は、許可されたパラメーターが空になりうることです。`Article.delete_by(params.permit(:id))` は、リクエストに `id` がないと、Rails と同じくすべての記事を削除します。`params.expect(:id)` を使ってください。
+注意が要る書き方が二つあります。一つ目は、リストから自分で作った Array（`params[:ids].map(&:strip)`、`compact`、`+`）です。これは普通の Array に戻っています。セッションや json カラムから読み戻したリストも同じです。それを `where` にただ一つの引数として渡すと、最初のテキストが SQL になり、それを書いたのはクライアントです。`where(id: ids)` のようにカラムの名前を書いてください。二つ目は、許可されたパラメーターが空になりうることです。`Article.delete_by(params.permit(:id))` は、リクエストに `id` がないと、Rails と同じくすべての記事を削除します。`params.expect(:id)` を使ってください。
 
 ## ダウンロード、HTTP キャッシュ、ステータスコード
 

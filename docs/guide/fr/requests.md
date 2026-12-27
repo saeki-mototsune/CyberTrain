@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 013928da447dcb7e9e0b93e33b914899bf935120582f8e6fa26783204bd61f39
+source_sha256: 59018efdefa35567d06ac3d3c7a1125995a355b84d5cf48b71defebc29f36987
 ---
 # Requêtes
 
@@ -309,7 +309,7 @@ Article.where(params.permit(:status, :author))  # les colonnes que nomme permit
 Article.where(params[:ids])                     # lève une erreur : une liste n’est pas du SQL
 ```
 
-Deux écritures demandent de l’attention. Un Array que vous tirez d’une liste (`params[:ids].map(&:strip)`, `compact`, `+`) redevient un Array ordinaire, de même qu’une liste relue depuis la session ou une colonne json, et que `params.keys`. Donné à `where` comme seul argument, son premier texte est du SQL, écrit par le client&nbsp;: nommez la colonne, `where(id: ids)`. Et des paramètres autorisés peuvent être vides. `Article.delete_by(params.permit(:id))` supprime tous les articles quand la requête n’a pas d’`id`, comme dans Rails&nbsp;: utilisez `params.expect(:id)`.
+Deux écritures demandent de l’attention. Un Array que vous tirez d’une liste (`params[:ids].map(&:strip)`, `compact`, `+`) redevient un Array ordinaire, de même qu’une liste relue depuis la session ou une colonne json. Donné à `where` comme seul argument, son premier texte est du SQL, écrit par le client&nbsp;: nommez la colonne, `where(id: ids)`. Et des paramètres autorisés peuvent être vides. `Article.delete_by(params.permit(:id))` supprime tous les articles quand la requête n’a pas d’`id`, comme dans Rails&nbsp;: utilisez `params.expect(:id)`.
 
 ## Téléchargements, cache HTTP et codes de statut
 
