@@ -8,23 +8,23 @@ require_relative "support/schema_tables"
 # as Rails' (docs/design.md D43): records, Arrays with nil, Ranges of Time,
 # Date, Float and String, subqueries, an association's name, named
 # placeholders and expanded lists. On the checked-in gen/models files of two
-# fixtures: gen_agent's Event (an enum, a float, a date, a datetime, a json
+# fixtures: gen_events's Event (an enum, a float, a date, a datetime, a json
 # column and a belongs_to) and gen_poly's polymorphic Comment and Note.
 # SQLite is FFI, so the snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
 # cybertrain-test: standalone -- it loads the models of two fixtures, whose classes other tests define too (D143)
-require_relative "fixtures/gen_agent/db/schema"
+require_relative "fixtures/gen_events/db/schema"
 AGENT_TABLES = SchemaTables.create_sql(Cybertrain::Schema.current)
 require_relative "fixtures/gen_poly/db/schema"
 POLY_TABLES = SchemaTables.create_sql(Cybertrain::Schema.current)
-require_relative "fixtures/gen_agent/gen/models/badge"
-require_relative "fixtures/gen_agent/gen/models/event"
-require_relative "fixtures/gen_agent/gen/models/slot"
-require_relative "fixtures/gen_agent/gen/models/venue"
-require_relative "fixtures/gen_agent/app/models/badge"
-require_relative "fixtures/gen_agent/app/models/event"
-require_relative "fixtures/gen_agent/app/models/slot"
-require_relative "fixtures/gen_agent/app/models/venue"
+require_relative "fixtures/gen_events/gen/models/badge"
+require_relative "fixtures/gen_events/gen/models/event"
+require_relative "fixtures/gen_events/gen/models/slot"
+require_relative "fixtures/gen_events/gen/models/venue"
+require_relative "fixtures/gen_events/app/models/badge"
+require_relative "fixtures/gen_events/app/models/event"
+require_relative "fixtures/gen_events/app/models/slot"
+require_relative "fixtures/gen_events/app/models/venue"
 require_relative "fixtures/gen_poly/gen/models/comment"
 require_relative "fixtures/gen_poly/gen/models/note"
 require_relative "fixtures/gen_poly/gen/models/photo"
@@ -37,7 +37,7 @@ require_relative "fixtures/gen_poly/app/models/post"
 Cybertrain::DB.connect(":memory:", size: 1)
 Cybertrain::DB.with do |c|
   c.exec_script("PRAGMA foreign_keys = OFF;")
-  # gen_poly's comments, not gen_agent's.
+  # gen_poly's comments, not gen_events's.
   c.exec_script(AGENT_TABLES.sub("CREATE TABLE \"comments\"", "CREATE TABLE \"agent_comments\""))
   c.exec_script(POLY_TABLES)
 end

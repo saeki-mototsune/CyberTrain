@@ -29,9 +29,15 @@ require_relative "fixtures/gen_joins/app/models/poster"
 require_relative "fixtures/gen_joins/app/models/studio"
 
 JOINS_FIXTURE = "test/fixtures/gen_joins"
+JOINS_SCHEMA = Cybertrain::Schema.current
 
 Cybertrain::DB.connect(":memory:", size: 1)
-Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(JOINS_SCHEMA)) }
+
+# The other fixture that test/relation_rails_*.rb load: its schema alone.
+EVENTS_FIXTURE = "test/fixtures/gen_events"
+require_relative "fixtures/gen_events/db/schema"
+EVENTS_SCHEMA = Cybertrain::Schema.current
 
 # Two studios, three films (Alpha and Beta by Acme, Gamma by none), two
 # critics; Alpha has two critiques (one approved), Beta one, Gamma none;
@@ -63,11 +69,18 @@ end
 
 seed_films
 
+# Asserts that the fixture's gen/models are what gen writes, count files.
+def assert_fresh_models(fixture, schema, count)
+  infos = Cybertrain::Gen::ModelScan.scan_dir(fixture + "/app/models")
+  outputs = Cybertrain::Gen::ModelsEmitter.outputs(schema, infos)
+  outputs.each { |path, source| assert_equal File.read("#{fixture}/#{path}"), source }
+  assert_equal count, outputs.size
+  nil
+end
+
 test "the checked-in gen/models files match the emitter (fixture stale otherwise)" do
-  infos = Cybertrain::Gen::ModelScan.scan_dir(JOINS_FIXTURE + "/app/models")
-  outputs = Cybertrain::Gen::ModelsEmitter.outputs(Cybertrain::Schema.current, infos)
-  outputs.each { |path, source| assert_equal File.read("#{JOINS_FIXTURE}/#{path}"), source }
-  assert_equal 7, outputs.size
+  assert_fresh_models(JOINS_FIXTURE, JOINS_SCHEMA, 7)
+  assert_fresh_models(EVENTS_FIXTURE, EVENTS_SCHEMA, 6)
 end
 
 test "joins a has_many with an INNER JOIN; its own columns are qualified, a plain relation's are not" do
