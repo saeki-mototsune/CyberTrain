@@ -76,4 +76,4 @@ ok   uniqueness: "a" and "a " are different values, and so are "A" and "a"
 ok   blob_17mb_roundtrip
 ok   utf8mb4_and_nul_roundtrip
 ok   comparison orders Integers exactly and treats NaN as unordered
-78 tests, 552 assertions, 0 failures
+78 tests, 553 assertions, 0 failures
