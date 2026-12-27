@@ -18,7 +18,7 @@ cybertrain generate authentication --confirmable    # （两种模式都可以�
 cybertrain db migrate
 ```
 
-软件包里只有生成器。它写出的代码只调用框架，所以应用只有在再次运行生成器时才又需要这个软件包。没有软件包时，`cybertrain generate authentication` 什么都不写，只打印上面的 `spin add` 那一行。请使用 `gem install cybertrain` 安装的 `cybertrain` 来运行它：`spin install` 构建的命令无法运行软件包的生成器。
+软件包里只有生成器。它写出的代码只调用框架，所以只有再次运行生成器时，应用才会再用到这个软件包。没有软件包时，`cybertrain generate authentication` 什么都不写，只打印上面的 `spin add` 那一行。请使用 `gem install cybertrain` 安装的 `cybertrain` 来运行它：`spin install` 构建的命令无法运行软件包的生成器。
 
 它在应用中写出：
 
