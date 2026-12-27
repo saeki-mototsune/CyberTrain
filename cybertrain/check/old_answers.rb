@@ -1,4 +1,6 @@
 require "prism"
+require "cybertrain/generator/model_naming"
+require "cybertrain/generator/session_stores"
 
 module Cybertrain
   module Check
@@ -12,24 +14,37 @@ module Cybertrain
         class Stores < Prism::Visitor
           attr_reader :kinds, :symbols
 
-          def initialize
-            super
+          # @param records [Array<String>] the application's model classes
+          def initialize(records)
+            super()
             @kinds = Hash.new { |all, name| all[name] = [] }
             @symbols = Set.new
+            # gen's own knowledge of what is a record.
+            @records = Gen::SessionStores.new(records)
+            @view = nil
+          end
+
+          def read(sources)
+            sources.each { |source| @records.note_classes(source.text) }
+            sources.each do |source|
+              @view = view_of(source)
+              source.tree.accept(self)
+            end
+            self
           end
 
           def visit_call_node(node)
             given = node.arguments&.arguments.to_a
             if node.name == :[]= && OldAnswers.session?(node.receiver) && given.size == 2
               key = Classes.literal(given.first)
-              @kinds[key] << OldAnswers.kind(given.last) if key
+              @kinds[key] << kind(given.last) if key
             end
             super
           end
 
           def visit_index_or_write_node(node)
             key = Classes.literal(node.arguments&.arguments.to_a.first)
-            @kinds[key] << OldAnswers.kind(node.value) if key && OldAnswers.session?(node.receiver)
+            @kinds[key] << kind(node.value) if key && OldAnswers.session?(node.receiver)
             super
           end
 
@@ -37,30 +52,47 @@ module Cybertrain
             @symbols << node.name if OldAnswers.symbols?(node.value)
             super
           end
+
+          private
+
+          # What an expression surely is: :text, :other, or nil.
+          def kind(node)
+            case node
+            when Prism::StringNode, Prism::InterpolatedStringNode, Prism::SymbolNode then :text
+            when Prism::IntegerNode, Prism::FloatNode, Prism::TrueNode, Prism::FalseNode then :other
+            when Prism::ParenthesesNode
+              body = node.body
+              body.is_a?(Prism::StatementsNode) && body.body.size == 1 ? kind(body.body.first) : nil
+            when Prism::CallNode
+              from = node.receiver
+              return :text if node.name == :[] && from.is_a?(Prism::CallNode) && from.name == :params
+              return :text if %i[to_s hex strip].include?(node.name)
+              return :other if %i[to_i to_f ! == != > <].include?(node.name) || node.name.end_with?("?")
+
+              node.name == :id && from && record?(from) ? :other : nil
+            end
+          end
+
+          # Whether the receiver of an `id` is a record of the application.
+          def record?(node)
+            case node
+            when Prism::LocalVariableReadNode, Prism::InstanceVariableReadNode
+              !@view.nil? && @records.record?(@view, node.location.start_line - 1, node.slice)
+            when Prism::CallNode then @records.record_value?(node.slice)
+            else false
+            end
+          end
+
+          # nil for a file gen cannot read.
+          def view_of(source)
+            Gen::SourceView.of(source.file, source.text)
+          rescue ArgumentError
+            nil
+          end
         end
 
         def self.session?(node)
           node.is_a?(Prism::CallNode) && node.name == :session && node.receiver.nil? && node.arguments.nil?
-        end
-
-        # What an expression surely is: :text, :other, or nil.
-        def self.kind(node)
-          case node
-          when Prism::StringNode, Prism::InterpolatedStringNode, Prism::SymbolNode then :text
-          when Prism::IntegerNode, Prism::FloatNode, Prism::TrueNode, Prism::FalseNode then :other
-          when Prism::ParenthesesNode
-            body = node.body
-            body.is_a?(Prism::StatementsNode) && body.body.size == 1 ? kind(body.body.first) : nil
-          when Prism::CallNode
-            from = node.receiver
-            return :text if node.name == :[] && from.is_a?(Prism::CallNode) && from.name == :params
-            return :text if %i[to_s hex strip].include?(node.name)
-            return :other if %i[to_i to_f ! == != > <].include?(node.name) || node.name.end_with?("?")
-
-            # A session's id and a request's are text.
-            named = from.is_a?(Prism::CallNode) && %i[session request].include?(from.name)
-            node.name == :id && from && !named ? :other : nil
-          end
         end
 
         # `%i[json xml]`, `{ json: 1 }`, frozen or not.
@@ -85,13 +117,24 @@ module Cybertrain
 
           def run
             sources = @app.ruby_files.grep(%r{\Aapp/}).map { |file| @app.ruby(file) }.reject(&:refused?)
-            stores = Stores.new
-            sources.each { |source| source.tree.accept(stores) }
+            stores = Stores.new(records).read(sources)
             sources.each do |source|
               next unless source.file.start_with?("app/controllers/")
 
               source.tree.accept(Lines.new(@app, @findings, source, stores))
             end
+          end
+
+          private
+
+          # The classes of the tables; none where gen refuses the schema.
+          def records
+            schema = @app.schema
+            return [] if schema.nil?
+
+            Gen::ModelNaming.modelled_tables(schema).map { |table| Gen::ModelNaming.model_class_name(table.name) }
+          rescue App::Unavailable
+            []
           end
         end
 
@@ -99,8 +142,11 @@ module Cybertrain
         class Lines < Prism::Visitor
           Place = Struct.new(:node)
           LISTS = %i[include? member? index find_index].freeze
-          # A call that only writes the text down.
-          LOGS = %i[debug info warn error fatal puts p].freeze
+          # A call that only writes the text down, or raises with it.
+          LOGS = %i[debug info warn error fatal puts p raise].freeze
+          # A header's value and a content type are MIME types.
+          HEADERS = %i[header headers set_header].freeze
+          TYPES = %w[content_type type].freeze
           WORD = /\A\w+\z/
           # What true, false and a number were read back as.
           WAS_TEXT = /\A(?:true|false|\d+)\z/
@@ -113,6 +159,8 @@ module Cybertrain
             @stores = stores
             @method = nil
             @quiet = false
+            # The Strings compared with a MIME type.
+            @typed = Set.new.compare_by_identity
           end
 
           def visit_def_node(node)
@@ -129,13 +177,14 @@ module Cybertrain
               report(FORMAT, node.predicate, "#{shown} is request.format, an object now: no `when :json` matches it",
                      "write case #{shown}.to_sym")
             end
+            typed(node.predicate, conditions)
             super
           end
 
           def visit_interpolated_string_node(node)
             node.parts.grep(Prism::EmbeddedStatementsNode).each do |part|
               value = part.statements&.body.to_a
-              next unless value.size == 1 && (format?(value.first) || held?(value.first)) && !@quiet
+              next unless value.size == 1 && (format?(value.first) || held?(value.first)) && !@quiet && !@typed.include?(node)
 
               shown = value.first.slice
               report(FORMAT, value.first, "\#{#{shown}} is the MIME type now, \"application/json\", not \"json\"",
@@ -147,13 +196,36 @@ module Cybertrain
           def visit_call_node(node)
             compared(node) if %i[== !=].include?(node.name)
             looked_up(node)
-            quiet = @quiet
-            @quiet = true if LOGS.include?(node.name)
-            super
-            @quiet = quiet
+            quietly(LOGS.include?(node.name) || header?(node)) { super }
+          end
+
+          # `content_type: "#{request.format}; charset=utf-8"`.
+          def visit_assoc_node(node)
+            quietly(node.key.is_a?(Prism::SymbolNode) && TYPES.include?(node.key.unescaped)) { super }
           end
 
           private
+
+          def quietly(quiet)
+            before = @quiet
+            @quiet ||= quiet
+            yield
+          ensure
+            @quiet = before
+          end
+
+          # `response.headers["X-Type"] = ...`, `response.header("X-Type", ...)`
+          # and `response.content_type = ...`.
+          def header?(node)
+            return true if HEADERS.include?(node.name) || node.name == :content_type=
+
+            node.name == :[]= && node.receiver.is_a?(Prism::CallNode) && HEADERS.include?(node.receiver.name)
+          end
+
+          # Notes a String beside others of which one is a MIME type's text.
+          def typed(node, others)
+            @typed << node if others.any? { |other| other.is_a?(Prism::StringNode) && other.unescaped.include?("/") }
+          end
 
           def report(rule, node, message, hint)
             @findings.add(rule, @source.span(node), message, fixes: [Fix.hint(hint)])
@@ -179,6 +251,7 @@ module Cybertrain
                      "write #{other.slice} #{node.name} #{node.receiver.slice}")
             end
             [[node.receiver, other], [other, node.receiver]].each do |read, text|
+              typed(read, [text])
               texted(node, read, text)
               held_value(node, read, text)
             end
@@ -195,9 +268,12 @@ module Cybertrain
 
           def looked_up(node)
             asked = node.arguments&.arguments.to_a.first
-            return unless asked && (LISTS + %i[[] fetch]).include?(node.name) && (held?(asked) || format?(asked))
+            return unless asked && (LISTS + %i[[] fetch]).include?(node.name)
 
             list = node.receiver
+            typed(asked, list.elements) if list.is_a?(Prism::ArrayNode)
+            return unless held?(asked) || format?(asked)
+
             named = list.is_a?(Prism::ConstantReadNode) && @stores.symbols.include?(list.name)
             return unless named || OldAnswers.symbols?(list)
 

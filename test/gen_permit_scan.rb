@@ -247,7 +247,7 @@ test "a session value asked what only a String has is refused" do
   assert_equal "app/controllers/x.rb:3: session[:session_id] #{says} session[:session_id].to_s",
                answer_refusal("return if session[:session_id].nil? || session[:session_id].empty?")
   # Another name, where the application stores what is no String.
-  stores = "  def y\n    @user = User.find_by(name: \"a\")\n    session[:user_id] = @user.id if @user\n    session[:on] = true\n" \
+  stores = "  def y\n    @user = User.find_by(name: \"a\")\n    @user.x = 1\n    session[:user_id] = @user.id if @user\n    session[:on] = true\n" \
            "    session[:n] ||= 0 if x\n    session[:n] += 1\n    session[:n] = nil\n    session[:row] = User.create!(name: x(1)).id\n" \
            "    session[:t] = \"a\"\n    session[:sid] = session.id\n  end\n"
   assert_equal "app/controllers/x.rb:3: session[:user_id] #{says} id = session[:user_id].to_s",

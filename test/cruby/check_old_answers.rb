@@ -45,6 +45,10 @@ test "request.format in a String" do
                 "write \#{request.format.to_sym}, or \#{request.format.to_s} for the MIME type"],
                found_in("send_data \"x\", filename: \"export-\#{request.format}\"")
   assert_equal ["request-format-symbol"], rules_in("kind = request.format\n@name = \"export-\#{kind}\"")
+  ["head :ok if \"\#{request.format}\" == \"json\"", "render \"show_\#{request.format}\"",
+   "render plain: \"\#{request.format}\", content_type: \"text/plain\""].each do |line|
+    assert_equal [line, ["request-format-symbol"]], [line, rules_in(line)]
+  end
 end
 
 test "silent: request.format as the object it is" do
@@ -58,7 +62,16 @@ test "silent: request.format as the object it is" do
     "kind = :json\nkind = request.format if params[:x]\nhead :ok if :json == kind",
     "@name = \"export-\#{request.format.to_sym}\"",
     "@name = \"export-\#{request.format.to_s}\"",
-    "logger.info(\"answers \#{request.format}\")",
+    "logger.info(\"answers \#{request.format}\")", "Cybertrain.logger.info { \"f \#{request.format}\" }",
+    # Where a MIME type is what is meant, or a person reads it.
+    "render plain: \"a\", content_type: \"\#{request.format}; charset=utf-8\"", "send_data \"x\", type: \"\#{request.format}\"",
+    "response.headers[\"X-A\"] = \"\#{request.format}\"", "response.header(\"X-A\", \"\#{request.format}\")",
+    "headers[\"X-A\"] = \"\#{request.format}; q=1\"", "response.content_type = \"\#{request.format}\"",
+    "raise ArgumentError, \"bad \#{request.format}\"", "raise ArgumentError.new(\"bad \#{request.format}\")",
+    "kind = request.format\nraise \"bad \#{kind}\"",
+    "head :ok if \"\#{request.format}\" == \"application/json\"", "head :ok if \"text/html\" != \"\#{request.format}\"",
+    "head :ok if [\"text/html\"].include?(\"\#{request.format}\")",
+    "case \"\#{request.format}\"\nwhen \"text/html\" then head :ok\nend",
     "head :ok if request.formats.include?(request.format)",
     "kind = params[:format]\nhead :ok if %w[json].include?(kind)"
   ].each { |lines| assert_equal [lines, []], [lines, rules_in(lines)] }
@@ -89,6 +102,18 @@ test "silent: a session value that is text, or compared as what it is" do
     "head :ok if session[:step] == \"2\"", "head :ok if session[:seen] == \"true\"", "head :ok if session[:admin] == \"yes\"",
     "session = { admin: \"true\" }\nhead :ok if session[:admin] == \"true\"", "head :ok if @article.title == \"true\""
   ].each { |lines| assert_equal [lines, []], [lines, rules_in(lines, STORE)] }
+  # An `id` of what is no record of the application, for all the check knows.
+  ["checkout = Checkout.new\n  session[:checkout] = checkout.id", "session[:checkout] = params[:x].checkout.id",
+   "checkout = Article.first\n  checkout = guest if checkout.nil?\n  session[:checkout] = checkout.id"].each do |store|
+    assert_equal [store, []], [store, rules_in("head :ok if session[:checkout] == params[:checkout]", "def store\n  #{store}\nend\n")]
+  end
+end
+
+test "an id is a number where the variable surely holds a record" do
+  ["article = Article.create(title: \"a\")\n  session[:a] = article.id", "session[:a] = Article.find(1).id"].each do |store|
+    assert_equal [store, ["session-value-text"]],
+                 [store, rules_in("head :ok if session[:a] == params[:a]", "def store\n  #{store}\nend\n")]
+  end
 end
 
 Cybertrain::Test.run!

@@ -3,4 +3,5 @@ ok   request.format in a String
 ok   silent: request.format as the object it is
 ok   a session value compared with the text it was
 ok   silent: a session value that is text, or compared as what it is
-5 tests, 42 assertions, 0 failures
+ok   an id is a number where the variable surely holds a record
+6 tests, 64 assertions, 0 failures

@@ -40,8 +40,11 @@ module Cybertrain
       # its own: a variable, a parameter, a method or an attribute.
       def self.own?(view, name)
         own = /(?<![\w.@:$])#{name}\s*(?:,[^=]*|\|\||&&)?=(?![=~>])|\bdef\s+#{name}\b|:#{name}\b(?!:)|\b#{name}:(?!:)/
-        taken = /\bdef\s[^#]*[(,\s*&]#{name}\s*(?:[,)=]|\z)|(?:\{|\bdo)\s*\|[^|]*\b#{name}\b[^|]*\||->\s*\(?[^{)]*\b#{name}\b/
-        view.codes.any? { |code| code.include?(name) && (code.match?(own) || code.match?(taken)) }
+        taken = /\bdef\s[^#]*[(,\s*&]#{name}\s*(?:[,)=]|\z)/
+        block = /(?:\{|\bdo)\s*\|[^|]*\b#{name}\b[^|]*\||->\s*\(?[^{)]*\b#{name}\b/
+        view.codes.any? do |code|
+          code.include?(name) && (code.match?(own) || code.match?(taken) || code.match?(block))
+        end
       end
 
       # Notes the classes of a file of the application that are no model by
@@ -162,10 +165,12 @@ module Cybertrain
 
       # Whether the line gives the variable another value, or has another of
       # its name: a parameter, a block's, one of several assigned at once.
+      # `user.name = "a"` gives it none.
       def self.rebound?(code, name)
         word = "(?<![\\w.@:$])#{name}(?![\\w?!])"
-        code.match?(/#{word}.*#{ASSIGNS.source}/) || code.match?(/(?:\{|\bdo)\s*\|[^|]*#{word}[^|]*\|/) ||
-          code.match?(/->\s*\(?[^{)]*#{word}/) || code.match?(/=>\s*#{word}/) || code.match?(/\A\s*(?:def|for|in)\s.*#{word}/) ||
+        code.match?(/#{word}(?!&?\.|\[).*#{ASSIGNS.source}/) || code.match?(/(?:\{|\bdo)\s*\|[^|]*#{word}[^|]*\|/) ||
+          code.match?(/->\s*\(?[^{)]*#{word}/) || code.match?(/=>\s*#{word}/) ||
+          code.match?(/\A\s*(?:def|for|in)\s.*#{word}/) ||
           code.include?("=~")
       end
 
