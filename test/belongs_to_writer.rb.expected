@@ -20,4 +20,6 @@ ok   what a request can send under the name is ignored
 ok   a blank date part under a permitted name is nil, which clears the key
 ok   an application's own writer takes the generated one's place
 ok   a column of the same name on another model keeps its writer
-22 tests, 102 assertions, 0 failures
+ok   eager_load joins a table for one association, and a condition by another raises
+ok   an association is held to its table only while a condition or the order goes by it
+24 tests, 167 assertions, 0 failures

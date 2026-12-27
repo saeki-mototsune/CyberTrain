@@ -67,25 +67,31 @@ module Cybertrain
         out
       end
 
-      # The columns whose writer is a `def` (normalized ones), left out of
-      # attr_writer.
+      # The columns whose writer is a `def`, left out of attr_writer: the
+      # normalized ones, and the date and datetime ones, whose reader answers
+      # the column's type whatever was assigned.
       def self.def_writer_columns(table, normalizes)
-        table.columns.map { |c| c.name }.select { |n| normalized?(n, normalizes) }
+        table.columns.select { |c| c.type == :date || c.type == :datetime || normalized?(c.name, normalizes) }
+             .map { |c| c.name }
+      end
+
+      # Their writers (NOTES rule 43 is about an attr_accessor beside a
+      # `def x=`; enums write theirs the same way), so `user.email = x`
+      # normalizes, and `event.held_on = Time.now` casts, as Rails' does.
+      def self.column_writers(columns)
+        columns.map do |name|
+          writer = ModelNaming.reader_name(name)
+          "  def #{writer}=(value)\n    write_attribute(:#{writer}, value)\n  end\n\n"
+        end.join
       end
 
       def self.methods(model, table, attributes, stores, normalizes)
-        return "" if attributes.empty? && stores.empty? && normalizes.empty?
+        return "" if attributes.empty? && stores.empty?
 
         src = +"\n"
         attributes.each do |a|
           src << "  def #{a.name} = @#{a.name}\n\n"
           src << "  def #{a.name}=(value)\n    write_attribute(:#{a.name}, value)\n  end\n\n"
-        end
-        def_writer_columns(table, normalizes).each do |n|
-          # A `def` writer (NOTES rule 43 is about an attr_accessor beside
-          # one; enums write theirs the same way), so `user.email = x`
-          # normalizes as Rails' does.
-          src << "  def #{n}=(value)\n    write_attribute(:#{n}, value)\n  end\n\n"
         end
         stores.each do |st|
           st.keys.each do |k|

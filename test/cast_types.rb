@@ -74,6 +74,21 @@ test "the epoch reader accepts a Rails fraction, an old T...Z value and an offse
   assert_equal "2026-10-05 09:00:00+", Cast.str(rows[3]["at"]) # a cut offset: text
 end
 
+test "date_or_nil reads the day of a datetime's text, as written" do
+  ["2026-05-06 10:00:00", "2026-05-06T10:00", "2026-05-06 23:59:59.123456", "2026-05-06T23:00:00-05:00",
+   "2026-05-06T01:00:00Z"].each { |text| assert_equal "2026-05-06", Cast.date_or_nil(text).to_s }
+  ["2026-02-30 10:00:00", "2026-05-06 25:00:00", "2026-05-06 x", "2026-05-06T", "05/06/2026 10:00"].each do |text|
+    assert_nil Cast.date_or_nil(text)
+  end
+end
+
+test "int_fits? says whether int can read a value" do
+  ["", "abc", "12", " -12", "9223372036854775807", "-9223372036854775807", "0009223372036854775807", "9" * 18 + "x99",
+   12, 1.5, -1e18, nil, true].each { |v| assert Cast.int_fits?(v), v.inspect }
+  ["9223372036854775808", "-9223372036854775809", "\t+99999999999999999999", "9_999_999_999_999_999_999", "9" * 5000,
+   1e19, -1e30, 0.0 / 0.0, 1.0 / 0.0].each { |v| refute Cast.int_fits?(v), v.inspect }
+end
+
 test "date, date_or_nil, hash_or_nil, json_text, round_scale" do
   assert_equal "2026-10-05", Cast.date("2026-10-05").to_s
   assert_equal "1970-01-01", Cast.date("not a date").to_s

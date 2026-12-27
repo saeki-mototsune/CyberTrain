@@ -6,7 +6,6 @@ class NoteRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Note.new }
   def record_column_names = Note.column_names
   def same_relation = NoteRelation.new(@table)
-  def create_record(attrs) = Note.create(attrs)
   def build_record(attrs) = Note.new(attrs)
   def record_class_name = "Note"
   def check_include(path) = NoteRelation.check_include_path(path)
@@ -55,6 +54,27 @@ class NoteRelation < Cybertrain::Relation
     else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Note"
     end
     ""
+  end
+
+  def association_key__where(name)
+    case name
+    when "notable" then "notable_id"
+    else super
+    end
+  end
+
+  def association_type__where(name)
+    case name
+    when "notable" then "notable_type"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "notable" then ["Photo", "Post"]
+    else super
+    end
   end
 
   def preload_association(name, records)
@@ -138,6 +158,7 @@ class NoteRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("notes", NoteRelation.new("notes"))
 
 class Note < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -422,9 +443,9 @@ class Note < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("notes", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("notes", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def notable

@@ -1,5 +1,5 @@
 ---
-source_sha256: 1b1101836deb25607ad1944348d3da8b1b4a25e6311e655fcbc12ba456e14eed
+source_sha256: 439fcafd3c4a9bc18a5e6a1d3fa4b858acc2f1ef41cea67b071bf3e3af596d90
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -71,6 +71,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `gen-refused` | erreur | une déclaration que le générateur n’accepte pas |
 | `stale-lock` | erreur | `spin.lock` n’est pas ce qu’écrit `cybertrain spin lock` |
 | `stale-gen` | erreur | un fichier de `gen/` n’est pas ce qu’écrit le générateur |
+| `query-request-sql` | avertissement | une liste de la requête comme seul argument de `where`, `exists?` et autres (`where(params.list(:ids))`), qui est alors du texte SQL |
 | `n-plus-one` | avertissement | une association ou une requête lue une fois pour chaque enregistrement d’une liste |
 | `index-foreign-key` | avertissement | un `belongs_to` dont la colonne n’a pas d’index |
 | `index-uniqueness` | avertissement | une validation `uniqueness` sans index unique |

@@ -62,13 +62,7 @@ class EventRelation < Cybertrain::Relation
   def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)
   def or(other) = (merge_or(other); self)
 
-  def order(o)
-    case o
-    when Hash then set_order_hash(o)
-    else set_order(o)
-    end
-    self
-  end
+  def order(o) = (set_order(o); self)
 
   def order_sql(s) = (add_order_sql(s); self)
   def limit(n) = (set_limit(n); self)
@@ -138,18 +132,19 @@ class EventRelation < Cybertrain::Relation
   end
 
   def find_each(batch: 1000, &blk)
-    raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
-    last_id = 0
-    while true
-      found = batch_rows(last_id, batch)
+    walk = batch_cursor__batch("find_each", batch, nil, nil, :asc)
+    more = true
+    while more
+      found = batch_rows(walk)
       i = 0
       while i < found.size
         rec = Event.from_row(found[i])
-        last_id = rec.id
         blk.call(rec)
         i += 1
       end
-      break if found.size < batch
+      break if found.empty?
+
+      more = walk.advance__batch(found.size, Cybertrain::Cast.int(found[found.size - 1]["id"]))
     end
     nil
   end
@@ -310,13 +305,7 @@ class ReadingRelation < Cybertrain::Relation
     self
   end
 
-  def order(o)
-    case o
-    when Hash then set_order_hash(o)
-    else set_order(o)
-    end
-    self
-  end
+  def order(o) = (set_order(o); self)
 
   def limit(n) = (set_limit(n); self)
   def offset(n) = (set_offset(n); self)
@@ -472,10 +461,18 @@ test "where with a SQL string and binds, and where_sql still works" do
   # Neither nil, a Hash nor a String: an error, not every row.
   message = assert_raises("ArgumentError") { Event.where(:views) }
   assert_equal "where takes a Hash or a SQL String", message
-  # One ? is one value: an Array bind is refused, not bound as its text.
-  message = assert_raises("ArgumentError") { Event.where("id IN (?)", [1, 2]) }
-  assert_equal "where: an Array bind is not expanded; use where(column: [...])", message
-  assert_raises("ArgumentError") { Event.all.where_sql("id IN (?)", [[1, 2]]) }
+  # An Array is a list: one ? a value.
+  assert_equal 2, Event.where("id IN (?)", [1, 2]).count
+  assert_equal "SELECT * FROM `events` WHERE (id IN (?, ?))", Event.all.where_sql("id IN (?)", [[1, 2]]).to_sql
+  # exception: a backslash escapes a quote in MySQL's strings, so the ? in
+  # 'it\\'s ?' is text.
+  assert_equal 1, Event.where("name <> 'it\\'s ?' AND views = ?", 1).count
+  assert_equal "SELECT * FROM `events` WHERE (name <> 'it\\'s ?' AND id IN (?, ?))",
+               Event.where("name <> 'it\\'s ?' AND id IN (:ids)", { ids: [1, 2] }).to_sql
+  # exception: # starts a comment, and -- only before a space: views - (-1).
+  assert_equal 1, Event.where("views = ? # why?\n", 1).count
+  assert_equal 1, Event.where("views = ? -- why?\n", 1).count
+  assert_equal 1, Event.where("views --? = ?", 1, 2).count
   assert_equal 1, Event.where("at = ?", T0).count
   # where with no argument is the relation itself (where.not reads as in Rails).
   assert_equal 3, Event.where.count
@@ -816,6 +813,35 @@ end
 # utf8mb4_0900_bin collation compares bytes); SQLite's LIKE ignores ASCII
 # case, so there Event.where_like(:name, "FIVE") would find "five". `%`,
 # `_` and `\` in the text are matched as themselves.
+# MySQL's own: its DATETIME comparisons, and the statements it refuses unless
+# a subquery is wrapped in a derived table (a LIMIT inside IN, and a
+# subquery on the table that is written).
+test "where with Time and Date ranges, nil in an Array and subqueries" do
+  seed_events
+  assert_equal 1, Event.where(at: T0..T0).count
+  assert_equal Event.where_between(:at, T0, nil).count, Event.where(at: T0..).count
+  assert_equal 0, Event.where(at: ...T0).count
+  day = Date.new(T0.getutc.year, T0.getutc.month, T0.getutc.day)
+  assert_equal Event.where_between(:at, Time.utc(day.year, day.month, day.day), nil).count, Event.where(at: day..).count
+  first = DateTime.new(2026, 10, 1, 9, 0, 0)
+  assert_equal 1, Event.where(at: first).count
+  assert_equal 1, Event.where(at: [first]).count
+  assert_equal 1, Event.where_between(:at, first, first).count
+  assert_equal ["2026-10-01 00:00:00"], Event.where(at: day).binds
+  assert_equal 0, Event.where(at: day).count
+  assert_equal 3, Event.where.not(at: day).count
+  assert_equal ["five", "ten"], names_of(Event.where(name: ["five", "ten", nil]).order(:id).to_a)
+  top = Event.order(views: :desc).limit(1)
+  assert_equal ["ten"], names_of(Event.where(id: top).to_a)
+  assert_equal ["one", "five"], names_of(Event.all.not(id: top).order(:id).to_a)
+  assert_equal ["five", "ten"], names_of(Event.where(id: Event.where(views: 5..)).order(:id).to_a)
+  assert_equal 1, Event.where(id: top).update_all(kind: "top")
+  assert_equal 2, Event.where(id: Event.where(views: 5..)).update_all(kind: "big")
+  assert_equal 1, Event.where(id: top).delete_all
+  assert_equal 1, Event.where(id: Event.where(kind: "big")).delete_all
+  assert_equal ["one"], names_of(Event.all.to_a)
+end
+
 test "where_like is case-sensitive, and escapes % _ and \\" do
   seed_events
   assert_equal ["five"], names_of(Event.where_like(:name, "fiv").to_a)

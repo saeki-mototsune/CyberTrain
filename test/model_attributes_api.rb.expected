@@ -6,4 +6,4 @@ ok   attribute declares a typed value with its default, never saved
 ok   store_accessor reads and writes keys of the json column
 ok   a store key is not written over stored text that is no object
 ok   a decimal without a precision refuses Infinity and NaN, and an unrelated save leaves a stored Infinity
-8 tests, 52 assertions, 0 failures
+8 tests, 55 assertions, 0 failures

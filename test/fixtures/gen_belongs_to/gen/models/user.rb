@@ -6,7 +6,6 @@ class UserRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { User.new }
   def record_column_names = User.column_names
   def same_relation = UserRelation.new(@table)
-  def create_record(attrs) = User.create(attrs)
   def build_record(attrs) = User.new(attrs)
   def record_class_name = "User"
   def check_include(path) = UserRelation.check_include_path(path)
@@ -36,6 +35,7 @@ class UserRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("users", UserRelation.new("users"))
 
 class User < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -229,9 +229,9 @@ class User < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("users", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("users", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

@@ -6,7 +6,6 @@ class CommitMessageRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { CommitMessage.new }
   def record_column_names = CommitMessage.column_names
   def same_relation = CommitMessageRelation.new(@table)
-  def create_record(attrs) = CommitMessage.create(attrs)
   def build_record(attrs) = CommitMessage.new(attrs)
   def record_class_name = "CommitMessage"
   def check_include(path) = CommitMessageRelation.check_include_path(path)
@@ -37,6 +36,7 @@ class CommitMessageRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("commit_messages", CommitMessageRelation.new("commit_messages"))
 
 class CommitMessage < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -48,7 +48,15 @@ class CommitMessage < Cybertrain::Model
   def model_name = "CommitMessage"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("commit_message", attr)
 
-  attr_writer :body, :created_at, :updated_at
+  attr_writer :body
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def body
     require_attribute!("body")
@@ -322,9 +330,9 @@ class CommitMessage < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("commit_messages", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("commit_messages", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

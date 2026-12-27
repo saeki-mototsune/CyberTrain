@@ -176,8 +176,8 @@ test "exists? takes an id or conditions and leaves the relation alone; any? and 
   assert Account.exists?(kim.id.to_s)
   refute Account.exists?(0)
   refute Account.exists?(false)
-  message = assert_raises(ArgumentError) { Account.exists?(["id = ?", kim.id]) }
-  assert_equal "exists? takes an id or a Hash of columns: write where(...).exists? for SQL", message
+  assert Account.exists?(["id = ?", kim.id])
+  refute Account.exists?(["id = ?", 0])
   assert Account.exists?(email_address: "kim@example.com")
   refute Account.exists?(email_address: "none@example.com")
   assert Account.exists?

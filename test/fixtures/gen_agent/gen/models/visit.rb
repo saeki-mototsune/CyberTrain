@@ -6,7 +6,6 @@ class VisitRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Visit.new }
   def record_column_names = Visit.column_names
   def same_relation = VisitRelation.new(@table)
-  def create_record(attrs) = Visit.create(attrs)
   def build_record(attrs) = Visit.new(attrs)
   def record_class_name = "Visit"
   def check_include(path) = VisitRelation.check_include_path(path)
@@ -36,6 +35,7 @@ class VisitRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("visits", VisitRelation.new("visits"))
 
 class Visit < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -47,7 +47,17 @@ class Visit < Cybertrain::Model
   def model_name = "Visit"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("visit", attr)
 
-  attr_writer :came_at, :created_at, :updated_at
+  def came_at=(value)
+    write_attribute(:came_at, value)
+  end
+
+  def created_at=(value)
+    write_attribute(:created_at, value)
+  end
+
+  def updated_at=(value)
+    write_attribute(:updated_at, value)
+  end
 
   def came_at
     require_attribute!("came_at")
@@ -324,9 +334,9 @@ class Visit < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("visits", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("visits", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

@@ -6,7 +6,6 @@ class SummaryRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Summary.new }
   def record_column_names = Summary.column_names
   def same_relation = SummaryRelation.new(@table)
-  def create_record(attrs) = Summary.create(attrs)
   def build_record(attrs) = Summary.new(attrs)
   def record_class_name = "Summary"
   def check_include(path) = SummaryRelation.check_include_path(path)
@@ -54,6 +53,27 @@ class SummaryRelation < Cybertrain::Relation
     ""
   end
 
+  def association_key__where(name)
+    case name
+    when "post" then "post_id"
+    else super
+    end
+  end
+
+  def association_targets__where(name)
+    case name
+    when "post" then ["Post"]
+    else super
+    end
+  end
+
+  def association_table__where(name)
+    case name
+    when "post" then "posts"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -98,6 +118,7 @@ class SummaryRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("summaries", SummaryRelation.new("summaries"))
 
 class Summary < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -338,9 +359,9 @@ class Summary < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("summaries", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("summaries", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def post
