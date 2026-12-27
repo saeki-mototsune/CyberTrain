@@ -1268,19 +1268,7 @@ module Cybertrain
         resolved = SourceText.normalize_path("#{File.dirname(path)}/#{target}")
         file = resolved.end_with?(".rb") ? resolved : "#{resolved}.rb"
         dest = copied.include?(file) ? "gen/#{resolved}" : resolved
-        relative_path(File.dirname("gen/#{path}"), dest)
-      end
-
-      # `to` written relative to the directory `from` (both under root).
-      def self.relative_path(from, to)
-        a = from.split("/")
-        b = to.split("/")
-        n = 0
-        n += 1 while n < a.size && n < b.size - 1 && a[n] == b[n]
-        parts = Array.new(0) { "" }
-        (a.size - n).times { parts << ".." }
-        b[n, b.size - n].to_a.each { |p| parts << p }
-        parts.join("/")
+        SourceText.relative_path(File.dirname("gen/#{path}"), dest)
       end
 
       def self.newline(raw)

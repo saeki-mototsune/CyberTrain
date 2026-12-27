@@ -5,19 +5,13 @@ module Cybertrain
     module Rules
       # The names in the class bodies' declarations that nothing refuses: an
       # attribute of a `validates` line that the validation reads as nil, and
-      # an action of `only:` or `except:` that the controller does not have or
-      # that is written as a String, so that the line does not do what it says.
+      # an action of `only:` or `except:` that the controller does not have.
       module DeclaredNames
         RULES = [
           Rule.new("validates-unknown-attribute", "warning", "a validation of an attribute the model does not have"),
           Rule.new("callback-unknown-action", "warning", "an only: or except: that names no action of the controller")
         ].freeze
         VALIDATES = %i[validates validates_each].freeze
-        # The controller's class methods that take only: and except:.
-        FILTERED = %i[before_action after_action skip_before_action skip_after_action allow_unauthenticated_access
-                      skip_forgery_protection http_basic_authenticate_with rate_limit layout].freeze
-        # Those that take one action outside an Array too.
-        ALONE = %i[http_basic_authenticate_with layout].freeze
         REST = %w[index show new create edit update destroy].freeze
 
         def self.run(app, findings)
@@ -113,7 +107,7 @@ module Cybertrain
             running = {}.compare_by_identity
             @routed.all.each do |controller|
               @routed.declarations(controller).each do |declared|
-                (running[declared.node] ||= [declared, []]).last << controller if FILTERED.include?(declared.name)
+                (running[declared.node] ||= [declared, []]).last << controller if filtered?(declared.name)
               end
             end
             running.each_value { |declared, controllers| judge(declared, controllers) }
@@ -121,44 +115,37 @@ module Cybertrain
 
           private
 
+          # Whether name is one of the controller's class methods that take
+          # only: and except:.
+          def filtered?(name)
+            Controllers::ASKING.include?(name) || %i[http_basic_authenticate_with rate_limit layout].include?(name)
+          end
+
           def judge(declared, controllers)
             given = @routed.keywords(declared)
             return @findings.leave_unjudged if given == :unread
 
             given.slice("only", "except").each do |keyword, value|
-              next lone(declared, keyword, value) if Classes.literal(value) && !ALONE.include?(declared.name)
+              # The options of a `with_options` are those of every line in it.
+              next if value.is_a?(Prism::NilNode) || !(@seen ||= Set.new.compare_by_identity).add?(value)
 
               nodes = value.is_a?(Prism::ArrayNode) ? value.elements : [value]
-              wrong = nodes.filter_map { |node| wrong(declared, controllers, node) }
-              strings, undefined = wrong.partition { |each| each.first == :string }
-              strings(declared, keyword, strings.map(&:last)) if strings.any?
-              undefined(declared, controllers, keyword, undefined.map(&:last)) if undefined.any?
+              wrong = nodes.select { |node| wrong?(declared, controllers, node) }
+              undefined(declared, controllers, keyword, wrong) if wrong.any?
             end
           end
 
-          # `only: :show`, which raises in every action: the runtime asks the
-          # list for the action.
-          def lone(declared, keyword, node)
-            span = declared.source.span(node)
-            @findings.add("callback-unknown-action", span, "#{keyword}: of #{declared.name} takes an Array of actions: one alone raises",
-                          fixes: [Fix.replace("write an Array", span, "[:#{Classes.literal(node)}]")])
-          end
-
-          # What is wrong with one name: [:string, node] or [:unknown, node],
-          # nil for nothing.
-          def wrong(declared, controllers, node)
+          # Whether a name is no action's.
+          def wrong?(declared, controllers, node)
             name = Classes.literal(node)
-            return @findings.leave_unjudged && nil if name.nil? || controllers.any?(&:unread)
-
-            routes = controllers.flat_map(&:routes)
-            if routes.any? { |route| route.action == name }
-              return node.is_a?(Prism::StringNode) ? [:string, node] : nil
+            return @findings.leave_unjudged && false if name.nil? || controllers.any?(&:unread)
+            return false if controllers.flat_map(&:routes).any? { |route| route.action == name }
+            if real(controllers, name).nil? && controllers.any? { |controller| controller.chain.method(name) }
+              return false
             end
-            return if real(controllers, name).nil? && controllers.any? { |controller| controller.chain.method(name) }
-            # A concern or a class above names the actions its controllers may have.
-            return if REST.include?(name) && !own?(declared, controllers)
 
-            [:unknown, node]
+            # A concern or a class above names the actions its controllers may have.
+            !REST.include?(name) || own?(declared, controllers)
           end
 
           # `def new_action` is the action `new`.
@@ -166,20 +153,16 @@ module Cybertrain
             controllers.flat_map(&:routes).find { |route| route.method_name == name }&.action
           end
 
+          # The call the option is written in.
+          def written(declared, keyword)
+            given = [declared.node, *declared.around.reverse]
+            given.find { |node| Controllers.options(node).then { |each| each != :unread && each.key?(keyword) } }.name
+          end
+
           # Whether the line stands in one of the controllers itself.
           def own?(declared, controllers)
             controllers.flat_map { |controller| controller.owner.declarations }
                        .any? { |each| each.node.equal?(declared.node) }
-          end
-
-          # An action's name is a Symbol, and the runtime compares.
-          def strings(declared, keyword, nodes)
-            edits = nodes.map { |node| node.opening_loc && Edit.new(declared.source.span(node), ":#{node.unescaped}") }
-            fix = edits.all? ? Fix.new("write Symbols", nil, edits) : Fix.hint("write %i[...] for %w[...]")
-            names = nodes.map { |node| "\"#{node.unescaped}\"" }
-            what = nodes.one? ? "the String #{names.first}, which equals" : "the Strings #{names.join(", ")}, which equal"
-            @findings.add("callback-unknown-action", declared.source.span(nodes.first),
-                          "#{keyword}: of #{declared.name} names #{what} no action: actions are Symbols", fixes: [fix])
           end
 
           # The names together: they are one line's.
@@ -201,7 +184,7 @@ module Cybertrain
             who = controllers.size == 1 ? controllers.first.name : "any controller it runs in"
             first = DeclaredNames.name_span(declared.source, nodes.first, names.first)
             @findings.add("callback-unknown-action", first || declared.source.span(nodes.first),
-                          "#{keyword}: of #{declared.name} names #{names.join(", ")}, " \
+                          "#{keyword}: of #{written(declared, keyword)} names #{names.join(", ")}, " \
                           "which #{names.one? ? "is no action" : "are no actions"} of #{who}",
                           did_you_mean: near.uniq, fixes: fixes)
           end

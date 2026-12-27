@@ -560,11 +560,11 @@ module Cybertrain
           - Dispatch on a name with `case name when "a" then ... end`. A `send`
             or `public_send` with a computed name compiles into a call to every
             method the name could mean.
-          - Blocks receive their receiver explicitly:
-            `before_action { |c| c.require_admin }`,
-            `before_save { |record| record.normalize }`. `self` in them is not
-            the controller or the record, so an `@x` there reads nil without
-            an error; `instance_exec` of a stored block does not change that.
+          - A model's callback block takes the record:
+            `before_save { |record| record.normalize }`. `self` in it is not
+            the record, so an `@x` there reads nil without an error. A
+            controller's block (`before_action { head :ok }`) becomes a method
+            of the controller, so it cannot read a local around it.
           - Values from parsed JSON or a raw SQL row are untyped: read them
             through `Cybertrain::Cast` (`int`, `str`, `time_or_nil`,
             `date_or_nil`, ...).
@@ -580,8 +580,6 @@ module Cybertrain
 
           Controllers and routes
 
-          - The `new` action is `def new_action` (the generated routes
-            call it by that name); the route and the view are still `new`.
           - Nested routes take the mapper:
             `resources :posts do |posts| posts.resources :comments end`.
             A constraint is a Hash or an object with `matches?`, not a lambda;
@@ -589,7 +587,8 @@ module Cybertrain
           - Session values are Strings only.
           - JSON is `render json:` with Hashes and Arrays (no jbuilder).
           - An API that authenticates its callers itself skips CSRF with
-            `skip_forgery_protection` in its controller (or by path, with
+            `skip_forgery_protection` in its controller, or a base class of
+            `ActionController::API` (or by path, with
             `c.csrf_exempt_prefixes = ["/api/"]` in `config/app.rb`).
           - An action opened with `agent:` needs its `permit` written out in
             literal names, in the action or a method it calls. Authorization
@@ -902,13 +901,6 @@ module Cybertrain
       def self.application_controller
         <<~RUBY
           class ApplicationController < Cybertrain::Controller
-            rescue_from Cybertrain::RecordNotFound, with: :record_not_found
-
-            private
-
-            def record_not_found
-              render plain: "Not Found", status: :not_found
-            end
           end
         RUBY
       end
@@ -1783,8 +1775,10 @@ module Cybertrain
         ctx request response params action_name rescued_exception session flash
         initialize process run_callback call_helper_method default_render view_assigns view_env
         controller_path controller_layout render_template render redirect_to head send_blob redirect_to_blob send_data fresh_when expires_in stream
-        run_action run_before_callbacks run_after_callbacks run_one check_browser
-        rescue_with_handler render_partial send_html string_keys json_body
+        run_action run_around run_one run_chain__callbacks run_before__callbacks run_around__callbacks
+        run_body__callbacks record_outcome__callbacks check_browser verify_authenticity_token verify_token__callbacks
+        null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks
+        render_partial send_html string_keys json_body logger
         safe_redirect_path apply_validators validator_key validator_time strip_weak
         respond_to head_not_acceptable send_rendered format_template_path apply_vary_accept
         authenticate_with_http_token authenticate_or_request_with_http_token request_http_token_authentication
@@ -2023,8 +2017,7 @@ module Cybertrain
             end
 
             # GET /#{p}/new
-            # (named new_action: the generated routes call the `new` action by that name)
-            def new_action
+            def new
               @#{s} = #{res.class_name}.new
             end
 

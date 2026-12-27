@@ -190,8 +190,7 @@ end
 
 test "application_controller.rb and config/app.rb are ready to edit" do
   controller = read("blog/app/controllers/application_controller.rb")
-  assert_includes controller, "class ApplicationController < Cybertrain::Controller"
-  assert_includes controller, "rescue_from Cybertrain::RecordNotFound, with: :record_not_found"
+  assert_equal "class ApplicationController < Cybertrain::Controller\nend\n", controller
   assert_includes read("blog/config/app.rb"), "Cybertrain.configure do |c|"
   assert_includes read("blog/config/app.rb"), 'c.allowed_hosts << "my-preview.example.com"'
   # The commented cron example prunes the done jobs every app now leaves;
@@ -234,11 +233,9 @@ test "AGENTS.md tells an AI agent where the app is not Rails; CLAUDE.md imports 
   assert_includes agents, "`bin/blog.rb`: the test program requires the subsystems that file\n   requires"
   assert_includes agents, "- `gen/`: **generated, never edit by hand.**"
   # The Rails habits that do not compile or mean something else.
-  assert_includes agents, "`def new_action`"
-  assert_includes agents, "`before_action { |c| c.require_admin }`"
+  assert_includes agents, "`before_save { |record| record.normalize }`"
+  assert_includes agents, "(`before_action { head :ok }`) becomes a method"
   assert_includes agents, "`base.dup.where(...)`"
-    assert_includes agents, "`instance_exec` of a stored block"
-
   assert_includes agents, "use `button_to`"
   assert_includes agents, "both** files"
   # A pass under CRuby is the loop's, not the end of a change.

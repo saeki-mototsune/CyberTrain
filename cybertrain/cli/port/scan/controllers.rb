@@ -11,14 +11,15 @@ module Cybertrain
       class ClassIndex
         # +open+ when a method may come from code that is not read here.
         # +superclass+ is a Constant or nil, +includes+ Constants.
-        Entry = Struct.new(:name, :superclass, :includes, :actions, :callbacks, :open, keyword_init: true)
+        # +lines+ are its declarations in order, as Lines.
+        Entry = Struct.new(:name, :superclass, :includes, :actions, :open, :lines, keyword_init: true)
+        # A call in a class body or an `included` block, its file, and whether
+        # it may not run (in an `if`, a `with_options`, ...). +module+ is the
+        # Constant of an `include`, nil for another call.
+        Line = Struct.new(:node, :path, :maybe, :module)
         # A name as written, and the full names of the classes and modules it is
         # written in, the outermost first.
         Constant = Struct.new(:name, :nesting)
-        # +kind+ is :before or :after.
-        Callback = Struct.new(:kind, :name, :node, :path, keyword_init: true)
-
-        CALLBACKS = { before_action: :before, after_action: :after }.freeze
         # Rails' modules and base classes, which add no action.
         RAILS = /\A(ActionController|ActionView|ActionDispatch|AbstractController|ActiveStorage|ActiveSupport|Turbo)\b/
         BASES = /\AActionController::(Base|API|Metal)\z/
@@ -29,12 +30,16 @@ module Cybertrain
         # [[path, node], ...].
         attr_reader :own_methods, :all_methods
 
+        # The names given to methods by alias, alias_method and attr_*.
+        attr_reader :made_methods
+
         def initialize(source)
           @entries = {}
           @by_path = {}
           @roots = {}
           @own_methods = {}
           @all_methods = {}
+          @made_methods = {}
           source.each_file("app/**/*.rb", "lib/**/*.rb") do |path|
             tree = source.ruby(path) or next
             methods(tree, path)
@@ -67,6 +72,10 @@ module Cybertrain
           @roots.key?(name[/\A\w+/]) && !name.match?(ControllerScan::RAILS)
         end
 
+        # Whether some module or class of the application may be what name
+        # means there: `helper MailHelper` in `module Admin`.
+        def within?(name) = own?(name) || @entries.each_key.any? { |entry| entry.end_with?("::#{name}") }
+
         # The entry, its modules, then its parent's, as Ruby looks up a method.
         def lineage(entry)
           found = []
@@ -82,6 +91,19 @@ module Cybertrain
           found
         end
 
+        # The classes of app/controllers.
+        def controllers = @by_path.each_value
+
+        # The lines of the class and of its parents and modules, as they run.
+        def lines(entry)
+          chain = [entry]
+          while (parent = chain.first.superclass && resolve(chain.first.superclass)) && !chain.include?(parent)
+            chain.unshift(parent)
+          end
+          seen = {}.compare_by_identity
+          chain.flat_map { |each| lines_of(each, seen) }
+        end
+
         # Whether some ancestor or module is neither the application's nor Rails'.
         def open?(entry)
           lineage(entry).any? do |e|
@@ -92,6 +114,18 @@ module Cybertrain
 
         private
 
+        # An `include` of a module of the application is replaced by the
+        # module's lines, once.
+        def lines_of(entry, seen)
+          return [] if seen[entry]
+
+          seen[entry] = true
+          entry.lines.flat_map do |line|
+            found = line.module && resolve(line.module)
+            found ? lines_of(found, seen) : [line]
+          end
+        end
+
         def foreign?(constant, known) = resolve(constant).nil? && !constant.name.delete_prefix("::").match?(known)
 
         def methods(tree, path)
@@ -99,6 +133,19 @@ module Cybertrain
           Ast.each(tree).grep(Prism::DefNode).each do |node|
             (@all_methods[node.name] ||= []) << [path, node]
             @own_methods[node.name] = true if own
+          end
+          Ast.each(tree).each { |node| made(node) }
+        end
+
+        def made(node)
+          case node
+          when Prism::AliasMethodNode then @made_methods[Ast.literal(node.new_name)] = true
+          when Prism::CallNode
+            names = Ast.positional(node)
+            names = names.first(1) if node.name == :alias_method
+            return unless %i[alias_method attr attr_reader attr_accessor].include?(node.name)
+
+            names.each { |name| @made_methods[Ast.literal(name)] = true }
           end
         end
 
@@ -108,7 +155,7 @@ module Cybertrain
             when Prism::ClassNode, Prism::ModuleNode
               name = [*nesting.last, node.constant_path.slice.delete_prefix("::")].join("::")
               @roots[name[/\A\w+/]] = true
-              entry = @entries[name] ||= Entry.new(name: name, includes: [], actions: {}, callbacks: [], open: false)
+              entry = @entries[name] ||= Entry.new(name: name, includes: [], actions: {}, open: false, lines: [])
               if node.is_a?(Prism::ClassNode) && node.superclass
                 entry.superclass ||= Constant.new(node.superclass.slice, nesting)
                 @by_path[path] ||= entry
@@ -134,6 +181,8 @@ module Cybertrain
 
               visible = node.name == :public if visibility?(node)
               declaration(node, entry, nesting, path)
+            when Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode then nil
+            else Ast.calls(node).each { |call| entry.lines << Line.new(call, path, true) if call.receiver.nil? }
             end
           end
         end
@@ -142,17 +191,26 @@ module Cybertrain
 
         def declaration(node, entry, nesting, path)
           names = Ast.positional(node)
+          note_line(node, entry, nesting, path) unless node.name == :included || node.name == :class_methods
           case node.name
           when :include then entry.includes.concat(names.map { |name| Constant.new(name.slice, nesting) })
           when :included then body(node.block.body, entry, nesting, path) if Ast.block?(node)
           when :private, :protected then names.each { |name| entry.actions.delete(Ast.literal(name)) }
           when :alias_method then entry.actions[Ast.literal(names.first)] = true
-          when *CALLBACKS.keys
-            names.grep(Prism::SymbolNode).each do |name|
-              entry.callbacks << Callback.new(kind: CALLBACKS[node.name], name: Ast.literal(name), node: node,
-                                              path: path)
+          end
+        end
+
+        def note_line(node, entry, nesting, path)
+          if node.name == :include
+            # Ruby takes the last module of an `include` first.
+            return Ast.positional(node).reverse_each do |name|
+              entry.lines << Line.new(node, path, false, Constant.new(name.slice, nesting))
             end
           end
+          entry.lines << Line.new(node, path, false)
+          return unless node.name == :with_options && Ast.block?(node)
+
+          Ast.calls(node.block.body).each { |call| entry.lines << Line.new(call, path, true) }
         end
       end
 
@@ -164,26 +222,35 @@ module Cybertrain
         # Calls without a receiver whose name alone decides.
         BARE = {
           stale_when_importmap_changes: "importmap_etag",
-          protect_from_forgery: "csrf", wrap_parameters: "wrap_parameters", with_options: "with_options",
           render_to_string: "render_to_string", render_to_body: "render_to_string", send_file: "send_file",
           reset_session: "reset_session", no_store: "no_store", http_cache_forever: "no_store",
           permissions_policy: "policy_macro", content_security_policy_report_only: "policy_macro",
           polymorphic_path: "polymorphic", polymorphic_url: "polymorphic", url_for: "polymorphic",
-          main_app: "main_app", helpers: "helpers_proxy", view_context: "helpers_proxy", logger: "logger",
-          controller_name: "controller_name", helper: "helper_macro",
+          main_app: "main_app", helpers: "helpers_proxy", view_context: "helpers_proxy",
+          controller_name: "controller_name",
           set_page_and_extract_portion_from: "pagination", pagy: "pagination"
         }.freeze
 
         # Methods of `self.` an action sets the response with.
-        SELF_WRITES = { response_body: "response_body", status: "response_status", content_type: "response_status" }
-                      .freeze
+        SELF_WRITES = { response_body: "response_body", status: "response_status", content_type: "response_status",
+                        allow_forgery_protection: "allow_forgery_protection" }.freeze
 
         CALLBACKS = %i[before_action after_action around_action skip_before_action skip_after_action
                        skip_around_action prepend_before_action prepend_after_action prepend_around_action
                        append_before_action append_after_action append_around_action].freeze
-        # Declarations whose `only:` takes a bare Symbol, and those a rule of
-        # their own replaces whole.
-        ONLY_TAKES_ANY = %i[layout http_basic_authenticate_with content_security_policy with_options].freeze
+        CALLBACK_OPTIONS = %w[only except if unless raise prepend **].freeze
+        # The declarations whose blocks and lambdas gen makes methods of.
+        CLOSURES = (CALLBACKS + %i[rescue_from rate_limit allow_browser layout protect_from_forgery
+                                   skip_forgery_protection]).freeze
+        FORGERY_METHODS = %i[verify_authenticity_token handle_unverified_request protect_against_forgery?
+                             verified_request?].freeze
+        FORGERY_WITH = %w[exception null_session reset_session].freeze
+        FORGERY_CHECK = "verify_authenticity_token"
+        # What may answer, or read the session, before a check below it.
+        AHEAD = %i[before_action append_before_action prepend_before_action around_action append_around_action
+                   prepend_around_action rate_limit http_basic_authenticate_with allow_browser].freeze
+        # The methods a layout may be named after (ControllerValidation).
+        LAYOUT_READERS = %w[action_name controller_path].freeze
 
         REQUEST = {
           url: "url", original_url: "url", fullpath: "url", original_fullpath: "url", protocol: "url", scheme: "url",
@@ -237,9 +304,11 @@ module Cybertrain
         CONSTANTS = {
           "ActiveRecord::RecordNotFound" => "record_not_found", "ActiveRecord::RecordNotUnique" => "record_not_unique",
           "ActiveRecord::RecordInvalid" => "record_invalid",
-          "ActionController::ParameterMissing" => "parameter_missing",
           "ActiveSupport::TimeZone" => "time_zone", "ActionController::Live" => "live"
         }.freeze
+        # Those cybertrain/rails_names.rb defines.
+        OWN_ERRORS = /\AActionController::(BadRequest|InvalidAuthenticityToken|ParameterMissing|RoutingError|
+                                           TooManyRequests|UnknownFormat)\z/x
         HTTP_ERRORS = /\AAction(Controller|Dispatch)::([\w:]*Error|BadRequest|UnknownFormat|UnpermittedParameters|
                        InvalidAuthenticityToken|InvalidCrossOriginRequest|MethodNotAllowed|NotImplemented|
                        MissingFile)\z/x
@@ -271,6 +340,7 @@ module Cybertrain
             tree = @source.ruby(path) or next
             read_file(tree)
           end
+          read_chains
           @findings = @findings.each_with_index.sort_by { |f, i| [f.path, f.line, i] }.map(&:first)
         end
 
@@ -339,6 +409,80 @@ module Cybertrain
           [route.controller, *keys].uniq.any? { |key| @source.files("app/views/#{key}/#{route.action}.*").any? }
         end
 
+        # --- The callbacks of a class and its parents, played in order
+
+        def read_chains
+          found = {}.compare_by_identity
+          @index.controllers.each do |entry|
+            lines = @index.lines(entry)
+            repeated_skips(lines).each { |line| found[line.node] = ["repeated_skip", line] }
+            late = late_check(lines)
+            found[late.node] = ["forgery_place", late] if late
+          end
+          found.each_value do |rule, line|
+            hit("controllers.#{rule}", line.path, line.node) if line.path.start_with?("app/controllers/")
+          end
+        end
+
+        # The skips below one that took their callback out for every action.
+        def repeated_skips(lines)
+          gone = {}
+          lines.select do |line|
+            kind = line.node.name[/(before|after|around)_action\z/, 1]
+            names = Ast.positional(line.node).map { |name| Ast.literal(name) }
+            kind, names = "before", ["require_authentication"] if line.node.name == :allow_unauthenticated_access
+            next if kind.nil?
+
+            keys = names.map { |name| [kind, name] }
+            options = Ast.keywords(line.node)
+            next keys.each { |key| gone.delete(key) } && false unless skip?(line)
+
+            again = !line.maybe && !options["raise"].is_a?(Prism::FalseNode) && keys.any? { |key| gone.key?(key) }
+            keys.each { |key| gone[key] = true unless key[1] == FORGERY_CHECK } if !line.maybe && whole?(options)
+            again
+          end
+        end
+
+        def skip?(line) = line.node.name.start_with?("skip_") || line.node.name == :allow_unauthenticated_access
+
+        # Whether a skip is of every action; `if: nil` never applies.
+        def whole?(options)
+          (options.keys & %w[if unless **]).empty? && options.values_at("only", "except").all? { |value| none?(value) }
+        end
+
+        def none?(value) = value.nil? || value.is_a?(Prism::NilNode)
+
+        # The forgery check's line when it has a condition, runs below another
+        # callback and then lets the action run, as gen refuses it
+        # (CallbackScan.check_forgery_place).
+        def late_check(lines)
+          weak = false
+          ahead = false
+          late = nil
+          lines.each do |line|
+            options = Ast.keywords(line.node)
+            case line.node.name
+            when :protect_from_forgery
+              with = literal(options["with"])
+              weak = with != "exception" if with
+              next if line.maybe
+
+              late = (line if asks?(options) && ahead && !options["prepend"].is_a?(Prism::TrueNode))
+            when :skip_forgery_protection then late = nil if !line.maybe && whole?(options)
+            when *AHEAD then ahead = true unless forgery_check?(line.node)
+            end
+          end
+          late if weak
+        end
+
+        def forgery_check?(call) = Ast.positional(call).map { |name| Ast.literal(name) } == [FORGERY_CHECK]
+
+        def asks?(options)
+          options.values_at("if", "unless").any? do |value|
+            !none?(value) && !(value.is_a?(Prism::ArrayNode) && value.elements.empty?)
+          end
+        end
+
         # --- One file
 
         def read_file(tree)
@@ -351,11 +495,9 @@ module Cybertrain
           @judged = {}.compare_by_identity
           @calls.each { |call| @next[call.receiver] = call if call.receiver }
           nodes.grep(Prism::ClassNode).each { |node| read_class(node) }
-          entry = @index.controller(@path[%r{\Aapp/controllers/(.*)_controller\.rb\z}, 1])
-          repeated_callbacks(entry) if entry
           nodes.grep(Prism::DefNode).each { |node| read_def(node) }
           nodes.grep(Prism::RescueNode).each { |node| read_rescue(node) }
-          read_bodies(nodes)
+          nodes.grep(Prism::ModuleNode).each { |node| add("concern_shape", node) if node.name == :ClassMethods }
           read_constants(tree)
           @calls.each { |call| read_call(call) }
         end
@@ -364,36 +506,20 @@ module Cybertrain
           parent = node.superclass&.slice&.delete_prefix("::")
           case parent
           when nil then nil
-          when "ActionController::Base" then add("base", node)
-          when "ActionController::API", "ActionController::Metal" then add("api_base", node)
+          when "ActionController::Base", "ActionController::API" then nil
+          when "ActionController::Metal" then add("api_base", node)
           else
             add("foreign_base", node) if !@index.own?(parent) && parent.end_with?("Controller", "Base")
           end
         end
 
-        def repeated_callbacks(entry)
-          seen = @index.lineage(entry).drop(1).flat_map(&:callbacks).to_h { |c| [[c.kind, c.name], true] }
-          entry.callbacks.each do |callback|
-            key = [callback.kind, callback.name]
-            add("repeated_callback", callback.node, ":#{callback.name}") if seen[key] && callback.path == @path
-            seen[key] = true
-          end
-        end
-
         def read_def(node)
-          add("def_new", node) if node.name == :new && node.receiver.nil?
           add("url_options", node) if node.name == :default_url_options
+          add("forgery_method", node) if node.receiver.nil? && FORGERY_METHODS.include?(node.name)
           add("concern_shape", node) if node.name == :included && node.receiver.is_a?(Prism::SelfNode)
           supers = node.receiver ? [] : Ast.each(node.body).select { |n| super?(n) }
           supers.each { |n| add("super", n) }
           relations(node)
-          return unless node.parameters&.keyword_rest.is_a?(Prism::KeywordRestParameterNode)
-
-          passed = Ast.calls(node.body).any? do |call|
-            call.receiver.nil? && Ast.keywords(call).key?("**") &&
-              (CALLBACKS.include?(call.name) || call.name == :rate_limit)
-          end
-          add("macro_options", node) if passed
         end
 
         def super?(node) = node.is_a?(Prism::SuperNode) || node.is_a?(Prism::ForwardingSuperNode)
@@ -411,35 +537,6 @@ module Cybertrain
 
           add("error_record", node)
           node.exceptions.each { |e| @judged[e] = true }
-        end
-
-        # What several declarations of one class body say together.
-        def read_bodies(nodes)
-          nodes.each do |node|
-            next unless node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
-
-            add("concern_shape", node) if node.is_a?(Prism::ModuleNode) && node.name == :ClassMethods
-            calls = declarations(node.body)
-            calls.each { |call| limited(call) unless ONLY_TAKES_ANY.include?(call.name) }
-            after = calls.select { |call| call.name == :after_action }
-            add("after_action_order", after[1]) if after.size > 1
-            layouts = calls.select { |call| call.name == :layout }
-            add("layout_twice", layouts[1]) if layouts.size > 1
-          end
-        end
-
-        # The calls without a receiver in a class body, also inside a block
-        # such as `included do`, but in no method.
-        def declarations(body)
-          found = []
-          stack = [body]
-          while (node = stack.pop)
-            next if node.is_a?(Prism::DefNode) || node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
-
-            found << node if node.is_a?(Prism::CallNode) && node.receiver.nil?
-            stack.concat(node.compact_child_nodes.reverse)
-          end
-          found
         end
 
         # The last relation a method gives to an instance variable that some
@@ -496,6 +593,7 @@ module Cybertrain
           case name
           when "ActiveRecord::Base" then @next[node]&.name == :transaction ? "transaction" : "rails_constant"
           when "ActiveSupport::Concern" then nil
+          when OWN_ERRORS then nil
           when HTTP_ERRORS then "http_error"
           when DATABASE_ERRORS then "database_error"
           when RAILS then "rails_constant"
@@ -542,14 +640,21 @@ module Cybertrain
         def read_bare(call)
           options = Ast.keywords(call)
           add(BARE[call.name], call) if BARE.key?(call.name)
+          add("callback_block", call) if CLOSURES.include?(call.name) && closures(call, options).any? { |c| bound?(c) }
           case call.name
           when *CALLBACKS then callback(call, options)
+          when :rescue_from then add("callback_object", call) if call.block.is_a?(Prism::BlockArgumentNode)
+          when :protect_from_forgery then add("csrf", call) unless own_forgery?(options)
+          when :wrap_parameters
+            add("wrap_parameters", call) unless Ast.positional(call).first.is_a?(Prism::FalseNode)
+          when :helper then on_helper(call)
+          when :with_options then add("with_options", call) if Ast.block?(call) && !over_lines?(call.block)
           when :include then Ast.positional(call).each { |arg| included_module(arg) }
           when :included, :class_methods, :prepended then concern_block(call)
-          when :rescue_from then on_rescue_from(call, options)
-          when :rate_limit then on_rate_limit(call, options)
-          when :allow_browser
-            add("allow_browser", call) unless options["block"].nil? || options["block"].is_a?(Prism::SymbolNode)
+          when :rate_limit
+            add("rate_limit_option", call) unless [nil, "cache", "memory"].include?(literal(options["store"]))
+            asked = options.values_at("by", "with", "if", "unless").compact
+            add("rate_limit_method", call) unless asked.all? { |value| method_or_closure?(value) }
           when :helper_method then on_helper_method(call)
           when :layout then on_layout(call, options)
           when :etag then add("etag_block", call) if call.block
@@ -567,33 +672,95 @@ module Cybertrain
           end
         end
 
-        # A macro of the application passes `only:` on, so it counts as well.
-        def limited(call)
-          options = Ast.keywords(call)
-          values = [options["only"], options["except"]]
-          add("bare_only", call) if values.any?(Prism::SymbolNode)
-          strings = values.any? do |value|
-            value.is_a?(Prism::StringNode) || (value.is_a?(Prism::ArrayNode) && value.elements.any?(Prism::StringNode))
-          end
-          add("string_only", call) if strings
-        end
-
         def callback(call, options)
           names = Ast.positional(call)
-          if call.name == :skip_before_action && Ast.literal(names.first) == "verify_authenticity_token"
-            return add("csrf_skip", call)
-          end
-          return add("around_action", call) if call.name.end_with?("around_action")
+          symbols, others = names.partition { |name| name.is_a?(Prism::SymbolNode) }
+          add("callback_object", call) if others.any? { |name| !closure?(name) } ||
+                                          call.block.is_a?(Prism::BlockArgumentNode)
+          asked = options.values_at("if", "unless").compact
+          add("callback_condition", call) unless asked.all? { |value| condition?(value) }
+          add("callback_option", call) if (options.keys - CALLBACK_OPTIONS).any?
+          return if options["raise"].is_a?(Prism::FalseNode)
 
-          add("prepend_callback", call) if call.name.start_with?("prepend_", "append_")
-          add("several_callbacks", call) if names.size > 1
-          add("callback_condition", call) if options["if"] || options["unless"]
-          add("callback_block", call) if Ast.block?(call) && call.block.parameters.nil?
-          add("callback_object", call) if names.any? { |name| !name.is_a?(Prism::SymbolNode) }
-          add("callback_option", call) if (options.keys - %w[only except if unless **]).any?
-          unknown = names.grep(Prism::SymbolNode).reject { |name| @index.all_methods.key?(Ast.literal(name).to_sym) }
-          unknown.each { |name| add("unknown_callback", call, ":#{Ast.literal(name)}") }
+          symbols.map { |name| Ast.literal(name) }.each do |name|
+            known = name == FORGERY_CHECK || @index.all_methods.key?(name.to_sym)
+            add("unknown_callback", call, ":#{name}") unless known
+          end
         end
+
+        def condition?(value)
+          return value.elements.all? { |each| condition?(each) } if value.is_a?(Prism::ArrayNode)
+
+          method_or_closure?(value)
+        end
+
+        def method_or_closure?(value)
+          value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::NilNode) || closure?(value)
+        end
+
+        # gen reads the block a line at a time.
+        def over_lines?(block)
+          return true if block.body.nil?
+
+          first = block.body.location
+          block.opening_loc.start_line < first.start_line && first.end_line < block.closing_loc.start_line
+        end
+
+        def on_helper(call)
+          add("helper_macro", call) if Ast.block?(call)
+          Ast.positional(call).each do |arg|
+            next unless arg.is_a?(Prism::ConstantReadNode) || arg.is_a?(Prism::ConstantPathNode)
+
+            name = arg.slice.delete_prefix("::")
+            add("helper_module", call, name) unless @index.within?(name)
+          end
+        end
+
+        # `-> { }`, `lambda { }`, `proc { }` and `Proc.new { }`.
+        def closure?(node)
+          return true if node.is_a?(Prism::LambdaNode)
+          return false unless node.is_a?(Prism::CallNode) && Ast.block?(node)
+
+          node.receiver ? node.slice.match?(/\A(::)?Proc\.new\b/) : %i[lambda proc].include?(node.name)
+        end
+
+        # The LambdaNodes and BlockNodes a declaration is given.
+        def closures(call, options)
+          given = Ast.positional(call) + options.values
+          given = given.flat_map { |value| value.is_a?(Prism::ArrayNode) ? value.elements : [value] }
+          found = given.select { |value| closure?(value) }.map { |c| c.is_a?(Prism::CallNode) ? c.block : c }
+          Ast.block?(call) ? [*found, call.block] : found
+        end
+
+        # Whether a method cannot stand in for +closure+: it leaves its
+        # parameter unnamed (`it` is a call to Prism before Ruby 3.4), or reads
+        # a local variable of the code around it.
+        def bound?(closure)
+          given = closure.parameters
+          return true unless given.nil? || given.is_a?(Prism::BlockParametersNode)
+
+          outer?(closure.body, 0) || outer?(given, 0)
+        end
+
+        def outer?(node, depth)
+          return false if node.nil?
+          return true if depth.zero? && node.is_a?(Prism::CallNode) && node.name == :it && node.variable_call?
+          return true if node.respond_to?(:depth) && node.depth > depth
+          return false if node.is_a?(Prism::DefNode) || node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
+
+          inside = node.is_a?(Prism::BlockNode) || node.is_a?(Prism::LambdaNode) ? depth + 1 : depth
+          node.compact_child_nodes.any? { |child| outer?(child, inside) }
+        end
+
+        def own_forgery?(options)
+          with = options["with"]
+          (with.nil? || with.is_a?(Prism::NilNode) || FORGERY_WITH.include?(literal(with))) &&
+            [nil, "session"].include?(literal(options["store"])) &&
+            (options.keys - %w[with store only except if unless prepend **]).empty?
+        end
+
+        # The text of a Symbol, nil without a value, false for anything else.
+        def literal(node) = node.nil? ? nil : node.is_a?(Prism::SymbolNode) && Ast.literal(node)
 
         def included_module(arg)
           name = arg.slice.delete_prefix("::")
@@ -616,21 +783,7 @@ module Cybertrain
           add("concern_shape", call) if call.block.opening == "{" || one_line || call.name == :prepended
         end
 
-        def on_rescue_from(call, options)
-          add("rescue_several", call) if Ast.positional(call).size > 1
-          block = call.block
-          required = block.parameters.parameters&.requireds.to_a.size if Ast.block?(call) && named_parameters?(block)
-          short = Ast.block?(call) && required.to_i < 2
-          add("rescue_block", call) if short || options["with"].is_a?(Prism::LambdaNode)
-        end
-
         def named_parameters?(block) = block.parameters.is_a?(Prism::BlockParametersNode)
-
-        def on_rate_limit(call, options)
-          given = options.values_at("by", "with", "if", "unless").compact.grep_v(Prism::NilNode)
-          add("rate_limit_lambda", call) unless given.all?(Prism::SymbolNode)
-          add("rate_limit_option", call) if options["store"] || options["scope"]
-        end
 
         def on_helper_method(call)
           Ast.positional(call).grep(Prism::SymbolNode).map { |name| Ast.literal(name) }.each do |name|
@@ -645,8 +798,22 @@ module Cybertrain
 
         def on_layout(call, options)
           value = Ast.positional(call).first
-          plain = value.is_a?(Prism::StringNode) || value.is_a?(Prism::SymbolNode) || value.is_a?(Prism::FalseNode)
-          add("layout_value", call) if (value && !plain) || options["if"] || options["unless"]
+          plain = case value
+                  when nil, Prism::StringNode, Prism::SymbolNode, Prism::FalseNode, Prism::NilNode then true
+                  else closure?(value)
+                  end
+          lists = options.values_at("only", "except").compact
+          name = value.is_a?(Prism::SymbolNode) ? Ast.literal(value) : nil
+          known = name.nil? || LAYOUT_READERS.include?(name) || defined_name?(name)
+          add("layout_method", call, ":#{name}") unless known
+          add("layout_value", call) if !plain || options["if"] || options["unless"] || !lists.all? { |v| symbols?(v) }
+        end
+
+        def defined_name?(name) = @index.all_methods.key?(name.to_sym) || @index.made_methods.key?(name)
+
+        def symbols?(node)
+          list = node.is_a?(Prism::ArrayNode) ? node.elements : [node]
+          list.all? { |each| each.is_a?(Prism::SymbolNode) || each.is_a?(Prism::SplatNode) }
         end
 
         # --- Answers
@@ -844,8 +1011,9 @@ module Cybertrain
         end
 
         def rails(call)
-          rule = { logger: "logger", cache: "cache", env: "rails_env" }.fetch(call.name, "rails_object")
-          add(rule, call)
+          return if %i[env logger].include?(call.name)
+
+          add(call.name == :cache ? "cache" : "rails_object", call)
         end
 
         def params(call)

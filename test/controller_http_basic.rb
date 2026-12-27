@@ -150,10 +150,10 @@ end
 test "skip_after_action leaves out a named after callback for the actions given" do
   AFTER_LOG.clear
   client.get("/logged")
-  assert_equal ["named", "block"], AFTER_LOG
+  assert_equal ["block", "named"], AFTER_LOG
   AFTER_LOG.clear
   client.get("/quiet")
-  assert_equal ["named", "block"], AFTER_LOG
+  assert_equal ["block", "named"], AFTER_LOG
   AFTER_LOG.clear
   client.get("/quiet/health")
   assert_equal ["block"], AFTER_LOG

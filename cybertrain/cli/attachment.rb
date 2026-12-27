@@ -199,7 +199,7 @@ module Cybertrain
         # Read the actual ancestry rather than inferring policy from the child.
         parent = "ApplicationController"
         seen = Array.new(0) { "" }
-        while safe && parent != "Cybertrain::Controller"
+        while safe && parent != "Cybertrain::Controller" && parent != "ActionController::Base"
           path = File.join(root, "app/controllers/#{Inflector.underscore(parent)}.rb")
           if seen.include?(parent) || !File.file?(path)
             safe = false

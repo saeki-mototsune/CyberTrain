@@ -53,6 +53,15 @@ module Cybertrain
     # message as plain text.
     # @api public
     class ParameterMissing < StandardError
+      # @return [String] the key that is missing
+      # @api public
+      attr_reader :param
+
+      # @api private
+      def initialize(message, param = "")
+        @param = param
+        super(message)
+      end
     end
 
     # The file a form sent under `key` for an attachment: the uploaded file,
@@ -124,7 +133,7 @@ module Cybertrain
       k = Key.string_of(key)
       child = @children[k]
       if child.nil? || child.empty?
-        raise ParameterMissing, "param is missing or the value is empty: #{k}"
+        raise ParameterMissing.new("param is missing or the value is empty: #{k}", k)
       end
       child
     end
@@ -234,7 +243,7 @@ module Cybertrain
     # local first, NOTES rule 58).
     def self.expect_missing!(k)
       msg = "param is missing or the value is empty or invalid: #{k}"
-      raise ParameterMissing, msg
+      raise ParameterMissing.new(msg, k.to_s)
     end
 
     # Whether this level is a form's list of records

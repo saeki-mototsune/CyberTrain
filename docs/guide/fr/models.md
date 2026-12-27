@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 76e5151f8004cee3cb5e67fae085f5b40177e4ea191af068a4259a16f4548429
+source_sha256: 41bb6bd8babe2f5dc1bf1f2178bee679a7ec1deaa5f1528b45d79f99d2acb4fb
 ---
 # Modèles et base de données
 
@@ -1012,7 +1012,7 @@ Ce qui diffère de Rails :
 
 - Le verrouillage est décidé par `cybertrain gen` à partir de db/schema.rb et du fichier du modèle : lancez-le après avoir ajouté la colonne (comme après toute migration). Une colonne de verrou non entière, ou un `self.locking_column` qui ne nomme aucune colonne, y est refusé. `lock_optimistically = false` n'est pas disponible.
 - SQLite n'a pas de `FOR UPDATE` : `lock` et `lock!` n'y ajoutent rien au SQL, comme l'adaptateur SQLite de Rails. À la place, `with_lock` commence sa transaction par `BEGIN IMMEDIATE`, si bien que les autres écritures attendent sa fin : c'est toute la base qui est verrouillée, pas une ligne.
-- Un `StaleObjectError` non rattrapé donne une 500, comme `RecordNotFound` (Rails répond 409 Conflict) ; utilisez `rescue_from Cybertrain::StaleObjectError` pour répondre autrement.
+- Un `StaleObjectError` non rattrapé donne une 409 Conflict, comme dans Rails ; utilisez `rescue_from Cybertrain::StaleObjectError` pour répondre autrement.
 - `with_lock` ne prend aucun argument&nbsp;: ni options de transaction, ni clause (pour une clause, appelez `lock!("FOR SHARE")` dans une transaction).
 
 ## Validations

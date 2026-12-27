@@ -266,6 +266,21 @@ test "what no routed action surely runs: warnings, and errors once one does" do
     assert_equal [call, [[rule, "warning"]]], [call, severities(tags(INDEX + made, strict))]
     assert_equal [call, [[rule, "error"]]], [call, severities(tags("  before_action :answer_gone\n#{INDEX}#{made}", strict))]
     assert_equal [call, [[rule, "error"]]], [call, severities(tags("  before_action { #{call} }\n#{INDEX}", strict))]
+    ["around_action :admin?, :answer_gone", "prepend_before_action(:admin?, if: :answer_gone)",
+     "with_options only: :index do\n    after_action :answer_gone\n  end"].each do |line|
+      assert_equal [line, call, [[rule, "error"]]], [line, call, severities(tags("  #{line}\n#{INDEX}#{made}", strict))]
+    end
+  end
+end
+
+test "a method that a skipped callback names is no longer surely run" do
+  made = "  def answer_gone\n    render :gone\n  end\n"
+  { "skip_before_action :answer_gone" => "warning", "skip_before_action :answer_gone, only: []" => "error",
+    "skip_before_action :answer_gone, only: :index" => "warning", "skip_before_action :answer_gone, except: :index" => "error",
+    "skip_before_action :answer_gone, if: :admin?" => "warning",
+    "skip_before_action :answer_gone\n  before_action :answer_gone" => "error" }.each do |line, severity|
+    found = severities(tags("  before_action :answer_gone\n  #{line}\n#{INDEX}#{made}"))
+    assert_equal [line, [["render-missing-template", severity]]], [line, found]
   end
 end
 

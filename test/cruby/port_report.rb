@@ -101,20 +101,22 @@ class PortReportTest < Cybertrain::Test::Case
           Rails.application.name
           Rails.error.report(1) if defined?(Rails::Console)
           [Rails.env.test?, Rails.root.join("x")]
-          Order.find(1)
+          Rails.logger.info(Rails.env)
+          raise ActionController::RoutingError, "gone"
         rescue ActiveRecord::RecordNotUnique
           ActionPack::Token.new
         end
       end
     RUBY
     app("app/jobs/sync_job.rb" => job, "lib/size.rb" => "class Size\n  extend ActiveSupport::Concern\nend\n",
+        "app/controllers/pay_controller.rb" => "class PayController < ActionController::API\nend\n",
         "lib/action_pack/token.rb" => "module ActionPack\n  class Token\n  end\nend\n") do |root|
       report = JSON.parse(port("--report", root, "--json")[0])
       found = report["findings"].select { |entry| entry["rule"] == "ruby.rails_name" }
       assert_equal [["app/jobs/sync_job.rb", 3, "Rails.application.name"],
                     ["app/jobs/sync_job.rb", 4, "Rails.error.report"],
-                    ["app/jobs/sync_job.rb", 5, "Rails.env.test?"],
-                    ["app/jobs/sync_job.rb", 7, "ActiveRecord::RecordNotUnique"]],
+                    ["app/jobs/sync_job.rb", 5, "Rails.root.join"],
+                    ["app/jobs/sync_job.rb", 8, "ActiveRecord::RecordNotUnique"]],
                    found.map { |entry| entry.values_at("path", "line", "text") }
       lines = report["findings"].map { |entry| entry.values_at("path", "line") }
       assert_equal found.size, found.count { |entry| lines.count(entry.values_at("path", "line")) == 1 }

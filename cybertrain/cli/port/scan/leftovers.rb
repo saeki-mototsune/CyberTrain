@@ -1,5 +1,6 @@
 require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/rules/ruby"
+require "cybertrain/cli/port/scan/controllers"
 
 module Cybertrain
   module CLI
@@ -14,6 +15,8 @@ module Cybertrain
         # What the framework defines under Rails' names.
         DEFINED = %w[ActiveSupport::Concern ActiveSupport::TestCase ActionDispatch::IntegrationTest
                      ActionDispatch::SystemTestCase ActionMailer::TestCase ActionView::TestCase].freeze
+        # What `Rails` answers here too.
+        ANSWERS = %i[env logger].freeze
         # How many calls after the constant the text names (`Rails.application.name`).
         CALLS = 2
 
@@ -50,20 +53,29 @@ module Cybertrain
           case node
           when nil, Prism::DefinedNode then return
           when Prism::ConstantReadNode, Prism::ConstantPathNode then return constant(node, around)
-          when Prism::ClassNode then return [node.superclass, node.body].each { |part| walk(part, [*around, node]) }
+          when Prism::ClassNode then return [parent(node), node.body].each { |part| walk(part, [*around, node]) }
+          when Prism::CallNode
+            return walk(node.arguments, [*around, node]) if ANSWERS.include?(node.name) && Ast.receiver(node) == "Rails"
           when Prism::ModuleNode then return walk(node.body, [*around, node])
           end
           node.compact_child_nodes.each { |child| walk(child, [*around, node]) }
         end
 
+        # The class a ClassNode inherits from, nil for one that exists here.
+        def parent(node)
+          node.superclass unless %w[ActionController::Base ActionController::API].include?(node.superclass&.slice)
+        end
+
         def constant(node, around)
           name = node.slice.delete_prefix("::")
           place = [@path, node.location.start_line]
-          return if @told.key?(place) || !name.match?(RAILS) || DEFINED.include?(name) || own?(name)
+          return if @told.key?(place) || !name.match?(RAILS) || exists?(name) || own?(name)
 
           @told[place] = true
           hit("ruby.rails_name", @path, node, phrase(node, around))
         end
+
+        def exists?(name) = DEFINED.include?(name) || name.match?(ControllerScan::OWN_ERRORS)
 
         def own?(name)
           parts = name.split("::")

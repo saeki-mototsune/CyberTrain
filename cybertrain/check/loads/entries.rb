@@ -22,7 +22,7 @@ module Cybertrain
 
         def run
           @routed.all.each do |controller|
-            controller.routes.uniq { |spec| [spec.method_name, spec.action] }.each { |spec| action(controller, spec) }
+            controller.routes.uniq(&:action).each { |spec| action(controller, spec) }
           end
           @loads.action = nil
           mailers
@@ -35,12 +35,14 @@ module Cybertrain
 
         def action(controller, spec)
           chain = controller.chain
-          method = chain.method(spec.method_name)
+          method = controller.action_method(spec)
           callbacks = @routed.callbacks(controller)
           @loads.action = "#{controller.name}##{spec.action}"
           code.as(controller.owner) do
             frame = Code::Frame.new(NONE, controller.owner, false, {}, {}, nil, nil, [], 0, controller.path)
-            before = callbacks.select { |callback| callback.kind == :before && callback.applies?(spec.action) }
+            before = callbacks.select do |callback|
+              %i[before around].include?(callback.kind) && callback.applies?(spec.action)
+            end
             before.reject! { |callback| @routed.skipped?(controller, callback, spec.action) }
             before.filter_map { |callback| chain.method(callback.name) }
                   .each { |each| callback(controller, each, frame) }

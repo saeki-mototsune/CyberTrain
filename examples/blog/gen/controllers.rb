@@ -110,6 +110,8 @@ class ArticlesController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class CommentsController < ApplicationController
@@ -150,6 +152,8 @@ class PasswordsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class SessionsController < ApplicationController
@@ -163,6 +167,8 @@ class SessionsController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 class SetupController < ApplicationController
@@ -176,6 +182,8 @@ class SetupController < ApplicationController
     else super
     end
   end
+
+  def new_action = self.new
 end
 
 require "cybertrain/jobs_page"
@@ -184,6 +192,8 @@ require "cybertrain/jobs_page"
 # rows in Cybertrain::JobsPage, in the application's layout, behind its
 # before_action and CSRF protection.
 class CybertrainJobsController < ApplicationController
+  # Whatever ApplicationController says of the CSRF check, these buttons have it.
+  protect_from_forgery with: :exception
   # jobs_page's skip_before_action: (config/routes.rb): require_authentication
   # does not run here, so :require_admin alone decides who sees the page.
   skip_before_action :require_authentication

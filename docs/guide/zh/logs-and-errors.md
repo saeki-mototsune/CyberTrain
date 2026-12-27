@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用写入日志的内容（级别、JSON 行、请求 ID、标签），以及异常如何送达订阅者和错误收集服务。"
-source_sha256: 903185551a4bb10c2a8c64fb2a34093b708e2d736a3625acf7c301789ede98eb
+source_sha256: 94c17f07c87a1ca2a931bc1c5c7fdad2f02f03af2e53bc5de76795e4f49e8421
 ---
 # 日志与错误报告
 
@@ -17,7 +17,7 @@ source_sha256: 903185551a4bb10c2a8c64fb2a34093b708e2d736a3625acf7c301789ede98eb
 2026-11-14T09:30:02.410Z WARN [feed:prices] WebSocket "prices" silent for 60s; reconnecting
 ```
 
-一行依次是精确到毫秒的 UTC 时间（在测试中它跟随 `travel_to`）、大写的级别、方括号中的标签和消息。`Cybertrain.logger` 有 `debug`、`info`、`warn`、`error` 和 `fatal`，每个都接受一个 String。多个线程的行永远不会混在一起：每一行都先完整构建，再在只为这一次写入而持有的锁下用一次 write 写出。写入失败（管道已关闭）时丢弃这一行；记录日志永远不会向调用方抛出异常。读取标准输出的一方停止读取时（管道已满），所有记录日志的线程都会阻塞，直到它再次读取，所以请保持日志收集器运行。
+一行依次是精确到毫秒的 UTC 时间（在测试中它跟随 `travel_to`）、大写的级别、方括号中的标签和消息。`Cybertrain.logger` 有 `debug`、`info`、`warn`、`error` 和 `fatal`，每个都接受一个 String，或一个给出它的块，块只在该级别会写出时运行：`Cybertrain.logger.debug { report.inspect }`。`debug?` 到 `fatal?` 回答该级别是否写出。多个线程的行永远不会混在一起：每一行都先完整构建，再在只为这一次写入而持有的锁下用一次 write 写出。写入失败（管道已关闭）时丢弃这一行；记录日志永远不会向调用方抛出异常。读取标准输出的一方停止读取时（管道已满），所有记录日志的线程都会阻塞，直到它再次读取，所以请保持日志收集器运行。
 
 **一个事件一行。** 消息或标签中的换行写成两个字符 `\n`，回车写成 `\r`，所以多行的消息或伪造的消息无法另起一行：`Cybertrain.logger.info("ok\n2026-11-11T12:00:00.000Z ERROR fake")` 写出一行：
 

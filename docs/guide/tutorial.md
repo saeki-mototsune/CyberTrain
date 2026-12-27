@@ -173,18 +173,11 @@ run gen` writes both digested into `public/assets/`, which is git-ignored
 line of the tree is the Kamal setup of
 [step 19](advanced-tutorial.md#ship).
 
-`ApplicationController` starts like this, so a missing record maps to a 404
-through `rescue_from`:
+`ApplicationController` starts empty. A missing record answers 404 with
+`public/404.html`, as in Rails:
 
 ```ruby app/controllers/application_controller.rb
 class ApplicationController < Cybertrain::Controller
-  rescue_from Cybertrain::RecordNotFound, with: :record_not_found
-
-  private
-
-  def record_not_found
-    render plain: "Not Found", status: :not_found
-  end
 end
 ```
 
@@ -273,8 +266,7 @@ cybertrain db migrate
 ## The ArticlesController
 
 > [!WHY]
-> Full CRUD, Rails-shaped down to strong params and flash-then-redirect,
-> except for two things Spinel forces everywhere.
+> Full CRUD, Rails-shaped down to strong params and flash-then-redirect.
 
 ```ruby app/controllers/articles_controller.rb
 # app/controllers/articles_controller.rb (index/show/edit are as plain as
@@ -282,7 +274,7 @@ cybertrain db migrate
 class ArticlesController < ApplicationController
   before_action :set_article, only: [:show, :edit, :update, :destroy]
 
-  def new_action   # the `new` action: the generated routes call new_action
+  def new
     @article = Article.new
   end
 
@@ -308,24 +300,15 @@ class ArticlesController < ApplicationController
 end
 ```
 
-> [!RULE] new_action
-> ### `new_action`, not `new`
->
-> The `new` action is written `new_action`: the generated routes call it by
-> that name. The rename was made when Spinel was recorded as unable to compile
-> an instance method named `new` beside `ArticlesController.new(ctx)`; reduced
-> programs of that shape compile on the pinned release, and the name stays as
-> the API. The route `GET /articles/new` still maps to it; you only rename the
-> method. The view is still `new.html.erb` and `render :new` is unchanged.
-
 > [!RULE] Spinel rule: callbacks
-> ### Callbacks take the controller explicitly
+> ### A callback's block becomes a method
 >
-> A block callback receives the controller (or the record) as an argument:
-> `before_action { |c| c.do_thing }`, not `before_action { do_thing }`. Rails
-> runs the block as the controller with `instance_exec`; under Spinel an
-> `@article` in such a block would read nil, without an error. Actions
-> and callbacks are called by their literal name, never `send`.
+> `before_action { head :forbidden }` runs as the controller, as in Rails: `spin
+> run gen` writes the block as a method of it. So the block cannot read a local
+> variable of the code around it. A model's callback takes the record instead,
+> `before_save { |article| article.normalize }`: under Spinel an `@title` in
+> such a block would read nil, without an error. Actions and callbacks are
+> called by their literal name, never `send`.
 
 The scaffold writes the full controller with `index`, `show`, `edit`, `update`
 and `destroy` too; the excerpt above omits them. In `index`,

@@ -93,6 +93,16 @@ module Cybertrain
       @secure = secure
     end
 
+    # A jar without cookies whose writes are sent nowhere, with this one's
+    # keys (Controller#null_session__forgery).
+    # @return [CookieJar]
+    # @api private
+    def emptied
+      none = { "" => "" }
+      none.delete("")
+      CookieJar.new(none, Response.new, signed_key: @signed_key, encrypted_key: @encrypted_key, secure: @secure)
+    end
+
     # The cookie's value as the request sent it (or as this request wrote
     # it), nil when there is none.
     # @param name [String, Symbol]
