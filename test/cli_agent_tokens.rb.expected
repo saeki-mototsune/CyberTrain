@@ -1334,8 +1334,8 @@ manual  app/controllers/concerns/authentication.rb: the place for these lines is
      @current_session = nil
      @current_user = nil
 +    return resume_agent if agent_request?
-     id = session[:session_id]
-     return nil if id.nil? || id.empty? || id.size > 18
+     id = session[:session_id].to_s
+     return nil if id.empty? || id.size > 18
  
 @@ -67,6 +68,23 @@
      found.update_columns(last_active_at: Time.current) if now - active >= 60
@@ -1724,8 +1724,8 @@ manual  app/controllers/concerns/authentication.rb: there is no such file: add t
      @current_session = nil
      @current_user = nil
 +    return resume_agent if agent_request?
-     id = session[:session_id]
-     return nil if id.nil? || id.empty? || id.size > 18
+     id = session[:session_id].to_s
+     return nil if id.empty? || id.size > 18
  
 @@ -67,6 +68,23 @@
      found.update_columns(last_active_at: Time.current) if now - active >= 60

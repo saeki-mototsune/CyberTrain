@@ -4,13 +4,17 @@ require "cybertrain/generator/source_view"
 
 module Cybertrain
   module Gen
-    # The lines written for what `request.format` answered before D266, a
-    # Symbol: it is an object now, equal to a Symbol on its right and to
-    # none on its left, so `case request.format when :json` goes to its else
-    # without a word. gen refuses the three shapes that do. (Rails' answers
-    # alike.)
+    # The lines written for what `request.format` and the session answered
+    # before D266. The format was a Symbol: it is an object now, equal to a
+    # Symbol on its right and to none on its left, so `case request.format
+    # when :json` goes to its else without a word (in Rails too). A session
+    # value was a String: the generated concern of 0.6 asks the Session row's
+    # id whether it is `empty?`, which would answer every signed-in request
+    # with a 500. gen refuses them.
     module AnswerScan
       FORMAT = "request.format"
+      SESSION_ID = "session[:session_id]"
+      HELD_ID = /\A(\w+)\s*=\s*session\[:session_id\]\z/
       CASED = /\bcase\s+request\.format\s*(?:;|\bwhen\b|\z)/
       TURNED = /:\w+\s*[!=]=\s*request\.format(?:[^\w.&]|\z)/
       LISTED = /\binclude\?\(\s*request\.format\s*\)/
@@ -26,10 +30,12 @@ module Cybertrain
       end
 
       def self.check_source(file, source)
-        return nil unless source.include?(FORMAT)
+        return nil unless source.include?(FORMAT) || source.include?(SESSION_ID)
 
-        SourceView.of(file, source).codes.each_with_index do |code, n|
+        codes = SourceView.of(file, source).codes
+        codes.each_with_index do |code, n|
           says = refusal(code.strip)
+          says = id_refusal(code.strip, codes[n + 1].to_s) if says == ""
           raise ArgumentError, "#{file}:#{n + 1}: #{says}" unless says == ""
         end
         nil
@@ -41,6 +47,18 @@ module Cybertrain
         return "#{SAYS} no list of Symbols includes it: write request.format.to_sym there" if code.match?(LISTED)
 
         ""
+      end
+
+      # The two lines of the concern: the id, and its check.
+      def self.id_refusal(code, following)
+        m = code.match(HELD_ID)
+        return "" if m.nil?
+
+        name = m[1].to_s
+        return "" unless " #{following}".include?(" #{name}.empty?")
+
+        "#{SESSION_ID} answers the Integer that was stored now, and an Integer has no empty?: " \
+          "write #{name} = #{SESSION_ID}.to_s"
       end
     end
   end

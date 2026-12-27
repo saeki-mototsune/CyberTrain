@@ -2,6 +2,7 @@ ok   a name asked of the value params.expect answers is refused (D266)
 ok   what params.expect may be asked for is left alone
 ok   ExpectScan reads the concerns and the other code of app/
 ok   a request.format read as the Symbol it was is refused (D266)
+ok   the sign-in check of a concern generated before D266 is refused
 ok   require, expect and permit alone are read, with lists and nested levels
 ok   names may be Strings or %i[...], and the level may be nested(:key)
 ok   expect(key: []) is a list at the top level, as Params#expect answers it
@@ -38,4 +39,4 @@ ok   a callback that hands params on whole is refused for create and update with
 ok   send and alias_method with Strings are refused as with Symbols
 ok   a value read by its key is no longer the permitted attributes
 ok   a method that takes names from a permitted nested level is refused, one on a scalar or a list is not
-40 tests, 282 assertions, 0 failures
+41 tests, 287 assertions, 0 failures

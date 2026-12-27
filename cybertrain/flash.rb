@@ -97,7 +97,7 @@ module Cybertrain
     def self.load(session)
       flash = Flash.new
       raw = session.flash_payload
-      unless raw.nil?
+      unless raw.empty?
         begin
           parsed = JSON.parse(raw)
           case parsed

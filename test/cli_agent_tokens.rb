@@ -104,7 +104,7 @@ end
 
 test "it adds its lines to the authentication's files" do
   concern = read("shop/#{CONCERN}")
-  assert_includes concern, "    @current_session = nil\n    @current_user = nil\n    return resume_agent if agent_request?\n    id = session[:session_id]\n"
+  assert_includes concern, "    @current_session = nil\n    @current_user = nil\n    return resume_agent if agent_request?\n    id = session[:session_id].to_s\n"
   assert_includes concern, "    @current_user = user\n    nil\n  end\n\n  # A program's request with a user's token"
   assert_includes concern, "  def resume_agent\n    user = User.find_by(id: agent_user_id)\n    if user.nil?\n      head :forbidden\n    else\n" \
                            "      @current_user = user\n    end\n    nil\n  end\n\n  # Sends a visitor to the sign-in page"
@@ -208,7 +208,7 @@ test "a file whose place is gone is left alone, its diff printed and the command
   # Added by hand, in the method and the class they belong to: done.
   edits = Cybertrain::CLI::AgentTokenEdits
   File.write("gone/#{USER_MODEL}", edits.edit(USER_MODEL, model.sub("class Person\n", "class User\n")))
-  File.write("gone/#{CONCERN}", concern.sub("    id = session[:session_id]\n", "    return resume_agent if agent_request? # agents\n    id = session[:session_id]\n"))
+  File.write("gone/#{CONCERN}", concern.sub("    id = session[:session_id].to_s\n", "    return resume_agent if agent_request? # agents\n    id = session[:session_id].to_s\n"))
   assert_equal [], generate("gone").blocked
   assert_equal 0, command_status("gone", ["agent_tokens"])
 end
@@ -247,7 +247,7 @@ test "lines go into the module, class and method they belong to, wherever else t
   refute mine == other + source
   edited = edits.edit(CONCERN, mine)
   assert edited.start_with?(other)
-  assert_includes edited, "    @current_session = nil\n    @current_user = nil\n    return resume_agent if agent_request?\n    id = session[:session_id]\n"
+  assert_includes edited, "    @current_session = nil\n    @current_user = nil\n    return resume_agent if agent_request?\n    id = session[:session_id].to_s\n"
   assert_equal 2, edited.split("  def resume_agent\n").size - 1
   assert_equal edited, edits.edit(CONCERN, edited)
 

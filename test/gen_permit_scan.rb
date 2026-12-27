@@ -168,6 +168,16 @@ test "a request.format read as the Symbol it was is refused (D266)" do
   end
 end
 
+test "the sign-in check of a concern generated before D266 is refused" do
+  old = "id = session[:session_id]\n    return nil if id.nil? || id.empty? || id.size > 18"
+  assert_equal "app/controllers/x.rb:3: session[:session_id] answers the Integer that was stored now, and an Integer " \
+               "has no empty?: write id = session[:session_id].to_s", answer_refusal(old)
+  ["id = session[:session_id].to_s\n    return nil if id.empty? || id.size > 18", "id = session[:session_id]\n    find(id)",
+   "id = session[:token]\n    return nil if id.empty?", "id = session[:session_id]\n    return if ids.empty?"].each do |lines|
+    assert_equal "", answer_refusal(lines)
+  end
+end
+
 test "require, expect and permit alone are read, with lists and nested levels" do
   assert_equal "post: title body", params_of("params.require(:post).permit(:title, :body)")
   assert_equal "post: title body", params_of("params.expect(post: [:title, :body])")

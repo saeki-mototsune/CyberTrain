@@ -2,17 +2,21 @@ require "cybertrain/crypto"
 require "cybertrain/encryptor"
 require "base64"
 require "json"
+require "securerandom"
 require "cybertrain/key"
 
 module Cybertrain
-  # A cookie-store session: a flat Hash<String,String> that round-trips
-  # through an encrypted, base64-encoded cookie value. Design D8 restricts
-  # values to String -- there is no marshalling format to smuggle other
-  # types through, so nothing else needs to be ruled out at the type level.
+  # A cookie-store session: names and values that round-trip as JSON through
+  # an encrypted, base64-encoded cookie value. JSON has no form for an
+  # object, so none can be smuggled through it (docs/design.md D8, D266).
   #
-  # {Controller#session} in an action. Keys and values are Strings (a
-  # Symbol key is its name; a value is stored as `value.to_s`, so
-  # `session[:user_id] = 5` reads back as `"5"`).
+  # {Controller#session} in an action. A key is a String or a Symbol (its
+  # name). A value keeps its type, as in Rails with the JSON serializer:
+  # `session[:user_id] = 5` reads back as `5`, and so do a Float, true,
+  # false, a String, an Array and a Hash. A Symbol reads back as a String, a
+  # Hash of Symbol keys has String keys from the next request on, nil is
+  # not kept, and any other object is stored as its `to_s`. A session
+  # written before 0.7 reads back as the Strings it holds.
   #
   # The cookie is encrypted and authenticated with AES-256-GCM (as Rails'
   # cookie store), under a key derived from
@@ -30,9 +34,14 @@ module Cybertrain
   # in production or under `force_ssl` ({Config#secure_cookies?}) and a
   # two-week Max-Age (the name, the Max-Age and `Secure` are {Config}
   # settings), unless {#stamp_lifetime!} gave the session its own lifetime
-  # or made it a browser-session cookie. `"_csrf_token"`, `"_flash"`,
-  # `"_issued_at"`, `"_written_at"`, `"_lifetime"` and `"_browser"` are the
-  # framework's keys.
+  # or made it a browser-session cookie. `"_csrf_token"`, `"_session_id"`,
+  # `"_flash"`, `"_issued_at"`, `"_written_at"`, `"_lifetime"` and
+  # `"_browser"` are the framework's keys.
+  #
+  # The cookie is the whole session: the server keeps none, so a copy of an
+  # old cookie still opens until its lifetime ends, as with Rails' cookie
+  # store. What must end earlier needs a row of the application's to ask, as
+  # the generated authentication has one per sign-in.
   # @example
   #   session[:user_id] = user.id
   #   User.find(session[:user_id]) if session.key?(:user_id)
@@ -52,15 +61,19 @@ module Cybertrain
     SEAL_PURPOSE = "session"
 
     def initialize(data = {})
-      @data = {}
+      # Seeded, then emptied (NOTES rules 9 and 46): values of any type.
+      @data = { "" => [nil, 0, 0.0, "", true][0] }
+      @data.delete("")
       # keys + while: an each block is a Proc and closure per new Session.
       keys = data.keys
       i = 0
       while i < keys.size
-        @data[Key.string_of(keys[i])] = data[keys[i]].to_s
+        @data[Key.string_of(keys[i])] = Session.kept_value(data[keys[i]])
         i += 1
       end
       @changed = false
+      @existing = false
+      @loaded_text = ""
       @detached = false
     end
 
@@ -88,25 +101,91 @@ module Cybertrain
     end
 
     # @param key [String, Symbol]
-    # @return [String, nil]
+    # @return [Object, nil] the value, of the type it was stored with
     # @api public
     def [](key)
       @data[Key.string_of(key)]
     end
 
     # @param key [String, Symbol]
-    # @param value [Object] stored as `value.to_s`
-    # @return [String]
+    # @param value [Object] kept as the class comment says
     # @api public
     def []=(key, value)
       k = Key.string_of(key)
-      v = value.to_s
-      @changed = true unless @data[k] == v
+      v = Session.kept_value(value)
+      # 1 and 1.0 are equal and are not the same value; an absent key and nil
+      # are the same.
+      @changed = true unless @data[k] == v && @data[k].class == v.class
       @data[k] = v
     end
 
+    # What a value is held as: JSON's types as they are, a Symbol and any
+    # other object as text. A list and a Hash are kept themselves, so
+    # `(session[:seen] ||= []) << 5` adds to the session's.
+    # @api private
+    def self.kept_value(value)
+      case value
+      when Symbol then value.name
+      when Float then value.finite? ? value : nil
+      when nil, true, false, Integer, String, Array, Hash then value
+      else value.to_s
+      end
+    end
+
+    # A value as the cookie holds it: {.kept_value} at every level, with
+    # String keys.
+    # @api private
+    def self.plain_value(value)
+      case value
+      when Hash
+        out = { "" => [nil, 0, 0.0, "", true][0] }
+        out.delete("")
+        value.each { |k, v| out[Key.string_of(k)] = Session.plain_value(v) }
+        out
+      when Array then value.map { |v| Session.plain_value(v) }
+      else Session.kept_value(value)
+      end
+    end
+
+    # The value, else the default or the block's value.
+    # @example
+    #   session.fetch(:locale, "en")
     # @param key [String, Symbol]
-    # @return [String, nil] the removed value
+    # @raise [KeyError] when the key is absent and neither was given
+    # @api public
+    def fetch(key, *default)
+      k = Key.string_of(key)
+      return @data[k] if @data.key?(k)
+      return yield(k) if block_given?
+      return default[0] unless default.empty?
+
+      message = "key not found: #{k.inspect}"
+      raise KeyError, message
+    end
+
+    # The value at the end of the keys, nil when a step is absent. A Hash in
+    # the session has String keys from the next request on.
+    # @example
+    #   session.dig(:cart, "items", 0)
+    # @param key [String, Symbol]
+    # @api public
+    def dig(key, *rest)
+      value = self[key]
+      i = 0
+      while i < rest.length
+        k = rest[i]
+        case value
+        when Hash then value = value[k]
+        when Array then value = k.is_a?(Integer) ? value[k] : nil
+        else return nil
+        end
+        i += 1
+      end
+      value
+    end
+
+    # @param key [String, Symbol]
+    # @return [Object, nil] the removed value
     # @api public
     def delete(key)
       k = Key.string_of(key)
@@ -121,28 +200,138 @@ module Cybertrain
       @data.key?(Key.string_of(key))
     end
 
+    def has_key?(key) = key?(key)
+    def include?(key) = key?(key)
+
+    # Stores every pair of a Hash.
+    # @example
+    #   session.update(user_id: user.id, admin: true)
+    # @param pairs [Hash]
+    # @return [Session] self
+    # @raise [TypeError] for anything but a Hash (request parameters too)
+    # @api public
+    def update(pairs)
+      case pairs
+      when Hash then pairs.each { |k, v| self[k] = v }
+      else
+        message = "session.update takes a Hash, not #{pairs.class.name}"
+        raise TypeError, message
+      end
+      self
+    end
+
+    def merge!(pairs) = update(pairs)
+
     # @return [Array<String>]
     # @api public
     def keys
       @data.keys
     end
 
+    # @return [Array<Object>]
+    # @api public
+    def values
+      @data.values
+    end
+
+    # Yields every name and value.
+    # @return [Session] self
+    # @api public
+    def each
+      names = @data.keys
+      i = 0
+      while i < names.size
+        yield(names[i], @data[names[i]])
+        i += 1
+      end
+      self
+    end
+
+    # Whether nothing is in the session, the framework's keys included.
+    # @return [Boolean]
+    # @api public
+    def empty?
+      @data.empty?
+    end
+
     # Empties the session, the CSRF token included, so forms rendered
-    # before it no longer submit (403). Use it on sign-out.
+    # before it no longer submit (403). {Controller#reset_session} does it
+    # with the flash, for sign-in and sign-out.
     # @api public
     def clear
       @changed = true unless @data.empty?
       @data.clear
     end
 
-    # @return [Hash{String => String}] a copy
-    # @api public
-    def to_h
-      @data.dup
+    # {#clear}, for Controller#reset_session: what comes next is another
+    # session, with an id and a token of its own.
+    # @return [nil]
+    # @api private
+    def reset__session
+      clear
+      @existing = false
+      nil
     end
 
+    # @return [Hash{String => Object}] a copy, without the nil values
+    # @api public
+    def to_h
+      @data.reject { |_, v| v.nil? }
+    end
+
+    def to_hash = to_h
+
+    # Whether the cookie must be written: something was stored or removed, or
+    # a list or a Hash that came with the cookie was changed in place.
+    # @return [Boolean]
+    # @api private
     def changed?
-      @changed
+      return true if @changed
+
+      !@loaded_text.empty? && @loaded_text != nested_text
+    end
+
+    # The JSON of the lists and Hashes in the session, "" without one.
+    def nested_text
+      text = +""
+      @data.each do |k, v|
+        text << k << JSON.generate(Session.plain_value(v)) if v.is_a?(Hash) || v.is_a?(Array)
+      end
+      text
+    end
+
+    # Marks this session as the one a valid cookie held.
+    # @api private
+    def mark_loaded!
+      @existing = !@data.empty?
+      @loaded_text = nested_text
+      nil
+    end
+
+    # @return [Boolean] whether the request came with this session
+    # @api public
+    def exists? = @existing
+
+    # @return [Boolean] true: the session is read before the action runs
+    # @api public
+    def loaded? = true
+
+    SESSION_ID_KEY = "_session_id"
+
+    # This session's id, 32 hex digits, made when it is first asked for and
+    # kept in the session; another one after {Controller#reset_session}. nil
+    # while the session is empty, so that reading it sends no cookie.
+    # @return [String, nil]
+    # @api public
+    def id
+      return nil if @data.empty?
+
+      known = @data[SESSION_ID_KEY].to_s
+      return known unless known.empty?
+
+      made = SecureRandom.hex(16)
+      self[SESSION_ID_KEY] = made
+      made
     end
 
     CSRF_TOKEN_KEY = "_csrf_token"
@@ -162,8 +351,8 @@ module Cybertrain
     # @return [String]
     # @api public
     def csrf_token!
-      token = @data[CSRF_TOKEN_KEY]
-      if token.nil? || token.empty?
+      token = @data[CSRF_TOKEN_KEY].to_s
+      if token.empty?
         token = Crypto.random_token
         self[CSRF_TOKEN_KEY] = token
       end
@@ -179,8 +368,9 @@ module Cybertrain
     # SessionStore -> Middleware chain (session.changed? stays false). Flash
     # calls these instead of touching `[]`/`[]=`/`delete` on a `session`
     # parameter directly.
+    # @return [String] "" for none
     def flash_payload
-      self[FLASH_KEY]
+      self[FLASH_KEY].to_s
     end
 
     def flash_payload=(json)
@@ -246,7 +436,7 @@ module Cybertrain
     # @api public
     def stamp_lifetime!(seconds, persistent)
       if seconds > 0
-        self[LIFETIME_KEY] = seconds
+        self[LIFETIME_KEY] = seconds.to_s
       else
         delete(LIFETIME_KEY)
       end
@@ -288,7 +478,8 @@ module Cybertrain
       return nil if @data.key?(ISSUED_AT_KEY)
       return nil if only_if_used && @data.empty?
 
-      self[ISSUED_AT_KEY] = now
+      # Text, as 0.6 reads it: a release can be rolled back.
+      self[ISSUED_AT_KEY] = now.to_s
       nil
     end
 
@@ -310,7 +501,7 @@ module Cybertrain
 
     # Records `now` as the time of the write SessionStore is about to make.
     def stamp_written_at!(now)
-      self[WRITTEN_AT_KEY] = now
+      self[WRITTEN_AT_KEY] = now.to_s
       nil
     end
 
@@ -318,7 +509,7 @@ module Cybertrain
     # it was written at least `interval` seconds before `now` (or before
     # writes were recorded). Never for a session that holds nothing but the
     # framework's times (the start, the last write of the cookie and of the
-    # database), which is what a sign-out leaves, nor for one with a stamp
+    # database) and its id, which is what a sign-out leaves, nor for one with a stamp
     # of {#stamp_lifetime!}: its Max-Age is the time left of a fixed
     # lifetime, or absent, and a new cookie would change neither.
     def refresh_due?(now, interval)
@@ -328,6 +519,7 @@ module Cybertrain
       used -= 1 if @data.key?(ISSUED_AT_KEY)
       used -= 1 if @data.key?(WRITTEN_AT_KEY)
       used -= 1 if @data.key?(LAST_WRITE_KEY)
+      used -= 1 if @data.key?(SESSION_ID_KEY)
       used > 0 && now >= written_at + interval
     end
 
@@ -388,22 +580,17 @@ module Cybertrain
     # The Session of an authenticated JSON payload; an empty one unless it
     # is a JSON object.
     def self.from_json(json)
-      data = {}
+      session = Session.new
       begin
         parsed = JSON.parse(json)
         case parsed
-        when Hash
-          keys = parsed.keys
-          i = 0
-          while i < keys.size
-            data[keys[i].to_s] = parsed[keys[i]].to_s
-            i += 1
-          end
+        when Hash then session = Session.new(parsed)
         end
       rescue StandardError
         return Session.new
       end
-      Session.new(data)
+      session.mark_loaded!
+      session
     end
 
     # The cookie value of `session` under `key` (see {.load}): a fresh
@@ -415,7 +602,7 @@ module Cybertrain
     # @param key [String] 32 raw bytes
     # @return [String]
     def self.dump(session, key)
-      json = JSON.generate(session.to_h)
+      json = JSON.generate(Session.plain_value(session.to_h))
       raw = Encryptor.new(key).seal_bytes(json, SEAL_PURPOSE)
       Base64.urlsafe_encode64(raw, padding: false)
     end

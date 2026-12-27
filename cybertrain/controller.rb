@@ -1405,6 +1405,22 @@ module Cybertrain
       @ctx.session
     end
 
+    # Starts another session: everything in this one is dropped, the flash
+    # too, and what is stored next goes into a session with its own
+    # {Session#id} and CSRF token. Call it at sign-in, before the user's id is
+    # stored, and at sign-out.
+    # @example
+    #   reset_session
+    #   session[:user_id] = user.id
+    # @return [nil]
+    # @api public
+    def reset_session
+      current = @ctx.session
+      current.reset__session unless current.nil?
+      @ctx.flash = Flash.new unless @ctx.flash.nil?
+      nil
+    end
+
     # Messages for the next request (`flash[:notice] = "Saved."` before a
     # redirect) or, through `flash.now`, for this one.
     # @return [Flash]
@@ -2670,9 +2686,7 @@ module Cybertrain
 
       case Controller.forgery_strategy__callbacks(self.class)
       when :null_session then null_session__forgery
-      when :reset_session
-        @ctx.session.clear unless @ctx.session.nil?
-        @ctx.flash = Flash.new unless @ctx.flash.nil?
+      when :reset_session then reset_session
       else
         if Controller.rescues_named__callbacks?(self.class, "Cybertrain::InvalidAuthenticityToken")
           raise InvalidAuthenticityToken, "Can't verify CSRF token authenticity."

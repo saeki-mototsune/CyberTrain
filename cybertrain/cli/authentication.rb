@@ -1668,8 +1668,8 @@ module Cybertrain
             def resume_session
               @current_session = nil
               @current_user = nil
-              id = session[:session_id]
-              return nil if id.nil? || id.empty? || id.size > 18
+              id = session[:session_id].to_s
+              return nil if id.empty? || id.size > 18
 
               found = Session.find_by(id: id.to_i)
               if found.nil?
