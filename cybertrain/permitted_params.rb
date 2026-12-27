@@ -126,6 +126,25 @@ module Cybertrain
     def include?(key) = key?(key)
     def member?(key) = key?(key)
 
+    # The names, a list a query refuses as SQL text, as it does {Params#keys}:
+    # `permit(filter: {})` lets the client choose them.
+    # @return [Array<String>]
+    # @api public
+    def keys
+      out = Params.mixed_list
+      each_key { |k| out << k }
+      out
+    end
+
+    # The values, a list a query refuses as SQL text too.
+    # @return [Array]
+    # @api public
+    def values
+      out = Params.mixed_list
+      each_value { |v| out << v }
+      out
+    end
+
     # Takes `key` out and answers its value, nil when it is absent.
     # @api public
     def delete(key) = super(Key.string_of(key))
@@ -242,7 +261,9 @@ module Cybertrain
     def slice!(*keys)
       kept = Array.new(0) { "" }
       keys.each { |key| kept << Key.string_of(key) }
-      self.keys.each { |k| delete(k) unless kept.include?(k) }
+      dropped = Array.new(0) { "" }
+      each_key { |k| dropped << k unless kept.include?(k) }
+      dropped.each { |k| delete(k) }
       self
     end
 

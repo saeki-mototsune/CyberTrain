@@ -4,19 +4,20 @@
 module Cybertrain
   # A list of the request: an Array in everything an application does with
   # one, `case v when Array` and `==` too. Where a method of a model takes an
-  # Array as SQL text and its values (`where(["title = ?", title])`), this one
-  # raises: its first text is whatever the client wrote. A new Array made of
+  # Array as SQL text and its values (`where(["title = ?", title])`), or as
+  # clauses (`merge(joins: [...])`), this one raises: its texts, and the names
+  # of its keys, are whatever the client wrote. A new Array made of
   # its items (`list.map`, `list + [1]`) is the application's own.
   # @api private
   class RequestList < Array
     # Raises when `array`, about to be read as SQL text and its values, is a
     # list of the request, an empty one too. Every such place asks this, and
-    # no other does. `safe` is what to write instead.
+    # no other does. `safe` is what to write instead, and what it names.
     # @raise [ArgumentError]
-    def self.refuse_as_sql!(array, safe)
+    def self.refuse_as_sql!(array, safe, named = "column")
       return nil unless array.is_a?(RequestList)
 
-      raise ArgumentError, "a list of the request is no SQL: name the column, as in #{safe}"
+      raise ArgumentError, "a list of the request is no SQL: name the #{named}, as in #{safe}"
     end
 
     # Array's own, written out: the compiler has no value for the one a

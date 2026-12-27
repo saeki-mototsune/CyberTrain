@@ -652,6 +652,9 @@ def sent_lists
     "merge" => p.permit(x: []).merge(y: 1).slice(:x)[:x], "values_at" => p.permit(:a, :b).values_at(:a, :b),
     "fetch_values" => p.permit(:a, :b).fetch_values(:a, :b), "to_unsafe_h" => p.to_unsafe_h[:x], "to_h" => p.dup.permit!.to_h[:x],
     "slice" => p.slice(:x)[:x], "dup" => p.dup[:x], "a copy of the list" => p[:x].dup, "delete" => p.dup.delete(:x),
+    "keys" => p.keys, "a level's keys" => p[:u].keys, "permitted keys" => p.permit(u: {}).keys, "their level's" => p.permit(u: {})[:u].keys,
+    "values" => p.permit(:a, :b).values, "a permitted level's values" => p.permit(u: {})[:u].values, "all values" => p.to_unsafe_h.values,
+    "no keys" => sent("").keys, "no values" => sent("").permit(:a).values,
     "json" => json[:x], "a level of json" => json[:u][:x], "json's root" => root[:_json], "stored" => kept[:x], "stored again" => kept[:z]
   }
 end
@@ -680,6 +683,54 @@ test "a list of the request is no SQL condition, however it is read and whicheve
   end
   assert_equal count, Post.count
   assert_equal "Safe", post.reload.title
+end
+
+test "a list of the request is no JOIN clause of a merge" do
+  post = Post.create!(title: "Safe")
+  post.comments.create!(body: "c")
+  sent_lists.merge("a JOIN" => sent("j[]=JOIN%20comments%20ON%201%3D1")[:j]).each do |how, list|
+    says = "a list of the request is no SQL: name the association, as in merge(joins: :comments)"
+    assert_equal "#{how} #{says}", "#{how} #{assert_raises("ArgumentError") { Post.merge(joins: list) }}"
+    assert_raises("ArgumentError") { Post.merge(left_outer_joins: list) }
+    assert_raises("ArgumentError") { Post.where(id: post.id).merge(joins: list) }
+    assert_raises("ArgumentError") { Post.where(id: post.id).merge(left_outer_joins: list) }
+    assert_raises("ArgumentError") { post.comments.merge(joins: list) }
+    assert_raises("ArgumentError") { post.comments.merge(left_outer_joins: list) }
+  end
+  # The application's own list, of names and of clauses.
+  assert_equal 1, Post.where(id: post.id).merge(joins: [:comments]).count
+  assert_equal 1, Post.where(id: post.id).merge(joins: ["JOIN comments ON comments.post_id = posts.id"]).count
+  # Where a list names associations and columns, a text of the request is one or raises.
+  sql = sent("j[]=JOIN%20comments%20ON%201%3D1")[:j]
+  assert_raises("ArgumentError") { Post.joins(sql) }
+  assert_raises("ArgumentError") { Post.left_outer_joins(sql) }
+  assert_raises("ArgumentError") { Post.merge(joins: [sql]) }
+  assert_raises("ArgumentError") { Post.merge(select: sql) }
+  assert_raises("ArgumentError") { Post.merge(order: sql) }
+  assert_raises("ArgumentError") { Post.merge(includes: sql) }
+  assert_raises("ArgumentError") { Post.merge(lock: sql) }
+end
+
+test "keys and values are Arrays wherever an application uses them" do
+  p = sent("a=1&b[]=2&u[c]=3")
+  assert_equal ["a", "b", "u"], p.keys
+  assert_equal ["c"], p[:u].keys
+  assert p.keys.include?("b")
+  assert_equal "a,b,u", p.keys.join(",")
+  assert_equal ["A", "B", "U"], p.keys.map { |key| key.upcase }
+  assert_equal ["b", "u"], p.keys - ["a"]
+  assert_equal ["u", "b", "a"], p.keys.sort.reverse
+  permitted = p.permit(:a, b: [], u: [:c])
+  assert_equal ["a", "b", "u"], permitted.keys
+  assert_equal ["1", ["2"], { "c" => "3" }], permitted.values
+  assert_equal ["3"], permitted[:u].values
+  assert_equal 3, permitted.values.size
+  assert_equal "[\"1\",[\"2\"],{\"c\":\"3\"}]", JSON.generate(permitted.values)
+  assert_equal({ "a" => "1" }, permitted.dup.slice!(:a))
+  seen = []
+  permitted.keys.each { |key| seen << "#{key}=#{permitted[key]}" }
+  assert_equal "a=1", seen[0]
+  assert_equal "Safe", Post.new(sent("title=Safe").permit(:title)).title
 end
 
 test "a list inside the application's own Array is a value, never its text" do

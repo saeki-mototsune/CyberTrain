@@ -274,10 +274,18 @@ module Cybertrain
 
     # The names at this level: the Strings' first, then the lists', the
     # nested levels' and the files', each in the order sent. (Rails keeps one
-    # order over all kinds.)
+    # order over all kinds.) The client chose them, so a query refuses this
+    # list as SQL text, as it does {#[]}'s.
     # @return [Array<String>]
     # @api public
     def keys
+      names = RequestList.new
+      level_names.each { |k| names << k }
+      names
+    end
+
+    # The names as this class goes through them, all Strings for the compiler.
+    def level_names
       names = Array.new(0) { "" }
       @values.each_key { |k| names << k }
       @lists.each_key { |k| names << k }
@@ -293,7 +301,7 @@ module Cybertrain
     # @return [Params] self
     # @api public
     def each
-      names = keys
+      names = level_names
       i = 0
       while i < names.size
         k = names[i]
@@ -306,7 +314,7 @@ module Cybertrain
     # {#each}, by its other name.
     # @api public
     def each_pair
-      names = keys
+      names = level_names
       i = 0
       while i < names.size
         k = names[i]
@@ -402,7 +410,7 @@ module Cybertrain
     # @return [Params] self
     # @api public
     def compact_blank!
-      keys.each { |k| drop_entry(k) if Params.blank_value?(self[k]) }
+      level_names.each { |k| drop_entry(k) if Params.blank_value?(self[k]) }
       self
     end
 
@@ -412,7 +420,7 @@ module Cybertrain
     # @api public
     def dup
       out = same_kind
-      keys.each { |k| out.copy_entry(k, self) }
+      level_names.each { |k| out.copy_entry(k, self) }
       out
     end
 
@@ -423,7 +431,7 @@ module Cybertrain
     # @api public
     def to_unsafe_h
       out = PermittedParams.fresh
-      keys.each { |k| out[k] = Params.unsafe_value(self[k]) }
+      level_names.each { |k| out[k] = Params.unsafe_value(self[k]) }
       out
     end
 
@@ -841,7 +849,7 @@ module Cybertrain
     # The text of both; `filtered` redacts.
     def level_text(filtered)
       parts = Array.new(0) { "" }
-      keys.each do |k|
+      level_names.each do |k|
         hidden = filtered && ParameterFilter.filter?(k)
         parts << "#{k.inspect}=>#{hidden ? ParameterFilter::FILTERED.inspect : entry_text(k, filtered)}"
       end
