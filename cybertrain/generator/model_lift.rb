@@ -1,3 +1,4 @@
+require "cybertrain/schema"
 require "cybertrain/generator/closure_lift"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/model_callback_scan"
