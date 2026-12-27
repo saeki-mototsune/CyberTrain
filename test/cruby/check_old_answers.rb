@@ -46,7 +46,8 @@ test "request.format in a String" do
                found_in("send_data \"x\", filename: \"export-\#{request.format}\"")
   assert_equal ["request-format-symbol"], rules_in("kind = request.format\n@name = \"export-\#{kind}\"")
   ["head :ok if \"\#{request.format}\" == \"json\"", "render \"show_\#{request.format}\"",
-   "render plain: \"\#{request.format}\", content_type: \"text/plain\""].each do |line|
+   "render plain: \"\#{request.format}\", content_type: \"text/plain\"",
+   "Rails.cache.fetch(\"k\") { \"\#{request.format}\" }\nhead :ok"].each do |line|
     assert_equal [line, ["request-format-symbol"]], [line, rules_in(line)]
   end
 end
@@ -72,6 +73,12 @@ test "silent: request.format as the object it is" do
     "head :ok if \"\#{request.format}\" == \"application/json\"", "head :ok if \"text/html\" != \"\#{request.format}\"",
     "head :ok if [\"text/html\"].include?(\"\#{request.format}\")",
     "case \"\#{request.format}\"\nwhen \"text/html\" then head :ok\nend",
+    "head :ok if \"\#{request.format}\".start_with?(\"text/\")", "head :ok if \"\#{request.format}\".match?(%r{application/})",
+    "head :ok if \"\#{request.format}\".end_with?(\"json\") || \"\#{request.format}\" =~ /json/",
+    "Rails.cache.fetch(\"k/\#{request.format}\") { 1 }\nhead :ok", "Cybertrain::Cache.fetch([\"k\", \"\#{request.format}\"]) { 1 }\nhead :ok",
+    "kind = request.format\nRails.cache.write(\"k/\#{kind}\", 1)\nhead :ok",
+    "fresh_when(etag: \"a-\#{request.format}\")", "head :ok if stale?(etag: [@article, \"\#{request.format}\"])",
+    "response.etag = \"a-\#{request.format}\"\nhead :ok",
     "head :ok if request.formats.include?(request.format)",
     "kind = params[:format]\nhead :ok if %w[json].include?(kind)"
   ].each { |lines| assert_equal [lines, []], [lines, rules_in(lines)] }

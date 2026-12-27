@@ -147,6 +147,10 @@ module Cybertrain
           # A header's value and a content type are MIME types.
           HEADERS = %i[header headers set_header].freeze
           TYPES = %w[content_type type].freeze
+          # Text asked of a MIME type's.
+          ASKING = %i[start_with? end_with? match? match =~ include?].freeze
+          # A key that only has to differ from one format to another.
+          CACHES = /(?:\A|::|\.)cache\z/i
           WORD = /\A\w+\z/
           # What true, false and a number were read back as.
           WAS_TEXT = /\A(?:true|false|\d+)\z/
@@ -159,7 +163,7 @@ module Cybertrain
             @stores = stores
             @method = nil
             @quiet = false
-            # The Strings compared with a MIME type.
+            # The Strings in which a MIME type is right.
             @typed = Set.new.compare_by_identity
           end
 
@@ -197,12 +201,16 @@ module Cybertrain
           def visit_call_node(node)
             compared(node) if %i[== !=].include?(node.name)
             looked_up(node)
+            pieced(node.receiver) if ASKING.include?(node.name)
+            node.arguments&.arguments.to_a.each { |given| pieced(given) } if cached?(node)
             quietly(LOGS.include?(node.name) || header?(node)) { super }
           end
 
           # `content_type: "#{request.format}; charset=utf-8"`.
           def visit_assoc_node(node)
-            quietly(node.key.is_a?(Prism::SymbolNode) && TYPES.include?(node.key.unescaped)) { super }
+            named = node.key.is_a?(Prism::SymbolNode) ? node.key.unescaped : ""
+            pieced(node.value) if named == "etag"
+            quietly(TYPES.include?(named)) { super }
           end
 
           private
@@ -221,6 +229,17 @@ module Cybertrain
             return true if HEADERS.include?(node.name) || node.name == :content_type=
 
             node.name == :[]= && node.receiver.is_a?(Prism::CallNode) && HEADERS.include?(node.receiver.name)
+          end
+
+          # `Rails.cache.fetch(...)`, `Cybertrain::Cache.write(...)` and
+          # `response.etag = ...`.
+          def cached?(node)
+            node.name == :etag= || (!node.receiver.nil? && node.receiver.slice.match?(CACHES))
+          end
+
+          # Notes the String, or those of an Array, as right.
+          def pieced(node)
+            node.is_a?(Prism::ArrayNode) ? node.elements.each { |each| pieced(each) } : @typed << node
           end
 
           # Notes a String beside others of which one is a MIME type's text.
