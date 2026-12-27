@@ -450,8 +450,10 @@ head :gone if ends_at.to_i <= Time.current.to_i
 flash[:notice] = "Saved."
 render :show
 
-# CyberTrain: name both, or the one you mean
+# CyberTrain: name the one you mean, or both, flash.now first: it takes the
+# place of a message set for the next page
 flash.now[:notice] = "Saved."
+flash[:notice] = "Saved."
 render :show
 ```
 

@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 59018efdefa35567d06ac3d3c7a1125995a355b84d5cf48b71defebc29f36987
+source_sha256: b7eb970810c36f56320858af24392b112496fc42388b55a07b2436ae2552f0d9
 ---
 # Запросы
 
@@ -296,13 +296,14 @@ end
 
 До записи доходят только разрешённые параметры. `Article.new(params[:article])` вызывает `ActiveModel::ForbiddenAttributesError`, а `to_h` у параметров, которые никто не разрешал, — `ActionController::UnfilteredParameters`. `permit!` разрешает всё, что есть на уровне, а `to_unsafe_h` возвращает всё это как Hash — для журнала или подписи.
 
-Параметры в условии запроса к базе — это значения, но никогда не SQL:
+Под именем столбца или на месте `?` параметр в запросе к базе — это значение. String, которая составляет всё условие, — это SQL, как в Rails, поэтому никогда не передавайте в `where`, `find_by` или `joins` ту, что прислал клиент: `Article.where(params[:q])` выполняет то, что написал клиент. gen отклоняет `Article.find_by(params.expect(:title))`, а об остальных предупреждает [`cybertrain check`](check.md).
 
 ```ruby
 Article.where(id: params[:ids])                 # строки с этими id
 Article.where("title = ?", params[:title])
 Article.where(params.permit(:status, :author))  # столбцы, названные в permit
 Article.where(params[:ids])                     # вызывает ошибку: список — не SQL
+Article.where(params[:q])                       # никогда: текст клиента как SQL
 ```
 
 Две вещи требуют внимания. Array, который вы получили из списка (`params[:ids].map(&:strip)`, `compact`, `+`), — снова обычный Array; то же верно для списка, прочитанного из сессии или столбца json. Если передать его в `where` единственным аргументом, его первый текст станет SQL, а написал его клиент: называйте столбец, `where(id: ids)`. И разрешённые параметры могут быть пустыми. `Article.delete_by(params.permit(:id))` удаляет все статьи, если в запросе нет `id`, как в Rails: используйте `params.expect(:id)`.

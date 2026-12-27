@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 59018efdefa35567d06ac3d3c7a1125995a355b84d5cf48b71defebc29f36987
+source_sha256: b7eb970810c36f56320858af24392b112496fc42388b55a07b2436ae2552f0d9
 ---
 # Requêtes
 
@@ -300,13 +300,14 @@ Demander un nom à la valeur, `params.expect(:id)["id"]`, est une erreur&nbsp;: 
 
 Seuls des paramètres autorisés atteignent un enregistrement. `Article.new(params[:article])` lève `ActiveModel::ForbiddenAttributesError`, et `to_h` sur des paramètres que rien n’a autorisés `ActionController::UnfilteredParameters`. `permit!` autorise tout ce que contient un niveau, et `to_unsafe_h` en donne la totalité sous forme de Hash, pour un journal ou une signature.
 
-Les paramètres donnés comme condition d’une requête SQL sont des valeurs, jamais du SQL&nbsp;:
+Sous le nom d’une colonne, ou pour un `?`, un paramètre est une valeur dans la requête SQL. Une String qui est à elle seule toute la condition est du SQL, comme dans Rails&nbsp;; ne donnez donc jamais à `where`, `find_by` ou `joins` une String envoyée par le client&nbsp;: `Article.where(params[:q])` exécute ce que le client a écrit. gen refuse `Article.find_by(params.expect(:title))`, et [`cybertrain check`](check.md) avertit pour les autres.
 
 ```ruby
 Article.where(id: params[:ids])                 # les lignes qui ont ces id
 Article.where("title = ?", params[:title])
 Article.where(params.permit(:status, :author))  # les colonnes que nomme permit
 Article.where(params[:ids])                     # lève une erreur : une liste n’est pas du SQL
+Article.where(params[:q])                       # jamais : le texte du client comme SQL
 ```
 
 Deux écritures demandent de l’attention. Un Array que vous tirez d’une liste (`params[:ids].map(&:strip)`, `compact`, `+`) redevient un Array ordinaire, de même qu’une liste relue depuis la session ou une colonne json. Donné à `where` comme seul argument, son premier texte est du SQL, écrit par le client&nbsp;: nommez la colonne, `where(id: ids)`. Et des paramètres autorisés peuvent être vides. `Article.delete_by(params.permit(:id))` supprime tous les articles quand la requête n’a pas d’`id`, comme dans Rails&nbsp;: utilisez `params.expect(:id)`.

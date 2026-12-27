@@ -462,7 +462,15 @@ Then look for these.
 
 <!-- list: points -->
 - **`params.expect(:id)` answers the value**, not a Hash with the name in it.
-  Write `params.expect(:id)` where you had `params.expect(:id)["id"]`.
+  Write `params.expect(:id)` where you had `params.expect(:id)["id"]`, and
+  `params.expect(tags: [])` where you had `params.expect(tags: [])["tags"]`.
+- **That value is no condition and no attributes.**
+  `User.find_by(params.expect(:name))` looked for the name. Now it would run
+  the text that the client sent as SQL, so gen refuses the line, and also
+  `where`, `delete_by`, `update_all`, `create` and the like. Write
+  `User.find_by(name: params.expect(:name))`. `cybertrain check` finds the same
+  through a local variable or a method: `name = params.expect(:name)`, then
+  `User.find_by(name)`.
 - **Session values keep their type.** `session[:user_id] = user.id` read back
   as `"5"` and now as `5`: `.empty?` on it raises and `== "5"` is false, while
   `.to_i` and `User.find_by(id: session[:user_id])` work with both. In the
@@ -481,6 +489,8 @@ Then look for these.
   `session[:admin] = false` of 0.6 is the String `"false"`, which counts as
   true. Compare with `== true`, or change `secret_key_base`, which signs
   everyone out. After a rollback to 0.6 it reads every value as a String again.
+- **`session[:x] = nil` reads back as nil**, not as `""`. Write
+  `session[:x].to_s` where a String is expected.
 - **`request.format` is an object**, no Symbol. `request.format == :json` and
   `respond_to` work as before. Write `case request.format.to_sym` before
   `when :json`, and `.to_sym` where a test compares it or a list or a Hash is
@@ -505,9 +515,13 @@ Then look for these.
 - **A list of the request is no SQL**: `where(params[:ids])` raises. Name the
   column, `where(id: params[:ids])`. `params[:ids]` is an Array but its `class`
   is not, so write `is_a?(Array)` in place of `.class == Array`.
-- **`params[:id]` can be a list or a level.** It was nil for `?id[]=1`; now
-  `Article.find(params[:id])` answers an Array there. `params.expect(:id)`
-  answers 400.
+- **`params[:x]` can be a list, a level or a file**, whatever the name; it was
+  nil for all three. For `?id[]=1`, `Article.find(params[:id])` answers an
+  Array, and for `password[]=x`, `params[:password].to_s` is `["x"]` and no
+  longer `""`. `params.expect(:id)` answers 400 there. Where nothing sent is
+  allowed, write `params.permit(:password)[:password].to_s`: `permit` leaves a
+  list and a level out. A form's file, which only `params.upload(:avatar)`
+  gave, is `params[:avatar]` too.
 - `params[:controller]` and `params[:action]` are set, so a request's parameter
   of one of these names is not seen.
 - `notice`, `alert` and `reset_session` are methods of every controller now. A

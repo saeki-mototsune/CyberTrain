@@ -502,13 +502,18 @@ that nothing permitted `ActionController::UnfilteredParameters`. `permit!`
 permits everything a level holds, and `to_unsafe_h` is all of it as a Hash,
 for a log or a signature.
 
-Parameters as a query's condition are values, never SQL:
+Under a column's name, or for a `?`, a parameter in a query is a value. A String
+that is the whole condition is SQL, as in Rails, so never give `where`,
+`find_by` or `joins` one that the client sent: `Article.where(params[:q])` runs
+what the client wrote. gen refuses `Article.find_by(params.expect(:title))`, and
+[`cybertrain check`](check.md) warns of the others.
 
 ```ruby
 Article.where(id: params[:ids])                 # rows with these ids
 Article.where("title = ?", params[:title])
 Article.where(params.permit(:status, :author))  # columns named by permit
 Article.where(params[:ids])                     # raises: a list is no SQL
+Article.where(params[:q])                       # never: the client's text as SQL
 ```
 
 Two lines need care. An Array you make of a list is an ordinary Array again

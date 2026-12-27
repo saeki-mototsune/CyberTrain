@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: cd4f914b09dbcb0783846157b0bae11f2a3a95d390673eb5805b2894b39354c7
+source_sha256: b859fcc4b501dac10cd4ab2ba1ff3a937a49cf7d160d734e176f57b857e0f84e
 ---
 # Обновление
 
@@ -244,7 +244,8 @@ require "cybertrain/streams"
 `params`, `request`, `session`, `flash` и `cookies` теперь отвечают так же, как в Rails ([Что сообщает запрос](requests.md#what-the-request-says), [Cookies и сессия](requests.md#cookies-and-the-session)). После перехода запустите `cybertrain gen` и `cybertrain check`: gen останавливается на строке, которая точно написана под прежний ответ, а check предупреждает там, где это возможно. Затем поищите следующее.
 
 <!-- list: points -->
-- **`params.expect(:id)` возвращает само значение**, а не Hash с этим именем. Пишите `params.expect(:id)` там, где было `params.expect(:id)["id"]`.
+- **`params.expect(:id)` возвращает само значение**, а не Hash с этим именем. Пишите `params.expect(:id)` там, где было `params.expect(:id)["id"]`. Пишите `params.expect(tags: [])` там, где было `params.expect(tags: [])["tags"]`.
+- **Это значение — не условие и не атрибуты.** `User.find_by(params.expect(:name))` раньше искал это имя. Теперь такая строка выполнила бы присланный клиентом текст как SQL, поэтому gen отклоняет её, а также `where`, `delete_by`, `update_all`, `create` и подобные. Пишите `User.find_by(name: params.expect(:name))`. То же самое через локальную переменную или метод (`name = params.expect(:name)`, затем `User.find_by(name)`) находит `cybertrain check`.
 - **Значения сессии сохраняют свой тип.** `session[:user_id] = user.id` раньше читалось как `"5"`, а теперь как `5`: `.empty?` вызывает ошибку, `== "5"` ложно, а `.to_i` и `User.find_by(id: session[:user_id])` работают в обоих случаях. В concern `Authentication`, который записал `cybertrain generate authentication`, методу `resume_session` нужен `.to_s`:
 
   ```ruby
@@ -254,6 +255,7 @@ require "cybertrain/streams"
 
   На старых строках gen останавливается и сообщает об этом. Он не может этого определить и молчит, если приложение передаёт `session` другому объекту, записывает под вычисленным ключом или вызывает `session.update`: тогда допишите `.to_s` сами.
 - **Сессия из 0.6 по-прежнему открывается, с теми String, что в ней есть.** Поэтому `session[:admin] = false` из 0.6 — это String `"false"`, которая считается истинной. Сравнивайте через `== true` или смените `secret_key_base` — это разлогинит всех. После отката на 0.6 каждое значение снова читается как String.
+- **`session[:x] = nil` читается как nil**, а не как `""`. Там, где нужна String, пишите `session[:x].to_s`.
 - **`request.format` — это объект**, а не Symbol. `request.format == :json` и `respond_to` работают как прежде. Перед `when :json` пишите `case request.format.to_sym`, а `.to_sym` — там, где его сравнивает тест или его ищут в списке или в Hash. `"#{request.format}"` теперь тип MIME, `"application/json"`. Для незарегистрированного расширения `to_sym` возвращает nil, а раньше формат был `:unknown`.
 - **Имя с `_` — не заголовок**: `request.headers["x_token"]` — это nil, как в Rails. Пишите `request.headers["X-Token"]`.
 - **`expires:` у cookie вызывает ошибку для того, что не является временем**, например для String; раньше получалась cookie, которая живёт до закрытия браузера. Integer меньше 1 500 000 000 — это длительность от текущего момента, поэтому `expires: 1.hour` работает.
@@ -261,7 +263,7 @@ require "cybertrain/streams"
 - **Неразрешённые параметры вызывают ошибку.** `Article.new(params[:article])` и `update(params.nested(:article))` вызывают `ActiveModel::ForbiddenAttributesError`, а `to_h` у таких параметров — `ActionController::UnfilteredParameters`. Разрешите имена или пишите `to_unsafe_h`.
 - **`params.require(:user).permit(:name)` при `user=x` — это 500**, как в Rails; раньше было 400. Чтобы получить 400, пишите `params.expect(user: [:name])`. Значение из одних пробелов `require` и `expect` считают отсутствующим.
 - **Список из запроса — не SQL**: `where(params[:ids])` вызывает ошибку. Называйте столбец, `where(id: params[:ids])`. `params[:ids]` — это Array, но его `class` — нет, поэтому пишите `is_a?(Array)` вместо `.class == Array`.
-- **`params[:id]` может быть списком или уровнем.** Для `?id[]=1` раньше было nil, а теперь `Article.find(params[:id])` возвращает в этом случае Array. `params.expect(:id)` отвечает 400.
+- **`params[:x]` может быть списком, уровнем или файлом**, каким бы ни было имя; раньше во всех трёх случаях было nil. Для `?id[]=1` `Article.find(params[:id])` возвращает Array, а для `password[]=x` `params[:password].to_s` — это `["x"]`, а не `""`. `params.expect(:id)` отвечает там 400. Там, где можно ничего не присылать, пишите `params.permit(:password)[:password].to_s`: `permit` отбрасывает список и уровень. Файл формы, который раньше давал только `params.upload(:avatar)`, — это и `params[:avatar]`.
 - `params[:controller]` и `params[:action]` теперь заданы, поэтому параметр запроса с одним из этих имён не виден.
 - `notice`, `alert` и `reset_session` теперь методы каждого контроллера. Ваш метод или действие с одним из этих имён занимает место метода фреймворка: переименуйте его, если нужны оба. В шаблоне сначала берётся ваш хелпер или локальная переменная.
 

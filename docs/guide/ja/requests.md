@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 59018efdefa35567d06ac3d3c7a1125995a355b84d5cf48b71defebc29f36987
+source_sha256: b7eb970810c36f56320858af24392b112496fc42388b55a07b2436ae2552f0d9
 ---
 # リクエスト
 
@@ -295,13 +295,14 @@ end
 
 レコードに届くのは、許可されたパラメーターだけです。`Article.new(params[:article])` は `ActiveModel::ForbiddenAttributesError` を、何も許可していないパラメーターの `to_h` は `ActionController::UnfilteredParameters` を発生させます。`permit!` は階層にあるものをすべて許可します。`to_unsafe_h` はそのすべてを Hash で返すので、ログや署名に使えます。
 
-クエリの条件に渡したパラメーターは値であり、SQL にはなりません：
+カラムの名前の下、または `?` に渡したパラメーターは、クエリの中で値になります。条件の全体が String なら、Rails と同じく SQL です。そのため、クライアントが送った String を `where`、`find_by`、`joins` にそのまま渡さないでください。`Article.where(params[:q])` は、クライアントが書いたものを実行します。gen は `Article.find_by(params.expect(:title))` を拒否し、それ以外は [`cybertrain check`](check.md) が警告します。
 
 ```ruby
 Article.where(id: params[:ids])                 # id がこのどれかである行
 Article.where("title = ?", params[:title])
 Article.where(params.permit(:status, :author))  # permit が名前を挙げたカラム
 Article.where(params[:ids])                     # 例外：リストは SQL ではない
+Article.where(params[:q])                       # してはいけない：クライアントのテキストが SQL になる
 ```
 
 注意が要る書き方が二つあります。一つ目は、リストから自分で作った Array（`params[:ids].map(&:strip)`、`compact`、`+`）です。これは普通の Array に戻っています。セッションや json カラムから読み戻したリストも同じです。それを `where` にただ一つの引数として渡すと、最初のテキストが SQL になり、それを書いたのはクライアントです。`where(id: ids)` のようにカラムの名前を書いてください。二つ目は、許可されたパラメーターが空になりうることです。`Article.delete_by(params.permit(:id))` は、リクエストに `id` がないと、Rails と同じくすべての記事を削除します。`params.expect(:id)` を使ってください。
