@@ -16,6 +16,12 @@ git = "https://github.com/saeki-mototsune/cybertrain-agent"
 ref = "2fcfa9c5bb8667393386da9c0536c9b4474c2801"
 requested = "2fcfa9c5bb8667393386da9c0536c9b4474c2801"
 
+[lock.cybertrain-authentication]
+version = "0.1.0"
+git = "https://github.com/saeki-mototsune/cybertrain-authentication"
+ref = "5e6ec835257a51f076a5f3315fde0afde00c8ad9"
+requested = "v0.1.0"
+
 [lock.spinel-http]
 version = "0.4.0"
 git = "https://github.com/saeki-mototsune/spinel-http"
