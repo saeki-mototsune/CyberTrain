@@ -7,8 +7,8 @@ path = "../.."
 [lock.cybertrain-hotwire]
 version = "0.1.0"
 git = "https://github.com/saeki-mototsune/cybertrain-hotwire"
-ref = "1963d011b69e331efd29b62a831bc439ef4d2eb5"
-requested = "1963d011b69e331efd29b62a831bc439ef4d2eb5"
+ref = "9cc08ecfd41be22f3b54208090fcb94bd17a3083"
+requested = "v0.1.0"
 
 [lock.spinel-http]
 version = "0.4.0"
