@@ -30,7 +30,7 @@ module Cybertrain
         end
       end
 
-      DEF = /\A(?:(?:private|protected|public|private_class_method)[ (]\s*)?def\s+(self\.)?([A-Za-z_]\w*[?!=]?)/
+      DEF = /\A(?:(?:private|protected|public|private_class_method)[ (]\s*)?def\s+(self\.|[A-Z]\w*\.)?([A-Za-z_]\w*[?!=]?)/
 
       # A line that makes methods by the names it is given, and each name.
       NAMES = /\A(?:(?:private|protected|public)[ (]\s*)?(attr_accessor|attr_reader|attr_writer|attr|alias_method|define_method|delegate)\b(.*)/
@@ -72,7 +72,7 @@ module Cybertrain
         names = Array.new(0) { "" }
         above = Array.new(0) { "" }
         Dir.glob(dir + "/*.rb").sort.each do |path|
-          source = File.read(path)
+          source = SourceText.ruby_text(path)
           next unless source.include?("abstract_class") || path.end_with?("/application_record.rb")
 
           view = ModelScan.model_view(path, source)
@@ -89,7 +89,7 @@ module Cybertrain
         until paths.empty?
           k = 0
           names.each_with_index { |_name, n| k = n if names.include?(above[k]) && !names.include?(above[n]) }
-          info = ModelScan.scan_source(paths[k], File.read(paths[k]), concerns, Array.new(0) { "" }, infos)
+          info = ModelScan.scan_source(paths[k], SourceText.ruby_text(paths[k]), concerns, Array.new(0) { "" }, infos)
           unless info.nil?
             info.abstract!
             info.read_from(loaded(info))
@@ -215,6 +215,22 @@ module Cybertrain
 
       # Whether base, or a class above it, includes the concern.
       def self.concern?(base, name) = base.concern_names.include?(name) || base.inherited_concerns.include?(name)
+
+      # The concerns that the classes above a model include: an STI
+      # subclass's models (D164), the abstract classes (ModelBases).
+      def self.concerns_above(info, model_infos)
+        names = info.inherited_concerns.dup
+        parent = info.superclass
+        while parent != ""
+          found = model_infos.find { |other| other.class_name == parent }
+          break if found.nil?
+
+          found.concern_names.each { |name| names << name }
+          found.inherited_concerns.each { |name| names << name }
+          parent = found.superclass
+        end
+        names
+      end
 
       # Whether a line of the class body asks for another database.
       def self.database_call?(line)

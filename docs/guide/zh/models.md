@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: db14a39390b8567c57f89db3db79f127470a0c1ce63cc7598c1a18befacea290
+source_sha256: 3ae34c833a9293b99141f3d5fcef1285bb3c6aed796fe95a65e172c7f3f6fb0a
 ---
 # 模型与数据库
 
@@ -713,7 +713,7 @@ class Booking < ApplicationRecord
 end
 ```
 
-`validate` 接受方法名（私有方法也可以）或一个块，这些行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:` 接受 Symbol、lambda 或两者组成的 Array。Symbol 指向模型的方法、列、关联或谓词：boolean 列的 `published?`，或其他列的 `title?`（title 不为空白时为 true）。boolean 列总有谓词；其他列的谓词只在某个回调或校验用到它的名字时才有。没有任何东西回应的名字会被 gen 拒绝。
+`validate` 接受方法名（私有方法也可以）或一个块，这些行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:` 接受 Symbol、lambda 或两者组成的 Array。Symbol 指向模型的方法、列、关联或谓词：boolean 列的 `published?`，或其他列的 `title?`（title 不为空白时为 true）。boolean 列总有谓词；其他列的谓词只在某个回调或校验写出它的名字，或在其块或 lambda 中调用它时才有。没有任何东西回应的名字会被 gen 拒绝。
 
 `errors.add` 接受消息或字典的键：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` 加入表示值无效的消息。没有 `errors.details`。
 

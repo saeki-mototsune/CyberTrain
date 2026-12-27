@@ -79,10 +79,33 @@ test "a block with a parameter calls the class's methods, unless the record has 
   end
   ["def build(x) = x", "has_many :build", "attr_accessor :a, :build"].each do |code|
     assert_equal "app/models/post.rb:4: build in this block (line 4) is a method of the class and one of the record; " \
-                 "write post.build for the record's, or the class's name before it",
+                 "write post.build for the record's, or Post.build for the class's",
                  lift_refusal("  def self.build(x) = x\n  #{code}\n  before_save { |post| build(post) }\n")
   end
   assert lifted("  def self.build(x) = x\n  def build = 1\n  before_save { |post| build(post); @a = 1 }\n").lift_changed?
+end
+
+test "a file's tokens and the names it gives are read once a run" do
+  source = "module Gate\n  enum :state, %i[open shut]\n  include Lock\n  def a = 1\n  def self.b = 2\nend\n"
+  given = Cybertrain::Gen::ModelLift.given_by("app/models/concerns/gate.rb", source)
+  assert Cybertrain::Gen::ModelLift.given_by("app/models/concerns/gate.rb", source.dup).equal?(given)
+  assert_equal [["a"], ["b"], ["Lock"]], [given.given_record, given.given_class, given.given_from]
+  assert_includes given.enum_record, "open?"
+  tokens = Cybertrain::Gen::LiftTokens.of("gate.rb", source)
+  assert Cybertrain::Gen::LiftTokens.of("other.rb", source.dup).equal?(tokens)
+end
+
+test "def Post.x gives the class a method" do
+  refute lifted("  def Post.build(x) = x\n  before_save { |post| build(post) }\n").lift_changed?
+  refute lifted("  def Post.build(x)\n    x\n  end\n  before_save { |post| build(post) }\n").lift_changed?
+end
+
+test "a concern's refusal says how the block reaches the class" do
+  text = "module Gate\n  extend ActiveSupport::Concern\n  included do\n    after_save { |x| expire(x); LOG << self }\n" \
+         "  end\n  class_methods do\n    def expire(x) = x\n  end\nend\n"
+  msg = assert_raises("ArgumentError") { Cybertrain::Gen::ModelLift.lifted("app/models/concerns/gate.rb", text) }
+  assert_equal "app/models/concerns/gate.rb:4: expire in this block (line 4) is a method of the class, and self there is " \
+               "the record's; write x.class.expire", msg
 end
 
 # The blocks below run as the application loads them: the model's table is
@@ -102,11 +125,11 @@ end
 
 test "a block that needs the record and calls a method only the class has is refused" do
   head = "app/models/post.rb:3: expire in this block (line 3) is a method of the class, and "
-  assert_equal "#{head}notify there is the record's; write post.notify, or write the class's name before expire",
+  assert_equal "#{head}notify there is the record's; write post.notify, or write Post.expire",
                lift_refusal("#{EXPIRE}  after_save { |post| notify(post); expire(post) }\n")
-  assert_equal "#{head}@seen there is the record's; write the class's name before expire",
+  assert_equal "#{head}@seen there is the record's; write Post.expire",
                lift_refusal("#{EXPIRE}  after_save { |post| expire(post); @seen = true }\n")
-  assert_equal "#{head}self there is the record's; write the class's name before expire",
+  assert_equal "#{head}self there is the record's; write Post.expire",
                lift_refusal("#{EXPIRE}  after_save { |post| expire(self) }\n")
   assert_includes lift_refusal("#{EXPIRE}  def live? = true\n  after_save do |post|\n    expire(<<~T)\n" \
                                "      \#{live?}\n    T\n  end\n"),

@@ -20,6 +20,12 @@ module MbPlainWords
   end
 end
 
+class MbPlain
+  module Keyed
+    def self.key_of(title) = "#{PREFIX}#{title}"
+  end
+end
+
 class ApplicationRecord
   # MbTraced (include MbTraced at app/models/application_record.rb:5)
   model_concern_insert_at(0, "MbTraced")
@@ -88,14 +94,38 @@ class MbBadge
   end
 
   def self.joined(...) = MbPlainWords.joined(...)
+  # MbBadge::Expiring's class methods (app/models/mb_badge/expiring.rb:13)
+  def self.expired_word = "#{MbBadge::Expiring::EXPIRED} #{File.basename(File.expand_path("../app/models/mb_badge/expiring.rb", __dir__))}"
+  def self.expired_titles = expired.order(:id).to_a.map { |x| x.title }
+
+  # MbBadge::Expiring (include MbBadge::Expiring at app/models/mb_badge.rb:4)
+  model_concern_insert_at(0, "MbBadge::Expiring")
+  before_save :before_save_l8__mb_badge__expiring
+  scope :expired, -> { where(note: MbBadge::Expiring::EXPIRED) }
+  model_concern_insert_done
+end
+
+class MbCard
+  # MbChecked (include MbChecked at app/models/mb_card.rb:3)
+  model_concern_insert_at(0, "MbChecked")
+  validate :validate_l6__mb_checked
+  after_create :after_create_l7__mb_checked
+  model_concern_insert_done
 end
 
 class MbPlain
+  def self.key_of(...) = MbPlain::Keyed.key_of(...)
+
   # MbTyped (include MbTyped at app/models/mb_plain.rb:2)
   model_concern_insert_at(0, "MbTyped")
   normalizes :title, with: -> value { value.strip }
   attribute :loud, :boolean, default: false
   store_accessor :settings, :theme
   has_secure_token :key, length: 30
+  model_concern_insert_done
+  # MbPlain::Keyed (include MbPlain::Keyed at app/models/mb_plain.rb:3)
+  model_concern_insert_at(0, "MbPlain::Keyed")
+  before_save :before_save_l9__mb_plain__keyed
+  scope :keyed, -> { where("title LIKE ?", "#{MbPlain::Keyed::PREFIX}%") }
   model_concern_insert_done
 end

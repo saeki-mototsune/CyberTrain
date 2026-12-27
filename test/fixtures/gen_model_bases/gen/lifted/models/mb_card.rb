@@ -1,22 +1,23 @@
 class MbCard < ApplicationRecord
   include MbTraced # ApplicationRecord has it: once, as in Rails
+  include MbChecked
 
   # In the place of ApplicationRecord's.
   scope :newest, -> { order(:title) }
 
-  skip_callback :validation, :before, :tidy, if: :skip_callback_if_l7__mb_card
-  before_validation :before_validation_l8__mb_card
+  skip_callback :validation, :before, :tidy, if: :skip_callback_if_l8__mb_card
+  before_validation :before_validation_l9__mb_card
   validates :note, length: { maximum: 5 }, allow_nil: true
 
   private
 
-  # app/models/mb_card.rb:7 (skip_callback)
-  def skip_callback_if_l7__mb_card
+  # app/models/mb_card.rb:8 (skip_callback)
+  def skip_callback_if_l8__mb_card
     note == "raw"
   end
 
-  # app/models/mb_card.rb:8 (before_validation)
-  def before_validation_l8__mb_card
+  # app/models/mb_card.rb:9 (before_validation)
+  def before_validation_l9__mb_card
     trace "checked"
   end
 end

@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: db14a39390b8567c57f89db3db79f127470a0c1ce63cc7598c1a18befacea290
+source_sha256: 3ae34c833a9293b99141f3d5fcef1285bb3c6aed796fe95a65e172c7f3f6fb0a
 ---
 # モデルとデータベース
 
@@ -713,7 +713,7 @@ class Booking < ApplicationRecord
 end
 ```
 
-`validate` は、メソッドの名前（private のものも）かブロックを取り、その行は `validates` のルールのあとに順に実行されます。`if:` と `unless:` は Symbol、ラムダ、その両方の Array を取ります。Symbol が名指しするのは、モデルのメソッド、カラム、関連付け、または述語です。述語は、boolean カラムの `published?` や、ほかのカラムの `title?`（title が空でなければ true）です。boolean カラムの述語はいつもあり、ほかのカラムの述語は、コールバックかバリデーションが名指ししたときにできます。何も答えない名前は gen が拒否します。
+`validate` は、メソッドの名前（private のものも）かブロックを取り、その行は `validates` のルールのあとに順に実行されます。`if:` と `unless:` は Symbol、ラムダ、その両方の Array を取ります。Symbol が名指しするのは、モデルのメソッド、カラム、関連付け、または述語です。述語は、boolean カラムの `published?` や、ほかのカラムの `title?`（title が空でなければ true）です。boolean カラムの述語はいつもあり、ほかのカラムの述語は、コールバックかバリデーションが名指しするか、そのブロックやラムダの中で呼んだときにできます。何も答えない名前は gen が拒否します。
 
 `errors.add` は、メッセージか辞書のキーを取ります：`errors.add(:title, :too_short, count: 3)`。`errors.add(:title)` は「不正な値」のメッセージを加えます。`errors.details` はありません。
 

@@ -1,6 +1,7 @@
 class MbBadge < ApplicationRecord
   include MbFindable
   include MbPlainWords
+  include Expiring
 
   validate :short_enough
   validate :counted

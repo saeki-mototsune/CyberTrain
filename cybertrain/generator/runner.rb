@@ -165,8 +165,8 @@ module Cybertrain
         end
         outputs << ["gen/controllers.rb",
                     ControllersEmitter.emit_validated(validated_controllers, jobs_page, controller_concerns)]
-        infos = ModelScan.scan_dir("#{root}/app/models")
         model_concerns = ConcernScan.scan_dir("#{root}/app/models")
+        infos = ModelScan.scan_dir("#{root}/app/models", model_concerns)
         ConcernValidation.check_model_concerns(infos, model_concerns)
         outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, infos, model_concerns,
                                                             CurrentScan.scan_dir("#{root}/app/models"))]
@@ -237,7 +237,7 @@ module Cybertrain
           bundle = if !test_problem.empty?
                      TestsEmitter.refused_program(test_problem)
                    elsif fixture_problem.empty?
-                     TestsEmitter.emit(root, test_files, !schema.nil?, dialect)
+                     TestsEmitter.emit(root, test_files, !schema.nil?, dialect, infos)
                    else
                      TestsEmitter.refused_program(fixture_problem)
                    end
@@ -264,7 +264,8 @@ module Cybertrain
           outputs << [PublicEmitter::PATH, PublicEmitter.emit(root, embed_public)]
           outputs.each { |pair| stale += sync_file(root, pair[0], pair[1], check) }
           on_disk = Manifest.rb_files(root, "gen/models")
-          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, on_disk, lifted), check)
+          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, on_disk, lifted, infos, model_concerns,
+                                                                       controller_concerns), check)
         else
           # Scan, then the semantic validation, then the emitter (D69): a
           # model that cannot be generated raises before anything is written.
@@ -294,7 +295,8 @@ module Cybertrain
           stale += sweep_models(root, models, check)
           # The manifest lists the models the schema calls for, not the
           # files on disk, so --check reports it stale alongside them.
-          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, models, lifted), check)
+          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, models, lifted, infos, model_concerns,
+                                                                       controller_concerns), check)
         end
         stale > 0 ? 1 : 0
       end
@@ -461,8 +463,8 @@ module Cybertrain
       # one output.
       def self.concerns_source(root)
         ControllerScan.use_root(root)
-        infos = ModelScan.scan_dir("#{root}/app/models")
         model_concerns = ConcernScan.scan_dir("#{root}/app/models")
+        infos = ModelScan.scan_dir("#{root}/app/models", model_concerns)
         ConcernValidation.check_model_concerns(infos, model_concerns)
         ConcernsEmitter.emit(ControllerScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/controllers"),
                              infos, model_concerns,

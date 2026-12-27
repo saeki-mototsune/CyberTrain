@@ -1258,8 +1258,8 @@ lines run after the `validates` rules, in order. `if:` and `unless:` take a
 Symbol, a lambda or an Array of both. A Symbol names a method of the model, a
 column, an association or a predicate: `published?` of a boolean column, or
 `title?` of another, true when the title is not blank. A boolean column has its
-predicate always, another one when a callback or a validation names it. gen
-refuses a name that nothing answers.
+predicate always, another one when a callback or a validation names it, or calls it in a block or
+a lambda. gen refuses a name that nothing answers.
 
 `errors.add` takes the message, or a key of the dictionary:
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` says that it is

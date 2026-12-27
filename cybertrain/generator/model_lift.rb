@@ -24,6 +24,24 @@ module Cybertrain
     # it is: `before_save { |post| post.slug = "x" }` gets the record at run
     # time without a method.
     module ModelLift
+      # The names a file gives, by itself: given_record the methods of its
+      # record, given_class those of its class. given_from: the constants its
+      # class inherits from, includes and extends, in order, each after the
+      # word for it in given_words ("<", "include", "prepend", "extend").
+      class GivenNames
+        # enum_record and enum_class: those its enums make.
+        attr_reader :given_record, :given_class, :given_words, :given_from, :enum_record, :enum_class
+
+        def initialize
+          @given_record = Array.new(0) { "" }
+          @given_class = Array.new(0) { "" }
+          @given_words = Array.new(0) { "" }
+          @given_from = Array.new(0) { "" }
+          @enum_record = Array.new(0) { "" }
+          @enum_class = Array.new(0) { "" }
+        end
+      end
+
       AROUND = %w[around_save around_create around_update around_destroy].freeze
       # The methods of every record (test/cruby/record_methods.rb compares them
       # with Cybertrain::Model's).
@@ -79,8 +97,10 @@ module Cybertrain
         # Only a block with a parameter asks whose a name is, and an option's.
         if source.include?("|") || (source.include?("validates") && source.match?(/->|\blambda\b|\bproc\b/))
           root = file[0, file.size - path.size].to_s
-          add_enums(path, source, of_record, of_class)
-          add_names(root, path, source, of_record, of_class, [path])
+          given = given_by(path, source)
+          given.enum_record.each { |n| of_record << n }
+          given.enum_class.each { |n| of_class << n }
+          add_names(root, path, given, of_record, of_class, [path])
         end
         key = "#{path}\n#{of_record.join(",")}\n#{of_class.join(",")}\n#{source}"
         found = @lifts[key]
@@ -175,27 +195,17 @@ module Cybertrain
 
       # Adds the names that the concerns and the classes above the file `path`
       # give the record and the class. `seen`: the files read so far.
-      def self.add_names(root, path, source, of_record, of_class, seen)
-        source.each_line do |line|
-          m = line.match(ABOVE)
-          unless m.nil?
-            found = file_of(root, path, m[1].to_s)
-            add_file(root, found, of_record, of_class, seen) if found != "" && !seen.include?(found)
-          end
-          m = line.match(BROUGHT_IN)
-          next if m.nil?
+      def self.add_names(root, path, given, of_record, of_class, seen)
+        given.given_from.each_with_index do |name, k|
+          found = file_of(root, path, name)
+          next if found == "" || seen.include?(found)
 
-          m[2].to_s.split(",").each do |name|
-            found = file_of(root, path, name.strip)
-            next if found == "" || seen.include?(found)
-
-            if m[1] == "extend"
-              # The module's methods are the class's.
-              seen << found
-              ClosureLift.names_in(found, File.read("#{root}#{found}"), false).each { |n| of_class << n }
-            else
-              add_file(root, found, of_record, of_class, seen)
-            end
+          if given.given_words[k] == "extend"
+            # The module's methods are the class's.
+            seen << found
+            given_by(found, SourceText.ruby_text("#{root}#{found}")).given_record.each { |n| of_class << n }
+          else
+            add_file(root, found, of_record, of_class, seen)
           end
         end
         nil
@@ -203,11 +213,45 @@ module Cybertrain
 
       def self.add_file(root, path, of_record, of_class, seen)
         seen << path
-        source = File.read("#{root}#{path}")
-        ClosureLift.names_in(path, source, false).each { |n| of_record << n }
-        ClosureLift.names_in(path, source, true).each { |n| of_class << n }
-        add_enums(path, source, of_record, of_class)
-        add_names(root, path, source, of_record, of_class, seen)
+        source = SourceText.ruby_text("#{root}#{path}")
+        given = given_by(path, source)
+        given.given_record.each { |n| of_record << n }
+        given.given_class.each { |n| of_class << n }
+        given.enum_record.each { |n| of_record << n }
+        given.enum_class.each { |n| of_class << n }
+        add_names(root, path, given, of_record, of_class, seen)
+      end
+
+      # Read once for a path and a text: every model that includes a concern
+      # asks for the concern's.
+      def self.given_by(path, source)
+        key = "#{path}\n#{source}"
+        found = @given[key]
+        return found unless found.nil?
+
+        found = GivenNames.new
+        ClosureLift.names_in(path, source, false).each { |n| found.given_record << n }
+        ClosureLift.names_in(path, source, true).each { |n| found.given_class << n }
+        source.each_line { |line| add_from(found, line) }
+        add_enums(path, source, found.enum_record, found.enum_class)
+        @given[key] = found
+        found
+      end
+
+      def self.add_from(given, line)
+        m = line.match(ABOVE)
+        unless m.nil?
+          given.given_words << "<"
+          given.given_from << m[1].to_s
+        end
+        m = line.match(BROUGHT_IN)
+        return nil if m.nil?
+
+        m[2].to_s.split(",").each do |name|
+          given.given_words << m[1].to_s
+          given.given_from << name.strip
+        end
+        nil
       end
 
       # Adds the methods the enums of a file make: the scopes and the plural are
@@ -261,6 +305,7 @@ module Cybertrain
       # What lifted answered, by the path and the source: the scans of one
       # run read a file several times.
       @lifts = { "" => ClosureLift.unchanged("") }
+      @given = { "" => GivenNames.new }
     end
   end
 end

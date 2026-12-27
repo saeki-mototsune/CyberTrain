@@ -1,5 +1,6 @@
 class MbCard < ApplicationRecord
   include MbTraced # ApplicationRecord has it: once, as in Rails
+  include MbChecked
 
   # In the place of ApplicationRecord's.
   scope :newest, -> { order(:title) }

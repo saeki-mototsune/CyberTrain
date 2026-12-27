@@ -87,7 +87,28 @@ module Cybertrain
           next if source == ""
 
           out << "\n"
-          out << SourceText.wrap_in_scopes(c.concern_name, Array.new(0) { "" }, source)
+          out << in_own_scopes(c, placed(c, source))
+        end
+        out
+      end
+
+      # `text` of the concern as gen/concerns.rb holds it.
+      def self.placed(concern, text)
+        LiftedFiles.placed(ControllerScan.app_path(concern.concern_file), "gen/concerns.rb", text)
+      end
+
+      # `lines` in the body of the concern, opened as its file opens it: a
+      # constant around it may be a class, and what the file nests is what
+      # its methods look constants up in.
+      def self.in_own_scopes(concern, lines)
+        scopes = concern.concern_scopes
+        out = +""
+        scopes.each_with_index { |scope, depth| out << ("  " * depth) << scope << "\n" }
+        lines.each_line { |line| out << (line == "\n" ? line : "#{"  " * scopes.size}#{line}") }
+        depth = scopes.size
+        while depth > 0
+          depth -= 1
+          out << ("  " * depth) << "end\n"
         end
         out
       end
@@ -120,7 +141,7 @@ module Cybertrain
           # As Module#include, which runs `included` once: not again in an STI
           # subclass of a model that has the concern, nor below an abstract
           # class that has it.
-          above = concerns_above(info, model_infos)
+          above = ModelBases.concerns_above(info, model_infos)
           # A method the model's file defines itself stays that one.
           defined = Array.new(0) { "" }
           if own.any? { |c| !c.class_method_names.empty? }
@@ -150,7 +171,7 @@ module Cybertrain
             place = info.include_validates[k].to_s
             place += ", \"#{info.includes[k]}\"" if ModelCallbackScan.declares_callbacks?(lines)
             spliced << "model_concern_insert_at(#{place})\n"
-            spliced << ConcernMethods.qualified(c, dedent(lines).join, ConcernMethods.constants_of(c))
+            spliced << placed(c, ConcernMethods.qualified(c, dedent(lines).join, ConcernMethods.constants_of(c)))
             spliced << "model_concern_insert_done\n"
           end
           body << "\n" unless body.empty? || body.end_with?("\n\n") || spliced.empty?
@@ -182,25 +203,10 @@ module Cybertrain
           kept << line unless gone || (cut && line.strip == "" && (kept.empty? || kept.last.to_s.strip == ""))
           cut = gone
         end
-        out << ConcernMethods.qualified(concern, dedent(kept).join, ConcernMethods.constants_of(concern))
+        names = ConcernMethods.constants_of(concern)
+        out << placed(concern, ConcernMethods.qualified(concern, dedent(kept).join, names))
         out << "\n" unless out.end_with?("\n\n")
         out
-      end
-
-      # The concerns that the classes above a model include: an STI
-      # subclass's models (D164), the abstract classes (ModelBases).
-      def self.concerns_above(info, model_infos)
-        names = info.inherited_concerns.dup
-        parent = info.superclass
-        while parent != ""
-          found = model_infos.find { |other| other.class_name == parent }
-          break if found.nil?
-
-          found.concern_names.each { |name| names << name }
-          found.inherited_concerns.each { |name| names << name }
-          parent = found.superclass
-        end
-        names
       end
 
       # gen/concerns/<path under app/> => the concern's file with its
@@ -215,7 +221,7 @@ module Cybertrain
           path = ControllerScan.app_path(c.concern_file)
           copy = "gen/concerns/#{path.delete_prefix("app/")}"
           source = c.concern_lift_text
-          if source.include?("require_relative")
+          if source.include?("require_relative") || source.include?("__dir__") || source.include?("__FILE__")
             source = LiftedFiles.rebased(path, copy, source, copied, LiftedFiles.concern_paths(concern_infos))
           end
           view = SourceView.of(path, source)
@@ -241,9 +247,8 @@ module Cybertrain
       # its callbacks: at run time, as a class method may declare any number.
       def self.include_hook(concern)
         name = concern.concern_name
-        body = "module #{name.split("::").last}\n  def self.included(base)\n" \
-               "    Cybertrain::Model.note_include__callbacks(base, \"#{name}\")\n  end\nend\n"
-        "\n" + SourceText.wrap_in_scopes(name, Array.new(0) { "" }, body)
+        "\nmodule #{name}\n  def self.included(base)\n" \
+          "    Cybertrain::Model.note_include__callbacks(base, \"#{name}\")\n  end\nend\n"
       end
 
       # The line of the concern's own `included` hook (`def self.included` or
@@ -303,13 +308,9 @@ module Cybertrain
         out
       end
 
-      # `module AdminGate` with the class methods as `def self.x`.
+      # The class methods as `def self.x`, for the body of the concern.
       def self.class_methods_source(concern)
-        last = concern.concern_name.split("::").last.to_s
-        out = +"module #{last}\n"
-        class_method_source_lines(concern).each { |line| out << (line == "\n" ? line : "  #{line}") }
-        out << "end\n"
-        out
+        class_method_source_lines(concern).join
       end
 
       # The constants the block of a concern whose methods go to the models
@@ -322,10 +323,7 @@ module Cybertrain
         concern.class_method_lines.each_with_index do |line, n|
           kept << line if found.any? { |part| part.holds?(n + 1) }
         end
-        out = +"module #{concern.concern_name.split("::").last}\n"
-        dedent(kept).each { |line| out << (line == "\n" ? line : "  #{line}") }
-        out << "end\n"
-        out
+        dedent(kept).join
       end
 
       # The `class_methods` body with its methods as `def self.x`.
@@ -364,7 +362,7 @@ module Cybertrain
           rescues_at = CallbackScan.rescue_count(above) + added_rescues
           skips_at = CallbackScan.skip_count(above) + added_skips
           spliced << "concern_insert_at(#{callbacks_at}, #{rescues_at}, #{skips_at})\n"
-          dedent(c.included_body).each { |line| spliced << line }
+          spliced << placed(c, dedent(c.included_body).join)
           spliced << "concern_insert_done\n"
           own_lines = CallbackScan.body_lines(c.concern_callback_decls, info, infos, concerns)
           added_callbacks += CallbackScan.callback_count(own_lines)

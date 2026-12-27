@@ -2,6 +2,9 @@ ok   a model without closures, and one whose blocks take the record, are left al
 ok   a callback's closure becomes a method, a block only when it needs the record for self
 ok   a bare name in a block without a parameter is the record's, whatever the class has
 ok   a block with a parameter calls the class's methods, unless the record has the name
+ok   a file's tokens and the names it gives are read once a run
+ok   def Post.x gives the class a method
+ok   a concern's refusal says how the block reaches the class
 ok   a block with a parameter may call Kernel's methods beside the class's
 ok   a block that needs the record and calls a method only the class has is refused
 ok   what class << self and a delegate with a prefix name
@@ -27,4 +30,4 @@ ok   such a lambda may not call the record's methods without its name
 ok   a name in a callback's block that is neither the record's nor the class's is refused
 ok   the scopes of an enum are the class's names, its predicates the record's
 ok   the copy keeps the lines of the file, and the scan knows the methods
-29 tests, 205 assertions, 0 failures
+32 tests, 213 assertions, 0 failures

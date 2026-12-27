@@ -278,6 +278,80 @@ test "a concern is the module that extends ActiveSupport::Concern, whatever stan
   end
 end
 
+# The files under app/models of a new application.
+def model_tree(files)
+  root = Dir.mktmpdir("cybertrain-model-tree")
+  files.each do |path, source|
+    Cybertrain::Gen::SourceText.make_dirs(File.dirname("#{root}/app/models/#{path}"))
+    File.write("#{root}/app/models/#{path}", source)
+  end
+  root
+end
+
+EXPIRY = "  extend ActiveSupport::Concern\n  LIMIT = 4\n  included do\n    before_save { LOG << LIMIT }\n  end\n" \
+         "  class_methods do\n    def limit = LIMIT\n    MORE = 5\n  end\n"
+
+test "a concern in a class's own name is opened as its file opens it" do
+  { "module Post::Expiry\n#{EXPIRY}end\n" => ["module Post::Expiry"],
+    "class Post < ApplicationRecord\n  # Words.\n  module Expiry\n#{EXPIRY}  end\nend\n" => ["class Post", "module Expiry"],
+    "module Post\n  module Expiry\n#{EXPIRY}  end\nend\n" => ["module Post", "module Expiry"],
+    "module Post\n  module Expiry\n#{EXPIRY.sub("  extend ActiveSupport::Concern\n", "")}  end\nend\n" =>
+      ["module Post", "module Expiry"] }.each do |source, scopes|
+    assert Cybertrain::Gen::ConcernScan.concern_file?("app/models/post/expiry.rb", source) || !source.include?("extend")
+    info = Cybertrain::Gen::ConcernScan.scan_source("app/models/post/expiry.rb", source)
+    assert_equal "Post::Expiry", info.concern_name
+    assert_equal scopes, info.concern_scopes
+    text = Cybertrain::Gen::ConcernsEmitter.class_methods_modules([info])
+    assert_includes text, "\n#{scopes[0]}\n"
+    hook = Cybertrain::Gen::ConcernsEmitter.include_hook(info)
+    assert_includes hook, "\nmodule Post::Expiry\n  def self.included(base)\n"
+    refute hook.include?("module Post\n")
+  end
+end
+
+test "a class around a module in the old form is its namespace too" do
+  source = "class Post\n  module Old\n    def self.included(base)\n      base.class_eval do\n        after_save :a\n" \
+           "      end\n    end\n  end\nend\n"
+  info = Cybertrain::Gen::ConcernScan.scan_source("app/models/post/old.rb", source)
+  assert_equal ["Post::Old", "class Post", "module Old"], [info.concern_name] + info.concern_scopes
+end
+
+test "a file of a model's directory that holds a concern is no model" do
+  wrapped = "class Post < ApplicationRecord\n  module Expiry\n#{EXPIRY}  end\nend\n"
+  root = model_tree({ "post.rb" => "class Post < ApplicationRecord\n  include Expiry\nend\n", "post/expiry.rb" => wrapped })
+  infos = Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models")
+  assert_equal [["Post"], ["Post::Expiry"]], [infos.map { |i| i.class_name }, infos[0].concern_names]
+  # Of its own it declares: callbacks alone are enough.
+  root = model_tree({ "post/tag.rb" => "class Post::Tag < ApplicationRecord\n  before_save { LOG << 1 }\nend\n" })
+  msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models") }
+  assert_includes msg, "post/tag.rb:1: gen reads the models of app/models/*.rb, not of its directories; move Post::Tag"
+end
+
+test "a concern of an STI parent, included again below it, brings in nothing" do
+  deep = "module Deep\n  extend ActiveSupport::Concern\n  included do\n    validate { errors.add(:base, title) }\n" \
+         "    has_many :notes\n    scope :lim, -> { limit(1) }\n  end\nend\n"
+  root = model_tree({ "concerns/deep.rb" => deep, "post.rb" => "class Post < ApplicationRecord\n  include Deep\nend\n",
+                      "a_story.rb" => "class AStory < Post\n  include Deep\nend\n" })
+  story = Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models").find { |i| i.class_name == "AStory" }
+  assert_equal [0, 0, 0], [story.custom_validations.size, story.associations.size, story.scopes.size]
+  assert_equal [["Deep"], []], [story.inherited_concerns, story.concern_names]
+end
+
+test "__FILE__ and __dir__ in a copy are the file's own" do
+  text = "FROM = __dir__ # __dir__\nA = \"__FILE__ \#{File.basename(__FILE__)}\"\nB = \"__dir__\"\n"
+  place = "File.expand_path(\"../../../app/models"
+  assert_equal "FROM = #{place}\", __dir__) # __dir__\nA = \"__FILE__ \#{File.basename(#{place}/post.rb\", __dir__))}\"\n" \
+               "B = \"__dir__\"\n",
+               Cybertrain::Gen::LiftedFiles.placed("app/models/post.rb", "gen/lifted/models/post.rb", text)
+end
+
+test "a byte order mark is no part of a file" do
+  root = model_tree({ "post.rb" => "\uFEFFclass Post < ApplicationRecord\n  before_save { self.a = 1 }\nend\n" })
+  info = Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models")[0]
+  assert_equal %w[Post ApplicationRecord], [info.class_name, info.model_base]
+  assert info.lift.lift_text.start_with?("class Post")
+end
+
 test "a concern gen would lose is refused" do
   gate = "  module Gate\n    extend ActiveSupport::Concern\n\n    included do\n      scope :open, -> { where(open: true) }\n    end\n  end\n"
   msg = assert_raises("ArgumentError") do

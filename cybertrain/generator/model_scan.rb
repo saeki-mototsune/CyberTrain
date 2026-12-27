@@ -742,8 +742,10 @@ module Cybertrain
       #
       # bases: the abstract classes a model may inherit from
       # (ModelBases.scan_dir), whose declarations are added to its own.
+      # above: the concerns the model's STI parents include, which an
+      # `include` here brings in no second time, as in Ruby.
       def self.scan_source(file, source, concerns = ConcernScan.no_concern_infos, within = Array.new(0) { "" },
-                           bases = ModelBases.none)
+                           bases = ModelBases.none, above = Array.new(0) { "" })
         # A concern's text is lifted already (scan_concern).
         lift = within.empty? ? model_lift(file, source) : ClosureLift.unchanged(source)
         source = settled(file, lift.lift_text)
@@ -927,9 +929,9 @@ module Cybertrain
               ConcernScan.expand([name], concerns).each do |c|
                 next if concern_names.include?(c.concern_name)
                 # As Module#include of a module that a class above has.
-                next if !base.nil? && ModelBases.concern?(base, c.concern_name)
+                next if above.include?(c.concern_name) || (!base.nil? && ModelBases.concern?(base, c.concern_name))
 
-                scanned = scan_concern(c, concerns, within)
+                scanned = scan_concern(c, concerns, within, above)
                 parts << scanned
                 concern_names << c.concern_name
                 concern_from << includes.size - 1
@@ -1007,6 +1009,7 @@ module Cybertrain
         rule_calls.each { |c| info.add_rule_call(c) }
         parts.each { |x| info.take_declarations(x) }
         note_class_names(info, file, source, class_line, within, concerns)
+        above.each { |name| info.inherited_concerns << name }
         info.assign_model_base(model_base)
         ModelBases.merge(info, base) unless base.nil?
         info
@@ -1124,13 +1127,18 @@ module Cybertrain
         raise Error, "#{file}:#{at}: #{why}"
       end
 
-      # Whether the class of span calls one of MACROS.
+      # Whether the class of span calls one of MACROS or a callback's, in its
+      # own body: what a module or a class in it declares is not the class's.
       def self.declares?(view, span)
         i = span.span_first
         while i < span.span_last
-          return true if Unread.macro_at(view.codes[i].to_s.strip, MACROS) != ""
-
+          code = view.codes[i].to_s.strip
           i += 1
+          if code.match?(/\A(?:module|class)\s/) && !SourceText.one_line_block?(code)
+            i = ConcernScan.skip_block(view.codes, i, SourceText.indent_of(view.codes[i - 1].to_s))
+            next
+          end
+          return true if Unread.macro_at(code, MACROS) != "" || ModelCallbackScan.callback_line?(code)
         end
         false
       end
@@ -1139,8 +1147,8 @@ module Cybertrain
       # its file, so every line keeps its number and errors name the
       # concern's file. An `include` in its `included` body is expanded
       # against concerns; within names the concerns already being read
-      # (a cycle through `included` bodies raises).
-      def self.scan_concern(concern, concerns, within)
+      # (a cycle through `included` bodies raises); above as scan_source's.
+      def self.scan_concern(concern, concerns, within, above)
         if within.include?(concern.concern_name)
           chain = Array.new(0) { "" }
           started = false
@@ -1155,7 +1163,7 @@ module Cybertrain
         inner = within.dup
         inner << concern.concern_name
         text = settled(concern.concern_file, concern.concern_lift_text)
-        info = scan_source(concern.concern_file, concern_source(concern, text), concerns, inner)
+        info = scan_source(concern.concern_file, concern_source(concern, text), concerns, inner, ModelBases.none, above)
         if info.nil?
           msg = "#{concern.concern_file}:#{concern.concern_line}: module #{concern.concern_name} could not be read as a model concern"
           raise Error, msg
@@ -1277,7 +1285,7 @@ module Cybertrain
       def self.literals_of(file, source, concerns, concern_names, base)
         others = Array.new(0) { ["", ""] }
         concerns.each { |c| others << [c.concern_file, c.concern_lift_text] if concern_names.include?(c.concern_name) }
-        others << [base.file, File.read(base.file)] if !base.nil? && File.file?(base.file)
+        others << [base.file, SourceText.ruby_text(base.file)] if !base.nil? && File.file?(base.file)
         LiteralReader.new(file, source, others)
       end
 
@@ -2062,7 +2070,7 @@ module Cybertrain
         return "" unless line.start_with?("def ")
 
         rest = line[4, line.size - 4].lstrip
-        return "" if rest.start_with?("self.")
+        return "" if rest.match?(/\A(?:self|[A-Z]\w*)\./)
 
         name = method_name_at(rest, 0)
         name == "initialize" ? "" : name
@@ -2435,7 +2443,7 @@ module Cybertrain
       # concerns, each with the name it is reached by, "" for a private one;
       # then the class's methods (info's constant_owners, class_methods).
       def self.note_class_names(info, file, source, first, within, concerns)
-        tokens = LiftTokens.new(file, source)
+        tokens = LiftTokens.of(file, source)
         owners = { "" => "" }
         owners.delete("")
         k = 0
@@ -2471,15 +2479,15 @@ module Cybertrain
 
       # Every app/models/*.rb under `dir` that defines a class, sorted by
       # file, with the concerns of dir/concerns (and the module-only files
-      # elsewhere under dir) that they include.
-      def self.scan_dir(dir)
+      # elsewhere under dir) that they include (`concerns`, as
+      # ConcernScan.scan_dir reads them).
+      def self.scan_dir(dir, concerns = ConcernScan.scan_dir(dir))
         infos = Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) }
-        concerns = ConcernScan.scan_dir(dir)
         bases = ModelBases.scan_dir(dir, concerns)
         Dir.glob(dir + "/*.rb").sort.each do |path|
           info = bases.find { |b| b.file == path }
           if info.nil?
-            source = File.read(path)
+            source = SourceText.ruby_text(path)
             next if ConcernScan.concern_file?(path, source)
 
             info = scan_source(path, source, concerns, Array.new(0) { "" }, bases)
@@ -2487,6 +2495,14 @@ module Cybertrain
           infos << info unless info.nil?
         end
         refuse_nested_files(dir)
+        # The files of the STI parents may come later.
+        infos.each_with_index do |info, k|
+          above = ModelBases.concerns_above(info, infos)
+          next if info.abstract? || info.concern_names.none? { |name| above.include?(name) }
+
+          again = scan_source(info.file, SourceText.ruby_text(info.file), concerns, Array.new(0) { "" }, bases, above)
+          infos[k] = again unless again.nil?
+        end
         infos
       end
 
@@ -2496,7 +2512,7 @@ module Cybertrain
         SourceText.ruby_files(dir).each do |path|
           next if File.dirname(path) == dir || path.start_with?("#{dir}/concerns/")
 
-          view = model_view(path, File.read(path))
+          view = model_view(path, SourceText.ruby_text(path))
           Unread.class_spans(view).each do |span|
             next unless MODEL_BASES.include?(span.span_super) && declares?(view, span)
 
@@ -2517,7 +2533,7 @@ module Cybertrain
           Dir.glob(dir + "/**/*.rb").sort.each do |path|
             scopes = Array.new(0) { "" }
             indents = Array.new(0) { 0 }
-            File.read(path).each_line do |raw|
+            SourceText.ruby_text(path).each_line do |raw|
               line = raw.strip
               name = class_name_in(line)
               name = module_name_in(line) if name == ""

@@ -20,10 +20,13 @@ require_relative "fixtures/gen_model_bases/gen/models/mb_badge"
 require_relative "fixtures/gen_model_bases/gen/models/mb_card"
 require_relative "fixtures/gen_model_bases/gen/models/mb_label"
 require_relative "fixtures/gen_model_bases/gen/models/mb_plain"
+require_relative "fixtures/gen_model_bases/gen/concerns/models/concerns/mb_checked"
 require_relative "fixtures/gen_model_bases/gen/concerns/models/concerns/mb_findable"
 require_relative "fixtures/gen_model_bases/gen/concerns/models/concerns/mb_hooked"
 require_relative "fixtures/gen_model_bases/gen/concerns/models/concerns/mb_plain_words"
 require_relative "fixtures/gen_model_bases/gen/concerns/models/concerns/mb_typed"
+require_relative "fixtures/gen_model_bases/gen/concerns/models/mb_badge/expiring"
+require_relative "fixtures/gen_model_bases/gen/concerns/models/mb_plain/keyed"
 require_relative "fixtures/gen_model_bases/app/models/mb_alone"
 require_relative "fixtures/gen_model_bases/app/models/mb_badge"
 require_relative "fixtures/gen_model_bases/gen/lifted/models/mb_card"
@@ -185,5 +188,31 @@ end
 test "class << self in a model, with private methods" do
   assert_equal "x", MbBadge.build(" x ").title
   assert_equal "a b", MbBadge.two
+end
+
+test "a concern in a model's own name, module MbBadge::Expiring" do
+  MbBadge.delete_all
+  MbBadge.create!(title: "New")
+  assert_equal "expired", MbBadge.create!(title: "Old").note
+  assert_equal %w[Old], MbBadge.expired.to_a.map { |x| x.title }
+  assert_equal %w[Old], MbBadge.expired_titles
+  assert_equal "expired expiring.rb", MbBadge.expired_word
+  assert_equal "expired", MbBadge::Expiring::EXPIRED
+end
+
+test "one with its class reopened around it" do
+  MbPlain.delete_all
+  assert_equal "k-plain", MbPlain.create!(title: "plain").title
+  MbPlain.create!(title: "other")
+  assert_equal %w[k-plain], MbPlain.keyed.to_a.map { |x| x.title }
+  assert_equal "k-x", MbPlain.key_of("x")
+  assert_equal "k-", MbPlain::Keyed::PREFIX
+end
+
+test "a concern that an STI subclass includes again is its parent's" do
+  card = MbGoldCard.new(title: "check")
+  refute card.valid?
+  assert_equal ["checked"], card.errors.full_messages
+  assert_equal 1, logged { MbGoldCard.create!(title: "Ag", note: "ag") }.count("made Ag")
 end
 Cybertrain::Test.run!

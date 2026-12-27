@@ -289,7 +289,7 @@ module Cybertrain
         (SourceText.ruby_files("#{root}/lib") + early).each { |path| sources << path unless sources.include?(path) }
         defined = Array.new(0) { empty_class }
         sources.each do |path|
-          class_definitions(path, File.read(path)).each { |d| defined << d }
+          class_definitions(path, SourceText.ruby_text(path)).each { |d| defined << d }
         end
         ordered = Array.new(0) { "" }
         ordered << base_file if jobs.include?(base_file)
@@ -301,10 +301,10 @@ module Cybertrain
           check_parent(d, spans, parents[i], ordered)
           next if parents[i] == ""
 
-          lines = job_view(d.defined_file, File.read(d.defined_file)).lines
+          lines = job_view(d.defined_file, SourceText.ruby_text(d.defined_file)).lines
           infos << scan_body(d, lines, parents[i], defined, early, base_file)
         end
-        ordered.each { |path| refuse_outside(path, job_view(path, File.read(path))) }
+        ordered.each { |path| refuse_outside(path, job_view(path, SourceText.ruby_text(path))) }
         infos.each do |info|
           next if info.class_name == "ApplicationJob" || inherits_perform?(info, infos)
 
@@ -366,7 +366,7 @@ module Cybertrain
         while i < rels.size
           rel = rels[i]
           i += 1
-          File.read("#{root}/#{rel}").each_line do |raw|
+          SourceText.ruby_text("#{root}/#{rel}").each_line do |raw|
             target = required_relative(raw.strip)
             next if target == ""
 

@@ -83,7 +83,7 @@ module Cybertrain
         @source = source
         @view = CodeView.of(source)
         @lines = SourceView.of(file, source)
-        @tokens = LiftTokens.new(file, source)
+        @tokens = LiftTokens.of(file, source)
         @settled_text = source
         # The heredocs whose text the current declaration has taken in.
         @heredoc_line = 0

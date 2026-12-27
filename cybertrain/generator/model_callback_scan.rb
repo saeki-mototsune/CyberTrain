@@ -38,12 +38,15 @@ module Cybertrain
       # source_deferred: the names an STI parent's callback lines give that
       # only its subclasses define (ModelValidation.check_callbacks);
       # source_deferred_conditions: those of its `validates` lines' if: and
-      # unless:.
-      attr_reader :source_decls, :source_methods, :source_includes, :source_deferred, :source_deferred_conditions
+      # unless:; source_queries: the names ending in `?` in the class body
+      # and in the methods gen makes of its closures (`if: -> { title? }`).
+      attr_reader :source_decls, :source_methods, :source_includes, :source_deferred, :source_deferred_conditions,
+                  :source_queries
 
       def initialize
         @source_deferred = Array.new(0) { "" }
         @source_deferred_conditions = Array.new(0) { "" }
+        @source_queries = Array.new(0) { "" }
         @source_decls = ModelCallbackDecl.none
         @source_methods = Array.new(0) { "" }
         @source_includes = Array.new(0) { "" }
@@ -71,6 +74,7 @@ module Cybertrain
         other.source_decls.each { |d| @source_decls << d }
         other.source_methods.each { |m| @source_methods << m unless @source_methods.include?(m) }
         other.source_includes.each { |m| @source_includes << m unless @source_includes.include?(m) }
+        other.source_queries.each { |m| @source_queries << m unless @source_queries.include?(m) }
         @open = true if other.open_source?
         nil
       end
@@ -149,6 +153,8 @@ module Cybertrain
         # (`class << self`, `class_methods do`) the line is in, -1 for none.
         in_method = -1
         in_class_methods = -1
+        # Whether that method is one gen made of a closure.
+        in_lifted = false
         # Of a method of that block, -1 for none.
         in_singleton = -1
         while i < to && i < view.codes.size
@@ -163,14 +169,19 @@ module Cybertrain
           elsif SourceText.def_opens_body?(code)
             in_singleton = indent
           end
+          if in_lifted || (in_method < 0 && !code.start_with?("def ")) || code.match?(ModelLift::RESERVED)
+            note_queries(out, view.lines[i].to_s)
+          end
           if in_method >= 0
+            in_lifted = false if indent <= in_method && SourceText.closing_end?(code)
             in_method = -1 if indent <= in_method && SourceText.closing_end?(code)
           elsif in_class_methods >= 0 && indent <= in_class_methods && SourceText.closing_end?(code)
             in_class_methods = -1
           elsif in_class_methods < 0 && (code.start_with?("class << self") || code.match?(/\Aclass_methods\s+do\b/))
             in_class_methods = indent unless SourceText.one_line_block?(code)
-          elsif in_class_methods < 0 && SourceText.def_opens_body?(code) && !code.include?("def self.")
+          elsif in_class_methods < 0 && SourceText.def_opens_body?(code) && !code.match?(/\Adef\s+(?:self|[A-Z]\w*)\./)
             in_method = indent
+            in_lifted = code.match?(ModelLift::RESERVED)
           elsif callback_line?(code)
             last = view.statement_end(i)
             out.source_decls << decl_of(file, i + 1, view.text_of(i, last), view.code_of(i, last))
@@ -181,6 +192,16 @@ module Cybertrain
           i += 1
         end
         out
+      end
+
+      def self.note_queries(out, line)
+        return nil unless line.include?("?")
+
+        line.scan(/\b([a-z_]\w*\?)/) do |found|
+          name = found[0].to_s
+          out.source_queries << name unless out.source_queries.include?(name)
+        end
+        nil
       end
 
       # The last line (1-based) of the module or class that opens on line

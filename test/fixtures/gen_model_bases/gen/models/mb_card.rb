@@ -377,6 +377,7 @@ class MbCard < ApplicationRecord
   def run_custom_validations(context)
     self.short_enough
     self.counted
+    self.validate_l6__mb_checked
     nil
   end
 
@@ -385,7 +386,8 @@ class MbCard < ApplicationRecord
     when :after_save_l8__mb_traced then after_save_l8__mb_traced
     when :tidy then tidy
     when :after_create_l15__application_record then after_create_l15__application_record
-    when :before_validation_l8__mb_card then before_validation_l8__mb_card
+    when :after_create_l7__mb_checked then after_create_l7__mb_checked
+    when :before_validation_l9__mb_card then before_validation_l9__mb_card
     else super
     end
     nil
@@ -393,7 +395,7 @@ class MbCard < ApplicationRecord
 
   def callback_condition?(name)
     case name
-    when :skip_callback_if_l7__mb_card then !!skip_callback_if_l7__mb_card
+    when :skip_callback_if_l8__mb_card then !!skip_callback_if_l8__mb_card
     else super
     end
   end

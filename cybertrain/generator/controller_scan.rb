@@ -549,7 +549,7 @@ module Cybertrain
         SourceText.ruby_files(dir).each do |path|
           next if path.start_with?(concerns_dir)
 
-          source = File.read(path)
+          source = SourceText.ruby_text(path)
           next if ConcernScan.concern_file?(path, source)
 
           info = scan_source(path, source)

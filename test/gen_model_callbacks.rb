@@ -221,6 +221,14 @@ test "a boolean column has its predicate, another column only one that a line na
   assert_includes emitted(scan_model(""), guide).split("class Guide < Post\n")[0], "\n  def title? = "
 end
 
+test "a closure's names ending in ? have their predicates, an instance method's have none" do
+  ["before_save :a, if: -> { title? }", "after_save { a if title? }", "after_save { |post| post.a if post.title? }",
+   "validates :name, presence: { if: -> { title? } }", "validate do\n    errors.add(:name) if title?\n  end"].each do |line|
+    assert_includes emitted(scan_model("  #{line}\n\n  def a = 1\n")), "\n  def title? = "
+  end
+  refute emitted(scan_model("  before_save :a\n\n  def a = title?\n\n  def b\n    title?\n  end\n")).include?("def title?")
+end
+
 test "a predicate the model defines, or may get elsewhere, is not generated" do
   refute emitted(scan_model("  def published? = true\n")).include?("def published?")
   refute emitted(scan_model("  def published?\n    true\n  end\n")).include?("def published?")

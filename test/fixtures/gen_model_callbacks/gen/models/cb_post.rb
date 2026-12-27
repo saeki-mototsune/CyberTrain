@@ -792,8 +792,6 @@ class CbGuide < CbPost
 
   def run_callback(name)
     case name
-    when :track_first then track_first
-    when :track_second then track_second
     when :s_before then s_before
     when :g_before then g_before
     when :g_after then g_after
@@ -805,7 +803,6 @@ class CbGuide < CbPost
 
   def callback_condition?(name)
     case name
-    when :tracked? then !!tracked?
     when :plain? then !!plain?
     else super
     end

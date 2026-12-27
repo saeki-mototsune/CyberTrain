@@ -40,7 +40,7 @@ module Cybertrain
       def self.scan_dir(dir)
         out = CurrentScan.none
         Dir.glob(dir + "/*.rb").sort.each do |path|
-          info = CurrentScan.scan_source(path, File.read(path))
+          info = CurrentScan.scan_source(path, SourceText.ruby_text(path))
           out << info unless info.current_class.empty?
         end
         out

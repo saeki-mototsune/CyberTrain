@@ -456,7 +456,7 @@ module Cybertrain
         return found unless found.nil?
 
         lines = Array.new(0) { 0 }
-        tokens = LiftTokens.new("", view.view_source)
+        tokens = LiftTokens.of("", view.view_source)
         tokens.token_words.size.times do |i|
           close = tokens.close_of(i)
           next unless close > i && tokens.branch?(i)
@@ -475,7 +475,7 @@ module Cybertrain
       # The lines (1-based) of a view in its instance methods.
       def self.method_lines(view)
         lines = Array.new(0) { 0 }
-        tokens = LiftTokens.new("", view.view_source)
+        tokens = LiftTokens.of("", view.view_source)
         tokens.token_words.size.times do |i|
           next unless tokens.word(i) == "def" && tokens.keyword?(i) && tokens.word(i + 2) != "."
 

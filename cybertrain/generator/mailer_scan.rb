@@ -98,13 +98,13 @@ module Cybertrain
         ordered << base_file if files.include?(base_file)
         files.each { |path| ordered << path unless path == base_file }
         spans = Array.new(0) { JobScan.empty_class }
-        ordered.each { |path| JobScan.class_definitions(path, File.read(path)).each { |d| spans << d } }
+        ordered.each { |path| JobScan.class_definitions(path, SourceText.ruby_text(path)).each { |d| spans << d } }
         parents = mailer_parents(spans)
         spans.each_with_index do |d, i|
           next if parents[i] == ""
 
           check_parent(d, spans, parents[i], ordered)
-          infos << scan_body(d, mailer_view(d.defined_file, File.read(d.defined_file)), parents[i])
+          infos << scan_body(d, mailer_view(d.defined_file, SourceText.ruby_text(d.defined_file)), parents[i])
         end
         infos
       end

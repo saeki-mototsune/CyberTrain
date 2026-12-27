@@ -50,14 +50,17 @@ module Cybertrain
       # files the schema calls for, so --check sees a manifest change for a
       # table that was added or dropped before gen/models is rewritten.
       # `lifted`: the controllers and models ("app/models/x.rb") that have a
-      # copy under gen/lifted.
-      def self.emit_with_models(root, model_files, lifted = lifted_files(root))
+      # copy under gen/lifted. `models` and the two lists of concerns: what
+      # the scans of app/ answer, which Runner has.
+      def self.emit_with_models(root, model_files, lifted = lifted_files(root),
+                                models = ModelScan.scan_dir("#{root}/app/models"),
+                                concerns_of_models = ConcernScan.scan_dir("#{root}/app/models"),
+                                concerns_of_controllers = ConcernScan.scan_dir("#{root}/app/controllers"))
         lines = []
-        models = ModelScan.scan_dir("#{root}/app/models")
-        model_concerns = concern_files(root, "app/models")
+        model_concerns = concern_files(root, concerns_of_models)
         # The abstract classes (ModelBases) before the generated models that
         # inherit from them, each after the concerns it includes.
-        base_files(root, models).each do |f|
+        base_files(root, models, concerns_of_models).each do |f|
           lines << (model_concerns.include?(f) ? "concerns/#{f.delete_prefix("app/")}" : app_line(f, lifted))
         end
         bases = lines.dup
@@ -116,7 +119,7 @@ module Cybertrain
         lines << "mailers" if mailer_classes
         # The concerns before the classes that include them, each after
         # the concerns it includes.
-        concerns = concern_files(root, "app/controllers")
+        concerns = concern_files(root, concerns_of_controllers)
         concerns.each { |f| lines << "concerns/#{f.delete_prefix("app/")}" }
         loose_controllers = loose_files(root, "app/controllers", concerns)
         loose_controllers.each { |f| lines << "../#{f}" }
@@ -144,7 +147,7 @@ module Cybertrain
           out << "# A model declares `encrypts`: boot requires CYBERTRAIN_ENCRYPTION_KEY.\n"
           out << "Cybertrain::Config.encryption_required = true\n"
         end
-        framework_specs(root).each { |spec| out << "require \"#{spec}\"\n" }
+        framework_specs(root, models).each { |spec| out << "require \"#{spec}\"\n" }
         # The models name it, and no file of the application defines it.
         if ModelBases.missing_application?(models)
           out << "class ApplicationRecord < Cybertrain::Model\nend\n"
@@ -174,14 +177,14 @@ module Cybertrain
       # the jobs' exception classes' and the mailer classes' base, then what
       # the extensions name.
       # @param root [String]
+      # @param models [Array<ModelInfo>] those of root/app/models
       # @return [Array<String>]
-      def self.framework_specs(root)
+      def self.framework_specs(root, models = ModelScan.scan_dir("#{root}/app/models"))
         out = Array.new(0) { "" }
         JobScan.framework_files(JobScan.scan_dir("#{root}/app/jobs")).each { |file| out << "cybertrain/#{file}" }
         # Mailer classes inherit Cybertrain::Mailer::Base, which renders
         # views and so is not part of cybertrain/mailer (D98).
         out << "cybertrain/mailer/base" if mailer_classes?(root)
-        models = ModelScan.scan_dir("#{root}/app/models")
         out << "cybertrain/active_record" if models.any? { |info| info.model_base == ModelBases::ACTIVE_RECORD }
         out << "cybertrain/active_model" if active_model?(root)
         Extensions.requires(root).each { |spec| out << spec }
@@ -192,7 +195,7 @@ module Cybertrain
       def self.active_model?(root)
         ["app/validators", "app/models"].any? do |dir|
           Dir.glob("#{root}/#{dir}/**/*.rb").any? do |path|
-            File.read(path).match?(/\bActiveModel::(?:Each)?Validator\b/)
+            SourceText.ruby_text(path).match?(/\bActiveModel::(?:Each)?Validator\b/)
           end
         end
       end
@@ -201,10 +204,9 @@ module Cybertrain
 
       # The files of the abstract classes among infos (ModelScan.scan_dir),
       # each after those of the concerns it includes and of the class it
-      # inherits from.
-      def self.base_files(root, infos)
+      # inherits from. `concerns`: those of the models.
+      def self.base_files(root, infos, concerns)
         files = Array.new(0) { "" }
-        concerns = ConcernScan.scan_dir("#{root}/app/models")
         ModelBases.parents_first(infos).each do |info|
           ConcernScan.expand(info.concern_names, concerns).each do |c|
             rel = relative(root, c.concern_file)
@@ -231,7 +233,7 @@ module Cybertrain
         files.each do |f|
           own = +""
           up = +""
-          File.read("#{root}/#{f}.rb").each_line do |raw|
+          SourceText.ruby_text("#{root}/#{f}.rb").each_line do |raw|
             line = raw.strip
             name = ModelScan.class_name_in(line)
             next if name == ""
@@ -269,7 +271,7 @@ module Cybertrain
       # Whether the first class of a file is a validator, by its superclass's
       # name (a model may hold one of its own below).
       def self.validator_file?(path)
-        File.read(path).each_line do |raw|
+        SourceText.ruby_text(path).each_line do |raw|
           line = raw.strip
           return line.match?(/\A[^#]*<\s*[\w:]*Validator\b/) if ModelScan.class_name_in(line) != ""
         end
@@ -282,11 +284,9 @@ module Cybertrain
         rel.delete_suffix(".rb")
       end
 
-      # The concern files of root/dir (dir/concerns/**, and the module-only
-      # files elsewhere under dir): each after the concerns it includes
-      # (ConcernScan.expand, depth first).
-      def self.concern_files(root, dir)
-        infos = ConcernScan.scan_dir("#{root}/#{dir}")
+      # The files of the concerns `infos` (ConcernScan.scan_dir), each after
+      # the concerns it includes (ConcernScan.expand, depth first).
+      def self.concern_files(root, infos)
         names = Array.new(0) { "" }
         infos.each { |c| names << c.concern_name }
         files = Array.new(0) { "" }

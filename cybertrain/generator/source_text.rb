@@ -5,6 +5,15 @@ module Cybertrain
     # shape of one source line, and writing a class inside its enclosing
     # modules.
     module SourceText
+      # A Ruby file's text, without the byte order mark that some editors put
+      # first and Ruby passes over.
+      def self.ruby_text(path)
+        text = File.read(path)
+        return text unless text.getbyte(0) == 0xEF && text.getbyte(1) == 0xBB && text.getbyte(2) == 0xBF
+
+        text.byteslice(3, text.bytesize - 3).to_s
+      end
+
       # Sorted "<dir>/<rel>.rb" paths under dir ([] when dir is missing). An
       # editor's lock (Emacs's `.#post.rb`, a link to nothing) is none; any
       # other link to nothing is listed, for its reader to stop at.

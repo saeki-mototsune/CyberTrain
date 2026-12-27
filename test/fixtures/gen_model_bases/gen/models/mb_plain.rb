@@ -38,6 +38,8 @@ class MbPlainRelation < Cybertrain::Relation
     ""
   end
 
+
+  def keyed = (where("title LIKE ?", "#{MbPlain::Keyed::PREFIX}%"))
 end
 Cybertrain::Relation.model_table__where("mb_plains", MbPlainRelation.new("mb_plains"))
 
@@ -323,6 +325,7 @@ class MbPlain < ActiveRecord::Base
   end
 
   def self.all = MbPlainRelation.new("mb_plains")
+  def self.keyed = all.keyed
 
   COLUMN_TYPES = {
     "id" => :integer,
@@ -427,6 +430,14 @@ class MbPlain < ActiveRecord::Base
     when "title" then MbPlain.normalize_title__norm(Cybertrain::Cast.str(value))
     else value
     end
+  end
+
+  def run_callback(name)
+    case name
+    when :before_save_l9__mb_plain__keyed then before_save_l9__mb_plain__keyed
+    else super
+    end
+    nil
   end
 
   def loud? = loud == true

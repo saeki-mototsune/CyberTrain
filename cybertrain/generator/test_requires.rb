@@ -42,8 +42,9 @@ module Cybertrain
       # cybertrain/test_help and the subsystems' helpers.
       # @param root [String]
       # @param dialect [Cybertrain::Gen::Dialect::Spec]
+      # @param models [Array<Cybertrain::Gen::ModelInfo>]
       # @return [Array<String>]
-      def self.program_specs(root, dialect)
+      def self.program_specs(root, dialect, models = ModelScan.scan_dir("#{root}/app/models"))
         out = bin_specs(root)
         whole = out.empty? || out.include?(FeatureCatalog::EVERYTHING) || out.include?(FeatureCatalog::EVERYTHING_MYSQL)
         if out.empty?
@@ -52,7 +53,7 @@ module Cybertrain
         end
         out << HELP
         out << "#{HELP}/all" if whole
-        loaded = loaded_names(root, out)
+        loaded = loaded_names(root, out, models)
         HELPERS.each do |row|
           next if whole && in_all?(row[0])
 
@@ -100,10 +101,10 @@ module Cybertrain
       # The subsystems the application has: those bin/NAME.rb's `specs`
       # load, and those gen/app.rb's own requires do.
       # @return [Array<String>]
-      def self.loaded_names(root, specs)
+      def self.loaded_names(root, specs, models = ModelScan.scan_dir("#{root}/app/models"))
         out = Array.new(0) { "" }
         specs.each { |spec| FeatureCatalog.loaded_by(spec).each { |s| out << s } }
-        Manifest.framework_specs(root).each { |spec| FeatureCatalog.loaded_by(spec).each { |s| out << s } }
+        Manifest.framework_specs(root, models).each { |spec| FeatureCatalog.loaded_by(spec).each { |s| out << s } }
         out
       end
 
@@ -118,11 +119,11 @@ module Cybertrain
       # @param root [String]
       # @param files [Array<Cybertrain::Gen::TestFile>]
       # @return [String]
-      def self.missing_helper(root, files)
+      def self.missing_helper(root, files, models = ModelScan.scan_dir("#{root}/app/models"))
         specs = bin_specs(root)
         unread = specs.empty?
         specs = package_specs(root) if unread
-        loaded = loaded_names(root, specs)
+        loaded = loaded_names(root, specs, models)
         rows = Array.new(0) { ["", "", ""] }
         HELPERS.each do |row|
           next if row[1].empty? || loaded.include?(row[0]) || (unread && in_all?(row[0]))

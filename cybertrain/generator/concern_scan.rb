@@ -51,7 +51,9 @@ module Cybertrain
     # `rate_limit` lines name with by:, with:, if: or unless: (the with:
     # names are in concern_callbacks too); concern_unread_includes: the
     # module's `include`s of another shape (ControllerInfo#unread_includes);
-    # concern_hidden_defs: the names of its methods that are not public.
+    # concern_hidden_defs: the names of its methods that are not public;
+    # concern_scopes: the lines that open it, the outer first, without a
+    # superclass ("class Post", "module Expiry"; "module Post::Expiry").
     class ConcernInfo
       attr_reader :concern_file, :concern_name, :concern_line, :included_body,
                   :included_line_numbers, :class_method_lines,
@@ -59,7 +61,7 @@ module Cybertrain
                   :concern_ivars, :concern_callbacks, :concern_defs, :concern_def_errors, :concern_callback_decls,
                   :concern_lift_text,
                   :block_starts, :block_ends, :concern_layouts, :concern_rate_limit_refs,
-                  :concern_unread_includes, :concern_hidden_defs, :class_method_body_lines
+                  :concern_unread_includes, :concern_hidden_defs, :class_method_body_lines, :concern_scopes
 
       def initialize(concern_file, concern_name, concern_line)
         @concern_file = concern_file
@@ -85,6 +87,19 @@ module Cybertrain
         @concern_rate_limit_refs = ControllerScan.no_rate_limit_refs
         @concern_unread_includes = Array.new(0) { "" }
         @concern_hidden_defs = Array.new(0) { "" }
+        @concern_scopes = Array.new(0) { "" }
+      end
+
+      # From the names of the modules open at its line, each a full one, and
+      # the class around them ("" for none).
+      def open_in(modules, wrapper)
+        @concern_scopes << "class #{wrapper}" unless wrapper == ""
+        outer = wrapper
+        modules.each do |name|
+          @concern_scopes << "module #{outer == "" ? name : name.delete_prefix("#{outer}::")}"
+          outer = name
+        end
+        nil
       end
 
       # The source the scan read.
@@ -107,9 +122,11 @@ module Cybertrain
       # place_extends: the line of its `extend`. place_class: the class
       # around it, "" for none. place_beside: the classes of the file outside
       # it. place_word / place_block: its first `included` or other block of
-      # a concern, and the line of it (0 for none).
+      # a concern, and the line of it (0 for none). place_scopes: as
+      # ConcernInfo's concern_scopes. place_wrapped: whether nothing but the
+      # module stands in the class around it.
       attr_reader :place_name, :place_line, :place_indent, :place_extends, :place_class, :place_beside, :place_word,
-                  :place_block
+                  :place_block, :place_scopes, :place_wrapped
 
       def initialize(place_name, place_line, place_indent)
         @place_name = place_name
@@ -120,6 +137,8 @@ module Cybertrain
         @place_beside = Array.new(0) { "" }
         @place_word = ""
         @place_block = 0
+        @place_scopes = Array.new(0) { "" }
+        @place_wrapped = false
       end
 
       def assign_extend_line(line)
@@ -127,8 +146,9 @@ module Cybertrain
         nil
       end
 
-      def assign_class(name)
+      def assign_class(name, wrapped)
         @place_class = name
+        @place_wrapped = wrapped
         nil
       end
 
@@ -168,7 +188,7 @@ module Cybertrain
         files.each do |path|
           next unless path.start_with?(concerns_dir)
 
-          source = File.read(path)
+          source = SourceText.ruby_text(path)
           concern_file?(path, source)
           info = scan_source(path, source)
           infos << info unless info.nil?
@@ -176,8 +196,8 @@ module Cybertrain
         files.each do |path|
           next if path.start_with?(concerns_dir) || controller_files.include?(path)
 
-          source = File.read(path)
-          next unless concern_file?(path, source) || ControllerScan.scan_source(path, source).nil?
+          source = SourceText.ruby_text(path)
+          next unless concern_file?(path, source) || !holds_class?(path, source)
 
           info = scan_source(path, source)
           infos << info unless info.nil?
@@ -193,6 +213,16 @@ module Cybertrain
         infos
       end
 
+      # Whether the source defines a class that inherits from another: a
+      # controller's, a model's.
+      def self.holds_class?(path, source)
+        app = ControllerScan.app_path(path)
+        # A controller's file is read as one, for what gen refuses in it.
+        return !ControllerScan.scan_source(path, source).nil? unless app.start_with?("app/models/")
+
+        SourceView.of(app, source).lines.any? { |line| line.match?(ControllerScan::CLASS_LINE) }
+      end
+
       # Whether the source is a concern's: one of its modules extends
       # ActiveSupport::Concern, and the file is not that of another class
       # (what else stands there, `class Refused < StandardError; end`, is
@@ -206,6 +236,9 @@ module Cybertrain
         base = File.basename(path, ".rb").delete("_")
         place = places[0]
         owner = place.place_class
+        # A class around the module alone is the module's namespace, in any
+        # file but the class's own.
+        owner = "" if place.place_wrapped && owner.split("::").last.to_s.downcase != base
         owner = own_class(place, base) if owner == "" && place.place_name.split("::").last.to_s.downcase != base
         places.each do |other|
           next if (owner == "" && other.equal?(place)) || other.place_block == 0
@@ -231,7 +264,7 @@ module Cybertrain
         found = Array.new(0) { ConcernPlace.new("", 0, 0) }
         return found unless source.include?("ActiveSupport::Concern")
 
-        tokens = LiftTokens.new(path, source)
+        tokens = LiftTokens.of(path, source)
         if tokens.fault_line > 0 && source.match?(/^[ \t]*extend\b.*ActiveSupport::Concern\b/)
           raise ArgumentError, "#{ControllerScan.app_path(path)}:#{tokens.fault_line}: gen cannot read this concern: what " \
                                "the line opens or closes has no counterpart it finds"
@@ -251,10 +284,13 @@ module Cybertrain
           place = ConcernPlace.new(name_at(tokens, opens, k), line, tokens.indent_on(line))
           place.assign_extend_line(tokens.line_of(tokens.from_of(at)))
           opens.each do |other|
+            if other <= k && tokens.close_of(other) >= tokens.close_of(k)
+              place.place_scopes << "#{tokens.word(other)} #{written_name(tokens, other)}"
+            end
             next unless tokens.word(other) == "class"
 
             if other < k && tokens.close_of(other) > k
-              place.assign_class(name_at(tokens, opens, other))
+              place.assign_class(name_at(tokens, opens, other), wraps?(tokens, other, k))
             elsif other < k || other > tokens.close_of(k)
               place.place_beside << name_at(tokens, opens, other)
             end
@@ -288,17 +324,55 @@ module Cybertrain
         opens.each do |open|
           next unless open <= k && tokens.close_of(open) >= tokens.close_of(k)
 
-          i = open + 1
-          name = +""
-          while tokens.word(i) == "::" || SourceText.word_char?(tokens.word(i)[0, 1].to_s)
-            break if name != "" && tokens.word(i) != "::" && tokens.word(i - 1) != "::"
-
-            name << tokens.word(i)
-            i += 1
-          end
-          parts << name.delete_prefix("::")
+          parts << written_name(tokens, open)
         end
         parts.join("::")
+      end
+
+      # The name written after the `module` or `class` at token `open`.
+      def self.written_name(tokens, open)
+        i = open + 1
+        name = +""
+        while tokens.word(i) == "::" || SourceText.word_char?(tokens.word(i)[0, 1].to_s)
+          break if name != "" && tokens.word(i) != "::" && tokens.word(i - 1) != "::"
+
+          name << tokens.word(i)
+          i += 1
+        end
+        name.delete_prefix("::")
+      end
+
+      # The class that a file holds as the namespace of the one module in it,
+      # "" for none.
+      def self.wrapper_in(path, source)
+        return "" unless source.match?(/^class\s+[A-Z]/) && source.match?(/^\s+module\s+[A-Z]/)
+
+        tokens = LiftTokens.of(path, source)
+        base = File.basename(path, ".rb").delete("_")
+        tokens.token_words.each_with_index do |w, k|
+          next unless w == "class" && tokens.keyword?(k) && tokens.starts_line?(k) && tokens.close_of(k) > k
+
+          name = written_name(tokens, k)
+          return "" if name == "" || name.split("::").last.to_s.downcase == base
+
+          inner = k + 1
+          inner += 1 while inner < tokens.close_of(k) && tokens.word(inner) != "module"
+          return inner < tokens.close_of(k) && wraps?(tokens, k, inner) ? name : ""
+        end
+        ""
+      end
+
+      # Whether the class at token `open` holds the module at token `inner`
+      # and nothing else: the class is there as a namespace.
+      def self.wraps?(tokens, open, inner)
+        after = tokens.close_of(inner) + 1
+        after += 1 while ["\n", ";"].include?(tokens.word(after))
+        return false unless after == tokens.close_of(open)
+
+        k = open + 1
+        k += 1 while k < inner && !["\n", ";"].include?(tokens.word(k))
+        k += 1 while ["\n", ";"].include?(tokens.word(k))
+        k == inner
       end
 
       # Notes the first of the module's blocks that only a concern gen reads
@@ -460,10 +534,12 @@ module Cybertrain
           indents << places[0].place_indent
           module_lines << i
           info = ConcernInfo.new(file, places[0].place_name, i)
+          places[0].place_scopes.each { |scope| info.concern_scopes << scope }
           found = true
           innermost = places[0].place_name
           innermost_line = i
         end
+        wrapper = places.empty? ? wrapper_in(path, lift.lift_text) : ""
         while i < lines.size
           break if modules.empty? && !places.empty?
 
@@ -483,7 +559,10 @@ module Cybertrain
              (!found || modules.last == info.concern_name)
             next if SourceText.one_line_block?(line)
 
-            info = ConcernInfo.new(file, modules.last.to_s, module_lines.last) unless found
+            unless found
+              info = ConcernInfo.new(file, modules.last.to_s, module_lines.last)
+              info.open_in(modules, wrapper)
+            end
             found = true
             info.block_starts << i
             i = read_class_methods(info, view, raws, i, indent)
@@ -497,7 +576,8 @@ module Cybertrain
           end
           mm = raw.match(ControllerScan::MODULE_LINE)
           if mm
-            modules << (modules.empty? ? mm[1].to_s : "#{modules.last}::#{mm[1]}")
+            outer = modules.empty? ? wrapper : modules.last.to_s
+            modules << (outer == "" ? mm[1].to_s : "#{outer}::#{mm[1]}")
             indents << indent
             module_lines << i
             if modules.last.to_s.size > innermost.size
@@ -510,6 +590,7 @@ module Cybertrain
 
           unless found
             info = ConcernInfo.new(file, modules.last.to_s, module_lines.last)
+            info.open_in(modules, wrapper)
             found = true
           end
           # Only the concern's own body.

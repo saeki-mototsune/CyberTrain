@@ -178,6 +178,17 @@ module Cybertrain
 
       attr_reader :token_words, :token_ats, :token_closes, :raw_chars, :plain_chars, :fault_line
 
+      # The tokens of a whole file, read once, as SourceView.of: the scans of
+      # one run ask for them many times.
+      def self.of(file, source)
+        found = @read[source]
+        return found unless found.nil?
+
+        found = LiftTokens.new(file, source)
+        @read[source] = found
+        found
+      end
+
       # plain_chars: the source with its comments blank.
       def initialize(file, source)
         view = CodeView.of(source)
@@ -475,6 +486,8 @@ module Cybertrain
         @fault_line = line_of(from_of(i))
         nil
       end
+
+      @read = { "" => LiftTokens.new("", "") }
     end
 
     # Makes methods of the closures in a class body's declarations
@@ -667,7 +680,7 @@ module Cybertrain
         @object_names = object_names
         @class_names = class_names
         @macros = macros
-        @tokens = LiftTokens.new(file, source)
+        @tokens = LiftTokens.of(file, source)
         @lifted = ClosureLift.no_methods
         @edit_froms = Array.new(0) { 0 }
         @edit_tos = Array.new(0) { 0 }
@@ -788,7 +801,7 @@ module Cybertrain
                       (w == "do" && word(k - 1) == "class_methods")
           class_until = [class_until, @tokens.close_of(k)].max if singleton
           if w == "def"
-            own = word(k + 1) == "self" && word(k + 2) == "."
+            own = def_of_class?(k)
             names << word(own ? k + 3 : k + 1) if of_class == (own || k < class_until)
           elsif w == "scope"
             i = word(k + 1) == "(" ? k + 2 : k + 1
@@ -808,6 +821,12 @@ module Cybertrain
       end
 
       private
+
+      # Whether the `def` at token k names what it is a method of: `self`, or
+      # the class (`def Post.x`).
+      def def_of_class?(k)
+        word(k + 2) == "." && (word(k + 1) == "self" || ConcernMethods.constant?(word(k + 1)))
+      end
 
       # Whether token k starts a statement, `private`'s argument included
       # (`private attr_reader :x`).
@@ -1003,7 +1022,7 @@ module Cybertrain
       def read_def(i, places)
         close = @tokens.close_of(i)
         endless = close < 0 ? @tokens.endless_at(i) : -1
-        own = word(i + 1) == "self" && word(i + 2) == "."
+        own = def_of_class?(i)
         if places.empty? || !(own || places.last.place_class_level)
           return close + 1 if close >= 0
 
@@ -1497,8 +1516,8 @@ module Cybertrain
             needed = w if needed == ""
           end
         end
-        refuse_mixed(open, call_line, call, needed, given[0].to_s) if needed != "" && call != ""
-        refuse_unsure(open, unsure_line, unsure, given[0].to_s) if unsure != "" && needed == ""
+        refuse_mixed(open, call_line, call, needed, given[0].to_s, place) if needed != "" && call != ""
+        refuse_unsure(open, unsure_line, unsure, given[0].to_s, place) if unsure != "" && needed == ""
         refuse_unknown(line_at(lost), line_at(open), word(lost), given[0].to_s, place) if lost >= 0
         needed != ""
       end
@@ -1640,11 +1659,16 @@ module Cybertrain
 
       # A name that gen finds neither on the object nor on the class.
       def refuse_unknown(line, block_line, name, given, place)
-        owner = "#{place.place_owner}.#{name}"
-        owner = "the class's name and a dot before it" if @modules.include?(place.place_owner)
         param = given == "" ? "record" : given
+        owner = "#{class_words(place, param)}.#{name}"
         refuse(line, "gen finds #{name} in this block (line #{block_line}) neither on the record nor on the class; " \
                      "write #{param}.#{name} for the record's, or #{owner} for the class's")
+      end
+
+      # The class, as code in the block can write it: a concern has none of its
+      # own.
+      def class_words(place, param)
+        @modules.include?(place.place_owner) ? "#{param}.class" : place.place_owner
       end
 
       def local_at?(names, ends, name, at)
@@ -1652,16 +1676,16 @@ module Cybertrain
         false
       end
 
-      def refuse_unsure(open, line, name, given)
+      def refuse_unsure(open, line, name, given, place)
         refuse(line, "#{name} in this block (line #{line_at(open)}) is a method of the class and one of the " \
-                     "record; write #{given}.#{name} for the record's, or the class's name before it")
+                     "record; write #{given}.#{name} for the record's, or #{class_words(place, given)}.#{name} for the class's")
       end
 
       # A block that calls a method only the class has, and needs the object.
-      def refuse_mixed(open, line, call, needed, given)
+      def refuse_mixed(open, line, call, needed, given, place)
         own = needed.start_with?("@") || needed == "self" ? "" : "write #{given}.#{needed}, or "
         refuse(line, "#{call} in this block (line #{line_at(open)}) is a method of the class, and #{needed} there is " \
-                     "the record's; #{own}write the class's name before #{call}")
+                     "the record's; #{own}write #{class_words(place, given)}.#{call}")
       end
 
       # Whether a heredoc opened between tokens open and close has a

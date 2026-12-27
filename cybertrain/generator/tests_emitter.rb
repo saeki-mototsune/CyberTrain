@@ -38,9 +38,11 @@ module Cybertrain
       # @param root [String]
       # @param files [Array<Cybertrain::Gen::TestFile>]
       # @param data [Boolean]
+      # @param models [Array<Cybertrain::Gen::ModelInfo>] those of root/app/models
       # @return [String]
-      def self.emit(root, files, data, dialect = Dialect.for("sqlite"))
-        problem = refusal(root, files)
+      def self.emit(root, files, data, dialect = Dialect.for("sqlite"),
+                    models = ModelScan.scan_dir("#{root}/app/models"))
+        problem = refusal(root, files, models)
         return refused_program(problem) unless problem.empty?
 
         out = +HEADER
@@ -55,7 +57,7 @@ module Cybertrain
         out << "ENV.delete(\"CYBERTRAIN_DATABASE\")\n"
         out << "ENV[\"CYBERTRAIN_DATABASE\"] = ENV[\"CYBERTRAIN_TEST_DATABASE\"].to_s unless ENV[\"CYBERTRAIN_TEST_DATABASE\"].to_s.empty?\n"
         # What bin/<app>.rb requires, and the test helpers of its subsystems.
-        TestRequires.program_specs(root, dialect).each { |spec| out << "require \"#{spec}\"\n" }
+        TestRequires.program_specs(root, dialect, models).each { |spec| out << "require \"#{spec}\"\n" }
         out << "require \"#{dialect.test_bundle}\"\n"
         out << "require_relative \"../config/app\"\n"
         # D19's guard before anything of the application's tests loads (a
@@ -233,7 +235,7 @@ module Cybertrain
       # not offered, then a helper of a subsystem the application lacks,
       # each as "<path>:<line>: ...".
       # @return [String]
-      def self.refusal(root, files)
+      def self.refusal(root, files, models = ModelScan.scan_dir("#{root}/app/models"))
         problem = duplicate(files)
         return problem unless problem.empty?
 
@@ -252,7 +254,7 @@ module Cybertrain
 
           k += 1
         end
-        TestRequires.missing_helper(root, files)
+        TestRequires.missing_helper(root, files, models)
       end
 
       # A top-level `test`, `setup` or `teardown` in the helper or a support

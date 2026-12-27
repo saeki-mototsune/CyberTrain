@@ -9,6 +9,7 @@ ok   a skip of a callback that no line declares is refused, unless raise: false
 ok   a subclass's names go to a table of its own, and may be its parent's methods
 ok   a name that only looks like a column's is refused
 ok   a boolean column has its predicate, another column only one that a line names
+ok   a closure's names ending in ? have their predicates, an instance method's have none
 ok   a predicate the model defines, or may get elsewhere, is not generated
 ok   validates if: takes the names the callbacks take
 ok   a skip in a class that may get callbacks elsewhere is let through
@@ -21,4 +22,4 @@ ok   an attribute has its predicate as a column has
 ok   an if: of validates may name what every subclass of an STI parent has
 ok   a subclass whose method gen cannot see still has the arm its parent leaves to it
 ok   a concern's own included hook is kept, and tells the model its place first
-23 tests, 173 assertions, 0 failures
+24 tests, 179 assertions, 0 failures

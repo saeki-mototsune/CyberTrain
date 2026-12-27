@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: db14a39390b8567c57f89db3db79f127470a0c1ce63cc7598c1a18befacea290
+source_sha256: 3ae34c833a9293b99141f3d5fcef1285bb3c6aed796fe95a65e172c7f3f6fb0a
 ---
 # Modèles et base de données
 
@@ -1276,7 +1276,7 @@ prennent un Symbol, une lambda ou un Array des deux. Un Symbol nomme une méthod
 du modèle, une colonne, une association ou un prédicat&nbsp;: `published?` pour une
 colonne booléenne, ou `title?` pour une autre, vrai quand le titre n’est pas vide.
 Une colonne booléenne a toujours son prédicat, une autre quand un callback ou une
-validation le nomme. gen refuse un nom auquel rien ne répond.
+validation le nomme, ou l’appelle dans un bloc ou une lambda. gen refuse un nom auquel rien ne répond.
 
 `errors.add` prend le message, ou une clé du dictionnaire&nbsp;:
 `errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` dit que la

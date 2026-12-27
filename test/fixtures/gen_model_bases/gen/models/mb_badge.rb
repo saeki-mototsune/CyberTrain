@@ -38,6 +38,7 @@ class MbBadgeRelation < Cybertrain::Relation
   def noted = (where.not(note: nil))
   def newest = (order(id: :desc))
   def titled(word) = (where(title: word))
+  def expired = (where(note: MbBadge::Expiring::EXPIRED))
 end
 Cybertrain::Relation.model_table__where("mb_badges", MbBadgeRelation.new("mb_badges"))
 
@@ -256,6 +257,7 @@ class MbBadge < ApplicationRecord
   def self.noted = all.noted
   def self.newest = all.newest
   def self.titled(word) = all.titled(word)
+  def self.expired = all.expired
 
   COLUMN_TYPES = {
     "id" => :integer,
@@ -290,6 +292,7 @@ class MbBadge < ApplicationRecord
   def call_view_method(name)
     case name
     when :twin then self.twin
+    when :lapsed? then self.lapsed?
     when :label then self.label
     else nil
     end
@@ -298,7 +301,7 @@ class MbBadge < ApplicationRecord
   def attribute_or_method?(name)
     case name
     when :id, :title, :note then true
-    when :twin, :label then true
+    when :twin, :lapsed?, :label then true
     else false
     end
   end
@@ -334,8 +337,11 @@ class MbBadge < ApplicationRecord
     when :after_save_l8__mb_traced then after_save_l8__mb_traced
     when :tidy then tidy
     when :after_create_l15__application_record then after_create_l15__application_record
+    when :before_save_l8__mb_badge__expiring then before_save_l8__mb_badge__expiring
     else super
     end
     nil
   end
+
+  def title? = !title.to_s.strip.empty?
 end

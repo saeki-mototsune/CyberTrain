@@ -58,7 +58,7 @@ module Cybertrain
         return out if concern.class_method_lines.empty?
 
         path = ControllerScan.app_path(concern.concern_file)
-        tokens = LiftTokens.new(path, concern.class_method_lines.join)
+        tokens = LiftTokens.of(path, concern.class_method_lines.join)
         k = 0
         inside = -1
         while k < tokens.token_words.size
@@ -106,7 +106,7 @@ module Cybertrain
       def self.constants_of(concern)
         path = ControllerScan.app_path(concern.concern_file)
         names = parts(concern, true).map { |part| part.part_name }
-        tokens = LiftTokens.new(path, concern.concern_lift_text)
+        tokens = LiftTokens.of(path, concern.concern_lift_text)
         k = 0
         k += 1 while k < tokens.token_words.size && !opens_module?(tokens, k, concern.concern_line)
         hidden = Array.new(0) { "" }

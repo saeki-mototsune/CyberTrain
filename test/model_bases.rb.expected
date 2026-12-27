@@ -14,4 +14,7 @@ ok   a hook that extends ClassMethods and opens the class is an included block
 ok   a concern's normalizes, attribute, store_accessor and has_secure_token are the model's
 ok   an abstract class's are too
 ok   class << self in a model, with private methods
-16 tests, 66 assertions, 0 failures
+ok   a concern in a model's own name, module MbBadge::Expiring
+ok   one with its class reopened around it
+ok   a concern that an STI subclass includes again is its parent's
+19 tests, 78 assertions, 0 failures

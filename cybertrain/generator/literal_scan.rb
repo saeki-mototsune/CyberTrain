@@ -390,7 +390,7 @@ module Cybertrain
         last = name.split("::").last.to_s
         value = nil
         places_of(name).each do |place|
-          tokens = LiftTokens.new(place[0], place[1])
+          tokens = LiftTokens.of(place[0], place[1])
           k = assignment(tokens, last)
           next if k < 0
 

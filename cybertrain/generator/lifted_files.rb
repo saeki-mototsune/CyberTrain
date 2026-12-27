@@ -144,7 +144,46 @@ module Cybertrain
             out << line
           end
         end
+        placed(path, copy, out)
+      end
+
+      # `text`, code of the file `path` that the file `copy` holds, with
+      # `__FILE__` and `__dir__` still answering the place of `path`.
+      def self.placed(path, copy, text)
+        return text unless text.include?("__dir__") || text.include?("__FILE__")
+
+        rel = SourceText.relative_path(File.dirname(copy), path)
+        codes = SourceView.of(path, text).codes
+        out = +""
+        text.lines.each_with_index { |line, n| out << placed_line(line, codes[n].to_s, rel) }
         out
+      end
+
+      # A word in a comment or in a String is left; one in a `#{...}` is code.
+      def self.placed_line(line, code, rel)
+        out = +""
+        i = 0
+        while i < line.size
+          word = %w[__dir__ __FILE__].find { |w| line[i, w.size] == w }
+          before = i.zero? ? "" : line[i - 1, 1].to_s
+          if word.nil? || SourceText.word_char?(before) || ".:@$".include?(before) && before != "" ||
+             SourceText.word_char?(line[i + word.size, 1].to_s) || !(code[i, word.size] == word || in_braces?(line, i))
+            out << line[i, 1].to_s
+            i += 1
+            next
+          end
+          place = word == "__dir__" ? File.dirname(rel) : rel
+          # Within a String's `#{...}` as well, Ruby reads quotes of its own.
+          out << "File.expand_path(\"#{place}\", __dir__)"
+          i += word.size
+        end
+        out
+      end
+
+      # Whether column i of the line stands in a `#{` not closed before it.
+      def self.in_braces?(line, i)
+        from = line[0, i].to_s.rindex("\#{")
+        !from.nil? && !line[from, i - from].to_s.include?("}")
       end
 
       def self.required_path(path, name) = SourceText.normalize_path("#{File.dirname(path)}/#{name}")

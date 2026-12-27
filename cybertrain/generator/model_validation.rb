@@ -1059,9 +1059,9 @@ module Cybertrain
 
       # The columns and attributes gen writes a `published?` for: every
       # boolean, and any other whose `title?` a callback or a validation of
-      # the model or of a subclass names; none that a line of the model or of
-      # a concern defines, nor any beside a module gen does not read, whose
-      # method the generated one would hide. A line of the class body that
+      # the model or of a subclass names, or a closure of theirs calls; none
+      # that a line of the model or of a concern defines, nor any beside a
+      # module gen does not read, whose method the generated one would hide. A line of the class body that
       # defines methods in a way gen cannot read needs no such care: it runs
       # after the generated class, and its method replaces this one.
       def self.predicate_columns(model, table, infos)
@@ -1110,6 +1110,7 @@ module Cybertrain
           next unless classes.include?(info.class_name)
 
           info.callback_source.source_decls.each { |d| (d.decl_names + d.decl_conditions).each { |n| names << n } }
+          info.callback_source.source_queries.each { |n| names << n }
           info.condition_methods.each { |n| names << n }
           info.custom_validations.each do |v|
             v.condition_if.split(" ").each { |n| names << n }
@@ -1737,7 +1738,7 @@ module Cybertrain
             next if known.include?(v.name)
 
             what = v.kind == :with ? "validates_with #{v.name}" : "validates: the rule needs #{v.name}"
-            raise ModelScan::Error, "#{info.file}:#{v.line}: #{what}, which no file of app/validators or " \
+            raise ModelScan::Error, "#{info.place(v.line, v.name)}: #{what}, which no file of app/validators or " \
                                     "app/models defines: define class #{v.name} < ActiveModel::" \
                                     "#{v.kind == :with ? "Validator" : "EachValidator"} in app/validators"
           end
