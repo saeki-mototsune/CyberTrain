@@ -4316,7 +4316,7 @@ test "attributes API: the generated methods and the refused declarations (D154)"
   assert_includes source, "@admin = Cybertrain::Cast.bool_or_nil(false)"
   assert_includes source, "def normalize_where_value__norm(name, value)"
   scan_refused = { "attribute :x, :money" => "the type is one of",
-                   "attribute :x, :integer, default: Time.now" => "default: takes a literal",
+                   "attribute :x, :integer, default: Time.now" => "default: takes a literal, a constant or a lambda",
                    "normalizes :name" => "normalizes takes attribute Symbols and with:",
                    "store_accessor :settings" => "store_accessor takes the json column and at least one key" }
   scan_refused.each do |line, want|
@@ -4324,7 +4324,7 @@ test "attributes API: the generated methods and the refused declarations (D154)"
     msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_source("app/models/user.rb", src) }
     assert_includes msg, want
   end
-  refused = { "attribute :name, :string" => "name is a column",
+  refused = { "attribute :name, :integer" => "name is a string column",
               "store_accessor :name, :theme" => "name is not a json column of users",
               "normalizes :nope, with: -> v { v }" => "nope is neither a column nor an attribute",
               "attribute :posts, :integer" => "posts is taken" }

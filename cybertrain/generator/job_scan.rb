@@ -184,6 +184,7 @@ module Cybertrain
         ["Cybertrain::QueryMalformed", "http/query"],
         ["Cybertrain::QueryTooDeep", "http/query"],
         ["Cybertrain::QueryTooMany", "http/query"],
+        ["Cybertrain::ReadonlyAttributeError", "model"],
         ["Cybertrain::RecordInvalid", "model"],
         ["Cybertrain::RecordNotDestroyed", "model"],
         ["Cybertrain::RecordNotFound", "model"],

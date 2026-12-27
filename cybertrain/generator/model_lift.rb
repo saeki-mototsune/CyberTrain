@@ -44,7 +44,7 @@ module Cybertrain
 
       # A name gen gives a method it makes of a closure, which an application
       # may not use (the callback chain treats it as a closure's).
-      RESERVED = /(?:before|after|around|validates?|skip|with)_[a-z_]*l\d+(?:_\d+)?__[a-z]/
+      RESERVED = /(?:before|after|around|validates?|generates|skip|with)_[a-z_]*l\d+(?:_\d+)?__[a-z]/
 
       def self.lift_rules
         rules = ClosureLift.no_rules
@@ -62,6 +62,7 @@ module Cybertrain
           rules << LiftRule.new(RuleScan.macros_of(name), %w[if unless], :self, "", true, options)
         end
         rules << LiftRule.new(["validates"], %w[if unless], :self, "", true, values)
+        rules << LiftRule.new(["generates_token_for"], %w[&self], :self, "with", true)
         rules
       end
 

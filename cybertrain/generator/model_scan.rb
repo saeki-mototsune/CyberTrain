@@ -78,7 +78,7 @@ module Cybertrain
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
-                  :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts,
+                  :attribute_lines, :superclass, :class_line, :attachments, :rich_texts,
                   :secure_passwords, :attr_writers, :callback_source, :lift, :model_base, :inherited_concerns,
                   :constant_owners, :class_methods, :rule_calls
 
@@ -112,9 +112,7 @@ module Cybertrain
         @locking_column = ""
         @locking_line = 0
         @nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
-        @normalizes = AttributesScan.no_normalizes
-        @attribute_decls = AttributesScan.no_attributes
-        @store_accessors = AttributesScan.no_stores
+        @attribute_lines = AttributesScan::AttributeLines.new
         @superclass = ""
         @class_line = 0
         @attachments = AttachmentInfo.none
@@ -274,17 +272,28 @@ module Cybertrain
         end
         part.normalizes.each do |n|
           n.names.each { |name| note_place(part, n.line, name) }
-          @normalizes << n
+          normalizes << n
         end
         part.attribute_decls.each do |a|
-          next if @attribute_decls.any? { |own| own.name == a.name }
+          next if attribute_decls.any? { |own| own.name == a.name }
 
           note_place(part, a.line, a.name)
-          @attribute_decls << a
+          attribute_decls << a
         end
         part.store_accessors.each do |s|
           note_place(part, s.line, s.store)
-          @store_accessors << s
+          store_accessors << s
+        end
+        part.attribute_aliases.each do |a|
+          next if attribute_aliases.any? { |own| own.alias_name == a.alias_name }
+
+          note_place(part, a.alias_line, a.alias_name)
+          attribute_aliases << a
+        end
+        part.attribute_lines.readonly_names.each_with_index do |name, k|
+          line = part.attribute_lines.readonly_lines[k]
+          note_place(part, line, name) unless @attribute_lines.readonly_names.include?(name)
+          @attribute_lines.add_readonly(name, line)
         end
         if @locking_column == "" && part.locking_column != ""
           note_place(part, part.locking_line, part.locking_column)
@@ -338,13 +347,16 @@ module Cybertrain
         nil
       end
 
-      # The attributes API lines (D154): normalizes, attribute, store_accessor.
-      def assign_attributes_api(normalizes, attribute_decls, store_accessors)
-        @normalizes = normalizes
-        @attribute_decls = attribute_decls
-        @store_accessors = store_accessors
+      # The attributes API lines (D154).
+      def assign_attribute_lines(lines)
+        @attribute_lines = lines
         nil
       end
+
+      def normalizes = @attribute_lines.normalizes
+      def attribute_decls = @attribute_lines.attribute_decls
+      def store_accessors = @attribute_lines.store_accessors
+      def attribute_aliases = @attribute_lines.attribute_aliases
 
       # An `accepts_nested_attributes_for` association (D151), once each.
       def add_nested(info)
@@ -625,13 +637,15 @@ module Cybertrain
         skip__batch sole take take! take_owner__rewrite third touch_all unwindow__find update update_columns__sql
         update_text__sql upsert_row__bulk sti_row__bulk sti_rows__bulk
         add_dotted__where grouped_records__sql
+        column_name__alias own_column__alias alias_attribute attr_readonly
         hash inspect to_s then raise fail
       ]
 
       # The macros of Cybertrain::Model gen reads; most do nothing at run
       # time, so one the scan passed over would be lost without a word.
       # script/check-reserved-names compares it with model.rb.
-      MACROS = %w[accepts_nested_attributes_for attribute belongs_to delegated_type encrypts enum has_many
+      MACROS = %w[accepts_nested_attributes_for alias_attribute attr_readonly attribute belongs_to default_scope
+                  delegated_type encrypts enum generates_token_for has_many
                   has_many_attached has_one has_one_attached has_rich_text has_secure_password has_secure_token
                   normalizes scope store_accessor validate validates validates_absence_of validates_acceptance_of
                   validates_associated validates_comparison_of validates_confirmation_of validates_each
@@ -645,11 +659,15 @@ module Cybertrain
       # How each is written, for the refusal of one gen cannot read.
       MACRO_USAGE = {
         "accepts_nested_attributes_for" => "accepts_nested_attributes_for :name, allow_destroy: true",
+        "alias_attribute" => "alias_attribute :new_name, :name",
+        "attr_readonly" => "attr_readonly :name",
         "attribute" => "attribute :name, :integer, default: 0",
         "belongs_to" => "belongs_to :name, option: value",
+        "default_scope" => "a scope, named where it is meant: scope :name, -> { ... }",
         "delegated_type" => "delegated_type :name, types: %w[Model Other]",
         "encrypts" => "encrypts :name",
         "enum" => "enum :name, [:one, :other]",
+        "generates_token_for" => "generates_token_for :purpose, expires_in: 1.hour do |record|",
         "has_many" => "has_many :name, option: value",
         "has_many_attached" => "has_many_attached :name",
         "has_one" => "has_one :name, option: value",
@@ -755,9 +773,7 @@ module Cybertrain
         locking_column = ""
         locking_line = 0
         nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
-        normalizes = AttributesScan.no_normalizes
-        attribute_decls = AttributesScan.no_attributes
-        stores = AttributesScan.no_stores
+        attribute_lines = AttributesScan::AttributeLines.new
         enums = ModelInfo.no_enums
         unique = Array.new(0) { "" }
         unique_lines = Array.new(0) { 0 }
@@ -872,7 +888,14 @@ module Cybertrain
           elsif def_indent < 0 && nested_line?(line)
             nested_on(file, line, lineno).each { |n| nested << n }
           elsif def_indent < 0 && AttributesScan.line?(line)
-            AttributesScan.collect(file, line, lineno, normalizes, attribute_decls, stores)
+            AttributesScan.collect(file, line, lineno, attribute_lines,
+                                   literals_of(file, source, concerns, concern_names, base))
+          elsif def_indent < 0 && macro_line?(line, "default_scope")
+            raise Error, "#{file}:#{lineno}: gen reads no default_scope, which changes every query of the model where it " \
+                         "cannot be seen; write it as a scope and name it where it is meant"
+          elsif def_indent < 0 && macro_line?(line, "generates_token_for")
+            made = line.match(/\bwith: :(generates_token_for_l\w+)/)
+            rule_calls << RuleCall.new(made[1].to_s, :value, lineno) unless made.nil?
           elsif def_indent < 0 && locking_column_line?(line)
             locking_column = locking_column_on(file, line, lineno)
             locking_line = lineno
@@ -968,7 +991,7 @@ module Cybertrain
         info.read_from(lift)
         info.assign_callback_source(callback_source)
         nested.each { |n| info.add_nested(n) }
-        info.assign_attributes_api(normalizes, attribute_decls, stores)
+        info.assign_attribute_lines(attribute_lines)
         enums.each { |e| info.add_enum(e) }
         virtuals.each_with_index { |name, k| info.add_virtual_attribute(name, virtual_lines[k]) }
         rules = true if validates_calls > 0 || !secure_tokens.empty? || parts.any? { |x| x.declares_rules? }
@@ -1259,6 +1282,9 @@ module Cybertrain
         info
       end
 
+      # What `self.locking_column = nil` is read as, no column's name.
+      NO_LOCKING = "(none)"
+
       # A `self.locking_column = ...` line (Rails' optimistic locking
       # column, D147).
       def self.locking_column_line?(line)
@@ -1268,6 +1294,9 @@ module Cybertrain
       # The column of `self.locking_column = :lock_person` (a Symbol or a
       # String literal); anything else raises with the file and line.
       def self.locking_column_on(file, line, lineno)
+        # As in Rails: the table then has no locking column.
+        return NO_LOCKING if line.match?(/\Aself\.locking_column\s*=\s*nil\s*\z/)
+
         m = line.match(/\Aself\.locking_column\s*=\s*(?::([a-z_][a-z0-9_]*)|"([a-z_][a-z0-9_]*)")\s*\z/)
         if m.nil?
           raise Error, "#{file}:#{lineno}: self.locking_column takes a column name: self.locking_column = :lock_person"

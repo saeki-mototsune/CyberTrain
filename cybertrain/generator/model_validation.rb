@@ -266,7 +266,8 @@ module Cybertrain
     # which call_view_method answers on its records.
     class StiSubclass
       attr_reader :name, :parent, :chain, :type_names, :scopes, :view_methods, :own_scopes, :sti_writers,
-                  :sti_callbacks, :sti_callbacks_above, :sti_conditions, :sti_validations, :sti_rule_calls
+                  :sti_callbacks, :sti_callbacks_above, :sti_conditions, :sti_validations, :sti_rule_calls,
+                  :sti_lines, :sti_lines_above
 
       def initialize(name, parent, chain, scopes, own_scopes, view_methods)
         @name = name
@@ -284,6 +285,17 @@ module Cybertrain
         @sti_conditions = Array.new(0) { "" }
         @sti_validations = ModelValidation.no_validations
         @sti_rule_calls = RuleCall.none
+        @sti_lines = AttributesScan::AttributeLines.new
+        @sti_lines_above = AttributesScan::AttributeLines.new
+      end
+
+      # The attributes API lines of the subclass's file, and those of the
+      # classes above it.
+      def assign_sti_lines(lines, above)
+        @sti_lines = lines
+        @sti_lines_above = above
+        lines.attribute_names__lines.each { |name| @view_methods << name unless @view_methods.include?(name) }
+        nil
       end
 
       # What the rules of the subclass's file call: the if: and unless:
@@ -348,7 +360,7 @@ module Cybertrain
     class ValidatedModel
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
-                  :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors,
+                  :virtual_readers, :locking_column, :nested, :attribute_lines,
                   :sti_subclasses, :attachments, :rich_texts, :secure_passwords, :secure_defined, :attr_writers,
                   :callback_source, :predicates, :record_names, :model_base, :rule_calls
 
@@ -367,9 +379,7 @@ module Cybertrain
         @enums = ModelInfo.no_enums
         @virtual_attributes = Array.new(0) { "" }
         @virtual_readers = Array.new(0) { "" }
-        @normalizes = AttributesScan.no_normalizes
-        @attribute_decls = AttributesScan.no_attributes
-        @store_accessors = AttributesScan.no_stores
+        @attribute_lines = AttributesScan::AttributeLines.new
         @locking_column = ""
         @nested = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) }
         @sti_subclasses = StiSubclass.none
@@ -472,12 +482,15 @@ module Cybertrain
       end
 
       # The attributes API lines, checked (ModelValidation.attributes_api_of).
-      def assign_attributes_api(normalizes, attributes, stores)
-        @normalizes = normalizes
-        @attribute_decls = attributes
-        @store_accessors = stores
+      def assign_attribute_lines(lines)
+        @attribute_lines = lines
         nil
       end
+
+      def normalizes = @attribute_lines.normalizes
+      def attribute_decls = @attribute_lines.attribute_decls
+      def store_accessors = @attribute_lines.store_accessors
+      def attribute_aliases = @attribute_lines.attribute_aliases
 
       # The optimistic locking column (ModelValidation.locking_column_of),
       # "" for none.
@@ -630,7 +643,10 @@ module Cybertrain
               own << m unless inherited.include?(m)
             end
             sub = StiSubclass.new(info.class_name, parent, names, scopes, own_scopes, own)
-            sub.assign_sti_writers(own_writers(info.class_name, table, infos, validated.plans, validated))
+            assign_sti_lines(sub, info, validated, out)
+            writers = own_writers(info.class_name, table, infos, validated.plans, validated)
+            made = info.attribute_lines.attribute_names__lines + sub.sti_lines_above.attribute_names__lines
+            sub.assign_sti_writers(writers.reject { |name| made.include?(name) })
             assign_sti_callbacks(sub, info, validated, infos)
             assign_sti_rules(sub, info, validated, infos)
             out.each { |earlier| earlier.add_type_name(info.class_name) if chain.include?(earlier.name) }
@@ -655,6 +671,44 @@ module Cybertrain
           end
         end
         scopes_of(info, methods, enums)
+      end
+
+      # The attributes API lines of the subclass info, checked against what
+      # the classes above it have.
+      def self.assign_sti_lines(sub, info, validated, subs)
+        above = AttributesScan::AttributeLines.new
+        lines = [validated.attribute_lines]
+        subs.each { |other| lines << other.sti_lines if sub.chain.include?(other.name) }
+        lines.each do |other|
+          above.add_lines(other)
+          other.attribute_decls.each { |a| above.attribute_decls << a }
+          other.column_defaults.each { |a| above.column_defaults << a }
+        end
+        table = validated.source_table
+        unless info.attribute_lines.declares_nothing?
+          taken = owned_names(table)
+          validated.plans.each { |p| taken << p.name }
+          validated.enums.each { |e| taken << e.enum_attr }
+          validated.virtual_attributes.each { |v| taken << v }
+          above.attribute_names__lines.each { |name| taken << name }
+          check_attribute_lines(info, table, taken, validated.encrypted_columns, above)
+          check_sti_normalizes(info, table)
+        end
+        sub.assign_sti_lines(info.attribute_lines.for_table(table), above)
+        nil
+      end
+
+      def self.check_sti_normalizes(info, table)
+        info.normalizes.each do |n|
+          n.names.each do |name|
+            next unless table.columns.any? { |c| c.name == name && [:date, :datetime].include?(c.type) }
+
+            raise ModelScan::Error, "#{info.place(n.line, name)}: normalizes :#{name}: a single table inheritance " \
+                                    "subclass cannot normalize a date or datetime column; declare it in " \
+                                    "#{info.superclass}'s table model"
+          end
+        end
+        nil
       end
 
       # The rules of the subclass info, whose names its own file, those of
@@ -709,6 +763,7 @@ module Cybertrain
         validated.source_table.columns.each { |c| known << ModelNaming.reader_name(c.name) }
         validated.plans.each { |plan| known << plan.name }
         info.callback_source.source_methods.each { |m| known << m }
+        info.attribute_lines.attribute_names__lines.each { |m| known << m }
         known
       end
 
@@ -717,7 +772,8 @@ module Cybertrain
       def self.called_rules(info, validated)
         attributes = validated.source_table.columns.map { |c| c.name }
         validated.virtual_attributes.each { |name| attributes << name }
-        validated.attribute_decls.each { |a| attributes << a.name }
+        validated.attribute_lines.attribute_names__lines.each { |name| attributes << name }
+        info.attribute_lines.attribute_names__lines.each { |name| attributes << name }
         own = info.callback_source.source_methods
         info.rule_calls.reject do |c|
           c.rule_use == :value && attributes.include?(c.rule_method) && !own.include?(c.rule_method)
@@ -966,7 +1022,11 @@ module Cybertrain
       def self.predicate_candidates(table, info)
         out = no_columns
         table.columns.each { |c| out << c unless c.type == :json || c.type == :binary }
-        info.attribute_decls.each { |a| out << Cybertrain::Schema::Column.new(a.name, a.type.to_sym, true, nil, 0) }
+        info.attribute_decls.each do |a|
+          next if table.columns.any? { |c| c.name == a.name }
+
+          out << Cybertrain::Schema::Column.new(a.name, a.type.to_sym, true, nil, 0)
+        end
         out
       end
 
@@ -1070,9 +1130,6 @@ module Cybertrain
         what = "self.locking_column" if what == "" && info.locking_column != ""
         what = "has_one_attached or has_many_attached" if what == "" && !info.attachments.empty?
         what = "has_rich_text" if what == "" && !info.rich_texts.empty?
-        if what == "" && !(info.normalizes.empty? && info.attribute_decls.empty? && info.store_accessors.empty?)
-          what = "normalizes, attribute or store_accessor"
-        end
         return nil if what == ""
 
         raise ModelScan::Error, "#{at}: a single table inheritance subclass cannot declare #{what} yet; " \
@@ -1148,6 +1205,7 @@ module Cybertrain
           validated.enums.each { |e| taken << e.enum_attr }
           validated.virtual_attributes.each { |v| taken << v }
           validated.attribute_decls.each { |a| taken << a.name }
+          validated.attribute_aliases.each { |a| taken << a.alias_name }
           info.attachments.each do |a|
             macro = a.many ? "has_many_attached" : "has_one_attached"
             at = "#{info.place(a.line, a.name)}: #{macro} :#{a.name}"
@@ -1198,11 +1256,11 @@ module Cybertrain
         list
       end
 
-      # The `normalizes`, `attribute` and `store_accessor` lines of
-      # `class_name`'s model file (D154), checked: an `attribute` or a
-      # store key is a name no column, association, enum, other attribute
-      # or framework method has; a store is a json column; a normalized
-      # name is a column (not encrypted, json or binary) or an attribute.
+      # The attributes API lines of `class_name`'s model file (D154), checked:
+      # an `attribute` that is no column, a store key or an alias is a name no
+      # column, association, enum, other attribute or framework method has; a
+      # store is a json column; a normalized name is a column (not encrypted,
+      # json or binary) or an attribute; an alias and an attr_readonly name one.
       # Each refusal is ModelScan::Error with the file and line.
       def self.attributes_api_of(class_name, table, infos, plans, validated)
         infos.each do |info|
@@ -1212,42 +1270,101 @@ module Cybertrain
           plans.each { |p| taken << p.name }
           validated.enums.each { |e| taken << e.enum_attr }
           validated.virtual_attributes.each { |v| taken << v }
-          info.attribute_decls.each do |a|
-            at = "#{info.place(a.line, a.name)}: attribute :#{a.name}"
-            if table.columns.any? { |c| c.name == a.name }
-              raise ModelScan::Error, "#{at}: #{a.name} is a column; its type comes from db/schema.rb"
-            end
+          check_attribute_lines(info, table, taken, validated.encrypted_columns, AttributesScan::AttributeLines.new)
+          validated.assign_attribute_lines(info.attribute_lines.for_table(table))
+        end
+        nil
+      end
+
+      # Checks those of one class. taken: the names it may not use; above:
+      # what the classes above it declare (a subclass's file, D164).
+      def self.check_attribute_lines(info, table, taken, encrypted, above)
+        attributes = above.attribute_decls.map { |a| a.name }
+        info.attribute_decls.each do |a|
+          at = "#{info.place(a.line, a.name)}: attribute :#{a.name}"
+          column = table.columns.find { |c| c.name == a.name }
+          if column.nil?
             check_attribute_name(at, a.name, taken)
             taken << a.name
+            attributes << a.name
+          else
+            check_column_attribute(at, a, column)
           end
-          info.store_accessors.each do |st|
-            at = "#{info.place(st.line, st.store)}: store_accessor :#{st.store}"
-            column = table.columns.find { |c| c.name == st.store }
-            if column.nil? || column.type != :json
-              raise ModelScan::Error, "#{at}: #{st.store} is not a json column of #{table.name}"
-            end
+        end
+        info.store_accessors.each do |st|
+          at = "#{info.place(st.line, st.store)}: store_accessor :#{st.store}"
+          column = table.columns.find { |c| c.name == st.store }
+          if column.nil? || column.type != :json
+            raise ModelScan::Error, "#{at}: #{st.store} is not a json column of #{table.name}"
+          end
 
-            st.keys.each do |k|
-              check_attribute_name("#{at}: :#{k}", k, taken)
-              taken << k
-            end
+          st.store_methods.each do |k|
+            check_attribute_name("#{at}: :#{k}", k, taken)
+            taken << k
           end
-          info.normalizes.each do |n|
-            n.names.each do |name|
-              at = "#{info.place(n.line, name)}: normalizes :#{name}"
-              next if info.attribute_decls.any? { |a| a.name == name }
+        end
+        info.attribute_aliases.each do |a|
+          at = "#{info.place(a.alias_line, a.alias_name)}: alias_attribute :#{a.alias_name}, :#{a.alias_target}"
+          unless a.alias_target == "id" || attributes.include?(a.alias_target) ||
+                 table.columns.any? { |c| c.name == a.alias_target }
+            raise ModelScan::Error, "#{at}: #{a.alias_target} is no attribute of #{info.class_name} (Rails refuses it too); " \
+                                    "for a method write alias_method :#{a.alias_name}, :#{a.alias_target}"
+          end
 
-              column = table.columns.find { |c| c.name == name }
-              raise ModelScan::Error, "#{at}: #{name} is neither a column nor an attribute" if column.nil?
-              if [:json, :binary].include?(column.type) || validated.encrypted_columns.include?(name)
-                raise ModelScan::Error, "#{at}: a json, binary or encrypted column cannot be normalized"
-              end
-              if info.normalizes.count { |o| o.names.include?(name) } > 1
-                raise ModelScan::Error, "#{at}: #{name} is normalized twice"
-              end
+          check_attribute_name(at, a.alias_name, taken)
+          taken << a.alias_name
+        end
+        check_normalizes(info, table, attributes, encrypted, above)
+        info.attribute_lines.readonly_names.each_with_index do |name, k|
+          next if attributes.include?(name) || table.columns.any? { |c| c.name == name }
+
+          raise ModelScan::Error, "#{info.place(info.attribute_lines.readonly_lines[k], name)}: attr_readonly :#{name}: " \
+                                  "#{name} is neither a column nor an attribute of #{info.class_name}"
+        end
+        nil
+      end
+
+      def self.check_normalizes(info, table, attributes, encrypted, above)
+        info.normalizes.each do |n|
+          n.names.each do |given|
+            at = "#{info.place(n.line, given)}: normalizes :#{given}"
+            name = info.attribute_lines.unaliased(given)
+            same = (info.normalizes + above.normalizes).select do |o|
+              o.names.any? { |other| info.attribute_lines.unaliased(other) == name }
+            end
+            if same.size > 1
+              raise ModelScan::Error, "#{at}: #{name} is normalized twice"
+            end
+            next if attributes.include?(name)
+
+            column = table.columns.find { |c| c.name == name }
+            raise ModelScan::Error, "#{at}: #{name} is neither a column nor an attribute" if column.nil?
+            if [:json, :binary].include?(column.type) || encrypted.include?(name)
+              raise ModelScan::Error, "#{at}: a json, binary or encrypted column cannot be normalized"
             end
           end
-          validated.assign_attributes_api(info.normalizes, info.attribute_decls, info.store_accessors)
+        end
+        nil
+      end
+
+      # The types of a column that an `attribute` line may name for it.
+      COLUMN_TYPES = {
+        string: %w[string text immutable_string], text: %w[string text immutable_string],
+        integer: %w[integer big_integer], float: %w[float], decimal: %w[decimal], exact_decimal: %w[decimal],
+        boolean: %w[boolean], date: %w[date], datetime: %w[datetime], json: %w[json], binary: %w[binary]
+      }.freeze
+
+      # An `attribute` line of a column: a default, with the column's type or
+      # none.
+      def self.check_column_attribute(at, attribute, column)
+        given = attribute.given_type
+        unless given == "" || COLUMN_TYPES.fetch(column.type, Array.new(0) { "" }).include?(given)
+          raise ModelScan::Error, "#{at}: #{attribute.name} is a #{column.type} column, which gen reads as no other type " \
+                                  "(#{given}): change it in db/schema.rb, or leave the type out"
+        end
+        if column.type == :json && attribute.default.match?(/\A(?:\[(?!\s*\]\.)|%[wi])/)
+          raise ModelScan::Error, "#{at}: a json column holds a Hash here, and this default is a list; keep it under a " \
+                                  "key: default: -> { { \"items\" => [] } }"
         end
         nil
       end
@@ -1398,6 +1515,8 @@ module Cybertrain
           next if info.locking_column == ""
 
           name = info.locking_column
+          return "" if name == ModelScan::NO_LOCKING
+
           at = "#{info.place(info.locking_line, name)}: self.locking_column = :#{name}"
         end
         type = :none
@@ -1471,7 +1590,8 @@ module Cybertrain
         plans.each { |plan| taken << plan.name }
         validated.virtual_attributes.each { |n| taken << n }
         validated.attribute_decls.each { |a| taken << a.name }
-        validated.store_accessors.each { |st| st.keys.each { |k| taken << k } }
+        validated.store_accessors.each { |st| st.store_methods.each { |k| taken << k } }
+        validated.attribute_aliases.each { |a| taken << a.alias_name }
         validated.attachments.each { |a| taken << a.name }
         validated.rich_texts.each { |a| taken << a.name }
         SecurePasswordEmitter.all_names(validated.secure_passwords).each { |n| taken << n }
@@ -1633,7 +1753,7 @@ module Cybertrain
           j = 0
           while j < info.unique_columns.size
             name = info.unique_columns[j]
-            if info.encrypted.include?(name)
+            if info.encrypted.include?(info.attribute_lines.unaliased(name))
               raise ModelScan::Error, "#{info.place(info.unique_lines[j], name)}: validates :#{name}, uniqueness: " \
                                       "#{name} is encrypted (encrypts :#{name}), and its stored payloads never " \
                                       "compare equal: uniqueness on an encrypted column is not supported"

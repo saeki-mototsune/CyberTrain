@@ -345,8 +345,9 @@ module Cybertrain
           next unless decl.name == name
 
           type = value_type(decl.type.to_sym)
-          # attribute takes a literal alone (AttributesScan).
           start = decl.default == "" ? "nil" : decl.default
+          # A lambda's is asked for each record.
+          start = ":given" if decl.default_asked?
           # A date's default is written as a String, which is not what the
           # record holds.
           start = ":given" if start != "nil" && (type == :date || type == :datetime)

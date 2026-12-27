@@ -87,14 +87,16 @@ module Cybertrain
         read_lambda(at, name, tokens, line, k + 3, stop, ScopeInfo.new(file, name, "", "", lineno))
       end
 
-      # Fills info in from the lambda of tokens k...stop.
-      def self.read_lambda(at, name, tokens, line, k, stop, info)
+      # Fills info in from the lambda of tokens k...stop: a scope's, or with
+      # another `shape` (what the refusal says to write) a value's, whose
+      # arguments nothing passes on.
+      def self.read_lambda(at, name, tokens, line, k, stop, info, shape = SHAPE)
         params = ""
         open = k + 1
         if tokens.word(k) == "->"
           if tokens.word(open) == "("
             close = tokens.close_of(open)
-            raise ArgumentError, at + SHAPE if close < 0
+            raise ArgumentError, at + shape if close < 0
 
             params = text_of(tokens, line, open + 1, close)
             open = close + 1
@@ -108,9 +110,9 @@ module Cybertrain
           refuse_callable(at, name, text_of(tokens, line, k, stop))
         end
         close = tokens.word(open) == "{" ? tokens.close_of(open) : -1
-        raise ArgumentError, at + SHAPE if close < 0
+        raise ArgumentError, at + shape if close < 0
         if close != stop - 1
-          raise ArgumentError, at + SHAPE unless ["do", "{", ","].include?(tokens.word(close + 1))
+          raise ArgumentError, at + shape unless shape == SHAPE && ["do", "{", ","].include?(tokens.word(close + 1))
 
           raise ArgumentError, "#{at}scope :#{name}: gen does not read a block that adds methods to the scope's " \
                                "relation; write them as scopes, or as class methods that take the relation"
@@ -129,7 +131,7 @@ module Cybertrain
         body = "self" if body == ""
         params = "it" if params == "" && reads_it?(at, tokens, from, close)
         info.assign_scope_code(params, body, "")
-        info.assign_scope_shape(passed_on(at, name, params), optional?(tokens, from, close),
+        info.assign_scope_shape(shape == SHAPE ? passed_on(at, name, params) : "", optional?(tokens, from, close),
                                 own_words(tokens, from, close).include?("return") || body.match?(/\breturn\b/))
         info
       end
@@ -158,7 +160,7 @@ module Cybertrain
         while k < close
           w = tokens.word(k)
           if tokens.keyword?(k) && (w == "next" || w == "break")
-            raise ArgumentError, "#{at}`break` cannot leave a scope's lambda; write next" if w == "break"
+            raise ArgumentError, "#{at}`break` cannot leave this lambda; write next" if w == "break"
 
             out << chars[a, tokens.from_of(k) - a].join << "return"
             a = tokens.to_of(k)
@@ -197,7 +199,7 @@ module Cybertrain
         while k < close
           w = tokens.word(k)
           if w.match?(/\A_[1-9]\z/)
-            raise ArgumentError, "#{at}name the parameter of this scope's lambda (#{w} is not read)"
+            raise ArgumentError, "#{at}name the parameter of this lambda (#{w} is not read)"
           end
           after = tokens.word(k + 1)
           found = true if w == "it" && tokens.keyword?(k) && after != "=" && after != "("

@@ -29,6 +29,12 @@ module Cybertrain
   class MissingAttributeError < StandardError
   end
 
+  # Raised when an attribute that {Model.attr_readonly} names is written on a
+  # saved record (ActiveRecord::ReadonlyAttributeError).
+  # @api public
+  class ReadonlyAttributeError < StandardError
+  end
+
   # Raised when `new`, `create`, `update` or `assign_attributes` is given a
   # name the model has no writer for, as Rails' UnknownAttributeError:
   # "unknown attribute 'titel' for Post."
@@ -450,11 +456,67 @@ module Cybertrain
     # @api public
     def self.scope(name, body) = nil
 
-    # The attributes API (D154): gen reads these lines; at run time they
-    # declare nothing.
+    # Cleans the values of attributes: the lambda gets each value written
+    # (typed as the attribute's) and answers what is kept, and `where` and
+    # `find_by` clean theirs the same way. nil is not given to it unless
+    # `apply_to_nil:` is true. `with:` also takes a method (`method(:tidy)`)
+    # and an object with a `call`. `spin run gen` reads the line; at run time
+    # it does nothing.
+    # @example
+    #   normalizes :email, with: ->(email) { email.strip.downcase }
+    # @param names [Array<Symbol>]
+    # @return [nil]
+    # @api public
     def self.normalizes(*names, with:, apply_to_nil: false) = nil
-    def self.attribute(name, type, default: nil) = nil
-    def self.store_accessor(store, *keys) = nil
+
+    # Declares a typed attribute that is no column, or a default for one that
+    # is: a lambda's is asked for each record, with the class as `self`.
+    # Without a type (and with `:json`) it holds any value as it is given.
+    # `spin run gen` reads the line; at run time it does nothing.
+    # @example
+    #   attribute :remember, :boolean, default: false
+    #   attribute :starts_on, default: -> { Date.current }
+    # @param name [Symbol]
+    # @param type [Symbol, nil] :string, :integer, :float, :decimal, :boolean,
+    #   :date, :datetime, :json (Rails' :text, :big_integer, :immutable_string
+    #   and :binary are read as well)
+    # @return [nil]
+    # @api public
+    def self.attribute(name, type = nil, default: nil) = nil
+
+    # Reads and writes keys of a json column as attributes. `prefix:` and
+    # `suffix:` (true for the column's name) add to the methods' names. `spin
+    # run gen` reads the line; at run time it does nothing.
+    # @example
+    #   store_accessor :settings, :theme, :locale
+    # @param store [Symbol] the json column
+    # @param keys [Array<Symbol>]
+    # @return [nil]
+    # @api public
+    def self.store_accessor(store, *keys, prefix: nil, suffix: nil) = nil
+
+    # Another name for an attribute: its reader, writer, `subject?` and dirty
+    # methods, and in `where`, `order`, `pluck`, `find_by`, `update_all` and
+    # the other query methods. `spin run gen` reads the line; at run time it
+    # does nothing.
+    # @example
+    #   alias_attribute :subject, :title
+    # @param new_name [Symbol]
+    # @param old_name [Symbol] a column or an `attribute`
+    # @return [nil]
+    # @api public
+    def self.alias_attribute(new_name, old_name) = nil
+
+    # Attributes that are set when a record is created and never after:
+    # writing one of a saved record raises ReadonlyAttributeError, as in a
+    # Rails application with the defaults of 7.1 and later. `update_all`
+    # writes them. `spin run gen` reads the line; at run time it does nothing.
+    # @example
+    #   attr_readonly :account_id
+    # @param names [Array<Symbol>]
+    # @return [nil]
+    # @api public
+    def self.attr_readonly(*names) = nil
 
     # Declares that each record has many children: `has_many :comments`
     # reads the comments whose `<singular of this table>_id` is this
@@ -687,8 +749,9 @@ module Cybertrain
     end
 
     # Rails' `self.locking_column = :lock_person`: `spin run gen` reads the
-    # line from the model file, so it does nothing at run time.
-    # @param name [Symbol, String]
+    # line from the model file, so it does nothing at run time. nil turns the
+    # locking by a `lock_version` column off.
+    # @param name [Symbol, String, nil]
     # @return [nil]
     # @api public
     def self.locking_column=(name)
@@ -1505,6 +1568,17 @@ module Cybertrain
       name
     end
 
+    # What the generated writers of an attr_readonly attribute call first.
+    # @api private
+    def check_readonly__attribute(name)
+      raise ReadonlyAttributeError, "#{name} is marked as readonly" if @persisted
+    end
+
+    # Gives a new record the defaults that `attribute` lines have for
+    # columns, written over by the generated class.
+    # @api private
+    def assign_defaults__attribute = nil
+
     # {#require_attribute!} for a read_attribute key.
     # @api private
     def require_attribute_key!(key)
@@ -2021,7 +2095,7 @@ module Cybertrain
     # @raise [ArgumentError] for a new record or a name that is no column
     # @api public
     def increment!(attr, by = 1, touch: nil)
-      name = Key.string_of(attr)
+      name = attribute_column_of(attr)
       raise ArgumentError, "increment!: #{model_name} is not saved (a new record has no row)" unless @persisted
       raise ArgumentError, "increment!: #{name.inspect} is not a column of #{model_name}" unless column_name?(name)
 
@@ -2202,7 +2276,7 @@ module Cybertrain
 
       names = Array.new(0) { "" }
       attrs.each do |key, _value|
-        name = Key.string_of(key)
+        name = attribute_column_of(key)
         unless name != "id" && column?(name)
           raise ArgumentError, "update_columns: #{name.inspect} is not a column of #{model_name}"
         end

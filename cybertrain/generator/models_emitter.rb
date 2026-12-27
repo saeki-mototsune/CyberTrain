@@ -81,7 +81,7 @@ module Cybertrain
         methods = validated.view_methods.dup
         EnumEmitter.enum_view_methods(enums).each { |m| methods << m unless methods.include?(m) }
         validated.virtual_attributes.each { |m| methods << m unless methods.include?(m) }
-        AttributesEmitter.view_names(validated.attribute_decls, validated.store_accessors).each do |m|
+        validated.attribute_lines.attribute_names__lines.each do |m|
           methods << m unless methods.include?(m)
         end
         AttachmentEmitter.view_names(validated.attachments).each { |m| methods << m unless methods.include?(m) }
@@ -95,7 +95,8 @@ module Cybertrain
         src << RichTextEmitter.require_line(validated.rich_texts)
         src << "require \"cybertrain/exact_decimal\"\n" unless exact_columns(table).empty?
         src << emit_relation(model, table, scopes, plans, encrypted, enums, validated.locking_column,
-                             validated.normalizes, validated.attachments)
+                             validated.normalizes, validated.attachments, Array.new(0) { "" },
+                             validated.attribute_aliases)
         src << "\n"
         src << emit_model_head(model, table, plans, encrypted, enums, validated.virtual_attributes,
                                validated.virtual_readers, validated.nested, validated)
@@ -105,8 +106,13 @@ module Cybertrain
                              AttachmentEmitter.reset_lines(validated.attachments))
         # Those only the STI subclasses define are in their tables.
         conditions = validated.condition_methods - validated.callback_source.source_deferred_conditions
-        src << emit_validations(model, table, conditions, validated.custom_validations, encrypted,
-                                enums, plans, SecurePasswordEmitter.validation_lines(validated.secure_passwords))
+        rules = emit_validations(model, table, conditions, validated.custom_validations, encrypted,
+                                 enums, plans, SecurePasswordEmitter.validation_lines(validated.secure_passwords))
+        unless validated.attribute_aliases.empty?
+          head = "    rel = #{model}Relation.new(\"#{table.name}\")\n"
+          rules = rules.sub(head, "#{head}    attr = rel.column_name__alias(attr.to_s).to_sym\n")
+        end
+        src << rules
         src << RuleEmitter.methods(validated.rule_calls)
         src << emit_unique_in_scopes(model, table, encrypted, validated.rule_calls)
         src << emit_secure_tokens(validated.secure_tokens)
@@ -117,8 +123,9 @@ module Cybertrain
         src << emit_locking(validated.locking_column)
         src << NestedEmitter.methods(model, validated.nested, plans)
         src << CollectionEmitter.methods(table, plans)
-        src << AttributesEmitter.methods(model, table, validated.attribute_decls, validated.store_accessors,
-                                         validated.normalizes)
+        src << AttributesEmitter.methods(model, table, validated.attribute_lines)
+        src << AttributesEmitter.alias_methods(model, table, enums, validated.attribute_lines,
+                                               AttributesScan::AttributeLines.new, dirty_taken_names(table, plans))
         callbacks = validated.callback_source
         src << ModelCallbackEmitter.methods(table, callbacks, Array.new(0) { ModelCallbackSource.new })
         src << ModelCallbackEmitter.loaded_hook if ModelValidation.loads_callbacks?(callbacks)
@@ -222,7 +229,9 @@ module Cybertrain
         name = sub.name
         src = +"\n"
         src << emit_relation(name, table, sub.scopes, validated.plans, validated.encrypted_columns, validated.enums,
-                             validated.locking_column, validated.normalizes, validated.attachments, sub.chain)
+                             validated.locking_column, sub.sti_lines_above.normalizes + sub.sti_lines.normalizes,
+                             validated.attachments, sub.chain,
+                             sub.sti_lines_above.attribute_aliases + sub.sti_lines.attribute_aliases)
         src << "\n"
         src << "class #{name} < #{sub.parent}\n"
         src << "  extend Cybertrain::RelationDelegation\n"
@@ -234,6 +243,10 @@ module Cybertrain
         src << "  def initialize(attrs = {})\n"
         src << "    super(Cybertrain::Model::NO_ATTRIBUTES)\n"
         src << "    @type = \"#{name}\"\n"
+        src << AttributesEmitter.ivars(name, sub.sti_lines.attribute_decls, sub.sti_lines.normalizes)
+        unless sub.sti_lines.column_defaults.empty? && sub.sti_lines_above.column_defaults.empty?
+          src << AttributesEmitter::DEFAULTS_LINE
+        end
         src << "    assign_attributes(attrs) unless attrs.empty?\n"
         src << ModelCallbackEmitter.initialize_line if sub.sti_initializes?
         src << "  end\n"
@@ -281,16 +294,23 @@ module Cybertrain
           src << "    end\n"
           src << "  end\n"
         end
-        unless sub.sti_writers.empty?
+        src << AttributesEmitter.sti_read(sub.sti_lines)
+        arms = AttributesEmitter.sti_write_arms(name, table, sub.sti_lines)
+        unless sub.sti_writers.empty? && arms == ""
           src << "\n"
           src << "  def write_attribute(name, value)\n"
           src << "    case name\n"
           sub.sti_writers.each { |n| src << "    when :#{n} then self.#{n} = value\n" }
+          src << arms
           src << "    else super(name, value)\n"
           src << "    end\n"
           src << "    nil\n"
           src << "  end\n"
         end
+        src << AttributesEmitter.sti_writers(table, validated.enums, sub.sti_lines)
+        src << AttributesEmitter.methods(name, table, sub.sti_lines, sub.sti_lines_above, sub.parent)
+        src << AttributesEmitter.alias_methods(name, table, validated.enums, sub.sti_lines, sub.sti_lines_above,
+                                               dirty_taken_names(table, validated.plans))
         src << emit_sti_conditions(sub)
         src << emit_custom_validations(sub.sti_validations, Array.new(0) { "" }, validated.plans,
                                        Array.new(0) { "" }, true)
@@ -562,7 +582,7 @@ module Cybertrain
 
       def self.emit_relation(model, table, scopes, plans, encrypted, enums = ModelInfo.no_enums, locking = "",
                              normalizes = AttributesScan.no_normalizes, attachments = AttachmentInfo.none,
-                             chain = Array.new(0) { "" })
+                             chain = Array.new(0) { "" }, aliases = AttributesScan.no_aliases)
         src = +""
         src << "class #{model}Relation < Cybertrain::Relation\n"
         src << emit_typed_relation_hooks(model, chain)
@@ -573,7 +593,7 @@ module Cybertrain
         src << "    super(table)\n"
         src << "    @preloaded = Array.new(0) { #{model}.new }\n"
         src << "  end\n"
-        src << AttributesEmitter.relation_hook(model, normalizes)
+        src << AttributesEmitter.relation_hook(model, normalizes, aliases)
         src << "\n"
         src << emit_column_types(table)
         # The counters move the optimistic locking column on (D147).
@@ -751,16 +771,15 @@ module Cybertrain
                                virtuals = Array.new(0) { "" }, readers = Array.new(0) { "" },
                                nested = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) },
                                validated = nil)
-        normalizes = validated.nil? ? AttributesScan.no_normalizes : validated.normalizes
-        attribute_decls = validated.nil? ? AttributesScan.no_attributes : validated.attribute_decls
-        stores = validated.nil? ? AttributesScan.no_stores : validated.store_accessors
+        lines = validated.nil? ? AttributesScan::AttributeLines.new : validated.attribute_lines
+        normalizes = lines.normalizes
         src = +""
         names = table.columns.map { |c| c.name }
         quoted = names.map { |n| "\"#{n}\"" }.join(", ")
         enum_names = enums.map { |e| e.enum_attr }
         # An enum attribute's writer is a `def` (EnumEmitter): it maps a
         # label to its value (D136).
-        def_writers = AttributesEmitter.def_writer_columns(table, normalizes)
+        def_writers = AttributesEmitter.def_writer_columns(table, lines)
         plain = names.reject { |n| enum_names.include?(n) || def_writers.include?(n) }
         symbols = plain.map { |n| ":#{reader_name(n)}" }.join(", ")
         base = validated.nil? || validated.model_base == "" ? "Cybertrain::Model" : validated.model_base
@@ -824,7 +843,14 @@ module Cybertrain
 
           src << before_type_cast_reader(c)
         end
-        enums.each { |e| src << EnumEmitter.enum_instance_source(model, e) }
+        enums.each do |e|
+          source = EnumEmitter.enum_instance_source(model, e)
+          if lines.readonly_names.include?(e.enum_attr)
+            head = "  def #{e.enum_attr}__enum_assign(value)\n"
+            source = source.sub(head, "#{head}#{AttributesEmitter.readonly_check(e.enum_attr).delete_prefix("  ")}")
+          end
+          src << source
+        end
         src << emit_date_presence(table)
         src << emit_decimal_range(table)
         src << emit_association_rules(plans)
@@ -844,11 +870,12 @@ module Cybertrain
         src << DirtyEmitter.initialize_source(table)
         plans.each { |plan| src << association_ivars(plan) }
         src << NestedEmitter.ivars(nested, plans)
-        src << AttributesEmitter.ivars(attribute_decls)
+        src << AttributesEmitter.ivars(model, lines.attribute_decls, normalizes)
         src << CollectionEmitter.ivars(plans)
         src << AttachmentEmitter.ivars(validated.attachments) unless validated.nil?
         src << RichTextEmitter.ivars(validated.rich_texts) unless validated.nil?
         src << SecurePasswordEmitter.ivars(validated.secure_passwords) unless validated.nil?
+        src << AttributesEmitter::DEFAULTS_LINE unless lines.column_defaults.empty?
         src << "    @counter_cache_found = false\n" unless plans.select { |plan| plan.counter_cache }.empty?
         # A record loaded from a row (from_row) passes no attributes: skip
         # the each, and the Proc it allocates, for every row of every query.
@@ -892,7 +919,7 @@ module Cybertrain
         end
         virtuals.each { |n| src << "    when :#{n} then @#{n}\n" }
         readers.each { |n| src << "    when :#{n} then self.#{n}\n" }
-        src << AttributesEmitter.read_arms(attribute_decls, stores)
+        src << AttributesEmitter.read_arms(lines)
         src << SecurePasswordEmitter.read_arms(validated.secure_passwords) unless validated.nil?
         src << "    else nil\n"
         src << "    end\n"
@@ -910,12 +937,14 @@ module Cybertrain
             cast_expr = writer_expression(c, "value")
             cast = AttributesEmitter.assigned(model, c.name, cast_expr, normalizes)
             check = malformed_check(c)
-            if check == ""
+            readonly = lines.readonly_names.include?(c.name) ? AttributesEmitter.readonly_check(c.name) : ""
+            if check == "" && readonly == ""
               src << "    when #{attribute_keys(c.name)} then #{ivar_name(c.name)} = #{cast}\n"
             else
               src << "    when #{attribute_keys(c.name)}\n"
+              src << readonly
               src << "      #{ivar_name(c.name)} = #{cast}\n"
-              src << "      malformed_input__cast(\"#{c.name}\", #{check})\n"
+              src << "      malformed_input__cast(\"#{c.name}\", #{check})\n" unless check == ""
             end
           end
         end
@@ -931,7 +960,7 @@ module Cybertrain
         virtuals.each { |n| src << "    when :#{n} then @#{n} = Cybertrain::Cast.str_or_nil(value)\n" }
         src << NestedEmitter.write_arms(nested)
         src << CollectionEmitter.write_arms(table, plans)
-        src << AttributesEmitter.write_arms(model, attribute_decls, stores, normalizes)
+        src << AttributesEmitter.write_arms(model, lines)
         src << RichTextEmitter.write_arms(validated.rich_texts) unless validated.nil?
         src << AttachmentEmitter.write_arms(validated.attachments) unless validated.nil?
         unless validated.nil?

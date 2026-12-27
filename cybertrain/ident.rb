@@ -40,7 +40,7 @@ module Cybertrain
       "counter_cache_destroyed", "counter_cache_was", "counter_cache_moved", "counter_cache_columns",
       # validations: the generated `validate :method` calls (unique_value_taken?
       # and validation_condition? end in `?` and need no entry)
-      "run_custom_validations", "run_each_block", "add_associated_error", "validation_context",
+      "run_custom_validations", "run_each_block", "add_associated_error", "validation_context", "check_readonly__attribute", "assign_defaults__attribute",
       "associated_context__rule", "run_each__rule", "validation_message__rule", "validation_value__rule",
       # touch and counters (docs/design.md D146)
       "touch", "update_column", "update_attribute", "increment", "decrement", "toggle",

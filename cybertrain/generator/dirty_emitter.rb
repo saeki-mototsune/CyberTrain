@@ -118,8 +118,8 @@ module Cybertrain
         src
       end
 
-      def self.column_methods(model, c, enums, taken)
-        r = ModelNaming.reader_name(c.name)
+      # The column's methods, under `r` (the reader's name, or an alias).
+      def self.column_methods(model, c, enums, taken, r = ModelNaming.reader_name(c.name))
         was = typed(c, was_ivar(c), model, enums)
         before = typed(c, saved_ivar(c), model, enums)
         defs = {

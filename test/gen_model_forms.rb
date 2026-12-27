@@ -85,7 +85,7 @@ test "what a scope cannot be is refused by name" do
                                            "a default, *names and **options (got (a, b))"],
    ["scope :top, ->(a, &blk) { limit(a) }", "scope :top: gen reads parameters with names of their own, with or without " \
                                             "a default, *names and **options (got &blk)"],
-   ["scope :top, -> { limit(_1) }", "name the parameter of this scope's lambda (_1 is not read)"]].each do |line, why|
+   ["scope :top, -> { limit(_1) }", "name the parameter of this lambda (_1 is not read)"]].each do |line, why|
     msg = assert_raises("ModelScan::Error") { ModelForms.scan(line.end_with?(" do") ? [line, "end"] : [line]) }
     assert_equal "app/models/post.rb:2: #{why}", msg
   end
@@ -178,6 +178,101 @@ test "what a rule names has to be a method of the model or its subclass" do
   assert_equal "app/models/note.rb:2: validate :a is Post's too, and would run twice; keep one of them",
                assert_raises("ModelScan::Error") { write.call("validate :a\n  def a = 1", "validate :a") }
   assert_includes write.call("def odd? = true", "validates :kind, presence: true, if: :odd?"), "when :odd? then self.odd?"
+end
+
+def attribute_of(line) = ModelForms.scan([line]).attribute_decls[0]
+
+test "an attribute's type and default" do
+  read = lambda do |line|
+    a = attribute_of(line)
+    "#{a.name}|#{a.type}|#{a.default_asked? ? "asked " : ""}#{a.default}"
+  end
+  assert_equal "x|value|", read.call("attribute :x")
+  assert_equal "x|value|asked []", read.call("attribute :x, default: -> { [] }")
+  assert_equal "x|string|\"a\"", read.call("attribute(\"x\", :immutable_string, default: \"a\")")
+  assert_equal "x|integer|LIMITS::TOP", read.call("attribute :x, :big_integer, :default => LIMITS::TOP")
+  assert_equal "x|value|%w[a b]", read.call("attribute :x, :json, default: %w[a b]")
+  assert_equal "x|value|[1.5, :a, nil, { b: true }]", read.call("attribute :x, default: [1.5, :a, nil, { b: true }]")
+  assert_equal "x|date|asked return top if a?; Date.new(1, 2, 3)",
+               read.call("attribute :x, :date, default: -> do\n    next top if a?\n    Date.new(1, 2, 3)\n  end")
+end
+
+test "what a normalizes calls" do
+  read = lambda do |line|
+    n = ModelForms.scan([line]).normalizes[0]
+    "#{n.names.join(",")}|#{n.param}|#{n.body}|#{n.apply_to_nil}"
+  end
+  assert_equal "a,b|v|v.strip|true", read.call("normalizes :a, \"b\", with: ->(v) { v.strip }, apply_to_nil: true")
+  assert_equal "a|v|v.strip|false", read.call("normalizes :a, with: lambda { |v| v.strip }")
+  assert_equal "a|it|it.strip|false", read.call("normalizes(:a, with: -> { it.strip })")
+  assert_equal "a|value|tidy(value)|false", read.call("normalizes :a, with: method(:tidy)")
+  assert_equal "a|value|Text::Tidy.new(2).call(value)|false", read.call("normalizes :a, with: Text::Tidy.new(2)")
+  info = ModelForms.scan(["KEYS = %i[a b].freeze", "normalizes *KEYS, with: ->(v) { v.strip }", "store_accessor :data, *KEYS",
+                          "attr_readonly *KEYS, :c"])
+  assert_equal %w[a b], info.normalizes[0].names
+  assert_equal %w[a b], info.store_accessors[0].keys
+  assert_equal %w[a b c], info.attribute_lines.readonly_names
+  assert_equal %w[x_a x_b], ModelForms.scan(["store_accessor :x, :a, :b, prefix: true"]).store_accessors[0].store_methods
+end
+
+test "an attribute declaration gen cannot read is refused with what to write" do
+  [["attribute :x, :time", "attribute :x: gen has no time of day without a date; use :datetime, or a :string"],
+   ["attribute :x, Money.new", "(got Money.new); for a type of your own leave it out and convert in a writer (def x=(value))"],
+   ["attribute :x, :integer, array: true", "attribute :x: gen reads the option default: alone, not array:"],
+   ["attribute :x, :date, default: Date.today", "write default: -> { Date.today }, which is asked for each record"],
+   ["attribute :x, default: ->(a) { a }", "attribute :x: the lambda of default: takes no parameter"],
+   ["attribute :x, :string, :y", "attribute :x: gen reads one attribute a line, with its type after it (got :y)"],
+   ["normalizes :x, with: tidy", "normalizes: with: takes a lambda, a method (method(:tidy)) or an object"],
+   ["normalizes :x, with: ->(a, b) { a }", "normalizes: the lambda takes one parameter, the value"],
+   ["normalizes :x, by: 1", "normalizes takes with: and apply_to_nil:, not by:"],
+   ["normalizes *fields, with: ->(a) { a }", "gen cannot read the names of normalizes *fields: write them in the line"],
+   ["alias_attribute :x", "alias_attribute takes the new name and the attribute's: alias_attribute :subject, :title"],
+   ["attr_readonly", "attr_readonly names no attribute"],
+   ["store_accessor :x, :y, prefix: tidy", "store_accessor: prefix: is true or a Symbol (got tidy)"],
+   ["default_scope { where(a: 1) }", "gen reads no default_scope, which changes every query of the model"],
+   ["default_scope -> { where(a: 1) }", "write it as a scope and name it where it is meant"]].each do |line, why|
+    assert_includes assert_raises("ModelScan::Error") { ModelForms.scan([line]) }, why
+  end
+end
+
+test "an attribute declaration is checked against the table" do
+  schema = Cybertrain::Schema.define(version: "1") do |s|
+    s.create_table "posts" do |t|
+      t.string "title"
+      t.string "secret"
+      t.json "data"
+      t.integer "size"
+      t.date "day"
+      t.string "type"
+    end
+  end
+  write = lambda do |lines, below|
+    infos = Array.new(0) { Cybertrain::Gen::ModelInfo.empty("", "", Array.new(0) { "" }) }
+    infos << ModelForms.scan(lines)
+    note = Cybertrain::Gen::ModelScan.scan_source("app/models/note.rb", "class Note < Post\n#{below.join("\n")}\nend\n")
+    infos << note unless below.empty? || note.nil?
+    Cybertrain::Gen::ModelsEmitter.outputs(schema, infos)["gen/models/post.rb"].to_s
+  end
+  none = Array.new(0) { "" }
+  plain = write.call(["attribute :title", "attribute :size, :integer"], none)
+  assert_equal write.call(none, none), plain
+  [["attribute :title, :integer", "title is a string column, which gen reads as no other type (integer)"],
+   ["attribute :data, default: -> { [] }", "a json column holds a Hash here, and this default is a list"],
+   ["alias_attribute :name, :label", "label is no attribute of Post (Rails refuses it too)"],
+   ["alias_attribute :size, :title", "size is taken"],
+   ["alias_attribute :save, :title", "save is taken"],
+   ["attr_readonly :label", "label is neither a column nor an attribute of Post"],
+   ["encrypts :secret\n  alias_attribute :hidden, :secret\n  validates :hidden, uniqueness: true", "is not supported"],
+   ["alias_attribute :name, :title\n  normalizes :name, with: ->(v) { v }\n  normalizes :title, with: ->(v) { v }",
+    "normalized twice"]].each do |line, why|
+    assert_includes assert_raises("ModelScan::Error") { write.call([line], none) }, why
+  end
+  [["normalizes :day, with: ->(v) { v }", "a single table inheritance subclass cannot normalize a date or datetime column"],
+   ["attribute :mood, :string", "app/models/note.rb:2: attribute :mood: mood is taken"],
+   ["normalizes :title, with: ->(v) { v }", "title is normalized twice"]].each do |line, why|
+    above = ["attribute :mood", "normalizes :title, with: ->(v) { v }"]
+    assert_includes assert_raises("ModelScan::Error") { write.call(above, ["  #{line}"]) }, why
+  end
 end
 
 Cybertrain::Test.run!

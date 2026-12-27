@@ -1405,7 +1405,7 @@ module Cybertrain
         name = method_of(closure, rule, macro, "&", place, names)
         # ActiveSupport's set_callback runs the block of a line before its
         # names, a controller's callbacks after them.
-        first = rule.rule_slots.include?("&self") || macro == "validate"
+        first = option == "" && (rule.rule_slots.include?("&self") || macro == "validate")
         insert_argument(call, option == "" ? ":#{name}" : "#{option}: :#{name}", option == "", first)
         # `before_action() { }` keeps its parentheses.
         edit(@tokens.to_of(call.call_last), @tokens.to_of(closure.closure_close), "")
