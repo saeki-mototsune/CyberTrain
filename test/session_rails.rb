@@ -58,9 +58,7 @@ end
 
 test "a Symbol reads as a String, and a Symbol key of a Hash is a String next time" do
   s = Cybertrain::Session.new
-  # Not s[:theme] = :dark: that one line makes the compiler keep every method
-  # of a small program, and this one takes minutes to compile then.
-  s.update({ theme: :dark })
+  s[:theme] = :dark
   s[:prefs] = { size: :big, list: [:a] }
   assert_equal "dark", s[:theme]
   back = next_session(s)

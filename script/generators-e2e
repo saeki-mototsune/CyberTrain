@@ -21,6 +21,14 @@
 #                                           a second scaffold, and
 #                                           test/integration/post_cover_attachment_test.rb
 #
+# (the new application alone first goes through Spinel's own phase, as it is
+# and with a Symbol in the session)
+#
+# and a controller by hand that reads and writes the request's headers, the
+# session (a Symbol, an Integer and a Hash), the flash and the cookies: in a
+# whole application Spinel infers the types of these from every caller at
+# once, which no program of test/ shows (docs/design.md D266);
+#
 # then `cybertrain db migrate`, and `cybertrain test --compiled` must exit 0 with
 # exactly EXPECTED_TESTS tests and 0 failures, every test file reported;
 # then `cybertrain build`, after which `spin run gen -- --check` must find
@@ -77,6 +85,31 @@ run_logged() {
 step "cybertrain new shop"
 (cd "$WORK" && cybertrain new shop --path "$ROOT") > "$WORK/new.log" 2>&1 || { tail -n 40 "$WORK/new.log" >&2; fail "cybertrain new"; }
 
+# Spinel infers a method's types from the calls there are, so a line of the
+# framework that an application with scaffolds hides can be refused in one
+# without them. Its own phase alone, which is where it refuses.
+infers() {
+  run_logged "$1-gen" spin run gen
+  # The flags are words of their own.
+  # shellcheck disable=SC2046
+  run_logged "$1" sh -c "spinel bin/shop.rb $(cd "$APP" && spin flags) -c -o '$WORK/$1.c'"
+  test -s "$WORK/$1.c" || fail "$1: spinel wrote nothing"
+  rm -f "$WORK/$1.c"
+}
+
+step "spinel takes the new application as it is"
+infers bare
+
+step "spinel takes it with a Symbol in the session"
+cp "$APP/config/routes.rb" "$WORK/routes.new"
+printf 'class ThemesController < ApplicationController\n  def show\n    session[:theme] = :dark\n    render plain: session[:theme].to_s\n  end\nend\n' \
+  > "$APP/app/controllers/themes_controller.rb"
+sed '/^end$/i\
+  get "/theme", to: "themes#show"' "$WORK/routes.new" > "$APP/config/routes.rb"
+infers symbol
+rm "$APP/app/controllers/themes_controller.rb"
+cp "$WORK/routes.new" "$APP/config/routes.rb"
+
 step "generate scaffold, component, helper, job and an attachment"
 run_logged scaffold-article cybertrain generate scaffold article title:string body:text published:boolean views:integer \
   rating:float starts_on:date published_at:datetime
@@ -99,6 +132,58 @@ for file in test/test_helper.rb test/integration/health_test.rb test/fixtures/ar
 done
 test ! -e "$APP/test/support/app_test.rb" || fail "test/support/app_test.rb was written"
 
+step "a controller with the request, the session, the flash and the cookies"
+cat > "$APP/app/controllers/visits_controller.rb" <<'RUBY'
+class VisitsController < ApplicationController
+  def store
+    session[:theme] = :dark
+    session[:count] = 3
+    session[:cart] = { "items" => [1, 2] }
+    flash[:notice] = "stored"
+    cookies[:seen] = { value: "yes", expires: 1.hour, same_site: :strict }
+    cookies.signed[:visitor] = "7"
+    request.headers["X-Trace"] = 5
+    request.headers["HTTP_X_KIND"] = "own"
+    render plain: "#{request.headers["x-trace"]} #{request.headers["X-Kind"]} #{request.headers["X-Token"]}"
+  end
+
+  def show
+    count = session[:count]
+    seen = "#{session[:theme]} #{count == 3} #{session.dig(:cart, "items", 1)} #{flash.notice}"
+    flash.now[:alert] = "now"
+    render plain: "#{seen} #{flash[:alert]} #{cookies[:seen]} #{cookies.signed[:visitor]} #{request.format} #{request.env["PATH_INFO"]}"
+  end
+
+  def drop
+    cookies.delete(:seen, secure: true)
+    reset_session
+    render plain: session[:count].inspect
+  end
+end
+RUBY
+cat > "$APP/test/controllers/visits_controller_test.rb" <<'RUBY'
+require "test_helper"
+
+class VisitsControllerTest < ActionDispatch::IntegrationTest
+  test "the request, the session, the flash and the cookies" do
+    get "/visits/store", headers: { "X-Token" => "abc", "x_trace" => "forged" }
+    assert_equal "5 own abc", response.body
+    get "/visits/show"
+    assert_equal "dark true 2 stored now yes 7 text/html /visits/show", response.body
+    get "/visits/drop"
+    assert_equal "nil", response.body
+    get "/visits/show"
+    assert_equal " false   now  7 text/html /visits/show", response.body
+  end
+end
+RUBY
+sed '/^end$/i\
+  get "/visits/store", to: "visits#store"\
+  get "/visits/show", to: "visits#show"\
+  get "/visits/drop", to: "visits#drop"' "$APP/config/routes.rb" > "$WORK/routes.rb"
+cp "$WORK/routes.rb" "$APP/config/routes.rb"
+grep -q 'visits#drop' "$APP/config/routes.rb" || fail "config/routes.rb has no line that is only end"
+
 step "cybertrain db migrate"
 run_logged migrate cybertrain db migrate
 
@@ -113,13 +198,14 @@ if [ "$status" -ne 0 ]; then
   fail "cybertrain test exited $status"
 fi
 # health 1, four scaffolds' models 4 and controllers 4 x 7,
-# component 1, helper 1, job 1, attachment 8.
-EXPECTED_TESTS=44
+# component 1, helper 1, job 1, attachment 8, visits 1.
+EXPECTED_TESTS=45
 grep -Eq "^$EXPECTED_TESTS tests, [0-9]+ assertions, 0 failures\$" "$WORK/test.out" ||
   fail "cybertrain test: expected the line '$EXPECTED_TESTS tests, N assertions, 0 failures'"
 if grep -q '^  \(FAIL\|ERR\)' "$WORK/test.out"; then fail "a FAIL or ERR line"; fi
 for file in test/components/card_component_test.rb test/controllers/articles_controller_test.rb \
             test/controllers/comments_controller_test.rb test/controllers/posts_controller_test.rb \
+            test/controllers/visits_controller_test.rb \
             test/controllers/widgets_controller_test.rb test/helpers/formatting_helper_test.rb \
             test/integration/health_test.rb test/integration/post_cover_attachment_test.rb \
             test/jobs/welcome_job_test.rb test/models/article_test.rb test/models/comment_test.rb \

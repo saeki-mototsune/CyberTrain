@@ -112,7 +112,10 @@ module Cybertrain
     # @api public
     def []=(key, value)
       k = Key.string_of(key)
-      v = Session.kept_value(value)
+      # Of a list, so of any class: a Symbol written in the source
+      # (`session[:theme] = :dark`) would otherwise make this method's value a
+      # Symbol for Spinel, and refuse the program at a place far from here.
+      v = Session.kept_value([value, 1, "", nil][0])
       # 1 and 1.0 are equal and are not the same value; an absent key and nil
       # are the same.
       @changed = true unless @data[k] == v && @data[k].class == v.class
