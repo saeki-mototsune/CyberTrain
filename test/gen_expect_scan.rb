@@ -207,6 +207,16 @@ test "a request.format read as the Symbol it was is refused (D266)" do
   end
 end
 
+test "a Symbol given to response.content_type is refused, and what to write passes (D270)" do
+  says = "app/controllers/x.rb:3: response.content_type takes text here, for Spinel's sake: write self.content_type = :json"
+  assert_equal says, answer_refusal("response.content_type = :json")
+  assert_equal says, answer_refusal("c.response.content_type=:json if x")
+  ["self.content_type = :json", "response.content_type = \"text/csv\"", "x if response.content_type == :json",
+   "# response.content_type = :json", "x = \"response.content_type = :json\"", "render json: 1, content_type: :json"].each do |line|
+    assert_equal "", answer_refusal(line)
+  end
+end
+
 test "a request.format read as the object it is passes" do
   ["case request.format.to_sym", "case request.format&.symbol", "request.format == :json", "request.format.json?",
    "[:json].include?(request.format.to_sym)", "x = :json == request.format.to_sym", "case request.format_extension",

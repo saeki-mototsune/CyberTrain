@@ -6,6 +6,7 @@ ok   the value of params.expect as a record's attributes is refused: it was a Ha
 ok   what takes the value of params.expect is left alone
 ok   a method of the application's own takes what it likes
 ok   a request.format read as the Symbol it was is refused (D266)
+ok   a Symbol given to response.content_type is refused, and what to write passes (D270)
 ok   a request.format read as the object it is passes
 ok   a request.format that may be right, whatever the rest of the application does, passes
 ok   a session value asked what only a String has is refused
@@ -13,4 +14,4 @@ ok   a session value read as what it is passes
 ok   a session value that is guarded, or a variable given another, passes
 ok   a session value of which the stores do not surely say what it is passes
 ok   the whole application says what the session holds
-15 tests, 330 assertions, 0 failures
+16 tests, 338 assertions, 0 failures

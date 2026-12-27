@@ -105,6 +105,10 @@ module Cybertrain
         raise Views::OutsideRequest, "#{name} needs a request"
       end
 
+      # The path of a record, or of a list as url_for takes it, for the
+      # controller's `location:`.
+      def record_path__render(target) = "#{url_for(target, @no_url_options)}"
+
       # Component#render_with, around its template.
       def component_push(component)
         @components << component

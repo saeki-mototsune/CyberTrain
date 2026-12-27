@@ -14,7 +14,6 @@
 # Module functions, not an object per request: a render allocates nothing
 # for the collaborator. The names are this module's own (spikes/NOTES.md
 # rules 10, 34, 41: one return type per method name across the program).
-require "json"
 require "cybertrain/html"
 require "cybertrain/views"
 require "cybertrain/template/helpers"
@@ -121,16 +120,81 @@ module Cybertrain
     # @param helpers [Template::Helpers]
     # @return [String]
     # @raise [MissingTemplate] when no views are configured
-    def self.partial_html(owner, dir, name, given, env, helpers)
+    # @param format [Symbol] `:json` for "_form.json.erb"
+    def self.partial_html(owner, dir, name, given, env, helpers, format = :html)
       engine = Views.engine
       if engine.nil?
         message = "no partial #{name} for #{owner}"
         raise MissingTemplate, message
       end
 
-      path = Template::Helpers.partial_path(dir, name)
+      path = partial_file(dir, name, format)
       Template::Helpers.check_locals(engine.template(path), given.keys)
       engine.render(path, env, helpers)
+    end
+
+    # A template's `render` with these arguments, from a controller.
+    # @param owner [String] the controller's class name, for the message
+    # @param helpers [Template::Helpers]
+    # @param args [Array<Object>] a record or a list of them, or nothing
+    # @param kwargs [Hash{String => Object}] `partial`, `collection` and the rest
+    # @param env [Hash{String => Object}] {.page_env}'s
+    # @return [String]
+    # @raise [MissingTemplate] when no views are configured
+    def self.helper_render(owner, helpers, args, kwargs, env)
+      engine = Views.engine
+      raise MissingTemplate, "no partial for #{owner}" if engine.nil?
+
+      helpers.helper_call("render", args, kwargs, nil, engine.interpreter(helpers), env).to_s
+    end
+
+    # HTML that is no template's, in the layout: `render html:, layout:`.
+    # @param html [String] escaped already
+    # @param layout [String] as {.page_body} takes it, not ""
+    # @return [String]
+    # @raise [MissingTemplate] without views, or for a missing named layout
+    def self.framed_html(owner, html, layout, env, helpers)
+      engine = Views.engine
+      if engine.nil? || !engine.exists?(layout)
+        return html if layout == Views.layout_name
+
+        message = "missing layout #{layout} for #{owner}"
+        raise MissingTemplate, message
+      end
+      env["__content"] = SafeString.of(html)
+      engine.render(layout, env, helpers)
+    end
+
+    # The format that `render "name"` and `render partial: "name"` answer in:
+    # the first of `formats` (the `formats:` option) that has the template,
+    # else the one a respond_to declaration matched, else the request's when
+    # the template exists in it, else HTML.
+    # @param partial [Boolean] whether the name is a partial's
+    # @param formats [Array<Symbol>]
+    # @param matched [Symbol] `:none` outside a respond_to declaration
+    # @return [Symbol]
+    def self.named_format(dir, name, partial, formats, matched, request)
+      i = 0
+      while i < formats.size
+        return formats[i] if formats.size == 1 || named_exists?(dir, name, partial, formats[i])
+
+        i += 1
+      end
+      return formats[0] unless formats.empty?
+      return matched if matched != :none && !partial
+
+      wanted = matched == :none ? request.format_symbol__request : matched
+      return :html if wanted == :html || wanted == :unknown
+
+      named_exists?(dir, name, partial, wanted) ? wanted : :html
+    end
+
+    def self.named_exists?(dir, name, partial, format)
+      engine = Views.engine
+      return false if engine.nil?
+      return engine.exists?(partial_file(dir, name, format)) if partial
+
+      engine.exists?(format == :html ? template_path(dir, name) : format_template(dir, name, format))
     end
 
     # The format an action that rendered nothing answers in: `wanted` (the
@@ -210,6 +274,13 @@ module Cybertrain
       "#{template_path(dir, name)}.#{format}.erb"
     end
 
+    # "articles/_form", or "articles/_form.json.erb" for a format other than
+    # html.
+    def self.partial_file(dir, name, format)
+      path = Template::Helpers.partial_path(dir, name)
+      format == :html ? path : "#{path}.#{format}.erb"
+    end
+
     # A name with a `/` is a template of the directory it names, as Rails'
     # `render "sessions/new"`; a partial it renders by a bare name is still
     # looked up in the controller's own directory.
@@ -225,14 +296,6 @@ module Cybertrain
     # @return [String]
     def self.layout_named(name)
       name.start_with?("layouts/") ? name : "layouts/#{name}"
-    end
-
-    # What `render json:` sends: a String is taken to be JSON already.
-    def self.json_text(value)
-      case value
-      when String then value
-      else JSON.generate(value)
-      end
     end
 
     # What `render turbo_stream:` sends: a SafeString, or an Array of them

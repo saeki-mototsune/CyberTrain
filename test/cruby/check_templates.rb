@@ -174,12 +174,18 @@ test "render of another controller's template: there, and misspelled" do
   assert_equal [], app.repair.findings
 end
 
-test "render action: and template:, which it does not take" do
-  app = action("render action: :edit")
-  assert_equal ["#{ARTICLES}:#{ACTION} error render-missing-template: render has no keyword action:"], app.findings
+test "render action: and template:, there and misspelled" do
+  assert_silent action("render action: :edit")
+  assert_silent action('render template: "articles/edit", status: 422')
+  assert_silent action('render template: "nowhere"')
+  assert_silent action("render :edit, formats: [:json]")
+  app = action("render action: :edti")
+  assert_equal ["#{ARTICLES}:#{ACTION} error render-missing-template: no template \"edti\": " \
+                "app/views/articles/edti.html.erb does not exist"], app.findings
   assert_equal [], app.repair.findings
-  assert_equal ["#{ARTICLES}:#{ACTION} error render-missing-template: render has no keyword template:"],
-               action('render template: "articles/edit", status: 422').findings
+  assert_equal ["#{ARTICLES}:#{ACTION} error render-missing-template: no template \"articles/edti\": " \
+                "app/views/articles/edti.html.erb does not exist"],
+               action('render template: "articles/edti", status: 422').findings
 end
 
 test "layouts there are not: declared, and given to render" do

@@ -46,6 +46,14 @@ module ActionController
   UnknownFormat = Cybertrain::UnknownFormat
 end
 
+# Rails' namespace of what every controller shares, for the one name of it an
+# application rescues.
+# @api public
+module AbstractController
+  # @api public
+  DoubleRenderError = Cybertrain::DoubleRenderError
+end
+
 # Rails' namespace of what a model takes, for the one name of it a controller
 # rescues.
 # @api public

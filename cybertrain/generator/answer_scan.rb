@@ -64,6 +64,13 @@ module Cybertrain
       # Where another branch of the method starts, or it ends.
       TURNS = /\A\s*(?:def\s|end\b|else\b|elsif\b|when\b|in\s|ensure\b)/
 
+      # `response.content_type = :json`. Spinel reads spinel-http's own
+      # content_type= beside the framework's, and a Symbol there makes every
+      # header a value of any class: a small application does not build
+      # (D270). The controller's writer names the type first.
+      TYPE_SYMBOL = /(?<![\w@:$])response\.content_type\s*=\s*(:\w+)/
+      TYPED = "response.content_type"
+
       # Raises ArgumentError ("<file>:<line>: ...") at the first of them.
       # @param app [String] the application's app/ directory
       # @param records [Array<String>] its model classes
@@ -102,18 +109,26 @@ module Cybertrain
       # @param stores [SessionStores] what the application stores
       def self.check_source(file, source, stores)
         return nil unless file.match?(REQUEST_DIRS)
-        return nil unless source.include?(FORMAT) || source.include?(SESSION)
+        return nil unless source.include?(FORMAT) || source.include?(SESSION) || source.include?(TYPED)
 
         view = SourceView.of(file, source)
         formats = source.include?(FORMAT) && !SessionStores.own?(view, "request")
         sessions = source.include?(SESSION) && !SessionStores.own?(view, SESSION)
+        types = source.include?(TYPED) && !SessionStores.own?(view, "response")
         view.codes.each_with_index do |code, n|
-          says = ""
-          says = refusal(view, n) if formats && code.include?(FORMAT)
+          says = types ? type_refusal(code) : ""
+          says = refusal(view, n) if says == "" && formats && code.include?(FORMAT)
           says = session_refusal(view, n, stores) if says == "" && sessions && code.include?(SESSION)
           raise ArgumentError, "#{file}:#{n + 1}: #{says}" unless says == ""
         end
         nil
+      end
+
+      def self.type_refusal(code)
+        typed = code.match(TYPE_SYMBOL)
+        return "" if typed.nil?
+
+        "response.content_type takes text here, for Spinel's sake: write self.content_type = #{typed[1]}"
       end
 
       def self.refusal(view, n)

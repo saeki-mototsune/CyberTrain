@@ -35,6 +35,7 @@ class OrderController < Cybertrain::Controller
   after_action { |c| c.fourth }
   rescue_from(Boom) do |c, e|
     TRAIL << "rescue #{e.message} performed=#{c.performed?}"
+    c.response_body = nil if c.request.header("x-take-back") == "1"
     c.render plain: "rescued #{e.message}", status: 500
   end
   rescue_from(Hush, with: :hush)
@@ -139,16 +140,17 @@ Cybertrain::Views.layout_name = "layouts/none"
 
 # `accept` makes the format come from the Accept header, so the response
 # gets `Vary: Accept` when (and only when) something renders it.
-def build_ctx(extra_name, extra_value)
+def build_ctx(extra_name, extra_value, take_back = "")
   headers = { "host" => "example.test", "accept" => "text/html" }
   headers[extra_name] = extra_value unless extra_name.empty?
+  headers["x-take-back"] = take_back unless take_back.empty?
   Cybertrain::Context.new(Cybertrain::Request.new("GET", "/order", headers, ""))
 end
 
 # Plays the part of gen/routes.rb: literal action names, literal bodies.
-def dispatch(action, extra_name = "", extra_value = "")
+def dispatch(action, extra_name = "", extra_value = "", take_back = "")
   TRAIL.clear
-  c = OrderController.new(build_ctx(extra_name, extra_value))
+  c = OrderController.new(build_ctx(extra_name, extra_value, take_back))
   case action
   when :quiet then c.process(:quiet) { |x| x.quiet }
   when :loud then c.process(:loud) { |x| x.loud }
@@ -223,18 +225,25 @@ test "an exception in a before callback goes to rescue_from: nothing after it ru
   assert_equal "Accept", c.response.header("Vary")
 end
 
-test "an exception in an after callback goes to rescue_from, whose render replaces the action's" do
-  c = dispatch(:quiet, "x-raise", "after")
+test "an exception in an after callback goes to rescue_from, which may not render again, as in Rails" do
+  msg = assert_raises("Cybertrain::DoubleRenderError") { dispatch(:quiet, "x-raise", "after") }
+  assert msg.start_with?("Render and/or redirect were called multiple times in this action.")
   assert_equal ["first", "second", "quiet performed=false", "fourth",
                 "third performed=true body=quiet page", "rescue in after performed=true"], TRAIL
+end
+
+test "a handler that takes the answer back renders its own" do
+  c = dispatch(:quiet, "x-raise", "after", "1")
+  assert_equal "rescue in after performed=true", TRAIL.last
   assert_equal 500, c.response.status
   assert_equal "rescued in after", c.response.body
   assert_equal "text/plain; charset=utf-8", c.response.header("Content-Type")
 end
 
-test "a handler runs on the response the action left: its headers stay, its render is replaced" do
-  c = dispatch(:rendered_then_explode)
+test "a handler runs on the response the action left: its headers stay" do
+  assert_raises("Cybertrain::DoubleRenderError") { dispatch(:rendered_then_explode) }
   assert_equal ["first", "second", "rescue after render performed=true"], TRAIL
+  c = dispatch(:rendered_then_explode, "", "", "1")
   assert_equal 500, c.response.status
   assert_equal "rescued after render", c.response.body
   assert_equal "1", c.response.header("X-Half")

@@ -1925,9 +1925,12 @@ module Cybertrain
         run_action run_around run_one run_chain__callbacks write_as_text__callbacks run_before__callbacks run_around__callbacks
         run_body__callbacks record_outcome__callbacks check_browser verify_authenticity_token verify_token__callbacks
         null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks
-        render_partial send_html string_keys json_body logger
+        render_to_string answer__render deny__render helper_render__render html_in_layout__render layout_for__render
+        location_text__render once_only__render! partial_answer__render type_empty__render
+        headers status content_type media_type location response_body
+        json_body logger
         safe_redirect_path apply_validators validator_key validator_time strip_weak
-        respond_to head_not_acceptable send_rendered format_template_path apply_vary_accept
+        respond_to head_not_acceptable format_template_path apply_vary_accept
         authenticate_with_http_token authenticate_or_request_with_http_token request_http_token_authentication
         authenticate_with_http_basic authenticate_or_request_with_http_basic request_http_basic_authentication
         http_basic_authenticate_or_request_with redirect_back redirect_back_or_to

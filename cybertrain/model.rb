@@ -2308,16 +2308,16 @@ module Cybertrain
     # argless method of the model), and `include:` adds each association
     # named, as JSON in turn: a belongs_to or has_one as an object (null
     # when there is none), a has_many as an array. `include:` takes a
-    # Symbol, an Array of Symbols, or a Hash of association names to the
-    # same options for that association (`include: { user: { only: [:id,
-    # :name] } }`). Names may be Symbols or Strings.
+    # Symbol, a Hash of association names to the same options for that
+    # association (`include: { user: { only: [:id, :name] } }`), or an Array
+    # of Symbols and such Hashes. Names may be Symbols or Strings.
     # @example
     #   message.as_json(only: [:id, :body], include: { user: { only: [:id, :name] } })
     #   # => {"id" => 1, "body" => "Hi", "user" => {"id" => 3, "name" => "Ann"}}
     # @param only [Array<Symbol, String>, Symbol] columns to keep (all when empty)
     # @param except [Array<Symbol, String>, Symbol] columns to drop
     # @param methods [Array<Symbol, String>, Symbol] view methods to add
-    # @param include [Symbol, Array<Symbol>, Hash{Symbol => Hash}] associations to add
+    # @param include [Symbol, Array<Symbol, Hash>, Hash{Symbol => Hash}] associations to add
     # @return [Hash{String => Object}]
     # @raise [ArgumentError] for a method or an association the model does not have
     # @api public
@@ -2385,6 +2385,13 @@ module Cybertrain
       case include
       when Hash
         include.each { |name, opts| out[name.to_s] = association_json(name.to_s, opts) }
+      when Array
+        include.each do |name|
+          case name
+          when Hash then name.each { |inner, opts| out[inner.to_s] = association_json(inner.to_s, opts) }
+          else out[name.to_s] = association_json(name.to_s, nil)
+          end
+        end
       else
         Model.json_names(include).each { |name| out[name] = association_json(name, nil) }
       end

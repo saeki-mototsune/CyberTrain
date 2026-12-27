@@ -1,0 +1,9 @@
+ok   a record, a relation and a list of records
+ok   plain values; a String is JSON already
+ok   records inside Hashes and lists, and the options on the way down
+ok   only:, except:, methods:, include: and root:
+ok   a column that the model's own as_json leaves out stays out
+ok   a record's errors
+render json: cannot write a DoubleJson: give it as a Hash, a list, a record or text, or define as_json
+ok   an object writes its own as_json, and is refused without one
+7 tests, 61 assertions, 0 failures

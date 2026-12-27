@@ -5,6 +5,7 @@ require "cybertrain/router"
 
 module Cybertrain
   @url_root = "http://localhost:3000"
+  @url_root_given = false
 
   # Scheme and host the *_url helpers prepend: Cybertrain.url_root = "https://example.com".
   # It is not derived from the request or from {Config}; set it in
@@ -21,6 +22,13 @@ module Cybertrain
   # @api public
   def self.url_root=(root)
     @url_root = root
+    @url_root_given = true
+  end
+
+  # {.url_root} when the application set it, else `base`, the request's own.
+  # @api private
+  def self.url_root_or__routes(base)
+    @url_root_given ? @url_root : base
   end
 
   module Gen

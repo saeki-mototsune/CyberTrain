@@ -115,6 +115,8 @@ class AgentCallArticlesController < AgentCallBaseController
   end
 
   def bad_argument
+    # Rendering twice raises, so the action's answer is taken back.
+    self.response_body = nil
     render plain: "bad argument", status: :bad_request
   end
 
@@ -266,7 +268,11 @@ end
 # Nothing asks for the agent's user: refused, inside an around callback.
 class AgentCallAroundUnhookedController < AgentCallAroundController
   skip_before_action :resume_session
-  rescue_from(ArgumentError) { |c, _e| c.render plain: "late", status: :bad_request }
+  # Takes the refusal back, since rendering twice raises.
+  rescue_from(ArgumentError) do |c, _e|
+    c.response_body = nil
+    c.render plain: "late", status: :bad_request
+  end
 
   def view_assigns
     { "title" => "Secret" }
@@ -280,7 +286,11 @@ class AgentCallAroundLimitedController < AgentCallAroundController
 end
 
 class AgentCallAroundLimitedLateController < AgentCallAroundLimitedController
-  rescue_from(ArgumentError) { |c, _e| c.render plain: "late", status: :bad_request }
+  # Takes the refusal back, since rendering twice raises.
+  rescue_from(ArgumentError) do |c, _e|
+    c.response_body = nil
+    c.render plain: "late", status: :bad_request
+  end
 end
 
 class AgentCallLimitedController < AgentCallBaseController

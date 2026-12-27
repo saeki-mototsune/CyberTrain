@@ -1,0 +1,207 @@
+require "cybertrain/db"
+require "cybertrain/test"
+require "cybertrain/controller"
+
+# What `render json:` writes (docs/design.md D270), against what Rails 8.1
+# writes for the same value. The models are hand-written in the shape the
+# generator emits.
+#
+# cybertrain/controller links SQLite through FFI, so the snapshot comes from
+# the compiled binary (spikes/NOTES.md rule 23).
+
+class JsonAuthor < Cybertrain::Model
+  def initialize(id, name)
+    super()
+    set_id(id)
+    mark_persisted!
+    @name = name
+  end
+
+  def model_name = "JsonAuthor"
+  def self.column_names = ["id", "name", "password_digest"]
+
+  def read_attribute(name)
+    case name
+    when :id then @id
+    when :name then @name
+    when :password_digest then "digest-secret"
+    end
+  end
+
+  def attribute_or_method?(name) = [:id, :name, :password_digest].include?(name)
+
+  # An application that keeps the digest out of its answers.
+  def as_json(only: [], except: [], methods: [], include: [])
+    super(only: only, except: Cybertrain::Model.json_names(except) + ["password_digest"], methods: methods,
+          include: include)
+  end
+end
+
+class JsonArticle < Cybertrain::Model
+  def initialize(id, title)
+    super()
+    set_id(id)
+    mark_persisted! if id > 0
+    @title = title
+  end
+
+  def model_name = "JsonArticle"
+  def self.column_names = ["id", "title", "rating", "created_at"]
+
+  def read_attribute(name)
+    case name
+    when :id then @id
+    when :title then @title
+    when :rating then 1.5
+    when :created_at then Time.at(0).utc
+    end
+  end
+
+  def attribute_or_method?(name) = [:id, :title, :rating, :created_at, :shout, :author, :editor].include?(name)
+
+  def call_view_method(name)
+    case name
+    when :shout then "#{@title}!"
+    end
+  end
+
+  def read_association(name)
+    case name
+    when :author then JsonAuthor.new(3, "Ann")
+    end
+  end
+end
+
+class JsonArticleRelation < Cybertrain::Relation
+  def to_a = [JsonArticle.new(1, "One"), JsonArticle.new(2, "Two")]
+end
+
+class JsonAnswersController < Cybertrain::Controller
+  def controller_path = "json"
+
+  def answer(form)
+    one = JsonArticle.new(1, "One")
+    all = JsonArticleRelation.new("json_articles")
+    case form
+    when "record" then render json: one
+    when "relation" then render json: all
+    when "list" then render json: [one]
+    when "empty list" then render json: []
+    when "nil" then render json: nil
+    when "true" then render json: true
+    when "number" then render json: 5
+    when "text" then render json: "{\"sent\":\"as it is\"}"
+    when "hash" then render json: { title: "x", "n" => 1, state: :open, none: nil, list: [1, "a", nil] }
+    when "nested" then render json: { article: one, all: all, page: { rows: [one] } }, only: [:article, :id, :page]
+    when "nested whole" then render json: { ok: true, article: one, authors: [JsonAuthor.new(3, "Ann")] }
+    when "times" then render json: { at: Time.at(0).utc, on: Date.new(2026, 1, 2), bad: 0.0 / 0.0, float: 1.0 }
+    when "safe" then render json: { html: Cybertrain::SafeString.new("<b>") }
+    when "digest" then render json: JsonAuthor.new(3, "Ann")
+    when "digest only" then render json: JsonAuthor.new(3, "Ann"), only: [:id, :name]
+    when "digest list" then render json: [JsonAuthor.new(3, "Ann")]
+    else options(form, one, all)
+    end
+  end
+
+  def options(form, one, all)
+    case form
+    when "only" then render json: one, only: [:id, :title]
+    when "only one" then render json: one, only: :title
+    when "only none" then render json: one, only: []
+    when "except" then render json: all, except: [:rating, :created_at]
+    when "methods" then render json: one, only: :id, methods: [:shout]
+    when "include" then render json: one, only: :id, include: :author
+    when "include options" then render json: one, only: :id, include: { author: { only: [:name] } }
+    when "include list" then render json: one, only: :id, include: [{ author: { only: [:name] } }]
+    when "root" then render json: one, only: :id, root: true
+    when "root name" then render json: one, only: :id, root: "post"
+    when "errors" then render json: wrong.errors, status: :unprocessable_entity
+    when "errors in hash" then render json: { errors: wrong.errors }, status: :unprocessable_entity
+    when "messages" then render json: { errors: wrong.errors.full_messages }, status: :unprocessable_entity
+    when "own" then render json: { "a" => JsonPrice.new(5) }
+    when "object" then render json: { "a" => DoubleJson.new }
+    end
+  end
+
+  def wrong
+    article = JsonArticle.new(0, "")
+    article.errors.add(:title, "can't be blank")
+    article.errors.add(:base, "Nothing works")
+    article
+  end
+end
+
+class DoubleJson
+end
+
+class JsonPrice
+  def initialize(cents) = (@cents = cents)
+  def as_json(_options = nil) = { "cents" => @cents }
+end
+
+def json_answer(form)
+  headers = { "host" => "example.test" }
+  c = JsonAnswersController.new(Cybertrain::Context.new(Cybertrain::Request.new("GET", "/json", headers, "")))
+  c.process(:index) { |x| x.answer(form) }
+  assert_equal "application/json; charset=utf-8", c.response.content_type
+  c.response.body
+end
+
+ONE = %({"id":1,"title":"One","rating":1.5,"created_at":"1970-01-01T00:00:00.000Z"})
+TWO = %({"id":2,"title":"Two","rating":1.5,"created_at":"1970-01-01T00:00:00.000Z"})
+
+test "a record, a relation and a list of records" do
+  assert_equal ONE, json_answer("record")
+  assert_equal "[#{ONE},#{TWO}]", json_answer("relation")
+  assert_equal "[#{ONE}]", json_answer("list")
+  assert_equal "[]", json_answer("empty list")
+end
+
+test "plain values; a String is JSON already" do
+  assert_equal "null", json_answer("nil")
+  assert_equal "true", json_answer("true")
+  assert_equal "5", json_answer("number")
+  assert_equal %({"sent":"as it is"}), json_answer("text")
+  assert_equal %({"title":"x","n":1,"state":"open","none":null,"list":[1,"a",null]}), json_answer("hash")
+  assert_equal %({"at":"1970-01-01T00:00:00.000Z","on":"2026-01-02","bad":null,"float":1.0}), json_answer("times")
+  assert_equal %({"html":"<b>"}), json_answer("safe")
+end
+
+test "records inside Hashes and lists, and the options on the way down" do
+  assert_equal %({"ok":true,"article":#{ONE},"authors":[{"id":3,"name":"Ann"}]}), json_answer("nested whole")
+  # `only:` chooses the Hash's own keys too, as in Rails.
+  assert_equal %({"article":{"id":1},"page":{}}), json_answer("nested")
+end
+
+test "only:, except:, methods:, include: and root:" do
+  assert_equal %({"id":1,"title":"One"}), json_answer("only")
+  assert_equal %({"title":"One"}), json_answer("only one")
+  assert_equal "{}", json_answer("only none")
+  assert_equal %([{"id":1,"title":"One"},{"id":2,"title":"Two"}]), json_answer("except")
+  assert_equal %({"id":1,"shout":"One!"}), json_answer("methods")
+  assert_equal %({"id":1,"author":{"name":"Ann"}}), json_answer("include options")
+  assert_equal %({"id":1,"author":{"name":"Ann"}}), json_answer("include list")
+  assert_equal %({"json_article":{"id":1}}), json_answer("root")
+  assert_equal %({"post":{"id":1}}), json_answer("root name")
+end
+
+test "a column that the model's own as_json leaves out stays out" do
+  assert_equal %({"id":3,"name":"Ann"}), json_answer("digest")
+  assert_equal %({"id":3,"name":"Ann"}), json_answer("digest only")
+  assert_equal %([{"id":3,"name":"Ann"}]), json_answer("digest list")
+  # `include:` reads the columns, not that method, as in Rails.
+  assert_includes json_answer("include"), "password_digest"
+end
+
+test "a record's errors" do
+  assert_equal %({"title":["can't be blank"],"base":["Nothing works"]}), json_answer("errors")
+  assert_equal %({"errors":{"title":["can't be blank"],"base":["Nothing works"]}}), json_answer("errors in hash")
+  assert_equal %({"errors":["Title can't be blank","Nothing works"]}), json_answer("messages")
+end
+
+test "an object writes its own as_json, and is refused without one" do
+  assert_equal %({"a":{"cents":5}}), json_answer("own")
+  puts assert_raises("ArgumentError") { json_answer("object") }
+end
+
+Cybertrain::Test.run!

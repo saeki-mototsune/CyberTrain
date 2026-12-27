@@ -327,12 +327,22 @@ module Cybertrain
 
         locals, read = ruby_locals(given["locals"])
         sure, running = surely(call)
-        base = { source: call.source, node: call.node, controllers: controllers, detached: false, judged: true,
-                 format: format_of(call), locals: locals, locals_read: read, sure: sure, running: running }
+        # `formats:` may name any format, and `object:` and `collection:` give
+        # the partial a local of their own.
+        other = given.key?("formats")
+        read &&= !given.key?("object") && !given.key?("collection")
+        base = { source: call.source, node: call.node, controllers: controllers, detached: false, judged: !other,
+                 format: other ? nil : format_of(call), locals: locals, locals_read: read, sure: sure,
+                 running: running }
         add(:partial, given["partial"], base) if given.key?("partial")
         add(:layout, given["layout"], base) if given.key?("layout") && layout_name?(given["layout"])
-        first = call.arguments.first
-        add(:template, first, base) if first
+        first = call.arguments.first || given["action"]
+        return add(:template, first, base) if first
+        return unless given.key?("template")
+
+        # A name without a directory is a file of app/views itself.
+        path = Classes.literal(given["template"])
+        add(:template, given["template"], base.merge(judged: base[:judged] && path.to_s.include?("/")))
       end
 
       # `render` on another object: a controller perhaps, whose template
