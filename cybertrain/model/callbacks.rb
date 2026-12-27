@@ -646,6 +646,11 @@ module Cybertrain
       nil
     end
 
+    # What `dup` calls: gen overrides it in a model with after_initialize
+    # (run_initialized__callbacks).
+    # @api private
+    def copied__callbacks = nil
+
     # What a generated `initialize` of such a model calls for `new`.
     # @api private
     def run_initialized__callbacks
@@ -665,6 +670,8 @@ module Cybertrain
 
     # @api private
     def run_callbacks__transaction(committed, action)
+      return nil if committed && action == Model::ROW_GONE
+
       run_event_in__callbacks(callbacks_of_record, committed ? :commit : :rollback, action.to_sym)
       nil
     end

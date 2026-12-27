@@ -126,6 +126,17 @@ test "a store key is not written over stored text that is no object" do
   end
 end
 
+test "the bulk writes normalize the values, as the writers do" do
+  User.insert_all([{ email: " A@B.C ", phone: "1-2" }, { email: nil, phone: "3 4" }])
+  rows = User.order(id: :desc).limit(2).to_a.reverse.map { |u| [u.email.to_s, u.phone.to_s] }
+  assert_equal [["a@b.c", "12"], ["", "34"]], rows
+  id = User.order(id: :desc).first!.id
+  User.upsert_all([{ id: id, email: " D@E ", name: " x " }])
+  assert_equal ["d@e", "x"], [User.find(id).email.to_s, User.find(id).name.to_s]
+  User.upsert({ id: id, email: " F@G ", name: nil })
+  assert_equal ["f@g", "anonymous"], [User.find(id).email.to_s, User.find(id).name.to_s]
+end
+
 test "a decimal without a precision refuses Infinity and NaN, and an unrelated save leaves a stored Infinity" do
   user = User.new(name: "credit", credit: "1e999")
   refute user.save

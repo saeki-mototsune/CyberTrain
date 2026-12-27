@@ -219,6 +219,27 @@ class LedgerEntry < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @ledger_account_id__was = 0
+    @ledger_account_id__saved_was = @ledger_account_id__was
+    @memo__was = ""
+    @memo__saved_was = @memo__was
+    @amount__was = Cybertrain::ExactDecimal.cast("0", 8)
+    @amount__saved_was = @amount__was
+    @fee__was = nil
+    @fee__saved_was = @fee__was
+    @rate__was = Cybertrain::ExactDecimal.cast("15", 0)
+    @rate__saved_was = @rate__was
+    @legacy__was = nil
+    @legacy__saved_was = @legacy__was
+    @ledger_account_loaded = false
+    @ledger_account_loaded_key = 0
+    @ledger_account_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @ledger_account_id = Cybertrain::Cast.int(row["ledger_account_id"])

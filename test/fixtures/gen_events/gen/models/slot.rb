@@ -171,6 +171,21 @@ class Slot < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @event_id__was = 0
+    @event_id__saved_was = @event_id__was
+    @title__was = nil
+    @title__saved_was = @title__was
+    @minutes__was = nil
+    @minutes__saved_was = @minutes__was
+    @event_loaded = false
+    @event_loaded_key = 0
+    @event_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @event_id = Cybertrain::Cast.int(row["event_id"])

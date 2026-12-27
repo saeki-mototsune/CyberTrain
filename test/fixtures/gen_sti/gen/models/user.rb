@@ -190,6 +190,23 @@ class User < Cybertrain::Model
     rec
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @type__was = nil
+    @type__saved_was = @type__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @level__was = 0
+    @level__saved_was = @level__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @notes_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @type = Cybertrain::Cast.str_or_nil(row["type"])

@@ -159,6 +159,19 @@ class RbDisc < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @rb_crate_id__was = 0
+    @rb_crate_id__saved_was = @rb_crate_id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @rb_crate_loaded = false
+    @rb_crate_loaded_key = 0
+    @rb_crate_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @rb_crate_id = Cybertrain::Cast.int(row["rb_crate_id"])

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 91bc21490fafca3d82122b3422e35840eb660f5569c400223b2e0efae8703f79
+source_sha256: ebe8a99201c5267e95c4e3a6429a6b5a1a449ceaf584ab7f6ab2126cd62d6438
 ---
 # Mise à jour
 
@@ -346,6 +346,10 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 
 Une méthode de votre modèle nommée `update!`, `destroy!`, `generate_token_for` ou `find_by_token_for` remplace maintenant celle du framework.
 
+`record.dup` est maintenant, comme dans Rails, un nouvel enregistrement qui a les valeurs du premier&nbsp;: il n’a ni id, ni erreurs, ni `created_at`, ni `updated_at`, et `save` insère une ligne. Dans 0.6.1, la copie d’un enregistrement sauvegardé restait cet enregistrement, et la sauvegarder écrasait la ligne. Cherchez dans app/, lib/ et test/ les `.dup` appelés sur un enregistrement, et utilisez l’enregistrement lui-même là où sa ligne doit changer. Les fichiers joints, les textes riches et les enregistrements imbriqués qui attendent la sauvegarde restent avec l’original, et un attribut `attr_readonly` peut être affecté sur la copie. Un jeton de `has_secure_token` est copié avec les autres valeurs&nbsp;: mettez-le à nil avant la sauvegarde si sa colonne est unique.
+
+Les enfants de `accepts_nested_attributes_for` sont maintenant validés une seule fois, avec leur parent, alors qu’ils l’étaient de nouveau à leur sauvegarde&nbsp;: leur `before_validation` s’exécute une fois, et `save(validate: false)` sur le parent stocke un enfant que ses règles refusent. Dans leurs règles et leurs callbacks, le parent est l’enregistrement en cours de sauvegarde, et non la ligne.
+
 Les méthodes de requête font maintenant ce que font celles de Rails ([Conditions et recherches](models.md#conditions-and-finders)). Quelques appels qui fonctionnaient en 0.6.1 donnent un autre résultat. Cherchez chacun d’eux dans app/, lib/ et test/&nbsp;:
 
 1. **Deux `order`.** Le second s’ajoute derrière le premier, alors qu’il le remplaçait. `Article.recent.order(:title)`, avec un ordre dans le scope `recent`, trie maintenant d’abord selon le scope&nbsp;: écrivez `reorder(:title)`. `order(nil)` et `order("")` ne retirent plus l’ordre&nbsp;: écrivez `reorder(nil)`. `order_sql` ajoute aussi&nbsp;: pour remplacer l’ordre, écrivez `reorder(Arel.sql("..."))`.
@@ -366,6 +370,7 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 16. **`find("1abc")`** trouve l’enregistrement d’id 1, comme dans Rails&nbsp;; il levait `Cybertrain::RecordNotFound`. Là où tout le texte doit être un nombre, vérifiez-le avant.
 17. **Une colonne date ou datetime que `select` n’a pas chargée** compte comme écrite dès qu’elle est affectée (`event.held_on = day`)&nbsp;: `save` la stocke maintenant, alors qu’il la laissait telle quelle.
 18. **Les écritures en masse sur une sous-classe STI.** `Admin.insert_all(rows)` et `Admin.upsert_all(rows)` écrivent maintenant `Admin` dans le `type` d’une ligne qui n’en donne pas, tout comme `insert` et `upsert`. `insert_all` le laissait à nil, et `Admin.all` ne trouvait pas la ligne. En cas de conflit, `upsert_all` l’écrit aussi, sauf si `update_only:` l’exclut&nbsp;: une ligne existante d’une autre classe devient un `Admin`, alors que son `type` restait tel quel. `upsert` avec `conflict:` ne change que ce que nomme son `update:`. Pour des lignes sans type, appelez le modèle de la table (`User.insert_all`).
+19. **`normalizes` dans les écritures en masse.** `insert_all`, `upsert_all`, `insert` et `upsert` stockent maintenant les valeurs normalisées, comme `save`&nbsp;; elles les stockaient telles quelles. Les lignes écrites auparavant peuvent garder une valeur que `where` ne trouve pas&nbsp;: réécrivez-les avec `User.normalize_value_for`.
 
 ### Depuis 0.6.1&nbsp;: déclarations des modèles
 

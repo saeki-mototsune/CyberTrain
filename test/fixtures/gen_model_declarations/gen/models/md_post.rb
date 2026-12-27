@@ -351,6 +351,34 @@ class MdPost < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @settings__json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
+    @settings = Cybertrain::Cast.lazy_json_hash_or_nil(@settings__json)
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @slug__was = nil
+    @slug__saved_was = @slug__was
+    @note__was = nil
+    @note__saved_was = @note__was
+    @status__was = Cybertrain::Cast.int_or_nil(0)
+    @status__saved_was = @status__was
+    @views__was = 0
+    @views__saved_was = @views__was
+    @settings__was_json = Cybertrain::Cast.json_text(nil)
+    @settings__saved_was_json = @settings__was_json
+    @md_author_id__was = nil
+    @md_author_id__saved_was = @md_author_id__was
+    @md_author_loaded = false
+    @md_author_loaded_key = 0
+    @md_author_record = nil
+    @md_author_id_was = nil
+    @md_remarks_preloaded = nil
+    @counter_cache_found = false
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
@@ -785,22 +813,22 @@ class MdPost < Cybertrain::Model
   end
 
   def self.insert_all(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("md_posts", MdPost.enum_rows(rows), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("md_posts", MdPost.enum_rows(Cybertrain::Model.normal_rows__bulk(rows, MdPostRelation.new("md_posts"))), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :nothing, nil, nil)
   end
 
   def self.insert_all!(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("md_posts", MdPost.enum_rows(rows), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("md_posts", MdPost.enum_rows(Cybertrain::Model.normal_rows__bulk(rows, MdPostRelation.new("md_posts"))), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :raise, nil, nil)
   end
 
   def self.upsert_all(rows, unique_by: [:id], update_only: nil, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("md_posts", MdPost.enum_rows(rows), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("md_posts", MdPost.enum_rows(Cybertrain::Model.normal_rows__bulk(rows, MdPostRelation.new("md_posts"))), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
   def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
-    Cybertrain::Model.upsert_row__bulk("md_posts", MdPost.enum_row(attrs), conflict, update, unique_by, update_only,
+    Cybertrain::Model.upsert_row__bulk("md_posts", MdPost.enum_row(Cybertrain::Model.normal_row__bulk(attrs, MdPostRelation.new("md_posts"))), conflict, update, unique_by, update_only,
                                        record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 

@@ -102,6 +102,20 @@ class MbLabel < MbTagged
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @note__was = nil
+    @note__saved_was = @note__was
+    @tag__was = nil
+    @tag__saved_was = @tag__was
+    @key__was = nil
+    @key__saved_was = @key__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
@@ -364,22 +378,22 @@ class MbLabel < MbTagged
   ENCRYPTED_COLUMNS = Cybertrain::Model.no_encrypted_columns
 
   def self.insert_all(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("mb_labels", rows, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("mb_labels", Cybertrain::Model.normal_rows__bulk(rows, MbLabelRelation.new("mb_labels")), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :nothing, nil, nil)
   end
 
   def self.insert_all!(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("mb_labels", rows, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("mb_labels", Cybertrain::Model.normal_rows__bulk(rows, MbLabelRelation.new("mb_labels")), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :raise, nil, nil)
   end
 
   def self.upsert_all(rows, unique_by: [:id], update_only: nil, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("mb_labels", rows, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("mb_labels", Cybertrain::Model.normal_rows__bulk(rows, MbLabelRelation.new("mb_labels")), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
   def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
-    Cybertrain::Model.upsert_row__bulk("mb_labels", attrs, conflict, update, unique_by, update_only,
+    Cybertrain::Model.upsert_row__bulk("mb_labels", Cybertrain::Model.normal_row__bulk(attrs, MbLabelRelation.new("mb_labels")), conflict, update, unique_by, update_only,
                                        record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 

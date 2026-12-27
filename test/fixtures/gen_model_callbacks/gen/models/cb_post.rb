@@ -178,6 +178,23 @@ class CbPost < Cybertrain::Model
     rec
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @body__was = ""
+    @body__saved_was = @body__was
+    @type__was = nil
+    @type__saved_was = @type__was
+    @saves__was = 0
+    @saves__saved_was = @saves__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @cb_notes_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
@@ -810,8 +827,5 @@ class CbGuide < CbPost
 
   def loaded__callbacks = run_loaded__callbacks
 
-  def initialize_dup(other)
-    super
-    run_initialized__callbacks
-  end
+  def copied__callbacks = run_initialized__callbacks
 end

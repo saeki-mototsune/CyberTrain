@@ -41,7 +41,8 @@ module Cybertrain
       # validations: the generated `validate :method` calls (unique_value_taken?
       # and validation_condition? end in `?` and need no entry)
       "run_custom_validations", "run_each_block", "add_associated_error", "validation_context", "check_readonly__attribute", "assign_defaults__attribute", "reset_attributes__attribute",
-      "associated_context__rule", "validated_value__rule", "validated_size__rule", "kept_value__rule", "keep_value__rule", "kept_values__rule",
+      "associated_context__rule", "validated_value__rule", "scope_value__rule", "validated_size__rule",
+      "kept_value__rule", "keep_value__rule", "kept_values__rule",
       "run_each__rule", "validation_message__rule", "validation_value__rule",
       # touch and counters (docs/design.md D146)
       "touch", "update_column", "update_attribute", "increment", "decrement", "toggle",
@@ -57,7 +58,8 @@ module Cybertrain
       "cache_key", "cache_version", "cache_key_with_version",
       # optimistic and pessimistic locking (D147)
       "locking_column__lock", "lock_value__lock", "stale_unless_one__lock", "with_lock", "write_columns",
-      "nested_owned__nested", "nested_records__nested", "save_nested__nested", "validate_nested__nested",
+      "nested_owned__nested", "nested_records__nested", "save_nested__nested", "save_each__nested",
+      "validate_nested__nested",
       "nested_pending__nested", "nested_kind__nested",
       # writing associations (D152)
       "collection_add__assoc", "collection_delete__assoc", "save_collections__assoc", "collections_pending__assoc",
@@ -89,6 +91,7 @@ module Cybertrain
       "destroy_outcome__callbacks", "joined_destroy__callbacks", "joined_outcome__callbacks",
       "transaction_outcome__callbacks",
       "run_callback", "run_around", "loaded__callbacks", "run_loaded__callbacks", "run_initialized__callbacks",
+      "copied__callbacks", "start_copy__record",
       "run_before_commit__transaction", "callbacks_of_record", "call_one__callbacks", "run_before__callbacks",
       "run_around__callbacks", "run_chain__callbacks", "run_event__callbacks", "run_event_in__callbacks",
       "event_body__callbacks", "save_body__callbacks", "create_body__callbacks", "update_body__callbacks",

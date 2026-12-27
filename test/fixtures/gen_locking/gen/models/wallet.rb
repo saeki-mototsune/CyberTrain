@@ -106,6 +106,22 @@ class Wallet < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @owner__was = nil
+    @owner__saved_was = @owner__was
+    @balance__was = 0
+    @balance__saved_was = @balance__was
+    @lock_version__was = 0
+    @lock_version__saved_was = @lock_version__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @owner = Cybertrain::Cast.str_or_nil(row["owner"])

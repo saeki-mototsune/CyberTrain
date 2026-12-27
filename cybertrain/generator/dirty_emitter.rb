@@ -54,6 +54,19 @@ module Cybertrain
         src
       end
 
+      # What a copy (`dup`) assigns them: what `initialize` does, so that
+      # its changes are those from the columns' defaults.
+      def self.copy_source(table, enums)
+        src = +""
+        dirty_columns(table).each do |c|
+          first = c.name == "id" ? ivar(c) : ModelsEmitter.first_value(c, enums)
+          first = "Cybertrain::Cast.json_text(#{first})" if json?(c)
+          src << "    #{was_ivar(c)} = #{first}\n"
+          src << "    #{saved_ivar(c)} = #{was_ivar(c)}\n"
+        end
+        src
+      end
+
       # What load_row assigns them, after the column ivars: a json
       # column's stored text as it was read.
       def self.load_source(table)

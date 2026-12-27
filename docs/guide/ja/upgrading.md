@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 91bc21490fafca3d82122b3422e35840eb660f5569c400223b2e0efae8703f79
+source_sha256: ebe8a99201c5267e95c4e3a6429a6b5a1a449ceaf584ab7f6ab2126cd62d6438
 ---
 # アップグレード
 
@@ -309,6 +309,10 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 モデルに自分で書いた `update!`、`destroy!`、`generate_token_for`、`find_by_token_for` という名前のメソッドは、フレームワークの同名のメソッドを置き換えることになります。
 
+`record.dup` は、Rails と同じく、元の値を持つ新しいレコードになりました。id、エラー、`created_at`、`updated_at` はなく、`save` は行を挿入します。0.6.1 では、保存済みのレコードのコピーは同じレコードのままで、保存すると元の行を上書きしていました。app/、lib/、test/ でレコードに対する `.dup` を検索し、その行を変えたいところではレコード自身を使ってください。添付ファイル、リッチテキスト、保存を待つネストしたレコードは元のレコードに残り、`attr_readonly` の属性はコピーに設定できます。`has_secure_token` のトークンはほかの値とともにコピーされます。カラムが一意なら、保存の前に nil にしてください。
+
+`accepts_nested_attributes_for` の子は、親とともに一度だけ検証されるようになりました。以前は、保存のときにもう一度検証されていました。子の `before_validation` は一度だけ実行され、親の `save(validate: false)` は、子のルールが拒む子も保存します。子のルールとコールバックから見た親は、データベースの行ではなく、保存中のレコードです。
+
 クエリメソッドは Rails と同じ動きになりました（[条件と検索](models.md#conditions-and-finders)）。0.6.1 で動いていた呼び出しの中には、結果が変わるものがあります。app/、lib/、test/ で次のそれぞれを探してください：
 
 1. **`order` を 2 回呼ぶところ。** 2 回目は最初の並び順を置き換えていましたが、後ろに足されるようになりました。スコープ `recent` に並び順があると、`Article.recent.order(:title)` はスコープの並び順が先になります。`reorder(:title)` と書いてください。`order(nil)` と `order("")` は並び順を取り除かなくなったので、`reorder(nil)` と書きます。`order_sql` も足すようになりました。置き換えるには `reorder(Arel.sql("..."))` と書いてください。
@@ -329,6 +333,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 16. **`find("1abc")`** は、Rails と同じく id が 1 のレコードを返します。以前は `Cybertrain::RecordNotFound` になっていました。全体が数でなければならないところでは、先に確かめてください。
 17. **`select` が読み込まなかった date や datetime のカラム**は、代入すると（`event.held_on = day`）書いたものとして扱われます。`save` はその値を保存します。以前は元のままでした。
 18. **STI のサブクラスに対する一括書き込み。** `Admin.insert_all(rows)` と `Admin.upsert_all(rows)` は、`type` を書いていない行の `type` に `Admin` を書き込むようになりました。`insert` と `upsert` も同じです。以前の `insert_all` は nil のままにしていたので、`Admin.all` はその行を見つけませんでした。`upsert_all` は衝突した行にも `type` を書き込みます（`update_only:` に含めなければ書き込みません）。そのため、別のクラスの既存の行は `Admin` に変わります。以前は元の `type` のままでした。`conflict:` を渡した `upsert` が変えるのは、`update:` に書いたものだけです。`type` のない行を書くなら、テーブルのモデルに対して呼んでください（`User.insert_all`）。
+19. **一括書き込みの `normalizes`。** `insert_all`、`upsert_all`、`insert`、`upsert` は、`save` と同じく正規化した値を保存するようになりました。以前は渡された値をそのまま保存していました。以前に書いた行には、`where` では見つからない値が残っている場合があります。`User.normalize_value_for` を使って書き直してください。
 
 ### 0.6.1 から：モデルの宣言
 

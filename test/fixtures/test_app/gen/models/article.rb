@@ -234,6 +234,31 @@ class Article < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @body__was = nil
+    @body__saved_was = @body__was
+    @author_id__was = 0
+    @author_id__saved_was = @author_id__was
+    @published__was = false
+    @published__saved_was = @published__was
+    @published_at__was = nil
+    @published_at__saved_was = @published_at__was
+    @price__was = nil
+    @price__saved_was = @price__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @author_loaded = false
+    @author_loaded_key = 0
+    @author_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])

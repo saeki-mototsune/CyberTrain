@@ -307,6 +307,38 @@ class AfItem < ApplicationRecord
     rec
   end
 
+  def start_copy__record
+    @settings__json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
+    @settings = Cybertrain::Cast.lazy_json_hash_or_nil(@settings__json)
+    @id__was = @id
+    @id__saved_was = @id__was
+    @type__was = nil
+    @type__saved_was = @type__was
+    @title__was = nil
+    @title__saved_was = @title__was
+    @slug__was = nil
+    @slug__saved_was = @slug__was
+    @owner__was = nil
+    @owner__saved_was = @owner__was
+    @code__was = nil
+    @code__saved_was = @code__was
+    @note__was = nil
+    @note__saved_was = @note__was
+    @status__was = Cybertrain::Cast.str_or_nil(nil)
+    @status__saved_was = @status__was
+    @quantity__was = 1
+    @quantity__saved_was = @quantity__was
+    @lock_version__was = 0
+    @lock_version__saved_was = @lock_version__was
+    @settings__was_json = Cybertrain::Cast.json_text(nil)
+    @settings__saved_was_json = @settings__was_json
+    @held_on__was = nil
+    @held_on__saved_was = @held_on__was
+    @seen_at__was = nil
+    @seen_at__saved_was = @seen_at__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @type = Cybertrain::Cast.str_or_nil(row["type"])
@@ -952,22 +984,22 @@ class AfItem < ApplicationRecord
   end
 
   def self.insert_all(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(rows), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(Cybertrain::Model.normal_rows__bulk(rows, AfItemRelation.new("af_items"))), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :nothing, nil, nil)
   end
 
   def self.insert_all!(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(rows), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(Cybertrain::Model.normal_rows__bulk(rows, AfItemRelation.new("af_items"))), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :raise, nil, nil)
   end
 
   def self.upsert_all(rows, unique_by: [:id], update_only: nil, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(rows), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(Cybertrain::Model.normal_rows__bulk(rows, AfItemRelation.new("af_items"))), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
   def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
-    Cybertrain::Model.upsert_row__bulk("af_items", AfItem.enum_row(attrs), conflict, update, unique_by, update_only,
+    Cybertrain::Model.upsert_row__bulk("af_items", AfItem.enum_row(Cybertrain::Model.normal_row__bulk(attrs, AfItemRelation.new("af_items"))), conflict, update, unique_by, update_only,
                                        record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
@@ -1646,22 +1678,22 @@ class AfGift < AfItem
   end
 
   def self.insert_all(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(Cybertrain::Model.sti_rows__bulk(rows, "AfGift")), AfItem::COLUMN_TYPES, AfItem::DECIMAL_SCALES, AfItem::ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(Cybertrain::Model.sti_rows__bulk(Cybertrain::Model.normal_rows__bulk(rows, AfGiftRelation.new("af_items")), "AfGift")), AfItem::COLUMN_TYPES, AfItem::DECIMAL_SCALES, AfItem::ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :nothing, nil, nil)
   end
 
   def self.insert_all!(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(Cybertrain::Model.sti_rows__bulk(rows, "AfGift")), AfItem::COLUMN_TYPES, AfItem::DECIMAL_SCALES, AfItem::ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(Cybertrain::Model.sti_rows__bulk(Cybertrain::Model.normal_rows__bulk(rows, AfGiftRelation.new("af_items")), "AfGift")), AfItem::COLUMN_TYPES, AfItem::DECIMAL_SCALES, AfItem::ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :raise, nil, nil)
   end
 
   def self.upsert_all(rows, unique_by: [:id], update_only: nil, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(Cybertrain::Model.sti_rows__bulk(rows, "AfGift")), AfItem::COLUMN_TYPES, AfItem::DECIMAL_SCALES, AfItem::ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("af_items", AfItem.enum_rows(Cybertrain::Model.sti_rows__bulk(Cybertrain::Model.normal_rows__bulk(rows, AfGiftRelation.new("af_items")), "AfGift")), AfItem::COLUMN_TYPES, AfItem::DECIMAL_SCALES, AfItem::ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
   def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
-    Cybertrain::Model.upsert_row__bulk("af_items", AfItem.enum_row(Cybertrain::Model.sti_row__bulk(attrs, "AfGift")), conflict, update, unique_by, update_only,
+    Cybertrain::Model.upsert_row__bulk("af_items", AfItem.enum_row(Cybertrain::Model.sti_row__bulk(Cybertrain::Model.normal_row__bulk(attrs, AfGiftRelation.new("af_items")), "AfGift")), conflict, update, unique_by, update_only,
                                        record_timestamps, AfItem::COLUMN_TYPES, AfItem::DECIMAL_SCALES, AfItem::ENCRYPTED_COLUMNS)
   end
 

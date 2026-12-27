@@ -360,6 +360,8 @@ values are all blank. The post's `valid?` validates the children and copies
 their errors as `comments.body` (full message `Comments body can't be
 blank`); `save` writes the post and its children in one transaction, sets
 each child's key to the post's id, and on a failure leaves a new post new.
+In a child's rules and callbacks `post` is the post being saved, with its new
+values.
 When a `before_destroy` stops a comment marked `_destroy`, the save raises
 `Cybertrain::RecordNotDestroyed` and writes nothing; for a `has_one` child it is
 passed over and the child stays, as in Rails.

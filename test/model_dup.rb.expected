@@ -1,0 +1,14 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   the copy of a saved record is new and has its values
+ok   saving the copy inserts a row and leaves the original's alone
+ok   its changes are counted from the columns' defaults
+ok   a json column's Hash is the copy's own
+ok   errors stay with the record that has them
+ok   a value that is no number is kept by the copy of a new record
+ok   associations and nested records stay with the original
+ok   each has its own part in a transaction
+ok   a destroyed record's copy can be saved again
+ok   after_initialize runs before the copy is a new record
+ok   a subclass's copy is of the subclass
+ok   the copy of a record read through select has its columns, the others empty
+13 tests, 56 assertions, 0 failures

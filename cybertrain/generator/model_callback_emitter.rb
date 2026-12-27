@@ -66,9 +66,7 @@ module Cybertrain
       def self.loaded_hook = "\n  def loaded__callbacks = run_loaded__callbacks\n"
 
       # `dup` of a model with after_initialize, as Rails.
-      def self.dup_hook
-        "\n  def initialize_dup(other)\n    super\n    run_initialized__callbacks\n  end\n"
-      end
+      def self.dup_hook = "\n  def copied__callbacks = run_initialized__callbacks\n"
 
       # The last line of `initialize`: nothing for a record being read,
       # whose load runs the callbacks.

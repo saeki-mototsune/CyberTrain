@@ -101,6 +101,24 @@ class User < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @avatar__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
+    @avatar__assigned = false
+    @avatar__undone = nil
+    @avatar__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @avatar__is_preloaded = false
+    @photos__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
+    @photos__assigned = false
+    @photos__undone = nil
+    @photos__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @photos__is_preloaded = false
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str(row["name"])

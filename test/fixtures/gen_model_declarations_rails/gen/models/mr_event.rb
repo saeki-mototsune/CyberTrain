@@ -245,6 +245,34 @@ class MrEvent < ApplicationRecord
     rec
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = nil
+    @title__saved_was = @title__was
+    @code__was = nil
+    @code__saved_was = @code__was
+    @kind__was = nil
+    @kind__saved_was = @kind__was
+    @state__was = Cybertrain::Cast.str_or_nil(nil)
+    @state__saved_was = @state__was
+    @type__was = nil
+    @type__saved_was = @type__was
+    @seats__was = nil
+    @seats__saved_was = @seats__was
+    @floor__was = nil
+    @floor__saved_was = @floor__was
+    @price__was = nil
+    @price__saved_was = @price__was
+    @open__was = nil
+    @open__saved_was = @open__was
+    @starts_on__was = nil
+    @starts_on__saved_was = @starts_on__was
+    @ends_on__was = nil
+    @ends_on__saved_was = @ends_on__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str_or_nil(row["title"])

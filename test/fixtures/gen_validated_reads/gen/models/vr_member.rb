@@ -294,6 +294,25 @@ class VrMember < ApplicationRecord
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @vr_group_id__was = nil
+    @vr_group_id__saved_was = @vr_group_id__was
+    @vr_person_id__was = nil
+    @vr_person_id__saved_was = @vr_person_id__was
+    @role__was = nil
+    @role__saved_was = @role__was
+    @vr_group_loaded = false
+    @vr_group_loaded_key = 0
+    @vr_group_record = nil
+    @vr_person_loaded = false
+    @vr_person_loaded_key = 0
+    @vr_person_record = nil
+    @vr_card_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @vr_group_id = Cybertrain::Cast.int_or_nil(row["vr_group_id"])
@@ -684,7 +703,7 @@ class VrMember < ApplicationRecord
       column = Cybertrain::Relation.checked_column("uniqueness", attr)
       rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
     end
-    scopes.each { |name| rel.where({ name => read_attribute(name).nil? ? validated_value__rule(name) : read_attribute(name) }) }
+    scopes.each { |name| rel.where({ name => scope_value__rule(name) }) }
     rel.where.not(id: exclude_id) unless exclude_id == 0
     rel.exists?
   end

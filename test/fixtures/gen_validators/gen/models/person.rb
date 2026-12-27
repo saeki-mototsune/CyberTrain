@@ -223,6 +223,26 @@ class Person < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @first_name__was = nil
+    @first_name__saved_was = @first_name__was
+    @last_name__was = nil
+    @last_name__saved_was = @last_name__was
+    @email__was = nil
+    @email__saved_was = @email__was
+    @nickname__was = nil
+    @nickname__saved_was = @nickname__was
+    @mentor_id__was = nil
+    @mentor_id__saved_was = @mentor_id__was
+    @mentor_loaded = false
+    @mentor_loaded_key = 0
+    @mentor_record = nil
+    @notes_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @first_name = Cybertrain::Cast.str_or_nil(row["first_name"])

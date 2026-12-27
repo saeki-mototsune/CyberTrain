@@ -172,6 +172,21 @@ class Comment < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @post_id__was = 0
+    @post_id__saved_was = @post_id__was
+    @body__was = nil
+    @body__saved_was = @body__was
+    @written_on__was = nil
+    @written_on__saved_was = @written_on__was
+    @post_loaded = false
+    @post_loaded_key = 0
+    @post_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @post_id = Cybertrain::Cast.int(row["post_id"])
@@ -453,12 +468,19 @@ class Comment < Cybertrain::Model
     end
   end
 
-  def call_view_method(name) = nil
+  def call_view_method(name)
+    case name
+    when :same_as_title? then self.same_as_title?
+    when :retitle then self.retitle
+    else nil
+    end
+  end
 
   def attribute_or_method?(name)
     case name
     when :id, :post_id, :body, :written_on then true
     when :post then true
+    when :same_as_title?, :retitle then true
     else false
     end
   end
@@ -477,7 +499,25 @@ class Comment < Cybertrain::Model
   end
 
   def validation_condition?(name)
-    raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/comment.rb declares (write if: :#{name} on the validates line)" unless name.nil?
-    false
+    case name
+    when :same_as_title? then self.same_as_title? ? true : false
+    else raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/comment.rb declares (write if: :#{name} on the validates line)"
+    end
+  end
+
+  def validated_value__rule(name)
+    case name
+    when :post then self.post
+    else super
+    end
+  end
+
+  def run_callback(name)
+    case name
+    when :before_validation_l10__comment then before_validation_l10__comment
+    when :retitle then retitle
+    else super
+    end
+    nil
   end
 end

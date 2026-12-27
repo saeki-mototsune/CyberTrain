@@ -169,6 +169,7 @@ class Post < Cybertrain::Model
     @comments_preloaded = nil
     @summary_loaded = false
     @summary_record = nil
+    @busy__nested = false
     @comments__nested = Array.new(0) { Comment.new }
     @comments__nested_destroy = Array.new(0) { Comment.new }
     @comments__nested_saved = nil
@@ -180,6 +181,28 @@ class Post < Cybertrain::Model
     @summary__nested_replaced = Array.new(0) { Summary.new }
     @summary__nested_unlinked = nil
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = nil
+    @title__saved_was = @title__was
+    @comments_preloaded = nil
+    @summary_loaded = false
+    @summary_record = nil
+    @busy__nested = false
+    @comments__nested = Array.new(0) { Comment.new }
+    @comments__nested_destroy = Array.new(0) { Comment.new }
+    @comments__nested_saved = nil
+    @comments__nested_destroyed = nil
+    @summary__nested = Array.new(0) { Summary.new }
+    @summary__nested_destroy = Array.new(0) { Summary.new }
+    @summary__nested_saved = nil
+    @summary__nested_destroyed = nil
+    @summary__nested_replaced = Array.new(0) { Summary.new }
+    @summary__nested_unlinked = nil
+    nil
   end
 
   def load_row(row)
@@ -430,11 +453,14 @@ class Post < Cybertrain::Model
         next if Cybertrain::Model.nested_destroy?(attrs)
         rec = Comment.new(Cybertrain::Model.nested_assignable(attrs))
         rec.nested_owned__nested!
+        rec.write_attribute(:post_id, @id)
+        rec.post_preload!(self)
         @comments__nested << rec
       else
         found = @id == 0 ? Array.new(0) { Comment.new } : CommentRelation.new("comments").where(post_id: @id).where(id: id).to_a
         Cybertrain::Model.nested_not_found!("Comment", id, "Post", @id) if found.empty?
         rec = found[0]
+        rec.post_preload!(self)
         if Cybertrain::Model.nested_destroy?(attrs)
           @comments__nested_destroy << rec
           next
@@ -455,6 +481,7 @@ class Post < Cybertrain::Model
         Cybertrain::Model.nested_not_found!("Summary", id, "Post", @id)
       end
       rec = current[0]
+      rec.post_preload!(self)
       rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))
       @summary__nested.clear
       @summary__nested << rec
@@ -463,6 +490,8 @@ class Post < Cybertrain::Model
     return nil if Cybertrain::Model.nested_destroy?(attrs)
     rec = Summary.new(Cybertrain::Model.nested_assignable(attrs))
     rec.nested_owned__nested!
+    rec.write_attribute(:post_id, @id)
+    rec.post_preload!(self)
     @summary__nested.clear
     @summary__nested << rec
     current.each { |old| @summary__nested_replaced << old }
@@ -474,18 +503,39 @@ class Post < Cybertrain::Model
   end
 
   def validate_nested__nested(context)
-    @comments__nested.each { |rec| Cybertrain::Model.nested_errors(self, "comments", rec) unless rec.valid? }
-    @summary__nested.each { |rec| Cybertrain::Model.nested_errors(self, "summary", rec) unless rec.valid? }
+    return nil if @busy__nested
+
+    @busy__nested = true
+    begin
+      @comments__nested.each { |rec| Cybertrain::Model.nested_errors(self, "comments", rec) unless rec.valid? }
+      @summary__nested.each { |rec| Cybertrain::Model.nested_errors(self, "summary", rec) unless rec.valid? }
+    ensure
+      @busy__nested = false
+    end
     nil
   end
 
   def save_nested__nested
+    return true if @busy__nested
+
+    @busy__nested = true
+    saved = false
+    begin
+      saved = save_each__nested
+    ensure
+      @busy__nested = false
+    end
+    saved
+  end
+
+  def save_each__nested
     @comments__nested_destroy.each do |rec|
       rec.enlist__transaction!
       rec.destroy!
     end
     @comments__nested.each do |rec|
       rec.write_attribute(:post_id, @id)
+      rec.post_preload!(self)
       return false unless rec.saved_nested__nested?
     end
     @comments__nested_saved = @comments__nested_saved.nil? ? @comments__nested : @comments__nested_saved + @comments__nested if tracked__transaction?
@@ -502,6 +552,7 @@ class Post < Cybertrain::Model
     end
     @summary__nested.each do |rec|
       rec.write_attribute(:post_id, @id)
+      rec.post_preload!(self)
       return false unless rec.saved_nested__nested?
     end
     @summary__nested_saved = @summary__nested_saved.nil? ? @summary__nested : @summary__nested_saved + @summary__nested if tracked__transaction?

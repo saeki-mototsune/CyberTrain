@@ -182,6 +182,40 @@ class AgentEvent < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @agent_token_id__was = 0
+    @agent_token_id__saved_was = @agent_token_id__was
+    @token_name__was = ""
+    @token_name__saved_was = @token_name__was
+    @user_id__was = 0
+    @user_id__saved_was = @user_id__was
+    @tool_name__was = ""
+    @tool_name__saved_was = @tool_name__was
+    @tool_route__was = ""
+    @tool_route__saved_was = @tool_route__was
+    @record_key__was = ""
+    @record_key__saved_was = @record_key__was
+    @argument_names__was = ""
+    @argument_names__saved_was = @argument_names__was
+    @result__was = ""
+    @result__saved_was = @result__was
+    @status__was = 0
+    @status__saved_was = @status__was
+    @request_id__was = ""
+    @request_id__saved_was = @request_id__was
+    @ip_address__was = ""
+    @ip_address__saved_was = @ip_address__was
+    @finished_at__was = nil
+    @finished_at__saved_was = @finished_at__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @agent_token_id = Cybertrain::Cast.int(row["agent_token_id"])

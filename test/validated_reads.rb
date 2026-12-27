@@ -140,6 +140,16 @@ test "a uniqueness of an association, and one within an association" do
   assert_equal NONE, faults(VrItem.new(title: "same", about: GANG), :once)
 end
 
+test "a scope that is a column is compared by the row's value, not the reader's" do
+  item = VrItem.create!(title: "seen", about: CLUB)
+  assert_equal ["Title has already been taken"], faults(VrItem.new(title: "seen", about: GANG), :viewed)
+  assert_equal ["Title has already been taken"], faults(VrItem.new(title: "seen", about: CLUB), :viewed_about)
+  assert_equal NONE, faults(VrItem.new(title: "seen", about: GANG), :viewed_about)
+  item.update_columns(views: 7)
+  assert_equal NONE, faults(VrItem.new(title: "seen", about: CLUB), :viewed)
+  assert_equal NONE, faults(VrItem.new(title: "seen", about: CLUB), :viewed_about)
+end
+
 test "a record is in a list of records" do
   assert_equal NONE, faults(VrMember.new(vr_person: ANN, guests: [BOB, ANN]), :guest)
   assert_equal ["Vr person is not included in the list"], faults(VrMember.new(vr_person: ANN, guests: [BOB]), :guest)

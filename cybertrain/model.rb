@@ -1306,6 +1306,16 @@ module Cybertrain
     # (Gen::ValidatedRead).
     # @api private
     def validated_value__rule(name) = read_attribute(name)
+    # What a uniqueness rule compares its scope `name` with: a column's own
+    # value, whatever a reader of the model answers, or an association's
+    # record, which where takes for its key.
+    # @api private
+    def scope_value__rule(name)
+      value = read_attribute(name)
+      return value if !value.nil? || column?(Key.string_of(name))
+
+      validated_value__rule(name)
+    end
     # Whether a rule takes that value for blank, and its length; gen's
     # answer for an attachment and a rich text.
     # @api private
@@ -1568,6 +1578,10 @@ module Cybertrain
     # @api private
     def nested_owned__nested? = @nested_owned__nested
 
+    # What a transaction notes of a destroy that found no row: another
+    # deleted it, so no after_commit runs, as in Rails.
+    ROW_GONE = "gone"
+
     # The empty column list a whole record holds (never written into).
     NO_COLUMNS = Array.new(0) { "" }
 
@@ -1792,13 +1806,47 @@ module Cybertrain
       nil
     end
 
-    # `record.dup`: that of a saved record is given the values, not what they
-    # were assigned as (Rails).
+    # `record.dup` is a new record with this one's values, as in Rails: it
+    # has no id, errors, timestamps, associations or attachments, its
+    # locking column starts again, and `save` inserts it. A saved record's
+    # copy is given the values, not what they were assigned as.
+    #
+    # after_initialize runs before the copy is a new record and before its
+    # timestamps go, which Rails' callbacks can see too.
     # @api private
     def initialize_dup(other)
       super
-      @number_inputs__cast = NumberInput::NONE if @persisted
+      if @persisted
+        @number_inputs__cast = NumberInput::NONE
+        @malformed_names__cast = Model::NO_COLUMNS
+        @malformed_rejected__cast = false
+      end
+      @id = 0
+      @kept_id__write = false
+      @errors = nil
+      @validation_context = nil
+      @kept_values__rule = nil
+      @missing_columns = Model::NO_COLUMNS
+      @unreadable_names__cast = Model::NO_COLUMNS
+      @action__transaction = ""
+      @entered_new__transaction = false
+      @enlists__transaction = false
+      @nested_owned__nested = false
+      start_copy__record
+      copied__callbacks
+      @persisted = false
+      write_attribute(:created_at, nil) if column?("created_at")
+      write_attribute(:updated_at, nil) if column?("updated_at")
+      lock = locking_column__lock
+      write_attribute(lock.to_sym, 0) unless lock == ""
     end
+
+    # What only the generated class knows of a copy's start: the changes are
+    # counted from the columns' defaults, and what waits for a save of the
+    # original (nested records, attachments) and what was loaded for it
+    # stay with the original.
+    # @api private
+    def start_copy__record = nil
 
     # Whether an attribute still holds what a malformed value was cast to:
     # false once the plain writer (`post.held_on = date`) or a callback gave
@@ -2792,14 +2840,11 @@ module Cybertrain
     end
 
     # Saves a nested record in its parent's save, and answers whether no
-    # callback stopped it.
-    # @raise [RecordInvalid]
+    # callback stopped it. It was validated with the parent, as in Rails.
     # @api private
     def saved_nested__nested?
       enlist__transaction!
-      outcome = save_outcome__callbacks(nil, true)
-      raise_invalid__cast if outcome == :invalid
-      outcome == :saved
+      save_outcome__callbacks(nil, false) == :saved
     end
 
     # After a rollback (and its after_rollback callbacks), puts the record
@@ -2814,7 +2859,7 @@ module Cybertrain
         @persisted = false
         @id = 0
         changes_rolled_back__dirty
-      elsif action == "destroy"
+      elsif action == "destroy" || action == Model::ROW_GONE
         @persisted = true
       elsif action == "update"
         changes_rolled_back__dirty
@@ -2834,7 +2879,7 @@ module Cybertrain
       if @action__transaction == ""
         @action__transaction = action
         @entered_new__transaction = action == "create"
-      elsif action == "destroy"
+      elsif action == "destroy" || action == Model::ROW_GONE
         @action__transaction = action
       end
       Model.enlist_transaction_record(self)
@@ -2920,22 +2965,21 @@ module Cybertrain
       binds << @id
       lock = locking_column__lock
       statement = statement_name__sql("Destroy")
-      if lock == ""
-        Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
-      else
+      was = 0
+      unless lock == ""
         was = lock_value__lock(lock)
         sql += " AND #{Cybertrain::DB::Dialect.quote_ident(lock)} = ?"
         binds << was
-        deleted = Cybertrain::DB.with do |c|
-          c.execute(sql, binds, statement)
-          c.changes
-        end
-        stale_unless_one__lock(deleted, lock, was, "destroy")
       end
+      deleted = Cybertrain::DB.with do |c|
+        c.execute(sql, binds, statement)
+        c.changes
+      end
+      stale_unless_one__lock(deleted, lock, was, "destroy") unless lock == ""
       @persisted = false
       purge_attachments__storage
       delete_rich_texts__text
-      note_write__transaction("destroy")
+      note_write__transaction(deleted == 0 ? Model::ROW_GONE : "destroy")
       nil
     end
 

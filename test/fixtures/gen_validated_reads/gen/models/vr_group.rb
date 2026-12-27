@@ -304,6 +304,7 @@ class VrGroup < ApplicationRecord
     @vr_card_loaded = false
     @vr_card_record = nil
     @vr_people_preloaded = nil
+    @busy__nested = false
     @vr_members__nested = Array.new(0) { VrMember.new }
     @vr_members__nested_destroy = Array.new(0) { VrMember.new }
     @vr_members__nested_saved = nil
@@ -329,6 +330,38 @@ class VrGroup < ApplicationRecord
     rec = VrGroup.new(Cybertrain::Model::NO_ATTRIBUTES)
     rec.load_row(row)
     rec
+  end
+
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = nil
+    @name__saved_was = @name__was
+    @size__was = nil
+    @size__saved_was = @size__was
+    @type__was = nil
+    @type__saved_was = @type__was
+    @vr_members_preloaded = nil
+    @vr_items_preloaded = nil
+    @vr_card_loaded = false
+    @vr_card_record = nil
+    @vr_people_preloaded = nil
+    @busy__nested = false
+    @vr_members__nested = Array.new(0) { VrMember.new }
+    @vr_members__nested_destroy = Array.new(0) { VrMember.new }
+    @vr_members__nested_saved = nil
+    @vr_members__nested_destroyed = nil
+    @vr_card__nested = Array.new(0) { VrCard.new }
+    @vr_card__nested_destroy = Array.new(0) { VrCard.new }
+    @vr_card__nested_saved = nil
+    @vr_card__nested_destroyed = nil
+    @vr_card__nested_replaced = Array.new(0) { VrCard.new }
+    @vr_card__nested_unlinked = nil
+    @vr_people__ids_pending = Array.new(0) { 0 }
+    @vr_people__ids_replace = false
+    @vr_people__ids_undone = nil
+    @vr_people__ids_undone_replace = false
+    nil
   end
 
   def load_row(row)
@@ -737,11 +770,14 @@ class VrGroup < ApplicationRecord
         next if Cybertrain::Model.nested_destroy?(attrs)
         rec = VrMember.new(Cybertrain::Model.nested_assignable(attrs))
         rec.nested_owned__nested!
+        rec.write_attribute(:vr_group_id, @id)
+        rec.vr_group_preload!(self)
         @vr_members__nested << rec
       else
         found = @id == 0 ? Array.new(0) { VrMember.new } : VrMemberRelation.new("vr_members").where(vr_group_id: @id).where(id: id).to_a
         Cybertrain::Model.nested_not_found!("VrMember", id, "VrGroup", @id) if found.empty?
         rec = found[0]
+        rec.vr_group_preload!(self)
         if Cybertrain::Model.nested_destroy?(attrs)
           @vr_members__nested_destroy << rec
           next
@@ -762,6 +798,7 @@ class VrGroup < ApplicationRecord
         Cybertrain::Model.nested_not_found!("VrCard", id, "VrGroup", @id)
       end
       rec = current[0]
+      rec.vr_group_preload!(self)
       if Cybertrain::Model.nested_destroy?(attrs)
         @vr_card__nested_destroy << rec
         return nil
@@ -774,6 +811,8 @@ class VrGroup < ApplicationRecord
     return nil if Cybertrain::Model.nested_destroy?(attrs)
     rec = VrCard.new(Cybertrain::Model.nested_assignable(attrs))
     rec.nested_owned__nested!
+    rec.write_attribute(:vr_group_id, @id)
+    rec.vr_group_preload!(self)
     @vr_card__nested.clear
     @vr_card__nested << rec
     current.each { |old| @vr_card__nested_replaced << old }
@@ -785,18 +824,39 @@ class VrGroup < ApplicationRecord
   end
 
   def validate_nested__nested(context)
-    @vr_members__nested.each { |rec| Cybertrain::Model.nested_errors(self, "vr_members", rec) unless rec.valid? }
-    @vr_card__nested.each { |rec| Cybertrain::Model.nested_errors(self, "vr_card", rec) unless rec.valid? }
+    return nil if @busy__nested
+
+    @busy__nested = true
+    begin
+      @vr_members__nested.each { |rec| Cybertrain::Model.nested_errors(self, "vr_members", rec) unless rec.valid? }
+      @vr_card__nested.each { |rec| Cybertrain::Model.nested_errors(self, "vr_card", rec) unless rec.valid? }
+    ensure
+      @busy__nested = false
+    end
     nil
   end
 
   def save_nested__nested
+    return true if @busy__nested
+
+    @busy__nested = true
+    saved = false
+    begin
+      saved = save_each__nested
+    ensure
+      @busy__nested = false
+    end
+    saved
+  end
+
+  def save_each__nested
     @vr_members__nested_destroy.each do |rec|
       rec.enlist__transaction!
       rec.destroy!
     end
     @vr_members__nested.each do |rec|
       rec.write_attribute(:vr_group_id, @id)
+      rec.vr_group_preload!(self)
       return false unless rec.saved_nested__nested?
     end
     @vr_members__nested_saved = @vr_members__nested_saved.nil? ? @vr_members__nested : @vr_members__nested_saved + @vr_members__nested if tracked__transaction?
@@ -813,6 +873,7 @@ class VrGroup < ApplicationRecord
     end
     @vr_card__nested.each do |rec|
       rec.write_attribute(:vr_group_id, @id)
+      rec.vr_group_preload!(self)
       return false unless rec.saved_nested__nested?
     end
     @vr_card__nested_saved = @vr_card__nested_saved.nil? ? @vr_card__nested : @vr_card__nested_saved + @vr_card__nested if tracked__transaction?

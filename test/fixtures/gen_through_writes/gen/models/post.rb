@@ -433,6 +433,28 @@ class Post < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @author_id__was = nil
+    @author_id__saved_was = @author_id__was
+    @title__was = nil
+    @title__saved_was = @title__was
+    @author_loaded = false
+    @author_loaded_key = 0
+    @author_record = nil
+    @taggings_preloaded = nil
+    @comments_preloaded = nil
+    @notes_preloaded = nil
+    @tags_preloaded = nil
+    @author_profile_preloaded = nil
+    @tags__ids_pending = Array.new(0) { 0 }
+    @tags__ids_replace = false
+    @tags__ids_undone = nil
+    @tags__ids_undone_replace = false
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @author_id = Cybertrain::Cast.int_or_nil(row["author_id"])

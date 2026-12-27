@@ -159,6 +159,19 @@ class Like < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @comment_id__was = 0
+    @comment_id__saved_was = @comment_id__was
+    @who__was = ""
+    @who__saved_was = @who__was
+    @comment_loaded = false
+    @comment_loaded_key = 0
+    @comment_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @comment_id = Cybertrain::Cast.int(row["comment_id"])

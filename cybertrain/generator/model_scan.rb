@@ -548,6 +548,7 @@ module Cybertrain
       RESERVED_SCOPE_NAMES = %w[
         delegated_type association_name association_owner association_owner! association_through? build collection_ids
         attribute partial_updates create_with_attrs delete normalize_where_value__norm normalizes store_accessor
+        normal_row__bulk normal_rows__bulk
         normalizes_values__norm? validates! collection_size__rule
         initialize binds add_where add_where_not check_not_json range_term add_where_between merge_or
         relation_shape condition_sql set_distinct set_none column_type decimal_scale binary_column? bind_for

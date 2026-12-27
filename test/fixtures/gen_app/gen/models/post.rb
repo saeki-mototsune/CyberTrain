@@ -277,6 +277,39 @@ class Post < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @meta__json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
+    @meta = Cybertrain::Cast.lazy_json_hash_or_nil(@meta__json)
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @body__was = nil
+    @body__saved_was = @body__was
+    @views__was = 0
+    @views__saved_was = @views__was
+    @price__was = nil
+    @price__saved_was = @price__was
+    @comments_count__was = 0
+    @comments_count__saved_was = @comments_count__was
+    @meta__was_json = Cybertrain::Cast.json_text(nil)
+    @meta__saved_was_json = @meta__was_json
+    @published_on__was = nil
+    @published_on__saved_was = @published_on__was
+    @secret_note__was = nil
+    @secret_note__saved_was = @secret_note__was
+    @thumbnail__was = nil
+    @thumbnail__saved_was = @thumbnail__was
+    @hidden__was = 0
+    @hidden__saved_was = @hidden__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @comments_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])

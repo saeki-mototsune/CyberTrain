@@ -159,6 +159,19 @@ class RbTrack < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @rb_album_id__was = 0
+    @rb_album_id__saved_was = @rb_album_id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @rb_album_loaded = false
+    @rb_album_loaded_key = 0
+    @rb_album_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @rb_album_id = Cybertrain::Cast.int(row["rb_album_id"])

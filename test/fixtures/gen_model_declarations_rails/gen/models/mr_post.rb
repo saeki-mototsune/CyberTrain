@@ -138,6 +138,22 @@ class MrPost < ApplicationRecord
     rec
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @slug__was = nil
+    @slug__saved_was = @slug__was
+    @type__was = nil
+    @type__saved_was = @type__was
+    @views__was = 0
+    @views__saved_was = @views__was
+    @published_at__was = nil
+    @published_at__saved_was = @published_at__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])

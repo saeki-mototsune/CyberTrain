@@ -129,11 +129,26 @@ class RbCrate < Cybertrain::Model
     @label__was = @label
     @label__saved_was = @label__was
     @rb_discs_preloaded = nil
+    @busy__nested = false
     @rb_discs__nested = Array.new(0) { RbDisc.new }
     @rb_discs__nested_destroy = Array.new(0) { RbDisc.new }
     @rb_discs__nested_saved = nil
     @rb_discs__nested_destroyed = nil
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @label__was = ""
+    @label__saved_was = @label__was
+    @rb_discs_preloaded = nil
+    @busy__nested = false
+    @rb_discs__nested = Array.new(0) { RbDisc.new }
+    @rb_discs__nested_destroy = Array.new(0) { RbDisc.new }
+    @rb_discs__nested_saved = nil
+    @rb_discs__nested_destroyed = nil
+    nil
   end
 
   def load_row(row)
@@ -367,11 +382,14 @@ class RbCrate < Cybertrain::Model
         next if Cybertrain::Model.nested_destroy?(attrs)
         rec = RbDisc.new(Cybertrain::Model.nested_assignable(attrs))
         rec.nested_owned__nested!
+        rec.write_attribute(:rb_crate_id, @id)
+        rec.rb_crate_preload!(self)
         @rb_discs__nested << rec
       else
         found = @id == 0 ? Array.new(0) { RbDisc.new } : RbDiscRelation.new("rb_discs").where(rb_crate_id: @id).where(id: id).to_a
         Cybertrain::Model.nested_not_found!("RbDisc", id, "RbCrate", @id) if found.empty?
         rec = found[0]
+        rec.rb_crate_preload!(self)
         if Cybertrain::Model.nested_destroy?(attrs)
           @rb_discs__nested_destroy << rec
           next
@@ -388,17 +406,38 @@ class RbCrate < Cybertrain::Model
   end
 
   def validate_nested__nested(context)
-    @rb_discs__nested.each { |rec| Cybertrain::Model.nested_errors(self, "rb_discs", rec) unless rec.valid? }
+    return nil if @busy__nested
+
+    @busy__nested = true
+    begin
+      @rb_discs__nested.each { |rec| Cybertrain::Model.nested_errors(self, "rb_discs", rec) unless rec.valid? }
+    ensure
+      @busy__nested = false
+    end
     nil
   end
 
   def save_nested__nested
+    return true if @busy__nested
+
+    @busy__nested = true
+    saved = false
+    begin
+      saved = save_each__nested
+    ensure
+      @busy__nested = false
+    end
+    saved
+  end
+
+  def save_each__nested
     @rb_discs__nested_destroy.each do |rec|
       rec.enlist__transaction!
       rec.destroy!
     end
     @rb_discs__nested.each do |rec|
       rec.write_attribute(:rb_crate_id, @id)
+      rec.rb_crate_preload!(self)
       return false unless rec.saved_nested__nested?
     end
     @rb_discs__nested_saved = @rb_discs__nested_saved.nil? ? @rb_discs__nested : @rb_discs__nested_saved + @rb_discs__nested if tracked__transaction?

@@ -206,6 +206,20 @@ class Tag < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @taggings_preloaded = nil
+    @posts_preloaded = nil
+    @posts__ids_pending = Array.new(0) { 0 }
+    @posts__ids_replace = false
+    @posts__ids_undone = nil
+    @posts__ids_undone_replace = false
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str(row["name"])

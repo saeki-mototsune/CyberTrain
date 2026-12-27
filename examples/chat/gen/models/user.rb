@@ -454,6 +454,36 @@ class User < ApplicationRecord
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @email_address__was = ""
+    @email_address__saved_was = @email_address__was
+    @password_digest__was = ""
+    @password_digest__saved_was = @password_digest__was
+    @failed_attempts__was = 0
+    @failed_attempts__saved_was = @failed_attempts__was
+    @locked_until__was = nil
+    @locked_until__saved_was = @locked_until__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @bot_token__was = nil
+    @bot_token__saved_was = @bot_token__was
+    @role__was = Cybertrain::Cast.int_or_nil(0)
+    @role__saved_was = @role__was
+    @memberships_preloaded = nil
+    @webhook_loaded = false
+    @webhook_record = nil
+    @boosts_preloaded = nil
+    @messages_preloaded = nil
+    @sessions_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @email_address = Cybertrain::Cast.str(row["email_address"])

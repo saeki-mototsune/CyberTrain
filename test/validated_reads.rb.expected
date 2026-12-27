@@ -4,6 +4,7 @@ ok   a has_many is its records, with those of nested attributes
 ok   a new record has the children it was given, and asks the database for none
 ok   a has_one is its record, asked for once in a validation
 ok   a uniqueness of an association, and one within an association
+ok   a scope that is a column is compared by the row's value, not the reader's
 ok   a record is in a list of records
 ok   a method, an accessor and a store's key
 ok   a method that answers a relation is blank without records
@@ -11,4 +12,4 @@ ok   the names of a concern, of a class above and of STI subclasses
 ok   a reader in the place of a column's, which a number's rule goes past
 ok   validates_each and an EachValidator get the value
 ok   an attachment and a rich text, assigned or saved
-13 tests, 92 assertions, 0 failures
+14 tests, 97 assertions, 0 failures

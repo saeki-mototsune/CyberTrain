@@ -485,6 +485,26 @@ class MrTask < ApplicationRecord
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @state__was = Cybertrain::Cast.str_or_nil("open")
+    @state__saved_was = @state__was
+    @level__was = Cybertrain::Cast.str_or_nil("low")
+    @level__saved_was = @level__was
+    @device__was = Cybertrain::Cast.str_or_nil(nil)
+    @device__saved_was = @device__was
+    @size__was = Cybertrain::Cast.int_or_nil(nil)
+    @size__saved_was = @size__was
+    @kind__was = Cybertrain::Cast.int_or_nil(nil)
+    @kind__saved_was = @kind__was
+    @rank__was = Cybertrain::Cast.int_or_nil(nil)
+    @rank__saved_was = @rank__was
+    @mood__was = Cybertrain::Cast.int_or_nil(1)
+    @mood__saved_was = @mood__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @state = Cybertrain::Cast.str_or_nil(row["state"])

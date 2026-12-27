@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 0257069116726b72082edf3483f20a83130d0558a08439dd5771e2653c98cef4
+source_sha256: defe8828cf1b5a8d450b563f990fe45563a06ae2876fdf9f5aee2c4e87a2c8b3
 ---
 # 关联与继承
 
@@ -211,7 +211,7 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` 和 `post.update(post_params)` 接受表单发送的 `comments_attributes`（`{"0" => {...}, "1" => {...}}`，按键的顺序），也接受 Hash 的 Array。没有 `id` 的条目新建一条评论；带 `id` 的条目更新该评论，该评论必须属于这篇帖子（否则抛出 `Cybertrain::RecordNotFound`：`Couldn't find Comment with ID=7 for Post with ID=3`）；设置 `allow_destroy: true` 时，`_destroy` 为真的条目会被删除。`reject_if: :all_blank` 跳过所有值都为空的新条目。帖子的 `valid?` 会校验子记录，并把它们的错误复制为 `comments.body`（完整消息为 `Comments body can't be blank`）；`save` 在一个事务中写入帖子和子记录，把每条子记录的键设为帖子的 id，失败时新帖子保持为新记录。如果 `before_destroy` 阻止了标有 `_destroy` 的评论，保存会抛出 `Cybertrain::RecordNotDestroyed`，什么也不写入；对 `has_one` 的子记录则略过，子记录保留，与 Rails 相同。对于 `has_one`，新条目替换当前子记录：键列允许 NULL 时旧记录的键被设为 NULL，否则旧记录被删除；`update_only: true` 则就地更新当前子记录。
+`Post.new(post_params)` 和 `post.update(post_params)` 接受表单发送的 `comments_attributes`（`{"0" => {...}, "1" => {...}}`，按键的顺序），也接受 Hash 的 Array。没有 `id` 的条目新建一条评论；带 `id` 的条目更新该评论，该评论必须属于这篇帖子（否则抛出 `Cybertrain::RecordNotFound`：`Couldn't find Comment with ID=7 for Post with ID=3`）；设置 `allow_destroy: true` 时，`_destroy` 为真的条目会被删除。`reject_if: :all_blank` 跳过所有值都为空的新条目。帖子的 `valid?` 会校验子记录，并把它们的错误复制为 `comments.body`（完整消息为 `Comments body can't be blank`）；`save` 在一个事务中写入帖子和子记录，把每条子记录的键设为帖子的 id，失败时新帖子保持为新记录。在子记录的规则和回调中，`post` 就是正在保存的帖子，带有它的新值。如果 `before_destroy` 阻止了标有 `_destroy` 的评论，保存会抛出 `Cybertrain::RecordNotDestroyed`，什么也不写入；对 `has_one` 的子记录则略过，子记录保留，与 Rails 相同。对于 `has_one`，新条目替换当前子记录：键列允许 NULL 时旧记录的键被设为 NULL，否则旧记录被删除；`update_only: true` 则就地更新当前子记录。
 
 `permit` 接受带编号的形式，按给定的列表许可每个条目。`f.fields_for :comments` 为每条评论重复其块（正在赋值的那些，否则为已保存的；或作为第二个参数传入的记录），把字段命名为 `post[comments_attributes][0][body]`，并为已保存的记录加上隐藏的 `id` 字段。
 

@@ -13,7 +13,9 @@ module Cybertrain
     module NestedEmitter
       # The pending lists' starting values, for `initialize`.
       def self.ivars(nested, validated_plans)
-        src = +""
+        return "" if nested.empty?
+
+        src = +"    @busy__nested = false\n"
         nested.each do |n|
           plan = plan_of(n, validated_plans)
           src << "    @#{n.name}__nested = Array.new(0) { #{plan.model}.new }\n"
@@ -55,14 +57,33 @@ module Cybertrain
         end
         src << "    #{checks.join(" || ")}\n"
         src << "  end\n\n"
+        # A child reaches this record: its rule or its callback may validate
+        # or save it, which then leaves the children to the first call.
         src << "  def validate_nested__nested(context)\n"
+        src << "    return nil if @busy__nested\n\n"
+        src << "    @busy__nested = true\n"
+        src << "    begin\n"
         nested.each do |n|
-          src << "    @#{n.name}__nested.each { |rec| Cybertrain::Model.nested_errors(self, \"#{n.name}\", rec) " \
+          src << "      @#{n.name}__nested.each { |rec| Cybertrain::Model.nested_errors(self, \"#{n.name}\", rec) " \
                  "unless rec.valid? }\n"
         end
+        src << "    ensure\n"
+        src << "      @busy__nested = false\n"
+        src << "    end\n"
         src << "    nil\n"
         src << "  end\n\n"
         src << "  def save_nested__nested\n"
+        src << "    return true if @busy__nested\n\n"
+        src << "    @busy__nested = true\n"
+        src << "    saved = false\n"
+        src << "    begin\n"
+        src << "      saved = save_each__nested\n"
+        src << "    ensure\n"
+        src << "      @busy__nested = false\n"
+        src << "    end\n"
+        src << "    saved\n"
+        src << "  end\n\n"
+        src << "  def save_each__nested\n"
         nested.each do |n|
           plan = plan_of(n, plans)
           src << save_lines(n, plan)
@@ -115,6 +136,20 @@ module Cybertrain
         src
       end
 
+      # Writes this record's id, 0 before its save, in the child `rec`.
+      def self.key_lines(plan, indent)
+        src = +"#{indent}rec.write_attribute(:#{plan.foreign_key}, @id)\n"
+        src << "#{indent}rec.write_attribute(:#{plan.type_column}, \"#{plan.type_value}\")\n" if plan.type_column != ""
+        src
+      end
+
+      # Gives the child `rec` this record as its parent, for the key it has:
+      # its rules and callbacks then read the parent's unsaved values, not
+      # the row.
+      def self.parent_line(plan, indent)
+        plan.inverse == "" ? "" : "#{indent}rec.#{plan.inverse}_preload!(self)\n"
+      end
+
       def self.many_assigner(model, n, plan)
         src = +"  def assign_#{n.name}_attributes__nested(value)\n"
         src << "    Cybertrain::Model.nested_entries(value).each do |attrs|\n"
@@ -124,10 +159,12 @@ module Cybertrain
         src << "        next if Cybertrain::Model.nested_destroy?(attrs)\n"
         src << "        rec = #{plan.model}.new(Cybertrain::Model.nested_assignable(attrs))\n"
         src << "        rec.nested_owned__nested!\n"
+        src << key_lines(plan, "        ") << parent_line(plan, "        ") unless plan.inverse == ""
         src << "        @#{n.name}__nested << rec\n"
         src << "      else\n"
         src << find_lines(model, plan, "        ")
         src << "        rec = found[0]\n"
+        src << parent_line(plan, "        ")
         if n.allow_destroy
           src << "        if Cybertrain::Model.nested_destroy?(attrs)\n"
           src << "          @#{n.name}__nested_destroy << rec\n"
@@ -153,6 +190,7 @@ module Cybertrain
         src << "        Cybertrain::Model.nested_not_found!(\"#{plan.model}\", id, \"#{model}\", @id)\n"
         src << "      end\n"
         src << "      rec = current[0]\n"
+        src << parent_line(plan, "      ")
         if n.allow_destroy
           src << "      if Cybertrain::Model.nested_destroy?(attrs)\n"
           src << "        @#{n.name}__nested_destroy << rec\n"
@@ -169,6 +207,7 @@ module Cybertrain
         if n.update_only
           src << "    unless current.empty?\n"
           src << "      rec = current[0]\n"
+          src << parent_line(plan, "      ")
           src << "      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))\n"
           src << "      @#{n.name}__nested.clear\n"
           src << "      @#{n.name}__nested << rec\n"
@@ -177,6 +216,7 @@ module Cybertrain
         end
         src << "    rec = #{plan.model}.new(Cybertrain::Model.nested_assignable(attrs))\n"
         src << "    rec.nested_owned__nested!\n"
+        src << key_lines(plan, "    ") << parent_line(plan, "    ") unless plan.inverse == ""
         src << "    @#{n.name}__nested.clear\n"
         src << "    @#{n.name}__nested << rec\n"
         src << "    current.each { |old| @#{n.name}__nested_replaced << old }\n"
@@ -214,8 +254,8 @@ module Cybertrain
         src << "      rec.destroy#{plan.kind == :has_one ? "" : "!"}\n"
         src << "    end\n"
         src << "    @#{n.name}__nested.each do |rec|\n"
-        src << "      rec.write_attribute(:#{plan.foreign_key}, @id)\n"
-        src << "      rec.write_attribute(:#{plan.type_column}, \"#{plan.type_value}\")\n" if plan.type_column != ""
+        src << key_lines(plan, "      ")
+        src << parent_line(plan, "      ")
         src << "      return false unless rec.saved_nested__nested?\n"
         src << "    end\n"
         list_pairs(n, plan).each do |list, kept|

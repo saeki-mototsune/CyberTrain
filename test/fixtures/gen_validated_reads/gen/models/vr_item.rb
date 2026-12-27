@@ -249,6 +249,40 @@ class VrItem < ApplicationRecord
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @settings__json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
+    @settings = Cybertrain::Cast.lazy_json_hash_or_nil(@settings__json)
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = nil
+    @title__saved_was = @title__was
+    @views__was = nil
+    @views__saved_was = @views__was
+    @settings__was_json = Cybertrain::Cast.json_text(nil)
+    @settings__saved_was_json = @settings__was_json
+    @about_type__was = nil
+    @about_type__saved_was = @about_type__was
+    @about_id__was = nil
+    @about_id__saved_was = @about_id__was
+    @about_loaded = false
+    @about_loaded_key = 0
+    @about_record = nil
+    @about_loaded_type = ""
+    @cover__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
+    @cover__assigned = false
+    @cover__undone = nil
+    @cover__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @cover__is_preloaded = false
+    @scans__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
+    @scans__assigned = false
+    @scans__undone = nil
+    @scans__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @scans__is_preloaded = false
+    @essay__rich = Cybertrain::RichText.new(Cybertrain::Model::NO_ATTRIBUTES)
+    @essay__read = false
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str_or_nil(row["title"])
@@ -696,7 +730,7 @@ class VrItem < ApplicationRecord
 
   def run_each__rule(name, attr, value)
     case name
-    when :validates_each_l27__vr_item then self.validates_each_l27__vr_item(attr, value)
+    when :validates_each_l30__vr_item then self.validates_each_l30__vr_item(attr, value)
     else super
     end
     nil
@@ -706,6 +740,7 @@ class VrItem < ApplicationRecord
     case name
     when :about then self.about
     when :title then self.title
+    when :views then self.views
     when :seen then self.seen
     when :age then self.age
     when :mail then self.mail
@@ -757,6 +792,19 @@ class VrItem < ApplicationRecord
       end
     else super
     end
+  end
+
+  def unique_in_scopes__rule?(attr, value, scopes, exclude_id, case_sensitive)
+    rel = VrItemRelation.new("vr_items")
+    if case_sensitive || value.nil?
+      rel.where({ attr => value })
+    else
+      column = Cybertrain::Relation.checked_column("uniqueness", attr)
+      rel.where_sql("LOWER(#{column}) = LOWER(?)", [value])
+    end
+    scopes.each { |name| rel.where({ name => scope_value__rule(name) }) }
+    rel.where.not(id: exclude_id) unless exclude_id == 0
+    rel.exists?
   end
 
   def cover

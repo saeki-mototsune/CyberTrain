@@ -245,6 +245,20 @@ class Task < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @state__was = Cybertrain::Cast.str_or_nil("open")
+    @state__saved_was = @state__was
+    @priority__was = Cybertrain::Cast.int_or_nil(nil)
+    @priority__saved_was = @priority__was
+    @kind__was = Cybertrain::Cast.str_or_nil(nil)
+    @kind__saved_was = @kind__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])

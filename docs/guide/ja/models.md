@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 3ae34c833a9293b99141f3d5fcef1285bb3c6aed796fe95a65e172c7f3f6fb0a
+source_sha256: 5d5bc9582d1a7ac0d92aa682ce2aefb28a8840bc8caef6b926cdef8ca665d6ce
 ---
 # モデルとデータベース
 
@@ -994,7 +994,7 @@ User.find_by(login: "ada@example.com")     # the email column
 `normalizes` のラムダは属性に書き込むたびに走ります。writer、`new`、
 `update`、`assign_attributes`、`write_attribute` のほか、`where`、
 `where.not`、`find_by` の値（Array は要素ごと、Range は両端）と
-`update_all` の値にも適用されます。
+`update_all`、一括書き込み（`insert_all`、`upsert_all`、`insert`、`upsert`）の値にも適用されます。
 nil は `apply_to_nil: true` のときだけラムダに渡ります。ラムダが受け取る値は
 カラムの型にキャスト済みです。対象はカラムか `attribute` で、json・
 binary・暗号化カラムと、同じ名前の二重指定は拒否されます。

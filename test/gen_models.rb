@@ -235,6 +235,21 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         assign_attributes(attrs) unless attrs.empty?
       end
 
+      def start_copy__record
+        @id__was = @id
+        @id__saved_was = @id__was
+        @title__was = ""
+        @title__saved_was = @title__was
+        @body__was = nil
+        @body__saved_was = @body__was
+        @created_at__was = nil
+        @created_at__saved_was = @created_at__was
+        @updated_at__was = nil
+        @updated_at__saved_was = @updated_at__was
+        @comments_preloaded = nil
+        nil
+      end
+
       def load_row(row)
         set_id(Cybertrain::Cast.int(row["id"]))
         @title = Cybertrain::Cast.str(row["title"])
@@ -783,6 +798,25 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         assign_attributes(attrs) unless attrs.empty?
       end
 
+      def start_copy__record
+        @id__was = @id
+        @id__saved_was = @id__was
+        @post_id__was = 0
+        @post_id__saved_was = @post_id__was
+        @author__was = nil
+        @author__saved_was = @author__was
+        @body__was = ""
+        @body__saved_was = @body__was
+        @created_at__was = nil
+        @created_at__saved_was = @created_at__was
+        @updated_at__was = nil
+        @updated_at__saved_was = @updated_at__was
+        @post_loaded = false
+        @post_loaded_key = 0
+        @post_record = nil
+        nil
+      end
+
       def load_row(row)
         set_id(Cybertrain::Cast.int(row["id"]))
         @post_id = Cybertrain::Cast.int(row["post_id"])
@@ -1249,6 +1283,18 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         @group__was = @group
         @group__saved_was = @group__was
         assign_attributes(attrs) unless attrs.empty?
+      end
+
+      def start_copy__record
+        @id__was = @id
+        @id__saved_was = @id__was
+        @active__was = false
+        @active__saved_was = @active__was
+        @score__was = nil
+        @score__saved_was = @score__was
+        @group__was = nil
+        @group__saved_was = @group__was
+        nil
       end
 
       def load_row(row)
@@ -3654,7 +3700,7 @@ test "a nullable counter_cache key is read with int_or_nil and a nil one counts 
     'UserRelation.new("users").where(id: @editor_id_was).increment(:comments_count, by: -1) unless @editor_id_was.nil?',
     'PostRelation.new("posts").where(id: @post_id_was).increment(:comments_count, by: -1)'
   ])
-  assert_equal 1, source.lines.count { |l| l.strip == "@counter_cache_found = false" }
+  assert_equal 2, source.lines.count { |l| l.strip == "@counter_cache_found = false" } # initialize and dup
   assert_includes source, "SELECT \\\"post_id\\\", \\\"editor_id\\\" FROM"
 end
 

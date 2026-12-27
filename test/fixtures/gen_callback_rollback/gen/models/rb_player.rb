@@ -84,6 +84,16 @@ class RbPlayer < Cybertrain::Model
     rec
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @type__was = nil
+    @type__saved_was = @type__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @type = Cybertrain::Cast.str_or_nil(row["type"])
@@ -355,10 +365,7 @@ class RbPlayer < Cybertrain::Model
 
   def loaded__callbacks = run_loaded__callbacks
 
-  def initialize_dup(other)
-    super
-    run_initialized__callbacks
-  end
+  def copied__callbacks = run_initialized__callbacks
 
   def loud? = loud == true
 end

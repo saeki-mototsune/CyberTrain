@@ -208,6 +208,31 @@ class Article < ApplicationRecord
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = nil
+    @title__saved_was = @title__was
+    @body__was = nil
+    @body__saved_was = @body__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @cover_key__was = ""
+    @cover_key__saved_was = @cover_key__was
+    @cover_filename__was = ""
+    @cover_filename__saved_was = @cover_filename__was
+    @cover_content_type__was = ""
+    @cover_content_type__saved_was = @cover_content_type__was
+    @cover_byte_size__was = 0
+    @cover_byte_size__saved_was = @cover_byte_size__was
+    @cover_checksum__was = ""
+    @cover_checksum__saved_was = @cover_checksum__was
+    @comments_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str_or_nil(row["title"])

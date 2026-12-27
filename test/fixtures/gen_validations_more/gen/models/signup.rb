@@ -169,6 +169,34 @@ class Signup < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @email__was = nil
+    @email__saved_was = @email__was
+    @code__was = nil
+    @code__saved_was = @code__was
+    @nickname__was = nil
+    @nickname__saved_was = @nickname__was
+    @spam_trap__was = nil
+    @spam_trap__saved_was = @spam_trap__was
+    @newsletter__was = nil
+    @newsletter__saved_was = @newsletter__was
+    @starts_on__was = nil
+    @starts_on__saved_was = @starts_on__was
+    @ends_on__was = nil
+    @ends_on__saved_was = @ends_on__was
+    @opens_at__was = nil
+    @opens_at__saved_was = @opens_at__was
+    @closes_at__was = nil
+    @closes_at__saved_was = @closes_at__was
+    @seats__was = nil
+    @seats__saved_was = @seats__was
+    @price__was = nil
+    @price__saved_was = @price__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @email = Cybertrain::Cast.str_or_nil(row["email"])

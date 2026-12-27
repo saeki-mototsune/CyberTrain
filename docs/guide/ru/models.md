@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 3ae34c833a9293b99141f3d5fcef1285bb3c6aed796fe95a65e172c7f3f6fb0a
+source_sha256: 5d5bc9582d1a7ac0d92aa682ce2aefb28a8840bc8caef6b926cdef8ca665d6ce
 ---
 # Модели и база данных
 
@@ -1597,7 +1597,7 @@ User.find_by(login: "ada@example.com")     # the email column
 Лямбда `normalizes` выполняется при каждой записи атрибута: через writer,
 `new`, `update`, `assign_attributes` и `write_attribute`, а также для
 значений `where`, `where.not`, `find_by` (каждого элемента Array и границ
-Range) и `update_all`. nil передаётся в лямбду только при `apply_to_nil: true`. Лямбда
+Range), `update_all` и массовой записи (`insert_all`, `upsert_all`, `insert`, `upsert`). nil передаётся в лямбду только при `apply_to_nil: true`. Лямбда
 получает значение, уже приведённое к типу колонки. Нормализовать можно
 колонку или `attribute`; колонки json, binary и зашифрованные, а также
 повторное объявление для одного имени отклоняются.

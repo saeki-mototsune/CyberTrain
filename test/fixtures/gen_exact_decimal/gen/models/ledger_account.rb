@@ -157,6 +157,17 @@ class LedgerAccount < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @balance__was = Cybertrain::ExactDecimal.cast("19.90", 2)
+    @balance__saved_was = @balance__was
+    @ledger_entries_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str(row["name"])

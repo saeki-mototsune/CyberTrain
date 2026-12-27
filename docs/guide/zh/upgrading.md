@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 91bc21490fafca3d82122b3422e35840eb660f5569c400223b2e0efae8703f79
+source_sha256: ebe8a99201c5267e95c4e3a6429a6b5a1a449ceaf584ab7f6ab2126cd62d6438
 ---
 # 升级
 
@@ -309,6 +309,10 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 
 模型中自己写的名为 `update!`、`destroy!`、`generate_token_for` 或 `find_by_token_for` 的方法，现在会取代框架的同名方法。
 
+`record.dup` 现在与 Rails 一样，是带有原记录各个值的新记录：它没有 id、错误、`created_at` 和 `updated_at`，`save` 会插入一行。在 0.6.1 中，已保存记录的副本仍是同一条记录，保存它会覆盖原来的行。请在 app/、lib/ 和 test/ 中搜索对记录调用的 `.dup`；本意是修改该行的地方，请使用记录本身。附件、富文本以及等待保存的嵌套记录留在原记录上，`attr_readonly` 的属性可以在副本上设置。`has_secure_token` 的令牌会随其他值一起复制：如果该列是唯一的，请在保存前将其设为 nil。
+
+`accepts_nested_attributes_for` 的子记录现在只随父记录验证一次，原来在保存时还会再验证一次：子记录的 `before_validation` 只运行一次，对父记录调用 `save(validate: false)` 会保存其规则所拒绝的子记录。在子记录的规则和回调中，父记录是正在保存的那条记录，而不是数据库中的行。
+
 查询方法现在的行为与 Rails 相同（[条件与查找](models.md#conditions-and-finders)）。有些在 0.6.1 中能用的调用，结果会有所不同。请在 app/、lib/ 和 test/ 中逐项查找：
 
 1. **两次 `order`。** 第二次的排序原来会替换第一次的，现在加在它后面。如果 scope `recent` 中带有排序，`Article.recent.order(:title)` 现在先按 scope 的排序：请写 `reorder(:title)`。`order(nil)` 和 `order("")` 不再去掉排序：请写 `reorder(nil)`。`order_sql` 也改为追加：要替换请写 `reorder(Arel.sql("..."))`。
@@ -329,6 +333,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 16. **`find("1abc")`** 与 Rails 一样会找到 id 为 1 的记录；原来会抛出 `Cybertrain::RecordNotFound`。如果整段文本必须是数字，请先行检查。
 17. **`select` 未加载的 date 或 datetime 列**，赋值后（`event.held_on = day`）即视为已写入：`save` 现在会保存它，原来则保持该列不变。
 18. **在 STI 子类上批量写入。** `Admin.insert_all(rows)` 和 `Admin.upsert_all(rows)` 现在会为没有写 `type` 的行写入 `Admin`，`insert` 和 `upsert` 也是如此。原来 `insert_all` 让它保持 nil，所以 `Admin.all` 找不到该行。发生冲突时 `upsert_all` 也会写入 `type`，除非 `update_only:` 没有列出它：属于其他类的现有行会变成 `Admin`，而原来它的 `type` 保持不变。带 `conflict:` 的 `upsert` 只更改 `update:` 中写明的内容。要写入没有 `type` 的行，请在表的模型上调用（`User.insert_all`）。
+19. **批量写入中的 `normalizes`。** `insert_all`、`upsert_all`、`insert` 和 `upsert` 现在与 `save` 一样保存规范化后的值，原来则原样保存。以前由它们写入的行可能含有 `where` 找不到的值：请用 `User.normalize_value_for` 重新写入。
 
 ### 从 0.6.1：模型的声明
 

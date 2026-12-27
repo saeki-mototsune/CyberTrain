@@ -159,6 +159,19 @@ class MdRemark < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @text__was = ""
+    @text__saved_was = @text__was
+    @md_post_id__was = 0
+    @md_post_id__saved_was = @md_post_id__was
+    @md_post_loaded = false
+    @md_post_loaded_key = 0
+    @md_post_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @text = Cybertrain::Cast.str(row["text"])

@@ -246,6 +246,31 @@ test "touch runs the update commit callbacks, in a transaction of its own" do
   assert_equal ["commit a open=false", "update_commit a", "save_commit a", "update_or_destroy_commit a"], COMMIT_LOG
 end
 
+test "a destroy that finds no row runs no after_commit, and a rollback puts the record back" do
+  reset_messages
+  message = committed_message("a")
+  other = CommitMessage.find(message.id)
+  assert message.destroy
+  COMMIT_LOG.clear
+  assert other.destroy
+  refute other.persisted?
+  assert_equal [], COMMIT_LOG
+  third = committed_message("b")
+  fourth = CommitMessage.find(third.id)
+  third.destroy
+  COMMIT_LOG.clear
+  begin
+    CommitMessage.transaction do
+      fourth.destroy
+      raise ArgumentError, "undo"
+    end
+  rescue ArgumentError
+    COMMIT_LOG << "undone"
+  end
+  assert fourth.persisted?
+  assert_equal ["rollback b id>0=true open=false", "undone"], COMMIT_LOG
+end
+
 test "on: refuses anything but :create, :update and :destroy" do
   assert_raises(ArgumentError) { CommitNote.after_commit(on: :save) { |_n| nil } }
   assert_raises(ArgumentError) { CommitNote.after_rollback(on: [:create, :touch]) { |_n| nil } }

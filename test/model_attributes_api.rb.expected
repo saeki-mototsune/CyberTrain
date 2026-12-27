@@ -6,5 +6,6 @@ ok   where.not, a list, a Range and update_all normalize too
 ok   attribute declares a typed value with its default, never saved
 ok   store_accessor reads and writes keys of the json column
 ok   a store key is not written over stored text that is no object
+ok   the bulk writes normalize the values, as the writers do
 ok   a decimal without a precision refuses Infinity and NaN, and an unrelated save leaves a stored Infinity
-9 tests, 65 assertions, 0 failures
+10 tests, 68 assertions, 0 failures

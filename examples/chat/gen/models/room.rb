@@ -302,6 +302,31 @@ class Room < ApplicationRecord
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @kind__was = "open"
+    @kind__saved_was = @kind__was
+    @messages_count__was = 0
+    @messages_count__saved_was = @messages_count__was
+    @last_message_at__was = nil
+    @last_message_at__saved_was = @last_message_at__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @memberships_preloaded = nil
+    @messages_preloaded = nil
+    @users_preloaded = nil
+    @users__ids_pending = Array.new(0) { 0 }
+    @users__ids_replace = false
+    @users__ids_undone = nil
+    @users__ids_undone_replace = false
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str(row["name"])

@@ -57,6 +57,16 @@ module Cybertrain
         @touch = ""
         @singular = false
         @delegated = false
+        @inverse = ""
+      end
+
+      # For a has_many or has_one: the children's belongs_to that leads
+      # back, "" when they have none (ModelValidation.assign_inverses).
+      attr_reader :inverse
+
+      def set_inverse(name)
+        @inverse = name
+        nil
       end
 
       # A `has_one ..., through:` (D152): a through plan whose reader
@@ -589,7 +599,33 @@ module Cybertrain
           validated.assign_sti_subclasses(sti_subclasses_of(validated, definition, infos, places))
           out << validated
         end
+        out.each { |validated| assign_inverses(validated, out) unless validated.nested.empty? }
         out
+      end
+
+      # Finds the belongs_to by which nested records reach the parent that
+      # builds them (NestedEmitter): the one of the same key and model.
+      def self.assign_inverses(validated, all)
+        validated.nested.each do |n|
+          validated.plans.each do |plan|
+            next unless plan.declared && plan.name == n.name
+
+            all.each do |child|
+              next unless child.source_table.name == plan.target_table
+
+              found = child.plans.find { |back| inverse?(back, plan, validated.model) }
+              plan.set_inverse(found.name) unless found.nil?
+            end
+          end
+        end
+        nil
+      end
+
+      def self.inverse?(back, plan, model)
+        return false unless back.kind == :belongs_to && back.declared && back.foreign_key == plan.foreign_key
+        return back.targets.include?(model) && back.type_column == plan.type_column if back.polymorphic?
+
+        plan.type_column == "" && back.model == model
       end
 
       # A delegated_type's name for type `t` (D164): "Message" ->

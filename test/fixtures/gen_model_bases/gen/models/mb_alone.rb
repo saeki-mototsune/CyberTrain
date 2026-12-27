@@ -74,6 +74,16 @@ class MbAlone < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @note__was = nil
+    @note__saved_was = @note__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @note = Cybertrain::Cast.str_or_nil(row["note"])

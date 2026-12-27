@@ -622,6 +622,21 @@ model an `attr_accessor`. A writer in the model's own file
 A model method of your own named `update!`, `destroy!`, `generate_token_for` or
 `find_by_token_for` now replaces one of the framework's.
 
+`record.dup` is a new record with the values of the first, as in Rails: it has
+no id, errors, `created_at` or `updated_at`, and `save` inserts a row. In 0.6.1
+the copy of a saved record was still that record, and saving it wrote over the
+row. Search app/, lib/ and test/ for `.dup` on a record, and use the record
+itself where its row is meant to change. Attachments, rich texts and nested
+records waiting for the save stay with the original, and an `attr_readonly`
+attribute can be set on the copy. A token of `has_secure_token` is copied with
+the other values: set it to nil before the save when its column is unique.
+
+The children of `accepts_nested_attributes_for` are validated once, with their
+parent, where they were validated again when they were saved: a
+`before_validation` of theirs runs once, and `save(validate: false)` on the
+parent stores a child that its rules refuse. In their rules and callbacks the
+parent is the record that is being saved, not the row.
+
 The query methods now do what Rails' do
 ([Conditions and finders](models.md#conditions-and-finders)). Some calls that
 worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
@@ -703,6 +718,10 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
     an `Admin`, where its `type` stayed as it was. `upsert` with `conflict:`
     changes only what its `update:` names. For rows without a type, call the
     table's model (`User.insert_all`).
+19. **`normalizes` in the bulk writes.** `insert_all`, `upsert_all`, `insert` and
+    `upsert` store the values as `save` does; they stored them as given. Rows
+    that they wrote before may hold a value which `where` no longer finds:
+    write them again with `User.normalize_value_for`.
 
 ### From 0.6.1: model declarations
 

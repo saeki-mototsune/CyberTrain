@@ -239,6 +239,28 @@ class Boost < ApplicationRecord
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @message_id__was = 0
+    @message_id__saved_was = @message_id__was
+    @user_id__was = 0
+    @user_id__saved_was = @user_id__was
+    @content__was = ""
+    @content__saved_was = @content__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @message_loaded = false
+    @message_loaded_key = 0
+    @message_record = nil
+    @user_loaded = false
+    @user_loaded_key = 0
+    @user_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @message_id = Cybertrain::Cast.int(row["message_id"])

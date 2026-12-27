@@ -12,6 +12,9 @@ class VrItem < ApplicationRecord
 
   validates :about, presence: true, on: :about
   validates :title, uniqueness: { scope: :about }, on: :once
+  validates :views, presence: true, on: :views
+  validates :title, uniqueness: { scope: :views }, on: :viewed
+  validates :title, uniqueness: { scope: %i[views about] }, on: :viewed_about
   validates :theme, inclusion: { in: %w[dark light] }, on: :theme
   validates :seen, exclusion: { in: [3] }, on: :seen
   validates :age, numericality: { greater_than: 3 }, on: :age
@@ -29,6 +32,7 @@ class VrItem < ApplicationRecord
   end
 
   def title = read_attribute(:title).to_s.strip
+  def views = 7
   def day = Date.new(2025, 1, 1)
   def found = VrGroup.where(size: 7)
 

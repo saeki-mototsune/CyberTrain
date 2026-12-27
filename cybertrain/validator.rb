@@ -802,9 +802,7 @@ module Cybertrain
       end
 
       sa = @scope_attr
-      scope_value = sa.nil? ? nil : record.read_attribute(sa)
-      # An association's record, which where takes for its key.
-      scope_value = record.validated_value__rule(sa) if !sa.nil? && scope_value.nil?
+      scope_value = sa.nil? ? nil : record.scope_value__rule(sa)
       record.unique_value_taken?(@attr, value, sa, scope_value, record.id, @case_sensitive)
     end
 

@@ -309,6 +309,7 @@ class RbAlbum < Cybertrain::Model
     @rb_cover_record = nil
     @rb_taggings_preloaded = nil
     @rb_genres_preloaded = nil
+    @busy__nested = false
     @rb_tracks__nested = Array.new(0) { RbTrack.new }
     @rb_tracks__nested_destroy = Array.new(0) { RbTrack.new }
     @rb_tracks__nested_saved = nil
@@ -331,6 +332,45 @@ class RbAlbum < Cybertrain::Model
     @notes__rich = Cybertrain::RichText.new(Cybertrain::Model::NO_ATTRIBUTES)
     @notes__read = false
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @released__was = false
+    @released__saved_was = @released__was
+    @stock__was = nil
+    @stock__saved_was = @stock__was
+    @rb_tracks_preloaded = nil
+    @rb_cover_loaded = false
+    @rb_cover_record = nil
+    @rb_taggings_preloaded = nil
+    @rb_genres_preloaded = nil
+    @busy__nested = false
+    @rb_tracks__nested = Array.new(0) { RbTrack.new }
+    @rb_tracks__nested_destroy = Array.new(0) { RbTrack.new }
+    @rb_tracks__nested_saved = nil
+    @rb_tracks__nested_destroyed = nil
+    @rb_cover__nested = Array.new(0) { RbCover.new }
+    @rb_cover__nested_destroy = Array.new(0) { RbCover.new }
+    @rb_cover__nested_saved = nil
+    @rb_cover__nested_destroyed = nil
+    @rb_cover__nested_replaced = Array.new(0) { RbCover.new }
+    @rb_cover__nested_unlinked = nil
+    @rb_genres__ids_pending = Array.new(0) { 0 }
+    @rb_genres__ids_replace = false
+    @rb_genres__ids_undone = nil
+    @rb_genres__ids_undone_replace = false
+    @sleeve__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
+    @sleeve__assigned = false
+    @sleeve__undone = nil
+    @sleeve__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @sleeve__is_preloaded = false
+    @notes__rich = Cybertrain::RichText.new(Cybertrain::Model::NO_ATTRIBUTES)
+    @notes__read = false
+    nil
   end
 
   def load_row(row)
@@ -780,11 +820,14 @@ class RbAlbum < Cybertrain::Model
         next if Cybertrain::Model.nested_destroy?(attrs)
         rec = RbTrack.new(Cybertrain::Model.nested_assignable(attrs))
         rec.nested_owned__nested!
+        rec.write_attribute(:rb_album_id, @id)
+        rec.rb_album_preload!(self)
         @rb_tracks__nested << rec
       else
         found = @id == 0 ? Array.new(0) { RbTrack.new } : RbTrackRelation.new("rb_tracks").where(rb_album_id: @id).where(id: id).to_a
         Cybertrain::Model.nested_not_found!("RbTrack", id, "RbAlbum", @id) if found.empty?
         rec = found[0]
+        rec.rb_album_preload!(self)
         if Cybertrain::Model.nested_destroy?(attrs)
           @rb_tracks__nested_destroy << rec
           next
@@ -805,6 +848,7 @@ class RbAlbum < Cybertrain::Model
         Cybertrain::Model.nested_not_found!("RbCover", id, "RbAlbum", @id)
       end
       rec = current[0]
+      rec.rb_album_preload!(self)
       if Cybertrain::Model.nested_destroy?(attrs)
         @rb_cover__nested_destroy << rec
         return nil
@@ -817,6 +861,8 @@ class RbAlbum < Cybertrain::Model
     return nil if Cybertrain::Model.nested_destroy?(attrs)
     rec = RbCover.new(Cybertrain::Model.nested_assignable(attrs))
     rec.nested_owned__nested!
+    rec.write_attribute(:rb_album_id, @id)
+    rec.rb_album_preload!(self)
     @rb_cover__nested.clear
     @rb_cover__nested << rec
     current.each { |old| @rb_cover__nested_replaced << old }
@@ -828,18 +874,39 @@ class RbAlbum < Cybertrain::Model
   end
 
   def validate_nested__nested(context)
-    @rb_tracks__nested.each { |rec| Cybertrain::Model.nested_errors(self, "rb_tracks", rec) unless rec.valid? }
-    @rb_cover__nested.each { |rec| Cybertrain::Model.nested_errors(self, "rb_cover", rec) unless rec.valid? }
+    return nil if @busy__nested
+
+    @busy__nested = true
+    begin
+      @rb_tracks__nested.each { |rec| Cybertrain::Model.nested_errors(self, "rb_tracks", rec) unless rec.valid? }
+      @rb_cover__nested.each { |rec| Cybertrain::Model.nested_errors(self, "rb_cover", rec) unless rec.valid? }
+    ensure
+      @busy__nested = false
+    end
     nil
   end
 
   def save_nested__nested
+    return true if @busy__nested
+
+    @busy__nested = true
+    saved = false
+    begin
+      saved = save_each__nested
+    ensure
+      @busy__nested = false
+    end
+    saved
+  end
+
+  def save_each__nested
     @rb_tracks__nested_destroy.each do |rec|
       rec.enlist__transaction!
       rec.destroy!
     end
     @rb_tracks__nested.each do |rec|
       rec.write_attribute(:rb_album_id, @id)
+      rec.rb_album_preload!(self)
       return false unless rec.saved_nested__nested?
     end
     @rb_tracks__nested_saved = @rb_tracks__nested_saved.nil? ? @rb_tracks__nested : @rb_tracks__nested_saved + @rb_tracks__nested if tracked__transaction?
@@ -857,6 +924,7 @@ class RbAlbum < Cybertrain::Model
     end
     @rb_cover__nested.each do |rec|
       rec.write_attribute(:rb_album_id, @id)
+      rec.rb_album_preload!(self)
       return false unless rec.saved_nested__nested?
     end
     @rb_cover__nested_saved = @rb_cover__nested_saved.nil? ? @rb_cover__nested : @rb_cover__nested_saved + @rb_cover__nested if tracked__transaction?

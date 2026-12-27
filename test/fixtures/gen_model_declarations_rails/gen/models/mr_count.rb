@@ -150,6 +150,26 @@ class MrCount < ApplicationRecord
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @extras__json = Cybertrain::Cast.pending_json_text(@extras, @extras__json)
+    @extras = Cybertrain::Cast.lazy_json_hash_or_nil(@extras__json)
+    @id__was = @id
+    @id__saved_was = @id__was
+    @label__was = nil
+    @label__saved_was = @label__was
+    @size__was = nil
+    @size__saved_was = @size__was
+    @ratio__was = nil
+    @ratio__saved_was = @ratio__was
+    @amount__was = nil
+    @amount__saved_was = @amount__was
+    @done__was = nil
+    @done__saved_was = @done__was
+    @extras__was_json = Cybertrain::Cast.json_text(nil)
+    @extras__saved_was_json = @extras__was_json
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @label = Cybertrain::Cast.str_or_nil(row["label"])

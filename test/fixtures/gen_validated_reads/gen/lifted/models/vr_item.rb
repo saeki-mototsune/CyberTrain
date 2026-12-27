@@ -12,6 +12,9 @@ class VrItem < ApplicationRecord
 
   validates :about, presence: true, on: :about
   validates :title, uniqueness: { scope: :about }, on: :once
+  validates :views, presence: true, on: :views
+  validates :title, uniqueness: { scope: :views }, on: :viewed
+  validates :title, uniqueness: { scope: %i[views about] }, on: :viewed_about
   validates :theme, inclusion: { in: %w[dark light] }, on: :theme
   validates :seen, exclusion: { in: [3] }, on: :seen
   validates :age, numericality: { greater_than: 3 }, on: :age
@@ -24,11 +27,12 @@ class VrItem < ApplicationRecord
   validates :found, presence: true, on: :found
   validates_with VrBigValidator, attributes: [:note, :shout], on: :big
 
-  validates_each :about, :note, on: :each, with: :validates_each_l27__vr_item
+  validates_each :about, :note, on: :each, with: :validates_each_l30__vr_item
 
 
 
   def title = read_attribute(:title).to_s.strip
+  def views = 7
   def day = Date.new(2025, 1, 1)
   def found = VrGroup.where(size: 7)
 
@@ -38,8 +42,8 @@ class VrItem < ApplicationRecord
 
   private
 
-  # app/models/vr_item.rb:27 (validates_each)
-  def validates_each_l27__vr_item(attr, value)
+  # app/models/vr_item.rb:30 (validates_each)
+  def validates_each_l30__vr_item(attr, value)
     record = self
     record.errors.add(attr, "is given") unless value.nil?
   end

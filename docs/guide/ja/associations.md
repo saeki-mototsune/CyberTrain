@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 0257069116726b72082edf3483f20a83130d0558a08439dd5771e2653c98cef4
+source_sha256: defe8828cf1b5a8d450b563f990fe45563a06ae2876fdf9f5aee2c4e87a2c8b3
 ---
 # 関連付けと継承
 
@@ -211,7 +211,7 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` と `post.update(post_params)` は、`comments_attributes` をフォームが送る形（`{"0" => {...}, "1" => {...}}`、キーの順）でも Hash の Array でも受け取ります。`id` の無い項目は新しいコメントを作ります。`id` のある項目はそのコメントを更新し、そのコメントはこの投稿のものでなければなりません（そうでなければ `Cybertrain::RecordNotFound` の `Couldn't find Comment with ID=7 for Post with ID=3`）。`allow_destroy: true` なら、`_destroy` が真の項目は削除されます。`reject_if: :all_blank` は値がすべて空の新しい項目を飛ばします。投稿の `valid?` は子を検証し、子のエラーを `comments.body` として写します（全文メッセージは `Comments body can't be blank`）。`save` は投稿と子を一つのトランザクションで書き、各子のキーを投稿の id にし、失敗したときは新しい投稿を新しいままにします。`_destroy` を付けたコメントの `before_destroy` が削除を止めると、save は `Cybertrain::RecordNotDestroyed` を出し、何も書きません。`has_one` の子ではそれを見過ごし、子は残ります（Rails と同じ）。`has_one` では、新しい項目が今の子を置き換えます。古い子はキーのカラムが NULL を許せばキーが NULL になり、許さなければ削除されます。`update_only: true` なら今の子をその場で更新します。
+`Post.new(post_params)` と `post.update(post_params)` は、`comments_attributes` をフォームが送る形（`{"0" => {...}, "1" => {...}}`、キーの順）でも Hash の Array でも受け取ります。`id` の無い項目は新しいコメントを作ります。`id` のある項目はそのコメントを更新し、そのコメントはこの投稿のものでなければなりません（そうでなければ `Cybertrain::RecordNotFound` の `Couldn't find Comment with ID=7 for Post with ID=3`）。`allow_destroy: true` なら、`_destroy` が真の項目は削除されます。`reject_if: :all_blank` は値がすべて空の新しい項目を飛ばします。投稿の `valid?` は子を検証し、子のエラーを `comments.body` として写します（全文メッセージは `Comments body can't be blank`）。`save` は投稿と子を一つのトランザクションで書き、各子のキーを投稿の id にし、失敗したときは新しい投稿を新しいままにします。子のルールとコールバックでの `post` は、保存中の投稿で、その新しい値を持ちます。`_destroy` を付けたコメントの `before_destroy` が削除を止めると、save は `Cybertrain::RecordNotDestroyed` を出し、何も書きません。`has_one` の子ではそれを見過ごし、子は残ります（Rails と同じ）。`has_one` では、新しい項目が今の子を置き換えます。古い子はキーのカラムが NULL を許せばキーが NULL になり、許さなければ削除されます。`update_only: true` なら今の子をその場で更新します。
 
 `permit` は番号付きの形を受け取り、各項目を与えたリストで許可します。`f.fields_for :comments` はコメントごとにブロックを繰り返し（代入中のもの、無ければ保存済みのもの、または第二引数に渡したレコード）、フィールドを `post[comments_attributes][0][body]` と名付け、保存済みのものには隠し `id` フィールドを足します。
 

@@ -159,6 +159,19 @@ class VrCard < ApplicationRecord
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @vr_group_id__was = nil
+    @vr_group_id__saved_was = @vr_group_id__was
+    @code__was = nil
+    @code__saved_was = @code__was
+    @vr_group_loaded = false
+    @vr_group_loaded_key = 0
+    @vr_group_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @vr_group_id = Cybertrain::Cast.int_or_nil(row["vr_group_id"])

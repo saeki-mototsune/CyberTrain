@@ -159,6 +159,19 @@ class CbNote < Cybertrain::Model
     run_initialized__callbacks unless attrs.equal?(Cybertrain::Model::NO_ATTRIBUTES)
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @text__was = ""
+    @text__saved_was = @text__was
+    @cb_post_id__was = nil
+    @cb_post_id__saved_was = @cb_post_id__was
+    @cb_post_loaded = false
+    @cb_post_loaded_key = 0
+    @cb_post_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @text = Cybertrain::Cast.str(row["text"])
@@ -444,8 +457,5 @@ class CbNote < Cybertrain::Model
 
   def loaded__callbacks = run_loaded__callbacks
 
-  def initialize_dup(other)
-    super
-    run_initialized__callbacks
-  end
+  def copied__callbacks = run_initialized__callbacks
 end

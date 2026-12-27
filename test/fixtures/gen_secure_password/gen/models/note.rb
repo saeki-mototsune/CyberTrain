@@ -159,6 +159,19 @@ class Note < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @account_id__was = 0
+    @account_id__saved_was = @account_id__was
+    @body__was = nil
+    @body__saved_was = @body__was
+    @account_loaded = false
+    @account_loaded_key = 0
+    @account_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @account_id = Cybertrain::Cast.int(row["account_id"])

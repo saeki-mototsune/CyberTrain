@@ -264,6 +264,37 @@ class Comment < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @extras__json = Cybertrain::Cast.pending_json_text(@extras, @extras__json)
+    @extras = Cybertrain::Cast.lazy_json_hash(@extras__json)
+    @id__was = @id
+    @id__saved_was = @id__was
+    @post_id__was = 0
+    @post_id__saved_was = @post_id__was
+    @commenter__was = ""
+    @commenter__saved_was = @commenter__was
+    @body__was = ""
+    @body__saved_was = @body__was
+    @approved__was = Cybertrain::Cast.bool_or_nil(false)
+    @approved__saved_was = @approved__was
+    @extras__was_json = Cybertrain::Cast.json_text(Cybertrain::Cast.empty_hash)
+    @extras__saved_was_json = @extras__was_json
+    @seen_on__was = nil
+    @seen_on__saved_was = @seen_on__was
+    @due_on__was = Cybertrain::Cast.date_or_nil("2026-01-01")
+    @due_on__saved_was = @due_on__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @post_loaded = false
+    @post_loaded_key = 0
+    @post_record = nil
+    @post_id_was = 0
+    @counter_cache_found = false
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @post_id = Cybertrain::Cast.int(row["post_id"])

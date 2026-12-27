@@ -172,6 +172,17 @@ class Author < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = nil
+    @name__saved_was = @name__was
+    @posts_preloaded = nil
+    @profile_loaded = false
+    @profile_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str_or_nil(row["name"])

@@ -364,6 +364,29 @@ class Film < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @studio_id__was = nil
+    @studio_id__saved_was = @studio_id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @year__was = nil
+    @year__saved_was = @year__was
+    @studio_loaded = false
+    @studio_loaded_key = 0
+    @studio_record = nil
+    @critiques_preloaded = nil
+    @castings_preloaded = nil
+    @posters_preloaded = nil
+    @genres_preloaded = nil
+    @genres__ids_pending = Array.new(0) { 0 }
+    @genres__ids_replace = false
+    @genres__ids_undone = nil
+    @genres__ids_undone_replace = false
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @studio_id = Cybertrain::Cast.int_or_nil(row["studio_id"])

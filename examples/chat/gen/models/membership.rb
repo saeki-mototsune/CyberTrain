@@ -253,6 +253,30 @@ class Membership < ApplicationRecord
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @room_id__was = 0
+    @room_id__saved_was = @room_id__was
+    @user_id__was = 0
+    @user_id__saved_was = @user_id__was
+    @involvement__was = "everything"
+    @involvement__saved_was = @involvement__was
+    @unread_at__was = nil
+    @unread_at__saved_was = @unread_at__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @room_loaded = false
+    @room_loaded_key = 0
+    @room_record = nil
+    @user_loaded = false
+    @user_loaded_key = 0
+    @user_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @room_id = Cybertrain::Cast.int(row["room_id"])

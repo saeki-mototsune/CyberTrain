@@ -159,6 +159,19 @@ class Bio < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @author_id__was = 0
+    @author_id__saved_was = @author_id__was
+    @text__was = nil
+    @text__saved_was = @text__was
+    @author_loaded = false
+    @author_loaded_key = 0
+    @author_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @author_id = Cybertrain::Cast.int(row["author_id"])
@@ -428,5 +441,12 @@ class Bio < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/bio.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def validated_value__rule(name)
+    case name
+    when :author then self.author
+    else super
+    end
   end
 end
