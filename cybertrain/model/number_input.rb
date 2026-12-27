@@ -1,6 +1,6 @@
 module Cybertrain
   # A value a numeric attribute was assigned (`"12abc"`) and what it was cast
-  # to (12), for the numericality rules (docs/design.md D188;
+  # to (12), for the numericality rules (docs/design.md D48;
   # Model#number_input__cast).
   # @api private
   class NumberInput

@@ -14,4 +14,5 @@ ok   an endless operator or self. def does not swallow the def after it
 ok   include Gate inside module Admin brings in Admin::Gate, as Ruby resolves it
 ok   an include that does not reach a concern but ends in a concern's name is refused
 ok   include Comparable, no concern's name, stays plain Ruby
-16 tests, 67 assertions, 0 failures
+ok   an exception class above the extend line does not hide a controllers' concern
+17 tests, 71 assertions, 0 failures

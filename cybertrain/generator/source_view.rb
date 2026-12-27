@@ -340,7 +340,8 @@ module Cybertrain
 
       def self.outside_text(name)
         "gen reads #{name} in a class body only, and reads this line as outside one: a class ends at the first " \
-          "`end` at the indentation of its `class` line (or left of it), so indent the body"
+          "`end` at the indentation of its `class` line (or left of it), so indent the body. " \
+          "In a module, it is a concern's: write `extend ActiveSupport::Concern` and `included do` around it"
       end
     end
 
