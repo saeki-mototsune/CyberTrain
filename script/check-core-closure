@@ -115,6 +115,12 @@ SUBSYSTEMS = {
     constants: %w[Agent AgentFeature],
     methods: %w[]
   },
+  # The package cybertrain-mailbox's, likewise.
+  "mailbox" => {
+    files: %w[cybertrain/mailbox.rb cybertrain/inbound_mail.rb cybertrain/inbound_mail/**],
+    constants: %w[Mailbox InboundMail InboundEmail],
+    methods: %w[]
+  },
   # The error reporter's telemetry sender: the core reaches it only through ErrorReporter::Sender#sender_name.
   "telemetry" => {
     files: %w[cybertrain/telemetry.rb cybertrain/test/telemetry_receiver.rb cybertrain/test_help/telemetry.rb],

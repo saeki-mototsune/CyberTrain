@@ -26,6 +26,9 @@ module Cybertrain
       ["rate_limit", "cybertrain/rate_limit", "", "", "", "cache", ""],
       # gen/app.rb requires it for an application with `agent:` routes.
       ["agent", "cybertrain/agent", "", "", "", "rate_limit cache", "cybertrain-agent"],
+      # Receiving mail. gen/app.rb requires it for an application with
+      # app/mailboxes.
+      ["mailbox", "cybertrain/mailbox", "", "", "", "jobs mailer mailer/later", "cybertrain-mailbox"],
       # The error reporter's telemetry sender (loads spinel-telemetry,
       # HttpClient and TLS).
       ["telemetry", "cybertrain/telemetry", "", "", "", "", ""]
@@ -34,31 +37,32 @@ module Cybertrain
     # The spin packages that hold a subsystem: [package name, git URL, ref].
     PACKAGES = [
       ["cybertrain-hotwire", "https://github.com/saeki-mototsune/cybertrain-hotwire", "v0.1.0"],
-      ["cybertrain-agent", "https://github.com/saeki-mototsune/cybertrain-agent", "v0.1.0"]
+      ["cybertrain-agent", "https://github.com/saeki-mototsune/cybertrain-agent", "v0.1.0"],
+      ["cybertrain-mailbox", "https://github.com/saeki-mototsune/cybertrain-mailbox", "v0.1.0"]
     ].freeze
 
     # The line in bin/gen.rb of a package's subsystem that adds to what
     # `spin run gen` writes (Gen::Extension): [subsystem, require line].
     GEN_LINES = [
-      ["agent", "cybertrain/generator/agent"]
+      ["agent", "cybertrain/generator/agent"],
+      ["mailbox", "cybertrain/generator/mailbox"]
     ].freeze
 
     # The generators `cybertrain generate NAME` runs from a package of
     # PACKAGES: [NAME, package].
     GENERATORS = [
+      ["action_mailbox", "cybertrain-mailbox"],
       ["agent_tokens", "cybertrain-agent"],
-      ["hotwire", "cybertrain-hotwire"]
+      ["hotwire", "cybertrain-hotwire"],
+      ["mailbox", "cybertrain-mailbox"]
     ].freeze
 
     # Other framework files whose require loads a subsystem: [require
     # line, subsystem].
     ALSO_LOADED_BY = [
       ["cybertrain/websocket", "feeds"],
-      # gen/app.rb's, for an application with mailer classes or mailboxes.
-      ["cybertrain/mailer/base", "mailer"],
-      ["cybertrain/mailbox", "jobs"],
-      ["cybertrain/mailbox", "mailer"],
-      ["cybertrain/mailbox", "mailer/later"]
+      # gen/app.rb's, for an application with mailer classes.
+      ["cybertrain/mailer/base", "mailer"]
     ].freeze
 
     # The line that loads every subsystem of the framework (a package's needs

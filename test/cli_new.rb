@@ -157,7 +157,8 @@ test "bin/db.rb runs migrations in development without the app's models" do
 end
 
 test "bin/blog.rb has a commented line for every subsystem, bin/db.rb for all but telemetry" do
-  specs = Cybertrain::FeatureCatalog::ROWS.map { |row| row[1] }
+  # Receiving mail has none: gen/app.rb requires it for app/mailboxes.
+  specs = Cybertrain::FeatureCatalog::ROWS.map { |row| row[1] } - ["cybertrain/mailbox"]
   commented = read("blog/bin/blog.rb").lines.select { |l| l.start_with?("# require \"") }.map { |l| l.split("\"")[1].to_s }
   assert_equal specs, commented
   commented = read("blog/bin/db.rb").lines.select { |l| l.start_with?("# require \"") }.map { |l| l.split("\"")[1].to_s }

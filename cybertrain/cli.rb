@@ -6,7 +6,6 @@
 #   cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]
 #   cybertrain generate active_storage
 #   cybertrain generate action_text
-#   cybertrain generate action_mailbox | generate mailbox NAME
 #   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
 #   cybertrain generate helper NAME [--force] | generate component NAME [attr[:type]...] [--force]
 #   cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]
@@ -40,7 +39,6 @@ require "cybertrain/cli/authentication"
 require "cybertrain/cli/attachment"
 require "cybertrain/cli/active_storage"
 require "cybertrain/cli/action_text"
-require "cybertrain/cli/action_mailbox"
 require "cybertrain/cli/helper"
 require "cybertrain/cli/component"
 require "cybertrain/cli/job"
@@ -105,12 +103,6 @@ module Cybertrain
             Write the migration of Rails' Action Text table, which
             has_rich_text reads and writes. The editor is the application's:
             cybertrain importmap pin trix.
-        cybertrain generate action_mailbox
-            Write the migration of Rails' Action Mailbox table and
-            app/mailboxes/application_mailbox.rb (needs generate
-            active_storage: the raw messages are blobs).
-        cybertrain generate mailbox NAME
-            Write app/mailboxes/NAME_mailbox.rb, a mailbox with process.
         cybertrain generate authentication [--invite-only] [--confirmable] [--force]
             Add email-and-password sign-in to the application in the current
             directory: users and sessions tables, User and Session models,
@@ -360,8 +352,8 @@ module Cybertrain
 
     # The command's own generators (run_generate's): exe/cybertrain looks
     # for any other name in the installed gems (GeneratorGems). And what `generate --help` prints of them.
-    GENERATOR_NAMES = ["scaffold", "attachment", "active_storage", "action_text", "action_mailbox", "mailbox",
-                       "authentication", "helper", "component", "job", "mailer", "task"].freeze
+    GENERATOR_NAMES = ["scaffold", "attachment", "active_storage", "action_text", "authentication", "helper",
+                       "component", "job", "mailer", "task"].freeze
 
     GENERATE_HELP = <<~TEXT
       usage: cybertrain generate NAME ...   (cybertrain help has each one's arguments)
@@ -370,8 +362,6 @@ module Cybertrain
         attachment      an uploaded file on a model
         active_storage  the tables of has_one_attached and has_many_attached
         action_text     the table of has_rich_text
-        action_mailbox  the table and ApplicationMailbox for incoming mail
-        mailbox         a mailbox
         authentication  sign-in, sign-up, password reset, account
         helper          a helper module
         component       a view component
@@ -847,26 +837,6 @@ module Cybertrain
         puts "next:"
         puts "  cybertrain db migrate  # then has_rich_text in a model"
         puts "  cybertrain importmap pin trix  # the editor, for f.rich_text_area"
-      when "action_mailbox"
-        raise InvalidArgument, "usage: cybertrain generate action_mailbox" unless argv.size == 2
-
-        ActionMailbox.generate(".")
-        puts ""
-        puts "next:"
-        puts "  cybertrain generate active_storage  # unless done: the raw messages are blobs"
-        puts "  cybertrain db migrate"
-        puts "  cybertrain generate mailbox NAME    # then routing in app/mailboxes/application_mailbox.rb"
-      when "mailbox"
-        raise InvalidArgument, "usage: cybertrain generate mailbox NAME" unless argv.size == 3
-
-        begin
-          ActionMailbox.generate_mailbox(".", argv[2])
-        rescue ArgumentError => e
-          raise InvalidArgument, e.message
-        end
-        puts ""
-        puts "next:"
-        puts "  routing ... => :#{argv[2].downcase}  # in app/mailboxes/application_mailbox.rb"
       when "authentication"
         args = without_flag(without_flag(without_flag(argv[2, argv.size - 2], "--invite-only"), "--confirmable"), "--force")
         unless args.empty?
@@ -927,7 +897,7 @@ module Cybertrain
           raise InvalidArgument, "#{in_package}, and the cybertrain that `gem install cybertrain` installs"
         end
 
-        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, " \
+        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate authentication`, `generate helper`, " \
                                "`generate component`, `generate job`, `generate mailer` and `generate task` are supported here " \
                                "(a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)"
       end

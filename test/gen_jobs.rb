@@ -484,7 +484,7 @@ def core_closure
   seen
 end
 
-test "FRAMEWORK_ERRORS names every exception class under cybertrain/, and PRELOADED_FILES are those cybertrain/core.rb loads" do
+test "FRAMEWORK_ERRORS names every exception class under cybertrain/ and two of a package, and PRELOADED_FILES are those cybertrain/core.rb loads" do
   # Every class line outside the generator and the CLI (gen and the cybertrain
   # command), the CRuby preview (never compiled) and the test harness (not
   # in an application's program); an exception class is one whose
@@ -543,7 +543,15 @@ test "FRAMEWORK_ERRORS names every exception class under cybertrain/, and PRELOA
     end
   end
   assert_includes found, ["Cybertrain::RecordNotFound", "model"]
+  # The package cybertrain-mailbox's, which gen cannot read: these two alone.
+  packaged = [["Cybertrain::InboundMail::TooLarge", "inbound_mail"], ["Cybertrain::Mailbox::RoutingError", "mailbox"]]
+  packaged.each do |pair|
+    refute found.include?(pair), pair[0]
+    found << pair
+  end
   assert_equal found.sort, Cybertrain::Gen::JobScan::FRAMEWORK_ERRORS.sort
+  assert_equal [["Cybertrain::InboundMail::TooLarge", "mailbox"], ["Cybertrain::Mailbox::RoutingError", "mailbox"]],
+               Cybertrain::Gen::JobScan::PACKAGE_ERRORS
   # gen/app.rb writes a require for the others: an application that requires
   # only cybertrain/core loads these already (cybertrain.rb requires the core
   # first).
