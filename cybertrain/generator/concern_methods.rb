@@ -107,9 +107,17 @@ module Cybertrain
         path = ControllerScan.app_path(concern.concern_file)
         names = parts(concern, true).map { |part| part.part_name }
         tokens = LiftTokens.new(path, concern.concern_lift_text)
-        hidden = Array.new(0) { "" }
         k = 0
         k += 1 while k < tokens.token_words.size && !opens_module?(tokens, k, concern.concern_line)
+        hidden = Array.new(0) { "" }
+        constants_in(tokens, k, hidden).each { |name| names << name }
+        names.reject { |name| hidden.include?(name) || name == "ClassMethods" }
+      end
+
+      # The constants that the body of the class or module of token k sets,
+      # the names of its private_constant lines added to `hidden`.
+      def self.constants_in(tokens, k, hidden)
+        names = Array.new(0) { "" }
         last = tokens.close_of(k)
         k += 1
         while k < last
@@ -121,7 +129,15 @@ module Cybertrain
           end
           k = [k, tokens.close_of(k)].max + 1
         end
-        names.reject { |name| hidden.include?(name) || name == "ClassMethods" }
+        names
+      end
+
+      # Whether the constant's name at token k is read there: no part of
+      # `A::B`, no key and no method's name.
+      def self.names_constant?(tokens, k)
+        return false if tokens.word(k - 1) == "::" || !tokens.keyword?(k)
+
+        !(tokens.word(k + 1) == "(" && tokens.joined?(k))
       end
 
       def self.opens_module?(tokens, k, line)
@@ -147,8 +163,7 @@ module Cybertrain
         tokens = LiftTokens.new(ControllerScan.app_path(concern.concern_file), text)
         ats = Array.new(0) { 0 }
         tokens.token_words.each_with_index do |w, k|
-          next unless names.include?(w) && tokens.keyword?(k) && tokens.word(k - 1) != "::"
-          next if tokens.word(k + 1) == "(" && tokens.joined?(k)
+          next unless names.include?(w) && names_constant?(tokens, k)
 
           ats << tokens.from_of(k)
         end

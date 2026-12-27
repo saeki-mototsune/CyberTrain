@@ -9,6 +9,7 @@ require "cybertrain/generator/current_scan"
 require "cybertrain/generator/model_callback_scan"
 require "cybertrain/generator/declaration_lines"
 require "cybertrain/generator/model_lift"
+require "cybertrain/generator/scope_scan"
 require "cybertrain/generator/secure_password_emitter"
 
 module Cybertrain
@@ -77,7 +78,8 @@ module Cybertrain
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
                   :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts,
-                  :secure_passwords, :attr_writers, :callback_source, :lift, :model_base, :inherited_concerns
+                  :secure_passwords, :attr_writers, :callback_source, :lift, :model_base, :inherited_concerns,
+                  :constant_owners, :class_methods
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -125,6 +127,18 @@ module Cybertrain
         @declares_rules = false
         @inherits_rules = false
         @merged_places = { "" => "" }
+        @constant_owners = { "" => "" }
+        @constant_owners.delete("")
+        @class_methods = Array.new(0) { "" }
+      end
+
+      # The constants a scope of the class can read, each with the class or
+      # the module it is read from ("" for a private one), and the names of
+      # the methods of the class.
+      def assign_class_names(owners, methods)
+        @constant_owners = owners
+        @class_methods = methods
+        nil
       end
 
       # The class above a model that is no model itself, as its file names
@@ -218,6 +232,9 @@ module Cybertrain
         part.enums.each { |e| @enums << e if @enums.none? { |own| own.enum_attr == e.enum_attr } }
         part.secure_passwords.each { |sp| add_secure_password(sp) }
         part.attr_writers.each { |w| add_attr_writer(w) }
+        ModelScan.name_scope_constants(self, part.constant_owners)
+        part.constant_owners.each { |name, owner| @constant_owners[name] = owner unless @constant_owners.key?(name) }
+        part.class_methods.each { |name| @class_methods << name unless @class_methods.include?(name) }
         nil
       end
 
@@ -475,22 +492,6 @@ module Cybertrain
         @polymorphic = polymorphic
         @as_name = as_name
         nil
-      end
-    end
-
-    # One `scope :name, ->(params) { body }` line of a model file: `params`
-    # is the text inside the lambda's parentheses ("" without them), `body`
-    # the text between its braces, both copied verbatim into the generated
-    # Relation method; `file` and `line` place the error messages.
-    class ScopeInfo
-      attr_reader :file, :name, :params, :body, :line
-
-      def initialize(file, name, params, body, line)
-        @file = file
-        @name = name
-        @params = params
-        @body = body
-        @line = line
       end
     end
 
@@ -930,6 +931,7 @@ module Cybertrain
         rules = true if validates_calls > 0 || !secure_tokens.empty? || parts.any? { |x| x.declares_rules? }
         info.declares_rules! if rules
         parts.each { |x| info.take_declarations(x) }
+        note_class_names(info, file, source, class_line, within, concerns)
         info.assign_model_base(model_base)
         ModelBases.merge(info, base) unless base.nil?
         info
@@ -2288,48 +2290,13 @@ module Cybertrain
       # SourceText's, by the name its other callers use.
       def self.matching_close(text, open, close) = SourceText.matching_close(text, open, close)
 
-      # The ScopeInfo of a `scope` line; raises Error unless it is
-      # `scope :name, -> { body }` or `scope :name, ->(params) { body }` on
-      # one line, with a free name (RESERVED_SCOPE_NAMES, `earlier`).
+      # The ScopeInfo of a `scope` line (ScopeScan); raises Error unless gen
+      # reads its lambda and its name is free (RESERVED_SCOPE_NAMES,
+      # `earlier`).
       def self.scope_on(file, line, lineno, earlier)
+        info = scope_info(file, line, lineno)
+        name = info.name
         at = "#{file}:#{lineno}: "
-        shape = at + "scope takes a lambda: scope :name, ->(args) { ... }"
-        rest = line[5, line.size - 5].lstrip
-        raise Error, shape unless rest.start_with?(":")
-
-        name = +""
-        rest[1, rest.size - 1].each_char do |ch|
-          break unless SourceText.word_char?(ch)
-          name << ch
-        end
-        rest = rest[name.size + 1, rest.size - name.size - 1].lstrip
-        raise Error, shape if name == "" || (name[0] >= "0" && name[0] <= "9") || !rest.start_with?(",")
-
-        rest = rest[1, rest.size - 1].lstrip
-        raise Error, shape unless rest.start_with?("->")
-
-        rest = rest[2, rest.size - 2].lstrip
-        params = ""
-        if rest.start_with?("(")
-          close = rest.index(")")
-          raise Error, shape if close.nil?
-
-          params = rest[1, close - 1].strip
-          rest = rest[close + 1, rest.size - close - 1].lstrip
-          raise Error, shape if scope_args(params) == "!"
-        end
-        raise Error, shape unless rest.start_with?("{")
-
-        # The body ends at the `}` balancing the lambda's `{`; nothing may
-        # follow it (a second statement, a comment).
-        close = matching_close(rest, "{", "}")
-        # A `}` in a String is none.
-        close = SourceText.code_end(rest, 1) - 1 if close < 0 || rest[close + 1, rest.size - close - 1].to_s.strip != ""
-        raise Error, shape if close >= rest.size || rest[close + 1, rest.size - close - 1].strip != ""
-
-        body = rest[1, close - 1].strip
-        raise Error, shape if body == ""
-
         if reserved_scope_name?(name)
           raise Error, at + "scope :#{name} clashes with the method #{name} of the model's Relation or class " \
                            "(a scope is generated as both); rename the scope"
@@ -2340,32 +2307,59 @@ module Cybertrain
           where = s.file == file ? "on line #{s.line}" : "at #{s.file}:#{s.line}"
           raise Error, at + "scope :#{name} is already defined #{where}; rename one of them"
         end
-        ScopeInfo.new(file, name, params, body, lineno)
+        info
       end
 
-      # The arguments the class method passes on for a scope's parameter
-      # text: "a, b = 1" -> "a, b". "!" when a parameter is not a plain or
-      # defaulted positional one (a keyword, a splat, a block, a default
-      # holding a comma), which scope_on refuses.
-      def self.scope_args(params)
-        return "" if params == ""
+      def self.scope_info(file, line, lineno)
+        ScopeScan.scope_info(file, line, lineno)
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
 
-        names = Array.new(0) { "" }
-        params.split(",").each do |part|
-          text = part.strip
-          name = +""
-          text.each_char do |ch|
-            break unless SourceText.word_char?(ch)
-            name << ch
+      # Writes the owners of the constants into info's own scopes
+      # (ScopeScan.name_constants).
+      def self.name_scope_constants(info, owners)
+        ScopeScan.name_constants(info, owners)
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
+      # The constants the class of line `first` sets and those of its
+      # concerns, each with the name it is reached by, "" for a private one;
+      # then the class's methods (info's constant_owners, class_methods).
+      def self.note_class_names(info, file, source, first, within, concerns)
+        tokens = LiftTokens.new(file, source)
+        owners = { "" => "" }
+        owners.delete("")
+        k = 0
+        k += 1 until k >= tokens.token_words.size ||
+                     (tokens.word(k) == "class" && tokens.starts_line?(k) && tokens.line_of(tokens.from_of(k)) == first)
+        concern = within.empty? ? nil : concerns.find { |c| c.concern_name == within.last }
+        if concern.nil?
+          hidden = Array.new(0) { "" }
+          ConcernMethods.constants_in(tokens, k, hidden).each do |name|
+            owners[name] = hidden.include?(name) ? "" : info.class_name
           end
-          return "!" if name == "" || (name[0] >= "0" && name[0] <= "9")
-
-          tail = text[name.size, text.size - name.size].lstrip
-          return "!" unless tail == "" || (tail.start_with?("=") && tail.size > 1 && tail[1, 1] != "=")
-
-          names << name
+        else
+          ConcernMethods.constants_of(concern).each { |name| owners[name] = concern.concern_name }
         end
-        names.join(", ")
+        name_scope_constants(info, owners)
+        unless concern.nil?
+          info.scopes.each { |sc| sc.assign_scope_code(sc.params, sc.body, within.last) if sc.scope_owner == "" }
+        end
+        methods = Array.new(0) { "" }
+        methods = ClosureLift.names_in(file, source, true) if concern.nil?
+        concerns.each do |c|
+          next unless info.concern_names.include?(c.concern_name)
+
+          c.class_method_names.each { |name| methods << name }
+          next unless concern.nil?
+
+          ConcernMethods.constants_of(c).each { |name| owners[name] = c.concern_name unless owners.key?(name) }
+        end
+        info.assign_class_names(owners, methods)
+        name_scope_constants(info, owners) if concern.nil?
+        nil
       end
 
       # Every app/models/*.rb under `dir` that defines a class, sorted by

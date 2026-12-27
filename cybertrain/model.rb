@@ -350,11 +350,14 @@ module Cybertrain
     # so `Post.recent.min_views(2).first` chains like any other query. At run
     # time this method does nothing; it exists so the model file loads.
     #
-    # A scope is one line, a `->` lambda with plain or defaulted positional
-    # parameters; any other `scope` line (a multi-line lambda, `lambda do`, a
-    # `proc`, keyword or splat parameters) stops the generator, as does a
-    # scope named like a column, a query method (`where`, `count`, `first`,
-    # ...) or another scope of the model.
+    # The lambda (`->`, `lambda` or `proc`, on one or several lines) takes
+    # positional, keyword, splat and `**options` parameters, each with a name.
+    # Its body reads the class's constants, and a scope whose body answers nil
+    # is the relation it was called on: `scope :by, ->(name) { where(name:
+    # name) if name }`. The generator stops at an object in the lambda's
+    # place, at a block after it, at a body that calls a method of the class
+    # that is no scope, and at a scope named like a column, a query method
+    # (`where`, `count`, `first`, ...) or another scope of the model.
     # @example
     #   scope :published, -> { where(published: true) }
     #   scope :since, ->(time) { where("created_at > ?", time) }

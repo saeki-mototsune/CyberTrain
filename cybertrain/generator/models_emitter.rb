@@ -512,22 +512,28 @@ module Cybertrain
         reader_name(column_name) == column_name ? key : key + ", :" + reader_name(column_name)
       end
 
-      # `def recent = (order(created_at: :desc))`: the scope's parameter
-      # text and body, verbatim; the body runs with the relation as
-      # receiver. The parentheses keep a body holding `;`, `and` or `or`
-      # inside the endless method.
+      # `def recent = (order(created_at: :desc))`: the scope's parameters and
+      # body; the body runs with the relation as receiver. The parentheses
+      # keep a body holding `;`, `and` or `or` inside the endless method. A
+      # body that may answer nil leaves the relation as it is, and one with a
+      # `return` is a method of its own for that.
       def self.scope_relation_method(scope)
         params = scope.params == "" ? "" : "(#{scope.params})"
-        "  def #{scope.name}#{params} = (#{scope.body})\n"
+        return "  def #{scope.name}#{params} = (#{scope.body})\n" unless scope.scope_optional?
+        return "  def #{scope.name}#{params} = ((#{scope.body}) || self)\n" unless scope.scope_returns?
+
+        inner = "#{scope.name.delete_suffix("?").delete_suffix("!")}__scope"
+        args = scope.scope_args == "" ? "" : "(#{scope.scope_args})"
+        "  def #{inner}#{params} = (#{scope.body})\n" \
+          "  def #{scope.name}#{params} = #{inner}#{args} || self\n"
       end
 
-      # `def self.min_views(n) = all.min_views(n)`: the parameter text, and
-      # its names (defaults dropped) passed on.
+      # `def self.min_views(n) = all.min_views(n)`: the parameters, and what
+      # passes them on.
       def self.scope_class_method(scope)
         return "  def self.#{scope.name} = all.#{scope.name}\n" if scope.params == ""
 
-        args = ModelScan.scope_args(scope.params)
-        "  def self.#{scope.name}(#{scope.params}) = all.#{scope.name}(#{args})\n"
+        "  def self.#{scope.name}(#{scope.params}) = all.#{scope.name}(#{scope.scope_args})\n"
       end
 
       def self.emit_relation(model, table, scopes, plans, encrypted, enums = ModelInfo.no_enums, locking = "",

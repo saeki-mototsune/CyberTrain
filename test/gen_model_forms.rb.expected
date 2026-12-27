@@ -1,0 +1,7 @@
+ok   a scope's lambda in every spelling
+ok   a scope's parameters are passed on by the class's method
+ok   a scope over several lines, with a body that may be nil or returns
+ok   a scope reads the class's constants by their full names
+ok   a scope calls the class's methods
+ok   what a scope cannot be is refused by name
+6 tests, 43 assertions, 0 failures

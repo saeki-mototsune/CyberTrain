@@ -2968,20 +2968,12 @@ SCOPE_SHAPE = "app/models/post.rb:3: scope takes a lambda: scope :name, ->(args)
 
 test "a scope that is no lambda with a body raises" do
   [
-    "scope :recent, lambda { order(\"id\") }",
     "scope :recent, lambda do",
-    "scope :recent, proc { order(\"id\") }",
     "scope :recent, :published",
     "scope :recent do",
     "scope :recent",
-    "scope :recent, -> { }",
     "scope :recent, -> { order(\"id\") }; scope :old, -> { order(\"id\") }",
-    "scope :1x, -> { limit(1) }",
-    "scope :recent, ->(*ns) { limit(ns[0]) }",
-    "scope :recent, ->(n:) { limit(n) }",
-    "scope :recent, ->(n, &blk) { limit(n) }",
-    "scope :recent, ->(n, m: 2) { limit(n) }",
-    "scope :recent, ->(n = [1, 2]) { limit(n) }"
+    "scope :1x, -> { limit(1) }"
   ].each do |line|
     assert_equal SCOPE_SHAPE, scope_error(line)
   end
@@ -3042,7 +3034,7 @@ test "a scope local or call inside a method body, or not followed by a Symbol, i
   source = "class Post\n  def search(q)\n    scope = Post.all\n    scope.where(title: q)\n  end\nend\n"
   assert_equal [], Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source).scopes
   # A malformed macro at class level still raises, after a method body too.
-  bad = "class Post\n  def search(q)\n    scope = 1\n  end\n  scope :recent, -> { }\nend\n"
+  bad = "class Post\n  def search(q)\n    scope = 1\n  end\n  scope :recent, :old\nend\n"
   msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", bad) }
   assert_equal "app/models/post.rb:5: scope takes a lambda: scope :name, ->(args) { ... }", msg
 end

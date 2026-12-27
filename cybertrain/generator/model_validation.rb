@@ -596,7 +596,8 @@ module Cybertrain
             check_scope_names(table, info.scopes)
             scopes = no_scopes
             sti_scopes_of(chain, validated, out).each { |sc| scopes << sc }
-            info.scopes.each do |sc|
+            own_scopes = sti_scopes(info, chain, infos, validated.enums)
+            own_scopes.each do |sc|
               scopes.delete_if { |old| old.name == sc.name }
               scopes << sc
             end
@@ -609,7 +610,7 @@ module Cybertrain
             dispatched_view_methods(table, validated.plans, info.view_methods).each do |m|
               own << m unless inherited.include?(m)
             end
-            sub = StiSubclass.new(info.class_name, parent, names, scopes, info.scopes, own)
+            sub = StiSubclass.new(info.class_name, parent, names, scopes, own_scopes, own)
             sub.assign_sti_writers(own_writers(info.class_name, table, infos, validated.plans, validated))
             assign_sti_callbacks(sub, info, validated, infos)
             out.each { |earlier| earlier.add_type_name(info.class_name) if chain.include?(earlier.name) }
@@ -618,6 +619,22 @@ module Cybertrain
           end
         end
         out
+      end
+
+      # The scopes of the subclass info, whose lambdas see the constants and
+      # the class methods of the classes above it.
+      def self.sti_scopes(info, chain, infos, enums)
+        methods = info.class_methods.dup
+        chain.reverse.each do |name|
+          infos.each do |other|
+            next unless other.class_name == name
+
+            ModelScan.name_scope_constants(info, other.constant_owners)
+            other.scopes.each { |sc| methods.delete(sc.name) }
+            other.class_methods.each { |m| methods << m if other.scopes.none? { |sc| sc.name == m } }
+          end
+        end
+        scopes_of(info, methods, enums)
       end
 
       def self.assign_sti_callbacks(sub, info, validated, infos)
@@ -1477,10 +1494,17 @@ module Cybertrain
         Array.new(0) { "" }
       end
 
+      # info's scopes as its Relation runs them (ScopeScan.scopes_of).
+      def self.scopes_of(info, class_methods, enums)
+        ScopeScan.scopes_of(info, class_methods, enums)
+      rescue ArgumentError => e
+        raise ModelScan::Error, e.message
+      end
+
       # The scopes ModelScan found for `class_name` (empty when its
       # app/models file is missing or declares none).
       def self.scopes_for(class_name, infos)
-        infos.each { |info| return info.scopes if info.class_name == class_name }
+        infos.each { |info| return scopes_of(info, info.class_methods, info.enums) if info.class_name == class_name }
         no_scopes
       end
 

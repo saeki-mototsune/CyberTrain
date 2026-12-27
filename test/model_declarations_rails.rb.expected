@@ -1,0 +1,6 @@
+ok   a scope's lambda in every spelling, over several lines, with a default
+ok   a scope whose body answers nil is the relation it is called on
+ok   a scope with next and return
+ok   a scope with keywords, a splat and options, and one that calls others
+ok   the scopes of a concern, of the class above and of an STI subclass read their own constants
+5 tests, 27 assertions, 0 failures
