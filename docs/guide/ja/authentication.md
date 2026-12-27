@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication が Rails 8 と同じくサインインをアプリのコードとして生成。Devise 相当のパスワード再設定、確認、ロック、管理者も。"
-source_sha256: 4b5bc5f5a84bcd3271602caf0e79378c710d97b947001a48919e1999864753c6
+source_sha256: 11a17bd69fa148b4ca5372887c998537b3e55ff9a3a80c21930c18222687917c
 ---
 # 認証
 
@@ -127,7 +127,7 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 
 `/account/edit`（nav の "Account"）は、現在のパスワードがあるときに限ってアドレスかパスワードを変更し、パスワードがあるときに限ってアカウントを（そのセッションとともに 1 つのトランザクションで）削除します。新しいパスワードはそのユーザーのすべてのセッションを終わらせ、このブラウザーを元の「ログインしたまま」の状態で再びサインインさせます。アカウントの変更と削除は（したがって現在のパスワードの間違いも）、クライアントのアドレスごととユーザーごとに 3 分間で 10 回までに制限され、現在のパスワードの間違いはロックアウトには数えられません。
 
-`cybertrain generate agent_tokens` を実行してあれば、このページからユーザーのアクセストークンに移れます。新しいパスワードはそのトークンも終わらせます（[AI エージェントとほかのプログラム](agents.md#tokens)）。
+パッケージ cybertrain-agent の `cybertrain generate agent_tokens` を実行してあれば、このページからユーザーのアクセストークンに移れます。新しいパスワードはそのトークンも終わらせます（[AI エージェントとほかのプログラム](agents.md#tokens)）。`generate authentication --force` は、そのための行を残します。
 
 ## 管理者ユーザーとジョブページ
 

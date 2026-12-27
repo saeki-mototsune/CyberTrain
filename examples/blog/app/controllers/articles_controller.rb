@@ -105,7 +105,7 @@ class ArticlesController < ApplicationController
   private
 
   def set_article
-    @article = Article.find(params.expect(:id))
+    @article = Article.find(params[:id])
   end
 
   def article_params

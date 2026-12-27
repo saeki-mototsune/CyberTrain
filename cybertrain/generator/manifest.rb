@@ -8,7 +8,7 @@ require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/task_scan"
 require "cybertrain/generator/mailer_preview_scan"
 require "cybertrain/generator/mailbox_scan"
-require "cybertrain/generator/routes_dsl"
+require "cybertrain/generator/extension"
 
 module Cybertrain
   module Gen
@@ -20,7 +20,7 @@ module Cybertrain
     # (application_job first) with their generated half (gen/jobs.rb),
     # mailers (app/mailers, application_mailer first, then gen/mailers.rb
     # when there is a mailer class) and controllers (application_controller
-    # first), then gen/concerns.rb, gen/agent.rb when a route has `agent:`,
+    # first), then gen/concerns.rb, what the extensions load (Extension)
     # and last the tasks, gen/tasks/*.rb
     # (TaskScan: lib/tasks/*.rake, rewritten), which may call any of them.
     # The concerns (app/models/concerns, app/controllers/concerns) come
@@ -124,9 +124,8 @@ module Cybertrain
         # Last: it reopens the application's classes (concerns, plan
         # decision 8).
         lines << "concerns"
-        # The tools of the routes a program may call (`agent:`), written
-        # while there is one.
-        lines << "agent" if Cybertrain::Routes.agent_routes?
+        # What the extensions add: their files may name any class above.
+        Extensions.loads(root).each { |file| lines << file }
         # The tasks (lib/tasks/*.rake as gen/tasks/*.rb, TaskScan, D141):
         # their bodies call the models and the jobs.
         TaskScan.rake_files(root).each do |rel|
@@ -158,8 +157,8 @@ module Cybertrain
       end
 
       # The framework files gen/app.rb requires, whatever bin/NAME.rb does:
-      # the jobs' exception classes', the mailer classes' base, the
-      # mailboxes' and the agent routes'.
+      # the jobs' exception classes', the mailer classes' base and the
+      # mailboxes', then what the extensions name.
       # @param root [String]
       # @return [Array<String>]
       def self.framework_specs(root)
@@ -169,7 +168,7 @@ module Cybertrain
         # views and so is not part of cybertrain/mailer (D98).
         out << "cybertrain/mailer/base" if mailer_classes?(root)
         out << "cybertrain/mailbox" if mailbox_classes?(root)
-        out << "cybertrain/agent" if Cybertrain::Routes.agent_routes?
+        Extensions.requires(root).each { |spec| out << spec }
         out
       end
 

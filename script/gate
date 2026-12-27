@@ -26,8 +26,9 @@
 #     script/claude-cloud-setup's SPINEL_GIT is Cybertrain::SPINEL_REPOSITORY's
 #     (that script builds the fork's latest release, so it pins no tag);
 #   * spin.lock of examples/blog and examples/chat pins the framework's version, every
-#     package the framework's spin.lock pins at the same commit, and
-#     cybertrain-hotwire at one commit in both, which spin.toml asks for;
+#     package the framework's spin.lock pins at the same commit, and the
+#     packages the examples alone depend on (EXAMPLE_PACKAGES) at the commit
+#     their spin.toml asks for, one that both have at the same in both;
 #   * script/bump-version --check passes (no test whose snapshot a bump
 #     rewrites by text spells the current VERSION or SPINEL_TAG);
 #   * script/check-reserved-names, check-client-faults, check-core-closure and
@@ -92,6 +93,11 @@ YAML_EXT = %w[.yml .yaml].freeze
 # Files the repository checks read; when none of them is in the set under
 # --staged (a docs-only commit, say), those checks are skipped.
 REPO_INPUTS = %r{\A(cybertrain/|cybertrain\.rb\z|cybertrain\.gemspec\z|(examples/(blog|chat)/)?spin\.(toml|lock)\z|exe/|test/|script/|\.github/workflows/ci\.yml\z|playground/Dockerfile\z|examples/blog/Dockerfile\z)}
+# The examples, and the packages each depends on that the framework does not.
+EXAMPLE_PACKAGES = {
+  "examples/blog" => %w[cybertrain-hotwire cybertrain-agent],
+  "examples/chat" => %w[cybertrain-hotwire]
+}.freeze
 
 $failures = 0
 $started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -344,7 +350,8 @@ else
   lock_tables = ->(file) { File.read(file).split(/^(?=\[)/).drop(1).to_h { |t| [t[/\A\[lock\.(.+)\]/, 1], t.strip] } }
   framework_pins = lock_tables.call("spin.lock")
   lock_problems = []
-  streams_pins = %w[examples/blog examples/chat].map do |app|
+  example_pins = Hash.new { |all, name| all[name] = [] }
+  EXAMPLE_PACKAGES.each do |app, names|
     file = "#{app}/spin.lock"
     unless File.file?(file)
       lock_problems << "#{file} is missing"
@@ -356,14 +363,18 @@ else
     framework_pins.each do |name, table|
       lock_problems << "#{file}: #{name} is not pinned as spin.lock pins it" unless pinned[name] == table
     end
-    streams = pinned["cybertrain-hotwire"].to_s
-    asked = File.read("#{app}/spin.toml")[/^cybertrain-hotwire = .*\bref = "([^"]+)"/, 1]
-    unless !asked.nil? && streams.include?("\nrequested = \"#{asked}\"")
-      lock_problems << "#{file}: cybertrain-hotwire is not locked for the ref #{app}/spin.toml asks for (#{asked.inspect})"
+    names.each do |name|
+      table = pinned[name].to_s
+      asked = File.read("#{app}/spin.toml")[/^#{Regexp.escape(name)} = .*\bref = "([^"]+)"/, 1]
+      unless !asked.nil? && table.include?("\nrequested = \"#{asked}\"")
+        lock_problems << "#{file}: #{name} is not locked for the ref #{app}/spin.toml asks for (#{asked.inspect})"
+      end
+      example_pins[name] << table
     end
-    streams
   end
-  lock_problems << "the examples pin cybertrain-hotwire at different commits" if streams_pins.compact.uniq.size > 1
+  example_pins.each do |name, tables|
+    lock_problems << "the examples pin #{name} at different commits" if tables.uniq.size > 1
+  end
   lock_problems.empty? ? ok("the examples lock the framework's packages") : fail!("the examples' spin.lock", lock_problems)
 
   # script/bump-version rewrites the snapshots of a few tests by text; a test
@@ -515,23 +526,39 @@ else
             (snaps - tests).map { |s| "#{s}.rb.expected has no #{File.basename(s)}.rb" }
   orphans.empty? ? ok("every test has its snapshot", "#{tests.size} tests") : fail!("test snapshots", orphans)
 
+  # What the examples run on under CRuby: the -I flags of the directories
+  # `spin flags` would name, found as `cybertrain test` finds them where there
+  # is no spin (Cybertrain::CLI::Packages), or why they are not known.
+  example_flags = EXAMPLE_PACKAGES.keys.to_h do |app|
+    found, status = Open3.capture2e("ruby", "-E", "UTF-8", "-I", ROOT, "-e", <<~'RB', File.join(ROOT, app))
+      require "cybertrain/cli/packages"
+      found = Cybertrain::CLI::Packages.resolve(ARGV[0], true)
+      abort found.problem unless found.problem.empty?
+      puts found.dirs
+    RB
+    [app, [status.success?, found.lines.map(&:chomp)]]
+  end
+  run_example = lambda do |app, *command|
+    known, found = example_flags[app]
+    next [found.join("\n"), false] unless known
+
+    out, status = Open3.capture2e("ruby", "-E", "UTF-8", *found.flat_map { |dir| ["-I", dir] }, *command, chdir: File.join(ROOT, app))
+    [out, status.success?]
+  end
+
   # The generator runs under CRuby as it does compiled: --check writes
   # nothing and exits 1 when a generated file would change.
-  %w[examples/blog examples/chat].each do |app|
-    gen_out, gen_status = Open3.capture2e("ruby", "-E", "UTF-8", "-I", ROOT, "-I", ".", "bin/gen.rb", "--check", chdir: File.join(ROOT, app))
-    gen_status.success? ? ok("gen under CRuby leaves #{app} unchanged") : fail!("gen under CRuby changes #{app}", gen_out.lines.first(10).map(&:chomp))
+  EXAMPLE_PACKAGES.each_key do |app|
+    out, fresh = run_example.call(app, "bin/gen.rb", "--check")
+    fresh ? ok("gen under CRuby leaves #{app} unchanged") : fail!("gen under CRuby changes #{app}", out.lines.first(10).map(&:chomp))
   end
 
   # The rules of `cybertrain check` find nothing in the examples, warnings
   # included: a finding there is a false one, or a fault of the example.
-  packages = [["ruby", "script/spinel_http_path.rb"], ["ruby", "script/spin_package_path.rb", "spinel-telemetry"],
-              ["ruby", "script/spin_package_path.rb", "cybertrain-hotwire"]]
-             .flat_map { |command| ["-I", Open3.capture2(*command)[0].strip] }
-  %w[examples/blog examples/chat].each do |app|
-    found, status = Open3.capture2e("ruby", "-E", "UTF-8", "-I", ROOT, *packages, "-I", ".", File.join(ROOT, "cybertrain/check.rb"), "--strict",
-                                    chdir: File.join(ROOT, app))
-    clean = status.success? && found.empty?
-    clean ? ok("cybertrain check finds nothing in #{app}") : fail!("cybertrain check in #{app}", found.lines.first(10).map(&:chomp))
+  EXAMPLE_PACKAGES.each_key do |app|
+    out, passed = run_example.call(app, File.join(ROOT, "cybertrain/check.rb"), "--strict")
+    clean = passed && out.empty?
+    clean ? ok("cybertrain check finds nothing in #{app}") : fail!("cybertrain check in #{app}", out.lines.first(10).map(&:chomp))
   end
 end
 

@@ -9,13 +9,13 @@ require_relative "support/schema_tables"
 # second, find_or_create_by! and create_or_find_by where the insert really
 # loses to a unique index, first_or_create, destroy_by, touch_all, the forms
 # of update_all and upsert, batches and sanitize_sql, on the checked-in
-# gen/models files of test/fixtures/gen_joins and gen_agent (an enum, a json
+# gen/models files of test/fixtures/gen_joins and gen_events (an enum, a json
 # column, a datetime, timestamps). SQLite is FFI, so the snapshot comes from
 # the compiled binary (spikes/NOTES.md rule 23).
 # cybertrain-test: standalone -- it loads the models of two fixtures, whose classes other tests define too (D143)
 require_relative "fixtures/gen_joins/db/schema"
 WRITE_FILM_TABLES = SchemaTables.create_sql(Cybertrain::Schema.current)
-require_relative "fixtures/gen_agent/db/schema"
+require_relative "fixtures/gen_events/db/schema"
 WRITE_EVENT_TABLES = SchemaTables.create_sql(Cybertrain::Schema.current)
 require_relative "fixtures/gen_joins/gen/models/casting"
 require_relative "fixtures/gen_joins/gen/models/critic"
@@ -31,18 +31,18 @@ require_relative "fixtures/gen_joins/app/models/film"
 require_relative "fixtures/gen_joins/app/models/genre"
 require_relative "fixtures/gen_joins/app/models/poster"
 require_relative "fixtures/gen_joins/app/models/studio"
-require_relative "fixtures/gen_agent/gen/models/badge"
-require_relative "fixtures/gen_agent/gen/models/event"
-require_relative "fixtures/gen_agent/gen/models/slot"
-require_relative "fixtures/gen_agent/gen/models/venue"
-require_relative "fixtures/gen_agent/gen/models/article"
-require_relative "fixtures/gen_agent/gen/models/comment"
-require_relative "fixtures/gen_agent/app/models/badge"
-require_relative "fixtures/gen_agent/app/models/event"
-require_relative "fixtures/gen_agent/app/models/slot"
-require_relative "fixtures/gen_agent/app/models/venue"
-require_relative "fixtures/gen_agent/app/models/article"
-require_relative "fixtures/gen_agent/app/models/comment"
+require_relative "fixtures/gen_events/gen/models/badge"
+require_relative "fixtures/gen_events/gen/models/event"
+require_relative "fixtures/gen_events/gen/models/slot"
+require_relative "fixtures/gen_events/gen/models/venue"
+require_relative "fixtures/gen_events/gen/models/article"
+require_relative "fixtures/gen_events/gen/models/comment"
+require_relative "fixtures/gen_events/app/models/badge"
+require_relative "fixtures/gen_events/app/models/event"
+require_relative "fixtures/gen_events/app/models/slot"
+require_relative "fixtures/gen_events/app/models/venue"
+require_relative "fixtures/gen_events/app/models/article"
+require_relative "fixtures/gen_events/app/models/comment"
 
 # The warnings about an order that a walk in batches leaves out.
 LOG = StringIO.new

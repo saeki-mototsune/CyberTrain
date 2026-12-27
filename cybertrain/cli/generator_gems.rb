@@ -144,6 +144,9 @@ module Cybertrain
         if named.empty?
           # A package that is not locked yet may be the one that has it.
           unread = problem == "" ? "" : "; not every package could be read: #{problem}"
+          missing = FeatureCatalog.missing_generator_message(name)
+          raise InvalidArgument, "#{missing}#{unread}" unless missing.empty?
+
           raise InvalidArgument, "no generator #{name}: neither cybertrain, a package in this application's " \
                                  "spin.toml nor an installed gem has one " \
                                  "(cybertrain generate --help lists them)#{unread}"

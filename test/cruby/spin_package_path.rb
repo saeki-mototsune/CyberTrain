@@ -80,15 +80,16 @@ test "spin and git run with every repository-naming GIT_* variable unset" do
 end
 
 test "a package the examples alone depend on is the one the blog locks, found by a file it holds" do
-  Dir.mktmpdir("spin-package-path") do |dir|
-    name = "cybertrain-hotwire"
-    assert_equal File.join(SpinPackagePath::ROOT, "examples/blog"), SpinPackagePath.home(name)
-    assert_equal SpinPackagePath::ROOT, File.expand_path(SpinPackagePath.home("spinel-http"))
-    assert_equal "spinel-http.rb", SpinPackagePath.entry("spinel-http")
-    # A checkout that holds the entry is taken as it is, without a fetch.
-    FileUtils.mkdir_p(File.join(dir, File.dirname(SpinPackagePath.entry(name))))
-    File.write(File.join(dir, SpinPackagePath.entry(name)), "")
-    assert_equal dir, SpinPackagePath.fetch("file:///nowhere", "0" * 40, dir, name)
+  assert_equal SpinPackagePath::ROOT, File.expand_path(SpinPackagePath.home("spinel-http"))
+  assert_equal "spinel-http.rb", SpinPackagePath.entry("spinel-http")
+  %w[cybertrain-hotwire cybertrain-agent].each do |name|
+    Dir.mktmpdir("spin-package-path") do |dir|
+      assert_equal File.join(SpinPackagePath::ROOT, "examples/blog"), SpinPackagePath.home(name)
+      # A checkout that holds the entry is taken as it is, without a fetch.
+      FileUtils.mkdir_p(File.join(dir, File.dirname(SpinPackagePath.entry(name))))
+      File.write(File.join(dir, SpinPackagePath.entry(name)), "")
+      assert_equal dir, SpinPackagePath.fetch("file:///nowhere", "0" * 40, dir, name)
+    end
   end
 end
 

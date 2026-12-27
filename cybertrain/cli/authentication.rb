@@ -45,8 +45,8 @@
 # ApplicationController (LEGACY_APPLICATION_CONTROLLER_BLOCKS) becomes
 # `include Authentication` the same way, --force replacing it only as 0.4
 # wrote it, and the jobs page's route follows it. In an application with
-# agent tokens (`generate agent_tokens`, cli/agent_tokens.rb) the files
-# keep the lines that generator added (AgentTokenEdits).
+# agent tokens (`generate agent_tokens`, of the package cybertrain-agent)
+# the files keep the lines that generator added (AgentTokenEdits).
 #
 # Every word the screens show goes through t(): lazy keys
 # (`t(".title")`, sessions.new.title) in the views and the actions,

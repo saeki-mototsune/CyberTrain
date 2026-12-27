@@ -17,7 +17,12 @@ You need an application with `cybertrain generate authentication`
 of articles, whose `Article` requires a title and a body of ten characters or
 more.
 
+Agent access is the spin package
+[cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent). Add it
+to the application and run the generator it brings:
+
 ```shell terminal — blog/
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0
 cybertrain generate agent_tokens
 ```
 
@@ -65,7 +70,12 @@ agent](#connecting-an-ai-agent).
   password. Comments in the accounts and passwords controllers and in
   `lib/tasks/user.rake` say so too.
 - `require "cybertrain/agent"` in `bin/<app>.rb` and `bin/db.rb`
-  ([Subsystems](how-it-works.md#subsystems)), and tests.
+  ([Subsystems](how-it-works.md#subsystems)). `require "cybertrain"` and
+  `require "cybertrain/mysql"` do not load it, so the line is needed beside
+  them too.
+- `require "cybertrain/generator/agent"` in `bin/gen.rb`, with which `spin run
+  gen` writes `gen/agent.rb` from the routes that have `agent:`.
+- Tests.
 
 Run it again and nothing changes. A file you edited is left alone and its diff
 printed, unless you give `--force`. When the concern or the `User` model has
@@ -197,6 +207,19 @@ Only the actions opened with `agent:` are read. These are the usual cases:
 | a `permit` in a `before_action`, or two methods away | in the action, or in a method it calls itself |
 
 An action that cannot be written so stays closed: leave it out of `agent:`.
+
+gen also stops at an `agent:` route when `bin/gen.rb` lacks the package's line,
+and at that line when the application does not have the package. Nothing is
+written then, and each message has the command that adds the package:
+
+```text
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+```
+
+The second comes from `cybertrain gen` and `cybertrain check`. `spin run gen`
+compiles `bin/gen.rb` first, and the compiler stops with `cannot load such file
+-- cybertrain/generator/agent`.
 
 ## What a program gets back
 
@@ -375,7 +398,7 @@ console.log(made.isError, made.structuredContent);
 await client.close();
 ```
 
-CyberTrain's own tests call an application with this SDK, and Claude Code has
+The package's own tests call an application with this SDK, and Claude Code has
 been tried by hand. The formats for Cursor and VS Code come from their
 documentation in December 2026.
 
@@ -570,6 +593,7 @@ so serve the application over https.
 | You see | Look at |
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | The generator has not run, or `app/models/agent_token.rb` or `agent_event.rb` is gone |
+| `config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, ...` | The package or its line is missing ([What gen refuses](#what-gen-refuses)) |
 | 401 `The access token is not valid` | The token expired, was revoked or went with an old password: `./blog agent_token:list EMAIL`. Some proxies drop the `Authorization` header |
 | 401 `An access token is required` at `/mcp` | The client sent no `Authorization` header. When its configuration names a variable, the variable was not set where the client started |
 | 403 `This Origin may not use the MCP server` | The client runs in a web page whose host is not in `CYBERTRAIN_HOSTS` |

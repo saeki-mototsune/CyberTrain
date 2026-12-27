@@ -357,9 +357,10 @@ NAME_HOMES = {
   "permit" => %w[cybertrain/params.rb],
   # Cache.read (a String or nil), BlobStore.read (a binary String),
   # PublicFiles.read (a String), Gen::ImportmapReader.read (the pins, an Array, run only by gen) and
-  # Gen::PermitScan.read (a PermitSet, likewise): all module functions called on their module, never on a shared receiver.
+  # the package cybertrain-agent's Gen::PermitScan.read (a PermitSet, likewise): all module functions called on their module,
+  # never on a shared receiver.
   "read" => %w[cybertrain/cache.rb cybertrain/blob_store.rb cybertrain/generator/importmap_reader.rb
-                cybertrain/generator/permit_scan.rb cybertrain/public_files.rb],
+                cybertrain/public_files.rb],
   # Assets.install and PublicFiles.install (nil; gen/assets.rb and
   # gen/public.rb call them) and CLI::Toolchain.install
   # (true or false; only in the cybertrain command).
@@ -446,10 +447,10 @@ NAME_HOMES = {
                    cybertrain/cli/mailer.rb cybertrain/cli/task.rb cybertrain/cli/active_storage.rb
                    cybertrain/cli/action_text.rb cybertrain/cli/action_mailbox.rb
                    cybertrain/cli/generator_base.rb cybertrain/csv.rb],
-  # cli/agent_tokens.rb's is the generated AgentToken.issue ([record, token]),
-  # a class method called on its class, as Token.issue is on its module; the
-  # generated application compiles both.
-  "issue" => %w[cybertrain/token.rb cybertrain/cli/agent_tokens.rb],
+  # AgentToken.issue ([record, token]), which the package cybertrain-agent's
+  # generator writes into an application, is a class method called on its
+  # class, as Token.issue is on its module; the application compiles both.
+  "issue" => %w[cybertrain/token.rb],
   "generate_with_result" => %w[cybertrain/cli/authentication.rb],
   # The Turbo Stream actions are the package cybertrain-hotwire's: Turbo.x
   # (SafeString), TurboStreams#x (SafeString, the controller's builder), so

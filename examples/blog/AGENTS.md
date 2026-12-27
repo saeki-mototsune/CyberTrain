@@ -99,8 +99,11 @@ compiled binary serves it; its background build logs to
   helpers in `test/support/`.
 - `config/locales/`: English and Japanese; a new text goes into
   both dictionaries.
-- `spin.toml`, `spin.lock`: the framework, the checkout at `../..`, and
-  `cybertrain-hotwire`, the package that holds the Turbo Streams.
+- `spin.toml`, `spin.lock`: the framework, the checkout at `../..`,
+  `cybertrain-hotwire`, the package that holds the Turbo Streams, and
+  `cybertrain-agent`, the one that holds the access of programs.
+  `bin/gen.rb` requires `cybertrain/generator/agent` from it: without
+  that line gen refuses the `agent:` routes.
 
 ## Ruby that Spinel compiles
 
@@ -211,8 +214,9 @@ else is an error naming the template and line.
 ## Subsystems
 
 The blog uses every subsystem, so `bin/blog.rb` and `bin/db.rb`
-require `cybertrain`, which loads all of the framework's own, and
-`cybertrain/streams`, from the package `cybertrain-hotwire`; do not
+require `cybertrain`, which loads all of the framework's own,
+`cybertrain/streams`, from the package `cybertrain-hotwire`, and
+`cybertrain/agent`, from `cybertrain-agent`; do not
 narrow the first to `cybertrain/core`. An application made by `cybertrain new` requires
 `cybertrain/core` instead, and then a feature outside the core needs its
 line in **both** files, written literally there (gen reads them as
@@ -226,6 +230,7 @@ text):
 - `require "cybertrain/cache"`: `Cybertrain::Cache`
 - `require "cybertrain/rate_limit"`: `rate_limit` in controllers
 - `require "cybertrain/agent"`: tokens with which programs act for users (`cybertrain generate agent_tokens`)
+  (the package `cybertrain-agent`, a line in `spin.toml`)
 - `require "cybertrain/telemetry"`: error reports to a collector (in `bin/blog.rb` only)
 
 The generators add the lines their code needs. The blog also requires

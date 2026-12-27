@@ -17,17 +17,34 @@ require_relative "support/file_tree"
 # through FFI, so its snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
 #
-# A boot that is refused exits 1 (fail_boot), so the telemetry DSN case runs
-# this program again as a child (as test/boot_encryption.rb does) and reads
-# its stdout and exit status.
+# A boot that is refused exits 1 (fail_boot), so the telemetry DSN case and
+# the case of a subsystem that refuses the routes run this program again as a
+# child (as test/boot_encryption.rb does) and read its stdout and exit status.
 CHILD_FLAG = "CYBERTRAIN_FEATURES_CORE_CHILD"
+
+# Refuses an application whose agent_path is a route's, as the package
+# cybertrain-agent does. Only the child registers it.
+class FeaturesCoreRoutesFeature < Cybertrain::Feature
+  def feature_name
+    "routes_test"
+  end
+
+  def feature_route_problem(router, config)
+    router.routes.any? { |route| route.path_pattern == config.agent_path } ? "agent_path is a route's" : ""
+  end
+end
+
 if ENV[CHILD_FLAG] == "1"
   conf = Cybertrain::Config.new
   conf.database_path = ":memory:"
   conf.secret_key_base = "features-core-secret"
   conf.log_level = :none
   conf.telemetry_dsn = ENV["CT_TEST_DSN"].to_s
-  Cybertrain::Application.new(router: Cybertrain::Router.new, url_resolver: ->(name, args, options) { "/" }, name: "shop",
+  conf.agent_path = "/mcp"
+  Cybertrain::Features.register_feature(FeaturesCoreRoutesFeature.new)
+  child_router = Cybertrain::Router.new
+  child_router.get(ENV["CT_TEST_ROUTE"].to_s) { |ctx| ctx.response.body = "" }
+  Cybertrain::Application.new(router: child_router, url_resolver: ->(name, args, options) { "/" }, name: "shop",
                               config: conf).boot
   puts "booted"
   exit(0)
@@ -147,12 +164,13 @@ test "an unknown word is still unknown" do
   assert_equal 1, run(["nosuch"])
 end
 
-# Runs this program as the child above with `dsn` assigned; [exit status,
-# stdout]. The child's own working directory is this one (TMP).
-def boot_child(dsn)
+# Runs this program as the child above with `dsn` assigned and `route`
+# drawn; [exit status, stdout]. The child's own working directory is this one (TMP).
+def boot_child(dsn, route = "/")
   out_path = File.join(TMP, "child-stdout.log")
   ENV[CHILD_FLAG] = "1"
   ENV["CT_TEST_DSN"] = dsn
+  ENV["CT_TEST_ROUTE"] = route
   pid = 0
   if RUBY_ENGINE == "ruby"
     pid = Process.spawn("ruby", "-I", ROOT_DIR, PROGRAM, out: out_path)
@@ -161,6 +179,7 @@ def boot_child(dsn)
   end
   ENV.delete(CHILD_FLAG)
   ENV.delete("CT_TEST_DSN")
+  ENV.delete("CT_TEST_ROUTE")
   status = Process.waitpid2(pid)[1].exitstatus.to_i
   text = File.read(out_path)
   File.delete(out_path)
@@ -177,6 +196,10 @@ test "a telemetry DSN without the sender's line refuses boot, naming the line" d
             "add require \"cybertrain/telemetry\" to bin/shop.rb\n"
   assert_equal ["1", message], boot_child("https://k@h/1")
   assert_equal ["0", "booted\n"], boot_child("")
+end
+
+test "a subsystem that refuses the routes refuses boot" do
+  assert_equal ["1", "error: agent_path is a route's\n"], boot_child("", "/mcp")
 end
 
 Cybertrain::Test.run!

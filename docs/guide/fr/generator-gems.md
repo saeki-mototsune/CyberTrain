@@ -1,5 +1,5 @@
 ---
-source_sha256: 65a49d00e20a3b0a12b74aa50ef1296fe76e2b87a151a6de2805aba56be22a92
+source_sha256: 818ac638c97d961330fbbedb3d1f1e05c52daf26387a000f533d6375c7f7cb70
 description: "Écrire un gem qui ajoute un générateur à cybertrain generate, et l’associer à un paquet spin : le nom de fichier qui l’enregistre, la classe de base, les versions prises en charge et la façon dont il est trouvé."
 ---
 # Générateurs venant de gems
@@ -132,6 +132,7 @@ Le fichier généré qui utilise le paquet le requiert. `add_package` ne fait qu
 | `add_route(source)` | une ligne ou un bloc en tête de `config/routes.rb`, sauf si c’est déjà là |
 | `add_package(name, git:, ref:)` | une dépendance dans `spin.toml`, sauf si le nom y est&nbsp;; aussi `version:` ou `path:` |
 | `add_subsystem(feature)` | `require "cybertrain/jobs"` et semblables dans `bin/<app>.rb` et `bin/db.rb` |
+| `add_gen_extension(spec)` | `require "cybertrain/generator/payments"` et semblables dans `bin/gen.rb`, pour un paquet qui ajoute à ce qu’écrit `spin run gen` |
 | `file_name(name)`, `class_name(name)` | `line_item` et `LineItem` à partir de l’une ou l’autre forme&nbsp;; tout le reste est refusé |
 | `refuse(message)` | s’arrête avec `error: message` et le statut de sortie 1 |
 

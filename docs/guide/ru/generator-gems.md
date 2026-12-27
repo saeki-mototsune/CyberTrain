@@ -1,5 +1,5 @@
 ---
-source_sha256: 65a49d00e20a3b0a12b74aa50ef1296fe76e2b87a151a6de2805aba56be22a92
+source_sha256: 818ac638c97d961330fbbedb3d1f1e05c52daf26387a000f533d6375c7f7cb70
 description: "Как написать гем, который добавляет генератор в cybertrain generate, и дополнить его пакетом spin: имя файла для регистрации, базовый класс, поддерживаемые версии и способ поиска."
 ---
 # Генераторы из гемов
@@ -132,6 +132,7 @@ end
 | `add_route(source)` | строка или блок в начале `config/routes.rb`, если их там ещё нет |
 | `add_package(name, git:, ref:)` | зависимость в `spin.toml`, если такого имени там нет; также `version:` или `path:` |
 | `add_subsystem(feature)` | `require "cybertrain/jobs"` и подобные строки в `bin/<app>.rb` и `bin/db.rb` |
+| `add_gen_extension(spec)` | `require "cybertrain/generator/payments"` и подобные строки в `bin/gen.rb`, для пакета, который дополняет то, что пишет `spin run gen` |
 | `file_name(name)`, `class_name(name)` | `line_item` и `LineItem` из любой из двух форм; всё остальное отклоняется |
 | `refuse(message)` | останавливает команду с `error: message` и кодом завершения 1 |
 

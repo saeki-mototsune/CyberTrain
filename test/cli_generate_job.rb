@@ -120,6 +120,76 @@ test "an app that requires \"cybertrain\" gets the line of a package's subsystem
   assert_equal added, File.read("mall/bin/mall.rb")
 end
 
+test "the agent access is a package's too: its line stands beside require \"cybertrain\"" do
+  Cybertrain::CLI::Templates.add_requires("mall", ["cybertrain/agent"])
+  ["mall/bin/mall.rb", "mall/bin/db.rb"].each do |path|
+    assert_equal 1, File.read(path).split("\n").count { |l| l.start_with?("require \"cybertrain/agent\"") }
+  end
+end
+
+GEN_LINE = "require \"cybertrain/generator/agent\""
+
+def with_gen_line(text) = Cybertrain::CLI::Templates.with_gen_extension(text, "cybertrain/generator/agent")
+
+test "an extension's line stands in bin/gen.rb after the generator's, once" do
+  add = lambda { Cybertrain::CLI::Templates.add_gen_extension("mall", "cybertrain/generator/agent") }
+  before = File.read("mall/bin/gen.rb")
+  assert_equal 1, before.scan("require \"cybertrain/generator\"\nrequire_relative \"../config/routes\"\n").size
+  assert_nil add.call
+  added = File.read("mall/bin/gen.rb")
+  assert_equal before.sub("require_relative", "#{GEN_LINE}\nrequire_relative"), added
+  assert_nil add.call
+  assert_equal added, File.read("mall/bin/gen.rb")
+  # One more extension comes after it: gen asks them in the order of the lines.
+  Cybertrain::CLI::Templates.add_gen_extension("mall", "cybertrain/generator/other")
+  assert_equal added.sub("#{GEN_LINE}\n", "#{GEN_LINE}\nrequire \"cybertrain/generator/other\"\n"), File.read("mall/bin/gen.rb")
+end
+
+test "a line in bin/gen.rb counts in either quote and with parentheses, not in a comment or a text" do
+  head = "require 'cybertrain/generator'\n"
+  tail = "require_relative \"../config/routes\"\n"
+  ["require 'cybertrain/generator/agent'", "require(\"cybertrain/generator/agent\")", "#{GEN_LINE} # agents"].each do |line|
+    text = "#{head}#{line}\n#{tail}"
+    assert_equal text, with_gen_line(text)
+  end
+  assert_equal "#{head}#{GEN_LINE}\n# #{GEN_LINE}\n#{tail}", with_gen_line("#{head}# #{GEN_LINE}\n#{tail}")
+  help = "HELP = <<~TEXT\n  #{GEN_LINE}\nTEXT\n"
+  assert_equal "#{head}#{GEN_LINE}\n#{tail}#{help}", with_gen_line("#{head}#{tail}#{help}")
+  # Without the generator's own line there is no place but the first.
+  assert_equal "#{GEN_LINE}\n#{tail}", with_gen_line(tail)
+end
+
+test "an extension's line stands with the generator's, not where another line of the framework is" do
+  tail = "require_relative \"../config/routes\"\n"
+  head = "require \"cybertrain/generator\"\n"
+  optional = "begin\n  require \"cybertrain/generator/other\"\nrescue LoadError\n  nil\nend\n"
+  assert_equal "#{head}#{GEN_LINE}\n#{optional}#{tail}", with_gen_line(head + optional + tail)
+  assert_equal "#{head}#{GEN_LINE}\n#{tail}require \"cybertrain/schema\"\n", with_gen_line("#{head}#{tail}require \"cybertrain/schema\"\n")
+  # Those that follow it stay above, a comment or a blank line between them or not.
+  followed = "#{head}require \"json\"\n\n# The payments' part.\nrequire('cybertrain/generator/other')\n"
+  assert_equal "#{followed}#{GEN_LINE}\n\n#{optional}#{tail}", with_gen_line("#{followed}\n#{optional}#{tail}")
+  # Without the generator's line an indented one is no place either.
+  assert_equal "#{GEN_LINE}\n#{optional}#{tail}", with_gen_line(optional + tail)
+end
+
+test "without the generator's line the extension's stays below a shebang and the magic comments" do
+  tail = "require_relative \"../config/routes\"\n"
+  ["#!/usr/bin/env ruby\n", "# frozen_string_literal: true\n", "#!/usr/bin/env ruby\n# frozen_string_literal: true\n",
+   "# -*- coding: utf-8 -*-\n", "# The shop's gen.\n\n# encoding: UTF-8\n# frozen-string-literal: true\n"].each do |head|
+    assert_equal "#{head}#{GEN_LINE}\n#{tail}", with_gen_line(head + tail)
+  end
+  # Another comment stays with the code below it, and one further down is no magic comment.
+  about = "# The routes.\n#{tail}# frozen_string_literal: true\n"
+  assert_equal "#!/usr/bin/env ruby\n#{GEN_LINE}\n#{about}", with_gen_line("#!/usr/bin/env ruby\n#{about}")
+  assert_equal "# frozen_string_literal: true\n#{GEN_LINE}\n", with_gen_line("# frozen_string_literal: true\n")
+end
+
+test "without bin/gen.rb the line to add is printed, and nothing is written" do
+  File.delete("mall/bin/gen.rb")
+  assert_nil Cybertrain::CLI::Templates.add_gen_extension("mall", "cybertrain/generator/agent")
+  refute File.exist?("mall/bin/gen.rb")
+end
+
 test "a name given as the class name is not doubled: SendDigestJob is send_digest_job.rb" do
   assert_equal 0, generate(["SendDigestJob"])
   refute File.exist?("shop/app/jobs/send_digest_job_job.rb")

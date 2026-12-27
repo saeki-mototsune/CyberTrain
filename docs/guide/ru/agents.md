@@ -1,6 +1,6 @@
 ---
 description: "ИИ-агенты и другие программы вызывают готовые действия приложения от имени пользователя: agent: true в маршруте, токен на программу, MCP, OpenAPI и журнал."
-source_sha256: 397e9f36258ea646bf1cf4524da7df8fbad66d1f6f54fd94302fb3aa21c56883
+source_sha256: 430699757838a79e7d600b0fe1d3e1812f0ea5a232f7b4c64871aa9b5f133797
 ---
 # ИИ-агенты и другие программы
 
@@ -17,7 +17,12 @@ source_sha256: 397e9f36258ea646bf1cf4524da7df8fbad66d1f6f54fd94302fb3aa21c56883
 ([Аутентификация](authentication.md)). В примере это блог со скаффолдом
 статей, где `Article` требует заголовок и текст не короче десяти символов.
 
+Доступ для агентов — это пакет spin
+[cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent). Добавьте
+его в приложение и запустите генератор, который в нём есть:
+
 ```shell терминал — blog/
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0
 cybertrain generate agent_tokens
 ```
 
@@ -65,7 +70,12 @@ Claude Code или другому агенту, рассказывает раз�
   вместе с паролем. Об этом говорят и комментарии в контроллерах учётной
   записи и паролей и в `lib/tasks/user.rake`.
 - `require "cybertrain/agent"` в `bin/<app>.rb` и `bin/db.rb`
-  ([Подсистемы](how-it-works.md#subsystems)) и тесты.
+  ([Подсистемы](how-it-works.md#subsystems)). `require "cybertrain"` и
+  `require "cybertrain/mysql"` эту подсистему не загружают, поэтому строка нужна
+  и рядом с ними.
+- `require "cybertrain/generator/agent"` в `bin/gen.rb`: с этой строкой
+  `spin run gen` пишет `gen/agent.rb` по маршрутам, у которых есть `agent:`.
+- Тесты.
 
 Повторный запуск ничего не меняет. Отредактированный вами файл остаётся как
 есть, а его diff печатается, если не указан `--force`. Когда в concern или в
@@ -202,6 +212,19 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 
 Действие, которое так не записать, остаётся закрытым: не указывайте его в
 `agent:`.
+
+gen останавливается и на маршруте с `agent:`, когда в `bin/gen.rb` нет строки
+пакета, и на самой этой строке, когда в приложении нет пакета. При этом ничего
+не записывается, а каждое сообщение содержит команду, которая добавляет пакет:
+
+```text
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+```
+
+Второе печатают `cybertrain gen` и `cybertrain check`. `spin run gen` сначала
+компилирует `bin/gen.rb`, и компилятор останавливается с сообщением
+`cannot load such file -- cybertrain/generator/agent`.
 
 ## Что программа получает
 
@@ -381,7 +404,7 @@ console.log(made.isError, made.structuredContent);
 await client.close();
 ```
 
-Собственные тесты CyberTrain вызывают приложение через этот SDK, а подключение
+Собственные тесты пакета вызывают приложение через этот SDK, а подключение
 Claude Code проверено вручную. Форматы для Cursor и VS Code взяты из их
 документации по состоянию на декабрь 2026 года.
 
@@ -580,6 +603,7 @@ $ curl -s http://127.0.0.1:3000/openapi.json -H "Authorization: Bearer $TOKEN"
 | Что вы видите | Что проверить |
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | Генератор не запускался, или пропал `app/models/agent_token.rb` либо `agent_event.rb` |
+| `config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, ...` | Нет пакета или его строки ([Что gen отклоняет](#what-gen-refuses)) |
 | 401 `The access token is not valid` | Токен истёк, отозван или ушёл вместе со старым паролем: `./blog agent_token:list EMAIL`. Некоторые прокси отбрасывают заголовок `Authorization` |
 | 401 `An access token is required` на `/mcp` | Клиент не послал заголовок `Authorization`. Если в его настройках указана переменная, она не была задана там, где клиент запущен |
 | 403 `This Origin may not use the MCP server` | Клиент работает на веб-странице, хоста которой нет в `CYBERTRAIN_HOSTS` |

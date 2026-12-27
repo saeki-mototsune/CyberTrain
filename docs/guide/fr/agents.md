@@ -1,6 +1,6 @@
 ---
 description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, MCP, OpenAPI et un journal."
-source_sha256: 397e9f36258ea646bf1cf4524da7df8fbad66d1f6f54fd94302fb3aa21c56883
+source_sha256: 430699757838a79e7d600b0fe1d3e1812f0ea5a232f7b4c64871aa9b5f133797
 ---
 # Agents IA et autres programmes
 
@@ -18,7 +18,12 @@ Il vous faut une application avec `cybertrain generate authentication`
 scaffold d’articles, dont `Article` exige un titre et un texte d’au moins dix
 caractères.
 
+L’accès des agents est le paquet spin
+[cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent). Ajoutez-le
+à l’application et lancez le générateur qu’il apporte&nbsp;:
+
 ```shell terminal — blog/
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0
 cybertrain generate agent_tokens
 ```
 
@@ -67,7 +72,12 @@ agent IA](#connecting-an-ai-agent).
   utilisateur avec son mot de passe. Des commentaires dans les contrôleurs du
   compte et des mots de passe et dans `lib/tasks/user.rake` le disent aussi.
 - `require "cybertrain/agent"` dans `bin/<app>.rb` et `bin/db.rb`
-  ([Sous-systèmes](how-it-works.md#subsystems)), et des tests.
+  ([Sous-systèmes](how-it-works.md#subsystems)). `require "cybertrain"` et
+  `require "cybertrain/mysql"` ne le chargent pas&nbsp;: la ligne est donc
+  nécessaire à côté d’eux aussi.
+- `require "cybertrain/generator/agent"` dans `bin/gen.rb`, avec quoi `spin run
+  gen` écrit `gen/agent.rb` à partir des routes qui ont `agent:`.
+- Des tests.
 
 Relancez-le et rien ne change. Un fichier que vous avez modifié reste tel quel
 et son diff s’affiche, sauf avec `--force`. Quand le concern ou le modèle
@@ -213,6 +223,19 @@ courants&nbsp;:
 
 Une action qui ne peut pas s’écrire ainsi reste fermée&nbsp;: laissez-la hors
 de `agent:`.
+
+gen s’arrête aussi à une route qui a `agent:` quand `bin/gen.rb` n’a pas la ligne
+du paquet, et à cette ligne quand l’application n’a pas le paquet. Rien n’est
+alors écrit, et chaque message donne la commande qui ajoute le paquet&nbsp;:
+
+```text
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+```
+
+Le second vient de `cybertrain gen` et de `cybertrain check`. `spin run gen`
+compile d’abord `bin/gen.rb`, et le compilateur s’arrête sur `cannot load such
+file -- cybertrain/generator/agent`.
 
 ## Ce que reçoit un programme
 
@@ -395,7 +418,7 @@ console.log(made.isError, made.structuredContent);
 await client.close();
 ```
 
-Les tests de CyberTrain appellent une application avec ce SDK, et la connexion
+Les tests du paquet appellent une application avec ce SDK, et la connexion
 de Claude Code a été essayée à la main. Les formats de Cursor et de VS Code
 viennent de leur documentation de décembre 2026.
 
@@ -603,6 +626,7 @@ utilisateur&nbsp;: servez donc l’application en https.
 | Vous voyez | Regardez |
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | Le générateur n’a pas été lancé, ou `app/models/agent_token.rb` ou `agent_event.rb` a disparu |
+| `config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, ...` | Le paquet ou sa ligne manque ([Ce que gen refuse](#what-gen-refuses)) |
 | 401 `The access token is not valid` | Le jeton a expiré, a été révoqué ou est parti avec un ancien mot de passe&nbsp;: `./blog agent_token:list EMAIL`. Certains proxys suppriment l’en-tête `Authorization` |
 | Un 401 `An access token is required` sur `/mcp` | Le client n’a pas envoyé d’en-tête `Authorization`. Si sa configuration nomme une variable, elle n’était pas définie là où le client a démarré |
 | Un 403 `This Origin may not use the MCP server` | Le client s’exécute dans une page web dont l’hôte n’est pas dans `CYBERTRAIN_HOSTS` |

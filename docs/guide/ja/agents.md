@@ -1,6 +1,6 @@
 ---
 description: "AI エージェントなどのプログラムが、アプリの既存のアクションをユーザーとして呼べるようにします。ルートの agent: true、プログラムごとのトークン、MCP、OpenAPI、監査ログ。"
-source_sha256: 397e9f36258ea646bf1cf4524da7df8fbad66d1f6f54fd94302fb3aa21c56883
+source_sha256: 430699757838a79e7d600b0fe1d3e1812f0ea5a232f7b4c64871aa9b5f133797
 ---
 # AI エージェントとほかのプログラム
 
@@ -10,7 +10,10 @@ AI エージェント、スクリプト、ほかのサービスは、アプリ�
 
 `cybertrain generate authentication`（[認証](authentication.md)）を実行したアプリケーションが必要です。例は記事のスキャフォールドを持つブログで、`Article` にはタイトルと 10 文字以上の本文が必須です。
 
+エージェントのアクセスは spin のパッケージ [cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent) です。アプリケーションに追加して、付属のジェネレーターを実行します：
+
 ```shell ターミナル — blog/
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0
 cybertrain generate agent_tokens
 ```
 
@@ -47,7 +50,9 @@ Content-Type: application/json; charset=utf-8
 - `/account/agent_tokens` のページ、`config/routes.rb` の先頭に入るその 3 つのルート、アカウントページからのリンク。それと、タスク `agent_token:issue`、`:list`、`:revoke`、`:prune`。
 - あなたの `Authentication` コンサーンに、`resume_session` の 1 行とメソッド `resume_agent`。トークンの持ち主を `@current_user` にします。
 - あなたの `app/models/user.rb` に、コールバック。パスワードが変わると、そのユーザーのトークンを終わらせます。アカウントとパスワードのコントローラー、`lib/tasks/user.rake` のコメントにも、そのことが書かれます。
-- `bin/<app>.rb` と `bin/db.rb` の `require "cybertrain/agent"`（[サブシステム](how-it-works.md#subsystems)）と、テスト。
+- `bin/<app>.rb` と `bin/db.rb` の `require "cybertrain/agent"`（[サブシステム](how-it-works.md#subsystems)）。`require "cybertrain"` と `require "cybertrain/mysql"` はこれを読み込まないので、それらがあってもこの行は必要です。
+- `bin/gen.rb` の `require "cybertrain/generator/agent"`。これがあると、`spin run gen` は `agent:` の付いたルートから `gen/agent.rb` を書き出します。
+- テスト。
 
 もう一度実行しても何も変わりません。編集したファイルはそのまま残り、差分が表示されます。`--force` を付けると上書きします。コンサーンや `User` モデルに行を入れる場所がないときは、その行を表示して 1 で終了します。手で書き足してください。なければ、プログラムが拒否されるか、パスワードを変えてもトークンが残ります。あなたのコントローラーが `agent_request?` か `agent_user_id` を定義しているときは、何も書き出しません。フレームワークのコントローラーが持つ名前なので、先に自分のほうの名前を変えてください。
 
@@ -146,6 +151,15 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `before_action` の中や、2 段先のメソッドの `permit` | アクションの中か、アクションが直接呼ぶメソッドの中 |
 
 このように書けないアクションは閉じたままにします：`agent:` に入れないでください。
+
+`agent:` の付いたルートがあるのに `bin/gen.rb` にパッケージの行がないときと、その行があるのにアプリケーションにパッケージがないときも、gen は止まります。このときは何も書き出しません。どちらのメッセージにも、パッケージを追加するコマンドが入っています：
+
+```text
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+```
+
+2 つ目を表示するのは `cybertrain gen` と `cybertrain check` です。`spin run gen` は先に `bin/gen.rb` をコンパイルするので、コンパイラーが `cannot load such file -- cybertrain/generator/agent` で止まります。
 
 ## プログラムが受け取るもの
 
@@ -299,7 +313,7 @@ console.log(made.isError, made.structuredContent);
 await client.close();
 ```
 
-CyberTrain 自身のテストはこの SDK でアプリケーションを呼び出していて、Claude Code は手作業で接続を確かめました。Cursor と VS Code の書式は、2026 年 12 月時点のそれぞれのドキュメントによるものです。
+パッケージ自身のテストはこの SDK でアプリケーションを呼び出していて、Claude Code は手作業で接続を確かめました。Cursor と VS Code の書式は、2026 年 12 月時点のそれぞれのドキュメントによるものです。
 
 ### エージェントから見えるもの
 
@@ -441,6 +455,7 @@ JSON Schema で表せない規則（`uniqueness`、正規表現の `format:`、`
 | 見えるもの | 確かめること |
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | ジェネレーターを実行していないか、`app/models/agent_token.rb` か `agent_event.rb` がありません |
+| `config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, ...` | パッケージか、その行がありません（[gen が拒否するもの](#what-gen-refuses)） |
 | 401 `The access token is not valid` | トークンが期限切れか、失効したか、古いパスワードと一緒になくなりました：`./blog agent_token:list EMAIL`。プロキシが `Authorization` ヘッダーを落とすこともあります |
 | `/mcp` での 401 `An access token is required` | クライアントが `Authorization` ヘッダーを送っていません。設定が変数を参照している場合は、クライアントを起動した環境にその変数がありません |
 | 403 `This Origin may not use the MCP server` | クライアントがウェブページの中で動いていて、そのホストが `CYBERTRAIN_HOSTS` にありません |

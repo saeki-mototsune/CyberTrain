@@ -194,6 +194,113 @@ module Cybertrain
         out.join("\n")
       end
 
+      # Adds `require "SPEC"`, the line of a package's extension of gen
+      # (Gen::Extension), to bin/gen.rb unless it is there, and prints the
+      # file's status as the other edits do; without the file, the line to add.
+      # @return [nil]
+      def self.add_gen_extension(root, spec)
+        rel = "bin/gen.rb"
+        path = File.join(root, rel)
+        line = "require \"#{spec}\""
+        unless File.exist?(path)
+          puts missing_gen_program(spec)
+          return nil
+        end
+
+        text = File.read(path)
+        changed = with_gen_extension(text, spec)
+        if changed == text
+          puts "identical #{rel} (#{line})"
+        else
+          File.write(path, changed)
+          puts "insert #{rel} (#{line})"
+        end
+        nil
+      end
+
+      # What to say of an application without bin/gen.rb, whose own program for
+      # gen needs `require "SPEC"`.
+      # @return [String]
+      def self.missing_gen_program(spec)
+        "bin/gen.rb not found: add require \"#{spec}\" after require \"cybertrain/generator\""
+      end
+
+      # `text` (bin/gen.rb) with `require "SPEC"` after `require
+      # "cybertrain/generator"` and the unindented requires that follow it
+      # (blank lines and comments between them aside), never inside a `begin
+      # ... rescue LoadError` further down; without the generator's line,
+      # first but for a shebang and the magic comments, which count only at
+      # the top; `text` itself when a line requires SPEC already. Lines are
+      # read as Gen::Dialect reads them: either quote, with or without
+      # parentheses, not in a comment nor in a heredoc.
+      # @return [String]
+      def self.with_gen_extension(text, spec)
+        return text if Gen::Dialect.framework_requires(text).include?(spec)
+
+        lines = text.split("\n", -1)
+        generator = generator_line(text, lines)
+        last = generator == 0 ? magic_lines(text) : requires_end(lines, generator)
+        line = "require \"#{spec}\""
+        out = Array.new(0) { "" }
+        out << line if last == 0
+        lines.each_with_index do |raw, i|
+          out << raw
+          out << line if i + 1 == last
+        end
+        out.join("\n")
+      end
+
+      # The number of the line of `text` that requires the generator; 0 for none.
+      # @return [Integer]
+      def self.generator_line(text, lines)
+        Gen::Dialect.framework_lines(text).each do |number|
+          return number if Gen::Dialect.required_spec(lines[number - 1].strip) == "cybertrain/generator"
+        end
+        0
+      end
+
+      # The number of the last of the unindented requires that follow line
+      # `number`, or `number` itself.
+      # @return [Integer]
+      def self.requires_end(lines, number)
+        last = number
+        i = number
+        while i < lines.size
+          raw = lines[i]
+          i += 1
+          next if raw.strip.empty? || raw.strip.start_with?("#")
+          return last if Gen::Dialect.required_spec(raw) == ""
+
+          last = i
+        end
+        last
+      end
+
+      # How many lines at the top of `text` have to stay there: up to the last
+      # magic comment above the first line of code, the shebang included.
+      # @return [Integer]
+      def self.magic_lines(text)
+        kept = 0
+        text.split("\n", -1).each_with_index do |raw, i|
+          line = raw.strip
+          kept = 1 if i == 0 && line.start_with?("#!")
+          return kept unless line.empty? || line.start_with?("#")
+
+          kept = i + 1 if magic_comment?(line)
+        end
+        kept
+      end
+
+      # Whether `line`, a comment, is one Ruby reads: `# frozen_string_literal:
+      # true`, `# encoding: utf-8`, `# -*- coding: utf-8 -*-`.
+      # @return [Boolean]
+      def self.magic_comment?(line)
+        name = line.delete_prefix("#").strip.delete_prefix("-*-").strip.downcase.tr("-", "_")
+        ["frozen_string_literal:", "encoding:", "coding:", "warn_indent:",
+         "shareable_constant_value:"].each { |known| return true if name.start_with?(known) }
+        false
+      end
+
       # A lowercase Ruby-ish name: "post", "blog_post", "released_on". The
       # snake_case subset of Ident.column? (what the generator accepts),
       # letter-first since it names packages, binaries and files too; one
@@ -351,9 +458,9 @@ module Cybertrain
                    "whole framework with the MySQL adapter and every subsystem (jobs,\n" \
                    "feeds, mailer, cache, rate_limit), so the generators add no\n" \
                    "require line but that of a package's subsystem (Turbo Streams:\n" \
-                   "cybertrain-hotwire). Keep it the first line of both files: it is how the\n" \
-                   "application is built for MySQL. The database is the one DATABASE_URL\n" \
-                   "names (`config/app.rb`, `.env.example`).\n"],
+                   "cybertrain-hotwire; the agent access: cybertrain-agent). Keep it the first\n" \
+                   "line of both files: it is how the application is built for MySQL. The\n" \
+                   "database is the one DATABASE_URL names (`config/app.rb`, `.env.example`).\n"],
                   ["(production by default;\n" \
                    "set CYBERTRAIN_SECRET_KEY_BASE).\n",
                    "(production by default;\n" \
@@ -470,7 +577,11 @@ module Cybertrain
                    "Turbo Stream broadcasts and `turbo_stream_from` are not in it: add\n" \
                    "`require \"cybertrain/streams\"` below it, from the package\n" \
                    "`cybertrain-hotwire`\n" \
-                   "(`#{FeatureCatalog.add_command("cybertrain-hotwire")}`).\n"],
+                   "(`#{FeatureCatalog.add_command("cybertrain-hotwire")}`).\n" \
+                   "Nor are the tokens with which programs act for users: `cybertrain\n" \
+                   "generate agent_tokens` adds `require \"cybertrain/agent\"`, from the\n" \
+                   "package `cybertrain-agent`\n" \
+                   "(`#{FeatureCatalog.add_command("cybertrain-agent")}`).\n"],
                   ["  # gen/ is current and every view helper has its require line\n",
                    "  # gen/ is current\n"],
                   ["- `bin/#{package}.rb`: the program. Subsystem `require` lines,\n" \
@@ -696,7 +807,10 @@ module Cybertrain
           - `require "cybertrain/mailer"` / `"cybertrain/mailer/later"`: mail, `deliver_later`
           - `require "cybertrain/cache"`: `Cybertrain::Cache`
           - `require "cybertrain/rate_limit"`: `rate_limit` in controllers
-          - `require "cybertrain/agent"`: tokens with which programs act for users (`cybertrain generate agent_tokens`)
+          - `require "cybertrain/agent"`: tokens with which programs act for users
+            (`cybertrain generate agent_tokens`), from
+            the package `cybertrain-agent`
+            (`#{FeatureCatalog.add_command("cybertrain-agent")}`)
           - `require "cybertrain/telemetry"`: error reports to a collector (in `bin/#{package}.rb` only)
 
           The generators uncomment the lines their code needs.
@@ -1028,8 +1142,9 @@ module Cybertrain
             # subsystem (jobs, feeds, mailer, cache, rate_limit) and the
             # telemetry sender (error reports to a collector, once
             # CYBERTRAIN_TELEMETRY_DSN is set), so `generate job` and `generate
-            # authentication` add no line here. Turbo Streams have their own,
-            # require "cybertrain/streams", from the package cybertrain-hotwire.
+            # authentication` add no line here. Turbo Streams and the agent access
+            # have their own: require "cybertrain/streams", from the package
+            # cybertrain-hotwire, and require "cybertrain/agent", from cybertrain-agent.
             require "cybertrain/mysql"
           RUBY
         end
@@ -1040,8 +1155,9 @@ module Cybertrain
           # compiled, so the build is shorter. `generate job`, `generate mailer`
           # and `generate authentication` uncomment theirs; `spin run gen` names
           # the line a view's helper needs. `require "cybertrain"` in place of
-          # the core's line loads all of them but cybertrain/streams, which is
-          # in a package: cybertrain-hotwire.
+          # the core's line loads all of them but cybertrain/streams and
+          # cybertrain/agent, which are in packages: cybertrain-hotwire and
+          # cybertrain-agent.
           require "cybertrain/core"
         RUBY
       end
@@ -1060,7 +1176,7 @@ module Cybertrain
           # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
           # require "cybertrain/cache"         # Cybertrain::Cache
           # require "cybertrain/rate_limit"    # rate_limit in controllers (loads the cache)
-          # require "cybertrain/agent"         # tokens with which programs act for users
+          # require "cybertrain/agent"         # tokens with which programs act for users (cybertrain-agent)
         RUBY
       end
 

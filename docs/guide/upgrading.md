@@ -336,6 +336,47 @@ require "cybertrain/streams"
   the streams' line only for `Cybertrain::SSE` can require `cybertrain/http/sse`
   in its place.
 
+### From 0.6.1: AI agents and other programs
+
+**Access for AI agents and other programs is new in 0.7.0, and it is the
+package cybertrain-agent** ([Setting it up](agents.md#setting-it-up)). An
+application on 0.6.1 or older has nothing to change.
+
+An application that followed the framework's `main` branch and used it there
+needs the package now. `require "cybertrain"` and `require "cybertrain/mysql"`
+no longer load `cybertrain/agent`, `cybertrain generate agent_tokens` comes with
+the package, and `spin run gen` refuses a route with `agent:` until `bin/gen.rb`
+has the package's line. The tokens and the files in the application stay as they
+are.
+
+`cybertrain update` moves such an application, and prints what it added and
+where it found the first use. By hand, add the package to `spin.toml`, before
+`cybertrain spin lock`:
+
+```toml spin.toml (excerpt)
+[dependencies]
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+```
+
+then its line to `bin/gen.rb`, below `require "cybertrain/generator"`:
+
+```ruby bin/gen.rb (excerpt)
+require "cybertrain/generator/agent"
+```
+
+and, where `bin/<app>.rb` and `bin/db.rb` have `require "cybertrain"` or
+`require "cybertrain/mysql"`, this line below it:
+
+```ruby bin/<app>.rb (excerpt)
+require "cybertrain/agent"
+```
+
+To give agent access up, remove every `agent:` from the routes and run `spin run
+gen`, which removes `gen/agent.rb`, also when `bin/gen.rb` no longer has the
+line. Keep the package and its lines as long as the application has the token
+models, which name `Cybertrain::Agent`, and remove the line in `bin/gen.rb`
+before the package.
+
 ### From 0.6.1: testing
 
 - **`cybertrain test` runs under CRuby and compiles nothing.** The run it was

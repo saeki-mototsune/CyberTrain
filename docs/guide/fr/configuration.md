@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: ee931dcb8a63187949c6d55259e00fc60f9467a40e544cdfa533c7be89210b35
+source_sha256: 7b9600ac8efd0660d5bf1578f8065a880339c8306b966c210d576df7c6688cab
 ---
 # Configuration
 
@@ -77,7 +77,7 @@ dernier mot&nbsp;:
 | `CYBERTRAIN_AUTH_LOCKOUT_PERIOD` | `auth_lockout_period` | `3600`&nbsp;: durée d’un verrouillage en secondes&nbsp;; au moins 1 |
 | `CYBERTRAIN_AUTH_REMEMBER_FOR` | `auth_remember_for` | `2592000` (30 jours)&nbsp;: durée en secondes d’une connexion «&nbsp;rester connecté&nbsp;»&nbsp;; au moins 1 |
 | `CYBERTRAIN_AUTH_IDLE_TIMEOUT` | `auth_idle_timeout` | `604800` (7 jours)&nbsp;: secondes sans requête après lesquelles une connexion prend fin&nbsp;; `0` le désactive |
-| `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60`&nbsp;: requêtes par minute avec un même jeton d’accès&nbsp;; `0` désactive la limite. Cette variable et les trois suivantes demandent `cybertrain/agent` ([Agents IA et autres programmes](agents.md#settings)) |
+| `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60`&nbsp;: requêtes par minute avec un même jeton d’accès&nbsp;; `0` désactive la limite. Cette variable et les trois suivantes demandent `cybertrain/agent`, du paquet cybertrain-agent ([Agents IA et autres programmes](agents.md#settings)) |
 | `CYBERTRAIN_AGENT_FAILURE_LIMIT` | `agent_failure_limit` | `20`&nbsp;: requêtes par minute avec un jeton d’accès non valide par adresse cliente, avant que toutes celles qui portent un jeton depuis cette adresse reçoivent un 429&nbsp;; `0` désactive la limite |
 | `CYBERTRAIN_OPENAPI_PATH` | `openapi_path` | `"/openapi.json"`&nbsp;: où se trouve le document OpenAPI&nbsp;; une valeur vide le désactive. Il commence par `/` et n’est aucun autre chemin du framework ou d’un outil |
 | `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`&nbsp;: où les agents IA trouvent le serveur MCP ([Connecter un agent IA](agents.md#connecting-an-ai-agent))&nbsp;; une valeur vide le désactive. Il commence par `/` et n’est aucun autre chemin du framework ou d’une route |

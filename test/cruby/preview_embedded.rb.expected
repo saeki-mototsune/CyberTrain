@@ -1,4 +1,5 @@
 ok   an application runs beside Rails on a test database of its own
+ok   before load, gen runs with the packages on the load path: the framework's and those that hold a part of it
 ok   a shared database is used as it is, once it says that it is a test database
 ok   a load that fails half-way says why every time, and leaves the process as it was
 ok   a load_iseq that answers before the loader's is an error that says so
@@ -13,4 +14,4 @@ ok   a constant set to an equal value is no clash
 ok   what cannot be kept apart in a core class is an error
 ok   a file with a syntax error is left for Ruby to report
 ok   a load that cannot work is refused before anything is loaded
-15 tests, 105 assertions, 0 failures
+16 tests, 109 assertions, 0 failures

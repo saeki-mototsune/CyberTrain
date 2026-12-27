@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: b859fcc4b501dac10cd4ab2ba1ff3a937a49cf7d160d734e176f57b857e0f84e
+source_sha256: 4a11f4fb10596a6013d2475c079fa29cc757e08777214479608ca82b1593d10c
 ---
 # アップグレード
 
@@ -183,6 +183,33 @@ require "cybertrain/streams"
 - ビューのヘルパーとテストのアサーションについては、gen が足りない行とパッケージを示します。Ruby のコードについては示しません。`Cybertrain::Stream.broadcast*` を呼ぶだけのアプリケーションは、この行がなくてもビルドできます。コンパイラーは警告 `uninitialized constant Cybertrain::Stream` を出すだけで、呼び出しに届いたときに `NameError` が発生します。手で移すときは `Stream.broadcast` を検索してください。
 - `cybertrain spin test` で実行する、ブロードキャストのアサーションを使うファイルには、`require "cybertrain/test_help/streams"` を加えます。`cybertrain/test_help/all` には、もう含まれていません。
 - `turbo_frame_tag`、`dom_id`、`format.turbo_stream`、`render turbo_stream:`、`stream_*` の設定、アクション自身の Server-Sent Events（`stream`、`Cybertrain::SSE`）には、パッケージは要りません。`cybertrain/core` のアプリケーションで、ストリームの行が `Cybertrain::SSE` のためだけにあるなら、代わりに `cybertrain/http/sse` を require できます。
+
+### 0.6.1 から：AI エージェントとほかのプログラム
+
+**AI エージェントなどのプログラムのアクセスは 0.7.0 の新機能で、パッケージ cybertrain-agent にあります**（[準備する](agents.md#setting-it-up)）。0.6.1 以前のリリースのアプリケーションは、何も変える必要がありません。
+
+フレームワークの `main` ブランチを使い、そこでこの機能を使っていたアプリケーションには、パッケージが必要になりました。`require "cybertrain"` と `require "cybertrain/mysql"` は `cybertrain/agent` を読み込まなくなり、`cybertrain generate agent_tokens` はパッケージに移りました。`spin run gen` は、`bin/gen.rb` にパッケージの行を加えるまで、`agent:` の付いたルートを拒否します。トークンとアプリケーションのファイルは、そのまま使えます。
+
+`cybertrain update` は、そのようなアプリケーションを移し、追加したものと、最初に見つけた使用箇所を表示します。手で移すときは、`cybertrain spin lock` の前に、`spin.toml` にパッケージを加えます：
+
+```toml spin.toml（抜粋）
+[dependencies]
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+```
+
+次に、`bin/gen.rb` の `require "cybertrain/generator"` の下に、パッケージの行を加えます：
+
+```ruby bin/gen.rb（抜粋）
+require "cybertrain/generator/agent"
+```
+
+`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain"` か `require "cybertrain/mysql"` があれば、その下に次の行も加えます：
+
+```ruby bin/<app>.rb（抜粋）
+require "cybertrain/agent"
+```
+
+この機能をやめるときは、ルートから `agent:` をすべて取り除いて `spin run gen` を実行します。`gen/agent.rb` は、`bin/gen.rb` にもう行がなくても削除されます。トークンのモデルは `Cybertrain::Agent` を名指しするので、それがアプリケーションにある間は、パッケージとその行を残してください。`bin/gen.rb` の行は、パッケージより先に取り除きます。
 
 ### 0.6.1 から：テスト
 

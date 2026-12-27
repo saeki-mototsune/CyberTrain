@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: c2fa867aaf2459c87b6a2663b568c52a779a8b38d8d50ea9a0ba0a48f832215e
+source_sha256: 4893c7f3690c133fdd32ee2438e6ba737bce4654e44ff21d45a43b3668e0b990
 ---
 # Установка
 
@@ -111,7 +111,8 @@ cybertrain doctor
   `--confirmable` требует, чтобы новая учётная запись подтвердила адрес по
   почте до входа, а `--force` перезаписывает файлы, для которых повторный
   запуск иначе только печатает diff ([Аутентификация](authentication.md)).
-- `cybertrain generate agent_tokens [--force]` позволяет ИИ-агентам и другим
+- `cybertrain generate agent_tokens [--force]` из пакета cybertrain-agent
+  позволяет ИИ-агентам и другим
   программам вызывать действия маршрутов с `agent:` от имени пользователя,
   выпустившего токен: две таблицы с моделями, страница
   `/account/agent_tokens`, задачи `agent_token` и тесты. Сначала нужен

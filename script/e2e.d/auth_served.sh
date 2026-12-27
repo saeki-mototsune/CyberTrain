@@ -4,6 +4,7 @@
 # a part, in the order run_served calls them. They share run_served's
 # locals (bash's are visible to the functions it calls): base, port, jar,
 # reset_jar, setup_token, mails and reset_mail.
+# The package cybertrain-agent's script/served-e2e sources this file too.
 
 # shellcheck shell=bash
 

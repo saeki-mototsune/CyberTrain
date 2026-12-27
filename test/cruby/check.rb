@@ -18,7 +18,7 @@ ROOT = File.realpath(Dir.mktmpdir("cybertrain-check"))
 at_exit { FileUtils.rm_rf(ROOT) }
 
 # The packages the examples are built from, on the load path as `spin flags` puts them there.
-PACKAGES = %w[spinel-http spinel-telemetry cybertrain-hotwire].map do |name|
+PACKAGES = %w[spinel-http spinel-telemetry cybertrain-hotwire cybertrain-agent].map do |name|
   "-I#{$LOAD_PATH.find { |entry| File.basename(entry).start_with?("#{name}-") }}"
 end
 
@@ -127,6 +127,43 @@ test "a declaration gen refuses: gen's words, at its line, once" do
   end
 end
 
+test "what a package adds to gen and is not there: the package and the command, once" do
+  add = "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)"
+  needs = "needs require \"cybertrain/generator/agent\" in bin/gen.rb, from the package cybertrain-agent #{add}"
+  without = PACKAGES.reject { |flag| File.file?(File.join(flag.delete_prefix("-I"), "cybertrain/generator/agent.rb")) }
+  # The route needs it, and no line of bin/gen.rb has it.
+  routed = copy("chat")
+  edit(routed, "config/routes.rb") { |text| text.sub(/^(\s*)resources :\w+/) { "#{$1}resources :notes, agent: true\n#{$&}" } }
+  status, out, err = check(routed, "--freshness", packages: without)
+  assert_equal [1, "", 1], [status, err, out.scan("cybertrain spin add").size]
+  assert_includes out, "config/routes.rb:1:1: error: agent: #{needs} [gen-refused]\n"
+
+  # The line is there and the package is not.
+  lined = copy("chat")
+  edit(lined, "bin/gen.rb") { |text| text.sub("\n", "\nrequire \"cybertrain/generator/agent\"\n") }
+  status, out, err = check(lined, "--freshness", packages: without)
+  assert_equal [1, "", 1], [status, err, out.scan("cybertrain spin add").size]
+  assert_includes out, "bin/gen.rb:1:1: error: cannot load such file -- cybertrain/generator/agent; " \
+                       "bin/gen.rb: require \"cybertrain/generator/agent\" needs the package cybertrain-agent #{add} [gen-refused]\n"
+
+  # Another file is missing above that line: the package is not the reason.
+  stopped = copy("chat")
+  edit(stopped, "bin/gen.rb") { |text| text.sub("\n", "\nrequire \"nowhere\"\nrequire \"cybertrain/generator/agent\"\n") }
+  status, out, err = check(stopped, "--freshness", packages: without)
+  assert_equal [1, "", 0], [status, err, out.scan("cybertrain-agent").size]
+  assert_includes out, "bin/gen.rb:1:1: error: cannot load such file -- nowhere [gen-refused]\n"
+
+  # With the package nothing is said of it.
+  package = File.join(ROOT, "agent-package")
+  edit(package, "cybertrain/generator/agent.rb") do
+    "class PackagedAgent < Cybertrain::Gen::Extension\n  def extension_name = \"agent\"\nend\n" \
+      "Cybertrain::Gen::Extensions.register_extension(PackagedAgent.new)\n"
+  end
+  status, out, err = check(lined, "--freshness", packages: without + ["-I#{package}"])
+  assert_equal [0, ""], [status, err]
+  assert_match(/\Ano problems: .*\n\z/, out)
+end
+
 test "refusals of different kinds are all there, not the first alone" do
   dir = copy("blog")
   edit(dir, "app/models/article.rb") { |text| text.sub(/^class Article.*\n/) { "#{$&}  has_many :nopes\n" } }
@@ -195,9 +232,12 @@ end
 
 test "a rule stopped by what should not be so: never passed, never `no problems`" do
   dir = copy("blog")
-  status, report = json(dir, packages: [])
+  # Only what its bin/gen.rb needs: without that gen refuses, a finding.
+  gen_only = PACKAGES.select { |flag| File.file?(File.join(flag.delete_prefix("-I"), "cybertrain/generator/agent.rb")) }
+  assert_equal 1, gen_only.size
+  status, report = json(dir, packages: gen_only)
   assert_equal [0, "incomplete", []], [status, report["status"], report["findings"]]
-  status, out, = check(dir, "--freshness", packages: [])
+  status, out, = check(dir, "--freshness", packages: gen_only)
   assert_equal 0, status
   refute out.include?("no problems")
   assert_includes out, "not checked: i18n-missing-argument, i18n-missing-key, i18n-locale-gap, i18n-argument-mismatch: "
