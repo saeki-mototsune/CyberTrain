@@ -24,6 +24,22 @@ at_exit do
   FileTree.remove(TMP)
 end
 
+# The 0.4 application's ApplicationController with the concern in place of the
+# block; the 404 of its own stays.
+UPGRADED_CONTROLLER = <<~RUBY
+  class ApplicationController < Cybertrain::Controller
+    include Authentication
+
+    rescue_from Cybertrain::RecordNotFound, with: :record_not_found
+
+    private
+
+    def record_not_found
+      render plain: "Not Found", status: :not_found
+    end
+  end
+RUBY
+
 ENV["CYBERTRAIN_TIMESTAMP"] = "20260925120000"
 
 # A fresh copy of the 0.4 application at TMP/name.
@@ -202,7 +218,8 @@ test "it prints a diff for each changed file and leaves them alone" do
   # today's generator writes.
   assert patch_in("printed", output)
   (CHANGED + MISSING).each { |f| assert_equal read("fresh/shop/#{f}"), read("printed/#{f}") unless f.start_with?("db/") }
-  ["app/controllers/application_controller.rb", "config/routes.rb"].each { |f| assert_equal read("fresh/shop/#{f}"), read("printed/#{f}") }
+  assert_equal UPGRADED_CONTROLLER, read("printed/app/controllers/application_controller.rb")
+  assert_equal read("fresh/shop/config/routes.rb"), read("printed/config/routes.rb")
   # patch deletes no file: 0.4's tests are still there until deleted by hand.
   REPLACED.each { |f| assert File.exist?("printed/#{f}"), f }
   REPLACED.each { |f| File.delete("printed/#{f}") }
@@ -258,7 +275,7 @@ test "--force overwrites the generator's files and replaces an exact 0.4 block" 
   REPLACED.each { |f| refute File.exist?("forced/#{f}"), f }
   (CHANGED + MISSING).each { |f| assert_equal read("fresh/shop/#{f}"), read("forced/#{f}") unless f.start_with?("db/") }
   # The include in place of the block, and the jobs page drawn behind it.
-  assert_equal read("fresh/shop/app/controllers/application_controller.rb"), read("forced/app/controllers/application_controller.rb")
+  assert_equal UPGRADED_CONTROLLER, read("forced/app/controllers/application_controller.rb")
   assert_equal read("fresh/shop/config/routes.rb"), read("forced/config/routes.rb")
   # --force never rewrites a migration.
   assert_equal read("#{FIXTURE}/db/migrate/20260925120000_create_users.rb"), read("forced/db/migrate/20260925120000_create_users.rb")
@@ -290,9 +307,9 @@ test "--force leaves an edited application_controller.rb and prints its diff" do
   # The jobs page waits for the include.
   assert read("edited/config/routes.rb").index("jobs_page").nil?
   assert manual_for(result, "config/routes.rb").start_with?("manual  config/routes.rb: ")
-  # Both applied, it is today's.
+  # Both applied, it includes the concern.
   assert patch_in("edited", result.manual.join)
-  assert_equal read("fresh/shop/app/controllers/application_controller.rb"), read(path)
+  assert_equal UPGRADED_CONTROLLER, read(path)
   assert_equal read("fresh/shop/config/routes.rb"), read("edited/config/routes.rb")
 end
 

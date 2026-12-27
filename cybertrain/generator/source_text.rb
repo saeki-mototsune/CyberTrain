@@ -21,6 +21,18 @@ module Cybertrain
         files.sort
       end
 
+      # `to` written relative to the directory `from` (both under root).
+      def self.relative_path(from, to)
+        a = from.split("/")
+        b = to.split("/")
+        n = 0
+        n += 1 while n < a.size && n < b.size - 1 && a[n] == b[n]
+        parts = Array.new(0) { "" }
+        (a.size - n).times { parts << ".." }
+        b[n, b.size - n].to_a.each { |p| parts << p }
+        parts.join("/")
+      end
+
       # "test/../config/app" -> "config/app": "." parts dropped, each ".."
       # taking off the part before it (a leading ".." stays).
       def self.normalize_path(path)

@@ -424,6 +424,74 @@ before the package.
   system test that sends more than your setting gets a 413, as in production:
   raise the setting, or send less.
 
+### From 0.6.1: controllers
+
+Controllers take Rails' spellings: `def new`, `around_action`, lambdas,
+`if:` and `unless:`, `only: :show`, `ActionController::Base`
+([Callbacks](requests.md#callbacks)). What you wrote for 0.6 mostly works
+unchanged. Look for these, since some lines now mean what they mean in Rails:
+
+<!-- list: points -->
+- **Several `after_action`s run the last declared first.** Where the order
+  matters, turn the lines round.
+- **A callback declared again replaces the earlier line** of its class or of a
+  parent, with its options and its place; both ran before. For two sets of
+  actions write one line with both, or give the methods two names.
+- **A String in `only:` and `except:` names an action**, as a Symbol does; it
+  matched none before. So two kinds of line stop protecting an action:
+  `skip_before_action :auth, only: %w[edit]` ran `auth` for `edit` and does not
+  now, and `before_action :auth, except: %w[show]` ran it for `show` and does
+  not now. The other way round, `before_action :auth, only: %w[show]` never
+  ran, and runs now. Look for `%w[` and quotes on callback and skip lines.
+- **A callback declared again below a skip runs.** After
+  `skip_before_action :auth`, a `before_action :auth, only: :edit` further down
+  or in a subclass did nothing.
+- **The last `layout` line alone counts**; the first that applied did. Write one
+  `layout :choose_layout` in place of several lines. `layout nil` is the
+  parent's layout, and gen refuses `layout` in a class method.
+- **`only: []` on a skip skips nothing**; it skipped every action. This goes for
+  `allow_unauthenticated_access` and `skip_forgery_protection` too. gen refuses
+  a class method that hands on its own default `only: []`: write
+  `only: nil, except: nil`. The one 0.4's generator wrote,
+  `def self.allow_unauthenticated_access(only: [], except: [])`, still opens
+  every action by default when it stands as generated, and gen prints a
+  warning to change it. gen cannot see a `*actions` that is empty: leave the
+  `only:` out there.
+- **A skip that finds no callback is refused.** Of a callback that nothing
+  declares: delete the line, or add `raise: false`. Written above the
+  declaration: write it below. A second skip of a callback that is skipped for
+  every action already: delete the second. That is often an
+  `allow_unauthenticated_access` in a controller whose parent has it.
+- **An error that no `rescue_from` takes has its own status**:
+  `RecordNotFound` answers 404 with `public/404.html`, `RecordInvalid` 422 and
+  `StaleObjectError` 409, no longer 500, and none is reported as an error. The generated `rescue_from Cybertrain::RecordNotFound`
+  can stay or go.
+- **The CSRF check is the first callback of the controller.** With
+  `skip_forgery_protection` somewhere in the application, a
+  `prepend_before_action` runs before it, also for a request with a wrong
+  token. Declare as `before_action` what must not. A direct upload with a wrong
+  token answers 403 there. The check keeps this place wherever
+  `protect_from_forgery` stands, unless that line has an `if:` or `unless:`:
+  then it runs at the line, as always in Rails.
+- **A block runs as the controller.** One that calls a class method by its bare
+  name needs `self.class.per_page`. `{ |c| c.do_thing }` works as before.
+- **A `rescue_from` block with one parameter gets the error**, not the
+  controller. `{ |c, e| ... }` works as before. A method named by `with:` that
+  has a parameter gets the error too.
+- A concern's `class_methods` that declare callbacks did nothing and now declare
+  them in the controller that calls them. See that you want them.
+- gen refuses what it passed over before: `before_action(*NAMES)`,
+  `before_action(&:check)`, `send(:before_action, ...)`, an `if:` that is no
+  Symbol or lambda, `etag` in the class body, a concern's declaration outside
+  `included do`, and a `layout :name` or `allow_browser block: :name` with no
+  such method. Write the names out, or a method.
+- `def new_action` stays valid. Do not define both it and `def new` in a class,
+  and define no `verify_authenticity_token`, `handle_unverified_request`,
+  `protect_against_forgery?` or `verified_request?` of your own: gen refuses
+  them, since nothing calls them.
+- `ActionController` and `Rails` are modules of the framework now. Rename a
+  class or module of your own with one of these names.
+
 ### From 0.6.1: environments
 
 - **An environment other than development and test gets production's

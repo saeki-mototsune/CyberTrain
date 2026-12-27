@@ -6,4 +6,8 @@ ok   raising the level silences lower-severity messages
 ok   Cybertrain.logger returns the same object twice
 ok   Cybertrain.logger= swaps the process-wide logger
 ok   an unrecognized level falls back to :info instead of raising
-8 tests, 11 assertions, 0 failures
+ok   a block gives the message, and runs only at a level that is written
+ok   beside a block, the argument is not written, as in Rails
+ok   what a block answers is written as a String
+ok   debug? and the others say whether the level is written
+12 tests, 17 assertions, 0 failures

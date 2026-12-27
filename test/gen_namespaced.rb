@@ -91,7 +91,7 @@ test "a nested module Admin controller is scanned as Admin::ReportsController an
   assert_includes generated, "module Admin\n  class ReportsController\n"
   assert_includes generated, "    def self.per_page(...) = AdminGate.per_page(...)\n"
   names = Cybertrain::Controller.chain_for(Admin::ReportsController).map { |cb| cb.name.to_s }
-  assert_equal ["load_viewer", "require_admin"], names
+  assert_equal ["verify_authenticity_token", "load_viewer", "require_admin"], names
   assert_equal 25, Admin::ReportsController.per_page
   assert_includes File.read("#{FIXTURE}/gen/controllers.rb"), "module Admin\n  class ReportsController < ::ApplicationController\n"
 end

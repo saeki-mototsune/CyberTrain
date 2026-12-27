@@ -3,7 +3,8 @@ ok   a validation of an association and of a method: neither is read
 ok   silent: columns, declared attributes and a concern's
 ok   an only: and an except: that name no action
 ok   the action new is named by its action, not its method
-ok   an action outside an Array, and one that is a String
+ok   silent: an action outside an Array, one that is a String, and nil
+ok   every declaration that takes only: and except:, and the options of a with_options
 ok   the names of one line are one warning
 ok   a concern and a class above name the actions of a resource, whichever a controller has
 ok   silent: a concern several controllers share, an action of one of them, and names that are computed
@@ -17,4 +18,4 @@ ok   a text one locale does not have
 ok   a key written otherwise in the other locale
 ok   texts that take different arguments
 ok   silent: the framework's texts, plural forms, a default:, a region's locale and one that is begun
-19 tests, 64 assertions, 0 failures
+20 tests, 62 assertions, 0 failures

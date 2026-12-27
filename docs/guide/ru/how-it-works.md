@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: f14f6ca907fde4c92d35d6856bc2a882315155b9d5c0088c641d1e48b3bc2751
+source_sha256: 4c37c40a7bee0293e4b253c5aa788940b38caa159c25f3247ab939b3de2cf16d
 ---
 
 # Как это работает
@@ -20,7 +20,7 @@ DSL `Routes.draw` из `config/routes.rb`, чтобы получить *данн
 маршрутов. Отдельно он проводит **лексическое сканирование** (регулярными
 выражениями, а не парсером — Spinel не предоставляет его во время выполнения)
 файлов `app/controllers/**/*.rb` и `app/models/**/*.rb` в поисках присваиваний
-`@ivar =`, имён `before_action`/`after_action`/`rescue_from ... with:`, строк
+`@ivar =`, колбэков и `rescue_from` вместе с их блоками, строк
 `helper_method`, `layout` и `rate_limit`, `include` concerns и `def` без
 аргументов. Так же он сканирует `app/helpers`, `app/components`, `app/jobs`,
 `app/mailers` и `test/` и читает строки `require "cybertrain/..."` в `bin/<app>.rb`
@@ -33,6 +33,7 @@ DSL `Routes.draw` из `config/routes.rb`, чтобы получить *данн
 - `gen/models/<name>.rb`: аксессоры, приведения типов, finder-методы, ассоциации, выведенные из внешних ключей;
 - `gen/routes.rb`: таблица маршрутов, диспетчер, хелперы `*_path`/`*_url`;
 - `gen/controllers.rb`: `view_assigns`, `run_callback`, таблица `helper_method` и `controller_layout` для каждого контроллера;
+- `gen/lifted/controllers/**`: копия каждого контроллера, который передаёт колбэку блок или лямбду, с методом на их месте; загружается вместо исходного файла ([Колбэки](requests.md#callbacks));
 - `gen/concerns.rb` и `gen/concerns/**`: блоки `included` concerns, вставленные в каждый включающий класс, и модули concerns с опустошёнными блоками ([Concerns](requests.md#concerns-and-helper_method));
 - `gen/helpers.rb`: диспетчеризация вызова из шаблона в модули хелперов приложения ([Хелперы приложения](template-language.md#application-helpers));
 - `gen/components.rb`: `view_assigns` и таблица методов каждого компонента, а также таблица от имени компонента к его классу ([Компоненты](template-language.md#components));
@@ -65,7 +66,7 @@ Regexp или heredoc объявлением не является.
 
 | Где | Что читает gen | На нескольких строках |
 | --- | --- | --- |
-| `app/controllers/**/*.rb` | `before_action`, `after_action`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, `include` concern’а и каждое `@x =` в методе, включая каждую цель множественного присваивания | да, кроме `include` |
+| `app/controllers/**/*.rb` | колбэки и их пропуски, `with_options`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, `allow_browser`, `protect_from_forgery`, `include` concern’а и каждое `@x =` в методе, включая каждую цель множественного присваивания | да, кроме `include` |
 | `app/controllers/**/*.rb`, действия, которые маршрут открывает через `agent:` | имена в их `permit` или `expect` ([Что gen отклоняет](agents.md#what-gen-refuses)) | да |
 | `app/controllers/concerns`, `app/models/concerns` | блок `included do` с объявлениями включающего класса, блок `class_methods do` и методы | как в классе |
 | `app/models/*.rb` | ассоциации, `scope`, `enum`, `validates` и родственные ему, `attribute` и другие макросы уровня класса, а также публичные `def` без параметров | только `validates` |
@@ -527,9 +528,8 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | Rack, его middleware и любой гем в `Gemfile` | Нет совместимости с Rack; небольшой фиксированный набор middleware; собственный `spin-index` Spinel, ограниченный тем, что компилируется в рамках его подмножества Ruby |
 | minitest / RSpec | Тестовые классы в духе Rails (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) и фикстуры, которые `spin run gen` переписывает в одну программу, `cybertrain test` запускает её под CRuby, а `cybertrain test --compiled` — скомпилированной; раннеры на основе рефлексии не могут работать при AOT-компиляции ([Тестирование приложения](testing.md)) |
 | Полный бэктрейс при исключении | Класс, сообщение, место `raise` (`file:line:in 'Class#method'`), строка запроса, имя/строка шаблона — релизная сборка Spinel хранит только кадр места `raise` и ни одного для собственной ошибки встроенного метода (`nil.foo`) |
-| `def new` | `def new_action`: маршрут `GET /posts/new` и представление `new.html.erb` сохраняют свои имена, переименован только метод |
-| `before_action { do_thing }` (неявный `self`) | `before_action { \|c\| c.do_thing }` — колбэки получают контроллер/запись явно: под Spinel `@x` в сохранённом блоке, выполненном через `instance_exec`, читается как nil, без ошибки |
-| `skip_before_action :x` | То же самое для именованных before-колбэков (у колбэка-блока нет имени, которое можно пропустить); для именованных after-колбэков — `skip_after_action :x` |
+| `before_action`, `rescue_from`, `layout -> { }` | То же самое, блоки и лямбды выполняются от имени контроллера; тот, что читает локальную переменную вокруг себя, отклоняется ([Колбэки](requests.md#callbacks)) |
+| `before_save { normalize }` (неявный `self`) | `before_save { \|record\| record.normalize }` — колбэк модели получает запись: под Spinel `@x` в сохранённом блоке, выполненном через `instance_exec`, читается как nil, без ошибки |
 | `ActiveSupport::Concern`, включаемый во время выполнения | Concerns в `app/controllers/concerns` и `app/models/concerns`, которые `spin run gen` разворачивает во включающие классы; `include` называет concern, а имя метода `class_methods` в concern модели не может совпадать со scope модели или с методом класса, который есть у каждой модели ([Concerns](requests.md#concerns-and-helper_method)) |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — вложенные блоки получают маппер явно |
 | `resource :session` | Те же шесть действий в `SessionsController`; блок (`do \|session\| ... end`) добавляет маршруты-члены и вложенные ресурсы ([Маршрутизация](requests.md#routing)) |

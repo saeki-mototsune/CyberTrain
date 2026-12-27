@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: c082c60f0da3a5de340a7981222f633adc84b84809a2c595e9db3dcbb7627659
+source_sha256: ca5ea2bd3d4a859ad118305d49067c3c9847433a0af7df590aa0e9225a4c8adc
 ---
 # 从 Rails 迁移
 
@@ -261,8 +261,7 @@ Rails 的文件和对应的 CyberTrain 文件路径相同，代码行也大多�
 class ArticlesController < ApplicationController
   before_action :set_article, only: [:show, :edit, :update, :destroy]
 
-  # Rails 的 `def new`：路由和视图保留原名
-  def new_action
+  def new
     @article = Article.new
   end
 
@@ -279,7 +278,7 @@ end
 
 <!-- list: points -->
 - 路由：嵌套的块接收 mapper，`resources :posts do |posts| posts.resources :comments end`；约束用带 `matches?` 的类而不是 lambda 来写，没有 `mount`（[路由](requests.md#routing)）。
-- 控制器：`def new` 写作 `def new_action`；回调块接收控制器，`before_action { |c| c.do_thing }`；concern 放在 `app/controllers/concerns` 中，在构建时展开（[Concern](requests.md#concerns-and-helper_method)）。
+- 控制器：类的声明行、`def new` 和回调都保持不变，包括它们的块、lambda 和条件；块不能读取周围的局部变量（[回调](requests.md#callbacks)）。concern 放在 `app/controllers/concerns` 中，在构建时展开（[Concern](requests.md#concerns-and-helper_method)）。
 - 模型：列和来自外键的关联来自 `db/schema.rb`，所以模型文件里写的是验证、作用域、回调和方法；`class Article` 不需要父类。`where`、`order`、`merge`、查找方法和分批方法保持原来的写法，只有少数形式例外（[会抛出异常的写法](models.md#forms-that-raise)）。返回值的查询有带类型的形式，`pluck_int`、`maximum_int`（[`where` 之外的查询](models.md#querying-beyond-where)）。串联方法会改变被调用的 relation 自身：两个查询从同一个 relation 开始时，请写 `base.dup.where(...)`。`has_secure_password` 和 `generates_token_for` 保持原样，只是令牌的块以记录为参数（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
 - 视图：ERB 针对一组固定的方法解释执行，所以视图调用的是模型的属性和辅助方法，而不是任意 Ruby；把逻辑移到辅助方法或控制器中（[与 Rails ERB 的差异](template-language.md#differences-from-rails-erb)）。
 - 资源：目录布局与 Propshaft 和 importmap-rails 相同，用 `cybertrain importmap pin` 代替 `bin/importmap pin`（[资源](assets.md)）。

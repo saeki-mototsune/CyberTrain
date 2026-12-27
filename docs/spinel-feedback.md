@@ -480,7 +480,7 @@ workaround is in the code; the behaviour was not run on the pin.
 | --- | --- | --- |
 | blob_store.rb and config/files.rb | `Dir.mkdir(dir, mode)` ignored the mode | `File.chmod` after `Dir.mkdir` for a directory made for secrets or blobs |
 | template/interpreter.rb and form_builder.rb | An interpolation does not call a user-defined `to_s` | `to_s_value` and `FormBuilder.value_text` call `to_s` for objects |
-| generator/routes_dsl.rb | A class with an instance method named `new` does not compile | The `new` action is `def new_action` in controllers; part of the public API |
+| generator/routes_dsl.rb | A class with an instance method named `new` does not compile | The generated routes call `new_action`, which gen writes for a controller with `def new` (that shape compiles on the pin) |
 | generator/inflector.rb | Regexp objects cannot be kept in a collection | Each inflection table is written out as literal regexes |
 | template/helpers.rb (`Helpers#hidden_fields`) | A method that appends to a String it was given makes the GC write barrier run on the caller's stack slot, which later crashes a minor collection | Tag builders append what a helper returns and never pass their buffer down |
 | websocket.rb | A method that returns a value-type object from inside a `synchronize` block does not compile with the whole framework in the program | Each status field is read under the lock by its own method, and `WebSocket.feed_status` builds the `Status` outside |

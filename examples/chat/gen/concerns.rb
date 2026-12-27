@@ -9,13 +9,13 @@
 
 class ApplicationController
   # Authentication (include Authentication at app/controllers/application_controller.rb:2)
-  concern_insert_at(0, 0)
+  concern_insert_at(0, 0, 0)
   before_action :resume_session
   before_action :require_authentication
   helper_method :authenticated?
   concern_insert_done
   # Sidebar (include Sidebar at app/controllers/application_controller.rb:3)
-  concern_insert_at(2, 0)
+  concern_insert_at(2, 0, 0)
   before_action :load_sidebar
   concern_insert_done
 end

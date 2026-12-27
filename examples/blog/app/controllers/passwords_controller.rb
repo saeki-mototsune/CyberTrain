@@ -13,7 +13,7 @@ class PasswordsController < ApplicationController
   before_action :no_referrer, only: [:edit, :update]
 
   # GET /passwords/new
-  def new_action
+  def new
   end
 
   # POST /passwords

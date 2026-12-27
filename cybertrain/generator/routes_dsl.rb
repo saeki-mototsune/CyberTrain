@@ -5,12 +5,11 @@ module Cybertrain
     # One route as config/routes.rb declared it; RoutesEmitter turns the
     # list into gen/routes.rb.
     class RouteSpec
-      # The Rails `new` action is written `def new_action` in controllers,
-      # and the generated routes call it by that name. The rename comes from
-      # Spinel 2026.09.12, recorded as unable to compile a class with an
-      # instance method named `new` beside `PostsController.new(ctx)`; a
-      # small program of that shape compiles on the pinned build
-      # (docs/spinel-feedback.md 1.2), and the name stays as public API.
+      # The generated routes call the `new` action `new_action`: a
+      # controller may define it by that name, or as Rails does, `def new`;
+      # gen/controllers.rb then gives the class a `new_action` that calls it
+      # (ControllersEmitter.new_action_source). So a class of either spelling
+      # may inherit from one of the other.
       ACTION_METHODS = { "new" => "new_action" }
 
       # helper_args: the *_path helper's parameter names, one per dynamic
@@ -455,7 +454,7 @@ module Cybertrain
       # | --- | --- | --- | --- |
       # | GET | `/articles` | `index` | `articles_path` |
       # | POST | `/articles` | `create` | |
-      # | GET | `/articles/new` | `new` (`def new_action`) | `new_article_path` |
+      # | GET | `/articles/new` | `new` | `new_article_path` |
       # | GET | `/articles/:id/edit` | `edit` | `edit_article_path(article)` |
       # | GET | `/articles/:id` | `show` | `article_path(article)` |
       # | PATCH, PUT | `/articles/:id` | `update` | |
@@ -602,7 +601,7 @@ module Cybertrain
       #
       # | Verb | Path | Action | Helper |
       # | --- | --- | --- | --- |
-      # | GET | `/session/new` | `new` (`def new_action`) | `new_session_path` |
+      # | GET | `/session/new` | `new` | `new_session_path` |
       # | POST | `/session` | `create` | `session_path` |
       # | GET | `/session/edit` | `edit` | `edit_session_path` |
       # | GET | `/session` | `show` | |

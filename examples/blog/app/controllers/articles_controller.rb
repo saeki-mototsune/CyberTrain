@@ -64,8 +64,7 @@ class ArticlesController < ApplicationController
   end
 
   # GET /articles/new
-  # (named new_action: the generated routes call the `new` action by that name)
-  def new_action
+  def new
     @article = Article.new
   end
 

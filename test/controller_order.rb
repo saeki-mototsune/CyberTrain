@@ -5,7 +5,9 @@ require "cybertrain/controller"
 # The order Controller#process runs things in (docs/design.md D70): the
 # before callbacks, the action, the implicit render, the after callbacks;
 # an exception anywhere in that goes to the rescue_from handler and skips
-# whatever had not run yet. `Vary: Accept` is added by whatever renders (a
+# whatever had not run yet. The after callbacks run last declared first,
+# as in Rails; test/controller_callbacks_rails.rb has the nesting of around
+# callbacks. `Vary: Accept` is added by whatever renders (a
 # callback, the action, the implicit render, the handler), so the after
 # callbacks see it and can drop it (D159).
 # test/controller.rb covers the callbacks' own order (base class first,
@@ -26,6 +28,7 @@ class Hush < StandardError
 end
 
 class OrderController < Cybertrain::Controller
+  around_action :around, only: [:framed, :framed_ghost]
   before_action :first
   before_action { |c| c.second }
   after_action :third
@@ -110,6 +113,27 @@ class OrderController < Cybertrain::Controller
   end
 end
 
+# An around callback: the implicit render is inside its yield.
+class FramedOrderController < OrderController
+  def controller_path = "order"
+  around_action :frame
+
+  def frame
+    TRAIL << "frame performed=#{performed?}"
+    yield
+    TRAIL << "framed performed=#{performed?} body=#{response.body.to_s.strip}"
+  ensure
+    TRAIL << "unframe"
+  end
+
+  def run_around(name, &block)
+    case name
+    when :frame then frame(&block)
+    else super
+    end
+  end
+end
+
 Cybertrain::Views.configure("test/fixtures/views", cache: true)
 Cybertrain::Views.layout_name = "layouts/none"
 
@@ -140,15 +164,27 @@ end
 
 test "before callbacks, the action, the implicit render with its Vary, the after callbacks" do
   c = dispatch(:quiet)
-  assert_equal ["first", "second", "quiet performed=false", "third performed=true body=quiet page", "fourth"], TRAIL
+  assert_equal ["first", "second", "quiet performed=false", "fourth", "third performed=true body=quiet page"], TRAIL
   assert_equal "quiet page\n", c.response.body
   assert_equal 200, c.response.status
   assert_equal "Accept", c.response.header("Vary")
 end
 
+test "the implicit render happens inside an around callback, as does its exception" do
+  TRAIL.clear
+  FramedOrderController.new(build_ctx("", "")).process(:quiet) { |x| x.quiet }
+  assert_equal ["first", "second", "frame performed=false", "quiet performed=false", "framed performed=true body=quiet page",
+                "unframe", "fourth", "third performed=true body=quiet page"], TRAIL
+  TRAIL.clear
+  assert_raises("Cybertrain::Template::MissingTemplate") do
+    FramedOrderController.new(build_ctx("", "")).process(:ghost) { |x| x.ghost }
+  end
+  assert_equal ["first", "second", "frame performed=false", "ghost", "unframe"], TRAIL
+end
+
 test "an action that rendered is not rendered again before the after callbacks" do
   c = dispatch(:loud)
-  assert_equal ["first", "second", "loud", "third performed=true body=loud", "fourth"], TRAIL
+  assert_equal ["first", "second", "loud", "fourth", "third performed=true body=loud"], TRAIL
   assert_equal "loud", c.response.body
   assert_equal "text/plain; charset=utf-8", c.response.header("Content-Type")
 end
@@ -164,7 +200,7 @@ end
 
 test "an after callback sees the Vary the render added and can drop it" do
   c = dispatch(:quiet, "x-drop", "1")
-  assert_equal ["first", "second", "quiet performed=false", "third performed=true body=quiet page", "fourth"], TRAIL
+  assert_equal ["first", "second", "quiet performed=false", "fourth", "third performed=true body=quiet page"], TRAIL
   assert_equal "quiet page\n", c.response.body
   assert_nil c.response.header("Vary")
   c = dispatch(:loud, "x-drop", "1")
@@ -189,8 +225,8 @@ end
 
 test "an exception in an after callback goes to rescue_from, whose render replaces the action's" do
   c = dispatch(:quiet, "x-raise", "after")
-  assert_equal ["first", "second", "quiet performed=false", "third performed=true body=quiet page",
-                "rescue in after performed=true"], TRAIL
+  assert_equal ["first", "second", "quiet performed=false", "fourth",
+                "third performed=true body=quiet page", "rescue in after performed=true"], TRAIL
   assert_equal 500, c.response.status
   assert_equal "rescued in after", c.response.body
   assert_equal "text/plain; charset=utf-8", c.response.header("Content-Type")

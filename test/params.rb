@@ -23,6 +23,25 @@ test "require raises ParameterMissing when absent or empty" do
   assert_equal "param is missing or the value is empty: empty_post", msg2
 end
 
+def missing_param(params)
+  params.require(:post)
+  ""
+rescue Cybertrain::Params::ParameterMissing => e
+  e.param
+end
+
+def missing_expected(params)
+  params.expect(article: [:title])
+  ""
+rescue Cybertrain::Params::ParameterMissing => e
+  e.param
+end
+
+test "ParameterMissing answers the key that is missing" do
+  assert_equal "post", missing_param(params_from("x=1"))
+  assert_equal "article", missing_expected(params_from("x=1"))
+end
+
 test "permit returns only listed scalar keys that are present" do
   p = Cybertrain::Params.new
   p.set_value("title", "hi")

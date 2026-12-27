@@ -143,6 +143,7 @@ module Cybertrain
   module CLI
     module Authentication
       CLASS_LINE = "class ApplicationController < Cybertrain::Controller"
+      RAILS_CLASS_LINE = "class ApplicationController < ActionController::Base"
       ROUTE_MARK = "resource :session"
       # The password reset's routes, added after ROUTE_MARK's line to an app
       # whose routes have the sign-in but not these yet.
@@ -339,6 +340,14 @@ module Cybertrain
         end
       end
 
+      # The ApplicationController's class line in `source`, with the framework's
+      # base class under either name; "" without one.
+      def self.class_line(source)
+        return CLASS_LINE if source.include?(CLASS_LINE)
+
+        source.include?(RAILS_CLASS_LINE) ? RAILS_CLASS_LINE : ""
+      end
+
       # The paths it created (generate_with_result's `created`).
       def self.generate(root, invite_only = false, confirmable = false)
         generate_with_result(root, invite_only, confirmable).created
@@ -366,7 +375,7 @@ module Cybertrain
         unless File.exist?(controller_path)
           raise InvalidArgument, "#{controller_path} not found: run this inside a cybertrain app"
         end
-        if File.read(controller_path).index(CLASS_LINE).nil?
+        if class_line(File.read(controller_path)) == ""
           raise InvalidArgument, "#{controller_path} has no `#{CLASS_LINE}` line"
         end
 
@@ -870,7 +879,9 @@ module Cybertrain
           return false
         end
 
-        File.write(path, SourceEdit.insert_after_line(source, CLASS_LINE, "  #{INCLUDE_LINE}\n\n"))
+        line = class_line(source)
+        blank = source.include?("#{line}\nend") ? "" : "\n"
+        File.write(path, SourceEdit.insert_after_line(source, line, "  #{INCLUDE_LINE}\n#{blank}"))
         puts "insert app/controllers/application_controller.rb (#{INCLUDE_LINE})"
         warn_own_require_admin(source)
         true
@@ -1861,8 +1872,7 @@ module Cybertrain
             rate_limit to: 10, within: 3 * 60, only: [:create], with: :rate_limited
 
             # GET /session/new
-            # (named new_action: the generated routes call the `new` action by that name)
-            def new_action
+            def new
             end
 
             # POST /session
@@ -1928,7 +1938,7 @@ module Cybertrain
             rate_limit to: 10, within: 3 * 60, only: [:create], with: :rate_limited
 
             # GET /sign_up
-            def new_action
+            def new
               @user = User.new
             end
 
@@ -2093,7 +2103,7 @@ module Cybertrain
             before_action :no_referrer, only: [:edit, :update]
 
             # GET /passwords/new
-            def new_action
+            def new
             end
 
             # POST /passwords
@@ -2312,7 +2322,7 @@ module Cybertrain
             before_action :no_referrer, only: [:show]
 
             # GET /confirmations/new
-            def new_action
+            def new
             end
 
             # POST /confirmations
@@ -2772,7 +2782,7 @@ module Cybertrain
             end
 
             # GET /setup
-            def new_action
+            def new
               @user = User.new
             end
 

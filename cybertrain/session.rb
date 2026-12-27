@@ -61,6 +61,30 @@ module Cybertrain
         i += 1
       end
       @changed = false
+      @detached = false
+    end
+
+    # An empty session that SessionStore does not write
+    # (Controller#null_session__forgery).
+    # @return [Session]
+    # @api private
+    def self.detached
+      session = Session.new
+      session.detach!
+      session
+    end
+
+    # @return [nil]
+    # @api private
+    def detach!
+      @detached = true
+      nil
+    end
+
+    # @return [Boolean]
+    # @api private
+    def detached?
+      @detached
     end
 
     # @param key [String, Symbol]

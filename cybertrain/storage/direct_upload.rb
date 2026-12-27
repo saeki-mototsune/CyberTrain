@@ -230,6 +230,10 @@ module Cybertrain
         return super unless request.path == DIRECT_UPLOADS_PATH && request.post? && Storage.direct_uploads
 
         response = ctx.response
+        # A failed token that CsrfProtection passed on for a controller to
+        # judge (docs/design.md D127): none judges this request.
+        return CsrfProtection.reject(response) if ctx.forgery_failed
+
         response.content_type = "application/json; charset=utf-8"
         params = Params.new
         begin

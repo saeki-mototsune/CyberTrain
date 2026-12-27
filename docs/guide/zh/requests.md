@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 452de1aac4226335136e54a7b18c2ec7a032baa0812dc6e95311f1b0af8db1b6
+source_sha256: 2238cd2359d480e9349bc9bc6f3e40cd56a69c55a75ea9e3e7733c1112f15327
 ---
 # 请求
 
@@ -171,6 +171,39 @@ after_action { |c| c.response.drop_header("Vary") }
 render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count", html: @count.to_s)]
 ```
 
+## 回调
+
+`before_action`、`after_action` 和 `around_action` 的写法与 Rails 相同：
+
+```ruby
+class ArticlesController < ApplicationController
+  before_action :set_article, :require_owner, only: %w[edit update]
+  before_action -> { head :forbidden }, only: :destroy, unless: :admin?
+  around_action :use_locale
+  after_action { response.set_header("Cache-Control", "no-store") }
+  skip_before_action :require_authentication, only: :index
+
+  rescue_from Billing::Declined do |error|
+    render plain: error.message, status: :payment_required
+  end
+
+  private
+
+  def use_locale(&block) = I18n.with_locale(current_user.locale, &block)
+end
+```
+
+<!-- list: points -->
+- 父类的回调在前，然后是各个类自己的回调，按书写顺序执行。`after_action` 则从最后声明的开始执行。`prepend_before_action` 把回调放在所有其他回调之前。渲染或重定向了的 `before_action` 会停止其余回调和动作。
+- 在同一个类或子类中再次声明同一个名称，会替换前面那一行，包括它的选项和位置。
+- `skip_before_action`、`skip_after_action` 和 `skip_around_action` 去掉在它们上方声明的回调。没有任何地方声明过的名称，或上方某一行已经对所有动作跳过的名称，会被 gen 拒绝，除非该行写了 `raise: false`。
+- skip 上的 `only: []` 什么也不跳过。回调上的 `only: []` 不构成限制：回调对所有动作执行，而 Rails 对任何动作都不执行。
+- 块和 lambda 以控制器自身的身份运行：gen 把它们写成控制器的私有方法。因此它们不能读取周围代码的局部变量，例如声明它们的类方法的参数；gen 会拒绝这样的块并给出行号，并且要求参数有名称（不能用 `it` 或 `_1`）。
+- gen 从文本中读取名称，所以要逐个写出 Symbol：`before_action(*NAMES)` 和 `before_action(&:check)` 会被拒绝。
+- 没有任何 `rescue_from` 接住的错误，其响应与 Rails 相同：`Cybertrain::RecordNotFound` 和 `ActionController::RoutingError` 是 404（`public/404.html`），`ActionController::UnknownFormat` 是 406，`Cybertrain::StaleObjectError` 是 409，`Cybertrain::RecordInvalid` 是 422，没有对应状态的错误是 500。只有 CSRF 令牌失败不同：这里是 403，Rails 是 422。处理方法自己抛出的错误也按同样的方式响应。
+- `rescue_from` 也接受以 String 写出的类名。gen 找不到该名称的类时会给出警告，因为这样的行什么都接不住：`"ActiveRecord::RecordNotFound"` 就是一例，在这里是 `Cybertrain::RecordNotFound`。
+- 控制器中的 `logger` 就是 `Cybertrain.logger`。
+
 ## Concern 与 `helper_method`
 
 控制器的 concern 是 `app/controllers/concerns/` 中的模块，与 Rails 相同：
@@ -190,7 +223,7 @@ module AdminGate
 end
 ```
 
-写了 `include AdminGate` 的控制器会得到 `included` 块所声明的内容（`before_action`、`skip_before_action`、`after_action`、`skip_after_action`、`http_basic_authenticate_with`、`helper_method`、`rate_limit`、`rescue_from`、`layout`），位置就在 `include` 处，顺序与书写一致，并且在它的动作中可以使用 `self.class.per_page`。concern 可以包含 concern：gen 以深度优先展开它们，每个只展开一次，并点名拒绝循环（`concern cycle: A includes B includes A`）。`include A, B` 与 Ruby 一样先包含 B，所以 B 的 `included` 块和回调排在 A 之前。`around_action` 会被拒绝（没有 around 回调）。concern 方法中的 `@x =` 赋值属于控制器的视图变量。gen 接受的写法见[生成器读取什么](how-it-works.md#what-the-generator-reads)。
+写了 `include AdminGate` 的控制器会得到 `included` 块所声明的内容（[回调](#callbacks)、`http_basic_authenticate_with`、`helper_method`、`rate_limit`、`rescue_from`、`layout`），位置就在 `include` 处，顺序与书写一致，并且在它的动作中可以使用 `self.class.per_page`。concern 可以包含 concern：gen 以深度优先展开它们，每个只展开一次，并点名拒绝循环（`concern cycle: A includes B includes A`）。`include A, B` 与 Ruby 一样先包含 B，所以 B 的 `included` 块和回调排在 A 之前。concern 方法中的 `@x =` 赋值属于控制器的视图变量。gen 接受的写法见[生成器读取什么](how-it-works.md#what-the-generator-reads)。
 
 Spinel 会编译从不运行的 `included` 和 `class_methods` 块，所以由 gen 自己来展开：它把每个 concern 写到 `gen/concerns/<app/ 下的路径>`，并把这两个块清空（应用的文件加载这些副本），`gen/concerns.rb` 重新打开每个包含它的类，写入插入的声明以及每个 `class_methods` 方法的转发方法。`class_methods` 的方法可以与 concern、包含它的类或其祖先的实例方法同名：转发方法是类方法，而 gen 写出的副本不会为它定义实例方法。`include` 一个不是 concern 的模块（`include Comparable`，或在 `app/*/concerns` 下没有对应文件的名字）会原样留给 Ruby，所以 concern 名字拼错时，是应用加载时的 `NameError`，而不是 gen 的提示。gen 像 Ruby 一样查找名字，先查类自己所在的模块，所以 `module Admin` 里的 `include Gate` 会引入 `Admin::Gate`。一个名字如果找不到任何 concern，但最后一段与某个 concern 的名字相同（只有 `Admin::Gate` 时写 `include Gate`），gen 会停止：Ruby 会 include 别的模块或抛出异常，而这个 concern 的 `included` 块就会丢失。
 
@@ -281,7 +314,7 @@ class ApiKeysController < ApplicationController
 end
 ```
 
-每条声明针对每个客户端和控制器，在每个 `within` 秒的窗口内最多计 `to` 个请求，之后以 429 和 `Retry-After` 响应头（窗口剩余的秒数）作答；如果给出了 `redirect_to:`，则改为重定向。其他选项指向控制器方法：`by:` 是键（默认 `:client_ip`，`:remote_addr` 表示连接的对端，或者像 `account_key` 这样的方法，它返回 nil 或 `""` 时会抛出异常，而不是把所有客户端算在一起），`with:` 是改为返回的响应（它什么都没渲染时，随后仍返回 429），`if:` / `unless:` 决定限制何时生效（被跳过的请求不计数）。有两个限制的控制器要为每个限制取不同的 `name:`（gen 会拒绝同一控制器中（包括其父类的）同名的第二个限制，以及含有 `:` 的名称）。`within:` 以秒为单位，`only:`/`except:` 接收数组。
+每条声明针对每个客户端和控制器，在每个 `within` 秒的窗口内最多计 `to` 个请求，之后以 429 和 `Retry-After` 响应头（窗口剩余的秒数）作答；如果给出了 `redirect_to:`，则改为重定向。其他选项写控制器方法的名称，或以控制器自身的身份运行的 lambda：`by:` 是键（默认 `:client_ip`，`:remote_addr` 表示连接的对端，或者像 `account_key` 这样的方法，它返回 nil 或 `""` 时会抛出异常，而不是把所有客户端算在一起），`with:` 是改为返回的响应（它什么都没渲染时，随后仍返回 429），`if:` / `unless:` 决定限制何时生效（被跳过的请求不计数）。有两个限制的控制器要为每个限制取不同的 `name:`（gen 会拒绝同一控制器中（包括其父类的）同名的第二个限制，以及含有 `:` 的名称）。`scope:` 相同的控制器合在一起计数。`within:` 以秒为单位。
 
 计数保存在应用数据库中的 `Cybertrain::Cache` 里，所以服务该应用的所有进程一起计数，重启后计数仍然保留；窗口是固定的，并与时钟对齐（`now / within`）。`store: :memory` 按进程计数：每个进程各自计数，存放在一张最多容纳 10,000 个键的表里（表满时，先清除已过期的窗口，再清除最旧的窗口来腾出空间），重启后丢失，窗口从某个键的第一个请求开始，并且对受限动作的每个请求都会获取一次锁（请用 `only:` 指明动作）。在测试中，`Cybertrain::RateLimit.reset_all!` 会清除所有计数（内存中的表和缓存中的限流行；`cybertrain test` 在每个测试之前都会这样做），两种存储都读取框架的时钟，所以 `travel 1.minute` 或 `travel_to` 可以让测试越过一个窗口（[时间旅行](testing.md#time-travel)）。
 
@@ -303,7 +336,7 @@ end
 
 与 Rails 一样，比 `versions:` 所允许的更旧的浏览器会以状态 406 得到 `public/406-unsupported-browser.html`；该文件不存在时，得到一行纯文本。`:modern` 指 Safari 17.2、Chrome 120、Firefox 121 和 Opera 106 及以上版本，不允许 Internet Explorer。也可以用 Hash 指定版本，`versions: { safari: 16.4, firefox: 121, ie: false }`，其中 `false` 拒绝所有版本。未列出的浏览器、机器人和没有 `User-Agent` 的客户端都会放行。
 
-用 `only:` 和 `except:` 选择动作。`block: :old_browser` 指定一个由控制器定义、代为响应的方法；不接受 Rails 的 lambda。
+用 `only:` 和 `except:` 选择动作。`block:` 代为响应：可以是控制器的方法（`block: :old_browser`），也可以是 lambda。
 
 ## 请求 ID
 
@@ -412,8 +445,6 @@ class AdminController < ApplicationController
   http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
 end
 ```
-
-`skip_after_action :log_response, only: [:health]` 像 `skip_before_action` 移除 before 回调那样，移除一个有名称的 after 回调。
 
 ## 查询字符串与请求体
 

@@ -10,7 +10,7 @@ class RegistrationsController < ApplicationController
   rate_limit to: 10, within: 3 * 60, only: [:create], with: :rate_limited
 
   # GET /sign_up
-  def new_action
+  def new
     @user = User.new
   end
 

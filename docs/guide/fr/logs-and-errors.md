@@ -1,6 +1,6 @@
 ---
 description: "Ce qu’une app CyberTrain écrit dans son journal (niveaux, lignes JSON, id de requête, tags) et comment ses exceptions vont aux abonnés et collecteurs."
-source_sha256: 903185551a4bb10c2a8c64fb2a34093b708e2d736a3625acf7c301789ede98eb
+source_sha256: 94c17f07c87a1ca2a931bc1c5c7fdad2f02f03af2e53bc5de76795e4f49e8421
 ---
 # Journaux et signalement des erreurs
 
@@ -28,7 +28,9 @@ recueillent)&nbsp;:
 Une ligne est l’heure UTC à la milliseconde (dans un test, elle suit
 `travel_to`), le niveau en majuscules, les étiquettes entre crochets et le
 message. `Cybertrain.logger` a `debug`, `info`, `warn`, `error` et `fatal`,
-qui prennent chacun une String. Les lignes de plusieurs threads ne se mêlent
+qui prennent chacun une String, ou un bloc qui la donne et ne s’exécute que si
+le niveau est écrit&nbsp;: `Cybertrain.logger.debug { report.inspect }`. `debug?`
+à `fatal?` disent s’il l’est. Les lignes de plusieurs threads ne se mêlent
 jamais&nbsp;: chaque ligne est construite entière, puis écrite en un seul
 write sous un verrou tenu pour cette écriture seulement. Une écriture qui
 échoue (un tube fermé) abandonne la ligne&nbsp;; journaliser ne lève jamais
