@@ -1,7 +1,7 @@
-# Columns, associations and the Cybertrain::Model superclass come from
+# Columns, and associations from foreign keys, come from
 # gen/models/article.rb, generated from db/schema.rb (and the lines below)
 # by `spin run gen`.
-class Article
+class Article < ApplicationRecord
   # cybertrain:attachment cover -- written by `cybertrain generate attachment`; yours to change.
   # The bytes live in storage/uploads (Cybertrain::BlobStore), never in the
   # database: the five cover_* columns hold their key and metadata. The type
@@ -11,10 +11,10 @@ class Article
   COVER_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"]
   COVER_MAX_BYTES = 2_097_152
 
-  before_validation { |article| article.validate_cover_upload }
-  before_save { |article| article.store_cover_upload }
-  after_save { |article| article.delete_replaced_cover }
-  after_destroy { |article| article.purge_cover }
+  before_validation :validate_cover_upload
+  before_save :store_cover_upload
+  after_save :delete_replaced_cover
+  after_destroy :purge_cover
 
   # Takes the Cybertrain::UploadedFile of a form (params.nested(:article).upload(:cover)),
   # or nil. Nil or an empty file keeps the current one.
@@ -33,7 +33,7 @@ class Article
     cover_attached? ? "/articles/#{id}/cover?v=#{cover_checksum.to_s[0, 12]}" : ""
   end
 
-  # Public so the callbacks above (which receive the record) can call them.
+  # What the callbacks above call.
 
   def validate_cover_upload
     pending = cover_pending_upload

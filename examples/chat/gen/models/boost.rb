@@ -163,7 +163,7 @@ class BoostRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("boosts", BoostRelation.new("boosts"))
 
-class Boost < Cybertrain::Model
+class Boost < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods

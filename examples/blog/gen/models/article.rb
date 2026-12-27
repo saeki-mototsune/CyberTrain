@@ -108,7 +108,7 @@ class ArticleRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("articles", ArticleRelation.new("articles"))
 
-class Article < Cybertrain::Model
+class Article < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods
@@ -746,6 +746,17 @@ class Article < Cybertrain::Model
       @comments_preloaded = nil
     else
       raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
+  end
+
+  def run_callback(name)
+    case name
+    when :validate_cover_upload then validate_cover_upload
+    when :store_cover_upload then store_cover_upload
+    when :delete_replaced_cover then delete_replaced_cover
+    when :purge_cover then purge_cover
+    else super
     end
     nil
   end

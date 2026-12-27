@@ -165,7 +165,7 @@ class MembershipRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("memberships", MembershipRelation.new("memberships"))
 
-class Membership < Cybertrain::Model
+class Membership < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods

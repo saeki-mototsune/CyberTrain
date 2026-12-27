@@ -146,7 +146,7 @@ class UserRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("users", UserRelation.new("users"))
 
-class User < Cybertrain::Model
+class User < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods
@@ -675,6 +675,7 @@ class User < Cybertrain::Model
     when :count_failed_attempt! then self.count_failed_attempt!
     when :clear_failed_attempts! then self.clear_failed_attempts!
     when :password_reset_binding then self.password_reset_binding
+    when :normalize_email_address then self.normalize_email_address
     when :validate_email_address_format then self.validate_email_address_format
     when :validate_email_address_taken then self.validate_email_address_taken
     when :validate_password then self.validate_password
@@ -687,7 +688,7 @@ class User < Cybertrain::Model
     case name
     when :id, :email_address, :password_digest, :admin, :failed_attempts, :locked_until, :created_at, :updated_at then true
     when :agent_tokens, :sessions then true
-    when :password, :password_confirmation, :admin?, :locked?, :count_failed_attempt!, :clear_failed_attempts!, :password_reset_binding, :validate_email_address_format, :validate_email_address_taken, :validate_password, :revoke_agent_tokens_on_new_password then true
+    when :password, :password_confirmation, :admin?, :locked?, :count_failed_attempt!, :clear_failed_attempts!, :password_reset_binding, :normalize_email_address, :validate_email_address_format, :validate_email_address_taken, :validate_password, :revoke_agent_tokens_on_new_password then true
     else false
     end
   end
@@ -724,6 +725,17 @@ class User < Cybertrain::Model
       @sessions_preloaded = nil
     else
       raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
+  end
+
+  def run_callback(name)
+    case name
+    when :normalize_email_address then normalize_email_address
+    when :validate_email_address_format then validate_email_address_format
+    when :validate_email_address_taken then validate_email_address_taken
+    when :validate_password then validate_password
+    else super
     end
     nil
   end

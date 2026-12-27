@@ -205,7 +205,7 @@ class MessageRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("messages", MessageRelation.new("messages"))
 
-class Message < Cybertrain::Model
+class Message < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods

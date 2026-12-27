@@ -118,9 +118,9 @@ end
 
 test "the User model hashes with Cybertrain::Password and validates in before_validation" do
   model = read("shop/app/models/user.rb")
-  assert_includes model, "class User\n"
+  assert_includes model, "class User < ApplicationRecord\n"
   assert_includes model, "validates :email_address, presence: true"
-  assert_includes model, "before_validation do |user|"
+  assert_includes model, "  before_validation :normalize_email_address\n"
   assert_includes model, "def self.authenticate_by(email_address:, password:)"
   assert_includes model, "def password=(plain)"
   assert_includes model, "Cybertrain::Password.hash(text)"
@@ -215,7 +215,7 @@ test "the User model hashes with Cybertrain::Password and validates in before_va
         nil
       end
   RUBY
-  assert_includes read("shop/app/models/session.rb"), "class Session\nend\n"
+  assert_includes read("shop/app/models/session.rb"), "class Session < ApplicationRecord\nend\n"
 end
 
 test "writes the Authentication concern and includes it" do
@@ -2303,7 +2303,7 @@ test "--confirmable writes the confirmation files and columns" do
   # the confirmation state, and confirm, which checks the address again.
   model = read("conf/app/models/user.rb")
   assert_includes model, "  MIN_PASSWORD_LENGTH = 8\n  # How long a confirmation link works: three days (--confirmable).\n  CONFIRMATION_TOKEN_TTL = 3 * 24 * 3600\n"
-  assert_includes model, "    user.validate_password\n    user.validate_unconfirmed_email\n  end\n"
+  assert_includes model, ":validate_password\n  before_validation :validate_unconfirmed_email\n"
   assert_includes model, "  def confirmed? = !confirmed_at.nil?\n"
   assert_includes model, "  def confirmation_token(now = Time.current.to_i)\n" \
                          "    Cybertrain::Token.issue(\"confirmation\", id, CONFIRMATION_TOKEN_TTL, confirmation_binding, now)\n  end\n"
@@ -2706,8 +2706,8 @@ end
 
 test "the User model takes one address only, at every save that sets it (final review B I2)" do
   model = read("shop/app/models/user.rb")
-  assert_includes model, "  before_validation do |user|\n    user.email_address = User.normalize_email_address(user.email_address)\n" \
-                         "    user.validate_email_address_format\n    user.validate_email_address_taken\n"
+  assert_includes model, "  before_validation :normalize_email_address\n" \
+                         "  before_validation :validate_email_address_format, :validate_email_address_taken, "
   assert_includes model, "  def self.email_address_format?(value)\n    s = value.to_s\n"
   assert_includes model, "      return false if b <= 32 || b == 127 || b == 44 || b == 60 || b == 62\n"
   # Nor anything the mailer would refuse (final re-review N1): a Unicode

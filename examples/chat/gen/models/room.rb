@@ -216,7 +216,7 @@ class RoomRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("rooms", RoomRelation.new("rooms"))
 
-class Room < Cybertrain::Model
+class Room < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods

@@ -42,13 +42,13 @@ skip config/deploy.yml (no commented worker role to uncomment; the web role runs
 manual  app/models/user.rb: apply this diff by hand, or re-run with --force to overwrite the file
 --- a/app/models/user.rb
 +++ b/app/models/user.rb
-@@ -1,23 +1,26 @@
+@@ -1,26 +1,25 @@
 -# Columns (email_address, password_digest), the Cybertrain::Model
 -# superclass and `sessions` (from the sessions table's foreign key) come
 -# from gen/models/user.rb, generated from db/schema.rb by `spin run gen`.
 +# Columns (email_address, password_digest, admin, failed_attempts,
-+# locked_until), the Cybertrain::Model superclass and `sessions` (from
-+# the sessions table's foreign key) come from gen/models/user.rb,
++# locked_until) and `sessions` (from the
++# sessions table's foreign key) come from gen/models/user.rb,
 +# generated from db/schema.rb by `spin run gen`.
  #
  # Written by `cybertrain generate authentication`; it is yours to change.
@@ -57,9 +57,10 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
  # record is saved. `password=` and `authenticate` are what Rails'
 -# `has_secure_password` would define (Spinel cannot define methods at
 -# run time, so they are written out).
+-class User
 +# `has_secure_password` would define, written out here so that you
 +# can change them.
- class User
++class User < ApplicationRecord
    MIN_PASSWORD_LENGTH = 8
  
    validates :email_address, presence: true
@@ -67,17 +68,21 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
 -  # Normalizes the address, refuses a taken one, and checks the password
 -  # on a new record or whenever one was given. Errors added here make
 -  # the record invalid (Cybertrain::Model.before_validation).
+-  before_validation do |user|
+-    user.email_address = User.normalize_email_address(user.email_address)
+-    user.validate_email_address_taken
+-    user.validate_password
+-  end
 +  # Normalizes the address, refuses one that is not a single address
 +  # or is taken, and checks the password on a new record or whenever
 +  # one was given. Errors added here make the record invalid
 +  # (Cybertrain::Model.before_validation).
-   before_validation do |user|
-     user.email_address = User.normalize_email_address(user.email_address)
-+    user.validate_email_address_format
-     user.validate_email_address_taken
-     user.validate_password
-   end
-@@ -28,18 +31,76 @@
++  before_validation :normalize_email_address
++  before_validation :validate_email_address_format, :validate_email_address_taken, :validate_password
+ 
+   # The address lowercased and trimmed: "  Ann@Example.COM " is
+   # "ann@example.com", so a visitor signs in however they type it.
+@@ -28,18 +27,76 @@
      value.to_s.strip.downcase
    end
  
@@ -158,7 +163,7 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
    # The plain-text password given to `password=` in this request ("" when
    # none was), for the validations; never stored.
    def password
-@@ -66,42 +127,148 @@
+@@ -66,42 +123,151 @@
    end
  
    # Whether `plain` is this user's password. A digest hashed with fewer
@@ -203,6 +208,8 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
 +    Cybertrain::Password.verify_serialized(plain.to_s, password_digest)
    end
  
+-  # Public so the before_validation block above (which receives the
+-  # record, not an implicit self) can call them.
 +  # save, only while the row still holds `verified` as its
 +  # password_digest: the digest authenticate just checked the current
 +  # password against (AccountsController#update). save writes every
@@ -221,7 +228,7 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
 +    end
 +    saved
 +  end
-+
+ 
 +  # Whether this user may see the admin pages (the Authentication
 +  # concern's require_admin): `./shop user:admin EMAIL` sets it.
 +  def admin? = admin
@@ -277,11 +284,13 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
 +    "#{digest}:#{address}"
 +  end
 +
-   # Public so the before_validation block above (which receives the
--  # record, not an implicit self) can call them.
-+  # record, not an implicit self) can call them. Their messages come
-+  # from the dictionary of the current locale, as a validator's do.
- 
++  # What the before_validation lines above call. The messages come from
++  # the dictionary of the current locale, as a validator's do.
++
++  def normalize_email_address
++    self.email_address = User.normalize_email_address(email_address)
++  end
++
 +  # An address saved before this check existed is left as it is, so
 +  # that account can still be reset and signed in to; a new or changed
 +  # one must be a single address (User.email_address_format?).
@@ -325,14 +334,20 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
 manual  app/models/session.rb: apply this diff by hand, or re-run with --force to overwrite the file
 --- a/app/models/session.rb
 +++ b/app/models/session.rb
-@@ -4,7 +4,7 @@
- # deleting their rows. Columns, the Cybertrain::Model superclass and
- # `user` (from the user_id foreign key) come from gen/models/session.rb.
+@@ -1,10 +1,10 @@
+ # One signed-in browser: a row the cookie session points at by id
+ # (ApplicationController#resume_session), with the address and user
+ # agent that created it, so a user can be signed out everywhere by
+-# deleting their rows. Columns, the Cybertrain::Model superclass and
+-# `user` (from the user_id foreign key) come from gen/models/session.rb.
++# deleting their rows. Columns and `user` (from the user_id foreign key)
++# come from gen/models/session.rb.
  #
 -# Not to be confused with Cybertrain::Session, the signed cookie that
 +# Not to be confused with Cybertrain::Session, the encrypted cookie that
  # holds this row's id as `session[:session_id]`.
- class Session
+-class Session
++class Session < ApplicationRecord
  end
 manual  app/controllers/sessions_controller.rb: apply this diff by hand, or re-run with --force to overwrite the file
 --- a/app/controllers/sessions_controller.rb

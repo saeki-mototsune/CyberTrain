@@ -120,7 +120,7 @@ class WebhookRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("webhooks", WebhookRelation.new("webhooks"))
 
-class Webhook < Cybertrain::Model
+class Webhook < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods

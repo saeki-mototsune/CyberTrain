@@ -1182,8 +1182,8 @@ module Cybertrain
       def self.user_model(app, confirmable = false, adapter = "sqlite")
         text = <<~RUBY
           # Columns (email_address, password_digest, admin, failed_attempts,
-          # locked_until@CONFIRMABLE_COLUMN_NAMES@), the Cybertrain::Model superclass and `sessions` (from
-          # the sessions table's foreign key) come from gen/models/user.rb,
+          # locked_until@CONFIRMABLE_COLUMN_NAMES@) and `sessions` (from the
+          # sessions table's foreign key) come from gen/models/user.rb,
           # generated from db/schema.rb by `spin run gen`.
           #
           # Written by `cybertrain generate authentication`; it is yours to change.
@@ -1192,7 +1192,7 @@ module Cybertrain
           # record is saved. `password=` and `authenticate` are what Rails'
           # `has_secure_password` would define, written out here so that you
           # can change them.
-          class User
+          class User < ApplicationRecord
             MIN_PASSWORD_LENGTH = 8
             @CONFIRMATION_TOKEN_TTL@
 
@@ -1202,13 +1202,9 @@ module Cybertrain
             # or is taken, and checks the password on a new record or whenever
             # one was given. Errors added here make the record invalid
             # (Cybertrain::Model.before_validation).
-            before_validation do |user|
-              user.email_address = User.normalize_email_address(user.email_address)
-              user.validate_email_address_format
-              user.validate_email_address_taken
-              user.validate_password
-              @VALIDATE_UNCONFIRMED_EMAIL@
-            end
+            before_validation :normalize_email_address
+            before_validation :validate_email_address_format, :validate_email_address_taken, :validate_password
+            @VALIDATE_UNCONFIRMED_EMAIL@
 
             # The address lowercased and trimmed: "  Ann@Example.COM " is
             # "ann@example.com", so a visitor signs in however they type it.
@@ -1419,9 +1415,12 @@ module Cybertrain
             end
             @CONFIRMATION_METHODS@
 
-            # Public so the before_validation block above (which receives the
-            # record, not an implicit self) can call them. Their messages come
-            # from the dictionary of the current locale, as a validator's do.
+            # What the before_validation lines above call. The messages come from
+            # the dictionary of the current locale, as a validator's do.
+
+            def normalize_email_address
+              self.email_address = User.normalize_email_address(email_address)
+            end
 
             # An address saved before this check existed is left as it is, so
             # that account can still be reset and signed in to; a new or changed
@@ -1464,7 +1463,7 @@ module Cybertrain
         text = text.gsub("@APP@", app)
         text = text.sub("@CONFIRMABLE_COLUMN_NAMES@", confirmable ? ", confirmed_at,\n# unconfirmed_email" : "")
         text = SourceEdit.splice(text, "@CONFIRMATION_TOKEN_TTL@", confirmable ? confirmation_token_ttl_lines : "")
-        text = SourceEdit.splice(text, "@VALIDATE_UNCONFIRMED_EMAIL@", confirmable ? "    user.validate_unconfirmed_email\n" : "")
+        text = SourceEdit.splice(text, "@VALIDATE_UNCONFIRMED_EMAIL@", confirmable ? "  before_validation :validate_unconfirmed_email\n" : "")
         text = SourceEdit.splice(text, "@FIND_BY_CONFIRMATION_TOKEN@",
                                  confirmable ? find_by_confirmation_token_method : "")
         text = SourceEdit.splice(text, "@CONFIRMATION_METHODS@", confirmable ? confirmation_methods(adapter) : "")
@@ -1612,12 +1611,12 @@ module Cybertrain
           # One signed-in browser: a row the cookie session points at by id
           # (ApplicationController#resume_session), with the address and user
           # agent that created it, so a user can be signed out everywhere by
-          # deleting their rows. Columns, the Cybertrain::Model superclass and
-          # `user` (from the user_id foreign key) come from gen/models/session.rb.
+          # deleting their rows. Columns and `user` (from the user_id foreign key)
+          # come from gen/models/session.rb.
           #
           # Not to be confused with Cybertrain::Session, the encrypted cookie that
           # holds this row's id as `session[:session_id]`.
-          class Session
+          class Session < ApplicationRecord
           end
         RUBY
       end

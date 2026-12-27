@@ -1,6 +1,6 @@
 # One line of a room's conversation. Columns (body), `room`, `user` and
 # `boosts` come from gen/models/message.rb.
-class Message
+class Message < ApplicationRecord
   MAX_BODY = 10_000
 
   belongs_to :room, counter_cache: true

@@ -948,8 +948,7 @@ module Cybertrain
       end
 
       # The block inserted (indented) after the model's class line. The hook
-      # methods are public because the callback blocks get the record, not
-      # an implicit self (as in the authentication generator's User).
+      # methods are public: `private` would hide what follows the block too.
       def self.model_block(spec)
         types = spec.any ? "Array.new(0) { \"\" }" : IMAGE_TYPES_LITERAL
         text = MODEL_BLOCK.sub("<<types>>", types)
@@ -967,10 +966,10 @@ module Cybertrain
         <<FIELD>>_TYPES = <<types>>
         <<FIELD>>_MAX_BYTES = 2_097_152
 
-        before_validation { |<<model>>| <<model>>.validate_<<field>>_upload }
-        before_save { |<<model>>| <<model>>.store_<<field>>_upload }
-        after_save { |<<model>>| <<model>>.delete_replaced_<<field>> }
-        after_destroy { |<<model>>| <<model>>.purge_<<field>> }
+        before_validation :validate_<<field>>_upload
+        before_save :store_<<field>>_upload
+        after_save :delete_replaced_<<field>>
+        after_destroy :purge_<<field>>
 
         # Takes the Cybertrain::UploadedFile of a form (params.nested(:<<model>>).upload(:<<field>>)),
         # or nil. Nil or an empty file keeps the current one.
@@ -989,7 +988,7 @@ module Cybertrain
           <<field>>_attached? ? "/<<plural>>/#{id}/<<field>>?v=#{<<field>>_checksum.to_s[0, 12]}" : ""
         end
 
-        # Public so the callbacks above (which receive the record) can call them.
+        # What the callbacks above call.
 
         def validate_<<field>>_upload
           pending = <<field>>_pending_upload

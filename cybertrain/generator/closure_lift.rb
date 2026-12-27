@@ -538,7 +538,7 @@ module Cybertrain
       # Kernel's in the method made as well.
       RUBY_WORDS = %w[if unless while until case when in then else elsif end do begin rescue ensure retry return next
                       break redo yield self nil true false and or not super defined? def class module for lambda proc
-                      raise throw catch loop require binding block_given? caller it _1 _2 _3 _4 _5 _6 _7 _8 _9 __method__
+                      raise throw catch loop binding block_given? caller it _1 _2 _3 _4 _5 _6 _7 _8 _9 __method__ require
                       __dir__ __FILE__ __LINE__ __ENCODING__].freeze
       # What makes methods of the object by the names it is given.
       NAMED = %w[attr_accessor attr_reader attr_writer attribute has_many has_one belongs_to has_and_belongs_to_many
