@@ -58,10 +58,25 @@ test "one a resources line draws, misspelled in the controller" do
   assert_equal ["updaet"], one(app).did_you_mean
 end
 
-test "def new, which routes call new_action" do
-  app = CheckApp.of("blog", ARTICLES => ["def new_action", "def new"])
-  assert_equal "GET /articles/new leads to ArticlesController#new_action, which is not defined", one(app).message
-  assert_equal [], app.repair.findings
+test "def new and def new_action are both the action new" do
+  assert_silent CheckApp.of("blog", ARTICLES => ["def new", "def new_action"])
+  # Of a class above, of a concern, and one that calls the other.
+  above = "  def new\n    head :ok\n  end\n\n  private\n"
+  assert_silent CheckApp.of("blog", APPLICATION => ["  private\n", above], ARTICLES => ["def new", "def fresh"])
+  assert_silent articles("include Opened\n", "app/controllers/concerns/opened.rb" =>
+                                               "module Opened\n  extend ActiveSupport::Concern\n\n  def new = head(:ok)\nend\n")
+                  .change(ARTICLES, ["def new", "def fresh"])
+  app = CheckApp.of("blog", ARTICLES => ["def new", "def neww"])
+  assert_equal "GET /articles/new leads to ArticlesController#new, which is not defined", one(app).message
+  assert_equal [["neww"], "define new in ArticlesController, or draw the route without it (only:, except:)"],
+               [one(app).did_you_mean, one(app).fixes.last.description]
+end
+
+test "what def new runs is the action's as well" do
+  ["def new", "def new_action"].each do |line|
+    app = CheckApp.of("blog", ARTICLES => ["def new\n", "#{line}\n    render \"nowhere\"\n    return\n"])
+    assert_equal [%w[error render-missing-template]], app.report.findings.map { |found| [found.severity, found.rule] }
+  end
 end
 
 test "a template alone is no action" do
@@ -156,21 +171,310 @@ test "after_action, rescue_from, and a concern's" do
                [finding.file, finding.message]
 end
 
+test "every callback of a line, of each kind, and the methods it asks first" do
+  lines = <<~RUBY
+    before_action :set_article, :zebra, only: :show
+    around_action :lion
+    prepend_before_action :tiger
+    append_after_action :panda, :koala
+    skip_after_action :koala, if: :bear?
+    before_action :koala, if: [:local?, :puma?]
+    allow_unauthenticated_access only: :new, unless: :lynx?
+
+    private
+
+    def local? = true
+    def koala = nil
+  RUBY
+  names = articles(lines).report.findings.map(&:message)
+  assert_equal ["before_action names zebra, which ArticlesController does not define",
+                "around_action names lion, which ArticlesController does not define",
+                "prepend_before_action names tiger, which ArticlesController does not define",
+                "append_after_action names panda, which ArticlesController does not define",
+                "skip_after_action asks bear?, which ArticlesController does not define",
+                "before_action asks puma?, which ArticlesController does not define",
+                "allow_unauthenticated_access asks lynx?, which ArticlesController does not define"], names
+end
+
 test "an option a callback does not take" do
-  assert_equal ["#{ARTICLES}:4 error callback-undefined-method: before_action takes only: and except:, not if: it raises " \
-                "as the class is read"], articles("before_action :set_article, if: :local?").findings
-  assert_equal 1, articles("skip_after_action :set_article, unless: :local?, only: [:show]").findings.size
+  taken = "it takes only:, except:, if:, unless:, raise: and prepend:"
+  assert_equal ["#{ARTICLES}:4 error callback-undefined-method: before_action takes no onyl:, and raises as the class is " \
+                "read: #{taken}"], articles("before_action :admin?, onyl: [:show]").findings
+  assert_equal ["only"], one(articles("before_action :admin?, onyl: [:show]")).did_you_mean
+  assert_silent articles("before_action :admin?, onyl: [:show]").repair
+  assert_equal ["skip_before_action takes no prepend:, and raises as the class is read: it takes only:, except:, if:, " \
+                "unless: and raise:"],
+               articles("skip_before_action :resume_session, prepend: true, only: [:show]").report.findings.map(&:message)
   # What the message says.
   said = CheckApp.of("blog").run("-r", "cybertrain/preview", "-e", <<~RUBY)
     require "cybertrain"
-    Class.new(Cybertrain::Controller) { before_action :x, if: :y } rescue puts($!.class)
+    Class.new(Cybertrain::Controller) { before_action :x, onyl: :y } rescue puts($!.message)
   RUBY
-  assert_equal "ArgumentError\n", said
+  assert_equal "unknown keyword: :onyl\n", said
   # A method of the application's own by that name.
-  assert_silent articles("before_action :set_article, if: :local?\n",
+  assert_silent articles("before_action :admin?, onyl: :local?\n",
                          APPLICATION => ["  before_action :set_locale\n",
-                                         "  def self.before_action(name = nil, only: [], except: [], if: nil) = super(name, only:, except:)\n" \
+                                         "  def self.before_action(name = nil, only: [], except: [], onyl: nil) = super(name, only:, except:)\n" \
                                          "  before_action :set_locale\n"])
+end
+
+test "silent: the declarations as Rails writes them" do
+  assert_silent articles(<<~RUBY)
+    protect_from_forgery with: :exception, prepend: true, unless: :local?
+    before_action :set_article, :local?, only: :destroy, if: :local?, raise: false
+    before_action -> { head :ok if params[:x] }, only: "show", unless: -> { local? }
+    before_action { head :ok if params[:x] }
+    around_action :within, except: %w[show edit]
+    around_action { |controller, action| action.call }
+    append_after_action :noted, if: [:local?, -> { local? }]
+    prepend_around_action :outside, only: nil
+    skip_around_action :outside, only: :index, if: :local?
+    skip_before_action :verify_authenticity_token, only: %i[update]
+    with_options only: :show do
+      before_action :seen, unless: :local?
+    end
+    with_options if: :local? do |on|
+      on.before_action :heard, only: :edit
+    end
+    rescue_from ArgumentError, "KeyError", with: :noted
+    rescue_from(IOError) { |error| head :bad_request }
+    helper :all
+    wrap_parameters false
+
+    private
+
+    def local? = true
+    def noted = nil
+    def seen = nil
+    def heard = nil
+    def within = yield
+    def outside(&block) = block.call
+  RUBY
+end
+
+test "with_options: its options are those of the lines in it" do
+  assert_silent articles("with_options only: [:gone] do\n  before_action :zebra\nend\n")
+  assert_equal ["before_action asks puma?, which ArticlesController does not define",
+                "before_action names zebra, which ArticlesController does not define",
+                "before_action names lion, which ArticlesController does not define"],
+               articles("with_options only: [:show], if: :puma? do |on|\n  on.before_action :zebra\n  " \
+                        "on.before_action :lion, only: :edit\nend\n").report.findings.map(&:message)
+end
+
+# --- callback-declared-again --------------------------------------------------------
+
+AGAIN = "\n\nprivate\n\ndef guard = nil\ndef guard_more = nil\ndef local? = true\n"
+
+test "a callback declared twice in one class, whose first line is lost for some action" do
+  app = articles("before_action :guard, only: [:edit, :update]\nbefore_action :guard, only: :destroy#{AGAIN}")
+  assert_equal ["#{ARTICLES}:5 warning callback-declared-again: before_action :guard takes the place of line 4's, which " \
+                "no longer runs: nothing calls guard before edit, update"], app.findings
+  assert_equal ["write one line with every action, or give the second a method of another name"], one(app).fixes.map(&:description)
+  assert_silent app.change(ARTICLES, ["  before_action :guard, only: [:edit, :update]\n  before_action :guard, only: :destroy\n",
+                                      "  before_action :guard, only: [:edit, :update, :destroy]\n"])
+  # What the message says.
+  said = CheckApp.of("blog").run("-r", "cybertrain/preview", "-e", <<~RUBY)
+    require "cybertrain"
+    kind = Class.new(Cybertrain::Controller) { before_action :guard, only: [:edit]; before_action :guard, only: :destroy }
+    chain = Cybertrain::Controller.chain_for(kind).select { |callback| callback.name == :guard }
+    puts chain.size, chain.first.applies?(:edit), chain.first.applies?(:destroy)
+  RUBY
+  assert_equal "1\nfalse\ntrue\n", said
+end
+
+test "one that is lost by a condition, in a concern, and by a line with several names" do
+  gate = "app/controllers/concerns/admin_gate.rb"
+  assert_equal ["before_action :guard takes the place of line 4's, which no longer runs: nothing calls guard where the " \
+                "if: or unless: of line 5 does not hold"],
+               articles("before_action :guard\nbefore_action :guard, if: :local?#{AGAIN}").report.findings.map(&:message)
+  assert_equal ["after_action :guard takes the place of line 4's, which no longer runs: nothing calls guard after show"],
+               articles("after_action :guard, only: :show\nafter_action :guard_more, :guard, except: :show#{AGAIN}")
+                 .report.findings.map(&:message)
+  app = CheckApp.of("blog", gate => ["before_action :require_admin", "before_action :require_admin, only: :index\n    " \
+                                                                     "before_action :require_admin, except: :index"])
+  assert_equal [[gate, "callback-declared-again"]], app.report.findings.map { |found| [found.file, found.rule] }
+end
+
+test "protect_from_forgery declared again: its first line is gone" do
+  fix = "write one line with every action"
+  app = articles("protect_from_forgery only: :create\nprotect_from_forgery only: :update\n")
+  assert_equal ["#{ARTICLES}:5 warning callback-declared-again: protect_from_forgery takes the place of line 4's, " \
+                "which no longer runs: nothing calls verify_authenticity_token before create"], app.findings
+  assert_equal [fix], one(app).fixes.map(&:description)
+  assert_equal ["protect_from_forgery takes the place of line 4's, which no longer runs: nothing calls " \
+                "verify_authenticity_token where the if: or unless: of line 5 does not hold"],
+               articles("protect_from_forgery with: :exception\nprotect_from_forgery if: :local?\n" \
+                        "def local? = true\n").report.findings.map(&:message)
+  # One way or the other of naming the check.
+  assert_equal ["callback-declared-again"],
+               articles("protect_from_forgery only: :create\nbefore_action :verify_authenticity_token, only: :update\n")
+                 .report.findings.map(&:rule)
+  ["protect_from_forgery only: :create\nprotect_from_forgery", "protect_from_forgery with: :exception",
+   "protect_from_forgery\nskip_forgery_protection\nprotect_from_forgery only: :create",
+   "protect_from_forgery with: :exception\nprotect_from_forgery with: :null_session"].each do |lines|
+    assert_equal [lines, []], [lines, articles("#{lines}\n").findings]
+  end
+end
+
+test "a skip with if: nil skips nothing: what stands below is declared again" do
+  app = articles("before_action :guard\nskip_before_action :guard, if: nil\nbefore_action :guard, only: :edit#{AGAIN}")
+  assert_equal ["#{ARTICLES}:6 warning callback-declared-again: before_action :guard takes the place of line 4's, " \
+                "which no longer runs: nothing calls guard before cover, index, create, new, show, update, destroy"],
+               app.findings
+end
+
+test "0.4's allow_unauthenticated_access is not refused, another method with its default is" do
+  opened = lambda do |name|
+    "def self.#{name}(only: [], except: [])\n  skip_before_action(:require_authentication, only: only, except: except)\nend\n"
+  end
+  assert_silent articles(opened.call("allow_unauthenticated_access"))
+  assert_equal ["gen-refused"], articles(opened.call("open_all")).report.findings.map(&:rule)
+end
+
+test "silent: a callback declared again that loses nothing, or not surely" do
+  [
+    "before_action :guard, only: :show\nbefore_action :guard",
+    "before_action :guard, only: :show\nbefore_action :guard, only: [:edit, :show]",
+    "before_action :guard, only: :show, if: :local?\nbefore_action :guard, only: :show, if: :local?",
+    "before_action :guard, :guard",
+    "before_action :guard, if: :local?\nbefore_action :guard, if: [:local?]",
+    "before_action :guard, if: [:local?, :guard_more]\nbefore_action :guard, if: :local?",
+    "before_action :guard\nskip_before_action :guard, if: :local?\nbefore_action :guard, only: :edit",
+    "before_action :guard, only: :gone\nbefore_action :guard, only: :show",
+    "before_action :guard, only: :show\nafter_action :guard, only: :edit",
+    "before_action :guard, only: :show\nskip_before_action :guard\nbefore_action :guard, only: :edit",
+    "if ENV[\"PLAIN\"]\n  before_action :guard, only: :show\nelse\n  before_action :guard, only: :edit\nend",
+    "before_action(-> { guard }, only: :show)\nbefore_action(-> { guard }, only: :edit)",
+    "before_action(only: :show) { guard }\nbefore_action(only: :edit) { guard }",
+    "before_action :guard, only: ENV.fetch(\"A\").split.map(&:to_sym)\nbefore_action :guard, only: :edit"
+  ].each do |lines|
+    found = articles("#{lines}#{AGAIN}", {}).findings.grep_v(/gen-refused|callback-unknown-action/)
+    assert_equal [lines, []], [lines, found]
+  end
+  # The class above's, replaced on purpose.
+  assert_silent articles("before_action :set_locale, only: :show")
+end
+
+test "one declared again after a skip for some actions, in a concern, and with a condition written another way" do
+  gone = "takes the place of line 4's, which no longer runs: nothing calls guard before"
+  app = articles("before_action :guard\nskip_before_action :guard, only: :show\nbefore_action :guard, only: :edit#{AGAIN}")
+  assert_equal ["#{ARTICLES}:6 warning callback-declared-again: before_action :guard #{gone} cover, index, create, new, update, " \
+                "destroy"], app.findings
+  # The first line did not reach show either.
+  assert_silent articles("before_action :guard, only: :show\nskip_before_action :guard, only: :show\n" \
+                         "before_action :guard, only: :edit#{AGAIN}")
+  # What the message says.
+  said = CheckApp.of("blog").run("-r", "cybertrain/preview", "-e", <<~RUBY)
+    require "cybertrain"
+    kind = Class.new(Cybertrain::Controller) do
+      before_action :guard
+      skip_before_action :guard, only: :show
+      before_action :guard, only: :edit
+    end
+    chain = Cybertrain::Controller.chain_for(kind).select { |callback| callback.name == :guard }
+    puts chain.size, chain.first.applies?(:index), chain.first.applies?(:edit)
+  RUBY
+  assert_equal "1\nfalse\ntrue\n", said
+  gate = "app/controllers/concerns/gate.rb"
+  concern = "module Gate\n  extend ActiveSupport::Concern\n\n  included do\n    before_action :guard, only: [:show, :edit]\n" \
+            "  end\n\n  private\n\n  def guard = nil\nend\n"
+  app = articles("include Gate\nbefore_action :guard, only: :edit\n", gate => concern)
+  assert_equal ["#{ARTICLES}:5 warning callback-declared-again: before_action :guard takes the place of line 5's of " \
+                "#{gate}, which no longer runs: nothing calls guard before show"], app.findings
+  # The parent's concern is replaced on purpose, as the parent's own line.
+  assert_silent articles("before_action :guard, only: :edit\n", gate => concern, APPLICATION =>
+                         ["  before_action :set_locale\n", "  include Gate\n  before_action :set_locale\n"])
+end
+
+# --- callback-after-order -------------------------------------------------------------
+
+test "two after_action that touch the same thing run in reverse" do
+  body = "after_action :count, :stamp, only: :show\n\nprivate\n\ndef count = @seen = 1\ndef stamp = response.set_header(\"x-seen\", @seen.to_s)\n"
+  app = articles(body)
+  assert_equal ["#{ARTICLES}:4 warning callback-after-order: stamp runs before count: the last after_action declared runs " \
+                "first, and both use @seen"], app.findings
+  assert_equal ["name stamp above count if count has to run first"], one(app).fixes.map(&:description)
+  lines = "after_action { |c| c.response.drop_header(\"Vary\") }\nafter_action :stamp, only: :show\n\nprivate\n\n" \
+          "def stamp = response.set_header(\"vary\", \"cookie\")\n"
+  assert_equal ["stamp runs before the block of line 4: the last after_action declared runs first, and both use response (vary)"],
+               articles(lines).report.findings.map(&:message)
+  assert_silent articles("# cybertrain:disable callback-after-order -- meant so\n#{body}")
+  assert_equal ["again runs before count: the last after_action declared runs first, and both use @seen"],
+               articles("after_action :count, :again\n\nprivate\n\ndef count = @seen = 1\ndef again = @seen ||= 2\n")
+                 .report.findings.map(&:message)
+end
+
+test "silent: after_action lines whose order shows nowhere" do
+  rest = "\n\nprivate\n\ndef count = @seen = 1\ndef stamp = response.set_header(\"x-seen\", @seen.to_s)\n" \
+         "def read = Cybertrain.logger.info(@seen.to_s)\ndef note = Cybertrain.logger.info(\"x\")\n"
+  ["after_action :count\nafter_action :note", "after_action :read\nafter_action :read_more", "after_action :count, only: :show\n" \
+   "after_action :stamp, except: :show", "after_action :count\nafter_action :stamp\nskip_after_action :stamp",
+   "before_action :count\nafter_action :stamp", "after_action :count, :recount", "after_action :count, :tally",
+   "after_action :count, :stamp, only: :show\nskip_after_action :stamp, only: :show"].each do |lines|
+    more = "def read_more = read\ndef recount = @seen = 2\ndef tally = (@seen = 3) && Cybertrain.logger.info(@seen.to_s)\n"
+    assert_equal [lines, []], [lines, articles("#{lines}#{rest}#{more}").findings]
+  end
+end
+
+# --- csrf-unprotected-session -------------------------------------------------------
+
+API = "app/controllers/api/notes_controller.rb"
+API_ROUTE = "namespace :api do |api|\n    api.resources :notes, only: [:index, :create]\n  end"
+
+# An API controller whose requests are signed in as `who` says.
+def api(who, line: "", parent: "ActionController::API", route: API_ROUTE, files: {})
+  routed(route, { API => <<~RUBY }.merge(files))
+    module Api
+      class NotesController < #{parent}
+        before_action :find_reader
+        #{line}
+
+        def index = render(json: [])
+        def create = render(json: {})
+
+        private
+
+        def find_reader
+          #{who}
+        end
+      end
+    end
+  RUBY
+end
+
+test "an API controller that signs its writes in by the session" do
+  who = "@reader = User.find_by(id: session[:user_id])"
+  app = api(who)
+  line = app.text(API).lines.index { |text| text.include?("session[") } + 1
+  assert_equal ["#{API}:#{line} warning csrf-unprotected-session: Api::NotesController#create looks up a record by the " \
+                "session, and ActionController::API checks no CSRF token: only the cookie's SameSite keeps another site's page out"], app.findings
+  assert_equal ["declare protect_from_forgery with: :exception in Api::NotesController, or read a credential the browser " \
+                "does not send by itself"], one(app).fixes.map(&:description)
+  assert_equal 1, api("id = session[:user_id]\n@reader = User.find(id) unless id.nil?").findings.size
+  assert_equal 1, api("@reader = User.find_by(id: cookies.signed[:user_id])").findings.size
+  assert_equal 1, api("@reader = User.find_by(id: session.fetch(:user_id))").findings.size
+  # In the callback's own block.
+  ["before_action { @reader = User.find_by(id: session[:user_id]) }", "before_action -> { User.find(session[:user_id]) }",
+   "before_action(only: :create) do\n      id = cookies.signed[:user_id]\n      User.find(id)\n    end"].each do |line|
+    assert_equal [line, ["csrf-unprotected-session"]], [line, api("nil", line:).report.findings.map(&:rule)]
+  end
+  # The generated sign-in, included below ActionController::API.
+  assert_equal ["csrf-unprotected-session"],
+               api("nil", line: "include Authentication\n    def record_not_found = nil").report.findings.map(&:rule)
+end
+
+test "silent: an API controller with the check, without a session, or that only reads" do
+  who = "@reader = User.find_by(id: session[:user_id])"
+  assert_silent api(who, line: "protect_from_forgery with: :exception")
+  assert_silent api(who, parent: "ApplicationController")
+  assert_silent api(who, parent: "ActionController::Base")
+  assert_silent api(who, route: API_ROUTE.sub(", :create", ""))
+  assert_silent api(who, line: "skip_before_action :find_reader, only: :create")
+  assert_silent api("nil", line: "before_action(only: :index) { User.find(session[:user_id]) }")
+  assert_silent api("@reader = User.find_by(email_address: request.header(\"x-email\"))")
+  assert_silent api("I18n.locale = session[:locale].to_s if session[:locale]")
+  assert_silent api("session[:seen] = \"1\"")
+  assert_silent api(who, files: { "config/app.rb" => ->(now) { now.sub(/^(\s*)c\.\w/) { "#{$1}c.csrf = false\n#{_1}" } } })
 end
 
 test "one line in a parent of every controller is one finding" do

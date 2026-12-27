@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 82a1db62da67ee97cd98401cfffee21cfb2c6a94388b145f21764a5c68df59e8
+source_sha256: 568a83683a8cd9eb2673d099d13e7d525f6b85f9f4cc2d524f0d38e08446eb41
 ---
 # 工作原理
 
@@ -8,13 +8,14 @@ source_sha256: 82a1db62da67ee97cd98401cfffee21cfb2c6a94388b145f21764a5c68df59e8
 
 ## 构建时代码生成
 
-`spin run gen`（`bin/gen.rb`）执行 `db/schema.rb` 的 `create_table` DSL 和 `config/routes.rb` 的 `Routes.draw` DSL，以获得表和路由的*数据*。另外，它还对 `app/controllers/**/*.rb` 和 `app/models/**/*.rb` 进行**词法扫描**（用正则表达式，而不是解析器——Spinel 在运行时不提供解析器），查找 `@ivar =` 赋值、`before_action`/`after_action`/`rescue_from ... with:` 的名称、`helper_method`、`layout` 和 `rate_limit` 行、对 concern 的 `include` 以及无参数的 `def`。它以同样的方式扫描 `app/helpers`、`app/components`、`app/jobs`、`app/mailers` 和 `test/`，并读取 `bin/<app>.rb` 中的 `require "cybertrain/..."` 行（[子系统](#subsystems)）。它还给 `app/assets/`、`app/javascript/` 和 `vendor/javascript/` 下的文件加上摘要，把 `config/importmap.rb` 当作文本读取，并用自己的 YAML 读取器读取 `config/locales/` 中的词典。
+`spin run gen`（`bin/gen.rb`）执行 `db/schema.rb` 的 `create_table` DSL 和 `config/routes.rb` 的 `Routes.draw` DSL，以获得表和路由的*数据*。另外，它还对 `app/controllers/**/*.rb` 和 `app/models/**/*.rb` 进行**词法扫描**（用正则表达式，而不是解析器——Spinel 在运行时不提供解析器），查找 `@ivar =` 赋值、回调和 `rescue_from` 及其块、`helper_method`、`layout` 和 `rate_limit` 行、对 concern 的 `include` 以及无参数的 `def`。它以同样的方式扫描 `app/helpers`、`app/components`、`app/jobs`、`app/mailers` 和 `test/`，并读取 `bin/<app>.rb` 中的 `require "cybertrain/..."` 行（[子系统](#subsystems)）。它还给 `app/assets/`、`app/javascript/` 和 `vendor/javascript/` 下的文件加上摘要，把 `config/importmap.rb` 当作文本读取，并用自己的 YAML 读取器读取 `config/locales/` 中的词典。
 
 据此，它在 `gen/` 下写出朴素、易读的 Ruby 代码：
 
 - `gen/models/<name>.rb`：访问器、类型转换、查找方法、由外键推导出的关联；
 - `gen/routes.rb`：路由表、分派器、`*_path`/`*_url` 辅助方法；
 - `gen/controllers.rb`：每个控制器的 `view_assigns`、`run_callback`、`helper_method` 表和 `controller_layout`；
+- `gen/lifted/controllers/**`：给回调传了块或 lambda 的控制器的副本，其中的块换成了方法，加载时用它代替原文件（[回调](requests.md#callbacks)）；
 - `gen/concerns.rb` 和 `gen/concerns/**`：插入到每个包含类中的 concern 的 `included` 块，以及清空了这些块的 concern 模块（[Concern](requests.md#concerns-and-helper_method)）；
 - `gen/helpers.rb`：把模板中的调用分派到应用的辅助方法模块（[应用的辅助方法](template-language.md#application-helpers)）；
 - `gen/components.rb`：每个组件的 `view_assigns` 和方法表，以及从组件名到其类的表（[组件](template-language.md#components)）；
@@ -37,7 +38,7 @@ gen 把应用的文件当作文本读取，从不运行它们。它在每个文�
 
 | 位置 | gen 读取的内容 | 能否跨多行 |
 | --- | --- | --- |
-| `app/controllers/**/*.rb` | `before_action`、`after_action`、`rescue_from`、`helper_method`、`layout`、`rate_limit`、concern 的 `include`，以及方法中的每个 `@x =`（包括多重赋值的每个目标） | 能，`include` 除外 |
+| `app/controllers/**/*.rb` | 回调及其 skip、`with_options`、`rescue_from`、`helper_method`、`layout`、`rate_limit`、`allow_browser`、`protect_from_forgery`、concern 的 `include`，以及方法中的每个 `@x =`（包括多重赋值的每个目标） | 能，`include` 除外 |
 | `app/controllers/**/*.rb` 中由路由以 `agent:` 开放的动作 | 其 `permit` 或 `expect` 中的名字（[gen 拒绝什么](agents.md#what-gen-refuses)） | 是 |
 | `app/controllers/concerns`、`app/models/concerns` | 写有包含类声明的 `included do` 块、`class_methods do` 块以及方法 | 与类中相同 |
 | `app/models/*.rb` | 关联、`scope`、`enum`、`validates` 及其同类、`attribute` 和其他类层级的宏，以及不带参数的公开 `def` | 只有 `validates` 能 |
@@ -296,9 +297,8 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | Rack、它的中间件，以及 `Gemfile` 中的任意 gem | 不兼容 Rack；一小组固定的中间件；Spinel 自己的 `spin-index`，仅限能在其 Ruby 子集下编译的内容 |
 | minitest / RSpec | Rails 风格的测试类（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）和夹具，`spin run gen` 把它们改写成一个程序，`cybertrain test` 用 CRuby 运行它，`cybertrain test --compiled` 编译后运行；基于反射的运行器无法在提前编译下工作（[测试应用](testing.md)） |
 | 异常时的完整回溯 | 类名、消息、raise 的位置（`file:line:in 'Class#method'`）、请求行、模板名和行号——Spinel 的发布构建只保留 raise 位置的一帧，内置方法自身的错误（`nil.foo`）则没有 |
-| `def new` | `def new_action`：路由 `GET /posts/new` 和视图 `new.html.erb` 保持原名，只有方法改了名 |
-| `before_action { do_thing }`（隐式的 `self`） | `before_action { \|c\| c.do_thing }`——回调显式接收控制器或记录：在 Spinel 下，用 `instance_exec` 运行存储的块时，其中的 `@x` 会读出 nil，而且不报错 |
-| `skip_before_action :x` | 相同，适用于有名称的 before 回调（块形式的回调没有可供跳过的名称）；有名称的 after 回调用 `skip_after_action :x` |
+| `before_action`、`rescue_from`、`layout -> { }` | 相同，块和 lambda 以控制器自身的身份运行；读取周围局部变量的会被拒绝（[回调](requests.md#callbacks)） |
+| `before_save { normalize }`（隐式的 `self`） | `before_save { \|record\| record.normalize }`——模型的回调接收记录：在 Spinel 下，用 `instance_exec` 运行存储的块时，其中的 `@x` 会读出 nil，而且不报错 |
 | 在运行时包含的 `ActiveSupport::Concern` | `app/controllers/concerns` 和 `app/models/concerns` 中的 concern 由 `spin run gen` 展开到包含它们的类中；`include` 指向 concern，模型 concern 的 `class_methods` 方法名不能是该模型的 scope，也不能是每个模型都有的类方法（[Concern](requests.md#concerns-and-helper_method)） |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end`——嵌套块显式接收 mapper |
 | `resource :session` | 同样是 `SessionsController` 上的六个动作；块（`do \|session\| ... end`）可以添加成员路由和嵌套资源（[路由](requests.md#routing)） |

@@ -1,5 +1,5 @@
 ---
-source_sha256: 82a1db62da67ee97cd98401cfffee21cfb2c6a94388b145f21764a5c68df59e8
+source_sha256: 568a83683a8cd9eb2673d099d13e7d525f6b85f9f4cc2d524f0d38e08446eb41
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -8,13 +8,14 @@ Cette page explique comment une application CyberTrain est construite et exécut
 
 ## Génération de code à la compilation
 
-`spin run gen` (`bin/gen.rb`) exécute le DSL `create_table` de `db/schema.rb` et le DSL `Routes.draw` de `config/routes.rb` pour obtenir les *données* des tables et des routes. Il fait séparément un **balayage lexical** (des regex, pas un parseur — Spinel n’en expose aucun à l’exécution) de `app/controllers/**/*.rb` et `app/models/**/*.rb` à la recherche des affectations `@ivar =`, des noms `before_action`/`after_action`/`rescue_from ... with:`, des lignes `helper_method`, `layout` et `rate_limit`, des `include` de concerns et des `def` sans argument. Il balaie de la même façon `app/helpers`, `app/components`, `app/jobs`, `app/mailers` et `test/`, et lit les lignes `require "cybertrain/..."` de `bin/<app>.rb` ([Sous-systèmes](#subsystems)). Il met une empreinte sur les fichiers de `app/assets/`, `app/javascript/` et `vendor/javascript/`, lit `config/importmap.rb` comme du texte, et lit les dictionnaires de `config/locales/` avec un lecteur YAML à lui.
+`spin run gen` (`bin/gen.rb`) exécute le DSL `create_table` de `db/schema.rb` et le DSL `Routes.draw` de `config/routes.rb` pour obtenir les *données* des tables et des routes. Il fait séparément un **balayage lexical** (des regex, pas un parseur — Spinel n’en expose aucun à l’exécution) de `app/controllers/**/*.rb` et `app/models/**/*.rb` à la recherche des affectations `@ivar =`, des callbacks et des `rescue_from` avec leurs blocs, des lignes `helper_method`, `layout` et `rate_limit`, des `include` de concerns et des `def` sans argument. Il balaie de la même façon `app/helpers`, `app/components`, `app/jobs`, `app/mailers` et `test/`, et lit les lignes `require "cybertrain/..."` de `bin/<app>.rb` ([Sous-systèmes](#subsystems)). Il met une empreinte sur les fichiers de `app/assets/`, `app/javascript/` et `vendor/javascript/`, lit `config/importmap.rb` comme du texte, et lit les dictionnaires de `config/locales/` avec un lecteur YAML à lui.
 
 À partir de cela, il écrit du Ruby simple et lisible sous `gen/`&nbsp;:
 
 - `gen/models/<name>.rb`&nbsp;: accesseurs, conversions, finders, associations déduites des clés étrangères&nbsp;;
 - `gen/routes.rb`&nbsp;: la table des routes, le dispatcher, les helpers `*_path`/`*_url`&nbsp;;
 - `gen/controllers.rb`&nbsp;: `view_assigns`, `run_callback`, la table de `helper_method` et `controller_layout` par contrôleur&nbsp;;
+- `gen/lifted/controllers/**`&nbsp;: une copie de chaque contrôleur qui donne un bloc ou une lambda à un callback, avec une méthode à la place, chargée au lieu du fichier ([Callbacks](requests.md#callbacks))&nbsp;;
 - `gen/concerns.rb` et `gen/concerns/**`&nbsp;: les blocs `included` des concerns insérés dans chaque classe qui les inclut, et les modules des concerns avec ces blocs vidés ([Concerns](requests.md#concerns-and-helper_method))&nbsp;;
 - `gen/helpers.rb`&nbsp;: le dispatch d’un appel fait dans un template vers les modules de helpers de l’application ([Helpers de l’application](template-language.md#application-helpers))&nbsp;;
 - `gen/components.rb`&nbsp;: le `view_assigns` et la table des méthodes de chaque composant, et la table qui va du nom d’un composant à sa classe ([Composants](template-language.md#components))&nbsp;;
@@ -43,7 +44,7 @@ déclaration.
 
 | Où | Ce que gen lit | Sur plusieurs lignes |
 | --- | --- | --- |
-| `app/controllers/**/*.rb` | `before_action`, `after_action`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, l’`include` d’un concern, et chaque `@x =` dans une méthode, y compris chaque cible d’une affectation multiple | oui, sauf `include` |
+| `app/controllers/**/*.rb` | les callbacks et leurs skips, `with_options`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, `allow_browser`, `protect_from_forgery`, l’`include` d’un concern, et chaque `@x =` dans une méthode, y compris chaque cible d’une affectation multiple | oui, sauf `include` |
 | `app/controllers/**/*.rb`, les actions qu’une route ouvre avec `agent:` | les noms dans leur `permit` ou `expect` ([Ce que gen refuse](agents.md#what-gen-refuses)) | oui |
 | `app/controllers/concerns`, `app/models/concerns` | le bloc `included do`, avec les déclarations de la classe qui l’inclut, le bloc `class_methods do` et les méthodes | comme dans la classe |
 | `app/models/*.rb` | les associations, `scope`, `enum`, `validates` et ses semblables, `attribute` et les autres macros de niveau classe, et les `def` publics sans paramètre | `validates` seulement |
@@ -320,9 +321,8 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | Rack, ses middlewares, et n’importe quelle gem d’un `Gemfile` | Pas de compatibilité Rack&nbsp;; un petit ensemble fixe de middlewares&nbsp;; le `spin-index` propre à Spinel, limité à ce qui compile avec son sous-ensemble de Ruby |
 | minitest / RSpec | Des classes de test à la Rails (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) et des fixtures, que `spin run gen` réécrit en un seul programme que `cybertrain test` exécute sous CRuby et `cybertrain test --compiled` compilé&nbsp;; les runners fondés sur la réflexion ne peuvent pas fonctionner avec une compilation AOT ([Tester une application](testing.md)) |
 | Backtrace complète lors d’une exception | Classe, message, point de levée (`file:line:in 'Class#method'`), ligne de requête, nom/ligne du template — une version release de Spinel ne garde que la frame du point de levée, et aucune pour l’erreur propre d’une méthode intégrée (`nil.foo`) |
-| `def new` | `def new_action`&nbsp;: la route `GET /posts/new` et la vue `new.html.erb` gardent leur nom, seule la méthode est renommée |
-| `before_action { do_thing }` (`self` implicite) | `before_action { \|c\| c.do_thing }` — les callbacks reçoivent explicitement le contrôleur/l’enregistrement&nbsp;: sous Spinel, un `@x` dans un bloc stocké exécuté avec `instance_exec` se lit nil, sans erreur |
-| `skip_before_action :x` | Pareil, pour les callbacks before nommés (un callback sous forme de bloc n’a pas de nom à sauter)&nbsp;; `skip_after_action :x` de même pour les callbacks after nommés |
+| `before_action`, `rescue_from`, `layout -> { }` | Pareil, avec des blocs et des lambdas qui s’exécutent en tant que contrôleur&nbsp;; celui qui lit une variable locale autour de lui est refusé ([Callbacks](requests.md#callbacks)) |
+| `before_save { normalize }` (`self` implicite) | `before_save { \|record\| record.normalize }` — le callback d’un modèle reçoit l’enregistrement&nbsp;: sous Spinel, un `@x` dans un bloc stocké exécuté avec `instance_exec` se lit nil, sans erreur |
 | `ActiveSupport::Concern` inclus à l’exécution | Concerns dans `app/controllers/concerns` et `app/models/concerns`, développés par `spin run gen` dans les classes qui les incluent&nbsp;; un `include` nomme un concern, et le nom d’une méthode de `class_methods` d’un concern de modèle ne peut être ni un scope du modèle ni une méthode de classe que tout modèle a ([Concerns](requests.md#concerns-and-helper_method)) |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — les blocs imbriqués reçoivent le mapper explicitement |
 | `resource :session` | Les mêmes six actions de `SessionsController`&nbsp;; un bloc (`do \|session\| ... end`) ajoute des routes membres et des ressources imbriquées ([Routage](requests.md#routing)) |

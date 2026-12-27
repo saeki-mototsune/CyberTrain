@@ -1,5 +1,5 @@
 ---
-source_sha256: 82a1db62da67ee97cd98401cfffee21cfb2c6a94388b145f21764a5c68df59e8
+source_sha256: 568a83683a8cd9eb2673d099d13e7d525f6b85f9f4cc2d524f0d38e08446eb41
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -8,13 +8,14 @@ description: "CyberTrain のアプリがどうビルドされ動くか。ビル�
 
 ## ビルド時のコード生成
 
-`spin run gen`（`bin/gen.rb`）は、`db/schema.rb` の `create_table` DSL と `config/routes.rb` の `Routes.draw` DSL を実行してテーブルとルートの*データ*を得ます。それとは別に、`app/controllers/**/*.rb` と `app/models/**/*.rb` に対して**字句スキャン**（パーサーではなく正規表現。Spinel は実行時にパーサーを公開していません）を行い、`@ivar =` の代入、`before_action`/`after_action`/`rescue_from ... with:` の名前、`helper_method`・`layout`・`rate_limit` の行、コンサーンの `include`、引数なしの `def` を探します。`app/helpers`、`app/components`、`app/jobs`、`app/mailers`、`test/` も同じようにスキャンし、`bin/<app>.rb` の `require "cybertrain/..."` の行を読みます（[サブシステム](#subsystems)）。`app/assets/`、`app/javascript/`、`vendor/javascript/` のファイルにダイジェストを付け、`config/importmap.rb` をテキストとして読み、`config/locales/` の辞書を独自の YAML リーダーで読みます。
+`spin run gen`（`bin/gen.rb`）は、`db/schema.rb` の `create_table` DSL と `config/routes.rb` の `Routes.draw` DSL を実行してテーブルとルートの*データ*を得ます。それとは別に、`app/controllers/**/*.rb` と `app/models/**/*.rb` に対して**字句スキャン**（パーサーではなく正規表現。Spinel は実行時にパーサーを公開していません）を行い、`@ivar =` の代入、コールバックと `rescue_from` とそのブロック、`helper_method`・`layout`・`rate_limit` の行、コンサーンの `include`、引数なしの `def` を探します。`app/helpers`、`app/components`、`app/jobs`、`app/mailers`、`test/` も同じようにスキャンし、`bin/<app>.rb` の `require "cybertrain/..."` の行を読みます（[サブシステム](#subsystems)）。`app/assets/`、`app/javascript/`、`vendor/javascript/` のファイルにダイジェストを付け、`config/importmap.rb` をテキストとして読み、`config/locales/` の辞書を独自の YAML リーダーで読みます。
 
 そこから、素の読みやすい Ruby を `gen/` 以下に書き出します：
 
 - `gen/models/<name>.rb`：アクセサー、型変換、ファインダー、外部キーから導いた関連付け
 - `gen/routes.rb`：ルートテーブル、ディスパッチャー、`*_path`/`*_url` ヘルパー
 - `gen/controllers.rb`：コントローラーごとの `view_assigns`、`run_callback`、`helper_method` の表、`controller_layout`
+- `gen/lifted/controllers/**`：コールバックにブロックかラムダを渡しているコントローラーの写し。そこをメソッドに置き換えてあり、元のファイルの代わりに読み込まれる（[コールバック](requests.md#callbacks)）
 - `gen/concerns.rb` と `gen/concerns/**`：コンサーンの `included` ブロックを include する各クラスに差し込んだものと、そのブロックを空にしたコンサーンのモジュール（[コンサーン](requests.md#concerns-and-helper_method)）
 - `gen/helpers.rb`：テンプレートの呼び出しをアプリケーションのヘルパーモジュールへ振り分けるディスパッチ（[アプリケーションのヘルパー](template-language.md#application-helpers)）
 - `gen/components.rb`：コンポーネントごとの `view_assigns` とメソッドの表、コンポーネントの名前からクラスへの表（[コンポーネント](template-language.md#components)）
@@ -37,7 +38,7 @@ gen はアプリケーションのファイルをテキストとして読み、�
 
 | 場所 | gen が読むもの | 複数行にわたれるか |
 | --- | --- | --- |
-| `app/controllers/**/*.rb` | `before_action`、`after_action`、`rescue_from`、`helper_method`、`layout`、`rate_limit`、コンサーンの `include`、メソッドの中のすべての `@x =`（多重代入の各変数を含む） | `include` 以外は可 |
+| `app/controllers/**/*.rb` | コールバックとその skip、`with_options`、`rescue_from`、`helper_method`、`layout`、`rate_limit`、`allow_browser`、`protect_from_forgery`、コンサーンの `include`、メソッドの中のすべての `@x =`（多重代入の各変数を含む） | `include` 以外は可 |
 | `app/controllers/**/*.rb` のうち、ルートが `agent:` で開いたアクション | その `permit` か `expect` の中の名前（[gen が拒否するもの](agents.md#what-gen-refuses)） | はい |
 | `app/controllers/concerns`、`app/models/concerns` | include する側のクラスの宣言を書いた `included do` ブロック、`class_methods do` ブロック、メソッド | クラスの場合と同じ |
 | `app/models/*.rb` | 関連付け、`scope`、`enum`、`validates` とその仲間、`attribute` などクラスの直下のマクロ、引数のない公開の `def` | `validates` のみ可 |
@@ -296,9 +297,8 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | Rack、そのミドルウェア、`Gemfile` の任意の gem | Rack 互換性はない。小さな固定のミドルウェア群。Spinel 自身の `spin-index` で、その Ruby サブセットでコンパイルできるものに限られる |
 | minitest / RSpec | Rails 流のテストクラス（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）とフィクスチャ。`spin run gen` がそれらを 1 つのプログラムに書き換え、`cybertrain test` が CRuby で、`cybertrain test --compiled` がコンパイルして実行する。リフレクションに基づくランナーは AOT では動かない（[アプリをテストする](testing.md)） |
 | 例外時の完全なバックトレース | クラス、メッセージ、raise した箇所（`file:line:in 'Class#method'`）、リクエスト行、テンプレート名と行 — Spinel のリリースビルドが残すのは raise した箇所のフレームだけで、組み込みメソッド自身のエラー（`nil.foo`）には何も残らない |
-| `def new` | `def new_action`：ルート `GET /posts/new` とビュー `new.html.erb` の名前はそのままで、メソッドの名前だけが変わる |
-| `before_action { do_thing }`（暗黙の `self`） | `before_action { \|c\| c.do_thing }` — コールバックはコントローラーやレコードを明示的に受け取る。Spinel では、保存したブロックを `instance_exec` で実行すると、その中の `@x` がエラーも出さずに nil になる |
-| `skip_before_action :x` | 名前付きの before コールバックについては同じ（ブロックのコールバックにはスキップする名前がない）。名前付きの after コールバックには `skip_after_action :x` |
+| `before_action`、`rescue_from`、`layout -> { }` | 同じ。ブロックとラムダはコントローラー自身として動く。まわりのローカル変数を読むものは拒否される（[コールバック](requests.md#callbacks)） |
+| `before_save { normalize }`（暗黙の `self`） | `before_save { \|record\| record.normalize }` — モデルのコールバックはレコードを受け取る。Spinel では、保存したブロックを `instance_exec` で実行すると、その中の `@x` がエラーも出さずに nil になる |
 | 実行時に include される `ActiveSupport::Concern` | `app/controllers/concerns` と `app/models/concerns` のコンサーンを、`spin run gen` が include するクラスに展開する。`include` はコンサーンを指し、モデルのコンサーンの `class_methods` のメソッド名は、そのモデルのスコープや、どのモデルにもあるクラスメソッドと同じにできない（[コンサーン](requests.md#concerns-and-helper_method)） |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — ネストしたブロックはマッパーを明示的に受け取る |
 | `resource :session` | `SessionsController` の同じ 6 つのアクション。ブロック（`do \|session\| ... end`）でメンバールートとネストしたリソースを追加する（[ルーティング](requests.md#routing)） |

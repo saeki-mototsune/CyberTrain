@@ -3,18 +3,25 @@ require "cybertrain/generator/source_view"
 require "cybertrain/generator/inflector"
 require "cybertrain/generator/helper_scan"
 require "cybertrain/generator/concern_scan"
+require "cybertrain/generator/callback_scan"
 
 module Cybertrain
   module Gen
     # One `layout` line of a controller or of a concern's `included` block:
-    # layout_name is the name (`layout "admin"`: "admin"; `layout false`
-    # and the method form: ""), layout_method the method of `layout
-    # :choose_layout` ("" otherwise), layout_only / layout_except the
-    # action names of `only:` / `except:`, layout_line its line number.
+    # layout_name is the name (`layout "admin"`: "admin"; `layout false`,
+    # `layout nil` and the method form: ""), layout_method the method of
+    # `layout :choose_layout` ("" otherwise), layout_only / layout_except
+    # the action names of `only:` / `except:`, layout_line its line number,
+    # layout_inherit whether it is `layout nil`, the parent's layout, and
+    # layout_place the file and line, for a refusal.
     class LayoutDecl
-      attr_reader :layout_name, :layout_method, :layout_only, :layout_except, :layout_line
+      attr_reader :layout_name, :layout_method, :layout_only, :layout_except, :layout_line, :layout_inherit,
+                  :layout_place
 
-      def initialize(layout_name, layout_method, layout_only, layout_except, layout_line)
+      def initialize(layout_name, layout_method, layout_only, layout_except, layout_line, layout_inherit = false,
+                     layout_place = "")
+        @layout_place = layout_place
+        @layout_inherit = layout_inherit
         @layout_name = layout_name
         @layout_method = layout_method
         @layout_only = layout_only
@@ -41,19 +48,83 @@ module Cybertrain
       end
     end
 
+    # Follows `private`, `protected` and `public` through the body of a
+    # class or a module, for the names of its methods that are not public.
+    # A nested class and `class << self` are passed over: their methods are
+    # not the body's, so they count as hidden.
+    class VisibilityReader
+      WORD = /\A(private|protected|public)\b(?!\s*=)(.*)\z/m
+      NESTED = /\A(?:class|module)\b/
+      SYMBOLS = /:([a-z_]\w*[?!]?)/
+      WORDS = /%i[\[({]([^\])}]*)/
+
+      attr_reader :hidden_names
+
+      def initialize
+        @hidden = false
+        @nested_indent = -1
+        @hidden_names = Array.new(0) { "" }
+        @open_names = Array.new(0) { "" }
+      end
+
+      # A line of the body that is in no method, `code` without comments.
+      def follow_line(code, indent)
+        if @nested_indent >= 0
+          @nested_indent = -1 if indent <= @nested_indent && SourceText.closing_end?(code)
+          return nil
+        end
+        if code.match?(NESTED)
+          @nested_indent = indent unless SourceText.one_line_block?(code)
+          return nil
+        end
+        m = code.match(WORD)
+        return nil if m.nil?
+
+        rest = m[2].to_s.strip
+        hides = m[1].to_s != "public"
+        if rest == ""
+          @hidden = hides
+        elsif !rest.start_with?("def ")
+          names = rest.scan(SYMBOLS).map { |found| found[0].to_s }
+          words = rest.match(WORDS)
+          words[1].to_s.split.each { |name| names << name } if words
+          names.each { |name| note(name, hides) }
+        end
+        nil
+      end
+
+      # The `def name` of a line, its visibility written before it or not.
+      def follow_def(name, code)
+        m = code.match(WORD)
+        if @nested_indent < 0
+          note(name, m.nil? ? @hidden : m[1].to_s != "public")
+        elsif !@open_names.include?(name) && !@hidden_names.include?(name)
+          @hidden_names << name
+        end
+        nil
+      end
+
+      private
+
+      def note(name, hides)
+        @hidden_names.delete(name)
+        @open_names.delete(name)
+        hides ? @hidden_names << name : @open_names << name
+        nil
+      end
+    end
+
     # What the lexical scan found in one controller file.
     class ControllerInfo
       attr_reader :file, :class_name, :superclass_name, :ivars, :callbacks,
-                  :includes, :include_positions, :rescue_positions, :include_lines,
+                  :includes, :include_lines,
                   :method_names, :module_prefix, :helper_methods, :helper_method_lines, :defs, :def_errors, :layouts,
-                  :rate_limit_refs, :unread_includes
+                  :rate_limit_refs, :unread_includes, :callback_decls, :lift_text, :lift_changed, :hidden_defs,
+                  :opening_line
 
       # includes: the module names of the class's `include` lines, in the
       # order Ruby includes them (`include A, B` includes B first, so B's
       # `included` block runs first: the names of one line are reversed).
-      # include_positions / rescue_positions: per include, the count of
-      # callback declarations (before_action, after_action, rate_limit) / of
-      # rescue_from lines above it in the class.
       # include_lines: per include, its line number. method_names: the
       # class's instance `def`s. module_prefix: the modules around the
       # class line ("Admin"; "" at the top level).
@@ -68,9 +139,15 @@ module Cybertrain
       # method its `rate_limit` lines name with by:, with:, if: or unless:.
       # unread_includes: "LINE CODE" per `include` of another shape
       # (`include(A)`, one over two lines), refused when it names a concern.
+      # callbacks: the methods run_callback runs (before and after
+      # callbacks, rate_limit's and rescue_from's with:, allow_browser's
+      # block:). callback_decls: a CallbackDecl per declaration, in order.
+      # lift_text: the source the scan read, its closures lifted
+      # (ClosureLift), and lift_changed whether that differs from the file.
+      # hidden_defs: the names of the defs that are not public.
+      # opening_line: the line of the class method OldOpening reads, or 0.
       def initialize(file, class_name, superclass_name, ivars, callbacks,
-                     includes = Array.new(0) { "" }, include_positions = Array.new(0) { 0 },
-                     rescue_positions = Array.new(0) { 0 }, include_lines = Array.new(0) { 0 },
+                     includes = Array.new(0) { "" }, include_lines = Array.new(0) { 0 },
                      method_names = Array.new(0) { "" }, module_prefix = "")
         @file = file
         @class_name = class_name
@@ -78,8 +155,6 @@ module Cybertrain
         @ivars = ivars
         @callbacks = callbacks
         @includes = includes
-        @include_positions = include_positions
-        @rescue_positions = rescue_positions
         @include_lines = include_lines
         @method_names = method_names
         @module_prefix = module_prefix
@@ -90,6 +165,18 @@ module Cybertrain
         @layouts = ControllerScan.no_layout_decls
         @rate_limit_refs = ControllerScan.no_rate_limit_refs
         @unread_includes = Array.new(0) { "" }
+        @callback_decls = CallbackScan.no_decls
+        @hidden_defs = Array.new(0) { "" }
+        @lift_text = ""
+        @lift_changed = false
+        @opening_line = 0
+      end
+
+      def read_from(lift_text, lift_changed, opening_line)
+        @opening_line = opening_line
+        @lift_text = lift_text
+        @lift_changed = lift_changed
+        nil
       end
 
       # A superclass written bare inside a module, once every controller is
@@ -103,10 +190,11 @@ module Cybertrain
     # Reads app/controllers/*.rb line by line (no parsing, design D4), as
     # SourceView gives them (no comments, no heredoc bodies): the `class X <
     # Y` line, every instance variable the code assigns (ivar_names), and
-    # the symbol names given to before_action/after_action/around_action
-    # and `rescue_from ..., with:`. A declaration may run over several
-    # lines; one gen cannot read, or would not see, is refused with its
-    # file and line (D190; the grammar is in docs/guide/how-it-works.md).
+    # its callback declarations (CallbackReader). The closures among their
+    # arguments are methods by then (ClosureLift), so what it reads is
+    # names. A declaration may run over several lines; one gen cannot read,
+    # or would not see, is refused with its file and line (D190; the
+    # grammar is in docs/guide/how-it-works.md).
     #
     # It also follows `module A` / `module A::B` lines, each closed by the
     # `end` at its own indentation, so `module Admin` around `class
@@ -119,16 +207,15 @@ module Cybertrain
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:#.*)?\z/
       INCLUDE_LINE = /\A\s*include\s+([A-Z][\w:]*(?:\s*,\s*[A-Z][\w:]*)*)\s*(?:#.*)?\z/
       # The macros whose arguments gen reads.
-      MACROS = %w[before_action after_action around_action rescue_from helper_method layout rate_limit
-                  allow_browser].freeze
+      MACROS = %w[before_action after_action around_action prepend_before_action prepend_after_action
+                  prepend_around_action append_before_action append_after_action append_around_action
+                  skip_before_action skip_after_action skip_around_action rescue_from helper_method layout rate_limit
+                  allow_browser protect_from_forgery skip_forgery_protection etag].freeze
       # A method's definition with its visibility before it.
       VISIBILITY = /\A(?:private|protected|public)\s+(?=def\s)/
       # A line opening a method, `private def x` too.
       DEF_OPEN = /\A(?:(?:private|protected|public)\s+)?def\s/
       DEF_NAME = /\A\s*def\s+(?!self\.)([a-z_]\w*[?!]?)/
-      # The declarations that add one entry to the class's callback list.
-      CALLBACK_DECLARATION = /\A\s*(?:before_action|after_action|rate_limit|http_basic_authenticate_with|allow_browser)\b/
-      RESCUE_DECLARATION = /\A\s*rescue_from\b/
       RATE_LIMIT_CALL = /\A\s*rate_limit\b/
       # A rate_limit option that names a method, up to its value.
       RATE_LIMIT_BY = /(?:\A|[\s,(])by:\s*/
@@ -145,27 +232,25 @@ module Cybertrain
       FOR_IVAR = /\A\s*for\s+@([a-z_]\w*)\s+in\b/
       # What may stand before the first target of `@a, @b = ...`.
       STATEMENT_WORDS = %w[if elsif unless while until when then do else begin ensure and or not in case].freeze
-      CALLBACK_CALL = /\A\s*(?:before_action|after_action|around_action)\b\s*\(?\s*/
       # A Symbol argument; `:only => ...` is an option.
       SYMBOL_ARG = /\A:([A-Za-z_]\w*[?!]?)(?!\w)(?!\s*=>)\s*,?\s*/
       RESCUE_WITH = /\A\s*rescue_from\b.*(?:\bwith:\s*|:with\s*=>\s*):(\w+[?!]?)/
       # The method an allow_browser line answers with.
       BROWSER_BLOCK = /\A\s*allow_browser\b.*[\s,(]block:\s*:(\w+[?!]?)/
       BROWSER_BLOCK_OPTION = /[\s,(]block:/
-      # What may follow a callback's names: an option, a splatted Hash, a
-      # block, a modifier.
-      AFTER_NAMES = /\A(?:\)|\{|do\b|&|\*\*|if\b|unless\b|[a-z_]\w*:(?!:)|:[a-z_]\w*\s*=>|\z)/
       HELPER_METHOD_CALL = /\A\s*helper_method\b\s*\(?\s*/
       # `layout` followed by the start of an argument: `(`, a quote, `:`,
       # `false` or `nil`, or one gen refuses (a lambda, a constant). A local
       # named layout (`layout ||= x`, `layout if x`, `layout, b = x`) is no
       # declaration.
       LAYOUT_CALL = /\A\s*layout(?:\s*\(|\s+(?=["':A-Z]|->|false\b|nil\b|lambda\b|proc\b))\s*/
-      # What follows `layout`: "admin" / 'admin', false, or :choose_layout.
-      LAYOUT_ARG = /\A(?:"([^"'\#\\]*)"|'([^"'\#\\]*)'|(false)|:([a-z_]\w*[?!]?))\s*/
+      # What follows `layout`: "admin" / 'admin', false, :choose_layout, or
+      # nil.
+      LAYOUT_ARG = /\A(?:"([^"'\#\\]*)"|'([^"'\#\\]*)'|(false)\b|:([a-z_]\w*[?!]?)|(nil)\b)\s*/
       # `only: [:a, :b]`, `except: %i[a b]`, `only: :a`.
       LAYOUT_OPTION = /\A,\s*(only|except):\s*(\[[^\]]*\]|%i\[[^\]]*\]|:\w+[?!]?)\s*/
-      LAYOUT_UNREADABLE = "layout takes a name (layout \"admin\"), false, or a method's name (layout :choose_layout), then only: or except:"
+      LAYOUT_UNREADABLE = "layout takes a name (layout \"admin\"), false, nil, a lambda, or a method's name (layout :choose_layout), " \
+                          "then only: or except:"
 
       # An empty list of rate_limit references (a new Array each call):
       # the one place that spells the element type out for the compiler.
@@ -187,10 +272,7 @@ module Cybertrain
         superclass_name = ""
         prefix = ""
         ivars = []
-        callbacks = []
         includes = Array.new(0) { "" }
-        include_positions = Array.new(0) { 0 }
-        rescue_positions = Array.new(0) { 0 }
         include_lines = Array.new(0) { 0 }
         method_names = Array.new(0) { "" }
         helper_methods = Array.new(0) { "" }
@@ -198,9 +280,10 @@ module Cybertrain
         defs = HelperScan.no_helper_defs
         def_errors = Array.new(0) { "" }
         layouts = ControllerScan.no_layout_decls
-        rate_limit_refs = ControllerScan.no_rate_limit_refs
         unread_includes = Array.new(0) { "" }
-        view = SourceView.of(app_path(file), source)
+        path = app_path(file)
+        lift = CallbackScan.lifted(file, source)
+        view = SourceView.of(path, lift.lift_text)
         lines = view.lines
         chosen = 0
         # The open modules (full names) and their indentation.
@@ -210,8 +293,8 @@ module Cybertrain
         class_indent = -1
         # The open multi-line `def`'s indentation inside the class, -1 outside one.
         def_indent = -1
-        callbacks_above = 0
-        rescues_above = 0
+        reader = CallbackReader.new(path, view, false)
+        visibility = VisibilityReader.new
         number = 0
         lines.each do |line|
           number += 1
@@ -247,8 +330,6 @@ module Cybertrain
               superclass_name = m[2].to_s
               prefix = outer
               includes = Array.new(0) { "" }
-              include_positions = Array.new(0) { 0 }
-              rescue_positions = Array.new(0) { 0 }
               include_lines = Array.new(0) { 0 }
               method_names = Array.new(0) { "" }
               helper_methods = Array.new(0) { "" }
@@ -256,31 +337,29 @@ module Cybertrain
               defs = HelperScan.no_helper_defs
               def_errors = Array.new(0) { "" }
               layouts = ControllerScan.no_layout_decls
-              rate_limit_refs = ControllerScan.no_rate_limit_refs
               unread_includes = Array.new(0) { "" }
-              callbacks_above = 0
-              rescues_above = 0
+              reader = CallbackReader.new(path, view, false)
+              visibility = VisibilityReader.new
               class_indent = indent unless stripped.include?(";")
               def_indent = -1
             end
           elsif class_indent >= 0
             refuse_unread(file, view, number, def_indent)
-            callbacks_above += 1 if line.match?(CALLBACK_DECLARATION)
-            rescues_above += 1 if line.match?(RESCUE_DECLARATION)
+            reader.follow_line(number)
             im = line.match(INCLUDE_LINE)
             if im
               # Module#include takes its arguments last to first.
               im[1].to_s.split(",").reverse.each do |name|
                 includes << name.strip
-                include_positions << callbacks_above
-                rescue_positions << rescues_above
                 include_lines << number
               end
             elsif Unread.include_line?(view.codes[number - 1].to_s.strip)
               unread_includes << "#{number} #{view.code_of(number - 1, view.statement_end(number - 1))}"
             end
+            visibility.follow_line(view.codes[number - 1].to_s.strip, indent) if def_indent < 0
             dm = stripped.sub(VISIBILITY, "").match(DEF_NAME)
             if dm
+              visibility.follow_def(dm[1].to_s, stripped)
               method_names << dm[1].to_s
               defs << def_at(file, lines, number, def_errors)
             end
@@ -289,11 +368,6 @@ module Cybertrain
 
               helper_methods << n
               helper_method_lines << number
-            end
-            rate_limit_refs_at(file, lines, number).each do |ref|
-              rate_limit_refs << ref
-              n = ref.rate_limit_method
-              callbacks << n if ref.rate_limit_option == "with" && !callbacks.include?(n)
             end
             # Declarations are class-body lines: not a method's (a local
             # named layout is no declaration).
@@ -307,13 +381,15 @@ module Cybertrain
             end
           end
           ivar_names(view.assignment_code(number - 1)).each { |n| ivars << n unless ivars.include?(n) }
-          callback_names(statement_at(view, number)).each { |n| callbacks << n unless callbacks.include?(n) }
         end
         return nil if class_name == ""
 
         refuse_outside(file, view, chosen)
-        info = ControllerInfo.new(file, class_name, superclass_name, ivars, callbacks, includes, include_positions,
-                                  rescue_positions, include_lines, method_names, prefix)
+        info = ControllerInfo.new(file, class_name, superclass_name, ivars, CallbackScan.callback_methods(reader.decls),
+                                  includes, include_lines, method_names, prefix)
+        info.read_from(lift.lift_text, lift.lift_changed?, OldOpening.line_in(path, source))
+        reader.decls.each { |d| info.callback_decls << d }
+        rate_limit_refs = CallbackScan.rate_limits_in(reader.decls)
         helper_methods.each { |n| info.helper_methods << n }
         helper_method_lines.each { |n| info.helper_method_lines << n }
         defs.each { |d| info.defs << d }
@@ -321,6 +397,7 @@ module Cybertrain
         layouts.each { |d| info.layouts << d }
         rate_limit_refs.each { |r| info.rate_limit_refs << r }
         unread_includes.each { |t| info.unread_includes << t }
+        visibility.hidden_names.each { |n| info.hidden_defs << n }
         info
       end
 
@@ -388,28 +465,15 @@ module Cybertrain
         names
       end
 
-      # The methods a `rate_limit` statement starting on line `number`
-      # (1-based) of `lines` names with by:, with:, if: and unless: (its
-      # lines joined while one ends in a comma or leaves a parenthesis
-      # open); [] for any other line. `by: :client_ip` and `by:
-      # :remote_addr` name the client's address, not a method, and `nil`
-      # names none. The options are matched outside quoted Strings, so
-      # `alert: "try again with: care"` names nothing. Raises
-      # ArgumentError, naming the line, for one of those options given
-      # anything but a Symbol or nil (a lambda, a String).
-      def self.rate_limit_refs_at(file, lines, number)
+      # The methods a `rate_limit` statement names with by:, with:, if: and
+      # unless:. `by: :client_ip` and `by: :remote_addr` name the client's
+      # address, not a method, and `nil` names none. The options are matched
+      # outside quoted Strings, so `alert: "try again with: care"` names
+      # nothing. Raises ArgumentError, naming `place`, for one of those
+      # options given anything but a Symbol or nil.
+      def self.rate_limit_refs_of(place, statement)
         refs = ControllerScan.no_rate_limit_refs
-        line = lines[number - 1].to_s
-        return refs unless line.match?(RATE_LIMIT_CALL)
-
-        text = HelperScan.strip_comment(line.strip)
-        j = number
-        while (text.end_with?(",") || HelperScan.open_parens(text) > 0) && j < lines.size
-          text = "#{text} #{HelperScan.strip_comment(lines[j].to_s.strip)}"
-          j += 1
-        end
-        place = "#{app_path(file)}:#{number}"
-        text = SourceText.blank_quoted(text)
+        text = SourceText.blank_quoted(statement)
         by = rate_limit_option_value(place, text, RATE_LIMIT_BY, "by")
         refs << RateLimitRef.new("by", by, place) unless by.empty? || by == "client_ip" || by == "remote_addr"
         with = rate_limit_option_value(place, text, RATE_LIMIT_WITH, "with")
@@ -442,7 +506,7 @@ module Cybertrain
 
       # The LayoutDecl of a `layout` line (line `number` of `file`); nil for
       # any other line. Raises ArgumentError, naming the line, for a
-      # `layout` call gen cannot read (`layout nil`, a lambda, a constant).
+      # `layout` call gen cannot read (a constant, an interpolated String).
       def self.layout_decl(file, number, line)
         m = line.match(LAYOUT_CALL)
         return nil unless m
@@ -474,7 +538,7 @@ module Cybertrain
         tail = parens ? /\A\s*\)\s*(?:#.*)?\z/ : /\A\s*(?:#.*)?\z/
         raise ArgumentError, msg unless rest.match?(tail)
 
-        LayoutDecl.new(name, method, only, except, number)
+        LayoutDecl.new(name, method, only, except, number, !a[5].nil?, "#{app_path(file)}:#{number}")
       end
 
       # Every controller under dir (recursively), sorted by file path. The
@@ -696,14 +760,9 @@ module Cybertrain
 
       # Why gen cannot read the declaration `text` (one statement of a
       # class body, `code` its code) that calls `macro`, "" when it can.
-      # rate_limit and layout have readers of their own.
+      # The callbacks, rate_limit and layout have readers of their own.
       def self.unread_text(macro, text, code)
         case macro
-        when "before_action", "after_action", "around_action"
-          rest = after_symbols(text[macro.size, text.size - macro.size].to_s)
-          return "" if rest.match?(AFTER_NAMES)
-
-          "#{macro} takes a method's name as a Symbol, or a block: #{macro} :name, only: [:show]"
         when "rescue_from"
           return "" if text.match?(RESCUE_WITH) || code.include?("{") || code.include?("&") || code.include?(" do")
 
@@ -717,7 +776,7 @@ module Cybertrain
         when "allow_browser"
           return "" if !code.match?(BROWSER_BLOCK_OPTION) || text.match?(BROWSER_BLOCK)
 
-          "allow_browser takes a method's name as block: (block: :old_browser), not a lambda"
+          "allow_browser takes a method's name as block: (block: :old_browser), or a lambda"
         else ""
         end
       end
@@ -761,7 +820,7 @@ module Cybertrain
         end
         return nil if why == ""
 
-        msg = "#{app_path(file)}:#{number}: #{why}"
+        msg = "#{app_path(file)}:#{view.origin_of(number)}: #{why}"
         raise ArgumentError, msg
       end
 
@@ -779,6 +838,7 @@ module Cybertrain
 
           at = span.span_first
           hidden = Unread.hidden_macro(view.codes[at - 1].to_s.strip, MACROS, false)
+          hidden = Unread.buried_macro(view.codes[at - 1].to_s.strip, CallbackScan::CALLED) if hidden == ""
           if hidden != ""
             why = Unread.hidden_text(hidden)
           elsif at != chosen && controller_needs_gen?(view, span)
@@ -787,7 +847,7 @@ module Cybertrain
         end
         return nil if why == ""
 
-        msg = "#{app_path(file)}:#{at}: #{why}"
+        msg = "#{app_path(file)}:#{view.origin_of(at)}: #{why}"
         raise ArgumentError, msg
       end
 
@@ -804,26 +864,12 @@ module Cybertrain
         false
       end
 
-      def self.callback_names(line)
-        names = []
-        m = line.match(RESCUE_WITH)
-        if m
-          names << m[1].to_s
-          return names
-        end
-        m = SourceText.blank_quoted(line).match(BROWSER_BLOCK)
-        if m
-          names << m[1].to_s
-          return names
-        end
-        m = line.match(CALLBACK_CALL)
-        return names unless m
-
-        rest = line[m.end(0), line.size - m.end(0)].to_s
-        while (s = rest.match(SYMBOL_ARG))
-          names << s[1].to_s
-          rest = rest[s.end(0), rest.size - s.end(0)].to_s
-        end
+      # The method a rescue_from's with: or an allow_browser's block: names.
+      def self.handler_names(statement)
+        names = Array.new(0) { "" }
+        m = statement.match(RESCUE_WITH)
+        m = SourceText.blank_quoted(statement).match(BROWSER_BLOCK) if m.nil?
+        names << m[1].to_s if m
         names
       end
 

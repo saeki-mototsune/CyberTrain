@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 8e7b3e1fdeba23a781a4e96148add5273164ba3d1f02f8184e2326dffc662e49
+source_sha256: 30ccd99677a59980c70ececedca4283fbc8cb79fae2c4d4998144f675e4e5ff6
 ---
 # 升级
 
@@ -246,6 +246,27 @@ require "cybertrain/generator/mailbox"
 - 新增 `cybertrain gen`：不需要 Spinel 就能重新写出 `gen/`，改动路由或模型之后 `cybertrain check` 会要求运行它。
 - CRuby 无法运行测试时，例如 Ruby 无法加载 `fiddle` 时（`cybertrain doctor` 会说明如何安装），`cybertrain test` 输出 `preview unavailable: <reason>` 并以 2 退出。`--compiled` 不需要 `fiddle`。
 - 系统测试现在采用应用自己的 `max_body_bytes` 和 `body_limits` 设置；此前无论 `max_body_bytes` 设为多少，测试用的服务器都接受最大 10 MiB 的请求体。发送内容超过设置的系统测试会像生产环境一样得到 413：请调高设置，或减少发送的内容。
+
+### 从 0.6.1：控制器
+
+控制器现在接受 Rails 的写法：`def new`、`around_action`、lambda、`if:` 和 `unless:`、`only: :show`、`ActionController::Base`（[回调](requests.md#callbacks)）。为 0.6 写的代码大多无需改动。但有些行现在的含义变成了 Rails 中的含义，所以请查找以下各项：
+
+<!-- list: points -->
+- **多个 `after_action` 从最后声明的开始执行。** 在顺序重要的地方，把这些行倒过来。
+- **再次声明的回调会替换前面那一行**，不论那一行在本类还是父类，连同它的选项和位置；以前两者都会执行。要用于两组动作，请写一行并列出两组，或给方法取两个名称。
+- **`only:` 和 `except:` 中的 String 现在与 Symbol 一样是动作的名称**；以前它不匹配任何动作。因此有两种写法会让动作失去保护：`skip_before_action :auth, only: %w[edit]` 以前仍对 `edit` 执行 `auth`，现在不再执行；`before_action :auth, except: %w[show]` 以前对 `show` 执行，现在不再执行。反过来，`before_action :auth, only: %w[show]` 以前从不执行，现在会执行。请在回调和 skip 的行中查找 `%w[` 和引号。
+- **在 skip 下方再次声明的回调会执行。** 写了 `skip_before_action :auth` 之后，在它下方或子类中的 `before_action :auth, only: :edit` 以前不起作用。
+- **只有最后一行 `layout` 有效**；以前是第一个适用的有效。请用一行 `layout :choose_layout` 代替多行。`layout nil` 是父类的布局，gen 会拒绝类方法中的 `layout`。
+- **skip 上的 `only: []` 什么也不跳过**；以前它会跳过所有动作。`allow_unauthenticated_access` 和 `skip_forgery_protection` 也是如此。gen 会拒绝把自己的默认值 `only: []` 原样传下去的类方法：请写 `only: nil, except: nil`。0.4 的生成器写出的 `def self.allow_unauthenticated_access(only: [], except: [])` 只要保持生成时的样子，默认仍然开放所有动作，gen 会打印警告，提醒您修改它。gen 看不出 `*actions` 是空的：在那里请不要写 `only:`。
+- **找不到回调的 skip 会被拒绝。** 如果没有任何地方声明过该回调：删除该行，或加上 `raise: false`。如果写在声明上方：移到下方。如果该回调已经对所有动作跳过，又跳过了一次：删除第二个。常见的例子是父类已经写了 `allow_unauthenticated_access`，而控制器又写了一次。
+- **没有任何 `rescue_from` 接住的错误有自己的状态码**：`RecordNotFound` 以 404 返回 `public/404.html`，`RecordInvalid` 返回 422，`StaleObjectError` 返回 409，都不再是 500，也都不作为错误上报。生成的 `rescue_from Cybertrain::RecordNotFound` 可以保留，也可以删除。
+- **CSRF 检查是控制器的第一个回调。** 应用中只要有 `skip_forgery_protection`，`prepend_before_action` 就会在检查之前运行，令牌错误的请求也不例外。不应如此的回调请用 `before_action` 声明。此时，令牌错误的直接上传会返回 403。无论 `protect_from_forgery` 写在哪里，检查都保持这个位置，除非该行带有 `if:` 或 `unless:`：这时它在该行所在的位置运行，在 Rails 中则始终如此。
+- **块以控制器自身的身份运行。** 只写名称来调用类方法的块需要改为 `self.class.per_page`。`{ |c| c.do_thing }` 的行为与以前相同。
+- **只有一个参数的 `rescue_from` 块得到的是错误**，而不是控制器。`{ |c, e| ... }` 的行为与以前相同。`with:` 指定的方法如果有参数，也会得到错误。
+- concern 的 `class_methods` 中声明回调的方法以前不起作用，现在会在调用它的控制器中声明这些回调。请确认这是你想要的。
+- gen 现在会拒绝以前略过的写法：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、既不是 Symbol 也不是 lambda 的 `if:`、类体中的 `etag`、concern 中写在 `included do` 之外的声明，以及没有相应方法的 `layout :name` 和 `allow_browser block: :name`。请逐个写出名称，或写成方法。
+- `def new_action` 仍然有效。不要在一个类中同时定义它和 `def new`，也不要自己定义 `verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?` 或 `verified_request?`：没有代码会调用它们，所以 gen 会拒绝。
+- `ActionController` 和 `Rails` 现在是框架的模块。如果你自己的类或模块用了其中的名称，请改名。
 
 ### 从 0.6.1：环境
 

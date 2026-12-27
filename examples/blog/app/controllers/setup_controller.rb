@@ -30,7 +30,7 @@ class SetupController < ApplicationController
   end
 
   # GET /setup
-  def new_action
+  def new
     @user = User.new
   end
 

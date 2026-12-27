@@ -433,8 +433,7 @@ same lines. These are the changes nearly every file needs; the full list is
 class ArticlesController < ApplicationController
   before_action :set_article, only: [:show, :edit, :update, :destroy]
 
-  # Rails' `def new`: the route and the view keep the name
-  def new_action
+  def new
     @article = Article.new
   end
 
@@ -454,8 +453,9 @@ end
   `resources :posts do |posts| posts.resources :comments end`; a
   constraint is a class with `matches?`, not a lambda, and there is no
   `mount` ([Routing](requests.md#routing)).
-- Controllers: `def new` is `def new_action`; a callback block takes the
-  controller, `before_action { |c| c.do_thing }`; concerns live in
+- Controllers: the class line, `def new` and the callbacks stay, with their
+  blocks, lambdas and conditions; a block cannot read a local variable around
+  it ([Callbacks](requests.md#callbacks)). Concerns live in
   `app/controllers/concerns` and are expanded at build time
   ([Concerns](requests.md#concerns-and-helper_method)).
 - Models: the columns and associations from foreign keys come from

@@ -7,6 +7,8 @@ require "cybertrain/generator/controllers_emitter"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/concerns_emitter"
 require "cybertrain/generator/extension"
+require "cybertrain/generator/lifted_files"
+require "cybertrain/generator/rescue_names"
 require "cybertrain/generator/manifest"
 require "cybertrain/schema"
 require "cybertrain/generator/model_scan"
@@ -43,7 +45,10 @@ module Cybertrain
     # they are this run's; with --check it is ignored (the empty table is
     # what is compared). gen/concerns/** holds one file per concern of
     # app/controllers and app/models (ConcernsEmitter.module_files); a file
-    # there whose concern is gone is removed. A jobs page drawn without before_action: prints a
+    # there whose concern is gone is removed. gen/lifted/** holds the copy
+    # the application loads of each controller whose declarations have
+    # closures (LiftedFiles); one whose file is gone or has none any more is
+    # removed. A jobs page drawn without before_action: prints a
     # warning line first. gen/assets.rb holds the asset manifest and the
     # import map (AssetsEmitter); without --check the digested files are
     # also written to public/assets (AssetsEmitter.sync_public), which
@@ -152,6 +157,10 @@ module Cybertrain
         helper_modules = HelperScan.scan_dir("#{root}/app/helpers")
         validated_controllers =
           ControllerValidation.validate_controllers(controllers, controller_concerns, helper_modules)
+        OldOpening.warnings(controllers).each { |line| puts line }
+        if RescueNames.any?(controllers, controller_concerns)
+          RescueNames.warnings(controllers, controller_concerns, RescueNames.defined_in(root)).each { |line| puts line }
+        end
         outputs << ["gen/controllers.rb",
                     ControllersEmitter.emit_validated(validated_controllers, jobs_page, controller_concerns)]
         infos = ModelScan.scan_dir("#{root}/app/models")
@@ -173,9 +182,16 @@ module Cybertrain
           stale_files = remove_file(root, MailersEmitter::PATH, check)
         end
         concern_files = Array.new(0) { "" }
-        concern_files_of(controller_concerns, model_concerns).each do |rel, source|
+        lifted = LiftedFiles.controller_paths(controllers, controller_concerns)
+        LiftedFiles.check_requires(root, lifted, controller_concerns)
+        concern_files_of(controller_concerns, model_concerns, lifted).each do |rel, source|
           outputs << [rel, source]
           concern_files << rel
+        end
+        lifted_files = Array.new(0) { "" }
+        LiftedFiles.copies_by_path(controllers, controller_concerns).each do |rel, source|
+          outputs << [rel, source]
+          lifted_files << rel
         end
         # gen/environments.rb while there are environment files or
         # config/app.rb requires it.
@@ -234,6 +250,7 @@ module Cybertrain
           task_files << rel
         end
         stale += sweep_concerns(root, concern_files, check)
+        stale += sweep_lifted(root, lifted_files, check)
         stale += sweep_tasks(root, task_files, check)
         stale += sweep_test_copies(root, test_copies, test_problem, check)
         if schema.nil?
@@ -242,7 +259,8 @@ module Cybertrain
           sync_assets(root, asset_files, check)
           outputs << [PublicEmitter::PATH, PublicEmitter.emit(root, embed_public)]
           outputs.each { |pair| stale += sync_file(root, pair[0], pair[1], check) }
-          stale += sync_file(root, "gen/app.rb", Manifest.emit(root), check)
+          on_disk = Manifest.rb_files(root, "gen/models")
+          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, on_disk, lifted), check)
         else
           # Scan, then the semantic validation, then the emitter (D69): a
           # model that cannot be generated raises before anything is written.
@@ -272,7 +290,7 @@ module Cybertrain
           stale += sweep_models(root, models, check)
           # The manifest lists the models the schema calls for, not the
           # files on disk, so --check reports it stale alongside them.
-          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, models), check)
+          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, models, lifted), check)
         end
         stale > 0 ? 1 : 0
       end
@@ -327,6 +345,21 @@ module Cybertrain
 
           stale += remove_file(root, f + ".rb", check)
           remove_empty_dirs(root, File.dirname(f), "gen/concerns") unless check
+        end
+        stale
+      end
+
+      # A gen/lifted copy whose file is gone or has nothing to lift any more
+      # (only gen's own, by their last line), and the directories that
+      # leaves empty; returns the stale count.
+      def self.sweep_lifted(root, lifted_files, check)
+        stale = 0
+        Manifest.rb_files(root, LiftedFiles::DIR).each do |f|
+          next if lifted_files.include?(f + ".rb")
+          next unless File.read("#{root}/#{f}.rb").include?("#{LiftedFiles::FOOTER}app/")
+
+          stale += remove_file(root, f + ".rb", check)
+          remove_empty_dirs(root, File.dirname(f), LiftedFiles::DIR) unless check
         end
         stale
       end
@@ -468,8 +501,8 @@ module Cybertrain
 
       # gen/concerns/<path under app/> => source, for the concerns of
       # app/controllers then those of app/models.
-      def self.concern_files_of(controller_concerns, model_concerns)
-        out = ConcernsEmitter.module_files(controller_concerns)
+      def self.concern_files_of(controller_concerns, model_concerns, lifted)
+        out = ConcernsEmitter.module_files(controller_concerns, lifted)
         ConcernsEmitter.module_files(model_concerns).each { |rel, source| out[rel] = source }
         out
       end
@@ -477,7 +510,8 @@ module Cybertrain
       # concern_files_of from root's own scans (see concerns_source).
       def self.concern_modules(root)
         ControllerScan.use_root(root)
-        concern_files_of(ConcernScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/models"))
+        concern_files_of(ConcernScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/models"),
+                         Manifest.lifted_controllers(root))
       end
 
       # Deletes a generated file that should no longer exist (with `check`,

@@ -80,8 +80,9 @@ with two names, and its `name` answers the real one
 
 | Exception | Raised by | Unhandled, the request gets |
 | --- | --- | --- |
-| {Cybertrain::RecordNotFound} | `find`, {Cybertrain::Model#reload} | 500; the generated `ApplicationController` rescues it to a 404 |
-| {Cybertrain::RecordInvalid} | {Cybertrain::Model#save!}, {Cybertrain::Model#update!} | 500 |
+| {Cybertrain::RecordNotFound} | `find`, {Cybertrain::Model#reload} | 404 |
+| {Cybertrain::RecordInvalid} | {Cybertrain::Model#save!}, {Cybertrain::Model#update!} | 422 |
+| {Cybertrain::StaleObjectError} | a save, `touch` or `destroy` of a record that another one changed since, in a model with a locking column | 409 |
 | {Cybertrain::RecordNotDestroyed} | {Cybertrain::Model#destroy!} | 500 |
 | {Cybertrain::UnknownAttributeError} | `new`, `create` or {Cybertrain::Model#update} given a name that is neither an attribute nor a writer | 500 |
 | {Cybertrain::InvalidToken} | `find_by_token_for!` | 500 |

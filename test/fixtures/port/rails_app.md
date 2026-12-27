@@ -42,10 +42,8 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 
 | Found | Where | Write instead | Size |
 | --- | --- | --- | --- |
-| `< ActionController::Base` | app/controllers/application_controller.rb:1 | `< Cybertrain::Controller`, with the generated `rescue_from Cybertrain::RecordNotFound`. **Silent**: without it a missing record answers 500, not 404 | S |
 | `stale_when_importmap_changes` | app/controllers/application_controller.rb:6 | delete: ETags already include the build | S |
 | a relation read by a view | app/controllers/articles_controller.rb:6 | `.to_a` at its end: `Article.all.to_a` | S |
-| `def new` | app/controllers/articles_controller.rb:14 | `def new_action` | S |
 | `save` / `update` inside `respond_to` ×2 | app/controllers/articles_controller.rb:26, 39 | save first, then `respond_to`. **Silent**: the block can run twice, and so can the write | M |
 | `redirect_to ..., notice:` / `alert:` ×3 | app/controllers/articles_controller.rb:28, 41, 55 | `flash[:notice] = "..."`, then `redirect_to`; keep the line's `status:` as it is | S |
 | `redirect_to @record` ×2 | app/controllers/articles_controller.rb:28, 41 | `redirect_to article_path(@article)` | S |
@@ -97,12 +95,12 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-43 edits in 23 files: 36 S, 7 M, 0 L.
+41 edits in 23 files: 34 S, 7 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
-| 1 | shared | 17 | 19 | 3 | 14 | 0 | 0 | 0 |  |
-| 2 | articles | 15 | 24 | 6 | 9 | 0 | 0 | 9 |  |
+| 1 | shared | 17 | 18 | 3 | 14 | 0 | 0 | 0 |  |
+| 2 | articles | 15 | 23 | 6 | 9 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.
 

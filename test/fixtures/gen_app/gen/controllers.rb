@@ -31,16 +31,16 @@ class GatedController < ApplicationController
     when :set_post then set_post
     when :log_visit then log_visit
     when :require_admin then require_admin
+    when :after_action_l12__admin_gate then after_action_l12__admin_gate
     when :audit then audit
     else super
     end
   end
 
   def controller_layout(layout_action__)
-    if layout_action__ != "show"
-      return "layouts/audit"
-    end
-    super
+    return super unless layout_action__ != "show"
+
+    "layouts/audit"
   end
 
   def helper_method?(name)
@@ -110,6 +110,8 @@ require "cybertrain/jobs_page"
 # rows in Cybertrain::JobsPage, in the application's layout, behind its
 # before_action and CSRF protection.
 class CybertrainJobsController < ApplicationController
+  # Whatever ApplicationController says of the CSRF check, these buttons have it.
+  protect_from_forgery with: :exception
   before_action :require_admin
 
   def run_callback(name)

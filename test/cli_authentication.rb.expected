@@ -156,6 +156,50 @@ create app/views/layouts/application.html.erb
 create public/404.html
 create public/500.html
 create public/up.html
+create bin/railsbase.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+insert app/controllers/application_controller.rb (include Authentication)
+ok   an ApplicationController with Rails' base class takes the include too
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
 create bin/legacy.rb
 create bin/gen.rb
 create bin/db.rb
@@ -3002,4 +3046,4 @@ create test/fixtures/.keep
 create test/support/.keep
 error: ./app/controllers/application_controller.rb has no `class ApplicationController < Cybertrain::Controller` line
 ok   a tree that is not an app, or whose ApplicationController was rewritten, is refused before anything is written
-59 tests, 1675 assertions, 0 failures
+60 tests, 1677 assertions, 0 failures

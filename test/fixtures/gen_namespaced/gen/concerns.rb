@@ -16,7 +16,7 @@ module Admin
     def self.per_page(...) = AdminGate.per_page(...)
 
     # AdminGate (include AdminGate at app/controllers/admin/reports_controller.rb:7)
-    concern_insert_at(0, 0)
+    concern_insert_at(0, 0, 0)
     before_action :require_admin
     helper_method :admin?
     concern_insert_done

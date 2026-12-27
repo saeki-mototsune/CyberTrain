@@ -66,7 +66,9 @@ test "callbacks: several symbols, all three kinds, rescue_from with:" do
     end
   RUBY
   info = Cybertrain::Gen::ControllerScan.scan_source("admin_controller.rb", source)
-  assert_equal ["authenticate", "admin?", "log_access", "timed", "deny"], info.callbacks
+  assert_equal ["authenticate", "admin?", "log_access", "before_action_l5__admin_controller", "deny",
+                "rescue_from_l8__admin_controller"], info.callbacks
+  assert_equal ["timed"], Cybertrain::Gen::CallbackScan.around_methods(info.callback_decls)
 end
 
 test "a file without a class line scans to nil" do
@@ -202,6 +204,8 @@ test "emit writes CybertrainJobsController after the scanned controllers when a 
     # rows in Cybertrain::JobsPage, in the application's layout, behind its
     # before_action and CSRF protection.
     class CybertrainJobsController < ApplicationController
+      # Whatever ApplicationController says of the CSRF check, these buttons have it.
+      protect_from_forgery with: :exception
       before_action :require_admin
 
       def run_callback(name)
@@ -248,7 +252,7 @@ end
 test "without before_action: the jobs controller has no callback and the generator warns" do
   page = Cybertrain::Gen::JobsPageSpec.new("/ops/queue", "")
   source = Cybertrain::Gen::ControllersEmitter.emit([], page)
-  assert_includes source, "class CybertrainJobsController < ApplicationController\n  def index\n    render html: Cybertrain::JobsPage.page_html(self, \"/ops/queue\")\n  end\n"
+  assert_includes source, "  protect_from_forgery with: :exception\n\n  def index\n    render html: Cybertrain::JobsPage.page_html(self, \"/ops/queue\")\n  end\n"
   refute source.include?("  before_action :"), "no before_action line"
   refute source.include?("skip_before_action"), "no skip"
   refute source.include?("run_callback"), "no run_callback"
@@ -261,7 +265,9 @@ end
 # guard runs after every inherited callback (Rails' order), whatever its
 # name; with it, that one inherited callback is skipped, before the guard.
 test "jobs_page skip_before_action: is written only when given" do
-  head = "class CybertrainJobsController < ApplicationController\n"
+  head = "class CybertrainJobsController < ApplicationController\n" \
+         "  # Whatever ApplicationController says of the CSRF check, these buttons have it.\n" \
+         "  protect_from_forgery with: :exception\n"
   explicit = Cybertrain::Gen::ControllersEmitter.emit([], Cybertrain::Gen::JobsPageSpec.new("/admin/jobs", "require_admin", "require_authentication"))
   assert_includes explicit, "#{head}  # jobs_page's skip_before_action: (config/routes.rb): require_authentication\n" \
                             "  # does not run here, so :require_admin alone decides who sees the page.\n" \
@@ -286,7 +292,7 @@ end
 
 # --- concerns and the nested module form -----------------------------------
 
-test "includes, and each include's position among the callbacks and rescues above it" do
+test "includes, and the callbacks, rescues and skips above each" do
   source = <<~'RUBY'
     class ArticlesController < ApplicationController
       before_action :a
@@ -310,8 +316,11 @@ test "includes, and each include's position among the callbacks and rescues abov
   assert_equal "ApplicationController", info.superclass_name
   # `include AdminGate, Auditing` includes Auditing first, as Ruby does.
   assert_equal ["Auditing", "AdminGate", "Stamped"], info.includes
-  assert_equal [1, 1, 3], info.include_positions
-  assert_equal [1, 1, 1], info.rescue_positions
+  scan = Cybertrain::Gen::CallbackScan
+  above = info.include_lines.map { |line| scan.lines_above(info, line, [info], no_concerns) }
+  assert_equal [1, 1, 3], above.map { |decls| scan.callback_count(decls) }
+  assert_equal [1, 1, 1], above.map { |decls| scan.rescue_count(decls) }
+  assert_equal [0, 0, 1], above.map { |decls| scan.skip_count(decls) }
   assert_equal [4, 4, 8], info.include_lines
   assert_equal ["show", "gone"], info.method_names
 end
@@ -383,8 +392,7 @@ test "a concern's scan: included body, class methods, includes, ivars, callbacks
   assert_equal ["gate"], c.concern_ivars
   assert_equal ["require_admin", "forbidden"], c.concern_callbacks
   assert_equal ["admin?", "require_admin"], c.concern_defs.map { |d| d.name }
-  assert_equal 1, c.callback_count
-  assert_equal 1, c.rescue_count
+  assert_equal ["before_action", "rescue_from"], c.concern_callback_decls.map { |d| d.decl_macro }
   assert_nil concern("app/controllers/x.rb", "# nothing\n")
 end
 
@@ -417,7 +425,7 @@ test "gen/concerns.rb: the class methods on the concern, a forwarder and the spl
         def self.title(...) = AdminGate.title(...)
 
         # AdminGate (include AdminGate at app/controllers/admin/articles_controller.rb:6)
-        concern_insert_at(2, 1)
+        concern_insert_at(2, 1, 0)
         before_action :require_admin, only: [:index]
         helper_method :admin?
         rescue_from Forbidden, with: :forbidden
@@ -441,11 +449,17 @@ test "an include of a module that is not a concern is left to Ruby" do
   assert_equal ["A"], Cybertrain::Gen::ConcernScan.expand(["A"], [nested]).map { |c| c.concern_name }
 end
 
-test "around_action in an included block is refused" do
-  msg = assert_raises("ArgumentError") do
-    concern("app/controllers/concerns/timed.rb", "module Timed\n  extend ActiveSupport::Concern\n\n  included do\n    around_action :time_it\n  end\nend\n")
-  end
-  assert_equal "app/controllers/concerns/timed.rb:5: around_action is not supported (no around callbacks in Cybertrain::Controller)", msg
+test "around_action in an included block goes to the includer's run_around" do
+  timed = concern("app/controllers/concerns/timed.rb",
+                  "module Timed\n  extend ActiveSupport::Concern\n\n  included do\n    around_action :time_it\n  end\n\n" \
+                  "  def time_it = yield\nend\n")
+  source = "class ArticlesController < ApplicationController\n  include Timed\n  around_action :own\nend\n"
+  articles = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", source)
+  jobs = Cybertrain::Gen::JobsPageSpec.new("", "")
+  out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, articles], jobs, [timed], prices_helpers)
+  assert_includes out, "  def run_around(name, &block)\n    case name\n    when :own then own(&block)\n" \
+                       "    when :time_it then time_it(&block)\n    else super\n    end\n  end\n"
+  refute out.include?("run_callback"), "an around callback has no arm in run_callback"
 end
 
 test "a class_methods name that is also an instance method gets its forwarder" do
@@ -645,7 +659,7 @@ test "a layout after a one-line def (endless self./operator, or `; end # note`) 
   assert_equal ["a", "b", "c", "d"], info.layouts.map { |d| d.layout_name }
 end
 
-test "emit writes controller_layout: the declarations in order, the first that applies wins" do
+test "emit writes controller_layout: the last declaration, as in Rails" do
   articles = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", LAYOUTS_SOURCE)
   expected = <<~'RUBY'
     class ArticlesController < ApplicationController
@@ -654,30 +668,22 @@ test "emit writes controller_layout: the declarations in order, the first that a
       end
 
       def controller_layout(layout_action__)
-        if layout_action__ == "index" || layout_action__ == "show"
-          return "layouts/admin"
-        end
-        if layout_action__ != "edit"
-          return ""
-        end
-        layout_chosen__ = frame_or_application
-        return super if layout_chosen__.nil?
-        layout_chosen__ == false ? "" : Cybertrain::Controller.layout_path(layout_chosen__.to_s)
+        "layouts/never"
       end
     end
   RUBY
   out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, articles], Cybertrain::Gen::JobsPageSpec.new("", ""), no_concerns, prices_helpers)
   assert_includes out, expected
-  refute out.include?("never"), "a declaration after one that always applies is never reached"
+  refute out.include?("layouts/admin"), "an earlier declaration is replaced"
   refute out.include?("class ApplicationController < Cybertrain::Controller\n  def view_assigns\n    {}\n  end\n\n  def controller_layout"),
          "no layout, no method"
   # Conditions only: the parent's layout for the other actions.
   only = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb",
-                                                     "class ArticlesController < ApplicationController\n  layout :pick, only: [:new]\nend\n")
+                                                     "class ArticlesController < ApplicationController\n  layout :pick, only: [:new]\n  def pick = nil\nend\n")
   out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, only], Cybertrain::Gen::JobsPageSpec.new("", ""), no_concerns, prices_helpers)
-  assert_includes out, "  def controller_layout(layout_action__)\n    if layout_action__ == \"new\"\n      layout_chosen__ = pick\n" \
-                       "      return super if layout_chosen__.nil?\n" \
-                       "      return layout_chosen__ == false ? \"\" : Cybertrain::Controller.layout_path(layout_chosen__.to_s)\n    end\n    super\n  end\n"
+  assert_includes out, "  def controller_layout(layout_action__)\n    return super unless layout_action__ == \"new\"\n\n" \
+                       "    layout_chosen__ = pick\n    return super if layout_chosen__.nil?\n" \
+                       "    layout_chosen__ == false ? \"\" : Cybertrain::Controller.layout_path(layout_chosen__.to_s)\n  end\n"
 end
 
 test "layout lines: %i[] and single quotes are read, only: wins over except:, a layouts/ prefix is kept once" do
@@ -692,11 +698,18 @@ test "layout lines: %i[] and single quotes are read, only: wins over except:, a 
   assert_equal ["admin", "print", "layouts/frame"], info.layouts.map { |d| d.layout_name }
   assert_equal [["index", "show"], [], ["new"]], info.layouts.map { |d| d.layout_only }
   assert_equal [[], ["edit"], ["new"]], info.layouts.map { |d| d.layout_except }
-  out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, info], Cybertrain::Gen::JobsPageSpec.new("", ""), no_concerns, prices_helpers)
-  assert_includes out, "    if layout_action__ == \"index\" || layout_action__ == \"show\"\n      return \"layouts/admin\"\n    end\n"
-  assert_includes out, "    if layout_action__ != \"edit\"\n      return \"layouts/print\"\n    end\n"
+  # Each on its own, since the last alone counts.
+  written = ["layout 'admin', only: %i[index show]", "layout \"print\", except: %i[edit new]",
+             "layout \"layouts/frame\", only: [:new], except: [:new]"].map do |line|
+    one = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb",
+                                                      "class ArticlesController < ApplicationController\n  #{line}\nend\n")
+    Cybertrain::Gen::ControllersEmitter.layout_source(one, [one], no_concerns)
+  end
+  out = written.join
+  assert_includes out, "    return super unless layout_action__ == \"index\" || layout_action__ == \"show\"\n\n    \"layouts/admin\"\n"
+  assert_includes out, "    return super unless layout_action__ != \"edit\" && layout_action__ != \"new\"\n\n    \"layouts/print\"\n"
   # only: and except: on one line: only: decides, as in Rails
-  assert_includes out, "    if layout_action__ == \"new\"\n      return \"layouts/frame\"\n    end\n"
+  assert_includes out, "    return super unless layout_action__ == \"new\"\n\n    \"layouts/frame\"\n"
   refute out.include?("layouts/layouts/")
 end
 
@@ -705,11 +718,15 @@ test "a layout declared in a concern applies, at the include's position" do
                    "module Framed\n  extend ActiveSupport::Concern\n\n  included do\n    layout \"frame\"\n  end\nend\n")
   assert_equal ["frame"], framed.concern_layouts.map { |d| d.layout_name }
   assert_equal [5], framed.concern_layouts.map { |d| d.layout_line }
-  source = "class ArticlesController < ApplicationController\n  layout \"admin\", only: [:index]\n  include Framed\n  layout false\nend\n"
+  source = "class ArticlesController < ApplicationController\n  layout \"admin\", only: [:index]\n  include Framed\nend\n"
   articles = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", source)
   out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, articles], Cybertrain::Gen::JobsPageSpec.new("", ""), [framed], prices_helpers)
-  assert_includes out, "  def controller_layout(layout_action__)\n    if layout_action__ == \"index\"\n      return \"layouts/admin\"\n    end\n" \
-                       "    \"layouts/frame\"\n  end\n"
+  assert_includes out, "  def controller_layout(layout_action__)\n    \"layouts/frame\"\n  end\n"
+  # A line below the include comes after it.
+  below = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb",
+                                                      source.sub("  include Framed\n", "  include Framed\n  layout false\n"))
+  out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, below], Cybertrain::Gen::JobsPageSpec.new("", ""), [framed], prices_helpers)
+  assert_includes out, "  def controller_layout(layout_action__)\n    \"\"\n  end\n"
   # A concern an ancestor includes is the ancestor's: reached through super.
   base = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/application_controller.rb",
                                                      "class ApplicationController < Cybertrain::Controller\n  include Framed\nend\n")
@@ -722,16 +739,28 @@ test "a layout declared in a concern applies, at the include's position" do
 end
 
 test "a layout line gen cannot read is refused with its place" do
-  ["layout -> { \"x\" }", "layout(-> { \"x\" })", "layout ADMIN_LAYOUT", "layout \"admin\", if: :x", "layout(\"admin\" + x)"].each do |bad|
+  ["layout ADMIN_LAYOUT", "layout \"admin\", if: :x", "layout(\"admin\" + x)", "layout nilable"].each do |bad|
     source = "class ArticlesController < ApplicationController\n  #{bad}\nend\n"
     msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", source) }
-    assert_equal "app/controllers/articles_controller.rb:2: layout takes a name (layout \"admin\"), false, or a method's name " \
-                 "(layout :choose_layout), then only: or except:", msg
+    assert_equal "app/controllers/articles_controller.rb:2: layout takes a name (layout \"admin\"), false, nil, a lambda, or a " \
+                 "method's name (layout :choose_layout), then only: or except:", msg
   end
-  inside = "module Framed\n  extend ActiveSupport::Concern\n\n  included do\n    layout nil\n  end\nend\n"
+  inside = "module Framed\n  extend ActiveSupport::Concern\n\n  included do\n    layout ADMIN\n  end\nend\n"
   msg = assert_raises("ArgumentError") { concern("app/controllers/concerns/framed.rb", inside) }
-  assert_equal "app/controllers/concerns/framed.rb:5: layout takes a name (layout \"admin\"), false, or a method's name " \
-               "(layout :choose_layout), then only: or except:", msg
+  assert_includes msg, "app/controllers/concerns/framed.rb:5: layout takes a name"
+  inside = "class ArticlesController < ApplicationController\n  def self.framed\n    layout \"x\"\n  end\nend\n"
+  msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", inside) }
+  assert_equal "app/controllers/articles_controller.rb:3: gen reads layout in the class body only, not in the class method framed", msg
+end
+
+test "layout nil is the parent's layout, and replaces an earlier one; a lambda is a method" do
+  source = "class ArticlesController < ApplicationController\n  layout \"admin\"\n  layout nil\nend\n"
+  info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", source)
+  assert_equal "", Cybertrain::Gen::ControllersEmitter.layout_source(info, [info], no_concerns)
+  source = "class ArticlesController < ApplicationController\n  layout -> { wide? ? \"wide\" : nil }\nend\n"
+  info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", source)
+  assert_includes Cybertrain::Gen::ControllersEmitter.layout_source(info, [info], no_concerns),
+                  "    layout_chosen__ = layout_l2__articles_controller\n    return super if layout_chosen__.nil?\n"
 end
 
 LOCAL_LAYOUT_SOURCE = <<~'RUBY'
@@ -763,7 +792,8 @@ test "a local named layout in a method is no declaration; a layout line's commen
   assert_equal ["admin", "print"], info.layouts.map { |d| d.layout_name }
   assert_equal [[], ["print", "export"]], info.layouts.map { |d| d.layout_only }
   out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, info], Cybertrain::Gen::JobsPageSpec.new("", ""), no_concerns, prices_helpers)
-  assert_includes out, "  def controller_layout(layout_action__)\n    \"layouts/admin\"\n  end\n"
+  assert_includes out, "  def controller_layout(layout_action__)\n" \
+                       "    return super unless layout_action__ == \"print\" || layout_action__ == \"export\"\n\n    \"layouts/print\"\n  end\n"
   # Outside a def too, the line needs an argument after `layout`.
   ["layout", "layout ||= \"a\"", "layout if x", "layout, b = x", "layout = x", "layout += b", "layout.strip"].each do |local|
     assert_nil Cybertrain::Gen::ControllerScan.layout_decl("app/controllers/a.rb", 1, "    #{local}\n")
@@ -775,19 +805,17 @@ test "a local named layout in a method is no declaration; a layout line's commen
 end
 
 test "the method form's locals shadow no method: layout :chosen and layout :action call the method" do
-  source = "class ArticlesController < ApplicationController\n  layout :action, only: [:show]\n  layout :chosen\nend\n"
-  info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", source)
-  out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, info], Cybertrain::Gen::JobsPageSpec.new("", ""), no_concerns, prices_helpers)
-  assert_includes out, "  def controller_layout(layout_action__)\n" \
-                       "    if layout_action__ == \"show\"\n" \
-                       "      layout_chosen__ = action\n" \
-                       "      return super if layout_chosen__.nil?\n" \
-                       "      return layout_chosen__ == false ? \"\" : Cybertrain::Controller.layout_path(layout_chosen__.to_s)\n" \
-                       "    end\n" \
-                       "    layout_chosen2__ = chosen\n" \
-                       "    return super if layout_chosen2__.nil?\n" \
-                       "    layout_chosen2__ == false ? \"\" : Cybertrain::Controller.layout_path(layout_chosen2__.to_s)\n" \
-                       "  end\n"
+  ["action", "chosen"].each do |name|
+    source = "class ArticlesController < ApplicationController\n  layout :#{name}, only: [:show]\n  def #{name} = nil\nend\n"
+    info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", source)
+    out = Cybertrain::Gen::ControllersEmitter.emit([app_controller, info], Cybertrain::Gen::JobsPageSpec.new("", ""), no_concerns, prices_helpers)
+    assert_includes out, "  def controller_layout(layout_action__)\n" \
+                         "    return super unless layout_action__ == \"show\"\n\n" \
+                         "    layout_chosen__ = #{name}\n" \
+                         "    return super if layout_chosen__.nil?\n" \
+                         "    layout_chosen__ == false ? \"\" : Cybertrain::Controller.layout_path(layout_chosen__.to_s)\n" \
+                         "  end\n"
+  end
 end
 
 # --- rate_limit's by:, with:, if: and unless: (C-4) ------------------------
@@ -874,13 +902,18 @@ test "an allow_browser line's block: method joins the run_callback list, over co
   assert_equal ["old_browser"], info.callbacks
 end
 
-test "an allow_browser with a lambda is refused" do
-  source = "class PagesController < ApplicationController\n  allow_browser versions: :modern, block: -> { head :ok }\nend\n"
+test "an allow_browser's and a rate_limit's lambdas are methods; another block: is refused" do
+  source = "class PagesController < ApplicationController\n  allow_browser versions: :modern, block: -> { head :ok }\n" \
+           "  rate_limit to: 1, within: 60, by: -> { user.id }, with: -> { head :ok }, if: -> { user }\nend\n"
+  info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/pages_controller.rb", source)
+  assert_equal ["allow_browser_l2__pages_controller", "rate_limit_l3_2__pages_controller"], info.callbacks
+  assert_equal ["by rate_limit_l3__pages_controller", "with rate_limit_l3_2__pages_controller", "if rate_limit_if_l3__pages_controller"],
+               info.rate_limit_refs.map { |r| "#{r.rate_limit_option} #{r.rate_limit_method}" }
   message = assert_raises(ArgumentError) do
-    Cybertrain::Gen::ControllerScan.scan_source("app/controllers/pages_controller.rb", source)
+    Cybertrain::Gen::ControllerScan.scan_source("app/controllers/pages_controller.rb", source.sub("-> { head :ok }", "OLD"))
   end
   assert_equal "app/controllers/pages_controller.rb:2: allow_browser takes a method's name as block: (block: :old_browser), " \
-               "not a lambda", message
+               "or a lambda", message
 end
 
 test "a rate_limit in a concern's included block gives the includer its tables" do
@@ -919,7 +952,7 @@ test "a rate_limit in a concern's included block gives the includer its tables" 
                "no def staff? in the controller, its parents or its concerns", msg
 end
 
-test "a rate_limit naming an undefined method, or a block, is refused with its line" do
+test "a rate_limit naming an undefined method, or a String, is refused with its line" do
   jobs = Cybertrain::Gen::JobsPageSpec.new("", "")
   missing = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/accounts_controller.rb",
                                                         "class AccountsController < ApplicationController\n  rate_limit to: 1, within: 60, by: :account_key\nend\n")
@@ -931,11 +964,6 @@ test "a rate_limit naming an undefined method, or a block, is refused with its l
                                                           "class AccountsController < ApplicationController\n  rate_limit to: 1, within: 60, if: :signed_in?\nend\n")
   assert_includes Cybertrain::Gen::ControllersEmitter.emit([app_controller, inherited], jobs, no_concerns, prices_helpers),
                   "    when :signed_in? then !!signed_in?\n"
-  msg = assert_raises("ArgumentError") do
-    Cybertrain::Gen::ControllerScan.scan_source("app/controllers/accounts_controller.rb",
-                                                "class AccountsController < ApplicationController\n  rate_limit to: 1, within: 60, with: -> { head(:too_many_requests) }\nend\n")
-  end
-  assert_equal "app/controllers/accounts_controller.rb:2: rate_limit with: takes a method's name (with: :name)", msg
   msg = assert_raises("ArgumentError") do
     Cybertrain::Gen::ControllerScan.scan_source("app/controllers/accounts_controller.rb",
                                                 "class AccountsController < ApplicationController\n  rate_limit to: 1, within: 60, by: \"key\"\nend\n")
@@ -955,6 +983,79 @@ test "rate_limit options inside a String are not options, and nil names no metho
   info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/accounts_controller.rb", source)
   assert_equal [], info.rate_limit_refs.map { |r| r.rate_limit_option }
   assert_equal "x  \"    \" '   '", Cybertrain::Gen::ControllerScan.blank_quoted("x  \"by: \" '\\'z'")
+end
+
+test "a class with def new gets the new_action the routes call, one with a concern's too" do
+  emitter = Cybertrain::Gen::ControllersEmitter
+  scan = Cybertrain::Gen::ControllerScan
+  rails = scan.scan_source("app/controllers/posts_controller.rb", "class PostsController < ApplicationController\n  def new = 1\nend\n")
+  own = scan.scan_source("app/controllers/tags_controller.rb", "class TagsController < ApplicationController\n  def new_action = 1\nend\n")
+  form = Cybertrain::Gen::ConcernScan.scan_source("app/controllers/concerns/form.rb",
+                                                  "module Form\n  extend ActiveSupport::Concern\n\n  def new = 1\nend\n")
+  user = scan.scan_source("app/controllers/users_controller.rb", "class UsersController < ApplicationController\n  include Form\nend\n")
+  none = Cybertrain::Gen::ConcernScan.no_concern_infos
+  assert_equal "\n  def new_action = self.new\n", emitter.new_action_source(rails, [rails], none)
+  assert_equal "", emitter.new_action_source(own, [own], none)
+  assert_equal "\n  def new_action = self.new\n", emitter.new_action_source(user, [user], [form])
+end
+
+test "a new that is not public is no action" do
+  emitter = Cybertrain::Gen::ControllersEmitter
+  none = Cybertrain::Gen::ConcernScan.no_concern_infos
+  written = lambda do |body|
+    info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/posts_controller.rb",
+                                                       "class PostsController < ApplicationController\n#{body}end\n")
+    emitter.new_action_source(info, [info], none) != ""
+  end
+  assert_equal false, written.call("  private\n\n  def new\n    1\n  end\n")
+  assert_equal false, written.call("  protected # for the form\n\n  def new = 1\n")
+  assert_equal false, written.call("  private def new = 1\n")
+  assert_equal false, written.call("  def new = 1\n  private :new\n")
+  assert_equal false, written.call("  def new = 1\n  private(:edit, :new)\n")
+  assert_equal false, written.call("  class << self\n    def new\n      1\n    end\n  end\n")
+  assert_equal true, written.call("  class Row\n    private\n\n    def new\n    end\n  end\n\n  def new = 1\n")
+  assert_equal true, written.call("  def new = 1\n\n  class Row\n    def new\n    end\n  end\n")
+  assert_equal true, written.call("  private\n\n  def a = 1\n\n  public\n\n  def new = 1\n")
+  assert_equal true, written.call("  def new\n    private = 1\n    private\n  end\n")
+  assert_equal true, written.call("  private\n\n  public def new = 1\n\n  def b = 1\n")
+  assert_equal true, written.call("  private :other\n  private_constant :A\n  class Gone < StandardError; end\n  def new = 1\n")
+
+  user = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/users_controller.rb",
+                                                     "class UsersController < ApplicationController\n  include Form\n  include Late\nend\n")
+  form = Cybertrain::Gen::ConcernScan.scan_source("app/controllers/concerns/form.rb",
+                                                  "module Form\n  extend ActiveSupport::Concern\n\n  private\n\n  def new = 1\nend\n")
+  late = Cybertrain::Gen::ConcernScan.scan_source("app/controllers/concerns/late.rb",
+                                                  "module Late\n  extend ActiveSupport::Concern\n\n  def new_action = 1\nend\n")
+  open = Cybertrain::Gen::ConcernScan.scan_source("app/controllers/concerns/form.rb",
+                                                  "module Form\n  extend ActiveSupport::Concern\n\n  def new = 1\n\n  private\n\n  def a = 1\nend\n")
+  assert_equal "", emitter.new_action_source(user, [user], [form])
+  assert_equal "\n  def new_action = self.new\n", emitter.new_action_source(user, [user], [open])
+  # The module included last answers.
+  assert_equal "", emitter.new_action_source(user, [user], [open, late])
+end
+
+test "controllers under ActionController::API defer the CSRF check; the jobs page always declares it" do
+  api = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/application_controller.rb",
+                                                    "class ApplicationController < ActionController::API\nend\n")
+  page = Cybertrain::Gen::JobsPageSpec.new("/jobs", "guard")
+  source = Cybertrain::Gen::ControllersEmitter.emit([api], page)
+  assert_includes source, "have it.\n  protect_from_forgery with: :exception\n  before_action :guard\n"
+  assert source.end_with?("# ApplicationController: ActionController::API controllers check no CSRF token,\n" \
+                          "# every other one does (docs/design.md D127).\nCybertrain::CsrfProtection.defer!\n")
+  base = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/application_controller.rb",
+                                                     "class ApplicationController < ActionController::Base\n" \
+                                                     "  protect_from_forgery with: :null_session, except: :retry\nend\n")
+  source = Cybertrain::Gen::ControllersEmitter.emit([base], page)
+  assert_includes source, "have it.\n  protect_from_forgery with: :exception\n  before_action :guard\n"
+  assert !source.include?("defer!")
+end
+
+test "gen refuses a weak forgery check whose condition would put it below a callback" do
+  info = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/application_controller.rb",
+                                                     "class ApplicationController < ActionController::Base\n" \
+                                                     "  before_action :load\n  protect_from_forgery with: :null_session, if: :a?\nend\n")
+  msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllersEmitter.emit([info]) }
+  assert msg.start_with?("app/controllers/application_controller.rb:3: protect_from_forgery with an if: or unless: ")
 end
 
 Cybertrain::Test.run!

@@ -34,8 +34,11 @@ module Cybertrain
         def body = node.is_a?(Prism::DefNode) ? node.body : nil
       end
 
-      # A receiverless call of a class body.
-      Declaration = Struct.new(:node, :source, :owner) do
+      # A receiverless call of a class body, or one that a class method called
+      # there makes (Controllers#declarations). around: the `with_options`
+      # calls it stands in, outermost first. maybe: whether it may not run as
+      # often as it is written.
+      Declaration = Struct.new(:node, :source, :owner, :around, :maybe) do
         def name = node.name
 
         # The positional arguments.
@@ -56,6 +59,8 @@ module Cybertrain
       end
 
       CONTROLLER = "Cybertrain::Controller"
+      # The framework's classes an application's controllers may inherit from.
+      CONTROLLER_BASES = [CONTROLLER, "ActionController::Base", "ActionController::API"].freeze
       # Calls that run code with another self, or define methods by names that
       # no source holds, on whatever object.
       LOOSE = %i[instance_eval instance_exec class_eval class_exec module_eval module_exec eval].freeze
@@ -237,6 +242,17 @@ module Cybertrain
         names.any? { |name| @rewritten.include?(name) } || @calls.any? { |call| names.include?(call.name) }
       end
 
+      # Whether name is one of the framework's declarations in a controller.
+      def controller_macro?(name) = @owners[CONTROLLER]&.class_methods&.key?(name.to_s)
+
+      # The keywords a declaration of the framework's takes; nil when it takes
+      # any.
+      # @return [Array<String>, nil]
+      def controller_options(name)
+        given = @owners[CONTROLLER].class_methods[name.to_s]&.node&.parameters
+        given.nil? || given.keyword_rest ? nil : given.keywords.map { |each| each.name.to_s }
+      end
+
       # Whether owner is a controller class.
       def controller?(owner)
         owner.kind == :class && chain(owner).owners.any? { |other| other.name == CONTROLLER }
@@ -285,12 +301,11 @@ module Cybertrain
         files = Dir.glob(File.expand_path("../*.rb", __dir__)).sort + Elsewhere.framework_package_files
         own = files.filter_map do |file|
           text = File.read(file, encoding: "UTF-8")
-          RubySource.new(file, text) if text.match?(/^  class Controller$/)
+          RubySource.new(file, text) if text.match?(/^  class Controller$|^module ActionController$/)
         end
         own.each { |source| Reader.new(self, source).visit(source.tree) }
-        controller = @owners.fetch(CONTROLLER)
-        controller.unread = nil
-        @owners = { CONTROLLER => controller }
+        @owners = CONTROLLER_BASES.to_h { |name| [name, @owners.fetch(name)] }
+        @owners.each_value { |owner| owner.unread = nil }
         @calls = []
         @changed = []
         @unread = nil
@@ -346,7 +361,7 @@ module Cybertrain
       # The calls of the class body that nothing read defines: macros of some
       # package, which may define methods.
       def unknown_calls(owner)
-        return [] if owner.name == CONTROLLER
+        return [] if CONTROLLER_BASES.include?(owner.name)
 
         names = owner.declarations.map(&:name).uniq - CLASS_CALLS.to_a
         names.map(&:to_s).reject { |name| macro?(name) }
@@ -408,6 +423,8 @@ module Cybertrain
           # whether self is another object than the owner's.
           @aside = false
           @stray = false
+          # Whether the code here may not run: it stands in an `if`.
+          @maybe = false
         end
 
         def visit_class_node(node)
@@ -466,11 +483,15 @@ module Cybertrain
 
         def visit_call_node(node)
           own = node.receiver.nil? || node.receiver.is_a?(Prism::SelfNode)
+          given = @body && !@singleton && options_call?(node)
           @classes.calls << Call.new(node, @source, @owner, @method, @blocks.dup, @guarded,
                                      @rescued, @stray)
           @classes.loose! if LOOSE.include?(node.name) || (node.name == :extend && !own)
           singleton(node.arguments&.arguments.to_a.first) if node.name == :define_singleton_method
-          @owner.declarations << Declaration.new(node, @source, @owner) if own && @body && !@singleton
+          if (own && @body && !@singleton) || given
+            around = @blocks.select { |block| block.name == :with_options }
+            @owner.declarations << Declaration.new(node, @source, @owner, around, @maybe)
+          end
           own ? change_self(node) : change_other(node)
           visit(node.receiver)
           visit(node.arguments)
@@ -478,8 +499,12 @@ module Cybertrain
           return visit(block) unless block.is_a?(Prism::BlockNode)
 
           @blocks.push(node)
-          within(**block_state(node, own)) { visit(block) }
+          within(**block_state(node, own || given)) { visit(block) }
           @blocks.pop
+        end
+
+        %i[if unless case case_match and or while until for].each do |kind|
+          define_method(:"visit_#{kind}_node") { |node| within(maybe: true) { super(node) } }
         end
 
         # `scope :recent, -> { order(:id) }`: no call of the class body's.
@@ -534,11 +559,23 @@ module Cybertrain
 
         # `x rescue y`.
         def visit_rescue_modifier_node(node)
-          within(guarded: true, rescued: true) { visit(node.expression) }
+          within(guarded: true, rescued: true, maybe: true) { visit(node.expression) }
           visit(node.rescue_expression)
         end
 
         private
+
+        # `on.before_action :x` in `with_options if: :y do |on|`, of a
+        # declaration of the controllers'.
+        def options_call?(node)
+          return false unless node.receiver.is_a?(Prism::LocalVariableReadNode)
+          return false unless node.name == :with_options || @classes.controller_macro?(node.name)
+
+          @blocks.any? do |block|
+            given = block.name == :with_options && block.block.parameters
+            given.is_a?(Prism::BlockParametersNode) && given.parameters&.requireds&.first&.slice == node.receiver.slice
+          end
+        end
 
         # The class body goes on in the block of `included do`, and of a loop;
         # the block of a macro (`before_action { }`) runs later, elsewhere.
@@ -573,7 +610,7 @@ module Cybertrain
           saved = @nesting
           @nesting = owner.nesting
           within(owner: owner, method: nil, singleton: false, visibility: :public, body: true, aside: false,
-                 stray: false, other: nil) { yield }
+                 stray: false, maybe: false, other: nil) { yield }
           @nesting = saved
         end
 

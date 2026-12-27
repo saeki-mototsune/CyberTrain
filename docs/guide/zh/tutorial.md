@@ -1,5 +1,5 @@
 ---
-source_sha256: eb8cd788a7820bbfae56a03d4f81efbab9026001d4ff3498851af5357ed46925
+source_sha256: 36fac8349dd25c380bcb6174837b3f594797383c0d4f3effe4fc23bc9629a673
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -108,17 +108,10 @@ blog/
 
 布局用 `stylesheet_link_tag` 引入 `app/assets/stylesheets/application.css`，并用 `javascript_importmap_tags` 通过 `config/importmap.rb` 的 import map 加载 `app/javascript/application.js`；`spin run gen` 把两者加上摘要写入 `public/assets/`，该目录被 git 忽略（参见[资源](assets.md)）。`.env.example` 列出应用读取的变量，`.github/workflows/ci.yml` 在 GitHub 上运行测试（[持续集成](testing.md#continuous-integration)），目录树的最后一行则是[第 19 步](advanced-tutorial.md#ship)的 Kamal 配置。
 
-`ApplicationController` 一开始是这样的，因此找不到记录时会通过 `rescue_from` 映射为 404：
+`ApplicationController` 一开始是空的。找不到记录时，与 Rails 一样以 404 返回 `public/404.html`：
 
 ```ruby app/controllers/application_controller.rb
 class ApplicationController < Cybertrain::Controller
-  rescue_from Cybertrain::RecordNotFound, with: :record_not_found
-
-  private
-
-  def record_not_found
-    render plain: "Not Found", status: :not_found
-  end
 end
 ```
 
@@ -191,7 +184,7 @@ cybertrain db migrate
 ## ArticlesController
 
 > [!WHY]
-> 完整的 CRUD，连强参数和“先 flash 再重定向”都是 Rails 风格的，只有两处是 Spinel 处处强制要求的。
+> 完整的 CRUD，连强参数和“先 flash 再重定向”都是 Rails 风格的。
 
 ```ruby app/controllers/articles_controller.rb
 # app/controllers/articles_controller.rb (index/show/edit are as plain as
@@ -199,7 +192,7 @@ cybertrain db migrate
 class ArticlesController < ApplicationController
   before_action :set_article, only: [:show, :edit, :update, :destroy]
 
-  def new_action   # the `new` action: the generated routes call new_action
+  def new
     @article = Article.new
   end
 
@@ -225,15 +218,10 @@ class ArticlesController < ApplicationController
 end
 ```
 
-> [!RULE] new_action
-> ### `new_action`，而不是 `new`
->
-> `new` 动作写作 `new_action`：生成的路由就是用这个名字调用它的。改名发生在 Spinel 被记录为无法编译与 `ArticlesController.new(ctx)` 并存的、名为 `new` 的实例方法的时候；同样形状的精简程序在固定的发行版上可以编译，而这个名字作为 API 保留了下来。路由 `GET /articles/new` 仍然映射到这个方法；你只需重命名方法。视图仍然是 `new.html.erb`，`render :new` 也保持不变。
-
 > [!RULE] Spinel 规则：回调
-> ### 回调显式接收控制器
+> ### 回调的块会变成方法
 >
-> 块形式的回调以参数形式接收控制器（或记录）：写 `before_action { |c| c.do_thing }`，而不是 `before_action { do_thing }`。Rails 用 `instance_exec` 让块以控制器自身的身份运行；在 Spinel 下，这样的块里的 `@article` 会读出 nil，而且不报错。动作和回调都按字面名称调用，从不使用 `send`。
+> `before_action { head :forbidden }` 与 Rails 一样以控制器自身的身份运行：`spin run gen` 把这个块写成控制器的一个方法。因此块不能读取周围代码的局部变量。模型的回调则接收记录，`before_save { |article| article.normalize }`：在 Spinel 下，这样的块里的 `@title` 会读出 nil，而且不报错。动作和回调都按字面名称调用，从不使用 `send`。
 
 脚手架写出的完整控制器还包含 `index`、`show`、`edit`、`update` 和 `destroy`；上面的节选省略了它们。在 `index` 中，脚手架写的是 `@articles = Article.all.to_a`。
 

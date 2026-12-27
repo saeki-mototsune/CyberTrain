@@ -188,7 +188,8 @@ test "Ruby that only looks like a controller's declaration passes" do
   RUBY
   indented = body.lines.map { |l| l == "COLUMN 0 end\n" ? "end\n" : "  #{l}" }.join
   info = declared_controller(indented)
-  assert_equal ["gate"], info.callbacks
+  assert_equal ["before_action_l9__posts_controller", "before_action_l12__posts_controller", "gate",
+                "rescue_from_l14__posts_controller"], info.callbacks
   assert_equal ["viewer"], info.helper_methods
   assert_equal ["done"], info.ivars
   assert_equal 0, info.layouts.size

@@ -14,14 +14,15 @@ module Cybertrain
       # Calls that take a method's name and do not call it.
       NAMING = %i[render private protected public private_class_method [] []=].freeze
       # Those whose methods are found by name here.
-      CALLBACKS = Controllers::CALLBACKS.keys + Controllers::SKIPS.keys + %i[rescue_from helper_method]
+      CALLBACKS = (Controllers::ASKING + %i[rescue_from helper_method]).freeze
 
       # @param app [App]
       def initialize(app)
         @classes = app.classes
         @routed = app.routed_controllers
         @elsewhere = app.elsewhere
-        @declared = @classes.owners.each_value.flat_map(&:declarations).to_set(&:node).compare_by_identity
+        @declared = @classes.owners.each_value.flat_map(&:declarations)
+                             .each_with_object({}.compare_by_identity) { |found, all| all[found.node] = found }
         @prepended = @classes.calls.any? { |call| call.name == :prepend }
         @by_name = @classes.calls.group_by(&:name)
         @named = Hash.new { |all, name| all[name] = [] }
@@ -118,7 +119,7 @@ module Cybertrain
 
       # Those that name the method: as an action, a callback, a helper_method.
       def actions(controller, name)
-        routes = controller.routes.select { |spec| spec.method_name == name }
+        routes = controller.routes.select { |spec| controller.method_name(spec) == name }
         @routed.callbacks(controller).each do |callback|
           next unless callback.name == name
 
@@ -127,7 +128,7 @@ module Cybertrain
 
           runs = applied[true].to_a
           skipped = runs.select do |spec|
-            callback.kind != :rescue && @routed.skipped?(controller, callback, spec.action)
+            Controllers::KINDS.include?(callback.kind) && @routed.skipped?(controller, callback, spec.action)
           end
           # One that may be skipped may run too.
           return nil if skipped.any? && loose_skip?(name)
@@ -140,16 +141,19 @@ module Cybertrain
       end
 
       # Whether some skip of the callback is one Controllers#skipped? only
-      # takes for possible: outside the class bodies, or with computed names.
+      # takes for possible: outside the class bodies, with computed names, or
+      # with an `if:`.
       def loose_skip?(name)
         @classes.calls.any? do |call|
           next false unless Controllers::SKIPS.key?(call.name)
 
           names = call.arguments.map { |argument| Classes.literal(argument) }
-          given = call.keywords
-          (names.include?(name) || names.include?(nil)) &&
-            (!@declared.include?(call.node) || names.include?(nil) || given == :unread ||
-              given.values_at("only", "except").compact.any? { |node| Classes.literals(node).nil? })
+          next false unless names.include?(name) || names.include?(nil)
+
+          declared = @declared[call.node]
+          given = declared && @routed.keywords(declared)
+          declared.nil? || declared.maybe || names.include?(nil) || given == :unread ||
+            Controllers::CONDITIONS.any? { |option| given.key?(option) } || @routed.actions_of(declared).include?(nil)
         end
       end
 
@@ -170,7 +174,7 @@ module Cybertrain
 
         calls = @by_name[name.to_sym].to_a
         return true if calls.any? { |call| call.method.nil? && ours?(controller, call) }
-        return false if controller.routes.any? { |spec| spec.method_name == name }
+        return false if controller.routes.any? { |spec| controller.method_name(spec) == name }
 
         calls.any? { |call| !call.own? } || @elsewhere.mention?(name)
       end
@@ -188,13 +192,14 @@ module Cybertrain
 
         ours = ours?(controller, call)
         return false unless ours || call.source.file.start_with?("app/controllers/")
-        return true unless CALLBACKS.include?(call.name) && @declared.include?(call.node)
-        return false if !ours || call.name == :helper_method || Controllers::SKIPS.key?(call.name)
+        return true unless CALLBACKS.include?(call.name) && @declared.key?(call.node)
+        return false if !ours || call.name == :helper_method
 
-        # Controllers#callbacks reads the one Symbol; the rest is not known.
-        target = call.name == :rescue_from ? call.keywords : call.arguments.first
-        target = target["with"] if target.is_a?(Hash)
-        !(target.is_a?(Prism::SymbolNode) && target.unescaped == name)
+        # What Controllers#names reads is known; a name anywhere else is not.
+        declared = @declared[call.node]
+        return false if @routed.names(declared).any? { |_, target| target.unescaped == name }
+
+        !(Controllers::SKIPS.key?(call.name) && call.arguments.any? { |argument| Classes.literal(argument) == name })
       end
 
       # The names a call is given, but for its `only:` and `except:`.

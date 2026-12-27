@@ -31,10 +31,13 @@ module Cybertrain
       # The drawn routes, in their order.
       # @return [Array<RouteSpec>]
       attr_reader :tree_specs
-      # The classes of app/controllers.
+      # The classes of app/controllers, each closure of their declarations made
+      # a method (D262): ControllerInfo#lift_text is the source that was read,
+      # and SourceView#origin_of a line's number in the file.
       # @return [Array<ControllerInfo>]
       attr_reader :tree_controllers
-      # The concerns of app/controllers.
+      # The concerns of app/controllers, read the same way
+      # (ConcernInfo#concern_lift_text).
       # @return [Array<ConcernInfo>]
       attr_reader :tree_concerns
       # The models of the schema's tables; none without a schema, and none

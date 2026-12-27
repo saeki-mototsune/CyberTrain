@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 452de1aac4226335136e54a7b18c2ec7a032baa0812dc6e95311f1b0af8db1b6
+source_sha256: 2238cd2359d480e9349bc9bc6f3e40cd56a69c55a75ea9e3e7733c1112f15327
 ---
 # リクエスト
 
@@ -178,6 +178,39 @@ after_action { |c| c.response.drop_header("Vary") }
 render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count", html: @count.to_s)]
 ```
 
+## コールバック
+
+`before_action`、`after_action`、`around_action` は、Rails と同じように書きます：
+
+```ruby
+class ArticlesController < ApplicationController
+  before_action :set_article, :require_owner, only: %w[edit update]
+  before_action -> { head :forbidden }, only: :destroy, unless: :admin?
+  around_action :use_locale
+  after_action { response.set_header("Cache-Control", "no-store") }
+  skip_before_action :require_authentication, only: :index
+
+  rescue_from Billing::Declined do |error|
+    render plain: error.message, status: :payment_required
+  end
+
+  private
+
+  def use_locale(&block) = I18n.with_locale(current_user.locale, &block)
+end
+```
+
+<!-- list: points -->
+- 親クラスのコールバックが先で、そのあとに各クラスのものが書いた順に続きます。`after_action` は、最後に宣言したものから実行します。`prepend_before_action` は、ほかのすべてより前に置きます。描画かリダイレクトをした `before_action` は、残りのコールバックとアクションを止めます。
+- 同じクラスやサブクラスで同じ名前をもう一度宣言すると、オプションも位置も含めて、前の行に取って代わります。
+- `skip_before_action`、`skip_after_action`、`skip_around_action` は、それより上で宣言されたコールバックを外します。どこにも宣言のない名前と、上の行ですでにすべてのアクションから外してある名前は、行に `raise: false` がなければ gen が拒否します。
+- skip に付けた `only: []` は、何も外しません。コールバックに付けた `only: []` は制限にならず、すべてのアクションで実行します（Rails ではどのアクションでも実行しません）。
+- ブロックとラムダは、コントローラー自身として動きます。gen がそれをプライベートメソッドにするからです。そのため、宣言するクラスメソッドの引数のような、まわりのコードのローカル変数は読めません。読んでいるものは gen が行番号を示して拒否します。引数には名前が要ります（`it` や `_1` は使えません）。
+- gen は名前をテキストから読むので、Symbol を並べて書きます。`before_action(*NAMES)` と `before_action(&:check)` は拒否します。
+- どの `rescue_from` も受けないエラーには、Rails と同じステータスを返します。`Cybertrain::RecordNotFound` と `ActionController::RoutingError` は 404（`public/404.html`）、`ActionController::UnknownFormat` は 406、`Cybertrain::StaleObjectError` は 409、`Cybertrain::RecordInvalid` は 422、決まったステータスのないものは 500 です。違うのは CSRF トークンの失敗だけで、Rails の 422 に対して 403 を返します。ハンドラー自身が発生させたエラーも同じです。
+- `rescue_from` には、クラスの名前を String で書くこともできます。その名前のクラスが見つからないと、その行は何も受けないので、gen が警告します。`"ActiveRecord::RecordNotFound"` もその一つで、ここでは `Cybertrain::RecordNotFound` です。
+- コントローラーの `logger` は `Cybertrain.logger` です。
+
 ## コンサーンと `helper_method`
 
 コントローラーのコンサーンは、Rails と同じく `app/controllers/concerns/` のモジュールです：
@@ -197,7 +230,7 @@ module AdminGate
 end
 ```
 
-`include AdminGate` と書いたコントローラーは、`included` ブロックが宣言するもの（`before_action`、`skip_before_action`、`after_action`、`skip_after_action`、`http_basic_authenticate_with`、`helper_method`、`rate_limit`、`rescue_from`、`layout`）を、`include` の位置に、書いた順で受け取り、アクションの中で `self.class.per_page` が使えます。コンサーンはコンサーンを include できます：gen はそれらを深さ優先で、それぞれ一度だけ展開し、循環は名前を挙げて拒否します（`concern cycle: A includes B includes A`）。`include A, B` は Ruby と同じく B を先に include するので、B の `included` ブロックとコールバックが A のものより先に来ます。`around_action` は拒否されます（around コールバックはありません）。コンサーンのメソッドの中の `@x =` の代入は、コントローラーのビュー変数になります。gen が受け付ける書き方は[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)にあります。
+`include AdminGate` と書いたコントローラーは、`included` ブロックが宣言するもの（[コールバック](#callbacks)、`http_basic_authenticate_with`、`helper_method`、`rate_limit`、`rescue_from`、`layout`）を、`include` の位置に、書いた順で受け取り、アクションの中で `self.class.per_page` が使えます。コンサーンはコンサーンを include できます：gen はそれらを深さ優先で、それぞれ一度だけ展開し、循環は名前を挙げて拒否します（`concern cycle: A includes B includes A`）。`include A, B` は Ruby と同じく B を先に include するので、B の `included` ブロックとコールバックが A のものより先に来ます。コンサーンのメソッドの中の `@x =` の代入は、コントローラーのビュー変数になります。gen が受け付ける書き方は[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)にあります。
 
 Spinel は実行されることのない `included` と `class_methods` のブロックもコンパイルするので、gen が代わりに展開します：各コンサーンを、その二つのブロックを空行にして `gen/concerns/<app/ 以下のパス>` に書き（アプリのファイルはこのコピーを読み込みます）、`gen/concerns.rb` で include する各クラスを開き直して、差し込んだ宣言と、`class_methods` のメソッドごとの転送メソッドを書きます。`class_methods` のメソッドは、コンサーン、include するクラス、その祖先のインスタンスメソッドと同じ名前にできます：転送メソッドはクラスメソッドで、gen が書くコピーはその名前のインスタンスメソッドを定義しません。コンサーンでないモジュール（`include Comparable` や、`app/*/concerns` の下にファイルのない名前）の `include` は、そのまま Ruby に任されます。そのためコンサーン名の綴り間違いは、gen のメッセージではなく、アプリの読み込み時の `NameError` になります。gen は名前を Ruby と同じように、クラス自身のモジュールから先に探すので、`module Admin` の中の `include Gate` は `Admin::Gate` を取り込みます。どのコンサーンにも届かないのに最後の部分がコンサーンの名前と同じ名前（`Admin::Gate` しかないときの `include Gate`）では gen が止まります。Ruby は別のモジュールを include するか例外を出し、コンサーンの `included` ブロックが失われるからです。
 
@@ -288,7 +321,7 @@ class ApiKeysController < ApplicationController
 end
 ```
 
-各宣言は、クライアントとコントローラーごとに、`within` 秒の時間枠あたり最大 `to` 件のリクエストを数え、それを超えると `Retry-After` ヘッダー（時間枠の残りの秒数）付きで 429 を返すか、`redirect_to:` が指定されていればリダイレクトします。ほかのオプションはコントローラーのメソッドを指します：`by:` はキー（既定は `:client_ip`、接続の相手なら `:remote_addr`、または `account_key` のようなメソッド。その値が nil か `""` なら、全クライアントをまとめて数える代わりに例外を発生させます）、`with:` は代わりに返す応答（何も描画しなければ 429 が続きます）、`if:` / `unless:` は制限をかける条件です（除外されたリクエストは数えません）。制限を二つ持つコントローラーは、それぞれに別の `name:` を付けます（一つのコントローラーの中で、親のものも含めて同じ名前の二つ目の制限と、`:` を含む名前は gen が拒否します）。`within:` は秒単位で、`only:`/`except:` は Array を受け取ります。
+各宣言は、クライアントとコントローラーごとに、`within` 秒の時間枠あたり最大 `to` 件のリクエストを数え、それを超えると `Retry-After` ヘッダー（時間枠の残りの秒数）付きで 429 を返すか、`redirect_to:` が指定されていればリダイレクトします。ほかのオプションには、コントローラーのメソッドの名前か、コントローラー自身として動くラムダを書きます：`by:` はキー（既定は `:client_ip`、接続の相手なら `:remote_addr`、または `account_key` のようなメソッド。その値が nil か `""` なら、全クライアントをまとめて数える代わりに例外を発生させます）、`with:` は代わりに返す応答（何も描画しなければ 429 が続きます）、`if:` / `unless:` は制限をかける条件です（除外されたリクエストは数えません）。制限を二つ持つコントローラーは、それぞれに別の `name:` を付けます（一つのコントローラーの中で、親のものも含めて同じ名前の二つ目の制限と、`:` を含む名前は gen が拒否します）。`scope:` に同じ値を書いたコントローラーは、まとめて数えます。`within:` は秒単位です。
 
 カウントはアプリのデータベースの `Cybertrain::Cache` にあるので、アプリを動かすすべてのプロセスがまとめて数え、再起動してもカウントは残ります。時間枠は固定で、時計にそろえてあります（`now / within`）。`store: :memory` はプロセスごとのカウンターです：各プロセスがそれぞれ、最大 10,000 キーのテーブルで数え（満杯になると、期限切れの時間枠、次に最も古いものが場所を空けます）、再起動で失われ、時間枠はキーの最初のリクエストで始まり、制限されたアクションへのリクエストはどれもロックを 1 回取ります（アクションは `only:` で指定してください）。テストでは、`Cybertrain::RateLimit.reset_all!` がすべてのカウント（メモリのテーブルと、キャッシュのレート制限の行）を忘れます（`cybertrain test` は各テストの前にこれを行います）。どちらのストアもフレームワークの時計を読むので、`travel 1.minute` や `travel_to` でテストを時間枠の先に進められます（[タイムトラベル](testing.md#time-travel)）。
 
@@ -310,7 +343,7 @@ end
 
 Rails と同じく、`versions:` が認めるものより古いブラウザーには、`public/406-unsupported-browser.html` をステータス 406 で返します。そのファイルがなければ、1 行のプレーンテキストを返します。`:modern` は Safari 17.2、Chrome 120、Firefox 121、Opera 106 以降で、Internet Explorer は認めません。Hash でバージョンを指定することもでき（`versions: { safari: 16.4, firefox: 121, ie: false }`）、`false` はすべてのバージョンを拒みます。名前のないブラウザー、ボット、`User-Agent` を送らないクライアントは通します。
 
-対象のアクションは `only:` と `except:` で選びます。`block: :old_browser` は、代わりに応答するコントローラーのメソッドを名前で指定します。Rails のラムダは受け取りません。
+対象のアクションは `only:` と `except:` で選びます。`block:` は代わりに応答するもので、コントローラーのメソッド（`block: :old_browser`）かラムダを書きます。
 
 ## リクエスト ID
 
@@ -419,8 +452,6 @@ class AdminController < ApplicationController
   http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
 end
 ```
-
-`skip_after_action :log_response, only: [:health]` は、`skip_before_action` が before コールバックを外すのと同じように、名前付きの after コールバックを外します。
 
 ## クエリ文字列とボディ
 

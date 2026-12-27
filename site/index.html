@@ -185,7 +185,7 @@
     <div class="sec-full look">
       <ul class="look-notes" aria-label="Spinel rules by layer">
         <li data-note="0"><p class="look-k">Routes</p><p>Nested <code>resources</code> blocks take the mapper explicitly: <code>articles.resources :comments</code>.</p></li>
-        <li data-note="1"><p class="look-k">Controllers</p><p><code>new</code> is written <code>new_action</code>: the generated routes call the action by that name.</p></li>
+        <li data-note="1"><p class="look-k">Controllers</p><p><code>def new</code>, callbacks and <code>rescue_from</code> are written as in Rails. A callback’s block becomes a method of the controller, so it cannot read a local variable around it.</p></li>
         <li data-note="2"><p class="look-k">Views</p><p>In development, templates are read from disk, so editing a view needs no rebuild; <code>cybertrain build</code> embeds them in the binary. They are a closed grammar, not arbitrary Ruby.</p></li>
         <li data-note="3"><p class="look-k">Models</p><p><code>class Article</code> declares validations; columns, finders and associations are generated from <code>db/schema.rb</code>.</p></li>
       </ul>
@@ -216,7 +216,7 @@
 <span class="ln"><span class="k">class</span> <span class="t">ArticlesController</span> &lt; <span class="t">ApplicationController</span></span>
 <span class="ln">  before_action <span class="y">:set_article</span>, <span class="y">only:</span> [<span class="y">:show</span>, <span class="y">:edit</span>, <span class="y">:update</span>, <span class="y">:destroy</span>]</span>
 <span class="ln"></span>
-<span class="ln">  <span class="k">def</span> new_action   <span class="c"># the generated routes call the `new` action by this name</span></span>
+<span class="ln">  <span class="k">def</span> new</span>
 <span class="ln">    <span class="v">@article</span> = <span class="t">Article</span>.new</span>
 <span class="ln">  <span class="k">end</span></span>
 <span class="ln"></span>
@@ -347,12 +347,11 @@
         <tbody>
           <tr><th scope="row"><span class="cmp-n">01</span>Console</th><td data-label="Rails"><code>rails console</code>, <code>rails dbconsole</code></td><td data-label="CyberTrain"><code>./blog console</code> evaluates the template expression language over the models (Spinel has no <code>eval</code>, so not Ruby); <code>./blog dbconsole</code> opens <code>sqlite3</code>; in development <code>cybertrain console</code> is IRB</td></tr>
           <tr><th scope="row"><span class="cmp-n">02</span>Reloading</th><td data-label="Rails">Edit code, the running app picks it up</td><td data-label="CyberTrain">Ruby changes show at once from a CRuby preview; the compiled binary takes the port when its build finishes (<code>cybertrain server</code>)</td></tr>
-          <tr><th scope="row"><span class="cmp-n">03</span>The new action</th><td data-label="Rails"><code>def new</code></td><td data-label="CyberTrain"><code>def new_action</code> (the generated routes call it by that name)</td></tr>
-          <tr><th scope="row"><span class="cmp-n">04</span>Callbacks</th><td data-label="Rails"><code>before_action { do_thing }</code> (implicit <code>self</code>)</td><td data-label="CyberTrain"><code>before_action { |c| c.do_thing }</code> — callbacks take the controller/record explicitly; under Spinel an <code>@x</code> in a stored block run with <code>instance_exec</code> reads nil</td></tr>
-          <tr><th scope="row"><span class="cmp-n">05</span>Nested routes</th><td data-label="Rails"><code>resources :posts do resources :comments end</code></td><td data-label="CyberTrain"><code>resources :posts do |posts| posts.resources :comments end</code> — nested blocks take the mapper explicitly</td></tr>
-          <tr><th scope="row"><span class="cmp-n">06</span>Sessions</th><td data-label="Rails">Session holds any marshalled object</td><td data-label="CyberTrain">Session values are Strings only, in an AES-256-GCM encrypted cookie</td></tr>
-          <tr><th scope="row"><span class="cmp-n">07</span>Database</th><td data-label="Rails">Many database adapters</td><td data-label="CyberTrain">SQLite via FFI, or MySQL 8.0 through a client written in Ruby, chosen when the app is built</td></tr>
-          <tr><th scope="row"><span class="cmp-n">08</span>Tests</th><td data-label="Rails">minitest / RSpec</td><td data-label="CyberTrain">Rails-shaped test classes and fixtures, made into one program that <code>cybertrain test</code> runs under CRuby or compiled — reflection-based runners can't work ahead-of-time</td></tr>
+          <tr><th scope="row"><span class="cmp-n">03</span>Model callbacks</th><td data-label="Rails"><code>before_save { normalize }</code> (implicit <code>self</code>)</td><td data-label="CyberTrain"><code>before_save { |record| record.normalize }</code> — the block takes the record explicitly; under Spinel an <code>@x</code> in a stored block run with <code>instance_exec</code> reads nil</td></tr>
+          <tr><th scope="row"><span class="cmp-n">04</span>Nested routes</th><td data-label="Rails"><code>resources :posts do resources :comments end</code></td><td data-label="CyberTrain"><code>resources :posts do |posts| posts.resources :comments end</code> — nested blocks take the mapper explicitly</td></tr>
+          <tr><th scope="row"><span class="cmp-n">05</span>Sessions</th><td data-label="Rails">Session holds any marshalled object</td><td data-label="CyberTrain">Session values are Strings only, in an AES-256-GCM encrypted cookie</td></tr>
+          <tr><th scope="row"><span class="cmp-n">06</span>Database</th><td data-label="Rails">Many database adapters</td><td data-label="CyberTrain">SQLite via FFI, or MySQL 8.0 through a client written in Ruby, chosen when the app is built</td></tr>
+          <tr><th scope="row"><span class="cmp-n">07</span>Tests</th><td data-label="Rails">minitest / RSpec</td><td data-label="CyberTrain">Rails-shaped test classes and fixtures, made into one program that <code>cybertrain test</code> runs under CRuby or compiled — reflection-based runners can't work ahead-of-time</td></tr>
         </tbody>
       </table>
       <div class="cmp-foot">
