@@ -224,6 +224,11 @@ class SessionRailsController < Cybertrain::Controller
     render plain: "#{session[:user_id].inspect} #{session.exists?} #{flash[:notice].inspect}"
   end
 
+  def told
+    @from_action = "#{notice.inspect} #{alert.inspect}"
+    render plain: @from_action
+  end
+
   def visits
     (session[:visits] ||= []) << request.path
     render plain: session[:visits].size.to_s
@@ -245,6 +250,7 @@ def session_visit(action, cookie = "")
   handler.get("/who") { |c| SessionRailsController.new(c).who }
   handler.get("/switch") { |c| SessionRailsController.new(c).switch }
   handler.get("/out") { |c| SessionRailsController.new(c).out }
+  handler.get("/told") { |c| SessionRailsController.new(c).told }
   handler.get("/visits") { |c| SessionRailsController.new(c).visits }
   handler.get("/hoard") { |c| SessionRailsController.new(c).hoard }
   Cybertrain::SessionStore.new(handler, secret: SESSION_RAILS_SECRET).call(ctx)
@@ -276,6 +282,12 @@ test "reset_session alone leaves an empty session, and drops the flash set befor
   # Nothing to reset sends nothing.
   _, none = session_visit("out")
   assert_equal "", none
+end
+
+test "notice and alert in a controller are this request's messages" do
+  _, first = session_visit("sign_in")
+  assert_equal "\"in\" nil", session_visit("told", first)[0]
+  assert_equal "nil nil", session_visit("told")[0]
 end
 
 test "a list grown in place is written back" do

@@ -9,7 +9,8 @@ ok   a session of 0.6 loads: every value the String it was
 ok   a changed, cut, foreign or oversized cookie is an empty session
 ok   reset_session: nothing of the old session, a new id and a new token, the new flash kept
 ok   reset_session alone leaves an empty session, and drops the flash set before it
+ok   notice and alert in a controller are this request's messages
 ok   a list grown in place is written back
 ok   a session too large for a cookie is refused, whatever holds it
 ok   the token of before reset_session no longer passes
-14 tests, 106 assertions, 0 failures
+15 tests, 108 assertions, 0 failures

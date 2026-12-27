@@ -252,7 +252,17 @@ module Cybertrain
       # The application's helpers (app/helpers): gen/helpers.rb's
       # ApplicationHelpers overrides this with a `case` over the names it
       # scanned and calls super for the rest, which ends here.
+      #
+      # `notice` and `alert`, Rails' names of `flash[:notice]` and
+      # `flash[:alert]`, come last, so that a helper of the application by
+      # that name goes on answering.
       def app_helper_call(name, args, kwargs, block, interp, env)
+        case "#{name}"
+        when "notice", "alert"
+          helper_arity!(name, args, 0, 0)
+          helper_no_keywords!(name, kwargs)
+          return flash_messages["#{name}"]
+        end
         raise RuntimeError, "undefined helper '#{name}'"
       end
 

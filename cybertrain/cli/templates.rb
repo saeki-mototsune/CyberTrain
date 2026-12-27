@@ -1783,7 +1783,7 @@ module Cybertrain
         authenticate_with_http_token authenticate_or_request_with_http_token request_http_token_authentication
         authenticate_with_http_basic authenticate_or_request_with_http_basic request_http_basic_authentication
         http_basic_authenticate_or_request_with redirect_back redirect_back_or_to
-        reset_session
+        reset_session notice alert flash_text__flash
 
         apply_rate_limit rate_limit_key
         record_not_found resume_session resume_agent require_authentication require_admin

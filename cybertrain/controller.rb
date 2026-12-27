@@ -1429,6 +1429,19 @@ module Cybertrain
       @ctx.flash
     end
 
+    # The messages that arrived with this request, `flash[:notice]` and
+    # `flash[:alert]`; a template reads them by the same names.
+    # @return [String, nil]
+    # @api public
+    def notice = flash_text__flash("notice")
+    def alert = flash_text__flash("alert")
+
+    # nil too without a flash (no SessionStore).
+    def flash_text__flash(key)
+      messages = @ctx.flash
+      messages.nil? ? nil : messages[key]
+    end
+
     # The request's cookies: plain, `permanent`, `signed` and `encrypted`
     # (see {CookieJar}). SessionStore builds the jar; without it in the
     # stack, a jar over the request's Cookie header is built on first use,

@@ -179,6 +179,25 @@ ensure
   Cybertrain.config.restore_csrf(true, false)
 end
 
+# An application with a helper called notice, as gen/helpers.rb dispatches it.
+class NoticeHelpers < Cybertrain::Template::Helpers
+  def app_helper_call(name, args, kwargs, block, interp, env)
+    case name
+    when "notice" then "ours"
+    else super(name, args, kwargs, block, interp, env)
+    end
+  end
+end
+
+test "notice and alert are the flash's messages, a local or a helper of that name first" do
+  template = "<%= notice %>|<% if alert %>alert<% end %>"
+  assert_equal "Saved!|", render_with(Cybertrain::Template::Helpers.new(controller_with_session), template)
+  assert_equal "|", render_inline(template)
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/", {}, ""))
+  assert_equal "ours|", render_with(NoticeHelpers.new(Cybertrain::Controller.new(ctx)), template)
+  assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= notice(1) %>") }
+end
+
 test "flash, params and request_path come from the controller" do
   helpers = Cybertrain::Template::Helpers.new(controller_with_session)
   assert_equal "Saved!|ruby|/posts/7", render_with(helpers, "<%= flash[:notice] %>|<%= params[:q] %>|<%= request_path %>")
