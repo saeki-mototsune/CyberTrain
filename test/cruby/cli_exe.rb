@@ -24,6 +24,13 @@ GIT_ENV = %w[GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRE
 # A locale whose character encoding is US-ASCII for CRuby.
 POSIX = { "LANG" => "C", "LC_ALL" => "POSIX", "LC_CTYPE" => nil, "RUBYOPT" => nil }.freeze
 
+# The package whose generator writes the sign-in, at the commit the blog's
+# spin.lock pins (script/test-cruby puts it on the load path).
+AUTHENTICATION = $LOAD_PATH.map(&:to_s).find do |path|
+  File.file?(File.join(path, "cybertrain/generators/authentication_generator.rb"))
+end
+raise "cybertrain-authentication is not on the load path (script/test-cruby puts it there)" if AUTHENTICATION.nil?
+
 def git!(*args, chdir:)
   out, status = Open3.capture2e(GIT_ENV, "git", *args, chdir: chdir)
   raise "git #{args.join(" ")} failed in #{chdir}:\n#{out}" unless status.success?
@@ -81,6 +88,7 @@ test "under LANG=C and LC_ALL=POSIX the generators read Japanese in routes, a la
     # As exe/cybertrain sees itself: macOS's /var is /private/var.
     dir = File.realpath(tmp)
     app = new_app(dir)
+    File.write(File.join(app, "spin.toml"), "cybertrain-authentication = { path = \"#{File.expand_path(AUTHENTICATION)}\" }\n", mode: "a")
     File.write(File.join(app, "config/routes.rb"), ROUTES)
     layout = File.join(app, "app/views/layouts/application.html.erb")
     File.write(layout, File.read(layout).sub("<body>", "<body>\n    <!-- 共通のレイアウト -->"))

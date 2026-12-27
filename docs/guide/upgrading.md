@@ -1220,7 +1220,7 @@ CyberTrain 0.4:
 Run `cybertrain generate authentication` again in the application 0.4
 generated ([Run the generators again](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](../../test/fixtures/auth_04_app.upgrade.diff)
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff)
 is the whole output for a sign-up application 0.4 generated.
 
 <!-- list: points -->

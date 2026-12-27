@@ -41,7 +41,6 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/scaffold.rb",
     "cybertrain/cli/source_edit.rb",
     "cybertrain/cli/authentication.rb",
-    "cybertrain/cli/authentication_tests.rb",
     "cybertrain/cli/agent_token_edits.rb",
     "cybertrain/cli/line_diff.rb",
     "cybertrain/cli/attachment.rb",

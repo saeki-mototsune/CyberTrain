@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 30ccd99677a59980c70ececedca4283fbc8cb79fae2c4d4998144f675e4e5ff6
+source_sha256: 88cb857595b20a3351c663c1c9296115ef7fd6235bf6fde5e7a77793357c9857
 ---
 # Mise à jour
 
@@ -745,7 +745,7 @@ une application écrite pour CyberTrain 0.4&nbsp;:
 
 Relancez `cybertrain generate authentication` dans l’application que 0.4 a générée ([Relancer les générateurs](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](../../test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
 
 <!-- list: points -->
 - Le bloc de 0.4 dans `ApplicationController` devient `include Authentication`. `--force` ne le remplace que s’il est exactement tel que 0.4 l’a écrit.

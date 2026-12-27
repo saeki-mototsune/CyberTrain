@@ -21,8 +21,8 @@
 #          script/test-bundle, script/test-groups.txt,
 #          script/ci-changes, script/auth-e2e, script/test-command-e2e,
 #          script/generators-e2e, script/e2e-legs, script/e2e.d/**,
-#          script/spinel_http_path.rb (test/gen_jobs.rb and auth-e2e run
-#          it), script/spinel_mysql_path.rb
+#          script/spinel_http_path.rb (test/gen_jobs.rb and the scenarios of
+#          auth-e2e run it), script/spinel_mysql_path.rb
 #          and script/spin_package_path.rb (beside it), script/test-mysql (the
 #          mysql-tests job runs it)
 #   false  what on.paths leaves out: site/**, **.md, script/**, .githooks/**,
@@ -39,8 +39,9 @@
 # cruby_preview (the framework's tests and the generator under CRuby, no
 # Spinel): true for cybertrain/**, cybertrain.rb, test/**, spin.toml and
 # spin.lock (spinel-http's, spinel-mysql's and spinel-telemetry's pins), the
-# examples' (cybertrain-hotwire's and cybertrain-agent's: test/cruby/check*.rb
-# run the examples),
+# examples' (cybertrain-hotwire's, cybertrain-agent's and
+# cybertrain-authentication's: test/cruby/check*.rb run the examples and
+# their generators),
 # script/spinel_http_path.rb, script/spinel_mysql_path.rb and
 # script/spin_package_path.rb (which find them), script/preview-parity, script/test-cruby, .github/workflows/ci.yml,
 # script/ci-changes and .github/actions/setup-cybertrain/** (whose lock
@@ -107,7 +108,7 @@
 #                script/ci-changes
 #
 # e2e (the `e2e` job's legs and `e2e-macos`: applications generated,
-# built, tested and served, examples/blog, test/fixtures/auth_04_app and
+# built, tested and served, examples/blog and test/fixtures/
 # test_app) narrows a pull request only, as macos does: the `changes` job
 # sets it to what `framework` is on every other event but a push to main,
 # where it is false (the merged pull request ran the legs; a push of
@@ -134,7 +135,7 @@
 #   false  docs/** (nothing the CLI or the framework reads at run time)
 #   false  script/test-shard, script/test-binaries, and every path
 #          `framework` says false for
-#   true   test/fixtures/auth_04_app/**, test/fixtures/test_app/**,
+#   true   test/fixtures/test_app/**,
 #          test/fixtures/test_app_extra/**, test/fixtures/test_app.expected/**
 #   true   script/auth-e2e, script/generators-e2e, script/test-command-e2e,
 #          script/static-e2e, script/cross-e2e,
@@ -243,7 +244,7 @@ decide() {
       site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/* | \
         .claude/* | bench/* | spikes/* | playground/* | .github/ISSUE_TEMPLATE/* | .github/rulesets/* | .github/codeql/* | \
         .github/dependabot.yml | .github/actionlint.yaml) ;;
-      test/fixtures/auth_04_app/* | test/fixtures/test_app/* | test/fixtures/test_app_extra/* | test/fixtures/test_app.expected/*) legs=true ;;
+      test/fixtures/test_app/* | test/fixtures/test_app_extra/* | test/fixtures/test_app.expected/*) legs=true ;;
       test/*) ;;
       cybertrain/preview/* | cybertrain/preview.rb | cybertrain/cli/dev_server/* | cybertrain/cli/dev_server.rb) ;;
       .github/actions/setup-cybertrain/* | .github/actions/spinel-candidate/*) ;;
@@ -340,7 +341,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect true script/cross-e2e
   expect true script/e2e-legs
   expect true script/e2e.d/lib.sh
-  expect true script/e2e.d/smtp_receiver.rb
+  expect true script/e2e.d/port_compare.sh
   expect true test/fixtures/test_app.expected/all.out
   expect true spin.toml
   expect true spin.lock
@@ -419,7 +420,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_macos true .github/workflows/ci.yml
   expect_macos true script/auth-e2e
   expect_macos true script/e2e-legs
-  expect_macos true script/e2e.d/auth_served.sh
+  expect_macos true script/e2e.d/lib.sh
   # The path scripts script/test-cruby runs through (macOS runs it too).
   expect_macos true script/spin_package_path.rb
   expect_macos true script/spinel_http_path.rb
@@ -464,6 +465,7 @@ if [ "${1:-}" = "--self-test" ]; then
   # The end-to-end legs: what an application's build, tests or binary reads.
   expect_legs true cybertrain/router.rb
   expect_legs true cybertrain.rb
+  expect_legs true cybertrain/session.rb
   expect_legs true cybertrain/cli/authentication.rb
   expect_legs true cybertrain/generator/scaffold.rb
   expect_legs true cybertrain/test/smtp_receiver.rb
@@ -474,7 +476,9 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_legs true spin.toml
   expect_legs true cybertrain.gemspec
   expect_legs true examples/blog/app/models/article.rb
-  expect_legs true test/fixtures/auth_04_app/app/models/user.rb
+  # The pin of the package whose generator and scenarios auth-signup runs.
+  expect_legs true examples/blog/spin.toml
+  expect_legs true examples/blog/spin.lock
   expect_legs true test/fixtures/test_app/test/models/article_test.rb
   expect_legs true test/fixtures/test_app_extra/failing_test.rb
   expect_legs true test/fixtures/test_app.expected/all.out
@@ -485,17 +489,17 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_legs true script/cross-e2e
   expect_legs true script/e2e-legs
   expect_legs true script/e2e.d/lib.sh
-  expect_legs true script/e2e.d/smtp_receiver.rb
+  expect_legs true script/e2e.d/port_compare.sh
   expect_legs true .github/actions/setup-spinel/action.yml
   expect_legs true .github/workflows/ci.yml
   expect_legs true script/ci-changes
   expect_legs true '"cybertrain/caf\303\251.rb"'
   expect_legs true test/router.rb cybertrain/router.rb
-  expect_legs true docs/guide/upgrading.md test/fixtures/auth_04_app/config/routes.rb
+  expect_legs true docs/guide/upgrading.md test/fixtures/test_app/config/routes.rb
   # The framework's own tests and snapshots, docs: the case this exists for.
   expect_legs false test/router.rb
   expect_legs false test/router.rb.expected test/model.rb test/support/file_tree.rb
-  expect_legs false test/cli_authentication_upgrade.rb test/fixtures/auth_04_app.upgrade.diff
+  expect_legs false test/cli_source_edit.rb test/fixtures/authenticated_app/plain/app/models/user.rb
   expect_legs false test/cruby/dev_server.rb.expected.darwin test/cruby/parity-gaps.txt
   expect_legs false test/fixtures/gen_app/config/routes.rb
   expect_legs false docs/guide/images/a.png docs/design.md README.md site/index.html
@@ -546,7 +550,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_static false cybertrain/plain.rb cybertrain/preview/image.rb cybertrain/removed.rb
   ROOT=$checkout
   rm -r "$tree"
-  expect_static false script/auth-e2e script/e2e.d/auth_served.sh examples/blog/app/models/article.rb
+  expect_static false script/auth-e2e script/e2e.d/port_compare.sh examples/blog/app/models/article.rb
   expect_static false test/cli_static_toolchain.rb docs/design.md
   if [ "$failed" = 0 ]; then echo "script/ci-changes: self-test passed"; fi
   exit "$failed"

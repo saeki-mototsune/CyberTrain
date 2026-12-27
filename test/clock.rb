@@ -156,10 +156,9 @@ def clock_hits(path)
 end
 
 # The files a removed seam may not appear in: the framework, the tests and
-# the examples, but not the frozen 0.4 application and its upgrade diff,
-# not this file (which names the seams), and not build output.
+# the examples, but not this file (which names the seams), and not build
+# output.
 def seam_scanned?(path)
-  return false if path.start_with?("test/fixtures/auth_04_app")
   return false if path == "test/clock.rb"
 
   !path.include?("/build/") && !path.include?("/tmp/")

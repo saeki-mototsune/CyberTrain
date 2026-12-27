@@ -686,10 +686,6 @@ end
   abort "check-reserved-names: self-check: #{sample.strip.inspect} gives #{got.inspect}, expected #{want.inspect}" unless got == want
 end
 program_files.each do |file, rel|
-  # The generator, until it goes to the package cybertrain-authentication:
-  # what it and its templates define has no home in the rows any more.
-  next if rel == "cybertrain/cli/authentication.rb"
-
   emitter = rel.match?(%r{\Acybertrain/generator/[^/]+_emitter\.rb\z})
   lines = File.readlines(file, encoding: "UTF-8")
   lines.each_with_index do |line, index|

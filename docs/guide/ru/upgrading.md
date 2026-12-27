@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 30ccd99677a59980c70ececedca4283fbc8cb79fae2c4d4998144f675e4e5ff6
+source_sha256: 88cb857595b20a3351c663c1c9296115ef7fd6235bf6fde5e7a77793357c9857
 ---
 # Обновление
 
@@ -735,7 +735,7 @@ StandardError` тоже его принимает, как принимает л�
 
 Запустите `cybertrain generate authentication` ещё раз в приложении, сгенерированном 0.4 ([Запустите генераторы ещё раз](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](../../test/fixtures/auth_04_app.upgrade.diff) — полный вывод для приложения с регистрацией, сгенерированного 0.4.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) — полный вывод для приложения с регистрацией, сгенерированного 0.4.
 
 <!-- list: points -->
 - Блок 0.4 в `ApplicationController` становится строкой `include Authentication`. `--force` заменяет его, только если он ровно такой, каким его написал 0.4.
