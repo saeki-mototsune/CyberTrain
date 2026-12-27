@@ -156,7 +156,7 @@ module Cybertrain
              "the provider's SMTP server, by `CYBERTRAIN_SMTP_*`", services
         gems %w[aws-actionmailer-ses aws-sdk-rails], :rewrite, :S,
              "Amazon's SMTP server, by `CYBERTRAIN_SMTP_*`", services
-        gems %w[mail], :rewrite, :M, "`Cybertrain::Mailer` and `Cybertrain::Mailbox`", services
+        gems %w[mail], :rewrite, :M, "`Cybertrain::Mailer`, and `Cybertrain::InboundMail` of the package `cybertrain-mailbox`", services
 
         # Views and assets
 
