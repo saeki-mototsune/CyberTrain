@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 69db1124371a9c3ef01ee9de171826c78decec4ca31a55a11b9817ce853c5e18
+source_sha256: 3a7c6d36d19f6706a83c392ac4b5fbb6fd291de0b25fc359033a034ea685433e
 ---
 # Mise à jour
 
@@ -352,6 +352,7 @@ Validations&nbsp;:
 
 <!-- list: points -->
 - **`length:` avec `minimum:`, `is:`, `in:` ou `within:` refuse nil**, tout comme `maximum:` à côté de `allow_nil: false` ou `allow_blank: false`. Ajoutez `allow_nil: true` là où la valeur peut manquer.
+- **Une règle lit ce qui porte son nom**&nbsp;: une association, un fichier attaché, une méthode ou un `attr_accessor`, et pas seulement une colonne. `validates :author, presence: true` échouait toujours et passe désormais s’il y a un author&nbsp;; `length:` sur un `attr_accessor` n’échouait jamais et refuse désormais. Si le fichier du modèle redéfinit le lecteur d’une colonne, c’est lui que la règle lit (sauf `numericality`), et un nom auquel rien ne répond arrête gen.
 - **false est vide**, de même qu’un Array vide, un Hash vide et les espaces d’Unicode. `presence: true` sur un booléen refuse false&nbsp;: écrivez `inclusion: { in: [true, false] }`. `absence: true` accepte false, et `allow_blank: true` le saute. Une colonne json NOT NULL avec `presence: true` refuse `{}`. Un outil pour les [agents](agents.md) exige aussi un tel booléen.
 - **`numericality` examine la valeur telle qu’elle a été affectée.** `"abc"`, `"12abc"` et true sont refusés, là où 0, 12 et 1 étaient enregistrés, de même que `3.7` et `"1e2"` avec `only_integer: true`. `" 3 "` et `"1_000"` sont des nombres, mais pas des entiers pour `only_integer:`, comme dans Rails. Une colonne qui a une telle règle se lit comme un nombre dès `post.views = "3"`, un formulaire montre une valeur refusée telle qu’elle a été saisie, `"x"` à la place de 0 est un changement, et un decimal est comparé une fois arrondi à son scale&nbsp;: `"0.001"` au scale 2 n’est pas supérieur à 0.
 - **`format: { with: }` lit nil comme `""`**&nbsp;: un motif qui accepte le texte vide accepte donc nil. Ajoutez `presence: true` là où il ne le doit pas.

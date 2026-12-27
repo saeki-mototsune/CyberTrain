@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 69db1124371a9c3ef01ee9de171826c78decec4ca31a55a11b9817ce853c5e18
+source_sha256: 3a7c6d36d19f6706a83c392ac4b5fbb6fd291de0b25fc359033a034ea685433e
 ---
 # 升级
 
@@ -315,6 +315,7 @@ scope 与枚举：
 
 <!-- list: points -->
 - **带 `minimum:`、`is:`、`in:` 或 `within:` 的 `length:` 拒绝 nil**，与 `allow_nil: false` 或 `allow_blank: false` 并列的 `maximum:` 也是如此。值可以缺失的地方，请加 `allow_nil: true`。
+- **规则读取与其同名的内容**：不只是列，还有关联、附件、方法和 `attr_accessor`。`validates :author, presence: true` 以前总是失败，现在有 author 就会通过；`attr_accessor` 上的 `length:` 以前从不失败，现在会拒绝。如果模型文件重新定义了某列的读取方法，规则读取的就是它（`numericality` 除外）。没有任何东西对应的名称会让 gen 停止。
 - **false 是空白值**，空的 Array、空的 Hash 和 Unicode 的空白字符也是。boolean 上的 `presence: true` 会拒绝 false：请写 `inclusion: { in: [true, false] }`。`absence: true` 接受 false，`allow_blank: true` 跳过它。带 `presence: true` 的 NOT NULL json 列拒绝 `{}`。供[代理](agents.md)使用的工具也会要求这样的 boolean 参数。
 - **`numericality` 检查赋入时的值。** `"abc"`、`"12abc"` 和 true 会被拒绝，以前保存的是 0、12 和 1；带 `only_integer: true` 时，`3.7` 和 `"1e2"` 也会被拒绝。`" 3 "` 和 `"1_000"` 是数字，但与 Rails 一样，对 `only_integer:` 来说不是整数。有这种规则的列在 `post.views = "3"` 之后立刻读出数字，被拒绝的值在表单中按输入的原样显示，把 0 改为 `"x"` 算作更改，decimal 按 scale 舍入后再比较：scale 为 2 时 `"0.001"` 不大于 0。
 - **`format: { with: }` 把 nil 当作 `""`**，所以接受空文本的模式也接受 nil。不应接受的地方请加 `presence: true`。

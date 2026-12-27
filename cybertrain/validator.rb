@@ -81,9 +81,9 @@ module Cybertrain
     # allow_nil: true and blank with allow_blank: true.
     def validate(record)
       @attributes.each do |attr|
-        value = record.read_attribute(attr)
+        value = record.validated_value__rule(attr)
         next if value.nil? && options[:allow_nil] == true
-        next if Validator.blank?(value) && options[:allow_blank] == true
+        next if record.validated_blank__rule?(attr, value) && options[:allow_blank] == true
 
         validate_each(record, attr, value)
       end
@@ -564,9 +564,10 @@ module Cybertrain
           when Time then list << item
           when Symbol then list << item.to_s
           when String, Integer, Float, Date, true, false, nil then list << item
+          when Model then list << item
           else
             unless DecimalUnits.other_number?(item)
-              raise ArgumentError, "validates: #{@kind}: in: takes Strings, numbers, true, false, nil, Dates and Times"
+              raise ArgumentError, "validates: #{@kind}: in: takes Strings, numbers, true, false, nil, Dates, Times and records"
             end
 
             list << item
@@ -743,10 +744,10 @@ module Cybertrain
       @if_list.each { |name| return nil unless record.validation_condition?(name) }
       @unless_list.each { |name| return nil if record.validation_condition?(name) }
 
-      value = record.read_attribute(@attr)
+      value = record.validated_value__rule(@attr)
       return nil if value.nil? && @allow_nil
 
-      blank = Validator.blank?(value)
+      blank = record.validated_blank__rule?(@attr, value)
       return nil if blank && @allow_blank
       return resolved(record).validate_value(record, value, blank) unless @asked.empty?
 
@@ -802,6 +803,8 @@ module Cybertrain
 
       sa = @scope_attr
       scope_value = sa.nil? ? nil : record.read_attribute(sa)
+      # An association's record, which where takes for its key.
+      scope_value = record.validated_value__rule(sa) if !sa.nil? && scope_value.nil?
       record.unique_value_taken?(@attr, value, sa, scope_value, record.id, @case_sensitive)
     end
 
@@ -879,7 +882,7 @@ module Cybertrain
       end
     end
 
-    def refuses_length?(value) = !length_faults(value).empty?
+    def refuses_length?(value) = !length_faults(value.nil? ? -1 : Validator.length_of(value)).empty?
 
     def refuses_text?(value)
       text = value.nil? ? "" : Cast.str(value)
@@ -1165,7 +1168,7 @@ module Cybertrain
     # `password_confirmation`); %{value} is still this rule's value.
     def add_message_on(record, target, type, options)
       errors = record.errors
-      value = record.read_attribute(@attr)
+      value = record.validated_value__rule(@attr)
       value = given_number(record, value) if @kind == :numericality
       given = @messages.key?(:message) ? @messages[:message] : @messages[type]
       case given
@@ -1342,18 +1345,18 @@ module Cybertrain
 
     # Rails' LengthValidator order: is:, then minimum:, then maximum:.
     def check_length(record, value)
-      length_faults(value).each do |fault|
+      length_faults(value.nil? ? -1 : record.validated_size__rule(@attr, value)).each do |fault|
         count = fault == :wrong_length ? @exact_length : (fault == :too_short ? least_length : @maximum)
         add_message(record, fault, { count: count })
       end
       nil
     end
 
-    # The messages a value's length breaks. nil breaks every limit but a
-    # maximum: with no allow_nil: and no allow_blank: beside it, as in Rails.
-    def length_faults(value)
+    # The messages a value's length breaks; size is -1 for nil. nil breaks
+    # every limit but a maximum: with no allow_nil: and no allow_blank: beside
+    # it, as in Rails.
+    def length_faults(size)
       out = Array.new(0) { :too_short }
-      size = value.nil? ? -1 : Validator.length_of(value)
       out << :wrong_length if @exact_length >= 0 && size != @exact_length
       out << :too_short if least_length >= 0 && size < least_length
       out << :too_long if @maximum >= 0 && (size > @maximum || (size < 0 && @nil_said))
@@ -1389,6 +1392,7 @@ module Cybertrain
       when nil then value.nil?
       when true then value == true
       when false then value == false
+      when Model then item == value
       else !value.nil? && Validator.compare(value, item) == 0
       end
     end
@@ -1435,8 +1439,14 @@ module Cybertrain
     end
 
     # What numericality asks about: the value as it was assigned, "12abc" or
-    # 3.7 in an integer column, as in Rails (Model#number_given__cast).
-    def given_number(record, value) = @of_column ? value : record.number_given__cast(@attr, value)
+    # 3.7 in an integer column, as in Rails (Model#number_given__cast), whatever
+    # a reader the model wrote makes of it.
+    def given_number(record, value)
+      return value if @of_column
+
+      stored = record.read_attribute(@attr)
+      stored.nil? ? value : record.number_given__cast(@attr, stored)
+    end
 
     # Rails' NumericalityValidator: not a number stops the rule, then
     # only_integer, then every failing comparison. A String is parsed as a
@@ -1658,13 +1668,14 @@ module Cybertrain
                   "\u2028\u2029\u202f\u205f\u3000"
 
     # Rails' blank?: nil, false, a String of white space only, an empty
-    # Array or Hash.
+    # Array or Hash, a relation without records.
     def self.blank?(value)
       case value
       when nil, false then true
       when String then blank_text?(value)
       when Array then value.empty?
       when Hash then value.empty?
+      when Relation then value.collection_size__rule == 0
       else false
       end
     end
@@ -1687,6 +1698,7 @@ module Cybertrain
       when String then value.size
       when Array then value.size
       when Hash then value.size
+      when Relation then value.collection_size__rule
       else value.to_s.size
       end
     end

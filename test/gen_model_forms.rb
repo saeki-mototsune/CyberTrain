@@ -176,12 +176,13 @@ test "a rule's older spelling is read as a validates" do
 end
 
 test "what a rule calls by its name" do
-  assert_equal ["number:a", "value:kinds", "value:low"],
+  assert_equal ["attribute:a", "number:a", "value:kinds", "value:low"],
                rule_calls(["validates :a, inclusion: { in: :kinds }, numericality: { greater_than: :low, less_than: 3 }"])
-  assert_equal ["value:top"], rule_calls(["validates_length_of :a, maximum: :top, message: :too_much"])
-  assert_equal ["scopes:"], rule_calls(["validates :a, uniqueness: { scope: %i[b c] }"])
-  assert_equal [], rule_calls(["validates :a, uniqueness: { scope: :b }, inclusion: { in: %w[a b] }, email: { with: :x }"])
-  assert_equal ["message:validates_l2__post", "each:validates_each_l3__post"],
+  assert_equal ["attribute:a", "value:top"], rule_calls(["validates_length_of :a, maximum: :top, message: :too_much"])
+  assert_equal ["attribute:a", "scopes:", "within:b", "within:c"], rule_calls(["validates :a, uniqueness: { scope: %i[b c] }"])
+  assert_equal ["attribute:a", "within:b"],
+               rule_calls(["validates :a, uniqueness: { scope: :b }, inclusion: { in: %w[a b] }, email: { with: :x }"])
+  assert_equal ["attribute:a", "message:validates_l2__post", "each:validates_each_l3__post"],
                rule_calls(["validates :a, presence: { message: ->(a, b) { \"no\" } }", "validates_each(:a) { |r, a, v| r.x }"])
 end
 

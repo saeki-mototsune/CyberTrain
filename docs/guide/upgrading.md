@@ -684,6 +684,11 @@ Validations:
 - **`length:` with `minimum:`, `is:`, `in:` or `within:` refuses nil**, as does
   `maximum:` beside `allow_nil: false` or `allow_blank: false`. Add
   `allow_nil: true` where the value may be missing.
+- **A rule reads what has its name**: an association, an attached file, a method or an
+  `attr_accessor`, not only a column. `validates :author, presence: true` always
+  failed and passes now with an author; `length:` on an `attr_accessor` never
+  failed and refuses now. A reader the model's file defines in a column's place is
+  what a rule reads (`numericality` aside), and a name nothing answers stops gen.
 - **false is blank**, and so are an empty Array, an empty Hash and Unicode's white
   space. `presence: true` on a boolean refuses false: write
   `inclusion: { in: [true, false] }`. `absence: true` takes false, and

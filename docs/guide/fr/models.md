@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 61ac47902372e1689be173e4197a7c6eeebe89f3dc3e54d533ef8ca8b928c98c
+source_sha256: db14a39390b8567c57f89db3db79f127470a0c1ce63cc7598c1a18befacea290
 ---
 # Modèles et base de données
 
@@ -1138,6 +1138,13 @@ les modèles ou pour un seul
 `Post.human_attribute_name(:title)` («&nbsp;Title&nbsp;»&nbsp;; `author_id`
 donne «&nbsp;Author&nbsp;»), et écrit seul un message sur `:base`.
 
+- Une règle lit ce que répond la méthode de ce nom, comme dans Rails&nbsp;: une
+  colonne, une association, une pièce jointe ou un texte riche, un
+  `attr_accessor`, une clé de store, ou un `def` du modèle, d’un concern ou
+  d’une classe parente. Une association sans enregistrement est vide, et celui
+  d’un `belongs_to` pas encore enregistré compte comme présent&nbsp;; `length`
+  compte les enregistrements d’un `has_many`. Un nom auquel rien ne répond
+  arrête gen, là où Rails lève `NoMethodError` à la validation.
 - `presence` refuse ce qui est vide&nbsp;: nil, `""`, les espaces (ceux d’Unicode
   aussi), un Array ou un Hash vide, et false. Pour un booléen qui doit être
   renseigné, écrivez `inclusion: { in: [true, false] }`.
@@ -1175,7 +1182,7 @@ donne «&nbsp;Author&nbsp;»), et écrit seul un message sur `:base`.
   déjà enregistré (les autres contextes plus bas).
 - Une option inconnue ou une valeur du mauvais type lève `ArgumentError` au
   chargement du modèle. `uniqueness: { conditions: }` n’existe pas, et le
-  `scope:` de l’unicité nomme des colonnes, pas des associations.
+  `scope:` de l’unicité nomme des colonnes ou un `belongs_to`, pas des méthodes.
 
 ### Confirmation, acceptation, absence et comparaison
 

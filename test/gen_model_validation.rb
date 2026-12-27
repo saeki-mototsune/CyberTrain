@@ -145,6 +145,40 @@ test "a declaration the schema does not bear out is refused with its file and li
   assert_equal "app/models/user.rb:2: has_many :posts: dependent: :nullify needs posts.user_id to be nullable", msg
 end
 
+def post_file(lines) = "class Post < Cybertrain::Model\n#{lines}end\n"
+
+def emitted_post(lines)
+  infos = [scanned("app/models/post.rb", post_file(lines)),
+           scanned("app/models/user.rb", "class User < Cybertrain::Model\n  has_many :posts\nend\n")]
+  models = Cybertrain::Gen::ModelValidation.validate_all(validation_schema(:none), infos, places)
+  Cybertrain::Gen::ModelsEmitter.emit_validated(models[0])
+end
+
+test "a rule reads what is no column by its method, and only then writes a table for it" do
+  none = emitted_post("  validates :title, presence: true\n  def summary = 1\n")
+  assert_not_includes none, "validated_value__rule"
+  src = emitted_post("  belongs_to :user\n  attr_accessor :note\n  validates :title, :note, :user, :summary, presence: true\n" \
+                     "  def summary = 1\n")
+  assert_includes src, "def validated_value__rule(name)"
+  assert_includes src, "when :note then self.note\n"
+  assert_includes src, "when :user then self.user\n"
+  assert_includes src, "when :summary then self.summary\n"
+  assert_not_includes src, "when :title then self.title\n"
+  # The file's own reader in the place of the column's.
+  assert_includes emitted_post("  validates :title, presence: true\n  def title = super.to_s.strip\n"),
+                  "when :title then self.title\n"
+end
+
+test "a rule on a name that nothing answers is refused with its file and line" do
+  told = "Post has no attribute, association or method of this name: add the column with a migration, " \
+         "declare it with attribute :titel, :string, or define it in app/models/post.rb"
+  ["validates :title, :titel, presence: true", "validates_presence_of :titel",
+   "validates_each(:titel) { |record, name, value| nil }"].each do |line|
+    msg = declaration_error("app/models/post.rb", "class Post\n\n  #{line}\nend\n")
+    assert_equal "app/models/post.rb:3: validates :titel: #{told}", msg
+  end
+end
+
 test "a table the generator cannot host is refused with the db/schema.rb line when the file's text is known" do
   empty = Array.new(0) { Cybertrain::Gen::ModelInfo.empty("", "", Array.new(0) { "" }) }
   msg = assert_raises("ArgumentError") do

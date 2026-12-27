@@ -9,7 +9,9 @@ module Cybertrain
     # for a validates_each block's, and :scopes, with no name, for a
     # `uniqueness:` whose scope: is not one Symbol. :number calls none: it
     # names the attribute of a `numericality:`, whose assigned values the
-    # record keeps (Model#number_input__cast).
+    # record keeps (Model#number_input__cast). :attribute names what the line
+    # validates, which may be no column (ValidatedRead), :listed those of an
+    # `attributes:` option and :within those a uniqueness counts within.
     class RuleCall
       attr_reader :rule_method, :rule_use, :rule_line
 
@@ -104,7 +106,7 @@ module Cybertrain
 
       # The RuleCalls of a `validates` line.
       def self.calls_on(parts, lineno)
-        out = RuleCall.none
+        out = attributes_on(parts, lineno)
         off = ["false", "nil"]
         if parts.any? { |part| key_of(part) == "numericality" && !off.include?(part[13, part.size].to_s.strip) }
           parts.each do |part|
@@ -128,12 +130,45 @@ module Cybertrain
               add_text(out, given, lineno)
             elsif !asked.nil? && asked.include?(option) && symbol?(given)
               out << RuleCall.new(given[1, given.size - 1].to_s, :value, lineno)
-            elsif key == "uniqueness" && option == "scope" && !symbol?(given)
-              out << RuleCall.new("", :scopes, lineno)
+            elsif key == "uniqueness" && option == "scope"
+              out << RuleCall.new("", :scopes, lineno) unless symbol?(given)
+              names_of(given).each { |name| out << RuleCall.new(name, :within, lineno) }
             end
           end
         end
         out
+      end
+
+      # The attributes among the arguments of a line.
+      def self.attributes_on(parts, lineno)
+        out = RuleCall.none
+        parts.each do |part|
+          m = part.match(/\A(?::([A-Za-z_]\w*[?!]?)|:?"([A-Za-z_]\w*[?!]?)"|:?'([A-Za-z_]\w*[?!]?)')\z/)
+          next if m.nil?
+
+          name = "#{m[1]}#{m[2]}#{m[3]}"
+          out << RuleCall.new(name, :attribute, lineno) if out.none? { |c| c.rule_method == name }
+        end
+        out
+      end
+
+      # Those of a line's `attributes: [...]` (`validates_with X, attributes:
+      # [:title]`): :listed, as the class may mean something else by them.
+      def self.listed_attributes(parts, lineno)
+        parts.each do |part|
+          next unless key_of(part) == "attributes"
+
+          value = part[11, part.size].to_s.strip
+          return names_of(value).map { |name| RuleCall.new(name, :listed, lineno) }
+        end
+        RuleCall.none
+      end
+
+      # The names of `:a` or `[:a, :b]`.
+      def self.names_of(value)
+        list = value.start_with?("[") && value.end_with?("]")
+        given = list ? ModelScan.call_parts("(#{value[1, value.size - 2]})", "") : [value]
+        attributes_on(given, 0).map { |c| c.rule_method }
       end
 
       # The option's name of an argument, "" for none.

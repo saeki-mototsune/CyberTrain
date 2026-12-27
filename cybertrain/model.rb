@@ -198,8 +198,8 @@ module Cybertrain
     #   validates :views, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
     #   validates :email, uniqueness: { scope: :account_id, case_sensitive: false }, on: :create
     #   validates :summary, presence: true, if: :published?
-    # @param args [Array<Symbol, Hash>] the attributes (their SQL column
-    #   names), then the options
+    # @param args [Array<Symbol, Hash>] the attributes, associations or
+    #   methods whose values the rules ask about, then the options
     # @return [nil]
     # @raise [ArgumentError] for an unknown option or a malformed value
     # @api public
@@ -1301,6 +1301,30 @@ module Cybertrain
     # attribute, those it made of lambdas among them.
     # @api private
     def validation_value__rule(name) = read_attribute(name)
+    # What a rule validates, the value of the record's public method of that
+    # name; gen's answers for the names read_attribute has not
+    # (Gen::ValidatedRead).
+    # @api private
+    def validated_value__rule(name) = read_attribute(name)
+    # Whether a rule takes that value for blank, and its length; gen's
+    # answer for an attachment and a rich text.
+    # @api private
+    def validated_blank__rule?(name, value) = Validator.blank?(value)
+    # @api private
+    def validated_size__rule(name, value) = Validator.length_of(value)
+    # The records of the has_one associations that this validation has read.
+    # @api private
+    def keeps_value__rule?(name) = @kept_values__rule.nil? ? false : @kept_values__rule.key?(name)
+    # @api private
+    def kept_value__rule(name) = @kept_values__rule.nil? ? nil : @kept_values__rule[name]
+    # @api private
+    def keep_value__rule(name, value)
+      kept = @kept_values__rule
+      kept = { base: [nil, 0, "", true][0] } if kept.nil?
+      kept[name] = value
+      @kept_values__rule = kept
+      value
+    end
     # The text a message: lambda gives, through the method gen made of it.
     # @api private
     def validation_message__rule(name, data) = ""
@@ -1529,6 +1553,7 @@ module Cybertrain
       # What numbers were assigned as, where that is not what they became.
       @number_inputs__cast = NumberInput::NONE
       @validation_context = nil
+      @kept_values__rule = nil
       @unreadable_names__cast = Model::NO_COLUMNS
     end
 
@@ -1959,6 +1984,7 @@ module Cybertrain
     # @api private
     def validate_rules__callbacks(ctx)
       # The table model's rules, then each STI subclass's (D164).
+      @kept_values__rule = nil
       names = model_names__sti
       i = 0
       while i < names.size
@@ -1966,6 +1992,7 @@ module Cybertrain
         i += 1
       end
       run_custom_validations(ctx)
+      @kept_values__rule = nil
       validate_nested__nested(ctx)
       add_malformed_errors__cast
       errors.empty?

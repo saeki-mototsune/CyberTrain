@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 69db1124371a9c3ef01ee9de171826c78decec4ca31a55a11b9817ce853c5e18
+source_sha256: 3a7c6d36d19f6706a83c392ac4b5fbb6fd291de0b25fc359033a034ea685433e
 ---
 # アップグレード
 
@@ -315,6 +315,7 @@ require "cybertrain/agent"
 
 <!-- list: points -->
 - **`minimum:`、`is:`、`in:`、`within:` のある `length:` は nil を拒否します。** `allow_nil: false` か `allow_blank: false` と並べた `maximum:` も同じです。値がなくてもよいところには `allow_nil: true` を足してください。
+- **ルールは、その名前で読めるものを調べます。** カラムだけでなく、関連、添付ファイル、メソッド、`attr_accessor` も対象です。`validates :author, presence: true` はこれまで必ず失敗しましたが、author があれば通ります。`attr_accessor` への `length:` はこれまで失敗しませんでしたが、これからは拒否します。カラムのリーダーをモデルのファイルで定義し直していれば、ルールはそれを読みます(`numericality` は別です)。どこにもない名前があると gen は止まります。
 - **false は空の値です。** 空の Array、空の Hash、Unicode の空白も同じです。boolean の `presence: true` は false を拒否するので、`inclusion: { in: [true, false] }` と書いてください。`absence: true` は false を通し、`allow_blank: true` は false を飛ばします。`presence: true` のある NOT NULL の json カラムは `{}` を拒否します。[エージェント](agents.md)のツールも、こうした boolean を必須にします。
 - **`numericality` は代入されたままの値を調べます。** `"abc"`、`"12abc"`、true は拒否します。これまでは 0、12、1 が保存されました。`only_integer: true` では `3.7` と `"1e2"` も拒否します。`" 3 "` と `"1_000"` は数値ですが、Rails と同じく `only_integer:` の整数ではありません。こうしたルールのあるカラムは、`post.views = "3"` のあとすぐ数値として読めます。拒否された値はフォームに入力されたまま表示され、0 に `"x"` を代入すると変更と見なされます。decimal は scale に丸めた値で比べるので、scale 2 の `"0.001"` は 0 より大きくありません。
 - **`format: { with: }` は nil を `""` として読みます。** 空のテキストを通すパターンは nil も通します。通してはいけないところには `presence: true` を足してください。

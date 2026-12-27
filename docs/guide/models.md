@@ -1130,6 +1130,12 @@ Hash; `config/locales/` can replace them for every model or for one
 `Post.human_attribute_name(:title)` ("Title"; `author_id` is "Author"),
 and writes a message on `:base` alone.
 
+- A rule reads what the method of that name answers, as in Rails: a column, an
+  association, an attachment or a rich text, an `attr_accessor`, a store's key
+  or a `def` of the model, a concern or a class above. An association is blank
+  without a record, and a `belongs_to` record that is not saved yet counts as
+  present; `length` counts the records of a `has_many`. A name that nothing
+  answers stops gen, where Rails raises `NoMethodError` at the validation.
 - `presence` refuses what is blank: nil, `""`, white space (also Unicode's),
   an empty Array or Hash, and false. For a boolean that must be set, write
   `inclusion: { in: [true, false] }`.
@@ -1165,7 +1171,7 @@ and writes a message on `:base` alone.
   line for a new or a saved record only (other contexts below).
 - An unknown option or a value of the wrong kind raises `ArgumentError` when
   the model loads. `uniqueness: { conditions: }` is not available, and
-  uniqueness `scope:` names columns, not associations.
+  uniqueness `scope:` names columns or a `belongs_to`, not methods.
 
 ### Confirmation, acceptance, absence and comparison
 

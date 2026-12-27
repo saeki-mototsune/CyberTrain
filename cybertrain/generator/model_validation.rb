@@ -5,6 +5,7 @@ require "cybertrain/ident"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/model_naming"
+require "cybertrain/generator/validated_read"
 
 module Cybertrain
   module Gen
@@ -267,6 +268,7 @@ module Cybertrain
     class StiSubclass
       attr_reader :name, :parent, :chain, :type_names, :scopes, :view_methods, :own_scopes, :sti_writers,
                   :sti_callbacks, :sti_callbacks_above, :sti_conditions, :sti_validations, :sti_rule_calls,
+                  :sti_validated_reads,
                   :sti_lines, :sti_lines_above
 
       def initialize(name, parent, chain, scopes, own_scopes, view_methods)
@@ -285,6 +287,7 @@ module Cybertrain
         @sti_conditions = Array.new(0) { "" }
         @sti_validations = ModelValidation.no_validations
         @sti_rule_calls = RuleCall.none
+        @sti_validated_reads = Array.new(0) { "" }
         @sti_lines = AttributesScan::AttributeLines.new
         @sti_lines_above = AttributesScan::AttributeLines.new
       end
@@ -304,6 +307,12 @@ module Cybertrain
         @sti_conditions = conditions
         @sti_validations = validations
         @sti_rule_calls = calls
+        nil
+      end
+
+      # ValidatedModel#assign_validated_reads of the subclass.
+      def assign_sti_validated_reads(names)
+        @sti_validated_reads = names
         nil
       end
 
@@ -362,7 +371,7 @@ module Cybertrain
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
                   :virtual_readers, :locking_column, :nested, :attribute_lines,
                   :sti_subclasses, :attachments, :rich_texts, :secure_passwords, :secure_defined, :attr_writers,
-                  :callback_source, :predicates, :record_names, :model_base, :rule_calls
+                  :callback_source, :predicates, :record_names, :model_base, :rule_calls, :validated_reads
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -394,6 +403,14 @@ module Cybertrain
         @model_base = ""
         @inherits_rules = false
         @rule_calls = RuleCall.none
+        @validated_reads = Array.new(0) { "" }
+      end
+
+      # The names its rules validate that read_attribute does not answer
+      # (ValidatedRead.names).
+      def assign_validated_reads(names)
+        @validated_reads = names
+        nil
       end
 
       # The attributes a numericality rule of the model or of an STI
@@ -756,7 +773,7 @@ module Cybertrain
         end
         calls = called_rules(info, validated)
         calls.each do |c|
-          next if c.rule_use == :number
+          next if c.rule_use == :number || ValidatedRead::USES.include?(c.rule_use)
 
           asked << [c.rule_method, info.place(c.rule_line, c.rule_method), "the option :#{c.rule_method}"]
         end
@@ -765,8 +782,36 @@ module Cybertrain
 
           raise ModelScan::Error, "#{at}: #{what} names no method of #{info.class_name}: define it in #{info.file}"
         end
+        chain = infos.select { |other| sub.chain.include?(other.class_name) && other.class_name != info.class_name }
+        chain << info
+        sub.assign_sti_validated_reads(validated_reads(info, chain, validated, infos))
         sub.assign_sti_rules(info.condition_methods, last_of_each(info.custom_validations), calls)
         nil
+      end
+
+      # ValidatedRead.names of info, each a method the record has: Rails
+      # raises NoMethodError when it validates another, so one that nothing
+      # can answer is a ModelScan::Error with the file and line. A name that
+      # each STI subclass defines is left to them.
+      def self.validated_reads(info, chain, validated, infos)
+        known = known_methods(info, validated)
+        validated.attachments.each { |a| known << a.name }
+        validated.rich_texts.each { |a| known << a.name }
+        ValidatedRead.names(info, chain, validated).reject do |name|
+          next false if known.include?(name)
+
+          without = method_missing_from(name, info, chain, validated, infos)
+          next true if without == EVERY_SUBCLASS
+          next false if without == ""
+
+          call = info.rule_calls.find { |c| c.rule_method == name && c.rule_use == :attribute }
+          next true if call.nil?
+
+          where = without == info.class_name ? "" : " or in every subclass (#{without} has none)"
+          raise ModelScan::Error, "#{info.place(call.rule_line, name)}: validates :#{name}: #{info.class_name} has no " \
+                                  "attribute, association or method of this name: add the column with a migration, " \
+                                  "declare it with attribute :#{name}, :string, or define it in #{info.file}#{where}"
+        end
       end
 
       # The names of the methods the file of info, the table and the
@@ -1797,7 +1842,7 @@ module Cybertrain
         validated.assign_rule_calls(called_rules(info, validated))
         validated.rule_calls.each do |c|
           name = c.rule_method
-          next if c.rule_use == :scopes || c.rule_use == :number
+          next if c.rule_use == :scopes || c.rule_use == :number || ValidatedRead::USES.include?(c.rule_use)
           next if known.include?(name) || hidden || generated_method?(name, validated)
 
           raise ModelScan::Error, "#{info.place(c.rule_line, name)}: the option :#{name} of a rule names no method of " \
@@ -1805,6 +1850,7 @@ module Cybertrain
                                   "#{written_in(info.place(c.rule_line, name), info, infos)} (the rule asks it of each record)"
         end
         chain = [info]
+        validated.assign_validated_reads(validated_reads(info, chain, validated, infos))
         i = 0
         while i < info.condition_methods.size
           name = info.condition_methods[i]

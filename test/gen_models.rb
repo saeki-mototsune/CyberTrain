@@ -3742,6 +3742,7 @@ VALIDATED_MODEL_SOURCE = <<~'RUBY'
     def title_not_reserved = nil
     def body_sane = nil
     def checked? = nil
+    attr_reader :views
   end
 RUBY
 
@@ -3861,7 +3862,8 @@ test "confirmation: and acceptance: give the attributes that are no column an at
   assert_equal ["title_confirmation", "body_confirmation", "terms", "title"], info.virtual_attributes
   assert_equal [2, 2, 3, 3], info.virtual_lines
   src = virtual_emit("  validates :title, confirmation: true\n  validates :terms, :body, acceptance: true\n" \
-                     "  validates :pin, confirmation: true\n  def pin_confirmation = \"1\"\n")
+                     "  validates :pin, confirmation: true\n  def pin_confirmation = \"1\"\n" \
+                     "  def pin = \"1\"\n")
   assert_includes src, "  attr_accessor :title_confirmation, :terms\n"
   assert_includes src, "    @title_confirmation = nil\n    @terms = nil\n"
   assert_includes src, "    when :title_confirmation then @title_confirmation\n    when :terms then @terms\n" \

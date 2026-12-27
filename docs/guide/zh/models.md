@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 61ac47902372e1689be173e4197a7c6eeebe89f3dc3e54d533ef8ca8b928c98c
+source_sha256: db14a39390b8567c57f89db3db79f127470a0c1ce63cc7598c1a18befacea290
 ---
 # 模型与数据库
 
@@ -644,6 +644,7 @@ end
 
 消息是 Rails 的默认值，来自请求语言区域的捆绑词典：英语为 “can't be blank”、“is too short (minimum is 3 characters)”、“is the wrong length (should be 5 characters)”、“is not included in the list”、“is reserved”、“is invalid”、“is not a number”、“must be an integer”、“must be greater than or equal to 0”、“has already been taken”，日语为 “を入力してください” 等。上限为 1 时显示 “1 character”。`message:` 可在行上或规则的 Hash 中替换消息；`config/locales/` 也可以为所有模型或某一个模型替换它们（[模型和验证消息](i18n.md#models-and-validation-messages)）。`errors.full_messages` 用 `Post.human_attribute_name(:title)`（“Title”；`author_id` 为 “Author”）称呼每个属性，`:base` 上的消息单独写出。
 
+- 规则读取同名方法返回的值，与 Rails 相同：列、关联、附件或富文本、`attr_accessor`、store 的键，或者模型、concern、上层类中的 `def`。关联没有记录时为空白，尚未保存的 `belongs_to` 记录算作存在；`length` 统计 `has_many` 的记录数。没有任何东西回应的名字会让 gen 停下，而 Rails 在校验时抛出 `NoMethodError`。
 - `presence` 拒绝空白的值：nil、`""`、空白字符（包括 Unicode 的）、空的 Array 或 Hash，以及 false。必须设置的 boolean 请写 `inclusion: { in: [true, false] }`。
 - `length` 接受 `minimum`、`maximum`、`is` 和 `in`（或 `within`），以及用于消息的 `too_short`、`too_long` 和 `wrong_length`。对 `minimum`、`is` 和 `in` 来说，nil 太短：要放行请加 `allow_nil: true`。
 - `inclusion` 和 `exclusion` 接受 Array 或 Range，元素可以是数字、String、Date 或 Time，Range 的一端也可以是开放的。
@@ -654,7 +655,7 @@ end
 - `if:`、`unless:`、`on:`、`message:`、`strict:`、`allow_nil:` 和 `allow_blank:` 可以写在行上，也可以写在某一条规则的 Hash 中，只对该规则有效。
 - `uniqueness` 向数据库查询是否有另一行具有该值（`case_sensitive: false` 时为 `LOWER(col) = LOWER(?)`，nil 时为 `IS NULL`），并按 `scope:` 限定范围。不能用于加密列。同时到来的两个请求可能都通过，所以还要加上唯一索引：`add_index "posts", ["title"], unique: true`。
 - `allow_nil:` 和 `allow_blank:` 对其所在行的每条规则（包括 `presence`）跳过 nil 或空白值；`on: :create` 或 `on: :update` 只对新记录或已保存的记录运行该行（其他上下文见下文）。
-- 未知选项或类型不对的值会在模型加载时抛出 `ArgumentError`。不提供 `uniqueness: { conditions: }`；uniqueness 的 `scope:` 写列名，而不是关联名。
+- 未知选项或类型不对的值会在模型加载时抛出 `ArgumentError`。不提供 `uniqueness: { conditions: }`；uniqueness 的 `scope:` 写列名或 `belongs_to` 的名字，而不是方法名。
 
 ### 确认、接受、为空与比较
 

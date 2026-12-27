@@ -81,7 +81,7 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `form-unknown-field` | warning | a field for an attribute the form's record does not have |
 | `params-unassignable` | warning | a permitted parameter that the record has no attribute for |
 | `params-never-sent` | warning, off | a permitted parameter that no form sends |
-| `validates-unknown-attribute` | warning | a validation of something that is no attribute of the model |
+| `validates-unknown-attribute` | warning | a validation of something the model does not have |
 | `callback-unknown-action` | warning | an `only:` or `except:` that names no action of the controller |
 | `callback-declared-again` | warning | a callback declared twice in one class, of which the second line loses an action the first had |
 | `callback-after-order` | warning | two `after_action`s of a class that use the same value, and so depend on running the last declared first |
@@ -270,7 +270,7 @@ The check knows which actions a form is sent to from its `model:` or `url:`, and
 ### Names that do nothing
 
 ```ruby app/models/article.rb
-validates :titel, presence: true
+validates :title, uniqueness: { scope: :autor_id }
 ```
 
 ```ruby app/controllers/articles_controller.rb
@@ -283,13 +283,13 @@ before_action :set_article, only: [:show, :edit, :updat]
 ```
 
 ```text output — cybertrain check
-Article has no attribute "titel": validates reads nil for it [validates-unknown-attribute]
+Article has no column "autor_id": validates cannot read it [validates-unknown-attribute]
 only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
 nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-A validation reads columns, aliases and declared attributes only, so one of an association or of a method fails for every record: `validates :author, presence: true` is one, and a `belongs_to` checks its record by itself. A concern or a class above may name any of the seven actions of a resource, whichever a controller has. An instance variable counts as given when any controller that renders the template assigns it, in an action, a callback or a concern.
+A uniqueness `scope:` names a column or a `belongs_to`. A validation itself reads whatever answers the name, an association and a method too, and gen stops at a name that nothing answers (`gen-refused`). A concern or a class above may name any of the seven actions of a resource, whichever a controller has. An instance variable counts as given when any controller that renders the template assigns it, in an action, a callback or a concern.
 
 ### Generated files
 

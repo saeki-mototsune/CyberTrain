@@ -332,6 +332,8 @@ module Cybertrain
       rec
     end
 
+    # @api private
+    def collection_size__rule = size
     # From memory when preloaded (Rails' size on a loaded relation); count
     # always queries.
     def size = records_preloaded? ? @preloaded.size : count

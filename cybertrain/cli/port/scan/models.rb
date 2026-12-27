@@ -46,6 +46,9 @@ module Cybertrain
         # The kinds of ModelIndex whose declarations gen reads.
         DECLARING = %i[base model sti concern].freeze
         ATTACHMENTS = %w[has_one_attached has_many_attached has_rich_text].freeze
+        # The keys that active_storage_validations gives `validates`.
+        ATTACHMENT_RULES = %w[attached content_type size total_size limit dimension aspect_ratio
+                              processable_file].freeze
         # What gen reads in a model besides associations and callbacks.
         TAKEN = %w[accepts_nested_attributes_for alias_attribute attr_readonly attribute delegated_type enum
                    has_secure_password has_secure_token normalizes scope store_accessor with_options] +
@@ -259,7 +262,8 @@ module Cybertrain
           return association(entry, call, name) if ASSOCIATION_OPTIONS.key?(name)
           return attachment(call, name) if ATTACHMENTS.include?(name)
 
-          name == "validates" && attached?(call) ? ["models.attachment_validation"] : []
+          foreign = name == "validates" && (Ast.keywords(call).keys & ATTACHMENT_RULES).any?
+          foreign && attached?(call) ? ["models.attachment_validation"] : []
         end
 
         def lambda?(node)
