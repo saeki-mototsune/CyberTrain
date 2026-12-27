@@ -14,4 +14,4 @@ ok   a session value read as what it is passes
 ok   a session value that is guarded, or a variable given another, passes
 ok   a session value of which the stores do not surely say what it is passes
 ok   the whole application says what the session holds
-16 tests, 338 assertions, 0 failures
+16 tests, 340 assertions, 0 failures
