@@ -158,7 +158,7 @@ module Cybertrain
           # `Post.find_by_title(x)`: Rails' finders by name.
           def of_attribute(use, atom)
             bang, column = use.name.match(/\Afind_by_(\w+)(!?)\z/)&.then { |found| [found[2], found[1]] }
-            return nil unless column && @models.columns(atom.of).key?(column)
+            return nil unless column && @models.column_names(atom.of).include?(column)
 
             given = use.call.arguments
             words = "use find_by#{bang}(#{column}: ...)"

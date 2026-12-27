@@ -169,7 +169,7 @@ module Cybertrain
 
         def relation(model, name, node, place)
           return one_or_several(model, name, node, place) if %w[find take].include?(name)
-          return Types.of(:relation, model) if Framework.chained.include?(name) || %w[dup unscoped].include?(name)
+          return Types.of(:relation, model) if Framework.chained.include?(name) || %w[all dup unscoped].include?(name)
           return Types.of(:record, model) if RECORD.include?(name)
           return Types.maybe(Types.of(:record, model)) if MAYBE_RECORD.include?(name)
           return Types.array(Types.of(:record, model)) if RECORDS.include?(name) || name == "each"

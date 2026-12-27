@@ -382,7 +382,7 @@ module Cybertrain
         return false if written == :unread
 
         name = written.delete_prefix("::")
-        return true if name.start_with?("Cybertrain::") || name == "ActiveSupport::Concern" || name.match?(MADE)
+        return true if name.start_with?("Cybertrain::") || RAILS_NAMES.include?(name) || name.match?(MADE)
 
         known = Object.const_get(name)
         known.is_a?(Module) && !known.name.start_with?("SpinelHttp") &&
@@ -390,6 +390,11 @@ module Cybertrain
       rescue NameError
         false
       end
+
+      # The framework's classes by the names Rails gives them.
+      RAILS_NAMES = %w[ActiveSupport::Concern ActiveRecord::Base ActiveModel::Validator
+                       ActiveModel::EachValidator].freeze
+      private_constant :RAILS_NAMES
 
       # A superclass whose members are written out.
       MADE = /\A(::)?(Struct\.new|Data\.define)\b/

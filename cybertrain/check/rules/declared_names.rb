@@ -11,7 +11,7 @@ module Cybertrain
           Rule.new("validates-unknown-attribute", "warning", "a validation of an attribute the model does not have"),
           Rule.new("callback-unknown-action", "warning", "an only: or except: that names no action of the controller")
         ].freeze
-        VALIDATES = %i[validates validates_each].freeze
+        VALIDATES = %i[validates validates! validates_each].freeze
         REST = %w[index show new create edit update destroy].freeze
 
         def self.run(app, findings)
@@ -40,18 +40,21 @@ module Cybertrain
             @app.models.each do |found|
               owner = @app.classes.owners[found.model] or next
               @app.classes.chain(owner).owners.flat_map(&:declarations).each do |declared|
-                names(declared).each { |node| judge(found.model, declared, node) } if VALIDATES.include?(declared.name)
+                names(declared).each { |node| judge(found.model, declared, node) } if validates?(declared.name)
               end
             end
           end
 
           private
 
+          def validates?(macro) = VALIDATES.include?(macro) || Gen::RuleScan::OF.key?(macro.to_s)
+
           # The attributes of a line, and the one a uniqueness counts within.
           def names(declared)
             given = Classes.pairs(declared.node.arguments&.arguments.to_a.grep(Prism::KeywordHashNode).first)
             unique = given["uniqueness"] unless given == :unread
             scope = unique.is_a?(Prism::HashNode) ? Classes.pairs(unique) : {}
+            scope = given if declared.name == :validates_uniqueness_of
             scope = scope == :unread ? nil : scope["scope"]
             within = scope.is_a?(Prism::ArrayNode) ? scope.elements : [scope].compact
             declared.arguments + within

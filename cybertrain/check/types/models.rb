@@ -18,7 +18,8 @@ module Cybertrain
           @classes = app.classes
           @tables = app.models.to_h { |found| [found.model, found] }
           @parents = {}
-          app.models.each { |found| found.sti_subclasses.each { |sub| @parents[sub.name] = sub.parent } }
+          @subclasses = app.models.flat_map(&:sti_subclasses).to_h { |sub| [sub.name, sub] }
+          @subclasses.each { |name, sub| @parents[name] = sub.parent }
           @roots = {}
           @names = @tables.keys + @parents.keys
         end
@@ -50,9 +51,20 @@ module Cybertrain
         def generated(name)
           @generated ||= Definitions.new(Framework.definitions)
           root = line(name).last
-          @roots[root] ||= @generated.read(Gen::ModelsEmitter.emit_validated(table(name), dialect))
+          @roots[root] ||= begin
+            @generated.read(Gen::ModelsEmitter.emit_validated(table(name), dialect))
+            abstract(@generated.made(root).superclass)
+          end
           @generated
         end
+
+        # An abstract class (ApplicationRecord), whose own methods are Classes'
+        # to know: the framework's model, by another name.
+        def abstract(name)
+          @generated.open(name).superclass ||= "Cybertrain::Model" if @generated[name].nil?
+          true
+        end
+        private :abstract
 
         # --- the table --------------------------------------------------------------
 
@@ -63,6 +75,25 @@ module Cybertrain
           @columns[line(name).last] ||= { "id" => :integer }.merge(
             table(name).source_table.columns.to_h { |column| [column.name, column.type] }
           )
+        end
+
+        # The names `alias_attribute` gives the model's attributes, with what
+        # each stands for. A query takes them as it takes the columns'.
+        # @return [Hash{String => String}]
+        def aliases(name)
+          @aliases ||= {}
+          @aliases[name] ||= line(name).reverse.flat_map do |each|
+            @subclasses.key?(each) ? @subclasses[each].sti_lines.attribute_aliases : table(each).attribute_aliases
+          end.to_h { |given| [given.alias_name, given.alias_target] }
+        end
+
+        # The column a query means by the name.
+        def unaliased(name, column) = aliases(name).fetch(column, column)
+
+        # The names a query may give the model's columns.
+        # @return [Array<String>]
+        def column_names(name)
+          columns(name).keys + aliases(name).select { |_, target| columns(name).key?(target) }.keys
         end
 
         # The column a reader of the model answers, nil for another method.
@@ -113,7 +144,8 @@ module Cybertrain
         # Whether an object answers the name: true, false, or nil when
         # something of it was not read.
         # @param atom [Atom] a :class, :record or :relation
-        # @param loosely [Boolean] whether a subclass may stand for the class
+        # @param loosely [Boolean] whether the call is on self, where a subclass
+        #   may stand for the class
         def answers?(atom, name, loosely: false)
           @answers ||= {}
           @answers.fetch([atom.kind, atom.of, name, loosely]) do |key|
@@ -124,7 +156,7 @@ module Cybertrain
         def answer(atom, name, loosely)
           case atom.kind
           when :record then record?(atom.of, name)
-          when :relation then relation?(atom.of, name)
+          when :relation then relation?(atom.of, name) || (loosely && IN_SCOPE.include?(name))
           when :class
             return true if class?(atom.of, name)
 
@@ -132,6 +164,11 @@ module Cybertrain
           end || (@classes.unsure.include?(name) || opened?(atom) || added?(atom, name) ? nil : false)
         end
         private :answer
+
+        # What the body of a scope may call besides the relation's methods: gen
+        # calls these on the class, or puts the relation in their place.
+        IN_SCOPE = ["all", *Gen::ScopeScan::CLASS_WORDS].freeze
+        private_constant :IN_SCOPE
 
         # As answers?, of an Array.
         def array_answers?(name)
@@ -291,7 +328,7 @@ module Cybertrain
 
         # The classes every model takes methods from.
         OPENED = %w[Cybertrain::Model Cybertrain::Relation Cybertrain::TypedRelation Cybertrain::TypedRecord
-                    Cybertrain::RelationDelegation Object BasicObject Kernel Module Class].freeze
+                    Cybertrain::RelationDelegation ActiveRecord::Base Object BasicObject Kernel Module Class].freeze
         private_constant :OPENED
 
         # Whether a package or a file no rule reads may add the name, or an

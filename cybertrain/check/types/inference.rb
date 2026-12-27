@@ -137,6 +137,15 @@ module Cybertrain
           found
         end
 
+        # The node that holds the parameters and the body of `-> { }`,
+        # `lambda { }` or `proc { }`, nil for anything else.
+        def self.lambda(node)
+          return node if node.is_a?(Prism::LambdaNode)
+
+          made = node.is_a?(Prism::CallNode) && node.receiver.nil? && %i[lambda proc].include?(node.name)
+          node.block if made && node.block.is_a?(Prism::BlockNode)
+        end
+
         # An expression without the parentheses around it.
         def self.bare(node)
           node = node.body.body.first while node.is_a?(Prism::ParenthesesNode) &&
@@ -304,6 +313,7 @@ module Cybertrain
             next if scoped.nil? && other_self?(call.node.receiver || call.node)
 
             place = Place.new(call.owner, false, Types.of(:relation, scoped), nil) if scoped
+            place = Place.new(call.owner, false, Types.of(:record, call.owner.name), nil) if in_closure?(call)
             on = implicit ? implicit_type(call, place) : type_of(call.node.receiver, place)
             next if on.nil?
             next (@unknown_uses += 1) && nil if on.unknown? || on.present.nothing?
@@ -315,7 +325,7 @@ module Cybertrain
         # The Type of self a call without a receiver is made on: nil where it
         # is no model's, or the class body's own.
         def implicit_type(call, place)
-          place.self_type unless call.method.nil? && place.self_type&.only&.kind != :relation
+          place.self_type unless call.method.nil? && place.self_type&.only&.kind == :class
         end
 
         # The model in whose `scope` line's lambda a call stands.
@@ -329,10 +339,44 @@ module Cybertrain
 
         def lambda_calls(owner)
           owner.declarations.each_with_object({}.compare_by_identity) do |declared, all|
-            body = declared.arguments[1]
-            calls_below(body, all) if declared.name == :scope && body.is_a?(Prism::LambdaNode)
+            body = declared.name == :scope && Inference.lambda(declared.arguments[1])
+            calls_below(body, all) if body
           end
         end
+
+        # The declarations whose closures gen makes methods of the record
+        # (Gen::ModelLift): a block or a lambda, and that of an `if:`.
+        CLOSURES = (Gen::ModelCallbackScan::NAMES + %w[validate generates_token_for]).to_set(&:to_sym).freeze
+        CONDITIONED = (CLOSURES + %i[validates validates! with_options] +
+                       Gen::RuleScan::OF.keys.map(&:to_sym)).freeze
+
+        # Whether a call stands in a closure of a model's declarations where
+        # self is the record. One with a parameter is left out: a bare name
+        # in it may be the class's.
+        def in_closure?(call)
+          return false unless call.method.nil? && call.owner && @models.model?(call.owner.name)
+
+          @closures ||= {}
+          @closures[call.owner.name] ||= closure_calls(call.owner)
+          @closures[call.owner.name].key?(call.node)
+        end
+
+        def closure_calls(owner)
+          owner.declarations.each_with_object({}.compare_by_identity) do |declared, all|
+            next unless CONDITIONED.include?(declared.name)
+
+            pairs = declared.node.arguments&.arguments.to_a.grep(Prism::KeywordHashNode).flat_map(&:elements)
+            pairs = pairs.grep(Prism::AssocNode).select { |pair| CONDITIONS.include?(Classes.literal(pair.key)) }
+            closures = pairs.map(&:value).flat_map { |given| given.is_a?(Prism::ArrayNode) ? given.elements : [given] }
+            closures += [declared.node.block, *declared.arguments] if CLOSURES.include?(declared.name)
+            closures.each do |closure|
+              closure = Inference.lambda(closure) unless closure.is_a?(Prism::BlockNode)
+              calls_below(closure.body, all) if closure && closure.parameters.nil? && closure.body
+            end
+          end
+        end
+
+        CONDITIONS = %w[if unless].freeze
 
         def calls_below(node, all)
           all[node] = true if node.is_a?(Prism::CallNode)
@@ -1016,11 +1060,14 @@ module Cybertrain
           declared = @models.scope(model, name)
           return Types.of(:relation, model) if declared.nil?
 
-          body = declared.arguments[1]
-          return UNKNOWN unless body.is_a?(Prism::LambdaNode) && !@results.leaves?(body.body, returns: true)
+          body = Inference.lambda(declared.arguments[1])
+          return UNKNOWN if body.nil? || @results.leaves?(body.body, returns: true)
 
           settle([:scope, declared.node.object_id, model]) do
-            type_of(body.body, Place.new(declared.owner, false, Types.of(:relation, model), nil))
+            relation = Types.of(:relation, model)
+            type = type_of(body.body, Place.new(declared.owner, false, relation, nil))
+            # One that answers nil gives the relation it was called on.
+            type.atoms&.any? { |atom| atom.kind == :nil } ? Types.join([type.present, relation]) : type
           end
         end
 
