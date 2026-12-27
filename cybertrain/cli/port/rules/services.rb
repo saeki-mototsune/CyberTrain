@@ -1,5 +1,6 @@
 require "cybertrain/cli/port/rule"
 require "cybertrain/cli/port/rules/gems"
+require "cybertrain/feature_catalog"
 
 module Cybertrain
   module CLI
@@ -128,7 +129,9 @@ module Cybertrain
 
         define "mailboxes.base", :rewrite, :S, doc: services,
                found: "`ApplicationMailbox < ActionMailbox::Base`",
-               write: "`class ApplicationMailbox < Cybertrain::Mailbox::Base`"
+               write: "the package `cybertrain-mailbox` (`#{FeatureCatalog.add_command("cybertrain-mailbox")}`) and " \
+                      "`require \"#{FeatureCatalog.gen_line("mailbox")}\"` in bin/gen.rb, then " \
+                      "`class ApplicationMailbox < Cybertrain::Mailbox::Base`"
         define "mailboxes.routing", :rewrite, :M, doc: services,
                found: "`routing` by a block, an object or a computed pattern",
                write: "`routing /pattern/ => :name`, a plain address or `all:`, without parentheses; " \

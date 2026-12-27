@@ -5,8 +5,9 @@
 # files that name the release (spin.toml, spin.lock, and the Dockerfile and
 # .github/workflows/ci.yml `cybertrain new` wrote; ci.yml also gets its two
 # stages, CiMigration, and an application that uses the Turbo Streams or the
-# access of agents the package that holds them, PackageMigration), then relocks, generates
-# and runs the application's tests, compiled, with the new framework and this
+# access of agents, or receives mail, the package that holds it,
+# PackageMigration), then relocks, generates and runs the application's
+# tests, compiled, with the new framework and this
 # command's Spinel (a new release is the moment to find what it no longer
 # compiles, D228); --skip-test stops after the edits. For a VERSION other
 # than the command's, the tests run under that release's own command, the

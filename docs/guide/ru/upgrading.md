@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: cd71fb294bccc2ddeb4b8b1b2f087344e97c0f12bff63560698804a64440be75
+source_sha256: 30ccd99677a59980c70ececedca4283fbc8cb79fae2c4d4998144f675e4e5ff6
 ---
 # Обновление
 
@@ -231,6 +231,29 @@ require "cybertrain/agent"
 ```
 
 Чтобы отказаться от этого доступа, уберите из маршрутов все `agent:` и запустите `spin run gen`: он удалит `gen/agent.rb`, даже если строки в `bin/gen.rb` уже нет. Модели токенов называют `Cybertrain::Agent`, поэтому, пока они есть в приложении, оставьте пакет и его строки. Строку в `bin/gen.rb` убирайте раньше пакета.
+
+### С 0.6.1: приём почты
+
+**Приём почты теперь — пакет cybertrain-mailbox** ([Получение электронной почты](external-services.md#receiving-e-mail)): `Cybertrain::Mailbox`, `Cybertrain::InboundMail`, relay ingress, хелперы `receive_inbound_email_from_mail` и `receive_inbound_email_from_source`, а также `cybertrain generate action_mailbox` и `generate mailbox`. Ваши mailbox и их тесты, таблица и письма в ней, путь и пароль ingress остаются как есть. В приложении, которое только отправляет почту, ничего менять не нужно.
+
+`cybertrain update` переводит приложение, которое принимает почту, и печатает, что добавил и где нашёл первое использование: файл Ruby в `app/mailboxes`, `require` файла `cybertrain/mailbox` или `cybertrain/inbound_mail` либо имя `Cybertrain::InboundMail::TooLarge` или `Cybertrain::Mailbox::RoutingError`, например в `retry_on` задачи. Вручную добавьте пакет в `spin.toml` до `cybertrain spin lock`:
+
+```toml spin.toml (фрагмент)
+[dependencies]
+cybertrain-mailbox = { git = "https://github.com/saeki-mototsune/cybertrain-mailbox", ref = "v0.1.0" }
+```
+
+и его строку в `bin/gen.rb`, под `require "cybertrain/generator"`:
+
+```ruby bin/gen.rb (фрагмент)
+require "cybertrain/generator/mailbox"
+```
+
+<!-- list: points -->
+- В `bin/<app>.rb` и `bin/db.rb` новая строка не нужна: `cybertrain/mailbox`, как и раньше, подключает `gen/app.rb`.
+- Пока в `bin/gen.rb` нет этой строки, `spin run gen` останавливается на файле Ruby в `app/mailboxes` или на имени ошибки в `retry_on` или `discard_on` задачи, печатает команду, которая добавляет пакет, и ничего не записывает. Один лишь `require` его не останавливает, но для сборки пакет нужен.
+- В `gen/app.rb` строки `app/mailboxes` теперь стоят после строк `app/controllers`, а не перед ними. `gen/mailboxes.rb` остался прежним. Контроллер может называть mailbox в своих методах, но больше не в теле класса.
+- Чтобы перестать принимать почту, удалите `app/mailboxes` с тестами и остальные использования, перечисленные выше, и запустите `spin run gen`: он удалит `gen/mailboxes.rb`, даже если строки в `bin/gen.rb` уже нет. Строку в `bin/gen.rb` убирайте раньше пакета. Таблица и исходные письма остаются в базе данных, пока вы их не удалите.
 
 ### С 0.6.1: тесты
 

@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 4893c7f3690c133fdd32ee2438e6ba737bce4654e44ff21d45a43b3668e0b990
+source_sha256: ac1c1bda152b7ebfff5fb1e52ad0bfc5e00435838a23bde9d69741aa2f3dbb7f
 ---
 # Installer cybertrain
 
@@ -158,10 +158,11 @@ partir de là, de `cybertrain new` à `cybertrain build`.
 - `cybertrain generate action_text` écrit la migration de la table d’Action
   Text de Rails, que `has_rich_text` lit et écrit
   ([Texte enrichi](attachments.md#rich-text)).
-- `cybertrain generate action_mailbox` écrit la migration de la table
+- `cybertrain generate action_mailbox`, du paquet cybertrain-mailbox,
+  écrit la migration de la table
   d’Action Mailbox de Rails et `app/mailboxes/application_mailbox.rb`&nbsp;;
   il faut d’abord `generate active_storage`, car les messages bruts sont des
-  blobs. `cybertrain generate mailbox NAME` ajoute
+  blobs. `cybertrain generate mailbox NAME`, du même paquet, ajoute
   `app/mailboxes/NAME_mailbox.rb`, une boîte aux lettres avec `process`
   ([Recevoir des e-mails](external-services.md#receiving-e-mail)).
 - `cybertrain generate NAME ...` avec tout autre nom exécute le générateur d’un

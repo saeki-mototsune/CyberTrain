@@ -759,10 +759,11 @@ module Cybertrain
     # @api public
     attr_reader :storage_root
 
-    # The password of Action Mailbox's relay ingress (cybertrain/mailbox,
-    # D170): `POST /rails/action_mailbox/relay/inbound_emails` takes HTTP
-    # Basic `actionmailbox` and this. From CYBERTRAIN_INBOUND_EMAIL_PASSWORD;
-    # "" (the default) answers the path 404.
+    # The password of Action Mailbox's relay ingress (D170), which the
+    # package cybertrain-mailbox serves: `POST
+    # /rails/action_mailbox/relay/inbound_emails` takes HTTP Basic
+    # `actionmailbox` and this. From CYBERTRAIN_INBOUND_EMAIL_PASSWORD; ""
+    # (the default) answers the path 404.
     # @return [String]
     # @api public
     attr_accessor :inbound_email_password

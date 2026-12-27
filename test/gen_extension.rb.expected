@@ -119,8 +119,8 @@ config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.r
 config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
 config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
 ok   agent: true without the agent extension is refused before anything is read, written or removed
-removed gen/mailboxes.rb
 removed gen/agent.rb
+removed gen/mailboxes.rb
 identical gen/routes.rb
 identical gen/assets.rb
 identical gen/locales.rb
@@ -271,4 +271,89 @@ identical gen/console.rb
 identical gen/public.rb
 identical gen/app.rb
 ok   a gen/agent.rb with an earlier header of the package's goes too, and --check names a file once
-18 tests, 100 assertions, 0 failures
+app/mailboxes: needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+app/mailboxes: needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+ok   a file under app/mailboxes without the mailbox extension is refused, and gen/mailboxes.rb stays
+ok   bin/gen.rb without the package's line, and with it and no package, stops on the mailbox
+app/jobs/note_job.rb: Cybertrain::InboundMail::TooLarge needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+app/jobs/note_job.rb: Cybertrain::InboundMail::TooLarge needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+app/jobs/note_job.rb: Cybertrain::Mailbox::RoutingError needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+app/jobs/note_job.rb: Cybertrain::Mailbox::RoutingError needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+ok   a job that names an error of the package in its policies is refused
+removed gen/mailboxes.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+ok   a require of the package's parser alone, and an editor's lock that links to nothing, need no extension
+stale: gen/mailboxes.rb
+stale: gen/jobs.rb
+stale: gen/app.rb
+removed gen/mailboxes.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+wrote gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+ok   an empty app/mailboxes, one with .keep alone and the names in a comment or a string need no extension
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+wrote gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+wrote gen/app.rb
+ok   with an extension called mailbox registered, mailboxes and the errors are accepted
+24 tests, 136 assertions, 0 failures

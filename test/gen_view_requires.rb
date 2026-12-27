@@ -120,6 +120,21 @@ test "the catalog knows the agent access's package, its line in bin/gen.rb and t
   assert_equal "", catalog.missing_generator_message("scaffold")
 end
 
+test "the catalog knows the package that receives mail, its line in bin/gen.rb and its two generators" do
+  catalog = Cybertrain::FeatureCatalog
+  add = "cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0"
+  assert_equal "cybertrain-mailbox", catalog.package_of("mailbox")
+  assert_equal "cybertrain/mailbox", catalog.require_line("mailbox")
+  assert_equal add, catalog.add_command("cybertrain-mailbox")
+  refute catalog.loaded_by("cybertrain").include?("mailbox")
+  refute catalog.loaded_by("cybertrain/mysql").include?("mailbox")
+  assert_equal "require \"cybertrain/generator/mailbox\" in bin/gen.rb, from the package cybertrain-mailbox (#{add})",
+               catalog.gen_requirement("mailbox")
+  ["action_mailbox", "mailbox"].each do |name|
+    assert_equal "generate #{name} needs the package cybertrain-mailbox (#{add})", catalog.missing_generator_message(name)
+  end
+end
+
 test "a commented-out line does not count" do
   write_bin("require \"cybertrain/core\"\n# require \"cybertrain/streams\"\n")
   assert_equal 2, Cybertrain::Gen::ViewRequires.problems(ROOT).size

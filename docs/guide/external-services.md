@@ -881,12 +881,23 @@ The design: [docs/design.md](../design.md) D27, D57, D98 and D156.
 
 ## Receiving e-mail
 
+Receiving mail is the spin package
+[cybertrain-mailbox](https://github.com/saeki-mototsune/cybertrain-mailbox).
+Add it to the application and run the generators it brings:
+
 ```sh
+cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0
 cybertrain generate active_storage    # the raw messages are blobs
 cybertrain generate action_mailbox    # Rails' table, app/mailboxes/application_mailbox.rb
 cybertrain generate mailbox support
 cybertrain db migrate
 ```
+
+Both `action_mailbox` and `mailbox` also add `require
+"cybertrain/generator/mailbox"` to `bin/gen.rb`, with which `spin run gen`
+writes `gen/mailboxes.rb` from `app/mailboxes`. With mailboxes written by hand,
+add that line by hand, below `require "cybertrain/generator"`. The programs in
+`bin/` need no line: `gen/app.rb` requires `cybertrain/mailbox`.
 
 ```ruby
 # app/mailboxes/application_mailbox.rb
@@ -958,4 +969,17 @@ Rails' Action Mailbox wrote is read as it is:
   rows and raw messages stay until deleted; `inbound_email.destroy`
   deletes one), around_processing, and the conductor pages.
 
-The design: [docs/design.md](../design.md) D169 and D170.
+To read a message that reaches the application another way, `require
+"cybertrain/inbound_mail"` and call `Cybertrain::InboundMail.parse(bytes)`. It
+needs the package too, but not the line in `bin/gen.rb`.
+
+Without that line gen stops, and writes nothing, at a Ruby file in
+`app/mailboxes` and at a job whose `retry_on` or `discard_on` names
+`Cybertrain::InboundMail::TooLarge` or `Cybertrain::Mailbox::RoutingError`. The
+message has the command that adds the package:
+
+```text
+app/mailboxes: needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+```
+
+The design: [docs/design.md](../design.md) D169, D170 and D268.

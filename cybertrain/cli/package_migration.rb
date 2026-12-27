@@ -1,13 +1,16 @@
 # What `cybertrain update` adds to an application that moves to a release
 # in which a part of the framework is in a package of its own (MOVES: the
 # Turbo Streams in cybertrain-hotwire, the access of agents in
-# cybertrain-agent), which `require "cybertrain"` does not load:
+# cybertrain-agent, receiving mail in cybertrain-mailbox), which `require
+# "cybertrain"` does not load:
 # - the package in spin.toml, for an application that requires a file of it,
-#   uses it with the whole framework loaded, or opens a route with its option;
-# - for the second also its line, `require "cybertrain/streams"`, in each file
-#   that loads the whole framework: bin/NAME.rb and bin/db.rb, another program,
-#   or the file that has their requires. A route alone needs none, since
-#   gen/app.rb requires what the routes need;
+#   has one in the directory the package reads, uses it with the whole
+#   framework loaded, or opens a route with its option;
+# - for a use with the whole framework loaded also its line, `require
+#   "cybertrain/streams"`, in each file that loads the whole framework:
+#   bin/NAME.rb and bin/db.rb, another program, or the file that has their
+#   requires. A route alone needs none, since gen/app.rb requires what the
+#   routes need;
 # - its line in bin/gen.rb, when `spin run gen` needs one.
 # What is there already is kept, so a second run adds nothing.
 #
@@ -15,9 +18,12 @@
 # without the Ruby lines that are a comment (0.6's `new` wrote one that names the
 # streams into every application). In a string or behind code a word counts
 # although nothing calls it: a line too many costs a longer build, a missing
-# one stops it. An application whose programs load cybertrain/core without
+# one stops it. For receiving mail a word in any comment is none (code_lines).
+# An application whose programs load cybertrain/core without
 # the subsystem's line has no use: its build did not have it before either.
-# The route option is the exception, since gen/app.rb brings what it needs.
+# The route option is the exception, since gen/app.rb brings what it needs, and
+# so is receiving mail: `require "cybertrain"` never loaded it, and gen/app.rb
+# requires it for a mailbox and for a job's retry_on that names an error of it.
 #
 # Plain Ruby: runs under CRuby (the gem) and compiles under Spinel.
 require "cybertrain/feature_catalog"
@@ -32,19 +38,29 @@ module Cybertrain
       # One row per package: the subsystem it holds (FeatureCatalog::ROWS),
       # the first release without it, what to call it, what the package's
       # files are called besides the subsystem's line, the words of a use
-      # besides the view helpers the catalog lists, and the option of a route
-      # that is one, "" for none. Lists are space-separated.
+      # besides the view helpers the catalog lists, the option of a route
+      # that is one, and the directory whose .rb files are uses by themselves,
+      # "" for none. Lists are space-separated.
+      #
+      # A package with a directory is one gen/app.rb requires, for its files
+      # and its words alike: the words count whatever the programs load, and no
+      # program gets its line. Without the package's line in bin/gen.rb,
+      # Gen::Extensions.missing refuses the files and an error's name in a
+      # job's policy; a require by hand is a use here alone.
       MOVES = [
         ["streams", "0.7.0", "the Turbo Streams",
          "cybertrain/stream cybertrain/turbo cybertrain/turbo_stream_renderer " \
          "cybertrain/template/stream_helpers cybertrain/template/turbo_stream_builder " \
          "cybertrain/test/broadcasts cybertrain/test_help/streams",
          "Stream.broadcast Cybertrain::Stream Cybertrain::Turbo Cybertrain::TurboStreams " \
-         "assert_broadcasts assert_no_broadcasts assert_turbo_stream", ""],
+         "assert_broadcasts assert_no_broadcasts assert_turbo_stream", "", ""],
         ["agent", "0.7.0", "the access of agents and other programs",
          "cybertrain/agent cybertrain/generator/agent cybertrain/generator/agent_emitter " \
          "cybertrain/generator/permit_scan",
-         "Cybertrain::Agent", "agent"]
+         "Cybertrain::Agent", "agent", ""],
+        ["mailbox", "0.7.0", "receiving mail",
+         "cybertrain/inbound_mail cybertrain/generator/mailbox cybertrain/generator/mailbox_scan",
+         "Cybertrain::InboundMail::TooLarge Cybertrain::Mailbox::RoutingError", "", "app/mailboxes"]
       ].freeze
 
       # Where an application's code is; test/ for its assertions.
@@ -111,14 +127,16 @@ module Cybertrain
       # The edits of one row of MOVES, when the application uses the package.
       # @return [nil]
       def self.add_move(root, move, files, whole, out)
-        used = whole.empty? ? "" : first_use(root, files, move)
+        by_gen = move[6] != ""
+        used = whole.empty? && !by_gen ? "" : first_use(root, files, move)
         reason = first_require(root, files, move)
+        reason = first_file(files, move[6]) if reason == ""
         reason = used if reason == ""
         reason = first_route(root, files, move[5]) if reason == ""
         return nil if reason == ""
 
         add_dependency(root, move, reason, out)
-        whole.each { |path| add_require(root, move, path, out) } unless used == ""
+        whole.each { |path| add_require(root, move, path, out) } unless used == "" || by_gen
         add_gen_line(root, move, out)
       end
 
@@ -278,6 +296,18 @@ module Cybertrain
         move[3].split(" ").any? { |file| spec == file || spec.start_with?("#{file}/") }
       end
 
+      # The first Ruby file below the directory `dir`, as `app/mailboxes has
+      # application_mailbox.rb`; "" for none, and for no directory.
+      # @return [String]
+      def self.first_file(files, dir)
+        return "" if dir == ""
+
+        files.each do |path|
+          return "#{dir} has #{path.delete_prefix("#{dir}/")}" if path.start_with?("#{dir}/") && path.end_with?(".rb")
+        end
+        ""
+      end
+
       # The first use of the subsystem by its words, as `app/models/post.rb:3 uses
       # Stream.broadcast`; "" for none.
       # @return [String]
@@ -288,6 +318,7 @@ module Cybertrain
         files.each do |path|
           lines = file_bytes(root, path).split("\n")
           ruby = !path.end_with?(".erb")
+          lines = ruby ? code_lines(lines) : uncommented_erb(lines) if move[6] != ""
           lines.each_with_index do |line, i|
             next if ruby && comment?(line)
 
@@ -295,6 +326,58 @@ module Cybertrain
           end
         end
         ""
+      end
+
+      # A Ruby file's lines without their comments, those of a =begin block
+      # empty.
+      # @return [Array<String>]
+      def self.code_lines(lines)
+        out = Array.new(0) { "" }
+        in_doc = false
+        lines.each do |line|
+          in_doc = true if line.start_with?("=begin")
+          out << (in_doc ? "" : uncommented(line))
+          in_doc = false if line.start_with?("=end")
+        end
+        out
+      end
+
+      # A template's lines without its comments: `<%# ... %>`, over several
+      # lines too, and a tag whose code begins with a comment (`<% # ...`), to
+      # the tag's end or the line's.
+      # @return [Array<String>]
+      def self.uncommented_erb(lines)
+        out = Array.new(0) { "" }
+        in_comment = false
+        lines.each do |line|
+          kept = +""
+          rest = line
+          while rest != ""
+            if in_comment
+              stop = rest.index("%>")
+              break if stop.nil?
+
+              in_comment = false
+              rest = rest[stop, rest.size - stop].to_s
+            end
+            at = rest.index(/<%-?\s*#/)
+            if at.nil?
+              kept << rest
+              break
+            end
+            kept << rest[0, at].to_s
+            rest = rest[at, rest.size - at].to_s
+            in_comment = rest.start_with?("<%#")
+            next if in_comment
+
+            stop = rest.index("%>")
+            break if stop.nil?
+
+            rest = rest[stop, rest.size - stop].to_s
+          end
+          out << kept
+        end
+        out
       end
 
       # The first route with the option `name`, as `config/routes.rb:3 uses

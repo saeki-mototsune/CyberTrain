@@ -377,6 +377,50 @@ line. Keep the package and its lines as long as the application has the token
 models, which name `Cybertrain::Agent`, and remove the line in `bin/gen.rb`
 before the package.
 
+### From 0.6.1: receiving mail
+
+**Receiving mail is now the package cybertrain-mailbox**
+([Receiving e-mail](external-services.md#receiving-e-mail)):
+`Cybertrain::Mailbox`, `Cybertrain::InboundMail`, the relay ingress, the helpers
+`receive_inbound_email_from_mail` and `receive_inbound_email_from_source`, and
+`cybertrain generate action_mailbox` and `generate mailbox`. Your mailboxes and
+their tests, the table and the messages in it, and the ingress's path and
+password stay as they are. An application that only sends mail has nothing to
+change.
+
+`cybertrain update` moves an application that receives mail, and prints what it
+added and where it found the first use: a Ruby file in `app/mailboxes`, a
+`require` of `cybertrain/mailbox` or `cybertrain/inbound_mail`, or the name
+`Cybertrain::InboundMail::TooLarge` or `Cybertrain::Mailbox::RoutingError`, as in
+a job's `retry_on`. By hand, add the package to `spin.toml`, before `cybertrain
+spin lock`:
+
+```toml spin.toml (excerpt)
+[dependencies]
+cybertrain-mailbox = { git = "https://github.com/saeki-mototsune/cybertrain-mailbox", ref = "v0.1.0" }
+```
+
+and its line to `bin/gen.rb`, below `require "cybertrain/generator"`:
+
+```ruby bin/gen.rb (excerpt)
+require "cybertrain/generator/mailbox"
+```
+
+<!-- list: points -->
+- `bin/<app>.rb` and `bin/db.rb` need no new line: `gen/app.rb` requires
+  `cybertrain/mailbox`, as before.
+- Until `bin/gen.rb` has the line, `spin run gen` stops at a Ruby file in
+  `app/mailboxes`, or at an error's name in a job's `retry_on` or `discard_on`,
+  prints the command that adds the package, and writes nothing. A `require`
+  alone does not stop it, but needs the package to build.
+- In `gen/app.rb` the lines of `app/mailboxes` now come after those of
+  `app/controllers`, not before them. `gen/mailboxes.rb` is what it was. A
+  controller can name a mailbox in its methods, but no longer in the class body.
+- To stop receiving mail, delete `app/mailboxes` with its tests and the other
+  uses above, and run `spin run gen`, which removes `gen/mailboxes.rb`, also when
+  `bin/gen.rb` no longer has the line. Remove that line before the package. The
+  table and the raw messages stay in the database until you delete them.
+
 ### From 0.6.1: testing
 
 - **`cybertrain test` runs under CRuby and compiles nothing.** The run it was

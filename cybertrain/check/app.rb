@@ -38,10 +38,10 @@ module Cybertrain
       # that of a file it cannot read.
       REFUSALS = [ArgumentError, SystemCallError,
                   Gen::ComponentScan::Error, Gen::HelperScan::Error, Gen::JobScan::Error,
-                  Gen::MailboxScan::Error, Gen::MailerScan::Error, Gen::ModelScan::Error, Gen::TaskScan::Error].freeze
+                  Gen::MailerScan::Error, Gen::ModelScan::Error, Gen::TaskScan::Error].freeze
 
       # What gen checks that no rule reads: gen-refused asks for each.
-      OTHER_DECLARATIONS = %i[view_requires adapter environments tasks jobs mailers mailboxes locales].freeze
+      OTHER_DECLARATIONS = %i[view_requires adapter environments tasks jobs mailers locales].freeze
 
       # The directories whose Ruby is the application's, gen/ not among them.
       RUBY_DIRS = %w[app lib config db bin test].freeze
@@ -299,7 +299,6 @@ module Cybertrain
           when :tasks then Gen::TaskScan.outputs(".")
           when :jobs then Gen::JobScan.scan_dir("./app/jobs")
           when :mailers then Gen::MailerScan.scan_dir("./app/mailers")
-          when :mailboxes then Gen::MailboxScan.scan_dir("./app/mailboxes")
           end
         end
       end

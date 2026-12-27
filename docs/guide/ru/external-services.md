@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 3da3398c8f8f2f80cb95647c066a92224e016f5549620ec6243b203c56ca7757
+source_sha256: 70327b1342ce050f9cafa30b35041171f4a7d3905ab926d31fb84df7b165957d
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -913,12 +913,23 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
 
 ## Получение электронной почты
 
+Приём почты — это пакет spin
+[cybertrain-mailbox](https://github.com/saeki-mototsune/cybertrain-mailbox).
+Добавьте его в приложение и запустите генераторы, которые он приносит:
+
 ```sh
+cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0
 cybertrain generate active_storage    # the raw messages are blobs
 cybertrain generate action_mailbox    # Rails' table, app/mailboxes/application_mailbox.rb
 cybertrain generate mailbox support
 cybertrain db migrate
 ```
+
+И `action_mailbox`, и `mailbox` добавляют в `bin/gen.rb` строку `require
+"cybertrain/generator/mailbox"`, с которой `spin run gen` записывает
+`gen/mailboxes.rb` по `app/mailboxes`. Если mailbox написаны вручную, добавьте
+эту строку сами, под `require "cybertrain/generator"`. Программам в `bin/`
+строка не нужна: `cybertrain/mailbox` подключает `gen/app.rb`.
 
 ```ruby
 # app/mailboxes/application_mailbox.rb
@@ -991,4 +1002,17 @@ assert inbound.delivered?
   письма остаются до удаления; `inbound_email.destroy` удаляет одно),
   around_processing и страниц conductor.
 
-Проектное решение: [docs/design.md](../design.md) D169 и D170.
+Чтобы прочитать письмо, которое попало в приложение другим путём, подключите
+`cybertrain/inbound_mail` и вызовите `Cybertrain::InboundMail.parse(bytes)`. Для
+этого тоже нужен пакет, но не строка в `bin/gen.rb`.
+
+Без этой строки gen останавливается и ничего не записывает, если находит файл
+Ruby в `app/mailboxes` или задачу, чей `retry_on` или `discard_on` называет
+`Cybertrain::InboundMail::TooLarge` или `Cybertrain::Mailbox::RoutingError`. В
+сообщении есть команда, которая добавляет пакет:
+
+```text
+app/mailboxes: needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+```
+
+Проектное решение: [docs/design.md](../design.md) D169, D170 и D268.
