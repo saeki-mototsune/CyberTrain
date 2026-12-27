@@ -10,4 +10,4 @@ ok   what a #{ } holds stays code; one over several lines is refused
 ok   a condition below its if or unless
 ok   a block after the arguments stays on its lines
 ok   the scan reads every macro over several lines, each at its first line
-12 tests, 202 assertions, 0 failures
+12 tests, 206 assertions, 0 failures

@@ -8,6 +8,9 @@
 # application's classes.
 
 class MdEntry
+  # MdStamped's class methods (app/models/concerns/md_stamped.rb:13)
+  def self.keep(entry) = MD_LOG << "kept #{entry.title}"
+
   # MdStamped (include MdStamped at app/models/md_entry.rb:2)
   model_concern_insert_at(0, "MdStamped")
   before_save :before_save_l5__md_stamped

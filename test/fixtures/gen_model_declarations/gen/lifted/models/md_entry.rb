@@ -33,12 +33,14 @@ class MdEntry
   after_update_commit :after_update_commit_l33__md_entry, if: [:loud, :after_update_commit_if_l33__md_entry]
 
 
-  after_destroy :after_destroy_l36__md_entry
-  after_destroy :after_destroy_l37__md_entry
+  # The concern gives the class `keep`, and Kernel every object `format`.
+  after_destroy { |entry| MD_LOG << format("%s!", entry.title); keep(entry) }
+  after_destroy :after_destroy_l38__md_entry
+  after_destroy :after_destroy_l39__md_entry
 
     before_destroy(if: :counted?) { |entry| MD_LOG << "goes #{entry.title}" }
 
-  before_destroy :before_destroy_l41__md_entry
+  before_destroy :before_destroy_l43__md_entry
 
   def self.mark = MD_LOG << "the class"
   def mark = MD_LOG << "marked #{title}"
@@ -148,18 +150,18 @@ class MdEntry
     stamp("updated")
   end
 
-  # app/models/md_entry.rb:36 (after_destroy)
-  def after_destroy_l36__md_entry
+  # app/models/md_entry.rb:38 (after_destroy)
+  def after_destroy_l38__md_entry
     log "gone"
   end
 
-  # app/models/md_entry.rb:37 (after_destroy)
-  def after_destroy_l37__md_entry
+  # app/models/md_entry.rb:39 (after_destroy)
+  def after_destroy_l39__md_entry
     log "gone"
   end
 
-  # app/models/md_entry.rb:41 (before_destroy)
-  def before_destroy_l41__md_entry
+  # app/models/md_entry.rb:43 (before_destroy)
+  def before_destroy_l43__md_entry
     mark
   end
 end

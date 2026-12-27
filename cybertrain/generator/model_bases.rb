@@ -168,6 +168,8 @@ module Cybertrain
           singleton = indent if code.start_with?("class << self") && !SourceText.one_line_block?(code)
           m = code.match(DEF)
           if m.nil?
+            # `delegate :a,` goes on below.
+            code = view.code_of(i - 1, view.statement_end(i - 1)) if code.match?(NAMES)
             named_on(code, "#{info.file}:#{i}", singleton >= 0).each { |d| out << d }
             next
           end
@@ -191,10 +193,24 @@ module Cybertrain
         # An option's name (`to:`) and its value are none.
         names = m[2].to_s.split(/\b[a-z_]+:\s/).first.to_s.scan(/:([A-Za-z_]\w*[?!=]?)/).map { |found| found[0].to_s }
         names = names.first(1) if macro == "alias_method" || macro == "define_method"
+        prefix = macro == "delegate" ? delegate_prefix(m[2].to_s) : ""
+        names = names.map { |name| "#{prefix}#{name}" }
         names.each do |name|
-          out << BaseDef.new(name, place, of_class, "#{macro} :#{name}")
+          written = "#{macro} :#{name.delete_prefix(prefix)}#{", prefix: #{prefix.delete_suffix("_")}" if prefix != ""}"
+          out << BaseDef.new(name, place, of_class, written)
         end
         out
+      end
+
+      # What `prefix:` among a delegate's arguments puts before each name:
+      # "owner_" for `to: :owner, prefix: true`.
+      def self.delegate_prefix(args)
+        m = args.match(/\bprefix:\s*:?(\w+)/)
+        return "" if m.nil? || m[1] == "false" || m[1] == "nil"
+        return "#{m[1]}_" unless m[1] == "true"
+
+        to = args.match(/\bto:\s*:?(\w+)/)
+        to.nil? ? "" : "#{to[1]}_"
       end
 
       # Whether base, or a class above it, includes the concern.

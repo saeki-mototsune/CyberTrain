@@ -33,6 +33,8 @@ class MdEntry
   after_update_commit if: [:loud, -> { slug == "two" }] do
     stamp("updated")
   end
+  # The concern gives the class `keep`, and Kernel every object `format`.
+  after_destroy { |entry| MD_LOG << format("%s!", entry.title); keep(entry) }
   after_destroy -> { log "gone" }
   after_destroy -> { log "gone" }
   with_options if: :counted? do

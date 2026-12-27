@@ -126,6 +126,10 @@ test "a block calls the record's method, not the class's of that name; one of wi
   assert_equal ["goes One", "marked One"], logged { saved_entry.destroy }.first(2)
 end
 
+test "a block with a parameter calls Kernel's methods and the class's, a concern's too" do
+  assert_equal ["goes One", "marked One", "One!", "kept One", "gone", "gone"], logged { saved_entry.destroy }
+end
+
 test "conditions that are lambdas, on a line, in an Array, in a rule's Hash and in with_options" do
   entry = saved_entry
   assert entry.valid?

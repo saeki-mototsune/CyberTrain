@@ -125,6 +125,9 @@ test "what a \#{ } holds stays code; one over several lines is refused" do
   assert_equal "app/models/post.rb:2: gen cannot put the literal that goes on below this line on one line; end a \#{ } " \
                "on the line it starts on, or write the value in a method",
                refusal("  scope :a, -> { where(\"b \#{[1,\n    2].sum}\") }\n")
+  ["\#{\n    1\n  }", "b \#{  \n    1}"].each do |text|
+    assert_includes refusal("  scope :a, -> { where(\"#{text}\") }\n"), "post.rb:2: gen cannot put the literal"
+  end
 end
 
 test "a condition below its if or unless" do

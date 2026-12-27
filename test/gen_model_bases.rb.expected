@@ -22,4 +22,4 @@ ok   class_methods with a method made some other way is refused
 ok   an included hook that opens the class and extends ClassMethods is taken apart
 ok   a hook that gen would lose a part of is refused
 ok   a line inside class << self gives the record no method
-24 tests, 103 assertions, 0 failures
+24 tests, 106 assertions, 0 failures

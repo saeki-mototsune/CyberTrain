@@ -445,9 +445,9 @@ class MdEntry < Cybertrain::Model
     when :after_save_l27__md_entry then after_save_l27__md_entry
     when :after_create_commit_l32__md_entry then after_create_commit_l32__md_entry
     when :after_update_commit_l33__md_entry then after_update_commit_l33__md_entry
-    when :after_destroy_l36__md_entry then after_destroy_l36__md_entry
-    when :after_destroy_l37__md_entry then after_destroy_l37__md_entry
-    when :before_destroy_l41__md_entry then before_destroy_l41__md_entry
+    when :after_destroy_l38__md_entry then after_destroy_l38__md_entry
+    when :after_destroy_l39__md_entry then after_destroy_l39__md_entry
+    when :before_destroy_l43__md_entry then before_destroy_l43__md_entry
     else super
     end
     nil

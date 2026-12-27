@@ -1,4 +1,6 @@
 require "cybertrain/test"
+require "fileutils"
+require "tmpdir"
 require "cybertrain/generator"
 require "cybertrain/schema"
 require "cybertrain/model/callback_chain"
@@ -77,6 +79,66 @@ test "a block with a parameter calls the class's methods, unless the record has 
                  lift_refusal("  def self.build(x) = x\n  #{code}\n  before_save { |post| build(post) }\n")
   end
   assert lifted("  def self.build(x) = x\n  def build = 1\n  before_save { |post| build(post); @a = 1 }\n").lift_changed?
+end
+
+# The blocks below run as the application loads them: the model's table is
+# posts, and `expire` is the class's.
+EXPIRE = "  def self.expire(x) = x\n"
+
+test "a block with a parameter may call Kernel's methods beside the class's" do
+  ["puts \"saving\"; expire(post)", "LOG << format(\"%s!\", post.title); expire(post)", "expire(post); p post", "warn \"x\"",
+   "sleep 0; order(:id)", "LOG << <<~T\n      \#{post.title} \#{expire(post)} \#{puts 1}\n    T\n"].each do |code|
+    refute lifted("#{EXPIRE}  after_save { |post| #{code} }\n").lift_changed?
+  end
+  # The record's own, when it has the name.
+  ["def format(x) = x", "attr_reader :format"].each do |code|
+    assert lifted("  #{code}\n  after_save { |post| format(post) }\n").lift_changed?
+  end
+end
+
+test "a block that needs the record and calls a method only the class has is refused" do
+  head = "app/models/post.rb:3: expire in this block (line 3) is a method of the class, and "
+  assert_equal "#{head}notify there is the record's; write post.notify, or write the class's name before expire",
+               lift_refusal("#{EXPIRE}  after_save { |post| notify(post); expire(post) }\n")
+  assert_equal "#{head}@seen there is the record's; write the class's name before expire",
+               lift_refusal("#{EXPIRE}  after_save { |post| expire(post); @seen = true }\n")
+  assert_equal "#{head}self there is the record's; write the class's name before expire",
+               lift_refusal("#{EXPIRE}  after_save { |post| expire(self) }\n")
+  assert_includes lift_refusal("#{EXPIRE}  after_save do |post|\n    expire(<<~T)\n      \#{live?}\n    T\n  end\n"),
+                  "app/models/post.rb:4: expire in this block (line 3) is a method of the class, and live? there is"
+  assert lifted("  after_save do |post|\n    LOG << <<~T\n      \#{live?}\n    T\n  end\n").lift_changed?
+end
+
+test "what class << self and a delegate with a prefix name" do
+  refute lifted("  class << self\n    attr_reader :bus\n  end\n  after_save { |post| bus.push(post) }\n").lift_changed?
+  delegate = "  delegate :expire,\n           to: :owner, prefix: "
+  refute lifted("#{EXPIRE}#{delegate}true\n  after_save { |post| expire(post) }\n").lift_changed?
+  assert_includes lift_refusal("  def self.owner_expire(x) = x\n#{delegate}true\n  after_save { |post| owner_expire(post) }\n"),
+                  "app/models/post.rb:5: owner_expire in this block"
+end
+
+# app/models with `files`, and post.rb of the one lifted.
+def lifted_among(files, body)
+  Dir.mktmpdir do |root|
+    FileUtils.mkdir_p("#{root}/app/models/concerns/post")
+    files.each { |name, source| File.write("#{root}/app/models/#{name}", source) }
+    return Cybertrain::Gen::ModelLift.lifted("#{root}/app/models/post.rb", body)
+  end
+end
+
+test "the names of concerns and of the classes above count too" do
+  post = "class Post < Base\n  include Expiry\n  after_save { |post| expire(post) }\nend\n"
+  concern = "module Expiry\n  extend ActiveSupport::Concern\n  class_methods do\n    def expire(x) = x\n  end\nend\n"
+  [{ "concerns/expiry.rb" => concern }, { "concerns/post/expiry.rb" => concern.sub("Expiry", "Post::Expiry") },
+   { "base.rb" => "class Base\n  def self.expire(x) = x\nend\n" },
+   { "base.rb" => "class Base\n  include Expiry\nend\n", "concerns/expiry.rb" => concern },
+   { "base.rb" => "class Base\n  extend Tools\nend\n", "concerns/tools.rb" => "module Tools\n  def expire(x) = x\nend\n" }]
+    .each { |files| refute lifted_among(files, post).lift_changed? }
+  assert lifted_among({ "base.rb" => "class Base\n  def expire(x) = x\nend\n" }, post).lift_changed?
+  message = assert_raises("ArgumentError") do
+    lifted_among({ "concerns/expiry.rb" => concern, "base.rb" => "class Base\n  def expire(x) = x\nend\n" }, post)
+  end
+  assert_includes message, "app/models/post.rb:3: expire in this block (line 3) is a method of the class and one of the record"
 end
 
 test "a column's name counts as the record's" do

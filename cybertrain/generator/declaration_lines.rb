@@ -458,9 +458,10 @@ module Cybertrain
       # line, the line end, and what the next line starts with.
       def literal_end(k, out)
         o = opener_token(k)
-        kind = kind_of(o)
         raw = @tokens.raw_chars
         text = raw[@tokens.to_of(k - 1), @tokens.from_of(k) - @tokens.to_of(k - 1)].join
+        # A `#{` that the line ends in is no literal gen reads.
+        kind = text.match?(/(?:\A|[^\\])\#\{\s*\z/) ? "" : kind_of(o)
         nxt = @tokens.from_of(k + 1)
         # A line of text alone holds no token but its end.
         lead = word(k + 1) == "\n" ? "" : raw[@tokens.to_of(k), nxt - @tokens.to_of(k)].join

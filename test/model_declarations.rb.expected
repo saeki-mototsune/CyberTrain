@@ -6,5 +6,6 @@ ok   scopes whose heredocs have a tag in quotes
 ok   callbacks with the record as self, in the order they are declared
 ok   the same closure declared twice runs twice
 ok   a block calls the record's method, not the class's of that name; one of with_options stays a block
+ok   a block with a parameter calls Kernel's methods and the class's, a concern's too
 ok   conditions that are lambdas, on a line, in an Array, in a rule's Hash and in with_options
-9 tests, 42 assertions, 0 failures
+10 tests, 43 assertions, 0 failures

@@ -9,6 +9,10 @@ module MdStamped
 
 
 
+
+
+
+
   def stamp(text)
     MD_LOG << "#{text} #{title}"
   end

@@ -150,6 +150,15 @@ test "so is one a line makes by name; one that hides nothing is not" do
   end
   assert_equal "none", refusal({ "application_record.rb" => "#{APPLICATION}  attr_accessor :a\n  alias_method :b, :a\nend\n",
                                  "post.rb" => POST })
+  # A delegate's prefix is part of the name.
+  ["prefix: true", "allow_nil: true, prefix: :owner"].each do |options|
+    line = "  delegate :title, :a,\n           to: :owner, #{options}\nend\n"
+    assert_equal "none", refusal({ "application_record.rb" => "#{APPLICATION}#{line}", "post.rb" => POST })
+  end
+  message = refusal({ "application_record.rb" => "#{APPLICATION}  delegate :name, to: :table, prefix: true\n" \
+                                                 "  def table = self.class\n  class << self\n    delegate :name, to: :x, prefix: :table\n" \
+                                                 "  end\nend\n", "post.rb" => POST })
+  assert_includes message, "application_record.rb:6: delegate :name, prefix: table: gen writes a method of this name into Post"
 end
 
 test "a class method with the name of a scope above is refused: a relation would call the scope" do
