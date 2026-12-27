@@ -1,5 +1,7 @@
 ok   a scope's lambda in every spelling, over several lines, with a default
 ok   a scope whose body answers nil is the relation it is called on
+ok   each query in a scope starts from the relation the scope is called on
+ok   a scope that finds nothing answers the relation as it was
 ok   a scope with next and return
 ok   a scope with keywords, a splat and options, and one that calls others
 ok   the scopes of a concern, of the class above and of an STI subclass read their own constants
@@ -12,4 +14,4 @@ ok   a context of the application's own runs its rules, its callbacks and no :cr
 ok   uniqueness in a scope of several columns
 ok   validate with a block that takes the record, and validators by Rails' names
 ok   a subclass has the rules above it and its own, with conditions and options of its own
-14 tests, 94 assertions, 0 failures
+16 tests, 106 assertions, 0 failures

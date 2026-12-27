@@ -1,6 +1,7 @@
 ok   a scope's lambda in every spelling
 ok   a scope's parameters are passed on by the class's method
 ok   a scope over several lines, with a body that may be nil or returns
+ok   each query a scope's body starts is of a copy of the relation
 ok   a scope reads the class's constants by their full names
 ok   a scope calls the class's methods
 ok   what a scope cannot be is refused by name
@@ -14,4 +15,4 @@ ok   an attribute's type and default
 ok   what a normalizes calls
 ok   an attribute declaration gen cannot read is refused with what to write
 ok   an attribute declaration is checked against the table
-16 tests, 154 assertions, 0 failures
+17 tests, 163 assertions, 0 failures

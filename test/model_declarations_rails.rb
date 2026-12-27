@@ -58,6 +58,24 @@ test "a scope whose body answers nil is the relation it is called on" do
   assert_equal 4, MrPost.mine?(nil).count
 end
 
+test "each query in a scope starts from the relation the scope is called on" do
+  assert_equal ["one", "ten"], titles(MrPost.cheap_or_named("ten"))
+  assert_equal ["one"], titles(MrPost.where("views < 100").cheap_or_named("ten"))
+  assert_equal ["one", "two", "ten"], titles(MrPost.either)
+  assert_equal ["one", "10%"], titles(MrPost.in_parts)
+  assert_equal ["two"], titles(MrPost.as_many_as("two"))
+  assert_equal ["two"], titles(MrPost.any_or_all("two"))
+  assert_equal 4, MrPost.any_or_all("none").count
+  assert_equal ["one", "two"], titles(MrPost.where("views < 100").any_or_all("ten"))
+end
+
+test "a scope that finds nothing answers the relation as it was" do
+  assert_equal 4, MrPost.named("none").count
+  assert_equal ["one", "two"], titles(MrPost.where("views < 100").unless_any("ten"))
+  assert_equal 0, MrPost.unless_any("ten").count
+  assert_equal ["two"], titles(MrPost.where(title: "two").unchanged)
+end
+
 test "a scope with next and return" do
   assert_equal [], titles(MrPost.searched(nil))
   assert_equal ["ten"], titles(MrPost.where(views: 1000).searched(""))

@@ -38,4 +38,17 @@ class MrPost < ApplicationRecord
   scope :mine?, proc { |views| views && where(views: views) }
   scope :everything, -> { }
   scope :small_pages, -> { limit(PAGE) }
+  scope :cheap_or_named, ->(title) { where("views < 10").or(where(title: title)) }
+  scope :either, -> { popular(1000).or(in_words) }
+  scope :in_parts, lambda {
+    low = where(views: 5)
+    high = where(views: 500)
+    both = low.or(high)
+    high.count == 1 ? both : low
+  }
+  scope :as_many_as, ->(title) { where(views: where(title: title).select(:views)) }
+  scope :any_or_all, ->(title) { where(title: title).exists? ? where(title: title) : self }
+  scope :named, ->(title) { find_by(title: title) }
+  scope :unless_any, ->(title) { where(title: title).exists? ? where(views: 0) : nil }
+  scope :unchanged, -> { all }
 end

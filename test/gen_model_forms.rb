@@ -45,15 +45,29 @@ end
 test "a scope over several lines, with a body that may be nil or returns" do
   lines = ["scope :by, ->(sort) do", "  case sort", "  when \"new\" then order(id: :desc)", "  when \"old\"",
            "    order(:id)", "  end", "end"]
-  assert_equal "  def by(sort) = ((case sort; when \"new\" then order(id: :desc); when \"old\"; order(:id); end) || self)\n",
+  assert_equal "  def by(sort) = ((case sort; when \"new\" then dup.order(id: :desc); when \"old\"; dup.order(:id); end) || self)\n",
                ModelForms.scope_text(lines)
-  assert_equal "  def by(a) = ((where(a: a) if a) || self)\n", ModelForms.scope_text(["scope :by, ->(a) { where(a: a) if a }"])
-  assert_equal "  def one = ((limit(1).first) || self)\n", ModelForms.scope_text(["scope :one, -> { limit(1).first }"])
-  assert_equal "  def by__scope(a, b: 1) = (return if a.nil?; where(a: a, b: b))\n" \
+  assert_equal "  def by(a) = ((dup.where(a: a) if a) || self)\n", ModelForms.scope_text(["scope :by, ->(a) { where(a: a) if a }"])
+  assert_equal "  def one = ((dup.limit(1).first) || self)\n", ModelForms.scope_text(["scope :one, -> { limit(1).first }"])
+  assert_equal "  def by__scope(a, b: 1) = (return if a.nil?; dup.where(a: a, b: b))\n" \
                "  def by(a, b: 1) = by__scope(a, b: b) || self\n",
                ModelForms.scope_text(["scope :by, lambda { |a, b: 1|", "  next if a.nil?", "", "  where(a: a, b: b)", "}"])
   assert_equal "  def by(a) = (where(a: a.map { |x| next 1 if x; 2 }))\n",
                ModelForms.scope_text(["scope :by, ->(a) { where(a: a.map { |x| next 1 if x; 2 }) }"])
+end
+
+test "each query a scope's body starts is of a copy of the relation" do
+  [["where(a: 1).or(where(b: 2))", "((dup.where(a: 1).or(dup.where(b: 2))) || self)"],
+   ["where(a: 1)", "(where(a: 1))"],
+   ["all", "(dup)"],
+   ["all.where(a: 1).limit(2)", "(dup.where(a: 1).limit(2))"],
+   ["merge(self)", "(dup.merge(dup))"],
+   ["puts(1); where(a: format(\"x\"), b: [Post.count])", "(puts(1); where(a: format(\"x\"), b: [Post.count]))"],
+   ["where(\"a\" => usual)", "(dup.where(\"a\" => dup.usual))"],
+   ["where(id: where(a: 1).select(:id))", "(dup.where(id: dup.where(a: 1).select(:id)))"],
+   ["x = where(a: 1); y = 2; x.or(where(b: y))", "((x = dup.where(a: 1); y = 2; x.dup.or(dup.where(b: y))) || self)"]].each do |body, code|
+    assert_equal "  def top = #{code}\n", ModelForms.scope_text(["scope :top, -> { #{body} }"])
+  end
 end
 
 test "a scope reads the class's constants by their full names" do
