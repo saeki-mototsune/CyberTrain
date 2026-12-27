@@ -313,8 +313,20 @@ test "silent: a value of the request that is an id, a value, a Hash of names, or
     "q = params[:q]\nq = \"title = 'x'\" if q\nArticle.where(q)", "q = params[:q]\nreturn unless QUERIES.include?(q)\nArticle.where(q)",
     "Article.where(params[:q]) if QUERIES.include?(params[:q])", "q = params[:q].to_s\nreturn if q != \"id > 1\"\nArticle.where(q)",
     "q = params[:q]\ncase q\nwhen \"id > 1\" then Article.where(q)\nend", "q = QUERIES[params[:q]]\nArticle.where(q)",
-    "q = QUERIES.fetch(params[:q])\nArticle.where(q)"
+    "q = QUERIES.fetch(params[:q])\nArticle.where(q)", "q = params[:q]\nArticle.where(q) if QUERIES[q]",
+    "Article.where(params[:q]) if QUERIES[params[:q].to_s]", "q = params[:q]\nreturn if q == \"\" || !QUERIES.include?(q)\nArticle.where(q)",
+    "q = params[:q]\ncase q\nwhen nil, \"\" then nil\nwhen \"id > 1\" then Article.where(q)\nend"
   ]).map(&:message)
+end
+
+test "a comparison with nothing sent allows any other text" do
+  lines = [
+    "q = params[:q]\nreturn if q == \"\"\nArticle.where(q)", "Article.where(params[:q]) if params[:q] != nil",
+    "q = params[:q]\nArticle.where(q) unless q.to_s == \"\"", "q = params[:q]\nArticle.where(q) if nil != q",
+    "q = params[:q]\nArticle.where(q) unless [nil, \"\"].include?(q)", "q = params[:q]\nreturn if q.eql?(\"\")\nArticle.where(q)",
+    "q = params[:q]\ncase q\nwhen nil, \"\" then nil\nelse Article.where(q)\nend"
+  ]
+  assert_equal lines.map { "where takes a String for SQL: the request can write any here" }, request_sql(lines).map(&:message)
 end
 
 # --- model-unassignable-key ------------------------------------------------------------------

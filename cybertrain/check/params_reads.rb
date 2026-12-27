@@ -284,7 +284,8 @@ module Cybertrain
       end
 
       # Notes whether a method compares one of the expressions, given as they
-      # are written.
+      # are written, or looks it up in a table of its own (`QUERIES[q]`). One
+      # with nil or "" only tells whether anything was sent.
       class Compared < Prism::Visitor
         # The methods that compare what they are called on, or are given.
         ASKING = %i[include? member? key? has_key? cover? === == != =~ !~ eql? equal? match match? in? any? all? none?
@@ -300,7 +301,11 @@ module Cybertrain
 
         def visit_call_node(node)
           given = [node.receiver, *node.arguments&.arguments]
-          @found ||= ASKING.include?(node.name) && given.any? { |each| asked?(each) }
+          @found ||= if node.name == :[]
+                       given.drop(1).any? { |each| asked?(each) }
+                     else
+                       ASKING.include?(node.name) && given.any? { |each| asked?(each) } && given.none? { |each| nothing?(each) }
+                     end
           super
         end
 
@@ -309,12 +314,27 @@ module Cybertrain
 
         SUBJECTS.each do |kind, part|
           define_method(:"visit_#{kind}_node") do |node|
-            @found ||= asked?(node.public_send(part))
+            @found ||= asked?(node.public_send(part)) && !only_nothing?(node)
             super(node)
           end
         end
 
         private
+
+        # nil, "", or a list of them.
+        def nothing?(node)
+          case node
+          when Prism::NilNode then true
+          when Prism::StringNode then node.unescaped.empty?
+          when Prism::ArrayNode then node.elements.all? { |each| nothing?(each) }
+          else false
+          end
+        end
+
+        # A `case` whose every `when` is for nothing sent.
+        def only_nothing?(node)
+          node.is_a?(Prism::CaseNode) && node.conditions.all? { |branch| branch.conditions.all? { |each| nothing?(each) } }
+        end
 
         # The expression, or a method without arguments called on it.
         def asked?(node)
