@@ -104,7 +104,7 @@ module Cybertrain
         # Accounts and permission
 
         gems %w[devise clearance sorcery authlogic rodauth-rails], :rewrite, :L,
-             "`cybertrain generate authentication`", auth
+             "the package `cybertrain-authentication`, then `cybertrain generate authentication`", auth
         gems %w[bcrypt], :rewrite, :S, "`Cybertrain::Password`; bcrypt digests still verify", auth
         gems %w[omniauth omniauth-rails_csrf_protection omniauth-oauth2 omniauth-google-oauth2 omniauth-github
                 omniauth_openid_connect doorkeeper oauth oauth2 devise-jwt], :unsupported, :L,
