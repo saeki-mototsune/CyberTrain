@@ -294,6 +294,8 @@ module Cybertrain
       def number(text)
         digits = text.delete(" ").delete("_")
         return LiteralValue.new(:integer, digits.to_i.to_s) if digits.match?(/\A-?(?:0|[1-9]\d*)\z/)
+        return LiteralValue.new(:integer, digits.delete_prefix("0x").to_i(16).to_s) if digits.match?(/\A0x\h+\z/)
+        return LiteralValue.new(:integer, digits.delete_prefix("0b").to_i(2).to_s) if digits.match?(/\A0b[01]+\z/)
         return LiteralValue.new(:float, digits) if digits.match?(/\A-?\d+\.\d+\z/)
 
         nil
@@ -424,20 +426,95 @@ module Cybertrain
       end
 
       # The token of `NAME = ` least far to the right (a nested class's own
-      # is further in), -1 for none.
+      # is further in), -1 for none, and for a constant whose value gen
+      # cannot tell: set twice or in a branch, or changed in place.
       def assignment(tokens, name)
         best = -1
         indent = 0
+        twice = false
         tokens.token_words.each_with_index do |w, k|
-          next unless w == name && tokens.word(k + 1) == "=" && tokens.starts_line?(k)
+          next unless w == name && tokens.word(k - 1) != "::"
+          return -1 if changed_at?(tokens, k) && !in_method?(tokens, k)
+          next unless tokens.word(k + 1) == "=" && tokens.starts_line?(k)
 
           at = tokens.indent_on(tokens.line_of(tokens.from_of(k)))
+          twice = true if best >= 0 && at == indent
           next if best >= 0 && at >= indent
 
           best = k
           indent = at
+          twice = false
         end
-        best
+        twice || (best >= 0 && !in_class_body?(tokens, best)) ? -1 : best
+      end
+
+      # The methods that change their receiver, beside those with a `!`.
+      CHANGERS = %w[push append unshift prepend insert concat pop shift delete delete_at delete_if keep_if
+                    clear replace fill store update compare_by_identity force_encoding].freeze
+
+      # Whether the calls on the constant at token k change it, or what it
+      # holds: `KINDS << :a`, `KINDS.reverse!`, `KINDS.each { |x| x.upcase! }`.
+      def changed_at?(tokens, k)
+        i = k + 1
+        while i < tokens.token_words.size
+          w = tokens.word(i)
+          return true if w == "<<"
+
+          close = tokens.close_of(i)
+          if w == "[" && tokens.joined?(i - 1) && close > i
+            return true if tokens.word(close + 1) == "=" || tokens.word(close + 1) == "||="
+          elsif (w == "(" && tokens.joined?(i - 1)) || w == "{" || w == "do"
+            return false if close < i
+            return true if changes_item?(tokens, i, close)
+          elsif w == "." || w == "&."
+            return true if changer?(tokens.word(i + 1))
+            return false if %w[dup clone].include?(tokens.word(i + 1))
+
+            i += 2
+            next
+          else
+            return false
+          end
+          i = close + 1
+        end
+        false
+      end
+
+      def changer?(word) = CHANGERS.include?(word) || (word.size > 1 && word.end_with?("!"))
+
+      # Whether the block or the `(&:upcase!)` between the tokens changes what
+      # it is given.
+      def changes_item?(tokens, open, close)
+        item = tokens.word(open + 1) == "|" ? tokens.word(open + 2) : ""
+        (open + 2...close).any? do |n|
+          before = tokens.word(n - 1)
+          given = (before == ":" && tokens.word(n - 2) == "&") ||
+                  (item != "" && before == "." && tokens.word(n - 2) == item)
+          given && changer?(tokens.word(n))
+        end
+      end
+
+      # The innermost of what is open at token k, -1 for nothing.
+      def opener_around(tokens, k)
+        i = k - 1
+        i -= 1 while i >= 0 && tokens.close_of(i) < k
+        i
+      end
+
+      def in_class_body?(tokens, k)
+        i = opener_around(tokens, k)
+        i < 0 || %w[class module].include?(tokens.word(i)) || tokens.word(i - 1) == "included"
+      end
+
+      # Whether token k is in a method, which runs after the class body.
+      def in_method?(tokens, k)
+        i = opener_around(tokens, k)
+        i = opener_around(tokens, i) while i >= 0 && tokens.word(i) != "def"
+        return true if i >= 0
+
+        from = k
+        from -= 1 until tokens.starts_line?(from) || tokens.word(from) == ";"
+        tokens.word(from) == "def"
       end
     end
   end

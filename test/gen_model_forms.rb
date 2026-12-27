@@ -116,8 +116,26 @@ test "an enum's labels are what gen can compute from the text" do
   assert_equal "a=0 b=1 c=2", labels.call(["A = %i[a b].freeze", "B = [*A, :c]", "enum :x, B"])
   assert_equal "a=1 b=2000", labels.call(["A = { a: 1 }", "enum :x, { **A, b: 2_000 }"])
   assert_equal "a=1 b=2", labels.call(["enum :x, a: 1, b: 2"])
+  assert_equal "a=16 b=5", labels.call(["enum :x, a: 0x10, b: 0b101"])
   assert_equal "a=0 b=1", labels.call(["enum x: [:a, :b], _prefix: true, _default: :b"])
   assert_equal "ios=\"iOS\"", labels.call(["NAMES = {", "  ios: \"iOS\", # the phone", "}.freeze", "enum :x, NAMES"])
+end
+
+test "a constant whose value gen cannot tell from its first assignment is no enum's" do
+  why = "enum :x: gen needs the labels and the options when it writes the methods, and cannot tell what K is; write them " \
+        "out, or in a constant of the class"
+  [["K = %i[a b]", "K = %i[b a]"], ["if true", "  K = %i[a b]", "end"], ["K = %i[a b]", "K.reverse!"], ["K = %i[a b]", "K << :c"],
+   ["K = { a: 1 }", "K[:b] = 2"], ["K = %w[a b]", "K.each(&:upcase!)"],
+   ["K = %w[a b]", "K.each { |k| k.upcase! }"], ["K = %w[a b]", "K.first << \"c\""]].each do |lines|
+    msg = assert_raises("ModelScan::Error") { ModelForms.scan(lines + ["enum :x, K"]) }
+    assert_equal "app/models/post.rb:#{lines.size + 2}: #{why}", msg
+  end
+  # Read, or changed when the enum has been declared.
+  [["K = %i[a b].freeze", "K.each { |k| attr_accessor k }"], ["K = %i[a b]", "def self.add(k) = K << k"],
+   ["class Other", "  K = %i[z]", "end", "K = %i[a b]"], ["K = %i[a b]", "def add(k)", "  K.push(k)", "end"],
+   ["K = %i[a b]", "FIRST = K[0]", "ALL = K.map(&:to_s)", "MORE = K.dup.push(:c)"]].each do |lines|
+    assert_equal ["a", "b"], ModelForms.scan(lines + ["enum :x, K"]).enums.last.enum_labels
+  end
 end
 
 test "an enum gen cannot tell the labels of is refused" do
@@ -152,7 +170,7 @@ test "a rule's older spelling is read as a validates" do
 end
 
 test "what a rule calls by its name" do
-  assert_equal ["value:kinds", "value:low"],
+  assert_equal ["number:a", "value:kinds", "value:low"],
                rule_calls(["validates :a, inclusion: { in: :kinds }, numericality: { greater_than: :low, less_than: 3 }"])
   assert_equal ["value:top"], rule_calls(["validates_length_of :a, maximum: :top, message: :too_much"])
   assert_equal ["scopes:"], rule_calls(["validates :a, uniqueness: { scope: %i[b c] }"])
