@@ -88,6 +88,9 @@ module Cybertrain
     # @return [String]
     # @api public
     def remote_ip = client_ip
+
+    # {#client_ip}, by Rails' name.
+    # @api public
     def ip = client_ip
 
     # Whether the client is this machine: the peer and {#remote_ip} are both
@@ -107,6 +110,9 @@ module Cybertrain
     # @return [String, nil] the Referer header
     # @api public
     def referer = header("referer")
+
+    # {#referer}, by its other spelling.
+    # @api public
     def referrer = header("referer")
 
     # @return [String, nil] the Origin header
@@ -118,6 +124,9 @@ module Cybertrain
     # @return [Boolean]
     # @api public
     def xhr? = header("x-requested-with").to_s.downcase.include?("xmlhttprequest")
+
+    # {#xhr?}, by its long name.
+    # @api public
     def xml_http_request? = xhr?
 
     # {#method} under Rails' name: `"PATCH"` for a form's `_method`.
@@ -142,6 +151,8 @@ module Cybertrain
       end
     end
 
+    # {#method_symbol}, by its other name.
+    # @api public
     def request_method_symbol = method_symbol
 
     # {#request_id} under Rails' other name.

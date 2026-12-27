@@ -269,7 +269,13 @@ module Cybertrain
     # @return [Boolean] {#key?}, by its other names
     # @api public
     def has_key?(key) = key?(key)
+
+    # {#key?}, by its other name.
+    # @api public
     def include?(key) = key?(key)
+
+    # {#key?}, by its other name.
+    # @api public
     def member?(key) = key?(key)
 
     # The names at this level: the Strings' first, then the lists', the

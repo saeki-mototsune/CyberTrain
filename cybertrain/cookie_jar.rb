@@ -147,6 +147,9 @@ module Cybertrain
     # @return [Boolean]
     # @api public
     def key?(name) = @cookies.key?(Key.string_of(name))
+
+    # {#key?}, by its other name.
+    # @api public
     def has_key?(name) = key?(name)
 
     # @yieldparam name [String]
@@ -166,6 +169,9 @@ module Cybertrain
     # @return [Hash{String => String}] a copy, the values as sent
     # @api public
     def to_h = @cookies.dup
+
+    # {#to_h}, by its other name.
+    # @api public
     def to_hash = to_h
 
     # Writes the cookie (see the class comment for the Hash form).

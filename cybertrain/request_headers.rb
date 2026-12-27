@@ -73,8 +73,17 @@ module Cybertrain
     # @return [Boolean]
     # @api public
     def key?(name) = !self[name].nil?
+
+    # {#key?}, by its other name.
+    # @api public
     def has_key?(name) = key?(name)
+
+    # {#key?}, by its other name.
+    # @api public
     def include?(name) = key?(name)
+
+    # {#key?}, by its other name.
+    # @api public
     def member?(name) = key?(name)
 
     # Removes the header, in any spelling.
@@ -102,10 +111,15 @@ module Cybertrain
       self
     end
 
+    # {#each}, by its other name.
+    # @yield [name, value]
+    # @api public
     def each_pair
       each { |name, value| yield(name, value) }
     end
 
+    # @yield [name]
+    # @api public
     def each_key
       @raw.keys.each { |name| yield(name) }
       self
@@ -114,9 +128,21 @@ module Cybertrain
     # @return [Array<String>]
     # @api public
     def keys = @raw.keys
+
+    # @return [Array<String>]
+    # @api public
     def values = @raw.values
+
+    # @return [Integer]
+    # @api public
     def size = @raw.size
+
+    # {#size}, by its other name.
+    # @api public
     def length = @raw.size
+
+    # @return [Boolean]
+    # @api public
     def empty? = @raw.empty?
 
     # The headers the block takes, as a Hash.
@@ -128,12 +154,13 @@ module Cybertrain
       out
     end
 
-    def filter
-      out = RequestHeaders.no_headers
-      each { |name, value| out[name] = value if yield(name, value) }
-      out
-    end
+    # {#select}, by its other name.
+    # @api public
+    def filter(&block) = select(&block)
 
+    # The headers the block does not take, as a Hash.
+    # @return [Hash{String => String}]
+    # @api public
     def reject
       out = RequestHeaders.no_headers
       each { |name, value| out[name] = value unless yield(name, value) }
@@ -148,6 +175,8 @@ module Cybertrain
       out
     end
 
+    # {#to_h}, by its other name.
+    # @api public
     def to_hash = to_h
     def inspect = to_h.inspect
 
@@ -279,7 +308,13 @@ module Cybertrain
     # @return [Boolean]
     # @api public
     def key?(key) = !self[key].nil?
+
+    # {#key?}, by its other name.
+    # @api public
     def has_key?(key) = key?(key)
+
+    # {#key?}, by its other name.
+    # @api public
     def include?(key) = key?(key)
 
     # @return [Hash{String => String}] a copy
@@ -301,8 +336,13 @@ module Cybertrain
       out
     end
 
+    # The names {#to_h} has.
+    # @return [Array<String>]
+    # @api public
     def keys = to_h.keys
 
+    # @yield [name, value]
+    # @api public
     def each
       to_h.each { |key, value| yield(key, value) }
       self

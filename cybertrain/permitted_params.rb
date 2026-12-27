@@ -122,8 +122,17 @@ module Cybertrain
     # @return [Boolean]
     # @api public
     def key?(key) = super(Key.string_of(key))
+
+    # {#key?}, by its other name.
+    # @api public
     def has_key?(key) = key?(key)
+
+    # {#key?}, by its other name.
+    # @api public
     def include?(key) = key?(key)
+
+    # {#key?}, by its other name.
+    # @api public
     def member?(key) = key?(key)
 
     # The names, a list a query refuses as SQL text, as it does {Params#keys}:
@@ -192,13 +201,7 @@ module Cybertrain
 
     # {#merge!}, by its other name.
     # @api public
-    def update(other)
-      PermittedParams.pairs_of(other).each do |k, v|
-        name = Key.string_of(k)
-        self[name] = block_given? && key?(name) ? yield(name, self[name], v) : v
-      end
-      self
-    end
+    def update(other, &block) = merge!(other, &block)
 
     # {#[]=}, answering the value.
     # @api public
@@ -278,11 +281,7 @@ module Cybertrain
 
     # {#select}, by its other name.
     # @api public
-    def filter
-      out = PermittedParams.fresh
-      each { |k, v| out[k] = v if yield(k, v) }
-      out
-    end
+    def filter(&block) = select(&block)
 
     # A copy without the pairs the block answers true for.
     # @return [PermittedParams]
@@ -377,6 +376,8 @@ module Cybertrain
       out
     end
 
+    # A copy, as {#to_h}: everything here is permitted.
+    # @api public
     def to_unsafe_h = dup
 
     # Always true: only permitted values are in it.

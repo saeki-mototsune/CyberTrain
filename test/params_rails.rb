@@ -239,6 +239,7 @@ test "every other method that takes or gives a key takes a Symbol for a String" 
   assert_nil h.assoc(:z)
   assert_equal "9", h.store(:a, "9")
   h.update(b: "8", d: "4")
+  assert_equal "8+0", h.dup.update(b: "0") { |_k, old, new| "#{old}+#{new}" }[:b]
   assert_equal ["a", "b", "c", "d"], h.keys
   assert_equal "9 8", "#{h["a"]} #{h["b"]}"
   h.reverse_merge!(a: "no", e: "5")
@@ -862,6 +863,20 @@ test "an action that finds a record by a list has an Array, whose next call is a
   assert_equal "404 Not Found", answer(:titled, "id[]=0")
   assert_equal "404 Not Found", answer(:titled, "id[x]=#{post.id}")
   assert_equal "200 Mine", answer(:titled, "id=#{post.id}")
+end
+
+test "a level or records in a path helper's option raise as a Hash does; a list is `q[]=`" do
+  p = sent("q[a]=1&r[][a]=1&l[]=x&l[]=y")
+  said = "path helper option :q must be a String, Symbol, number, boolean or Array (got Hash)"
+  [p[:q], p[:r], p.permit(q: [:a])[:q], { "a" => 1 }, [{ "a" => 1 }]].each do |value|
+    msg = begin
+      Cybertrain::Gen.with_options("/posts", { q: value })
+    rescue ArgumentError => e
+      e.message
+    end
+    assert_equal said, msg
+  end
+  assert_equal "/posts?q%5B%5D=x&q%5B%5D=y", Cybertrain::Gen.with_options("/posts", { q: p[:l] })
 end
 
 test "permitted parameters go into a path helper and into render json:" do

@@ -88,12 +88,17 @@ module Cybertrain
       out
     end
 
+    # {#to_h}, by its other name.
+    # @api public
     def to_hash = to_h
 
     # `flash[:notice]` and `flash[:alert]`, by name.
     # @return [String, nil]
     # @api public
     def notice = self[:notice]
+
+    # The message under `:alert`.
+    # @api public
     def alert = self[:alert]
 
     # Queues the message as `flash[:notice] = message` does; nil queues none.
@@ -102,6 +107,8 @@ module Cybertrain
       self[:notice] = message unless message.nil?
     end
 
+    # Sets the message under `:alert`.
+    # @api public
     def alert=(message)
       self[:alert] = message unless message.nil?
     end
@@ -248,6 +255,9 @@ module Cybertrain
     # @return [String, nil]
     # @api public
     def notice = @flash[:notice]
+
+    # The message under `:alert`.
+    # @api public
     def alert = @flash[:alert]
 
     # @api public
@@ -255,6 +265,8 @@ module Cybertrain
       @flash.show_now(:notice, message)
     end
 
+    # Sets the message under `:alert`.
+    # @api public
     def alert=(message)
       @flash.show_now(:alert, message)
     end

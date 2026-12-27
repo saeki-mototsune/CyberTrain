@@ -203,7 +203,12 @@ module Cybertrain
       @data.key?(Key.string_of(key))
     end
 
+    # {#key?}, by its other name.
+    # @api public
     def has_key?(key) = key?(key)
+
+    # {#key?}, by its other name.
+    # @api public
     def include?(key) = key?(key)
 
     # Stores every pair of a Hash.
@@ -223,6 +228,8 @@ module Cybertrain
       self
     end
 
+    # {#update}, by its other name.
+    # @api public
     def merge!(pairs) = update(pairs)
 
     # @return [Array<String>]
@@ -282,6 +289,8 @@ module Cybertrain
       @data.reject { |_, v| v.nil? }
     end
 
+    # {#to_h}, by its other name.
+    # @api public
     def to_hash = to_h
 
     # Whether the cookie must be written: something was stored or removed, or

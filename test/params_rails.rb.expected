@@ -37,5 +37,6 @@ ok   a list of the request is an Array wherever an application uses one
 ok   params[:controller] and params[:action] name the action, whatever the client sends
 ok   a wrong kind in an action: 400 through expect, 500 for a String read as a level, as Rails
 ok   an action that finds a record by a list has an Array, whose next call is a 500 as in Rails
+ok   a level or records in a path helper's option raise as a Hash does; a list is `q[]=`
 ok   permitted parameters go into a path helper and into render json:
-40 tests, 1433 assertions, 0 failures
+41 tests, 1440 assertions, 0 failures

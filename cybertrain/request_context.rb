@@ -35,6 +35,8 @@ module Cybertrain
       out
     end
 
+    # {#query_parameters}, by its other name.
+    # @api public
     def GET = query_parameters
 
     # The body's parameters alone (a form's, a form's with files, or a JSON
@@ -50,6 +52,8 @@ module Cybertrain
       out
     end
 
+    # {#request_parameters}, by its other name.
+    # @api public
     def POST = request_parameters
 
     # The segments of the path that the route names (`id` of
@@ -67,8 +71,10 @@ module Cybertrain
       out
     end
 
-    # The parameters with the value of every name in
-    # Config#filter_parameters replaced by "[FILTERED]", for a log line.
+    # The parameters with "[FILTERED]" in place of every value, at any level,
+    # whose name contains one of Config#filter_parameters
+    # ({ParameterFilter}: `password` hides `new_password` too), for a log
+    # line.
     # @example
     #   Cybertrain::Logger.info(request.filtered_parameters.inspect)
     # @return [Params] a copy
@@ -91,6 +97,8 @@ module Cybertrain
       out
     end
 
+    # The value, its levels filtered. A list the request sent holds records
+    # alone or none, so its first item says which.
     def self.filtered_value(value)
       case value
       when Params then Request.filtered_copy(value)
