@@ -5,7 +5,9 @@ module Cybertrain
     # shape of one source line, and writing a class inside its enclosing
     # modules.
     module SourceText
-      # Sorted "<dir>/<rel>.rb" paths under dir ([] when dir is missing).
+      # Sorted "<dir>/<rel>.rb" paths under dir ([] when dir is missing). An
+      # editor's lock (Emacs's `.#post.rb`, a link to nothing) is none; any
+      # other link to nothing is listed, for its reader to stop at.
       def self.ruby_files(dir)
         files = []
         return files unless File.directory?(dir)
@@ -15,7 +17,7 @@ module Cybertrain
           if File.directory?(path)
             ruby_files(path).each { |f| files << f }
           elsif entry.end_with?(".rb")
-            files << path
+            files << path if !entry.start_with?(".") || File.file?(path)
           end
         end
         files.sort

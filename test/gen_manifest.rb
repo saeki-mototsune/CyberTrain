@@ -300,6 +300,29 @@ test "a controller with closures is loaded from a copy; the copy goes when they 
   FileTree.remove(root)
 end
 
+test "an editor's lock, a link to nothing, stops gen beside neither a lifted controller nor a concern" do
+  lifted = "class PostsController < Cybertrain::Controller\n  before_action { load }\n  def load = 1\nend\n"
+  { "posts_controller.rb" => lifted, "concerns/gate.rb" => "module Gate\n  extend ActiveSupport::Concern\nend\n" }.each do |file, source|
+    root = Dir.mktmpdir("cybertrain-locks")
+    ["config", "lib", "app/controllers/concerns", "app/helpers", "app/jobs", "app/models"].each do |dir|
+      Cybertrain::Gen::SourceText.make_dirs("#{root}/#{dir}")
+    end
+    draw_routes
+    File.write("#{root}/app/controllers/#{file}", source)
+    File.write("#{root}/app/jobs/note_job.rb", "class NoteJob < Cybertrain::Job::Base\n  def perform(args)\n  end\nend\n")
+    assert_equal 0, Cybertrain::Gen::Runner.run(root, [])
+    app = File.read("#{root}/gen/app.rb")
+    ["config/.#routes.rb", "lib/.#late.rb", "app/controllers/.##{file.delete_prefix("concerns/")}", "app/helpers/.#words_helper.rb",
+     "app/jobs/.#note_job.rb", "app/models/.#post.rb"].each { |lock| File.symlink("someone@host.1234:1", "#{root}/#{lock}") }
+    # Any other link to nothing where only the require_relative lines are read.
+    File.symlink("/nowhere/x.rb", "#{root}/config/gone.rb")
+    assert_equal 0, Cybertrain::Gen::Runner.run(root, ["--check"])
+    assert_equal 0, Cybertrain::Gen::Runner.run(root, [])
+    assert_equal app, File.read("#{root}/gen/app.rb")
+    FileTree.remove(root)
+  end
+end
+
 Cybertrain::Test.run!
 
 # cybertrain-test: standalone -- the gen runner writes files for every model the program defines, other tests' included (D143)
