@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 4a11f4fb10596a6013d2475c079fa29cc757e08777214479608ca82b1593d10c
+source_sha256: c961f304e464586d6f084f5f3bb4a3a8b14a12cf3c12b84faf97540042fade51
 ---
 # 升级
 
@@ -260,6 +260,7 @@ require "cybertrain/agent"
   ```
 
   遇到旧的写法，gen 会停下并说明。如果应用把 `session` 交给另一个对象、用计算出来的键保存，或调用 `session.update`，gen 无法判断，也不会提示：这时请自己写上 `.to_s`。
+- **把会话的值与文本比较的防护，现在会放行所有人。** 在 `session[:locked] = true` 之后，`head :forbidden if session[:locked] == "true"` 不再拦住任何人，`["true", "1"].include?(session[:locked])` 和 `case session[:locked]` 的 `when "true"` 也一样：值是 `true`，不是 String。gen 不会在这些行停下；`cybertrain check` 会发出警告（`session-value-text`）。请写 `session[:locked].to_s == "true"`，它也能正确读取旧的会话。
 - **0.6 的会话仍然能打开，其中保存的是 String。** 所以 0.6 的 `session[:admin] = false` 是 String `"false"`，会被当作真。请用 `== true` 比较，或更换 `secret_key_base`，后者会让所有人退出登录。回退到 0.6 之后，每个值又会读作 String。
 - **`session[:x] = nil` 读出来是 nil**，而不是 `""`。需要 String 的地方请写 `session[:x].to_s`。
 - **`request.format` 是对象**，不是 Symbol。`request.format == :json` 和 `respond_to` 与以前一样有效。在 `when :json` 之前请写 `case request.format.to_sym`；在测试中比较它，或在列表或 Hash 中查找它时，请加上 `.to_sym`。`"#{request.format}"` 现在是 MIME 类型 `"application/json"`。对未注册的扩展名，以前格式是 `:unknown`，现在 `to_sym` 是 nil。
@@ -270,7 +271,7 @@ require "cybertrain/agent"
 - **请求为 `user=x` 时，`params.require(:user).permit(:name)` 是 500**，与 Rails 一样；以前是 400。想要 400 请写 `params.expect(user: [:name])`。对 `require` 和 `expect` 来说，只含空白的值视为不存在。
 - **请求中的列表不是 SQL**：`where(params[:ids])` 会抛出异常。请写明列名，`where(id: params[:ids])`。`params[:ids]` 是 Array，但它的 `class` 不是，所以请用 `is_a?(Array)` 代替 `.class == Array`。
 - **`params[:x]` 可能是列表、一层或文件**，不论名称是什么；以前这三种都是 nil。对 `?id[]=1`，`Article.find(params[:id])` 返回 Array；对 `password[]=x`，`params[:password].to_s` 是 `["x"]`，不再是 `""`。`params.expect(:id)` 在这种情况下返回 400。允许什么都不发送的地方，请写 `params.permit(:password)[:password].to_s`：`permit` 会去掉列表和层。表单中的文件以前只能由 `params.upload(:avatar)` 得到，现在 `params[:avatar]` 也是它。
-- `params[:controller]` 和 `params[:action]` 现在已被设置，所以看不到请求中同名的参数。
+- `params[:controller]` 和 `params[:action]` 现在已被设置，所以看不到请求中同名的参数。因此在动作里 `params.empty?` 总是 false：请查询您要的那个名称，如 `params[:q].nil?`。
 - `notice`、`alert` 和 `reset_session` 现在是每个控制器的方法。如果你自己的方法或动作用了其中的名称，它会取代框架的方法：两者都要用时请改名。在模板中，你自己的辅助方法或局部变量优先。
 
 ### 从 0.6.1：环境

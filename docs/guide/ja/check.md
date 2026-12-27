@@ -1,5 +1,5 @@
 ---
-source_sha256: f7367240e44b3363f5513057b674bdea4715e9504f932e9933c4e0968befb571
+source_sha256: 4adf79c6fa9c466941943d6bb86ed128934e68c941d227b67d6f26aecadeaeaf
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -275,7 +275,7 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 
 値をそのまま渡した `User.find_by(params.expect(:name))` では、クライアントが書いた SQL テキストになり、`User.create(params.expect(:name))` は例外を出します。gen はどちらも拒否します。`query-request-sql` と `params-name-on-value` は、ローカル変数（`name = params.expect(:name)` の後の `User.find_by(name)`）と、その呼び出しだけのメソッドもたどります。カラムの名前を書いてください：`User.find_by(name: name)`。
 
-`request.format` はオブジェクトで、そのテキストは MIME タイプです。`"export.#{request.format}"` は `application/json` で終わり、`kind = request.format` の後では `when :json` も `%i[json xml].include?(kind)` も一致しません。`request.format.to_sym` と書いてください。ヘッダー、`content_type:`、ログの行、エラーのメッセージのように MIME タイプを意図している場所では、`request-format-symbol` は何も報告しません。セッションの値は保存したときの型を保つので、`session[:admin] = true` の後の `session[:admin] == "true"` は false で、`session[:user_id] = user.id` の後の `session[:user_id] == params[:id]` も false です。`session-value-text` は、その名前に保存しているすべての場所と照らし合わせ、どこもテキストを保存していれば何も報告しません。どちらも、確実にわかる場合は、検査より先に gen が止まります。
+`request.format` はオブジェクトで、そのテキストは MIME タイプです。`"export.#{request.format}"` は `application/json` で終わり、`kind = request.format` の後では `when :json` も `%i[json xml].include?(kind)` も一致しません。`request.format.to_sym` と書いてください。ヘッダー、`content_type:`、ログの行、エラーのメッセージのように MIME タイプを意図している場所では、`request-format-symbol` は何も報告しません。セッションの値は保存したときの型を保つので、`session[:admin] = true` の後の `session[:admin] == "true"` は false で、`session[:user_id] = user.id` の後の `session[:user_id] == params[:id]` も false です。`["true", "1"].include?(session[:admin])` と、`case session[:admin]` の `when "true"` も、同じように一致しません。`session-value-text` は、その名前に保存しているすべての場所と照らし合わせ、どこもテキストを保存していれば何も報告しません。どちらも、確実にわかる場合は、検査より先に gen が止まります。
 
 ### 何の働きもしない名前
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: f7367240e44b3363f5513057b674bdea4715e9504f932e9933c4e0968befb571
+source_sha256: 4adf79c6fa9c466941943d6bb86ed128934e68c941d227b67d6f26aecadeaeaf
 description: "cybertrain check за секунду и без компиляции находит отсутствующие партиалы, хелперы, маршруты, действия, столбцы, методы и переводы и предупреждает о медленных запросах, недостающих индексах и отброшенных полях форм: все правила, JSON, по которому исправляет программа или ИИ-агент, и то, чего проверка не доказывает."
 ---
 # Проверка приложения
@@ -275,7 +275,7 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 
 Если передать значение целиком, `User.find_by(params.expect(:name))`, оно станет текстом SQL, который написал клиент, а `User.create(params.expect(:name))` вызовет ошибку. gen отклоняет и то и другое. `query-request-sql` и `params-name-on-value` следят и за локальной переменной (`name = params.expect(:name)`, затем `User.find_by(name)`), и за методом, состоящим из одного этого вызова. Называйте столбец: `User.find_by(name: name)`.
 
-`request.format` — это объект, и его текст — тип MIME: `"export.#{request.format}"` заканчивается на `application/json`, а после `kind = request.format` его не находят ни `when :json`, ни `%i[json xml].include?(kind)`. Пишите `request.format.to_sym`. `request-format-symbol` молчит там, где имеется в виду тип MIME: в заголовке, в `content_type:`, в строке журнала или в сообщении ошибки. Значение сессии сохраняет тип, с которым его записали, поэтому `session[:admin] == "true"` ложно после `session[:admin] = true`, а `session[:user_id] == params[:id]` — после `session[:user_id] = user.id`. `session-value-text` сверяется со всеми местами, где записывается это имя, и молчит, если везде записан текст. Там, где в том или другом можно быть уверенным, gen останавливается раньше проверки.
+`request.format` — это объект, и его текст — тип MIME: `"export.#{request.format}"` заканчивается на `application/json`, а после `kind = request.format` его не находят ни `when :json`, ни `%i[json xml].include?(kind)`. Пишите `request.format.to_sym`. `request-format-symbol` молчит там, где имеется в виду тип MIME: в заголовке, в `content_type:`, в строке журнала или в сообщении ошибки. Значение сессии сохраняет тип, с которым его записали, поэтому `session[:admin] == "true"` ложно после `session[:admin] = true`, а `session[:user_id] == params[:id]` — после `session[:user_id] = user.id`. Так же её не находят `["true", "1"].include?(session[:admin])` и `case session[:admin]` с `when "true"`. `session-value-text` сверяется со всеми местами, где записывается это имя, и молчит, если везде записан текст. Там, где в том или другом можно быть уверенным, gen останавливается раньше проверки.
 
 ### Имена, которые ничего не делают
 

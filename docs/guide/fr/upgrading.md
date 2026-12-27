@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 4a11f4fb10596a6013d2475c079fa29cc757e08777214479608ca82b1593d10c
+source_sha256: c961f304e464586d6f084f5f3bb4a3a8b14a12cf3c12b84faf97540042fade51
 ---
 # Mise à jour
 
@@ -284,6 +284,7 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
   ```
 
   gen s’arrête sur les anciennes lignes et le dit. Il ne peut pas le savoir, et ne dit rien, quand l’application passe `session` à un autre objet, stocke sous une clé calculée ou appelle `session.update`&nbsp;: écrivez alors le `.to_s` vous-même.
+- **Une garde qui compare une valeur de session à un texte laisse maintenant passer tout le monde.** Après `session[:locked] = true`, `head :forbidden if session[:locked] == "true"` n’arrête plus personne, pas plus que `["true", "1"].include?(session[:locked])` ni `case session[:locked]` avec `when "true"`&nbsp;: la valeur est `true`, pas une String. gen ne s’arrête pas sur ces lignes&nbsp;; `cybertrain check` avertit (`session-value-text`). Écrivez `session[:locked].to_s == "true"`, qui lit aussi une ancienne session.
 - **Une session de 0.6 s’ouvre encore, avec les Strings qu’elle contient.** Le `session[:admin] = false` de 0.6 est donc la String `"false"`, qui compte comme vraie. Comparez avec `== true`, ou changez `secret_key_base`, ce qui déconnecte tout le monde. Après un retour à 0.6, chaque valeur se relit de nouveau comme une String.
 - **`session[:x] = nil` se relit nil**, et non `""`. Écrivez `session[:x].to_s` là où l’on attend une String.
 - **`request.format` est un objet**, pas un Symbol. `request.format == :json` et `respond_to` marchent comme avant. Écrivez `case request.format.to_sym` avant `when :json`, et `.to_sym` là où un test le compare ou là où on le cherche dans une liste ou un Hash. `"#{request.format}"` est maintenant le type MIME, `"application/json"`. Pour une extension non enregistrée, `to_sym` vaut nil, là où le format était `:unknown`.
@@ -294,7 +295,7 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 - **`params.require(:user).permit(:name)` avec `user=x` est une 500**, comme dans Rails&nbsp;; c’était une 400. Écrivez `params.expect(user: [:name])` pour obtenir la 400. Une valeur faite d’espaces compte comme absente pour `require` et `expect`.
 - **Une liste de la requête n’est pas du SQL**&nbsp;: `where(params[:ids])` lève une erreur. Nommez la colonne, `where(id: params[:ids])`. `params[:ids]` est un Array, mais sa `class` n’est pas Array&nbsp;; écrivez donc `is_a?(Array)` à la place de `.class == Array`.
 - **`params[:x]` peut être une liste, un niveau ou un fichier**, quel que soit le nom&nbsp;; il valait nil pour les trois. Pour `?id[]=1`, `Article.find(params[:id])` renvoie un Array, et pour `password[]=x`, `params[:password].to_s` vaut `["x"]` et non plus `""`. `params.expect(:id)` y répond 400. Là où l’on peut ne rien envoyer, écrivez `params.permit(:password)[:password].to_s`&nbsp;: `permit` écarte une liste et un niveau. Le fichier d’un formulaire, que seul `params.upload(:avatar)` donnait, est aussi `params[:avatar]`.
-- `params[:controller]` et `params[:action]` sont définis, donc un paramètre de la requête qui porte l’un de ces noms ne se voit pas.
+- `params[:controller]` et `params[:action]` sont définis, donc un paramètre de la requête qui porte l’un de ces noms ne se voit pas. Dans une action, `params.empty?` est donc toujours faux&nbsp;: demandez le nom voulu, `params[:q].nil?`.
 - `notice`, `alert` et `reset_session` sont désormais des méthodes de tout contrôleur. Une méthode ou une action à vous qui porte l’un de ces noms prend la place de celle du framework&nbsp;: renommez-la si vous voulez les deux. Dans un template, votre propre helper ou variable locale passe d’abord.
 
 ### Depuis 0.6.1&nbsp;: environnements

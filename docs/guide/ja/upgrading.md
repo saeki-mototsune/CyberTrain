@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 4a11f4fb10596a6013d2475c079fa29cc757e08777214479608ca82b1593d10c
+source_sha256: c961f304e464586d6f084f5f3bb4a3a8b14a12cf3c12b84faf97540042fade51
 ---
 # アップグレード
 
@@ -260,6 +260,7 @@ require "cybertrain/agent"
   ```
 
   以前の行では gen が止まり、そのことを伝えます。アプリケーションが `session` を別のオブジェクトに渡す、計算したキーで保存する、`session.update` を呼ぶ、のいずれかの場合、gen には判断できず、何も言いません。そのときは `.to_s` を自分で書いてください。
+- **セッションの値をテキストと比べて止めていた処理は、今は全員を通します。** `session[:locked] = true` の後、`head :forbidden if session[:locked] == "true"` はもう誰も止めません。`["true", "1"].include?(session[:locked])` も、`case session[:locked]` の `when "true"` も同じです。値は `true` で、String ではないからです。gen はこれらの行では止まらず、`cybertrain check` が警告します（`session-value-text`）。`session[:locked].to_s == "true"` と書けば、古いセッションも正しく読めます。
 - **0.6 のセッションは、入っている String のまま、これまでどおり開けます。** そのため、0.6 の `session[:admin] = false` は String の `"false"` で、真として扱われます。`== true` と比べるか、`secret_key_base` を変えてください（全員がサインアウトします）。0.6 に戻すと、どの値もまた String として読まれます。
 - **`session[:x] = nil` は nil として読まれます。** これまでは `""` でした。String が要るところでは `session[:x].to_s` と書いてください。
 - **`request.format` はオブジェクトで**、Symbol ではありません。`request.format == :json` と `respond_to` はこれまでどおり動きます。`when :json` の前には `case request.format.to_sym` と書き、テストで比べるところや、リストや Hash から探すところには `.to_sym` を付けてください。`"#{request.format}"` は MIME タイプ `"application/json"` になりました。登録されていない拡張子では、これまでフォーマットは `:unknown` でしたが、`to_sym` は nil です。
@@ -270,7 +271,7 @@ require "cybertrain/agent"
 - **`user=x` が来たときの `params.require(:user).permit(:name)` は**、Rails と同じく **500 です**。これまでは 400 でした。400 にするには `params.expect(user: [:name])` と書いてください。`require` と `expect` は、空白だけの値を、ないものとして扱います。
 - **リクエストのリストは SQL ではありません**：`where(params[:ids])` は例外になります。`where(id: params[:ids])` のようにカラムの名前を書いてください。`params[:ids]` は Array ですが、その `class` は Array ではないので、`.class == Array` の代わりに `is_a?(Array)` と書いてください。
 - **`params[:x]` は、どの名前でも、リスト、階層、ファイルになりえます。** これまでは、三つとも nil でした。`?id[]=1` のとき `Article.find(params[:id])` は Array を返し、`password[]=x` のとき `params[:password].to_s` は `""` ではなく `["x"]` になります。`params.expect(:id)` は、そこで 400 を返します。何も送られなくてもよいところでは `params.permit(:password)[:password].to_s` と書いてください。`permit` はリストと階層を取り除きます。フォームのファイルは、これまで `params.upload(:avatar)` だけが返していましたが、`params[:avatar]` でも読めます。
-- `params[:controller]` と `params[:action]` が設定されるようになったので、リクエストが送った同じ名前のパラメーターは見えません。
+- `params[:controller]` と `params[:action]` が設定されるようになったので、リクエストが送った同じ名前のパラメーターは見えません。そのため、アクションの中では `params.empty?` は常に false です。`params[:q].nil?` のように、調べたい名前を指定してください。
 - `notice`、`alert`、`reset_session` は、すべてのコントローラーのメソッドになりました。この名前のメソッドやアクションを自分で定義していると、フレームワークのものに取って代わります。両方を使うなら名前を変えてください。テンプレートでは、自分のヘルパーやローカル変数が優先されます。
 
 ### 0.6.1 から：環境

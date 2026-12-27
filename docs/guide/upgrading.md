@@ -526,6 +526,13 @@ Then look for these.
   gen stops at the old lines and says so. It cannot tell, and says nothing, when
   the application hands `session` to another object, stores under a computed
   key or calls `session.update`: then write the `.to_s` by hand.
+- **A guard that compares a session value with text lets everyone through now.**
+  After `session[:locked] = true`, `head :forbidden if session[:locked] == "true"`
+  no longer stops anyone, and nor do `["true", "1"].include?(session[:locked])`
+  and `case session[:locked]` with `when "true"`: the value is `true`, no String.
+  gen does not stop at these lines; `cybertrain check` warns
+  (`session-value-text`). Write `session[:locked].to_s == "true"`, which reads an
+  old session too.
 - **A session of 0.6 still opens, with the Strings it holds.** So
   `session[:admin] = false` of 0.6 is the String `"false"`, which counts as
   true. Compare with `== true`, or change `secret_key_base`, which signs
@@ -564,7 +571,8 @@ Then look for these.
   list and a level out. A form's file, which only `params.upload(:avatar)`
   gave, is `params[:avatar]` too.
 - `params[:controller]` and `params[:action]` are set, so a request's parameter
-  of one of these names is not seen.
+  of one of these names is not seen. So `params.empty?` is always false in an
+  action: ask for the name you mean, `params[:q].nil?`.
 - `notice`, `alert` and `reset_session` are methods of every controller now. A
   method or an action of yours with one of these names takes the framework's
   place: rename it if you want both. In a template your own helper or local

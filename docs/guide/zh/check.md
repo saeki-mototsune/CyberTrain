@@ -1,5 +1,5 @@
 ---
-source_sha256: f7367240e44b3363f5513057b674bdea4715e9504f932e9933c4e0968befb571
+source_sha256: 4adf79c6fa9c466941943d6bb86ed128934e68c941d227b67d6f26aecadeaeaf
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -275,7 +275,7 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 
 把值整个传入时，`User.find_by(params.expect(:name))` 中的值是客户端写的 SQL 文本，`User.create(params.expect(:name))` 则抛出异常。gen 会拒绝这两种写法。`query-request-sql` 和 `params-name-on-value` 还会跟踪局部变量（`name = params.expect(:name)`，之后 `User.find_by(name)`）以及只含这一调用的方法。请写明列名：`User.find_by(name: name)`。
 
-`request.format` 是一个对象，它的文本是 MIME 类型：`"export.#{request.format}"` 以 `application/json` 结尾，而在 `kind = request.format` 之后，`when :json` 和 `%i[json xml].include?(kind)` 都匹配不到它。请写 `request.format.to_sym`。在本来就需要 MIME 类型的地方，如请求头或响应头、`content_type:`、日志行或错误信息，`request-format-symbol` 不会报告。会话的值保持保存时的类型，所以 `session[:admin] = true` 之后 `session[:admin] == "true"` 为 false，`session[:user_id] = user.id` 之后 `session[:user_id] == params[:id]` 也为 false。`session-value-text` 会对照保存该名称的每一处，如果每一处保存的都是文本，就不报告。对于能够确定的情况，gen 会先于检查停下。
+`request.format` 是一个对象，它的文本是 MIME 类型：`"export.#{request.format}"` 以 `application/json` 结尾，而在 `kind = request.format` 之后，`when :json` 和 `%i[json xml].include?(kind)` 都匹配不到它。请写 `request.format.to_sym`。在本来就需要 MIME 类型的地方，如请求头或响应头、`content_type:`、日志行或错误信息，`request-format-symbol` 不会报告。会话的值保持保存时的类型，所以 `session[:admin] = true` 之后 `session[:admin] == "true"` 为 false，`session[:user_id] = user.id` 之后 `session[:user_id] == params[:id]` 也为 false。`["true", "1"].include?(session[:admin])` 和 `case session[:admin]` 的 `when "true"` 同样匹配不到它。`session-value-text` 会对照保存该名称的每一处，如果每一处保存的都是文本，就不报告。对于能够确定的情况，gen 会先于检查停下。
 
 ### 不起作用的名字
 

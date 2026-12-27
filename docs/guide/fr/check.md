@@ -1,5 +1,5 @@
 ---
-source_sha256: f7367240e44b3363f5513057b674bdea4715e9504f932e9933c4e0968befb571
+source_sha256: 4adf79c6fa9c466941943d6bb86ed128934e68c941d227b67d6f26aecadeaeaf
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -275,7 +275,7 @@ La vérification sait par `model:` ou `url:` à quelles actions un formulaire es
 
 Donnée entière, `User.find_by(params.expect(:name))`, la valeur est du texte SQL écrit par le client, et `User.create(params.expect(:name))` lève une erreur. gen refuse les deux. `query-request-sql` et `params-name-on-value` suivent une variable locale (`name = params.expect(:name)`, puis `User.find_by(name)`) et une méthode qui n’est que cet appel. Nommez la colonne&nbsp;: `User.find_by(name: name)`.
 
-`request.format` est un objet, et son texte est le type MIME&nbsp;: `"export.#{request.format}"` finit par `application/json`, et après `kind = request.format`, ni `when :json` ni `%i[json xml].include?(kind)` ne le trouve. Écrivez `request.format.to_sym`. `request-format-symbol` ne dit rien là où l’on veut un type MIME, comme dans un en-tête, un `content_type:`, une ligne de journal ou le message d’une erreur. Une valeur de session garde le type avec lequel elle a été stockée, donc `session[:admin] == "true"` est faux après `session[:admin] = true`, et `session[:user_id] == params[:id]` l’est après `session[:user_id] = user.id`. `session-value-text` confronte la comparaison à chaque endroit qui stocke ce nom, et ne dit rien si tous stockent du texte. Quand l’un ou l’autre cas est certain, gen s’arrête avant la vérification.
+`request.format` est un objet, et son texte est le type MIME&nbsp;: `"export.#{request.format}"` finit par `application/json`, et après `kind = request.format`, ni `when :json` ni `%i[json xml].include?(kind)` ne le trouve. Écrivez `request.format.to_sym`. `request-format-symbol` ne dit rien là où l’on veut un type MIME, comme dans un en-tête, un `content_type:`, une ligne de journal ou le message d’une erreur. Une valeur de session garde le type avec lequel elle a été stockée, donc `session[:admin] == "true"` est faux après `session[:admin] = true`, et `session[:user_id] == params[:id]` l’est après `session[:user_id] = user.id`. `["true", "1"].include?(session[:admin])` et `case session[:admin]` avec `when "true"` la manquent de la même façon. `session-value-text` confronte la comparaison à chaque endroit qui stocke ce nom, et ne dit rien si tous stockent du texte. Quand l’un ou l’autre cas est certain, gen s’arrête avant la vérification.
 
 ### Des noms sans effet
 
