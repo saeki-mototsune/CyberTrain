@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: fd2a45c9cdab544141603ad55628557f388466f031c2b747416b3b4dc029d71b
+source_sha256: 9fb960a1439ffe3252c0dd7a8bb5bc5eb38b81912371e78d504f9562438ad32b
 ---
 # Запросы
 
@@ -173,7 +173,7 @@ after_action { |c| c.response.drop_header("Vary") }
 
 Без `respond_to` действие рендерит `<action>.<format>.erb`, если он есть (`create.turbo_stream.erb`, без лейаута, с типом содержимого формата), и отвечает 406, если его нет; для html оно рендерит `<action>.html.erb` в лейауте. Действие отвечает JSON через `render json:`. Внутри блока `render :edit` рендерит шаблон формата, с которым совпал этот блок (`edit.turbo_stream.erb` в `format.turbo_stream`). `render "sessions/new"` рендерит шаблон из другого каталога `app/views`; партиал, который он рендерит по имени без каталога, ищется в каталоге этого контроллера.
 
-Контроллер собирает ответы Turbo Stream через `turbo_stream` (построитель turbo-rails: `replace`, `update`, `append`, `prepend`, `before`, `after` — каждый с целью и одним из `partial:` с `locals:` или `html:`, — и `remove`):
+Контроллер собирает ответы Turbo Stream через `turbo_stream` из пакета [cybertrain-hotwire](realtime.md#adding-the-package) (построитель turbo-rails: `replace`, `update`, `append`, `prepend`, `before`, `after` — каждый с целью и одним из `partial:` с `locals:` или `html:`, — и `remove`):
 
 ```ruby
 render turbo_stream: [turbo_stream.remove(@comment), turbo_stream.update("count", html: @count.to_s)]

@@ -17,8 +17,8 @@ REPO = File.expand_path("../..", __dir__)
 ROOT = File.realpath(Dir.mktmpdir("cybertrain-check"))
 at_exit { FileUtils.rm_rf(ROOT) }
 
-# The framework's packages, on the load path as `spin flags` puts them there.
-PACKAGES = %w[spinel-http spinel-telemetry].map do |name|
+# The packages the examples are built from, on the load path as `spin flags` puts them there.
+PACKAGES = %w[spinel-http spinel-telemetry cybertrain-hotwire].map do |name|
   "-I#{$LOAD_PATH.find { |entry| File.basename(entry).start_with?("#{name}-") }}"
 end
 

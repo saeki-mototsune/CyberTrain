@@ -20,15 +20,15 @@ module Cybertrain
     #   traps    TERM, before the listener opens: from the first request it
     #            accepts, a stop lets the requests finish
     #   starts   the features' early starts (Features.start_features_early:
-    #            with cybertrain/streams, Stream::Poller when the endpoint
-    #            is mounted), the listener, the features
+    #            with the package cybertrain-hotwire, Stream::Poller when
+    #            the endpoint is mounted), the listener, the features
     #            (Features.start_features: with cybertrain/jobs, Scheduler
     #            and Job when Config#worker; with cybertrain/feeds, the
     #            Background services)
     #   waits    Server#wait (TERM stops the listener and asks the features
     #            to stop: the job claims)
-    #   stops    the features, in rank order (with `require
-    #            "cybertrain"`: Job, Scheduler, Background, Stream::Poller);
+    #   stops    the features, in rank order (Job, Scheduler, Background
+    #            and, with the package cybertrain-hotwire, Stream::Poller);
     #            then waits up to 2 s for the queued error reports
     #
     # In development it is also the whole of D12: the rebuilder, the
@@ -141,7 +141,7 @@ module Cybertrain
         late_work = false
         previous_term = trap_term(srv)
         begin
-          # Before the listener (with cybertrain/streams, the stream
+          # Before the listener (with cybertrain-hotwire, the stream
           # poller: its start position, MAX(id), must come before any
           # subscription; only with the endpoint mounted).
           Features.start_features_early(config)

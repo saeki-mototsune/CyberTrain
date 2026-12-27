@@ -15,7 +15,7 @@ HTML = %(<div class="card big" id="c1"><h2>Hello <b>you</b></h2><ul><li>a</li><l
 def html! = Cybertrain::Test.last_html = HTML
 
 # The HTML a layout, form_with, a component and Turbo write (shapes copied
-# from test/form_builder.rb, test/turbo_helpers.rb and the blog's layout).
+# from test/form_builder.rb, test/turbo_render.rb and the blog's layout).
 PAGE = <<~HTML
   <!DOCTYPE html>
   <html lang="en">

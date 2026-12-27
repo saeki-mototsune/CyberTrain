@@ -7,6 +7,7 @@ require "json"
 
 $LOAD_PATH.unshift(Dir.pwd)
 require "cybertrain"
+require "cybertrain/streams"
 require "./gen/views"
 require "./config/app"
 require "./gen/app"

@@ -9,6 +9,7 @@ require "set"
 
 $LOAD_PATH.unshift(Dir.pwd)
 require "cybertrain"
+require "cybertrain/streams"
 require "./gen/views"
 require "./config/app"
 require "./gen/app"
@@ -58,8 +59,7 @@ module Truth
   # without.
   def self.undefined(value, names)
     names.reject do |name|
-      called = "#{value == :turbo_stream ? "turbo_stream" : "x"}.#{name}"
-      ["<%= #{called} %>", "<%= #{called} { |one| one } %>"].any? { |text| answers?(value, name, text) }
+      ["<%= x.#{name} %>", "<%= x.#{name} { |one| one } %>"].any? { |text| answers?(value, name, text) }
     end
   end
 

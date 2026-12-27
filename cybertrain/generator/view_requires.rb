@@ -10,14 +10,15 @@ module Cybertrain
     # (docs/design.md D85, "What a missing line does"). Without the line the helper is not compiled in, and the
     # page would fail only when rendered; gen says it first:
     #
-    #   app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb
+    #   app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb,
+    #   from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git ... --ref ...)
     #
     # NAME is spin.toml's [package] name. bin/NAME.rb is read lexically: a
     # line that is, after its indentation, `require "LINE"` (or 'LINE', or
     # require("LINE")) adds what FeatureCatalog.loaded_by(LINE) loads;
-    # `require "cybertrain"` (or "cybertrain/mysql") loads everything. A
-    # require written another way, or in a file bin/NAME.rb requires, is
-    # not seen. With no spin.toml name or no bin/NAME.rb (a fixture tree,
+    # `require "cybertrain"` (or "cybertrain/mysql") loads every
+    # subsystem but a package's. A require written another way, or in a file
+    # bin/NAME.rb requires, is not seen. With no spin.toml name or no bin/NAME.rb (a fixture tree,
     # an app laid out otherwise) nothing is refused: the check needs the file to say what is loaded.
     #
     # The views are app/views/**/*.erb and app/components/**/*.erb. In each

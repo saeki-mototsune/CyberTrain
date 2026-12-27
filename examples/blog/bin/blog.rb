@@ -1,4 +1,5 @@
 require "cybertrain"
+require "cybertrain/streams"
 require_relative "../gen/views"      # embedded build: sets CYBERTRAIN_ENV=production by default
 require_relative "../config/app"     # so it comes before the config
 require_relative "../gen/app"

@@ -112,8 +112,9 @@ module Cybertrain
     # ContentSecurityPolicyHeader (when config/app.rb or a controller
     # declared a policy) ->
     # a loaded subsystem's entry (Features.wrap_entry) ->
-    # Stream::Endpoint (unless stream_path is "") -> HealthCheck (unless
-    # health_path is "") -> Static (if static_files) -> MethodOverride -> SessionStore ->
+    # a loaded subsystem's endpoint (Features.wrap_endpoints: with the
+    # package cybertrain-hotwire, Stream::Endpoint, unless stream_path is
+    # "") -> HealthCheck (unless health_path is "") -> Static (if static_files) -> MethodOverride -> SessionStore ->
     # CsrfProtection (if csrf, which a test environment's boot turns off
     # unless config/app.rb assigned it; paths under csrf_exempt_prefixes
     # pass it) ->
@@ -495,9 +496,9 @@ module Cybertrain
         app = HealthCheck.new(app, c.health_path, c.health_worker_stale, c.health_feeds, c.health_feed_stale,
                               c.health_checks, c.health_check_timeout)
       end
-      # A loaded subsystem's endpoint (Features.wrap_endpoints: with
-      # cybertrain/streams, the realtime endpoint Stream::Endpoint unless
-      # Config#stream_path is ""), also before the session: its
+      # A loaded subsystem's endpoint (Features.wrap_endpoints: with the
+      # package cybertrain-hotwire, the realtime endpoint Stream::Endpoint
+      # unless Config#stream_path is ""), also before the session: its
       # authorisation is the signed token, and it sets no cookie.
       app = Features.wrap_endpoints(app, c)
       # A loaded subsystem's entry that sends requests to the router itself

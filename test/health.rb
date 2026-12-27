@@ -117,7 +117,7 @@ test "the check sits inside RequestLogger and before Static" do
   # Before any poll the unreadable-table flag is a false, not a nil (NOTES
   # rule 7's typed initial value).
   assert_equal false, Cybertrain::HealthCheck.feed_read_warned?
-  assert_equal ["Cybertrain::RequestId", "Cybertrain::RequestLogger", "Cybertrain::Stream::Endpoint", "Cybertrain::HealthCheck", "Cybertrain::Static", "Cybertrain::MethodOverride",
+  assert_equal ["Cybertrain::RequestId", "Cybertrain::RequestLogger", "Cybertrain::HealthCheck", "Cybertrain::Static", "Cybertrain::MethodOverride",
                 "Cybertrain::SessionStore", "Cybertrain::CsrfProtection", "Cybertrain::Router"], stack_names(APP)
 end
 
@@ -183,7 +183,7 @@ end
 
 test "health_path \"\" turns the check off: the rest of the stack answers /up" do
   off = build_app(build_config(""))
-  assert_equal ["Cybertrain::RequestId", "Cybertrain::RequestLogger", "Cybertrain::Stream::Endpoint", "Cybertrain::Static", "Cybertrain::MethodOverride",
+  assert_equal ["Cybertrain::RequestId", "Cybertrain::RequestLogger", "Cybertrain::Static", "Cybertrain::MethodOverride",
                 "Cybertrain::SessionStore", "Cybertrain::CsrfProtection", "Cybertrain::Router"], stack_names(off)
   res = Cybertrain::Test::Client.new(off).get("/up")
   assert_equal 200, res.status

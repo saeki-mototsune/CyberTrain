@@ -95,10 +95,11 @@ test "bin/blog.rb is the app's one binary: server, migrate, db; it requires the 
     # compiled, so the build is shorter. `generate job`, `generate mailer`
     # and `generate authentication` uncomment theirs; `spin run gen` names
     # the line a view's helper needs. `require "cybertrain"` in place of
-    # the core's line loads all of them.
+    # the core's line loads all of them but cybertrain/streams, which is
+    # in a package: cybertrain-hotwire.
     require "cybertrain/core"
     # require "cybertrain/jobs"          # job classes, Scheduler, the worker role
-    # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from
+    # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from (cybertrain-hotwire)
     # require "cybertrain/feeds"         # WebSocket feeds
     # require "cybertrain/mailer"        # sending mail
     # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)
@@ -140,7 +141,7 @@ test "bin/db.rb runs migrations in development without the app's models" do
     # them (a Scheduler.cron task needs cybertrain/jobs).
     require "cybertrain/core"
     # require "cybertrain/jobs"          # job classes, Scheduler, the worker role
-    # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from
+    # require "cybertrain/streams"       # Turbo Stream broadcasts, turbo_stream_from (cybertrain-hotwire)
     # require "cybertrain/feeds"         # WebSocket feeds
     # require "cybertrain/mailer"        # sending mail
     # require "cybertrain/mailer/later"  # deliver_later (loads the mailer and jobs)

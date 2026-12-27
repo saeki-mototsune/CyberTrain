@@ -435,7 +435,7 @@ docker run --rm -p 127.0.0.1:3000:3000 -e CYBERTRAIN_SECRET_KEY_BASE="$(openssl 
 The [Blog image](../../.github/workflows/blog-image.yml) workflow builds this
 image for every release, for pull requests that touch `examples/blog/`,
 the workflow or what builds the image (the CLI's files, `cybertrain.gemspec`,
-`cybertrain/version.rb`, `spin.toml` and `spin.lock`), and when run by hand, smoke-tests it (health
+`cybertrain/version.rb` and `spin.toml`), and when run by hand, smoke-tests it (health
 check, an article through the form, a clean SIGTERM stop, the database kept
 on its volume) and loads `config/deploy.yml` with Kamal. It pushes
 nothing; for a release it saves the image it tested as a workflow artifact,

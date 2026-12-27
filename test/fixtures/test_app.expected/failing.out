@@ -2,7 +2,6 @@ test/components/card_component_test.rb
   ok   CardComponentTest: renders the title
   ok   CardComponentTest: renders the form partial
 test/controllers/article_streams_test.rb
-  ok   ArticleStreamsTest: a new article is broadcast
   ok   ArticleStreamsTest: a new article answers with a Turbo Stream
 test/controllers/articles_controller_test.rb
   ok   ArticlesControllerTest: lists the rows
@@ -37,5 +36,5 @@ telemetry_dsn: ""
 log_format: :text
   ok   TelemetryDsnTest: an exported DSN and log format are ignored
 
-25 tests, 58 assertions, 2 failures
+24 tests, 54 assertions, 2 failures
 ran compiled (build/test/tests)

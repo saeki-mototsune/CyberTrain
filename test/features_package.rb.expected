@@ -1,0 +1,5 @@
+ok   a feature's endpoint sits between RequestLogger and HealthCheck, and answers
+ok   a feature that answers no middleware adds none
+ok   a feature's helpers answer a value, or an object the template calls with or without a block
+ok   a helper no feature answers is undefined
+4 tests, 8 assertions, 0 failures

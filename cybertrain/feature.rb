@@ -42,8 +42,9 @@ module Cybertrain
     # every hook in ascending rank (equal ranks in registration order), so
     # the order of `help` lines, `/up` checks and the server role's starts
     # and stops does not depend on the order of bin/NAME.rb's requires.
-    # jobs 10, feeds 20, streams 30, cache 40, rate_limit 50: the order
-    # `require "cybertrain"` registered them in before ranks existed.
+    # jobs 10, feeds 20, streams 30 (the package cybertrain-hotwire's),
+    # cache 40, rate_limit 50: the order `require "cybertrain"` registered
+    # them in before ranks existed.
     # @return [Integer]
     def feature_rank
       100
@@ -78,8 +79,8 @@ module Cybertrain
     end
 
     # Starts what must run before the server role binds its listener
-    # (Roles::ServerRunner#run_server, before Server#start): with
-    # cybertrain/streams, the stream poller, whose start position must come
+    # (Roles::ServerRunner#run_server, before Server#start): with the package
+    # cybertrain-hotwire, the stream poller, whose start position must come
     # before any subscription. #stop_feature stops it.
     # @param config [Config]
     # @return [nil]
@@ -140,7 +141,7 @@ module Cybertrain
 
     # The middleware of the subsystem's endpoint, wrapped around `app` at
     # its place in Application#build_stack (after HealthCheck, before the
-    # session: with cybertrain/streams, Stream::Endpoint at
+    # session: with the package cybertrain-hotwire, Stream::Endpoint at
     # Config#stream_path); nil to add none.
     # @param app [Object] the stack so far (a Middleware or the router)
     # @param config [Config]
@@ -228,7 +229,7 @@ module Cybertrain
     # A template helper of the subsystem, called with the template helper
     # dispatch's arguments (Template::Helpers#helper_call, after its own
     # arms) when #feature_helper? answered true. Its value is what a helper
-    # arm answers: with cybertrain/streams a SafeString
+    # arm answers: with the package cybertrain-hotwire a SafeString
     # (turbo_stream_from), a String (signed_stream_name,
     # stream_source_path) or a Template::TurboStreamBuilder (turbo_stream).
     # The base raises as an undefined helper does
@@ -283,7 +284,8 @@ module Cybertrain
   # order (Feature#feature_rank), whatever order bin/NAME.rb requires the
   # entry files in: jobs, feeds, streams, cache, rate_limit. It is the order
   # of the `help` lines, of `/up`'s checks and of the server role's starts
-  # and stops (test/features_jobs.rb and test/features_order.rb pin it).
+  # and stops (test/features_jobs.rb and test/features_order.rb pin it, and
+  # cybertrain-hotwire's tests the place of the streams).
   # @api private
   module Features
     # A constant, which Spinel roots for the collector (NOTES rule 64),

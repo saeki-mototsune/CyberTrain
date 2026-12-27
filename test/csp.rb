@@ -109,10 +109,10 @@ def stack_names(app)
   names
 end
 
-test "the header sits inside RequestLogger's place, outside the stream endpoint" do
+test "the header sits inside RequestLogger's place, outside the health check" do
   # No CsrfProtection: booted in the test environment without assigning
   # csrf (docs/design.md D133).
-  assert_equal ["Cybertrain::RequestId", "Cybertrain::ContentSecurityPolicyHeader", "Cybertrain::Stream::Endpoint", "Cybertrain::HealthCheck",
+  assert_equal ["Cybertrain::RequestId", "Cybertrain::ContentSecurityPolicyHeader", "Cybertrain::HealthCheck",
                 "Cybertrain::Static", "Cybertrain::MethodOverride", "Cybertrain::SessionStore",
                 "Cybertrain::Router"], stack_names(APP)
 end

@@ -173,14 +173,15 @@ come with its line, with nothing to add to `test/test_helper.rb`:
 | `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
 | `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
 | `cybertrain/mailer/later` | those of the two above, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
-| `cybertrain/streams` | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
+| `cybertrain/streams`, from the package [cybertrain-hotwire](realtime.md#adding-the-package) | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
 | `cybertrain/telemetry` | `Test::TelemetryReceiver` |
 
 A test that uses one without the line is refused before anything is
 compiled: `test/models/user_test.rb:9: assert_emails needs require
 "cybertrain/mailer" in bin/blog.rb`. An application on `cybertrain` has them
-all, and so has one whose `bin/<app>.rb` holds none of the framework's
-entry lines for gen to read.
+all but those of `cybertrain/streams`, whose line it needs too, and so has one
+whose `bin/<app>.rb` holds none of the framework's entry lines for gen to
+read.
 
 The program sets up the test environment as Rails' does, unless
 `config/app.rb` sets the same thing itself: forgery protection off, the

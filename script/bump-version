@@ -6,6 +6,8 @@
 #   cybertrain/version.rb         VERSION and SPINEL_TAG
 #   spin.toml                     [package] version
 #   .github/workflows/ci.yml      SPINEL_TAG
+#   examples/{blog,chat}/spin.lock
+#                                 the version of [lock.cybertrain]
 #   test/version.rb.expected, test/integration_m1.rb,
 #   test/cli_new.rb.expected, test/cli_toolchain.rb.expected,
 #   test/cli_framework_version.rb.expected
@@ -30,6 +32,7 @@
 VERSION_RB = "cybertrain/version.rb"
 SPIN_TOML = "spin.toml"
 CI_YML = ".github/workflows/ci.yml"
+EXAMPLE_LOCKS = %w[examples/blog/spin.lock examples/chat/spin.lock].freeze
 TESTS = %w[
   test/version.rb.expected
   test/integration_m1.rb
@@ -115,6 +118,9 @@ edits = {
   SPIN_TOML => ->(t) { set_pin(t, /^version = "([^"]+)"/, new_version, SPIN_TOML) },
   CI_YML => ->(t) { set_pin(t, /^\s*SPINEL_TAG: "([^"]+)"/, new_spinel, CI_YML) }
 }
+EXAMPLE_LOCKS.each do |file|
+  edits[file] = ->(t) { set_pin(t, /^\[lock\.cybertrain\]\nversion = "([^"]+)"/, new_version, file) }
+end
 moves = [[old_version, new_version], [old_spinel, new_spinel]].reject { |from, to| from == to }
 
 # Stop before writing anything (collisions, above).

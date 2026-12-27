@@ -378,8 +378,9 @@ Each of these is a subsystem the application requires in `bin/<app>.rb`
   `deliver_later` ([Mailer classes](external-services.md#mailer-classes)).
 - `Rails.cache.fetch` is `Cybertrain::Cache.fetch`, with String values
   ([The cache store](background-and-operations.md#the-cache-store)).
-- Action Cable and Turbo Streams broadcasts keep their helper names, over
-  Server-Sent Events or WebSocket ([Realtime](realtime.md)).
+- Action Cable and Turbo Streams broadcasts keep their helper names, in the
+  package cybertrain-hotwire, over Server-Sent Events or WebSocket
+  ([Realtime](realtime.md)).
 - `Net::HTTP` and Faraday calls become `Cybertrain::HttpClient`
   ([Outbound HTTP](external-services.md#outbound-http)).
 

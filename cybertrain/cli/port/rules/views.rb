@@ -327,10 +327,10 @@ module Cybertrain
 
         # --- Turbo Streams ---------------------------------------------------
 
-        define "views.stream_arguments", :rewrite, :S, doc: "cybertrain/template/turbo_stream_builder.rb",
+        define "views.stream_arguments", :rewrite, :S, doc: "docs/guide/realtime.md",
           found: "`turbo_stream.append` with a positional body, `collection:`, `template:` or `method: :morph`",
           write: "a block around `render`, `partial:` with `locals:`, or `html:`"
-        define "views.stream_action", :rewrite, :S, doc: "cybertrain/template/turbo_stream_builder.rb",
+        define "views.stream_action", :rewrite, :S, doc: "docs/guide/realtime.md",
           found: "`turbo_stream.refresh`, `replace_all` and other actions",
           write: "`<turbo-stream action=\"refresh\"></turbo-stream>`, with `targets=` for the `_all` ones"
         define "views.stream_channel", :rewrite, :M, doc: realtime,
