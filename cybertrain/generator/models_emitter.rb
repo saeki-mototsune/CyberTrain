@@ -769,7 +769,7 @@ module Cybertrain
       # defines, which read_attribute calls.
       def self.emit_model_head(model, table, plans, encrypted, enums = ModelInfo.no_enums,
                                virtuals = Array.new(0) { "" }, readers = Array.new(0) { "" },
-                               nested = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) },
+                               nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) },
                                validated = nil)
         lines = validated.nil? ? AttributesScan::AttributeLines.new : validated.attribute_lines
         normalizes = lines.normalizes

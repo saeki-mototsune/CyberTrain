@@ -120,9 +120,10 @@ module Cybertrain
       end
 
       # Every concern under dir (an app/controllers): the files of
-      # dir/concerns, then each other file under dir that defines no
-      # controller class, sorted by file within each group. controller_files:
-      # the files a scan already found a controller class in, not read again.
+      # dir/concerns, then each other file under dir that is a concern or
+      # defines no controller class, sorted by file within each group.
+      # controller_files: the files a scan already found a controller class
+      # in, not read again.
       def self.scan_dir(dir, controller_files = Array.new(0) { "" })
         infos = ConcernScan.no_concern_infos
         concerns_dir = "#{dir}/concerns/"
@@ -137,7 +138,7 @@ module Cybertrain
           next if path.start_with?(concerns_dir) || controller_files.include?(path)
 
           source = File.read(path)
-          next unless ControllerScan.scan_source(path, source).nil?
+          next unless concern_file?(source) || ControllerScan.scan_source(path, source).nil?
 
           info = scan_source(path, source)
           infos << info unless info.nil?
@@ -151,6 +152,17 @@ module Cybertrain
           end
         end
         infos
+      end
+
+      # Whether the file says `extend ActiveSupport::Concern` before any class
+      # opens: a concern, also when a class of its own (an exception, say)
+      # stands in its body.
+      def self.concern_file?(source)
+        source.each_line do |raw|
+          return true if raw.match?(CONCERN_LINE)
+          return false if raw.match?(/\A\s*class\s/)
+        end
+        false
       end
 
       # "Admin::Gate" -> "Admin"; "Gate" -> "".

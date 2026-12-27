@@ -169,7 +169,7 @@ that day. Built with Spinel `2026.11.04.7026` (`a2d06115`) the same day as
 a control, each of the three did what its header says. As for every
 program here, this is evidence for these small programs on that build,
 `-O 0`, on Linux, with no GC stress; no workaround was removed for it, and
-rules 78, 86 and 104 stand until K, Q and AJ are closed.
+rules 78 and 104 stand until K and AJ are closed; Q (rule 86) is.
 
 ## Programs removed, 2026-11-21
 

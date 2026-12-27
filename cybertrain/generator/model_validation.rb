@@ -381,7 +381,7 @@ module Cybertrain
         @virtual_readers = Array.new(0) { "" }
         @attribute_lines = AttributesScan::AttributeLines.new
         @locking_column = ""
-        @nested = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) }
+        @nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
         @sti_subclasses = StiSubclass.none
         @attachments = AttachmentInfo.none
         @rich_texts = AttachmentInfo.none
@@ -1478,7 +1478,7 @@ module Cybertrain
       # (D151), checked: each names a has_many or has_one of the model that
       # is neither through: nor polymorphic, else ModelScan::Error.
       def self.nested_of(class_name, plans, infos)
-        out = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) }
+        out = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
         infos.each do |info|
           next unless info.class_name == class_name
 
@@ -1701,7 +1701,9 @@ module Cybertrain
 
       # info's scopes as its Relation runs them (ScopeScan.scopes_of).
       def self.scopes_of(info, class_methods, enums)
-        ScopeScan.scopes_of(info, class_methods, enums)
+        out = no_scopes
+        ScopeScan.scopes_of(info, class_methods, enums).each { |scope| out << scope }
+        out
       rescue ArgumentError => e
         raise ModelScan::Error, e.message
       end

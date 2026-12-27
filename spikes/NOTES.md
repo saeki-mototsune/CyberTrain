@@ -347,7 +347,7 @@ follows the rule even where a probe passes.
 | In the HTTP layer and its tests, a call that always answers nil is a statement, its result asserted after, never an argument (`dropped = res.drop_header(...)`, then `assert_nil dropped`) | 126 | spinel-http since 2026-11-23 (its NOTES.md rule 1) | spinel-http's test/http_response.rb under upstream 2026.10.25 (spinel-http's CI) | F |
 | `exit` only on the main thread: a feeds supervisor sets a flag the main thread acts on | 91 | background/supervisor.rb, roles/feeds.rb | test/feeds_exit.rb | T |
 | `Logger#write_now` writes with `@io.write`; the console flushes after each prompt | 78, 83 | logger.rb, console.rb | test/logger_flush.rb, test/main_console.rb; test/logger_tls.rb was written for 78 and no longer fails without it (status 78) | K, M |
-| Integer-only Ranges in the validator options (`where` takes any ends); `time_tag`'s `format:` (and `I18n.l`) walks the pattern itself instead of calling `strftime` with a built one | 86, 96 | validator.rb, template/helpers.rb, strftime.rb | test/validators.rb, test/helpers.rb | Q, V |
+| `time_tag`'s `format:` (and `I18n.l`) walks the pattern itself instead of calling `strftime` with a built one | 96 | template/helpers.rb, strftime.rb | test/helpers.rb | V |
 | A helper that only raises and stands in for a typed lambda names a typed value after its `raise` (`Console.unknown_model`, `Console.unknown_record`) | 124 | console.rb; generator/console_emitter.rb emits the calls | test/console.rb (the rescuing-caller case), which does not compile without the values | AY |
 | A program that requires a middleware exercises it | 36 | every test that requires `cybertrain/application` | test/application.rb, test/db_integration.rb, test/health.rb | rule 36 |
 

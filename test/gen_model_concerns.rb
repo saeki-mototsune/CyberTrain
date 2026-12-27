@@ -254,4 +254,17 @@ test "a model concern named relative to its module is resolved as Ruby resolves 
                "write include Shop::Priced", msg
 end
 
+test "a model's concern beside it, with an exception class of its own, is still a concern" do
+  root = Dir.mktmpdir("cybertrain-model-concerns-beside")
+  Cybertrain::Gen::SourceText.make_dirs("#{root}/app/models/card")
+  File.write("#{root}/app/models/card/entropic.rb",
+             "module Card::Entropic\n  extend ActiveSupport::Concern\n\n  class PostponeError < StandardError; end\n\n" \
+             "  included do\n    scope :stale, -> { where(price: 1) }\n  end\nend\n")
+  File.write("#{root}/app/models/card/entry.rb", "class Card::Entry < Struct\n  include Comparable\nend\n")
+  concerns = Cybertrain::Gen::ConcernScan.scan_dir("#{root}/app/models")
+  assert_equal ["Card::Entropic"], concerns.map { |c| c.concern_name }
+  info = Cybertrain::Gen::ModelScan.scan_source("app/models/card.rb", "class Card\n  include Entropic\nend\n", concerns)
+  assert_equal ["stale"], info.scopes.map { |s| s.name }
+end
+
 Cybertrain::Test.run!
