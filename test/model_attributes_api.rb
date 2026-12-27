@@ -2,6 +2,7 @@ require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"
 require "cybertrain/schema"
+require "cybertrain/http/query"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
@@ -126,6 +127,13 @@ test "a decimal without a precision refuses Infinity and NaN, and an unrelated s
   assert found.update(name: "renamed")
   refute found.credit.nil?
   refute User.find(user.id).credit.finite?
+end
+
+test "a list of the request is kept in a json column as any Array is" do
+  sent = Cybertrain::Query.parse("settings[tags][]=b&settings[tags][]=a").permit(settings: { tags: [] })
+  user = User.create!(sent)
+  assert_equal({ "tags" => ["b", "a"] }, user.settings)
+  assert_equal({ "tags" => ["b", "a"] }, User.find(user.id).settings)
 end
 
 Cybertrain::Test.run!

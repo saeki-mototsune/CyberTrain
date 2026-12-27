@@ -632,6 +632,112 @@ test "a value of another kind given to one attribute is its text, never an error
   assert_equal "{\"x\"=>\"a\"}", post.reload.title
 end
 
+# ---- a list is never SQL text -------------------------------------------------
+
+# A list of the request with SQL for its first text, by every way to read one.
+def sent_lists
+  p = sent("x[]=1%3D1&x[]=2&u[x][]=1%3D1&u[r][][x][]=1%3D1&a=1%3D1&b=2")
+  json = Cybertrain::Params.new
+  Cybertrain::JsonBody.fill_text(json, "{\"x\":[\"1=1\",2],\"u\":{\"x\":[\"1=1\"]}}")
+  root = Cybertrain::Params.new
+  Cybertrain::JsonBody.fill_text(root, "[\"1=1\"]")
+  kept = sent("y=1")
+  kept[:x] = ["1=1"]
+  kept[:z] = p[:x]
+  {
+    "[]" => p[:x], "fetch" => p.fetch(:x), "list" => p.list(:x), "no list" => p.list(:none), "dig" => p.dig(:u, :x),
+    "a level" => p[:u][:x], "a record" => p[:u][:r][0][:x], "require" => p.require(:x), "required" => p.required(:x),
+    "expect" => p.expect(x: []), "several of expect" => p.expect(:a, :b), "several of require" => p.require([:a, :b]),
+    "permit" => p.permit(x: [])[:x], "a permitted level" => p.permit(u: [x: []])[:u][:x], "any keys" => p.permit(u: {})[:u][:x],
+    "merge" => p.permit(x: []).merge(y: 1).slice(:x)[:x], "values_at" => p.permit(:a, :b).values_at(:a, :b),
+    "fetch_values" => p.permit(:a, :b).fetch_values(:a, :b), "to_unsafe_h" => p.to_unsafe_h[:x], "to_h" => p.dup.permit!.to_h[:x],
+    "slice" => p.slice(:x)[:x], "dup" => p.dup[:x], "a copy of the list" => p[:x].dup, "delete" => p.dup.delete(:x),
+    "json" => json[:x], "a level of json" => json[:u][:x], "json's root" => root[:_json], "stored" => kept[:x], "stored again" => kept[:z]
+  }
+end
+
+test "a list of the request is no SQL condition, however it is read and whichever method takes it" do
+  post = Post.create!(title: "Safe")
+  count = Post.count
+  sent_lists.each do |how, list|
+    says = "a list of the request is no SQL: name the column, as in where(id: list)"
+    assert_equal "#{how} #{says}", "#{how} #{assert_raises("ArgumentError") { Post.where(list) }}"
+    assert_raises("ArgumentError") { Post.where.not(list) }
+    assert_raises("ArgumentError") { Post.where(id: 0).rewhere(list) }
+    assert_raises("ArgumentError") { Post.where(id: 0).or(Post.where(list)) }
+    assert_raises("ArgumentError") { Post.merge(where: list) }
+    assert_raises("ArgumentError") { Post.exists?(list) }
+    assert_raises("ArgumentError") { Post.where(id: post.id).exists?(list) }
+    assert_raises("ArgumentError") { Post.find_by(list) }
+    assert_raises("ArgumentError") { Post.find_by!(list) }
+    assert_raises("ArgumentError") { Post.find_sole_by(list) }
+    assert_raises("ArgumentError") { Post.delete_by(list) }
+    assert_raises("ArgumentError") { Post.destroy_by(list) }
+    assert_raises("ArgumentError") { Post.where(id: post.id).update_all(list) }
+    assert_raises("ArgumentError") { Post.update_all(list) }
+    assert_raises("ArgumentError") { Post.sanitize_sql(list) }
+    assert_raises("ArgumentError") { Post.sanitize_sql_array(list) }
+  end
+  assert_equal count, Post.count
+  assert_equal "Safe", post.reload.title
+end
+
+test "a list inside the application's own Array is a value, never its text" do
+  Post.create!(title: "1=1")
+  list = sent("x[]=1%3D1&x[]=2")[:x]
+  assert_equal Post.where(title: "1=1").count, Post.where(["title IN (?)", list]).count
+  assert Post.exists?(["title IN (?)", list])
+  assert Post.exists?(["title = ?", list[0]])
+  refute Post.exists?(["title = ?", "none"])
+  assert_raises("ArgumentError") { Post.where([list, 1]) }
+  assert_raises("ArgumentError") { Post.exists?([list]) }
+  assert_raises("ArgumentError") { Post.where(sent("r[][x]=1")[:r]) }
+end
+
+def kind_of_list(value)
+  case value
+  when nil then "nil"
+  when String then "a String"
+  when Hash then "a Hash"
+  when Array then "an Array of #{value.size}"
+  else "another"
+  end
+end
+
+test "a list of the request is an Array wherever an application uses one" do
+  p = sent("x[]=3&x[]=1&x[]=3")
+  [p[:x], p.list(:x), p.permit(x: [])[:x]].each do |list|
+    assert list.is_a?(Array)
+    assert_equal "an Array of 3", kind_of_list(list)
+    assert_equal ["3", "1", "3"], list
+    assert ["3", "1", "3"] == list
+    assert_equal [3, 1, 3], list.map(&:to_i)
+    assert_equal ["3", "1", "3", "4"], list + ["4"]
+    assert_equal ["0", "3", "1", "3"], ["0"] + list
+    assert_equal ["1"], ["1", "2"] & list
+    assert_equal ["3", "1"], list.uniq
+    assert_equal ["1", "3", "3"], list.sort
+    assert_equal ["3", "1", "3"], list.to_a
+    assert_equal ["3", "1", "3", "4"], [*list, "4"]
+    assert_equal "3,1,3", list.join(",")
+    assert_equal "[\"3\", \"1\", \"3\"]", list.inspect
+    assert_equal "[\"3\",\"1\",\"3\"]", JSON.generate(list)
+    assert_equal "{\"x\":[\"3\",\"1\",\"3\"]}", JSON.generate({ "x" => list })
+    first, *rest = list
+    assert_equal "3 1 3", "#{first} #{rest.join(" ")}"
+    seen = []
+    list.each_with_index { |item, i| seen << "#{i}#{item}" }
+    assert_equal ["03", "11", "23"], seen
+    found = case list
+            in [a, b, *] then "#{a}#{b}"
+            else "none"
+            end
+    assert_equal "31", found
+  end
+  assert_equal ["a"], p.list(:none) << "a"
+  assert_equal({ "x" => ["3", "1", "3"] }, p.permit(x: []))
+end
+
 # ---- in a controller ---------------------------------------------------------
 
 class ParamsRailsController < ActionController::Base
@@ -650,6 +756,7 @@ class ParamsRailsController < ActionController::Base
   def made = render(plain: Post.new(params[:post]).title.to_s)
   def path = render(plain: Cybertrain::Gen.with_options("/posts", params.permit(:q, :page).merge(page: 2)))
   def asked = render(json: params.permit(:q, tags: []))
+  def titled = render(plain: Post.find(params[:id]).title)
   def boom = raise("boom")
 end
 
@@ -673,6 +780,7 @@ def answer_of(action, query, id)
       when :made then c.made
       when :path then c.path
       when :asked then c.asked
+      when :titled then c.titled
       else c.boom
       end
     end
@@ -693,6 +801,16 @@ test "a wrong kind in an action: 400 through expect, 500 for a String read as a 
   assert_equal "200 id 3", answer(:expected, "id=3")
   assert_equal "400 param is missing or the value is empty or invalid: id", answer(:expected, "id[]=3")
   assert_equal "400 forbidden Cybertrain::ForbiddenAttributesError", answer(:made, "post[title]=T")
+end
+
+test "an action that finds a record by a list has an Array, whose next call is a 500 as in Rails" do
+  post = Post.create!(title: "Mine")
+  assert_equal "200 Mine", answer(:titled, "id=#{post.id}")
+  assert_equal "500", answer(:titled, "id[]=#{post.id}")
+  assert_equal "500", answer(:titled, "id[]=#{post.id}&id[]=#{post.id}")
+  assert_equal "404 Not Found", answer(:titled, "id[]=0")
+  assert_equal "404 Not Found", answer(:titled, "id[x]=#{post.id}")
+  assert_equal "200 Mine", answer(:titled, "id=#{post.id}")
 end
 
 test "permitted parameters go into a path helper and into render json:" do

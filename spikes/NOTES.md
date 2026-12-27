@@ -2563,6 +2563,17 @@ decision, and 77 explicitly retires a workaround.
      `script/e2e-legs run static` looks for the paths in a real binary.
      Kept until docs/spinel-feedback.md BL is closed.
 
+133. A subclass of Array is an Array in all that was tried (class, `case`,
+     the operators, JSON, typed containers), but for two things on
+     2026.12.26.20500: `<<` as the last value of a block does not compile,
+     and `in [first, *]` does not match where the type is known to be the
+     subclass (found 2026-12-27;
+     rechecks/2026.12.26.20500/bn_array_subclass_append.rb,
+     bn_array_subclass_pattern.rb). Such a class defines `<<` by `push`
+     and `deconstruct` by `to_a` itself, as `RequestList` does
+     (cybertrain/request_list.rb; test/params_rails.rb).
+     Kept until docs/spinel-feedback.md BN is closed.
+
 ## Historical measurements (not performance budgets)
 
 The undated M0 figures below were measured on the original compiler and

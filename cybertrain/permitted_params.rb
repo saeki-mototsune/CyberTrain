@@ -67,7 +67,8 @@ module Cybertrain
                                         "params.expect(key: [:name]) or params.require(:key).permit(:name)"
       when Hash then attrs
       else
-        message = "when assigning attributes, you must pass a Hash as an argument, #{attrs.class.name} passed"
+        given = attrs.is_a?(Array) ? "Array" : attrs.class.name
+        message = "when assigning attributes, you must pass a Hash as an argument, #{given} passed"
         raise ArgumentError, message
       end
     end
