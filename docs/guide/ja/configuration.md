@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 7b9600ac8efd0660d5bf1578f8065a880339c8306b966c210d576df7c6688cab
+source_sha256: ca139e82fcb6c7b53b59f0d7611dbe85ebeca3ec7ab997f27c8fb0305b1dd76a
 ---
 # 設定
 
@@ -275,7 +275,7 @@ require "cybertrain/mysql"   # フレームワークのすべてのサブシス�
 
 SQLite 向けに作ったアプリケーションは、2 つのファイルのこの行を変え（データは SQLite のファイルに残ります）、さらに次のようにして移ります：
 
-- 認証があれば、生成したときのフラグ（`--invite-only`、`--confirmable`）と `--force` を付けて `cybertrain generate authentication` をもう一度実行します。MySQL の形が違うファイルが書き直されます：`lib/tasks/user.rake` と `test/integration/first_run_test.rb`（`database_path` ではなく `database_url` に接続する）、`app/models/user.rb`（ロックアウトの UPDATE を MySQL の代入順で。`--confirmable` では、確認の重複をクラス `Cybertrain::DB::UniqueViolation` で rescue する）、`test/controllers/accounts_controller_test.rb`（テーブルの DDL と、拒否された削除のエラークラス）、`--invite-only` では `app/controllers/setup_controller.rb`（最初のユーザーの確認をロックする読み取りで行う：[モデルとデータベース](models.md#mysql)）、`--confirmable` では `test/controllers/confirmations_controller_test.rb`（競合を起こすトリガー）。その後に手を入れたファイルは差分を読んでください。
+- 認証があれば、生成したときのフラグ（`--invite-only`、`--confirmable`）と `--force` を付けて `cybertrain generate authentication` をもう一度実行します。アプリケーションにそのパッケージがなければ、先に追加してください（[生成する](authentication.md#generating-it)）。MySQL の形が違うファイルが書き直されます：`lib/tasks/user.rake` と `test/integration/first_run_test.rb`（`database_path` ではなく `database_url` に接続する）、`app/models/user.rb`（ロックアウトの UPDATE を MySQL の代入順で。`--confirmable` では、確認の重複をクラス `Cybertrain::DB::UniqueViolation` で rescue する）、`test/controllers/accounts_controller_test.rb`（テーブルの DDL と、拒否された削除のエラークラス）、`--invite-only` では `app/controllers/setup_controller.rb`（最初のユーザーの確認をロックする読み取りで行う：[モデルとデータベース](models.md#mysql)）、`--confirmable` では `test/controllers/confirmations_controller_test.rb`（競合を起こすトリガー）。その後に手を入れたファイルは差分を読んでください。
 - `Dockerfile`、`config/deploy.yml`、`.kamal/secrets`、`.github/workflows/ci.yml` に、`new --database=mysql` と同じ変更を加えます：`DATABASE_URL` をシークレットとして渡す、CI に MySQL のサービスを置く、worker のロールをコメントのままにする（後述）。
 
 データベースは `DATABASE_URL` が指すものです（`database_url`。`config/app.rb` が実行される前に読まれます）：

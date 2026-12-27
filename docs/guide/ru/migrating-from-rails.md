@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: b108c8cb5243bf3d26983fc7d2c4004594c1dfe760e64c9f9c411bf54d2893a2
+source_sha256: ab7a6866249d3acf9bf538540780ac57c81814ee03b1dda88ee89486b4e318c7
 ---
 # Переход с Rails
 
@@ -218,6 +218,13 @@ cd shop
 Скопируйте базу SQLite из Rails по пути базы данных нового приложения (или направьте `DATABASE_URL` на базу MySQL) и запустите `cybertrain db schema`. Копируйте её через резервное копирование SQLite (`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`) или при остановленном Rails, а не копированием файла под работающим Rails: зафиксированные записи могут ещё лежать в его файле `-wal`. Команда пишет `db/schema.rb` по базе данных, и модели генерируются из него. `cybertrain test` строит свою базу только из `db/migrate`, поэтому скопируйте и миграции Rails, под теми же именами файлов, с суперклассом `Cybertrain::Migration::Base`: их версии в базе уже есть, так что там они повторно не выполняются. Что переносится без преобразования, а что нет (в том числе таблицы связей и нецелочисленные ключи), описано в [Как забрать базу данных, созданную Rails](models.md#taking-over-a-database-rails-created).
 
 ### Вход пользователей
+
+Добавьте пакет cybertrain-authentication и запустите его генератор:
+
+```shell терминал — каталог приложения CyberTrain
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
 
 `cybertrain generate authentication` пишет страницы входа, регистрации, сброса пароля и учётной записи как код, которым владеет приложение, в форме генератора Rails 8 ([Аутентификация](authentication.md#generating-it)). Его миграции создают таблицы `users` и `sessions`; если в Rails уже есть таблицы с такими именами, замените эти две миграциями, которые добавляют колонки, нужные сгенерированным моделям и отсутствующие в таблицах Rails. Сгенерированные модели читают `email_address` и `password_digest`: если Rails хранит адрес и дайджест под другими именами (`email` и `encrypted_password` у Devise), скопируйте их в новые колонки в той же миграции. Дайджесты Devise — тоже bcrypt, если не задан `config.pepper`. Чтобы вместо этого перенести страницы входа самого Rails, оставьте в `User` `has_secure_password` ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)).
 

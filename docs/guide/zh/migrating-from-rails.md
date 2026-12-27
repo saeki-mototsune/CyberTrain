@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: b108c8cb5243bf3d26983fc7d2c4004594c1dfe760e64c9f9c411bf54d2893a2
+source_sha256: ab7a6866249d3acf9bf538540780ac57c81814ee03b1dda88ee89486b4e318c7
 ---
 # 从 Rails 迁移
 
@@ -218,6 +218,13 @@ cd shop
 把 Rails 的 SQLite 数据库复制到新应用的数据库路径（或者把 `DATABASE_URL` 指向 MySQL 数据库），然后运行 `cybertrain db schema`。用 SQLite 的备份来复制（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`），或者在 Rails 停止后复制，不要在 Rails 运行时直接复制文件：已提交的写入可能还在它的 `-wal` 文件里。它从数据库写出 `db/schema.rb`，模型由此生成。`cybertrain test` 只用 `db/migrate` 建立它的数据库，所以也要以相同的文件名复制 Rails 的迁移，并把超类改为 `Cybertrain::Migration::Base`：数据库里已经有它们的版本，所以不会在那里再次运行。哪些能直接转换、哪些不能（包括连接表和非整数主键），见 [接管由 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)。
 
 ### 用户登录
+
+添加软件包 cybertrain-authentication，并运行它的生成器：
+
+```shell 终端 — CyberTrain 应用的目录
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
 
 `cybertrain generate authentication` 以 Rails 8 生成器的形式，把登录、注册、密码重置和账户页面写成应用自己拥有的代码（[认证](authentication.md#generating-it)）。它的迁移会创建 `users` 和 `sessions` 表；如果 Rails 已有同名的表，就把这两个迁移换成只添加生成的模型要用而 Rails 的表缺少的列的迁移。生成的模型读取 `email_address` 和 `password_digest`：如果 Rails 用别的名字保存地址和摘要（Devise 的 `email` 和 `encrypted_password`），就在同一个迁移中把它们复制到新列。只要没有设置 `config.pepper`，Devise 的摘要也是 bcrypt。如果要移植 Rails 自己的登录页面，就在 `User` 中保留 `has_secure_password`（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
 

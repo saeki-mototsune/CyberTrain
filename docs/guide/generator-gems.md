@@ -68,7 +68,7 @@ An application is compiled by Spinel, and the `cybertrain` command runs under Ru
 | Where it runs | compiled into the application | in the `cybertrain` command, once |
 | How an application gets it | a line in `spin.toml` | `gem install my-gem` |
 
-Controllers, views, models and migrations go into the application, written by the generator, and not into the package: the build reads them only from the application's own directories. The people who use them can then edit them. `cybertrain generate authentication` is made the same way, with the framework as its package.
+Controllers, views, models and migrations go into the application, written by the generator, and not into the package: the build reads them only from the application's own directories. The people who use them can then edit them. `cybertrain generate authentication` is made the same way: the package cybertrain-authentication holds the generator, and the framework the primitives.
 
 Keep the package small and its names distinct (one module, `SpinelMyLib`): Spinel compiles it in one program with the application.
 

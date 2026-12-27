@@ -1,4 +1,5 @@
 require "cybertrain/cli/port/rule"
+require "cybertrain/feature_catalog"
 
 module Cybertrain
   module CLI
@@ -104,6 +105,8 @@ module Cybertrain
         # Accounts and permission
 
         gems %w[devise clearance sorcery authlogic rodauth-rails], :rewrite, :L,
+             "the package `cybertrain-authentication` " \
+             "(`#{FeatureCatalog.add_command("cybertrain-authentication")}`), then " \
              "`cybertrain generate authentication`", auth
         gems %w[bcrypt], :rewrite, :S, "`Cybertrain::Password`; bcrypt digests still verify", auth
         gems %w[omniauth omniauth-rails_csrf_protection omniauth-oauth2 omniauth-google-oauth2 omniauth-github

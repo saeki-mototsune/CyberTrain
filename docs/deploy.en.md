@@ -1344,9 +1344,10 @@ dist/notes feeds status                       # each feed's last reported status
   10 seconds for requests in flight; a request that takes longer is cut off
   there.
 - A scaffold has no sign-in: anyone who reaches the site can write. Before
-  going public, add it with `cybertrain generate authentication`
-  ([Authentication](guide/authentication.md)), or decide who should be able
-  to write.
+  going public, add the package cybertrain-authentication and run its
+  `cybertrain generate authentication`
+  ([Authentication](guide/authentication.md#generating-it)), or decide who
+  should be able to write.
 - The views and the files of `public/` are embedded into the binary at build
   time. Even a change to them alone needs a deploy (a rebuild and a restart)
   to reach production.

@@ -188,18 +188,26 @@ if [ "$blog" = true ]; then
   done
   cli() { ruby -I"$repo" "$repo/exe/cybertrain" "$@"; }
   # The blog's authentication is what `generate authentication
-  # --invite-only` writes for SQLite, file for file (first check: the
-  # generator, run there, forces nothing); on MySQL it is what the
+  # --invite-only`, of the package cybertrain-authentication at the commit
+  # the blog's spin.lock pins, writes for SQLite, file for file (first check:
+  # the generator, run there, changes nothing); on MySQL it is what the
   # generator writes for a MySQL application, which differs in four files
   # (the user command's and the first-run test's connection, the lockout
   # UPDATE's order, the account test's table and error): the generator
   # writes those after the switch. The same of its agent tokens and
   # `generate agent_tokens`, whose lines in the authentication's files the
   # first generator keeps: a file or a line that is missing is created.
-  forced=$(cd "$app" && cli generate authentication --invite-only --force | grep '^force ')
-  if [ -n "$forced" ]; then
+  written=$(cd "$app" && cli generate authentication --invite-only --force)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "test-mysql: generate authentication --invite-only failed in a copy of examples/blog (exit $rc):" >&2
+    echo "$written" >&2
+    exit 2
+  fi
+  changed=$(printf '%s\n' "$written" | grep -E '^(force|create|insert|route|remove|manual) ')
+  if [ -n "$changed" ]; then
     echo "test-mysql: examples/blog's authentication is not what generate authentication --invite-only writes:" >&2
-    echo "$forced" >&2
+    echo "$changed" >&2
     exit 2
   fi
   tokens=$(cd "$app" && cli generate agent_tokens --force)
@@ -215,7 +223,18 @@ if [ "$blog" = true ]; then
     sed -i.orig '1s|.*|require "cybertrain/mysql"|' "$app/bin/$entry.rb" || exit 2
     rm -f "$app/bin/$entry.rb.orig"
   done
-  (cd "$app" && cli generate authentication --invite-only --force | grep '^force ') || exit 2
+  written=$(cd "$app" && cli generate authentication --invite-only --force)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "test-mysql: generate authentication --invite-only failed in a copy of examples/blog on MySQL (exit $rc):" >&2
+    echo "$written" >&2
+    exit 2
+  fi
+  if ! printf '%s\n' "$written" | grep '^force '; then
+    echo "test-mysql: generate authentication --invite-only changed nothing for MySQL in a copy of examples/blog:" >&2
+    echo "$written" >&2
+    exit 2
+  fi
   (cd "$app" && cli generate agent_tokens --force > /dev/null) || exit 2
   # The URL's database name (after the last / and before any ?) swapped.
   url=$(printf '%s\n' "$CYBERTRAIN_TEST_MYSQL_URL" | sed 's|^\(mysql://[^/]*/\)[^?]*|\1cybertrain_blog_test|')

@@ -39,7 +39,7 @@ with two names, and its `name` answers the real one
 | You write | Reference |
 | --- | --- |
 | `class ArticlesController < ApplicationController` | {Cybertrain::Controller}: `before_action`, `skip_before_action`, `allow_browser`, `rate_limit` ({Cybertrain::RateLimit}), `rescue_from`, `render`, `redirect_to`, `head` |
-| `user.password = ...`, `user.authenticate(...)` (from `cybertrain generate authentication`) | {Cybertrain::Password}: `hash`, `verify?`, `needs_rehash?`, `iterations=` |
+| `user.password = ...`, `user.authenticate(...)` (from `cybertrain generate authentication`, of the package [cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication)) | {Cybertrain::Password}: `hash`, `verify?`, `needs_rehash?`, `iterations=` |
 | `resources :articles, agent: true`, `agent_request?` (with `cybertrain generate agent_tokens`, of the package [cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent)) | {Cybertrain::Gen::Mapper#resources}, {Cybertrain::Controller#agent_request?}, {Cybertrain::Controller#agent_user_id}; the [agents guide](https://www.cybertrain.dev/guide/agents.html) |
 | `params[:id]`, `params.require(:article).permit(...)` | {Cybertrain::Params} |
 | `session[...]`, `flash[...]` | {Cybertrain::Session}, {Cybertrain::Flash} |

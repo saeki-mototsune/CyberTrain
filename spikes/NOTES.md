@@ -182,7 +182,7 @@ the title; the row in SQLite holds the title's UTF-8 bytes.
 
   | Cause | Before | After | Tests |
   | --- | --- | --- | --- |
-  | Locale encoding (`File.read` text US-ASCII) | 4 | 0 | cli_attachment, cli_authentication, gen_views, gen_views_compiles |
+  | Locale encoding (`File.read` text US-ASCII) | 4 | 0 | cli_attachment, cli_authentication (now the package cybertrain-authentication's), gen_views, gen_views_compiles |
   | A child `ruby` the test spawns has no shim (`ffi_lib` undefined) | 3 | 0 | boot_encryption, feeds_exit, rate_limit_store |
   | `Base64.urlsafe_decode64` answers ASCII-8BIT (rule 27) | 1 | 1 | stream |
   | The test's input comes from the runtime's own `Zlib.gzip`, whose bytes differ: flipping its middle byte still inflates to the same 2000 bytes (CRuby's zlib agrees), so no BodyUndecodable | 1 | 1 | http_gunzip |

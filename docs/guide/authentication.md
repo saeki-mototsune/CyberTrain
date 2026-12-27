@@ -10,12 +10,24 @@ lockout, "keep me signed in", an account page and admin users.
 
 ## Generating it
 
+The generator is the spin package
+[cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication).
+Add it to the application, then run it with the options you want:
+
 ```shell terminal — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
 cybertrain generate authentication                  # a public sign-up page
 cybertrain generate authentication --invite-only    # no sign-up: users come from the command line or /setup
 cybertrain generate authentication --confirmable    # (either mode) new addresses confirm by mail
 cybertrain db migrate
 ```
+
+The package holds the generator and nothing else. What it writes calls only the
+framework, so the application needs the package again only to run the generator
+again. Without the package, `cybertrain generate authentication` writes nothing
+and prints the `spin add` line above. Run it with the `cybertrain` that `gem
+install cybertrain` installs: the command that `spin install` builds cannot run
+a package's generator.
 
 It writes, in the application:
 
@@ -452,13 +464,15 @@ Run again over an application whose tests an earlier generator wrote
 generator names each with the file that replaces it; `--force` deletes
 them.
 
-`script/auth-e2e signup invite confirmable upgrade04` in this repository
-builds applications with the generator and drives them from end to end.
+`script/auth-e2e signup` in this repository builds an application with the
+generator and drives it from end to end. The package's CI does the same with
+`--invite-only`, with `--confirmable` and with an application 0.4 generated.
 
 ## Running the generator again
 
-Run the generator again in an application an earlier release generated. It
-writes the files that are missing, a migration with the columns the existing
+Run the generator again in an application an earlier release generated. If the
+application does not have the package yet, add it first
+([Generating it](#generating-it)). The generator writes the files that are missing, a migration with the columns the existing
 ones lack, and the edits; for each file it would write whole that exists
 with other content, it changes nothing and prints a diff. In an application
 0.4 generated:

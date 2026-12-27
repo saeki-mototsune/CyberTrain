@@ -14,4 +14,4 @@ ok   a commented-out line does not count
 app/controllers/sessions_controller.rb:3: rate_limit needs require "cybertrain/rate_limit" in bin/shop.rb
 ok   a controller's rate_limit without cybertrain/rate_limit is refused
 ok   with no bin/NAME.rb nothing is refused
-11 tests, 47 assertions, 0 failures
+11 tests, 48 assertions, 0 failures

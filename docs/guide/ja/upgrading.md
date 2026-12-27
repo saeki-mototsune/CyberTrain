@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 30ccd99677a59980c70ececedca4283fbc8cb79fae2c4d4998144f675e4e5ff6
+source_sha256: 1a92def7ef0a67c0339f9de913e78505537a7058942ef1eff172135d62190a47
 ---
 # アップグレード
 
@@ -89,7 +89,13 @@ git diff gen/
 
 ## ジェネレーターをもう一度実行する
 
-ジェネレーターが `app/`、`config/`、`test/` に書いたコードはアプリケーションのもので、`spin run gen` はそれに触れません。そうしたコードを最新にできるジェネレーターは、アプリケーションの中でもう一度実行します。いまのところ、それは `generate authentication` で、それを使っているアプリケーションが対象です：
+ジェネレーターが `app/`、`config/`、`test/` に書いたコードはアプリケーションのもので、`spin run gen` はそれに触れません。そうしたコードを最新にできるジェネレーターは、アプリケーションの中でもう一度実行します。いまのところ、それは `generate authentication` で、それを使っているアプリケーションが対象です。このジェネレーターはパッケージ cybertrain-authentication にあります。まだパッケージのないアプリケーションには、先に追加します：
+
+```shell ターミナル — アプリのディレクトリ
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+続けて、ジェネレーターを実行します：
 
 ```shell ターミナル — アプリのディレクトリ
 cybertrain generate authentication > authentication.upgrade 2>&1
@@ -194,7 +200,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml（抜粋）
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
 ```
 
 次に、`bin/gen.rb` の `require "cybertrain/generator"` の下に、パッケージの行を加えます：
@@ -233,6 +239,20 @@ require "cybertrain/generator/mailbox"
 - `bin/gen.rb` にこの行を加えるまで、`spin run gen` は `app/mailboxes` の Ruby ファイルか、ジョブの `retry_on` か `discard_on` にあるエラーの名前のところで止まり、パッケージを追加するコマンドを表示して、何も書き出しません。`require` だけなら止まりませんが、ビルドにはパッケージが必要です。
 - `gen/app.rb` では、`app/mailboxes` の行が `app/controllers` の行の前ではなく後に来るようになりました。`gen/mailboxes.rb` は変わりません。コントローラーがメールボックスを名指しできるのはメソッドの中だけで、クラス本体では名指しできなくなりました。
 - メールの受信をやめるときは、`app/mailboxes` とそのテスト、上に挙げたほかの使用箇所を削除して、`spin run gen` を実行します。`gen/mailboxes.rb` は、`bin/gen.rb` にもう行がなくても削除されます。`bin/gen.rb` の行は、パッケージより先に取り除きます。テーブルと生のメッセージは、あなたが削除するまでデータベースに残ります。
+
+### 0.6.1 から：認証
+
+**`cybertrain generate authentication` はパッケージ cybertrain-authentication になりました**（[生成する](authentication.md#generating-it)）。認証がすでにあるアプリケーションは、何も変える必要がありません。生成されたコードはアプリケーションのもので、そのコードが呼ぶものは今もフレームワークにあります。そのため `cybertrain update` も、認証については何も加えません。
+
+ジェネレーターを実行する前には、パッケージを追加します。初めて実行するときも、もう一度実行するとき（`--force` や `--confirmable` を付けるとき、0.4 から上げるとき）も同じです：
+
+```shell ターミナル — アプリのディレクトリ
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+<!-- list: points -->
+- オプションは変わりません。パッケージがないと、コマンドは上の行を表示し、何も書き出さずに終了ステータス 1 で終わります。
+- `spin install` がビルドするコマンドは、認証を生成しなくなりました。パッケージのジェネレーターを実行できないためです。`gem install cybertrain` で入る `cybertrain` を使ってください。
 
 ### 0.6.1 から：テスト
 
@@ -553,7 +573,7 @@ end
 
 0.4 が生成したアプリケーションで、`cybertrain generate authentication` をもう一度実行します（[ジェネレーターをもう一度実行する](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](../../test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
 
 <!-- list: points -->
 - `ApplicationController` の 0.4 のブロックは `include Authentication` になります。`--force` がそれを置き換えるのは、0.4 が書いたとおりのままのときだけです。

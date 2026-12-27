@@ -99,7 +99,7 @@ end
 # be accepted and break the controller. Names a field cannot have (with ? ! =) are skipped.
 $LOAD_PATH.unshift(File.expand_path("..", __dir__))
 require "cybertrain/cli/templates"
-require "cybertrain/cli/authentication"
+require "cybertrain/cli/agent_token_edits"
 # The names the package cybertrain-hotwire adds to the framework's classes:
 # Controller#turbo_stream, the template helpers (turbo_stream and the rest of
 # template/stream_helpers.rb) and the assertions of cybertrain/test_help/streams.
@@ -120,8 +120,10 @@ controller_source = File.read(File.expand_path("../cybertrain/controller.rb", __
   controller_source += "\n#{body}"
 end
 # The concern as --confirmable writes it, which has every method the
-# other modes' has and send_confirmation_mail.
-app_source = Cybertrain::CLI::Templates.application_controller + Cybertrain::CLI::Authentication.authentication_concern("app", true) +
+# other modes' has and send_confirmation_mail, from the application the
+# tests keep (the generator is the package cybertrain-authentication's).
+concern_source = File.read(File.expand_path("../test/fixtures/authenticated_app/confirmable/app/controllers/concerns/authentication.rb", __dir__))
+app_source = Cybertrain::CLI::Templates.application_controller + concern_source +
              Cybertrain::CLI::AgentTokenEdits.resume_agent_method(true)
 action_names = HOTWIRE_ACTIONS.dup
 [controller_source, app_source].each do |text|
@@ -401,41 +403,40 @@ NAME_HOMES = {
   # Mailer.deliver_later and MailMessage#deliver_later both answer the
   # job's id (an Integer).
   "deliver_later" => %w[cybertrain/mailer/later.rb],
-  # The Controller class method, and the 0.4 block's own copy inside
-  # cli/authentication.rb's ApplicationController text.
-  "allow_unauthenticated_access" => %w[cybertrain/controller.rb cybertrain/cli/authentication.rb
-                                       cybertrain/active_support.rb],
-  "password_reset_token" => %w[cybertrain/cli/authentication.rb cybertrain/generator/secure_password_emitter.rb],
-  # The generated User's token bindings (Strings), --confirmable's
+  "allow_unauthenticated_access" => %w[cybertrain/controller.rb cybertrain/active_support.rb],
+  "password_reset_token" => %w[cybertrain/generator/secure_password_emitter.rb],
+  # What only the application's own code defines, written by `generate
+  # authentication` of the package cybertrain-authentication, has no home
+  # here. The generated User's token bindings (Strings), --confirmable's
   # User#confirm (a Boolean, as Model#save's), User#confirmation_token
   # (a String) and ConfirmationsMailer.confirmation_instructions (a
   # Cybertrain::MailMessage): the framework, which every app compiles
   # with, keeps these names free.
-  "password_reset_binding" => %w[cybertrain/cli/authentication.rb],
-  "confirmation_binding" => %w[cybertrain/cli/authentication.rb],
-  "confirmation_token" => %w[cybertrain/cli/authentication.rb],
-  "confirm" => %w[cybertrain/cli/authentication.rb],
-  "confirmation_instructions" => %w[cybertrain/cli/authentication.rb],
+  "password_reset_binding" => %w[],
+  "confirmation_binding" => %w[],
+  "confirmation_token" => %w[],
+  "confirm" => %w[],
+  "confirmation_instructions" => %w[],
   # --confirmable's User#save_confirmed (a Boolean) and
   # User#request_email_change (nil).
-  "save_confirmed" => %w[cybertrain/cli/authentication.rb],
-  "request_email_change" => %w[cybertrain/cli/authentication.rb],
+  "save_confirmed" => %w[],
+  "request_email_change" => %w[],
   # The generated PasswordsMailer.reset answers a Cybertrain::MailMessage
   # (Rails' name); the framework, which every app compiles with, keeps the
   # name free (WebSocket's Frame#clear_message was its private `reset`).
-  "reset" => %w[cybertrain/cli/authentication.rb],
+  "reset" => %w[],
   # Every CLI generator's `generate` answers the paths it created
   # (Array<String>). A generator that needs to answer more takes a new
   # name, as phase 4b's do: the signed token is
-  # Token.issue (cybertrain/token.rb), and the authentication generator's
-  # GenerateResult comes from Authentication.generate_with_result, which
-  # cli.rb calls, beside Authentication.generate. generator_base.rb's is
+  # Token.issue (cybertrain/token.rb), and the GenerateResult of the package
+  # cybertrain-authentication's generator comes from its
+  # generate_with_result, beside its generate. generator_base.rb's is
   # the method a gem's generator overrides, on CRuby only: Spinel never
   # compiles that file. csv.rb's is Csv.generate (Ruby's CSV.generate, a
   # String, docs/design.md D258), a module function called on its module;
   # test/csv.rb compiled and ran beside Job.generate and Component.generate
   # in one program (script/test-bundle, 2026-12-25, Spinel 2026.12.23.20499).
-  "generate" => %w[cybertrain/cli/helper.rb cybertrain/cli/job.rb cybertrain/cli/authentication.rb
+  "generate" => %w[cybertrain/cli/helper.rb cybertrain/cli/job.rb
                    cybertrain/cli/component.rb cybertrain/cli/scaffold.rb cybertrain/cli/attachment.rb
                    cybertrain/cli/mailer.rb cybertrain/cli/task.rb cybertrain/cli/active_storage.rb
                    cybertrain/cli/action_text.rb cybertrain/cli/generator_base.rb cybertrain/csv.rb],
@@ -443,21 +444,21 @@ NAME_HOMES = {
   # generator writes into an application, is a class method called on its
   # class, as Token.issue is on its module; the application compiles both.
   "issue" => %w[cybertrain/token.rb],
-  "generate_with_result" => %w[cybertrain/cli/authentication.rb],
+  "generate_with_result" => %w[],
   # The Turbo Stream actions are the package cybertrain-hotwire's: Turbo.x
   # (SafeString), TurboStreams#x (SafeString, the controller's builder), so
   # a file of the framework that defined one of the empty rows would give
   # the name a second return type in an application with the package.
   # Model#update returns a Boolean beside TurboStreams#update;
-  # cli/templates.rb's and cli/authentication.rb's (PasswordsController) are generated controllers'
-  # `update` actions, written in template Strings.
+  # cli/templates.rb's is a generated controller's `update` action, written
+  # in template Strings.
   # dev/build_status.rb's is Dev::BuildStatus#update(snapshot) (nil), only
   # ever called on a BuildStatus; compiled beside Model#update in
   # examples/blog (its controllers update records, its server role builds
   # the status).
   # relation/typed.rb's is a class method, `Post.update(id, attrs)`.
   "update" => %w[cybertrain/model.rb cybertrain/relation/typed.rb cybertrain/cli/templates.rb
-                 cybertrain/cli/authentication.rb cybertrain/dev/build_status.rb],
+                 cybertrain/dev/build_status.rb],
   "replace" => %w[],
   "append" => %w[],
   "prepend" => %w[],

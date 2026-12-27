@@ -24,8 +24,6 @@ callers_fixes.rb 5
 cast_input.rb 1
 cast_types.rb 2
 cli_attachment.rb 9
-cli_authentication.rb 6
-cli_authentication_upgrade.rb 6
 cli_build.rb 1
 cli_framework_version.rb 6
 cli_generate_action_text.rb 6
@@ -40,6 +38,7 @@ cli_new_mysql.rb 6
 cli_packages.rb 6
 cli_scaffold.rb 6
 cli_scaffold_views.rb 9
+cli_source_edit.rb 6
 cli_static_toolchain.rb 6
 cli_test_command.rb 6
 cli_tool_binary.rb 7

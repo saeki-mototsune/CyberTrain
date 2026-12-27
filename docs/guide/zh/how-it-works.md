@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 568a83683a8cd9eb2673d099d13e7d525f6b85f9f4cc2d524f0d38e08446eb41
+source_sha256: 72882ce81979ef39582d651f8257afae406fd764339c28f78087032d5c5927d2
 ---
 # 工作原理
 
@@ -109,7 +109,7 @@ Spinel 会分析程序 require 的每个文件，而这种对整个程序的分�
 
 每一行都写在 `require "cybertrain/core"` 之后（`cybertrain/jobs` 和 `cybertrain/feeds` 会自己加载核心，其他行不会），行的顺序无关紧要：框架按自己的固定顺序启动和停止各子系统。在一个用脚手架生成的应用上，只用核心时编译 4,085 个方法而不是 5,301 个，分析用 95 秒而不是 148 秒；完整构建用 183 秒而不是 261 秒，修改一次控制器约 114 秒而不是约 172 秒（[docs/performance-next.md](../performance-next.md)）。较大的数字是 `require "cybertrain"` 还加载流时测得的。
 
-`cybertrain new` 在 `bin/<app>.rb` 和 `bin/db.rb`（它加载 `config/app.rb`，所以需要相同的行）中写入 `require "cybertrain/core"`，并在它下面为每个子系统写一行注释掉的 require：在两个文件中取消注释你用到的行，想让某个子系统不参与构建时再把它注释掉。`cybertrain generate job` 在两者中取消注释 `require "cybertrain/jobs"`，`generate mailer` 取消注释 `cybertrain/mailer` 和 `cybertrain/mailer/later`，`generate authentication` 取消注释其代码用到的四行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`：作业页面、用 `deliver_later` 发送的邮件、有速率限制的登录）；软件包 cybertrain-hotwire 自带的 `generate hotwire` 取消注释 `cybertrain/streams`，cybertrain-agent 自带的 `generate agent_tokens` 取消注释 `cybertrain/agent`；其余的行由你自己取消注释。如果文件里没有这些注释行（0.7.0 之前创建的应用），生成器会添加所需的行。用 `cybertrain new --database=mysql` 创建的应用改为 require `cybertrain/mysql`，它会加载框架的所有子系统，所以只有 `generate hotwire` 和 `generate agent_tokens` 会向它添加一行（[配置中的“MySQL”](configuration.md#mysql)）。`bin/<app>.rb` 中有 `require "cybertrain"` 的应用加载的内容相同；把这一行换成核心加上用到的行，构建就会变快。
+`cybertrain new` 在 `bin/<app>.rb` 和 `bin/db.rb`（它加载 `config/app.rb`，所以需要相同的行）中写入 `require "cybertrain/core"`，并在它下面为每个子系统写一行注释掉的 require：在两个文件中取消注释你用到的行，想让某个子系统不参与构建时再把它注释掉。`cybertrain generate job` 在两者中取消注释 `require "cybertrain/jobs"`，`generate mailer` 取消注释 `cybertrain/mailer` 和 `cybertrain/mailer/later`，软件包 cybertrain-authentication 自带的 `generate authentication` 取消注释其代码用到的四行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`：作业页面、用 `deliver_later` 发送的邮件、有速率限制的登录）；软件包 cybertrain-hotwire 自带的 `generate hotwire` 取消注释 `cybertrain/streams`，cybertrain-agent 自带的 `generate agent_tokens` 取消注释 `cybertrain/agent`；其余的行由你自己取消注释。如果文件里没有这些注释行（0.7.0 之前创建的应用），生成器会添加所需的行。用 `cybertrain new --database=mysql` 创建的应用改为 require `cybertrain/mysql`，它会加载框架的所有子系统，所以只有 `generate hotwire` 和 `generate agent_tokens` 会向它添加一行（[配置中的“MySQL”](configuration.md#mysql)）。`bin/<app>.rb` 中有 `require "cybertrain"` 的应用加载的内容相同；把这一行换成核心加上用到的行，构建就会变快。
 
 `cybertrain/net/tls` 是 `HttpClient` 和 `WebSocket` 的 TLS 层，它不在这张表里，也没有哪个生成器会添加它。`require "cybertrain"` 会加载它；基于 `cybertrain/core` 的应用如果打开 `https://` 或 `wss://` 的 URL，就要自己把这一行加到 `bin/<app>.rb` 中（邮件发送器不需要它）（[发送电子邮件](external-services.md#sending-e-mail)）。
 
@@ -319,7 +319,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | Propshaft、importmap-rails | 相同的目录布局（`app/assets`、`app/javascript`、`vendor/javascript`、`config/importmap.rb`），由 `spin run gen` 加上摘要写入 `public/assets/`；用 `cybertrain importmap pin [--download]` 代替 `bin/importmap pin`，不内置 Turbo（[资源](assets.md)） |
 | Rails 的 i18n、rails-i18n 的词典、`I18n.t`、`t(".title")` | 相同的 API 和键，捆绑英语和日语；`config/locales/*.yml` 由 `spin run gen` 从一个 YAML 子集（没有锚点、别名或标签）编译进程序，列表通过 `I18n.translate_list` 获取（[国际化](i18n.md)） |
 | Action Cable、`turbo_stream_from`、`broadcast_append_to` | 相同的辅助方法名称，位于软件包 cybertrain-hotwire 中，基于签名的流，从应用数据库中的一张表通过 Server-Sent Events 或 WebSocket 投递；没有频道类（[实时](realtime.md)） |
-| `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` 写出同样的结构，外加一个注册页面，模型也可以自己声明 `has_secure_password`（[密码与签名令牌](models.md#passwords-and-signed-tokens)）；密码使用 PBKDF2-HMAC-SHA256（Rails 写入的 bcrypt 摘要可以校验，并在登录时被替换）；密码重置、确认、锁定和保持登录也会像 Devise 所增加的那样一并生成（[认证](authentication.md)） |
+| `bin/rails generate authentication`、`has_secure_password` + bcrypt | 软件包 cybertrain-authentication 的 `cybertrain generate authentication` 写出同样的结构，外加一个注册页面，模型也可以自己声明 `has_secure_password`（[密码与签名令牌](models.md#passwords-and-signed-tokens)）；密码使用 PBKDF2-HMAC-SHA256（Rails 写入的 bcrypt 摘要可以校验，并在登录时被替换）；密码重置、确认、锁定和保持登录也会像 Devise 所增加的那样一并生成（[认证](authentication.md)） |
 | Active Storage、`has_one_attached :cover` | 基于 Rails 的表和磁盘布局的 `has_one_attached` / `has_many_attached`，存储在磁盘或兼容 S3 的存储桶中，有 `variant` 和直接上传（[附加文件](attachments.md#attached-files)、[图像变体](attachments.md#image-variants)、[直接上传](attachments.md#direct-uploads)）；或者由 `cybertrain generate attachment` 写出五个 `cover_*` 列和归应用所有的模型方法，由 `send_blob` 提供（[添加封面图片](advanced-tutorial.md#attachments)） |
 | Action Text、`has_rich_text :content` | 基于 Rails 的 `action_text_rich_texts` 表的 `has_rich_text`，配合 `f.rich_text_area` 和来自 import map 的 Trix，显示时清理；没有嵌入附件（[富文本](attachments.md#rich-text)） |
 | `Net::HTTP`、Faraday | 用于 webhook 和 API 的 `Cybertrain::HttpClient`：每次等待都有上限，默认拒绝非公网目标，只在要求时跟随重定向，支持流式和 gzip 响应，带有 Server-Sent Events 解析器，只在要求时使用 keep-alive（参见[出站 HTTP](external-services.md#outbound-http)）；`Net::HTTP` 也能编译，但不限制整个请求的时间 |

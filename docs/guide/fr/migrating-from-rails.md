@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: b108c8cb5243bf3d26983fc7d2c4004594c1dfe760e64c9f9c411bf54d2893a2
+source_sha256: ab7a6866249d3acf9bf538540780ac57c81814ee03b1dda88ee89486b4e318c7
 ---
 # Migrer depuis Rails
 
@@ -218,6 +218,13 @@ Gardez l’application Rails en marche et inchangée jusqu’à la bascule&nbsp;
 Copiez la base SQLite de Rails à l’emplacement de la base de la nouvelle application (ou pointez `DATABASE_URL` vers la base MySQL) et lancez `cybertrain db schema`. Copiez-la avec la sauvegarde de SQLite (`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`), ou Rails arrêté, et non en copiant le fichier sous un Rails en marche&nbsp;: des écritures validées peuvent encore se trouver dans son fichier `-wal`. Elle écrit `db/schema.rb` d’après la base, et les modèles sont générés à partir de lui. `cybertrain test` construit sa base à partir de `db/migrate` seulement&nbsp;: copiez donc aussi les migrations de Rails, sous les mêmes noms de fichier, avec `Cybertrain::Migration::Base` pour superclasse&nbsp;; la base a déjà leurs versions, aucune ne s’y exécute donc de nouveau. Ce qui passe tel quel et ce qui ne passe pas, tables de jointure et clés non entières comprises, est dans [Reprendre une base de données créée par Rails](models.md#taking-over-a-database-rails-created).
 
 ### Connecter les utilisateurs
+
+Ajoutez le paquet cybertrain-authentication et lancez son générateur&nbsp;:
+
+```shell terminal — le répertoire de l’application CyberTrain
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
 
 `cybertrain generate authentication` écrit les pages de connexion, d’inscription, de réinitialisation du mot de passe et du compte comme du code qui appartient à l’application, sur le modèle du générateur de Rails 8 ([Authentification](authentication.md#generating-it)). Ses migrations créent les tables `users` et `sessions`&nbsp;; là où Rails a déjà des tables de ces noms, remplacez les deux par des migrations qui ajoutent les colonnes dont les modèles générés se servent et qui manquent aux tables de Rails. Les modèles générés lisent `email_address` et `password_digest`&nbsp;: là où Rails garde l’adresse et l’empreinte sous d’autres noms (`email` et `encrypted_password` chez Devise), copiez-les dans les nouvelles colonnes dans la même migration. Les empreintes de Devise sont aussi en bcrypt, sauf si `config.pepper` est réglé. Pour porter plutôt les pages de connexion de Rails, gardez `has_secure_password` dans `User` ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)).
 

@@ -242,7 +242,8 @@ guide covers jobs and scheduled tasks in full.
 ## Users and the admin
 
 The blog has a single author, so its accounts come from `cybertrain
-generate authentication --invite-only`: no sign-up page, a sign-in page at
+generate authentication --invite-only`, of the package
+`cybertrain-authentication`: no sign-up page, a sign-in page at
 `/session/new` (a "Sign in" link in every page's header), a password reset
 by mail (`/passwords/new`) and an account page (`/account/edit`). The
 generator wrote the `Authentication` concern

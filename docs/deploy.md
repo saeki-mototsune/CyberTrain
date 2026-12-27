@@ -1424,7 +1424,8 @@ dist/notes feeds status                       # 各フィードが最後に報�
   間に来た接続は拒否されます（Caddy は 502 を返します）。処理中のリクエストを待つのは最大 10 秒
   で、それより長くかかるリクエストはそこで切れます。
 - scaffold だけのアプリにはログインがなく、サイトに届く人は誰でも書き込めます。公開前に
-  `cybertrain generate authentication`（[認証](guide/ja/authentication.md)）で足すか、
+  パッケージ cybertrain-authentication を加えて `cybertrain generate authentication` を実行するか
+  （[認証](guide/ja/authentication.md#generating-it)）、
   誰が書き込めるべきかを決めてください。
 - ビューと `public/` のファイルはビルド時にバイナリへ埋め込まれます。それだけの変更でも、本番ではデプロイ
   （再ビルドと再起動）が必要です。

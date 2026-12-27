@@ -231,8 +231,9 @@ def depend!(dir, line)
   File.write(File.join(dir, "spin.toml"), "#{line}\n", mode: "a")
 end
 
-ADD_AGENT = "cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0"
+ADD_AGENT = "cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1"
 ADD_HOTWIRE = "cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0"
+ADD_AUTHENTICATION = ADD_HOTWIRE.gsub("hotwire", "authentication")
 
 test "a generator that left the framework names its package, and runs from there once it is added" do
   bench do |b|
@@ -247,6 +248,15 @@ test "a generator that left the framework names its package, and runs from there
     [["action_mailbox"], ["mailbox", "orders"], ["mailbox"], ["mailbox", "--help"]].each do |args|
       assert_equal ["error: generate #{args[0]} #{mailbox}\n", 1], b.command("generate", *args)
     end
+    authentication = "needs the package cybertrain-authentication (#{ADD_AUTHENTICATION})"
+    sign_in = [["authentication"], ["authentication", "--invite-only"], ["authentication", "--confirmable"],
+               ["authentication", "--force"], ["authentication", "--help"]]
+    sign_in.each do |args|
+      assert_equal ["error: generate authentication #{authentication}\n", 1], b.command("generate", *args)
+    end
+    out, = b.command("generate", "--help")
+    refute out.include?("authentication"), out
+    refute Cybertrain::CLI::GENERATOR_NAMES.include?("authentication")
     assert_equal before, Dir.glob("#{b.app}/**/*").sort
 
     # The command spin builds cannot load a package's generator.
@@ -258,6 +268,11 @@ test "a generator that left the framework names its package, and runs from there
       assert_equal ["error: generate #{args[0]} #{mailbox}, and the cybertrain that `gem install cybertrain` installs\n", 1],
                    b.run(*compiled, "generate", *args)
     end
+    (sign_in - [["authentication", "--help"]]).each do |args|
+      assert_equal ["error: generate authentication #{authentication}, and the cybertrain that `gem install cybertrain` installs\n", 1],
+                   b.run(*compiled, "generate", *args)
+    end
+    assert_equal before, Dir.glob("#{b.app}/**/*").sort
 
     # Depended on, not locked: the package is named, and why it was not read.
     depend!(b.app, "cybertrain-agent = { git = \"https://example.com/cybertrain-agent\", ref = \"v0.1.0\" }")
@@ -271,6 +286,13 @@ test "a generator that left the framework names its package, and runs from there
     package!(b, "cybertrain-agent", "agent_tokens" => generator("AgentTokens", "puts \"the package's, force \#{force?}\""))
     depend!(b.app, "cybertrain-agent = { path = \"../cybertrain-agent\" }")
     assert_equal ["the package's, force true\n", 0], b.command("generate", "agent_tokens", "--force")
+
+    package!(b, "cybertrain-authentication", "authentication" => generator("Authentication", "puts \"the package's, \#{args}, force \#{force?}\""))
+    depend!(b.app, "cybertrain-authentication = { path = \"../cybertrain-authentication\" }")
+    assert_equal ["the package's, [\"--invite-only\"], force true\n", 0],
+                 b.command("generate", "authentication", "--invite-only", "--force")
+    out, = b.command("generate", "--help")
+    assert_includes out, "  authentication  cybertrain-authentication 1.2.0\n"
   end
 end
 
