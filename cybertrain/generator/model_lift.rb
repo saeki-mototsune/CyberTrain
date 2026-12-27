@@ -65,10 +65,34 @@ module Cybertrain
           raise ArgumentError, "#{path}:#{n + 1}: names like before_save_l3__post are gen's, for the methods it makes " \
                                "of blocks; choose another"
         end
-        found = ClosureLift.lift(path, source, lift_rules, of_record, of_class)
+        text = without_index_by(source)
+        found = ClosureLift.lift(path, text, lift_rules, of_record, of_class)
+        found = ClosureLift.with_methods(path, text, ClosureLift.no_methods) if text != source && !found.lift_changed?
         SourceView.of(path, found.lift_text).number_lines(found.line_origins) if found.lift_changed?
         @lifts[key] = found
         found
+      end
+
+      INDEXED = /\.index_(by|with)\s*(?:\(\s*&:(itself|to_s|to_sym)\s*\)|\s&:(itself|to_s|to_sym)\b)/
+
+      # The file with ActiveSupport's `index_by(&:itself)`, which an enum's
+      # labels are written with, as Array#to_h: Array has no such method here.
+      # In an `enum` and the constants alone, whose value is a list.
+      def self.without_index_by(source)
+        return source unless source.include?(".index_")
+
+        inside = false
+        source.lines.map do |line|
+          code = line.strip
+          inside = code.match?(/\A(?:enum[ (]|[A-Z]\w*\s*=)/) unless inside && !code.match?(/\A(?:[a-z_]+[ (]:|def |end\b|\z)/)
+          next line unless inside
+
+          line.gsub(INDEXED) do |found|
+            call = found.include?(":to_s") ? ".to_s" : ""
+            call = ".to_sym" if found.include?(":to_sym")
+            found.include?(".index_by") ? ".to_h { |x| [x#{call}, x] }" : ".to_h { |x| [x, x#{call}] }"
+          end
+        end.join
       end
 
       # The columns the records of the file's class have: those of the table

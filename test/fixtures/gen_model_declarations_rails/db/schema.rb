@@ -6,4 +6,14 @@ Cybertrain::Schema.define do |s|
     t.integer "views", null: false, default: "0"
     t.datetime "published_at"
   end
+
+  s.create_table "mr_tasks" do |t|
+    t.string "state"
+    t.string "level"
+    t.string "device"
+    t.integer "size"
+    t.integer "kind"
+    t.integer "rank"
+    t.integer "mood"
+  end
 end

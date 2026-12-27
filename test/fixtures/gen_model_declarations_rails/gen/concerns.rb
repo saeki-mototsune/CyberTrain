@@ -15,3 +15,11 @@ class MrPost
   end
   model_concern_insert_done
 end
+
+class MrTask
+  # MrLeveled (include MrLeveled at app/models/mr_task.rb:3)
+  model_concern_insert_at(0)
+  enum :level, MrLeveled::LEVELS.to_h { |x| [x, x] },
+       default: :low, scopes: false
+  model_concern_insert_done
+end

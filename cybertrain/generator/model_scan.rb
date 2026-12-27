@@ -834,7 +834,7 @@ module Cybertrain
             locking_column = locking_column_on(file, line, lineno)
             locking_line = lineno
           elsif def_indent < 0 && EnumScan.enum_line?(line)
-            enums << enum_on(file, line, lineno, enums)
+            enums << enum_on(file, line, lineno, enums, literals_of(file, source, concerns, concern_names, base))
           elsif def_indent < 0 && raw.match?(INCLUDE_LINE)
             names_text = ""
             im = raw.match(INCLUDE_LINE)
@@ -1192,8 +1192,18 @@ module Cybertrain
 
       # The EnumInfo of an `enum` line (EnumScan.parse), refused when an
       # earlier enum (`earlier`) has the same attribute.
-      def self.enum_on(file, line, lineno, earlier)
-        checked_enum(EnumScan.enum_parse(file, line, lineno), earlier)
+      def self.enum_on(file, line, lineno, earlier, reader)
+        checked_enum(EnumScan.enum_parse(file, line, lineno, reader), earlier)
+      end
+
+      # What reads the literals of a declaration of the file: its constants,
+      # those of the concerns included above the line, and of the abstract
+      # class above.
+      def self.literals_of(file, source, concerns, concern_names, base)
+        others = Array.new(0) { ["", ""] }
+        concerns.each { |c| others << [c.concern_file, c.concern_lift_text] if concern_names.include?(c.concern_name) }
+        others << [base.file, File.read(base.file)] if !base.nil? && File.file?(base.file)
+        LiteralReader.new(file, source, others)
       end
 
       def self.checked_enum(info, earlier)

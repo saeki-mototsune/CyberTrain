@@ -12,11 +12,15 @@ require_relative "support/schema_tables"
 # expects is what the same models answer under ActiveRecord 8.0.2.
 # cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
 require_relative "fixtures/gen_model_declarations_rails/db/schema"
+require_relative "fixtures/gen_model_declarations_rails/gen/concerns/models/concerns/mr_leveled"
 require_relative "fixtures/gen_model_declarations_rails/gen/concerns/models/concerns/mr_ranked"
 require_relative "fixtures/gen_model_declarations_rails/gen/lifted/models/application_record"
+require_relative "fixtures/gen_model_declarations_rails/app/models/mr_device"
 require_relative "fixtures/gen_model_declarations_rails/gen/models/mr_post"
+require_relative "fixtures/gen_model_declarations_rails/gen/models/mr_task"
 require_relative "fixtures/gen_model_declarations_rails/app/models/mr_post"
 require_relative "fixtures/gen_model_declarations_rails/app/models/mr_note"
+require_relative "fixtures/gen_model_declarations_rails/gen/lifted/models/mr_task"
 require_relative "fixtures/gen_model_declarations_rails/gen/concerns"
 
 Cybertrain::DB.connect(":memory:", size: 1)
@@ -69,6 +73,33 @@ test "the scopes of a concern, of the class above and of an STI subclass read th
   assert_equal ["ten"], titles(MrNote.short)
   assert_equal ["ten"], titles(MrNote.famous)
   assert_equal [], titles(MrNote.famous(least: 2000))
+end
+
+test "enums of words, of constants and of keywords" do
+  task = MrTask.create!(size: :large, device: :ios, kind: "to do", rank: :first_class)
+  task = MrTask.find(task.id)
+  assert_equal ["open", "low", "large", "ios", "to do", "first_class", "so so"],
+               [task.state, task.level, task.size, task.device, task.kind, task.rank, task.mood]
+  assert task.is_open?
+  assert task.large_size?
+  assert task.kind_to_do?
+  assert task.first_class?
+  refute task.good?
+  refute task.respond_to?(:ios?)
+  refute MrTask.respond_to?(:low)
+  assert_equal 1, MrTask.is_open.large_size.ios.first_class.so_so.count
+  assert_equal 0, MrTask.not_kind_to_do.count
+  assert_equal 1, MrTask.where(level: "low", size: :large, device: "ios").count
+  assert_equal({ "small" => 1, "large" => 1000 }, MrTask.sizes)
+  assert_equal({ "android" => "Android", "ios" => "iOS" }, MrTask.devices)
+  assert_equal({ "low" => "low", "high" => "high" }, MrTask.levels)
+  task.is_shut!
+  assert_equal "shut", MrTask.find(task.id).state
+  task.kind = "other"
+  refute task.valid?
+  assert_equal ["Kind is not included in the list"], task.errors.full_messages
+  task.kind = nil
+  assert task.valid?
 end
 
 Cybertrain::Test.run!

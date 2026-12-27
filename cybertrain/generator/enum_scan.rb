@@ -1,5 +1,6 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/inflector"
+require "cybertrain/generator/literal_scan"
 
 module Cybertrain
   module Gen
@@ -125,13 +126,16 @@ module Cybertrain
       end
     end
 
-    # Reads an `enum` line (one line, literal arguments only) into an
-    # EnumInfo, refusing any other shape with ModelScan::Error "<file>:<line>: ...".
+    # Reads an `enum` line into an EnumInfo, refusing with ModelScan::Error
+    # "<file>:<line>: ..." what gen cannot tell the labels of: they and the
+    # options are what LiteralReader reads.
     #
     #   enum :role, %i[member administrator bot]
     #   enum :role, [:member, :administrator], prefix: true, default: :member
     #   enum :status, { draft: 0, published: 5 }, validate: { allow_nil: true }
-    #   enum :status, { active: "active", archived: "archived" }, scopes: false
+    #   enum :status, %w[active archived].index_by(&:itself), scopes: false
+    #   enum :status, STATUSES
+    #   enum :status, draft: 0, published: 5
     module EnumScan
       # An `enum` macro line: `enum` then a space or `(`, and not an
       # assignment or a call on a local (`enum = 1`, `enum.each`).
@@ -144,261 +148,197 @@ module Cybertrain
 
       OPTIONS = %w[prefix suffix scopes instance_methods default validate].freeze
 
-      # The EnumInfo of `line` (stripped), line number `lineno` of `file`.
-      def self.enum_parse(file, line, lineno)
+      # The EnumInfo of `line` (stripped), line number `lineno` of `file`,
+      # its constants looked up by reader.
+      def self.enum_parse(file, line, lineno, reader = nil)
         where = "#{file}:#{lineno}"
-        tokens = enum_tokenize(where, line[4, line.size - 4].to_s)
-        pos = 0
-        closing = false
-        if pos < tokens.size && tokens[pos] == "("
-          closing = true
-          pos += 1
+        reader = LiteralReader.new(file, "") if reader.nil?
+        tokens = LiftTokens.new(file, line)
+        from = 1
+        to = tokens.token_words.size
+        to -= 1 while tokens.word(to - 1) == "\n"
+        if tokens.word(1) == "(" && tokens.close_of(1) == to - 1
+          from = 2
+          to -= 1
         end
-        if pos < tokens.size && tokens[pos].end_with?(":") && !tokens[pos].start_with?(":")
-          message = "#{where}: write enum with the attribute first: enum :#{tokens[pos].chomp(":")}, [...] " \
-                    "(the keyword form `enum name: [...]` is not supported, as in Rails 8)"
-          enum_refuse message
-        end
-        name = pos < tokens.size ? enum_symbol_text(tokens[pos]) : ""
-        if name == ""
-          enum_refuse "#{where}: enum takes the attribute as a Symbol: enum :status, [:draft, :published]"
-        end
+        parts = parts_of(tokens, from, to)
+        first = parts.empty? ? [from, from] : parts[0]
+        # `enum status: { ... }`, which Rails took before 8.
+        old = tokens.label?(first[0])
+        name = old ? tokens.word(first[0]) : ""
+        labels = [first[0] + 2, first[1]]
+        unless old
+          given = reader.value_at(tokens, first[0], first[1])
+          name = given.literal_text if !given.nil? && given.names?
+          if name == "" || EnumInfo.enum_friendly(name) != name
+            enum_refuse "#{where}: enum takes the attribute as a Symbol: enum :status, [:draft, :published]"
+          end
+          enum_refuse "#{where}: enum: expected its labels after enum :#{name}" if parts.size < 2
 
-        pos += 1
-        enum_expect(where, tokens, pos, ",", "a comma after enum :#{name}")
-        pos += 1
+          labels = parts[1]
+        end
+        rest = old ? 1 : 2
+        value = nil
+        if !old && key_of(tokens, labels) != ""
+          # `enum :status, draft: 0, live: 1`: all of them are labels.
+          value = LiteralValue.new(:hash, "")
+          parts.drop(1).each do |part|
+            key = key_of(tokens, part)
+            item = reader.value_at(tokens, part[0] + 2, part[1])
+            unread(where, name, reader.unread) if key == "" || item.nil?
+            value.pair(LiteralValue.new(:symbol, key), item)
+          end
+          rest = parts.size
+        else
+          value = reader.value_at(tokens, labels[0], labels[1])
+          unread(where, name, reader.unread) if value.nil?
+        end
+        info = enum_info(file, lineno, name, value, where)
+        enum_read_options(where, info, tokens, parts.drop(rest), reader, old)
+        info
+      end
+
+      def self.unread(where, name, text)
+        enum_refuse "#{where}: enum :#{name}: gen needs the labels and the options when it writes the methods, and " \
+                    "cannot tell what #{text} is; write them out, or in a constant of the class"
+      end
+
+      def self.enum_info(file, lineno, name, value, where)
         keys = Array.new(0) { "" }
         values = Array.new(0) { "" }
         kind = :integer
-        if pos < tokens.size && tokens[pos].start_with?("%")
-          words = enum_percent_words(where, tokens[pos])
-          words.each_with_index do |w, k|
-            keys << w
+        case value.literal_kind
+        when :list
+          value.literal_items.each_with_index do |item, k|
+            unless item.names?
+              enum_refuse "#{where}: enum :#{name}: a list holds Symbols or Strings (got #{item.to_ruby})"
+            end
+            keys << item.literal_text
             values << k.to_s
           end
-          pos += 1
-        elsif pos < tokens.size && tokens[pos] == "["
-          pos += 1
-          while pos < tokens.size && tokens[pos] != "]"
-            label = enum_label_text(tokens[pos])
-            if label == ""
-              enum_refuse "#{where}: enum :#{name}: a list holds Symbols or Strings (got #{tokens[pos]})"
-            end
+        when :hash
+          value.literal_items.each_with_index do |item, k|
+            key = value.literal_keys[k]
+            enum_refuse "#{where}: enum :#{name}: a key must be a Symbol or a String" unless key.names?
 
-            values << keys.size.to_s
-            keys << label
-            pos += 1
-            pos += 1 if pos < tokens.size && tokens[pos] == ","
-          end
-          enum_expect(where, tokens, pos, "]", "the list's closing ]")
-          pos += 1
-        elsif pos < tokens.size && tokens[pos] == "{"
-          pos += 1
-          kinds = Array.new(0) { :integer }
-          while pos < tokens.size && tokens[pos] != "}"
-            label = ""
-            t = tokens[pos]
-            if t.end_with?(":") && !t.start_with?(":") && !t.start_with?("\"")
-              label = t.chomp(":")
-              pos += 1
-            elsif t.end_with?(":") && t.start_with?("\"")
-              # "in progress": 2
-              label = enum_string_text(t[0, t.size - 1])
-              pos += 1
-            else
-              label = enum_label_text(t)
-              pos += 1
-              enum_expect(where, tokens, pos, "=>", "=> after #{t}")
-              pos += 1
+            keys << key.literal_text
+            one = item.literal_kind == :integer ? :integer : :string
+            unless one == :integer || item.names?
+              enum_refuse "#{where}: enum :#{name}: the value of #{key.literal_text} must be an Integer or a String"
             end
-            enum_refuse "#{where}: enum :#{name}: a key must be a Symbol or a String" if label == ""
-
-            value = pos < tokens.size ? tokens[pos] : ""
-            if enum_integer_token?(value)
-              kinds << :integer
-              values << value.to_i.to_s
-            elsif value.start_with?("\"") || value.start_with?("'")
-              kinds << :string
-              values << enum_ruby_string(enum_string_text(value))
-            else
-              enum_refuse "#{where}: enum :#{name}: the value of #{label} must be an Integer or a String literal"
-            end
-            keys << label
-            pos += 1
-            pos += 1 if pos < tokens.size && tokens[pos] == ","
-          end
-          enum_expect(where, tokens, pos, "}", "the Hash's closing }")
-          pos += 1
-          unless kinds.empty?
-            kind = kinds[0]
-            kinds.each do |k|
-              next if k == kind
-
+            values << (one == :integer ? item.literal_text : enum_ruby_string(item.literal_text))
+            if k > 0 && one != kind
               enum_refuse "#{where}: enum :#{name}: the values must be all Integers or all Strings"
             end
+            kind = one
           end
         else
           enum_refuse "#{where}: enum :#{name} takes its labels as an Array or a Hash: enum :#{name}, [:a, :b]"
         end
         enum_refuse "#{where}: enum :#{name} has no labels" if keys.empty?
-
-        info = EnumInfo.new(file, lineno, name, keys, values, kind)
-        enum_read_options(where, info, tokens, pos, closing)
-        info
+        EnumInfo.new(file, lineno, name, keys, values, kind)
       end
 
-      # The options after the labels, into info; then the closing `)` when
-      # the call opened one, and nothing else.
-      def self.enum_read_options(where, info, tokens, from, closing)
-        pos = from
+      # The `word` of a part `word: value`, "" for another.
+      def self.key_of(tokens, part) = tokens.label?(part[0]) ? tokens.word(part[0]) : ""
+
+      # The [from, to] tokens of the arguments from...to.
+      def self.parts_of(tokens, from, to)
+        parts = Array.new(0) { [0, 0] }
+        k = from
+        start = from
+        while k <= to
+          if k == to || tokens.word(k) == ","
+            parts << [start, k] if start < k
+            start = k + 1
+          end
+          k = k < to && tokens.close_of(k) > k ? tokens.close_of(k) + 1 : k + 1
+        end
+        parts
+      end
+
+      # The options into info; `old`: those of the form before Rails 8, with
+      # a `_` before each name.
+      def self.enum_read_options(where, info, tokens, parts, reader, old)
         prefix = ""
         suffix = ""
         scopes = true
         methods = true
-        validate = false
-        allow_nil = false
         seen = Array.new(0) { "" }
-        while pos < tokens.size && tokens[pos] == ","
-          pos += 1
-          key = pos < tokens.size ? tokens[pos] : ""
-          unless key.end_with?(":") && !key.start_with?(":") && OPTIONS.include?(key.chomp(":"))
-            message = "#{where}: enum :#{info.enum_attr}: unknown option #{key} (enum takes prefix:, suffix:, scopes:, " \
-                      "instance_methods:, default: and validate:)"
-            enum_refuse message
+        parts.each do |part|
+          key = key_of(tokens, part)
+          option = old ? key.delete_prefix("_") : key
+          unless OPTIONS.include?(option)
+            got = key == "" ? tokens.plain_chars[tokens.from_of(part[0]), 40].join.strip : "#{key}:"
+            enum_refuse "#{where}: enum :#{info.enum_attr}: unknown option #{got} (enum takes prefix:, suffix:, " \
+                        "scopes:, instance_methods:, default: and validate:)"
           end
-          option = key.chomp(":")
-          if seen.include?(option)
-            enum_refuse "#{where}: enum :#{info.enum_attr}: #{option}: is given twice"
-          end
+          enum_refuse "#{where}: enum :#{info.enum_attr}: #{option}: is given twice" if seen.include?(option)
 
           seen << option
-          pos += 1
-          value = pos < tokens.size ? tokens[pos] : ""
+          value = reader.value_at(tokens, part[0] + 2, part[1])
+          unread(where, info.enum_attr, "#{option}: #{reader.unread}") if value.nil?
           case option
-          when "prefix", "suffix"
-            word = enum_affix(where, info, option, value)
-            option == "prefix" ? prefix = word : suffix = word
-          when "scopes", "instance_methods"
-            on = enum_boolean(where, info, option, value)
-            option == "scopes" ? scopes = on : methods = on
-          when "default"
-            label = enum_label_text(value)
-            unless info.enum_labels.include?(label)
-              enum_refuse "#{where}: enum :#{info.enum_attr}: default: #{value} is not one of its labels"
-            end
-
-            info.set_enum_default(label)
-          when "validate"
-            if value == "{"
-              pos += 1
-              enum_expect(where, tokens, pos, "allow_nil:", "validate: { allow_nil: true }")
-              pos += 1
-              allow_nil = enum_boolean(where, info, "allow_nil", pos < tokens.size ? tokens[pos] : "")
-              pos += 1
-              enum_expect(where, tokens, pos, "}", "validate: { allow_nil: true }")
-              validate = true
-            else
-              validate = enum_boolean(where, info, option, value)
-            end
+          when "prefix" then prefix = enum_affix(where, info, option, value)
+          when "suffix" then suffix = enum_affix(where, info, option, value)
+          when "scopes" then scopes = enum_boolean(where, info, option, value)
+          when "instance_methods" then methods = enum_boolean(where, info, option, value)
+          when "default" then enum_default(where, info, value)
+          when "validate" then enum_validate(where, info, value)
           end
-          pos += 1
-        end
-        pos += 1 if closing && pos < tokens.size && tokens[pos] == ")"
-        if pos < tokens.size
-          message = "#{where}: enum :#{info.enum_attr}: cannot read #{tokens[pos]} here (write the enum with " \
-                    "literal labels and options)"
-          enum_refuse message
         end
         info.set_enum_affixes(prefix, suffix)
         info.set_enum_switches(scopes, methods)
-        info.set_enum_validate(validate, allow_nil)
         nil
       end
 
-      def self.enum_affix(where, info, option, value)
-        return info.enum_attr if value == "true"
-        return "" if value == "false"
+      # A label, or the value stored for one.
+      def self.enum_default(where, info, value)
+        return nil if value.literal_kind == :nil
 
-        word = enum_label_text(value)
-        if word == "" || EnumInfo.enum_friendly(word) != word
-          enum_refuse "#{where}: enum :#{info.enum_attr}: #{option}: takes true, false or a word (got #{value})"
+        label = value.literal_text
+        unless value.names? && info.enum_labels.include?(label)
+          stored = value.literal_kind == :integer ? label : enum_ruby_string(label)
+          k = info.enum_values.index(stored)
+          enum_refuse "#{where}: enum :#{info.enum_attr}: default: #{value.to_ruby} is not one of its labels" if k.nil?
+
+          label = info.enum_labels[k]
+        end
+        info.set_enum_default(label)
+      end
+
+      def self.enum_validate(where, info, value)
+        if value.literal_kind != :hash
+          return info.set_enum_validate(enum_boolean(where, info, "validate", value), false)
         end
 
+        allow_nil = false
+        value.literal_keys.each_with_index do |key, k|
+          unless key.literal_text == "allow_nil"
+            enum_refuse "#{where}: enum :#{info.enum_attr}: validate: takes true or { allow_nil: true }; write " \
+                        "validates :#{info.enum_attr}, inclusion: { ... } with #{key.literal_text}:"
+          end
+          allow_nil = enum_boolean(where, info, "allow_nil", value.literal_items[k])
+        end
+        info.set_enum_validate(true, allow_nil)
+      end
+
+      def self.enum_affix(where, info, option, value)
+        return info.enum_attr if value.literal_kind == :true
+        return "" if value.literal_kind == :false || value.literal_kind == :nil
+
+        word = value.literal_text
+        unless value.names? && EnumInfo.enum_friendly(word) == word
+          enum_refuse "#{where}: enum :#{info.enum_attr}: #{option}: takes true, false or a word (got #{value.to_ruby})"
+        end
         word
       end
 
       def self.enum_boolean(where, info, option, value)
-        return true if value == "true"
-        return false if value == "false"
+        return true if value.literal_kind == :true
+        return false if value.literal_kind == :false || value.literal_kind == :nil
 
-        enum_refuse "#{where}: enum :#{info.enum_attr}: #{option}: takes true or false (got #{value})"
-      end
-
-      def self.enum_expect(where, tokens, pos, token, what)
-        return nil if pos < tokens.size && tokens[pos] == token
-
-        got = pos < tokens.size ? tokens[pos] : "the end of the line"
-        enum_refuse "#{where}: enum: expected #{what}, got #{got}"
-      end
-
-      # `:word` -> "word"; "" for any other token.
-      def self.enum_symbol_text(token)
-        return "" unless token.start_with?(":") && token.size > 1
-        return enum_string_text(token[1, token.size - 1]) if token[1, 1] == "\""
-
-        word = token[1, token.size - 1]
-        EnumInfo.enum_friendly(word) == word ? word : ""
-      end
-
-      # A label written as a Symbol or a String literal; "" otherwise.
-      def self.enum_label_text(token)
-        return enum_symbol_text(token) if token.start_with?(":")
-        return enum_string_text(token) if token.start_with?("\"") || token.start_with?("'")
-
-        ""
-      end
-
-      # The text of a String literal token (quotes off, no escapes or
-      # interpolation: tokenize refused those).
-      def self.enum_string_text(token)
-        return "" if token.size < 2
-
-        token[1, token.size - 2]
-      end
-
-      def self.enum_integer_token?(token)
-        return false if token.empty?
-
-        i = token.start_with?("-") ? 1 : 0
-        return false if i >= token.size
-
-        while i < token.size
-          b = token.getbyte(i)
-          return false if b < 48 || b > 57
-
-          i += 1
-        end
-        true
-      end
-
-      # `%i[a b]` / `%w(a b)`: the words.
-      def self.enum_percent_words(where, token)
-        unless token.start_with?("%i") || token.start_with?("%w")
-          enum_refuse "#{where}: enum: only %i[...] and %w[...] lists are read (got #{token})"
-        end
-
-        out = Array.new(0) { "" }
-        # `%i[a b]`, `%i(a b)`, ...: the words between the brackets.
-        token[3, token.size - 4].to_s.split(" ").each do |w|
-          next if w == ""
-
-          unless EnumInfo.enum_friendly(w) == w
-            enum_refuse "#{where}: enum: #{w} is not a label (letters, digits and _ only)"
-          end
-
-          out << w
-        end
-        out
+        enum_refuse "#{where}: enum :#{info.enum_attr}: #{option}: takes true or false (got #{value.to_ruby})"
       end
 
       # `"text"`, Ruby-escaped (as ModelsEmitter.ruby_string).
@@ -424,107 +364,6 @@ module Cybertrain
       # the scan, so each refusal is a call.
       def self.enum_refuse(message)
         raise ModelScan::Error, message
-      end
-
-      # The index of `ch` in text at or after `from`, -1 when there is none.
-      def self.enum_find(text, ch, from)
-        i = from
-        while i < text.size
-          return i if text[i, 1] == ch
-
-          i += 1
-        end
-        -1
-      end
-
-      # The bracket that closes `open` ("" for none).
-      def self.enum_closer(open)
-        return "]" if open == "["
-        return ")" if open == "("
-        return "}" if open == "{"
-        return ">" if open == "<"
-
-        ""
-      end
-
-      # The tokens of the text after `enum`, each as written: punctuation
-      # (`(`, `)`, `[`, `]`, `{`, `}`, `,`, `=>`), Symbols (`:a`, `:"a b"`),
-      # String literals (without escapes or `#{`), percent lists (`%i[a
-      # b]`), integers, labels (`word:`, `"a b":`) and bare words. A `#`
-      # outside a literal ends the line. Each step answers an index only
-      # (enum_token_end): the token is the text between.
-      def self.enum_tokenize(where, text)
-        out = Array.new(0) { "" }
-        i = 0
-        while i < text.size
-          ch = text[i, 1]
-          if ch == "#"
-            i = text.size
-          elsif ch == " " || ch == "\t"
-            i += 1
-          else
-            stop = enum_token_end(where, text, i)
-            out << text[i, stop - i]
-            i = stop
-          end
-        end
-        out
-      end
-
-      # Where the token that starts at `from` ends (the index after it).
-      def self.enum_token_end(where, text, from)
-        ch = text[from, 1]
-        return enum_quoted_end(where, text, from, ch) if ch == "\"" || ch == "'"
-        return enum_percent_end(where, text, from) if ch == "%"
-        return enum_quoted_end(where, text, from + 1, "\"") if ch == ":" && text[from + 1, 1] == "\""
-        return from + 2 if text[from, 2] == "=>"
-        return from + 1 if ch == "(" || ch == ")" || ch == "[" || ch == "]" || ch == "{" || ch == "}" || ch == ","
-
-        enum_word_end(where, text, from)
-      end
-
-      # The end of a String literal (or `:"..."`'s) at `from`, a `:` right
-      # after it included (a label: `"a b": 1`).
-      def self.enum_quoted_end(where, text, from, quote)
-        stop = enum_find(text, quote, from + 1)
-        enum_refuse "#{where}: enum: an unterminated String" if stop < 0
-
-        literal = text[from, stop - from + 1]
-        if literal.include?("\\") || literal.include?("\#{")
-          enum_refuse "#{where}: enum: a String with an escape or interpolation is not read (#{literal})"
-        end
-        return stop + 2 if text[stop + 1, 1] == ":" && text[stop + 2, 1] != ":"
-
-        stop + 1
-      end
-
-      # The end of a `%i[...]` / `%w(...)` list at `from`.
-      def self.enum_percent_end(where, text, from)
-        close = enum_closer(text[from + 2, 1].to_s)
-        enum_refuse "#{where}: enum: cannot read #{text[from, text.size - from]}" if close == ""
-
-        stop = enum_find(text, close, from + 3)
-        enum_refuse "#{where}: enum: an unterminated #{text[from, 2]} list" if stop < 0
-
-        stop + 1
-      end
-
-      # The end of a word at `from`: a Symbol, an integer, a label
-      # (`word:`, its colon included) or a bare word.
-      def self.enum_word_end(where, text, from)
-        n = text.size
-        ch = text[from, 1]
-        j = from
-        j += 1 if ch == ":" || ch == "-"
-        start = j
-        while j < n && SourceText.word_char?(text[j, 1])
-          j += 1
-        end
-        j += 1 if j < n && (text[j, 1] == "?" || text[j, 1] == "!")
-        enum_refuse "#{where}: enum: cannot read #{text[from, n - from]}" if j == start
-        return j + 1 if ch != ":" && j < n && text[j, 1] == ":" && text[j + 1, 1] != ":"
-
-        j
       end
     end
   end

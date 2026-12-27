@@ -91,4 +91,32 @@ test "what a scope cannot be is refused by name" do
   end
 end
 
+test "an enum's labels are what gen can compute from the text" do
+  labels = lambda do |lines|
+    e = ModelForms.scan(lines).enums.last
+    e.enum_labels.each_with_index.map { |label, k| "#{label}=#{e.enum_values[k]}" }.join(" ")
+  end
+  assert_equal "a=\"a\" b=\"b\"", labels.call(["enum :x, %w[ a b ].index_by(&:itself)"])
+  assert_equal "a=\"a\" b=\"b\"", labels.call(["enum :x, %i[a b].index_with(&:to_s)"])
+  assert_equal "a=\"a\" b=\"b\"", labels.call(["enum :x, %i[a b].index_by(&:to_sym), scopes: false"])
+  assert_equal "a=0 b=1 c=2", labels.call(["A = %i[a b].freeze", "B = [*A, :c]", "enum :x, B"])
+  assert_equal "a=1 b=2000", labels.call(["A = { a: 1 }", "enum :x, { **A, b: 2_000 }"])
+  assert_equal "a=1 b=2", labels.call(["enum :x, a: 1, b: 2"])
+  assert_equal "a=0 b=1", labels.call(["enum x: [:a, :b], _prefix: true, _default: :b"])
+  assert_equal "ios=\"iOS\"", labels.call(["NAMES = {", "  ios: \"iOS\", # the phone", "}.freeze", "enum :x, NAMES"])
+end
+
+test "an enum gen cannot tell the labels of is refused" do
+  why = "gen needs the labels and the options when it writes the methods, and cannot tell what"
+  tail = "is; write them out, or in a constant of the class"
+  [["enum :x, Kind.all", "enum :x: #{why} Kind.all #{tail}"],
+   ["enum :x, KINDS.index_by { |k| k }", "enum :x: #{why} KINDS.index_by { |k| k } #{tail}"],
+   ["enum :x, [:a], default: -> { :a }", "enum :x: #{why} default: -> { :a } #{tail}"],
+   ["enum :x, [:a], prefix: 3", "enum :x: prefix: takes true, false or a word (got 3)"],
+   ["enum :x, { a: 1.5 }", "enum :x: the value of a must be an Integer or a String"],
+   ["enum :x, :a", "enum :x takes its labels as an Array or a Hash: enum :x, [:a, :b]"]].each do |line, want|
+    assert_equal "app/models/post.rb:2: #{want}", assert_raises("ModelScan::Error") { ModelForms.scan([line]) }
+  end
+end
+
 Cybertrain::Test.run!

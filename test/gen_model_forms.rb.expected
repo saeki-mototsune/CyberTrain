@@ -4,4 +4,6 @@ ok   a scope over several lines, with a body that may be nil or returns
 ok   a scope reads the class's constants by their full names
 ok   a scope calls the class's methods
 ok   what a scope cannot be is refused by name
-6 tests, 43 assertions, 0 failures
+ok   an enum's labels are what gen can compute from the text
+ok   an enum gen cannot tell the labels of is refused
+8 tests, 63 assertions, 0 failures

@@ -831,19 +831,22 @@ module Cybertrain
     # Options, as Rails': `prefix:` / `suffix:` (`true` for the attribute's
     # name, or a word: `prefix: :as` makes `as_admin?`), `scopes: false`,
     # `instance_methods: false`, `default: :member` (a new record's label),
-    # `validate: true` or `validate: { allow_nil: true }`. One line,
-    # literal arguments; the keyword form `enum role: [...]` (removed in
-    # Rails 8) is refused. At run time this method does nothing; it
-    # exists so the model file loads.
+    # `validate: true` or `validate: { allow_nil: true }`. The labels and the
+    # options are literals, or constants of the class, of its concerns or of
+    # another model (`Device::IOS`), with `.freeze`, `.map`, `.index_by` or
+    # `.index_with` and `&:itself`, `&:to_s` or `&:to_sym` after them. The
+    # form before Rails 8, `enum role: [...], _prefix: true`, is read too. At
+    # run time this method does nothing; it exists so the model file loads.
     # @example
     #   enum :role, %i[member administrator bot], default: :member
     #   enum :status, { draft: 0, published: 5 }, prefix: true
+    #   enum :kind, %w[note link].index_by(&:itself)
+    #   enum :state, open: 0, shut: 1
     # @param name [Symbol] the integer, string or text column
     # @param values [Array<Symbol, String>, Hash{Symbol => Integer, String}]
     # @return [nil]
     # @api public
-    def self.enum(name, values, prefix: false, suffix: false, scopes: true, instance_methods: true, default: nil,
-                  validate: false) = nil
+    def self.enum(name = nil, values = nil, **options) = nil
 
     # "Model:attribute" => the length {.has_secure_token} declared.
     SECURE_TOKEN_LENGTHS = { "" => 0 }
