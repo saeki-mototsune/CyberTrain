@@ -171,7 +171,15 @@ the command again afterwards.
 Code a generator wrote into `app/`, `config/` and `test/` belongs to the
 application, and `spin run gen` does not touch it. A generator that can
 bring such code up to date is run again in the application. Today that is
-`generate authentication`, in an application that has it:
+`generate authentication`, in an application that has it. The generator is the
+package cybertrain-authentication; an application that does not have the package
+yet adds it first:
+
+```shell terminal — the app's directory
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+Then run the generator:
 
 ```shell terminal — the app's directory
 cybertrain generate authentication > authentication.upgrade 2>&1
@@ -420,6 +428,28 @@ require "cybertrain/generator/mailbox"
   uses above, and run `spin run gen`, which removes `gen/mailboxes.rb`, also when
   `bin/gen.rb` no longer has the line. Remove that line before the package. The
   table and the raw messages stay in the database until you delete them.
+
+### From 0.6.1: authentication
+
+**`cybertrain generate authentication` is now the package
+cybertrain-authentication** ([Generating it](authentication.md#generating-it)).
+An application that has authentication has nothing to change: the generated code
+is its own, and what that code calls is still in the framework. `cybertrain
+update` therefore adds nothing for it.
+
+Before you run the generator, for the first time or again (with `--force`, with
+`--confirmable`, or for the upgrade from 0.4), add the package:
+
+```shell terminal — the app's directory
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+<!-- list: points -->
+- The options are the same. Without the package the command prints the line
+  above, exits with status 1 and writes nothing.
+- The command that `spin install` builds no longer generates authentication: it
+  cannot run a package's generator. Use the `cybertrain` that `gem install
+  cybertrain` installs.
 
 ### From 0.6.1: testing
 

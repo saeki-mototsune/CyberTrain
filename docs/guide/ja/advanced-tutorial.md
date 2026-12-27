@@ -1,5 +1,5 @@
 ---
-source_sha256: 4a8dbcea4caee23fb6dd11255a44858a1b847caed2b288f7edce7b0416793d74
+source_sha256: 7c9a913f64f7edc829256c475cf54e6696dae606b74a840a05f3608317c6edc0
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -355,7 +355,10 @@ $ curl http://127.0.0.1:3000/articles.json
 > [!WHY]
 > ここまでは誰でも記事を編集・削除できます。Rails 8 の `bin/rails generate authentication` と同じく、ひとつのコマンドでメールアドレスとパスワードによるサインインを追加します。エンジンとして組み込むのではなく、アプリが所有するコードとして書き出します。
 
+ジェネレーターはパッケージ cybertrain-authentication にあります。追加して、実行します：
+
 ```shell ターミナル — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
 cybertrain generate authentication
 cybertrain db migrate    # users と sessions のテーブルを作る
 ```

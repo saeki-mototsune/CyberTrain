@@ -1,6 +1,6 @@
 ---
 description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, MCP, OpenAPI et un journal."
-source_sha256: fb7aaccf87a42467cf347275510ca6cd02a74a7264dfd4e35687a6dfa2f7fea1
+source_sha256: 69f61ed80477f25f16eb4f5bdfd24f9631191ceaeb8552185ef08b84d84517e7
 ---
 # Agents IA et autres programmes
 
@@ -13,8 +13,16 @@ d’un agent IA, les jetons, et le journal de ce que les programmes ont fait.
 
 ## Mise en place
 
-Il vous faut une application avec `cybertrain generate authentication`
-([Authentification](authentication.md)). L’exemple est un blog avec un
+Il vous faut une application avec la connexion qu’écrit `cybertrain generate
+authentication` ([Authentification](authentication.md)). Si la vôtre n’en a pas,
+ajoutez-la d’abord&nbsp;:
+
+```shell terminal — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
+
+L’exemple est un blog avec un
 scaffold d’articles, dont `Article` exige un titre et un texte d’au moins dix
 caractères.
 

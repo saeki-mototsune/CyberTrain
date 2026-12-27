@@ -1,5 +1,5 @@
 ---
-source_sha256: 818ac638c97d961330fbbedb3d1f1e05c52daf26387a000f533d6375c7f7cb70
+source_sha256: f87ac2e64b70e4a7eb7512250ee575d152391641130344e9cb0d65297e5427f1
 description: "Écrire un gem qui ajoute un générateur à cybertrain generate, et l’associer à un paquet spin : le nom de fichier qui l’enregistre, la classe de base, les versions prises en charge et la façon dont il est trouvé."
 ---
 # Générateurs venant de gems
@@ -69,7 +69,7 @@ Une application est compilée par Spinel, et la commande `cybertrain` s’exécu
 | Où il s’exécute | compilé dans l’application | dans la commande `cybertrain`, une fois |
 | Comment une application l’obtient | une ligne dans `spin.toml` | `gem install my-gem` |
 
-Les contrôleurs, les vues, les modèles et les migrations vont dans l’application, écrits par le générateur, et non dans le paquet&nbsp;: la construction ne les lit que dans les répertoires de l’application. Ceux qui les utilisent peuvent alors les modifier. `cybertrain generate authentication` est fait de la même façon, avec le framework pour paquet.
+Les contrôleurs, les vues, les modèles et les migrations vont dans l’application, écrits par le générateur, et non dans le paquet&nbsp;: la construction ne les lit que dans les répertoires de l’application. Ceux qui les utilisent peuvent alors les modifier. `cybertrain generate authentication` est fait de la même façon&nbsp;: le paquet cybertrain-authentication contient le générateur, et le framework les primitives.
 
 Gardez le paquet petit et ses noms distincts (un seul module, `SpinelMyLib`)&nbsp;: Spinel le compile dans un même programme avec l’application.
 

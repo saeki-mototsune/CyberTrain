@@ -12,8 +12,16 @@ did.
 
 ## Setting it up
 
-You need an application with `cybertrain generate authentication`
-([Authentication](authentication.md)). The example is a blog with a scaffold
+You need an application with the sign-in that `cybertrain generate
+authentication` writes ([Authentication](authentication.md)). If yours has none,
+add it first:
+
+```shell terminal — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
+
+The example is a blog with a scaffold
 of articles, whose `Article` requires a title and a body of ten characters or
 more.
 

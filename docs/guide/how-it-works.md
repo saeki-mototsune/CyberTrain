@@ -182,8 +182,9 @@ under it a commented line for each subsystem: uncomment the ones you use, in
 both files, and comment one out again to leave it out of the build.
 `cybertrain generate job` uncomments `require "cybertrain/jobs"` in both,
 `generate mailer` `cybertrain/mailer` and `cybertrain/mailer/later`, and
-`generate authentication` the four its code uses (`cybertrain/jobs`,
-`cybertrain/mailer`, `cybertrain/mailer/later` and `cybertrain/rate_limit`:
+`generate authentication`, which the package cybertrain-authentication brings,
+the four its code uses (`cybertrain/jobs`, `cybertrain/mailer`,
+`cybertrain/mailer/later` and `cybertrain/rate_limit`:
 the jobs page, mail sent with `deliver_later`, rate-limited sign-in).
 `generate hotwire`, which the package cybertrain-hotwire brings, uncomments
 `cybertrain/streams`, and `generate agent_tokens`, which cybertrain-agent
@@ -646,7 +647,7 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | Propshaft, importmap-rails | The same layout (`app/assets`, `app/javascript`, `vendor/javascript`, `config/importmap.rb`), digested by `spin run gen` into `public/assets/`; `cybertrain importmap pin [--download]` for `bin/importmap pin`, no bundled Turbo ([Assets](assets.md)) |
 | Rails i18n, rails-i18n's dictionaries, `I18n.t`, `t(".title")` | The same API and keys, English and Japanese bundled; `config/locales/*.yml` compiled in by `spin run gen` from a YAML subset (no anchors, aliases or tags), lists through `I18n.translate_list` ([Internationalization](i18n.md)) |
 | Action Cable, `turbo_stream_from`, `broadcast_append_to` | The same helper names, in the package cybertrain-hotwire, over signed streams, delivered by Server-Sent Events or WebSocket from one table of the application's database; no channel classes ([Realtime](realtime.md)) |
-| `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication` writes the same shape plus a sign-up page, and a model may declare `has_secure_password` itself ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)); passwords use PBKDF2-HMAC-SHA256 (the bcrypt digests Rails wrote are verified, and replaced at sign-in); password reset, confirmation, lockout and remember me are generated too, as Devise would add them ([Authentication](authentication.md)) |
+| `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication`, from the package cybertrain-authentication, writes the same shape plus a sign-up page, and a model may declare `has_secure_password` itself ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)); passwords use PBKDF2-HMAC-SHA256 (the bcrypt digests Rails wrote are verified, and replaced at sign-in); password reset, confirmation, lockout and remember me are generated too, as Devise would add them ([Authentication](authentication.md)) |
 | Active Storage, `has_one_attached :cover` | `has_one_attached` / `has_many_attached` on Rails' tables and disk layout, the disk or an S3-compatible bucket, `variant` and direct uploads ([Attached files](attachments.md#attached-files), [Image variants](attachments.md#image-variants), [Direct uploads](attachments.md#direct-uploads)); or `cybertrain generate attachment`, five `cover_*` columns and model methods the app owns, served by `send_blob` ([Add a cover image](advanced-tutorial.md#attachments)) |
 | Action Text, `has_rich_text :content` | `has_rich_text` on Rails' `action_text_rich_texts` table, `f.rich_text_area` with Trix from the import map, sanitized when shown; no embedded attachments ([Rich text](attachments.md#rich-text)) |
 | `Net::HTTP`, Faraday | `Cybertrain::HttpClient` for webhooks and APIs: every wait bounded, non-public destinations refused by default, redirects only when asked for, streamed and gzip responses, a Server-Sent Events parser, keep-alive when asked for (see [Outbound HTTP](external-services.md#outbound-http)); `Net::HTTP` compiles too, with no limit for a request as a whole |

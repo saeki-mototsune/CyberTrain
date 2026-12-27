@@ -1,6 +1,6 @@
 ---
 description: "让 AI 代理和其他程序以某个用户的身份调用应用已有的动作：路由上的 agent: true、每个程序一个令牌、MCP、OpenAPI 文档和审计日志。"
-source_sha256: fb7aaccf87a42467cf347275510ca6cd02a74a7264dfd4e35687a6dfa2f7fea1
+source_sha256: 69f61ed80477f25f16eb4f5bdfd24f9631191ceaeb8552185ef08b84d84517e7
 ---
 # AI 代理与其他程序
 
@@ -8,7 +8,14 @@ AI 代理、脚本或其他服务可以作为应用的一个用户，调用应�
 
 ## 设置
 
-你需要一个运行过 `cybertrain generate authentication`（[认证](authentication.md)）的应用。示例是一个带文章脚手架的博客，它的 `Article` 要求有标题和至少十个字符的正文。
+你需要一个带有登录功能的应用，登录由 `cybertrain generate authentication` 写出（[认证](authentication.md)）。如果还没有，请先添加：
+
+```shell 终端 — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
+
+示例是一个带文章脚手架的博客，它的 `Article` 要求有标题和至少十个字符的正文。
 
 代理访问功能是 spin 软件包 [cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent)。把它加入应用，并运行它自带的生成器：
 

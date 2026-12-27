@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
-source_sha256: 11a17bd69fa148b4ca5372887c998537b3e55ff9a3a80c21930c18222687917c
+source_sha256: 7f356434fbb8509336003b24d95b950d2f39213c3321a4a4733fd8535afab7f6
 ---
 # 认证
 
@@ -8,12 +8,17 @@ source_sha256: 11a17bd69fa148b4ca5372887c998537b3e55ff9a3a80c21930c18222687917c
 
 ## 生成
 
+生成器是 spin 软件包 [cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication)。先把它加入应用，再带上所需的选项运行：
+
 ```shell 终端 — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
 cybertrain generate authentication                  # 公开的注册页面
 cybertrain generate authentication --invite-only    # 不开放注册：用户来自命令行或 /setup
 cybertrain generate authentication --confirmable    # （两种模式都可以）新地址通过邮件确认
 cybertrain db migrate
 ```
+
+软件包里只有生成器。它写出的代码只调用框架，所以应用只有在再次运行生成器时才又需要这个软件包。没有软件包时，`cybertrain generate authentication` 什么都不写，只打印上面的 `spin add` 那一行。请使用 `gem install cybertrain` 安装的 `cybertrain` 来运行它：`spin install` 构建的命令无法运行软件包的生成器。
 
 它在应用中写出：
 
@@ -211,11 +216,11 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 
 时间用 `travel_to` 和 `travel` 推进（不会把任何行往回改时间），邮件用 `assert_emails` 和 `perform_enqueued_jobs` 从 `Cybertrain::Mailer.deliveries` 中读取。在认证之后生成的脚手架会在其控制器测试开头登录 `users(:one)`；对于在认证之前生成的，生成器会把 `sign_in_as users(:one)` 插入该测试的 `setup`（`generate attachment` 的集成测试的 `setup` 也一样）；你改写过的 `setup` 保持不变，请自己在那里加上这一行。在一个由早先的生成器写过测试的应用中再次运行（`test/authentication.rb`、`admin.rb`、`remember_me.rb`、`lockout.rb`、`passwords.rb`、`accounts.rb`、`confirmations.rb`、`test/support/app_test.rb`、`test/support/authentication_helpers.rb`），生成器会指出每个文件以及替代它的文件；`--force` 会删除它们。
 
-本仓库的 `script/auth-e2e signup invite confirmable upgrade04` 用生成器构建应用，并端到端地驱动它们。
+本仓库的 `script/auth-e2e signup` 用生成器构建一个应用，并端到端地驱动它。对于 `--invite-only`、`--confirmable` 和 0.4 生成的应用，由软件包的 CI 做同样的事。
 
 ## 再次运行生成器
 
-在较早版本生成的应用中再次运行生成器。它写出缺少的文件、一个补充现有迁移所缺列的迁移，以及各项修改；对于它本应整体写出、但已存在且内容不同的文件，它不做改动，而是打印差异。在 0.4 生成的应用中：
+在较早版本生成的应用中再次运行生成器。如果应用还没有这个软件包，请先添加（[生成](#generating-it)）。生成器写出缺少的文件、一个补充现有迁移所缺列的迁移，以及各项修改；对于它本应整体写出、但已存在且内容不同的文件，它不做改动，而是打印差异。在 0.4 生成的应用中：
 
 ```text 输出 — cybertrain generate authentication（节选）
 exist db/migrate/20260925120000_create_users.rb

@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 7b9600ac8efd0660d5bf1578f8065a880339c8306b966c210d576df7c6688cab
+source_sha256: ca139e82fcb6c7b53b59f0d7611dbe85ebeca3ec7ab997f27c8fb0305b1dd76a
 ---
 # Конфигурация
 
@@ -517,7 +517,7 @@ require "cybertrain/mysql"   # все подсистемы фреймворка;
 
 Приложение, созданное для SQLite, переходит, если поменять эту строку в обоих файлах (данные остаются в файле SQLite), а затем:
 
-- с аутентификацией — запустить `cybertrain generate authentication` ещё раз с флагами, с которыми она была сгенерирована (`--invite-only`, `--confirmable`), и `--force`. Генератор перепишет файлы, чья форма для MySQL отличается: `lib/tasks/user.rake` и `test/integration/first_run_test.rb` (они подключаются к `database_url`, а не к `database_path`), `app/models/user.rb` (UPDATE блокировки в порядке присваивания MySQL, а с `--confirmable` ещё и дубликат при подтверждении, перехваченный по классу, `Cybertrain::DB::UniqueViolation`), `test/controllers/accounts_controller_test.rb` (DDL его таблицы и класс ошибки отклонённого удаления), с `--invite-only` — `app/controllers/setup_controller.rb` (проверка первого пользователя — блокирующее чтение: [Модели и база данных](models.md#mysql)) и с `--confirmable` — `test/controllers/confirmations_controller_test.rb` (его триггер гонки). Прочитайте diff тех из них, которые вы меняли;
+- с аутентификацией — запустить `cybertrain generate authentication` ещё раз с флагами, с которыми она была сгенерирована (`--invite-only`, `--confirmable`), и `--force`; если его пакета в приложении нет, сначала добавьте его ([Генерация](authentication.md#generating-it)). Генератор перепишет файлы, чья форма для MySQL отличается: `lib/tasks/user.rake` и `test/integration/first_run_test.rb` (они подключаются к `database_url`, а не к `database_path`), `app/models/user.rb` (UPDATE блокировки в порядке присваивания MySQL, а с `--confirmable` ещё и дубликат при подтверждении, перехваченный по классу, `Cybertrain::DB::UniqueViolation`), `test/controllers/accounts_controller_test.rb` (DDL его таблицы и класс ошибки отклонённого удаления), с `--invite-only` — `app/controllers/setup_controller.rb` (проверка первого пользователя — блокирующее чтение: [Модели и база данных](models.md#mysql)) и с `--confirmable` — `test/controllers/confirmations_controller_test.rb` (его триггер гонки). Прочитайте diff тех из них, которые вы меняли;
 - внести в `Dockerfile`, `config/deploy.yml`, `.kamal/secrets` и `.github/workflows/ci.yml` правки, которые делает `new --database=mysql`: `DATABASE_URL` как секрет, сервис MySQL в CI и закомментированная роль worker (ниже).
 
 База данных — та, которую называет `DATABASE_URL` (`database_url`, читается до `config/app.rb`):

@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication が Rails 8 と同じくサインインをアプリのコードとして生成。Devise 相当のパスワード再設定、確認、ロック、管理者も。"
-source_sha256: 11a17bd69fa148b4ca5372887c998537b3e55ff9a3a80c21930c18222687917c
+source_sha256: 7f356434fbb8509336003b24d95b950d2f39213c3321a4a4733fd8535afab7f6
 ---
 # 認証
 
@@ -8,12 +8,17 @@ source_sha256: 11a17bd69fa148b4ca5372887c998537b3e55ff9a3a80c21930c18222687917c
 
 ## 生成する
 
+ジェネレーターは spin のパッケージ [cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication) です。アプリケーションに追加してから、使いたいオプションを付けて実行します：
+
 ```shell ターミナル — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
 cybertrain generate authentication                  # 公開のサインアップページ
 cybertrain generate authentication --invite-only    # サインアップなし：ユーザーはコマンドラインか /setup から
 cybertrain generate authentication --confirmable    # （どちらのモードでも）新しいアドレスはメールで確認
 cybertrain db migrate
 ```
+
+パッケージに入っているのはジェネレーターだけです。書き出されるコードが呼ぶのはフレームワークだけなので、アプリケーションに次にパッケージが必要になるのは、ジェネレーターをもう一度実行するときです。パッケージがないと、`cybertrain generate authentication` は何も書き出さず、上の `spin add` の行を表示します。実行には、`gem install cybertrain` で入る `cybertrain` を使ってください。`spin install` がビルドするコマンドは、パッケージのジェネレーターを実行できません。
 
 アプリケーションに書き出すもの：
 
@@ -211,11 +216,11 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 
 時刻は `travel_to` と `travel` で進め（行を過去にずらすことはしません）、メールは `assert_emails` と `perform_enqueued_jobs` を使って `Cybertrain::Mailer.deliveries` から読みます。認証のあとに生成したスキャフォールドは、コントローラーのテストの冒頭で `users(:one)` をサインインさせます。認証の前に生成したものには、ジェネレーターがテストの `setup` に `sign_in_as users(:one)` を差し込みます（`generate attachment` の結合テストの `setup` にも同じです）。自分で書き直した `setup` はそのままにされるので、そこには自分でこの行を加えてください。以前のジェネレーターがテストを書いたアプリケーション（`test/authentication.rb`、`admin.rb`、`remember_me.rb`、`lockout.rb`、`passwords.rb`、`accounts.rb`、`confirmations.rb`、`test/support/app_test.rb`、`test/support/authentication_helpers.rb`）でもう一度実行すると、ジェネレーターはそれぞれを置き換えるファイルと一緒に示します。`--force` でそれらを削除します。
 
-このリポジトリの `script/auth-e2e signup invite confirmable upgrade04` は、ジェネレーターでアプリケーションを作り、端から端まで動かします。
+このリポジトリの `script/auth-e2e signup` は、ジェネレーターでアプリケーションを作り、端から端まで動かします。`--invite-only` と `--confirmable` を付けた場合と、0.4 が生成したアプリケーションについては、パッケージの CI が同じことをします。
 
 ## ジェネレーターをもう一度実行する
 
-以前のリリースが生成したアプリケーションで、ジェネレーターをもう一度実行します。足りないファイル、既存のマイグレーションにない列を足すマイグレーション、そして編集を書き出します。丸ごと書き出すはずのファイルが別の内容で存在する場合は何も変えず、差分を表示します。0.4 が生成したアプリケーションでは：
+以前のリリースが生成したアプリケーションで、ジェネレーターをもう一度実行します。アプリケーションにまだパッケージがなければ、先に追加してください（[生成する](#generating-it)）。ジェネレーターは、足りないファイル、既存のマイグレーションにない列を足すマイグレーション、そして編集を書き出します。丸ごと書き出すはずのファイルが別の内容で存在する場合は何も変えず、差分を表示します。0.4 が生成したアプリケーションでは：
 
 ```text 出力 — cybertrain generate authentication（抜粋）
 exist db/migrate/20260925120000_create_users.rb
