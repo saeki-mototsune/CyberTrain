@@ -1,5 +1,6 @@
-# The mechanics the end-to-end scripts share (script/generators-e2e, script/test-command-e2e, script/static-e2e,
-# script/cross-e2e, script/e2e-legs), sourced by each of them; not a script
+# The mechanics the end-to-end scripts share (script/generators-e2e,
+# script/test-command-e2e, script/static-e2e, script/cross-e2e,
+# script/e2e-legs), sourced by each of them; not a script
 # of its own. What a scenario checks stays in the script; what is here only
 # runs, reports and cleans up. The scenarios of the packages
 # cybertrain-authentication (script/application-e2e, which script/auth-e2e

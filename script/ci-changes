@@ -88,7 +88,9 @@
 #                cybertrain/dev/**, cybertrain/dev.rb, cybertrain/preview/**,
 #                cybertrain/preview.rb, cybertrain/http/**, cybertrain/net/**,
 #                cybertrain/roles/**, cybertrain/runtime.rb, spin.toml,
-#                spin.lock, cybertrain.gemspec, test/cli_*, test/server*, test/dev_*,
+#                spin.lock, examples/blog/spin.toml, examples/blog/spin.lock
+#                (the package whose generator e2e-macos runs), cybertrain.gemspec,
+#                test/cli_*, test/server*, test/dev_*,
 #                test/cruby/**, test/db_sqlite*, test/job_threads*,
 #                test/http_client*, test/net_*, test/openssl*, test/mailer*,
 #                test/websocket_*, test/logger_tls*, test/receivers_tls*,
@@ -108,8 +110,8 @@
 #                script/ci-changes
 #
 # e2e (the `e2e` job's legs and `e2e-macos`: applications generated,
-# built, tested and served, examples/blog and test/fixtures/
-# test_app) narrows a pull request only, as macos does: the `changes` job
+# built, tested and served, examples/blog and test/fixtures/test_app)
+# narrows a pull request only, as macos does: the `changes` job
 # sets it to what `framework` is on every other event but a push to main,
 # where it is false (the merged pull request ran the legs; a push of
 # docs/api/** alone runs none on any event), and to true when the pull request has
@@ -209,7 +211,8 @@ decide() {
       cybertrain/cli/* | cybertrain/cli.rb | exe/* | cybertrain/shell.rb | cybertrain/version.rb | \
         cybertrain/dev/* | cybertrain/dev.rb | cybertrain/preview/* | cybertrain/preview.rb | \
         cybertrain/http/* | cybertrain/net/* | cybertrain/roles/* | cybertrain/runtime.rb | \
-        spin.toml | spin.lock | cybertrain.gemspec | test/cli_* | test/server* | test/dev_* | test/cruby/* | \
+        spin.toml | spin.lock | examples/blog/spin.toml | examples/blog/spin.lock | \
+        cybertrain.gemspec | test/cli_* | test/server* | test/dev_* | test/cruby/* | \
         test/db_sqlite* | test/job_threads* | test/http_client* | test/net_* | test/openssl* | \
         test/mailer* | test/websocket_* | test/logger_tls* | test/receivers_tls* | \
         test/main_roles* | test/runtime.rb | *.darwin | .github/actions/* | .github/workflows/ci.yml | \
@@ -416,6 +419,9 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_macos true test/job_threads.rb
   expect_macos true spin.toml
   expect_macos true spin.lock
+  # The package whose generator the leg runs changes by this pin alone.
+  expect_macos true examples/blog/spin.toml
+  expect_macos true examples/blog/spin.lock
   expect_macos true .github/actions/setup-spinel/action.yml
   expect_macos true .github/workflows/ci.yml
   expect_macos true script/auth-e2e

@@ -32,11 +32,10 @@ runs:
         ruby-version: "3.3"
 
     # The sqlite3 command too: the package cybertrain-authentication's
-    # upgrades from 0.4 write rows with it (script/auth-e2e), and its CI
-    # uses this action. GitHub's image has it today; naming it keeps them
-    # from depending on that. libvips (the library only, no headers: the
-    # framework dlopen()s it) is for test/storage_variant.rb (docs/design.md
-    # D177).
+    # upgrades from 0.4 write rows with it (script/auth-e2e). GitHub's image
+    # has it today; naming it keeps them from depending on that. libvips (the
+    # library only, no headers: the framework dlopen()s it) is for
+    # test/storage_variant.rb (docs/design.md D177).
     - name: Install SQLite headers, the sqlite3 command and libvips (Linux)
       if: runner.os == 'Linux'
       shell: bash
