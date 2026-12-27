@@ -1454,10 +1454,14 @@ module Cybertrain
         return nil
       end
       number = Validator.number_from(value)
+      scale = @of_column ? -1 : record.number_scale__cast(@attr, record.read_attribute(@attr))
+      case number
+      when Float then number = Cast.round_digits(number, scale) if scale >= 0 && number.finite?
+      end
       NUMBER_LIMITS.each do |check|
         add_message(record, check, { count_text: @limit_texts[check] }) if past_limit?(check, number)
       end
-      check_parity_and_range(record, value)
+      check_parity_and_range(record, number)
     end
 
     # Whether the number fails the rule's limit of that name; NaN fails all

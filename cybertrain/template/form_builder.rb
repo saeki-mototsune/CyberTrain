@@ -697,7 +697,7 @@ module Cybertrain
     def input_field(type, method, args, kwargs)
       attr = attribute_name(args, method, "")
       sym = attribute_sym(args, attr)
-      value = read_value(sym)
+      value = given_value(sym)
       shown = value.nil? || type == "password" ? "" : " value=\"#{FormBuilder.input_value_html(type, value)}\""
       SafeString.of("<input type=\"#{Html.escape(type)}\" name=\"#{Html.escape(field_name(attr))}\" id=\"#{Html.escape(field_id(attr))}\"#{shown}#{option_attrs(kwargs, NO_KEYS, errors_on?(sym))}>")
     end
@@ -730,7 +730,7 @@ module Cybertrain
     def text_area(args, kwargs)
       attr = attribute_name(args, "text_area", "")
       sym = attribute_sym(args, attr)
-      SafeString.of("<textarea name=\"#{Html.escape(field_name(attr))}\" id=\"#{Html.escape(field_id(attr))}\"#{option_attrs(kwargs, NO_KEYS, errors_on?(sym))}>\n#{Html.escape(FormBuilder.value_text(read_value(sym)))}</textarea>")
+      SafeString.of("<textarea name=\"#{Html.escape(field_name(attr))}\" id=\"#{Html.escape(field_id(attr))}\"#{option_attrs(kwargs, NO_KEYS, errors_on?(sym))}>\n#{Html.escape(FormBuilder.value_text(given_value(sym)))}</textarea>")
     end
 
     # f.rich_text_area :content (has_rich_text, D168): Action Text's pair, a
@@ -905,6 +905,14 @@ module Cybertrain
       return value unless value.nil?
 
       model.call_view_method(sym)
+    end
+
+    # The value of a field to type in: a number as it was typed ("12abc")
+    # while a rule may refuse it (Rails' value_before_type_cast).
+    def given_value(sym)
+      model = @model
+      value = read_value(sym)
+      model.nil? ? value : model.number_given__cast(sym, value)
     end
 
     def errors_on?(sym)

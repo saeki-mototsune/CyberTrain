@@ -21,10 +21,11 @@ class MrCount < ApplicationRecord
   validates :ratio, numericality: { only_integer: true }, on: :whole_ratio
   validates :ratio, numericality: { equal_to: 0.3 }, on: :third
   validates_numericality_of :amount, only_integer: true, on: :whole_amount
+  validates :amount, numericality: { greater_than: 0 }, on: :paid
   validates :places, numericality: { only_integer: true }, allow_nil: true, on: :places
-  validates! :label, length: { minimum: 3 }, if: :validates_if_l25__mr_count, on: :strict
+  validates! :label, length: { minimum: 3 }, if: :validates_if_l26__mr_count, on: :strict
 
-  validate :validate_l27__mr_count, on: :added
+  validate :validate_l28__mr_count, on: :added
 
 
 
@@ -33,13 +34,13 @@ class MrCount < ApplicationRecord
 
   private
 
-  # app/models/mr_count.rb:25 (validates!)
-  def validates_if_l25__mr_count
+  # app/models/mr_count.rb:26 (validates!)
+  def validates_if_l26__mr_count
     size == 3
   end
 
-  # app/models/mr_count.rb:27 (validate)
-  def validate_l27__mr_count
+  # app/models/mr_count.rb:28 (validate)
+  def validate_l28__mr_count
     errors.add(:label, :blank)
     errors.add(:label, :too_short, count: 1)
     errors.add(:size, "is odd")

@@ -205,7 +205,7 @@ class MrCount < ApplicationRecord
       number_input__cast(:ratio, value, @ratio)
     when :amount
       @amount = Cybertrain::Cast.float_or_nil(value)
-      number_input__cast(:amount, value, @amount)
+      number_input__cast(:amount, value, @amount, 2)
     when :done then @done = Cybertrain::Cast.bool_or_nil(value)
     when :extras
       @extras = Cybertrain::Cast.hash_or_nil(value)
@@ -246,12 +246,12 @@ class MrCount < ApplicationRecord
     nil
   end
 
-  def size_changed? = @size != @size__was
+  def size_changed? = (@size != @size__was || (!@size__was.nil? && number_unread__cast?(:size, @size)))
   def size_was = @size__was
   def size_in_database = @size__was
   def size_change = size_changed? ? [@size__was, size] : nil
   def size_change_to_be_saved = size_changed? ? [@size__was, size] : nil
-  def will_save_change_to_size? = @size != @size__was
+  def will_save_change_to_size? = (@size != @size__was || (!@size__was.nil? && number_unread__cast?(:size, @size)))
   def saved_change_to_size? = @size__was != @size__saved_was
   def saved_change_to_size = saved_change_to_size? ? [@size__saved_was, @size__was] : nil
   def size_before_last_save = @size__saved_was
@@ -262,12 +262,12 @@ class MrCount < ApplicationRecord
     nil
   end
 
-  def ratio_changed? = @ratio != @ratio__was
+  def ratio_changed? = (@ratio != @ratio__was || (!@ratio__was.nil? && number_unread__cast?(:ratio, @ratio)))
   def ratio_was = @ratio__was
   def ratio_in_database = @ratio__was
   def ratio_change = ratio_changed? ? [@ratio__was, ratio] : nil
   def ratio_change_to_be_saved = ratio_changed? ? [@ratio__was, ratio] : nil
-  def will_save_change_to_ratio? = @ratio != @ratio__was
+  def will_save_change_to_ratio? = (@ratio != @ratio__was || (!@ratio__was.nil? && number_unread__cast?(:ratio, @ratio)))
   def saved_change_to_ratio? = @ratio__was != @ratio__saved_was
   def saved_change_to_ratio = saved_change_to_ratio? ? [@ratio__saved_was, @ratio__was] : nil
   def ratio_before_last_save = @ratio__saved_was
@@ -278,12 +278,12 @@ class MrCount < ApplicationRecord
     nil
   end
 
-  def amount_changed? = @amount != @amount__was
+  def amount_changed? = (@amount != @amount__was || (!@amount__was.nil? && number_unread__cast?(:amount, @amount)))
   def amount_was = @amount__was
   def amount_in_database = @amount__was
   def amount_change = amount_changed? ? [@amount__was, amount] : nil
   def amount_change_to_be_saved = amount_changed? ? [@amount__was, amount] : nil
-  def will_save_change_to_amount? = @amount != @amount__was
+  def will_save_change_to_amount? = (@amount != @amount__was || (!@amount__was.nil? && number_unread__cast?(:amount, @amount)))
   def saved_change_to_amount? = @amount__was != @amount__saved_was
   def saved_change_to_amount = saved_change_to_amount? ? [@amount__saved_was, @amount__was] : nil
   def amount_before_last_save = @amount__saved_was
@@ -330,9 +330,9 @@ class MrCount < ApplicationRecord
     names = Cybertrain::Dirty.no_names
     names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "label" if saved ? @label__was != @label__saved_was : @label != @label__was
-    names << "size" if saved ? @size__was != @size__saved_was : @size != @size__was
-    names << "ratio" if saved ? @ratio__was != @ratio__saved_was : @ratio != @ratio__was
-    names << "amount" if saved ? @amount__was != @amount__saved_was : @amount != @amount__was
+    names << "size" if saved ? @size__was != @size__saved_was : (@size != @size__was || (!@size__was.nil? && number_unread__cast?(:size, @size)))
+    names << "ratio" if saved ? @ratio__was != @ratio__saved_was : (@ratio != @ratio__was || (!@ratio__was.nil? && number_unread__cast?(:ratio, @ratio)))
+    names << "amount" if saved ? @amount__was != @amount__saved_was : (@amount != @amount__was || (!@amount__was.nil? && number_unread__cast?(:amount, @amount)))
     names << "done" if saved ? @done__was != @done__saved_was : @done != @done__was
     names << "extras" if saved ? Cybertrain::Dirty.json_text_changed?(@extras__was_json, @extras__saved_was_json) : Cybertrain::Dirty.json_changed?(@extras, @extras__was_json)
     names
@@ -395,7 +395,7 @@ class MrCount < ApplicationRecord
     @done__saved_was = @done__was
     @extras__was_json = Cybertrain::Cast.pending_json_text(@extras, @extras__json)
     @extras__saved_was_json = @extras__was_json
-    nil
+    number_inputs_cleared__cast
   end
 
   def clear_attribute_change__dirty(name)
@@ -542,13 +542,13 @@ class MrCount < ApplicationRecord
 
   def validation_condition?(name)
     case name
-    when :validates_if_l25__mr_count then self.validates_if_l25__mr_count ? true : false
+    when :validates_if_l26__mr_count then self.validates_if_l26__mr_count ? true : false
     else raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/mr_count.rb declares (write if: :#{name} on the validates line)"
     end
   end
 
   def run_custom_validations(context)
-    self.validate_l27__mr_count if context == :added
+    self.validate_l28__mr_count if context == :added
     nil
   end
 

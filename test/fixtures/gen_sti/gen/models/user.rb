@@ -292,12 +292,12 @@ class User < Cybertrain::Model
     nil
   end
 
-  def level_changed? = @level != @level__was
+  def level_changed? = (@level != @level__was || (number_unread__cast?(:level, @level)))
   def level_was = @level__was
   def level_in_database = @level__was
   def level_change = level_changed? ? [@level__was, level] : nil
   def level_change_to_be_saved = level_changed? ? [@level__was, level] : nil
-  def will_save_change_to_level? = @level != @level__was
+  def will_save_change_to_level? = (@level != @level__was || (number_unread__cast?(:level, @level)))
   def saved_change_to_level? = @level__was != @level__saved_was
   def saved_change_to_level = saved_change_to_level? ? [@level__saved_was, @level__was] : nil
   def level_before_last_save = @level__saved_was
@@ -345,7 +345,7 @@ class User < Cybertrain::Model
     names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "type" if saved ? @type__was != @type__saved_was : @type != @type__was
     names << "name" if saved ? @name__was != @name__saved_was : @name != @name__was
-    names << "level" if saved ? @level__was != @level__saved_was : @level != @level__was
+    names << "level" if saved ? @level__was != @level__saved_was : (@level != @level__was || (number_unread__cast?(:level, @level)))
     names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
     names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
     names
@@ -402,7 +402,7 @@ class User < Cybertrain::Model
     @created_at__saved_was = @created_at__was
     @updated_at__was = @updated_at
     @updated_at__saved_was = @updated_at__was
-    nil
+    number_inputs_cleared__cast
   end
 
   def clear_attribute_change__dirty(name)

@@ -18,5 +18,9 @@ ok   false, an empty Hash and white space of any kind are blank
 ok   nil breaks every limit of a length but a maximum: alone
 ok   numericality asks about the number as it was assigned
 ok   what a number was assigned as is forgotten when it is written again, saved or reloaded
+ok   what a number was assigned as is forgotten when the attributes are restored
+ok   a copy of a saved record has the number, a copy of a new one what was assigned
+ok   white space is no number, and a decimal is compared as it is rounded
+ok   errors.add with an attribute alone says that it is invalid
 ok   validates!, errors.add with a key of the dictionaries, and one context at a time
-21 tests, 163 assertions, 0 failures
+25 tests, 195 assertions, 0 failures

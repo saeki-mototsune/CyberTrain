@@ -28,11 +28,11 @@ module Cybertrain
     #   before_validation { |r| r.errors.add(:base, "Pick a date") if r.starts_on.nil? }
     # @param attr [Symbol]
     # @param message [String, Symbol] e.g. `"is taken"`, shown after the
-    #   humanized attribute by {#full_messages}
+    #   humanized attribute by {#full_messages}; `:invalid` when left out
     # @param options [Hash{Symbol => Object}]
     # @return [nil]
     # @api public
-    def add(attr, message, options = {})
+    def add(attr, message = :invalid, options = {})
       text = +""
       case message
       when Symbol then text << I18n.error_message(@model_key, attr, message, options)

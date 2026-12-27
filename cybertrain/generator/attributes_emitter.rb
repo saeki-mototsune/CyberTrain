@@ -128,7 +128,12 @@ module Cybertrain
       NUMBER_TYPES = [:integer, :float, :decimal].freeze
 
       # The line of write_attribute that keeps what a number was assigned as.
-      def self.number_input(name, ivar) = "      number_input__cast(:#{name}, value, #{ivar})\n"
+      def self.number_input(name, ivar, scale = -1)
+        "      number_input__cast(:#{name}, value, #{ivar}#{scale < 0 ? "" : ", #{scale}"})\n"
+      end
+
+      # Whether write_attribute keeps what the column was assigned as.
+      def self.number_kept?(column, numbers) = numbers.include?(column.name) && NUMBER_TYPES.include?(column.type)
 
       # `when :name then ...`, after the check of an attr_readonly name.
       def self.readonly_arm(lines, name, code)
@@ -256,7 +261,7 @@ module Cybertrain
       # The methods an alias has: the attribute's reader, writer, predicate and
       # dirty methods under its name (Rails defines them so, and each reads
       # the attribute, not a method the model writes over it).
-      def self.alias_methods(model, table, enums, lines, above, taken)
+      def self.alias_methods(model, table, enums, lines, above, taken, numbers)
         src = +""
         return src if lines.attribute_aliases.empty?
 
@@ -284,7 +289,7 @@ module Cybertrain
             src << "  def #{a.alias_name}? = #{ModelsEmitter.predicate_of(column, a.alias_name, !enum.nil?)}\n"
           end
           src << "\n"
-          src << DirtyEmitter.column_methods(model, column, enums, taken, a.alias_name).chomp
+          src << DirtyEmitter.column_methods(model, column, enums, taken, numbers, a.alias_name).chomp
         end
         src << "\n" << alias_columns(lines)
         src

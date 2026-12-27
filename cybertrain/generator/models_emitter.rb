@@ -125,7 +125,8 @@ module Cybertrain
         src << CollectionEmitter.methods(table, plans)
         src << AttributesEmitter.methods(model, table, validated.attribute_lines)
         src << AttributesEmitter.alias_methods(model, table, enums, validated.attribute_lines,
-                                               AttributesScan::AttributeLines.new, dirty_taken_names(table, plans))
+                                               AttributesScan::AttributeLines.new, dirty_taken_names(table, plans),
+                                               validated.number_attributes)
         callbacks = validated.callback_source
         src << ModelCallbackEmitter.methods(table, callbacks, Array.new(0) { ModelCallbackSource.new })
         src << ModelCallbackEmitter.loaded_hook if ModelValidation.loads_callbacks?(callbacks)
@@ -310,7 +311,7 @@ module Cybertrain
         src << AttributesEmitter.sti_writers(table, validated.enums, sub.sti_lines)
         src << AttributesEmitter.methods(name, table, sub.sti_lines, sub.sti_lines_above, sub.parent)
         src << AttributesEmitter.alias_methods(name, table, validated.enums, sub.sti_lines, sub.sti_lines_above,
-                                               dirty_taken_names(table, validated.plans))
+                                               dirty_taken_names(table, validated.plans), validated.number_attributes)
         src << emit_sti_conditions(sub)
         src << emit_custom_validations(sub.sti_validations, Array.new(0) { "" }, validated.plans,
                                        Array.new(0) { "" }, true)
@@ -785,7 +786,7 @@ module Cybertrain
         def_writers = AttributesEmitter.def_writer_columns(table, lines)
         numbers = validated.nil? ? Array.new(0) { "" } : validated.number_attributes
         table.columns.each do |c|
-          next unless numbers.include?(c.name) && AttributesEmitter::NUMBER_TYPES.include?(c.type)
+          next unless AttributesEmitter.number_kept?(c, numbers)
 
           def_writers << c.name unless def_writers.include?(c.name) || enum_names.include?(c.name)
         end
@@ -947,7 +948,7 @@ module Cybertrain
             cast = AttributesEmitter.assigned(model, c.name, cast_expr, normalizes)
             check = malformed_check(c)
             readonly = lines.readonly_names.include?(c.name) ? AttributesEmitter.readonly_check(c.name) : ""
-            number = numbers.include?(c.name) && AttributesEmitter::NUMBER_TYPES.include?(c.type)
+            number = AttributesEmitter.number_kept?(c, numbers)
             if check == "" && readonly == "" && !number
               src << "    when #{attribute_keys(c.name)} then #{ivar_name(c.name)} = #{cast}\n"
             else
@@ -955,7 +956,8 @@ module Cybertrain
               src << readonly
               src << "      #{ivar_name(c.name)} = #{cast}\n"
               src << "      malformed_input__cast(\"#{c.name}\", #{check})\n" unless check == ""
-              src << AttributesEmitter.number_input(c.name, ivar_name(c.name)) if number
+              scale = c.type == :decimal ? c.scale : -1
+              src << AttributesEmitter.number_input(c.name, ivar_name(c.name), scale) if number
             end
           end
         end
@@ -984,7 +986,7 @@ module Cybertrain
         src << "    nil\n"
         src << "  end\n"
         src << "\n"
-        src << DirtyEmitter.methods_source(model, table, enums, dirty_taken_names(table, plans))
+        src << DirtyEmitter.methods_source(model, table, enums, dirty_taken_names(table, plans), numbers)
         src << emit_non_finite_columns(table)
         src << "  def to_row\n"
         src << "    {\n"

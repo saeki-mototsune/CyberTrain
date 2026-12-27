@@ -1704,6 +1704,10 @@ module Cybertrain
     # column is written again.
     # @api private
     def malformed_input__cast(column, malformed)
+      # restore_attributes and restore_x!.
+      unless malformed || @number_inputs__cast.empty?
+        @number_inputs__cast = @number_inputs__cast.reject { |x| x.input_attr.to_s == column }
+      end
       return nil if !malformed && @malformed_names__cast.empty?
 
       kept = Array.new(0) { "" }
@@ -1715,19 +1719,20 @@ module Cybertrain
 
     # The generated write_attribute's call after it wrote a numeric
     # attribute that has a numericality rule: remembers `value` where it is
-    # not the number it was cast to.
+    # not the number it was cast to, or is to be rounded to the column's
+    # `scale` before it is compared.
     # @api private
-    def number_input__cast(attr, value, cast)
+    def number_input__cast(attr, value, cast, scale = -1)
       same = case value
              when nil, false then true
-             when Integer then cast.is_a?(Integer)
-             when Float then cast.is_a?(Float)
+             when Integer then cast.is_a?(Integer) && value == cast
+             when Float then cast.is_a?(Float) && value == cast && scale < 0
              else false
              end
       return nil if same && @number_inputs__cast.empty?
 
       kept = @number_inputs__cast.reject { |x| x.input_attr == attr }
-      kept << NumberInput.new(attr, value, cast) unless same
+      kept << NumberInput.new(attr, value, cast, scale) unless same
       @number_inputs__cast = kept
       nil
     end
@@ -1739,6 +1744,35 @@ module Cybertrain
     def number_given__cast(attr, value)
       @number_inputs__cast.each { |x| return x.input_value if x.input_attr == attr && x.input_cast == value }
       value
+    end
+
+    # The scale that value is rounded to before it is compared, -1 for none.
+    # @api private
+    def number_scale__cast(attr, value)
+      @number_inputs__cast.each { |x| return x.input_scale if x.input_attr == attr && x.input_cast == value }
+      -1
+    end
+
+    # Whether the attribute holds what a value that is no number was cast to.
+    # @api private
+    def number_unread__cast?(attr, value)
+      @number_inputs__cast.any? { |x| x.input_attr == attr && x.input_cast == value && x.unread? }
+    end
+
+    # What the generated clear_changes_information calls: the values are as
+    # good as read from the database.
+    # @api private
+    def number_inputs_cleared__cast
+      @number_inputs__cast = NumberInput::NONE
+      nil
+    end
+
+    # `record.dup`: that of a saved record is given the values, not what they
+    # were assigned as (Rails).
+    # @api private
+    def initialize_dup(other)
+      super
+      @number_inputs__cast = NumberInput::NONE if @persisted
     end
 
     # Whether an attribute still holds what a malformed value was cast to:

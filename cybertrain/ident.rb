@@ -72,7 +72,8 @@ module Cybertrain
       "changes_rolled_back__dirty", "clear_attribute_change__dirty", "restore_attribute__dirty",
       # malformed input and unreadable cells (docs/design.md D188)
       "malformed_input__cast", "malformed_names__cast", "malformed_rejected__cast", "malformed_nested__cast",
-      "number_input__cast", "number_given__cast", "number_inputs__cast",
+      "number_input__cast", "number_given__cast", "number_inputs__cast", "number_scale__cast",
+      "number_inputs_cleared__cast",
       "add_malformed_errors__cast", "fallback_value__cast", "non_finite_columns__cast", "raise_invalid__cast",
       "unreadable_cell__cast", "unreadable_json__cast", "unreadable_names__cast", "note_unreadable__cast",
       "cell_written__cast",

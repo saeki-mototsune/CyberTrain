@@ -258,12 +258,12 @@ class Slot < Cybertrain::Model
     nil
   end
 
-  def minutes_changed? = @minutes != @minutes__was
+  def minutes_changed? = (@minutes != @minutes__was || (!@minutes__was.nil? && number_unread__cast?(:minutes, @minutes)))
   def minutes_was = @minutes__was
   def minutes_in_database = @minutes__was
   def minutes_change = minutes_changed? ? [@minutes__was, minutes] : nil
   def minutes_change_to_be_saved = minutes_changed? ? [@minutes__was, minutes] : nil
-  def will_save_change_to_minutes? = @minutes != @minutes__was
+  def will_save_change_to_minutes? = (@minutes != @minutes__was || (!@minutes__was.nil? && number_unread__cast?(:minutes, @minutes)))
   def saved_change_to_minutes? = @minutes__was != @minutes__saved_was
   def saved_change_to_minutes = saved_change_to_minutes? ? [@minutes__saved_was, @minutes__was] : nil
   def minutes_before_last_save = @minutes__saved_was
@@ -279,7 +279,7 @@ class Slot < Cybertrain::Model
     names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "event_id" if saved ? @event_id__was != @event_id__saved_was : @event_id != @event_id__was
     names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
-    names << "minutes" if saved ? @minutes__was != @minutes__saved_was : @minutes != @minutes__was
+    names << "minutes" if saved ? @minutes__was != @minutes__saved_was : (@minutes != @minutes__was || (!@minutes__was.nil? && number_unread__cast?(:minutes, @minutes)))
     names
   end
 
@@ -322,7 +322,7 @@ class Slot < Cybertrain::Model
     @title__saved_was = @title__was
     @minutes__was = @minutes
     @minutes__saved_was = @minutes__was
-    nil
+    number_inputs_cleared__cast
   end
 
   def clear_attribute_change__dirty(name)

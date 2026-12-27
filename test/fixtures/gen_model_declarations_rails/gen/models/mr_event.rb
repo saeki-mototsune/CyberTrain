@@ -428,12 +428,12 @@ class MrEvent < ApplicationRecord
     nil
   end
 
-  def seats_changed? = @seats != @seats__was
+  def seats_changed? = (@seats != @seats__was || (!@seats__was.nil? && number_unread__cast?(:seats, @seats)))
   def seats_was = @seats__was
   def seats_in_database = @seats__was
   def seats_change = seats_changed? ? [@seats__was, seats] : nil
   def seats_change_to_be_saved = seats_changed? ? [@seats__was, seats] : nil
-  def will_save_change_to_seats? = @seats != @seats__was
+  def will_save_change_to_seats? = (@seats != @seats__was || (!@seats__was.nil? && number_unread__cast?(:seats, @seats)))
   def saved_change_to_seats? = @seats__was != @seats__saved_was
   def saved_change_to_seats = saved_change_to_seats? ? [@seats__saved_was, @seats__was] : nil
   def seats_before_last_save = @seats__saved_was
@@ -444,12 +444,12 @@ class MrEvent < ApplicationRecord
     nil
   end
 
-  def floor_changed? = @floor != @floor__was
+  def floor_changed? = (@floor != @floor__was || (!@floor__was.nil? && number_unread__cast?(:floor, @floor)))
   def floor_was = @floor__was
   def floor_in_database = @floor__was
   def floor_change = floor_changed? ? [@floor__was, floor] : nil
   def floor_change_to_be_saved = floor_changed? ? [@floor__was, floor] : nil
-  def will_save_change_to_floor? = @floor != @floor__was
+  def will_save_change_to_floor? = (@floor != @floor__was || (!@floor__was.nil? && number_unread__cast?(:floor, @floor)))
   def saved_change_to_floor? = @floor__was != @floor__saved_was
   def saved_change_to_floor = saved_change_to_floor? ? [@floor__saved_was, @floor__was] : nil
   def floor_before_last_save = @floor__saved_was
@@ -532,8 +532,8 @@ class MrEvent < ApplicationRecord
     names << "kind" if saved ? @kind__was != @kind__saved_was : @kind != @kind__was
     names << "state" if saved ? @state__was != @state__saved_was : @state != @state__was
     names << "type" if saved ? @type__was != @type__saved_was : @type != @type__was
-    names << "seats" if saved ? @seats__was != @seats__saved_was : @seats != @seats__was
-    names << "floor" if saved ? @floor__was != @floor__saved_was : @floor != @floor__was
+    names << "seats" if saved ? @seats__was != @seats__saved_was : (@seats != @seats__was || (!@seats__was.nil? && number_unread__cast?(:seats, @seats)))
+    names << "floor" if saved ? @floor__was != @floor__saved_was : (@floor != @floor__was || (!@floor__was.nil? && number_unread__cast?(:floor, @floor)))
     names << "price" if saved ? @price__was != @price__saved_was : @price != @price__was
     names << "open" if saved ? @open__was != @open__saved_was : @open != @open__was
     names << "starts_on" if saved ? @starts_on__was != @starts_on__saved_was : @starts_on != @starts_on__was
@@ -628,7 +628,7 @@ class MrEvent < ApplicationRecord
     @starts_on__saved_was = @starts_on__was
     @ends_on__was = @ends_on
     @ends_on__saved_was = @ends_on__was
-    nil
+    number_inputs_cleared__cast
   end
 
   def clear_attribute_change__dirty(name)

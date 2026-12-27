@@ -76,7 +76,7 @@ module Cybertrain
       when nil then nil
       when Integer then v
       when Float then v.to_i
-      when String then v.empty? ? nil : v.to_i
+      when String then blank_text?(v) ? nil : v.to_i
       when true then 1
       when false then 0
       else nil
@@ -164,7 +164,7 @@ module Cybertrain
       when nil then nil
       when Float then v
       when Integer then v.to_f
-      when String then v.empty? ? nil : v.to_f
+      when String then blank_text?(v) ? nil : v.to_f
       else nil
       end
     end

@@ -69,6 +69,11 @@ test "each query in a scope starts from the relation the scope is called on" do
   assert_equal ["two"], titles(MrPost.any_or_all("two"))
   assert_equal 4, MrPost.any_or_all("none").count
   assert_equal ["one", "two"], titles(MrPost.where("views < 100").any_or_all("ten"))
+  # One call that a block or a loop makes again and again.
+  assert_equal ["one", "ten"], titles(MrPost.titled_any(["one", "ten"]))
+  assert_equal ["one"], titles(MrPost.where("views < 100").titled_any(["one", "ten"]))
+  assert_equal 4, MrPost.titled_any([]).count
+  assert_equal ["one", "ten"], titles(MrPost.titled_each(["one", "ten"]))
 end
 
 test "a scope that finds nothing answers the relation as it was" do
@@ -310,6 +315,63 @@ test "what a number was assigned as is forgotten when it is written again, saved
   record.reload
   assert_equal 12, record.size
   assert record.valid?(:number)
+end
+
+test "what a number was assigned as is forgotten when the attributes are restored" do
+  record = MrCount.create!(size: 5, ratio: 1.5)
+  ["restore_attributes", "restore_size!", "clear_changes_information"].each do |way|
+    record.size = "12abc"
+    refute record.valid?(:number)
+    case way
+    when "restore_attributes" then record.restore_attributes
+    when "restore_size!" then record.restore_size!
+    else record.clear_changes_information
+    end
+    assert record.valid?(:number)
+    assert_equal way == "clear_changes_information" ? 12 : 5, record.size
+    record.size = 5
+    record.changes_applied
+  end
+  # Text that is no number is a change, even over the 0 it is cast to.
+  zero = MrCount.create!(size: 0, ratio: 0.0)
+  zero.size = "x"
+  zero.ratio = "x"
+  assert zero.size_changed?
+  assert zero.ratio_changed?
+  assert_equal ["size", "ratio"], zero.changed
+  zero.restore_attributes
+  refute zero.changed?
+  assert zero.valid?(:number)
+  zero.size = "0"
+  refute zero.changed?
+  zero.size = "0x"
+  refute zero.changed?
+  refute zero.valid?(:number)
+end
+
+test "a copy of a saved record has the number, a copy of a new one what was assigned" do
+  saved = MrCount.create!(size: 5)
+  saved.size = "12abc"
+  copy = saved.dup
+  assert_equal 12, copy.size
+  assert copy.valid?(:number)
+  refute saved.valid?(:number)
+  refute MrCount.new("size" => "12abc").dup.valid?(:number)
+end
+
+test "white space is no number, and a decimal is compared as it is rounded" do
+  assert_nil MrCount.new("size" => " ").size
+  assert_nil MrCount.new("ratio" => " \n").ratio
+  assert_equal Array.new(0) { "" }, count_errors(:places, { "places" => " " })
+  assert_equal ["Amount must be greater than 0"], count_errors(:paid, { "amount" => "0.001" })
+  assert_equal ["Amount must be greater than 0"], count_errors(:paid, { "amount" => 0.004 })
+  assert_equal Array.new(0) { "" }, count_errors(:paid, { "amount" => "0.005" })
+end
+
+test "errors.add with an attribute alone says that it is invalid" do
+  record = MrCount.new
+  record.errors.add(:label)
+  assert_equal ["Label is invalid"], record.errors.full_messages
 end
 
 test "validates!, errors.add with a key of the dictionaries, and one context at a time" do

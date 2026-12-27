@@ -1862,6 +1862,8 @@ end
 test "Cast nullable helpers keep nil and blank form input as nil" do
   assert_nil Cybertrain::Cast.int_or_nil(nil)
   assert_nil Cybertrain::Cast.int_or_nil("")
+  assert_nil Cybertrain::Cast.int_or_nil(" \n")
+  assert_nil Cybertrain::Cast.float_or_nil(" ")
   assert_equal 5, Cybertrain::Cast.int_or_nil("5")
   assert_nil Cybertrain::Cast.str_or_nil(nil)
   assert_equal "x", Cybertrain::Cast.str_or_nil("x")

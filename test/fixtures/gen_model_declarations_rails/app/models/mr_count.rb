@@ -21,6 +21,7 @@ class MrCount < ApplicationRecord
   validates :ratio, numericality: { only_integer: true }, on: :whole_ratio
   validates :ratio, numericality: { equal_to: 0.3 }, on: :third
   validates_numericality_of :amount, only_integer: true, on: :whole_amount
+  validates :amount, numericality: { greater_than: 0 }, on: :paid
   validates :places, numericality: { only_integer: true }, allow_nil: true, on: :places
   validates! :label, length: { minimum: 3 }, if: -> { size == 3 }, on: :strict
 
