@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 41bb6bd8babe2f5dc1bf1f2178bee679a7ec1deaa5f1528b45d79f99d2acb4fb
+source_sha256: 205eb9067ff6458bbe97626963c8c3c653b185234f6f2d812715bee123c7fd0f
 ---
 # モデルとデータベース
 
@@ -853,8 +853,9 @@ user.theme = "dark"                        # settings["theme"] に書く
 ```
 
 `normalizes` のラムダは属性に書き込むたびに走ります。writer、`new`、
-`update`、`assign_attributes`、`write_attribute` のほか、`where` と
-`find_by` のスカラー値にも適用されます（Array と Range はそのまま照合）。
+`update`、`assign_attributes`、`write_attribute` のほか、`where`、
+`where.not`、`find_by` の値（Array は要素ごと、Range は両端）と
+`update_all` の値にも適用されます。
 nil は `apply_to_nil: true` のときだけラムダに渡ります。ラムダが受け取る値は
 カラムの型にキャスト済みです。対象はカラムか `attribute` で、json・
 binary・暗号化カラムと、同じ名前の二重指定は拒否されます。

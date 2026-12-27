@@ -60,6 +60,16 @@ test "where and find_by normalize the value as the writer does" do
   assert_equal " kept ", User.normalize_value_for(:note, " kept ")
 end
 
+test "where.not, a list, a Range and update_all normalize too" do
+  assert_equal 0, User.where(email: "find@example.com").where.not(email: " FIND@Example.com").count
+  assert_equal 1, User.where(email: [" FIND@Example.com", nil]).count
+  assert_equal 0, User.where(email: "find@example.com").where.not(email: ["x", "FIND@Example.com "]).count
+  assert_equal 1, User.where(email: " FIND@example.com".."FINE").count
+  assert_equal 1, User.where(email: "find@example.com").update_all(email: " Other@Example.com ")
+  assert_equal "other@example.com", User.find_by!(email: "other@example.com").email
+  assert_equal 1, User.where(email: "other@example.com").update_all(email: nil)
+end
+
 test "attribute declares a typed value with its default, never saved" do
   user = User.new
   assert_equal false, user.remember

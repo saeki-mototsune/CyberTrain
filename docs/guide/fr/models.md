@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 41bb6bd8babe2f5dc1bf1f2178bee679a7ec1deaa5f1528b45d79f99d2acb4fb
+source_sha256: 205eb9067ff6458bbe97626963c8c3c653b185234f6f2d812715bee123c7fd0f
 ---
 # Modèles et base de données
 
@@ -1465,8 +1465,8 @@ user.theme = "dark"                        # écrit settings["theme"]
 
 La lambda de `normalizes` s'exécute à chaque écriture de l'attribut : par le
 writer, `new`, `update`, `assign_attributes` et `write_attribute`, ainsi
-que sur les valeurs scalaires de `where` et `find_by` (un Array ou un Range
-est comparé tel quel). nil n'est passé à la lambda qu'avec
+que sur les valeurs de `where`, `where.not` et `find_by` (chaque élément d'un
+Array, et les bornes d'un Range) et sur celles de `update_all`. nil n'est passé à la lambda qu'avec
 `apply_to_nil: true`. La lambda reçoit la valeur déjà convertie au type de
 la colonne. Elle peut viser une colonne ou un `attribute` ; une colonne
 json, binary ou chiffrée est refusée, de même qu'un nom normalisé deux fois.

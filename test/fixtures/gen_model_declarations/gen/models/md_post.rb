@@ -16,12 +16,8 @@ class MdPostRelation < Cybertrain::Relation
     @preloaded = Array.new(0) { MdPost.new }
   end
 
-  def normalize_where_value__norm(name, value)
-    case value
-    when Array, Range then value
-    else MdPost.normalize_value_for(name, value)
-    end
-  end
+  def normalizes_values__norm? = true
+  def normalize_where_value__norm(name, value) = MdPost.normalize_value_for(name, value)
 
   def column_type(name)
     case name

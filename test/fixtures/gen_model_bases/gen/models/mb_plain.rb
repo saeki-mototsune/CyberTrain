@@ -16,12 +16,8 @@ class MbPlainRelation < Cybertrain::Relation
     @preloaded = Array.new(0) { MbPlain.new }
   end
 
-  def normalize_where_value__norm(name, value)
-    case value
-    when Array, Range then value
-    else MbPlain.normalize_value_for(name, value)
-    end
-  end
+  def normalizes_values__norm? = true
+  def normalize_where_value__norm(name, value) = MbPlain.normalize_value_for(name, value)
 
   def column_type(name)
     case name

@@ -16,12 +16,8 @@ class AfItemRelation < Cybertrain::Relation
     @preloaded = Array.new(0) { AfItem.new }
   end
 
-  def normalize_where_value__norm(name, value)
-    case value
-    when Array, Range then value
-    else AfItem.normalize_value_for(name, value)
-    end
-  end
+  def normalizes_values__norm? = true
+  def normalize_where_value__norm(name, value) = AfItem.normalize_value_for(name, value)
 
   def column_name__alias(name)
     case name
@@ -1496,12 +1492,8 @@ class AfGiftRelation < Cybertrain::Relation
     @preloaded = Array.new(0) { AfGift.new }
   end
 
-  def normalize_where_value__norm(name, value)
-    case value
-    when Array, Range then value
-    else AfGift.normalize_value_for(name, value)
-    end
-  end
+  def normalizes_values__norm? = true
+  def normalize_where_value__norm(name, value) = AfGift.normalize_value_for(name, value)
 
   def column_name__alias(name)
     case name

@@ -1462,10 +1462,10 @@ user.theme = "dark"                        # writes settings["theme"]
 
 `normalizes` runs its lambda whenever the attribute is written: by the
 writer, `new`, `update`, `assign_attributes` and `write_attribute`, and on
-the scalar values of `where` and `find_by` (an Array or a Range is matched
-as given). nil is passed through unless `apply_to_nil: true`. The lambda
-gets the value already cast to the column's type. It may name a column or
-an `attribute`. A json, binary or encrypted column cannot be normalized,
+the values of `where`, `where.not`, `find_by` (each one of an Array, and the
+ends of a Range) and `update_all`. nil is passed through unless
+`apply_to_nil: true`. The lambda gets the value already cast to the column's
+type. It may name a column or an `attribute`. A json, binary or encrypted column cannot be normalized,
 and neither can the same name twice.
 
 `attribute :name, :type, default:` declares a value that is no column:

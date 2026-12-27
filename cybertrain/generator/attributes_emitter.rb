@@ -212,18 +212,14 @@ module Cybertrain
         ModelsEmitter.writer_expression(column, "value")
       end
 
-      # The Relation's hooks: `where(email: " A@B ")` and find_by normalize
-      # a scalar value as the writer does (Arrays and Ranges as given), and a
-      # query takes an alias for its column.
+      # The Relation's hooks: a query's values (`where(email: " A@B ")`) and
+      # update_all's are normalized as the writer does, and a query takes an
+      # alias for its column.
       def self.relation_hook(model, normalizes, aliases)
         src = +""
         unless normalizes.empty?
-          src << "\n  def normalize_where_value__norm(name, value)\n" \
-                 "    case value\n" \
-                 "    when Array, Range then value\n" \
-                 "    else #{model}.normalize_value_for(name, value)\n" \
-                 "    end\n" \
-                 "  end\n"
+          src << "\n  def normalizes_values__norm? = true\n" \
+                 "  def normalize_where_value__norm(name, value) = #{model}.normalize_value_for(name, value)\n"
         end
         columns = aliases
         return src if columns.empty?

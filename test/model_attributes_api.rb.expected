@@ -2,8 +2,9 @@ ok   the checked-in gen/models file matches the emitter (fixture stale otherwise
 ok   normalizes applies on the writer, on new and on update, and nil stays nil
 ok   apply_to_nil: true runs the normalizer on nil too
 ok   where and find_by normalize the value as the writer does
+ok   where.not, a list, a Range and update_all normalize too
 ok   attribute declares a typed value with its default, never saved
 ok   store_accessor reads and writes keys of the json column
 ok   a store key is not written over stored text that is no object
 ok   a decimal without a precision refuses Infinity and NaN, and an unrelated save leaves a stored Infinity
-8 tests, 55 assertions, 0 failures
+9 tests, 65 assertions, 0 failures

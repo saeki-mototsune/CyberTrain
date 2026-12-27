@@ -347,12 +347,13 @@ module Cybertrain
                                "write joins(:#{name}).where(#{name}: { ... })"
         end
       end
+      value = Relation.normalized_value__norm(rel, name, value) if rel.normalizes_values__norm?
       if table == ""
         case value
         when Hash, Array, Range, Relation, Model, SqlLiteral then nil
         else
           if positive
-            value = Relation.typed_value__where(column_type(name), normalize_where_value__norm(name, value))
+            value = Relation.typed_value__where(column_type(name), value)
             @create_with[name] = value
           end
         end
@@ -598,9 +599,30 @@ module Cybertrain
     # @api private
     def subquery_binds__where = windowed? ? binds : @binds
 
-    # A model's `normalizes` (D154) rewrites a scalar where value as its
-    # writer does; its Relation overrides this.
+    # A model's `normalizes` (D154) rewrites a value of a query or of
+    # update_all as its writer does; its Relation overrides these two.
+    def normalizes_values__norm? = false
+
     def normalize_where_value__norm(name, value) = value
+
+    # A where value, each of a list's and the ends of a Range too, as the
+    # model of `rel` normalizes it.
+    # @api private
+    def self.normalized_value__norm(rel, name, value)
+      case value
+      when Time then rel.normalize_where_value__norm(name, value)
+      when Hash, Relation, Model, SqlLiteral then value
+      when Array
+        list = Cast.empty_array
+        value.each { |item| list << normalized_value__norm(rel, name, item) }
+        list
+      when Range
+        from = value.begin.nil? ? nil : rel.normalize_where_value__norm(name, value.begin)
+        to = value.end.nil? ? nil : rel.normalize_where_value__norm(name, value.end)
+        value.exclude_end? ? (from...to) : (from..to)
+      else rel.normalize_where_value__norm(name, value)
+      end
+    end
 
     # The column that `name` stands for: another one for a name that the
     # model gives an attribute with `alias_attribute`, written over by its
@@ -2155,6 +2177,7 @@ module Cybertrain
           sets << "#{quoted} = #{value.text__literal}"
           next
         end
+        value = Relation.normalized_value__norm(self, name, value) if normalizes_values__norm?
         sets << "#{quoted} = ?"
         value = enum_stored(name, value) if enum_column?(name)
         type = column_type(name)

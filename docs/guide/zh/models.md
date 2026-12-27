@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 41bb6bd8babe2f5dc1bf1f2178bee679a7ec1deaa5f1528b45d79f99d2acb4fb
+source_sha256: 205eb9067ff6458bbe97626963c8c3c653b185234f6f2d812715bee123c7fd0f
 ---
 # 模型与数据库
 
@@ -847,8 +847,8 @@ user.theme = "dark"                        # 写入 settings["theme"]
 ```
 
 每次写入属性时都会运行 `normalizes` 的 lambda：writer、`new`、`update`、
-`assign_attributes`、`write_attribute`，以及 `where` 和 `find_by` 的标量值
-（Array 和 Range 按原样匹配）。只有 `apply_to_nil: true` 时 nil 才会传给
+`assign_attributes`、`write_attribute`，以及 `where`、`where.not`、
+`find_by` 的值（Array 的每个元素、Range 的两端）和 `update_all` 的值。只有 `apply_to_nil: true` 时 nil 才会传给
 lambda。lambda 收到的值已按列的类型转换。目标可以是列，也可以是
 `attribute`；json、binary、加密列以及对同一名称重复声明都会被拒绝。
 
