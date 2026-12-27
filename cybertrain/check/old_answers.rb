@@ -184,7 +184,8 @@ module Cybertrain
           def visit_interpolated_string_node(node)
             node.parts.grep(Prism::EmbeddedStatementsNode).each do |part|
               value = part.statements&.body.to_a
-              next unless value.size == 1 && (format?(value.first) || held?(value.first)) && !@quiet && !@typed.include?(node)
+              next if @quiet || @typed.include?(node)
+              next unless value.size == 1 && (format?(value.first) || held?(value.first))
 
               shown = value.first.slice
               report(FORMAT, value.first, "\#{#{shown}} is the MIME type now, \"application/json\", not \"json\"",
