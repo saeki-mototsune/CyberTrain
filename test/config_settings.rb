@@ -838,7 +838,8 @@ test "openapi_path and its checks" do
   conf.openapi_path = "openapi.json"
   assert_equal "openapi_path must start with \"/\" (or be \"\" to turn the document off), got \"openapi.json\"",
                conf.agent_error
-  # With an `agent:` route this one stops the boot (test/agent_mcp.rb).
+  # With an `agent:` route this one stops the boot
+  # (test/agent_mcp.rb of the package cybertrain-agent).
   conf.openapi_path = conf.health_path
   assert_equal "", conf.agent_error
 end

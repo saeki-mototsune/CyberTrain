@@ -1,11 +1,14 @@
 # What `cybertrain update` adds to an application that moves to a release
-# whose Turbo Streams are in a package of their own, cybertrain-hotwire,
-# which `require "cybertrain"` does not load:
-# - the package in spin.toml, for an application that requires a file of it
-#   or uses the streams with the whole framework loaded;
-# - for the latter also `require "cybertrain/streams"`, in each file that
-#   loads the whole framework: bin/NAME.rb and bin/db.rb, another program, or
-#   the file that has their requires.
+# in which a part of the framework is in a package of its own (MOVES: the
+# Turbo Streams in cybertrain-hotwire, the access of agents in
+# cybertrain-agent), which `require "cybertrain"` does not load:
+# - the package in spin.toml, for an application that requires a file of it,
+#   uses it with the whole framework loaded, or opens a route with its option;
+# - for the second also its line, `require "cybertrain/streams"`, in each file
+#   that loads the whole framework: bin/NAME.rb and bin/db.rb, another program,
+#   or the file that has their requires. A route alone needs none, since
+#   gen/app.rb requires what the routes need;
+# - its line in bin/gen.rb, when `spin run gen` needs one.
 # What is there already is kept, so a second run adds nothing.
 #
 # A use is found by its words, in the application's Ruby and templates
@@ -13,7 +16,8 @@
 # streams into every application). In a string or behind code a word counts
 # although nothing calls it: a line too many costs a longer build, a missing
 # one stops it. An application whose programs load cybertrain/core without
-# the streams' line has no use: its build had no streams before either.
+# the subsystem's line has no use: its build did not have it before either.
+# The route option is the exception, since gen/app.rb brings what it needs.
 #
 # Plain Ruby: runs under CRuby (the gem) and compiles under Spinel.
 require "cybertrain/feature_catalog"
@@ -25,22 +29,30 @@ require "cybertrain/cli/templates"
 module Cybertrain
   module CLI
     module PackageMigration
-      # The first release without the streams.
-      SINCE = "0.7.0"
-
-      SUBSYSTEM = "streams"
+      # One row per package: the subsystem it holds (FeatureCatalog::ROWS),
+      # the first release without it, what to call it, what the package's
+      # files are called besides the subsystem's line, the words of a use
+      # besides the view helpers the catalog lists, and the option of a route
+      # that is one, "" for none. Lists are space-separated.
+      MOVES = [
+        ["streams", "0.7.0", "the Turbo Streams",
+         "cybertrain/stream cybertrain/turbo cybertrain/turbo_stream_renderer " \
+         "cybertrain/template/stream_helpers cybertrain/template/turbo_stream_builder " \
+         "cybertrain/test/broadcasts cybertrain/test_help/streams",
+         "Stream.broadcast Cybertrain::Stream Cybertrain::Turbo Cybertrain::TurboStreams " \
+         "assert_broadcasts assert_no_broadcasts assert_turbo_stream", ""],
+        ["agent", "0.7.0", "the access of agents and other programs",
+         "cybertrain/agent cybertrain/generator/agent cybertrain/generator/agent_emitter " \
+         "cybertrain/generator/permit_scan",
+         "Cybertrain::Agent", "agent"]
+      ].freeze
 
       # Where an application's code is; test/ for its assertions.
       DIRS = %w[bin config app lib test].freeze
 
-      # What the package's files are called, besides {SUBSYSTEM}'s line.
-      FILES = %w[cybertrain/stream cybertrain/turbo cybertrain/turbo_stream_renderer
-                 cybertrain/template/stream_helpers cybertrain/template/turbo_stream_builder
-                 cybertrain/test/broadcasts cybertrain/test_help/streams].freeze
-
-      # The words of a use, besides the view helpers the catalog lists.
-      WORDS = %w[Stream.broadcast Cybertrain::Stream Cybertrain::Turbo Cybertrain::TurboStreams
-                 assert_broadcasts assert_no_broadcasts assert_turbo_stream].freeze
+      # The program gen is, and the routes: config/routes.rb and what it draws.
+      GEN = "bin/gen.rb"
+      ROUTES = "config/routes"
 
       # A helper that is a format's name too: `format.turbo_stream`, `render
       # turbo_stream:` and create.turbo_stream.erb are the framework's.
@@ -48,14 +60,17 @@ module Cybertrain
 
       # A file's text after the migration.
       class Edit
-        # What was added and why.
-        attr_reader :note
-        attr_reader :path, :new_text
+        # What was added and why, one line for each addition; for a file that
+        # is not there, what to add to it.
+        # @return [Array<String>]
+        attr_reader :additions
+        attr_reader :path
+        attr_accessor :new_text
 
-        def initialize(path, new_text, note)
+        def initialize(path, new_text)
           @path = path
           @new_text = new_text
-          @note = note
+          @additions = Array.new(0) { "" }
         end
       end
 
@@ -66,36 +81,61 @@ module Cybertrain
       #   command may have moved it without this
       # @param target [String] the release it moves to
       # @param notes [Array<Array<String>>] gets [path, what was added and why]
-      #   for each addition
+      #   for each addition, and [path, what to add] for a file that is not there
       # @return [Array<String>] the paths it changed, relative to root
       def self.run(root, _from, target, notes = Array.new(0) { ["", ""] })
         changed = Array.new(0) { "" }
-        return changed if FrameworkVersion.compare(target, SINCE) < 0
-
-        edits(root).each do |edit|
+        edits(root, target).each do |edit|
           Update.rewrite("#{root}/#{edit.path}", edit.new_text)
-          changed << edit.path
-          notes << [edit.path, edit.note]
+          changed << edit.path if File.exist?("#{root}/#{edit.path}")
+          edit.additions.each { |text| notes << [edit.path, text] }
         end
         changed
       end
 
-      # @return [Array<Edit>] spin.toml's first
-      def self.edits(root)
-        out = Array.new(0) { Edit.new("", "", "") }
+      # @return [Array<Edit>] one for each file, spin.toml's first
+      def self.edits(root, target)
+        out = Array.new(0) { Edit.new("", "") }
+        moves = MOVES.select { |move| FrameworkVersion.compare(target, move[1]) >= 0 }
+        return out if moves.empty?
+
         files = sources(root)
         # Not the tests: gen/tests.rb has the lines of bin/NAME.rb.
         whole = files.select do |path|
           path.end_with?(".rb") && !path.start_with?("test/") && whole_at(requires(file_bytes(root, path))) >= 0
         end
-        reason = first_require(root, files)
-        used = whole.empty? ? "" : first_use(root, files)
-        reason = used if reason == ""
-        return out if reason == ""
-
-        add_dependency(root, reason, out)
-        whole.each { |path| add_require(root, path, out) } unless used == ""
+        moves.each { |move| add_move(root, move, files, whole, out) }
         out
+      end
+
+      # The edits of one row of MOVES, when the application uses the package.
+      # @return [nil]
+      def self.add_move(root, move, files, whole, out)
+        used = whole.empty? ? "" : first_use(root, files, move)
+        reason = first_require(root, files, move)
+        reason = used if reason == ""
+        reason = first_route(root, files, move[5]) if reason == ""
+        return nil if reason == ""
+
+        add_dependency(root, move, reason, out)
+        whole.each { |path| add_require(root, move, path, out) } unless used == ""
+        add_gen_line(root, move, out)
+      end
+
+      # The edit of the file at path, begun with `text` when there is none.
+      # @return [Edit]
+      def self.edit_of(path, text, out)
+        out.each { |edit| return edit if edit.path == path }
+        made = Edit.new(path, text)
+        out << made
+        made
+      end
+
+      # The file's text, with what an earlier row of MOVES added.
+      # @return [String]
+      def self.edited_text(root, path, out)
+        out.each { |edit| return edit.new_text if edit.path == path }
+        file_bytes(root, path)
       end
 
       # The file's bytes: the words looked for are ASCII, and a file in
@@ -105,21 +145,35 @@ module Cybertrain
         File.binread("#{root}/#{path}")
       end
 
-      # Adds the package to [dependencies], below the framework's line.
+      # Adds the package to [dependencies], below the framework's line and
+      # those of the other packages there.
       # @return [nil]
-      def self.add_dependency(root, reason, out)
-        name = FeatureCatalog.package_of(SUBSYSTEM)
-        text = File.read("#{root}/spin.toml")
-        return nil if Packages.table(text, "dependencies").key?(name)
+      def self.add_dependency(root, move, reason, out)
+        name = FeatureCatalog.package_of(move[0])
+        text = edited_text(root, "spin.toml", out)
+        # spin reads a quoted name too, and no [dependencies.NAME] table.
+        dependencies = Packages.table(text, "dependencies")
+        return nil if [name, "\"#{name}\"", "'#{name}'"].any? { |key| dependencies.key?(key) }
 
         lines = text.lines
         at = Update.dependency_at(lines)
         return nil if at < 0
 
+        at += 1 while at + 1 < lines.size && package_line?(lines[at + 1])
         lines[at] = "#{lines[at].chomp}\n#{name} = #{source_of(name)}\n"
-        out << Edit.new("spin.toml", lines.join,
-                        "added #{name}, the package that holds the Turbo Streams since #{SINCE}: #{reason}")
+        edit = edit_of("spin.toml", text, out)
+        edit.new_text = lines.join
+        edit.additions << "added #{name}, the package that holds #{move[2]} since #{move[1]}: #{reason}"
         nil
+      end
+
+      # Whether a line of [dependencies] is that of a package of MOVES.
+      # @return [Boolean]
+      def self.package_line?(line)
+        MOVES.any? do |move|
+          name = FeatureCatalog.package_of(move[0])
+          line.start_with?(name) && line[name.size, line.size - name.size].to_s.lstrip.start_with?("=")
+        end
       end
 
       # The package's value in spin.toml.
@@ -130,17 +184,21 @@ module Cybertrain
         value
       end
 
-      # Adds the streams' line to a file that loads the whole framework, below
-      # the line that does: uncommented where `new` wrote it, else a new line
-      # indented as that one.
+      # Adds the subsystem's line to a file that loads the whole framework,
+      # below the line that does and those of the other packages there:
+      # uncommented where `new` wrote it, else a new line indented as the
+      # framework's.
       # @return [nil]
-      def self.add_require(root, path, out)
-        spec = FeatureCatalog.require_line(SUBSYSTEM)
-        text = file_bytes(root, path)
+      def self.add_require(root, move, path, out)
+        spec = FeatureCatalog.require_line(move[0])
+        text = edited_text(root, path, out)
         specs = requires(text)
         return nil if specs.include?(spec)
 
-        at = whole_at(specs)
+        whole = whole_at(specs)
+        others = MOVES.map { |other| FeatureCatalog.require_line(other[0]) }
+        at = whole
+        at += 1 while at + 1 < specs.size && others.include?(specs[at + 1])
         line = "require \"#{spec}\""
         lines = text.split("\n", -1)
         commented = Templates.commented_require(lines, spec)
@@ -149,7 +207,30 @@ module Cybertrain
           after << (commented > at && i == commented ? raw[2, raw.size - 2].to_s : raw)
           after << "#{raw[0, raw.size - raw.lstrip.size]}#{line}" if i == at && commented <= at
         end
-        out << Edit.new(path, after.join("\n"), "added #{line}, which require \"#{specs[at]}\" no longer loads")
+        edit = edit_of(path, text, out)
+        edit.new_text = after.join("\n")
+        edit.additions << "added #{line}, which require \"#{specs[whole]}\" no longer loads"
+        nil
+      end
+
+      # Adds the package's line to bin/gen.rb, when gen has one for it;
+      # without the file, only the note of what to add.
+      # @return [nil]
+      def self.add_gen_line(root, move, out)
+        spec = FeatureCatalog.gen_line(move[0])
+        return nil if spec == ""
+
+        unless File.exist?("#{root}/#{GEN}")
+          edit_of(GEN, "", out).additions << Templates.missing_gen_program(spec)
+          return nil
+        end
+        text = edited_text(root, GEN, out)
+        changed = Templates.with_gen_extension(text, spec)
+        return nil if changed == text
+
+        edit = edit_of(GEN, text, out)
+        edit.new_text = changed
+        edit.additions << "added require \"#{spec}\", gen's part of #{move[2]}"
         nil
       end
 
@@ -181,29 +262,29 @@ module Cybertrain
       # The first require of a file of the package, as `bin/blog.rb:2 requires
       # cybertrain/streams`; "" for none.
       # @return [String]
-      def self.first_require(root, files)
+      def self.first_require(root, files, move)
         files.each do |path|
           requires(file_bytes(root, path)).each_with_index do |spec, i|
-            return "#{path}:#{i + 1} requires #{spec}" if package_file?(spec)
+            return "#{path}:#{i + 1} requires #{spec}" if package_file?(move, spec)
           end
         end
         ""
       end
 
       # @return [Boolean]
-      def self.package_file?(spec)
-        return true if spec == FeatureCatalog.require_line(SUBSYSTEM)
+      def self.package_file?(move, spec)
+        return true if spec == FeatureCatalog.require_line(move[0])
 
-        FILES.any? { |file| spec == file || spec.start_with?("#{file}/") }
+        move[3].split(" ").any? { |file| spec == file || spec.start_with?("#{file}/") }
       end
 
-      # The first use of the streams, as `app/models/post.rb:3 uses
+      # The first use of the subsystem by its words, as `app/models/post.rb:3 uses
       # Stream.broadcast`; "" for none.
       # @return [String]
-      def self.first_use(root, files)
+      def self.first_use(root, files, move)
         words = Array.new(0) { "" }
-        FeatureCatalog.view_helpers.each { |word| words << word if FeatureCatalog.helper_subsystem(word) == SUBSYSTEM }
-        WORDS.each { |word| words << word }
+        FeatureCatalog.view_helpers.each { |word| words << word if FeatureCatalog.helper_subsystem(word) == move[0] }
+        move[4].split(" ").each { |word| words << word }
         files.each do |path|
           lines = file_bytes(root, path).split("\n")
           ruby = !path.end_with?(".erb")
@@ -214,6 +295,66 @@ module Cybertrain
           end
         end
         ""
+      end
+
+      # The first route with the option `name`, as `config/routes.rb:3 uses
+      # agent:`; "" for none, and for no option. Only the routes are read:
+      # elsewhere the word is a key like any other.
+      # @return [String]
+      def self.first_route(root, files, name)
+        return "" if name == ""
+
+        files.each do |path|
+          next unless path.start_with?(ROUTES) && path.end_with?(".rb")
+
+          in_doc = false
+          lines = file_bytes(root, path).split("\n")
+          lines.each_with_index do |line, i|
+            in_doc = true if line.start_with?("=begin")
+            return "#{path}:#{i + 1} uses #{name}:" if !in_doc && option?(lines, i, name)
+
+            in_doc = false if line.start_with?("=end")
+          end
+        end
+        ""
+      end
+
+      # Whether lines[number] gives the option `name`, as `name:` or `:name =>`,
+      # a value that may open a route: not nil, false or an empty Array, nor
+      # what the option never is (`defaults: { agent: "x" }`).
+      # @return [Boolean]
+      def self.option?(lines, number, name)
+        code = uncommented(lines[number])
+        from = 0
+        while from < code.size
+          at = code.index(name, from)
+          return false if at.nil?
+
+          from = at + name.size
+          before = at > 0 ? code[at - 1].to_s : " "
+          rest = code[from, code.size - from].to_s
+          if before == ":"
+            next unless rest.lstrip.start_with?("=>")
+
+            value = rest.lstrip[2, rest.size].to_s
+          else
+            next if before.match?(/[\w"'@$.]/) || !rest.start_with?(":") || rest.start_with?("::")
+
+            value = rest[1, rest.size].to_s
+          end
+          value = value.strip
+          value = continuation(lines, number + 1) if value == ""
+          return true unless value.match?(/\A(["'\/:\d]|(nil|false)\b|\[\s*\])/)
+        end
+        false
+      end
+
+      # The line without the comment behind its code. A `#` with no space
+      # before it is kept: it may be a Regexp's, which code_of does not read.
+      # @return [String]
+      def self.uncommented(line)
+        code = Gen::Dialect.code_of(line)
+        code == "" || code.end_with?(" ") || code.end_with?("\t") ? code : line
       end
 
       # Whether the whole line is a Ruby comment (`#{` opens an interpolation).

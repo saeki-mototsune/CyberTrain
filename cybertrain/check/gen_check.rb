@@ -62,11 +62,23 @@ module Cybertrain
           # gen exits by itself; anything else that does stops it.
           unless e.is_a?(SystemExit) && Refusal.place(e.backtrace.to_a, @root).nil?
             status = 1
-            failure.write([Refusal.text(e, @root).scrub[0, LIMIT], *e.backtrace.to_a.first(20)].join("\0"))
+            failure.write([stopped_by(e).scrub[0, LIMIT], *e.backtrace.to_a.first(20)].join("\0"))
           end
         end
         failure.close
         exit!(status)
+      end
+
+      # The exception in words. A LoadError of a package's file that bin/gen.rb
+      # requires gets the package and the command that adds it, which gen
+      # itself prints as it ends (cybertrain/generator.rb), and this process,
+      # which leaves with exit!, does not.
+      def stopped_by(error)
+        text = Refusal.text(error, @root)
+        return text unless error.is_a?(LoadError)
+
+        unloaded = Gen::Extensions.unloaded("bin/gen.rb", error.message)
+        unloaded.empty? ? text : "#{text}; #{unloaded}"
       end
 
       def read

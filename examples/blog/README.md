@@ -294,9 +294,10 @@ fixtures (`test/fixtures/users.yml`), `sign_in_as`
   `kamal app exec --reuse "./blog user:admin ann@example.com"`. More
   writers are made the same way, with `./blog user EMAIL`; only the ones you
   make admins see `/admin`.
-- **Programs.** `cybertrain generate agent_tokens` added
-  `/account/agent_tokens` (linked from the account page), where a user issues
-  a token for an AI agent or a script. `agent: true` on `resources :articles`
+- **Programs.** `cybertrain generate agent_tokens`, from the package
+  `cybertrain-agent`, added `/account/agent_tokens` (linked from the account
+  page), where a user issues a token for an AI agent or a script.
+  `agent: true` on `resources :articles`
   in `config/routes.rb` lets it list, read, write and edit articles as that
   user, under the same `before_action`s; an admin's token also reads
   `/admin/articles` (`agent: [:index]`). Nothing can be deleted this way.

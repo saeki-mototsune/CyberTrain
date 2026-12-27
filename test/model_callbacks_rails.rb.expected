@@ -25,6 +25,7 @@ ok   a subclass has its parent's callbacks, skips, narrows and moves them, and l
 ok   after_find, then after_initialize, on every way a record is read; neither for pluck
 ok   a subclass's after_find runs whichever class reads the row, and not for its parent's rows
 ok   a record without a row, and validate: false
+ok   the package cybertrain-agent asks which callbacks come before a write
 ok   what the macros refuse when the program loads
 ok   a name gen has not written a table for, and a skip of nothing, say so
-29 tests, 146 assertions, 0 failures
+30 tests, 150 assertions, 0 failures

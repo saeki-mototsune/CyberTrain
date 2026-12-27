@@ -581,7 +581,7 @@ module Cybertrain
         build_tables__callbacks check_event__callbacks commit_actions__callbacks concern_place__callbacks
         condition_name__callbacks conditions__callbacks contexts__callbacks declare__callbacks
         inherit_declarations__callbacks primary_abstract_class abstract_class=
-        names__callbacks no_names__callbacks note_lineage__callbacks runs_before__callbacks? table__callbacks
+        names__callbacks no_names__callbacks note_lineage__callbacks callbacks_for table__callbacks
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
         add_validators__rule insert_each__rule validates_absence_of validates_acceptance_of validates_comparison_of
         validates_confirmation_of validates_exclusion_of validates_format_of validates_inclusion_of

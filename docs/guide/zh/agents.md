@@ -1,6 +1,6 @@
 ---
 description: "让 AI 代理和其他程序以某个用户的身份调用应用已有的动作：路由上的 agent: true、每个程序一个令牌、MCP、OpenAPI 文档和审计日志。"
-source_sha256: e91561f6b25759413c15bc9a6c4c893b63045dea5cfca0329fed9c36221ebe05
+source_sha256: fb7aaccf87a42467cf347275510ca6cd02a74a7264dfd4e35687a6dfa2f7fea1
 ---
 # AI 代理与其他程序
 
@@ -10,7 +10,10 @@ AI 代理、脚本或其他服务可以作为应用的一个用户，调用应�
 
 你需要一个运行过 `cybertrain generate authentication`（[认证](authentication.md)）的应用。示例是一个带文章脚手架的博客，它的 `Article` 要求有标题和至少十个字符的正文。
 
+代理访问功能是 spin 软件包 [cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent)。把它加入应用，并运行它自带的生成器：
+
 ```shell 终端 — blog/
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0
 cybertrain generate agent_tokens
 ```
 
@@ -47,7 +50,9 @@ Content-Type: application/json; charset=utf-8
 - 页面 `/account/agent_tokens`、它在 `config/routes.rb` 顶部的三条路由，以及账户页面上的链接；还有任务 `agent_token:issue`、`:list`、`:revoke` 和 `:prune`。
 - 在你的 `Authentication` 关注点中，`resume_session` 里的一行和方法 `resume_agent`。它们把令牌的主人设为 `@current_user`。
 - 在你的 `app/models/user.rb` 中，一个回调，密码一变，就结束该用户的令牌。账户和密码控制器以及 `lib/tasks/user.rake` 的注释也会说明这一点。
-- `bin/<app>.rb` 和 `bin/db.rb` 中的 `require "cybertrain/agent"`（[子系统](how-it-works.md#subsystems)），以及测试。
+- `bin/<app>.rb` 和 `bin/db.rb` 中的 `require "cybertrain/agent"`（[子系统](how-it-works.md#subsystems)）。`require "cybertrain"` 和 `require "cybertrain/mysql"` 不加载它，所以有了它们也仍然需要这一行。
+- `bin/gen.rb` 中的 `require "cybertrain/generator/agent"`。有了它，`spin run gen` 才会根据带 `agent:` 的路由写出 `gen/agent.rb`。
+- 测试。
 
 再次运行不会改变任何东西。你编辑过的文件保持原样，只打印差异，除非加上 `--force`。如果关注点或 `User` 模型里没有放这些行的位置，命令会打印出它们并以 1 退出：请手动加上，否则程序会被拒绝，或者改了密码令牌仍然有效。如果你的某个控制器定义了 `agent_request?` 或 `agent_user_id`，它什么也不写：框架的控制器已有这两个名字，请先给你的改名。
 
@@ -146,6 +151,15 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 | `before_action` 中的 `permit`，或隔了两层方法 | 写在动作中，或动作直接调用的方法中 |
 
 无法这样写的动作就保持关闭：不要写进 `agent:`。
+
+有带 `agent:` 的路由而 `bin/gen.rb` 缺少软件包的那一行时，以及有那一行而应用没有软件包时，gen 也会停下。这时它什么也不写，两条消息都给出添加软件包的命令：
+
+```text
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+```
+
+第二条由 `cybertrain gen` 和 `cybertrain check` 给出。`spin run gen` 会先编译 `bin/gen.rb`，于是编译器以 `cannot load such file -- cybertrain/generator/agent` 停下。
 
 ## 程序会收到什么
 
@@ -299,7 +313,7 @@ console.log(made.isError, made.structuredContent);
 await client.close();
 ```
 
-CyberTrain 自己的测试用这个 SDK 调用应用，Claude Code 则经过手动连接验证。Cursor 和 VS Code 的格式来自它们 2026 年 12 月的文档。
+软件包自己的测试用这个 SDK 调用应用，Claude Code 则经过手动连接验证。Cursor 和 VS Code 的格式来自它们 2026 年 12 月的文档。
 
 ### 代理看到什么
 
@@ -441,6 +455,7 @@ JSON Schema 无法表达的规则（`uniqueness`、带正则表达式的 `format
 | 你看到 | 检查 |
 | --- | --- |
 | `config/routes.rb: agent: needs access tokens; run cybertrain generate agent_tokens` | 没有运行生成器，或者 `app/models/agent_token.rb` 或 `agent_event.rb` 不见了 |
+| `config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, ...` | 缺少软件包或它的那一行（[gen 拒绝什么](#what-gen-refuses)） |
 | 401 `The access token is not valid` | 令牌已过期、被撤销，或随旧密码一起消失：`./blog agent_token:list EMAIL`。有些代理服务器会去掉 `Authorization` 头 |
 | 在 `/mcp` 得到 401 `An access token is required` | 客户端没有发送 `Authorization` 头。如果它的配置引用了一个变量，那么启动客户端的环境中没有设置该变量 |
 | 403 `This Origin may not use the MCP server` | 客户端运行在网页中，而该网页的主机不在 `CYBERTRAIN_HOSTS` 中 |

@@ -221,7 +221,7 @@ test "the generated account test checks the refused deletion by the adapter's ow
 end
 
 test "require \"cybertrain/mysql\" loads every subsystem of the framework, as require \"cybertrain\" does" do
-  everything = Cybertrain::FeatureCatalog.subsystem_names - ["streams"]
+  everything = Cybertrain::FeatureCatalog.subsystem_names - ["streams", "agent"]
   assert_equal everything, Cybertrain::FeatureCatalog.loaded_by("cybertrain")
   assert_equal everything, Cybertrain::FeatureCatalog.loaded_by("cybertrain/mysql")
   assert_equal [], Cybertrain::FeatureCatalog.loaded_by("cybertrain/core/mysql")

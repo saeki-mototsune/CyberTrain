@@ -141,6 +141,18 @@ module Cybertrain
         CLI::Templates.add_require(root, feature)
       end
 
+      # Adds `require "SPEC"` to bin/gen.rb, after the generator's own line,
+      # unless it is there: the file with which a package adds to what
+      # `spin run gen` writes. Without bin/gen.rb it prints the line to add.
+      # @example
+      #   add_gen_extension "cybertrain/generator/payments"
+      # @param spec [String]
+      # @return [nil]
+      # @api public
+      def add_gen_extension(spec)
+        CLI::Templates.add_gen_extension(root, spec)
+      end
+
       # Adds a spin package to spin.toml's `[dependencies]`; one that is
       # there already is left as it is. `cybertrain spin lock` then locks it.
       # @example

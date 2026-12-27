@@ -5,7 +5,6 @@ require "cybertrain/generator/old_opening"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/model_scan"
-require "cybertrain/generator/permit_scan"
 
 module Cybertrain
   module Gen
@@ -727,7 +726,25 @@ module Cybertrain
       # for anything else.
       def self.option_methods(option)
         at = option.index(":").to_i
-        PermitScan.option_names(option[at + 1, option.size - at - 1].to_s.strip)
+        option_names(option[at + 1, option.size - at - 1].to_s.strip)
+      end
+
+      # The names of `:a`, `[:a, :b]` or `%i[a b]`, [] for anything else.
+      def self.option_names(value)
+        list = value
+        if value.end_with?("]") && value.start_with?("%i[")
+          return value[3, value.size - 4].to_s.split
+        elsif value.end_with?("]") && value.start_with?("[")
+          list = value[1, value.size - 2].to_s
+        end
+        names = Array.new(0) { "" }
+        ModelScan.call_parts(list, "").each do |part|
+          m = part.match(SYMBOL)
+          return Array.new(0) { "" } if m.nil?
+
+          names << m[1].to_s
+        end
+        names
       end
 
       # The methods run_callback runs for these declarations: the before and
@@ -998,13 +1015,28 @@ module Cybertrain
 
               names << name
               kinds << d.decl_kind
-              runs << PermitScan.runs_for?(d.decl_options, action, true)
+              runs << runs_for?(d.decl_options, action, true)
             end
           end
         end
         out = Array.new(0) { "" }
         names.each_with_index { |name, k| out << name if runs[k] && !out.include?(name) && name != FORGERY_CHECK }
         out
+      end
+
+      # Whether a declaration's only: and except: take the action;
+      # `unread` when one of them is not written out.
+      def self.runs_for?(parts, action, unread)
+        parts.each do |part|
+          only = part.start_with?("only:")
+          next unless only || part.start_with?("except:")
+
+          size = only ? 5 : 7
+          names = option_names(part[size, part.size - size].to_s.strip)
+          return unread if names.empty?
+          return false if names.include?(action) != only
+        end
+        true
       end
 
       # Whether a skip with these options covers the action whatever its
@@ -1019,7 +1051,7 @@ module Cybertrain
             others = true
           end
         end
-        lists ? PermitScan.runs_for?(options, action, false) : !others
+        lists ? runs_for?(options, action, false) : !others
       end
 
       # Raises ArgumentError for a skip of a callback nothing declares: Rails

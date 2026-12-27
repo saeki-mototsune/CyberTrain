@@ -520,14 +520,19 @@ module Cybertrain
       NO_CALLBACKS
     end
 
-    # Whether the model has a callback that may change the record before the
-    # event's write: what an agent's tool asks (Agent::Schema).
+    # The model's callbacks that may change the record before an event's write,
+    # an around_ one included. `kind` is before_validation, before_save or
+    # before_create: what an agent's tool asks (the package cybertrain-agent,
+    # whose released version calls this name).
     # @api private
-    def self.runs_before__callbacks?(model_name, event)
+    def self.callbacks_for(model_name, kind)
+      out = Model.no_names__callbacks
       table = CALLBACK_TABLES[model_name]
-      return false if table.nil?
+      return out if table.nil?
 
-      table.callback_chain(event).any? { |cb| cb.callback_kind != :after }
+      event = kind.to_s.delete_prefix("before_").to_sym
+      table.callback_chain(event).each { |cb| out << cb.callback_name unless cb.callback_kind == :after }
+      out
     end
 
     # @api private

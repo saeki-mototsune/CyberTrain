@@ -16,9 +16,11 @@ require "zlib"
 
 EmbeddedLoader = Cybertrain::Preview::Embedded
 FRAMEWORK = File.expand_path("../..", __dir__)
-# The packages the blog is built from: the framework's, and cybertrain-hotwire.
+# The packages the blog is built from: the framework's, cybertrain-hotwire and
+# cybertrain-agent.
 PACKAGES = [FRAMEWORK] + $LOAD_PATH.map(&:to_s).select do |dir|
-  Dir.glob("spinel-*.rb", base: dir).any? || File.file?(File.join(dir, "cybertrain/streams.rb"))
+  Dir.glob("spinel-*.rb", base: dir).any? ||
+    %w[cybertrain/streams.rb cybertrain/agent.rb].any? { |file| File.file?(File.join(dir, file)) }
 end
 
 ADDED = {
@@ -193,6 +195,51 @@ NOW = "'2026-01-01 00:00:00'".freeze
 NO_PROOF = "make Rails' test database with `bin/rails db:test:prepare`, which notes environment = test in its " \
            "ar_internal_metadata table".freeze
 SHARED = "storage/rails_test.sqlite3".freeze
+
+test "before load, gen runs with the packages on the load path: the framework's and those that hold a part of it" do
+  Dir.mktmpdir("preview-packages") do |dir|
+    dir = File.realpath(dir)
+    files = { "http" => "spinel-any.rb", "hotwire" => "cybertrain/streams.rb", "agent" => "cybertrain/agent.rb",
+              "rails" => "rails.rb", "command" => "cybertrain/cli.rb" }
+    files.each do |name, file|
+      path = File.join(dir, name, file)
+      FileUtils.mkdir_p(File.dirname(path))
+      File.write(path, "")
+    end
+    dirs = files.keys.map { |name| File.join(dir, name) }
+    saved = $LOAD_PATH.dup
+    begin
+      $LOAD_PATH.replace(dirs)
+      assert_equal [FRAMEWORK] + dirs.first(3), EmbeddedLoader.send(:found_packages)
+    ensure
+      $LOAD_PATH.replace(saved)
+    end
+    # What gen loads by a line of bin/gen.rb is found there.
+    root = File.join(dir, "app")
+    extension = File.join(dir, "agent/cybertrain/generator/agent.rb")
+    [File.join(root, "bin"), File.join(root, "config"), File.dirname(extension)].each { |path| FileUtils.mkdir_p(path) }
+    File.write(extension, "class PackagedAgent < Cybertrain::Gen::Extension\n  def extension_name = \"agent\"\nend\n" \
+                          "Cybertrain::Gen::Extensions.register_extension(PackagedAgent.new)\n")
+    File.write(File.join(root, "config/routes.rb"), "Cybertrain::Routes.draw { resources :notes, agent: true }\n")
+    File.write(File.join(root, "bin/gen.rb"), "require \"cybertrain/generator\"\nrequire \"cybertrain/generator/agent\"\n" \
+                                             "require_relative \"../config/routes\"\nexit(Cybertrain::Gen::Runner.run(\".\", ARGV))\n")
+    begin
+      # The load path of the tests may hold the package itself.
+      $LOAD_PATH.reject! { |path| File.file?(File.join(path.to_s, "cybertrain/generator/agent.rb")) }
+      error = assert_raises(EmbeddedLoader::Error) { EmbeddedLoader.generate!(root) }
+    ensure
+      $LOAD_PATH.replace(saved)
+    end
+    assert_includes error, "bin/gen.rb: require \"cybertrain/generator/agent\" needs the package cybertrain-agent (cybertrain spin add "
+    begin
+      $LOAD_PATH.unshift(File.join(dir, "agent"))
+      EmbeddedLoader.generate!(root)
+      assert EmbeddedLoader.gen_current?(root)
+    ensure
+      $LOAD_PATH.shift
+    end
+  end
+end
 
 test "a shared database is used as it is, once it says that it is a test database" do
   with_blog do |root, rails|

@@ -395,6 +395,13 @@ test "a record without a row, and validate: false" do
   assert post.save(validate: false)
 end
 
+test "the package cybertrain-agent asks which callbacks come before a write" do
+  assert Cybertrain::Model.callbacks_for("CbOrder", "before_save").size > 2
+  refute Cybertrain::Model.callbacks_for("CbOrder", "before_save").include?(:a_outside)
+  assert_equal [], Cybertrain::Model.callbacks_for("CbOrder", "before_create")
+  assert_equal [], Cybertrain::Model.callbacks_for("CbPlain", "before_validation")
+end
+
 class CbMacros < Cybertrain::Model
   def model_name = "CbMacros"
 end

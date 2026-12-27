@@ -35,6 +35,7 @@ PAYMENTS = <<~'RUBY'
       add_route "resources :payments, only: [:index]"
       add_route "namespace :admin do\n  resources :payments\nend"
       add_subsystem "cybertrain/jobs"
+      add_gen_extension "cybertrain/generator/payments"
       add_package "spinel-acme-payments", git: "https://example.com/spinel-acme-payments", ref: "v1.0.0"
     end
   end
@@ -126,6 +127,7 @@ CREATED = <<~TEXT
   route namespace :admin do
   insert bin/shop.rb (require "cybertrain/jobs")
   insert bin/db.rb (require "cybertrain/jobs")
+  insert bin/gen.rb (require "cybertrain/generator/payments")
   insert spin.toml (spinel-acme-payments = { git = "https://example.com/spinel-acme-payments", ref = "v1.0.0" })
 TEXT
 
@@ -137,6 +139,7 @@ test "a gem's generator writes files, routes, a subsystem and a package; again, 
     assert_equal 0, code
     assert_equal "module LineItemPayable\nend\n", b.read("app/models/concerns/line_item_payable.rb")
     assert_includes b.read("config/routes.rb"), "draw do\n  namespace :admin do\n    resources :payments\n  end\n  resources :payments, only: [:index]\n"
+    assert_includes b.read("bin/gen.rb"), "require \"cybertrain/generator\"\nrequire \"cybertrain/generator/payments\"\nrequire_relative "
     dependencies = b.read("spin.toml").split("[dependencies]\n")[1]
     assert_includes dependencies, "\nspinel-acme-payments = { git = "
 
@@ -226,6 +229,41 @@ end
 
 def depend!(dir, line)
   File.write(File.join(dir, "spin.toml"), "#{line}\n", mode: "a")
+end
+
+ADD_AGENT = "cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0"
+ADD_HOTWIRE = "cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0"
+
+test "a generator that left the framework names its package, and runs from there once it is added" do
+  bench do |b|
+    before = Dir.glob("#{b.app}/**/*").sort
+    refused = "error: generate agent_tokens needs the package cybertrain-agent (#{ADD_AGENT})\n"
+    [["agent_tokens"], ["agent_tokens", "--force"], ["agent_tokens", "--help"], ["--unpinned", "agent_tokens"]].each do |args|
+      assert_equal [refused, 1], b.command("generate", *args)
+    end
+    assert_equal ["error: generate hotwire needs the package cybertrain-hotwire (#{ADD_HOTWIRE})\n", 1],
+                 b.command("g", "hotwire")
+    assert_equal before, Dir.glob("#{b.app}/**/*").sort
+
+    # The command spin builds cannot load a package's generator.
+    compiled = [RbConfig.ruby, "-I", REPO, "-e", "require 'cybertrain/cli'; exit(Cybertrain::CLI.run(ARGV))"]
+    out, code = b.run(*compiled, "generate", "agent_tokens")
+    assert_equal ["error: generate agent_tokens needs the package cybertrain-agent (#{ADD_AGENT}), and the cybertrain " \
+                  "that `gem install cybertrain` installs\n", 1], [out, code]
+
+    # Depended on, not locked: the package is named, and why it was not read.
+    depend!(b.app, "cybertrain-agent = { git = \"https://example.com/cybertrain-agent\", ref = \"v0.1.0\" }")
+    out, code = b.command("generate", "agent_tokens")
+    assert_equal 1, code
+    assert_equal "#{refused.chomp}; not every package could be read: spin.lock does not pin cybertrain-agent: " \
+                 "run `cybertrain spin lock`\n", out
+    toml = b.read("spin.toml")
+    File.write("#{b.app}/spin.toml", toml.lines.reject { |line| line.start_with?("cybertrain-agent") }.join)
+
+    package!(b, "cybertrain-agent", "agent_tokens" => generator("AgentTokens", "puts \"the package's, force \#{force?}\""))
+    depend!(b.app, "cybertrain-agent = { path = \"../cybertrain-agent\" }")
+    assert_equal ["the package's, force true\n", 0], b.command("generate", "agent_tokens", "--force")
+  end
 end
 
 test "a package's generator is there when the application depends on the package" do

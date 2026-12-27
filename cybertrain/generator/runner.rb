@@ -6,9 +6,9 @@ require "cybertrain/generator/controller_validation"
 require "cybertrain/generator/controllers_emitter"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/concerns_emitter"
+require "cybertrain/generator/extension"
 require "cybertrain/generator/lifted_files"
 require "cybertrain/generator/rescue_names"
-require "cybertrain/generator/agent_emitter"
 require "cybertrain/generator/manifest"
 require "cybertrain/schema"
 require "cybertrain/generator/model_scan"
@@ -71,10 +71,13 @@ module Cybertrain
     # copy whose .rake file is gone is removed. A .rake file gen cannot read
     # stops it (TaskScan::Error, with the file and line) before anything is
     # written.
-    # gen/agent.rb holds the tools of the routes `agent:` opens to a program
-    # (AgentEmitter), only while there is one. Without the access tokens'
-    # models such a route is refused with exit 1 and nothing written, and so
-    # is one whose action's permit gen cannot make a tool from.
+    # An extension a package registered (Extension) adds files of its own,
+    # as the package cybertrain-agent's does gen/agent.rb; its refusal is
+    # printed with exit 1 and nothing written, and a file it no longer wants
+    # is removed, as is one a package's extension left when the application
+    # no longer loads it (Extensions::PACKAGE_FILES). A route with `agent:`
+    # and no extension of that name stops gen the same way
+    # (Extensions.missing).
     # gen/test/data.rb itself (TestDataEmitter: the tables cleared before
     # each test, test/fixtures/*.yml's rows and accessors) is written from
     # the schema branch whenever test/ exists, and removed once it is gone.
@@ -99,9 +102,10 @@ module Cybertrain
           puts conflict
           return 1
         end
-        no_tokens = AgentEmitter.refusal(root)
-        unless no_tokens.empty?
-          puts no_tokens
+        # An `agent:` route and no extension to write its tools.
+        missing = Extensions.missing(root)
+        unless missing.empty?
+          puts missing
           return 1
         end
         dialect = Dialect.of(root)
@@ -145,10 +149,12 @@ module Cybertrain
         # modules go to the controllers too: a helper_method may not shadow one.
         controllers = ControllerScan.scan_dir("#{root}/app/controllers")
         controller_concerns = ConcernScan.scan_dir("#{root}/app/controllers")
-        # Before a file goes: the permits the agent tools are made from.
-        permits = AgentEmitter.permit_refusal(Cybertrain::Routes.specs, controllers, controller_concerns)
-        unless permits.empty?
-          puts permits
+        # Before a file goes: what an extension cannot work from.
+        no_models = Array.new(0) { ValidatedModel.placeholder }
+        refused = Extensions.refusal(AppTree.new(root, Cybertrain::Routes.specs, controllers, controller_concerns,
+                                                 no_models))
+        unless refused.empty?
+          puts refused
           return 1
         end
         helper_modules = HelperScan.scan_dir("#{root}/app/helpers")
@@ -261,8 +267,7 @@ module Cybertrain
         stale += sweep_tasks(root, task_files, check)
         stale += sweep_test_copies(root, test_copies, test_problem, check)
         if schema.nil?
-          stale += add_agent_output(root, controllers, controller_concerns, Array.new(0) { ValidatedModel.placeholder },
-                                    outputs, check)
+          stale += add_extension_outputs(root, controllers, controller_concerns, no_models, outputs, check)
           outputs << ["gen/console.rb", ConsoleEmitter.emit(Array.new(0) { "" })]
           sync_assets(root, asset_files, check)
           outputs << [PublicEmitter::PATH, PublicEmitter.emit(root, embed_public)]
@@ -275,7 +280,7 @@ module Cybertrain
           ModelValidation.check_validator_classes(infos,
                                                   ModelScan.class_names_in(["#{root}/app/validators", "#{root}/app/models"]))
           validated = ModelValidation.validate_all(schema, infos, SchemaPlaces.in_app(root))
-          stale += add_agent_output(root, controllers, controller_concerns, validated, outputs, check)
+          stale += add_extension_outputs(root, controllers, controller_concerns, validated, outputs, check)
           if File.directory?("#{root}/test")
             # No rows while the fixtures are refused (gen/tests.rb aborts).
             outputs << [TestScan::DATA_FILE, TestDataEmitter.emit(schema, fixture_rows, dialect)]
@@ -303,17 +308,28 @@ module Cybertrain
         stale > 0 ? 1 : 0
       end
 
-      # Adds gen/agent.rb to outputs while a route has `agent:`; without one,
-      # removes the file gen wrote. Returns the stale count.
-      def self.add_agent_output(root, controllers, concerns, models, outputs, check)
-        if Cybertrain::Routes.agent_routes?
-          outputs << [AgentEmitter::PATH, AgentEmitter.emit(Cybertrain::Routes.specs, controllers, concerns, models)]
-          return 0
+      # Adds the extensions' files to outputs, and removes those gen wrote
+      # for them that they no longer want, or that are left of a package's
+      # extension that is no longer loaded. Returns the stale count.
+      def self.add_extension_outputs(root, controllers, concerns, models, outputs, check)
+        # The files that stay, and below those already counted: a path may be
+        # listed under two headers.
+        seen = Array.new(0) { "" }
+        tree = AppTree.new(root, Cybertrain::Routes.specs, controllers, concerns, models)
+        Extensions.outputs(tree).each do |rel, source|
+          outputs << [rel, source]
+          seen << rel
         end
-        path = "#{root}/#{AgentEmitter::PATH}"
-        return 0 unless File.exist?(path) && File.read(path).start_with?(AgentEmitter::HEADER)
+        stale = 0
+        Extensions.files.each do |rel, header|
+          path = "#{root}/#{rel}"
+          next if header == "" || seen.include?(rel) || !File.exist?(path)
+          next unless File.read(path).start_with?(header)
 
-        remove_file(root, AgentEmitter::PATH, check)
+          seen << rel
+          stale += remove_file(root, rel, check)
+        end
+        stale
       end
 
       # "<path>:<line>: partial indexes (where:) are not supported on
