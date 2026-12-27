@@ -79,7 +79,8 @@ reactions, search and a bot API, in one compiled binary.
 - **Authentication** ([guide](https://www.cybertrain.dev/guide/authentication.html)):
   `cybertrain generate authentication` writes sign-in, sign-up or
   invite-only, password reset, confirmation, lockout, remember me, an
-  account page and admin users into the application.
+  account page and admin users into the application, from the package
+  [cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication).
 - **AI agents and other programs** ([guide](https://www.cybertrain.dev/guide/agents.html)):
   `agent: true` on a route lets a program call its actions with a token of
   one of the app's users, under the same `before_action`s and validations as

@@ -1,5 +1,5 @@
 # What the framework keeps of `cybertrain generate authentication`, which the
-# package cybertrain-authentication holds (docs/design.md D255): how to tell
+# package cybertrain-authentication holds (docs/design.md D269): how to tell
 # an application that has the Authentication concern, the lines that sign in
 # there, which `generate attachment` writes into its test, and how a
 # generator writes a file whole that may be there already, edited or older.
