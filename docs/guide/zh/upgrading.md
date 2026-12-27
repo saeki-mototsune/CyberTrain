@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 3a7c6d36d19f6706a83c392ac4b5fbb6fd291de0b25fc359033a034ea685433e
+source_sha256: 91bc21490fafca3d82122b3422e35840eb660f5569c400223b2e0efae8703f79
 ---
 # 升级
 
@@ -89,7 +89,13 @@ git diff gen/
 
 ## 再次运行生成器
 
-生成器写进 `app/`、`config/` 和 `test/` 的代码属于应用，`spin run gen` 不会碰它。能把这类代码更新到最新的生成器，要在应用中再运行一次。目前这样的生成器是 `generate authentication`，适用于用了它的应用：
+生成器写进 `app/`、`config/` 和 `test/` 的代码属于应用，`spin run gen` 不会碰它。能把这类代码更新到最新的生成器，要在应用中再运行一次。目前这样的生成器是 `generate authentication`，适用于用了它的应用。这个生成器来自软件包 cybertrain-authentication；还没有该软件包的应用请先添加：
+
+```shell 终端 — 应用目录
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+然后运行生成器：
 
 ```shell 终端 — 应用目录
 cybertrain generate authentication > authentication.upgrade 2>&1
@@ -194,7 +200,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml（节选）
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
 ```
 
 然后把它的那一行加入 `bin/gen.rb`，放在 `require "cybertrain/generator"` 下面：
@@ -210,6 +216,43 @@ require "cybertrain/agent"
 ```
 
 要放弃这项功能，请从路由中去掉所有 `agent:` 并运行 `spin run gen`，它会删除 `gen/agent.rb`，即使 `bin/gen.rb` 中已没有那一行。令牌的模型引用了 `Cybertrain::Agent`，所以只要应用中还有这些模型，就请保留软件包和它的行；`bin/gen.rb` 中的那一行要先于软件包去掉。
+
+### 从 0.6.1：接收邮件
+
+**接收邮件的功能现在是软件包 cybertrain-mailbox**（[接收电子邮件](external-services.md#receiving-e-mail)）：包括 `Cybertrain::Mailbox`、`Cybertrain::InboundMail`、relay ingress、辅助方法 `receive_inbound_email_from_mail` 和 `receive_inbound_email_from_source`，以及 `cybertrain generate action_mailbox` 和 `generate mailbox`。你的 mailbox 及其测试、数据表和其中的邮件、ingress 的路径和密码都保持不变。只发送邮件的应用无需任何改动。
+
+`cybertrain update` 会迁移接收邮件的应用，并打印它添加了什么，以及在哪里找到第一处使用。算作使用的有：`app/mailboxes` 中的 Ruby 文件，对 `cybertrain/mailbox` 或 `cybertrain/inbound_mail` 的 `require`，以及 `Cybertrain::InboundMail::TooLarge` 或 `Cybertrain::Mailbox::RoutingError` 这两个名称（例如写在作业的 `retry_on` 中）。手动迁移时，在运行 `cybertrain spin lock` 之前把软件包加入 `spin.toml`：
+
+```toml spin.toml（节选）
+[dependencies]
+cybertrain-mailbox = { git = "https://github.com/saeki-mototsune/cybertrain-mailbox", ref = "v0.1.0" }
+```
+
+并把它的那一行加入 `bin/gen.rb`，放在 `require "cybertrain/generator"` 下面：
+
+```ruby bin/gen.rb（节选）
+require "cybertrain/generator/mailbox"
+```
+
+<!-- list: points -->
+- `bin/<app>.rb` 和 `bin/db.rb` 不需要新的行：和以前一样，由 `gen/app.rb` require `cybertrain/mailbox`。
+- 在 `bin/gen.rb` 有这一行之前，`spin run gen` 遇到 `app/mailboxes` 中的 Ruby 文件，或作业的 `retry_on` 或 `discard_on` 中的错误名称时会停止，打印添加软件包的命令，并且什么都不写。只有 `require` 时不会停止，但构建需要该软件包。
+- 在 `gen/app.rb` 中，`app/mailboxes` 的行现在排在 `app/controllers` 的行之后，而不是之前。`gen/mailboxes.rb` 与以前相同。控制器可以在方法中引用 mailbox，但不能再在类体中引用。
+- 要停止接收邮件，请删除 `app/mailboxes` 及其测试和上述其他使用，然后运行 `spin run gen`，它会删除 `gen/mailboxes.rb`，即使 `bin/gen.rb` 中已没有那一行。`bin/gen.rb` 中的那一行要先于软件包去掉。数据表和原始邮件会留在数据库中，直到你把它们删除。
+
+### 从 0.6.1：认证
+
+**`cybertrain generate authentication` 现在是软件包 cybertrain-authentication**（[生成](authentication.md#generating-it)）。已有认证的应用无需任何改动：生成的代码属于应用自己，它所调用的内容仍在框架中。因此 `cybertrain update` 不会为它添加任何东西。
+
+运行生成器之前，无论是第一次运行，还是再次运行（使用 `--force`、使用 `--confirmable`，或从 0.4 升级），都要先添加软件包：
+
+```shell 终端 — 应用目录
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+<!-- list: points -->
+- 选项不变。没有软件包时，命令打印上面那一行，以状态 1 退出，并且什么都不写。
+- `spin install` 构建的命令不再能生成认证，因为它无法运行软件包的生成器。请使用 `gem install cybertrain` 安装的 `cybertrain`。
 
 ### 从 0.6.1：测试
 
@@ -577,7 +620,7 @@ end
 
 在 0.4 生成的应用中再次运行 `cybertrain generate authentication`（[再次运行生成器](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](../../test/fixtures/auth_04_app.upgrade.diff) 是针对 0.4 生成的开放注册应用的完整输出。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) 是针对 0.4 生成的开放注册应用的完整输出。
 
 <!-- list: points -->
 - `ApplicationController` 中 0.4 的代码块变为 `include Authentication`。`--force` 只有在它与 0.4 所写完全相同时才会替换它。

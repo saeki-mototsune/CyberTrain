@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 4893c7f3690c133fdd32ee2438e6ba737bce4654e44ff21d45a43b3668e0b990
+source_sha256: 20e37bcd52b70a5e72608137722ef41347c308927d4e11f6d4d699bfed5f8b54
 ---
 # Установка
 
@@ -102,7 +102,8 @@ cybertrain doctor
   поле `parent:references` — это столбец `parent_id`, а `--any` относится
   к полю-вложению (ниже).
 - `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`
-  добавляет в него вход по адресу почты и паролю: таблицы users и sessions,
+  из пакета cybertrain-authentication
+  добавляет в приложение вход по адресу почты и паролю: таблицы users и sessions,
   модели `User` и `Session`, concern `Authentication`, который включает
   `ApplicationController`, контроллеры и представления входа, регистрации,
   сброса пароля и учётной записи, маршруты, страницу задач за
@@ -153,10 +154,12 @@ cybertrain doctor
 - `cybertrain generate action_text` записывает миграцию таблицы Action Text из
   Rails, которую читает и пишет `has_rich_text`
   ([Форматированный текст](attachments.md#rich-text)).
-- `cybertrain generate action_mailbox` записывает миграцию таблицы Action
+- `cybertrain generate action_mailbox` из пакета cybertrain-mailbox
+  записывает миграцию таблицы Action
   Mailbox из Rails и `app/mailboxes/application_mailbox.rb`; сначала нужен
   `generate active_storage`, потому что сырые письма — это блобы.
-  `cybertrain generate mailbox NAME` добавляет `app/mailboxes/NAME_mailbox.rb`,
+  `cybertrain generate mailbox NAME` из того же пакета добавляет
+  `app/mailboxes/NAME_mailbox.rb`,
   почтовый ящик с `process`
   ([Приём почты](external-services.md#receiving-e-mail)).
 - `cybertrain generate NAME ...` с любым другим именем запускает генератор

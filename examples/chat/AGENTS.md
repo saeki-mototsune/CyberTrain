@@ -24,7 +24,7 @@ instead of guessing.
 ## Commands
 
 ```sh
-cybertrain generate scaffold post title:string body:text  # also: authentication, attachment, job, component, helper
+cybertrain generate scaffold post title:string body:text  # also: attachment, job, component, helper
 cybertrain db migrate                       # regenerate gen/, apply db/migrate, regenerate (rewrites db/schema.rb)
 cybertrain test                             # every test under CRuby: seconds, nothing compiled
 cybertrain test test/models/post_test.rb    # one file; -n /text/ for the tests whose name contains text

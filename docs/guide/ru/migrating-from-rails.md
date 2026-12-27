@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: d6560f7e0d0b1637f32306456462e1a08e7a352dde41d57e58fc2d483316c11e
+source_sha256: 431a3c400097b84b4cbd3a8f5305d0264ba4e778f907e078a6f108335984c5c6
 ---
 # Переход с Rails
 
@@ -219,6 +219,13 @@ cd shop
 
 ### Вход пользователей
 
+Добавьте пакет cybertrain-authentication и запустите его генератор:
+
+```shell терминал — каталог приложения CyberTrain
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
+
 `cybertrain generate authentication` пишет страницы входа, регистрации, сброса пароля и учётной записи как код, которым владеет приложение, в форме генератора Rails 8 ([Аутентификация](authentication.md#generating-it)). Его миграции создают таблицы `users` и `sessions`; если в Rails уже есть таблицы с такими именами, замените эти две миграциями, которые добавляют колонки, нужные сгенерированным моделям и отсутствующие в таблицах Rails. Сгенерированные модели читают `email_address` и `password_digest`: если Rails хранит адрес и дайджест под другими именами (`email` и `encrypted_password` у Devise), скопируйте их в новые колонки в той же миграции. Дайджесты Devise — тоже bcrypt, если не задан `config.pepper`. Чтобы вместо этого перенести страницы входа самого Rails, оставьте в `User` `has_secure_password` ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)).
 
 Пользователи сохраняют свои пароли. `Cybertrain::Password.verify?` читает bcrypt-дайджесты, записанные `has_secure_password`, а сгенерированный вход заменяет каждый из них дайджестом PBKDF2 при первом входе пользователя. Установите `Cybertrain::Password.rehash_bcrypt = false`, пока приложение Rails ещё выполняет вход пользователей из той же базы или на него могут переключиться обратно: новые дайджесты Rails прочитать не может. Настройка останавливает только это перехеширование. Регистрация, смена или сброс пароля в CyberTrain всё равно пишут дайджест PBKDF2, и такой пользователь больше не войдёт в Rails, поэтому держите эти страницы в Rails, пока Rails не перестанет выполнять вход.
@@ -234,7 +241,7 @@ cd shop
 - Рассылки Action Cable и Turbo Streams находятся в пакете cybertrain-hotwire, сохраняют имена хелперов и идут через Server-Sent Events или WebSocket ([Реальное время](realtime.md)).
 - Вызовы `Net::HTTP` и Faraday становятся `Cybertrain::HttpClient` ([Исходящий HTTP](external-services.md#outbound-http)).
 
-`has_one_attached`, `has_many_attached` и `has_rich_text` читают и пишут таблицы Active Storage и Action Text из Rails и файлы, которые сохранила дисковая служба или служба S3 Rails ([Прикреплённые файлы и форматированный текст](attachments.md)); почтовые ящики Action Mailbox и его relay-ingress переносятся на таблице Rails ([Приём почты](external-services.md#receiving-e-mail)).
+`has_one_attached`, `has_many_attached` и `has_rich_text` читают и пишут таблицы Active Storage и Action Text из Rails и файлы, которые сохранила дисковая служба или служба S3 Rails ([Прикреплённые файлы и форматированный текст](attachments.md)); почтовые ящики Action Mailbox и его relay-ingress переносятся на таблице Rails с пакетом cybertrain-mailbox ([Приём почты](external-services.md#receiving-e-mail)).
 
 ### Тесты
 

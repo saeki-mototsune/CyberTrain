@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: d6560f7e0d0b1637f32306456462e1a08e7a352dde41d57e58fc2d483316c11e
+source_sha256: 431a3c400097b84b4cbd3a8f5305d0264ba4e778f907e078a6f108335984c5c6
 ---
 # Rails からの移行
 
@@ -219,6 +219,13 @@ Rails の SQLite データベースを新しいアプリケーションのデー
 
 ### ユーザーのサインイン
 
+パッケージ cybertrain-authentication を追加して、そのジェネレーターを実行します：
+
+```shell ターミナル — CyberTrain アプリケーションのディレクトリ
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
+
 `cybertrain generate authentication` は、サインイン、サインアップ、パスワードリセット、アカウントのページを、アプリケーションが持つコードとして、Rails 8 のジェネレーターの形で書きます（[認証](authentication.md#generating-it)）。そのマイグレーションは `users` と `sessions` のテーブルを作ります。Rails に同じ名前のテーブルがあるときは、この 2 つを、生成されたモデルが使い Rails のテーブルにないカラムを追加するマイグレーションに置き換えます。生成されたモデルは `email_address` と `password_digest` を読みます。Rails がアドレスとダイジェストを別の名前で持っているとき（Devise の `email` と `encrypted_password`）は、同じマイグレーションで新しいカラムにコピーします。Devise のダイジェストも、`config.pepper` を設定していなければ bcrypt です。Rails 側のサインインのページを移植するときは、`User` の `has_secure_password` をそのまま残します（[パスワードと署名付きトークン](models.md#passwords-and-signed-tokens)）。
 
 ユーザーは今のパスワードのままです。`Cybertrain::Password.verify?` は `has_secure_password` が書いた bcrypt のダイジェストを読み、生成されたサインインは、ユーザーが最初にサインインしたときにそれを PBKDF2 のダイジェストに置き換えます。Rails アプリケーションがまだ同じデータベースでユーザーをサインインさせている間は、`Cybertrain::Password.rehash_bcrypt = false` にしてください。Rails に戻す可能性がある間も同じです。Rails は新しいダイジェストを読めません。この設定が止めるのはその書き換えだけです。CyberTrain でのサインアップ、パスワード変更、パスワードリセットは PBKDF2 のダイジェストを書き、そのユーザーは Rails にサインインできなくなります。Rails がユーザーをサインインさせなくなるまで、これらのページは Rails に置いておきます。
@@ -234,7 +241,7 @@ Rails の SQLite データベースを新しいアプリケーションのデー
 - Action Cable と Turbo Streams のブロードキャストは、パッケージ cybertrain-hotwire にあり、ヘルパーの名前はそのままで、Server-Sent Events か WebSocket の上で動きます（[リアルタイム](realtime.md)）。
 - `Net::HTTP` と Faraday の呼び出しは `Cybertrain::HttpClient` になります（[外向きの HTTP](external-services.md#outbound-http)）。
 
-`has_one_attached`、`has_many_attached`、`has_rich_text` は Rails の Active Storage と Action Text のテーブル、そして Rails のディスクサービスや S3 サービスが保存したファイルをそのまま読み書きします（[添付ファイルとリッチテキスト](attachments.md)）。Action Mailbox のメールボックスとリレーのイングレスも Rails のテーブルのまま移せます（[メールを受け取る](external-services.md#receiving-e-mail)）。
+`has_one_attached`、`has_many_attached`、`has_rich_text` は Rails の Active Storage と Action Text のテーブル、そして Rails のディスクサービスや S3 サービスが保存したファイルをそのまま読み書きします（[添付ファイルとリッチテキスト](attachments.md)）。Action Mailbox のメールボックスとリレーのイングレスも、パッケージ cybertrain-mailbox を使って Rails のテーブルのまま移せます（[メールを受け取る](external-services.md#receiving-e-mail)）。
 
 ### テスト
 

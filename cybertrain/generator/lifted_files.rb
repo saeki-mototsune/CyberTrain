@@ -99,7 +99,8 @@ module Cybertrain
         ["app", "lib", "config"].each do |dir|
           SourceText.ruby_files("#{root}/#{dir}").each do |file|
             path = file.delete_prefix("#{root}/")
-            next if known.include?(path)
+            # A link to nothing is no matter to this.
+            next if known.include?(path) || !File.file?(file)
 
             line = copied_require(path, File.read(file), copied)
             next if line.zero?

@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: a7c45d0f6af87554f8fec5414b3235051ce84f8b588571da7b9532d44423b8af
+source_sha256: 2e807bcdaaea718ba105e1ca6864822327223b7285c9dd08b6152c33c603cadd
 ---
 
 # Как это работает
@@ -75,7 +75,7 @@ Regexp или heredoc объявлением не является.
 | `app/components/**/*.rb` | строка класса (прямой наследник `Cybertrain::Component` или `ApplicationComponent`), публичные `def`, именованные параметры `initialize` и `@x =` | список параметров |
 | `app/jobs/**/*.rb` | `retry_on`, `discard_on`, `limits_concurrency` | нет |
 | `app/mailers/**/*.rb` | `default from:`, `layout`, публичные `def` и `@x =` | нет |
-| `app/mailboxes/**/*.rb` | `routing`, `before_processing`, `after_processing` в классе верхнего уровня, с отступом в два пробела | нет |
+| `app/mailboxes/**/*.rb`, с пакетом [cybertrain-mailbox](external-services.md#receiving-e-mail) | `routing`, `before_processing`, `after_processing` в классе верхнего уровня, с отступом в два пробела | нет |
 
 Объявление пишется так:
 
@@ -171,7 +171,7 @@ Spinel анализирует каждый файл, который требуе
 её строку снова.
 `cybertrain generate job` раскомментирует в обоих файлах `require "cybertrain/jobs"`,
 `generate mailer` — `cybertrain/mailer` и `cybertrain/mailer/later`,
-а `generate authentication` — четыре строки, которые использует его код
+а `generate authentication` из пакета cybertrain-authentication — четыре строки, которые использует его код
 (`cybertrain/jobs`, `cybertrain/mailer`, `cybertrain/mailer/later` и
 `cybertrain/rate_limit`: страница заданий, письма через `deliver_later`, вход
 с ограничением частоты). `generate hotwire` из пакета cybertrain-hotwire
@@ -207,8 +207,10 @@ cybertrain-agent — `cybertrain/agent`; остальные строки рас�
   `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`.
   Шаблон, отрисованный несмотря на это, выбрасывает `undefined helper 'turbo_stream_from'`.
   Строка `rate_limit` в контроллере без `cybertrain/rate_limit` останавливает
-  gen так же, как и маршрут с `agent:`, когда в `bin/gen.rb` нет строки пакета
-  ([Что gen отклоняет](agents.md#what-gen-refuses)).
+  gen так же, как и маршрут с `agent:`
+  ([Что gen отклоняет](agents.md#what-gen-refuses)) и mailbox
+  ([Получение электронной почты](external-services.md#receiving-e-mail)), когда в
+  `bin/gen.rb` нет строки их пакета.
 - `./<app> worker`, `./<app> jobs` и `./<app> feeds` печатают, например,
   `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` и
   завершаются с кодом 1.
@@ -552,12 +554,12 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | Propshaft, importmap-rails | Та же раскладка (`app/assets`, `app/javascript`, `vendor/javascript`, `config/importmap.rb`), `spin run gen` ставит дайджест и пишет в `public/assets/`; `cybertrain importmap pin [--download]` вместо `bin/importmap pin`, Turbo в комплект не входит ([Ассеты](assets.md)) |
 | i18n в Rails, словари rails-i18n, `I18n.t`, `t(".title")` | Тот же API и ключи, английский и японский встроены; `config/locales/*.yml` компилируются `spin run gen` из подмножества YAML (без якорей, псевдонимов и тегов), списки — через `I18n.translate_list` ([Интернационализация](i18n.md)) |
 | Action Cable, `turbo_stream_from`, `broadcast_append_to` | Те же имена хелперов, в пакете cybertrain-hotwire, поверх подписанных потоков, доставляемых через Server-Sent Events или WebSocket из одной таблицы базы данных приложения; без классов каналов ([Реальное время](realtime.md)) |
-| `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication` пишет ту же структуру плюс страницу регистрации, а модель может и сама объявить `has_secure_password` ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)); пароли используют PBKDF2-HMAC-SHA256 (дайджесты bcrypt, записанные Rails, проверяются и заменяются при входе); сброс пароля, подтверждение, блокировка и «оставаться в системе» тоже генерируются, как их добавил бы Devise ([Аутентификация](authentication.md)) |
+| `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication` из пакета cybertrain-authentication пишет ту же структуру плюс страницу регистрации, а модель может и сама объявить `has_secure_password` ([Пароли и подписанные токены](models.md#passwords-and-signed-tokens)); пароли используют PBKDF2-HMAC-SHA256 (дайджесты bcrypt, записанные Rails, проверяются и заменяются при входе); сброс пароля, подтверждение, блокировка и «оставаться в системе» тоже генерируются, как их добавил бы Devise ([Аутентификация](authentication.md)) |
 | Active Storage, `has_one_attached :cover` | `has_one_attached` / `has_many_attached` на таблицах и дисковой раскладке Rails, диск или S3-совместимый бакет, с `variant` и прямыми загрузками ([Прикреплённые файлы](attachments.md#attached-files), [Варианты изображений](attachments.md#image-variants), [Прямые загрузки](attachments.md#direct-uploads)); или `cybertrain generate attachment`, пять столбцов `cover_*` и методы модели, которыми владеет приложение, отдаются через `send_blob` ([Добавление обложки](advanced-tutorial.md#attachments)) |
 | Action Text, `has_rich_text :content` | `has_rich_text` на таблице Rails `action_text_rich_texts`, `f.rich_text_area` с Trix из import map, очистка при показе; без встроенных вложений ([Форматированный текст](attachments.md#rich-text)) |
 | `Net::HTTP`, Faraday | `Cybertrain::HttpClient` для вебхуков и API: каждое ожидание ограничено, непубличные адреса назначения по умолчанию отвергаются, редиректы только по просьбе, потоковые и gzip-ответы, парсер Server-Sent Events, keep-alive только по просьбе (см. [Исходящий HTTP](external-services.md#outbound-http)); `Net::HTTP` тоже компилируется, но не ограничивает запрос целиком |
 | Action Mailer (`deliver_later`, классы мейлеров, представления) | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` отправляет по SMTP простой текст или `multipart/alternative` с HTML-частью, отрисованной из частичного шаблона (`Views.render_mail`) (STARTTLS, неявный TLS или открытый текст, при котором учётные данные не уходят на адрес вне loopback; AUTH PLAIN; каждое ожидание ограничено); `Mailer.deliver_later` отправляет его из встроенной задачи; классы мейлеров (`class UserMailer < ApplicationMailer`, `default from:`, `layout`, `mail(to:, subject:)`, представления `user_mailer/welcome.html.erb` и `.text.erb`, `with(params)`, `deliver_now`, `deliver_later(wait:)`) работают через `gen/mailers.rb`, а действие выполняется и отрисовывается при вызове, а не в задаче; модуль, методы которого возвращают `Cybertrain::MailMessage`, тоже подходит, как сгенерированный `PasswordsMailer`; есть вложения и встроенные вложения (`multipart/mixed`, `multipart/related`); есть `cc:`, `bcc:`, `reply_to:`, отображаемые имена, перехватчики и предпросмотр (см. [Классы мейлеров](external-services.md#mailer-classes) и [Cc, Bcc, отображаемые имена, перехватчики и предпросмотр](external-services.md#cc-bcc-display-names-interceptors-and-previews)) |
-| Action Mailbox (`routing`, mailbox, relay ingress) | `class ApplicationMailbox < Cybertrain::Mailbox::Base` с маршрутизацией Regexp, String и `all:`, mailbox с `process`, `before_processing` / `after_processing` и `bounce_with`, relay ingress и таблица Rails; без маршрутизации лямбдой, ingress сервисов и incineration ([Получение электронной почты](external-services.md#receiving-e-mail)) |
+| Action Mailbox (`routing`, mailbox, relay ingress) | `class ApplicationMailbox < Cybertrain::Mailbox::Base` с маршрутизацией Regexp, String и `all:`, mailbox с `process`, `before_processing` / `after_processing` и `bounce_with`, relay ingress и таблица Rails; без маршрутизации лямбдой, ingress сервисов и incineration; из пакета cybertrain-mailbox ([Получение электронной почты](external-services.md#receiving-e-mail)) |
 | Active Job, `perform_later`, `solid_queue`, повторяющиеся задачи, Mission Control | Классы задач в `app/jobs` (`< Cybertrain::Job::Base`, `perform(args)` с Hash значений JSON, `perform_later`, `retry_on`, `discard_on`, `limits_concurrency` с ключом), `Job.handle(kind)` как короткая форма; `Scheduler.every` и `Scheduler.cron` с часовым поясом и расписанием, хранящимся в базе; страница задач (`jobs_page` в маршрутах) и `./<app> jobs`; `job_threads` потоков на процесс, на сервере или в процессах `./<app> worker`, доставка хотя бы один раз ([Фоновая работа](background-and-operations.md#background-work)) |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | `Cybertrain::Cache.fetch` в базе данных приложения, с теми же параметрами; значения — String, для остального `fetch_hash`, `fetch_array` и `fetch_int`; без хранилища в памяти или Redis ([Хранилище кэша](background-and-operations.md#the-cache-store)) |
 | Клиент ActionCable, faye-websocket, websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` держит поток подключённым, пока работает сервер (переподключения, пинги, обнаружение тишины); `WebSocket::Client` — для одного синхронного соединения; только исходящие ([Потребление потоков WebSocket](external-services.md#consuming-websocket-feeds)) |

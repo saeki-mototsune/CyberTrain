@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 4893c7f3690c133fdd32ee2438e6ba737bce4654e44ff21d45a43b3668e0b990
+source_sha256: 20e37bcd52b70a5e72608137722ef41347c308927d4e11f6d4d699bfed5f8b54
 ---
 # Installer cybertrain
 
@@ -103,8 +103,9 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   (alias `g scaffold`) ajoute une ressource à l’application du répertoire
   courant&nbsp;; un champ `parent:references` est la colonne `parent_id`, et
   `--any` concerne un champ de pièce jointe (plus bas).
-- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`
-  y ajoute la connexion par adresse e-mail et mot de passe&nbsp;: les tables
+- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`,
+  du paquet cybertrain-authentication,
+  ajoute à l’application la connexion par adresse e-mail et mot de passe&nbsp;: les tables
   users et sessions, les modèles `User` et `Session`, le concern
   `Authentication` qu’inclut `ApplicationController`, les contrôleurs et vues
   de connexion, d’inscription, de réinitialisation du mot de passe et de
@@ -158,10 +159,11 @@ partir de là, de `cybertrain new` à `cybertrain build`.
 - `cybertrain generate action_text` écrit la migration de la table d’Action
   Text de Rails, que `has_rich_text` lit et écrit
   ([Texte enrichi](attachments.md#rich-text)).
-- `cybertrain generate action_mailbox` écrit la migration de la table
+- `cybertrain generate action_mailbox`, du paquet cybertrain-mailbox,
+  écrit la migration de la table
   d’Action Mailbox de Rails et `app/mailboxes/application_mailbox.rb`&nbsp;;
   il faut d’abord `generate active_storage`, car les messages bruts sont des
-  blobs. `cybertrain generate mailbox NAME` ajoute
+  blobs. `cybertrain generate mailbox NAME`, du même paquet, ajoute
   `app/mailboxes/NAME_mailbox.rb`, une boîte aux lettres avec `process`
   ([Recevoir des e-mails](external-services.md#receiving-e-mail)).
 - `cybertrain generate NAME ...` avec tout autre nom exécute le générateur d’un

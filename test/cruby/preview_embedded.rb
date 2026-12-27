@@ -17,7 +17,8 @@ require "zlib"
 EmbeddedLoader = Cybertrain::Preview::Embedded
 FRAMEWORK = File.expand_path("../..", __dir__)
 # The packages the blog is built from: the framework's, cybertrain-hotwire and
-# cybertrain-agent.
+# cybertrain-agent. It also depends on cybertrain-authentication, which holds a
+# generator alone: there is nothing to load.
 PACKAGES = [FRAMEWORK] + $LOAD_PATH.map(&:to_s).select do |dir|
   Dir.glob("spinel-*.rb", base: dir).any? ||
     %w[cybertrain/streams.rb cybertrain/agent.rb].any? { |file| File.file?(File.join(dir, file)) }
@@ -200,7 +201,7 @@ test "before load, gen runs with the packages on the load path: the framework's 
   Dir.mktmpdir("preview-packages") do |dir|
     dir = File.realpath(dir)
     files = { "http" => "spinel-any.rb", "hotwire" => "cybertrain/streams.rb", "agent" => "cybertrain/agent.rb",
-              "rails" => "rails.rb", "command" => "cybertrain/cli.rb" }
+              "mailbox" => "cybertrain/mailbox.rb", "rails" => "rails.rb", "command" => "cybertrain/cli.rb" }
     files.each do |name, file|
       path = File.join(dir, name, file)
       FileUtils.mkdir_p(File.dirname(path))
@@ -210,7 +211,7 @@ test "before load, gen runs with the packages on the load path: the framework's 
     saved = $LOAD_PATH.dup
     begin
       $LOAD_PATH.replace(dirs)
-      assert_equal [FRAMEWORK] + dirs.first(3), EmbeddedLoader.send(:found_packages)
+      assert_equal [FRAMEWORK] + dirs.first(4), EmbeddedLoader.send(:found_packages)
     ensure
       $LOAD_PATH.replace(saved)
     end

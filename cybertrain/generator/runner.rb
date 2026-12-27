@@ -32,7 +32,6 @@ require "cybertrain/generator/tests_emitter"
 require "cybertrain/generator/test_data_emitter"
 require "cybertrain/generator/dialect"
 require "cybertrain/generator/task_scan"
-require "cybertrain/generator/mailbox_scan"
 
 module Cybertrain
   module Gen
@@ -75,9 +74,9 @@ module Cybertrain
     # as the package cybertrain-agent's does gen/agent.rb; its refusal is
     # printed with exit 1 and nothing written, and a file it no longer wants
     # is removed, as is one a package's extension left when the application
-    # no longer loads it (Extensions::PACKAGE_FILES). A route with `agent:`
-    # and no extension of that name stops gen the same way
-    # (Extensions.missing).
+    # no longer loads it (Extensions::PACKAGE_FILES). A route with `agent:`,
+    # or a mailbox, without the extension of its package stops gen the same
+    # way (Extensions.missing).
     # gen/test/data.rb itself (TestDataEmitter: the tables cleared before
     # each test, test/fixtures/*.yml's rows and accessors) is written from
     # the schema branch whenever test/ exists, and removed once it is gone.
@@ -102,7 +101,7 @@ module Cybertrain
           puts conflict
           return 1
         end
-        # An `agent:` route and no extension to write its tools.
+        # An `agent:` route or a mailbox, and no extension to write its part.
         missing = Extensions.missing(root)
         unless missing.empty?
           puts missing
@@ -197,14 +196,6 @@ module Cybertrain
         LiftedFiles.copies_by_path(loaded, concerns).each do |rel, source|
           outputs << [rel, source]
           lifted_files << rel
-        end
-        # gen/mailboxes.rb only while app/mailboxes has a class (D170).
-        mailboxes = MailboxScan.scan_dir("#{root}/app/mailboxes")
-        mailboxes_rb = "#{root}/#{MailboxesEmitter::PATH}"
-        if !mailboxes.empty?
-          outputs << [MailboxesEmitter::PATH, MailboxesEmitter.emit(mailboxes)]
-        elsif File.exist?(mailboxes_rb) && File.read(mailboxes_rb).start_with?(MailboxesEmitter::HEADER)
-          stale_files += remove_file(root, MailboxesEmitter::PATH, check)
         end
         # gen/environments.rb while there are environment files or
         # config/app.rb requires it.

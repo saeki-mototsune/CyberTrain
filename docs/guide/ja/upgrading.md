@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 3a7c6d36d19f6706a83c392ac4b5fbb6fd291de0b25fc359033a034ea685433e
+source_sha256: 91bc21490fafca3d82122b3422e35840eb660f5569c400223b2e0efae8703f79
 ---
 # アップグレード
 
@@ -89,7 +89,13 @@ git diff gen/
 
 ## ジェネレーターをもう一度実行する
 
-ジェネレーターが `app/`、`config/`、`test/` に書いたコードはアプリケーションのもので、`spin run gen` はそれに触れません。そうしたコードを最新にできるジェネレーターは、アプリケーションの中でもう一度実行します。いまのところ、それは `generate authentication` で、それを使っているアプリケーションが対象です：
+ジェネレーターが `app/`、`config/`、`test/` に書いたコードはアプリケーションのもので、`spin run gen` はそれに触れません。そうしたコードを最新にできるジェネレーターは、アプリケーションの中でもう一度実行します。いまのところ、それは `generate authentication` で、それを使っているアプリケーションが対象です。このジェネレーターはパッケージ cybertrain-authentication にあります。まだパッケージのないアプリケーションには、先に追加します：
+
+```shell ターミナル — アプリのディレクトリ
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+続けて、ジェネレーターを実行します：
 
 ```shell ターミナル — アプリのディレクトリ
 cybertrain generate authentication > authentication.upgrade 2>&1
@@ -194,7 +200,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml（抜粋）
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
 ```
 
 次に、`bin/gen.rb` の `require "cybertrain/generator"` の下に、パッケージの行を加えます：
@@ -210,6 +216,43 @@ require "cybertrain/agent"
 ```
 
 この機能をやめるときは、ルートから `agent:` をすべて取り除いて `spin run gen` を実行します。`gen/agent.rb` は、`bin/gen.rb` にもう行がなくても削除されます。トークンのモデルは `Cybertrain::Agent` を名指しするので、それがアプリケーションにある間は、パッケージとその行を残してください。`bin/gen.rb` の行は、パッケージより先に取り除きます。
+
+### 0.6.1 から：メールの受信
+
+**メールの受信はパッケージ cybertrain-mailbox になりました**（[メールを受け取る](external-services.md#receiving-e-mail)）。移ったのは、`Cybertrain::Mailbox`、`Cybertrain::InboundMail`、relay ingress、ヘルパーの `receive_inbound_email_from_mail` と `receive_inbound_email_from_source`、`cybertrain generate action_mailbox` と `generate mailbox` です。あなたのメールボックスとそのテスト、テーブルとその中のメッセージ、ingress のパスとパスワードは、そのまま使えます。メールを送るだけのアプリケーションは、何も変える必要がありません。
+
+`cybertrain update` は、メールを受け取るアプリケーションを移し、追加したものと、最初に見つけた使用箇所を表示します。使用とみなすのは、`app/mailboxes` の Ruby ファイル、`cybertrain/mailbox` か `cybertrain/inbound_mail` の `require`、ジョブの `retry_on` などに書いた `Cybertrain::InboundMail::TooLarge` か `Cybertrain::Mailbox::RoutingError` の名前です。手で移すときは、`cybertrain spin lock` の前に、`spin.toml` にパッケージを加えます：
+
+```toml spin.toml（抜粋）
+[dependencies]
+cybertrain-mailbox = { git = "https://github.com/saeki-mototsune/cybertrain-mailbox", ref = "v0.1.0" }
+```
+
+`bin/gen.rb` の `require "cybertrain/generator"` の下には、パッケージの行を加えます：
+
+```ruby bin/gen.rb（抜粋）
+require "cybertrain/generator/mailbox"
+```
+
+<!-- list: points -->
+- `bin/<app>.rb` と `bin/db.rb` に新しい行は要りません。これまでと同じく、`gen/app.rb` が `cybertrain/mailbox` を require します。
+- `bin/gen.rb` にこの行を加えるまで、`spin run gen` は `app/mailboxes` の Ruby ファイルか、ジョブの `retry_on` か `discard_on` にあるエラーの名前のところで止まり、パッケージを追加するコマンドを表示して、何も書き出しません。`require` だけなら止まりませんが、ビルドにはパッケージが必要です。
+- `gen/app.rb` では、`app/mailboxes` の行が `app/controllers` の行の前ではなく後に来るようになりました。`gen/mailboxes.rb` は変わりません。コントローラーがメールボックスを名指しできるのはメソッドの中だけで、クラス本体では名指しできなくなりました。
+- メールの受信をやめるときは、`app/mailboxes` とそのテスト、上に挙げたほかの使用箇所を削除して、`spin run gen` を実行します。`gen/mailboxes.rb` は、`bin/gen.rb` にもう行がなくても削除されます。`bin/gen.rb` の行は、パッケージより先に取り除きます。テーブルと生のメッセージは、あなたが削除するまでデータベースに残ります。
+
+### 0.6.1 から：認証
+
+**`cybertrain generate authentication` はパッケージ cybertrain-authentication になりました**（[生成する](authentication.md#generating-it)）。認証がすでにあるアプリケーションは、何も変える必要がありません。生成されたコードはアプリケーションのもので、そのコードが呼ぶものは今もフレームワークにあります。そのため `cybertrain update` も、認証については何も加えません。
+
+ジェネレーターを実行する前には、パッケージを追加します。初めて実行するときも、もう一度実行するとき（`--force` や `--confirmable` を付けるとき、0.4 から上げるとき）も同じです：
+
+```shell ターミナル — アプリのディレクトリ
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+<!-- list: points -->
+- オプションは変わりません。パッケージがないと、コマンドは上の行を表示し、何も書き出さずに終了ステータス 1 で終わります。
+- `spin install` がビルドするコマンドは、認証を生成しなくなりました。パッケージのジェネレーターを実行できないためです。`gem install cybertrain` で入る `cybertrain` を使ってください。
 
 ### 0.6.1 から：テスト
 
@@ -577,7 +620,7 @@ end
 
 0.4 が生成したアプリケーションで、`cybertrain generate authentication` をもう一度実行します（[ジェネレーターをもう一度実行する](#run-the-generators-again)）。
 
-[test/fixtures/auth_04_app.upgrade.diff](../../test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) は、0.4 が生成したサインアップ型のアプリケーションに対する出力の全体です。
 
 <!-- list: points -->
 - `ApplicationController` の 0.4 のブロックは `include Authentication` になります。`--force` がそれを置き換えるのは、0.4 が書いたとおりのままのときだけです。

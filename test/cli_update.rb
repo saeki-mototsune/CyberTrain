@@ -1,11 +1,12 @@
 require "tmpdir"
 require "cybertrain/test"
 require "cybertrain/cli"
+require "cybertrain/generator/extension"
 require_relative "support/file_tree"
 
 # `cybertrain update [--skip-test]` (docs/design.md D115): the edits to
 # spin.toml, spin.lock, the Dockerfile and ci.yml (D228: its two stages) by dependency kind, the
-# move to the packages that hold the Turbo Streams and the access of agents, the refusals, and the steps after the edits (relock, then `cybertrain test
+# move to the packages that hold the Turbo Streams, the access of agents and receiving mail, the refusals, and the steps after the edits (relock, then `cybertrain test
 # --compiled`'s: gen and the run), with a runner that records them instead of running spin. No
 # spin, no network. CRuby-portable.
 OLD_WORKFLOWS = File.expand_path("test/fixtures/ci_workflows")
@@ -644,6 +645,133 @@ test "a release before the package moves no agents, and a bin/gen.rb that is not
   update_edits("0.8.0")
   assert_equal [AGENT_LINE], package_lines
   assert_equal "# \xE9\n#{GEN_WITH_AGENT}".b, File.binread("bin/gen.rb")
+end
+
+MAILBOX = Cybertrain::FeatureCatalog::PACKAGES[2]
+MAILBOX_LINE = "cybertrain-mailbox = { git = \"#{MAILBOX[1]}\", ref = \"#{MAILBOX[2]}\" }"
+MAILBOX_ADDED = "  added cybertrain-mailbox, the package that holds receiving mail since 0.7.0: "
+GEN_WITH_MAILBOX = "require \"cybertrain/generator\"\nrequire \"cybertrain/generator/mailbox\"\nrequire_relative \"../config/routes\"\n"
+MAILBOX_GEN_ADDED = "  added require \"cybertrain/generator/mailbox\", gen's part of receiving mail"
+MAILBOX_FILE = "app/mailboxes/application_mailbox.rb"
+APPLICATION_MAILBOX = "class ApplicationMailbox < Cybertrain::Mailbox::Base\n  routing all: :inbox\nend\n"
+CORE = "require \"cybertrain/core\"\n"
+
+# Whether gen, without the package's line, refuses the application for its mail.
+def gen_refuses_mail? = Cybertrain::Gen::Extensions.missing(".").include?("cybertrain-mailbox")
+
+# The update of an application on `bin` with this file adds the package, for
+# `use`, and its line in bin/gen.rb, and leaves the programs: gen/app.rb
+# requires what the mailboxes and the jobs need. gen asks for the package too,
+# unless the use is a hand-written require (`refused` false).
+def assert_mail_moved(bin, path, text, use, refused = true)
+  agent_app(bin, path => text)
+  assert_equal [path, refused], [path, gen_refuses_mail?]
+  said = update_edits
+  assert_equal [path, MAILBOX_LINE], [path] + package_lines
+  assert_equal [bin + CONFIG_LINE] * 2, programs
+  assert_equal GEN_WITH_MAILBOX, File.read("bin/gen.rb")
+  assert_equal text, File.read(path)
+  assert_equal ["update  spin.toml", "#{MAILBOX_ADDED}#{use}", "update  spin.lock", "update  bin/gen.rb", MAILBOX_GEN_ADDED, ""], said[0, 6]
+  assert_settled
+end
+
+test "an application with a mailbox gets the package and its line in bin/gen.rb, the programs as they were" do
+  [WHOLE, "require \"cybertrain/mysql\"\n", CORE].each do |bin|
+    assert_mail_moved(bin, MAILBOX_FILE, APPLICATION_MAILBOX, "app/mailboxes has application_mailbox.rb")
+  end
+  # Any Ruby there: gen/app.rb loads it.
+  assert_mail_moved(CORE, "app/mailboxes/support/orders_mailbox.rb", "# TODO\n", "app/mailboxes has support/orders_mailbox.rb")
+end
+
+test "a require of the package's files is a use without a mailbox, for update alone" do
+  [["app/jobs/read_job.rb", "cybertrain/inbound_mail"], ["lib/letters.rb", "cybertrain/inbound_mail"],
+   ["lib/tasks/letters.rake", "cybertrain/inbound_mail/jis_table"], ["lib/box.rb", "cybertrain/mailbox"]].each do |path, spec|
+    [WHOLE, CORE].each { |bin| assert_mail_moved(bin, path, "\nrequire \"#{spec}\"\n", "#{path}:2 requires #{spec}", false) }
+  end
+end
+
+test "a job's policy that names an error of the package is a use, whatever the programs load" do
+  assert_equal Cybertrain::Gen::JobScan::PACKAGE_ERRORS.map { |pair| pair[0] }, Cybertrain::CLI::PackageMigration::MOVES[2][4].split(" ")
+  { "retry_on Cybertrain::InboundMail::TooLarge, attempts: 2" => "Cybertrain::InboundMail::TooLarge",
+    "discard_on ::Cybertrain::Mailbox::RoutingError" => "Cybertrain::Mailbox::RoutingError" }.each do |policy, name|
+    job = "class ReadJob < Cybertrain::Job::Base\n  #{policy}\n\n  def perform(args)\n  end\nend\n"
+    [WHOLE, "require \"cybertrain/mysql\"\n", CORE].each do |bin|
+      assert_mail_moved(bin, "app/jobs/read_job.rb", job, "app/jobs/read_job.rb:2 uses #{name}")
+    end
+  end
+end
+
+test "the errors' names in a comment are no use, whatever holds it; in the code beside one they are" do
+  { "app/jobs/read_job.rb" => "class ReadJob < Cybertrain::Job::Base\n  queue_as :mail # not Cybertrain::InboundMail::TooLarge\n" \
+                              "=begin\n  retry_on Cybertrain::Mailbox::RoutingError\n=end\n\n  def perform(args)\n  end\nend\n",
+    "lib/tasks/read.rake" => "task :read do # Cybertrain::Mailbox::RoutingError\nend\n",
+    "app/views/posts/index.html.erb" => "<p>a</p> <%# Cybertrain::InboundMail::TooLarge %> <b>b</b>\n" \
+                                        "<%# over\n  Cybertrain::Mailbox::RoutingError\n%><p>c</p>\n" \
+                                        "<% # Cybertrain::InboundMail::TooLarge %>\n<%- # Cybertrain::InboundMail::TooLarge\n-%>\n" }.each do |path, text|
+    [CORE, WHOLE].each do |bin|
+      agent_app(bin, path => text)
+      refute gen_refuses_mail?, path
+      update_edits
+      assert_equal [path], [path] + package_lines
+      assert_equal GEN, File.read("bin/gen.rb")
+    end
+  end
+  job = "class ReadJob < Cybertrain::Job::Base\n=begin\nold\n=end\n  retry_on Cybertrain::InboundMail::TooLarge # once\n\n" \
+        "  def perform(args)\n  end\nend\n"
+  assert_mail_moved(CORE, "app/jobs/read_job.rb", job, "app/jobs/read_job.rb:5 uses Cybertrain::InboundMail::TooLarge")
+  assert_mail_moved(CORE, "app/views/posts/index.html.erb", "<%# a\nb %><%= Cybertrain::InboundMail::TooLarge.name %>\n",
+                    "app/views/posts/index.html.erb:2 uses Cybertrain::InboundMail::TooLarge", false)
+end
+
+test "an application that receives no mail is left alone" do
+  [CORE, WHOLE, "require \"cybertrain/mysql\"\n"].each do |bin|
+    agent_app(bin,
+              "app/mailboxes/.keep" => "",
+              "app/jobs/read_job.rb" => "class ReadJob < Cybertrain::Job::Base\n  # retry_on Cybertrain::InboundMail::TooLarge\n" \
+                                        "  retry_on Cybertrain::Mailer::TimeoutError\n\n  def perform(args)\n  end\nend\n",
+              "app/mailers/news_mailer.rb" => "class NewsMailer < Cybertrain::Mailer::Base\n  def news = mail(to: \"a@example.com\", subject: \"x\")\nend\n",
+              "app/models/mailbox.rb" => "class Mailbox < ApplicationRecord\n  # Cybertrain::Mailbox::RoutingError is another\nend\n",
+              "app/views/mailboxes/index.html.erb" => "<%= Mailbox.count %>\n",
+              "config/routes.rb" => "resources :mailboxes\n",
+              "config/app.rb" => "C.inbound_email_password = \"x\"\n",
+              "db/schema.rb" => "create_table \"mailboxes\"\n",
+              "lib/letters.rb" => "# require \"cybertrain/inbound_mail\"\n=begin\nrequire \"cybertrain/mailbox\"\n=end\nrequire \"cybertrain/mailer\"\n")
+    refute gen_refuses_mail?
+    said = update_edits
+    assert_equal [], package_lines
+    assert_equal [bin + CONFIG_LINE] * 2, programs
+    assert_equal GEN, File.read("bin/gen.rb")
+    assert_equal ["update  spin.toml", "update  spin.lock", ""], said[0, 3]
+  end
+  # Nor does a release before the package move one that does.
+  agent_app(WHOLE, MAILBOX_FILE => APPLICATION_MAILBOX)
+  update_edits("0.6.2")
+  assert_equal [[], GEN], [package_lines, File.read("bin/gen.rb")]
+end
+
+test "an application that uses the three packages gets the three; what is there of the mail's is kept" do
+  all = { "app/models/agent_token.rb" => GRANT, "app/models/post.rb" => "Cybertrain::Stream.broadcast(\"x\", \"y\")\n",
+          MAILBOX_FILE => APPLICATION_MAILBOX }
+  gen = "require \"cybertrain/generator\"\nrequire \"cybertrain/generator/agent\"\nrequire \"cybertrain/generator/mailbox\"\n" \
+        "require_relative \"../config/routes\"\n"
+  agent_app(WHOLE, all)
+  said = update_edits
+  assert_equal [HOTWIRE_LINE, AGENT_LINE, MAILBOX_LINE], package_lines
+  assert_equal [WHOLE + STREAMS_LINE + AGENT_REQUIRE + CONFIG_LINE] * 2, programs
+  assert_equal gen, File.read("bin/gen.rb")
+  assert_equal ["update  spin.toml",
+                "  added cybertrain-hotwire, the package that holds the Turbo Streams since 0.7.0: app/models/post.rb:1 uses Stream.broadcast",
+                "#{AGENT_ADDED}app/models/agent_token.rb:2 uses Cybertrain::Agent",
+                "#{MAILBOX_ADDED}app/mailboxes has application_mailbox.rb", "update  spin.lock"], said[0, 5]
+  assert_equal ["update  bin/gen.rb", GEN_ADDED, MAILBOX_GEN_ADDED, ""], said[11, 4]
+  assert_settled
+
+  own = "cybertrain-mailbox = { path = \"../mailbox\" }"
+  agent_app(CORE, MAILBOX_FILE => APPLICATION_MAILBOX, "bin/gen.rb" => GEN_WITH_MAILBOX)
+  File.write("spin.toml", "#{File.read("spin.toml")}#{own}\n")
+  refute update_edits.join("\n").include?("mailbox")
+  assert_equal [[own], GEN_WITH_MAILBOX], [package_lines, File.read("bin/gen.rb")]
+  assert_settled
 end
 
 test "an index dependency names the release, a range included" do

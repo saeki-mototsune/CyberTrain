@@ -39,8 +39,7 @@
 #     script/test-bundle --self-test, script/test-groups --self-test, and script/test-bundle --check-names
 #     --strict finds no class or module name two bundled tests both define;
 #   * script/bundle-locales --check passes (cybertrain/locales/bundled.rb is
-#     what cybertrain/locales/*.yml give), and script/jis-table --check
-#     (cybertrain/inbound_mail/jis_table.rb is what CRuby's converters give);
+#     what cybertrain/locales/*.yml give);
 #   * every file cybertrain.gemspec lists exists, and the CLI loads under CRuby;
 #   * the cli-src stages of playground/Dockerfile and examples/blog/Dockerfile copy
 #     every file the gemspec lists, and the blog runs `cybertrain setup` on its own;
@@ -85,9 +84,6 @@ SKIP_EXT = %w[.expected .png .jpg .jpeg .gif .ico .woff .woff2 .ttf .otf .pdf .g
 # the checksums): exempt from the trailing-whitespace check only.
 # rails-i18n's ja.yml writes an empty sequence item as "- ".
 VENDORED_PATH = %r{\Atest/fixtures/i18n/rails-i18n/}
-# A unified diff's blank context line is a single space (` `), which patch
-# reads: checked fixtures of a command's diff output keep theirs.
-DIFF_FIXTURE_PATH = %r{\Atest/fixtures/[^/]+\.diff\z}
 RUBY_EXT = %w[.rb .gemspec .rake].freeze
 YAML_EXT = %w[.yml .yaml].freeze
 # Files the repository checks read; when none of them is in the set under
@@ -95,7 +91,7 @@ YAML_EXT = %w[.yml .yaml].freeze
 REPO_INPUTS = %r{\A(cybertrain/|cybertrain\.rb\z|cybertrain\.gemspec\z|(examples/(blog|chat)/)?spin\.(toml|lock)\z|exe/|test/|script/|\.github/workflows/ci\.yml\z|playground/Dockerfile\z|examples/blog/Dockerfile\z)}
 # The examples, and the packages each depends on that the framework does not.
 EXAMPLE_PACKAGES = {
-  "examples/blog" => %w[cybertrain-hotwire cybertrain-agent],
+  "examples/blog" => %w[cybertrain-hotwire cybertrain-agent cybertrain-authentication],
   "examples/chat" => %w[cybertrain-hotwire]
 }.freeze
 
@@ -165,7 +161,7 @@ conflicts = []
 text_files.each do |f, data|
   data.each_line.with_index(1) do |line, n|
     body = line.chomp
-    whitespace << "#{f}:#{n}" if body.match?(/[ \t]+\z/) && !f.match?(VENDORED_PATH) && !f.match?(DIFF_FIXTURE_PATH)
+    whitespace << "#{f}:#{n}" if body.match?(/[ \t]+\z/) && !f.match?(VENDORED_PATH)
     crlf << "#{f}:#{n}" if line.end_with?("\r\n")
     conflicts << "#{f}:#{n}" if body.match?(/\A(<{7} |={7}\z|>{7} )/)
   end
@@ -408,7 +404,6 @@ else
   run_check("test class names unique", "script/test-bundle --check-names --strict", "ruby", "script/test-bundle", "--check-names", "--strict")
 
   run_check("bundled dictionaries fresh", "script/bundle-locales --check", "ruby", "script/bundle-locales", "--check", note: "script/bundle-locales --check")
-  run_check("JIS table fresh", "script/jis-table --check", "ruby", "script/jis-table", "--check", note: "script/jis-table --check")
 
   spec_out, spec_status = Open3.capture2e("ruby", "-e", <<~'RB')
     spec = Gem::Specification.load("cybertrain.gemspec") or abort "cybertrain.gemspec does not load"

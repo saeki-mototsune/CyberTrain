@@ -79,7 +79,8 @@ reactions, search and a bot API, in one compiled binary.
 - **Authentication** ([guide](https://www.cybertrain.dev/guide/authentication.html)):
   `cybertrain generate authentication` writes sign-in, sign-up or
   invite-only, password reset, confirmation, lockout, remember me, an
-  account page and admin users into the application.
+  account page and admin users into the application, from the package
+  [cybertrain-authentication](https://github.com/saeki-mototsune/cybertrain-authentication).
 - **AI agents and other programs** ([guide](https://www.cybertrain.dev/guide/agents.html)):
   `agent: true` on a route lets a program call its actions with a token of
   one of the app's users, under the same `before_action`s and validations as
@@ -88,8 +89,8 @@ reactions, search and a bot API, in one compiled binary.
   [cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent).
 - **Other generators**: scaffold, file upload
   ([advanced tutorial](https://www.cybertrain.dev/guide/advanced-tutorial.html#attachments)),
-  helper, component, job, mailer, mailbox and task, and the migrations of
-  the Active Storage, Action Text and Action Mailbox tables.
+  helper, component, job, mailer and task, and the migrations of
+  the Active Storage and Action Text tables.
 - **Background work** ([guide](https://www.cybertrain.dev/guide/background-and-operations.html)):
   job classes with retry policies, cron schedules, a jobs page, a cache
   store; several processes on one database, and on MySQL several servers
@@ -102,7 +103,9 @@ reactions, search and a bot API, in one compiled binary.
   HTML mail with attachments, Cc, Bcc and display names, from Rails-style
   mailer classes with previews, sent now or from a job), WebSocket feeds;
   incoming mail routed to mailboxes, as in Action Mailbox
-  ([receiving](https://www.cybertrain.dev/guide/external-services.html#receiving-e-mail)).
+  ([receiving](https://www.cybertrain.dev/guide/external-services.html#receiving-e-mail)),
+  from the package
+  [cybertrain-mailbox](https://github.com/saeki-mototsune/cybertrain-mailbox).
 - **Tests** ([guide](https://www.cybertrain.dev/guide/testing.html)):
   Rails' test classes (`ActiveSupport::TestCase`,
   `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`,
@@ -157,9 +160,9 @@ database; jobs are delivered at least once), `./blog feeds` for WebSocket
 subscriptions, and `./blog console` for a prompt over the models. A new
 app's `bin/blog.rb` requires only the core; jobs, feeds, the mailer, the
 cache, rate limiting and sending error reports to a collector are one
-`require` line each, and Turbo Streams and access tokens for programs come
-with the packages cybertrain-hotwire and cybertrain-agent, so an app compiles
-only what it uses
+`require` line each, and Turbo Streams, access tokens for programs and
+receiving mail come with the packages cybertrain-hotwire, cybertrain-agent and
+cybertrain-mailbox, so an app compiles only what it uses
 ([subsystems](https://www.cybertrain.dev/guide/how-it-works.html#subsystems)).
 
 Or try it with nothing installed:

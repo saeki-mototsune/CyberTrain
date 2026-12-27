@@ -20,7 +20,7 @@ at_exit do
   FileTree.remove(TMP)
 end
 
-# Fixed migration timestamps, as test/cli_authentication.rb: the generators'
+# Fixed migration timestamps, as test/cli_scaffold.rb: the generators'
 # output names the files, and the snapshot must not carry the clock.
 ENV["CYBERTRAIN_TIMESTAMP"] = "20260925120000"
 
@@ -288,27 +288,6 @@ test "the runtime image has the CA store MySQL's TLS checks against, and no SQLi
   assert_includes runtime, "SSL_CERT_FILE"
   assert_nil runtime.index("libsqlite3-0")
   assert_includes read("zebra/Dockerfile"), "      libsqlite3-0 zlib1g libjemalloc2 libssl3t64 tzdata && \\\n"
-end
-
-# generate authentication --invite-only --confirmable in a MySQL app: the
-# pieces whose SQL or error differs from a SQLite app's (the app's own
-# tests run them, `cybertrain test` against a server).
-test "generate authentication --confirmable on MySQL: the duplicate by class, the race trigger, the first-run lock" do
-  Cybertrain::CLI::NewApp.create("store", "{ path = \"../cybertrain\" }", "mysql")
-  Cybertrain::CLI::Authentication.generate_with_result("store", true, true)
-  user = read("store/app/models/user.rb")
-  assert_includes user, "  rescue Cybertrain::DB::UniqueViolation\n    errors.add(:email_address"
-  assert_nil user.index("UNIQUE")
-  confirmations = read("store/test/controllers/confirmations_controller_test.rb")
-  assert_includes confirmations, "CREATE TRIGGER confirmation_race BEFORE UPDATE ON users FOR EACH ROW "
-  assert_includes confirmations, "SIGNAL SQLSTATE '23000' SET MYSQL_ERRNO = 1062"
-  assert_nil confirmations.index("UPDATE OF email_address")
-  setup = read("store/app/controllers/setup_controller.rb")
-  assert_includes setup, "SELECT id FROM users LIMIT 1 FOR UPDATE"
-  assert_includes setup, "rescue Cybertrain::DB::Deadlock"
-  assert_nil setup.index("immediate: true")
-  first_run = read("store/test/integration/first_run_test.rb")
-  assert_includes first_run, "test \"two first-run setups at once create one account\" do"
 end
 
 test "CLI new --database=mysql and --database mysql" do

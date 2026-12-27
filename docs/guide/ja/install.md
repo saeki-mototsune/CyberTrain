@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: 4893c7f3690c133fdd32ee2438e6ba737bce4654e44ff21d45a43b3668e0b990
+source_sha256: 20e37bcd52b70a5e72608137722ef41347c308927d4e11f6d4d699bfed5f8b54
 ---
 # インストール
 
@@ -45,7 +45,7 @@ cybertrain doctor
 - `cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]]
   [--database sqlite|mysql] [--skip-spin]` は NAME にアプリケーションを作成し、その中で `spin lock` と `./build/bin/gen` を実行します。必要なら先に Spinel をインストールします。CLI は `build/bin/gen` と `build/bin/db` を自分で実行し、前回のビルドの後でそのコンパイル元のファイルが変わったときだけ、先に spin にビルドさせます（`SPIN_DEBUG=1 spin build gen`。spin のデバッグモードです）。以下の生成を行うコマンドはどれもこの方法で生成します。`--database mysql` は SQLite ではなく MySQL 向けのアプリケーションを書き出します（[設定の「MySQL」](configuration.md#mysql)）。
 - `cybertrain generate scaffold NAME field:type ... [parent:references] [--any]`（エイリアスは `g scaffold`）は、カレントディレクトリのアプリケーションにリソースを追加します。`parent:references` のフィールドは `parent_id` カラムになり、`--any` は添付ファイルのフィールド（後述）に対するものです。
-- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]` は、そのアプリケーションにメールアドレスとパスワードによるサインインを追加します：users と sessions のテーブル、`User` と `Session` のモデル、`ApplicationController` が include する `Authentication` コンサーン、サインイン、サインアップ、パスワードリセット、アカウントのコントローラーとビュー、ルート、`require_admin` で保護されたジョブページ、`bin/<app>.rb` と `bin/db.rb` に必要なサブシステムの行、そしてテストです。`--invite-only` はサインアップのページを省き、`--confirmable` は新しいアカウントに、サインインの前にメールでアドレスを確認させます。もう一度実行したとき、変更されるファイルについては差分を表示するだけですが、`--force` を付けると上書きします（[認証](authentication.md)）。
+- パッケージ cybertrain-authentication にある `cybertrain generate authentication [--invite-only] [--confirmable] [--force]` は、アプリケーションにメールアドレスとパスワードによるサインインを追加します：users と sessions のテーブル、`User` と `Session` のモデル、`ApplicationController` が include する `Authentication` コンサーン、サインイン、サインアップ、パスワードリセット、アカウントのコントローラーとビュー、ルート、`require_admin` で保護されたジョブページ、`bin/<app>.rb` と `bin/db.rb` に必要なサブシステムの行、そしてテストです。`--invite-only` はサインアップのページを省き、`--confirmable` は新しいアカウントに、サインインの前にメールでアドレスを確認させます。もう一度実行したとき、変更されるファイルについては差分を表示するだけですが、`--force` を付けると上書きします（[認証](authentication.md)）。
 - パッケージ cybertrain-agent にある `cybertrain generate agent_tokens [--force]` は、`agent:` の付いたルートのアクションを、AI エージェントなどのプログラムが、トークンを発行したユーザーとして呼べるようにします：2 つのテーブルとそのモデル、ページ `/account/agent_tokens`、`agent_token` のタスク、テストです。先に `generate authentication` が必要です（[AI エージェントとほかのプログラム](agents.md)）。
 - `cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]` は、スキャフォールド済みのモデルにファイルアップロードを追加します：5 つのメタデータカラム、モデルのメソッドとコールバック、ダウンロードのアクション、ルート、フォームのフィールド、そしてテストです（[カバー画像を追加する](advanced-tutorial.md#attachments)を参照）。スキャフォールドのフィールド `cover:attachment` も同じことを行います。ダウンロードは `def show` の中のコードを実行しないので、独自のコードを持つ `show` は、空にするか、`--show-checks-nothing` でそのコードが誰も制限しないと示さない限り拒否されます。`show` が行うチェックは、先に `before_action` に移します。
 - `cybertrain generate helper NAME [--force]` は `app/helpers/NAME_helper.rb` とテストを追加します。このモジュールのメソッドは、`spin run gen` を実行すればどのテンプレートからも呼べます（[アプリケーションのヘルパー](template-language.md#application-helpers)）。
@@ -55,7 +55,7 @@ cybertrain doctor
 - `cybertrain generate task NAMESPACE [action ...] [--force]` は、アクションごとに空のタスクを一つ持つ `lib/tasks/NAMESPACE.rake` と、各タスクを実行するテストを追加します（[タスク](background-and-operations.md#tasks)）。
 - `cybertrain generate active_storage` は、`has_one_attached` と `has_many_attached` が読み書きする Rails の Active Storage のテーブルのマイグレーションを書きます（[添付ファイル](attachments.md#attached-files)）。
 - `cybertrain generate action_text` は、`has_rich_text` が読み書きする Rails の Action Text のテーブルのマイグレーションを書きます（[リッチテキスト](attachments.md#rich-text)）。
-- `cybertrain generate action_mailbox` は、Rails の Action Mailbox のテーブルのマイグレーションと `app/mailboxes/application_mailbox.rb` を書きます。生のメッセージはブロブなので、先に `generate active_storage` が必要です。`cybertrain generate mailbox NAME` は、`process` を持つメールボックス `app/mailboxes/NAME_mailbox.rb` を追加します（[メールの受信](external-services.md#receiving-e-mail)）。
+- パッケージ cybertrain-mailbox にある `cybertrain generate action_mailbox` は、Rails の Action Mailbox のテーブルのマイグレーションと `app/mailboxes/application_mailbox.rb` を書きます。生のメッセージはブロブなので、先に `generate active_storage` が必要です。同じパッケージの `cybertrain generate mailbox NAME` は、`process` を持つメールボックス `app/mailboxes/NAME_mailbox.rb` を追加します（[メールの受信](external-services.md#receiving-e-mail)）。
 - ほかの名前の `cybertrain generate NAME ...` は、アプリケーションのパッケージかインストールされた gem のジェネレータを実行します。`cybertrain generate --help` はすべてを一覧にします（[gem のジェネレータ](generator-gems.md)）。
 - `cybertrain db migrate` は生成を行い、未適用のマイグレーションを適用して、もう一度生成します（`./build/bin/gen; ./build/bin/db migrate; ./build/bin/gen`。それぞれ上と同じく先にビルドされます）。`cybertrain migration` もエイリアスとして残されています。
 - `cybertrain db COMMAND...` は生成の後に、その他のデータベースコマンドを実行します（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（実行後にもう一度生成します）、`schema`（マイグレーションを行わず、いまのデータベースから `db/schema.rb` を書き出します）、`schema:dump`、`create`。SQLite ではさらに `backup` と `vacuum`（[運用](background-and-operations.md#operations-backups-vacuum-health-check)）、`normalize`（[日時と `db normalize`](models.md#datetimes-and-db-normalize)）、MySQL では `drop`（[設定の「MySQL」](configuration.md#mysql)）。

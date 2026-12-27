@@ -342,6 +342,13 @@ what does not, join tables and non-integer keys among them, is in
 
 ### Signing users in
 
+Add the package cybertrain-authentication and run its generator:
+
+```shell terminal — the CyberTrain application's directory
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
+
 `cybertrain generate authentication` writes the sign-in, sign-up, password
 reset and account pages as code the application owns, in the shape of
 Rails 8's generator ([Authentication](authentication.md#generating-it)). Its
@@ -387,8 +394,8 @@ Each of these is a subsystem the application requires in `bin/<app>.rb`
 `has_one_attached`, `has_many_attached` and `has_rich_text` read and
 write Rails' Active Storage and Action Text tables, and the files Rails'
 disk or S3 service stored ([Attached files and rich text](attachments.md));
-Action Mailbox's mailboxes and relay ingress carry over on Rails' table
-([Receiving e-mail](external-services.md#receiving-e-mail)).
+Action Mailbox's mailboxes and relay ingress carry over on Rails' table, with
+the package cybertrain-mailbox ([Receiving e-mail](external-services.md#receiving-e-mail)).
 
 ### Tests
 

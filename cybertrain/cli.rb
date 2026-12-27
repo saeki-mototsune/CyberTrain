@@ -6,8 +6,6 @@
 #   cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]
 #   cybertrain generate active_storage
 #   cybertrain generate action_text
-#   cybertrain generate action_mailbox | generate mailbox NAME
-#   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
 #   cybertrain generate helper NAME [--force] | generate component NAME [attr[:type]...] [--force]
 #   cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]
 #   cybertrain generate mailer NAME [action ...] [--force]
@@ -36,11 +34,9 @@ require "cybertrain/crypto"
 require "cybertrain/cli/templates"
 require "cybertrain/cli/new_app"
 require "cybertrain/cli/scaffold"
-require "cybertrain/cli/authentication"
 require "cybertrain/cli/attachment"
 require "cybertrain/cli/active_storage"
 require "cybertrain/cli/action_text"
-require "cybertrain/cli/action_mailbox"
 require "cybertrain/cli/helper"
 require "cybertrain/cli/component"
 require "cybertrain/cli/job"
@@ -105,37 +101,6 @@ module Cybertrain
             Write the migration of Rails' Action Text table, which
             has_rich_text reads and writes. The editor is the application's:
             cybertrain importmap pin trix.
-        cybertrain generate action_mailbox
-            Write the migration of Rails' Action Mailbox table and
-            app/mailboxes/application_mailbox.rb (needs generate
-            active_storage: the raw messages are blobs).
-        cybertrain generate mailbox NAME
-            Write app/mailboxes/NAME_mailbox.rb, a mailbox with process.
-        cybertrain generate authentication [--invite-only] [--confirmable] [--force]
-            Add email-and-password sign-in to the application in the current
-            directory: users and sessions tables, User and Session models,
-            the Authentication concern (included into ApplicationController),
-            SessionsController and RegistrationsController with their views
-            (their texts in the bundled en and ja dictionaries), the routes,
-            the jobs page behind require_admin, and tests. `./NAME user
-            EMAIL` creates a user (password from stdin), `./NAME user:admin
-            EMAIL` makes one an admin, `user:unadmin EMAIL` takes it back
-            (lib/tasks/user.rake).
-            --invite-only: no sign-up page. The first user is created with
-            the user command, or at /setup, which answers only to this
-            machine, only with the one-time token the server's boot warning
-            prints, and only while no user exists (NAME_SETUP_OPEN=1 lifts
-            the address check).
-            --confirmable: a new account confirms its address by mail
-            before it can sign in (a form sends the link again), and a new
-            address on the account page takes effect once its own link is
-            opened. Users the user command or /setup creates are confirmed.
-            Run again over an application generated before (by 0.4, or
-            without --confirmable), it writes the missing files and a
-            migration with the missing columns, and prints a diff for each
-            file it would change, to apply by hand (patch -p1 applies them).
-            --force: overwrite those files instead (and replace 0.4's
-            authentication block in ApplicationController, unless edited).
         cybertrain generate helper NAME [--force]
             Add app/helpers/NAME_helper.rb (an empty module NameHelper, which
             `spin run gen` makes callable from every template) and a test.
@@ -360,8 +325,8 @@ module Cybertrain
 
     # The command's own generators (run_generate's): exe/cybertrain looks
     # for any other name in the installed gems (GeneratorGems). And what `generate --help` prints of them.
-    GENERATOR_NAMES = ["scaffold", "attachment", "active_storage", "action_text", "action_mailbox", "mailbox",
-                       "authentication", "helper", "component", "job", "mailer", "task"].freeze
+    GENERATOR_NAMES = ["scaffold", "attachment", "active_storage", "action_text", "helper", "component",
+                       "job", "mailer", "task"].freeze
 
     GENERATE_HELP = <<~TEXT
       usage: cybertrain generate NAME ...   (cybertrain help has each one's arguments)
@@ -370,9 +335,6 @@ module Cybertrain
         attachment      an uploaded file on a model
         active_storage  the tables of has_one_attached and has_many_attached
         action_text     the table of has_rich_text
-        action_mailbox  the table and ApplicationMailbox for incoming mail
-        mailbox         a mailbox
-        authentication  sign-in, sign-up, password reset, account
         helper          a helper module
         component       a view component
         job             a background job
@@ -847,36 +809,6 @@ module Cybertrain
         puts "next:"
         puts "  cybertrain db migrate  # then has_rich_text in a model"
         puts "  cybertrain importmap pin trix  # the editor, for f.rich_text_area"
-      when "action_mailbox"
-        raise InvalidArgument, "usage: cybertrain generate action_mailbox" unless argv.size == 2
-
-        ActionMailbox.generate(".")
-        puts ""
-        puts "next:"
-        puts "  cybertrain generate active_storage  # unless done: the raw messages are blobs"
-        puts "  cybertrain db migrate"
-        puts "  cybertrain generate mailbox NAME    # then routing in app/mailboxes/application_mailbox.rb"
-      when "mailbox"
-        raise InvalidArgument, "usage: cybertrain generate mailbox NAME" unless argv.size == 3
-
-        begin
-          ActionMailbox.generate_mailbox(".", argv[2])
-        rescue ArgumentError => e
-          raise InvalidArgument, e.message
-        end
-        puts ""
-        puts "next:"
-        puts "  routing ... => :#{argv[2].downcase}  # in app/mailboxes/application_mailbox.rb"
-      when "authentication"
-        args = without_flag(without_flag(without_flag(argv[2, argv.size - 2], "--invite-only"), "--confirmable"), "--force")
-        unless args.empty?
-          raise InvalidArgument, "usage: cybertrain generate authentication [--invite-only] [--confirmable] [--force]"
-        end
-
-        invite_only = argv.include?("--invite-only")
-        confirmable = argv.include?("--confirmable")
-        result = Authentication.generate_with_result(".", invite_only, confirmable, argv.include?("--force"))
-        report_authentication(result, invite_only, confirmable)
       when "helper"
         args = without_flag(argv[2, argv.size - 2], "--force")
         raise InvalidArgument, "usage: cybertrain generate helper NAME [--force]" unless args.size == 1
@@ -927,47 +859,11 @@ module Cybertrain
           raise InvalidArgument, "#{in_package}, and the cybertrain that `gem install cybertrain` installs"
         end
 
-        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, " \
+        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate helper`, " \
                                "`generate component`, `generate job`, `generate mailer` and `generate task` are supported here " \
                                "(a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)"
       end
       0
-    end
-
-    # What `generate authentication` prints after its files: the diffs it
-    # did not apply, the next steps, and the diffs' warnings once more.
-    def self.report_authentication(result, invite_only, confirmable)
-      result.manual.each { |diff| puts diff }
-      puts ""
-      puts "next:"
-      puts "  cybertrain db migrate"
-      if invite_only
-        app = Build.app_name(".")
-        puts "  cybertrain server      # then open the /setup?token=... link it prints, on this machine (or: spin run #{app} -- user EMAIL)"
-      else
-        puts "  cybertrain server      # then open /sign_up"
-      end
-      puts "  cybertrain test        # test/controllers/sessions_controller_test.rb and the other authentication tests among the others"
-      base_url_env = Authentication.base_url_env(Build.app_name("."))
-      mails = confirmable ? "password reset and confirmation mails" : "password reset mails"
-      puts "  # #{mails}: set #{base_url_env} and CYBERTRAIN_SMTP_* (config/app.rb, Cybertrain::Config)"
-      unless result.manual.empty?
-        # The warnings above a diff (with --confirmable, what the sessions
-        # and registrations controllers leave out until theirs is
-        # applied), once more at the end.
-        result.manual.each do |diff|
-          lines = diff.lines
-          next if lines.size < 2 || !lines[1].start_with?("IMPORTANT: ")
-
-          path = lines[0].delete_prefix("manual  ")
-          path = path[0, path.index(":").to_i].to_s
-          puts "IMPORTANT: #{path}: #{lines[1].strip.delete_prefix("IMPORTANT: ")}"
-        end
-        puts ""
-        puts "next: apply the diffs above, or re-run with --force for files you never edited"
-        puts "  # the app may not build until these diffs are applied: the files written now need them"
-      end
-      nil
     end
   end
 end

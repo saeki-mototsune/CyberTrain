@@ -128,7 +128,7 @@ test "a declaration gen refuses: gen's words, at its line, once" do
 end
 
 test "what a package adds to gen and is not there: the package and the command, once" do
-  add = "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)"
+  add = "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)"
   needs = "needs require \"cybertrain/generator/agent\" in bin/gen.rb, from the package cybertrain-agent #{add}"
   without = PACKAGES.reject { |flag| File.file?(File.join(flag.delete_prefix("-I"), "cybertrain/generator/agent.rb")) }
   # The route needs it, and no line of bin/gen.rb has it.
@@ -137,6 +137,22 @@ test "what a package adds to gen and is not there: the package and the command, 
   status, out, err = check(routed, "--freshness", packages: without)
   assert_equal [1, "", 1], [status, err, out.scan("cybertrain spin add").size]
   assert_includes out, "config/routes.rb:1:1: error: agent: #{needs} [gen-refused]\n"
+
+  # A mailbox needs another package's, and a job that names an error of it.
+  add_mailbox = "(cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)"
+  mailbox = "needs require \"cybertrain/generator/mailbox\" in bin/gen.rb, from the package cybertrain-mailbox #{add_mailbox}"
+  mailed = copy("chat")
+  edit(mailed, "app/mailboxes/application_mailbox.rb") { "class ApplicationMailbox < Cybertrain::Mailbox::Base\nend\n" }
+  status, out, err = check(mailed, "--freshness", packages: without)
+  assert_equal [1, "", 1], [status, err, out.scan("cybertrain spin add").size]
+  assert_includes out, "bin/gen.rb:1:1: error: app/mailboxes: #{mailbox} [gen-refused]\n"
+  FileUtils.rm_r(File.join(mailed, "app/mailboxes"))
+  edit(mailed, "app/jobs/late_job.rb") do
+    "class LateJob < Cybertrain::Job::Base\n  retry_on Cybertrain::InboundMail::TooLarge\n\n  def perform(args)\n  end\nend\n"
+  end
+  status, out, err = check(mailed, "--freshness", packages: without)
+  assert_equal [1, "", 1], [status, err, out.scan("cybertrain spin add").size]
+  assert_includes out, "app/jobs/late_job.rb:1:1: error: Cybertrain::InboundMail::TooLarge #{mailbox} [gen-refused]\n"
 
   # The line is there and the package is not.
   lined = copy("chat")

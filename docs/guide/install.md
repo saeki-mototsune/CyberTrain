@@ -99,10 +99,10 @@ from there, from `cybertrain new` to `cybertrain build`.
   (alias `g scaffold`) adds a resource to the application in the current
   directory; a `parent:references` field is the `parent_id` column, and
   `--any` goes with an attachment field (below).
-- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`
-  adds email-and-password sign-in to it: users and sessions tables, `User`
-  and `Session` models, the `Authentication` concern that
-  `ApplicationController` includes, the sign-in, sign-up, password-reset and
+- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`,
+  from the package cybertrain-authentication, adds email-and-password sign-in
+  to the application: users and sessions tables, `User` and `Session` models,
+  the `Authentication` concern that `ApplicationController` includes, the sign-in, sign-up, password-reset and
   account controllers and views, the routes, the jobs page behind
   `require_admin`, the subsystem lines it needs in `bin/<app>.rb` and
   `bin/db.rb`, and tests. `--invite-only` leaves the sign-up page out,
@@ -151,11 +151,12 @@ from there, from `cybertrain new` to `cybertrain build`.
 - `cybertrain generate action_text` writes the migration of Rails' Action
   Text table, which `has_rich_text` reads and writes
   ([Rich text](attachments.md#rich-text)).
-- `cybertrain generate action_mailbox` writes the migration of Rails' Action
+- `cybertrain generate action_mailbox`, from the package cybertrain-mailbox,
+  writes the migration of Rails' Action
   Mailbox table and `app/mailboxes/application_mailbox.rb`; it needs
   `generate active_storage` first, for the raw messages are blobs.
-  `cybertrain generate mailbox NAME` adds `app/mailboxes/NAME_mailbox.rb`, a
-  mailbox with `process` ([Receiving e-mail](external-services.md#receiving-e-mail)).
+  `cybertrain generate mailbox NAME`, from the same package, adds
+  `app/mailboxes/NAME_mailbox.rb`, a mailbox with `process` ([Receiving e-mail](external-services.md#receiving-e-mail)).
 - `cybertrain generate NAME ...` with any other name runs a generator of
   one of the application's packages or of an installed gem, and `cybertrain
   generate --help` lists them all

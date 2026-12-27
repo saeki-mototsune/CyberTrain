@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 3a7c6d36d19f6706a83c392ac4b5fbb6fd291de0b25fc359033a034ea685433e
+source_sha256: 91bc21490fafca3d82122b3422e35840eb660f5569c400223b2e0efae8703f79
 ---
 # Обновление
 
@@ -110,7 +110,13 @@ git diff gen/
 
 ## Запустите генераторы ещё раз
 
-Код, который генератор записал в `app/`, `config/` и `test/`, принадлежит приложению, и `spin run gen` его не трогает. Генератор, который умеет привести такой код в актуальное состояние, запускают в приложении ещё раз. Сегодня это `generate authentication` — в приложении, где он использован:
+Код, который генератор записал в `app/`, `config/` и `test/`, принадлежит приложению, и `spin run gen` его не трогает. Генератор, который умеет привести такой код в актуальное состояние, запускают в приложении ещё раз. Сегодня это `generate authentication` — в приложении, где он использован. Этот генератор находится в пакете cybertrain-authentication; если пакета в приложении ещё нет, сначала добавьте его:
+
+```shell терминал — каталог приложения
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+Затем запустите генератор:
 
 ```shell терминал — каталог приложения
 cybertrain generate authentication > authentication.upgrade 2>&1
@@ -215,7 +221,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml (фрагмент)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
 ```
 
 затем его строку в `bin/gen.rb`, под `require "cybertrain/generator"`:
@@ -231,6 +237,43 @@ require "cybertrain/agent"
 ```
 
 Чтобы отказаться от этого доступа, уберите из маршрутов все `agent:` и запустите `spin run gen`: он удалит `gen/agent.rb`, даже если строки в `bin/gen.rb` уже нет. Модели токенов называют `Cybertrain::Agent`, поэтому, пока они есть в приложении, оставьте пакет и его строки. Строку в `bin/gen.rb` убирайте раньше пакета.
+
+### С 0.6.1: приём почты
+
+**Приём почты теперь — пакет cybertrain-mailbox** ([Получение электронной почты](external-services.md#receiving-e-mail)): `Cybertrain::Mailbox`, `Cybertrain::InboundMail`, relay ingress, хелперы `receive_inbound_email_from_mail` и `receive_inbound_email_from_source`, а также `cybertrain generate action_mailbox` и `generate mailbox`. Ваши mailbox и их тесты, таблица и письма в ней, путь и пароль ingress остаются как есть. В приложении, которое только отправляет почту, ничего менять не нужно.
+
+`cybertrain update` переводит приложение, которое принимает почту, и печатает, что добавил и где нашёл первое использование: файл Ruby в `app/mailboxes`, `require` файла `cybertrain/mailbox` или `cybertrain/inbound_mail` либо имя `Cybertrain::InboundMail::TooLarge` или `Cybertrain::Mailbox::RoutingError`, например в `retry_on` задачи. Вручную добавьте пакет в `spin.toml` до `cybertrain spin lock`:
+
+```toml spin.toml (фрагмент)
+[dependencies]
+cybertrain-mailbox = { git = "https://github.com/saeki-mototsune/cybertrain-mailbox", ref = "v0.1.0" }
+```
+
+и его строку в `bin/gen.rb`, под `require "cybertrain/generator"`:
+
+```ruby bin/gen.rb (фрагмент)
+require "cybertrain/generator/mailbox"
+```
+
+<!-- list: points -->
+- В `bin/<app>.rb` и `bin/db.rb` новая строка не нужна: `cybertrain/mailbox`, как и раньше, подключает `gen/app.rb`.
+- Пока в `bin/gen.rb` нет этой строки, `spin run gen` останавливается на файле Ruby в `app/mailboxes` или на имени ошибки в `retry_on` или `discard_on` задачи, печатает команду, которая добавляет пакет, и ничего не записывает. Один лишь `require` его не останавливает, но для сборки пакет нужен.
+- В `gen/app.rb` строки `app/mailboxes` теперь стоят после строк `app/controllers`, а не перед ними. `gen/mailboxes.rb` остался прежним. Контроллер может называть mailbox в своих методах, но больше не в теле класса.
+- Чтобы перестать принимать почту, удалите `app/mailboxes` с тестами и остальные использования, перечисленные выше, и запустите `spin run gen`: он удалит `gen/mailboxes.rb`, даже если строки в `bin/gen.rb` уже нет. Строку в `bin/gen.rb` убирайте раньше пакета. Таблица и исходные письма остаются в базе данных, пока вы их не удалите.
+
+### С 0.6.1: аутентификация
+
+**`cybertrain generate authentication` теперь — пакет cybertrain-authentication** ([Генерация](authentication.md#generating-it)). В приложении, где аутентификация уже есть, ничего менять не нужно: сгенерированный код принадлежит ему, а всё, что этот код вызывает, по-прежнему во фреймворке. Поэтому `cybertrain update` ничего для неё не добавляет.
+
+Прежде чем запускать генератор, в первый раз или повторно (с `--force`, с `--confirmable` или для перехода с 0.4), добавьте пакет:
+
+```shell терминал — каталог приложения
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+<!-- list: points -->
+- Параметры прежние. Без пакета команда печатает строку, показанную выше, завершается с кодом 1 и ничего не записывает.
+- Команда, которую собирает `spin install`, больше не генерирует аутентификацию: она не может запустить генератор из пакета. Используйте `cybertrain`, который устанавливает `gem install cybertrain`.
 
 ### С 0.6.1: тесты
 
@@ -759,7 +802,7 @@ StandardError` тоже его принимает, как принимает л�
 
 Запустите `cybertrain generate authentication` ещё раз в приложении, сгенерированном 0.4 ([Запустите генераторы ещё раз](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](../../test/fixtures/auth_04_app.upgrade.diff) — полный вывод для приложения с регистрацией, сгенерированного 0.4.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) — полный вывод для приложения с регистрацией, сгенерированного 0.4.
 
 <!-- list: points -->
 - Блок 0.4 в `ApplicationController` становится строкой `include Authentication`. `--force` заменяет его, только если он ровно такой, каким его написал 0.4.

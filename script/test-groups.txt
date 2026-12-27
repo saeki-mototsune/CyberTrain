@@ -24,11 +24,8 @@ callers_fixes.rb 5
 cast_input.rb 1
 cast_types.rb 2
 cli_attachment.rb 9
-cli_authentication.rb 6
-cli_authentication_upgrade.rb 6
 cli_build.rb 1
 cli_framework_version.rb 6
-cli_generate_action_mailbox.rb 7
 cli_generate_action_text.rb 6
 cli_generate_active_storage.rb 6
 cli_generate_component.rb 6
@@ -41,6 +38,7 @@ cli_new_mysql.rb 6
 cli_packages.rb 6
 cli_scaffold.rb 6
 cli_scaffold_views.rb 9
+cli_source_edit.rb 6
 cli_static_toolchain.rb 6
 cli_test_command.rb 6
 cli_tool_binary.rb 7
@@ -190,7 +188,6 @@ i18n.rb 1
 i18n_models.rb 6
 i18n_views.rb 5
 idle_exit.rb 1
-inbound_mail.rb 1
 includes.rb 5
 inflector.rb 1
 integration_m1.rb 9
@@ -216,7 +213,6 @@ logger_tls.rb 1
 mail_attachments.rb 3
 mail_log.rb 3
 mail_message.rb 9
-mailbox.rb 3
 mailer.rb 5
 mailer_classes.rb 9
 mailer_extras.rb 3

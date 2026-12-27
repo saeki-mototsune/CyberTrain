@@ -27,10 +27,19 @@ def cybertrain(dir, *args)
   raise "cybertrain #{args.join(" ")} failed: #{out}" unless status.success?
 end
 
-# A new application, these generators run in it.
+# The package whose generator writes the sign-in, at the commit the blog's
+# spin.lock pins (script/test-cruby puts it on the load path): the
+# applications depend on it by path.
+AUTHENTICATION = $LOAD_PATH.map(&:to_s).find do |path|
+  File.file?(File.join(path, "cybertrain/generators/authentication_generator.rb"))
+end
+raise "cybertrain-authentication is not on the load path (script/test-cruby puts it there)" if AUTHENTICATION.nil?
+
+# A new application that depends on that package, these generators run in it.
 def generated(name, *generators)
   cybertrain(WORK, "new", name, "--path", CheckApp::REPO, "--skip-spin")
   dir = File.join(WORK, name)
+  File.write(File.join(dir, "spin.toml"), "cybertrain-authentication = { path = \"#{File.expand_path(AUTHENTICATION)}\" }\n", mode: "a")
   generators.each { |words| cybertrain(dir, "generate", *words.split) }
   CheckApp::Copy.new(dir)
 end
@@ -39,8 +48,7 @@ test "a new application, with one of everything" do
   assert_equal [], generated("empty").findings
   app = generated("shop", "authentication --confirmable", "scaffold Product name:string price:integer",
                   "scaffold Review body:text product:references photo:attachment", "mailer UserMailer welcome",
-                  "component Card title", "helper prices", "job sweep", "task sweep", "active_storage", "action_text",
-                  "action_mailbox", "mailbox orders")
+                  "component Card title", "helper prices", "job sweep", "task sweep", "active_storage", "action_text")
   assert File.file?(app.path("app/views/reviews/_form.html.erb"))
   assert_equal [], app.findings
   # Its tables, which say what its records have, are there once it is migrated.

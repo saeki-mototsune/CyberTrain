@@ -555,8 +555,9 @@ An application made for SQLite moves by changing the line in both files
 
 - with authentication, by running `cybertrain generate authentication`
   again with the flags it was generated with (`--invite-only`,
-  `--confirmable`) and `--force`. It rewrites the files whose MySQL form
-  differs: `lib/tasks/user.rake` and
+  `--confirmable`) and `--force`, after adding its package if the application
+  does not have it ([Generating it](authentication.md#generating-it)). It
+  rewrites the files whose MySQL form differs: `lib/tasks/user.rake` and
   `test/integration/first_run_test.rb` (they connect to `database_url`, not
   `database_path`), `app/models/user.rb` (the lockout UPDATE, in MySQL's
   order of assignment, and with `--confirmable` the confirmation's

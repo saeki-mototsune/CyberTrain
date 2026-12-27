@@ -1,5 +1,5 @@
 ---
-source_sha256: e28fae1f7f296e32ad1c29efc1db24df18ec827cab4c3c450578207ba2a7a219
+source_sha256: 2ca1291415f7eac7a072d35a798321243e5e4d8a7cdd619fa6a1db8f6249a460
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -355,7 +355,10 @@ $ curl http://127.0.0.1:3000/articles.json
 > [!WHY]
 > 到目前为止，任何人都能编辑或删除文章。和 Rails 8 的 `bin/rails generate authentication` 一样，一条命令就能加上用邮箱和密码登录的功能，而且写成归应用所有的代码，而不是作为引擎安装。
 
+生成器来自软件包 cybertrain-authentication。添加它，然后运行：
+
 ```shell 终端 — blog/
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
 cybertrain generate authentication
 cybertrain db migrate    # 创建 users 和 sessions 表
 ```

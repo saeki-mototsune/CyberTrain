@@ -14,9 +14,10 @@
 #                    ci.yml's framework-tests job does
 #   e2e              the generated applications and the example end to
 #                    end, one leg per runner, as ci.yml's e2e job does: the
-#                    authentication variants and upgrades, the generators'
-#                    tests, `cybertrain test`, and examples/blog
-#                    regenerating clean and passing its tests
+#                    sign-up authentication of the package
+#                    cybertrain-authentication, the generators' tests,
+#                    `cybertrain test`, and examples/blog regenerating
+#                    clean and passing its tests
 #   macos-tests      when the input `macos` is set (macOS runners are
 #   macos-e2e        scarce): the programs ci.yml's framework-tests-macos
 #                    runs, in two shards, and the sign-up variant, as its

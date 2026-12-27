@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: a7c45d0f6af87554f8fec5414b3235051ce84f8b588571da7b9532d44423b8af
+source_sha256: 2e807bcdaaea718ba105e1ca6864822327223b7285c9dd08b6152c33c603cadd
 ---
 # 工作原理
 
@@ -47,7 +47,7 @@ gen 把应用的文件当作文本读取，从不运行它们。它在每个文�
 | `app/components/**/*.rb` | 类定义行（直接继承 `Cybertrain::Component` 或 `ApplicationComponent`）、公开的 `def`、`initialize` 的关键字和 `@x =` | 参数列表能 |
 | `app/jobs/**/*.rb` | `retry_on`、`discard_on`、`limits_concurrency` | 不能 |
 | `app/mailers/**/*.rb` | `default from:`、`layout`、公开的 `def` 和 `@x =` | 不能 |
-| `app/mailboxes/**/*.rb` | 顶层类中缩进两个空格的 `routing`、`before_processing`、`after_processing` | 不能 |
+| `app/mailboxes/**/*.rb`（使用软件包 [cybertrain-mailbox](external-services.md#receiving-e-mail) 时） | 顶层类中缩进两个空格的 `routing`、`before_processing`、`after_processing` | 不能 |
 
 声明这样书写：
 
@@ -109,7 +109,7 @@ Spinel 会分析程序 require 的每个文件，而这种对整个程序的分�
 
 每一行都写在 `require "cybertrain/core"` 之后（`cybertrain/jobs` 和 `cybertrain/feeds` 会自己加载核心，其他行不会），行的顺序无关紧要：框架按自己的固定顺序启动和停止各子系统。在一个用脚手架生成的应用上，只用核心时编译 4,085 个方法而不是 5,301 个，分析用 95 秒而不是 148 秒；完整构建用 183 秒而不是 261 秒，修改一次控制器约 114 秒而不是约 172 秒（[docs/performance-next.md](../performance-next.md)）。较大的数字是 `require "cybertrain"` 还加载流时测得的。
 
-`cybertrain new` 在 `bin/<app>.rb` 和 `bin/db.rb`（它加载 `config/app.rb`，所以需要相同的行）中写入 `require "cybertrain/core"`，并在它下面为每个子系统写一行注释掉的 require：在两个文件中取消注释你用到的行，想让某个子系统不参与构建时再把它注释掉。`cybertrain generate job` 在两者中取消注释 `require "cybertrain/jobs"`，`generate mailer` 取消注释 `cybertrain/mailer` 和 `cybertrain/mailer/later`，`generate authentication` 取消注释其代码用到的四行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`：作业页面、用 `deliver_later` 发送的邮件、有速率限制的登录）；软件包 cybertrain-hotwire 自带的 `generate hotwire` 取消注释 `cybertrain/streams`，cybertrain-agent 自带的 `generate agent_tokens` 取消注释 `cybertrain/agent`；其余的行由你自己取消注释。如果文件里没有这些注释行（0.7.0 之前创建的应用），生成器会添加所需的行。用 `cybertrain new --database=mysql` 创建的应用改为 require `cybertrain/mysql`，它会加载框架的所有子系统，所以只有 `generate hotwire` 和 `generate agent_tokens` 会向它添加一行（[配置中的“MySQL”](configuration.md#mysql)）。`bin/<app>.rb` 中有 `require "cybertrain"` 的应用加载的内容相同；把这一行换成核心加上用到的行，构建就会变快。
+`cybertrain new` 在 `bin/<app>.rb` 和 `bin/db.rb`（它加载 `config/app.rb`，所以需要相同的行）中写入 `require "cybertrain/core"`，并在它下面为每个子系统写一行注释掉的 require：在两个文件中取消注释你用到的行，想让某个子系统不参与构建时再把它注释掉。`cybertrain generate job` 在两者中取消注释 `require "cybertrain/jobs"`，`generate mailer` 取消注释 `cybertrain/mailer` 和 `cybertrain/mailer/later`，软件包 cybertrain-authentication 自带的 `generate authentication` 取消注释其代码用到的四行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`：作业页面、用 `deliver_later` 发送的邮件、有速率限制的登录）；软件包 cybertrain-hotwire 自带的 `generate hotwire` 取消注释 `cybertrain/streams`，cybertrain-agent 自带的 `generate agent_tokens` 取消注释 `cybertrain/agent`；其余的行由你自己取消注释。如果文件里没有这些注释行（0.7.0 之前创建的应用），生成器会添加所需的行。用 `cybertrain new --database=mysql` 创建的应用改为 require `cybertrain/mysql`，它会加载框架的所有子系统，所以只有 `generate hotwire` 和 `generate agent_tokens` 会向它添加一行（[配置中的“MySQL”](configuration.md#mysql)）。`bin/<app>.rb` 中有 `require "cybertrain"` 的应用加载的内容相同；把这一行换成核心加上用到的行，构建就会变快。
 
 `cybertrain/net/tls` 是 `HttpClient` 和 `WebSocket` 的 TLS 层，它不在这张表里，也没有哪个生成器会添加它。`require "cybertrain"` 会加载它；基于 `cybertrain/core` 的应用如果打开 `https://` 或 `wss://` 的 URL，就要自己把这一行加到 `bin/<app>.rb` 中（邮件发送器不需要它）（[发送电子邮件](external-services.md#sending-e-mail)）。
 
@@ -117,7 +117,7 @@ Spinel 会分析程序 require 的每个文件，而这种对整个程序的分�
 
 <!-- list: points -->
 - 引用了缺失子系统的 Ruby 代码（`ReportJob.perform_later`、`Cybertrain::Stream.broadcast_append_to`、`Cybertrain::Mailer.deliver`）可以编译，执行到时抛出 `NameError`；编译器还会打印 `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)`。两者都会指出常量，上表给出对应的行。
-- 调用子系统辅助方法的视图会让 `spin run gen`（以及 `spin run gen -- --check`）以退出状态 1 停止：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`。如果模板仍被渲染，会抛出 `undefined helper 'turbo_stream_from'`。控制器中的 `rate_limit` 行缺少 `cybertrain/rate_limit` 时，也会同样让 gen 停止；带 `agent:` 的路由在 `bin/gen.rb` 缺少软件包的那一行时也是如此（[gen 拒绝什么](agents.md#what-gen-refuses)）。
+- 调用子系统辅助方法的视图会让 `spin run gen`（以及 `spin run gen -- --check`）以退出状态 1 停止：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`。如果模板仍被渲染，会抛出 `undefined helper 'turbo_stream_from'`。控制器中的 `rate_limit` 行缺少 `cybertrain/rate_limit` 时，也会同样让 gen 停止；`bin/gen.rb` 缺少相应软件包的那一行时，带 `agent:` 的路由（[gen 拒绝什么](agents.md#what-gen-refuses)）和 mailbox（[接收电子邮件](external-services.md#receiving-e-mail)）也是如此。
 - `./<app> worker`、`./<app> jobs` 和 `./<app> feeds` 会打印例如 `the worker role needs require "cybertrain/jobs" in bin/<app>.rb`，并以 1 退出。
 - `/up` 只报告已加载的部分：没有作业就不检查 worker 是否停滞，没有 feed 就不检查 feed 是否停滞。
 - 设置了 DSN 却没有遥测发送器的那一行，会拒绝启动：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。错误报告器本身、它的订阅者以及日志的请求 ID 都在核心中。
@@ -319,12 +319,12 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | Propshaft、importmap-rails | 相同的目录布局（`app/assets`、`app/javascript`、`vendor/javascript`、`config/importmap.rb`），由 `spin run gen` 加上摘要写入 `public/assets/`；用 `cybertrain importmap pin [--download]` 代替 `bin/importmap pin`，不内置 Turbo（[资源](assets.md)） |
 | Rails 的 i18n、rails-i18n 的词典、`I18n.t`、`t(".title")` | 相同的 API 和键，捆绑英语和日语；`config/locales/*.yml` 由 `spin run gen` 从一个 YAML 子集（没有锚点、别名或标签）编译进程序，列表通过 `I18n.translate_list` 获取（[国际化](i18n.md)） |
 | Action Cable、`turbo_stream_from`、`broadcast_append_to` | 相同的辅助方法名称，位于软件包 cybertrain-hotwire 中，基于签名的流，从应用数据库中的一张表通过 Server-Sent Events 或 WebSocket 投递；没有频道类（[实时](realtime.md)） |
-| `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` 写出同样的结构，外加一个注册页面，模型也可以自己声明 `has_secure_password`（[密码与签名令牌](models.md#passwords-and-signed-tokens)）；密码使用 PBKDF2-HMAC-SHA256（Rails 写入的 bcrypt 摘要可以校验，并在登录时被替换）；密码重置、确认、锁定和保持登录也会像 Devise 所增加的那样一并生成（[认证](authentication.md)） |
+| `bin/rails generate authentication`、`has_secure_password` + bcrypt | 软件包 cybertrain-authentication 的 `cybertrain generate authentication` 写出同样的结构，外加一个注册页面，模型也可以自己声明 `has_secure_password`（[密码与签名令牌](models.md#passwords-and-signed-tokens)）；密码使用 PBKDF2-HMAC-SHA256（Rails 写入的 bcrypt 摘要可以校验，并在登录时被替换）；密码重置、确认、锁定和保持登录也会像 Devise 所增加的那样一并生成（[认证](authentication.md)） |
 | Active Storage、`has_one_attached :cover` | 基于 Rails 的表和磁盘布局的 `has_one_attached` / `has_many_attached`，存储在磁盘或兼容 S3 的存储桶中，有 `variant` 和直接上传（[附加文件](attachments.md#attached-files)、[图像变体](attachments.md#image-variants)、[直接上传](attachments.md#direct-uploads)）；或者由 `cybertrain generate attachment` 写出五个 `cover_*` 列和归应用所有的模型方法，由 `send_blob` 提供（[添加封面图片](advanced-tutorial.md#attachments)） |
 | Action Text、`has_rich_text :content` | 基于 Rails 的 `action_text_rich_texts` 表的 `has_rich_text`，配合 `f.rich_text_area` 和来自 import map 的 Trix，显示时清理；没有嵌入附件（[富文本](attachments.md#rich-text)） |
 | `Net::HTTP`、Faraday | 用于 webhook 和 API 的 `Cybertrain::HttpClient`：每次等待都有上限，默认拒绝非公网目标，只在要求时跟随重定向，支持流式和 gzip 响应，带有 Server-Sent Events 解析器，只在要求时使用 keep-alive（参见[出站 HTTP](external-services.md#outbound-http)）；`Net::HTTP` 也能编译，但不限制整个请求的时间 |
 | Action Mailer（`deliver_later`、邮件程序类、视图） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` 通过 SMTP 发送纯文本，或带有从局部模板渲染的 HTML 部分（`Views.render_mail`）的 `multipart/alternative`（STARTTLS、隐式 TLS，或明文，明文不会向非环回地址发送凭据；AUTH PLAIN；每次等待都有上限）；`Mailer.deliver_later` 从一个内置作业发送；邮件程序类（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、视图 `user_mailer/welcome.html.erb` 和 `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）通过 `gen/mailers.rb` 工作，动作在被调用时运行并渲染，而不是在作业中；方法返回 `Cybertrain::MailMessage` 的模块同样可用，生成的 `PasswordsMailer` 就是如此；有附件和内嵌附件（`multipart/mixed`、`multipart/related`）；支持 `cc:`、`bcc:`、`reply_to:`、显示名称、拦截器和预览（参见[邮件程序类](external-services.md#mailer-classes)和[Cc、Bcc、显示名称、拦截器与预览](external-services.md#cc-bcc-display-names-interceptors-and-previews)） |
-| Action Mailbox（`routing`、mailbox、relay ingress） | `class ApplicationMailbox < Cybertrain::Mailbox::Base`，支持 Regexp、String 和 `all:` 路由，mailbox 有 `process`、`before_processing` / `after_processing` 和 `bounce_with`，使用 Rails 的 relay ingress 和表；没有 lambda 路由、各服务的 ingress 和 incineration（[接收电子邮件](external-services.md#receiving-e-mail)） |
+| Action Mailbox（`routing`、mailbox、relay ingress） | `class ApplicationMailbox < Cybertrain::Mailbox::Base`，支持 Regexp、String 和 `all:` 路由，mailbox 有 `process`、`before_processing` / `after_processing` 和 `bounce_with`，使用 Rails 的 relay ingress 和表；没有 lambda 路由、各服务的 ingress 和 incineration；来自软件包 cybertrain-mailbox（[接收电子邮件](external-services.md#receiving-e-mail)） |
 | Active Job、`perform_later`、`solid_queue`、周期性任务、Mission Control | `app/jobs` 中的作业类（`< Cybertrain::Job::Base`，`perform(args)` 接收由 JSON 值组成的 Hash，`perform_later`、`retry_on`、`discard_on`、带键的 `limits_concurrency`），`Job.handle(kind)` 作为简短形式；带时区和保存在数据库中的时间表的 `Scheduler.every` 与 `Scheduler.cron`；作业页面（路由中的 `jobs_page`）和 `./<app> jobs`；每个进程 `job_threads` 个线程，在服务器或 `./<app> worker` 进程中运行，至少投递一次（[后台任务](background-and-operations.md#background-work)） |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | 应用数据库中的 `Cybertrain::Cache.fetch`，选项相同；值是 String，其他类型用 `fetch_hash`、`fetch_array` 和 `fetch_int`；没有内存或 Redis 存储（[缓存存储](background-and-operations.md#the-cache-store)） |
 | ActionCable 客户端、faye-websocket、websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` 在服务器运行期间保持订阅连接（重连、ping、静默检测）；`WebSocket::Client` 用于单个同步连接；仅限出站（[订阅 WebSocket 数据流](external-services.md#consuming-websocket-feeds)） |

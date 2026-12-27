@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 7b9600ac8efd0660d5bf1578f8065a880339c8306b966c210d576df7c6688cab
+source_sha256: ca139e82fcb6c7b53b59f0d7611dbe85ebeca3ec7ab997f27c8fb0305b1dd76a
 ---
 # Configuration
 
@@ -546,7 +546,7 @@ require "cybertrain/mysql"   # tous les sous-systèmes du framework ; "cybertrai
 
 Une application créée pour SQLite passe à MySQL en changeant cette ligne dans les deux fichiers (ses données restent dans le fichier SQLite), puis&nbsp;:
 
-- avec l’authentification, en relançant `cybertrain generate authentication` avec les options de sa génération (`--invite-only`, `--confirmable`) et `--force`. Il réécrit les fichiers dont la forme MySQL diffère&nbsp;: `lib/tasks/user.rake` et `test/integration/first_run_test.rb` (ils se connectent à `database_url`, pas à `database_path`), `app/models/user.rb` (l’UPDATE du verrouillage, dans l’ordre d’affectation de MySQL, et avec `--confirmable` le doublon de la confirmation, rattrapé par sa classe, `Cybertrain::DB::UniqueViolation`), `test/controllers/accounts_controller_test.rb` (le DDL de sa table et la classe d’erreur de la suppression refusée), avec `--invite-only` `app/controllers/setup_controller.rb` (la vérification du premier utilisateur, une lecture verrouillante&nbsp;: [Modèles et base de données](models.md#mysql)), et avec `--confirmable` `test/controllers/confirmations_controller_test.rb` (son déclencheur de course). Lisez le diff de ceux que vous avez modifiés depuis&nbsp;;
+- avec l’authentification, en relançant `cybertrain generate authentication` avec les options de sa génération (`--invite-only`, `--confirmable`) et `--force`, après avoir ajouté son paquet si l’application ne l’a pas ([Le générer](authentication.md#generating-it)). Il réécrit les fichiers dont la forme MySQL diffère&nbsp;: `lib/tasks/user.rake` et `test/integration/first_run_test.rb` (ils se connectent à `database_url`, pas à `database_path`), `app/models/user.rb` (l’UPDATE du verrouillage, dans l’ordre d’affectation de MySQL, et avec `--confirmable` le doublon de la confirmation, rattrapé par sa classe, `Cybertrain::DB::UniqueViolation`), `test/controllers/accounts_controller_test.rb` (le DDL de sa table et la classe d’erreur de la suppression refusée), avec `--invite-only` `app/controllers/setup_controller.rb` (la vérification du premier utilisateur, une lecture verrouillante&nbsp;: [Modèles et base de données](models.md#mysql)), et avec `--confirmable` `test/controllers/confirmations_controller_test.rb` (son déclencheur de course). Lisez le diff de ceux que vous avez modifiés depuis&nbsp;;
 - en faisant dans le `Dockerfile`, `config/deploy.yml`, `.kamal/secrets` et `.github/workflows/ci.yml` les modifications que fait `new --database=mysql`&nbsp;: `DATABASE_URL` passée comme secret, un service MySQL dans la CI, et le rôle worker laissé en commentaire (plus bas).
 
 La base de données est celle que nomme `DATABASE_URL` (`database_url`, lue avant l’exécution de `config/app.rb`)&nbsp;:

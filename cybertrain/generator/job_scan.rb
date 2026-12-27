@@ -124,7 +124,8 @@ module Cybertrain
       # defines it. The HTTP layer's are spinel-http's classes under the
       # names cybertrain/http/*.rb alias them to (docs/design.md D91): the
       # names an application writes, each with the file holding its alias.
-      # test/gen_jobs.rb checks the list against the source.
+      # Two are the package cybertrain-mailbox's (PACKAGE_ERRORS): the files
+      # are not here. test/gen_jobs.rb checks the list against the source.
       FRAMEWORK_ERRORS = [
         ["Cybertrain::Assets::UnknownAsset", "assets"],
         ["Cybertrain::BlobKeyInvalid", "blob_store"],
@@ -221,6 +222,14 @@ module Cybertrain
         ["I18n::InvalidLocale", "i18n"],
         ["I18n::MissingInterpolationArgument", "i18n"],
         ["I18n::MissingTranslationData", "i18n"]
+      ]
+
+      # Those of FRAMEWORK_ERRORS that a package defines, each with the
+      # subsystem it belongs to (FeatureCatalog::ROWS): a job that names one
+      # needs the package (Extensions.missing).
+      PACKAGE_ERRORS = [
+        ["Cybertrain::InboundMail::TooLarge", "mailbox"],
+        ["Cybertrain::Mailbox::RoutingError", "mailbox"]
       ]
 
       # The files of FRAMEWORK_ERRORS that `require "cybertrain/core"` (and so

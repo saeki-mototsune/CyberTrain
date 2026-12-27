@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: d6560f7e0d0b1637f32306456462e1a08e7a352dde41d57e58fc2d483316c11e
+source_sha256: 431a3c400097b84b4cbd3a8f5305d0264ba4e778f907e078a6f108335984c5c6
 ---
 # 从 Rails 迁移
 
@@ -219,6 +219,13 @@ cd shop
 
 ### 用户登录
 
+添加软件包 cybertrain-authentication，并运行它的生成器：
+
+```shell 终端 — CyberTrain 应用的目录
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
+
 `cybertrain generate authentication` 以 Rails 8 生成器的形式，把登录、注册、密码重置和账户页面写成应用自己拥有的代码（[认证](authentication.md#generating-it)）。它的迁移会创建 `users` 和 `sessions` 表；如果 Rails 已有同名的表，就把这两个迁移换成只添加生成的模型要用而 Rails 的表缺少的列的迁移。生成的模型读取 `email_address` 和 `password_digest`：如果 Rails 用别的名字保存地址和摘要（Devise 的 `email` 和 `encrypted_password`），就在同一个迁移中把它们复制到新列。只要没有设置 `config.pepper`，Devise 的摘要也是 bcrypt。如果要移植 Rails 自己的登录页面，就在 `User` 中保留 `has_secure_password`（[密码与签名令牌](models.md#passwords-and-signed-tokens)）。
 
 用户沿用现有密码。`Cybertrain::Password.verify?` 能读取 `has_secure_password` 写下的 bcrypt 摘要，生成的登录逻辑会在每个用户第一次登录时把它换成 PBKDF2 摘要。只要 Rails 应用还在用同一个数据库让用户登录，或者还可能切回 Rails，就设置 `Cybertrain::Password.rehash_bcrypt = false`：Rails 读不了新的摘要。这个设置只阻止这一次重新计算。在 CyberTrain 中注册、修改密码或重置密码仍会写入 PBKDF2 摘要，该用户就无法再登录 Rails，所以在 Rails 停止让用户登录之前，把这些页面留在 Rails 上。
@@ -234,7 +241,7 @@ cd shop
 - Action Cable 和 Turbo Streams 的广播位于软件包 cybertrain-hotwire 中，保留辅助方法的名字，通过 Server-Sent Events 或 WebSocket 传送（[实时](realtime.md)）。
 - `Net::HTTP` 和 Faraday 的调用变成 `Cybertrain::HttpClient`（[出站 HTTP](external-services.md#outbound-http)）。
 
-`has_one_attached`、`has_many_attached` 和 `has_rich_text` 直接读写 Rails 的 Active Storage 与 Action Text 表，以及 Rails 的磁盘服务或 S3 服务保存的文件（[附加文件与富文本](attachments.md)）；Action Mailbox 的邮箱和中继入口也可以沿用 Rails 的表迁移过来（[接收电子邮件](external-services.md#receiving-e-mail)）。
+`has_one_attached`、`has_many_attached` 和 `has_rich_text` 直接读写 Rails 的 Active Storage 与 Action Text 表，以及 Rails 的磁盘服务或 S3 服务保存的文件（[附加文件与富文本](attachments.md)）；借助软件包 cybertrain-mailbox，Action Mailbox 的邮箱和中继入口也可以沿用 Rails 的表迁移过来（[接收电子邮件](external-services.md#receiving-e-mail)）。
 
 ### 测试
 

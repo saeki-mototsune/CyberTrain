@@ -157,7 +157,8 @@ test "bin/db.rb runs migrations in development without the app's models" do
 end
 
 test "bin/blog.rb has a commented line for every subsystem, bin/db.rb for all but telemetry" do
-  specs = Cybertrain::FeatureCatalog::ROWS.map { |row| row[1] }
+  # Receiving mail has none: gen/app.rb requires it for app/mailboxes.
+  specs = Cybertrain::FeatureCatalog::ROWS.map { |row| row[1] } - ["cybertrain/mailbox"]
   commented = read("blog/bin/blog.rb").lines.select { |l| l.start_with?("# require \"") }.map { |l| l.split("\"")[1].to_s }
   assert_equal specs, commented
   commented = read("blog/bin/db.rb").lines.select { |l| l.start_with?("# require \"") }.map { |l| l.split("\"")[1].to_s }
@@ -245,6 +246,10 @@ test "AGENTS.md tells an AI agent where the app is not Rails; CLAUDE.md imports 
   ["cybertrain-hotwire", "cybertrain-agent"].each do |package|
     assert_includes agents, "from\n  the package `#{package}`\n  (`#{Cybertrain::FeatureCatalog.add_command(package)}`)\n"
   end
+  # The sign-in's generator is a package's: the commands name it apart.
+  assert_includes agents, "  # also: attachment, job, component, helper\n"
+  assert_includes agents, "`cybertrain generate\nauthentication`, from the package `cybertrain-authentication`\n" \
+                          "(`#{Cybertrain::FeatureCatalog.add_command("cybertrain-authentication")}`)."
   assert_equal "@AGENTS.md\n", read("blog/CLAUDE.md")
   assert_includes read("blog/README.md"), "`AGENTS.md` tells AI coding agents"
 end

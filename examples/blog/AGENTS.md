@@ -38,7 +38,7 @@ instead of guessing.
 ## Commands
 
 ```sh
-cybertrain generate scaffold tag name:string  # also: authentication, attachment, job, component, helper
+cybertrain generate scaffold tag name:string  # also: attachment, job, component, helper
 cybertrain db migrate                       # regenerate gen/, apply db/migrate, regenerate (rewrites db/schema.rb)
 cybertrain test                             # every test under CRuby: seconds, nothing compiled
 cybertrain test test/models/article_test.rb # one file; -n /text/ for the tests whose name contains text
@@ -100,7 +100,8 @@ compiled binary serves it; its background build logs to
 - `config/locales/`: English and Japanese; a new text goes into
   both dictionaries.
 - `spin.toml`, `spin.lock`: the framework, the checkout at `../..`,
-  `cybertrain-hotwire`, the package that holds the Turbo Streams, and
+  `cybertrain-hotwire`, the package that holds the Turbo Streams,
+  `cybertrain-authentication`, whose generator wrote the sign-in, and
   `cybertrain-agent`, the one that holds the access of programs.
   `bin/gen.rb` requires `cybertrain/generator/agent` from it: without
   that line gen refuses the `agent:` routes.

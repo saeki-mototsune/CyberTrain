@@ -1,6 +1,6 @@
 ---
 description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
-source_sha256: 4893c7f3690c133fdd32ee2438e6ba737bce4654e44ff21d45a43b3668e0b990
+source_sha256: 20e37bcd52b70a5e72608137722ef41347c308927d4e11f6d4d699bfed5f8b54
 ---
 # 安装
 
@@ -45,7 +45,7 @@ cybertrain doctor
 - `cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]]
   [--database sqlite|mysql] [--skip-spin]` 在 NAME 中创建应用，然后在其中运行 `spin lock` 和 `./build/bin/gen`，需要时会先安装 Spinel。CLI 自己运行 `build/bin/gen` 和 `build/bin/db`，只有当某个源文件在上次构建之后有改动时，才先让 spin 构建它（`SPIN_DEBUG=1 spin build gen`，使用 spin 的调试模式）；下面所有会生成代码的命令都是这样做的。`--database mysql` 写出的应用使用 MySQL 而不是 SQLite（[配置中的“MySQL”](configuration.md#mysql)）。
 - `cybertrain generate scaffold NAME field:type ... [parent:references] [--any]`（别名 `g scaffold`）为当前目录中的应用添加一个资源；`parent:references` 字段就是 `parent_id` 列，`--any` 用于附件字段（见下）。
-- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]` 为其添加用邮箱和密码登录的功能：users 和 sessions 表、`User` 和 `Session` 模型、`ApplicationController` 所 include 的 `Authentication` concern、登录、注册、密码重置和账户的控制器与视图、路由、由 `require_admin` 保护的作业页面、`bin/<app>.rb` 和 `bin/db.rb` 中它需要的子系统行，以及测试。`--invite-only` 不生成注册页面；`--confirmable` 让新账户在登录前先通过邮件确认地址；再次运行时，对会被改动的文件只打印差异，加上 `--force` 则直接覆盖（[认证](authentication.md)）。
+- `cybertrain generate authentication [--invite-only] [--confirmable] [--force]`（来自软件包 cybertrain-authentication）为应用添加用邮箱和密码登录的功能：users 和 sessions 表、`User` 和 `Session` 模型、`ApplicationController` 所 include 的 `Authentication` concern、登录、注册、密码重置和账户的控制器与视图、路由、由 `require_admin` 保护的作业页面、`bin/<app>.rb` 和 `bin/db.rb` 中它需要的子系统行，以及测试。`--invite-only` 不生成注册页面；`--confirmable` 让新账户在登录前先通过邮件确认地址；再次运行时，对会被改动的文件只打印差异，加上 `--force` 则直接覆盖（[认证](authentication.md)）。
 - `cybertrain generate agent_tokens [--force]`（来自软件包 cybertrain-agent）让 AI 代理和其他程序以签发令牌的用户身份，调用带 `agent:` 的路由的动作：两个表及其模型、页面 `/account/agent_tokens`、`agent_token` 任务和测试。需要先运行 `generate authentication`（[AI 代理与其他程序](agents.md)）。
 - `cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]` 为已生成脚手架的模型添加文件上传功能：五个元数据列、模型方法和回调、一个下载动作、路由、表单字段和一个测试（参见[添加封面图片](advanced-tutorial.md#attachments)）。脚手架字段 `cover:attachment` 的作用相同。下载动作不会运行 `def show` 中的代码，因此带有自身代码的 `show` 会被拒绝，除非把它清空，或用 `--show-checks-nothing` 表明这段代码不限制任何人；它所做的检查要先移入 `before_action`。
 - `cybertrain generate helper NAME [--force]` 添加 `app/helpers/NAME_helper.rb` 和一个测试；运行 `spin run gen` 之后，这个模块的方法可以在任何模板中调用（[应用的辅助方法](template-language.md#application-helpers)）。
@@ -55,7 +55,7 @@ cybertrain doctor
 - `cybertrain generate task NAMESPACE [action ...] [--force]` 添加 `lib/tasks/NAMESPACE.rake`（每个动作一个空任务）和一个运行每个任务的测试（[任务](background-and-operations.md#tasks)）。
 - `cybertrain generate active_storage` 写入 Rails 的 Active Storage 表的迁移，`has_one_attached` 和 `has_many_attached` 读写这些表（[附件](attachments.md#attached-files)）。
 - `cybertrain generate action_text` 写入 Rails 的 Action Text 表的迁移，`has_rich_text` 读写该表（[富文本](attachments.md#rich-text)）。
-- `cybertrain generate action_mailbox` 写入 Rails 的 Action Mailbox 表的迁移和 `app/mailboxes/application_mailbox.rb`；原始邮件是 blob，因此需要先运行 `generate active_storage`。`cybertrain generate mailbox NAME` 添加 `app/mailboxes/NAME_mailbox.rb`，一个带有 `process` 的邮箱（[接收邮件](external-services.md#receiving-e-mail)）。
+- `cybertrain generate action_mailbox`（来自软件包 cybertrain-mailbox）写入 Rails 的 Action Mailbox 表的迁移和 `app/mailboxes/application_mailbox.rb`；原始邮件是 blob，因此需要先运行 `generate active_storage`。同一软件包的 `cybertrain generate mailbox NAME` 添加 `app/mailboxes/NAME_mailbox.rb`，一个带有 `process` 的邮箱（[接收邮件](external-services.md#receiving-e-mail)）。
 - 使用其他名称的 `cybertrain generate NAME ...` 运行应用的包或已安装的 gem 的生成器；`cybertrain generate --help` 列出全部生成器（[来自 gem 的生成器](generator-gems.md)）。
 - `cybertrain db migrate` 先生成代码，再执行待处理的迁移，然后再次生成（`./build/bin/gen; ./build/bin/db migrate; ./build/bin/gen`，每一个都如上所述先行构建）；`cybertrain migration` 作为别名保留。
 - `cybertrain db COMMAND...` 在生成之后运行其他任意数据库命令（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（之后会再次生成）、`schema`（不做迁移，按数据库的现状写出 `db/schema.rb`）、`schema:dump` 和 `create`；在 SQLite 上还有 `backup` 和 `vacuum`（[运维](background-and-operations.md#operations-backups-vacuum-health-check)）以及 `normalize`（[日期时间与 `db normalize`](models.md#datetimes-and-db-normalize)），在 MySQL 上还有 `drop`（[配置中的“MySQL”](configuration.md#mysql)）。

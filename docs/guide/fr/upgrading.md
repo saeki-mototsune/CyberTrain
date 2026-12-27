@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 3a7c6d36d19f6706a83c392ac4b5fbb6fd291de0b25fc359033a034ea685433e
+source_sha256: 91bc21490fafca3d82122b3422e35840eb660f5569c400223b2e0efae8703f79
 ---
 # Mise à jour
 
@@ -113,7 +113,13 @@ Quand le générateur refuse quelque chose dans le code de l’application, il s
 
 ## Relancer les générateurs
 
-Le code qu’un générateur a écrit dans `app/`, `config/` et `test/` appartient à l’application, et `spin run gen` n’y touche pas. Un générateur capable de mettre ce code à jour se relance dans l’application. Aujourd’hui, c’est `generate authentication`, dans une application qui l’utilise&nbsp;:
+Le code qu’un générateur a écrit dans `app/`, `config/` et `test/` appartient à l’application, et `spin run gen` n’y touche pas. Un générateur capable de mettre ce code à jour se relance dans l’application. Aujourd’hui, c’est `generate authentication`, dans une application qui l’utilise. Ce générateur est dans le paquet cybertrain-authentication&nbsp;; une application qui n’a pas encore le paquet l’ajoute d’abord&nbsp;:
+
+```shell terminal — le répertoire de l’application
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+Lancez ensuite le générateur&nbsp;:
 
 ```shell terminal — le répertoire de l’application
 cybertrain generate authentication > authentication.upgrade 2>&1
@@ -218,7 +224,7 @@ Une application qui suivait la branche `main` du framework et s’en servait là
 
 ```toml spin.toml (extrait)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
 ```
 
 puis sa ligne à `bin/gen.rb`, sous `require "cybertrain/generator"`&nbsp;:
@@ -234,6 +240,43 @@ require "cybertrain/agent"
 ```
 
 Pour renoncer à cet accès, retirez chaque `agent:` des routes et lancez `spin run gen`, qui supprime `gen/agent.rb`, même quand `bin/gen.rb` n’a plus la ligne. Les modèles des jetons nomment `Cybertrain::Agent`&nbsp;: gardez le paquet et ses lignes tant que l’application les a, et retirez la ligne de `bin/gen.rb` avant le paquet.
+
+### Depuis 0.6.1&nbsp;: réception d’e-mails
+
+**La réception d’e-mails est désormais le paquet cybertrain-mailbox** ([Recevoir des e-mails](external-services.md#receiving-e-mail))&nbsp;: `Cybertrain::Mailbox`, `Cybertrain::InboundMail`, l’ingress relay, les helpers `receive_inbound_email_from_mail` et `receive_inbound_email_from_source`, ainsi que `cybertrain generate action_mailbox` et `generate mailbox`. Vos mailboxes et leurs tests, la table et ses messages, le chemin et le mot de passe de l’ingress restent tels quels. Une application qui ne fait qu’envoyer des e-mails n’a rien à changer.
+
+`cybertrain update` fait passer une application qui reçoit des e-mails, et affiche ce qu’il a ajouté et où il a trouvé la première utilisation&nbsp;: un fichier Ruby dans `app/mailboxes`, un `require` de `cybertrain/mailbox` ou de `cybertrain/inbound_mail`, ou le nom `Cybertrain::InboundMail::TooLarge` ou `Cybertrain::Mailbox::RoutingError`, par exemple dans le `retry_on` d’un job. À la main, ajoutez le paquet à `spin.toml`, avant `cybertrain spin lock`&nbsp;:
+
+```toml spin.toml (extrait)
+[dependencies]
+cybertrain-mailbox = { git = "https://github.com/saeki-mototsune/cybertrain-mailbox", ref = "v0.1.0" }
+```
+
+et sa ligne à `bin/gen.rb`, sous `require "cybertrain/generator"`&nbsp;:
+
+```ruby bin/gen.rb (extrait)
+require "cybertrain/generator/mailbox"
+```
+
+<!-- list: points -->
+- `bin/<app>.rb` et `bin/db.rb` n’ont pas besoin d’une nouvelle ligne&nbsp;: `gen/app.rb` requiert `cybertrain/mailbox`, comme avant.
+- Tant que `bin/gen.rb` n’a pas la ligne, `spin run gen` s’arrête sur un fichier Ruby de `app/mailboxes`, ou sur le nom d’une erreur dans le `retry_on` ou le `discard_on` d’un job, affiche la commande qui ajoute le paquet et n’écrit rien. Un `require` seul ne l’arrête pas, mais le paquet est nécessaire pour compiler.
+- Dans `gen/app.rb`, les lignes de `app/mailboxes` viennent maintenant après celles de `app/controllers`, et non avant. `gen/mailboxes.rb` est le même qu’avant. Un contrôleur peut nommer une mailbox dans ses méthodes, mais plus dans le corps de la classe.
+- Pour ne plus recevoir d’e-mails, supprimez `app/mailboxes` avec ses tests et les autres utilisations ci-dessus, puis lancez `spin run gen`, qui supprime `gen/mailboxes.rb`, même quand `bin/gen.rb` n’a plus la ligne. Retirez cette ligne avant le paquet. La table et les messages bruts restent dans la base de données jusqu’à ce que vous les supprimiez.
+
+### Depuis 0.6.1&nbsp;: authentification
+
+**`cybertrain generate authentication` est désormais le paquet cybertrain-authentication** ([Le générer](authentication.md#generating-it)). Une application qui a déjà l’authentification n’a rien à changer&nbsp;: le code généré lui appartient, et ce que ce code appelle est toujours dans le framework. `cybertrain update` n’ajoute donc rien pour elle.
+
+Avant de lancer le générateur, la première fois ou de nouveau (avec `--force`, avec `--confirmable` ou pour la mise à niveau depuis 0.4), ajoutez le paquet&nbsp;:
+
+```shell terminal — le répertoire de l’application
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+<!-- list: points -->
+- Les options sont les mêmes. Sans le paquet, la commande affiche la ligne ci-dessus, se termine avec le statut 1 et n’écrit rien.
+- La commande que construit `spin install` ne génère plus l’authentification&nbsp;: elle ne peut pas exécuter le générateur d’un paquet. Utilisez le `cybertrain` qu’installe `gem install cybertrain`.
 
 ### Depuis 0.6.1&nbsp;: tests
 
@@ -769,7 +812,7 @@ une application écrite pour CyberTrain 0.4&nbsp;:
 
 Relancez `cybertrain generate authentication` dans l’application que 0.4 a générée ([Relancer les générateurs](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](../../test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff) est la sortie complète pour une application avec inscription que 0.4 a générée.
 
 <!-- list: points -->
 - Le bloc de 0.4 dans `ApplicationController` devient `include Authentication`. `--force` ne le remplace que s’il est exactement tel que 0.4 l’a écrit.

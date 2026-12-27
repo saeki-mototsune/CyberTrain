@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: d6560f7e0d0b1637f32306456462e1a08e7a352dde41d57e58fc2d483316c11e
+source_sha256: 431a3c400097b84b4cbd3a8f5305d0264ba4e778f907e078a6f108335984c5c6
 ---
 # Migrer depuis Rails
 
@@ -219,6 +219,13 @@ Copiez la base SQLite de Rails à l’emplacement de la base de la nouvelle appl
 
 ### Connecter les utilisateurs
 
+Ajoutez le paquet cybertrain-authentication et lancez son générateur&nbsp;:
+
+```shell terminal — le répertoire de l’application CyberTrain
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+cybertrain generate authentication
+```
+
 `cybertrain generate authentication` écrit les pages de connexion, d’inscription, de réinitialisation du mot de passe et du compte comme du code qui appartient à l’application, sur le modèle du générateur de Rails 8 ([Authentification](authentication.md#generating-it)). Ses migrations créent les tables `users` et `sessions`&nbsp;; là où Rails a déjà des tables de ces noms, remplacez les deux par des migrations qui ajoutent les colonnes dont les modèles générés se servent et qui manquent aux tables de Rails. Les modèles générés lisent `email_address` et `password_digest`&nbsp;: là où Rails garde l’adresse et l’empreinte sous d’autres noms (`email` et `encrypted_password` chez Devise), copiez-les dans les nouvelles colonnes dans la même migration. Les empreintes de Devise sont aussi en bcrypt, sauf si `config.pepper` est réglé. Pour porter plutôt les pages de connexion de Rails, gardez `has_secure_password` dans `User` ([Mots de passe et jetons signés](models.md#passwords-and-signed-tokens)).
 
 Les utilisateurs gardent leurs mots de passe. `Cybertrain::Password.verify?` lit les empreintes bcrypt qu’a écrites `has_secure_password`, et la connexion générée remplace chacune par une empreinte PBKDF2 la première fois que son utilisateur se connecte. Réglez `Cybertrain::Password.rehash_bcrypt = false` tant que l’application Rails connecte encore des utilisateurs depuis la même base, ou qu’on peut revenir à elle&nbsp;: Rails ne sait pas lire les nouvelles empreintes. Le réglage n’arrête que ce recalcul. Une inscription, un changement ou une réinitialisation de mot de passe faits dans CyberTrain écrivent toujours une empreinte PBKDF2, et cet utilisateur ne peut plus se connecter à Rails&nbsp;: gardez donc ces pages sur Rails jusqu’à ce que Rails ne connecte plus personne.
@@ -234,7 +241,7 @@ Chacun est un sous-système que l’application requiert dans `bin/<app>.rb` ([S
 - Les diffusions Action Cable et Turbo Streams gardent les noms de leurs helpers, dans le paquet cybertrain-hotwire, sur Server-Sent Events ou WebSocket ([Temps réel](realtime.md)).
 - Les appels `Net::HTTP` et Faraday deviennent `Cybertrain::HttpClient` ([HTTP sortant](external-services.md#outbound-http)).
 
-`has_one_attached`, `has_many_attached` et `has_rich_text` lisent et écrivent les tables Active Storage et Action Text de Rails, et les fichiers que le service disque ou S3 de Rails a rangés ([Fichiers attachés et texte riche](attachments.md))&nbsp;; les boîtes aux lettres d’Action Mailbox et son ingress relay passent aussi, sur la table de Rails ([Recevoir des e-mails](external-services.md#receiving-e-mail)).
+`has_one_attached`, `has_many_attached` et `has_rich_text` lisent et écrivent les tables Active Storage et Action Text de Rails, et les fichiers que le service disque ou S3 de Rails a rangés ([Fichiers attachés et texte riche](attachments.md))&nbsp;; les boîtes aux lettres d’Action Mailbox et son ingress relay passent aussi, sur la table de Rails, avec le paquet cybertrain-mailbox ([Recevoir des e-mails](external-services.md#receiving-e-mail)).
 
 ### Tests
 

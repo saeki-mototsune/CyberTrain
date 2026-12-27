@@ -10,7 +10,6 @@ require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/helper_scan"
 require "cybertrain/generator/component_scan"
 require "cybertrain/generator/current_scan"
-require "cybertrain/generator/mailbox_scan"
 require_relative "support/file_tree"
 
 # The declaration grammar of docs/guide/how-it-works.md ("What the generator
@@ -345,7 +344,7 @@ test "helpers: public def is one, a heredoc's text is none, a def out of sight i
   end
 end
 
-test "components, Current and mailboxes read the same lines" do
+test "components and Current read the same lines" do
   source = "class XComponent < Cybertrain::Component\n  def initialize(a:)\n    @a, (@b, @c) = a, \"@d = 1\"\n  end\n\n" \
            "  private def hidden = 1\nend\n"
   info = Cybertrain::Gen::ComponentScan.scan_source("app/components/x_component.rb", "x_component.rb", source)
@@ -363,16 +362,6 @@ test "components, Current and mailboxes read the same lines" do
                "after it, beside its template", msg
   current = "class Current < Cybertrain::CurrentAttributes\n  attribute :user, # who\n            :account\nend\n"
   assert_equal ["user", "account"], Cybertrain::Gen::CurrentScan.scan_source("app/models/current.rb", current).current_names
-  boxes = Array.new(0) { Cybertrain::Gen::MailboxInfo.new("", "", "") }
-  Cybertrain::Gen::MailboxScan.scan_file("app/mailboxes/application_mailbox.rb",
-                                         "class ApplicationMailbox < Cybertrain::Mailbox::Base\n  routing(all: :inbox)\nend\n", boxes)
-  assert_equal "inbox", boxes[0].routes[0].route_mailbox
-  msg = assert_raises("MailboxScan::Error") do
-    Cybertrain::Gen::MailboxScan.scan_file("app/mailboxes/application_mailbox.rb",
-                                           "class ApplicationMailbox < Cybertrain::Mailbox::Base\n    routing all: :inbox\nend\n", boxes)
-  end
-  assert_equal "app/mailboxes/application_mailbox.rb:2: gen reads routing only in the body of a top-level class, " \
-               "indented by two spaces", msg
 end
 
 Cybertrain::Test.run!

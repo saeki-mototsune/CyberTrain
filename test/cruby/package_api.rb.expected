@@ -1,0 +1,10 @@
+ok   CLI::Authentication: a change to make by hand, the include and the sign-in lines
+ok   CLI::AgentTokenEdits: the files, and the link
+ok   CLI::SourceEdit and LineDiff: a text's lines
+ok   CLI::Scaffold: the routes' file and a migration's
+ok   CLI::Templates: a file written once, an edit of a template, the test helper
+ok   CLI::Importmap: a pin
+ok   Generators::Base: the application's directory
+ok   Gen's source readers
+ok   Gen's controller, concern and model scans
+9 tests, 73 assertions, 0 failures

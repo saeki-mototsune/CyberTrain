@@ -171,7 +171,15 @@ the command again afterwards.
 Code a generator wrote into `app/`, `config/` and `test/` belongs to the
 application, and `spin run gen` does not touch it. A generator that can
 bring such code up to date is run again in the application. Today that is
-`generate authentication`, in an application that has it:
+`generate authentication`, in an application that has it. The generator is the
+package cybertrain-authentication; an application that does not have the package
+yet adds it first:
+
+```shell terminal — the app's directory
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+Then run the generator:
 
 ```shell terminal — the app's directory
 cybertrain generate authentication > authentication.upgrade 2>&1
@@ -355,7 +363,7 @@ where it found the first use. By hand, add the package to `spin.toml`, before
 
 ```toml spin.toml (excerpt)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
 ```
 
 then its line to `bin/gen.rb`, below `require "cybertrain/generator"`:
@@ -376,6 +384,72 @@ gen`, which removes `gen/agent.rb`, also when `bin/gen.rb` no longer has the
 line. Keep the package and its lines as long as the application has the token
 models, which name `Cybertrain::Agent`, and remove the line in `bin/gen.rb`
 before the package.
+
+### From 0.6.1: receiving mail
+
+**Receiving mail is now the package cybertrain-mailbox**
+([Receiving e-mail](external-services.md#receiving-e-mail)):
+`Cybertrain::Mailbox`, `Cybertrain::InboundMail`, the relay ingress, the helpers
+`receive_inbound_email_from_mail` and `receive_inbound_email_from_source`, and
+`cybertrain generate action_mailbox` and `generate mailbox`. Your mailboxes and
+their tests, the table and the messages in it, and the ingress's path and
+password stay as they are. An application that only sends mail has nothing to
+change.
+
+`cybertrain update` moves an application that receives mail, and prints what it
+added and where it found the first use: a Ruby file in `app/mailboxes`, a
+`require` of `cybertrain/mailbox` or `cybertrain/inbound_mail`, or the name
+`Cybertrain::InboundMail::TooLarge` or `Cybertrain::Mailbox::RoutingError`, as in
+a job's `retry_on`. By hand, add the package to `spin.toml`, before `cybertrain
+spin lock`:
+
+```toml spin.toml (excerpt)
+[dependencies]
+cybertrain-mailbox = { git = "https://github.com/saeki-mototsune/cybertrain-mailbox", ref = "v0.1.0" }
+```
+
+and its line to `bin/gen.rb`, below `require "cybertrain/generator"`:
+
+```ruby bin/gen.rb (excerpt)
+require "cybertrain/generator/mailbox"
+```
+
+<!-- list: points -->
+- `bin/<app>.rb` and `bin/db.rb` need no new line: `gen/app.rb` requires
+  `cybertrain/mailbox`, as before.
+- Until `bin/gen.rb` has the line, `spin run gen` stops at a Ruby file in
+  `app/mailboxes`, or at an error's name in a job's `retry_on` or `discard_on`,
+  prints the command that adds the package, and writes nothing. A `require`
+  alone does not stop it, but needs the package to build.
+- In `gen/app.rb` the lines of `app/mailboxes` now come after those of
+  `app/controllers`, not before them. `gen/mailboxes.rb` is what it was. A
+  controller can name a mailbox in its methods, but no longer in the class body.
+- To stop receiving mail, delete `app/mailboxes` with its tests and the other
+  uses above, and run `spin run gen`, which removes `gen/mailboxes.rb`, also when
+  `bin/gen.rb` no longer has the line. Remove that line before the package. The
+  table and the raw messages stay in the database until you delete them.
+
+### From 0.6.1: authentication
+
+**`cybertrain generate authentication` is now the package
+cybertrain-authentication** ([Generating it](authentication.md#generating-it)).
+An application that has authentication has nothing to change: the generated code
+is its own, and what that code calls is still in the framework. `cybertrain
+update` therefore adds nothing for it.
+
+Before you run the generator, for the first time or again (with `--force`, with
+`--confirmable`, or for the upgrade from 0.4), add the package:
+
+```shell terminal — the app's directory
+cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mototsune/cybertrain-authentication --ref v0.1.0
+```
+
+<!-- list: points -->
+- The options are the same. Without the package the command prints the line
+  above, exits with status 1 and writes nothing.
+- The command that `spin install` builds no longer generates authentication: it
+  cannot run a package's generator. Use the `cybertrain` that `gem install
+  cybertrain` installs.
 
 ### From 0.6.1: testing
 
@@ -1277,7 +1351,7 @@ CyberTrain 0.4:
 Run `cybertrain generate authentication` again in the application 0.4
 generated ([Run the generators again](#run-the-generators-again)).
 
-[test/fixtures/auth_04_app.upgrade.diff](../../test/fixtures/auth_04_app.upgrade.diff)
+[test/fixtures/auth_04_app.upgrade.diff](https://github.com/saeki-mototsune/cybertrain-authentication/blob/v0.1.0/test/fixtures/auth_04_app.upgrade.diff)
 is the whole output for a sign-up application 0.4 generated.
 
 <!-- list: points -->

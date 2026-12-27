@@ -371,7 +371,8 @@ of the same image: each shard's programs are built as one, as
 `script/test-mysql --blog` runs examples/blog's tests on MySQL: it copies the
 blog into a temporary directory, makes its `bin/blog.rb` and `bin/db.rb`
 require `cybertrain/mysql`, runs `generate authentication --invite-only
---force` and `generate agent_tokens --force` there (after checking that
+--force` and `generate agent_tokens --force`, of the packages the blog's
+`spin.lock` pins, there (after checking that
 neither changes a file of the SQLite copy) and then `cybertrain test --compiled`, on the database `cybertrain_blog_test`
 of the same server, which `script/mysql-dev` creates. Without arguments it
 then compiles what a MySQL application ships, `cybertrain build` (the
@@ -433,6 +434,9 @@ writing another copy into a test:
 
 - `file_tree.rb`: `FileTree.remove`, `copy` and `make_dirs`, for a test
   that builds a scratch tree on disk.
+- `authenticated_app.rb`: `AuthenticatedApp.add`, authentication put into a
+  scratch application as `generate authentication` leaves it
+  (`test/fixtures/authenticated_app`).
 - `schema_tables.rb`: `SchemaTables.create_sql`, the `CREATE TABLE`
   statements of a schema definition, for a test that loads generated models
   into an in-memory database.
@@ -514,22 +518,32 @@ scaffolds, builds and serves applications. The `e2e` job runs one leg per
 runner, from the list [script/e2e-legs](script/e2e-legs) prints (the
 Spinel candidate workflow reads the same list), each a script you can run
 yourself after changing a generator or the test command: `script/auth-e2e
-signup` (or `invite`, `confirmable`, `upgrade04-patch`, `upgrade04-force`,
-`upgrade04-backstop`, `upgrade04-confirmable`, or `upgrade04` for the last
-four; the sign-up, static, blog and chat
+signup` (the next paragraph; the sign-up, static, blog and chat
 legs, and macOS's, run the installed gem with `CYBERTRAIN_E2E_CLI=gem`),
 `script/generators-e2e`, `script/test-command-e2e`, `script/static-e2e`
 (`cybertrain build --static`; it runs the binary in containers where there is
 a Docker, and names other image sources by `STATIC_E2E_REGISTRY`), and examples/blog's
-and examples/chat's tests (above); `script/e2e-legs run LEG` runs a leg as CI does (the
-`auth-upgrade04` leg is `upgrade04-patch` then `upgrade04-force`, which
-compares its tree with a patched copy's instead of building it). Each makes
+and examples/chat's tests (above); `script/e2e-legs run LEG` runs a leg as CI does. Each makes
 its applications in a scratch directory and compiles them, so they are
-slow (10 to 17 minutes a variant of `script/auth-e2e` on a 4-core machine);
+slow (10 to 17 minutes for `script/auth-e2e signup` on a 4-core machine);
 run the one you changed. Each line they print carries the seconds elapsed
 (`+Ns`), so a log shows which phase took the time. What the scripts share
 (progress lines, failures, the CLI, the server) is in `script/e2e.d/`,
 which they source.
+
+`script/auth-e2e signup` runs `script/application-e2e signup` of the package
+cybertrain-authentication, which holds `generate authentication`, against
+this checkout: a change here that breaks what the generated code calls fails
+before it is merged. The package's own CI runs the other variants (`invite`,
+`confirmable`, `upgrade04-patch`, `upgrade04-force`, `upgrade04-backstop`,
+`upgrade04-confirmable`), on CyberTrain's `main` once a week; run the one your
+change reaches as `script/auth-e2e VARIANT`. The package is the commit that
+`examples/blog/spin.lock` pins; to run a variant against a checkout of it, name
+the checkout:
+
+```sh
+CYBERTRAIN_AUTHENTICATION_ROOT=../cybertrain-authentication script/auth-e2e confirmable
+```
 
 `cybertrain build --target` has two jobs of its own, which run when the
 `static` leg does: `cross-build` builds examples/blog for each target
@@ -866,6 +880,8 @@ change in someone else's code arrives as a pull request, not as a surprise:
 | spinel-telemetry, the error reports' sender | `ref` (a `vX.Y.Z` tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-telemetry release ([spinel-telemetry](#spinel-telemetry)) |
 | cybertrain-hotwire, the Turbo Streams, which the examples depend on and the framework does not | `ref` in the `spin.toml` of `examples/blog` and `examples/chat`, the commit in their `spin.lock`; for applications `FeatureCatalog::PACKAGES` (`cybertrain/feature_catalog.rb`) and the commands in `docs/guide` | By hand, in all of them, after a cybertrain-hotwire release |
 | cybertrain-agent, the access of agents and other programs, which `examples/blog` depends on and the framework does not | `ref` in the `spin.toml` of `examples/blog`, the commit in its `spin.lock`; for applications `FeatureCatalog::PACKAGES` (`cybertrain/feature_catalog.rb`) and the commands in `docs/guide`. The version of `@modelcontextprotocol/client` that `docs/guide/agents.md` and its translations install is the one the package's served test uses (its `script/e2e.d/mcp_client/package.json`) | By hand, in all of them, after a cybertrain-agent release; the client's version when the package's moves |
+| cybertrain-authentication, the generator of the sign-in, which `examples/blog` depends on and the framework does not | `ref` (a `vX.Y.Z` tag) in the `spin.toml` of `examples/blog`, the commit in its `spin.lock`; for applications `FeatureCatalog::PACKAGES` (`cybertrain/feature_catalog.rb`), the commands in `docs/guide`, and the links to its files in `docs/guide/upgrading.md` and its translations | By hand, in all of them, after a cybertrain-authentication release |
+| cybertrain-mailbox, receiving mail, which neither the examples nor the framework depend on | `ref` for applications: `FeatureCatalog::PACKAGES` (`cybertrain/feature_catalog.rb`), the commands in `docs/guide/external-services.md` and the line in `docs/guide/upgrading.md`, with their translations, and the tests that expect it | By hand, in all of them, after a cybertrain-mailbox release |
 | Gems a workflow installs (`yard`, `kramdown`, `kramdown-parser-gfm`, `rouge`, `kamal`) | `-v "~> X.Y"`: a fixed minor, the newest patch | By hand, in every workflow that installs the gem and in [docs/guide/README.md](docs/guide/README.md) |
 | `prism`, for building Spinel | The exact version Spinel's Makefile names | With Spinel |
 | Ruby for the scripts and the CLI | `ruby-version: "3.3"` | By hand |
@@ -1071,6 +1087,13 @@ before the gem is pushed:
    previous release ([docs/compatibility.md](docs/compatibility.md#changing-a-contract)).
    The section names its releases as `X.Y` ("From 0.4 to 0.5"), which
    `script/check-version-mentions` allows. A patch release has no notes.
+
+   Before tagging, run the CI of cybertrain-authentication by hand on `main`
+   (Actions, CI, Run workflow, `framework_ref` `main`) and check that it
+   passes: only that repository runs the invite, confirmable and upgrade
+   variants of `generate authentication`, once a week, and GitHub turns a
+   scheduled workflow off in a public repository after 60 days without
+   activity there.
 2. Merge to `main`, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 3. `gem build cybertrain.gemspec && gem push cybertrain-X.Y.Z.gem`.
 4. The tag runs [.github/workflows/release.yml](.github/workflows/release.yml);

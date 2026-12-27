@@ -86,7 +86,7 @@ a String, a Regexp or a heredoc is a declaration.
 | `app/components/**/*.rb` | the class line (a direct subclass of `Cybertrain::Component` or `ApplicationComponent`), the public `def`s, the keywords of `initialize`, and `@x =` | the parameter list |
 | `app/jobs/**/*.rb` | `retry_on`, `discard_on`, `limits_concurrency` | no |
 | `app/mailers/**/*.rb` | `default from:`, `layout`, the public `def`s and `@x =` | no |
-| `app/mailboxes/**/*.rb` | `routing`, `before_processing`, `after_processing`, in a top-level class indented by two spaces | no |
+| `app/mailboxes/**/*.rb`, with the package [cybertrain-mailbox](external-services.md#receiving-e-mail) | `routing`, `before_processing`, `after_processing`, in a top-level class indented by two spaces | no |
 
 A declaration is written this way:
 
@@ -184,8 +184,9 @@ under it a commented line for each subsystem: uncomment the ones you use, in
 both files, and comment one out again to leave it out of the build.
 `cybertrain generate job` uncomments `require "cybertrain/jobs"` in both,
 `generate mailer` `cybertrain/mailer` and `cybertrain/mailer/later`, and
-`generate authentication` the four its code uses (`cybertrain/jobs`,
-`cybertrain/mailer`, `cybertrain/mailer/later` and `cybertrain/rate_limit`:
+`generate authentication`, which the package cybertrain-authentication brings,
+the four its code uses (`cybertrain/jobs`, `cybertrain/mailer`,
+`cybertrain/mailer/later` and `cybertrain/rate_limit`:
 the jobs page, mail sent with `deliver_later`, rate-limited sign-in).
 `generate hotwire`, which the package cybertrain-hotwire brings, uncomments
 `cybertrain/streams`, and `generate agent_tokens`, which cybertrain-agent
@@ -217,8 +218,10 @@ What a missing line does:
   `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`.
   A template rendered anyway raises `undefined helper 'turbo_stream_from'`.
   A controller's `rate_limit` line without `cybertrain/rate_limit` stops gen the
-  same way, and so does a route with `agent:` when `bin/gen.rb` lacks the
-  package's line ([What gen refuses](agents.md#what-gen-refuses)).
+  same way, and so do a route with `agent:`
+  ([What gen refuses](agents.md#what-gen-refuses)) and a mailbox
+  ([Receiving e-mail](external-services.md#receiving-e-mail)) when `bin/gen.rb`
+  lacks the line of their package.
 - `./<app> worker`, `./<app> jobs` and `./<app> feeds` print, for example,
   `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` and
   exit with 1.
@@ -646,12 +649,12 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | Propshaft, importmap-rails | The same layout (`app/assets`, `app/javascript`, `vendor/javascript`, `config/importmap.rb`), digested by `spin run gen` into `public/assets/`; `cybertrain importmap pin [--download]` for `bin/importmap pin`, no bundled Turbo ([Assets](assets.md)) |
 | Rails i18n, rails-i18n's dictionaries, `I18n.t`, `t(".title")` | The same API and keys, English and Japanese bundled; `config/locales/*.yml` compiled in by `spin run gen` from a YAML subset (no anchors, aliases or tags), lists through `I18n.translate_list` ([Internationalization](i18n.md)) |
 | Action Cable, `turbo_stream_from`, `broadcast_append_to` | The same helper names, in the package cybertrain-hotwire, over signed streams, delivered by Server-Sent Events or WebSocket from one table of the application's database; no channel classes ([Realtime](realtime.md)) |
-| `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication` writes the same shape plus a sign-up page, and a model may declare `has_secure_password` itself ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)); passwords use PBKDF2-HMAC-SHA256 (the bcrypt digests Rails wrote are verified, and replaced at sign-in); password reset, confirmation, lockout and remember me are generated too, as Devise would add them ([Authentication](authentication.md)) |
+| `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication`, from the package cybertrain-authentication, writes the same shape plus a sign-up page, and a model may declare `has_secure_password` itself ([Passwords and signed tokens](models.md#passwords-and-signed-tokens)); passwords use PBKDF2-HMAC-SHA256 (the bcrypt digests Rails wrote are verified, and replaced at sign-in); password reset, confirmation, lockout and remember me are generated too, as Devise would add them ([Authentication](authentication.md)) |
 | Active Storage, `has_one_attached :cover` | `has_one_attached` / `has_many_attached` on Rails' tables and disk layout, the disk or an S3-compatible bucket, `variant` and direct uploads ([Attached files](attachments.md#attached-files), [Image variants](attachments.md#image-variants), [Direct uploads](attachments.md#direct-uploads)); or `cybertrain generate attachment`, five `cover_*` columns and model methods the app owns, served by `send_blob` ([Add a cover image](advanced-tutorial.md#attachments)) |
 | Action Text, `has_rich_text :content` | `has_rich_text` on Rails' `action_text_rich_texts` table, `f.rich_text_area` with Trix from the import map, sanitized when shown; no embedded attachments ([Rich text](attachments.md#rich-text)) |
 | `Net::HTTP`, Faraday | `Cybertrain::HttpClient` for webhooks and APIs: every wait bounded, non-public destinations refused by default, redirects only when asked for, streamed and gzip responses, a Server-Sent Events parser, keep-alive when asked for (see [Outbound HTTP](external-services.md#outbound-http)); `Net::HTTP` compiles too, with no limit for a request as a whole |
 | Action Mailer (`deliver_later`, mailer classes, views) | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` sends plain text, or `multipart/alternative` with an HTML part rendered from a partial (`Views.render_mail`), over SMTP (STARTTLS, implicit TLS, or plain text, which sends no credentials to a non-loopback address; AUTH PLAIN; every wait bounded); `Mailer.deliver_later` sends it from a built-in job; mailer classes (`class UserMailer < ApplicationMailer`, `default from:`, `layout`, `mail(to:, subject:)`, views `user_mailer/welcome.html.erb` and `.text.erb`, `with(params)`, `deliver_now`, `deliver_later(wait:)`) through `gen/mailers.rb`, the action running and rendering when it is called rather than in the job; a module whose methods return a `Cybertrain::MailMessage` works too, as the generated `PasswordsMailer`; attachments and inline attachments (`multipart/mixed`, `multipart/related`); `cc:`, `bcc:`, `reply_to:`, display names, interceptors and previews (see [Mailer classes](external-services.md#mailer-classes) and [Cc, Bcc, display names, interceptors and previews](external-services.md#cc-bcc-display-names-interceptors-and-previews)) |
-| Action Mailbox (`routing`, mailboxes, the relay ingress) | `class ApplicationMailbox < Cybertrain::Mailbox::Base` with Regexp, String and `all:` routing, mailboxes with `process`, `before_processing` / `after_processing` and `bounce_with`, Rails' relay ingress and table; no lambda routing, provider ingresses or incineration ([Receiving e-mail](external-services.md#receiving-e-mail)) |
+| Action Mailbox (`routing`, mailboxes, the relay ingress) | `class ApplicationMailbox < Cybertrain::Mailbox::Base` with Regexp, String and `all:` routing, mailboxes with `process`, `before_processing` / `after_processing` and `bounce_with`, Rails' relay ingress and table; no lambda routing, provider ingresses or incineration; from the package cybertrain-mailbox ([Receiving e-mail](external-services.md#receiving-e-mail)) |
 | Active Job, `perform_later`, `solid_queue`, recurring tasks, Mission Control | Job classes in `app/jobs` (`< Cybertrain::Job::Base`, `perform(args)` with a Hash of JSON values, `perform_later`, `retry_on`, `discard_on`, `limits_concurrency` with a key), `Job.handle(kind)` as the short form; `Scheduler.every` and `Scheduler.cron` with a time zone and a timetable kept in the database; a jobs page (`jobs_page` in the routes) and `./<app> jobs`; `job_threads` threads per process, in the server or in `./<app> worker` processes, delivered at least once ([Background work](background-and-operations.md#background-work)) |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | `Cybertrain::Cache.fetch` in the application's database, the same options; values are Strings, with `fetch_hash`, `fetch_array` and `fetch_int` for the rest; no memory or Redis store ([The cache store](background-and-operations.md#the-cache-store)) |
 | ActionCable client, faye-websocket, websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` keeps a feed connected while the server runs (reconnects, pings, silence detection); `WebSocket::Client` for one synchronous connection; outbound only ([Consuming WebSocket feeds](external-services.md#consuming-websocket-feeds)) |

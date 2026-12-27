@@ -376,44 +376,7 @@ create test/test_helper.rb
 create test/integration/health_test.rb
 create test/fixtures/.keep
 create test/support/.keep
-create db/migrate/20260925120000_create_users.rb
-create db/migrate/20260925120001_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert config/app.rb (CLUB_BASE_URL)
-insert bin/club.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-create db/migrate/20260925120002_create_posts.rb
+create db/migrate/20260925120000_create_posts.rb
 create app/models/post.rb
 create test/models/post_test.rb
 create test/fixtures/posts.yml
@@ -425,7 +388,7 @@ create app/views/posts/edit.html.erb
 create app/views/posts/_form.html.erb
 create test/controllers/posts_controller_test.rb
 route resources :posts
-create db/migrate/20260925120003_add_cover_to_posts.rb
+create db/migrate/20260925120001_add_cover_to_posts.rb
 insert app/views/posts/_form.html.erb (cover file field, multipart: true)
 insert app/views/posts/show.html.erb (cover)
 insert app/models/post.rb (attachment cover)
@@ -480,49 +443,7 @@ create test/test_helper.rb
 create test/integration/health_test.rb
 create test/fixtures/.keep
 create test/support/.keep
-create db/migrate/20260925120000_create_users.rb
-create db/migrate/20260925120001_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/confirmations_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create app/mailers/confirmations_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/confirmations/new.html.erb
-create app/views/mail/_confirmation.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/controllers/confirmations_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resources :confirmations, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert config/app.rb (GUARD_BASE_URL)
-insert bin/guard.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-create db/migrate/20260925120002_create_posts.rb
+create db/migrate/20260925120000_create_posts.rb
 create app/models/post.rb
 create test/models/post_test.rb
 create test/fixtures/posts.yml
@@ -534,7 +455,7 @@ create app/views/posts/edit.html.erb
 create app/views/posts/_form.html.erb
 create test/controllers/posts_controller_test.rb
 route resources :posts
-create db/migrate/20260925120003_add_cover_to_posts.rb
+create db/migrate/20260925120001_add_cover_to_posts.rb
 insert app/views/posts/_form.html.erb (cover file field, multipart: true)
 insert app/views/posts/show.html.erb (cover)
 insert app/models/post.rb (attachment cover)
@@ -601,45 +522,7 @@ create app/views/articles/edit.html.erb
 create app/views/articles/_form.html.erb
 create test/controllers/articles_controller_test.rb
 route resources :articles
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/articles_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (BLOG_BASE_URL)
-insert bin/blog.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-create db/migrate/20260925120003_add_cover_to_articles.rb
+create db/migrate/20260925120001_add_cover_to_articles.rb
 insert app/views/articles/_form.html.erb (cover file field, multipart: true)
 insert app/views/articles/show.html.erb (cover)
 insert app/models/article.rb (attachment cover)
@@ -652,7 +535,7 @@ route article_cover (GET /articles/:id/cover)
 identical .gitignore (/storage/uploads/ already ignored)
 create test/fixtures/files/cover.png
 create test/integration/article_cover_attachment_test.rb
-identical db/migrate/20260925120003_add_cover_to_articles.rb
+identical db/migrate/20260925120001_add_cover_to_articles.rb
 identical app/views/articles/_form.html.erb (file field already added)
 identical app/views/articles/show.html.erb (cover already shown)
 identical app/models/article.rb (attachment cover already added)
@@ -718,45 +601,7 @@ create app/views/memos/edit.html.erb
 create app/views/memos/_form.html.erb
 create test/controllers/memos_controller_test.rb
 route resources :memos
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/memos_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (DESK_BASE_URL)
-insert bin/desk.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-create db/migrate/20260925120003_add_scan_to_memos.rb
+create db/migrate/20260925120001_add_scan_to_memos.rb
 insert app/views/memos/_form.html.erb (scan file field, multipart: true)
 insert app/views/memos/show.html.erb (scan)
 insert app/models/memo.rb (attachment scan)
@@ -823,45 +668,7 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (YARD_BASE_URL)
-insert bin/yard.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-create db/migrate/20260925120003_add_photo_to_plans.rb
+create db/migrate/20260925120001_add_photo_to_plans.rb
 insert app/views/plans/_form.html.erb (photo file field, multipart: true)
 insert app/views/plans/show.html.erb (photo)
 insert app/models/plan.rb (attachment photo)
@@ -927,44 +734,6 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (BARN_BASE_URL)
-insert bin/barn.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
 create spin.toml
 create .gitignore
 create .env.example
@@ -1019,44 +788,6 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (LOFT_BASE_URL)
-insert bin/loft.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
 create spin.toml
 create .gitignore
 create .env.example
@@ -1111,44 +842,6 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (SHED_BASE_URL)
-insert bin/shed.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
 create spin.toml
 create .gitignore
 create .env.example
@@ -1203,44 +896,6 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (COOP_BASE_URL)
-insert bin/coop.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
 create spin.toml
 create .gitignore
 create .env.example
@@ -1295,44 +950,6 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (HIVE_BASE_URL)
-insert bin/hive.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
 ok   show restrictions are preserved or attachment generation is refused
 identical spin.toml
 identical .gitignore
@@ -1340,7 +957,7 @@ identical .env.example
 identical README.md
 identical AGENTS.md
 identical CLAUDE.md
-exist config/app.rb
+identical config/app.rb
 identical config/environments/development.rb
 identical config/environments/test.rb
 identical config/environments/production.rb
@@ -1357,22 +974,22 @@ identical app/assets/stylesheets/application.css
 identical app/assets/images/.keep
 identical app/javascript/application.js
 identical config/importmap.rb
-exist app/views/layouts/application.html.erb
+identical app/views/layouts/application.html.erb
 identical public/404.html
 identical public/500.html
 identical public/up.html
-exist bin/shed.rb
+identical bin/shed.rb
 identical bin/gen.rb
-exist bin/db.rb
+identical bin/db.rb
 identical Dockerfile
 identical .dockerignore
-exist config/deploy.yml
+identical config/deploy.yml
 identical .kamal/secrets
 identical .github/workflows/ci.yml
 identical gen/.keep
 identical storage/.keep
 identical tmp/.keep
-exist test/test_helper.rb
+identical test/test_helper.rb
 identical test/integration/health_test.rb
 identical test/fixtures/.keep
 identical test/support/.keep
@@ -1386,46 +1003,9 @@ identical app/views/plans/show.html.erb
 identical app/views/plans/new.html.erb
 identical app/views/plans/edit.html.erb
 identical app/views/plans/_form.html.erb
-identical test/controllers/plans_controller_test.rb
+exist test/controllers/plans_controller_test.rb
 identical route resources :plans
-identical db/migrate/20260925120001_create_users.rb
-identical db/migrate/20260925120002_create_sessions.rb
-identical app/models/user.rb
-identical app/models/session.rb
-identical app/controllers/concerns/authentication.rb
-identical app/controllers/sessions_controller.rb
-identical app/controllers/registrations_controller.rb
-identical app/controllers/passwords_controller.rb
-identical app/controllers/accounts_controller.rb
-identical app/mailers/passwords_mailer.rb
-identical lib/tasks/user.rake
-identical app/views/sessions/new.html.erb
-identical app/views/sessions/_nav.html.erb
-identical app/views/registrations/new.html.erb
-identical app/views/passwords/new.html.erb
-identical app/views/passwords/edit.html.erb
-identical app/views/mail/_password_reset.html.erb
-identical app/views/accounts/edit.html.erb
-identical test/fixtures/users.yml
-identical test/support/session_test_helper.rb
-identical test/models/user_test.rb
-identical test/controllers/sessions_controller_test.rb
-identical test/controllers/registrations_controller_test.rb
-identical test/controllers/passwords_controller_test.rb
-identical test/controllers/accounts_controller_test.rb
-identical test/integration/remember_me_test.rb
-identical test/integration/lockout_test.rb
-identical test/integration/admin_test.rb
-identical app/controllers/application_controller.rb (include Authentication)
-identical route resource :session, resources :passwords, resource :account
-identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
-identical app/views/layouts/application.html.erb (nav already rendered)
-identical test/test_helper.rb (includes SessionTestHelper)
-identical config/app.rb (base_url already declared)
-identical bin/shed.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-identical config/deploy.yml (the worker role)
-create db/migrate/20260925120003_add_photo_to_plans.rb
+create db/migrate/20260925120001_add_photo_to_plans.rb
 insert app/views/plans/_form.html.erb (photo file field, multipart: true)
 insert app/views/plans/show.html.erb (photo)
 insert app/models/plan.rb (attachment photo)
@@ -1439,7 +1019,7 @@ route plan_photo (GET /plans/:id/photo)
 identical .gitignore (/storage/uploads/ already ignored)
 create test/fixtures/files/photo.png
 create test/integration/plan_photo_attachment_test.rb
-identical db/migrate/20260925120003_add_photo_to_plans.rb
+identical db/migrate/20260925120001_add_photo_to_plans.rb
 identical app/views/plans/_form.html.erb (file field already added)
 identical app/views/plans/show.html.erb (photo already shown)
 identical app/models/plan.rb (attachment photo already added)
@@ -1505,45 +1085,7 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (NOOK_BASE_URL)
-insert bin/nook.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-create db/migrate/20260925120003_add_photo_to_plans.rb
+create db/migrate/20260925120001_add_photo_to_plans.rb
 insert app/views/plans/_form.html.erb (photo file field, multipart: true)
 insert app/views/plans/show.html.erb (photo)
 insert app/models/plan.rb (attachment photo)
@@ -1557,7 +1099,7 @@ route plan_photo (GET /plans/:id/photo)
 identical .gitignore (/storage/uploads/ already ignored)
 create test/fixtures/files/photo.png
 create test/integration/plan_photo_attachment_test.rb
-identical db/migrate/20260925120003_add_photo_to_plans.rb
+identical db/migrate/20260925120001_add_photo_to_plans.rb
 identical app/views/plans/_form.html.erb (file field already added)
 identical app/views/plans/show.html.erb (photo already shown)
 identical app/models/plan.rb (attachment photo already added)
@@ -1623,45 +1165,7 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (PEN_BASE_URL)
-insert bin/pen.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-create db/migrate/20260925120003_add_photo_to_plans.rb
+create db/migrate/20260925120001_add_photo_to_plans.rb
 insert app/views/plans/_form.html.erb (photo file field, multipart: true)
 insert app/views/plans/show.html.erb (photo)
 insert app/models/plan.rb (attachment photo)
@@ -1675,7 +1179,7 @@ route plan_photo (GET /plans/:id/photo)
 identical .gitignore (/storage/uploads/ already ignored)
 create test/fixtures/files/photo.png
 create test/integration/plan_photo_attachment_test.rb
-identical db/migrate/20260925120003_add_photo_to_plans.rb
+identical db/migrate/20260925120001_add_photo_to_plans.rb
 identical app/views/plans/_form.html.erb (file field already added)
 identical app/views/plans/show.html.erb (photo already shown)
 identical app/models/plan.rb (attachment photo already added)
@@ -1817,45 +1321,7 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (RESTRICTED_BASE_URL)
-insert bin/restricted.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-create db/migrate/20260925120003_add_photo_to_plans.rb
+create db/migrate/20260925120001_add_photo_to_plans.rb
 insert app/views/plans/_form.html.erb (photo file field, multipart: true)
 insert app/views/plans/show.html.erb (photo)
 insert app/models/plan.rb (attachment photo)
@@ -1922,45 +1388,7 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (INHERITED_BASE_URL)
-insert bin/inherited.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-create db/migrate/20260925120003_add_photo_to_plans.rb
+create db/migrate/20260925120001_add_photo_to_plans.rb
 insert app/views/plans/_form.html.erb (photo file field, multipart: true)
 insert app/views/plans/show.html.erb (photo)
 insert app/models/plan.rb (attachment photo)
@@ -2028,45 +1456,7 @@ create app/views/plans/edit.html.erb
 create app/views/plans/_form.html.erb
 create test/controllers/plans_controller_test.rb
 route resources :plans
-create db/migrate/20260925120001_create_users.rb
-create db/migrate/20260925120002_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-insert test/controllers/plans_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (CONCERNED_BASE_URL)
-insert bin/concerned.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-create db/migrate/20260925120003_add_photo_to_plans.rb
+create db/migrate/20260925120001_add_photo_to_plans.rb
 insert app/views/plans/_form.html.erb (photo file field, multipart: true)
 insert app/views/plans/show.html.erb (photo)
 insert app/models/plan.rb (attachment photo)
@@ -2123,152 +1513,6 @@ create test/integration/health_test.rb
 create test/fixtures/.keep
 create test/support/.keep
 ok   unknown inherited policies and asymmetric skips refuse attachment scaffolds before writing
-create spin.toml
-create .gitignore
-create .env.example
-create README.md
-create AGENTS.md
-create CLAUDE.md
-create config/app.rb
-create config/environments/development.rb
-create config/environments/test.rb
-create config/environments/production.rb
-create config/routes.rb
-create config/locales/en.yml
-create db/schema.rb
-create db/migrate/.keep
-create app/controllers/application_controller.rb
-create app/models/application_record.rb
-create app/helpers/.keep
-create app/jobs/.keep
-create lib/tasks/.keep
-create app/assets/stylesheets/application.css
-create app/assets/images/.keep
-create app/javascript/application.js
-create config/importmap.rb
-create app/views/layouts/application.html.erb
-create public/404.html
-create public/500.html
-create public/up.html
-create bin/guild.rb
-create bin/gen.rb
-create bin/db.rb
-create Dockerfile
-create .dockerignore
-create config/deploy.yml
-create .kamal/secrets
-create .github/workflows/ci.yml
-create gen/.keep
-create storage/.keep
-create tmp/.keep
-create test/test_helper.rb
-create test/integration/health_test.rb
-create test/fixtures/.keep
-create test/support/.keep
-create db/migrate/20260925120000_create_products.rb
-create app/models/product.rb
-create test/models/product_test.rb
-create test/fixtures/products.yml
-create app/controllers/products_controller.rb
-create app/views/products/index.html.erb
-create app/views/products/show.html.erb
-create app/views/products/new.html.erb
-create app/views/products/edit.html.erb
-create app/views/products/_form.html.erb
-create test/controllers/products_controller_test.rb
-route resources :products
-create db/migrate/20260925120001_add_photo_to_products.rb
-insert app/views/products/_form.html.erb (photo file field, multipart: true)
-insert app/views/products/show.html.erb (photo)
-insert app/models/product.rb (attachment photo)
-insert app/controllers/products_controller.rb (def photo)
-insert app/controllers/products_controller.rb (:photo in before_action :set_product)
-insert app/controllers/products_controller.rb (photo_file= in create)
-insert app/controllers/products_controller.rb (photo_file= in update)
-route product_photo (GET /products/:id/photo)
-identical .gitignore (/storage/uploads/ already ignored)
-create test/fixtures/files/photo.png
-create test/integration/product_photo_attachment_test.rb
-create db/migrate/20260925120002_create_users.rb
-create db/migrate/20260925120003_create_sessions.rb
-create app/models/user.rb
-create app/models/session.rb
-create app/controllers/concerns/authentication.rb
-create app/controllers/sessions_controller.rb
-create app/controllers/registrations_controller.rb
-create app/controllers/passwords_controller.rb
-create app/controllers/accounts_controller.rb
-create app/mailers/passwords_mailer.rb
-create lib/tasks/user.rake
-create app/views/sessions/new.html.erb
-create app/views/sessions/_nav.html.erb
-create app/views/registrations/new.html.erb
-create app/views/passwords/new.html.erb
-create app/views/passwords/edit.html.erb
-create app/views/mail/_password_reset.html.erb
-create app/views/accounts/edit.html.erb
-create test/fixtures/users.yml
-create test/support/session_test_helper.rb
-create test/models/user_test.rb
-create test/controllers/sessions_controller_test.rb
-create test/controllers/registrations_controller_test.rb
-create test/controllers/passwords_controller_test.rb
-create test/controllers/accounts_controller_test.rb
-create test/integration/remember_me_test.rb
-create test/integration/lockout_test.rb
-create test/integration/admin_test.rb
-insert app/controllers/application_controller.rb (include Authentication)
-route resource :session, resources :passwords, resource :account, get/post /sign_up
-route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
-insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
-insert test/test_helper.rb (include SessionTestHelper)
-skip test/integration/notes_attachment_test.rb (no setup do): sign in there before each test
-insert test/integration/product_photo_attachment_test.rb (sign in first)
-insert test/controllers/products_controller_test.rb (sign_in_as users(:one))
-insert config/app.rb (GUILD_BASE_URL)
-insert bin/guild.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-insert config/deploy.yml (the worker role, uncommented)
-identical db/migrate/20260925120002_create_users.rb
-identical db/migrate/20260925120003_create_sessions.rb
-identical app/models/user.rb
-identical app/models/session.rb
-identical app/controllers/concerns/authentication.rb
-identical app/controllers/sessions_controller.rb
-identical app/controllers/registrations_controller.rb
-identical app/controllers/passwords_controller.rb
-identical app/controllers/accounts_controller.rb
-identical app/mailers/passwords_mailer.rb
-identical lib/tasks/user.rake
-identical app/views/sessions/new.html.erb
-identical app/views/sessions/_nav.html.erb
-identical app/views/registrations/new.html.erb
-identical app/views/passwords/new.html.erb
-identical app/views/passwords/edit.html.erb
-identical app/views/mail/_password_reset.html.erb
-identical app/views/accounts/edit.html.erb
-identical test/fixtures/users.yml
-identical test/support/session_test_helper.rb
-identical test/models/user_test.rb
-identical test/controllers/sessions_controller_test.rb
-identical test/controllers/registrations_controller_test.rb
-identical test/controllers/passwords_controller_test.rb
-identical test/controllers/accounts_controller_test.rb
-identical test/integration/remember_me_test.rb
-identical test/integration/lockout_test.rb
-identical test/integration/admin_test.rb
-identical app/controllers/application_controller.rb (include Authentication)
-identical route resource :session, resources :passwords, resource :account
-identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
-identical app/views/layouts/application.html.erb (nav already rendered)
-identical test/test_helper.rb (includes SessionTestHelper)
-skip test/integration/notes_attachment_test.rb (no setup do): sign in there before each test
-identical test/integration/product_photo_attachment_test.rb (signs in already)
-identical config/app.rb (base_url already declared)
-identical bin/guild.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
-identical config/deploy.yml (the worker role)
-ok   authentication generated after the attachment adds the sign-in to its test
 create spin.toml
 create .gitignore
 create .env.example
@@ -2408,7 +1652,7 @@ error: usage: cybertrain generate attachment MODEL FIELD [--any] [--show-checks-
 error: usage: cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]
 error: usage: cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]
 error: usage: cybertrain generate scaffold NAME field:type ... [--any]
-error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
+error: only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported here (a package's or a gem's generator needs the cybertrain that `gem install cybertrain` installs)
 ok   the command line: usage, --any, and the unknown generator message
 create spin.toml
 create .gitignore
@@ -2732,4 +1976,4 @@ create test/integration/item_set_post_attachment_test.rb
 note: uploaded files live in storage/uploads/; back it up (and mount it as a volume) together with the SQLite file
 ok   the scaffold refuses a duplicate column or a bad attachment name before writing
 ok   the callback line check keeps its verdicts and stays fast on pathological lines
-39 tests, 421 assertions, 0 failures
+38 tests, 416 assertions, 0 failures
