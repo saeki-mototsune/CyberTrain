@@ -85,6 +85,11 @@ test "attribute declares a typed value with its default, never saved" do
   loaded = User.find(user.id)
   assert_equal false, loaded.remember
   assert_equal 3, loaded.retries
+  # And reload gives it its default back.
+  user.reload
+  assert_equal false, user.remember
+  assert_equal 3, user.retries
+  assert_nil user.note
 end
 
 test "store_accessor reads and writes keys of the json column" do

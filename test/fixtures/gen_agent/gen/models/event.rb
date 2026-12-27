@@ -1262,6 +1262,11 @@ class Event < Cybertrain::Model
     nil
   end
 
+  def reset_attributes__attribute
+    @notify = Cybertrain::Cast.bool_or_nil(false)
+    nil
+  end
+
   def notify = @notify
 
   def notify=(value)

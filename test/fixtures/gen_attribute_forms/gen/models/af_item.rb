@@ -1071,6 +1071,18 @@ class AfItem < ApplicationRecord
     nil
   end
 
+  def reset_attributes__attribute
+    @anything = nil
+    @labels = AfItem.labels__attribute_default
+    @big = Cybertrain::Cast.int_or_nil(5)
+    @short = nil
+    @tree = nil
+    @level = Cybertrain::Cast.int_or_nil(AfItem.level__attribute_default)
+    @tracked = Cybertrain::Cast.bool_or_nil(AfItem.tracked__attribute_default)
+    @trace = AfItem.trace__attribute_default
+    nil
+  end
+
   def anything = @anything
 
   def anything=(value)
@@ -1728,6 +1740,16 @@ class AfGift < AfItem
   def assign_defaults__attribute
     super
     write_attribute(:quantity, 2)
+    nil
+  end
+
+  def reset_attributes__attribute
+    super
+    @wrapped = Cybertrain::Cast.bool_or_nil(true)
+    @card = AfGift.normalize_card__norm(Cybertrain::Cast.str_or_nil(AfGift.card__attribute_default))
+    @motto = nil
+    @verse = nil
+    @shout = nil
     nil
   end
 

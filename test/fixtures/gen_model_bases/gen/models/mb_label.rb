@@ -430,6 +430,11 @@ class MbLabel < MbTagged
 
   def regenerate_key = regenerate_secure_token(:key)
 
+  def reset_attributes__attribute
+    @weight = Cybertrain::Cast.int_or_nil(1)
+    nil
+  end
+
   def weight = @weight
 
   def weight=(value)

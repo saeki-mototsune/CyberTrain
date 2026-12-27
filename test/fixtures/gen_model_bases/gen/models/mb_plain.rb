@@ -391,6 +391,11 @@ class MbPlain < ActiveRecord::Base
 
   def regenerate_key = regenerate_secure_token(:key)
 
+  def reset_attributes__attribute
+    @loud = Cybertrain::Cast.bool_or_nil(false)
+    nil
+  end
+
   def loud = @loud
 
   def loud=(value)

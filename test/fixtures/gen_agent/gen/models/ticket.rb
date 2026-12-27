@@ -2154,6 +2154,11 @@ class Ticket < Cybertrain::Model
     nil
   end
 
+  def reset_attributes__attribute
+    @until_on = Cybertrain::Cast.date_or_nil("2030-01-01")
+    nil
+  end
+
   def until_on = @until_on
 
   def until_on=(value)

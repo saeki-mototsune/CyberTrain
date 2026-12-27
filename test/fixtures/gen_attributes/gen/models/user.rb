@@ -501,6 +501,13 @@ class User < Cybertrain::Model
     false
   end
 
+  def reset_attributes__attribute
+    @remember = Cybertrain::Cast.bool_or_nil(false)
+    @retries = Cybertrain::Cast.int_or_nil(3)
+    @note = nil
+    nil
+  end
+
   def remember = @remember
 
   def remember=(value)

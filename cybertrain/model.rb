@@ -1579,6 +1579,12 @@ module Cybertrain
     # @api private
     def assign_defaults__attribute = nil
 
+    # Gives the `attribute` declarations without a column their defaults
+    # back, which is what `reload` does to them. A model with one overrides
+    # this.
+    # @api private
+    def reset_attributes__attribute = nil
+
     # {#require_attribute!} for a read_attribute key.
     # @api private
     def require_attribute_key!(key)
@@ -2466,6 +2472,7 @@ module Cybertrain
       @malformed_names__cast = Model::NO_COLUMNS
       @unreadable_names__cast = Model::NO_COLUMNS
       load_row(found[0])
+      reset_attributes__attribute
       @missing_columns = Model::NO_COLUMNS
       reset_association_caches
       loaded__callbacks

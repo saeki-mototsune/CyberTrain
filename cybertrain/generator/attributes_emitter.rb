@@ -49,6 +49,16 @@ module Cybertrain
         src
       end
 
+      # `reload` gives an attribute without a column its default back. `above`:
+      # whether a class above has some.
+      def self.reset_method(model, attributes, normalizes, above)
+        return "" if attributes.empty?
+
+        src = +"  def reset_attributes__attribute\n"
+        src << "    super\n" if above
+        src << ivars(model, attributes, normalizes) << "    nil\n  end\n\n"
+      end
+
       # What the default of an `attribute` is: the literal, or the lambda's
       # class method.
       def self.default_expr(model, attribute)
@@ -146,6 +156,7 @@ module Cybertrain
         src = +"\n"
         src << default_methods(lines)
         src << column_defaults(model, lines, !above.column_defaults.empty?)
+        src << reset_method(model, attributes, normalizes, !above.attribute_decls.empty?)
         attributes.each do |a|
           src << "  def #{a.name} = @#{a.name}\n\n"
           src << "  def #{a.name}=(value)\n    write_attribute(:#{a.name}, value)\n  end\n\n"

@@ -327,6 +327,11 @@ class RbPlayer < Cybertrain::Model
     false
   end
 
+  def reset_attributes__attribute
+    @loud = Cybertrain::Cast.bool_or_nil(false)
+    nil
+  end
+
   def loud = @loud
 
   def loud=(value)
