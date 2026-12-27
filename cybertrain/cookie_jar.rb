@@ -48,8 +48,8 @@ require "cybertrain/request_host"
 module Cybertrain
   # The request's cookies, from {Controller#cookies}. Names are Strings or
   # Symbols; values are Strings. A write takes a String, or a Hash with
-  # `value:` and any of `expires:` (a Time, or a duration from now:
-  # `1.hour`), `max_age:` (seconds), `path:` (`"/"`), `httponly:` (true),
+  # `value:` and any of `expires:` (a Time, a Date, or a duration
+  # from now: `1.hour`), `max_age:` (seconds), `path:` (`"/"`), `httponly:` (true),
   # `secure:` (Config#session_secure), `same_site:` (`:lax`, `:strict` or
   # `:none`, as a Symbol or a String, or nil to write none; `:lax`) and
   # `domain:` (a name, a list of names of which the request's host picks the
@@ -177,19 +177,20 @@ module Cybertrain
       assign_cookie(Key.string_of(name), value, PLAIN, false)
     end
 
-    # Deletes the cookie: a Set-Cookie with an empty value and `Max-Age=0`
-    # at `path`. Returns the value it had.
+    # Deletes the cookie: a Set-Cookie with an empty value and `Max-Age=0`.
+    # Returns the value it had. It takes the options of a write, and the
+    # `path:` and `domain:` must be those the cookie was written with: a
+    # browser keeps cookies that differ in one of them apart.
+    # @example
+    #   cookies.delete(:theme, path: "/admin", domain: :all)
     # @param name [String, Symbol]
-    # @param path [String] the path it was written with
-    # @param domain [String, Symbol, Array<String>, nil] the domain it was
-    #   written with: a browser keeps a cookie that names none apart
+    # @param options [Hash] `value:`, `expires:` and `max_age:` say nothing here
     # @return [String, nil]
     # @api public
-    def delete(name, path: "/", domain: nil, tld_length: nil)
+    def delete(name, options = {})
       key = Key.string_of(name)
-      set_cookie = Cookies.serialize(key, "", path: path, max_age: 0, secure: @secure) +
-                   domain_attribute(domain, tld_length)
-      @response.replace_cookie(key, set_cookie)
+      given = CookieJar.string_keyed(options)
+      @response.replace_cookie(key, set_cookie_text(key, "", given, 0, Cast.time_or_nil(nil)))
       @cookies.delete(key)
     end
 
@@ -240,24 +241,15 @@ module Cybertrain
     # @api private
     def assign_cookie(name, value, kind, permanent)
       text = ""
-      path = "/"
       max_age = -1
       expires = Cast.time_or_nil(nil)
-      http_only = true
-      secure = @secure
-      same_site = "Lax"
-      domain = ""
+      options = Cast.empty_hash
       case value
       when Hash
         options = CookieJar.string_keyed(value)
         text = Cast.str(options["value"])
-        path = Cast.str(options["path"]) unless options["path"].nil?
-        max_age = Cast.int(options["max_age"]) if options.key?("max_age")
+        max_age = Cast.int(options["max_age"]) unless options["max_age"].nil?
         expires = CookieJar.expiry(options["expires"])
-        http_only = Cast.bool(options["httponly"]) if options.key?("httponly")
-        secure = Cast.bool(options["secure"]) if options.key?("secure")
-        same_site = CookieJar.same_site_text(options["same_site"]) if options.key?("same_site")
-        domain = domain_attribute(options["domain"], options["tld_length"])
       else
         text = value.to_s
       end
@@ -270,14 +262,25 @@ module Cybertrain
         message = "cookie #{name} is #{size} bytes, over the 4096 a browser keeps"
         raise Session::CookieOverflow, message
       end
-      written = same_site.empty? ? "Lax" : same_site
-      set_cookie = Cookies.serialize(name, stored, path: path, max_age: max_age, http_only: http_only,
-                                                   same_site: written, secure: secure, expires: expires)
-      # Neither a value nor a path holds a ";", so this is the attribute.
-      set_cookie = set_cookie.sub("; SameSite=Lax", "") if same_site.empty?
-      @response.replace_cookie(name, "#{set_cookie}#{domain}")
+      @response.replace_cookie(name, set_cookie_text(name, stored, options, max_age, expires))
       @cookies[name] = stored
       text
+    end
+
+    # The Set-Cookie of a write or a deletion with these options.
+    # @api private
+    def set_cookie_text(name, stored, options, max_age, expires)
+      path = options["path"].nil? ? "/" : Cast.str(options["path"])
+      http_only = options.key?("httponly") ? Cast.bool(options["httponly"]) : true
+      secure = options.key?("secure") ? Cast.bool(options["secure"]) : @secure
+      same_site = options.key?("same_site") ? CookieJar.same_site_text(options["same_site"]) : "Lax"
+      domain = domain_attribute(options["domain"], options["tld_length"])
+      written = same_site.empty? ? "Lax" : same_site
+      text = Cookies.serialize(name, stored, path: path, max_age: max_age, http_only: http_only,
+                                             same_site: written, secure: secure, expires: expires)
+      # Neither a value nor a path holds a ";", so this is the attribute.
+      text = text.sub("; SameSite=Lax", "") if same_site.empty?
+      "#{text}#{domain}"
     end
 
     # The options by String name, whichever way they were written.
@@ -288,16 +291,30 @@ module Cybertrain
       out
     end
 
-    # Below this an Integer `expires:` is a duration from now (`1.hour` is
-    # 3600), as in Rails; from it on, seconds since the epoch (2001 and later).
-    EPOCH_FROM = 1_000_000_000
+    # Below this an Integer `expires:` is a duration from now, from it on
+    # seconds since the epoch, July 2017 and later. Rails has a class for
+    # durations and refuses a bare Integer; here `1.hour` is the Integer 3600,
+    # and an epoch second was always taken. 47 years are the longest duration.
+    EPOCH_FROM = 1_500_000_000
 
+    # The Time of an `expires:`, nil for none.
+    # @raise [ArgumentError] for a value that is no time, which would
+    #   otherwise leave a cookie that ends with the browser
     # @api private
     def self.expiry(value)
       case value
-      when Integer then value < EPOCH_FROM ? Clock.now + value : Cast.time_or_nil(value)
-      else Cast.time_or_nil(value)
+      when nil, false then return Cast.time_or_nil(nil)
+      when Integer then return Clock.now + value if value < EPOCH_FROM
       end
+      text = value.is_a?(Date) ? value.to_s : value
+      time = Cast.time_or_nil(text)
+      return time unless time.nil?
+
+      shown = value.class.name.to_s
+      shown = value.to_s if value.is_a?(Integer) || value.is_a?(Float)
+      shown = value.inspect if value.is_a?(String)
+      message = "cookies: expires: takes a Time, a Date or a duration (1.hour), not #{shown}"
+      raise ArgumentError, message
     end
 
     # The SameSite of an option, "" for none; a text that is no value of it
@@ -315,8 +332,10 @@ module Cybertrain
     end
 
     # "; Domain=example.com" for a `domain:`, "" for none.
+    # The request's host is none either where it is no name: the client wrote
+    # it, and `domain: request.host` is no error of the application's.
     # @raise [ArgumentError] for a name with anything but letters, digits,
-    #   "-" and "." in it, and for another kind of value
+    #   "-", "_" and "." in it, and for another kind of value
     # @api private
     def domain_attribute(domain, tld_length)
       name = ""
@@ -333,6 +352,7 @@ module Cybertrain
         raise ArgumentError, message
       end
       return "" if name.empty?
+      return "" if name.delete_prefix(".") == @host && !CookieJar.domain_name?(@host)
 
       unless CookieJar.domain_name?(name)
         message = "cookies: domain: #{name.inspect} is not a domain name"
@@ -375,7 +395,7 @@ module Cybertrain
       while i < n
         b = s.getbyte(i)
         letter = (b >= 97 && b <= 122) || (b >= 65 && b <= 90)
-        return false unless letter || (b >= 48 && b <= 57) || b == 45 || b == 46
+        return false unless letter || (b >= 48 && b <= 57) || b == 45 || b == 46 || b == 95
 
         i += 1
       end
@@ -466,12 +486,11 @@ module Cybertrain
     end
 
     # @param name [String, Symbol]
-    # @param path [String]
-    # @param domain [String, Symbol, Array<String>, nil]
+    # @param options [Hash] as {CookieJar#delete}'s
     # @return [String, nil]
     # @api public
-    def delete(name, path: "/", domain: nil, tld_length: nil)
-      @jar.delete(name, path: path, domain: domain, tld_length: tld_length)
+    def delete(name, options = {})
+      @jar.delete(name, options)
     end
 
     # `cookies.permanent.signed`: signed, for 20 years.
@@ -522,12 +541,11 @@ module Cybertrain
     end
 
     # @param name [String, Symbol]
-    # @param path [String]
-    # @param domain [String, Symbol, Array<String>, nil]
+    # @param options [Hash] as {CookieJar#delete}'s
     # @return [String, nil] the raw (signed) value it had
     # @api public
-    def delete(name, path: "/", domain: nil, tld_length: nil)
-      @jar.delete(name, path: path, domain: domain, tld_length: tld_length)
+    def delete(name, options = {})
+      @jar.delete(name, options)
     end
   end
 
@@ -561,12 +579,11 @@ module Cybertrain
     end
 
     # @param name [String, Symbol]
-    # @param path [String]
-    # @param domain [String, Symbol, Array<String>, nil]
+    # @param options [Hash] as {CookieJar#delete}'s
     # @return [String, nil] the raw (encrypted) value it had
     # @api public
-    def delete(name, path: "/", domain: nil, tld_length: nil)
-      @jar.delete(name, path: path, domain: domain, tld_length: tld_length)
+    def delete(name, options = {})
+      @jar.delete(name, options)
     end
   end
 end

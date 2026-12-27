@@ -338,8 +338,27 @@ test "expires: a Time, or a duration from now" do
   # Seconds since the epoch, as before.
   assert_equal "x=1; Path=/; HttpOnly; SameSite=Lax; Expires=Wed, 01 Jan 2031 00:00:00 GMT",
                cookie_sent({ value: "1", expires: Time.utc(2031, 1, 1).to_i })
+  # 40 years, which are the epoch second of a day in 2009.
+  assert_equal "x=1; Path=/; HttpOnly; SameSite=Lax; Expires=Sun, 22 Dec 2069 00:00:00 GMT",
+               cookie_sent({ value: "1", expires: (40 * 365).days })
+  # A time that is over deletes the cookie, as before.
+  assert cookie_sent({ value: "1", expires: Time.utc(2029, 12, 31).to_i }).end_with?("; Expires=Mon, 31 Dec 2029 00:00:00 GMT")
+  assert cookie_sent({ value: "1", expires: Date.new(2031, 1, 1) }).end_with?("; Expires=Wed, 01 Jan 2031 00:00:00 GMT")
+  assert cookie_sent({ value: "1", expires: "2031-01-01 00:00:00" }).end_with?("; Expires=Wed, 01 Jan 2031 00:00:00 GMT")
+  assert_equal "x=1; Path=/; HttpOnly; SameSite=Lax", cookie_sent({ value: "1", expires: nil })
 ensure
   Cybertrain::Clock.travel_back
+end
+
+test "expires: that is no time is refused, and max_age: nil is none" do
+  takes = "ArgumentError: cookies: expires: takes a Time, a Date or a duration (1.hour), not"
+  assert_equal "#{takes} 3600.5", cookie_error({ value: "1", expires: 3600.5 })
+  assert_equal "#{takes} \"garbage\"", cookie_error({ value: "1", expires: "garbage" })
+  assert_equal "#{takes} \"\"", cookie_error({ value: "1", expires: "" })
+  assert_equal "#{takes} 99999999999999", cookie_error({ value: "1", expires: 99_999_999_999_999 })
+  assert_equal "#{takes} Array", cookie_error({ value: "1", expires: [1] })
+  assert_equal "x=1; Path=/; HttpOnly; SameSite=Lax", cookie_sent({ value: "1", max_age: nil })
+  assert_equal "x=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=0", cookie_sent({ value: "1", max_age: 0 })
 end
 
 test "domain: a name, a list, or :all" do
@@ -357,6 +376,17 @@ test "domain: a name, a list, or :all" do
   # An address, one label, no host, or a Host header that is no name.
   ["10.0.0.1", "[::1]", "localhost", "", "a..com", "x;y.com", "x y.com"].each do |host|
     assert_equal base, cookie_sent({ value: "1", domain: :all }, host)
+  end
+end
+
+test "domain: request.host never raises for the Host a client sent" do
+  base = "x=1; Path=/; HttpOnly; SameSite=Lax"
+  assert_equal "#{base}; Domain=my_app.example.com", cookie_sent({ value: "1", domain: "my_app.example.com" }, "my_app.example.com")
+  assert_equal "#{base}; Domain=example.com", cookie_sent({ value: "1", domain: :all }, "my_app.example.com")
+  ["x;y.com", "x y.com", "[::1]", "a%b", "a,b"].each do |host|
+    assert_equal base, cookie_sent({ value: "1", domain: host }, host)
+    assert_equal base, cookie_sent({ value: "1", domain: ".#{host}" }, host)
+    assert_equal base, cookie_sent({ value: "1", domain: [host] }, host)
   end
 end
 
@@ -379,6 +409,21 @@ test "delete at the domain the cookie was written with" do
   jar.encrypted.delete(:e, domain: "example.com")
   jar.permanent.delete(:p, domain: "example.com")
   assert_equal 4, response.cookies.count { |c| c.end_with?("; Domain=example.com") }
+end
+
+test "delete takes the options the cookie was written with" do
+  jar, response = rails_jar({ "a" => "1" })
+  jar.delete(:a, secure: true, same_site: :none, httponly: true, expires: nil)
+  assert_equal ["a=; Path=/; HttpOnly; SameSite=None; Max-Age=0; Secure"], response.cookies
+  written = { value: "1", path: "/x", same_site: :strict, httponly: false, expires: 1.hour, max_age: 5 }
+  jar.delete(:a, written)
+  assert_equal ["a=; Path=/x; SameSite=Strict; Max-Age=0"], response.cookies
+  jar.signed.delete(:a, same_site: nil)
+  assert_equal ["a=; Path=/; HttpOnly; Max-Age=0"], response.cookies
+  jar.encrypted.delete(:a, secure: true)
+  assert_equal ["a=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Secure"], response.cookies
+  jar.permanent.delete(:a, "path" => "/y")
+  assert_equal ["a=; Path=/y; HttpOnly; SameSite=Lax; Max-Age=0"], response.cookies
 end
 
 test "through a controller, domain: :all is the request's own" do
