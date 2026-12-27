@@ -52,8 +52,8 @@ TEST_ENTRIES = %w[cybertrain/test_help.rb cybertrain/test/bundle/common.rb
 # relative to the repository root) and the constants that name them, one
 # row per subsystem require line (docs/design.md D85; cybertrain/mailer/later is
 # the mailer's). A file may match two rows (cybertrain/websocket/frame.rb is
-# feeds' and serves the stream endpoint too): what matters is that neither
-# is in the core's closure.
+# feeds' and serves the stream endpoint of the package cybertrain-hotwire
+# too): what matters is that neither is in the core's closure.
 SUBSYSTEMS = {
   "jobs" => {
     files: %w[
@@ -65,6 +65,8 @@ SUBSYSTEMS = {
     # Application#run_worker, Main.run_jobs, JobsFeature.every_periodic.
     methods: %w[run_worker run_jobs every_periodic]
   },
+  # The package cybertrain-hotwire's (cybertrain/http/sse.rb apart, the alias
+  # of spinel-http's): the core may name it no more than one of the others.
   "streams" => {
     files: %w[
       cybertrain/streams.rb cybertrain/stream.rb cybertrain/stream/** cybertrain/turbo.rb
@@ -72,8 +74,8 @@ SUBSYSTEMS = {
       spinel-http/sse.rb cybertrain/test/broadcasts.rb cybertrain/test_help/streams.rb
     ],
     constants: %w[Stream Turbo TurboStreams TurboStreamBuilder StreamsFeature SSE SSEWriter WsReader WebSocketWriter StreamRequest],
-    # Controller#turbo_stream (cybertrain/streams.rb) and the helpers
-    # template/stream_helpers.rb adds to Template::Helpers.
+    # Controller#turbo_stream and the template helpers the package adds to
+    # Template::Helpers.
     methods: %w[turbo_stream streams_helper turbo_stream_from signed_stream_name stream_source_path
                 stream_endpoint_path stream_ws_base]
   },
@@ -330,7 +332,7 @@ end
 # Methods whose name the core uses for something else, so only a call on
 # a receiver counts: `turbo_stream` is also render's keyword and its local
 # (Controller#render) and FormatCollector's own method (`format.turbo_stream`),
-# so Controller#turbo_stream (cybertrain/streams.rb) counts as
+# so Controller#turbo_stream (the package cybertrain-hotwire) counts as
 # `x.turbo_stream` for any x but `format`. A bare `turbo_stream` call in a
 # core Controller method is not seen here; the core's own compiled tests
 # (test/features_core.rb) fail on it instead.

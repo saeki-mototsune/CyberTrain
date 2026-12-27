@@ -1,4 +1,4 @@
-ok   the header sits inside RequestLogger's place, outside the stream endpoint
+ok   the header sits inside RequestLogger's place, outside the health check
 ok   the policy is written per response with a fresh nonce
 ok   a nonce is made for a page that writes none, and for every other response
 ok   send_blob keeps its own policy

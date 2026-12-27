@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 40d29d2e19974cbdad6b5866708c54b4a4685de8552e44975d10ad50c6413dc6
+source_sha256: ca5ea2bd3d4a859ad118305d49067c3c9847433a0af7df590aa0e9225a4c8adc
 ---
 # 从 Rails 迁移
 
@@ -231,7 +231,7 @@ cd shop
 - Active Job 的类变成 `app/jobs` 中的作业类，支持 `perform_later`、`retry_on` 和定时任务；队列是应用数据库中的一张表（[后台任务](background-and-operations.md#background-work)）。
 - Action Mailer 的类保持原有形式：`mail(to:, subject:)`、视图、`deliver_later`（[邮件类](external-services.md#mailer-classes)）。
 - `Rails.cache.fetch` 变成 `Cybertrain::Cache.fetch`，值为 String（[缓存存储](background-and-operations.md#the-cache-store)）。
-- Action Cable 和 Turbo Streams 的广播保留辅助方法的名字，通过 Server-Sent Events 或 WebSocket 传送（[实时](realtime.md)）。
+- Action Cable 和 Turbo Streams 的广播位于软件包 cybertrain-hotwire 中，保留辅助方法的名字，通过 Server-Sent Events 或 WebSocket 传送（[实时](realtime.md)）。
 - `Net::HTTP` 和 Faraday 的调用变成 `Cybertrain::HttpClient`（[出站 HTTP](external-services.md#outbound-http)）。
 
 `has_one_attached`、`has_many_attached` 和 `has_rich_text` 直接读写 Rails 的 Active Storage 与 Action Text 表，以及 Rails 的磁盘服务或 S3 服务保存的文件（[附加文件与富文本](attachments.md)）；Action Mailbox 的邮箱和中继入口也可以沿用 Rails 的表迁移过来（[接收电子邮件](external-services.md#receiving-e-mail)）。

@@ -11,9 +11,9 @@ module Cybertrain
       ANSWERS = %w[feature_helper? helper_call app_helper_call call_helper_method].freeze
 
       # The names the framework answers itself, from its own sources: the
-      # list gen refuses as helpers' names, the subsystems' table, and the
-      # `when "name"` arms of the files that dispatch, so that a helper
-      # added there is known here at once.
+      # list gen refuses as helpers' names, the subsystems' table (which has
+      # those of a package too), and the `when "name"` arms of the files that
+      # dispatch, so that a helper added there is known here at once.
       module Framework
         DIR = File.expand_path("..", __dir__)
 
@@ -31,7 +31,7 @@ module Cybertrain
 
         # The helpers and every feature with some (Feature#feature_helper?).
         def self.sources
-          files = Dir.glob("#{DIR}/template/{helpers,stream_helpers,interpreter}.rb")
+          files = Dir.glob("#{DIR}/template/{helpers,interpreter}.rb")
           files += Dir.glob("#{DIR}/{*,*/*}.rb").select { |file| File.binread(file).include?("def feature_helper?") }
           files.uniq.map { |file| File.read(file, encoding: "UTF-8") }
         end

@@ -117,7 +117,6 @@ test "booting and serving a request in-process starts no service and claims no r
   assert_equal 404, ctx.response.status
   refute Cybertrain::Job.running?
   refute Cybertrain::Scheduler.running?
-  refute Cybertrain::Stream::Poller.running?
   assert_equal "", Cybertrain::Runtime.role
   app.shutdown
 end

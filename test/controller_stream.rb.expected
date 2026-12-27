@@ -1,0 +1,5 @@
+ok   Test::Client#get_stream runs Controller#stream's writer in memory
+ok   the request log writes the tokens of stream_path as [FILTERED]
+ok   a stream token under a percent-encoded name is filtered too
+ok   the stream_* settings: their defaults, and stream_error checks the keys
+4 tests, 20 assertions, 0 failures

@@ -9,8 +9,9 @@ The blog lives inside the framework's repository, so three things differ
 from an application made by `cybertrain new`:
 
 - It builds against the checkout around it (`spin.toml` has
-  `cybertrain = { path = "../.." }`, and there is no `spin.lock`), so a
-  change under `cybertrain/` is a change to what the blog compiles.
+  `cybertrain = { path = "../.." }`), so a change under `cybertrain/` is
+  a change to what the blog compiles. `spin.lock` repeats the pins of the
+  framework's own; `script/gate` compares the two.
 - Run every command below from `examples/blog`.
 - The repository's rules apply to a commit here too: CONTRIBUTING.md
   (the commit gate, `script/gate`), and CI fails when `gen/` is not what
@@ -98,7 +99,8 @@ compiled binary serves it; its background build logs to
   helpers in `test/support/`.
 - `config/locales/`: English and Japanese; a new text goes into
   both dictionaries.
-- `spin.toml`: the framework dependency, the checkout at `../..`.
+- `spin.toml`, `spin.lock`: the framework, the checkout at `../..`, and
+  `cybertrain-hotwire`, the package that holds the Turbo Streams.
 
 ## Ruby that Spinel compiles
 
@@ -209,14 +211,16 @@ else is an error naming the template and line.
 ## Subsystems
 
 The blog uses every subsystem, so `bin/blog.rb` and `bin/db.rb`
-require `cybertrain`, which loads them all; do not narrow it to
-`cybertrain/core`. An application made by `cybertrain new` requires
+require `cybertrain`, which loads all of the framework's own, and
+`cybertrain/streams`, from the package `cybertrain-hotwire`; do not
+narrow the first to `cybertrain/core`. An application made by `cybertrain new` requires
 `cybertrain/core` instead, and then a feature outside the core needs its
 line in **both** files, written literally there (gen reads them as
 text):
 
 - `require "cybertrain/jobs"`: job classes, `Scheduler`, the worker
 - `require "cybertrain/streams"`: Turbo Stream broadcasts and `turbo_stream_from`
+  (the package `cybertrain-hotwire`, a line in `spin.toml`)
 - `require "cybertrain/feeds"`: WebSocket feeds (`Cybertrain::WebSocket.subscribe`)
 - `require "cybertrain/mailer"` / `"cybertrain/mailer/later"`: mail, `deliver_later`
 - `require "cybertrain/cache"`: `Cybertrain::Cache`

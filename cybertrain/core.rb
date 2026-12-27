@@ -8,7 +8,6 @@
 #
 #   require "cybertrain/core"
 #   require "cybertrain/jobs"        # Job, Scheduler, the worker role, the jobs page and command
-#   require "cybertrain/streams"     # Stream, the stream endpoint, turbo_stream_from, Controller#turbo_stream
 #   require "cybertrain/feeds"       # Background, the feeds role, the feed health check
 #   require "cybertrain/mailer"      # Mailer.deliver ("cybertrain/mailer/later": deliver_later, with jobs)
 #   require "cybertrain/cache"       # Cache
@@ -16,8 +15,11 @@
 #   require "cybertrain/agent"       # the actions a program may call (gen/app.rb requires it for `agent:` routes)
 #   require "cybertrain/telemetry"   # the telemetry sender (loads HttpClient and TLS); bin/NAME.rb only
 #
-# `require "cybertrain"` is the core and every subsystem. No file this one
-# requires may name a subsystem (script/check-core-closure).
+# `require "cybertrain"` is the core and every subsystem above. The Turbo
+# Streams (Stream, the stream endpoint, turbo_stream_from,
+# Controller#turbo_stream) are the package cybertrain-hotwire's, with the
+# line `require "cybertrain/streams"`. No file this one requires may name a
+# subsystem (script/check-core-closure).
 #
 # This entry is the core with the SQLite adapter: cybertrain/core/common
 # (everything but the adapter) and cybertrain/db (cybertrain/db/base plus

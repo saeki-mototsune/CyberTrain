@@ -6,4 +6,4 @@ ok   booting and serving a request in-process starts no service and claims no ro
 => test environment
 => feeds: alpha, beta
 ok   a feeds role whose second feed raises on start stops the first and frees the role
-6 tests, 37 assertions, 0 failures
+6 tests, 36 assertions, 0 failures

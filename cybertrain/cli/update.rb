@@ -4,7 +4,8 @@
 # release VERSION names. It edits the
 # files that name the release (spin.toml, spin.lock, and the Dockerfile and
 # .github/workflows/ci.yml `cybertrain new` wrote; ci.yml also gets its two
-# stages, CiMigration), then relocks, generates
+# stages, CiMigration, and an application that uses the Turbo Streams the
+# package that holds them, PackageMigration), then relocks, generates
 # and runs the application's tests, compiled, with the new framework and this
 # command's Spinel (a new release is the moment to find what it no longer
 # compiles, D228); --skip-test stops after the edits. For a VERSION other
@@ -17,6 +18,7 @@ require "cybertrain/cli/build"
 require "cybertrain/cli/framework_version"
 require "cybertrain/cli/test_command"
 require "cybertrain/cli/ci_migration"
+require "cybertrain/cli/package_migration"
 
 module Cybertrain
   module CLI
@@ -51,12 +53,15 @@ module Cybertrain
         attr_reader :from, :index, :changed
         # What to say of ci.yml beyond its name, "" for nothing.
         attr_reader :ci_note
+        # PackageMigration's notes: [path, what was added to it and why].
+        attr_reader :added
 
-        def initialize(from, index, changed, ci_note)
+        def initialize(from, index, changed, ci_note, added)
           @from = from
           @index = index
           @changed = changed
           @ci_note = ci_note
+          @added = added
         end
       end
 
@@ -96,7 +101,10 @@ module Cybertrain
             runner.say("the files already name cybertrain #{target}; spin.lock does not lock it yet")
           end
         end
-        plan.changed.each { |path| runner.say("update  #{path}") }
+        plan.changed.each do |path|
+          runner.say("update  #{path}")
+          plan.added.each { |note| runner.say("  #{note[1]}") if note[0] == path }
+        end
         runner.say(plan.ci_note) unless plan.ci_note == ""
         if skip_test
           runner.say("")
@@ -247,22 +255,28 @@ module Cybertrain
         end
 
         changed = Array.new(0) { "" }
+        # First: it reads all of the application, and writes nothing if that
+        # fails.
+        added = Array.new(0) { ["", ""] }
+        moved = PackageMigration.run(root, from, target, added)
         git = FrameworkVersion.git?(dependency)
         wanted = git ? git_dependency(dependency, target, named) : index_dependency(dependency, target)
         toml_changed = wanted != dependency
         toml = "#{root}/spin.toml"
         changed << "spin.toml" if toml_changed && rewrite(toml, spin_toml(File.read(toml), wanted))
+        changed << "spin.toml" if !toml_changed && moved.include?("spin.toml")
         lock = "#{root}/spin.lock"
         if toml_changed || FrameworkVersion.locked(root) != target
           changed << "spin.lock" if rewrite(lock, without_lock_tables(file_text(lock)))
         end
+        moved.each { |path| changed << path unless path == "spin.toml" }
         docker = "#{root}/Dockerfile"
         gem = "gem install cybertrain -v "
         changed << "Dockerfile" if rewrite(docker, after_word(file_text(docker), gem, "", target))
         workflow = "#{root}/#{CiMigration::PATH}"
         ci = CiMigration.run(file_text(workflow), from, target, Build.app_name(root))
         changed << CiMigration::PATH if rewrite(workflow, after_word(ci.workflow, SETUP_ACTION, "v", target))
-        Plan.new(from, !git, changed, ci.note)
+        Plan.new(from, !git, changed, ci.note, added)
       end
 
       # The release the application is on as FrameworkVersion.problem reads
@@ -325,6 +339,24 @@ module Cybertrain
       # comment kept.
       def self.spin_toml(text, value)
         lines = text.lines
+        at = dependency_at(lines)
+        return text if at < 0
+
+        raw = lines[at]
+        ending = raw.end_with?("\n") ? "\n" : ""
+        body = raw.chomp
+        code = FrameworkVersion.uncomment(body).rstrip
+        # The comment with the spaces before it.
+        comment = body[code.size, body.size - code.size].to_s
+        eq = code.index("=").to_i
+        kept = code[0, eq + 1].to_s
+        lines[at] = "#{kept} #{value}#{comment}#{ending}"
+        lines.join
+      end
+
+      # The index of that line among spin.toml's, -1 for none.
+      # @return [Integer]
+      def self.dependency_at(lines)
         at = -1
         table = ""
         i = 0
@@ -338,18 +370,7 @@ module Cybertrain
           end
           i += 1
         end
-        return text if at < 0
-
-        raw = lines[at]
-        ending = raw.end_with?("\n") ? "\n" : ""
-        body = raw.chomp
-        code = FrameworkVersion.uncomment(body).rstrip
-        # The comment with the spaces before it.
-        comment = body[code.size, body.size - code.size].to_s
-        eq = code.index("=").to_i
-        kept = code[0, eq + 1].to_s
-        lines[at] = "#{kept} #{value}#{comment}#{ending}"
-        lines.join
+        at
       end
 
       # text (spin.lock) without the LOCK_TABLES tables, each from its
@@ -411,10 +432,13 @@ module Cybertrain
         return false if File.read(path) == text
 
         # Written beside it and renamed over it, so that a command reading
-        # the file meanwhile never sees it half written.
-        pending = "#{path}.update.tmp"
+        # the file meanwhile never sees it half written. A link stays one, and
+        # the file keeps its mode.
+        file = File.realpath(path)
+        pending = "#{file}.update.tmp"
         File.write(pending, text)
-        File.rename(pending, path)
+        File.chmod(File.stat(file).mode & 0o7777, pending)
+        File.rename(pending, file)
         true
       end
     end

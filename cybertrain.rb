@@ -3,17 +3,20 @@
 # A Rails-like web application framework written natively for the Spinel
 # AOT Ruby compiler. See docs/design.md for the architecture.
 #
-# Everything: the core and every optional subsystem. An application that
-# uses only some of them requires "cybertrain/core" and their lines instead,
-# and compiles less (docs/design.md D85).
+# Everything the framework holds: the core and every optional subsystem. An
+# application that uses only some of them requires "cybertrain/core" and
+# their lines instead, and compiles less (docs/design.md D85). The Turbo
+# Streams are the package cybertrain-hotwire's: an application adds them with
+# their own line, `require "cybertrain/streams"`.
 require "cybertrain/core"
 require "cybertrain/jobs"
 # The order of these lines does not matter: the features run in their
 # rank order (Feature#feature_rank), so the server role starts and stops
-# Job, Scheduler, Background, Stream::Poller in this order, as it did
-# before they were optional.
+# Job, Scheduler, Background in this order, as it did before they were
+# optional.
 require "cybertrain/feeds"
-require "cybertrain/streams"
+# Cybertrain::SSE, which formats what an action writes in Controller#stream.
+require "cybertrain/http/sse"
 require "cybertrain/mailer"
 require "cybertrain/mailer/later"
 require "cybertrain/mailer/base"

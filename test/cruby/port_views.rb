@@ -513,10 +513,12 @@ end
 
 # --- the tables against the framework's sources --------------------------
 
-SOURCE = %w[helpers cache_helpers stream_helpers form_builder interpreter turbo_stream_builder].to_h do |name|
+# The Turbo Streams' helpers and builder are held to these tables by the
+# package cybertrain-hotwire, which has their sources.
+SOURCE = %w[helpers cache_helpers form_builder interpreter].to_h do |name|
   [name, File.read("cybertrain/template/#{name}.rb")]
 end
-HELPER_CALLS = SOURCE.values_at("helpers", "cache_helpers", "stream_helpers")
+HELPER_CALLS = SOURCE.values_at("helpers", "cache_helpers")
                      .flat_map { |text| Ast.calls(Prism.parse(text).value) }
 
 # The literal calls `check!("helper", ...)`: name => its arguments.
@@ -587,11 +589,6 @@ test "what records, files, rich texts and pages answer is what a template can re
   sources = %w[storage/attachment storage/variant rich_text].map { |name| File.read("cybertrain/#{name}.rb") }
   arms = [*sources, SOURCE["interpreter"], SOURCE["helpers"]].join.scan(/when :([a-z_]+\??) then/).flatten
   assert_equal %w[created_at updated_at], TABLES::RECORDS - arms
-end
-
-test "the actions of turbo_stream are those it answers" do
-  body = SOURCE["turbo_stream_builder"][/^      def build\(.*?^      end/m]
-  assert_equal body.scan(/when :(\w+)/).flatten.sort, TABLES::STREAM_ACTIONS.sort
 end
 
 Cybertrain::Test.run!

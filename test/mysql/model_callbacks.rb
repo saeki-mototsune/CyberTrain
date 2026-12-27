@@ -6,7 +6,8 @@ require "cybertrain/schema"
 require "cybertrain/job"
 require "cybertrain/cache"
 require "cybertrain/lease"
-require "cybertrain/stream"
+require "cybertrain/feature"
+require "cybertrain/db/stream_table"
 require_relative "support/tables"
 require_relative "support/services"
 
@@ -70,12 +71,42 @@ TABLES = {
 
 Cybertrain::Job.handle("rb_genre") { |_payload| nil }
 
+# The broadcasts are the package cybertrain-hotwire's. This does with the
+# table what its 0.1.0 does: it is created by the first broadcast, and never
+# registered with DB.framework_table.
+module PackagedStream
+  TABLE = "cybertrain_messages"
+  @installed_generation = -1
+
+  def self.broadcast(stream, payload)
+    install! unless @installed_generation == Cybertrain::DB.generation
+    Cybertrain::DB.with do |c|
+      c.execute("INSERT INTO cybertrain_messages (stream, payload, created_at) VALUES (?, ?, ?)", [stream, payload, 1])
+    end
+    nil
+  end
+
+  def self.install!
+    Cybertrain::DB.with do |c|
+      Cybertrain::DB::Dialect.framework_table_install(c, TABLE, Cybertrain::DB::Dialect.stream_table_sql)
+    end
+    @installed_generation = Cybertrain::DB.generation if Cybertrain::DB.install_lasts?
+    nil
+  end
+end
+
+class PackagedStreamsFeature < Cybertrain::Feature
+  def feature_name = "streams"
+end
+
+Cybertrain::Features.register_feature(PackagedStreamsFeature.new)
+
 class RbGenre
   after_create { |genre| genre.use_services if genre.name == "services" }
 
   def use_services
     Cybertrain::Job.enqueue("rb_genre", { id: id })
-    Cybertrain::Stream.broadcast("rb_genres", "made")
+    PackagedStream.broadcast("rb_genres", "made")
     Cybertrain::Cache.write("rb_genre", "cached")
     Cybertrain::Lease.acquire("rb_genre", "me", 100, ttl: 30)
   end

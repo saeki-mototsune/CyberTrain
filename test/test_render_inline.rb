@@ -4,13 +4,13 @@ require "cybertrain/test"
 require "cybertrain/test/views"
 require "cybertrain/test/select"
 require "cybertrain/controller"
-require "cybertrain/streams"
 
 # render_inline (docs/design.md D84) and assert_select over what the
 # framework renders: a component (TestRenderInlineCardComponent, with the TestRenderInlineGen::Components
 # table hand-written in gen's shape as in test/component_render.rb), a
 # form partial (form_with on a new record, outside any request), a page
-# with a layout-like head, a turbo frame and a turbo stream, and
+# with a layout-like head, a turbo frame and a turbo stream (its markup:
+# the builder is the package cybertrain-hotwire's), and
 # ViewComponent::TestCase reaching both top-level methods from an
 # instance, as the class form does.
 #
@@ -117,7 +117,7 @@ FILES = {
                                       "  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n" \
                                       "  <script>if (1 < 2) { var s = \"</div><p>\"; }</script>\n</head>\n<body>\n" \
                                       "  <%= turbo_frame_tag article, src: article_path(article, page: 2) do %><%= render component: \"card\", title: article.title %><% end %>\n" \
-                                      "  <%= turbo_stream.replace article, html: \"<b>new</b>\" %>\n" \
+                                      "  <turbo-stream action=\"replace\" target=\"<%= dom_id(article) %>\"><template><%= \"<b>new</b>\" %></template></turbo-stream>\n" \
                                       "  <%= link_to \"Edit <it>\", article_path(article) %>\n  <br>\n  <%= render \"articles/form\", article: article %>\n" \
                                       "</body>\n</html>\n",
   "app/views/pages/_broken.html.erb" => "<div><p>open</div>"

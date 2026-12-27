@@ -94,7 +94,8 @@ reactions, search and a bot API, in one compiled binary.
   store; several processes on one database, and on MySQL several servers
   ([guide](https://www.cybertrain.dev/guide/scaling.html)).
 - **Realtime** ([guide](https://www.cybertrain.dev/guide/realtime.html)):
-  Turbo Streams over Server-Sent Events or WebSocket.
+  Turbo Streams over Server-Sent Events or WebSocket, from the package
+  [cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-hotwire).
 - **Outbound clients** ([guide](https://www.cybertrain.dev/guide/external-services.html)):
   HTTP (streamed, gzip and Server-Sent Events responses), SMTP (plain or
   HTML mail with attachments, Cc, Bcc and display names, from Rails-style
@@ -153,10 +154,10 @@ the realtime endpoint (`turbo_stream_from @article` on a page,
 `./blog worker` for jobs and scheduled tasks (several may share the
 database; jobs are delivered at least once), `./blog feeds` for WebSocket
 subscriptions, and `./blog console` for a prompt over the models. A new
-app's `bin/blog.rb` requires only the core; jobs, Turbo Streams, feeds, the
-mailer, the cache, rate limiting, access tokens for programs and sending
-error reports to a collector are one `require` line each, so an app
-compiles only what it uses
+app's `bin/blog.rb` requires only the core; jobs, feeds, the mailer, the
+cache, rate limiting, access tokens for programs and sending error reports
+to a collector are one `require` line each, and Turbo Streams a line and the
+package cybertrain-hotwire, so an app compiles only what it uses
 ([subsystems](https://www.cybertrain.dev/guide/how-it-works.html#subsystems)).
 
 Or try it with nothing installed:

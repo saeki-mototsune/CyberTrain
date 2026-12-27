@@ -1,0 +1,10 @@
+ok   the application as it is: nothing
+ok   a method no model has
+ok   a route to an action there is not
+ok   a helper no route has, in a template and in Ruby
+ok   silent: the methods the package defines
+ok   neither the package's generators nor its tests are the framework's methods
+ok   a package of the framework's that is not on the load path may define anything
+ok   a copy in the application's vendor/packages/ is the framework's too
+ok   another package is code nothing read, whatever its name begins with
+9 tests, 13 assertions, 0 failures

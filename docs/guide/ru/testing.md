@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает под CRuby или скомпилированными; задачи, логи, CI."
-source_sha256: af205686a46cd0461981edaf01b111c2a7850ab134a466c48f5aea9591ad84bb
+source_sha256: 2b87863d4210176adceab27fd590ac5ae3968b095b36c73d34aab6a5027b16d8
 ---
 # Тестирование приложения
 
@@ -180,13 +180,14 @@ ran under CRuby, not compiled: before you call this done, run `cybertrain test -
 | `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
 | `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
 | `cybertrain/mailer/later` | помощники двух строк выше, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
-| `cybertrain/streams` | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
+| `cybertrain/streams`, из пакета [cybertrain-hotwire](realtime.md#adding-the-package) | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
 | `cybertrain/telemetry` | `Test::TelemetryReceiver` |
 
 Тест, который использует помощник без этой строки, отклоняется до всякой
 компиляции:
 `test/models/user_test.rb:9: assert_emails needs require "cybertrain/mailer" in bin/blog.rb`.
-У приложения на `cybertrain` есть все помощники, как и у приложения, в
+У приложения на `cybertrain` есть все помощники, кроме помощников
+`cybertrain/streams`, для которых нужна и эта строка, как и у приложения, в
 `bin/<app>.rb` которого нет ни одной входной строки фреймворка, которую
 gen мог бы прочитать.
 
