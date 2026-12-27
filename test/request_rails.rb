@@ -78,7 +78,6 @@ test "a client's header never stands for what only the server knows" do
   r = rails_request({ "remote_addr" => "127.0.0.1", "remote-addr" => "127.0.0.1", "https" => "on",
                       "request_method" => "DELETE", "server_name" => "evil", "http_x_token" => "forged" })
   assert_equal "203.0.113.9", r.headers["REMOTE_ADDR"]
-  assert_equal "203.0.113.9", r.headers["remote_addr"]
   assert_equal "203.0.113.9", r.headers["Remote-Addr"]
   assert_nil r.headers["HTTPS"]
   assert_nil r.headers["Https"]
@@ -88,6 +87,35 @@ test "a client's header never stands for what only the server knows" do
   assert_equal "203.0.113.9", r.env["REMOTE_ADDR"]
   assert_nil r.env["HTTPS"]
   assert_nil r.env["HTTP_X_TOKEN"]
+end
+
+test "only letters, digits and - make a header's name: any other is read from env as written" do
+  r = rails_request({ "request_uri" => "/evil", "original_fullpath" => "/evil", "action_dispatch.remote_ip" => "6.6.6.6",
+                      "action_dispatch.request_id" => "forged", "rack.url_scheme" => "https", "script_name" => "/evil",
+                      "x_token" => "forged", "remote_addr" => "6.6.6.6", "content_type" => "text/evil",
+                      "warden" => "sent" })
+  assert_equal "/articles/3?page=2&tag[]=a", r.headers["REQUEST_URI"]
+  assert_equal "/articles/3?page=2&tag[]=a", r.headers["ORIGINAL_FULLPATH"]
+  assert_equal "203.0.113.9", r.headers["action_dispatch.remote_ip"]
+  refute r.headers["action_dispatch.request_id"] == "forged"
+  assert_equal "http", r.headers["rack.url_scheme"]
+  assert_equal "", r.headers["SCRIPT_NAME"]
+  ["request_uri", "original_fullpath", "Request_Uri", "x_token", "X_Token", "X_TOKEN", "remote_addr", "content_type",
+   "CONTENT_TYPE", "HTTP_X_TOKEN", "HTTP_REQUEST_URI", "Content-Type", "x token", "x_token\n", ""].each do |name|
+    assert_nil r.headers[name]
+    refute r.headers.key?(name)
+  end
+  # A header of its own, which nothing takes for the middleware's.
+  assert_equal "sent", r.headers["warden"]
+  assert_nil r.env["warden"]
+  assert_equal "none", r.headers.fetch("x_token", "none")
+  no_name = "ArgumentError: request.headers[\"x_token\"] is no header: a name is letters, digits and -"
+  assert_equal no_name, raised_by { r.headers["x_token"] = "1" }
+  assert_equal no_name, raised_by { r.headers.delete("x_token") }
+  server = "cannot be written: the server says it, not a header"
+  ["REQUEST_URI", "rack.url_scheme", "Remote-Addr"].each do |name|
+    assert_equal "ArgumentError: request.headers[#{name.inspect}] #{server}", raised_by { r.headers[name] = "x" }
+  end
 end
 
 # --- env ---------------------------------------------------------------------
@@ -305,8 +333,29 @@ test "format of an extension nothing registered" do
   assert_nil r.format.symbol
   assert_nil r.format.ref
   assert_equal "", r.format.to_s
-  assert_equal :unknown, r.format.to_sym
+  assert_nil r.format.to_sym
+  assert r.format.nil?
   refute r.format == :json
+  assert_equal 0, r.formats.size
+  refute rails_request.format.nil?
+  # A type that nothing registered is one all the same.
+  own = rails_request({ "content-type" => "application/x-own" }, verb: "POST").content_mime_type
+  refute own.nil?
+  assert_nil own.to_sym
+end
+
+test "format as a Hash key, and where a String is taken" do
+  json = rails_request({ "accept" => "application/json" }).format
+  again = rails_request({ "accept" => "application/json" }).format
+  assert json.eql?(again)
+  refute json.eql?(rails_request.format)
+  refute json.eql?("application/json")
+  assert_equal json.hash, again.hash
+  assert_equal 1, { json => 1 }[again]
+  assert_equal 1, [json, again].uniq.size
+  assert_equal "x-application/json", "x-" + json
+  assert "application/json" == json
+  assert "application/json; charset=utf-8".start_with?(json.to_str)
 end
 
 test "format= decides the format and params[:format]" do

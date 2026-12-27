@@ -46,7 +46,7 @@ test "the extension wins over Accept, and setting it again forgets the memo" do
   assert_equal "csv", req.format_extension
   assert_equal :csv, req.format.to_sym
   req.format_extension = "v2"
-  assert_equal :unknown, req.format.to_sym
+  assert_nil req.format.to_sym
 end
 
 test "extensions map to Rails' registered formats" do

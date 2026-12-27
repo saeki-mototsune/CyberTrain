@@ -7,10 +7,12 @@ require "cybertrain/http/header_name"
 require "cybertrain/key"
 
 module Cybertrain
-  # The headers of a request, from {Request#headers}: read in any case, with
-  # `-` or as Rails' `HTTP_X_TOKEN`, and written through to the request. A name
-  # of CGI's (`REMOTE_ADDR`, `HTTPS`, `REQUEST_METHOD`, in any spelling) is
-  # what the server knows, never a header that the client called so.
+  # The headers of a request, from {Request#headers}: read in any case, or as
+  # Rails' `HTTP_X_TOKEN`, and written through to the request. As in Rails, a
+  # name of letters, digits and `-` is a header's, but for CGI's (`HTTPS`,
+  # `Remote-Addr`), and any other (`REQUEST_URI`, `rack.url_scheme`, `x_token`)
+  # is a key of {Request#env}: what the server knows, never a header that the
+  # client called so.
   #
   # It goes through the headers as a Hash of lowercase names does (`each`,
   # `keys`, `map`, `select`); {#to_h} is that Hash.
@@ -48,7 +50,9 @@ module Cybertrain
     def []=(name, value)
       text = RequestHeaders.header_name(Key.string_of(name))
       drop_spellings(text)
-      @raw[HeaderName.lower(text)] = value.to_s
+      # Interpolated, not to_s: in a whole application Spinel takes value.to_s
+      # for a value of any class, and then the server's own Hash of Strings.
+      @raw["#{HeaderName.lower(text)}"] = "#{value}"
     end
 
     # The header, else the default or the block's value.
@@ -168,12 +172,29 @@ module Cybertrain
                    QUERY_STRING REMOTE_ADDR REMOTE_HOST REMOTE_IDENT REMOTE_USER REQUEST_METHOD SCRIPT_NAME
                    SERVER_NAME SERVER_PORT SERVER_PROTOCOL SERVER_SOFTWARE].freeze
 
-    # The name to ask {RequestEnv} for, "" for a header's own name.
+    # The key to ask {RequestEnv} for, "" for a header's own name (Rails'
+    # Headers#env_name).
     def self.cgi_name(text)
-      return text if text.start_with?("HTTP_")
+      return text unless header_name?(text)
 
       name = text.upcase.tr("-", "_")
       CGI_NAMES.include?(name) ? name : ""
+    end
+
+    # Rails' HTTP_HEADER: one or more letters, digits and "-". "" is one here,
+    # which no header has.
+    def self.header_name?(text)
+      s = text.to_s # NOTES rule 62
+      n = s.bytesize
+      i = 0
+      while i < n
+        b = s.getbyte(i)
+        letter = (b >= 97 && b <= 122) || (b >= 65 && b <= 90)
+        return false unless letter || (b >= 48 && b <= 57) || b == 45
+
+        i += 1
+      end
+      true
     end
 
     # The header a write means: `HTTP_X_TOKEN` is `X-TOKEN`.
@@ -181,10 +202,12 @@ module Cybertrain
       return text[5, text.size - 5].to_s.tr("_", "-") if text.start_with?("HTTP_")
 
       name = cgi_name(text)
-      return text if name.empty?
+      return text if name.empty? && !text.empty?
       return name.tr("_", "-") if name == "CONTENT_TYPE" || name == "CONTENT_LENGTH"
 
-      message = "request.headers[#{text.inspect}] cannot be written: the server says it, not a header"
+      server = CGI_NAMES.include?(name) || RequestEnv::SERVER_KEYS.include?(name)
+      says = server ? "cannot be written: the server says it, not a header" : "is no header: a name is letters, digits and -"
+      message = "request.headers[#{text.inspect}] #{says}"
       raise ArgumentError, message
     end
   end

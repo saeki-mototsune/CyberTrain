@@ -19,15 +19,24 @@ module Cybertrain
       @string = string
     end
 
-    # The format as a Symbol, `:unknown` for one that is not registered.
-    # @return [Symbol]
-    # @api public
-    def to_sym = @symbol
-
     # The format as a Symbol, nil for one that is not registered.
     # @return [Symbol, nil]
     # @api public
+    def to_sym = symbol
+
+    # @return [Symbol, nil] {#to_sym}
+    # @api public
     def symbol = @symbol == :unknown ? nil : @symbol
+
+    # The name in the table, `:unknown` included.
+    # @api private
+    def table_name = @symbol
+
+    # Whether it is no format at all: that of an extension nothing registered
+    # (Rails' Mime::NullType, which answers so too).
+    # @return [Boolean]
+    # @api public
+    def nil? = @symbol == :unknown && @string.empty?
 
     # @return [Symbol, nil] {#symbol}
     # @api public
@@ -38,6 +47,11 @@ module Cybertrain
     # @return [String]
     # @api public
     def to_s = @string
+
+    # {#to_s}, so that it goes where a String is taken (`"x-" + format`).
+    # @return [String]
+    # @api public
+    def to_str = @string
 
     # @param other [Symbol, String, MimeType] a format's name, or a MIME type
     #   (a synonym too: `text/xml` is `:xml`)
@@ -51,12 +65,24 @@ module Cybertrain
 
         text = other.downcase
         text == @string || text == @symbol.name || (@symbol != :unknown && MimeType.symbol_of(text) == @symbol)
-      when MimeType then other.to_sym == @symbol && other.to_s == @string
+      when MimeType then other.table_name == @symbol && other.to_s == @string
       else false
       end
     end
 
     def !=(other) = !(self == other)
+
+    # As a Hash key and for uniq: another object of the same type.
+    # @return [Boolean]
+    # @api public
+    def eql?(other)
+      other.is_a?(MimeType) && other.table_name == @symbol && other.to_s == @string
+    end
+
+    # @return [Integer]
+    # @api public
+    def hash = @string.hash
+
     def inspect = "#<Cybertrain::MimeType #{@symbol.inspect} #{@string.inspect}>"
 
     # Whether the format is HTML; true for a Turbo Stream too, whose MIME

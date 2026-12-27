@@ -237,13 +237,13 @@ end
 test "a dotted segment that is not a registered format" do
   router = Cybertrain::Router.new
   router.get("/files/:name", "file") { |c| c.response.body = "#{c.params[:name]} #{c.request.format.to_sym}" }
-  assert_equal "report unknown", dispatch(router, "GET", "/files/report.v2").response.body
+  assert_equal "report ", dispatch(router, "GET", "/files/report.v2").response.body
   assert_equal 404, dispatch(sample_router, "GET", "/posts/3.json.bak").response.status
   assert_equal 404, dispatch(sample_router, "GET", "/posts/.json").response.status
   # The tail is [A-Za-z0-9_]{1,20}: a longer or punctuated one is no
   # extension, and a dynamic segment never captures the dot.
   assert_equal 404, dispatch(router, "GET", "/files/report.#{"x" * 21}").response.status
-  assert_equal "report unknown", dispatch(router, "GET", "/files/report.#{"x" * 20}").response.body
+  assert_equal "report ", dispatch(router, "GET", "/files/report.#{"x" * 20}").response.body
   assert_equal 404, dispatch(router, "GET", "/files/report.v-2").response.status
   assert_equal 404, dispatch(sample_router, "GET", "/posts/3.json/edit").response.status
 end

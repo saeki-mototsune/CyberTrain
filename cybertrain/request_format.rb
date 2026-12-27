@@ -57,7 +57,8 @@ module Cybertrain
     #   request.format == :json    # => true
     #   request.format.to_sym      # => :json
     #   request.format.to_s        # => "application/json"
-    # @return [MimeType]
+    # @return [MimeType] whose `nil?` is true for an extension that is not
+    #   registered
     # @api public
     def format = MimeType.of_symbol(format_symbol__request)
 
@@ -81,7 +82,7 @@ module Cybertrain
     # The text of what {#format=} is given.
     def self.format_name(value)
       case value
-      when MimeType then value.to_sym.name
+      when MimeType then value.table_name.name
       when Symbol then value.name
       else value.to_s
       end
@@ -89,12 +90,13 @@ module Cybertrain
 
     # The formats the client takes, {#format} first, then the registered ones
     # of `Accept` in its order (q-values do not reorder them; `q=0` refuses
-    # one). The extension's alone when the path has one.
+    # one). The extension's alone when the path has one, none when that is not
+    # registered.
     # @return [Array<MimeType>]
     # @api public
     def formats
       list = [format]
-      return list unless format_extension.empty?
+      return list.reject { |known| known.table_name == :unknown } unless format_extension.empty?
 
       text = header("Accept").to_s
       text.split(",").each do |entry|
@@ -102,7 +104,7 @@ module Cybertrain
         next if parts.empty? || Request.entry_quality(parts) == 0
 
         symbol = MimeType.symbol_of(parts[0].to_s.strip.downcase)
-        next if symbol == :unknown || list.any? { |known| known.to_sym == symbol }
+        next if symbol == :unknown || list.any? { |known| known.table_name == symbol }
 
         list << MimeType.of_symbol(symbol)
       end
