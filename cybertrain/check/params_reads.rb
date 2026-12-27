@@ -303,8 +303,8 @@ module Cybertrain
           given = [node.receiver, *node.arguments&.arguments]
           @found ||= if node.name == :[]
                        given.drop(1).any? { |each| asked?(each) }
-                     else
-                       ASKING.include?(node.name) && given.any? { |each| asked?(each) } && given.none? { |each| nothing?(each) }
+                     elsif ASKING.include?(node.name)
+                       given.any? { |each| asked?(each) } && given.none? { |each| nothing?(each) }
                      end
           super
         end
@@ -333,7 +333,9 @@ module Cybertrain
 
         # A `case` whose every `when` is for nothing sent.
         def only_nothing?(node)
-          node.is_a?(Prism::CaseNode) && node.conditions.all? { |branch| branch.conditions.all? { |each| nothing?(each) } }
+          return false unless node.is_a?(Prism::CaseNode)
+
+          node.conditions.flat_map(&:conditions).all? { |each| nothing?(each) }
         end
 
         # The expression, or a method without arguments called on it.
