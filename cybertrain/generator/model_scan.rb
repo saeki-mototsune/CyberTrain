@@ -548,7 +548,7 @@ module Cybertrain
       RESERVED_SCOPE_NAMES = %w[
         delegated_type association_name association_owner association_owner! association_through? build collection_ids
         attribute partial_updates create_with_attrs delete normalize_where_value__norm normalizes store_accessor
-        normalizes_values__norm? validates!
+        normalizes_values__norm? validates! collection_size__rule
         initialize binds add_where add_where_not check_not_json range_term add_where_between merge_or
         relation_shape condition_sql set_distinct set_none column_type decimal_scale binary_column? bind_for
         encrypted_column? check_not_encrypted add_where_sql set_order add_order_sql set_limit set_offset to_sql rows count exists?
@@ -864,6 +864,7 @@ module Cybertrain
             validate_on(file, line, lineno).each { |v| validations << v }
           elsif def_indent < 0 && macro_line?(line, "validates_with")
             validates_with_on(file, line, lineno).each { |v| validations << v }
+            RuleScan.listed_attributes(call_parts(line, "validates_with"), lineno).each { |c| rule_calls << c }
           elsif def_indent < 0 && macro_line?(line, "validates_associated")
             validates_associated_on(file, line, lineno).each { |v| validations << v }
           elsif def_indent < 0 && macro_line?(line, "validates_each")
@@ -874,6 +875,7 @@ module Cybertrain
             head = head[0, at] unless at.nil?
             made = head.match(/\bwith: :(validates_each_l\w+)/)
             rule_calls << RuleCall.new(made[1].to_s, :each, lineno) unless made.nil?
+            RuleScan.attributes_on(call_parts(head, "validates_each"), lineno).each { |c| rule_calls << c }
             collect_conditions(file, head, lineno, conditions, condition_lines, code[0, head.size].to_s)
           elsif def_indent < 0 && encrypts_line?(line)
             encrypts_on(file, line, lineno).each do |name|

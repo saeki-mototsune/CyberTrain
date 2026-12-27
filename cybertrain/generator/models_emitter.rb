@@ -14,6 +14,7 @@ require "cybertrain/generator/dirty_emitter"
 require "cybertrain/generator/nested_emitter"
 require "cybertrain/generator/collection_emitter"
 require "cybertrain/generator/attributes_emitter"
+require "cybertrain/generator/validated_read"
 
 module Cybertrain
   module Gen
@@ -114,7 +115,8 @@ module Cybertrain
         end
         src << rules
         src << RuleEmitter.methods(validated.rule_calls)
-        src << emit_unique_in_scopes(model, table, encrypted, validated.rule_calls)
+        src << ValidatedRead.methods(validated.validated_reads, validated, validated.callback_source.source_methods)
+        src << emit_unique_in_scopes(model, table, encrypted, validated.rule_calls, plans)
         src << emit_secure_tokens(validated.secure_tokens)
         src << SecurePasswordEmitter.methods(model, validated.secure_passwords, validated.secure_defined,
                                              nullable_digests(table, validated.secure_passwords))
@@ -316,6 +318,7 @@ module Cybertrain
         src << emit_custom_validations(sub.sti_validations, Array.new(0) { "" }, validated.plans,
                                        Array.new(0) { "" }, true)
         src << RuleEmitter.methods(sub.sti_rule_calls)
+        src << ValidatedRead.methods(sub.sti_validated_reads, validated, sub.sti_callbacks.source_methods)
         keys = emit_custom_validation_keys(sub.sti_validations)
         src << "\n#{keys}" unless keys == ""
         src << ModelCallbackEmitter.methods(table, sub.sti_callbacks, sub.sti_callbacks_above)
@@ -387,14 +390,17 @@ module Cybertrain
 
       # `unique_in_scopes__rule?`, the same for a `scope:` of several columns:
       # written only for a model that has one.
-      def self.emit_unique_in_scopes(model, table, encrypted, calls)
+      def self.emit_unique_in_scopes(model, table, encrypted, calls, plans)
         return "" if calls.none? { |c| c.rule_use == :scopes }
 
         src = emit_unique_value_taken(model, table, encrypted)
         src = src.sub("unique_value_taken?(attr, value, scope_attr, scope_value, ",
                       "unique_in_scopes__rule?(attr, value, scopes, ")
+        # An association's record, which where takes for its key.
+        joined = calls.any? { |c| c.rule_use == :within && plans.any? { |plan| plan.name == c.rule_method } }
+        read = joined ? "read_attribute(name).nil? ? validated_value__rule(name) : read_attribute(name)" : "read_attribute(name)"
         "\n#{src.sub("rel.where({ scope_attr => scope_value }) unless scope_attr.nil?",
-                     "scopes.each { |name| rel.where({ name => read_attribute(name) }) }")}"
+                     "scopes.each { |name| rel.where({ name => #{read} }) }")}"
       end
 
       # `unique_value_taken?(attr, value, scope_attr, scope_value,

@@ -1768,6 +1768,10 @@ module Cybertrain
     # @api public
     def exists? = row_found__sql?
 
+    # How many records a validation counts (TypedRelation#size).
+    # @api private
+    def collection_size__rule = count
+
     # @api private
     def row_found__sql?
       return false if @limit == 0 || @none
