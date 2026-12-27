@@ -8,13 +8,13 @@ require_relative "support/schema_tables"
 # What Rails' query methods do to an order, a condition or another chain
 # (order's forms, Arel.sql, reorder, reverse_order, in_order_of, rewhere,
 # unscope, invert_where, excluding, merge, eager_load, references), on the
-# checked-in gen/models files of test/fixtures/gen_joins and gen_agent's
+# checked-in gen/models files of test/fixtures/gen_joins and gen_events's
 # Event (an enum, a json column, a datetime). SQLite is FFI, so the snapshot
 # comes from the compiled binary (spikes/NOTES.md rule 23).
 # cybertrain-test: standalone -- it loads the models of two fixtures, whose classes other tests define too (D143)
 require_relative "fixtures/gen_joins/db/schema"
 CHAIN_FILM_TABLES = SchemaTables.create_sql(Cybertrain::Schema.current)
-require_relative "fixtures/gen_agent/db/schema"
+require_relative "fixtures/gen_events/db/schema"
 CHAIN_EVENT_TABLES = SchemaTables.create_sql(Cybertrain::Schema.current)
 require_relative "fixtures/gen_joins/gen/models/casting"
 require_relative "fixtures/gen_joins/gen/models/critic"
@@ -30,14 +30,14 @@ require_relative "fixtures/gen_joins/app/models/film"
 require_relative "fixtures/gen_joins/app/models/genre"
 require_relative "fixtures/gen_joins/app/models/poster"
 require_relative "fixtures/gen_joins/app/models/studio"
-require_relative "fixtures/gen_agent/gen/models/badge"
-require_relative "fixtures/gen_agent/gen/models/event"
-require_relative "fixtures/gen_agent/gen/models/slot"
-require_relative "fixtures/gen_agent/gen/models/venue"
-require_relative "fixtures/gen_agent/app/models/badge"
-require_relative "fixtures/gen_agent/app/models/event"
-require_relative "fixtures/gen_agent/app/models/slot"
-require_relative "fixtures/gen_agent/app/models/venue"
+require_relative "fixtures/gen_events/gen/models/badge"
+require_relative "fixtures/gen_events/gen/models/event"
+require_relative "fixtures/gen_events/gen/models/slot"
+require_relative "fixtures/gen_events/gen/models/venue"
+require_relative "fixtures/gen_events/app/models/badge"
+require_relative "fixtures/gen_events/app/models/event"
+require_relative "fixtures/gen_events/app/models/slot"
+require_relative "fixtures/gen_events/app/models/venue"
 
 # find_each says that it leaves an order out.
 Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)

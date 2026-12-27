@@ -14,6 +14,7 @@
 # core classes are a refinement (embedded/core_extensions.rb); Rails' files,
 # constants and core classes are as they were. docs/design.md D229.
 require "monitor"
+require_relative "../feature_catalog"
 require_relative "embedded/source"
 
 module Cybertrain
@@ -616,10 +617,15 @@ module Cybertrain
           Open3.capture2e(env, *command, chdir: root)
         end
 
-        # Before {load}: this framework, and the spin packages on $LOAD_PATH.
+        # Before {load}: this framework, and the spin packages on $LOAD_PATH,
+        # which are the libraries it requires (spinel-*.rb) and those that hold
+        # a subsystem of it (FeatureCatalog::PACKAGES, by the file of its
+        # require line).
         def found_packages
-          [File.expand_path("../..", __dir__)] +
-            $LOAD_PATH.map(&:to_s).select { |dir| Dir.glob("spinel-*.rb", base: dir).any? }
+          held = FeatureCatalog::ROWS.reject { |row| row[6].empty? }.map { |row| "#{row[1]}.rb" }
+          [File.expand_path("../..", __dir__)] + $LOAD_PATH.map(&:to_s).select do |dir|
+            Dir.glob("spinel-*.rb", base: dir).any? || held.any? { |file| File.file?(File.join(dir, file)) }
+          end
         end
       end
     end

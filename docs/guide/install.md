@@ -109,7 +109,8 @@ from there, from `cybertrain new` to `cybertrain build`.
   `--confirmable` has a new account confirm its address by mail before it
   can sign in, and `--force` overwrites the files for which a second run
   otherwise only prints a diff ([Authentication](authentication.md)).
-- `cybertrain generate agent_tokens [--force]` lets AI agents and other
+- `cybertrain generate agent_tokens [--force]`, from the package
+  cybertrain-agent, lets AI agents and other
   programs call the actions of the routes that have `agent:`, as the user who
   issued the token: two tables and their models, the page
   `/account/agent_tokens`, the `agent_token` tasks and tests. It needs

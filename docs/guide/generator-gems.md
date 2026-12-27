@@ -131,6 +131,7 @@ The generated file that uses the package requires it. `add_package` only edits `
 | `add_route(source)` | a line or a block at the top of `config/routes.rb`, unless it is there |
 | `add_package(name, git:, ref:)` | a dependency in `spin.toml`, unless the name is there; also `version:` or `path:` |
 | `add_subsystem(feature)` | `require "cybertrain/jobs"` and the like in `bin/<app>.rb` and `bin/db.rb` |
+| `add_gen_extension(spec)` | `require "cybertrain/generator/payments"` and the like in `bin/gen.rb`, for a package that adds to what `spin run gen` writes |
 | `file_name(name)`, `class_name(name)` | `line_item` and `LineItem` from either form; anything else is refused |
 | `refuse(message)` | stops with `error: message` and exit status 1 |
 

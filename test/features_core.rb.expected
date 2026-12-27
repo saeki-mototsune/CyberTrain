@@ -35,4 +35,5 @@ Usage:
 ok   an unknown word is still unknown
 ok   the core links no error sender
 ok   a telemetry DSN without the sender's line refuses boot, naming the line
-12 tests, 26 assertions, 0 failures
+ok   a subsystem that refuses the routes refuses boot
+13 tests, 27 assertions, 0 failures

@@ -4,8 +4,8 @@
 # release VERSION names. It edits the
 # files that name the release (spin.toml, spin.lock, and the Dockerfile and
 # .github/workflows/ci.yml `cybertrain new` wrote; ci.yml also gets its two
-# stages, CiMigration, and an application that uses the Turbo Streams the
-# package that holds them, PackageMigration), then relocks, generates
+# stages, CiMigration, and an application that uses the Turbo Streams or the
+# access of agents the package that holds them, PackageMigration), then relocks, generates
 # and runs the application's tests, compiled, with the new framework and this
 # command's Spinel (a new release is the moment to find what it no longer
 # compiles, D228); --skip-test stops after the edits. For a VERSION other
@@ -53,7 +53,8 @@ module Cybertrain
         attr_reader :from, :index, :changed
         # What to say of ci.yml beyond its name, "" for nothing.
         attr_reader :ci_note
-        # PackageMigration's notes: [path, what was added to it and why].
+        # PackageMigration's notes: [path, what was added to it and why], or
+        # what to add to a file that is not there.
         attr_reader :added
 
         def initialize(from, index, changed, ci_note, added)
@@ -105,6 +106,7 @@ module Cybertrain
           runner.say("update  #{path}")
           plan.added.each { |note| runner.say("  #{note[1]}") if note[0] == path }
         end
+        plan.added.each { |note| runner.say(note[1]) unless plan.changed.include?(note[0]) }
         runner.say(plan.ci_note) unless plan.ci_note == ""
         if skip_test
           runner.say("")

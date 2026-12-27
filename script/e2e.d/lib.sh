@@ -4,6 +4,7 @@
 # of its own. What a scenario checks stays in the script, or in a file beside
 # this one named after it (script/e2e.d/auth*.sh); what is here only runs,
 # reports and cleans up:
+# The package cybertrain-agent's script/served-e2e sources this file too.
 #
 #   e2e_init NAME         the name every line starts with; ROOT, the checkout
 #   e2e_scenario NAME     the scenario a line names, and its clock (`+Ns`)

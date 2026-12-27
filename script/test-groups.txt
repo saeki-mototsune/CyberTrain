@@ -1,13 +1,6 @@
 # Which shard of framework-tests runs a test. Written by script/test-groups.
 total 10
-agent_access.rb 0
-agent_arguments.rb 8
 agent_call.rb 8
-agent_mcp.rb 3
-agent_mcp_legacy.rb 5
-agent_openapi.rb 6
-agent_run_tool.rb 6
-agent_schema.rb 9
 aggregates.rb 4
 allow_browser.rb 7
 app_helpers.rb 5
@@ -30,8 +23,6 @@ cache_self_prune.rb 0
 callers_fixes.rb 5
 cast_input.rb 1
 cast_types.rb 2
-cli_agent_tokens.rb 6
-cli_agent_tokens_ddl.rb 9
 cli_attachment.rb 9
 cli_authentication.rb 6
 cli_authentication_upgrade.rb 6
@@ -139,7 +130,6 @@ form_builder.rb 7
 form_tags.rb 5
 fragment_cache.rb 7
 framework_names_compiles.rb 6
-gen_agent.rb 0
 gen_agent_routes.rb 7
 gen_assets.rb 3
 gen_components.rb 4
@@ -163,7 +153,6 @@ gen_model_validation.rb 4
 gen_models.rb 4
 gen_models_compiles.rb 4
 gen_namespaced.rb 7
-gen_permit_scan.rb 4
 gen_polymorphic.rb 4
 gen_public.rb 6
 gen_public_compiles.rb 5

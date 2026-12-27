@@ -1,6 +1,9 @@
 ok   a new call has recorded nothing
 ok   a marked route is taken, by any call and by its own tool's
 ok   a route without a tool answers 404, and no later route is tried
+ok   matched_route names the route a request would take, and runs nothing
+ok   HEAD takes the GET route's tool, and a path no route has is a 404
+ok   a .json path is the same call for an agent, whose formats are its Accept header's
 ok   a route of another tool answers 404
 ok   the controller knows the agent's user, and asking marks the call resumed
 ok   before callbacks that never asked for the user: 403, and the action does not run
@@ -19,5 +22,6 @@ ok   a finished action is :done and its instance variables are kept
 ok   a template renders without its layout for an agent only
 ok   an application's own agent_request? does not take its layout away
 ok   without an agent call, marked and unmarked routes behave as before
-ok   a feature's entry has the router and sits outside the session and the CSRF check
-22 tests, 143 assertions, 0 failures
+ok   a feature's entry has the router and sits outside the session and the CSRF check, inside the host check
+ok   a feature sees the routes and the settings before the boot, and names what is wrong
+26 tests, 164 assertions, 0 failures

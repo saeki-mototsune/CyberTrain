@@ -1,5 +1,5 @@
 ---
-source_sha256: 65a49d00e20a3b0a12b74aa50ef1296fe76e2b87a151a6de2805aba56be22a92
+source_sha256: 818ac638c97d961330fbbedb3d1f1e05c52daf26387a000f533d6375c7f7cb70
 description: "cybertrain generate にジェネレータを追加する gem を書き、spin パッケージと組にする方法。登録に使うファイル名、基底クラス、対応するバージョン、見つけ方。"
 ---
 # gem のジェネレータ
@@ -132,6 +132,7 @@ end
 | `add_route(source)` | `config/routes.rb` の先頭に一行またはブロックを加える。既にあれば何もしない |
 | `add_package(name, git:, ref:)` | `spin.toml` に依存を加える。その名前が既にあれば何もしない。`version:` と `path:` も使える |
 | `add_subsystem(feature)` | `bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/jobs"` などを加える |
+| `add_gen_extension(spec)` | `bin/gen.rb` に `require "cybertrain/generator/payments"` などを加える。`spin run gen` が書き出すものを増やすパッケージのため |
 | `file_name(name)`、`class_name(name)` | どちらの形からも `line_item` と `LineItem` を返す。それ以外は拒否する |
 | `refuse(message)` | `error: message` を表示し、終了ステータス 1 で止まる |
 

@@ -1,6 +1,7 @@
-# The lines `cybertrain generate agent_tokens` adds to the files `generate
-# authentication` writes, so that a token's owner acts as themselves and a
-# new password ends the tokens with the other sign-ins:
+# The lines `cybertrain generate agent_tokens`, a generator of the package
+# cybertrain-agent, adds to the files `generate authentication` writes, so
+# that a token's owner acts as themselves and a new password ends the tokens
+# with the other sign-ins:
 #
 #   app/models/user.rb                           the callback that ends the tokens
 #   app/controllers/concerns/authentication.rb   resume_session's hook, resume_agent
@@ -11,7 +12,8 @@
 # Text in, text out. Both generators use it: agent_tokens on the
 # application's files, authentication on its templates once
 # app/models/agent_token.rb is there (kept), so that running it again,
-# with --force too, keeps the lines.
+# with --force too and without the package, keeps the lines: a new password
+# has to go on ending the tokens.
 #
 # A line is looked for, and put, inside the class or the method it belongs
 # to (block_range), never at the first place in the file that reads like it.
