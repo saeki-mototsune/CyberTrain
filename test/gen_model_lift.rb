@@ -108,9 +108,12 @@ test "a block that needs the record and calls a method only the class has is ref
                lift_refusal("#{EXPIRE}  after_save { |post| expire(post); @seen = true }\n")
   assert_equal "#{head}self there is the record's; write the class's name before expire",
                lift_refusal("#{EXPIRE}  after_save { |post| expire(self) }\n")
-  assert_includes lift_refusal("#{EXPIRE}  after_save do |post|\n    expire(<<~T)\n      \#{live?}\n    T\n  end\n"),
-                  "app/models/post.rb:4: expire in this block (line 3) is a method of the class, and live? there is"
-  assert lifted("  after_save do |post|\n    LOG << <<~T\n      \#{live?}\n    T\n  end\n").lift_changed?
+  assert_includes lift_refusal("#{EXPIRE}  def live? = true\n  after_save do |post|\n    expire(<<~T)\n" \
+                               "      \#{live?}\n    T\n  end\n"),
+                  "app/models/post.rb:5: expire in this block (line 4) is a method of the class, and live? there is"
+  text = "  after_save do |post|\n    LOG << <<~T\n      \#{live?}\n    T\n  end\n"
+  assert lifted("  def live? = true\n#{text}").lift_changed?
+  assert_includes lift_refusal(text), "app/models/post.rb:4: gen finds live? in this block (line 2) neither on the record nor"
 end
 
 test "what class << self and a delegate with a prefix name" do
@@ -154,6 +157,44 @@ test "a column's name counts as the record's" do
   assert_includes lift_refusal("#{body}  before_save { |post| build(post) }\n"), "app/models/post.rb:4: build in this block"
   refute lifted("#{body}  before_save { |post| make(post) }\n").lift_changed?
   Cybertrain::Schema.reset!
+end
+
+test "a name an alias or a macro gives the record counts, wherever it stands" do
+  ["alias name label", "alias :name :label", "private attr_reader :name", "private(attr_reader :name)",
+   "attr_reader :a; attr_accessor :b, :name", "attr_accessor :a,\n                :name", "attr_reader *%i[a name]",
+   "delegate *%i[name], to: :owner", "delegate(*[:a, :name], to: :owner)", "alias_method :name, :label"].each do |code|
+    assert_includes lift_refusal("  #{code}\n  after_save { |post| LOG << name }\n"),
+                    "name in this block (line #{code.lines.size + 2}) is a method of the class and one of the record; write post.name"
+  end
+  ["attr_writer :name", "class << self\n    alias name label\n  end", "alias label name", "delegate *%i[name], to: :a, prefix: true"]
+    .each { |code| refute lifted("  #{code}\n  after_save { |post| LOG << name }\n").lift_changed? }
+end
+
+test "so do the associations gen makes of the schema's foreign keys" do
+  Cybertrain::Schema.define do |s|
+    s.create_table("orders") { |t| t.string "title" }
+    s.create_table "posts" do |t|
+      t.string "title"
+      t.references "order"
+    end
+    s.create_table("limit") { |t| t.references "post" }
+  end
+  ["order", "limit"].each do |name|
+    assert_includes lift_refusal("  after_save { |post| LOG << #{name}.to_s }\n"),
+                    "app/models/post.rb:2: #{name} in this block (line 2) is a method of the class and one of the record"
+  end
+  # Under a name of its own the key makes no `order`.
+  own = "  belongs_to :purchase, class_name: \"Order\", foreign_key: :order_id\n"
+  refute lifted("#{own}  after_save { |post| LOG << order(:id).to_s }\n").lift_changed?
+  Cybertrain::Schema.reset!
+end
+
+test "the parameters of a block in a heredoc's text are its own" do
+  head = "  def self.say(x) = LOG << x\n  after_save do |post|\n    say(<<~T)\n      "
+  ["\#{[1, 2].map { |t| t + 1 }.join(\",\")} \#{post.title}", "\#{[[1, 2]].map do |a, b| a + b end}"].each do |text|
+    refute lifted("#{head}#{text}\n    T\n  end\n").lift_changed?
+  end
+  assert_includes lift_refusal("#{head}\#{[1].map { |t| t }} \#{t}\n    T\n  end\n"), "app/models/post.rb:5: gen finds t in this block"
 end
 
 test "a closure that needs the record anywhere but at the start of a line is refused" do

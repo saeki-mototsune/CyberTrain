@@ -789,20 +789,50 @@ module Cybertrain
           elsif w == "scope"
             i = word(k + 1) == "(" ? k + 2 : k + 1
             names << word(i + 1) if of_class && word(i) == ":"
-          elsif NAMED.include?(w) && @tokens.starts_line?(k) && of_class == (k < class_until)
+          elsif w == "alias" && @tokens.keyword?(k) && of_class == (k < class_until)
+            names << word(word(k + 1) == ":" ? k + 2 : k + 1)
+          elsif NAMED.include?(w) && own_statement?(k) && of_class == (k < class_until)
             i = k + 1
             i += 1 if word(i) == "("
             prefix = w == "delegate" ? delegate_prefix(i) : ""
-            while word(i) == ":" && @tokens.joined?(i)
-              names << "#{prefix}#{word(i + 1)}"
-              i += word(i + 2) == "," ? 3 : 2
-            end
+            # attr_writer :x makes `x=` alone.
+            suffix = w == "attr_writer" ? "=" : ""
+            names_listed(i).each { |name| names << "#{prefix}#{name}#{suffix}" }
           end
         end
         names
       end
 
       private
+
+      # Whether token k starts a statement, `private`'s argument included
+      # (`private attr_reader :x`).
+      def own_statement?(k)
+        return true if @tokens.starts_line?(k) || word(k - 1) == ";"
+
+        i = word(k - 1) == "(" ? k - 2 : k - 1
+        %w[private protected public].include?(word(i)) && (@tokens.starts_line?(i) || word(i - 1) == ";")
+      end
+
+      # The names among a call's arguments from token i on, up to the first
+      # that is none: `:a, :b`, `%i[a b]`, `*%i[a b]`, `[:a, :b]`.
+      def names_listed(i)
+        names = Array.new(0) { "" }
+        loop do
+          i += 1 while [",", "*", "[", "]", "\n"].include?(word(i)) && !(word(i) == "\n" && @tokens.ends_statement?(i))
+          if word(i) == ":" && @tokens.joined?(i)
+            names << word(i + 1)
+            i += 2
+          elsif word(i) == "%" && %w[i I w W].include?(word(i + 1)) && @tokens.close_of(i + 2) > i
+            last = @tokens.close_of(i + 2)
+            from = @tokens.to_of(i + 2)
+            @tokens.raw_chars[from, @tokens.from_of(last) - from].join.split.each { |name| names << name }
+            i = last + 1
+          else
+            return names
+          end
+        end
+      end
 
       def refuse(line, why)
         msg = "#{@file}:#{line}: #{why}"
@@ -1430,7 +1460,9 @@ module Cybertrain
 
         own = names_of_file(true) + @class_names + CLASS_CALLS
         theirs = names_of_file(false) + @object_names
-        unsure = -1
+        # The first name that both have.
+        unsure = ""
+        unsure_line = 0
         lost = -1
         # What needs the object, "" for nothing, and the first call of a
         # method that only the class has.
@@ -1439,7 +1471,9 @@ module Cybertrain
         call_line = 0
         free.each do |k|
           case owner_of(word(k), own, theirs)
-          when :both then unsure = k if unsure < 0
+          when :both
+            unsure_line = line_at(k) if unsure == ""
+            unsure = word(k) if unsure == ""
           when :class
             call_line = line_at(k) if call == ""
             call = word(k) if call == ""
@@ -1457,12 +1491,17 @@ module Cybertrain
           if whose == :class
             call_line = @tokens.line_of(at) if call == ""
             call = w if call == ""
-          elsif whose != :kernel
+          elsif whose == :both
+            unsure_line = @tokens.line_of(at) if unsure == ""
+            unsure = w if unsure == ""
+          elsif whose == :nobody
+            refuse_unknown(@tokens.line_of(at), line_at(open), w, given[0].to_s, place)
+          elsif whose == :object
             needed = w if needed == ""
           end
         end
         refuse_mixed(open, call_line, call, needed, given[0].to_s) if needed != "" && call != ""
-        refuse_unsure(open, unsure, given[0].to_s) if unsure >= 0 && needed == ""
+        refuse_unsure(open, unsure_line, unsure, given[0].to_s) if unsure != "" && needed == ""
         refuse_unknown(line_at(lost), line_at(open), word(lost), given[0].to_s, place) if lost >= 0
         needed != ""
       end
@@ -1612,10 +1651,9 @@ module Cybertrain
         false
       end
 
-      def refuse_unsure(open, at, given)
-        w = word(at)
-        refuse(line_at(at), "#{w} in this block (line #{line_at(open)}) is a method of the class and one of the " \
-                            "record; write #{given}.#{w} for the record's, or the class's name before it")
+      def refuse_unsure(open, line, name, given)
+        refuse(line, "#{name} in this block (line #{line_at(open)}) is a method of the class and one of the " \
+                     "record; write #{given}.#{name} for the record's, or the class's name before it")
       end
 
       # A block that calls a method only the class has, and needs the object.
@@ -1879,9 +1917,13 @@ module Cybertrain
       end
 
       # The offsets, from `at` to `stop`, of the names without a receiver in
-      # the `#{...}` of the heredocs there (after its `@` for an @x).
+      # the `#{...}` of the heredocs there (after its `@` for an @x), the
+      # parameters of the blocks in it left out.
       def text_reads(at, stop)
         found = Array.new(0) { 0 }
+        # Those parameters, each with how much was open where it is one.
+        locals = Array.new(0) { "" }
+        depths = Array.new(0) { 0 }
         raw = @tokens.raw_chars
         # What is open in the text: "#" a `#{`, "{" a brace in one, or the
         # quote of a String in one.
@@ -1908,6 +1950,24 @@ module Cybertrain
           end
           open << ch if ch == "{" || ch == "\"" || ch == "'"
           open.pop if ch == "}"
+          while !depths.empty? && depths.last > open.size
+            depths.pop
+            locals.pop
+          end
+          if ch == "|" && opens_params?(at)
+            at += 1
+            text = +""
+            while at < stop && raw[at] != "|"
+              text << raw[at].to_s
+              at += 1
+            end
+            text.scan(/[a-z_]\w*/).each do |name|
+              locals << name.to_s
+              depths << open.size
+            end
+            at += 1
+            next
+          end
           before = raw[at - 1].to_s
           if !SourceText.word_char?(ch) || SourceText.word_char?(before)
             at += 1
@@ -1917,9 +1977,19 @@ module Cybertrain
           at += 1 while at < stop && SourceText.word_char?(raw[at].to_s)
           next if ".:$".include?(before) || (raw[at] == ":" && raw[at + 1] != ":")
 
-          found << from if local_name?(raw[from].to_s) || before == "@"
+          name = raw[from, at - from].join
+          found << from if before == "@" || (local_name?(name) && !locals.include?(name))
         end
         found
+      end
+
+      # Whether the `|` at the offset `at` of a text opens a block's
+      # parameters.
+      def opens_params?(at)
+        raw = @tokens.raw_chars
+        k = at - 1
+        k -= 1 while k > 0 && raw[k] == " "
+        raw[k] == "{" || (raw[k] == "o" && raw[k - 1] == "d" && !SourceText.word_char?(raw[k - 2].to_s))
       end
 
       # The closure's body as the method's: as written, `next` of its own

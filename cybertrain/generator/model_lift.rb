@@ -1,6 +1,7 @@
 require "cybertrain/schema"
 require "cybertrain/generator/closure_lift"
 require "cybertrain/generator/controller_scan"
+require "cybertrain/generator/model_naming"
 require "cybertrain/generator/model_callback_scan"
 require "cybertrain/generator/rule_scan"
 
@@ -121,7 +122,8 @@ module Cybertrain
         end.join
       end
 
-      # The columns the records of the file's class have: those of the table
+      # The columns the records of the file's class have, and the associations
+      # that the foreign keys give them: those of the table
       # its name gives, of every table when there is none (a concern, an STI
       # subclass, another table_name).
       def self.columns_of(source)
@@ -136,9 +138,40 @@ module Cybertrain
           next unless own == "" || t.name == own
 
           t.columns.each { |c| names << c.name }
+          add_references(schema, t, source, names)
         end
         names
       end
+
+      # Adds the associations gen makes of the schema's foreign keys without a
+      # declaration, on both sides, by the names ModelValidation gives them:
+      # `order` for posts.order_id, `posts` for the order.
+      def self.add_references(schema, table, source, names)
+        table.foreign_keys.each do |fk|
+          next if !fk.column.end_with?("_id") || names_key?(source, fk.column)
+
+          stem = ModelNaming.column_stem(fk.column)
+          names << (table.column(stem).nil? ? stem : "#{stem}_as_#{fk.column}")
+        end
+        schema.tables.each do |other|
+          next if other.name == table.name || other.without_id?
+
+          pointing = other.foreign_keys.select { |fk| fk.to_table == table.name }
+          pointing.each do |fk|
+            next if names_key?(source, fk.column)
+
+            stem = "#{other.name}_as_#{ModelNaming.column_stem(fk.column)}"
+            plain = pointing.size > 1 ? stem : other.name
+            fallback = pointing.size > 1 ? "#{other.name}_as_#{fk.column}" : stem
+            names << (table.column(plain).nil? ? plain : fallback)
+          end
+        end
+        nil
+      end
+
+      # Whether an association of the file names the key itself, under a name
+      # of its own.
+      def self.names_key?(source, column) = source.match?(/\bforeign_key:\s*[:"']#{column}\b/)
 
       # Adds the names that the concerns and the classes above the file `path`
       # give the record and the class. `seen`: the files read so far.
