@@ -376,8 +376,9 @@ Model concerns live in `app/models/concerns/` and work the same way: their
 `included` block may hold any of the model's class-level declarations
 (`validates`, `validate`, `scope`, `belongs_to`, `has_many`, `has_one`,
 `encrypts`, the callbacks), treated as written in the model at the
-`include`. A concern's callbacks run after the model's own of the same
-kind, and an `include` inside a model concern's `included` block brings that
+`include`. So a concern's callbacks run in the place of that line, after those
+declared above it and before those below, and once when a model and a
+subclass of it both include the concern. An `include` inside a model concern's `included` block brings that
 concern in. A model concern's `class_methods` name may not be a scope of
 the model or a class method every model has (`recent` beside `scope :recent`,
 `where`); gen refuses it.

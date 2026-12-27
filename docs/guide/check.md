@@ -289,7 +289,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-A validation reads columns and declared attributes only, so one of an association or of a method fails for every record: `validates :author, presence: true` is one, and a `belongs_to` checks its record by itself. A concern or a class above may name any of the seven actions of a resource, whichever a controller has. An instance variable counts as given when any controller that renders the template assigns it, in an action, a callback or a concern.
+A validation reads columns, aliases and declared attributes only, so one of an association or of a method fails for every record: `validates :author, presence: true` is one, and a `belongs_to` checks its record by itself. A concern or a class above may name any of the seven actions of a resource, whichever a controller has. An instance variable counts as given when any controller that renders the template assigns it, in an action, a callback or a concern.
 
 ### Generated files
 

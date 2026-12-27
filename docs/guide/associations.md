@@ -13,13 +13,13 @@ model file can declare them too, to rename one or add options:
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
   has_many :comments, dependent: :destroy
   has_one :cover, class_name: "Image", foreign_key: :article_id
 end
 
 # app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :article
   belongs_to :author, class_name: "User", optional: true, counter_cache: true
 end
@@ -62,8 +62,8 @@ end
 - Options are literals: `class_name:` (a String or Symbol), `foreign_key:`,
   `dependent:` (`has_many` and `has_one`; a `has_one` takes Rails' `:delete`
   for one DELETE, as well as `:delete_all`), `optional:` and `counter_cache:`
-  (`belongs_to`). Each macro is alone on its line, at class level (a comment
-  may follow); a model, column or option that does not exist stops the
+  (`belongs_to`). A declaration may take several lines and stand in a
+  `with_options` block; a model, column or option that does not exist stops the
   generator with the file and line.
 - Not available: a scope lambda on `has_many`
   (chain on the relation it returns), `inverse_of`,
@@ -73,7 +73,7 @@ end
 
 ```ruby
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :taggings
   has_many :tags, through: :taggings
   has_many :labels, through: :taggings, source: :tag
@@ -129,10 +129,11 @@ through over a `belongs_to` or to a `has_many` source reads only
 
 `dependent:` runs inside `destroy`, before the parent's DELETE and in the
 same transaction: `:destroy` loads each child and destroys it (its callbacks
-and its own `dependent:` run), `:delete_all` runs one DELETE, `:nullify` one
-UPDATE setting the key to NULL. `on_delete:` on the foreign key
-([Indexes and foreign keys](models.md#indexes-and-foreign-keys)) has SQLite do it,
-whoever deletes the row. Use `dependent: :destroy` when the children have
+and its own `dependent:` run; a child whose `before_destroy` throws `:abort`
+keeps the parent too, and `destroy` answers false), `:delete_all` runs one
+DELETE, `:nullify` one UPDATE setting the key to NULL. `on_delete:` on the
+foreign key ([Indexes and foreign keys](models.md#indexes-and-foreign-keys)) has
+SQLite do it, whoever deletes the row. Use `dependent: :destroy` when the children have
 callbacks, counters or children of their own; use `on_delete: :cascade` for
 speed, and when other programs write to the database. Without either, the
 foreign key refuses to delete a parent that still has children.
@@ -160,17 +161,17 @@ create_table "comments" do |t|
 end
 
 # app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :commentable, polymorphic: true
 end
 
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :comments, as: :commentable, dependent: :destroy
 end
 
 # app/models/photo.rb
-class Photo
+class Photo < ApplicationRecord
   has_one :comment, as: :commentable
 end
 ```
@@ -228,12 +229,12 @@ create_table "entries" do |t|
 end
 
 # app/models/entry.rb
-class Entry
+class Entry < ApplicationRecord
   delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
 end
 
 # app/models/message.rb
-class Message
+class Message < ApplicationRecord
   has_one :entry, as: :entryable
 end
 ```
@@ -323,7 +324,7 @@ nests like any other, at two queries for its level.
 
 ```ruby
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :comments
   has_one :summary
   accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
@@ -359,6 +360,9 @@ values are all blank. The post's `valid?` validates the children and copies
 their errors as `comments.body` (full message `Comments body can't be
 blank`); `save` writes the post and its children in one transaction, sets
 each child's key to the post's id, and on a failure leaves a new post new.
+When a `before_destroy` stops a comment marked `_destroy`, the save raises
+`Cybertrain::RecordNotDestroyed` and writes nothing; for a `has_one` child it is
+passed over and the child stays, as in Rails.
 For a `has_one`, a new entry replaces the current child, whose key is set to
 NULL when the column allows it and which is deleted otherwise;
 `update_only: true` updates the current child in place instead.
@@ -389,7 +393,7 @@ create_table "users" do |t|
 end
 
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_many :notes
   validates :name, presence: true
 end
@@ -397,7 +401,7 @@ end
 # app/models/admin.rb
 class Admin < User
   scope :named, ->(name) { where(name: name) }
-  before_save { |admin| admin.name = admin.name.strip }
+  before_save { self.name = name.strip }
 
   def can_moderate? = true
 end
@@ -427,20 +431,19 @@ user.can_moderate? if user.is_a?(Admin)
   and nil, read as the table's model (Rails raises
   `ActiveRecord::SubclassNotFound` for an unknown one).
 - A subclass has the columns, associations, scopes, validations and
-  callbacks of the classes above it. In its own file it may add scopes,
-  callbacks, `validates` rules without `if:` / `unless:`, `validates_each`
-  and methods; callbacks run the table model's first, then each subclass's
-  down to the record's class, and so do validations. A method a template
+  callbacks of the classes above it. In its own file it may add methods,
+  scopes, callbacks (`skip_callback` too), validations with their conditions,
+  and the declarations of [attributes](models.md#normalizing-values-declared-attributes-and-stores);
+  callbacks and validations run the table model's first, then each subclass's
+  down to the record's class. A method a template
   or `as_json(methods:)` reads may be the subclass's own.
 - Everything else belongs in the table's model; in a subclass gen refuses
-  associations, `if:` / `unless:`, `validate`, `validates_with`,
-  `validates_associated`, uniqueness, confirmation and acceptance,
-  `encrypts`, `has_secure_token`, `enum`, nested attributes, the
-  attributes API and `self.locking_column`.
+  associations, uniqueness, confirmation and acceptance, `encrypts`,
+  `has_secure_password`, `has_secure_token`, `enum`, nested attributes,
+  attached files, rich text and `self.locking_column`.
 - `model_name` is the subclass's name, so `dom_id` and `cache_key` are
   the subclass's (`admin_3`, `admins/3`), as in Rails.
 - Not available: another column than `type` (`inheritance_column`),
-  `becomes`, `sti_name`, abstract classes (`self.abstract_class = true`)
-  and an association to a subclass (`has_many :admins`; use a scope of
-  the table's model). A class with a table of its own cannot be a
+  `becomes`, `sti_name` and an association to a subclass (`has_many :admins`;
+  use a scope of the table's model). A class with a table of its own cannot be a
   subclass of another model.

@@ -1,5 +1,5 @@
 ---
-source_sha256: d1446f210f98102f39b5a343e7608f88d37a659a63458cc6f68700c347bb5e40
+source_sha256: 02080694cfd486f9e4ff2bb618a0d2fb346e2c4b006b7833158df0c58998408b
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -290,7 +290,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-Une validation ne lit que les colonnes et les attributs déclarés&nbsp;: celle d’une association ou d’une méthode échoue donc pour chaque enregistrement. `validates :author, presence: true` en est une, et un `belongs_to` vérifie lui-même son enregistrement. Un concern ou une classe parente peut nommer n’importe laquelle des sept actions d’une ressource, quelles que soient celles du contrôleur. Une variable d’instance est tenue pour donnée dès qu’un contrôleur qui rend le template l’affecte, dans une action, un callback ou un concern.
+Une validation ne lit que les colonnes, les alias et les attributs déclarés&nbsp;: celle d’une association ou d’une méthode échoue donc pour chaque enregistrement. `validates :author, presence: true` en est une, et un `belongs_to` vérifie lui-même son enregistrement. Un concern ou une classe parente peut nommer n’importe laquelle des sept actions d’une ressource, quelles que soient celles du contrôleur. Une variable d’instance est tenue pour donnée dès qu’un contrôleur qui rend le template l’affecte, dans une action, un callback ou un concern.
 
 ### Fichiers générés
 

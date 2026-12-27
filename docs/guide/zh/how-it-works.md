@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 4c37c40a7bee0293e4b253c5aa788940b38caa159c25f3247ab939b3de2cf16d
+source_sha256: a7c45d0f6af87554f8fec5414b3235051ce84f8b588571da7b9532d44423b8af
 ---
 # 工作原理
 
@@ -41,7 +41,7 @@ gen 把应用的文件当作文本读取，从不运行它们。它在每个文�
 | `app/controllers/**/*.rb` | 回调及其 skip、`with_options`、`rescue_from`、`helper_method`、`layout`、`rate_limit`、`allow_browser`、`protect_from_forgery`、concern 的 `include`，以及方法中的每个 `@x =`（包括多重赋值的每个目标） | 能，`include` 除外 |
 | `app/controllers/**/*.rb` 中由路由以 `agent:` 开放的动作 | 其 `permit` 或 `expect` 中的名字（[gen 拒绝什么](agents.md#what-gen-refuses)） | 是 |
 | `app/controllers/concerns`、`app/models/concerns` | 写有包含类声明的 `included do` 块、`class_methods do` 块以及方法 | 与类中相同 |
-| `app/models/*.rb` | 关联、`scope`、`enum`、`validates` 及其同类、`attribute` 和其他类层级的宏，以及不带参数的公开 `def` | 只有 `validates` 能 |
+| `app/models/*.rb` | 关联、`scope`、`enum`、`validates` 及其同类、`attribute`、回调和其他类层级的宏、`class X < Y` 的类，以及不带参数的公开 `def` | 能 |
 | `app/models/current.rb` | `attribute` | 能 |
 | `app/helpers/**/*.rb` | 公开的 `def` 及其参数 | 参数列表能 |
 | `app/components/**/*.rb` | 类定义行（直接继承 `Cybertrain::Component` 或 `ApplicationComponent`）、公开的 `def`、`initialize` 的关键字和 `@x =` | 参数列表能 |
@@ -51,8 +51,8 @@ gen 把应用的文件当作文本读取，从不运行它们。它在每个文�
 
 声明这样书写：
 
-- 在类层级从单独一行的开头写起：不能写在 `;` 之后、`class` 那一行上，也不能写在 `each` 的块里。后面可以带注释。
-- 名称直接写成 Symbol：不能用 String、常量、`*NAMES` 或 `%i[...]` 代替。`validates` 也接受这些写法，但 gen 需要属性名的情况（`uniqueness:`、`confirmation:`、`acceptance:`）除外。
+- 在类层级从单独一行的开头写起：不能写在 `;` 之后、`class` 那一行上，也不能写在 `each` 的块里（只有模型的 `validates` 可以）。后面可以带注释。
+- 名称直接写成 Symbol：不能用 String、常量、`*NAMES` 或 `%i[...]` 代替。模型的回调还接受 String 和 `*%i[...]`，`validates` 则接受以上所有写法，但 `confirmation:` 和 `acceptance:` 需要把属性名直接写出来。
 - 在表中允许的地方，以逗号结尾或让括号保持打开，就可以续到下一行。
 - 周围的代码按通常方式缩进。类、模块或方法，gen 以与开始那一行缩进相同的第一个 `end` 作为结尾。
 - 一个文件只放一个控制器、一个组件或一个模型；模型直接放在 `app/models` 中，不放在它下面的目录里。不含声明的类可以放在同一个文件中。
@@ -87,7 +87,7 @@ app/models/post.rb:9: gen reads scope only at the start of a line of its own in 
 - 不经过对 `@x` 的赋值而设置的实例变量（`instance_variable_set`、`attr_writer`）不会传到视图。
 - 在你自己的类方法中调用 `helper_method` 或 `layout` 不起任何作用。
 
-声明或模板中写到的名字是否存在（回调的方法、路由的动作、局部模板、辅助方法、翻译），gen 不检查。`cybertrain check` 会检查，并且在每次构建和测试之前运行（[检查应用](check.md)）。
+声明或模板中写到的名字是否存在（控制器回调的方法、路由的动作、局部模板、辅助方法、翻译），gen 不检查。`cybertrain check` 会检查，并且在每次构建和测试之前运行（[检查应用](check.md)）。
 
 ## 子系统
 
@@ -298,7 +298,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | minitest / RSpec | Rails 风格的测试类（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）和夹具，`spin run gen` 把它们改写成一个程序，`cybertrain test` 用 CRuby 运行它，`cybertrain test --compiled` 编译后运行；基于反射的运行器无法在提前编译下工作（[测试应用](testing.md)） |
 | 异常时的完整回溯 | 类名、消息、raise 的位置（`file:line:in 'Class#method'`）、请求行、模板名和行号——Spinel 的发布构建只保留 raise 位置的一帧，内置方法自身的错误（`nil.foo`）则没有 |
 | `before_action`、`rescue_from`、`layout -> { }` | 相同，块和 lambda 以控制器自身的身份运行；读取周围局部变量的会被拒绝（[回调](requests.md#callbacks)） |
-| `before_save { normalize }`（隐式的 `self`） | `before_save { \|record\| record.normalize }`——模型的回调接收记录：在 Spinel 下，用 `instance_exec` 运行存储的块时，其中的 `@x` 会读出 nil，而且不报错 |
+| 带回调、校验、scope 和枚举的 `class Article < ApplicationRecord` | 相同，由 `spin run gen` 按 Rails 的写法读取（[模型文件](models.md#the-models-file)）；读不了的声明会被拒绝，并给出所在的行。用到记录的块或 lambda 会成为方法，所以读取周围局部变量的会被拒绝（[回调](models.md#callbacks)） |
 | 在运行时包含的 `ActiveSupport::Concern` | `app/controllers/concerns` 和 `app/models/concerns` 中的 concern 由 `spin run gen` 展开到包含它们的类中；`include` 指向 concern，模型 concern 的 `class_methods` 方法名不能是该模型的 scope，也不能是每个模型都有的类方法（[Concern](requests.md#concerns-and-helper_method)） |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end`——嵌套块显式接收 mapper |
 | `resource :session` | 同样是 `SessionsController` 上的六个动作；块（`do \|session\| ... end`）可以添加成员路由和嵌套资源（[路由](requests.md#routing)） |
@@ -310,7 +310,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` 是一个 String 数组，按子串不区分大小写地匹配（不支持正则表达式或 lambda）；它作用于请求日志和开发时的错误页面（[过滤的参数](configuration.md#configuration-and-environment-variables)） |
 | 多种数据库适配器 | 通过 FFI 的 SQLite，或通过框架自带客户端的 MySQL 8.0；每次构建一种，由 `bin/NAME.rb` require 的入口决定（[MySQL](models.md#mysql)） |
 | `Article.transaction { ... }` 返回块的值；`raise ActiveRecord::Rollback`；`requires_new: true` 保存点 | 相同，使用 `Cybertrain::DB::Rollback`；块会得到连接（[事务](models.md#transactions)） |
-| `has_many :through`、枚举、STI、多态关联 | STI 是以表的 `type` 列区分的模型子类（[单表继承](associations.md#single-table-inheritance)）；枚举写作 `enum :role, %i[...]`，支持 Rails 的选项（[枚举](models.md#enums)）；`has_many`、`has_one` 和 `belongs_to` 来自外键或一行声明，支持 `dependent:`、`counter_cache:`、可经由中间模型写入的一层 `has_many ... through:` 和只读的 `has_one ... through:`、`delegated_type`、多态的 `belongs_to ... polymorphic: true` 与 `has_many ... as:`，以及嵌套的 `includes`（[关联](associations.md)） |
+| `has_many :through`、枚举、STI、多态关联 | STI 是以表的 `type` 列区分的模型子类（[单表继承](associations.md#single-table-inheritance)）；枚举写作 `enum :role, %i[...]`，支持 Rails 的选项（[枚举](models.md#enums)）；`has_many`、`has_one` 和 `belongs_to` 来自外键或声明，支持 `dependent:`、`counter_cache:`、可经由中间模型写入的一层 `has_many ... through:` 和只读的 `has_one ... through:`、`delegated_type`、多态的 `belongs_to ... polymorphic: true` 与 `has_many ... as:`，以及嵌套的 `includes`（[关联](associations.md)） |
 | `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters` | 带类型的版本：`pluck_int` 及其同类方法、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`（[超出 `where` 的查询](models.md#querying-beyond-where)） |
 | `where`、`order`、`merge`、`find_or_create_by`、`find_each` 等查询方法 | 写法相同，只有[会抛出异常的写法](models.md#forms-that-raise)中的少数形式例外；串联方法会改变接收者自身，所以分支时请用 `dup` |
 | 任意列名；关联可以遮蔽 `errors` | 只允许 ASCII 标识符；与框架方法或 Ruby 关键字同名的列会以 `<column>_column` 的名字生成，名称冲突的关联则以后备名称生成（[列名](models.md#column-names)） |

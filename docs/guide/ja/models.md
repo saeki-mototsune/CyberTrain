@@ -1,10 +1,67 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 205eb9067ff6458bbe97626963c8c3c653b185234f6f2d812715bee123c7fd0f
+source_sha256: b94093e5c386a82473d8dc11e19944b60a092f9b6014aecd7864c3189d606d37
 ---
 # モデルとデータベース
 
-スキャフォールドを超えてモデルが行うこと：マイグレーション、カラムの型、クエリ、バリデーション、変更の追跡、暗号化されたカラム、ページ分け、トランザクション、Spinel のもとでカラム名と `order` 句が従う規則、Rails が作ったデータベースの引き継ぎ、そして MySQL で変わることです。モデル同士の参照は[関連付けと継承](associations.md)に、モデルのそばに置くファイルとリッチテキストは[添付ファイルとリッチテキスト](attachments.md)にあります。
+スキャフォールドを超えてモデルが行うこと：モデルのファイル、マイグレーション、カラムの型、クエリ、バリデーション、コールバック、変更の追跡、暗号化されたカラム、ページ分け、トランザクション、Spinel のもとでカラム名と `order` 句が従う規則、Rails が作ったデータベースの引き継ぎ、そして MySQL で変わることです。モデル同士の参照は[関連付けと継承](associations.md)に、モデルのそばに置くファイルとリッチテキストは[添付ファイルとリッチテキスト](attachments.md)にあります。
+
+## モデルのファイル
+
+モデルは `app/models` のクラスで、Rails と同じように書きます：
+
+```ruby
+# app/models/application_record.rb
+class ApplicationRecord < ActiveRecord::Base
+  primary_abstract_class
+
+  scope :newest_first, -> { order(id: :desc) }
+end
+
+# app/models/concerns/publishable.rb
+module Publishable
+  extend ActiveSupport::Concern
+
+  included do
+    scope :published, -> { where(state: "published") }
+    before_save :set_published_at, if: :state_changed?
+  end
+
+  class_methods do
+    def publish_all = update_all(state: "published")
+  end
+
+  private
+
+  def set_published_at
+    self.published_at ||= Time.now if state == "published"
+  end
+end
+
+# app/models/article.rb
+class Article < ApplicationRecord
+  include Publishable
+
+  validates :title, presence: true
+end
+```
+
+カラムと、外部キーから来る関連付けは、このファイルにはありません。`spin run gen` が `db/schema.rb` から `gen/models/article.rb` に書きます。
+
+- `ApplicationRecord` で宣言したものは、その下のすべてのモデルに入ります：メソッド、コールバック、バリデーション、スコープ、関連付けです。`primary_abstract_class` か `self.abstract_class = true` のある別のクラスも同じように働きます。このファイルのないアプリケーションの `ApplicationRecord` は空です。
+- 0.7 より前の CyberTrain が書いていた `class Article` だけの形も、引き続きモデルです。ただし `ApplicationRecord` の下には入りません。
+- 宣言は、複数の行、括弧、`%i[...]`、行の間のコメントを使って書け、`with_options` のブロックの中にも置けます。
+- 宣言のブロックやラムダは、レコードを使うものならモデルのメソッドになります。そのため、まわりのコードのローカル変数は読めません。
+- concern のクラスメソッドは `class_methods do` か `module ClassMethods` に書きます。`ClassMethods` を extend し、`base.class_eval do` を開くだけの `def self.included(base)` も読みます。
+
+gen は宣言をテキストとして読みます（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）。読めない宣言は、ファイル、行、代わりに書くものを示して拒否します。次のものは常に拒否します：
+
+- `default_scope`：スコープを書き、必要なところで呼んでください。
+- `connects_to`、`establish_connection`、`connected_to`：アプリケーションのデータベースは一つです。
+- concern の `class_methods` の中の `attr_accessor`、`delegate`、`define_method`。
+- 抽象クラスの中では、gen がモデルに書くものと同じ名前のメソッド（`def title`）と、キーで書いた[独自のバリデータ](#custom-validators)。後者は `validates_with` を使ってください。
+
+concern の `class_methods` には Rails と違う点が二つあります。その中で `private` の下に置いたメソッドは外からも呼べ、モデルのクラスメソッドの `super` は concern のものに届きません。
 
 ## マイグレーション
 
@@ -365,17 +422,31 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
+  POPULAR = 100
+
   scope :recent, -> { order(created_at: :desc) }
-  scope :since, ->(time) { where("created_at > ?", time) }
+  scope :popular, ->(least = POPULAR) { where("views >= ?", least) }
+  scope :between, ->(from:, to: nil) do
+    found = where("views >= ?", from)
+    to ? found.where("views <= ?", to) : found
+  end
+  scope :titled, ->(title) { where(title: title) if title }
 end
 
-Article.recent.since(Time.now - 86_400).limit(5).to_a
+Article.recent.popular.between(from: 200).limit(5).to_a
 ```
 
-ジェネレーターは各 `scope` の行をテキストとして読み（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）、ラムダの引数と本体をモデルのリレーションのメソッド（`def since(time) = (where("created_at > ?", time))`）と、それに委ねるクラスメソッドにコピーします。そのためスコープは普通のクエリと同じようにつなげられます。生成時には何も評価されません：リレーションにないものを名指しする本体は、Spinel が `gen/models` をコンパイルするときに、生成された行で失敗します。
+スコープは、ラムダか proc、または `call` メソッドを持つオブジェクトを取ります。ラムダはどの種類の引数でも取れ、何行になっても構いません。モデルからも、どのリレーションからも呼べます。Rails と同じく、nil か false を返すスコープは、呼び出したリレーションを返します。
 
-スコープはクラスの直下の一行です：普通の引数かデフォルト値付きの位置引数を取る `->` のラムダで、閉じ `}` のあとにはコメントのほか何も書かず、デフォルト値に括弧やカンマを含めません。カラム、別のスコープ、クエリメソッド（`where`、`count`、`take`、`without`）、`Object` のメソッド（`hash`、`then`、`raise`）と同じ名前のスコープは、ファイル、行、理由を示してジェネレーターを止めます。
+`spin run gen` は本体をモデルのリレーションのメソッドにコピーし、実行はしません。そのため、リレーションにないものを名指しする本体は、Spinel が `gen/models` をコンパイルするときに、生成された行で失敗します。
+
+gen は次のものを、ファイル、行、理由を示して拒否します：
+
+- カラム、別のスコープ、クエリメソッド（`where`、`count`、`take`、`without`）、どのオブジェクトにもあるメソッド（`hash`、`then`、`raise`）、ここのリレーションのメソッド（`preloaded`）、Ruby のキーワード（`for`）と同じ名前のスコープ。
+- モデルのクラスメソッドを名前だけで呼ぶ本体：`Article.the_method` と書いてください。
+- 拡張メソッドのブロック（`scope :x, -> { } do ... end`）：メソッドごとにスコープを書いてください。
+- 引数としての `_1`：名前を付けるか、`it` を使ってください。
 
 ## `where` を超えるクエリ
 
@@ -506,7 +577,7 @@ Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
 - `touch(*names, time: nil)` は `updated_at`（テーブルにあれば）と指定カラムを 1 回の UPDATE で書き、`after_touch` を走らせます。バリデーションと save 系コールバックは走りません。書くカラムがなければ何も書きません。新規または削除済みのレコードは `ArgumentError` です。
 - `Post.update_counters(id, counters)` は id か id の Array を取り、レコードを読み込まずに全カウンタを 1 回の UPDATE で書きます。`increment_counter(:views, id, by: 1, touch: nil)` と `decrement_counter` は 1 カラム版です。どれも更新した行数を返します。リレーションにも `update_counters(views: 1)` があります。
 
-`belongs_to :post, touch: true` は子の作成・更新・削除・touch の後に親を touch します。`touch: :last_comment_at` なら親のそのカラムも書きます。別の親に移った子は両方の親を touch します。touch された親は自分の `after_touch` を走らせるので、`belongs_to ..., touch: true` の連鎖は一番上まで届きます（入れ子のビューキャッシュはこれを前提にします）。`after_touch { |post| ... }` は `after_save` と同じ形で宣言します。
+`belongs_to :post, touch: true` は子の作成・更新・削除・touch の後に親を touch します。`touch: :last_comment_at` なら親のそのカラムも書きます。別の親に移った子は両方の親を touch します。touch された親は自分の `after_touch` を走らせるので、`belongs_to ..., touch: true` の連鎖は一番上まで届きます（入れ子のビューキャッシュはこれを前提にします）。
 
 Rails との違い:
 
@@ -522,7 +593,7 @@ Rails との違い:
 整数の `lock_version` カラム（`t.integer "lock_version", null: false, default: "0"`）を持つテーブルは、Rails と同じく楽観的にロックします。更新のたびに `WHERE id = ? AND lock_version = ?` で `lock_version + 1` を書き、先に別の書き込みが行を進めていれば一致する行がなく、保存は `Cybertrain::StaleObjectError`（"Attempted to update a stale object: Wallet."、`record` と `attempted_action` 付き）を出します。`destroy` と `touch` も同じく確認します。確認する値はレコードが持っている値なので、編集フォームが `lock_version` を hidden field で送れば、フォームを開いてから行われた保存を検出できます。
 
 ```ruby
-class Gadget
+class Gadget < ApplicationRecord
   self.locking_column = :lock_gadget   # another integer column
 end
 
@@ -558,31 +629,37 @@ Rails との違い:
 ## バリデーション
 
 ```ruby
-class Article
+class Article < ApplicationRecord
   validates :title, presence: true, length: { minimum: 3, maximum: 120 }, uniqueness: true
   validates :state, inclusion: { in: ["draft", "published"] }, allow_nil: true
   validates :slug, format: { with: /\A[a-z0-9-]+\z/ }, exclusion: { in: ["new", "edit"] }
   validates :views, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :email, uniqueness: { scope: :account_id, case_sensitive: false }, on: :create
-  validates :summary, presence: true, if: :published?
+  validates :summary, presence: true, if: -> { state == "published" }
+  validates_length_of :summary, maximum: :summary_limit, allow_nil: true
 
-  def published? = state == "published"
+  def summary_limit = 500
 end
 ```
 
 メッセージは Rails のデフォルトで、リクエストのロケールの同梱の辞書から来ます：英語では「can't be blank」、「is too short (minimum is 3 characters)」、「is the wrong length (should be 5 characters)」、「is not included in the list」、「is reserved」、「is invalid」、「is not a number」、「must be an integer」、「must be greater than or equal to 0」、「has already been taken」、日本語では「を入力してください」などです。上限 1 は「1 character」になります。`message:` は行の上でもルールの Hash の中でも、メッセージを置き換えます。`config/locales/` で、すべてのモデルについて、または 1 つのモデルについて置き換えることもできます（[モデルとバリデーションメッセージ](i18n.md#models-and-validation-messages)）。`errors.full_messages` は各属性を `Post.human_attribute_name(:title)`（「Title」。`author_id` は「Author」）で呼び、`:base` のメッセージは単独で書きます。
 
-- `length` は `minimum`、`maximum`、`is`、`in`（Integer の Range）を取ります。
-- `inclusion` と `exclusion` は Array か Integer の Range を取ります（それ以外の Range は `in: takes a Range of Integers only` で拒否されます）。Rails と同じく、`1...5` は float カラムの 4.5 を通します。
-- `numericality` はまず String をパースします（`"12"` は通ります）。Float は Rails と同じく `only_integer` に通りません。
+- `presence` は空の値を拒否します：nil、`""`、空白（Unicode のものも）、空の Array や Hash、そして false です。必ず入れる boolean には `inclusion: { in: [true, false] }` と書いてください。
+- `length` は `minimum`、`maximum`、`is`、`in`（または `within`）を取り、メッセージには `too_short`、`too_long`、`wrong_length` を取ります。`minimum`、`is`、`in` では nil は短すぎる値です。通すには `allow_nil: true` を付けてください。
+- `inclusion` と `exclusion` は Array か Range を取ります。Range は数値、String、Date、Time のもので、片方の端が開いていても構いません。
+- `format` は `with:` か `without:` を取り、nil を `""` として読みます。
+- `numericality` は `comparison` の限度、`in:`、`odd:`、`even:`、`only_integer:` を取ります。調べるのは代入されたままの値です：`"12"`、`" 3 "`、`"1_000"` は数値で、`"abc"` と `"12abc"` は違います。`3.7` は integer カラムでも整数ではありません。
+- ルールには短い形（`length: 2..5`、`inclusion: %w[a b]`、`format: /x/`）と、古い書き方（`validates_presence_of :title`、`validates_length_of` など）もあります。`validates!` は `strict: true` を付けた `validates` です。
+- 一覧、限度、パターン、`message:` には、メソッドを名指しする Symbol か、レコードを取るラムダも書けます。バリデーションのたびに呼ばれます。こうしたラムダは、レコードのメソッドを引数に対して呼びます：`in: ->(event) { event.kinds }`。
+- `if:`、`unless:`、`on:`、`message:`、`strict:`、`allow_nil:`、`allow_blank:` は、行に書くか、一つのルールの Hash の中に書いてそのルールだけに効かせます。
 - `uniqueness` は、その値を持つ別の行があるかをデータベースに問い合わせます（`case_sensitive: false` なら `LOWER(col) = LOWER(?)`、nil なら `IS NULL`）。`scope:` で範囲を絞ります。暗号化されたカラムには使えません。同時に来た 2 つのリクエストはどちらも通ることがあるので、一意インデックスも付けてください：`add_index "posts", ["title"], unique: true`。
 - `allow_nil:` と `allow_blank:` は、その行のすべてのルール（`presence` も含む）で nil や空の値を飛ばします。`on: :create` か `on: :update` は、新しいレコードか保存済みのレコードのときだけその行を実行します（ほかのコンテキストは後述）。
-- 未知のオプションや種類の違う値は、モデルの読み込み時に `ArgumentError` を出します。
+- 未知のオプションや種類の違う値は、モデルの読み込み時に `ArgumentError` を出します。`uniqueness: { conditions: }` はありません。uniqueness の `scope:` に書くのはカラムの名前で、関連付けの名前ではありません。
 
 ### 確認、同意、空であること、比較
 
 ```ruby
-class Signup
+class Signup < ApplicationRecord
   validates :email, confirmation: true
   validates :terms_of_service, acceptance: true
   validates :spam_trap, absence: true
@@ -594,14 +671,14 @@ end
 - `confirmation` は値を `email_confirmation` と比べ、一致しなければ `email_confirmation` に「doesn't match Email」を付けます。確認欄が nil なら検査しないので、その欄を送るフォームだけが検査されます。`case_sensitive: false` で大文字と小文字を区別しません。
 - `acceptance` は `"1"` と `true` を受け付け（`accept:` で一覧を置き換えます）、`allow_nil: false` がなければ nil を飛ばします：「must be accepted」。
 - `absence` は `presence` が通す値をすべて拒否します：「must be blank」。
-- `comparison` は `greater_than`、`greater_than_or_equal_to`、`equal_to`、`less_than`、`less_than_or_equal_to`、`other_than` を取り、それぞれに別の属性（Symbol）かリテラル値（数値、String、Date、Time）を渡します：「must be greater than 2026-01-10」。空の値は「can't be blank」になり、比べられない二つの値（Date と nil）は Rails と同じく Ruby の「comparison of Date with nil failed」になります。
+- `comparison` は `greater_than`、`greater_than_or_equal_to`、`equal_to`、`less_than`、`less_than_or_equal_to`、`other_than` を取り、それぞれに別の属性かメソッド（Symbol）、ラムダ、リテラル値（数値、String、Date、Time）のどれかを渡します：「must be greater than 2026-01-10」。空の値は「can't be blank」になり、比べられない二つの値（Date と nil）は Rails と同じく Ruby の「comparison of Date with nil failed」になります。
 
-Rails は `email_confirmation` と、カラムでないときの `terms_of_service` をプログラムの実行中に定義します。ここでは、テーブルにそのカラムがなく、モデルのファイルがリーダーを定義していなければ、`spin run gen` がそれらの `attr_accessor`（String か nil。`read_attribute`、`write_attribute`、`Signup.new(params)` から届きます）を書きます。gen が読むほかの宣言と同じく、こうした行を変えたら gen をもう一度実行してください。`comparison` には `if:` と同じ理由でラムダを渡せません。
+Rails は `email_confirmation` と、カラムでないときの `terms_of_service` をプログラムの実行中に定義します。ここでは、テーブルにそのカラムがなく、モデルのファイルがリーダーを定義していなければ、`spin run gen` がそれらの `attr_accessor`（String か nil。`read_attribute`、`write_attribute`、`Signup.new(params)` から届きます）を書きます。gen が読むほかの宣言と同じく、こうした行を変えたら gen をもう一度実行してください。
 
 ### バリデーションのコンテキストと strict なルール
 
 ```ruby
-class User
+class User < ApplicationRecord
   validates :nickname, presence: true, on: :account_setup
   validates :age, comparison: { greater_than: 12 }, on: [:create, :account_setup]
   validates :name, presence: true, strict: true
@@ -614,13 +691,18 @@ user.validate!                     # raises Cybertrain::RecordInvalid
 user.save(context: :account_setup)
 ```
 
-コンテキストなしの `valid?` は、新しいレコードなら `:create`、保存済みなら `:update` で検証します。名前で渡したコンテキストは、Rails と同じく、`on:` のないルールとそのコンテキストを挙げたルールを実行し、`:create` と `:update` のルールは飛ばします。`on:` は `validates` でも `validate` の行でも、コンテキスト一つかその Array を取ります。`strict: true` のルールは、`errors` に加える代わりに完全なメッセージ（「Name can't be blank」）で `Cybertrain::StrictValidationFailed` を出します。取るのは `true` だけで、例外クラスは渡せません。
+コンテキストなしの `valid?` は、新しいレコードなら `:create`、保存済みなら `:update` で検証します。名前で渡したコンテキストは、Rails と同じく、`on:` のないルールとそのコンテキストを挙げたルールを実行し、`:create` と `:update` のルールは飛ばします。`on:` と `except_on:` は `validates` でも `validate` の行でも、コンテキスト一つかその Array を取り、`validation_context` は実行中のコンテキストを返します。`valid?` 自身が取るコンテキストは一つで、Rails が受け付ける Array には `ArgumentError` を出します。`strict: true` のルールは、`errors` に加える代わりに完全なメッセージ（「Name can't be blank」）で `Cybertrain::StrictValidationFailed` を出します。取るのは `true` だけで、例外クラスは渡せません。
 
 ### 独自のバリデーションと条件
 
 ```ruby
-class Booking
-  validate :ends_after_start, on: :update, unless: :imported?
+class Booking < ApplicationRecord
+  validate :ends_after_start, on: :update, unless: [:imported?, -> { ends_on.nil? }]
+  validate do
+    errors.add(:base, :invalid) if title == "bad"
+  end
+
+  private
 
   def ends_after_start
     errors.add(:ends_on, "must be after the start") if ends_on < starts_on
@@ -630,13 +712,15 @@ class Booking
 end
 ```
 
-`validate :method` の行は `validates` のルールのあとに順に実行されます。`if:` と `unless:`（どちらの行でも）は、モデルのメソッド、カラム、関連付けを名指しする Symbol を取ります。ジェネレーターは `send` を使わず、それを呼ぶ `case` の表を書き、この三つのどれでもない名前は拒否します。ラムダ、`:if => :x`、`"if": :x` は、メソッドを名指しするよう告げるメッセージでジェネレーターを止めます。モデルのファイルが定義していない `validate` の名前も同じです。
+`validate` は、メソッドの名前（private のものも）かブロックを取り、その行は `validates` のルールのあとに順に実行されます。`if:` と `unless:` は Symbol、ラムダ、その両方の Array を取ります。Symbol が名指しするのは、モデルのメソッド、カラム、関連付け、または述語です。述語は、boolean カラムの `published?` や、ほかのカラムの `title?`（title が空でなければ true）です。boolean カラムの述語はいつもあり、ほかのカラムの述語は、コールバックかバリデーションが名指ししたときにできます。何も答えない名前は gen が拒否します。
+
+`errors.add` は、メッセージか辞書のキーを取ります：`errors.add(:title, :too_short, count: 3)`。`errors.details` はありません。
 
 ### 独自のバリデータ
 
 ```ruby
 # app/validators/goodness_validator.rb
-class GoodnessValidator < Cybertrain::RecordValidator
+class GoodnessValidator < ActiveModel::Validator
   def validate(record)
     if options[:fields].any? { |f| record.read_attribute(f) == "Evil" }
       record.errors.add(:base, "This person is evil")
@@ -645,13 +729,13 @@ class GoodnessValidator < Cybertrain::RecordValidator
 end
 
 # app/validators/email_validator.rb
-class EmailValidator < Cybertrain::EachValidator
+class EmailValidator < ActiveModel::EachValidator
   def validate_each(record, attribute, value)
     record.errors.add(attribute, options[:message] || "is not an email") unless value.to_s.include?("@")
   end
 end
 
-class Person
+class Person < ApplicationRecord
   validates_with GoodnessValidator, fields: [:first_name, :last_name]
   validates :email, presence: true, email: true
   validates_each :first_name, :last_name do |record, attr, value|
@@ -661,11 +745,55 @@ class Person
 end
 ```
 
-`Cybertrain::RecordValidator` と `Cybertrain::EachValidator` は Rails の `ActiveModel::Validator` と `ActiveModel::EachValidator` に当たります（`Cybertrain::Validator` という名前は組み込みのルールが使っています）。Rails はプログラムの実行中にクラスを名前から引きますが、ここでは gen が `validates_with` の行と、`validates` の行の組み込みルールでないキー（`email:` は `EmailValidator` を指します）を読み、生成モデルに呼び出しを書きます：`EmailValidator.new({ attributes: [:email] }).validate(self)`。オプションは書かれたとおりに写すので、リテラルで書いてください。Rails と同じく、Array や Range の値は `in:`、それ以外の値は `with:` になります。`app/validators` と `app/models` のどのファイルもそのクラスを定義していなければ gen は止まります。`app/validators` はモデルより先に読み込まれます。これらの行でも `on:`、`if:`、`unless:` は `validate` の行と同じく働き、`allow_nil:`、`allow_blank:`、`strict:` はバリデータのオプションに渡ります。
+0.7 より前の名前の `Cybertrain::RecordValidator` と `Cybertrain::EachValidator` は、同じ二つのクラスです。Rails はプログラムの実行中にクラスを名前から引きますが、ここでは gen が `validates_with` の行と、`validates` の行の組み込みルールでないキー（`email:` は `EmailValidator` を指します）を読み、生成モデルに呼び出しを書きます：`EmailValidator.new({ attributes: [:email] }).validate(self)`。オプションは書かれたとおりに写すので、リテラルで書いてください。Rails と同じく、Array や Range の値は `in:`、それ以外の値は `with:` になります。`app/validators` と `app/models` のどのファイルもそのクラスを定義していなければ gen は止まります。`app/validators` はモデルより先に読み込まれます。これらの行でも `on:`、`if:`、`unless:` は `validate` の行と同じく働き、`allow_nil:`、`allow_blank:`、`strict:` はバリデータのオプションに渡ります。
 
-`validates_each` は `allow_nil:`、`allow_blank:`、`on:`、`if:`、`unless:` を取り、宣言された位置で `validates` のルールに混じって実行されます。Spinel ではブロックの `record` がただのモデルとして型付けされるので、値は `value` か `record.read_attribute` で読み、モデル自身のリーダーは使わないでください。`validates_associated` は、関連先のレコード（`has_many` なら全件）のどれかが無効なら、その関連に「is invalid」を付けます。
+`validates_each` は `allow_nil:`、`allow_blank:`、`on:`、`if:`、`unless:` を取り、宣言された位置で `validates` のルールに混じって実行されます。`validates_associated` は、関連先のレコード（`has_many` なら全件）のどれかが無効なら、その関連に「is invalid」を付けます。
 
 順序は Rails と違います。Rails はすべてのバリデーションを宣言順に実行しますが、ここでは `validates` のルールと `validates_each` のブロックが先に実行され、そのあとに `validate` のメソッド、`validates_with` のクラス、バリデータのキー、`validates_associated` の検査が、それぞれのグループの中では宣言順に実行されます。
+
+## コールバック
+
+```ruby
+class Article < ApplicationRecord
+  before_validation :strip_title
+  before_save :set_slug, if: :title_changed?
+  before_save { self.summary ||= title }
+  around_update :note_time, unless: -> { views.zero? }
+  before_destroy :keep_published
+  after_create_commit -> { NotifyEditorsJob.perform_later({ "id" => id }) }
+
+  private
+
+  def strip_title
+    self.title = title.to_s.strip
+  end
+
+  def set_slug
+    self.slug = title.downcase.tr(" ", "-")
+  end
+
+  def note_time
+    started = Cybertrain::Clock.monotonic
+    yield
+    Cybertrain.logger.info("#{Cybertrain::Clock.monotonic - started} s")
+  end
+
+  def keep_published
+    throw :abort if state == "published"
+  end
+end
+```
+
+コールバックは Rails のもので、Rails の順に走ります：`save`、`create`、`update`、`destroy` の `before_`、`around_`、`after_`、`before_validation` と `after_validation`、`after_touch`、`after_find`、`after_initialize`、それに[トランザクション](#transaction-callbacks)のものです。`skip_callback` は、concern や上のクラスのコールバックを一つ外します。
+
+- コールバックは、メソッドの名前（private のものも）、ブロック、ラムダ、またはコールバックと同じ名前のメソッドを持つオブジェクトを取ります。オプションは `if:`、`unless:`、`prepend:` と、バリデーションとトランザクションのものでは `on:` です。
+- 引数のないブロックはレコード自身として動きます。引数のあるブロック（`before_save { |article| article.normalize }`）はレコードを受け取ります。その中のレシーバーのない名前は、Rails と同じくクラスのものです。レコードにもクラスにもない名前は gen が拒否し、`article.x` か `Article.x` と書くよう求めます。
+- `before_` のコールバックの中の `throw :abort` は書き込みを止めます：`save` は false を返し、`save!` は `Cybertrain::RecordNotSaved` を出します。`destroy` は false を返し、`destroy!` は `Cybertrain::RecordNotDestroyed` を出します。自分の `destroy` を止めた `dependent: :destroy` の子は、親も残します。
+- 保存、バリデーション、touch、destroy のどれかにコールバックのあるモデルは、これらをトランザクションの中で行います。すでに開いていればその中で行います。そのため、`after_save` の例外は書き込みを取り消します。SQLite では書き込みロックを持ったままコールバックが走るので、HTTP の呼び出しのような遅い仕事はジョブに任せてください。
+- concern のコールバックは、その `include` の行の位置で走ります。
+- モデルの何も答えない名前は gen が拒否するので、つづりを誤ったコールバックはビルドの前に見つかります。
+
+Rails との違い：コールバックが止めた `save` は false を返します（Rails は nil を返すことがあります）。コールバックのオブジェクトは呼び出しごとに新しく作られます。`dependent:` の子は、行の順に関わらず、すべての `before_destroy` のあとに処理されます。`set_callback`、`define_model_callbacks`、定数に入れた名前の一覧（`before_save(*NAMES)`）はありません。
 
 ## 変更の追跡（dirty tracking）
 
@@ -684,9 +812,9 @@ end
 レコード全体には、`changed?`、`has_changes_to_save?`、`changed`（カラム名、スキーマの順）、`changed_attribute_names_to_save`、`attribute_changed?(:title)`、`will_save_change_to_attribute?(:title)`、`saved_changes?`、`saved_change_to_attribute?(:title)`、`attribute_previously_changed?(:title)`、`changes`、`changes_to_save`、`saved_changes`、`previous_changes`、`restore_attributes`、`clear_changes_information`、`changes_applied` があります。`changes` などはカラム名から `[変更前, 変更後]` への Hash で、値はリーダーが答えるのと同じ型です（Time、true か false、json カラムの Hash、enum のラベル）。
 
 ```ruby
-class Post
-  before_save { |post| post.slug = post.title.downcase if post.title_changed? }
-  after_save { |post| NotifyEditorsJob.perform_later({ "id" => post.id }) if post.saved_change_to_status? }
+class Post < ApplicationRecord
+  before_save -> { self.slug = title.downcase }, if: :title_changed?
+  after_save -> { NotifyEditorsJob.perform_later({ "id" => id }) }, if: :saved_change_to_status?
 end
 ```
 
@@ -706,7 +834,7 @@ Rails との違い：
 
 ```ruby
 # app/models/account.rb
-class Account
+class Account < ApplicationRecord
   encrypts :api_key
 end
 ```
@@ -748,7 +876,7 @@ end
 
 ```ruby
 # app/models/api_key.rb
-class ApiKey
+class ApiKey < ApplicationRecord
   has_secure_token
   has_secure_token :invite_code, length: 36
 end
@@ -766,11 +894,11 @@ end
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_secure_password
 
-  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
-    user.email_address
+  generates_token_for :email_confirmation, expires_in: 24.hours do
+    email_address
   end
 end
 ```
@@ -784,9 +912,9 @@ end
 - `user.password_reset_token` と `User.find_by_password_reset_token(token)` のトークンは、15 分間、パスワードが変わるまで有効です。`reset_token: false` はこの 2 つを省きます。
 - `has_secure_password :pin` は `pin_digest` を使い、`authenticate_pin` を加えます。`authenticate_by` とリセット用のトークンは加えません。
 
-この宣言は 1 行で、オプションはリテラルで書きます。モデルのファイルに同じ名前のメソッドがあれば、生成されたものの代わりにそれを使います。
+オプションはリテラルで書きます。モデルのファイルに同じ名前のメソッドがあれば、生成されたものの代わりにそれを使います。
 
-`generates_token_for` は、署名付きトークンの種類を宣言します。`user.generate_token_for(:email_confirmation)` は URL にそのまま使えるトークンを作り、`User.find_by_token_for(:email_confirmation, token)` はそのレコードを返します。トークンが正しくないとき、期限が切れたとき、ブロックの返す値がその後に変わったときは nil です。`find_by_token_for!` は代わりに `Cybertrain::InvalidToken` を出します。ブロックはレコードを引数に取ります。Rails はブロックをレコード自身として実行します。トークンは `CYBERTRAIN_SECRET_KEY_BASE` で署名されるので、Rails が作ったものはここでは使えません。
+`generates_token_for` は、署名付きトークンの種類を宣言します。`user.generate_token_for(:email_confirmation)` は URL にそのまま使えるトークンを作り、`User.find_by_token_for(:email_confirmation, token)` はそのレコードを返します。トークンが正しくないとき、期限が切れたとき、ブロックの返す値がその後に変わったときは nil です。`find_by_token_for!` は代わりに `Cybertrain::InvalidToken` を出します。ブロックはレコード自身として動くか、レコードを引数に取ります。トークンは `CYBERTRAIN_SECRET_KEY_BASE` で署名されるので、Rails が作ったものはここでは使えません。
 
 `cybertrain generate authentication` は、同じメソッドをアプリケーションの `User` に書き出します（[認証](authentication.md)）。
 
@@ -794,9 +922,10 @@ end
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   enum :role, %i[member administrator bot], default: :member
   enum :status, { draft: 0, published: 5 }, prefix: true
+  enum :theme, %w[light dark].index_by(&:itself), default: "light", suffix: true
 end
 
 user = User.new(role: :administrator)
@@ -827,21 +956,28 @@ Hash ならその整数）か、string / text カラムの値（`{ active: "acti
 `instance_methods: false`、新しいレコードの `default: :label`、そして
 `validate: true`（または `validate: { allow_nil: true }`）です。`validate:` を付けると、
 ラベルでない値は例外にならずにそのまま保持され、レコードが無効になります
-（「は一覧にありません」）。この行は `scope` と同じくテキストとして読まれるので、
-1 行で、ラベルとオプションはリテラルで書きます。Rails 8 で削除されたキーワード形式
-`enum role: [...]` は受け付けません。生成されるメソッドがカラム、関連、スコープ、
-モデルで定義したメソッド、クエリメソッドの名前と重なる enum も受け付けないので、
-prefix か suffix を付けてください。
+（「は一覧にありません」）。古い書き方の `enum role: [...]` と
+`enum :role, member: 0, bot: 1` も読みます。
+
+gen はラベルをテキストとして読みます。ラベルはリテラルか、リテラルで一度だけ
+設定した定数です。二度設定した定数、分岐の中で設定した定数、その場で変えた定数は
+拒否します。`default:` のラムダも、生成されるメソッドがカラム、関連、スコープ、
+モデルで定義したメソッド、クエリメソッドの名前と重なる enum も受け付けません。
+後者には prefix か suffix を付けてください。
 
 ## 値の正規化、宣言した属性、ストア
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   normalizes :email, with: -> email { email.strip.downcase }
   normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
   attribute :remember_me, :boolean, default: false
+  attribute :invited_on, :date, default: -> { Date.today }
   store_accessor :settings, :theme, :locale
+  store_accessor :settings, :color, prefix: true
+  alias_attribute :login, :email
+  attr_readonly :email
 end
 
 user = User.new(email: " Ada@Example.COM ")
@@ -850,6 +986,8 @@ User.find_by(email: "ADA@example.com")     # writer と同じく正規化して�
 User.normalize_value_for(:email, " X@Y ")  # => "x@y"
 user.remember_me                           # => false（保存はしない）
 user.theme = "dark"                        # settings["theme"] に書く
+user.settings_color = "red"                # writes settings["color"]
+User.find_by(login: "ada@example.com")     # the email column
 ```
 
 `normalizes` のラムダは属性に書き込むたびに走ります。writer、`new`、
@@ -862,24 +1000,32 @@ binary・暗号化カラムと、同じ名前の二重指定は拒否されま�
 
 `attribute :name, :type, default:` はカラムではない値を宣言します。型は
 `:string`、`:integer`、`:float`、`:decimal`、`:boolean`、`:date`、
-`:datetime` のいずれかで、同じ型のカラムと同様にキャストされ、default は
-リテラルで書きます。reader と writer があり、`new`、`update`、
+`:datetime`、`:json` のいずれかで、同じ型のカラムと同様にキャストされます。型を
+書かなければ、どんな値も持てます。reader と writer があり、`new`、`update`、
 `read_attribute`、`write_attribute`、フォームのパラメータで受け取れ、
 テンプレートからも読めます。保存はされないので、データベースから読み込んだ
-レコードでは default に戻ります。
+レコードや、読み込み直したレコードでは default に戻ります。カラムの名前を書くと、
+そのカラムに default を付けます。default は、リテラルか、新しいレコードごとに
+呼ばれるラムダです。
 
 `store_accessor :settings, :theme` は json カラムのキーを読み書きします
-（保存される Hash のキーは String）。書き込むと Hash をコピーするので、
+（保存される Hash のキーは String）。`prefix:` と `suffix:` は、カラム名か指定した
+単語をメソッド名に加えます。書き込むと Hash をコピーするので、
 `settings_changed?` が true になり、`save` がカラムを書きます。
 
-これらの行は `scope` と同じくテキストとして読まれます。1 行に 1 宣言で、
-オプションはリテラルです。Rails との違い: `attribute` が取る型は上記のみで、
-カラムの型を上書きできません。宣言した属性には dirty tracking
-（`remember_me_changed?`）がありません。`store`（モデルがシリアライズする
-text カラム）と `store_accessor` の `prefix:` / `suffix:` はないので、
-json カラムを使ってください。`normalizes` はデータベースから読み込んだ値には
-走りません（Rails と同じ）。保存済みの行を正規化するには、データ移行の中で
-`User.normalize_value_for` を使います。
+`alias_attribute :login, :email` は属性にもう一つの名前を付けます。reader、writer、
+述語、dirty tracking のメソッド、クエリ、`update`、`validates` で使えます。
+`insert_all` と `upsert_all` が取るのはカラムの名前だけです。
+
+`attr_readonly :email` の属性は新しいレコードでは設定でき、保存済みのレコードで
+代入すると `Cybertrain::ReadonlyAttributeError` になります。
+
+Rails との違い: `attribute` が取る型は上記のみで、独自の型は使えず、カラムの型も
+変えられません。カラムではない宣言した属性は `changed` に入りません。`store`
+（モデルがシリアライズする text カラム）はないので、json カラムを使ってください。
+一つの名前を正規化する `normalizes` は 1 行だけで、二つめは gen が拒否します。
+`normalizes` はデータベースから読み込んだ値には走りません（Rails と同じ）。
+保存済みの行を正規化するには、データ移行の中で `User.normalize_value_for` を使います。
 
 ## ページネーション
 
@@ -1000,10 +1146,16 @@ Rails の `transaction` と異なる点と、避けるべきこと：
 `after_commit` は、レコードを書き込んだトランザクションが COMMIT された後に走ります。ほかの接続やジョブ、ブロードキャストから行が見えるようになるのはこの時点です。
 
 ```ruby
-class Message
-  after_create_commit { |message| BroadcastMessageJob.perform_later({ "id" => message.id }) }
-  after_commit(on: [:update, :destroy]) { |message| Cybertrain.logger.info("message #{message.id} changed") }
-  after_rollback { |message| Cybertrain.logger.warn("message not saved: #{message.body}") }
+class Message < ApplicationRecord
+  after_create_commit :broadcast_later, unless: :draft?
+  after_commit(on: [:update, :destroy]) { Cybertrain.logger.info("message #{id} changed") }
+  after_rollback { Cybertrain.logger.warn("message not saved: #{body}") }
+
+  private
+
+  def broadcast_later
+    BroadcastMessageJob.perform_later({ "id" => id })
+  end
 end
 ```
 
@@ -1013,8 +1165,9 @@ end
 | `after_create_commit`、`after_update_commit`、`after_destroy_commit` | COMMIT の後、そのアクションのときだけ |
 | `after_save_commit` | create か update の COMMIT の後 |
 | `after_rollback(on: ...)` | ROLLBACK の後 |
+| `before_commit(on: ...)` | COMMIT の前、トランザクションの中で |
 
-`Model.transaction` の中では、ブロックが書き込んだすべてのレコードのコールバックが一番外側の `COMMIT`（または `ROLLBACK`）の後に、レコードを最初に書き込んだ順で、各レコードの中では宣言した順で走ります。トランザクション中に作ってから更新したレコードは create のコールバックを、削除したレコードは destroy のコールバックを走らせ、同じ行を2つのインスタンスで保存した場合は最後に保存したインスタンスで1回だけ走ります。コールバックの中では dirty tracking の保存済みの変更（`saved_change_to_body?`）が読めます。これらを宣言したモデルは、トランザクションが開いていなければ save を自分のトランザクションで行います（Rails はすべてのモデルでそうします）。そのため `after_save` が例外を投げるとその書き込みは巻き戻ります。1つも宣言していないモデルの save は `BEGIN` を送りません。ROLLBACK の後、レコードはトランザクション前の状態に戻ります。create は新しいレコードに戻り（id なし、変更は保存待ち）、update は変更が再び保存待ちになり、destroy したレコードは永続化された状態のままです。`update_columns`、`update_all`、`delete_all` は Rails と同じくコールバックを走らせません。
+`Model.transaction` の中では、ブロックが書き込んだすべてのレコードのコールバックが一番外側の `COMMIT`（または `ROLLBACK`）の後に、レコードを最初に書き込んだ順で、各レコードの中では宣言した順で走ります。トランザクション中に作ってから更新したレコードは create のコールバックを、削除したレコードは destroy のコールバックを走らせ、同じ行を2つのインスタンスで保存した場合は最後に保存したインスタンスで1回だけ走ります。コールバックの中では dirty tracking の保存済みの変更（`saved_change_to_body?`）が読めます。コールバックのないモデルの save は `BEGIN` を送りません。ROLLBACK の後、レコードはトランザクション前の状態に戻ります。create は新しいレコードに戻り（id なし、変更は保存待ち）、update は変更が再び保存待ちになり、destroy したレコードは永続化された状態のままです。`update_columns`、`update_all`、`delete_all` は Rails と同じくコールバックを走らせません。
 
 Rails との違い:
 
@@ -1022,7 +1175,7 @@ Rails との違い:
 - バリデーションで失敗した `save` は `after_rollback` を走らせません（何も書いていないため）。
 - コールバックが走るのは `transaction` で開いたトランザクションだけです。`c.begin!` と `c.commit!` の間の save では走りません。
 - ROLLBACK の後、トランザクション中に2回以上保存したレコードで保存待ちに戻るのは、最後の save の変更だけです。
-- `before_commit`、`if:` / `unless:`、メソッド名の Symbol 指定、トランザクションそのものへのコールバック（`ActiveRecord.after_all_transactions_commit`）はありません。
+- トランザクションそのものへのコールバック（`ActiveRecord.after_all_transactions_commit`）はありません。
 
 ## カラム名
 

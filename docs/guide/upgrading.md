@@ -630,6 +630,85 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
     changes only what its `update:` names. For rows without a type, call the
     table's model (`User.insert_all`).
 
+### From 0.6.1: model declarations
+
+Models take Rails' spellings: `class Article < ApplicationRecord`, callbacks by
+name, with blocks and conditions, scopes and enums over several lines,
+`validates_presence_of`, `alias_attribute`
+([The model's file](models.md#the-models-file), [Callbacks](models.md#callbacks)).
+What you wrote for 0.6 keeps working, `class Article` and
+`before_save { |article| ... }` included, and nothing has to be rewritten.
+`cybertrain generate` now writes `< ApplicationRecord`. An application without
+`app/models/application_record.rb` need not add it: gen makes the class.
+
+Run `spin run gen`: the files of `gen/` from 0.6 do not work with this release.
+Then look for these, since some lines now mean what they mean in Rails.
+
+Callbacks and saving:
+
+<!-- list: points -->
+- **A model with a callback on a save, a validation, a touch, a destroy or a
+  commit saves in a transaction.** An exception in `after_save` or
+  `after_create` undoes the write, which stayed before. On SQLite the write lock
+  is held while the callbacks run, so move an HTTP call or other slow work in
+  them to a job.
+- **A concern's callbacks run in the place of its `include` line**; they ran
+  after the model's own. Where the order matters, move the `include`. They run
+  once when a model and a subclass of it both include the concern.
+- **`destroy` answers false when a `dependent: :destroy` child stops its own
+  `destroy`**, and `destroy!` raises. The parent was deleted before.
+- `save!` raises `Cybertrain::RecordNotSaved` when a callback stops the save, and
+  no longer calls a `save` that the model overrides.
+- **In a callback's block with a parameter, a bare name is the class's.** gen
+  refuses a name that neither the record nor the class has, and one of the
+  record's makes the block a method of the record. Write `article.title` for the
+  record's, `Article.title` for the class's.
+- gen refuses a callback that names no method of the model.
+
+Scopes and enums:
+
+<!-- list: points -->
+- **A scope whose body makes more than one query no longer narrows the relation
+  first.** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` gives the rows with
+  either; it gave those that match the first and one of the two.
+- **A scope that answers nil after a query** gives the relation as it was before
+  the scope (`find_by(...)`, `where(...).first`).
+- An enum whose labels are a constant that is set twice, in a branch, or changed
+  in place stops gen. Set the constant once.
+- `validates!` is a method of the model now, so no scope can have the name.
+
+Validations:
+
+<!-- list: points -->
+- **`length:` with `minimum:`, `is:`, `in:` or `within:` refuses nil**, as does
+  `maximum:` beside `allow_nil: false` or `allow_blank: false`. Add
+  `allow_nil: true` where the value may be missing.
+- **false is blank**, and so are an empty Array, an empty Hash and Unicode's white
+  space. `presence: true` on a boolean refuses false: write
+  `inclusion: { in: [true, false] }`. `absence: true` takes false, and
+  `allow_blank: true` skips it. A NOT NULL json column with `presence: true`
+  refuses `{}`. A tool for [agents](agents.md) requires these arguments too.
+- **`numericality` asks about the value as it was assigned.** `"abc"`, `"12abc"`
+  and true are refused, where 0, 12 and 1 were saved, and so are `3.7` and `"1e2"`
+  with `only_integer: true`. `" 3 "` and `"1_000"` are numbers. A column with
+  such a rule reads as a number at once after `post.views = "3"`.
+- **`format: { with: }` reads nil as `""`**, so a pattern that takes the empty text
+  takes nil. Add `presence: true` where it must not.
+- `errors.add(:title, :blank)` adds the dictionary's message; it added the Symbol.
+- `valid?([:a, :b])` raises `ArgumentError`. Ask for one context at a time.
+
+Attributes and concerns:
+
+<!-- list: points -->
+- **`normalizes` applies to more queries**: `where.not`, each value of an Array, the
+  ends of a Range, and `update_all`. Code that normalized the value itself for
+  these can stop.
+- `reload` gives an `attribute` that is no column its default again.
+- **A module outside `concerns/` that has `extend ActiveSupport::Concern` below a
+  nested class is a concern now**, and what it declares runs. gen passed over it.
+- `add_model_callback`, `transactional_model?` and `counter_cached?` of
+  `Cybertrain::Model` are gone. They were internal.
+
 ### From 0.6.1: views
 
 - `render "bits/part"` in a controller names `app/views/bits/part.html.erb`, as

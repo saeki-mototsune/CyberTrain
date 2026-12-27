@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: cd71fb294bccc2ddeb4b8b1b2f087344e97c0f12bff63560698804a64440be75
+source_sha256: 6cbd8f378a76464fa0b9db7059dc1d4d3472ceebe8380b681ee7b8457e36a963
 ---
 # アップグレード
 
@@ -286,6 +286,48 @@ require "cybertrain/agent"
 16. **`find("1abc")`** は、Rails と同じく id が 1 のレコードを返します。以前は `Cybertrain::RecordNotFound` になっていました。全体が数でなければならないところでは、先に確かめてください。
 17. **`select` が読み込まなかった date や datetime のカラム**は、代入すると（`event.held_on = day`）書いたものとして扱われます。`save` はその値を保存します。以前は元のままでした。
 18. **STI のサブクラスに対する一括書き込み。** `Admin.insert_all(rows)` と `Admin.upsert_all(rows)` は、`type` を書いていない行の `type` に `Admin` を書き込むようになりました。`insert` と `upsert` も同じです。以前の `insert_all` は nil のままにしていたので、`Admin.all` はその行を見つけませんでした。`upsert_all` は衝突した行にも `type` を書き込みます（`update_only:` に含めなければ書き込みません）。そのため、別のクラスの既存の行は `Admin` に変わります。以前は元の `type` のままでした。`conflict:` を渡した `upsert` が変えるのは、`update:` に書いたものだけです。`type` のない行を書くなら、テーブルのモデルに対して呼んでください（`User.insert_all`）。
+
+### 0.6.1 から：モデルの宣言
+
+モデルが Rails の書き方を受け付けます：`class Article < ApplicationRecord`、名前、ブロック、条件付きのコールバック、複数の行にわたるスコープと enum、`validates_presence_of`、`alias_attribute` です（[モデルのファイル](models.md#the-models-file)、[コールバック](models.md#callbacks)）。0.6 用に書いたものは、`class Article` や `before_save { |article| ... }` も含めて、そのまま動きます。書き直しは要りません。`cybertrain generate` は `< ApplicationRecord` と書くようになりました。`app/models/application_record.rb` のないアプリケーションがそれを足す必要はありません。クラスは gen が作ります。
+
+`spin run gen` を実行してください。0.6 の `gen/` のファイルはこのリリースでは動きません。そのうえで次のものを探してください。いくつかの行は、Rails での意味を持つようになりました。
+
+コールバックと保存：
+
+<!-- list: points -->
+- **保存、バリデーション、touch、destroy、コミットのどれかにコールバックのあるモデルは、トランザクションの中で保存します。** `after_save` や `after_create` の例外は書き込みを取り消します。これまでは残りました。SQLite ではコールバックが走る間、書き込みロックを持ち続けるので、その中の HTTP の呼び出しやほかの遅い仕事はジョブに移してください。
+- **concern のコールバックは、その `include` の行の位置で走ります。** これまではモデル自身のものの後でした。順序が大事なら `include` を動かしてください。モデルとそのサブクラスの両方が concern を include するときは、一度だけ走ります。
+- **`dependent: :destroy` の子が自分の `destroy` を止めると、`destroy` は false を返します**。`destroy!` は例外を出します。これまで親は削除されていました。
+- コールバックが保存を止めると、`save!` は `Cybertrain::RecordNotSaved` を出します。モデルが上書きした `save` は呼ばなくなりました。
+- **引数のあるコールバックのブロックでは、レシーバーのない名前はクラスのものです。** レコードにもクラスにもない名前は gen が拒否し、レコードの名前があるとブロックはレコードのメソッドになります。レコードのものは `article.title`、クラスのものは `Article.title` と書いてください。
+- モデルのメソッドにない名前を挙げたコールバックは gen が拒否します。
+
+スコープと enum：
+
+<!-- list: points -->
+- **本体が二つ以上のクエリを作るスコープは、先にリレーションを絞らなくなりました。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` は、どちらかに合う行を返します。これまでは、一つめに合い、かつどちらかに合う行でした。
+- **クエリのあとで nil を返すスコープ**（`find_by(...)`、`where(...).first`）は、スコープの前のリレーションを返します。
+- ラベルが定数で、その定数を二度設定するか、分岐の中で設定するか、その場で変える enum は gen を止めます。定数は一度だけ設定してください。
+- `validates!` はモデルのメソッドになったので、スコープの名前には使えません。
+
+バリデーション：
+
+<!-- list: points -->
+- **`minimum:`、`is:`、`in:`、`within:` のある `length:` は nil を拒否します。** `allow_nil: false` か `allow_blank: false` と並べた `maximum:` も同じです。値がなくてもよいところには `allow_nil: true` を足してください。
+- **false は空の値です。** 空の Array、空の Hash、Unicode の空白も同じです。boolean の `presence: true` は false を拒否するので、`inclusion: { in: [true, false] }` と書いてください。`absence: true` は false を通し、`allow_blank: true` は false を飛ばします。`presence: true` のある NOT NULL の json カラムは `{}` を拒否します。[エージェント](agents.md)のツールも、こうした引数を必須にします。
+- **`numericality` は代入されたままの値を調べます。** `"abc"`、`"12abc"`、true は拒否します。これまでは 0、12、1 が保存されました。`only_integer: true` では `3.7` と `"1e2"` も拒否します。`" 3 "` と `"1_000"` は数値です。こうしたルールのあるカラムは、`post.views = "3"` のあとすぐ数値として読めます。
+- **`format: { with: }` は nil を `""` として読みます。** 空のテキストを通すパターンは nil も通します。通してはいけないところには `presence: true` を足してください。
+- `errors.add(:title, :blank)` は辞書のメッセージを加えます。これまでは Symbol を加えていました。
+- `valid?([:a, :b])` は `ArgumentError` を出します。コンテキストは一つずつ渡してください。
+
+属性と concern：
+
+<!-- list: points -->
+- **`normalizes` が効くクエリが増えました**：`where.not`、Array のそれぞれの値、Range の両端、`update_all` です。これらのために値を自分で正規化していたコードは、もう要りません。
+- `reload` は、カラムではない `attribute` を既定値に戻します。
+- **`concerns/` の外にあり、入れ子のクラスの下に `extend ActiveSupport::Concern` と書いたモジュールは concern になり**、その宣言が効きます。これまで gen は見過ごしていました。
+- `Cybertrain::Model` の `add_model_callback`、`transactional_model?`、`counter_cached?` はなくなりました。内部用のメソッドでした。
 
 ### 0.6.1 から：ビュー
 

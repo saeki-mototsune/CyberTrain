@@ -3,13 +3,89 @@ description: "CyberTrain models beyond the scaffold: migrations, column types, q
 ---
 # Models and the database
 
-What a model does beyond the scaffold: migrations, column types, queries,
-validations, dirty tracking, encrypted columns, paging, transactions, the
-rules column names and `order` clauses follow under Spinel, taking over a
+What a model does beyond the scaffold: its file, migrations, column types,
+queries, validations, callbacks, dirty tracking, encrypted columns, paging,
+transactions, the rules column names and `order` clauses follow under Spinel, taking over a
 database that Rails created, and what changes on MySQL. How models refer to
 each other is in [Associations and inheritance](associations.md), and files
 and rich text kept beside a model in
 [Attached files and rich text](attachments.md).
+
+## The model's file
+
+A model is a class in `app/models`, written as in Rails:
+
+```ruby
+# app/models/application_record.rb
+class ApplicationRecord < ActiveRecord::Base
+  primary_abstract_class
+
+  scope :newest_first, -> { order(id: :desc) }
+end
+
+# app/models/concerns/publishable.rb
+module Publishable
+  extend ActiveSupport::Concern
+
+  included do
+    scope :published, -> { where(state: "published") }
+    before_save :set_published_at, if: :state_changed?
+  end
+
+  class_methods do
+    def publish_all = update_all(state: "published")
+  end
+
+  private
+
+  def set_published_at
+    self.published_at ||= Time.now if state == "published"
+  end
+end
+
+# app/models/article.rb
+class Article < ApplicationRecord
+  include Publishable
+
+  validates :title, presence: true
+end
+```
+
+The columns, and the associations that foreign keys give, are not in the
+file: `spin run gen` writes them into `gen/models/article.rb` from
+`db/schema.rb`.
+
+- What `ApplicationRecord` declares is in every model below it: methods,
+  callbacks, validations, scopes and associations. Another class with
+  `primary_abstract_class` or `self.abstract_class = true` works the same way.
+  An application without the file has an empty `ApplicationRecord`.
+- `class Article` alone, as CyberTrain wrote models before 0.7, is still a
+  model, but not one below `ApplicationRecord`.
+- A declaration may take several lines, parentheses, `%i[...]` and comments
+  between its lines, and stand in a `with_options` block.
+- A block or a lambda of a declaration that uses the record becomes a method
+  of the model, so it cannot read a local variable of the code around it.
+- A concern's class methods are in `class_methods do` or `module ClassMethods`.
+  A `def self.included(base)` that only extends `ClassMethods` and opens
+  `base.class_eval do` is read as well.
+
+gen reads the declarations as text
+([What the generator reads](how-it-works.md#what-the-generator-reads)). It
+refuses one that it cannot read, with the file, the line and what to write.
+These are always refused:
+
+- `default_scope`: write a scope and call it where it is meant;
+- `connects_to`, `establish_connection` and `connected_to`: an application has
+  one database;
+- `attr_accessor`, `delegate` and `define_method` in a concern's
+  `class_methods`;
+- in an abstract class, a method named like one that gen writes into the models
+  (`def title`), and a [validator of your own](#custom-validators) by its key:
+  use `validates_with`.
+
+Two things differ from Rails in a concern's `class_methods`: a method under
+`private` there can be called from outside, and `super` in a class method of
+the model does not reach the concern's.
 
 ## Migrations
 
@@ -691,27 +767,40 @@ messages name what to write:
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
+  POPULAR = 100
+
   scope :recent, -> { order(created_at: :desc) }
-  scope :since, ->(time) { where("created_at > ?", time) }
+  scope :popular, ->(least = POPULAR) { where("views >= ?", least) }
+  scope :between, ->(from:, to: nil) do
+    found = where("views >= ?", from)
+    to ? found.where("views <= ?", to) : found
+  end
+  scope :titled, ->(title) { where(title: title) if title }
 end
 
-Article.recent.since(Time.now - 86_400).limit(5).to_a
+Article.recent.popular.between(from: 200).limit(5).to_a
 ```
 
-The generator reads each `scope` line as text ([What the generator reads](how-it-works.md#what-the-generator-reads)) and copies the lambda's
-parameters and body into a method of the model's relation (`def since(time) =
-(where("created_at > ?", time))`) and a class method that delegates to it, so
-scopes chain like any query. Nothing is evaluated at generation time: a body
-that names something the relation lacks fails when Spinel compiles
-`gen/models`, at the generated line.
+A scope takes a lambda or a proc with parameters of every kind, over as many
+lines as it needs, or an object that has a `call` method. It can be called on
+the model and on any relation. As in Rails, a scope that answers nil or false
+gives the relation it was called on.
 
-A scope is one line at class level: a `->` lambda with plain or defaulted
-positional parameters, nothing after its closing `}` but a comment,
-and no parentheses or commas in a default value. A scope named like a column,
-another scope, a query method (`where`, `count`, `take`, `without`) or an `Object`
-method (`hash`, `then`, `raise`) stops the generator with the file, line and
-reason.
+`spin run gen` copies the body into a method of the model's relation, and
+never runs it. So a body that names something the relation lacks fails when
+Spinel compiles `gen/models`, at the generated line.
+
+gen refuses, with the file, the line and the reason:
+
+- a scope named like a column, another scope, a query method (`where`,
+  `count`, `take`, `without`), a method of every object (`hash`, `then`,
+  `raise`) or of a relation here (`preloaded`), or like a Ruby keyword (`for`);
+- a body that calls a class method of the model by its bare name: write
+  `Article.the_method`;
+- a block of extending methods (`scope :x, -> { } do ... end`): write a scope
+  for each method;
+- `_1` as the parameter: name it, or use `it`.
 
 ## Querying beyond `where`
 
@@ -935,7 +1024,7 @@ created, updated, destroyed or touched; `touch: :last_comment_at` sets that
 column of the parent as well. A child moved to another parent touches both.
 Since a touched parent runs its own `after_touch`, a chain of
 `belongs_to ..., touch: true` reaches the top, which is what nested view
-caches rely on. Declare `after_touch { |post| ... }` like `after_save`.
+caches rely on.
 
 What differs from Rails:
 
@@ -963,7 +1052,7 @@ that carries `lock_version` in a hidden field detects a save made since the
 form was opened.
 
 ```ruby
-class Gadget
+class Gadget < ApplicationRecord
   self.locking_column = :lock_gadget   # another integer column
 end
 
@@ -1013,15 +1102,16 @@ What differs from Rails:
 ## Validations
 
 ```ruby
-class Article
+class Article < ApplicationRecord
   validates :title, presence: true, length: { minimum: 3, maximum: 120 }, uniqueness: true
   validates :state, inclusion: { in: ["draft", "published"] }, allow_nil: true
   validates :slug, format: { with: /\A[a-z0-9-]+\z/ }, exclusion: { in: ["new", "edit"] }
   validates :views, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :email, uniqueness: { scope: :account_id, case_sensitive: false }, on: :create
-  validates :summary, presence: true, if: :published?
+  validates :summary, presence: true, if: -> { state == "published" }
+  validates_length_of :summary, maximum: :summary_limit, allow_nil: true
 
-  def published? = state == "published"
+  def summary_limit = 500
 end
 ```
 
@@ -1038,12 +1128,29 @@ Hash; `config/locales/` can replace them for every model or for one
 `Post.human_attribute_name(:title)` ("Title"; `author_id` is "Author"),
 and writes a message on `:base` alone.
 
-- `length` takes `minimum`, `maximum`, `is` and `in` (an Integer Range).
-- `inclusion` and `exclusion` take an Array, or a Range of Integers (any
-  other Range is refused: `in: takes a Range of Integers only`); `1...5`
-  takes 4.5 on a float column, as in Rails.
-- `numericality` parses a String first (`"12"` passes); a Float fails
-  `only_integer`, as in Rails.
+- `presence` refuses what is blank: nil, `""`, white space (also Unicode's),
+  an empty Array or Hash, and false. For a boolean that must be set, write
+  `inclusion: { in: [true, false] }`.
+- `length` takes `minimum`, `maximum`, `is` and `in` (or `within`), and
+  `too_short`, `too_long` and `wrong_length` for the messages. nil is too short
+  for a `minimum`, an `is` or an `in`: add `allow_nil: true` to let it pass.
+- `inclusion` and `exclusion` take an Array or a Range, of numbers, Strings,
+  Dates or Times, one of its ends open too.
+- `format` takes `with:` or `without:`, and reads nil as `""`.
+- `numericality` takes the limits of `comparison`, `in:`, `odd:`, `even:` and
+  `only_integer:`. It asks about the value as it was assigned: `"12"`, `" 3 "`
+  and `"1_000"` are numbers, `"abc"` and `"12abc"` are not, and `3.7` is no
+  integer for an integer column either.
+- A rule has a short form, `length: 2..5`, `inclusion: %w[a b]`,
+  `format: /x/`, and the old spelling, `validates_presence_of :title`,
+  `validates_length_of` and so on. `validates!` is `validates` with
+  `strict: true`.
+- A list, a limit, a pattern and `message:` may be a Symbol that names a
+  method, or a lambda that takes the record. It is asked at each validation.
+  Such a lambda calls the record's methods on its parameter:
+  `in: ->(event) { event.kinds }`.
+- `if:`, `unless:`, `on:`, `message:`, `strict:`, `allow_nil:` and
+  `allow_blank:` go on the line, or inside one rule's Hash for that rule alone.
 - `uniqueness` asks the database for another row with the value
   (`LOWER(col) = LOWER(?)` with `case_sensitive: false`, `IS NULL` for nil),
   scoped by `scope:`. It cannot be used on an encrypted column. Two requests
@@ -1053,12 +1160,13 @@ and writes a message on `:base` alone.
   their line, `presence` included; `on: :create` or `on: :update` runs the
   line for a new or a saved record only (other contexts below).
 - An unknown option or a value of the wrong kind raises `ArgumentError` when
-  the model loads.
+  the model loads. `uniqueness: { conditions: }` is not available, and
+  uniqueness `scope:` names columns, not associations.
 
 ### Confirmation, acceptance, absence and comparison
 
 ```ruby
-class Signup
+class Signup < ApplicationRecord
   validates :email, confirmation: true
   validates :terms_of_service, acceptance: true
   validates :spam_trap, absence: true
@@ -1076,8 +1184,9 @@ end
 - `absence` refuses any value that `presence` would take: "must be blank".
 - `comparison` takes `greater_than`, `greater_than_or_equal_to`,
   `equal_to`, `less_than`, `less_than_or_equal_to` and `other_than`, each
-  with another attribute (a Symbol) or a literal value (a number, String,
-  Date or Time): "must be greater than 2026-01-10". A blank value is
+  with another attribute or method (a Symbol), a lambda, or a literal value (a
+  number, String, Date or Time): "must be greater than 2026-01-10". A blank
+  value is
   "can't be blank", and two values that do not compare (a Date and nil)
   give Ruby's "comparison of Date with nil failed", as in Rails.
 
@@ -1087,12 +1196,11 @@ column, while the program runs. Here `spin run gen` writes an
 `write_attribute` and `Signup.new(params)` reach) unless the table has the
 column or the model file defines the reader. As with the other
 declarations gen reads, run it again after changing such a line.
-`comparison` cannot take a lambda, for the same reason as `if:`.
 
 ### Validation contexts and strict rules
 
 ```ruby
-class User
+class User < ApplicationRecord
   validates :nickname, presence: true, on: :account_setup
   validates :age, comparison: { greater_than: 12 }, on: [:create, :account_setup]
   validates :name, presence: true, strict: true
@@ -1108,8 +1216,10 @@ user.save(context: :account_setup)
 `valid?` with no context validates in `:create` for a new record and
 `:update` for a saved one. A context given by name runs the rules without
 `on:` and the rules that list it, and skips the `:create` and `:update`
-ones, as in Rails. `on:` takes one context or an Array of them, on
-`validates` and on `validate` lines. A `strict: true` rule raises
+ones, as in Rails. `on:` and `except_on:` take one context or an Array of
+them, on `validates` and on `validate` lines; `validation_context` answers the
+one that runs. `valid?` itself takes one context, and raises `ArgumentError` for
+an Array, which Rails accepts. A `strict: true` rule raises
 `Cybertrain::StrictValidationFailed` with the full message ("Name can't be
 blank") instead of adding it to `errors`; it takes only `true`, not an
 exception class.
@@ -1117,8 +1227,13 @@ exception class.
 ### Custom validations and conditions
 
 ```ruby
-class Booking
-  validate :ends_after_start, on: :update, unless: :imported?
+class Booking < ApplicationRecord
+  validate :ends_after_start, on: :update, unless: [:imported?, -> { ends_on.nil? }]
+  validate do
+    errors.add(:base, :invalid) if title == "bad"
+  end
+
+  private
 
   def ends_after_start
     errors.add(:ends_on, "must be after the start") if ends_on < starts_on
@@ -1128,18 +1243,22 @@ class Booking
 end
 ```
 
-`validate :method` lines run after the `validates` rules, in order. `if:` and
-`unless:` (on both) take a Symbol naming a method of the model, a column or
-an association; the generator writes the `case` table that calls it rather
-than using `send`, and refuses a name that is none of the three. A lambda,
-`:if => :x` and `"if": :x` stop the generator with a message saying to name
-a method, and so does a `validate` name the model file does not define.
+`validate` takes the names of methods, private ones too, or a block, and its
+lines run after the `validates` rules, in order. `if:` and `unless:` take a
+Symbol, a lambda or an Array of both. A Symbol names a method of the model, a
+column, an association or a predicate: `published?` of a boolean column, or
+`title?` of another, true when the title is not blank. A boolean column has its
+predicate always, another one when a callback or a validation names it. gen
+refuses a name that nothing answers.
+
+`errors.add` takes the message, or a key of the dictionary:
+`errors.add(:title, :too_short, count: 3)`. There is no `errors.details`.
 
 ### Custom validators
 
 ```ruby
 # app/validators/goodness_validator.rb
-class GoodnessValidator < Cybertrain::RecordValidator
+class GoodnessValidator < ActiveModel::Validator
   def validate(record)
     if options[:fields].any? { |f| record.read_attribute(f) == "Evil" }
       record.errors.add(:base, "This person is evil")
@@ -1148,13 +1267,13 @@ class GoodnessValidator < Cybertrain::RecordValidator
 end
 
 # app/validators/email_validator.rb
-class EmailValidator < Cybertrain::EachValidator
+class EmailValidator < ActiveModel::EachValidator
   def validate_each(record, attribute, value)
     record.errors.add(attribute, options[:message] || "is not an email") unless value.to_s.include?("@")
   end
 end
 
-class Person
+class Person < ApplicationRecord
   validates_with GoodnessValidator, fields: [:first_name, :last_name]
   validates :email, presence: true, email: true
   validates_each :first_name, :last_name do |record, attr, value|
@@ -1164,10 +1283,9 @@ class Person
 end
 ```
 
-`Cybertrain::RecordValidator` and `Cybertrain::EachValidator` are Rails'
-`ActiveModel::Validator` and `ActiveModel::EachValidator` (the name
-`Cybertrain::Validator` is taken by the built-in rules). Rails finds
-the class by its name while the program runs; here gen reads `validates_with` lines
+`Cybertrain::RecordValidator` and `Cybertrain::EachValidator`, the names
+before 0.7, are the same two classes. Rails finds the class by its name while
+the program runs; here gen reads `validates_with` lines
 and the keys of `validates` lines that are no built-in rule (`email:`
 names `EmailValidator`), and writes the calls into the generated model:
 `EmailValidator.new({ attributes: [:email] }).validate(self)`. The options
@@ -1179,9 +1297,7 @@ on `validate` lines, and `allow_nil:`, `allow_blank:` and `strict:` reach
 the validator's options.
 
 `validates_each` takes `allow_nil:`, `allow_blank:`, `on:`, `if:` and
-`unless:` and runs where it is declared, among the `validates` rules. Its
-block's `record` is typed as a plain model under Spinel: read values through
-`value` or `record.read_attribute`, not the model's own readers.
+`unless:` and runs where it is declared, among the `validates` rules.
 `validates_associated` adds "is invalid" to the association when one of
 its records (every record of a `has_many`) is invalid.
 
@@ -1189,6 +1305,70 @@ The order differs from Rails, which runs every validation in declaration
 order: here the `validates` rules and `validates_each` blocks run first,
 then the `validate` methods, `validates_with` classes, validator keys and
 `validates_associated` checks, each group in declaration order.
+
+## Callbacks
+
+```ruby
+class Article < ApplicationRecord
+  before_validation :strip_title
+  before_save :set_slug, if: :title_changed?
+  before_save { self.summary ||= title }
+  around_update :note_time, unless: -> { views.zero? }
+  before_destroy :keep_published
+  after_create_commit -> { NotifyEditorsJob.perform_later({ "id" => id }) }
+
+  private
+
+  def strip_title
+    self.title = title.to_s.strip
+  end
+
+  def set_slug
+    self.slug = title.downcase.tr(" ", "-")
+  end
+
+  def note_time
+    started = Cybertrain::Clock.monotonic
+    yield
+    Cybertrain.logger.info("#{Cybertrain::Clock.monotonic - started} s")
+  end
+
+  def keep_published
+    throw :abort if state == "published"
+  end
+end
+```
+
+The callbacks are Rails', and run in Rails' order: `before_`, `around_` and
+`after_` with `save`, `create`, `update` and `destroy`; `before_validation` and
+`after_validation`; `after_touch`, `after_find` and `after_initialize`; and
+those of a [transaction](#transaction-callbacks). `skip_callback` takes out one
+of a concern or a class above.
+
+- A callback takes names of methods, private ones too, a block, a lambda or an
+  object with a method of the callback's name. The options are `if:`, `unless:`,
+  `prepend:`, and `on:` for the validation and the transaction ones.
+- A block without a parameter runs as the record. A block with one,
+  `before_save { |article| article.normalize }`, gets the record. A bare name in
+  it is the class's, as in Rails: gen refuses a name that neither the record nor
+  the class has, and wants `article.x` or `Article.x`.
+- `throw :abort` in a `before_` callback stops the write: `save` answers false
+  and `save!` raises `Cybertrain::RecordNotSaved`; `destroy` answers false and
+  `destroy!` raises `Cybertrain::RecordNotDestroyed`. A `dependent: :destroy`
+  child that stops its own `destroy` keeps its parent too.
+- A model with a callback on a save, a validation, a touch or a destroy does
+  these in a transaction, or in the one that is open: an exception in
+  `after_save` undoes the write. On SQLite the callbacks run while the write
+  lock is held, so leave slow work, such as an HTTP call, to a job.
+- A concern's callbacks run in the place of its `include` line.
+- A name that nothing in the model answers is refused by gen, so a misspelt
+  callback is found before the build.
+
+What differs from Rails: `save` answers false where a callback stopped it and
+Rails answers nil in some cases; a callback object is made anew for each call;
+and the `dependent:` children go after every `before_destroy`, whatever the
+order of the lines. `set_callback`, `define_model_callbacks` and a list of names
+in a constant (`before_save(*NAMES)`) are not available.
 
 ## Dirty tracking
 
@@ -1218,9 +1398,9 @@ map a column name to `[before, after]`, each value typed as the reader
 answers it (a Time, true or false, a json column's Hash, an enum's label).
 
 ```ruby
-class Post
-  before_save { |post| post.slug = post.title.downcase if post.title_changed? }
-  after_save { |post| NotifyEditorsJob.perform_later({ "id" => post.id }) if post.saved_change_to_status? }
+class Post < ApplicationRecord
+  before_save -> { self.slug = title.downcase }, if: :title_changed?
+  after_save -> { NotifyEditorsJob.perform_later({ "id" => id }) }, if: :saved_change_to_status?
 end
 ```
 
@@ -1260,7 +1440,7 @@ What differs from Rails:
 
 ```ruby
 # app/models/account.rb
-class Account
+class Account < ApplicationRecord
   encrypts :api_key
 end
 ```
@@ -1334,7 +1514,7 @@ application, then encrypted here the same way.
 
 ```ruby
 # app/models/api_key.rb
-class ApiKey
+class ApiKey < ApplicationRecord
   has_secure_token
   has_secure_token :invite_code, length: 36
 end
@@ -1353,11 +1533,11 @@ give the column a unique index.
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_secure_password
 
-  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
-    user.email_address
+  generates_token_for :email_confirmation, expires_in: 24.hours do
+    email_address
   end
 end
 ```
@@ -1382,7 +1562,7 @@ what Rails' does:
 - `has_secure_password :pin` works on `pin_digest`, with `authenticate_pin`,
   and without `authenticate_by` and the reset token.
 
-Write the line on one line, with literal options. A method of the same name in
+Write the options as literals. A method of the same name in
 the model's file replaces the generated one.
 
 `generates_token_for` declares a kind of signed token.
@@ -1390,7 +1570,7 @@ the model's file replaces the generated one.
 and `User.find_by_token_for(:email_confirmation, token)` answers the record, or
 nil when the token is wrong or expired, or when what the block answers has
 changed since. `find_by_token_for!` raises `Cybertrain::InvalidToken` instead.
-The block takes the record, where Rails runs it as the record. The tokens are
+The block runs as the record, or takes it as its parameter. The tokens are
 signed with `CYBERTRAIN_SECRET_KEY_BASE`, so those that Rails made do not work
 here.
 
@@ -1401,9 +1581,10 @@ application's own `User` ([Authentication](authentication.md)).
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   enum :role, %i[member administrator bot], default: :member
   enum :status, { draft: 0, published: 5 }, prefix: true
+  enum :theme, %w[light dark].index_by(&:itself), default: "light", suffix: true
 end
 
 user = User.new(role: :administrator)
@@ -1435,9 +1616,12 @@ attribute's name, or a word: `prefix: :as` makes `as_bug?`), `scopes:
 false`, `instance_methods: false`, `default: :label` for a new record, and
 `validate: true` (or `validate: { allow_nil: true }`), with which a value
 that is no label is kept and makes the record invalid ("is not included in
-the list") instead of raising. The line is read as text, like `scope`: one
-line, literal labels and options. The keyword form `enum role: [...]`, which
-Rails 8 removed, is refused, and so is an enum whose methods would take the
+the list") instead of raising. The older spellings, `enum role: [...]` and
+`enum :role, member: 0, bot: 1`, are read too.
+
+gen reads the labels as text. They are literals, or a constant that is set
+once, to literals: one that is set twice, in a branch, or changed in place is
+refused. So is a lambda as `default:`, and an enum whose methods would take the
 name of a column, an association, a scope, a method the model defines or a
 query method: give it a prefix or a suffix.
 
@@ -1445,11 +1629,15 @@ query method: give it a prefix or a suffix.
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   normalizes :email, with: -> email { email.strip.downcase }
   normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
   attribute :remember_me, :boolean, default: false
+  attribute :invited_on, :date, default: -> { Date.today }
   store_accessor :settings, :theme, :locale
+  store_accessor :settings, :color, prefix: true
+  alias_attribute :login, :email
+  attr_readonly :email
 end
 
 user = User.new(email: " Ada@Example.COM ")
@@ -1458,6 +1646,8 @@ User.find_by(email: "ADA@example.com")     # normalized as the writer does
 User.normalize_value_for(:email, " X@Y ")  # => "x@y"
 user.remember_me                           # => false, not saved
 user.theme = "dark"                        # writes settings["theme"]
+user.settings_color = "red"                # writes settings["color"]
+User.find_by(login: "ada@example.com")     # the email column
 ```
 
 `normalizes` runs its lambda whenever the attribute is written: by the
@@ -1469,22 +1659,32 @@ type. It may name a column or an `attribute`. A json, binary or encrypted column
 and neither can the same name twice.
 
 `attribute :name, :type, default:` declares a value that is no column:
-`:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date` or
-`:datetime`, cast like a column of that type, with a literal default. It
-has a reader and a writer, `new`, `update`, `read_attribute`,
+`:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date`, `:datetime`
+or `:json`, cast like a column of that type; without a type it holds any value.
+It has a reader and a writer, `new`, `update`, `read_attribute`,
 `write_attribute` and form params take it, and templates read it. It is
-never saved, so a record loaded from the database has the default again.
+never saved, so a record loaded from the database, or reloaded, has the default
+again. With a column's name, `attribute` gives the column a default. A
+default is a literal, or a lambda that is called for each new record.
 
 `store_accessor :settings, :theme` reads and writes keys of a json column
-(the keys are Strings in the stored Hash). Writing one copies the Hash, so
+(the keys are Strings in the stored Hash). `prefix:` and `suffix:` add the
+column's name, or a word, to the methods. Writing one copies the Hash, so
 `settings_changed?` answers true and `save` writes the column.
 
-The lines are read as text, like `scope`: one line each, literal options.
-Differences from Rails: `attribute` takes only these types and does not
-override a column's type, and a declared attribute has no dirty tracking
-(`remember_me_changed?`); `store` (a text column serialized by the model)
-and the `prefix:` / `suffix:` options of `store_accessor` are not
-available, so use a json column. `normalizes` does not run on a value
+`alias_attribute :login, :email` gives an attribute a second name, for the
+reader, the writer, the predicate and the dirty methods, and in the queries,
+`update` and `validates`. `insert_all` and `upsert_all` take the column's name
+only.
+
+`attr_readonly :email` lets a new record set the attribute, and raises
+`Cybertrain::ReadonlyAttributeError` when it is assigned on a saved one.
+
+Differences from Rails: `attribute` takes only these types, none of your own,
+and cannot change a column's; a declared attribute that is no column is not
+among `changed`; `store` (a text column serialized by the model) is not
+available, so use a json column. A name is normalized by one `normalizes` line;
+gen refuses a second. `normalizes` does not run on a value
 loaded from the database (as in Rails), so `User.normalize_value_for` is
 the way to normalize stored rows in a data step.
 
@@ -1723,10 +1923,16 @@ Code that must keep its `rescue` in a plain method uses the block-free form,
 which is when other connections, a job or a broadcast can see the row:
 
 ```ruby
-class Message
-  after_create_commit { |message| BroadcastMessageJob.perform_later({ "id" => message.id }) }
-  after_commit(on: [:update, :destroy]) { |message| Cybertrain.logger.info("message #{message.id} changed") }
-  after_rollback { |message| Cybertrain.logger.warn("message not saved: #{message.body}") }
+class Message < ApplicationRecord
+  after_create_commit :broadcast_later, unless: :draft?
+  after_commit(on: [:update, :destroy]) { Cybertrain.logger.info("message #{id} changed") }
+  after_rollback { Cybertrain.logger.warn("message not saved: #{body}") }
+
+  private
+
+  def broadcast_later
+    BroadcastMessageJob.perform_later({ "id" => id })
+  end
 end
 ```
 
@@ -1736,6 +1942,7 @@ end
 | `after_create_commit`, `after_update_commit`, `after_destroy_commit` | the COMMIT, for that action only |
 | `after_save_commit` | the COMMIT of a create or an update |
 | `after_rollback(on: ...)` | the ROLLBACK |
+| `before_commit(on: ...)` | runs before the COMMIT, inside the transaction |
 
 Inside `Model.transaction` the callbacks of every record the block wrote run
 after the outermost `COMMIT` (or `ROLLBACK`), in the order the records were
@@ -1743,10 +1950,8 @@ first written, each record's in the order they were declared. A record
 created and then updated in the transaction runs the create callbacks, one
 destroyed runs the destroy ones, and a row saved through two instances runs
 them once, on the last instance saved. The saved changes of dirty tracking
-(`saved_change_to_body?`) are readable in them. A model that declares one of
-these saves in a transaction of its own when none is open, as Rails does for
-every model, so an `after_save` that raises rolls its write back; a model
-that declares none sends no `BEGIN` for a save. After a rollback the record
+(`saved_change_to_body?`) are readable in them. A model without callbacks sends
+no `BEGIN` for a save. After a rollback the record
 is as it was before the transaction: a create is a new record again (no id,
 its changes pending), an update has its changes pending again, a destroy
 leaves it persisted. `update_columns`, `update_all` and `delete_all` run no
@@ -1762,8 +1967,7 @@ Where it differs from Rails:
   `c.begin!` and `c.commit!` runs none.
 - After a rollback, a record saved more than once in the transaction has
   the changes of its last save pending, not all of them.
-- There is no `before_commit`, no `if:` / `unless:`, no Symbol naming a
-  method, and no callbacks on the transaction itself
+- There are no callbacks on the transaction itself
   (`ActiveRecord.after_all_transactions_commit`).
 
 ## Column names

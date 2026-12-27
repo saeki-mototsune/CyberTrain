@@ -14,7 +14,7 @@ cybertrain db migrate
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_one_attached :avatar
   has_many_attached :photos
 end
@@ -368,7 +368,7 @@ import "trix"
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
   has_rich_text :content
 end
 ```

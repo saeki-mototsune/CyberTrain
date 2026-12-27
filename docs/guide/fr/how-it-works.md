@@ -1,5 +1,5 @@
 ---
-source_sha256: 4c37c40a7bee0293e4b253c5aa788940b38caa159c25f3247ab939b3de2cf16d
+source_sha256: a7c45d0f6af87554f8fec5414b3235051ce84f8b588571da7b9532d44423b8af
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -47,7 +47,7 @@ déclaration.
 | `app/controllers/**/*.rb` | les callbacks et leurs skips, `with_options`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, `allow_browser`, `protect_from_forgery`, l’`include` d’un concern, et chaque `@x =` dans une méthode, y compris chaque cible d’une affectation multiple | oui, sauf `include` |
 | `app/controllers/**/*.rb`, les actions qu’une route ouvre avec `agent:` | les noms dans leur `permit` ou `expect` ([Ce que gen refuse](agents.md#what-gen-refuses)) | oui |
 | `app/controllers/concerns`, `app/models/concerns` | le bloc `included do`, avec les déclarations de la classe qui l’inclut, le bloc `class_methods do` et les méthodes | comme dans la classe |
-| `app/models/*.rb` | les associations, `scope`, `enum`, `validates` et ses semblables, `attribute` et les autres macros de niveau classe, et les `def` publics sans paramètre | `validates` seulement |
+| `app/models/*.rb` | les associations, `scope`, `enum`, `validates` et ses semblables, `attribute`, les callbacks et les autres macros de niveau classe, la classe de `class X < Y`, et les `def` publics sans paramètre | oui |
 | `app/models/current.rb` | `attribute` | oui |
 | `app/helpers/**/*.rb` | les `def` publics et leurs paramètres | la liste des paramètres |
 | `app/components/**/*.rb` | la ligne de classe (une sous-classe directe de `Cybertrain::Component` ou d’`ApplicationComponent`), les `def` publics, les mots-clés d’`initialize` et `@x =` | la liste des paramètres |
@@ -58,12 +58,13 @@ déclaration.
 Une déclaration s’écrit ainsi&nbsp;:
 
 - Elle commence une ligne à elle dans le corps de la classe&nbsp;: ni après un
-  `;`, ni sur la ligne `class`, ni dans le bloc d’un `each`. Un commentaire
-  peut la suivre.
+  `;`, ni sur la ligne `class`, ni dans le bloc d’un `each`, où seul le
+  `validates` d’un modèle peut se trouver. Un commentaire peut la suivre.
 - Ses noms sont écrits en toutes lettres, en Symbol&nbsp;: ni String, ni
-  constante, ni `*NAMES`, ni `%i[...]` à leur place. `validates` les accepte
-  aussi, sauf quand gen a besoin du nom de l’attribut (`uniqueness:`,
-  `confirmation:`, `acceptance:`).
+  constante, ni `*NAMES`, ni `%i[...]` à leur place. Les callbacks d’un modèle
+  acceptent aussi les String et `*%i[...]`, et son `validates` les accepte tous,
+  mais `confirmation:` et `acceptance:` exigent le nom de l’attribut en toutes
+  lettres.
 - Là où le tableau le permet, elle continue à la ligne suivante si elle finit
   par une virgule ou laisse une parenthèse ouverte.
 - Le code autour est indenté comme d’habitude. Pour gen, une classe, un module ou
@@ -109,7 +110,7 @@ gen ne les signale pas&nbsp;:
   rien.
 
 gen ne regarde pas si ce que nomme une déclaration ou un template existe&nbsp;:
-la méthode d’un callback, l’action d’une route, un partiel, un helper, une
+la méthode d’un callback de contrôleur, l’action d’une route, un partiel, un helper, une
 traduction. `cybertrain check` le fait, avant chaque build et chaque test
 ([Vérifier une application](check.md)).
 
@@ -322,7 +323,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | minitest / RSpec | Des classes de test à la Rails (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) et des fixtures, que `spin run gen` réécrit en un seul programme que `cybertrain test` exécute sous CRuby et `cybertrain test --compiled` compilé&nbsp;; les runners fondés sur la réflexion ne peuvent pas fonctionner avec une compilation AOT ([Tester une application](testing.md)) |
 | Backtrace complète lors d’une exception | Classe, message, point de levée (`file:line:in 'Class#method'`), ligne de requête, nom/ligne du template — une version release de Spinel ne garde que la frame du point de levée, et aucune pour l’erreur propre d’une méthode intégrée (`nil.foo`) |
 | `before_action`, `rescue_from`, `layout -> { }` | Pareil, avec des blocs et des lambdas qui s’exécutent en tant que contrôleur&nbsp;; celui qui lit une variable locale autour de lui est refusé ([Callbacks](requests.md#callbacks)) |
-| `before_save { normalize }` (`self` implicite) | `before_save { \|record\| record.normalize }` — le callback d’un modèle reçoit l’enregistrement&nbsp;: sous Spinel, un `@x` dans un bloc stocké exécuté avec `instance_exec` se lit nil, sans erreur |
+| `class Article < ApplicationRecord` avec callbacks, validations, scopes et énumérations | Pareil, lu par `spin run gen` dans les écritures de Rails ([Le fichier du modèle](models.md#the-models-file))&nbsp;; une déclaration qu’il ne peut pas lire est refusée avec sa ligne. Un bloc ou une lambda qui utilise l’enregistrement devient une méthode&nbsp;: celui qui lit une variable locale autour de lui est donc refusé ([Callbacks](models.md#callbacks)) |
 | `ActiveSupport::Concern` inclus à l’exécution | Concerns dans `app/controllers/concerns` et `app/models/concerns`, développés par `spin run gen` dans les classes qui les incluent&nbsp;; un `include` nomme un concern, et le nom d’une méthode de `class_methods` d’un concern de modèle ne peut être ni un scope du modèle ni une méthode de classe que tout modèle a ([Concerns](requests.md#concerns-and-helper_method)) |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — les blocs imbriqués reçoivent le mapper explicitement |
 | `resource :session` | Les mêmes six actions de `SessionsController`&nbsp;; un bloc (`do \|session\| ... end`) ajoute des routes membres et des ressources imbriquées ([Routage](requests.md#routing)) |
@@ -334,7 +335,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` est un Array de String comparées par sous-chaîne, sans tenir compte de la casse (ni Regexp ni lambdas)&nbsp;; il s’applique au journal des requêtes et à la page d’erreur de développement ([Paramètres filtrés](configuration.md#configuration-and-environment-variables)) |
 | De nombreux adaptateurs de base de données | SQLite via FFI, ou MySQL 8.0 par le client propre au framework&nbsp;; un seul par build, choisi par le point d’entrée que requiert `bin/NAME.rb` ([MySQL](models.md#mysql)) |
 | `Article.transaction { ... }` renvoie la valeur du bloc&nbsp;; `raise ActiveRecord::Rollback`&nbsp;; savepoints avec `requires_new: true` | Pareil, avec `Cybertrain::DB::Rollback`&nbsp;; le bloc reçoit la connexion ([Transactions](models.md#transactions)) |
-| `has_many :through`, enums, STI, associations polymorphes | La STI est une sous-classe de modèle rangée dans la colonne `type` de la table ([Héritage à table unique](associations.md#single-table-inheritance))&nbsp;; les enums s’écrivent `enum :role, %i[...]`, avec les options de Rails ([Énumérations](models.md#enums))&nbsp;; `has_many`, `has_one` et `belongs_to` viennent des clés étrangères ou de déclarations d’une ligne, avec `dependent:`, `counter_cache:`, `has_many ... through:` sur un niveau qui écrit à travers un modèle intermédiaire et `has_one ... through:` en lecture, `delegated_type`, `belongs_to ... polymorphic: true` et `has_many ... as:` polymorphes, et des `includes` imbriqués ([Associations](associations.md)) |
+| `has_many :through`, enums, STI, associations polymorphes | La STI est une sous-classe de modèle rangée dans la colonne `type` de la table ([Héritage à table unique](associations.md#single-table-inheritance))&nbsp;; les enums s’écrivent `enum :role, %i[...]`, avec les options de Rails ([Énumérations](models.md#enums))&nbsp;; `has_many`, `has_one` et `belongs_to` viennent des clés étrangères ou de déclarations, avec `dependent:`, `counter_cache:`, `has_many ... through:` sur un niveau qui écrit à travers un modèle intermédiaire et `has_one ... through:` en lecture, `delegated_type`, `belongs_to ... polymorphic: true` et `has_many ... as:` polymorphes, et des `includes` imbriqués ([Associations](associations.md)) |
 | `pluck(:a)`, `maximum(:a)`, `group(:a).sum(:b)`, `upsert`, `update_counters` | Des variantes typées&nbsp;: `pluck_int` et ses semblables, `maximum_int`, `sum_float_by`, `upsert`, `increment(:col, by: n)` ([Requêtes au-delà de `where`](models.md#querying-beyond-where)) |
 | `where`, `order`, `merge`, `find_or_create_by`, `find_each` et les autres méthodes de requête | Les mêmes écritures, sauf les quelques formes de [Formes qui lèvent une erreur](models.md#forms-that-raise)&nbsp;; une méthode de chaînage modifie la relation sur laquelle elle est appelée&nbsp;: partez de `dup` pour deux branches |
 | N’importe quel nom de colonne&nbsp;; une association peut masquer `errors` | Des identifiants ASCII uniquement&nbsp;; une colonne nommée comme une méthode du framework ou un mot-clé Ruby est générée sous `<column>_column`, une association qui entre en conflit sous un nom de repli ([Noms de colonnes](models.md#column-names)) |

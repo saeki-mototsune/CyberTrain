@@ -1,5 +1,5 @@
 ---
-source_sha256: 36fac8349dd25c380bcb6174837b3f594797383c0d4f3effe4fc23bc9629a673
+source_sha256: 81cd78648451050319fa40bf218ed88facdc76b78ca5e70605cb71d33b497bd0
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -240,15 +240,15 @@ end
 ```ruby app/models/article.rb
 # app/models/article.rb -- only the first string field gets a default
 # presence validation; add anything past that yourself.
-class Article
+class Article < ApplicationRecord
   validates :title, presence: true
   validates :title, uniqueness: true
   validates :body, presence: true, length: { minimum: 10 }
 end
 ```
 
-У `class Article` суперкласс не указан: суперкласс `Cybertrain::Model`,
-столбцы и finder-методы берутся из `gen/models/article.rb`. Неудачное
+`ApplicationRecord` лежит в `app/models/application_record.rb`, как в Rails.
+Столбцы и finder-методы берутся из `gen/models/article.rb`. Неудачное
 сохранение выдаёт сообщения вроде «Title can't be blank», «Title has already
 been taken» и «Body is too short (minimum is 10 characters)». Остальные
 валидаторы (`format`, `inclusion`, `numericality`, ...) описаны в
@@ -314,10 +314,9 @@ end
 > ### Блок колбэка становится методом
 >
 > `before_action { head :forbidden }` выполняется от имени контроллера, как в
-> Rails: `spin run gen` записывает блок как его метод. Поэтому блок не может
-> читать локальную переменную окружающего кода. Колбэк модели получает запись,
-> `before_save { |article| article.normalize }`: под Spinel `@title` в таком
-> блоке читался бы как nil, без ошибки. Действия и колбэки вызываются по их
+> Rails: `spin run gen` записывает блок как его метод, а `before_save { normalize }` —
+> как метод модели. Поэтому блок не может
+> читать локальную переменную окружающего кода. Действия и колбэки вызываются по их
 > буквальному имени, никогда через `send`.
 
 Скаффолд создаёт полный контроллер, включая также `index`, `show`, `edit`,
@@ -528,7 +527,7 @@ end
 наличия `commenter`, её первого строкового поля; добавьте такую же для текста:
 
 ```ruby app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :article
   validates :commenter, presence: true
   validates :body, presence: true

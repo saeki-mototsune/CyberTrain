@@ -1,5 +1,5 @@
 ---
-source_sha256: 36fac8349dd25c380bcb6174837b3f594797383c0d4f3effe4fc23bc9629a673
+source_sha256: 81cd78648451050319fa40bf218ed88facdc76b78ca5e70605cb71d33b497bd0
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -248,15 +248,15 @@ end
 ```ruby app/models/article.rb
 # app/models/article.rb -- only the first string field gets a default
 # presence validation; add anything past that yourself.
-class Article
+class Article < ApplicationRecord
   validates :title, presence: true
   validates :title, uniqueness: true
   validates :body, presence: true, length: { minimum: 10 }
 end
 ```
 
-`class Article` n’a pas de superclasse écrite&nbsp;: la superclasse
-`Cybertrain::Model`, les colonnes et les finders viennent de
+`ApplicationRecord` est dans `app/models/application_record.rb`, comme dans
+Rails. Les colonnes et les finders viennent de
 `gen/models/article.rb`. Un enregistrement qui échoue signale des messages
 tels que «&nbsp;Title can't be blank&nbsp;», «&nbsp;Title has already been
 taken&nbsp;» et «&nbsp;Body is too short (minimum is 10 characters)&nbsp;».
@@ -324,11 +324,9 @@ end
 >
 > `before_action { head :forbidden }` s’exécute en tant que contrôleur, comme
 > dans Rails&nbsp;: `spin run gen` en écrit le bloc comme une méthode du
-> contrôleur. Le bloc ne peut donc pas lire une variable locale du code qui
-> l’entoure. Le callback d’un modèle, lui, reçoit l’enregistrement,
-> `before_save { |article| article.normalize }`&nbsp;: sous Spinel, un `@title`
-> dans un tel bloc se lirait nil, sans erreur. Les actions et les callbacks
-> sont appelés par leur nom littéral, jamais via `send`.
+> contrôleur, et `before_save { normalize }` comme une méthode du modèle. Le bloc
+> ne peut donc pas lire une variable locale du code qui l’entoure. Les actions et
+> les callbacks sont appelés par leur nom littéral, jamais via `send`.
 
 Le scaffold écrit le contrôleur complet, avec aussi `index`, `show`, `edit`,
 `update` et `destroy`&nbsp;; l’extrait ci-dessus les omet. Dans `index`,
@@ -542,7 +540,7 @@ contrôle de présence sur `commenter`, son premier champ de type chaîne&nbsp;;
 ajoutez-en un pour le corps&nbsp;:
 
 ```ruby app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :article
   validates :commenter, presence: true
   validates :body, presence: true

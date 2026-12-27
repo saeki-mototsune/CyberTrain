@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
+source_sha256: 0257069116726b72082edf3483f20a83130d0558a08439dd5771e2653c98cef4
 ---
 # 关联与继承
 
@@ -12,13 +12,13 @@ source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
   has_many :comments, dependent: :destroy
   has_one :cover, class_name: "Image", foreign_key: :article_id
 end
 
 # app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :article
   belongs_to :author, class_name: "User", optional: true, counter_cache: true
 end
@@ -29,14 +29,14 @@ end
 - `has_one` 读取一个子记录（有多个时取 id 最小的），没有时为 nil；它取代外键本来会产生的 `has_many`。
 - `belongs_to` 读取父记录并记住它，直到外键改变或 `reload`。与 Rails 一样，它也可以写入：`comment.article = article`（以及 `Comment.new(article: article)`、`create`、`update`）设置外键并记住该记录，nil 清空外键；其他模型的记录会抛出 `ArgumentError`。请先保存父记录：与 Rails 不同，保存评论不会保存父记录，而未保存的父记录 id 为 0，有 `optional: true` 时这个 0 会原样存入该行。来自请求的属性中，`article` 下的文本会被忽略；请 permit `article_id`。查询条件也接受记录：`where(article: article)`，还可以是文章的 Array 或文章的 relation（[条件与查找](models.md#conditions-and-finders)）。模型文件中的 `def article=` 会取代生成的写方法（`docs/design.md` D230）。
 - 没有 `optional: true` 的已声明 `belongs_to`，在其键为 nil、空白或 0 时让记录无效（`article_id` 上的 “can't be blank”，即生成的 `validates_foreign_key :article_id`），所以 `save` 会在数据库拒绝该行之前返回 false。仅来自外键的关联不添加校验。
-- 选项都是字面量：`class_name:`（String 或 Symbol）、`foreign_key:`、`dependent:`（`has_many` 和 `has_one`；`has_one` 的一次 DELETE 既可写 Rails 的 `:delete`，也可写 `:delete_all`）、`optional:` 和 `counter_cache:`（`belongs_to`）。每个宏独占一行，写在类层级（行尾可以带注释）；不存在的模型、列或选项会让生成器停下，并给出文件和行号。
+- 选项都是字面量：`class_name:`（String 或 Symbol）、`foreign_key:`、`dependent:`（`has_many` 和 `has_one`；`has_one` 的一次 DELETE 既可写 Rails 的 `:delete`，也可写 `:delete_all`）、`optional:` 和 `counter_cache:`（`belongs_to`）。声明可以占多行，也可以放在 `with_options` 块中；不存在的模型、列或选项会让生成器停下，并给出文件和行号。
 - 不提供：`has_many` 上的 scope lambda（请在它返回的 relation 上串联）、`inverse_of`、`dependent: :restrict_with_error`。
 
 ## through 关联
 
 ```ruby
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :taggings
   has_many :tags, through: :taggings
   has_many :labels, through: :taggings, source: :tag
@@ -65,7 +65,7 @@ end
 
 ## `dependent:` 还是 `on_delete:`
 
-`dependent:` 在 `destroy` 内、父记录的 DELETE 之前、同一个事务中运行：`:destroy` 逐个加载子记录并销毁（它们的回调和自己的 `dependent:` 都会运行），`:delete_all` 执行一次 DELETE，`:nullify` 执行一次把键设为 NULL 的 UPDATE。外键上的 `on_delete:`（[索引与外键](models.md#indexes-and-foreign-keys)）交给 SQLite 处理，无论是谁删除了这一行。子记录有回调、计数器或自己的子记录时用 `dependent: :destroy`；追求速度，或有其他程序也写这个数据库时，用 `on_delete: :cascade`。两者都没有时，外键会拒绝删除仍有子记录的父记录。
+`dependent:` 在 `destroy` 内、父记录的 DELETE 之前、同一个事务中运行：`:destroy` 逐个加载子记录并销毁（它们的回调和自己的 `dependent:` 都会运行；子记录的 `before_destroy` 抛出 `:abort` 时父记录也会保留，`destroy` 返回 false），`:delete_all` 执行一次 DELETE，`:nullify` 执行一次把键设为 NULL 的 UPDATE。外键上的 `on_delete:`（[索引与外键](models.md#indexes-and-foreign-keys)）交给 SQLite 处理，无论是谁删除了这一行。子记录有回调、计数器或自己的子记录时用 `dependent: :destroy`；追求速度，或有其他程序也写这个数据库时，用 `on_delete: :cascade`。两者都没有时，外键会拒绝删除仍有子记录的父记录。
 
 ## 计数器缓存
 
@@ -84,17 +84,17 @@ create_table "comments" do |t|
 end
 
 # app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :commentable, polymorphic: true
 end
 
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :comments, as: :commentable, dependent: :destroy
 end
 
 # app/models/photo.rb
-class Photo
+class Photo < ApplicationRecord
   has_one :comment, as: :commentable
 end
 ```
@@ -128,12 +128,12 @@ create_table "entries" do |t|
 end
 
 # app/models/entry.rb
-class Entry
+class Entry < ApplicationRecord
   delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
 end
 
 # app/models/message.rb
-class Message
+class Message < ApplicationRecord
   has_one :entry, as: :entryable
 end
 ```
@@ -186,7 +186,7 @@ Comment.preload(article: { author: :profile })             # 四次
 
 ```ruby
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :comments
   has_one :summary
   accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
@@ -211,7 +211,7 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` 和 `post.update(post_params)` 接受表单发送的 `comments_attributes`（`{"0" => {...}, "1" => {...}}`，按键的顺序），也接受 Hash 的 Array。没有 `id` 的条目新建一条评论；带 `id` 的条目更新该评论，该评论必须属于这篇帖子（否则抛出 `Cybertrain::RecordNotFound`：`Couldn't find Comment with ID=7 for Post with ID=3`）；设置 `allow_destroy: true` 时，`_destroy` 为真的条目会被删除。`reject_if: :all_blank` 跳过所有值都为空的新条目。帖子的 `valid?` 会校验子记录，并把它们的错误复制为 `comments.body`（完整消息为 `Comments body can't be blank`）；`save` 在一个事务中写入帖子和子记录，把每条子记录的键设为帖子的 id，失败时新帖子保持为新记录。对于 `has_one`，新条目替换当前子记录：键列允许 NULL 时旧记录的键被设为 NULL，否则旧记录被删除；`update_only: true` 则就地更新当前子记录。
+`Post.new(post_params)` 和 `post.update(post_params)` 接受表单发送的 `comments_attributes`（`{"0" => {...}, "1" => {...}}`，按键的顺序），也接受 Hash 的 Array。没有 `id` 的条目新建一条评论；带 `id` 的条目更新该评论，该评论必须属于这篇帖子（否则抛出 `Cybertrain::RecordNotFound`：`Couldn't find Comment with ID=7 for Post with ID=3`）；设置 `allow_destroy: true` 时，`_destroy` 为真的条目会被删除。`reject_if: :all_blank` 跳过所有值都为空的新条目。帖子的 `valid?` 会校验子记录，并把它们的错误复制为 `comments.body`（完整消息为 `Comments body can't be blank`）；`save` 在一个事务中写入帖子和子记录，把每条子记录的键设为帖子的 id，失败时新帖子保持为新记录。如果 `before_destroy` 阻止了标有 `_destroy` 的评论，保存会抛出 `Cybertrain::RecordNotDestroyed`，什么也不写入；对 `has_one` 的子记录则略过，子记录保留，与 Rails 相同。对于 `has_one`，新条目替换当前子记录：键列允许 NULL 时旧记录的键被设为 NULL，否则旧记录被删除；`update_only: true` 则就地更新当前子记录。
 
 `permit` 接受带编号的形式，按给定的列表许可每个条目。`f.fields_for :comments` 为每条评论重复其块（正在赋值的那些，否则为已保存的；或作为第二个参数传入的记录），把字段命名为 `post[comments_attributes][0][body]`，并为已保存的记录加上隐藏的 `id` 字段。
 
@@ -229,7 +229,7 @@ create_table "users" do |t|
 end
 
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_many :notes
   validates :name, presence: true
 end
@@ -237,7 +237,7 @@ end
 # app/models/admin.rb
 class Admin < User
   scope :named, ->(name) { where(name: name) }
-  before_save { |admin| admin.name = admin.name.strip }
+  before_save { self.name = name.strip }
 
   def can_moderate? = true
 end
@@ -257,7 +257,7 @@ user.can_moderate? if user.is_a?(Admin)
 
 - 表的模型是以表名命名的类（`users` -> `User`）；gen 把每个子类及其 Relation 写进表模型的 `gen/models` 文件。表需要一个名为 `type` 的字符串列，子类的新记录在其中以自己的类名开始，在子类上调用 `insert`、`upsert`、`insert_all` 或 `upsert_all` 时没有写 `type` 的行也是如此；表的模型让它保持 nil。
 - 子类的查询匹配自己的名字和其后代的名字（`Admin` 也读取 `SuperAdmin` 的行）。表模型的查询按 `type` 所指的类读取每一行；没有对应子类的类型以及 nil 都作为表的模型读取（Rails 对未知类型抛出 `ActiveRecord::SubclassNotFound`）。
-- 子类拥有其上各类的列、关联、作用域、校验和回调。在自己的文件中可以添加作用域、回调、不带 `if:` / `unless:` 的 `validates`、`validates_each` 和方法；回调先运行表模型的，再依次运行直到记录所属类的各子类的，校验也是如此。模板或 `as_json(methods:)` 读取的方法可以是子类自己的。
-- 其余的都写在表的模型中；在子类中 gen 会拒绝关联、`if:` / `unless:`、`validate`、`validates_with`、`validates_associated`、唯一性、确认与接受、`encrypts`、`has_secure_token`、`enum`、嵌套属性、属性 API 和 `self.locking_column`。
+- 子类拥有其上各类的列、关联、作用域、校验和回调。在自己的文件中可以添加方法、作用域、回调（包括 `skip_callback`）、带条件的校验，以及[属性](models.md#normalizing-values-declared-attributes-and-stores)的声明；回调和校验先运行表模型的，再依次运行直到记录所属类的各子类的。模板或 `as_json(methods:)` 读取的方法可以是子类自己的。
+- 其余的都写在表的模型中；在子类中 gen 会拒绝关联、唯一性、确认与接受、`encrypts`、`has_secure_password`、`has_secure_token`、`enum`、嵌套属性、附加文件、富文本和 `self.locking_column`。
 - `model_name` 是子类的名字，所以 `dom_id` 和 `cache_key` 与 Rails 一样是子类的（`admin_3`、`admins/3`）。
-- 不提供：`type` 以外的列（`inheritance_column`）、`becomes`、`sti_name`、抽象类（`self.abstract_class = true`），以及指向子类的关联（`has_many :admins`；请使用表模型的作用域）。拥有自己表的类不能成为另一个模型的子类。
+- 不提供：`type` 以外的列（`inheritance_column`）、`becomes`、`sti_name`，以及指向子类的关联（`has_many :admins`；请使用表模型的作用域）。拥有自己表的类不能成为另一个模型的子类。

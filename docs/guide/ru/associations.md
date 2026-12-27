@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
+source_sha256: 0257069116726b72082edf3483f20a83130d0558a08439dd5771e2653c98cef4
 ---
 # Ассоциации и наследование
 
@@ -14,13 +14,13 @@ source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
   has_many :comments, dependent: :destroy
   has_one :cover, class_name: "Image", foreign_key: :article_id
 end
 
 # app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :article
   belongs_to :author, class_name: "User", optional: true, counter_cache: true
 end
@@ -63,8 +63,8 @@ end
 - Опции — литералы: `class_name:` (String или Symbol), `foreign_key:`,
   `dependent:` (`has_many` и `has_one`; для одного DELETE `has_one` принимает
   и `:delete`, как Rails, и `:delete_all`), `optional:` и `counter_cache:`
-  (`belongs_to`). Каждый макрос стоит один на своей строке, на уровне класса
-  (после него может идти комментарий); несуществующая модель, столбец или опция
+  (`belongs_to`). Объявление может занимать несколько строк и стоять в блоке
+  `with_options`; несуществующая модель, столбец или опция
   останавливает генератор с указанием файла и строки.
 - Недоступно: лямбда-скоуп у `has_many`
   (продолжайте цепочку на возвращённом relation), `inverse_of`,
@@ -74,7 +74,7 @@ end
 
 ```ruby
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :taggings
   has_many :tags, through: :taggings
   has_many :labels, through: :taggings, source: :tag
@@ -130,7 +130,8 @@ post_id = ?)`), так что он продолжает цепочку, как �
 
 `dependent:` выполняется внутри `destroy`, до DELETE родителя и в той же
 транзакции: `:destroy` загружает каждого ребёнка и уничтожает его (его
-колбэки и его собственный `dependent:` выполняются), `:delete_all` выполняет
+колбэки и его собственный `dependent:` выполняются; ребёнок, чей `before_destroy`
+делает `throw :abort`, сохраняет и родителя, а `destroy` отвечает false), `:delete_all` выполняет
 один DELETE, `:nullify` — один UPDATE, ставящий ключ в NULL. `on_delete:` у
 внешнего ключа ([Индексы и внешние ключи](models.md#indexes-and-foreign-keys))
 поручает это SQLite, кто бы ни удалял строку. Используйте
@@ -163,17 +164,17 @@ create_table "comments" do |t|
 end
 
 # app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :commentable, polymorphic: true
 end
 
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :comments, as: :commentable, dependent: :destroy
 end
 
 # app/models/photo.rb
-class Photo
+class Photo < ApplicationRecord
   has_one :comment, as: :commentable
 end
 ```
@@ -233,12 +234,12 @@ create_table "entries" do |t|
 end
 
 # app/models/entry.rb
-class Entry
+class Entry < ApplicationRecord
   delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
 end
 
 # app/models/message.rb
-class Message
+class Message < ApplicationRecord
   has_one :entry, as: :entryable
 end
 ```
@@ -330,7 +331,7 @@ Comment.preload(article: { author: :profile })             # четыре
 
 ```ruby
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :comments
   has_one :summary
   accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
@@ -355,7 +356,7 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` и `post.update(post_params)` принимают `comments_attributes` в том виде, в каком их отправляет форма (`{"0" => {...}, "1" => {...}}`, в порядке ключей), или как Array из Hash. Элемент без `id` создаёт новый комментарий; элемент с `id` обновляет этот комментарий, который должен принадлежать этому посту (иначе `Cybertrain::RecordNotFound`: `Couldn't find Comment with ID=7 for Post with ID=3`); при `allow_destroy: true` истинный `_destroy` удаляет его. `reject_if: :all_blank` пропускает новый элемент, все значения которого пусты. `valid?` поста проверяет дочерние записи и копирует их ошибки как `comments.body` (полное сообщение `Comments body can't be blank`); `save` записывает пост и дочерние записи в одной транзакции, ставит ключ каждой дочерней записи равным id поста, а при сбое оставляет новый пост новым. Для `has_one` новый элемент заменяет текущую дочернюю запись: её ключ становится NULL, если столбец это допускает, иначе она удаляется; `update_only: true` вместо этого обновляет текущую запись на месте.
+`Post.new(post_params)` и `post.update(post_params)` принимают `comments_attributes` в том виде, в каком их отправляет форма (`{"0" => {...}, "1" => {...}}`, в порядке ключей), или как Array из Hash. Элемент без `id` создаёт новый комментарий; элемент с `id` обновляет этот комментарий, который должен принадлежать этому посту (иначе `Cybertrain::RecordNotFound`: `Couldn't find Comment with ID=7 for Post with ID=3`); при `allow_destroy: true` истинный `_destroy` удаляет его. `reject_if: :all_blank` пропускает новый элемент, все значения которого пусты. `valid?` поста проверяет дочерние записи и копирует их ошибки как `comments.body` (полное сообщение `Comments body can't be blank`); `save` записывает пост и дочерние записи в одной транзакции, ставит ключ каждой дочерней записи равным id поста, а при сбое оставляет новый пост новым. Если `before_destroy` останавливает удаление комментария с пометкой `_destroy`, сохранение выбрасывает `Cybertrain::RecordNotDestroyed` и ничего не записывает; для дочерней записи `has_one` это пропускается, и она остаётся, как в Rails. Для `has_one` новый элемент заменяет текущую дочернюю запись: её ключ становится NULL, если столбец это допускает, иначе она удаляется; `update_only: true` вместо этого обновляет текущую запись на месте.
 
 `permit` принимает нумерованную форму, проверяя каждый элемент по данному списку. `f.fields_for :comments` повторяет свой блок для каждого комментария (присваиваемых, иначе сохранённых; или записей, переданных вторым аргументом), называет поля `post[comments_attributes][0][body]` и добавляет скрытое поле `id` для сохранённого.
 
@@ -375,7 +376,7 @@ create_table "users" do |t|
 end
 
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_many :notes
   validates :name, presence: true
 end
@@ -383,7 +384,7 @@ end
 # app/models/admin.rb
 class Admin < User
   scope :named, ->(name) { where(name: name) }
-  before_save { |admin| admin.name = admin.name.strip }
+  before_save { self.name = name.strip }
 
   def can_moderate? = true
 end
@@ -413,19 +414,18 @@ user.can_moderate? if user.is_a?(Admin)
   нет ни у одного подкласса, и nil читаются как модель таблицы (Rails для
   неизвестного типа поднимает `ActiveRecord::SubclassNotFound`).
 - У подкласса есть столбцы, ассоциации, scopes, валидации и колбэки
-  классов над ним. В своём файле он может добавить scopes, колбэки,
-  правила `validates` без `if:` / `unless:`, `validates_each` и методы;
-  колбэки сначала выполняются у модели таблицы, затем у каждого подкласса
-  вплоть до класса записи, и валидации так же. Метод, который читает
+  классов над ним. В своём файле он может добавить методы, scopes, колбэки
+  (и `skip_callback`), валидации с их условиями и объявления
+  [атрибутов](models.md#normalizing-values-declared-attributes-and-stores);
+  колбэки и валидации сначала выполняются у модели таблицы, затем у каждого
+  подкласса вплоть до класса записи. Метод, который читает
   шаблон или `as_json(methods:)`, может быть собственным методом подкласса.
 - Всё остальное объявляется в модели таблицы; в подклассе gen отказывает
-  ассоциациям, `if:` / `unless:`, `validate`, `validates_with`,
-  `validates_associated`, уникальности, подтверждению и согласию,
-  `encrypts`, `has_secure_token`, `enum`, вложенным атрибутам, API
-  атрибутов и `self.locking_column`.
+  ассоциациям, уникальности, подтверждению и согласию, `encrypts`,
+  `has_secure_password`, `has_secure_token`, `enum`, вложенным атрибутам,
+  прикреплённым файлам, форматированному тексту и `self.locking_column`.
 - `model_name` — имя подкласса, поэтому `dom_id` и `cache_key` — подкласса
   (`admin_3`, `admins/3`), как в Rails.
 - Недоступно: другой столбец вместо `type` (`inheritance_column`),
-  `becomes`, `sti_name`, абстрактные классы (`self.abstract_class = true`)
-  и ассоциация к подклассу (`has_many :admins`; используйте scope модели
+  `becomes`, `sti_name` и ассоциация к подклассу (`has_many :admins`; используйте scope модели
   таблицы). Класс со своей таблицей не может быть подклассом другой модели.

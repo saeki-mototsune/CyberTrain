@@ -38,7 +38,8 @@ what to write instead.
 | `includes(:author).references(:author)` | joins the table, so that a condition may name it | `includes` never joins and `references` changes nothing; `eager_load(:author)` joins and preloads | associations guide, "Preloading with `includes`"; D263; [example](#includes-and-references) | test/relation_rails_chain.rb |
 | `find_each`, `find_in_batches` | without a block an Enumerator | without a block `ArgumentError`; `in_batches` takes none too | models guide, "Conditions and finders"; D263; [example](#batches) | test/relation_rails_writes.rb |
 | `upsert(row, ...)`, `insert_all` | answer an `ActiveRecord::Result` | `upsert` answers the number of rows written; the bulk writes and `insert` answer an Array of Hashes | models guide, "Bulk writes"; D263; [example](#upsert) | test/relation_rails_writes.rb, test/bulk_writes.rb |
-| `before_save { ... }`, and a model's other callbacks with a block | the block runs with `self` as the record | the block takes it: `before_save { \|order\| order.normalize }` | how-it-works; D8; [example](#callback-blocks) | test/model.rb |
+| A block or lambda in a model's declaration (`before_save { ... }`, `if: -> { ... }`) that reads a local variable around it | a closure | refused by gen, which makes a method of the block; `self` is the record, as in Rails | models guide, "The model's file"; D262, D267; [example](#callback-blocks) | test/gen_model_lift.rb |
+| Validations and their order | every rule in the order of the lines | the built-in rules first, then `validate` methods and validators of your own | models guide, "Custom validators"; D267; [example](#validation-order) | test/model_custom_validators.rb |
 | A controller's block or lambda that reads a local variable around it | a closure | refused by gen, which makes a method of the block; write a method, or keep the value in a constant | requests guide, "Callbacks"; D262; [example](#closures-in-a-controller) | test/gen_closure_lift.rb |
 | `Time.use_zone(zone) { ... }`, `Time.zone = zone` | another zone for the block, or for the request | neither exists: `Time.zone` is one zone for every request, set by `c.time_zone`. Pass a user's own zone where it is used, with `zone:` or `in_time_zone` | models guide, "A zone for each record"; D81; [example](#a-zone-for-each-user) | test/zoned_time.rb, test/clock.rb |
 | `ActionController::API` | no session unless the application adds it | the session, the cookies and the views are there; no CSRF check, as in Rails, so a controller that signs people in by the session declares `protect_from_forgery` | configuration guide; D127, D265; [example](#api-controllers) | test/controller_declarations_rails.rb |
@@ -47,7 +48,7 @@ what to write instead.
 | An error that nothing rescues | the status `rescue_responses` gives it, or 500 | the same statuses (404, 406, 409, 422, 429, 400), but a failed CSRF token is 403, not 422 | requests guide, "Callbacks"; D265; [example](#error-statuses) | test/controller_declarations_rails.rb |
 | `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D265; [example](#json-bodies) | test/controller_declarations_rails.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
-| `generates_token_for :x do ... end` | the block runs with `self` as the record; the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the block takes the record; the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
+| `generates_token_for :x do ... end` | the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
 | `params.expect` | the value itself for `expect(:id)` and `expect(tags: [])`, `Parameters` for a level, an Array for several keys; `[[:body]]` for a list of records; a file by its own key | one key a call; a `Hash` with String keys, also for a bare key (`{"id" => "3"}`) and a list; a form's indexed records take single brackets (`[:body]`), and `[[:body]]`, `article: :title` and a second key raise `ArgumentError`; a file by its own key is read with `params.upload` (`expect` answers 400 for it). No `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; [example](#paramsexpect) | test/params.rb |
 | `session[:key] = value` | any marshalled object | Strings only | requests guide, "Cookies and the session"; [example](#the-session) | test/session.rb |
 | `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively, `^` and `$` as anchors | configuration guide; [example](#filtered-parameters) | test/middleware.rb |
@@ -208,13 +209,14 @@ start_new_session_for(user) unless user.nil?
 
 ```ruby
 # Rails
-generates_token_for(:email_confirmation, expires_in: 24.hours) { email_address }
+rescue ActiveSupport::MessageVerifier::InvalidSignature
 
-# CyberTrain
-generates_token_for :email_confirmation, expires_in: 24.hours do |user|
-  user.email_address
-end
+# CyberTrain: `User.find_by_token_for!` raises
+rescue Cybertrain::InvalidToken
 ```
+
+The declaration, `generates_token_for(:email_confirmation, expires_in: 24.hours) { email_address }`,
+is written as in Rails.
 
 ### Encrypted columns
 
@@ -227,9 +229,9 @@ User.find_by(api_key: key)
 User.pluck(:api_key)
 
 # CyberTrain: look the row up by a digest in a column of its own
-class User
+class User < ApplicationRecord
   encrypts :api_key
-  before_save { |user| user.api_key_digest = User.digest(user.api_key) }
+  before_save { self.api_key_digest = User.digest(api_key) }
 
   def self.digest(key) = Digest::SHA256.hexdigest(key.to_s)
 end
@@ -310,14 +312,26 @@ id = Order.upsert_all([{ number: "A-1", title: "Hi" }], unique_by: :number, retu
 
 ```ruby
 # Rails
-before_save { self.title = title.strip }
+%w[title note].each do |name|
+  before_save { self[name] = self[name].to_s.strip }
+end
 
-# CyberTrain
-before_save { |order| order.title = order.title.strip }
+# CyberTrain: no local variable of the code around the block
+before_save { self.title = title.to_s.strip }
+before_save { self.note = note.to_s.strip }
 ```
 
-A callback named by a Symbol (`before_save :strip_title`) is written as in
-Rails, and so are a controller's callbacks, with a block or without.
+### Validation order
+
+```ruby
+# Rails: "is reserved" comes first
+validate :not_reserved
+validates :title, presence: true
+
+# CyberTrain: "can't be blank" comes first. Compare the errors as a set, or read
+# those of one attribute
+order.errors[:title]
+```
 
 ### Closures in a controller
 

@@ -1,10 +1,67 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 205eb9067ff6458bbe97626963c8c3c653b185234f6f2d812715bee123c7fd0f
+source_sha256: b94093e5c386a82473d8dc11e19944b60a092f9b6014aecd7864c3189d606d37
 ---
 # 模型与数据库
 
-模型在脚手架之外还能做什么：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务、在 Spinel 下列名和 `order` 子句所遵循的规则，接管 Rails 创建的数据库，以及在 MySQL 上有哪些变化。模型之间的引用见[关联与继承](associations.md)，保存在模型旁边的文件和富文本见[附加文件与富文本](attachments.md)。
+模型在脚手架之外还能做什么：模型文件、迁移、列类型、查询、校验、回调、变更追踪、加密列、分页、事务、在 Spinel 下列名和 `order` 子句所遵循的规则，接管 Rails 创建的数据库，以及在 MySQL 上有哪些变化。模型之间的引用见[关联与继承](associations.md)，保存在模型旁边的文件和富文本见[附加文件与富文本](attachments.md)。
+
+## 模型文件
+
+模型是 `app/models` 中的一个类，写法与 Rails 相同：
+
+```ruby
+# app/models/application_record.rb
+class ApplicationRecord < ActiveRecord::Base
+  primary_abstract_class
+
+  scope :newest_first, -> { order(id: :desc) }
+end
+
+# app/models/concerns/publishable.rb
+module Publishable
+  extend ActiveSupport::Concern
+
+  included do
+    scope :published, -> { where(state: "published") }
+    before_save :set_published_at, if: :state_changed?
+  end
+
+  class_methods do
+    def publish_all = update_all(state: "published")
+  end
+
+  private
+
+  def set_published_at
+    self.published_at ||= Time.now if state == "published"
+  end
+end
+
+# app/models/article.rb
+class Article < ApplicationRecord
+  include Publishable
+
+  validates :title, presence: true
+end
+```
+
+列以及由外键得到的关联不在这个文件里：`spin run gen` 根据 `db/schema.rb` 把它们写进 `gen/models/article.rb`。
+
+- `ApplicationRecord` 中声明的内容在它下面的每个模型中都有：方法、回调、校验、scope 和关联。带有 `primary_abstract_class` 或 `self.abstract_class = true` 的其他类也是如此。没有这个文件的应用，其 `ApplicationRecord` 是空的。
+- 0.7 之前 CyberTrain 写出的单独的 `class Article` 仍然是模型，但不在 `ApplicationRecord` 之下。
+- 声明可以占多行，可以用括号、`%i[...]` 和行间注释，也可以放在 `with_options` 块中。
+- 声明中的块或 lambda 如果用到记录，就会成为模型的一个方法，所以它不能读取周围代码的局部变量。
+- concern 的类方法写在 `class_methods do` 或 `module ClassMethods` 中。只扩展 `ClassMethods` 并打开 `base.class_eval do` 的 `def self.included(base)` 也能读取。
+
+gen 把声明当作文本读取（[生成器读取什么](how-it-works.md#what-the-generator-reads)）。读不了的声明会被拒绝，并给出文件、行号和应当写什么。以下内容总是被拒绝：
+
+- `default_scope`：请写一个 scope，并在需要的地方调用它；
+- `connects_to`、`establish_connection` 和 `connected_to`：一个应用只有一个数据库；
+- concern 的 `class_methods` 中的 `attr_accessor`、`delegate` 和 `define_method`；
+- 在抽象类中，与 gen 写进各模型的方法同名的方法（`def title`），以及按键书写的[自定义校验器](#custom-validators)：后者请用 `validates_with`。
+
+concern 的 `class_methods` 有两点与 Rails 不同：其中 `private` 之下的方法可以从外部调用；模型类方法中的 `super` 到不了 concern 的方法。
 
 ## 迁移
 
@@ -365,17 +422,31 @@ week_ago.beginning_of_day(zone: account.time_zone)          # 那一天的午夜
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
+  POPULAR = 100
+
   scope :recent, -> { order(created_at: :desc) }
-  scope :since, ->(time) { where("created_at > ?", time) }
+  scope :popular, ->(least = POPULAR) { where("views >= ?", least) }
+  scope :between, ->(from:, to: nil) do
+    found = where("views >= ?", from)
+    to ? found.where("views <= ?", to) : found
+  end
+  scope :titled, ->(title) { where(title: title) if title }
 end
 
-Article.recent.since(Time.now - 86_400).limit(5).to_a
+Article.recent.popular.between(from: 200).limit(5).to_a
 ```
 
-生成器把每一行 `scope` 当作文本读取（[生成器读取什么](how-it-works.md#what-the-generator-reads)），把 lambda 的参数和主体复制到模型 relation 的一个方法（`def since(time) = (where("created_at > ?", time))`）以及委托给它的类方法中，所以 scope 可以像任何查询一样串联。生成时不求值任何东西：主体中引用了 relation 没有的东西时，会在 Spinel 编译 `gen/models` 时、在生成的那一行失败。
+scope 接受 lambda、proc，或带有 `call` 方法的对象。lambda 可以带任何种类的参数，需要几行就写几行。它可以在模型上调用，也可以在任何 relation 上调用。与 Rails 一样，返回 nil 或 false 的 scope 会给出调用它的那个 relation。
 
-scope 是类层级的一行：一个 `->` lambda，带普通的或有默认值的位置参数，结尾的 `}` 之后除注释外什么都不能有，默认值中不能有括号或逗号。与列、另一个 scope、查询方法（`where`、`count`、`take`、`without`）或 `Object` 的方法（`hash`、`then`、`raise`）同名的 scope 会让生成器停下，并给出文件、行号和原因。
+`spin run gen` 把主体复制到模型 relation 的一个方法中，从不运行它。所以，主体中引用了 relation 没有的东西时，会在 Spinel 编译 `gen/models` 时、在生成的那一行失败。
+
+gen 会拒绝以下内容，并给出文件、行号和原因：
+
+- 与列、另一个 scope、查询方法（`where`、`count`、`take`、`without`）、每个对象都有的方法（`hash`、`then`、`raise`）、这里的 relation 的方法（`preloaded`）或 Ruby 关键字（`for`）同名的 scope；
+- 主体中只写名字来调用模型的类方法：请写 `Article.the_method`；
+- 扩展方法的块（`scope :x, -> { } do ... end`）：请为每个方法写一个 scope；
+- 用 `_1` 作参数：请给它取名，或使用 `it`。
 
 ## `where` 之外的查询
 
@@ -506,7 +577,7 @@ Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
 - `touch(*names, time: nil)` 用一条 UPDATE 设置 `updated_at`（表中有该列时）和指定的列，然后运行 `after_touch`；不运行校验和 save 回调。没有可写的列时什么也不写。新记录或已删除的记录抛出 `ArgumentError`。
 - `Post.update_counters(id, counters)` 接受一个 id 或 id 的 Array，不加载记录，用一条 UPDATE 写入所有计数器；`increment_counter(:views, id, by: 1, touch: nil)` 和 `decrement_counter` 是单列形式。它们都返回更新的行数。relation 上也有 `update_counters(views: 1)`。
 
-`belongs_to :post, touch: true` 在子记录创建、更新、删除或被 touch 之后 touch 父记录；`touch: :last_comment_at` 还会设置父记录的该列。移到另一个父记录的子记录会 touch 两个父记录。被 touch 的父记录会运行自己的 `after_touch`，所以 `belongs_to ..., touch: true` 的链会一直到达顶端，嵌套的视图缓存正依赖这一点。`after_touch { |post| ... }` 的声明方式与 `after_save` 相同。
+`belongs_to :post, touch: true` 在子记录创建、更新、删除或被 touch 之后 touch 父记录；`touch: :last_comment_at` 还会设置父记录的该列。移到另一个父记录的子记录会 touch 两个父记录。被 touch 的父记录会运行自己的 `after_touch`，所以 `belongs_to ..., touch: true` 的链会一直到达顶端，嵌套的视图缓存正依赖这一点。
 
 与 Rails 的不同：
 
@@ -522,7 +593,7 @@ Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
 带有整数列 `lock_version`（`t.integer "lock_version", null: false, default: "0"`）的表与 Rails 一样使用乐观锁：每次更新都用 `WHERE id = ? AND lock_version = ?` 写入 `lock_version + 1`；如果另一次写入先推进了该行，就没有行匹配，保存抛出 `Cybertrain::StaleObjectError`（"Attempted to update a stale object: Wallet."，带有 `record` 和 `attempted_action`）。`destroy` 和 `touch` 也同样检查。检查的是记录持有的值，所以在隐藏字段中携带 `lock_version` 的编辑表单能发现表单打开之后发生的保存。
 
 ```ruby
-class Gadget
+class Gadget < ApplicationRecord
   self.locking_column = :lock_gadget   # another integer column
 end
 
@@ -558,31 +629,37 @@ end                                        # => the block's value
 ## 校验
 
 ```ruby
-class Article
+class Article < ApplicationRecord
   validates :title, presence: true, length: { minimum: 3, maximum: 120 }, uniqueness: true
   validates :state, inclusion: { in: ["draft", "published"] }, allow_nil: true
   validates :slug, format: { with: /\A[a-z0-9-]+\z/ }, exclusion: { in: ["new", "edit"] }
   validates :views, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :email, uniqueness: { scope: :account_id, case_sensitive: false }, on: :create
-  validates :summary, presence: true, if: :published?
+  validates :summary, presence: true, if: -> { state == "published" }
+  validates_length_of :summary, maximum: :summary_limit, allow_nil: true
 
-  def published? = state == "published"
+  def summary_limit = 500
 end
 ```
 
 消息是 Rails 的默认值，来自请求语言区域的捆绑词典：英语为 “can't be blank”、“is too short (minimum is 3 characters)”、“is the wrong length (should be 5 characters)”、“is not included in the list”、“is reserved”、“is invalid”、“is not a number”、“must be an integer”、“must be greater than or equal to 0”、“has already been taken”，日语为 “を入力してください” 等。上限为 1 时显示 “1 character”。`message:` 可在行上或规则的 Hash 中替换消息；`config/locales/` 也可以为所有模型或某一个模型替换它们（[模型和验证消息](i18n.md#models-and-validation-messages)）。`errors.full_messages` 用 `Post.human_attribute_name(:title)`（“Title”；`author_id` 为 “Author”）称呼每个属性，`:base` 上的消息单独写出。
 
-- `length` 接受 `minimum`、`maximum`、`is` 和 `in`（Integer 的 Range）。
-- `inclusion` 和 `exclusion` 接受 Array 或 Integer 的 Range（其他 Range 会被拒绝：`in: takes a Range of Integers only`）；与 Rails 一样，`1...5` 接受 float 列上的 4.5。
-- `numericality` 先解析 String（`"12"` 通过）；Float 不通过 `only_integer`，与 Rails 相同。
+- `presence` 拒绝空白的值：nil、`""`、空白字符（包括 Unicode 的）、空的 Array 或 Hash，以及 false。必须设置的 boolean 请写 `inclusion: { in: [true, false] }`。
+- `length` 接受 `minimum`、`maximum`、`is` 和 `in`（或 `within`），以及用于消息的 `too_short`、`too_long` 和 `wrong_length`。对 `minimum`、`is` 和 `in` 来说，nil 太短：要放行请加 `allow_nil: true`。
+- `inclusion` 和 `exclusion` 接受 Array 或 Range，元素可以是数字、String、Date 或 Time，Range 的一端也可以是开放的。
+- `format` 接受 `with:` 或 `without:`，并把 nil 当作 `""`。
+- `numericality` 接受 `comparison` 的各种界限、`in:`、`odd:`、`even:` 和 `only_integer:`。它检查的是赋入时的值：`"12"`、`" 3 "` 和 `"1_000"` 是数字，`"abc"` 和 `"12abc"` 不是；即使是 integer 列，`3.7` 也不是整数。
+- 规则有简写，如 `length: 2..5`、`inclusion: %w[a b]`、`format: /x/`，也有旧写法 `validates_presence_of :title`、`validates_length_of` 等。`validates!` 就是带 `strict: true` 的 `validates`。
+- 列表、界限、模式和 `message:` 都可以是指明方法的 Symbol，或接受记录的 lambda，每次校验时都会询问。这样的 lambda 要在参数上调用记录的方法：`in: ->(event) { event.kinds }`。
+- `if:`、`unless:`、`on:`、`message:`、`strict:`、`allow_nil:` 和 `allow_blank:` 可以写在行上，也可以写在某一条规则的 Hash 中，只对该规则有效。
 - `uniqueness` 向数据库查询是否有另一行具有该值（`case_sensitive: false` 时为 `LOWER(col) = LOWER(?)`，nil 时为 `IS NULL`），并按 `scope:` 限定范围。不能用于加密列。同时到来的两个请求可能都通过，所以还要加上唯一索引：`add_index "posts", ["title"], unique: true`。
 - `allow_nil:` 和 `allow_blank:` 对其所在行的每条规则（包括 `presence`）跳过 nil 或空白值；`on: :create` 或 `on: :update` 只对新记录或已保存的记录运行该行（其他上下文见下文）。
-- 未知选项或类型不对的值会在模型加载时抛出 `ArgumentError`。
+- 未知选项或类型不对的值会在模型加载时抛出 `ArgumentError`。不提供 `uniqueness: { conditions: }`；uniqueness 的 `scope:` 写列名，而不是关联名。
 
 ### 确认、接受、为空与比较
 
 ```ruby
-class Signup
+class Signup < ApplicationRecord
   validates :email, confirmation: true
   validates :terms_of_service, acceptance: true
   validates :spam_trap, absence: true
@@ -594,14 +671,14 @@ end
 - `confirmation` 把值与 `email_confirmation` 比较，不一致时在 `email_confirmation` 上加「doesn't match Email」。确认字段为 nil 时不检查，因此只有提交该字段的表单才会检查；`case_sensitive: false` 忽略大小写。
 - `acceptance` 接受 `"1"` 和 `true`（`accept:` 替换这个列表），除非给出 `allow_nil: false`，否则跳过 nil：「must be accepted」。
 - `absence` 拒绝 `presence` 会接受的任何值：「must be blank」。
-- `comparison` 接受 `greater_than`、`greater_than_or_equal_to`、`equal_to`、`less_than`、`less_than_or_equal_to` 和 `other_than`，每个都取另一个属性（Symbol）或字面值（数字、String、Date 或 Time）：「must be greater than 2026-01-10」。空白值得到「can't be blank」，无法比较的两个值（Date 与 nil）得到 Ruby 的「comparison of Date with nil failed」，与 Rails 相同。
+- `comparison` 接受 `greater_than`、`greater_than_or_equal_to`、`equal_to`、`less_than`、`less_than_or_equal_to` 和 `other_than`，每个都取另一个属性或方法（Symbol）、一个 lambda，或字面值（数字、String、Date 或 Time）：「must be greater than 2026-01-10」。空白值得到「can't be blank」，无法比较的两个值（Date 与 nil）得到 Ruby 的「comparison of Date with nil failed」，与 Rails 相同。
 
-Rails 在程序运行时定义 `email_confirmation`，以及不是列时的 `terms_of_service`。在这里，除非表中有该列或模型文件定义了读取方法，`spin run gen` 会为它们写出 `attr_accessor`（String 或 nil，可通过 `read_attribute`、`write_attribute` 和 `Signup.new(params)` 访问）。与 gen 读取的其他声明一样，修改这类行后请重新运行它。`comparison` 不能接受 lambda，原因与 `if:` 相同。
+Rails 在程序运行时定义 `email_confirmation`，以及不是列时的 `terms_of_service`。在这里，除非表中有该列或模型文件定义了读取方法，`spin run gen` 会为它们写出 `attr_accessor`（String 或 nil，可通过 `read_attribute`、`write_attribute` 和 `Signup.new(params)` 访问）。与 gen 读取的其他声明一样，修改这类行后请重新运行它。
 
 ### 校验上下文与 strict 规则
 
 ```ruby
-class User
+class User < ApplicationRecord
   validates :nickname, presence: true, on: :account_setup
   validates :age, comparison: { greater_than: 12 }, on: [:create, :account_setup]
   validates :name, presence: true, strict: true
@@ -614,13 +691,18 @@ user.validate!                     # raises Cybertrain::RecordInvalid
 user.save(context: :account_setup)
 ```
 
-不带上下文的 `valid?` 对新记录以 `:create`、对已保存的记录以 `:update` 校验。按名字传入的上下文会运行没有 `on:` 的规则和列出它的规则，并跳过 `:create` 与 `:update` 的规则，与 Rails 相同。`on:` 在 `validates` 和 `validate` 行上都接受一个上下文或它们的 Array。`strict: true` 的规则不把消息加入 `errors`，而是以完整消息（「Name can't be blank」）抛出 `Cybertrain::StrictValidationFailed`；它只接受 `true`，不接受异常类。
+不带上下文的 `valid?` 对新记录以 `:create`、对已保存的记录以 `:update` 校验。按名字传入的上下文会运行没有 `on:` 的规则和列出它的规则，并跳过 `:create` 与 `:update` 的规则，与 Rails 相同。`on:` 和 `except_on:` 在 `validates` 和 `validate` 行上都接受一个上下文或它们的 Array；`validation_context` 返回正在运行的上下文。`valid?` 本身只接受一个上下文，遇到 Array 会抛出 `ArgumentError`，而 Rails 接受它。`strict: true` 的规则不把消息加入 `errors`，而是以完整消息（「Name can't be blank」）抛出 `Cybertrain::StrictValidationFailed`；它只接受 `true`，不接受异常类。
 
 ### 自定义校验与条件
 
 ```ruby
-class Booking
-  validate :ends_after_start, on: :update, unless: :imported?
+class Booking < ApplicationRecord
+  validate :ends_after_start, on: :update, unless: [:imported?, -> { ends_on.nil? }]
+  validate do
+    errors.add(:base, :invalid) if title == "bad"
+  end
+
+  private
 
   def ends_after_start
     errors.add(:ends_on, "must be after the start") if ends_on < starts_on
@@ -630,13 +712,15 @@ class Booking
 end
 ```
 
-`validate :method` 行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:`（两种行都可用）接受一个 Symbol，指向模型的方法、列或关联；生成器不使用 `send`，而是写出调用它的 `case` 表，并拒绝不属于这三者的名字。lambda、`:if => :x` 和 `"if": :x` 会让生成器停下，并提示改为指定方法名；模型文件中未定义的 `validate` 名字也一样。
+`validate` 接受方法名（私有方法也可以）或一个块，这些行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:` 接受 Symbol、lambda 或两者组成的 Array。Symbol 指向模型的方法、列、关联或谓词：boolean 列的 `published?`，或其他列的 `title?`（title 不为空白时为 true）。boolean 列总有谓词；其他列的谓词只在某个回调或校验用到它的名字时才有。没有任何东西回应的名字会被 gen 拒绝。
+
+`errors.add` 接受消息或字典的键：`errors.add(:title, :too_short, count: 3)`。没有 `errors.details`。
 
 ### 自定义校验器
 
 ```ruby
 # app/validators/goodness_validator.rb
-class GoodnessValidator < Cybertrain::RecordValidator
+class GoodnessValidator < ActiveModel::Validator
   def validate(record)
     if options[:fields].any? { |f| record.read_attribute(f) == "Evil" }
       record.errors.add(:base, "This person is evil")
@@ -645,13 +729,13 @@ class GoodnessValidator < Cybertrain::RecordValidator
 end
 
 # app/validators/email_validator.rb
-class EmailValidator < Cybertrain::EachValidator
+class EmailValidator < ActiveModel::EachValidator
   def validate_each(record, attribute, value)
     record.errors.add(attribute, options[:message] || "is not an email") unless value.to_s.include?("@")
   end
 end
 
-class Person
+class Person < ApplicationRecord
   validates_with GoodnessValidator, fields: [:first_name, :last_name]
   validates :email, presence: true, email: true
   validates_each :first_name, :last_name do |record, attr, value|
@@ -661,11 +745,55 @@ class Person
 end
 ```
 
-`Cybertrain::RecordValidator` 和 `Cybertrain::EachValidator` 对应 Rails 的 `ActiveModel::Validator` 和 `ActiveModel::EachValidator`（`Cybertrain::Validator` 这个名字已被内置规则占用）。Rails 在程序运行时按名字查找类；在这里由 gen 读取 `validates_with` 行以及 `validates` 行中不是内置规则的键（`email:` 指 `EmailValidator`），并把调用写进生成的模型：`EmailValidator.new({ attributes: [:email] }).validate(self)`。选项按原样复制，因此必须是字面量；与 Rails 相同，Array 或 Range 值作为 `in:`，其他值作为 `with:`。若 `app/validators` 和 `app/models` 中没有文件定义该类，gen 会停下；`app/validators` 在模型之前加载。这些行上的 `on:`、`if:` 和 `unless:` 与 `validate` 行上的作用相同，`allow_nil:`、`allow_blank:` 和 `strict:` 会传入校验器的选项。
+`Cybertrain::RecordValidator` 和 `Cybertrain::EachValidator` 是 0.7 之前的名字，指的是同样的两个类。Rails 在程序运行时按名字查找类；在这里由 gen 读取 `validates_with` 行以及 `validates` 行中不是内置规则的键（`email:` 指 `EmailValidator`），并把调用写进生成的模型：`EmailValidator.new({ attributes: [:email] }).validate(self)`。选项按原样复制，因此必须是字面量；与 Rails 相同，Array 或 Range 值作为 `in:`，其他值作为 `with:`。若 `app/validators` 和 `app/models` 中没有文件定义该类，gen 会停下；`app/validators` 在模型之前加载。这些行上的 `on:`、`if:` 和 `unless:` 与 `validate` 行上的作用相同，`allow_nil:`、`allow_blank:` 和 `strict:` 会传入校验器的选项。
 
-`validates_each` 接受 `allow_nil:`、`allow_blank:`、`on:`、`if:` 和 `unless:`，并在声明的位置与 `validates` 规则一起运行。在 Spinel 下，其块中的 `record` 被类型化为普通模型：请通过 `value` 或 `record.read_attribute` 读取值，而不要用模型自己的读取方法。`validates_associated` 在关联的某条记录（`has_many` 则为每一条）无效时，给该关联加上「is invalid」。
+`validates_each` 接受 `allow_nil:`、`allow_blank:`、`on:`、`if:` 和 `unless:`，并在声明的位置与 `validates` 规则一起运行。`validates_associated` 在关联的某条记录（`has_many` 则为每一条）无效时，给该关联加上「is invalid」。
 
 顺序与 Rails 不同。Rails 按声明顺序运行所有校验；这里先运行 `validates` 规则和 `validates_each` 块，然后是 `validate` 方法、`validates_with` 类、校验器键和 `validates_associated` 检查，每组内部按声明顺序。
+
+## 回调
+
+```ruby
+class Article < ApplicationRecord
+  before_validation :strip_title
+  before_save :set_slug, if: :title_changed?
+  before_save { self.summary ||= title }
+  around_update :note_time, unless: -> { views.zero? }
+  before_destroy :keep_published
+  after_create_commit -> { NotifyEditorsJob.perform_later({ "id" => id }) }
+
+  private
+
+  def strip_title
+    self.title = title.to_s.strip
+  end
+
+  def set_slug
+    self.slug = title.downcase.tr(" ", "-")
+  end
+
+  def note_time
+    started = Cybertrain::Clock.monotonic
+    yield
+    Cybertrain.logger.info("#{Cybertrain::Clock.monotonic - started} s")
+  end
+
+  def keep_published
+    throw :abort if state == "published"
+  end
+end
+```
+
+回调就是 Rails 的回调，并按 Rails 的顺序运行：`save`、`create`、`update` 和 `destroy` 的 `before_`、`around_` 和 `after_`；`before_validation` 和 `after_validation`；`after_touch`、`after_find` 和 `after_initialize`；以及[事务](#transaction-callbacks)的回调。`skip_callback` 去掉 concern 或上层类的某个回调。
+
+- 回调接受方法名（私有方法也可以）、块、lambda，或带有与回调同名方法的对象。选项是 `if:`、`unless:`、`prepend:`，校验和事务的回调还有 `on:`。
+- 没有参数的块以记录自身的身份运行。带一个参数的块，如 `before_save { |article| article.normalize }`，会得到记录。其中没有接收者的名字属于类，与 Rails 相同：记录和类都没有的名字会被 gen 拒绝，并要求写成 `article.x` 或 `Article.x`。
+- `before_` 回调中的 `throw :abort` 会停止写入：`save` 返回 false，`save!` 抛出 `Cybertrain::RecordNotSaved`；`destroy` 返回 false，`destroy!` 抛出 `Cybertrain::RecordNotDestroyed`。`dependent: :destroy` 的子记录停止自己的 `destroy` 时，父记录也会保留。
+- 在保存、校验、touch 或 destroy 上有回调的模型，会在事务中执行这些操作；已有打开的事务时就在其中执行。所以 `after_save` 中的异常会撤销写入。在 SQLite 上，回调运行期间一直持有写锁，因此请把 HTTP 调用这样的慢操作交给任务。
+- concern 的回调在其 `include` 行的位置运行。
+- 模型中没有任何东西回应的名字会被 gen 拒绝，所以写错的回调在构建之前就能发现。
+
+与 Rails 的不同：被回调停止的 `save` 返回 false，而 Rails 在某些情况下返回 nil；回调对象在每次调用时重新创建；`dependent:` 的子记录在所有 `before_destroy` 之后处理，与行的顺序无关。不提供 `set_callback`、`define_model_callbacks`，也不能用常量中的名字列表（`before_save(*NAMES)`）。
 
 ## 变更追踪（dirty tracking）
 
@@ -684,9 +812,9 @@ end
 整条记录有：`changed?`、`has_changes_to_save?`、`changed`（列名，按 schema 顺序）、`changed_attribute_names_to_save`、`attribute_changed?(:title)`、`will_save_change_to_attribute?(:title)`、`saved_changes?`、`saved_change_to_attribute?(:title)`、`attribute_previously_changed?(:title)`、`changes`、`changes_to_save`、`saved_changes`、`previous_changes`、`restore_attributes`、`clear_changes_information` 和 `changes_applied`。`changes` 等把列名映射到 `[修改前, 修改后]`，每个值的类型与读取器返回的相同（Time、true 或 false、json 列的 Hash、enum 的标签）。
 
 ```ruby
-class Post
-  before_save { |post| post.slug = post.title.downcase if post.title_changed? }
-  after_save { |post| NotifyEditorsJob.perform_later({ "id" => post.id }) if post.saved_change_to_status? }
+class Post < ApplicationRecord
+  before_save -> { self.slug = title.downcase }, if: :title_changed?
+  after_save -> { NotifyEditorsJob.perform_later({ "id" => id }) }, if: :saved_change_to_status?
 end
 ```
 
@@ -706,7 +834,7 @@ end
 
 ```ruby
 # app/models/account.rb
-class Account
+class Account < ApplicationRecord
   encrypts :api_key
 end
 ```
@@ -748,7 +876,7 @@ end
 
 ```ruby
 # app/models/api_key.rb
-class ApiKey
+class ApiKey < ApplicationRecord
   has_secure_token
   has_secure_token :invite_code, length: 36
 end
@@ -764,11 +892,11 @@ end
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_secure_password
 
-  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
-    user.email_address
+  generates_token_for :email_confirmation, expires_in: 24.hours do
+    email_address
   end
 end
 ```
@@ -782,9 +910,9 @@ end
 - `user.password_reset_token` 和 `User.find_by_password_reset_token(token)` 的令牌在 15 分钟内、且密码未更改时有效。`reset_token: false` 会省去它们。
 - `has_secure_password :pin` 使用 `pin_digest`，提供 `authenticate_pin`，不提供 `authenticate_by` 和重置令牌。
 
-这一声明要写在一行内，选项用字面量。模型文件中的同名方法会取代生成的方法。
+选项用字面量书写。模型文件中的同名方法会取代生成的方法。
 
-`generates_token_for` 声明一种签名令牌。`user.generate_token_for(:email_confirmation)` 生成一个可以安全放进 URL 的令牌，`User.find_by_token_for(:email_confirmation, token)` 返回对应的记录；令牌错误、已过期，或块返回的值在此之后已改变时返回 nil。`find_by_token_for!` 则抛出 `Cybertrain::InvalidToken`。块以记录为参数，而 Rails 以记录自身的身份执行它。令牌用 `CYBERTRAIN_SECRET_KEY_BASE` 签名，所以 Rails 生成的令牌在这里无效。
+`generates_token_for` 声明一种签名令牌。`user.generate_token_for(:email_confirmation)` 生成一个可以安全放进 URL 的令牌，`User.find_by_token_for(:email_confirmation, token)` 返回对应的记录；令牌错误、已过期，或块返回的值在此之后已改变时返回 nil。`find_by_token_for!` 则抛出 `Cybertrain::InvalidToken`。块以记录自身的身份运行，或以记录为参数。令牌用 `CYBERTRAIN_SECRET_KEY_BASE` 签名，所以 Rails 生成的令牌在这里无效。
 
 `cybertrain generate authentication` 会把同样的方法写进应用自己的 `User`（[认证](authentication.md)）。
 
@@ -792,9 +920,10 @@ end
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   enum :role, %i[member administrator bot], default: :member
   enum :status, { draft: 0, published: 5 }, prefix: true
+  enum :theme, %w[light dark].index_by(&:itself), default: "light", suffix: true
 end
 
 user = User.new(role: :administrator)
@@ -822,20 +951,27 @@ Symbol 或 String 形式的标签，或存储的值；空值（nil、false、"" 
 `prefix: :as` 生成 `as_bug?`）、`scopes: false`、`instance_methods: false`、
 新记录的 `default: :label`，以及 `validate: true`（或
 `validate: { allow_nil: true }`）：有了它，不是标签的值会保留下来并使记录无效
-（“不包含在列表中”），而不是抛出异常。这一行和 `scope` 一样按文本读取：一行，
-标签和选项都写成字面量。Rails 8 移除的关键字形式 `enum role: [...]` 会被拒绝；
-生成的方法会与列、关联、作用域、模型定义的方法或查询方法同名的枚举也会被拒绝：
-请给它加前缀或后缀。
+（“不包含在列表中”），而不是抛出异常。较旧的写法 `enum role: [...]` 和
+`enum :role, member: 0, bot: 1` 也能读取。
+
+gen 把标签当作文本读取。标签是字面量，或是只设置过一次、值为字面量的常量：
+设置两次、在分支中设置或就地修改的常量会被拒绝。用 lambda 作 `default:` 也会被
+拒绝；生成的方法会与列、关联、作用域、模型定义的方法或查询方法同名的枚举同样
+如此：请给它加前缀或后缀。
 
 ## 值的规范化、声明的属性与存储
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   normalizes :email, with: -> email { email.strip.downcase }
   normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
   attribute :remember_me, :boolean, default: false
+  attribute :invited_on, :date, default: -> { Date.today }
   store_accessor :settings, :theme, :locale
+  store_accessor :settings, :color, prefix: true
+  alias_attribute :login, :email
+  attr_readonly :email
 end
 
 user = User.new(email: " Ada@Example.COM ")
@@ -844,6 +980,8 @@ User.find_by(email: "ADA@example.com")     # 与 writer 一样先规范化再查
 User.normalize_value_for(:email, " X@Y ")  # => "x@y"
 user.remember_me                           # => false，不保存
 user.theme = "dark"                        # 写入 settings["theme"]
+user.settings_color = "red"                # writes settings["color"]
+User.find_by(login: "ada@example.com")     # the email column
 ```
 
 每次写入属性时都会运行 `normalizes` 的 lambda：writer、`new`、`update`、
@@ -853,20 +991,28 @@ lambda。lambda 收到的值已按列的类型转换。目标可以是列，也�
 `attribute`；json、binary、加密列以及对同一名称重复声明都会被拒绝。
 
 `attribute :name, :type, default:` 声明一个不是列的值：类型为 `:string`、
-`:integer`、`:float`、`:decimal`、`:boolean`、`:date` 或 `:datetime`，
-按同类型的列转换，default 写字面量。它有 reader 和 writer，`new`、
-`update`、`read_attribute`、`write_attribute` 和表单参数都接受它，模板也能
-读取。它从不保存，所以从数据库读出的记录会回到 default。
+`:integer`、`:float`、`:decimal`、`:boolean`、`:date`、`:datetime` 或
+`:json`，按同类型的列转换；不写类型时可以存放任何值。它有 reader 和 writer，
+`new`、`update`、`read_attribute`、`write_attribute` 和表单参数都接受它，
+模板也能读取。它从不保存，所以从数据库读出或重新加载的记录会回到 default。
+如果写的是列名，`attribute` 就给该列一个 default。default 可以是字面量，也可以
+是为每条新记录调用的 lambda。
 
 `store_accessor :settings, :theme` 读写 json 列中的键（存储的 Hash 的键是
-String）。写入时会复制 Hash，因此 `settings_changed?` 为 true，`save`
-会写入该列。
+String）。`prefix:` 和 `suffix:` 把列名或一个单词加到方法名上。写入时会复制
+Hash，因此 `settings_changed?` 为 true，`save` 会写入该列。
 
-这些行与 `scope` 一样按文本读取：每个声明一行，选项为字面量。与 Rails 的
-差异：`attribute` 只接受上述类型，不能覆盖列的类型；声明的属性没有 dirty
-tracking（`remember_me_changed?`）；没有 `store`（由模型序列化的 text 列）
-以及 `store_accessor` 的 `prefix:` / `suffix:`，请使用 json 列。
-`normalizes` 不会作用于从数据库读出的值（与 Rails 相同），要规范化已保存的
+`alias_attribute :login, :email` 给属性第二个名字，可用于 reader、writer、谓词、
+dirty tracking 的方法、查询、`update` 和 `validates`。`insert_all` 和
+`upsert_all` 只接受列名。
+
+`attr_readonly :email` 让新记录可以设置该属性；在已保存的记录上赋值会抛出
+`Cybertrain::ReadonlyAttributeError`。
+
+与 Rails 的差异：`attribute` 只接受上述类型，不能用自己的类型，也不能改变列的
+类型；声明的、不是列的属性不在 `changed` 之中；没有 `store`（由模型序列化的
+text 列），请使用 json 列。一个名称只由一行 `normalizes` 规范化，第二行会被 gen
+拒绝。`normalizes` 不会作用于从数据库读出的值（与 Rails 相同），要规范化已保存的
 行，请在数据步骤中使用 `User.normalize_value_for`。
 
 ## 分页
@@ -988,10 +1134,16 @@ end
 `after_commit` 在写入记录的事务 COMMIT 之后运行，此时其他连接、任务或广播才能看到这一行：
 
 ```ruby
-class Message
-  after_create_commit { |message| BroadcastMessageJob.perform_later({ "id" => message.id }) }
-  after_commit(on: [:update, :destroy]) { |message| Cybertrain.logger.info("message #{message.id} changed") }
-  after_rollback { |message| Cybertrain.logger.warn("message not saved: #{message.body}") }
+class Message < ApplicationRecord
+  after_create_commit :broadcast_later, unless: :draft?
+  after_commit(on: [:update, :destroy]) { Cybertrain.logger.info("message #{id} changed") }
+  after_rollback { Cybertrain.logger.warn("message not saved: #{body}") }
+
+  private
+
+  def broadcast_later
+    BroadcastMessageJob.perform_later({ "id" => id })
+  end
 end
 ```
 
@@ -1001,8 +1153,9 @@ end
 | `after_create_commit`、`after_update_commit`、`after_destroy_commit` | COMMIT 之后，仅限该操作 |
 | `after_save_commit` | create 或 update 的 COMMIT 之后 |
 | `after_rollback(on: ...)` | ROLLBACK 之后 |
+| `before_commit(on: ...)` | COMMIT 之前，在事务之内 |
 
-在 `Model.transaction` 中，块写入的每条记录的回调都在最外层 `COMMIT`（或 `ROLLBACK`）之后运行，按记录首次写入的顺序，每条记录内按声明顺序。在事务中先创建后更新的记录运行 create 回调，被删除的记录运行 destroy 回调，通过两个实例保存的同一行只在最后保存的实例上运行一次。回调中可以读取 dirty tracking 的已保存变更（`saved_change_to_body?`）。声明了这些回调的模型在没有打开的事务时，会在自己的事务中保存（Rails 对所有模型都这样做），因此 `after_save` 抛出异常会回滚其写入；没有声明任何回调的模型保存时不发送 `BEGIN`。回滚之后，记录回到事务之前的状态：create 重新成为新记录（没有 id，变更待保存），update 的变更重新待保存，destroy 的记录仍为已持久化。与 Rails 相同，`update_columns`、`update_all` 和 `delete_all` 不运行回调。
+在 `Model.transaction` 中，块写入的每条记录的回调都在最外层 `COMMIT`（或 `ROLLBACK`）之后运行，按记录首次写入的顺序，每条记录内按声明顺序。在事务中先创建后更新的记录运行 create 回调，被删除的记录运行 destroy 回调，通过两个实例保存的同一行只在最后保存的实例上运行一次。回调中可以读取 dirty tracking 的已保存变更（`saved_change_to_body?`）。没有回调的模型保存时不发送 `BEGIN`。回滚之后，记录回到事务之前的状态：create 重新成为新记录（没有 id，变更待保存），update 的变更重新待保存，destroy 的记录仍为已持久化。与 Rails 相同，`update_columns`、`update_all` 和 `delete_all` 不运行回调。
 
 与 Rails 的不同：
 
@@ -1010,7 +1163,7 @@ end
 - 验证失败的 `save` 不运行 `after_rollback`（它没有写入任何内容）。
 - 只有用 `transaction` 打开的事务才会运行它们：在 `c.begin!` 和 `c.commit!` 之间的保存不运行任何回调。
 - 回滚之后，在事务中保存过多次的记录只有最后一次保存的变更重新待保存。
-- 没有 `before_commit`、`if:` / `unless:`、以 Symbol 指定方法，也没有事务本身的回调（`ActiveRecord.after_all_transactions_commit`）。
+- 没有事务本身的回调（`ActiveRecord.after_all_transactions_commit`）。
 
 ## 列名
 

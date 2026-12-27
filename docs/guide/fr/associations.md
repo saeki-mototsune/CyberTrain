@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
+source_sha256: 0257069116726b72082edf3483f20a83130d0558a08439dd5771e2653c98cef4
 ---
 # Associations et héritage
 
@@ -15,13 +15,13 @@ des options&nbsp;:
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
   has_many :comments, dependent: :destroy
   has_one :cover, class_name: "Image", foreign_key: :article_id
 end
 
 # app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :article
   belongs_to :author, class_name: "User", optional: true, counter_cache: true
 end
@@ -66,8 +66,8 @@ end
 - Les options sont des littéraux&nbsp;: `class_name:` (une String ou un
   Symbol), `foreign_key:`, `dependent:` (`has_many` et `has_one` ; pour un seul DELETE, un `has_one`
   prend le `:delete` de Rails comme `:delete_all`),
-  `optional:` et `counter_cache:` (`belongs_to`). Chaque macro est seule sur
-  sa ligne, au niveau de la classe (un commentaire peut suivre)&nbsp;; un
+  `optional:` et `counter_cache:` (`belongs_to`). Une déclaration peut prendre
+  plusieurs lignes et se trouver dans un bloc `with_options`&nbsp;; un
   modèle, une colonne ou une option qui n’existe pas arrête le générateur
   avec le fichier et la ligne.
 - Non disponibles&nbsp;: une lambda de
@@ -78,7 +78,7 @@ end
 
 ```ruby
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :taggings
   has_many :tags, through: :taggings
   has_many :labels, through: :taggings, source: :tag
@@ -138,7 +138,9 @@ source `has_many` ne fait que lire (`docs/design.md` D152).
 
 `dependent:` s’exécute dans `destroy`, avant le DELETE du parent et dans la
 même transaction&nbsp;: `:destroy` charge chaque enfant et le détruit (ses
-callbacks et son propre `dependent:` s’exécutent), `:delete_all` exécute un
+callbacks et son propre `dependent:` s’exécutent&nbsp;; un enfant dont le
+`before_destroy` fait `throw :abort` garde aussi le parent, et `destroy` répond
+false), `:delete_all` exécute un
 seul DELETE, `:nullify` un seul UPDATE qui met la clé à NULL. `on_delete:`
 sur la clé étrangère ([Index et clés étrangères](models.md#indexes-and-foreign-keys))
 laisse SQLite le faire, quel que soit celui qui supprime la ligne. Utilisez
@@ -171,17 +173,17 @@ create_table "comments" do |t|
 end
 
 # app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :commentable, polymorphic: true
 end
 
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :comments, as: :commentable, dependent: :destroy
 end
 
 # app/models/photo.rb
-class Photo
+class Photo < ApplicationRecord
   has_one :comment, as: :commentable
 end
 ```
@@ -242,12 +244,12 @@ create_table "entries" do |t|
 end
 
 # app/models/entry.rb
-class Entry
+class Entry < ApplicationRecord
   delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
 end
 
 # app/models/message.rb
-class Message
+class Message < ApplicationRecord
   has_one :entry, as: :entryable
 end
 ```
@@ -342,7 +344,7 @@ s’imbrique comme les autres, à deux requêtes pour son niveau.
 
 ```ruby
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :comments
   has_one :summary
   accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
@@ -367,7 +369,7 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` et `post.update(post_params)` prennent `comments_attributes` tel que le formulaire l'envoie (`{"0" => {...}, "1" => {...}}`, dans l'ordre des clés) ou comme un Array de Hash. Une entrée sans `id` crée un nouveau commentaire ; une entrée avec un `id` met à jour ce commentaire, qui doit appartenir à ce billet (sinon `Cybertrain::RecordNotFound` : `Couldn't find Comment with ID=7 for Post with ID=3`) ; avec `allow_destroy: true`, un `_destroy` vrai le supprime. `reject_if: :all_blank` ignore une nouvelle entrée dont toutes les valeurs sont vides. Le `valid?` du billet valide les enfants et recopie leurs erreurs sous `comments.body` (message complet `Comments body can't be blank`) ; `save` écrit le billet et ses enfants dans une seule transaction, met la clé de chaque enfant à l'id du billet et, en cas d'échec, laisse un nouveau billet nouveau. Pour un `has_one`, une nouvelle entrée remplace l'enfant actuel, dont la clé passe à NULL si la colonne l'autorise et qui est supprimé sinon ; `update_only: true` met plutôt à jour l'enfant actuel sur place.
+`Post.new(post_params)` et `post.update(post_params)` prennent `comments_attributes` tel que le formulaire l'envoie (`{"0" => {...}, "1" => {...}}`, dans l'ordre des clés) ou comme un Array de Hash. Une entrée sans `id` crée un nouveau commentaire ; une entrée avec un `id` met à jour ce commentaire, qui doit appartenir à ce billet (sinon `Cybertrain::RecordNotFound` : `Couldn't find Comment with ID=7 for Post with ID=3`) ; avec `allow_destroy: true`, un `_destroy` vrai le supprime. `reject_if: :all_blank` ignore une nouvelle entrée dont toutes les valeurs sont vides. Le `valid?` du billet valide les enfants et recopie leurs erreurs sous `comments.body` (message complet `Comments body can't be blank`) ; `save` écrit le billet et ses enfants dans une seule transaction, met la clé de chaque enfant à l'id du billet et, en cas d'échec, laisse un nouveau billet nouveau. Quand un `before_destroy` arrête la suppression d'un commentaire marqué `_destroy`, l'enregistrement lève `Cybertrain::RecordNotDestroyed` et n'écrit rien ; pour un enfant `has_one`, l'arrêt est ignoré et l'enfant reste, comme dans Rails. Pour un `has_one`, une nouvelle entrée remplace l'enfant actuel, dont la clé passe à NULL si la colonne l'autorise et qui est supprimé sinon ; `update_only: true` met plutôt à jour l'enfant actuel sur place.
 
 `permit` accepte la forme indexée, chaque entrée selon la liste donnée. `f.fields_for :comments` répète son bloc pour chaque commentaire (ceux en cours d'affectation, sinon ceux enregistrés ; ou les enregistrements passés en second argument), nomme les champs `post[comments_attributes][0][body]` et ajoute un champ caché `id` pour un enregistrement sauvegardé.
 
@@ -387,7 +389,7 @@ create_table "users" do |t|
 end
 
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_many :notes
   validates :name, presence: true
 end
@@ -395,7 +397,7 @@ end
 # app/models/admin.rb
 class Admin < User
   scope :named, ->(name) { where(name: name) }
-  before_save { |admin| admin.name = admin.name.strip }
+  before_save { self.name = name.strip }
 
   def can_moderate? = true
 end
@@ -428,22 +430,22 @@ user.can_moderate? if user.is_a?(Admin)
   type inconnu).
 - Une sous-classe a les colonnes, associations, portées, validations et
   callbacks des classes au-dessus d'elle. Dans son propre fichier, elle
-  peut ajouter des portées, des callbacks, des règles `validates` sans
-  `if:` / `unless:`, `validates_each` et des méthodes ; les callbacks
-  exécutent d'abord ceux du modèle de la table, puis ceux de chaque
-  sous-classe jusqu'à la classe de l'enregistrement, et les validations
-  de même. Une méthode que lit un gabarit ou `as_json(methods:)` peut être
-  propre à la sous-classe.
+  peut ajouter des méthodes, des portées, des callbacks (`skip_callback`
+  aussi), des validations avec leurs conditions, et les déclarations
+  d'[attributs](models.md#normalizing-values-declared-attributes-and-stores) ;
+  callbacks et validations exécutent d'abord ceux du modèle de la table,
+  puis ceux de chaque sous-classe jusqu'à la classe de l'enregistrement.
+  Une méthode que lit un gabarit ou `as_json(methods:)` peut être propre à
+  la sous-classe.
 - Tout le reste appartient au modèle de la table ; dans une sous-classe,
-  gen refuse les associations, `if:` / `unless:`, `validate`,
-  `validates_with`, `validates_associated`, l'unicité, la confirmation et
-  l'acceptation, `encrypts`, `has_secure_token`, `enum`, les attributs
-  imbriqués, l'API des attributs et `self.locking_column`.
+  gen refuse les associations, l'unicité, la confirmation et
+  l'acceptation, `encrypts`, `has_secure_password`, `has_secure_token`,
+  `enum`, les attributs imbriqués, les fichiers attachés, le texte riche et
+  `self.locking_column`.
 - `model_name` est le nom de la sous-classe, donc `dom_id` et `cache_key`
   sont ceux de la sous-classe (`admin_3`, `admins/3`), comme dans Rails.
 - Indisponible : une autre colonne que `type` (`inheritance_column`),
-  `becomes`, `sti_name`, les classes abstraites
-  (`self.abstract_class = true`) et une association vers une sous-classe
+  `becomes`, `sti_name` et une association vers une sous-classe
   (`has_many :admins` ; utilisez une portée du modèle de la table). Une
   classe qui a sa propre table ne peut pas être une sous-classe d'un autre
   modèle.

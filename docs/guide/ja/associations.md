@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
+source_sha256: 0257069116726b72082edf3483f20a83130d0558a08439dd5771e2653c98cef4
 ---
 # 関連付けと継承
 
@@ -12,13 +12,13 @@ source_sha256: 9d3faca39803780b7ae8a02f764af0d5f8d979d8312b02c3f71d8eebb9ea1451
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
   has_many :comments, dependent: :destroy
   has_one :cover, class_name: "Image", foreign_key: :article_id
 end
 
 # app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :article
   belongs_to :author, class_name: "User", optional: true, counter_cache: true
 end
@@ -29,14 +29,14 @@ end
 - `has_one` は子を一つ読み（複数あれば id で最初のもの）、なければ nil です。外部キーが作るはずの `has_many` の代わりになります。
 - `belongs_to` は親を読み、外部キーが変わるか `reload` するまで覚えています。Rails と同じく書き込みもできます：`comment.article = article`（と `Comment.new(article: article)`、`create`、`update`）はキーを設定してレコードを覚え、nil はキーを消します。別のモデルのレコードには `ArgumentError` を上げます。親は先に保存してください。Rails と違い、コメントを保存しても親は保存されず、保存前の親の id は 0 で、`optional: true` ならその 0 がそのまま行に保存されます。リクエストから来た属性では、`article` の下のテキストは無視されます。`article_id` を permit してください。条件にもレコードを書けます：`where(article: article)`。記事の Array や記事のリレーションも渡せます（[条件と検索](models.md#conditions-and-finders)）。モデルのファイルに `def article=` があれば、生成されたものに代わります（`docs/design.md` D230）。
 - `optional: true` のない宣言した `belongs_to` は、キーが nil、空、0 の間レコードを無効にするので（`article_id` に「can't be blank」。生成される `validates_foreign_key :article_id`）、データベースが行を拒む前に `save` が false を返します。外部キーだけから来る関連付けはバリデーションを足しません。
-- オプションはリテラルです：`class_name:`（String か Symbol）、`foreign_key:`、`dependent:`（`has_many` と `has_one`。`has_one` は一回の DELETE に Rails と同じ `:delete` も `:delete_all` も使えます）、`optional:` と `counter_cache:`（`belongs_to`）。どのマクロもクラスの直下で一行に単独で書きます（末尾にコメントを付けられます）。存在しないモデル、カラム、オプションはファイルと行を示してジェネレーターを止めます。
+- オプションはリテラルです：`class_name:`（String か Symbol）、`foreign_key:`、`dependent:`（`has_many` と `has_one`。`has_one` は一回の DELETE に Rails と同じ `:delete` も `:delete_all` も使えます）、`optional:` と `counter_cache:`（`belongs_to`）。宣言は複数の行に分けて書け、`with_options` のブロックの中にも置けます。存在しないモデル、カラム、オプションは、ファイルと行を示してジェネレーターを止めます。
 - ないもの：`has_many` のスコープのラムダ（返されたリレーションにつなげてください）、`inverse_of`、`dependent: :restrict_with_error`。
 
 ## through の関連付け
 
 ```ruby
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :taggings
   has_many :tags, through: :taggings
   has_many :labels, through: :taggings, source: :tag
@@ -65,7 +65,7 @@ Rails との違い：`tags=`（レコード）、`clear`、`destroy(record)`、`
 
 ## `dependent:` か `on_delete:` か
 
-`dependent:` は `destroy` の中で、親の DELETE の前に、同じトランザクションで実行されます：`:destroy` は子を一つずつ読み込んで destroy し（そのコールバックと子自身の `dependent:` も実行されます）、`:delete_all` は DELETE を一回、`:nullify` はキーを NULL にする UPDATE を一回実行します。外部キーの `on_delete:`（[インデックスと外部キー](models.md#indexes-and-foreign-keys)）は、誰が行を削除しても SQLite に任せます。子にコールバック、カウンター、自分の子があるときは `dependent: :destroy` を、速さが欲しいときや別のプログラムもデータベースに書くときは `on_delete: :cascade` を使ってください。どちらもなければ、外部キーはまだ子のある親の削除を拒みます。
+`dependent:` は `destroy` の中で、親の DELETE の前に、同じトランザクションで実行されます：`:destroy` は子を一つずつ読み込んで destroy し（そのコールバックと子自身の `dependent:` も実行されます。子の `before_destroy` が `:abort` を throw すると親も残り、`destroy` は false を返します）、`:delete_all` は DELETE を一回、`:nullify` はキーを NULL にする UPDATE を一回実行します。外部キーの `on_delete:`（[インデックスと外部キー](models.md#indexes-and-foreign-keys)）は、誰が行を削除しても SQLite に任せます。子にコールバック、カウンター、自分の子があるときは `dependent: :destroy` を、速さが欲しいときや別のプログラムもデータベースに書くときは `on_delete: :cascade` を使ってください。どちらもなければ、外部キーはまだ子のある親の削除を拒みます。
 
 ## カウンターキャッシュ
 
@@ -84,17 +84,17 @@ create_table "comments" do |t|
 end
 
 # app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :commentable, polymorphic: true
 end
 
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :comments, as: :commentable, dependent: :destroy
 end
 
 # app/models/photo.rb
-class Photo
+class Photo < ApplicationRecord
   has_one :comment, as: :commentable
 end
 ```
@@ -128,12 +128,12 @@ create_table "entries" do |t|
 end
 
 # app/models/entry.rb
-class Entry
+class Entry < ApplicationRecord
   delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
 end
 
 # app/models/message.rb
-class Message
+class Message < ApplicationRecord
   has_one :entry, as: :entryable
 end
 ```
@@ -186,7 +186,7 @@ Comment.preload(article: { author: :profile })             # 四回
 
 ```ruby
 # app/models/post.rb
-class Post
+class Post < ApplicationRecord
   has_many :comments
   has_one :summary
   accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
@@ -211,7 +211,7 @@ end
 <% end %>
 ```
 
-`Post.new(post_params)` と `post.update(post_params)` は、`comments_attributes` をフォームが送る形（`{"0" => {...}, "1" => {...}}`、キーの順）でも Hash の Array でも受け取ります。`id` の無い項目は新しいコメントを作ります。`id` のある項目はそのコメントを更新し、そのコメントはこの投稿のものでなければなりません（そうでなければ `Cybertrain::RecordNotFound` の `Couldn't find Comment with ID=7 for Post with ID=3`）。`allow_destroy: true` なら、`_destroy` が真の項目は削除されます。`reject_if: :all_blank` は値がすべて空の新しい項目を飛ばします。投稿の `valid?` は子を検証し、子のエラーを `comments.body` として写します（全文メッセージは `Comments body can't be blank`）。`save` は投稿と子を一つのトランザクションで書き、各子のキーを投稿の id にし、失敗したときは新しい投稿を新しいままにします。`has_one` では、新しい項目が今の子を置き換えます。古い子はキーのカラムが NULL を許せばキーが NULL になり、許さなければ削除されます。`update_only: true` なら今の子をその場で更新します。
+`Post.new(post_params)` と `post.update(post_params)` は、`comments_attributes` をフォームが送る形（`{"0" => {...}, "1" => {...}}`、キーの順）でも Hash の Array でも受け取ります。`id` の無い項目は新しいコメントを作ります。`id` のある項目はそのコメントを更新し、そのコメントはこの投稿のものでなければなりません（そうでなければ `Cybertrain::RecordNotFound` の `Couldn't find Comment with ID=7 for Post with ID=3`）。`allow_destroy: true` なら、`_destroy` が真の項目は削除されます。`reject_if: :all_blank` は値がすべて空の新しい項目を飛ばします。投稿の `valid?` は子を検証し、子のエラーを `comments.body` として写します（全文メッセージは `Comments body can't be blank`）。`save` は投稿と子を一つのトランザクションで書き、各子のキーを投稿の id にし、失敗したときは新しい投稿を新しいままにします。`_destroy` を付けたコメントの `before_destroy` が削除を止めると、save は `Cybertrain::RecordNotDestroyed` を出し、何も書きません。`has_one` の子ではそれを見過ごし、子は残ります（Rails と同じ）。`has_one` では、新しい項目が今の子を置き換えます。古い子はキーのカラムが NULL を許せばキーが NULL になり、許さなければ削除されます。`update_only: true` なら今の子をその場で更新します。
 
 `permit` は番号付きの形を受け取り、各項目を与えたリストで許可します。`f.fields_for :comments` はコメントごとにブロックを繰り返し（代入中のもの、無ければ保存済みのもの、または第二引数に渡したレコード）、フィールドを `post[comments_attributes][0][body]` と名付け、保存済みのものには隠し `id` フィールドを足します。
 
@@ -229,7 +229,7 @@ create_table "users" do |t|
 end
 
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_many :notes
   validates :name, presence: true
 end
@@ -237,7 +237,7 @@ end
 # app/models/admin.rb
 class Admin < User
   scope :named, ->(name) { where(name: name) }
-  before_save { |admin| admin.name = admin.name.strip }
+  before_save { self.name = name.strip }
 
   def can_moderate? = true
 end
@@ -257,7 +257,7 @@ user.can_moderate? if user.is_a?(Admin)
 
 - テーブルのモデルは、テーブルの名前から決まるクラス（`users` -> `User`）です。gen は各サブクラスとその Relation を、テーブルのモデルの `gen/models` のファイルに書きます。テーブルには `type` という文字列カラムが要り、サブクラスの新しいレコードはそこに自分のクラス名を持って始まります。サブクラスに対する `insert`、`upsert`、`insert_all`、`upsert_all` の行も、`type` を書かなければ同じです。テーブルのモデルは nil のままにします。
 - サブクラスのクエリは、自分の名前と子孫の名前に一致します（`Admin` は `SuperAdmin` の行も読みます）。テーブルのモデルのクエリは、各行を `type` が名指すクラスとして読みます。どのサブクラスにもない型と nil は、テーブルのモデルとして読みます（Rails は未知の型に `ActiveRecord::SubclassNotFound` を上げます）。
-- サブクラスは、上のクラスのカラム、関連、スコープ、バリデーション、コールバックを持ちます。自分のファイルでは、スコープ、コールバック、`if:` / `unless:` のない `validates`、`validates_each`、メソッドを足せます。コールバックはテーブルのモデルのものを先に、続いてレコードのクラスまでの各サブクラスのものを実行し、バリデーションも同じ順です。テンプレートや `as_json(methods:)` が読むメソッドは、サブクラス自身のものでも構いません。
-- それ以外はテーブルのモデルに書きます。サブクラスでは、関連、`if:` / `unless:`、`validate`、`validates_with`、`validates_associated`、一意性、確認と同意、`encrypts`、`has_secure_token`、`enum`、ネストした属性、属性 API、`self.locking_column` を gen が拒みます。
+- サブクラスは、上のクラスのカラム、関連、スコープ、バリデーション、コールバックを持ちます。自分のファイルでは、メソッド、スコープ、コールバック（`skip_callback` も）、条件付きのものも含むバリデーション、[属性](models.md#normalizing-values-declared-attributes-and-stores)の宣言を足せます。コールバックとバリデーションは、テーブルのモデルのものを先に、続いてレコードのクラスまでの各サブクラスのものを実行します。テンプレートや `as_json(methods:)` が読むメソッドは、サブクラス自身のものでも構いません。
+- それ以外はテーブルのモデルに書きます。サブクラスでは、関連、uniqueness、confirmation と acceptance、`encrypts`、`has_secure_password`、`has_secure_token`、`enum`、ネストした属性、添付ファイル、リッチテキスト、`self.locking_column` を gen が拒否します。
 - `model_name` はサブクラスの名前なので、`dom_id` と `cache_key` は Rails と同じくサブクラスのもの（`admin_3`、`admins/3`）です。
-- ないもの：`type` 以外のカラム（`inheritance_column`）、`becomes`、`sti_name`、抽象クラス（`self.abstract_class = true`）、サブクラスへの関連（`has_many :admins`。テーブルのモデルのスコープを使ってください）。自分のテーブルを持つクラスは、ほかのモデルのサブクラスになれません。
+- ないもの：`type` 以外のカラム（`inheritance_column`）、`becomes`、`sti_name`、サブクラスへの関連（`has_many :admins`。テーブルのモデルのスコープを使ってください）。自分のテーブルを持つクラスは、ほかのモデルのサブクラスになれません。

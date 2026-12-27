@@ -1,5 +1,5 @@
 ---
-source_sha256: d1446f210f98102f39b5a343e7608f88d37a659a63458cc6f68700c347bb5e40
+source_sha256: 02080694cfd486f9e4ff2bb618a0d2fb346e2c4b006b7833158df0c58998408b
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -290,7 +290,7 @@ nothing assigns @artcle for this template (ArticlesController): it is always nil
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-验证只读取列和声明的属性，所以对关联或方法的验证在每条记录上都会失败：`validates :author, presence: true` 就是一例，而 `belongs_to` 会自己检查它的记录。concern 或上层类可以写资源的七个动作中的任何一个，不论控制器有哪几个。只要渲染该模板的任何一个控制器在动作、回调或 concern 中赋过值，实例变量就算已给出。
+验证只读取列、别名和声明的属性，所以对关联或方法的验证在每条记录上都会失败：`validates :author, presence: true` 就是一例，而 `belongs_to` 会自己检查它的记录。concern 或上层类可以写资源的七个动作中的任何一个，不论控制器有哪几个。只要渲染该模板的任何一个控制器在动作、回调或 concern 中赋过值，实例变量就算已给出。
 
 ### 生成的文件
 
