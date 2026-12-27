@@ -1448,7 +1448,8 @@ end
 # model that includes it, between
 # {Cybertrain::Model.model_concern_insert_at model_concern_insert_at}
 # (the count of the model's own `validates` calls above the `include`, and
-# the concern's name, for the place of its callbacks) and {Cybertrain::Model.model_concern_insert_done model_concern_insert_done};
+# the concern's name, for the place of its callbacks) and
+# {Cybertrain::Model.model_concern_insert_done model_concern_insert_done};
 # its scopes, associations, `validate` and `encrypts` lines and its
 # instance methods count, for gen/models, as written at the `include`:
 #

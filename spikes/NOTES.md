@@ -1778,6 +1778,9 @@ decision, and 77 explicitly retires a workaround.
     those copies, and `gen/concerns.rb` splices the blocks' bodies into
     the including classes (docs/design.md D60). The stubs stay, for a
     program that requires a concern's own file.
+    An abstract model class is the same: `scope :recent, -> { where(...) }`
+    in ApplicationRecord is refused at `where`, which only the models below
+    it have, so gen loads a copy without its `scope` lines (D267).
     Permanent (docs/spinel-feedback.md rule 92): how Spinel is, and nothing
     is asked; no build retires this rule.
 
@@ -2560,6 +2563,24 @@ decision, and 77 explicitly retires a workaround.
      depends on how Spinel spells them: when the pin moves,
      `script/e2e-legs run static` looks for the paths in a real binary.
      Kept until docs/spinel-feedback.md BL is closed.
+
+133. Do not open `class Array` in the framework, not even for a class
+     method: on 2026.12.26.20500 the objects of an Array that a module's
+     instance variable holds (`@items = Array.new(0) { Item.new }`, the
+     shape of every registry) then answer NoMethodError to their own
+     methods (found 2026-12-27;
+     rechecks/2026.12.26.20500/bn_array_opened.rb).
+     Kept until docs/spinel-feedback.md BN is closed.
+
+134. A class that is opened twice names its superclass by the same constant
+     each time, or leaves it out the second time: on 2026.12.26.20500
+     `class Post < Base` and later `class Post < Record`, with `Record =
+     Base`, raise "superclass mismatch" (found 2026-12-27;
+     rechecks/2026.12.26.20500/bo_superclass_by_alias.rb). A model is
+     opened in gen/models and in app/models, so ApplicationRecord and
+     `ActiveRecord::Base` are classes and not aliases (docs/design.md
+     D267).
+     Kept until docs/spinel-feedback.md BO is closed.
 
 ## Historical measurements (not performance budgets)
 

@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BM so far; the
-next is BN) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BO so far; the
+next is BP) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -225,6 +225,8 @@ States:
 | BK | bug | 131 | closed | 2026.12.26.20500 (matz/spinel#18585, test/gsub_hash_binary_bytes.rb): the generator's byte literals give `gsub` a Hash (cybertrain/generator/public_emitter.rb); test/gen_public_compiles.rb |
 | BL | bug | 132 | half fixed: the text of a `warn` with `uplevel:` is mapped on 2026.12.26.20500 (matz/spinel#18730), and CyberTrain no longer rewrites it. `--file-prefix-map` still leaves the build machine's directory in the load path, in the table of files a `require` by a computed name can find and in the directory a computed `require_relative` starts from: paths the program looks files up by at run time, which the option's help does not name. `cybertrain build --static` rewrites those three in the C (cybertrain/cli/static_build.rb) |  |
 | BM | constraint |  | settled: by design since matz/spinel#18235 (tools/spin_e2e.sh, `testedit`), in 2026.12.26.20500. A plain `spin build` or `spin run` compiles again after a build with flags of its own, such as `-- --incremental`; before, it took that binary as up to date. The development loops make the record of an incremental build read as the plain one's (`SpinStamp`, cybertrain/spin_stamp.rb; test/spin_stamp.rb) |  |
+| BN | bug | 133 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. No workaround: no file of cybertrain/ opens `class Array` |  |
+| BO | bug | 134 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. `ActiveRecord::Base` and ApplicationRecord are classes, not aliases of Cybertrain::Model (cybertrain/active_record.rb, generator/model_bases.rb) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -559,6 +561,8 @@ closed as "Item register" defines it; a pass does not close an item.
 | --- | --- |
 | AX | Not a Spinel behaviour: json 2.18.0, which CRuby 4.0 bundles, answers as Spinel does (the program differs from CRuby 3.3.6's json 2.7.2). A candidate for withdrawal. |
 | BL | Half fixed: `--file-prefix-map` leaves the build machine's directory in the load path and in the two tables of a computed require, by which the program looks files up at run time. `cybertrain build --static` rewrites them in the C (cybertrain/cli/static_build.rb, rule 132). |
+| BN | An object of an Array held by a module's instance variable loses its class when the program opens `class Array`. |
+| BO | `class Post < Alias`, for a class opened before below the superclass's own name, raises TypeError. |
 
 **Passes (run), workaround still in place.**
 
@@ -802,6 +806,8 @@ no fix that names it.
 - **BL** (rule 132): the text of a `warn` is mapped (matz/spinel#18730); the
   load path and the tables of a computed require are not, and nothing is
   asked for them: the program looks files up by them.
+- **BN** (rule 133) and **BO** (rule 134): found on 2026-12-27, reduced, not
+  yet searched for or reported upstream.
 
 ### 3. No upstream outcome found, not reduced or not confirmed
 
@@ -1216,6 +1222,8 @@ this inventory", for the evidence needed to change a status.
 | 130 | **Passes (run)**: item BJ, closed (matz/spinel#18551). |
 | 131 | **Passes (run)**: item BK, closed (matz/spinel#18585). |
 | 132 | Item BL: the text of a `warn` is mapped (matz/spinel#18730); the load path and the computed requires are not, and `cybertrain build --static` rewrites them. |
+| 133 | Item BN: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bn_array_opened.rb raises NoMethodError. |
+| 134 | Item BO: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bo_superclass_by_alias.rb raises TypeError. |
 
 ### Run on 2026-12-22
 
@@ -4235,3 +4243,76 @@ compiled the whole application again.
 - What would help: `spin build NAME -- --incremental` answering "up to
   date" for a binary built with the same flags, `spin run` taking such
   flags, and a record whose paths are relative to the project.
+
+## Found on 2026-12-27
+
+Both on 2026.12.26.20500, Linux x86_64, while the models learned Rails'
+declarations.
+
+### BN. Opening `class Array` takes the class from an Array's objects
+
+```ruby
+class Item
+  attr_reader :name
+
+  def initialize(name)
+    @name = name
+  end
+end
+
+module Registry
+  @items = Array.new(1) { Item.new("a") }
+
+  def self.show
+    puts @items[0].name
+  end
+end
+
+class Array
+  def second_last = self[-2]
+end
+
+Registry.show
+```
+
+CRuby prints `a`; the compiled program raises "undefined method 'name' for
+an instance of Item (NoMethodError)". The method added is never called, and
+any will do, a `def self.x` too; the place of the `class Array` lines does
+not matter. Without them, with `class Hash` in their place, or with the
+Array in a local variable of the main program, it prints `a`.
+
+- What CyberTrain does with it: nothing opens `class Array` (rule 133). An
+  application that does loses its tests first: `Cybertrain::Test` keeps its
+  cases in such an Array.
+- What would help: the element's class kept as it is in a program that does
+  not open Array.
+- Program: spikes/rechecks/2026.12.26.20500/bn_array_opened.rb.
+
+### BO. A superclass named by another constant is a mismatch
+
+```ruby
+class Base
+  def hello = "hello"
+end
+
+Record = Base
+
+class Post < Base
+end
+
+class Post < Record
+end
+
+puts Post.new.hello
+```
+
+CRuby compares the classes and prints `hello`; the compiled program raises
+"superclass mismatch for class Post (TypeError)". With `Record` in both
+places, or no superclass in the second, it prints `hello`.
+
+- What CyberTrain does with it: a model is opened twice, in gen/models and
+  in app/models, so what an application may name as its superclass is a class
+  (`ActiveRecord::Base`, ApplicationRecord), and gen writes the name the
+  model's file has (rule 134, docs/design.md D267).
+- What would help: the check comparing the classes, not the names.
+- Program: spikes/rechecks/2026.12.26.20500/bo_superclass_by_alias.rb.
