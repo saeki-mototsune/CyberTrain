@@ -415,7 +415,8 @@ module Cybertrain
         ctx = Context.new(request)
         ctx.session = Session.new
         ctx.flash = Flash.new
-        ctx.cookie_jar = CookieJar.new(Result.no_headers, ctx.response, signed_key: @jar_key, encrypted_key: @jar_key)
+        ctx.cookie_jar = CookieJar.new(Result.no_headers, ctx.response, signed_key: @jar_key, encrypted_key: @jar_key,
+                                                                      host: request.host)
         ctx.agent_call = AgentCall.new(grant.agent_user_id, tool_name)
         ctx
       end
