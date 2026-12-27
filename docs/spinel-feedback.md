@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BM so far; the
-next is BN) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BN so far; the
+next is BO) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -225,6 +225,7 @@ States:
 | BK | bug | 131 | closed | 2026.12.26.20500 (matz/spinel#18585, test/gsub_hash_binary_bytes.rb): the generator's byte literals give `gsub` a Hash (cybertrain/generator/public_emitter.rb); test/gen_public_compiles.rb |
 | BL | bug | 132 | half fixed: the text of a `warn` with `uplevel:` is mapped on 2026.12.26.20500 (matz/spinel#18730), and CyberTrain no longer rewrites it. `--file-prefix-map` still leaves the build machine's directory in the load path, in the table of files a `require` by a computed name can find and in the directory a computed `require_relative` starts from: paths the program looks files up by at run time, which the option's help does not name. `cybertrain build --static` rewrites those three in the C (cybertrain/cli/static_build.rb) |  |
 | BM | constraint |  | settled: by design since matz/spinel#18235 (tools/spin_e2e.sh, `testedit`), in 2026.12.26.20500. A plain `spin build` or `spin run` compiles again after a build with flags of its own, such as `-- --incremental`; before, it took that binary as up to date. The development loops make the record of an incremental build read as the plain one's (`SpinStamp`, cybertrain/spin_stamp.rb; test/spin_stamp.rb) |  |
+| BN | bug | 133 | open: `<<` on a subclass of Array as the last value of a block does not compile, and `in [first, *]` does not match a value whose type is known to be the subclass. `RequestList` defines `<<` and `deconstruct` itself (cybertrain/request_list.rb; test/params_rails.rb) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -4236,3 +4237,25 @@ compiled the whole application again.
 - What would help: `spin build NAME -- --incremental` answering "up to
   date" for a binary built with the same flags, `spin run` taking such
   flags, and a record whose paths are relative to the project.
+
+## Found on 2026-12-27
+
+### BN. Two things that a subclass of Array does not have of Array's
+
+A class that is `class List < Array` and no more is an Array in 67 small
+programs (`is_a?`, `case`, `map`, `+`, `==`, `dup`, JSON, a typed Hash's
+value, an attribute, a splat, a destructuring), run with the type known and
+with it known only at run time. Two differ, both with the type known:
+
+| | CRuby 3.3.6 | 2026.12.26.20500 |
+| --- | --- | --- |
+| `answer { list << "x" }`, the block's last value (spikes/rechecks/2026.12.26.20500/bn_array_subclass_append.rb) | `["x"]` | the C does not compile: "invalid use of void expression" |
+| `case list in [first, *]` (bn_array_subclass_pattern.rb) | matches | `NoMatchingPatternError` |
+
+- `x = (list << "x")` and `def add(list) = list << "x"` compile, and so do
+  both programs with a plain Array.
+- What CyberTrain does with it: `RequestList`, the Array that the request's
+  lists are, defines `<<` (by `push`, and answers itself) and `deconstruct`
+  (rule 133).
+- What is asked: the value of `<<` in a block, and an Array pattern that
+  takes a subclass of Array as the Array it is.

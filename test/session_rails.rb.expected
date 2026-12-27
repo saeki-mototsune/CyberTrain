@@ -1,4 +1,5 @@
 ok   a value keeps its type through the cookie
+ok   a list of the request goes through a session as any Array does
 ok   a Symbol reads as a String, and a Symbol key of a Hash is a String next time
 ok   nil reads as nil and leaves the cookie
 ok   what JSON has no form for is its text, and a number that is none is nil
@@ -13,4 +14,4 @@ ok   notice and alert in a controller are this request's messages
 ok   a list grown in place is written back
 ok   a session too large for a cookie is refused, whatever holds it
 ok   the token of before reset_session no longer passes
-15 tests, 108 assertions, 0 failures
+16 tests, 112 assertions, 0 failures

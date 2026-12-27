@@ -28,6 +28,7 @@ require "cybertrain/http/params"
 require "cybertrain/http/parameter_filter"
 require "cybertrain/http/extra_faults"
 require "cybertrain/permitted_params"
+require "cybertrain/request_list"
 
 module Cybertrain
   # The declared content type of the file Params#attachable makes for a
@@ -103,6 +104,28 @@ module Cybertrain
       return nil if value.nil? || value.empty?
 
       UploadedFile.new(value, Cybertrain::SIGNED_BLOB_ID_TYPE, "".b)
+    end
+
+    # The values sent as `key[]=a&key[]=b`.
+    # @param key [String, Symbol]
+    # @return [Array<String>] `[]` when absent
+    # @api public
+    def list(key)
+      # Replaces the HTTP layer's method, whose empty Array is a plain one.
+      list = @lists[Key.string_of(key)]
+      list.nil? ? RequestList.new : list
+    end
+
+    # Replaces the HTTP layer's method: every list of the request is made
+    # here, as a {RequestList}.
+    # @api private
+    def add_list_value(key, value)
+      k = Key.string_of(key)
+      unless @lists.key?(k)
+        drop_entry(k)
+        @lists[k] = RequestList.new
+      end
+      @lists[k] << value
     end
 
     # The files a `multiple: true` file field sent under `key` for a
@@ -436,8 +459,7 @@ module Cybertrain
       case value
       when Params then value.to_unsafe_h
       when Array
-        out = [nil, 0, "", PermittedParams.fresh, UploadedFile.blank]
-        out.clear
+        out = Params.mixed_list
         value.each { |v| out << Params.unsafe_value(v) }
         out
       else value
@@ -585,10 +607,11 @@ module Cybertrain
       end
     end
 
-    # An empty Array for values of every kind, seeded for the compiler
-    # (NOTES rule 9).
+    # An empty list for values of every kind of a request, seeded for the
+    # compiler (NOTES rule 9).
     def self.mixed_list
-      list = [nil, 0, "", PermittedParams.fresh, UploadedFile.blank, Params.new]
+      list = RequestList.new
+      [nil, 0, "", PermittedParams.fresh, UploadedFile.blank, Params.new].each { |item| list << item }
       list.clear
       list
     end
@@ -841,10 +864,10 @@ module Cybertrain
       "[#{texts.join(", ")}]"
     end
 
-    # A new Array holding a copy of each String of arr (Array#dup alone
+    # A new list holding a copy of each String of arr (Array#dup alone
     # shares the elements). A while loop, no block.
     def self.copy_strings(arr)
-      copy = []
+      copy = RequestList.new
       i = 0
       while i < arr.length
         copy << arr[i].dup
@@ -940,7 +963,7 @@ module Cybertrain
         holder = child!(k).child!("")
         items.each_with_index { |item, i| holder[i.to_s] = item }
       else
-        @lists[k] = Array.new(0) { "" }
+        @lists[k] = RequestList.new
         items.each { |item| add_list_value(k, item.is_a?(Symbol) ? item.name : item.to_s) }
       end
       nil

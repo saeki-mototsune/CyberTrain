@@ -3,6 +3,7 @@ require "cybertrain/decimal_units"
 require "cybertrain/ident"
 require "cybertrain/db/base"
 require "cybertrain/pagination"
+require "cybertrain/request_list"
 require "cybertrain/clock"
 require "cybertrain/trace_sink"
 
@@ -227,7 +228,8 @@ module Cybertrain
     # What `where` was given: a Hash, a SQL String and its binds, or an
     # Array of the two (`where(["title = ?", title])`). nil, a blank String
     # and an empty Array add nothing, as in Rails. Request parameters count
-    # as a Hash once permitted, and raise before (PermittedParams.assignable).
+    # as a Hash once permitted, and raise before (PermittedParams.assignable);
+    # a list of the request is no SQL text (RequestList).
     def add_conditions__where(cond, binds)
       case cond
       when nil then nil
@@ -236,6 +238,7 @@ module Cybertrain
       when String then add_where_sql(cond, binds)
       when SqlLiteral then add_where_sql(cond.text__literal, binds)
       when Array
+        RequestList.refuse_as_sql!(cond, "where(id: list)")
         return nil if cond.empty?
 
         sql = cond[0]
@@ -2127,6 +2130,7 @@ module Cybertrain
       when String then update_text__sql(updates, Cast.empty_binds)
       when SqlLiteral then update_text__sql(updates.text__literal, Cast.empty_binds)
       when Array
+        RequestList.refuse_as_sql!(updates, "update_all(title: text)")
         first = updates[0]
         values = Cast.empty_array
         updates.each_with_index { |value, i| values << value if i > 0 }

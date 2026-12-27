@@ -56,6 +56,18 @@ test "a value keeps its type through the cookie" do
   assert_equal 1, s[:user_id]
 end
 
+test "a list of the request goes through a session as any Array does" do
+  params = Cybertrain::Query.parse("ids[]=3&ids[]=1&u[t][]=a")
+  s = Cybertrain::Session.new
+  s[:ids] = params[:ids]
+  s[:user] = params.permit(u: [t: []]).to_h
+  assert_equal ["3", "1"], s[:ids]
+  back = next_session(s)
+  assert_equal ["3", "1"], back[:ids]
+  assert_equal ["3", "1", "4"], back[:ids] + ["4"]
+  assert_equal({ "u" => { "t" => ["a"] } }, back[:user])
+end
+
 test "a Symbol reads as a String, and a Symbol key of a Hash is a String next time" do
   s = Cybertrain::Session.new
   s[:theme] = :dark

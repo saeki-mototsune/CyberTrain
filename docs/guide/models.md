@@ -582,7 +582,7 @@ The query methods of the generated relation are class methods too (all but
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | The same |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | The same; the first two need a block |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | The same |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | The same; a String is an id, so SQL goes through `where("...").exists?`; an Array is SQL text and its values |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | The same; a String is an id, so SQL goes through `where("...").exists?`; an Array is SQL text and its values, and a list of the request raises |
 
 - `new`, `create`, `update` and `assign_attributes` raise
   `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
@@ -1910,12 +1910,16 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` and `order_sql` must never see request data. Neither must an Array
-that is the only argument of `where`, `where.not`, `rewhere`, `exists?`,
-`find_by`, `find_by!`, `find_sole_by`, `delete_by` or `destroy_by`: its first
-element is SQL text. For a list from the request, name the column,
-`where(id: params.list(:ids))`; `cybertrain check` warns about
-`where(params.list(:ids))`.
+`Arel.sql` and `order_sql` must never see request data. Neither must the first
+argument of `where`, `where.not`, `rewhere`, `find_by`, `find_by!`,
+`find_sole_by`, `delete_by`, `destroy_by` and `update_all`: a String there is
+SQL text, as in Rails, so `where(params[:q])` runs what the client wrote. Name
+the column, `where(title: params[:q])`; `cybertrain check` warns about the
+other. An Array there, and in `exists?`, is SQL text and its values
+(`exists?(["views > ?", 10])`), but a list of the request (`params[:ids]` for
+`?ids[]=1`, `params.list(:ids)`, a permitted one) raises `ArgumentError`:
+write `where(id: params[:ids])`. An Array that your own code makes of its
+items, such as `params[:ids].compact`, is not told apart.
 
 ## Taking over a database Rails created
 

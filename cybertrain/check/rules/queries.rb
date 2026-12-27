@@ -1,5 +1,6 @@
 require "cybertrain/check/pending_migrations"
 require "cybertrain/check/rules/queries/arguments"
+require "cybertrain/check/rules/queries/request_text"
 require "cybertrain/check/rules/queries/unasked"
 
 module Cybertrain
@@ -12,7 +13,7 @@ module Cybertrain
         RULES = [
           Rule.new("model-unknown-column", "error", "a query on a column or an association the model does not have"),
           Rule.new("query-unsupported", "error", "a query written in a way its method refuses"),
-          Rule.new("query-request-sql", "warning", "a list of the request as the one condition of a query, which is SQL text")
+          Rule.new("query-request-sql", "warning", "a value of the request as a query's condition, which is SQL text")
         ].freeze
 
         # What every table of SQLite has besides.
@@ -416,36 +417,30 @@ module Cybertrain
             end
           end
 
-          # Methods whose Array is SQL text and its values.
-          TEXTUAL = %w[where not rewhere exists? find_by find_by! find_sole_by delete_by destroy_by].freeze
-          # Array's own that leave the first text in it as it came.
-          SAME = %i[compact uniq to_a].freeze
+          # Methods that take SQL text, or an Array of it and its values.
+          TEXTUAL = %w[where not rewhere exists? find_by find_by! find_sole_by delete_by destroy_by update_all].freeze
 
-          # `where(params.list(:ids))`: whoever sends the request writes the SQL.
+          # `where(params[:q])`: whoever sends the request writes the SQL. A
+          # String given to exists? is an id, and a list raises there.
           def request_sql(name)
-            given = @given.positional
-            return unless TEXTUAL.include?(name) && given.size == 1 && request_list?(given.first)
+            node = @given.positional.first
+            return if node.nil? || !TEXTUAL.include?(name) || !@use.source.file.start_with?("app/controllers/")
 
-            @findings.add("query-request-sql", span(given.first),
-                          "#{name} takes the first text of an Array for SQL: the request can write any condition here",
-                          severity: nil, fixes: [Fix.hint("name the column: #{name}(id: #{given.first.slice})")])
+            case RequestText.new(@app.params_reads, @use).kind(node)
+            when :list then request_found(name, node, "#{name} raises for a list of the request, which is no SQL")
+            when :items
+              request_found(name, node, "#{name} takes the first text of an Array for SQL: the request can write any here")
+            when :text
+              return if name == "exists?"
+
+              request_found(name, node, "#{name} takes a String for SQL: the request can write any here")
+            end
           end
 
-          # Whether the node is surely a list of a controller's params.
-          def request_list?(node)
-            return false unless node.is_a?(Prism::CallNode) && node.block.nil?
-            return request_list?(node.receiver) if SAME.include?(node.name) && node.arguments.nil?
-
-            node.name == :list && params?(node.receiver)
-          end
-
-          # `params`, or a level in it.
-          def params?(node)
-            return false unless node.is_a?(Prism::CallNode)
-            return params?(node.receiver) if %i[require nested].include?(node.name)
-
-            node.name == :params && node.receiver.nil? && node.arguments.nil? &&
-              @use.source.file.start_with?("app/controllers/")
+          def request_found(name, node, message)
+            column = name == "update_all" ? "title" : "id"
+            @findings.add("query-request-sql", span(node), message,
+                          severity: nil, fixes: [Fix.hint("name the column: #{name}(#{column}: #{node.slice})")])
           end
 
           def few_columns(name)
