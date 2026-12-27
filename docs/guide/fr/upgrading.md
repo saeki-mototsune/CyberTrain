@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: e6cfc9f5812f2470bfba9d10d90ece061765adadc8aa3286d01cc47d0e9d6ed1
+source_sha256: 1a92def7ef0a67c0339f9de913e78505537a7058942ef1eff172135d62190a47
 ---
 # Mise à jour
 
@@ -224,7 +224,7 @@ Une application qui suivait la branche `main` du framework et s’en servait là
 
 ```toml spin.toml (extrait)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
 ```
 
 puis sa ligne à `bin/gen.rb`, sous `require "cybertrain/generator"`&nbsp;:

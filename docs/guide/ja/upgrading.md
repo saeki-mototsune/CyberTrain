@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: e6cfc9f5812f2470bfba9d10d90ece061765adadc8aa3286d01cc47d0e9d6ed1
+source_sha256: 1a92def7ef0a67c0339f9de913e78505537a7058942ef1eff172135d62190a47
 ---
 # アップグレード
 
@@ -200,7 +200,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml（抜粋）
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
 ```
 
 次に、`bin/gen.rb` の `require "cybertrain/generator"` の下に、パッケージの行を加えます：

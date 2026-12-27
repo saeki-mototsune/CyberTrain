@@ -363,7 +363,7 @@ where it found the first use. By hand, add the package to `spin.toml`, before
 
 ```toml spin.toml (excerpt)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
 ```
 
 then its line to `bin/gen.rb`, below `require "cybertrain/generator"`:

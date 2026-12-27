@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: e6cfc9f5812f2470bfba9d10d90ece061765adadc8aa3286d01cc47d0e9d6ed1
+source_sha256: 1a92def7ef0a67c0339f9de913e78505537a7058942ef1eff172135d62190a47
 ---
 # Обновление
 
@@ -221,7 +221,7 @@ require "cybertrain/streams"
 
 ```toml spin.toml (фрагмент)
 [dependencies]
-cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.0" }
+cybertrain-agent = { git = "https://github.com/saeki-mototsune/cybertrain-agent", ref = "v0.1.1" }
 ```
 
 затем его строку в `bin/gen.rb`, под `require "cybertrain/generator"`:

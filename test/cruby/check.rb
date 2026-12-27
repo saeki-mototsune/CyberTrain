@@ -128,7 +128,7 @@ test "a declaration gen refuses: gen's words, at its line, once" do
 end
 
 test "what a package adds to gen and is not there: the package and the command, once" do
-  add = "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)"
+  add = "(cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)"
   needs = "needs require \"cybertrain/generator/agent\" in bin/gen.rb, from the package cybertrain-agent #{add}"
   without = PACKAGES.reject { |flag| File.file?(File.join(flag.delete_prefix("-I"), "cybertrain/generator/agent.rb")) }
   # The route needs it, and no line of bin/gen.rb has it.
@@ -139,7 +139,8 @@ test "what a package adds to gen and is not there: the package and the command, 
   assert_includes out, "config/routes.rb:1:1: error: agent: #{needs} [gen-refused]\n"
 
   # A mailbox needs another package's, and a job that names an error of it.
-  mailbox = needs.gsub("generator/agent", "generator/mailbox").gsub("cybertrain-agent", "cybertrain-mailbox")
+  add_mailbox = "(cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)"
+  mailbox = "needs require \"cybertrain/generator/mailbox\" in bin/gen.rb, from the package cybertrain-mailbox #{add_mailbox}"
   mailed = copy("chat")
   edit(mailed, "app/mailboxes/application_mailbox.rb") { "class ApplicationMailbox < Cybertrain::Mailbox::Base\nend\n" }
   status, out, err = check(mailed, "--freshness", packages: without)

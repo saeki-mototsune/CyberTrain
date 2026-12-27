@@ -1,6 +1,6 @@
 ---
 description: "AI エージェントなどのプログラムが、アプリの既存のアクションをユーザーとして呼べるようにします。ルートの agent: true、プログラムごとのトークン、MCP、OpenAPI、監査ログ。"
-source_sha256: 69f61ed80477f25f16eb4f5bdfd24f9631191ceaeb8552185ef08b84d84517e7
+source_sha256: 276f6adc3e00659bf2fd9cf51e90f4f6a22911001ed16e0eabeae2b4d82733b7
 ---
 # AI エージェントとほかのプログラム
 
@@ -20,7 +20,7 @@ cybertrain generate authentication
 エージェントのアクセスは spin のパッケージ [cybertrain-agent](https://github.com/saeki-mototsune/cybertrain-agent) です。アプリケーションに追加して、付属のジェネレーターを実行します：
 
 ```shell ターミナル — blog/
-cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0
+cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1
 cybertrain generate agent_tokens
 ```
 
@@ -162,8 +162,8 @@ app/controllers/articles_controller.rb:58: permit is given a constant (FIELDS); 
 `agent:` の付いたルートがあるのに `bin/gen.rb` にパッケージの行がないときと、その行があるのにアプリケーションにパッケージがないときも、gen は止まります。このときは何も書き出しません。どちらのメッセージにも、パッケージを追加するコマンドが入っています：
 
 ```text
-config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
-bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.0)
+config/routes.rb: agent: needs require "cybertrain/generator/agent" in bin/gen.rb, from the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
+bin/gen.rb: require "cybertrain/generator/agent" needs the package cybertrain-agent (cybertrain spin add cybertrain-agent --git https://github.com/saeki-mototsune/cybertrain-agent --ref v0.1.1)
 ```
 
 2 つ目を表示するのは `cybertrain gen` と `cybertrain check` です。`spin run gen` は先に `bin/gen.rb` をコンパイルするので、コンパイラーが `cannot load such file -- cybertrain/generator/agent` で止まります。
