@@ -74,12 +74,14 @@ module Cybertrain
           end
 
           # The method a bare name surely calls: self is the controller, and
-          # nothing else defines one of the name.
+          # no class defines another of the name, its own neither (in the
+          # other branch of an `if`, say).
           def reader(node, call, owners)
             return nil unless call.in_instance? && @classes.settled?(call.owner)
 
             found = @app.params_reads.called(node, owners)
-            found if found && @classes.definitions(node.name.to_s) == 1
+            name = node.name.to_s
+            found if found && @classes.definitions(name) == 1 && !@classes.unsure.include?(name)
           end
 
           # What the filters answer, when that takes no name: :value of

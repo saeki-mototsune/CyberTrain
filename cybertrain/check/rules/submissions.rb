@@ -152,6 +152,9 @@ module Cybertrain
             spec, name, node, source = required(answers, sent)
             return false if name.nil?
 
+            # As one value: only `expect` answers that itself.
+            raises = node.name != :expect && form.fields.any? { |field| field.path == [name] }
+
             scope = keyword_at(form, "scope")
             line = "#{source.file}:#{source.span(node.message_loc).from.line}"
             what = sent.empty? ? "no #{name}[...]" : "#{sent.map { |each| "#{each}[...]" }.join(", ")} alone"
@@ -159,15 +162,19 @@ module Cybertrain
             fixes.unshift(replace(name)) if scope && sent == [form.scope]
             add("form-missing-scope", form, scope || form.node.src_at, scope ? form.scope : "form_with",
                 "#{spec.controller}##{spec.action} requires #{name} (#{line}), and this form sends #{what}: " \
-                "it is answered 400",
+                "it is answered #{raises ? 500 : 400}",
                 fixes: fixes)
             true
           end
 
-          # The first level an action requires that is not among those sent.
+          # The first level an action requires that is not among those sent. A
+          # required name of which nothing is read may be one value.
           def required(answers, sent)
             answers.each do |spec, reads|
-              name, place = reads.required.find { |level, _| !sent.include?(level) }
+              name, place = reads.required.find do |key, _|
+                level = reads.levels[key]
+                level && (level.sites.any? || level.read.any?) && !sent.include?(key)
+              end
               return [spec, name, *place] if name
             end
             nil

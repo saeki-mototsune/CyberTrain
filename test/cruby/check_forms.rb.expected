@@ -4,11 +4,15 @@ ok   a field of a level, which the action reads outside it
 ok   a list's field and a value's, each permitted as the other
 ok   nested attributes, and those the list leaves out
 ok   fields the action reads in another way
+ok   a field the action's list does not have, however the level is read
+ok   one name permitted without its Array, and a level with whatever is in it
 ok   read by a callback, a parent, a concern or a method of theirs
 ok   fields that no one means to send, or that something else may read
 ok   a field for an attribute the model does not have
 ok   an attribute of its own, a method, a file, and one the controller reads
 ok   a form without the level the action requires
+ok   a required name that is one value is no level the form lacks
+ok   a level sent as one value: only expect answers it 400
 ok   a level that is not required, or sent by what is not read
 ok   a permitted name the record has no attribute for
 ok   a permitted name that is taken out, or that a setter of the model's takes
@@ -20,4 +24,4 @@ ok   a method that may answer something else
 ok   what expect answers, asked for what it has
 ok   a permitted name no form sends, when asked for
 ok   a disable comment above each
-22 tests, 104 assertions, 0 failures
+26 tests, 139 assertions, 0 failures

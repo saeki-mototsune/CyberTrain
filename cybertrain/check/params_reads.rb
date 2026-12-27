@@ -12,7 +12,8 @@ module Cybertrain
     # the action, or the level, is open: it may read any name.
     class ParamsReads
       # A `permit` or an `expect`. filters: name => nil, or for a nested level
-      # its own filters ({} for a list); nil when some are not literal.
+      # its own filters ({} for a list, ANY for `meta: {}`); nil when some are
+      # not literal.
       Site = Struct.new(:node, :source, :level, :filters)
 
       # A level. read: the names read one by one. open: whether any may be.
@@ -33,7 +34,12 @@ module Cybertrain
       Reads = Struct.new(:top, :levels, :required, :words, :open)
 
       # The methods that read the one name they are given.
-      READERS = %i[[] list upload uploads attachable attachables key? page_number].freeze
+      READERS = %i[[] fetch list upload uploads attachable attachables key? has_key? include? member? delete
+                   page_number].freeze
+      # Those that answer the level of the one name they are given.
+      LEVELS = %i[[] fetch dig require required nested].freeze
+      # A nested level with whatever is in it.
+      ANY = :any
       # Those that say something of a whole level, and read no name of it.
       WHOLE = %i[empty? nil? present? blank? any?].freeze
       # What a request holds its parameters in too.
@@ -48,6 +54,7 @@ module Cybertrain
         return false unless filters.key?(name)
 
         inner = filters[name]
+        return true if inner == ANY
         return list.nil? || list == !inner.nil? if path.size == 1
         return false if inner.nil? || inner.empty?
 
@@ -63,20 +70,29 @@ module Cybertrain
         nodes.each do |node|
           case node
           when Prism::SymbolNode, Prism::StringNode then found[node.unescaped] = nil
+          # `permit([:title, :body])`, and the records of `items: [[:name]]`.
+          when Prism::ArrayNode
+            inner = filters(node.elements) or return nil
+            found.merge!(inner)
           when Prism::KeywordHashNode, Prism::HashNode
             node.elements.each do |pair|
               name = pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
-              return nil unless name && pair.value.is_a?(Prism::ArrayNode)
-
-              inner = filters(pair.value.elements)
-              return nil if inner.nil?
-
+              inner = name && below(pair.value) or return nil
               found[name] = inner
             end
           else return nil
           end
         end
         found
+      end
+
+      # The filters of one level: `[:name]`, `:name` and `{}`.
+      def self.below(node)
+        case node
+        when Prism::ArrayNode then filters(node.elements)
+        when Prism::SymbolNode, Prism::StringNode then filters([node])
+        when Prism::HashNode then node.elements.empty? ? ANY : nil
+        end
       end
 
       # @param app [App]
@@ -175,7 +191,9 @@ module Cybertrain
         given = node.arguments&.arguments.to_a
         name = Classes.literal(given.first)
         case [on.first, node.name]
-        in [:top | :level, :require | :nested] then on.first == :top && name ? [:level, name] : nil
+        in [:top, :[] | :fetch | :dig | :require | :required | :nested]
+          one = given.size == 1 || node.name == :fetch
+          one && name && node.block.nil? ? [:level, name] : nil
         in [:level, :permit] then [:permitted, Site.new(node, nil, on.last, self.class.filters(given)), []]
         in [:top, :expect] then expected(node, given)
         in [:permitted, :to_h | :merge | :compact | :dup] then on
@@ -193,9 +211,11 @@ module Cybertrain
         pair = pairs.elements.first
         name = pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
         return nil unless name
-        return [:permitted, Site.new(node, nil, name, nil), []] unless pair.value.is_a?(Prism::ArrayNode)
+        # `ids: []` answers the list itself.
+        return nil if pair.value.is_a?(Prism::ArrayNode) && pair.value.elements.empty?
 
-        [:permitted, Site.new(node, nil, name, self.class.filters(pair.value.elements)), []]
+        inner = self.class.below(pair.value)
+        [:permitted, Site.new(node, nil, name, inner == ANY ? nil : inner), []]
       end
 
       def outside_names
@@ -205,7 +225,7 @@ module Cybertrain
           next if in_controller?(call.owner)
 
           bare += 1 if params?(call.node)
-          next unless READERS.include?(call.name) && params?(call.node.receiver)
+          next unless (READERS.include?(call.name) || call.name == :dig) && params?(call.node.receiver)
 
           name = Classes.literal(call.arguments.first) or return nil
           names << name
@@ -218,12 +238,17 @@ module Cybertrain
 
       def in_controller?(owner) = owner && (@classes.controller?(owner) || @app.render_sites.concern?(owner))
 
+      # `params[:q]`, `params.fetch(:q, "")`, `params.dig(:q, :name)`.
+      IN_TEMPLATE = /(?<![\w.@])params(?:\[|\.(?:fetch|dig|key\?|has_key\?|include\?|member\?)\()
+                     \s*(?::(\w+)|"([^"]*)"|'([^']*)')\s*[\]),]/x
+      private_constant :IN_TEMPLATE
+
       # Adds what the templates read; false when one may read any name.
       def in_templates(names)
         @app.templates.select(&:valid?).all? do |source|
           next true unless source.text.include?("params")
 
-          text = source.text.gsub(/(?<![\w.@])params\[\s*(?::(\w+)|"([^"]*)"|'([^']*)')\s*\]/) do
+          text = source.text.gsub(IN_TEMPLATE) do
             names << ($1 || $2 || $3)
             ""
           end
@@ -350,6 +375,8 @@ module Cybertrain
         { if: :predicate, unless: :predicate, case: :predicate, and: :left, or: :left }.each do |kind, first|
           define_method(:"visit_#{kind}_node") do |node|
             asked = node.public_send(first)
+            # Whether it is there; `a || b` may be the value itself.
+            @known << asked if %i[if unless and].include?(kind)
             asked&.accept(self)
             unsure { node.compact_child_nodes.each { |child| child.accept(self) unless child.equal?(asked) } }
             @unsure += 1 if halts?(node)
@@ -500,12 +527,29 @@ module Cybertrain
           level = kind == :level ? level(name) : nil
           if READERS.include?(node.name)
             key = node.name == :page_number && given.empty? ? "page" : Classes.literal(given.first)
-            return key ? (level ? level.read : @reads.top) << key : open(level)
+            return open(level) if key.nil?
+            return level.read << key if level
+
+            # `params.delete(:user)` and `params.fetch(:user) { }` are not followed.
+            level(key).open = true if %i[fetch delete].include?(node.name) && @facts.value(node, @owners, @method).nil?
+            return @reads.top << key
           end
+          return dig(level, given) if node.name == :dig
+
           level ? of_level(node, given, level, name) : of_top(node, given)
         end
 
         def open(level) = (level || @reads).open = true
+
+        # `params.dig(:user, :name)` reads name of user, and `dig(:user)` user.
+        def dig(level, given)
+          names = given.map { |each| Classes.literal(each) }
+          return open(level) if names.empty? || names.first(level ? 1 : 2).include?(nil)
+          return level.read << names.first if level
+          return @reads.top << names.first if names.size == 1
+
+          level(names.first).read << names[1]
+        end
 
         def of_level(node, given, level, name)
           return open(level) unless node.name == :permit
@@ -515,36 +559,63 @@ module Cybertrain
 
         def of_top(node, given)
           case node.name
-          when :require, :nested
-            key = Classes.literal(given.first)
-            return open(nil) if key.nil?
-
-            level(key)
-            require(key, node) if node.name == :require
-          when :expect then expect(node)
-          when :permit
-            filters = ParamsReads.filters(given)
-            return open(nil) if filters.nil?
-
-            filters.each { |key, inner| inner.nil? || inner.empty? ? @reads.top << key : list(key, node, inner) }
-            :list
+          when :require, :required, :nested then required(node, given)
+          when :expect then expect(node, given)
+          when :permit then permit(node, ParamsReads.filters(given))
           else open(nil)
           end
         end
 
-        def expect(node)
-          kind, site = @facts.value(node, @owners, @method)
-          if kind == :permitted
-            require(site.level, node)
-            return list(site.level, node, site.filters)
+        # `require(:post)`, which may be a level or one value, and
+        # `require([:email, :password])`.
+        def required(node, given)
+          list = given.first.is_a?(Prism::ArrayNode)
+          keys = list ? given.first.elements : given.first(1)
+          keys = keys.map { |each| Classes.literal(each) }
+          return open(nil) if keys.empty? || keys.include?(nil)
+
+          keys.each do |key|
+            # What a list of them answers is not followed.
+            list ? level(key).open = true : level(key)
+            next if node.name == :nested
+
+            @reads.top << key
+            require(key, node)
           end
-          key = Classes.literal(node.arguments&.arguments.to_a.first)
-          key ? @reads.top << key : open(nil)
+        end
+
+        # The names of the first level a list has, and the levels.
+        def permit(node, filters)
+          return open(nil) if filters.nil?
+
+          filters.each do |key, inner|
+            if inner == ANY then level(key).open = true
+            elsif inner.nil? || inner.empty? then @reads.top << key
+            else list(key, node, inner)
+            end
+          end
+          :list
+        end
+
+        def expect(node, given)
+          filters = ParamsReads.filters(given)
+          if filters
+            filters.each { |key, inner| require(key, node) if inner.is_a?(Hash) && inner.any? }
+            return permit(node, filters)
+          end
+          # One level, whose own names are not all literal.
+          kind, site = @facts.value(node, @owners, @method)
+          return open(nil) unless kind == :permitted
+
+          require(site.level, node)
+          list(site.level, node, site.filters)
         end
 
         def list(key, node, filters)
           sites = level(key).sites
-          sites << Site.new(node, @method&.source, key, filters) if sites.none? { |site| site.node.equal?(node) }
+          if sites.none? { |site| site.node.equal?(node) && site.level == key }
+            sites << Site.new(node, @method&.source, key, filters)
+          end
           :list
         end
 

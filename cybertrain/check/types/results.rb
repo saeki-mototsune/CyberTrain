@@ -214,7 +214,7 @@ module Cybertrain
           keys = node.arguments&.arguments.to_a
           return node.name.match?(ID_NAME) if keys.empty? && node.block.nil?
           return true if node.name == :int && node.receiver&.slice == "Cybertrain::Cast"
-          return false unless %i[[] fetch expect require].include?(node.name) && params?(node.receiver)
+          return false unless %i[[] fetch expect require required].include?(node.name) && params?(node.receiver)
 
           key = keys.first
           (key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)) && key.unescaped.match?(ID_NAME)

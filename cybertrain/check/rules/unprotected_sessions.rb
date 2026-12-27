@@ -124,9 +124,9 @@ module Cybertrain
             node
           end
 
-          # `session[:user_id]`, `session.fetch(:user_id)`, `cookies.signed[:user_id]`.
+          # `session[:user_id]`, `session.fetch(:user_id)`, `session.dig(:user, "id")`, `cookies.signed[:user_id]`.
           def stored?(node)
-            return false unless node.is_a?(Prism::CallNode) && %i[[] fetch].include?(node.name) &&
+            return false unless node.is_a?(Prism::CallNode) && %i[[] fetch dig].include?(node.name) &&
                                 node.receiver.is_a?(Prism::CallNode)
 
             from = node.receiver
