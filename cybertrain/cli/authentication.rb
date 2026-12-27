@@ -5,8 +5,10 @@
 # generator writes a file whole that may be there already, edited or older.
 #
 # The generators of the packages cybertrain-authentication and cybertrain-agent
-# call record_file, record_migration, manual_change, included? and
-# GenerateResult by these names.
+# call record_file, record_migration, manual_change, included?,
+# test_sign_in_lines, GenerateResult, INCLUDE_LINE, TEST_SIGN_IN_POST and
+# MANUAL_NOTE by these names (test/cruby/package_api.rb,
+# test/cli_source_edit.rb).
 require "cybertrain/cli/templates"
 require "cybertrain/cli/line_diff"
 require "cybertrain/cli/agent_token_edits"

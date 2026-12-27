@@ -1087,6 +1087,13 @@ before the gem is pushed:
    previous release ([docs/compatibility.md](docs/compatibility.md#changing-a-contract)).
    The section names its releases as `X.Y` ("From 0.4 to 0.5"), which
    `script/check-version-mentions` allows. A patch release has no notes.
+
+   Before tagging, run the CI of cybertrain-authentication by hand on `main`
+   (Actions, CI, Run workflow, `framework_ref` `main`) and check that it
+   passes: only that repository runs the invite, confirmable and upgrade
+   variants of `generate authentication`, once a week, and GitHub turns a
+   scheduled workflow off in a public repository after 60 days without
+   activity there.
 2. Merge to `main`, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 3. `gem build cybertrain.gemspec && gem push cybertrain-X.Y.Z.gem`.
 4. The tag runs [.github/workflows/release.yml](.github/workflows/release.yml);
