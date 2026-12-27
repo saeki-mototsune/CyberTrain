@@ -108,21 +108,18 @@ end
 # DateTime.now or the realtime clock itself; the five clock seams it
 # replaced are gone, from the framework, its tests and the blog.
 # cybertrain/cli/ and the rest of cybertrain/generator/ run at build time
-# on the developer's clock, except cli/authentication.rb, whose text is
-# application code; its one exception is 0.4's ApplicationController block,
-# which the upgrade must match as 0.4 wrote it. clock.rb and
-# test/time_now.rb are the clock itself. logger.rb reads the realtime
-# clock in one place, Logger.timestamp, when the Clock has pushed no
-# travelled instant (docs/design.md D86: the HTTP layer cannot name the Clock); the
-# test counts that one read. Comment lines are not counted.
+# on the developer's clock. (The application code that `generate
+# authentication` writes is held to the same by the tests of the package
+# cybertrain-authentication.) clock.rb and test/time_now.rb are the clock
+# itself. logger.rb reads the realtime clock in one place,
+# Logger.timestamp, when the Clock has pushed no travelled instant
+# (docs/design.md D86: the HTTP layer cannot name the Clock); the test
+# counts that one read. Comment lines are not counted.
 # Run from the repository root: from anywhere else the globs find nothing
 # and the test fails instead of passing on no files.
-LEGACY_START = "LEGACY_APPLICATION_CONTROLLER_BLOCKS = ["
-LEGACY_END = "      ]"
 IDENTIFIER_BYTES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_"
 
 def clock_scanned?(path)
-  return true if path == "cybertrain/cli/authentication.rb"
   return false if path.start_with?("cybertrain/cli/")
   return false if path.start_with?("cybertrain/generator/") && !path.end_with?("_emitter.rb")
 
@@ -147,19 +144,12 @@ def reads_time_directly?(line)
   false
 end
 
-# The clock-reading lines of one file, as "path:line", skipping comments
-# and, in cli/authentication.rb, 0.4's legacy block.
+# The clock-reading lines of one file, as "path:line", skipping comments.
 def clock_hits(path)
   out = []
   number = 0
-  legacy = false
   File.read(path).each_line do |line|
     number += 1
-    legacy = true if line.include?(LEGACY_START)
-    if legacy
-      legacy = false if line.rstrip == LEGACY_END
-      next
-    end
     out << "#{path}:#{number}" if !line.lstrip.start_with?("#") && reads_time_directly?(line)
   end
   out
@@ -202,8 +192,6 @@ test "no runtime or emitted code reads Time.now, and no removed seam is left" do
   at = logger_hits[0].to_s.split(":").last.to_i - 1
   assert_equal "us = Process.clock_gettime(Process::CLOCK_REALTIME, :microsecond) if us == -1", logger_lines[at]
   assert_equal ["def self.timestamp", "us = @clock_micros"], logger_lines[at - 2, 2]
-  # The legacy block is skipped, not absent: 0.4's text still reads Time.now.
-  assert File.read("cybertrain/cli/authentication.rb").include?("created_at.to_i + lifetime <= Time.now.to_i")
 
   seams = ["def self.clock=", "Cache.clock", "system_clock", "current_time=", "current_time =", "fixed_now",
            "status_now", "supervisor_clock"]

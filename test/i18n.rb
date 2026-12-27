@@ -425,4 +425,142 @@ test "every bundled date and time format formats in every bundled locale" do
                seen.sort.join(" ")
 end
 
+# The keys an application's authentication looks up (`cybertrain generate
+# authentication`, of the package cybertrain-authentication, wrote its
+# screens and mails). The texts are the framework's dictionaries', not the
+# application's, so a key taken out here breaks applications that exist.
+
+# A bundled text at key, or the `other` form of a plural one
+# (errors.template.header is one/other in en).
+def bundled(locale, key)
+  text = Cybertrain::BundledLocales.lookup("#{locale}.#{key}")
+  text = Cybertrain::BundledLocales.lookup("#{locale}.#{key}.other") if text.nil?
+  text
+end
+
+def assert_bundled(keys)
+  keys.each do |key|
+    refute bundled("en", key).nil?, "en.#{key}"
+    refute bundled("ja", key).nil?, "ja.#{key}"
+  end
+end
+
+# The password reset's keys, in both modes: its form labels are
+# the User model's attribute names.
+AUTH_RESET_KEYS = ["activerecord.attributes.user.email_address", "activerecord.attributes.user.password",
+                   "activerecord.attributes.user.password_confirmation"]
+AUTH_RESET_TAIL_KEYS = ["mail.password_reset.greeting", "mail.password_reset.ignore", "mail.password_reset.intro",
+                        "mail.password_reset.link",
+                        "passwords.create.rate_limited", "passwords.create.sent", "passwords.edit.invalid",
+                        "passwords.edit.submit", "passwords.edit.title", "passwords.new.sign_in", "passwords.new.submit",
+                        "passwords.new.title", "passwords.update.updated", "passwords_mailer.reset.subject"]
+# The account page's keys, in both modes.
+AUTH_ACCOUNT_KEYS = ["accounts.destroy.deleted", "accounts.destroy.not_deleted", "accounts.destroy.wrong_password", "accounts.edit.delete",
+                     "accounts.edit.delete_intro", "accounts.edit.delete_title", "accounts.edit.model",
+                     "accounts.edit.new_password", "accounts.edit.password_hint", "accounts.edit.submit",
+                     "accounts.edit.title", "accounts.update.rate_limited", "accounts.update.updated",
+                     "accounts.update.wrong_password", "activerecord.attributes.user.current_password"]
+AUTH_KEYS = (AUTH_ACCOUNT_KEYS + AUTH_RESET_KEYS).sort + ["errors.template.header"] + AUTH_RESET_TAIL_KEYS +
+            ["registrations.create.rate_limited", "registrations.create.welcome", "registrations.new.model", "registrations.new.sign_in",
+             "registrations.new.submit", "registrations.new.title",
+             "sessions.create.invalid", "sessions.create.rate_limited", "sessions.destroy.signed_out",
+             "sessions.nav.account", "sessions.nav.sign_in", "sessions.nav.sign_out",
+             "sessions.new.email_address", "sessions.new.forgot_password", "sessions.new.password", "sessions.new.remember_me",
+             "sessions.new.sign_up", "sessions.new.submit", "sessions.new.title"]
+
+# What --confirmable adds.
+AUTH_CONFIRM_KEYS = ["accounts.cancel_email_change.cancelled", "accounts.edit.cancel_pending", "accounts.edit.pending", "accounts.update.confirm",
+                     "confirmations.create.rate_limited", "confirmations.create.sent", "confirmations.new.intro",
+                     "confirmations.new.sign_in", "confirmations.new.submit", "confirmations.new.title",
+                     "confirmations.show.confirmed", "confirmations.show.invalid", "confirmations.show.taken",
+                     "confirmations_mailer.confirmation_instructions.subject",
+                     "mail.confirmation.greeting", "mail.confirmation.ignore", "mail.confirmation.intro", "mail.confirmation.link",
+                     "registrations.create.confirm", "sessions.create.unconfirmed", "sessions.new.confirmation"]
+
+# --invite-only's, in place of the registrations'.
+AUTH_SETUP_KEYS = ["setup.create.welcome", "setup.new.intro", "setup.new.model", "setup.new.submit", "setup.new.title"]
+
+test "the texts of an application's authentication are in the en and ja dictionaries" do
+  assert_bundled(AUTH_KEYS)
+  assert_equal "Sign in", bundled("en", "sessions.new.title")
+  assert_equal "ログイン", bundled("ja", "sessions.new.title")
+  assert_equal "Try another email address or password.", bundled("en", "sessions.create.invalid")
+  assert_equal "Try again later.", bundled("en", "sessions.create.rate_limited")
+  assert_equal "Keep me signed in", bundled("en", "sessions.new.remember_me")
+  assert_equal "ログインしたままにする", bundled("ja", "sessions.new.remember_me")
+  assert_equal "You have been signed out.", bundled("en", "sessions.destroy.signed_out")
+  assert_equal "Welcome! You have signed up.", bundled("en", "registrations.create.welcome")
+  assert_equal "Try again later.", bundled("en", "registrations.create.rate_limited")
+  assert_equal "しばらくしてからもう一度お試しください。", bundled("ja", "registrations.create.rate_limited")
+  # The reset's texts (D16's answer is the same for any address).
+  assert_equal "If that address is registered, a link to reset the password was sent to it.", bundled("en", "passwords.create.sent")
+  assert_equal "そのメールアドレスが登録されていれば、パスワードを再設定するリンクを送りました。", bundled("ja", "passwords.create.sent")
+  assert_equal "Reset your password", bundled("en", "passwords_mailer.reset.subject")
+  assert_equal "パスワードの再設定", bundled("ja", "passwords_mailer.reset.subject")
+  assert_equal "Forgot your password?", bundled("en", "sessions.new.forgot_password")
+  assert_equal "That password reset link is invalid or has expired.", bundled("en", "passwords.edit.invalid")
+  assert_equal "Your password has been reset. Sign in with the new one.", bundled("en", "passwords.update.updated")
+  assert_equal "Hello %{email_address},", bundled("en", "mail.password_reset.greeting")
+  assert_equal "Try again later.", bundled("en", "passwords.create.rate_limited")
+  # The form labels of User come from activerecord.attributes.user.
+  assert_equal "Email address", bundled("en", "activerecord.attributes.user.email_address")
+  assert_equal "メールアドレス", bundled("ja", "activerecord.attributes.user.email_address")
+  assert_equal "パスワード（確認用）", bundled("ja", "activerecord.attributes.user.password_confirmation")
+  # The account page's texts.
+  assert_equal "Account", bundled("en", "accounts.edit.title")
+  assert_equal "アカウント", bundled("ja", "accounts.edit.title")
+  assert_equal "Account", bundled("en", "sessions.nav.account")
+  assert_equal "アカウント", bundled("ja", "sessions.nav.account")
+  assert_equal "Current password", bundled("en", "activerecord.attributes.user.current_password")
+  assert_equal "現在のパスワード", bundled("ja", "activerecord.attributes.user.current_password")
+  assert_equal "That is not your current password.", bundled("en", "accounts.update.wrong_password")
+  assert_equal "現在のパスワードが違います。", bundled("ja", "accounts.update.wrong_password")
+  assert_equal bundled("en", "accounts.update.wrong_password"), bundled("en", "accounts.destroy.wrong_password")
+  assert_equal bundled("ja", "accounts.update.wrong_password"), bundled("ja", "accounts.destroy.wrong_password")
+  assert_equal "Your account has been updated.", bundled("en", "accounts.update.updated")
+  assert_equal "アカウントを更新しました。", bundled("ja", "accounts.update.updated")
+  assert_equal "Your account has been deleted.", bundled("en", "accounts.destroy.deleted")
+  assert_equal "アカウントを削除しました。", bundled("ja", "accounts.destroy.deleted")
+  assert_equal "Try again later.", bundled("en", "accounts.update.rate_limited")
+  assert_equal "Delete account", bundled("en", "accounts.edit.delete")
+  assert_equal "アカウントを削除する", bundled("ja", "accounts.edit.delete")
+  assert_equal "Your account could not be deleted. Nothing has changed.", bundled("en", "accounts.destroy.not_deleted")
+  assert_equal "アカウントを削除できませんでした。何も変更していません。", bundled("ja", "accounts.destroy.not_deleted")
+end
+
+test "the texts that --confirmable and --invite-only add are in both dictionaries" do
+  assert_bundled(AUTH_CONFIRM_KEYS)
+  # Texts the generated tests assert (confirmations_controller_test.rb, accounts_controller_test.rb).
+  assert_equal "Confirm your email address first: open the link in the mail we sent you.", bundled("en", "sessions.create.unconfirmed")
+  assert_equal "先にメールアドレスを確認してください。お送りしたメールのリンクを開いてください。", bundled("ja", "sessions.create.unconfirmed")
+  # Not the wrong-password message: shown only once the password is right.
+  refute bundled("en", "sessions.create.unconfirmed") == bundled("en", "sessions.create.invalid")
+  assert_equal "Send the confirmation link again", bundled("en", "sessions.new.confirmation")
+  assert_equal "Send the confirmation link again", bundled("en", "confirmations.new.title")
+  assert_equal "If that address is registered and not confirmed yet, a link to confirm it was sent to it.", bundled("en", "confirmations.create.sent")
+  assert_equal "そのメールアドレスが登録されていて未確認であれば、確認用のリンクを送りました。", bundled("ja", "confirmations.create.sent")
+  assert_equal "Your email address has been confirmed.", bundled("en", "confirmations.show.confirmed")
+  assert_equal "メールアドレスを確認しました。", bundled("ja", "confirmations.show.confirmed")
+  assert_equal "That confirmation link is invalid or has expired.", bundled("en", "confirmations.show.invalid")
+  assert_equal "That email address belongs to another account now, so it was not changed.", bundled("en", "confirmations.show.taken")
+  assert_equal "Try again later.", bundled("en", "confirmations.create.rate_limited")
+  assert_equal "Confirm your email address", bundled("en", "confirmations_mailer.confirmation_instructions.subject")
+  assert_equal "メールアドレスの確認", bundled("ja", "confirmations_mailer.confirmation_instructions.subject")
+  assert_equal "Hello %{email_address},", bundled("en", "mail.confirmation.greeting")
+  assert_equal "Open this link within the next 3 days to confirm your email address:", bundled("en", "mail.confirmation.intro")
+  assert_equal "If you did not ask for this, ignore this mail: nothing changes.", bundled("en", "mail.confirmation.ignore")
+  assert_equal "Confirm my email address", bundled("en", "mail.confirmation.link")
+  assert_equal "Welcome! A link to confirm your email address was sent to it. Open it, then sign in.", bundled("en", "registrations.create.confirm")
+  assert_equal "A link to confirm the new address was sent to it. The address changes once the link is opened.", bundled("en", "accounts.update.confirm")
+  assert_equal "Waiting for confirmation: %{email_address}", bundled("en", "accounts.edit.pending")
+  assert_equal "確認待ち: %{email_address}", bundled("ja", "accounts.edit.pending")
+  assert_equal "Cancel this change", bundled("en", "accounts.edit.cancel_pending")
+  assert_equal "この変更を取り消す", bundled("ja", "accounts.edit.cancel_pending")
+  assert_equal "The change of address was cancelled; its link no longer works.", bundled("en", "accounts.cancel_email_change.cancelled")
+  assert_equal "メールアドレスの変更を取り消しました。リンクはもう使えません。", bundled("ja", "accounts.cancel_email_change.cancelled")
+  assert_bundled(AUTH_SETUP_KEYS)
+  assert_equal "Set up", bundled("en", "setup.new.title")
+  assert_equal "Welcome! Your account has been created.", bundled("en", "setup.create.welcome")
+end
+
 Cybertrain::Test.run!

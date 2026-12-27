@@ -40,6 +40,7 @@ cli_new_mysql.rb 6
 cli_packages.rb 6
 cli_scaffold.rb 6
 cli_scaffold_views.rb 9
+cli_source_edit.rb 6
 cli_static_toolchain.rb 6
 cli_test_command.rb 6
 cli_tool_binary.rb 7

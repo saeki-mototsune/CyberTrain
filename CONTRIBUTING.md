@@ -433,6 +433,9 @@ writing another copy into a test:
 
 - `file_tree.rb`: `FileTree.remove`, `copy` and `make_dirs`, for a test
   that builds a scratch tree on disk.
+- `authenticated_app.rb`: `AuthenticatedApp.add`, authentication put into a
+  scratch application as `generate authentication` leaves it
+  (`test/fixtures/authenticated_app`).
 - `schema_tables.rb`: `SchemaTables.create_sql`, the `CREATE TABLE`
   statements of a schema definition, for a test that loads generated models
   into an in-memory database.

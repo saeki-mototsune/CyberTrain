@@ -1,6 +1,7 @@
 require "tmpdir"
 require "cybertrain/cli"
 require "cybertrain/test"
+require_relative "support/authenticated_app"
 require_relative "support/file_tree"
 
 TMP = Dir.mktmpdir("cybertrain-cli-scaffold")
@@ -143,6 +144,41 @@ end
 
 test "no generator writes test/support/app_test.rb" do
   refute File.exist?("blog/test/support/app_test.rb")
+end
+
+test "in an application with authentication the controller test signs in" do
+  Cybertrain::CLI::NewApp.create("signs", "{ path = \"../cybertrain\" }")
+  refute Cybertrain::CLI::Templates.signs_in_tests?("signs")
+  Cybertrain::CLI::Scaffold.generate("signs", "product", ["name:string"])
+  setup = "  setup do\n    @product = products(:one)\n  end\n"
+  assert_includes read("signs/test/controllers/products_controller_test.rb"), setup
+  AuthenticatedApp.add("signs", false)
+  assert Cybertrain::CLI::Templates.signs_in_tests?("signs")
+  Cybertrain::CLI::Scaffold.generate("signs", "order", ["total:integer"])
+  assert_includes read("signs/test/controllers/orders_controller_test.rb"),
+                  "  setup do\n    sign_in_as users(:one)\n    @order = orders(:one)\n  end\n"
+  # The line by which `generate authentication` finds the setup of a test
+  # written before it.
+  assert Cybertrain::CLI::Templates.scaffold_setup_line?("    @product = products(:one)")
+  refute Cybertrain::CLI::Templates.scaffold_setup_line?("    @product = products(:two)")
+  refute Cybertrain::CLI::Templates.scaffold_setup_line?("    @a b = products(:one)")
+  refute Cybertrain::CLI::Templates.scaffold_setup_line?("    sign_in_as users(:one)")
+end
+
+# A model named user does not make an application one with authentication:
+# only the authentication's test helper does.
+test "a user scaffold without authentication signs nobody in" do
+  Cybertrain::CLI::NewApp.create("ownusers", "{ path = \"../cybertrain\" }")
+  Cybertrain::CLI::Scaffold.generate("ownusers", "user", ["name:string"])
+  assert File.exist?("ownusers/app/models/user.rb")
+  refute Cybertrain::CLI::Templates.signs_in_tests?("ownusers")
+  assert_includes read("ownusers/test/controllers/users_controller_test.rb"), "  setup do\n    @user = users(:one)\n  end\n"
+  Cybertrain::CLI::Scaffold.generate("ownusers", "post", ["title:string"])
+  assert read("ownusers/test/controllers/posts_controller_test.rb").index("sign_in_as").nil?
+  Cybertrain::CLI::Attachment.generate("ownusers", "post", "cover", false)
+  spec = read("ownusers/test/integration/post_cover_attachment_test.rb")
+  assert spec.index("sign_in_as").nil?
+  assert spec.index("/session").nil?
 end
 
 test "the model validates presence of the first string field" do
