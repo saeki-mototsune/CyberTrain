@@ -1,5 +1,5 @@
 ---
-source_sha256: 9545215f452e0dc936f230096eb9e5271a45990dfeacea7212804ed866e1b13c
+source_sha256: 1286af2eb4aa0075e45775c32a0c0e2db2139d98f4a09d51044e445530db9f4a
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -72,7 +72,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `gen-refused` | 错误 | 生成器不接受的声明 |
 | `stale-lock` | 错误 | `spin.lock` 不是 `cybertrain spin lock` 会写出的内容 |
 | `stale-gen` | 错误 | `gen/` 中的某个文件不是生成器会写出的内容 |
-| `query-request-sql` | 警告 | 请求中的列表作为 `where`、`exists?` 等方法的唯一参数（`where(params.list(:ids))`），它会被当作 SQL 文本 |
+| `query-request-sql` | 警告 | 请求中的值直接作为查询条件，会被当作 SQL 文本：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`，经局部变量传递的也算，以及会抛出异常的 `where(params.list(:ids))` |
 | `n-plus-one` | 警告 | 对列表的每条记录各读取一次的关联或查询 |
 | `index-foreign-key` | 警告 | 列上没有索引的 `belongs_to` |
 | `index-uniqueness` | 警告 | 没有唯一索引的 `uniqueness` 验证 |

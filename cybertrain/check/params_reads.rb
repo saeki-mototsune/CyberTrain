@@ -141,6 +141,16 @@ module Cybertrain
         given.size == 1 ? given.first : nil
       end
 
+      # Whether the method compares one of the expressions with something, a
+      # list of what it allows say.
+      # @param asked [Array<String>] the expressions as they are written
+      def compared?(asked, method)
+        body = method&.node
+        return false if body.nil?
+
+        Compared.new(asked).tap { |found| body.accept(found) }.found
+      end
+
       private
 
       def local(name, owners, method, depth)
@@ -248,6 +258,48 @@ module Cybertrain
         def visit_optional_parameter_node(node) = @found[node.name].push(nil, nil)
         def visit_required_keyword_parameter_node(node) = @found[node.name].push(nil, nil)
         def visit_optional_keyword_parameter_node(node) = @found[node.name].push(nil, nil)
+      end
+
+      # Notes whether a method compares one of the expressions, given as they
+      # are written.
+      class Compared < Prism::Visitor
+        # The methods that compare what they are called on, or are given.
+        ASKING = %i[include? member? key? has_key? cover? === == != =~ !~ eql? equal? match match? in? any? all? none?
+                    start_with? end_with? casecmp? fetch index].to_set.freeze
+
+        attr_reader :found
+
+        def initialize(asked)
+          super()
+          @asked = asked
+          @found = false
+        end
+
+        def visit_call_node(node)
+          given = [node.receiver, *node.arguments&.arguments]
+          @found ||= ASKING.include?(node.name) && given.any? { |each| asked?(each) }
+          super
+        end
+
+        # The part of each that is compared.
+        SUBJECTS = { case: :predicate, case_match: :predicate, match_predicate: :value, match_required: :value }.freeze
+
+        SUBJECTS.each do |kind, part|
+          define_method(:"visit_#{kind}_node") do |node|
+            @found ||= asked?(node.public_send(part))
+            super(node)
+          end
+        end
+
+        private
+
+        # The expression, or a method without arguments called on it.
+        def asked?(node)
+          return false if node.nil?
+
+          @asked.include?(node.slice) ||
+            (node.is_a?(Prism::CallNode) && node.arguments.nil? && asked?(node.receiver))
+        end
       end
 
       # The words of a file outside its lists.

@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 41bb6bd8babe2f5dc1bf1f2178bee679a7ec1deaa5f1528b45d79f99d2acb4fb
+source_sha256: 9e7f6bf41aca7d6bb9ffc768b5dd6773eb7833ab238603773e1ed50b463398b8
 ---
 # モデルとデータベース
 
@@ -318,7 +318,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | 同じ |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 同じ。前の 2 つにはブロックが必要 |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | 同じ |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 同じ。String は id なので、SQL の条件は `where("...").exists?` と書く。Array は SQL テキストとその値 |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | 同じ。String は id なので、SQL の条件は `where("...").exists?` と書く。Array は SQL テキストとその値で、リクエストのリストは例外になる |
 
 - `new`、`create`、`update`、`assign_attributes` は、モデルに書き込むメソッドのない名前を渡されると `Cybertrain::UnknownAttributeError`（`unknown attribute 'titel' for Article.`）を出します。モデルのファイルに書いた `attr_accessor` や `def headline=(text)` は、書き込むメソッドとして扱われます。
 - Range の Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じで、Rails が保存するテキストでもあります：[日時と `db normalize`](#datetimes-and-db-normalize)）。両端を別々に持っているときは、`where_between(:created_at, from, to, exclude_end: true)` が同じ条件になります。開いた端には nil を渡します。
@@ -1107,7 +1107,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` と `order_sql` にリクエストのデータを渡してはなりません。`where`、`where.not`、`rewhere`、`exists?`、`find_by`、`find_by!`、`find_sole_by`、`delete_by`、`destroy_by` のただ一つの引数になる Array も同じです。その先頭の要素は SQL テキストだからです。リクエストから来たリストには、`where(id: params.list(:ids))` のようにカラム名を付けてください。`where(params.list(:ids))` には `cybertrain check` が警告を出します。
+`Arel.sql` と `order_sql` にリクエストのデータを渡してはなりません。`where`、`where.not`、`rewhere`、`find_by`、`find_by!`、`find_sole_by`、`delete_by`、`destroy_by`、`update_all` の最初の引数も同じです。Rails と同じく、そこに渡した String は SQL テキストなので、`where(params[:q])` はクライアントが書いた内容をそのまま実行します。`where(title: params[:q])` のようにカラム名を付けてください。前者には `cybertrain check` が警告を出します。これらと `exists?` に渡した Array は SQL テキストとその値です（`exists?(["views > ?", 10])`）。ただし、リクエストのリスト（`?ids[]=1` に対する `params[:ids]`、`params.list(:ids)`、permit したもの）は `ArgumentError` になります。`where(id: params[:ids])` と書いてください。`params[:ids].compact` のように、その要素からアプリケーションのコードが作った Array は区別されません。
 
 ## Rails が作ったデータベースを引き継ぐ
 
