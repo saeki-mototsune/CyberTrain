@@ -6,7 +6,6 @@ class CrateRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { Crate.new }
   def record_column_names = Crate.column_names
   def same_relation = CrateRelation.new(@table)
-  def create_record(attrs) = Crate.create(attrs)
   def build_record(attrs) = Crate.new(attrs)
   def record_class_name = "Crate"
   def check_include(path) = CrateRelation.check_include_path(path)
@@ -37,6 +36,7 @@ class CrateRelation < Cybertrain::Relation
   end
 
 end
+Cybertrain::Relation.model_table__where("crates", CrateRelation.new("crates"))
 
 class Crate < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -273,9 +273,9 @@ class Crate < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("crates", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("crates", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def read_association(name) = nil

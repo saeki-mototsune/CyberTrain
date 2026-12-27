@@ -11,7 +11,8 @@ module Cybertrain
       module Queries
         RULES = [
           Rule.new("model-unknown-column", "error", "a query on a column or an association the model does not have"),
-          Rule.new("query-unsupported", "error", "a query written in a way its method refuses")
+          Rule.new("query-unsupported", "error", "a query written in a way its method refuses"),
+          Rule.new("query-request-sql", "warning", "a list of the request as the one condition of a query, which is SQL text")
         ].freeze
 
         # What every table of SQLite has besides.
@@ -47,14 +48,18 @@ module Cybertrain
 
           def judge
             name = @use.name
+            request_sql(name)
             problem = @given.misfit(@method)
             return misfit(problem) if problem
             return if @given.splat?
 
             forms(name)
             keys(name)
-            Types::Framework.columns(name, @on, @given.positional.size).each { |at| column(@given.positional[at]) }
-            order if name == "order"
+            Types::Framework.columns(name, @on, @given.positional.size).each do |at|
+              node = @given.positional[at]
+              column(node) unless name == "count" && Classes.literal(node) == "all"
+            end
+            @given.positional.each { |node| order_term(node) } if ORDERS.include?(name)
             associations(name) if ASSOCIATIONS.key?(name)
           end
 
@@ -62,15 +67,21 @@ module Cybertrain
 
           ASSOCIATIONS = {
             "includes" => :included, "preload" => :included, "joins" => :joined, "left_joins" => :joined,
-            "left_outer_joins" => :joined, "missing" => :joined, "associated" => :joined
+            "left_outer_joins" => :joined, "eager_load" => :joined, "missing" => :joined, "associated" => :joined
           }.freeze
           # Methods that take a Hash whose keys are columns.
-          KEYED = %w[where not find_by find_by! exists? find_or_create_by find_or_initialize_by order update_all
+          KEYED = %w[where not rewhere merge find_by find_by! find_sole_by exists? delete_by destroy_by find_or_create_by
+                     find_or_create_by! find_or_initialize_by create_or_find_by create_or_find_by! update_all
                      update_counters update_columns].freeze
+          # Those of them that compare: a key may be an association's name.
+          COMPARING = (KEYED - %w[update_all update_counters update_columns]).freeze
+          # They compare only when the row is there already.
+          CREATING = %w[create_or_find_by create_or_find_by!].freeze
           # Those that compare an encrypted column, or write one.
-          ENCRYPTED = %w[where not find_by find_by! exists? find_or_create_by find_or_initialize_by where_like
-                         where_between increment update_all update_counters].freeze
-          JSON = %w[where not find_by find_by! exists? find_or_create_by find_or_initialize_by where_between].freeze
+          ENCRYPTED = (COMPARING - CREATING + %w[where_like where_between in_order_of increment update_all
+                                                 update_counters]).freeze
+          JSON = (COMPARING - CREATING + %w[where_between in_order_of]).freeze
+          ORDERS = %w[order reorder].freeze
           # Those that read an exact_decimal column's cells as numbers.
           INEXACT = /\A(?:where_like|(?:pluck|sum|minimum|maximum)_(?:int|float|time)(?:_by)?|average(?:_by)?)\z/
           PLUCKS = { string: "pluck_str", text: "pluck_str", integer: "pluck_int", bigint: "pluck_int",
@@ -95,10 +106,34 @@ module Cybertrain
 
           def keys(name)
             return unless KEYED.include?(name)
+            return merged if name == "merge"
 
             pairs = @given.pairs(name == "update_counters" && @on == :class ? 1 : 0)
-            return if pairs.nil?
+            named(pairs, name) unless pairs.nil?
+          end
 
+          # The parts of a query that Relation#set_part__rewrite takes.
+          PARTS = %w[where order limit offset select distinct joins left_outer_joins includes preload eager_load unscope
+                     lock].freeze
+
+          # `merge(where: { title: "x" }, order: :id)`.
+          def merged
+            @given.pairs(0)&.each do |pair|
+              part = pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
+              next @findings.leave_unjudged unless part
+              next unmergeable(pair, part) unless PARTS.include?(part)
+
+              pairs = pair.value.elements if pair.value.is_a?(Prism::HashNode)
+              named(pairs, "merge") if part == "where" && pairs
+            end
+          end
+
+          def unmergeable(pair, part)
+            unsupported(pair.key, "merge takes the parts of a query, not \"#{part}\"",
+                        [Fix.hint("for conditions write merge(where: { ... })")])
+          end
+
+          def named(pairs, name)
             pairs.each do |pair|
               key = pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
               next @findings.leave_unjudged unless key
@@ -112,7 +147,7 @@ module Cybertrain
             return joined(node, key, value) if table_of?(key, value, name)
 
             column(node, value)
-            return direction(value) if name == "order"
+            return direction(value) if ORDERS.include?(name)
 
             label(key, value, name) unless name == "update_counters" || name == "update_columns"
           end
@@ -144,21 +179,34 @@ module Cybertrain
 
           # `where(comments: { approved: true })`: a joined table's column.
           def table_of?(key, value, name)
-            return false if name == "order" || columns.key?(key)
+            return value.is_a?(Prism::HashNode) if ORDERS.include?(name)
+            return false if columns.key?(key)
 
             value.is_a?(Prism::HashNode) || (!literal?(value) && !@app.schema.table(key).nil?)
           end
 
+          # key is the table's name or that of an association that leads to it.
           def joined(_node, key, value)
-            table = @app.schema.table(key)
+            plan = @models.association(@model, key)
+            table = @app.schema.table(plan ? plan.target_table : key)
             return @findings.leave_unjudged if table.nil? || !value.is_a?(Prism::HashNode)
 
             names = table.columns.map(&:name) + ["id"]
             value.elements.grep(Prism::AssocNode).each do |pair|
               name = Classes.literal(pair.key)
+              direction(pair.value) if ORDERS.include?(@use.name)
               next if name.nil? || known?(name, names)
+              # Its model may have a belongs_to of the name, which is a key too.
+              next @findings.leave_unjudged if known?("#{name}_id", names) || belongs_to?(table, name)
 
-              missing(pair.key, name, names, "the table #{key} has no column \"#{name}\"", pair.value)
+              missing(pair.key, name, names, "the table #{table.name} has no column \"#{name}\"", pair.value)
+            end
+          end
+
+          def belongs_to?(table, name)
+            @app.models.any? do |found|
+              found.source_table.name == table.name &&
+                found.plans.any? { |plan| plan.name == name && plan.kind == :belongs_to }
             end
           end
 
@@ -205,6 +253,11 @@ module Cybertrain
             return if @app.types.asked?(name)
 
             plan = @models.association(@model, name)
+            if COMPARING.include?(@use.name)
+              return if plan.kind == :belongs_to
+              # What it holds may be a Hash of the joined table's columns.
+              return @findings.leave_unjudged unless literal?(value)
+            end
             words = "#{name} is an association of #{@model}, not a column"
             hint = if plan.kind == :belongs_to
                      "write #{plan.foreign_key}: with the record's id"
@@ -234,23 +287,41 @@ module Cybertrain
 
           # --- order --------------------------------------------------------------------
 
-          def order
-            node = @given.positional.first
-            return column(node) if node.is_a?(Prism::SymbolNode)
-            return if node.nil? || node.is_a?(Prism::KeywordHashNode) || node.is_a?(Prism::HashNode)
-            return @findings.leave_unjudged unless node.is_a?(Prism::StringNode)
+          # A term of an order String, as Relation#order_term__order takes it.
+          ORDER_NAME = /[A-Za-z_]\w*|`[A-Za-z_]\w*`|"[A-Za-z_]\w*"/
+          ORDER_TERM = /\A(?<of>[A-Za-z_]\w*\(\g<of>?\)|(?:#{ORDER_NAME})(?:\.(?:#{ORDER_NAME}))?)
+                        (?:\s+COLLATE\s+\w+)?(?:\s+(?:ASC|DESC))?(?:\s+NULLS\s+(?:FIRST|LAST))?\z/ix
 
-            text = node.unescaped
-            bad = text.split(",").map(&:strip).find { |term| !term.match?(/\A[A-Za-z_]\w*(?:\s+(?:asc|desc))?\z/i) }
-            bad = text if bad.nil? && text.strip.end_with?(",")
-            return bad_order(node, text, bad) if bad && !text.strip.empty?
-
-            text.split(",").each { |term| order_column(node, term.strip.split(" ").first) }
+          def order_term(node)
+            case node
+            when Prism::KeywordHashNode, Prism::HashNode then named(node.elements, @use.name)
+            when Prism::SymbolNode then column(node)
+            when Prism::ArrayNode then node.elements.each { |each| order_term(each) }
+            when Prism::StringNode then order_text(node)
+            when Prism::NilNode then nil
+            else @findings.leave_unjudged
+            end
           end
 
-          def bad_order(node, _text, term)
-            fixes = [Fix.replace("use order_sql, which takes SQL", span(@use.node.message_loc), "order_sql")]
-            unsupported(node, "order takes `column [ASC|DESC]`, not \"#{term}\"", fixes)
+          def order_text(node)
+            text = node.unescaped
+            return if text.strip.empty?
+
+            terms = text.split(",").map(&:strip)
+            bad = terms.find { |term| !term.match?(ORDER_TERM) }
+            bad = text if bad.nil? && text.strip.end_with?(",")
+            return bad_order(node, bad) if bad
+
+            # The column of a term, but for one of another table's.
+            terms.each do |term|
+              name = term[/\A(?:\w+\()*(\w+)(?=[\s)]|\z)/, 1]
+              order_column(node, name) if name
+            end
+          end
+
+          def bad_order(node, term)
+            fixes = [Fix.replace("mark it as SQL", span(node), "Arel.sql(#{node.slice})")]
+            unsupported(node, "#{@use.name} takes `column [ASC|DESC]`, not \"#{term}\"", fixes)
           end
 
           def order_column(node, name)
@@ -277,7 +348,7 @@ module Cybertrain
             word = Classes.literal(node)
             return if word.nil? || %w[ASC DESC].include?(word.upcase)
 
-            unsupported(node, "order takes :asc or :desc, not \"#{word}\"", [Fix.hint("write :asc or :desc")])
+            unsupported(node, "#{@use.name} takes :asc or :desc, not \"#{word}\"", [Fix.hint("write :asc or :desc")])
           end
 
           # --- associations ---------------------------------------------------------------
@@ -300,7 +371,8 @@ module Cybertrain
                 next @findings.leave_unjudged unless pair.is_a?(Prism::AssocNode) && Classes.literal(pair.key)
 
                 target = association(pair.key, model, table, method)
-                specs(pair.value, target, table, method) if target
+                # eager_load joins the first level only.
+                specs(pair.value, target, method == "eager_load" ? :included : table, method) if target
               end
             else @findings.leave_unjudged
             end
@@ -338,12 +410,42 @@ module Cybertrain
           def forms(name)
             case name
             when "pluck", "pick" then few_columns(name)
-            when "where", "where_sql", "having_sql" then condition(name)
-            when "not" then sql_text(name, "where_sql with a NOT in it")
+            when "where", "having_sql" then condition(name)
             when "select" then empty_select
-            when "update_all" then no_attributes(name) || sql_update
-            when "update_columns" then no_attributes(name)
+            when "update_all", "update_columns" then no_attributes(name)
             end
+          end
+
+          # Methods whose Array is SQL text and its values.
+          TEXTUAL = %w[where not rewhere exists? find_by find_by! find_sole_by delete_by destroy_by].freeze
+          # Array's own that leave the first text in it as it came.
+          SAME = %i[compact uniq to_a].freeze
+
+          # `where(params.list(:ids))`: whoever sends the request writes the SQL.
+          def request_sql(name)
+            given = @given.positional
+            return unless TEXTUAL.include?(name) && given.size == 1 && request_list?(given.first)
+
+            @findings.add("query-request-sql", span(given.first),
+                          "#{name} takes the first text of an Array for SQL: the request can write any condition here",
+                          severity: nil, fixes: [Fix.hint("name the column: #{name}(id: #{given.first.slice})")])
+          end
+
+          # Whether the node is surely a list of a controller's params.
+          def request_list?(node)
+            return false unless node.is_a?(Prism::CallNode) && node.block.nil?
+            return request_list?(node.receiver) if SAME.include?(node.name) && node.arguments.nil?
+
+            node.name == :list && params?(node.receiver)
+          end
+
+          # `params`, or a level in it.
+          def params?(node)
+            return false unless node.is_a?(Prism::CallNode)
+            return params?(node.receiver) if %i[require nested].include?(node.name)
+
+            node.name == :params && node.receiver.nil? && node.arguments.nil? &&
+              @use.source.file.start_with?("app/controllers/")
           end
 
           def few_columns(name)
@@ -372,31 +474,23 @@ module Cybertrain
           end
 
           def condition(name)
-            first, *binds = @given.positional
-            if name == "where" && [Prism::ArrayNode, Prism::SymbolNode, Prism::IntegerNode].include?(first.class)
-              return unsupported(first, "where takes a Hash or a SQL String",
+            first, given = @given.positional
+            if name == "where" && [Prism::SymbolNode, Prism::IntegerNode].include?(first.class)
+              return unsupported(first, "where takes a Hash, a SQL String or an Array of a SQL String and its values",
                                  [Fix.hint("write where(\"title = ?\", title) or where(title: title)")])
             end
-            return unless first.is_a?(Prism::StringNode)
+            # having_sql takes one list of values, which only a literal shows.
+            return unless name == "having_sql" && first.is_a?(Prism::StringNode) && given.is_a?(Prism::ArrayNode)
 
-            # The others take one list of them, which only a literal shows.
-            binds = binds.first.is_a?(Prism::ArrayNode) ? binds.first.elements : [] unless name == "where"
-            array = binds.find { |bind| array?(bind) }
+            array = given.elements.find { |bind| array?(bind) }
             return if array.nil?
 
-            unsupported(array, "an Array is no value for a `?`: it is not expanded",
-                        [Fix.hint("write where(column: [...]), which makes the IN")])
+            unsupported(array, "an Array is no value for a `?`: having_sql does not expand it",
+                        [Fix.hint("write one ? for each value")])
           end
 
           def array?(node)
             node.is_a?(Prism::ArrayNode) || @app.types.type_of(node, @use.place).only&.kind == :array
-          end
-
-          def sql_text(name, instead)
-            first = @given.positional.first
-            return unless first.is_a?(Prism::StringNode) || first.is_a?(Prism::InterpolatedStringNode)
-
-            unsupported(first, "#{name} takes a Hash of columns, not SQL", [Fix.hint("use #{instead}")])
           end
 
           def empty_select
@@ -418,27 +512,16 @@ module Cybertrain
             unsupported(first, "#{name} takes at least one attribute", [Fix.hint("name what it is to write")])
           end
 
-          def sql_update
-            first = @given.positional.first
-            return unless first.is_a?(Prism::StringNode) || first.is_a?(Prism::InterpolatedStringNode)
-
-            unsupported(first, "update_all takes a Hash of columns, not SQL",
-                        [Fix.replace("use update_all_sql", span(@use.node.message_loc), "update_all_sql")])
-          end
-
           # --- arguments the method has no place for ----------------------------------------
 
           def misfit(problem)
             name = @use.name
             place = problem.node || @use.node.message_loc
-            unsupported(place, "#{name} #{problem.words}", [instead(name, problem)])
+            unsupported(place, "#{name} #{problem.words}", [instead(name)])
           end
 
-          def instead(name, problem)
+          def instead(name)
             given = @given.positional
-            if problem.keyword == "batch_size" && name == "find_each"
-              return Fix.replace("it is named batch:", span(problem.node.key.value_loc), "batch")
-            end
             if name == "first" && given.size == 1 && @use.node.closing_loc
               at = span(@use.node.closing_loc).to
               return Fix.new("use limit(...).to_a", nil,
@@ -449,9 +532,8 @@ module Cybertrain
           end
 
           INSTEAD = {
-            "last" => "use order(id: :desc).limit(n).to_a", "order" => "write order(\"title, id\") or order(title: :asc, id: :desc)",
-            "find_by" => "write where(\"title = ?\", title).first",
-            "find" => "write where(id: ids).to_a", "count" => "write where(...).count, or count_by(:column)",
+            "last" => "use order(id: :desc).limit(n).to_a.reverse",
+            "find" => "write find(id) or find(ids)", "count" => "write where(...).count, or count_by(:column)",
             "destroy_all" => "write where(...).destroy_all", "delete_all" => "write where(...).delete_all"
           }.freeze
         end

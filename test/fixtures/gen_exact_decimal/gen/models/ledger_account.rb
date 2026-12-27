@@ -7,7 +7,6 @@ class LedgerAccountRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { LedgerAccount.new }
   def record_column_names = LedgerAccount.column_names
   def same_relation = LedgerAccountRelation.new(@table)
-  def create_record(attrs) = LedgerAccount.create(attrs)
   def build_record(attrs) = LedgerAccount.new(attrs)
   def record_class_name = "LedgerAccount"
   def check_include(path) = LedgerAccountRelation.check_include_path(path)
@@ -66,6 +65,13 @@ class LedgerAccountRelation < Cybertrain::Relation
     ""
   end
 
+  def association_table__where(name)
+    case name
+    when "ledger_entries" then "ledger_entries"
+    else super
+    end
+  end
+
   def preload_association(name, records)
     return nil if records.empty?
 
@@ -108,6 +114,7 @@ class LedgerAccountRelation < Cybertrain::Relation
     nil
   end
 end
+Cybertrain::Relation.model_table__where("ledger_accounts", LedgerAccountRelation.new("ledger_accounts"))
 
 class LedgerAccount < Cybertrain::Model
   extend Cybertrain::RelationDelegation
@@ -352,9 +359,9 @@ class LedgerAccount < Cybertrain::Model
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
-  def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("ledger_accounts", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
-                                  ENCRYPTED_COLUMNS)
+  def self.upsert(attrs, conflict: nil, update: {}, unique_by: nil, update_only: nil, record_timestamps: true)
+    Cybertrain::Model.upsert_row__bulk("ledger_accounts", attrs, conflict, update, unique_by, update_only,
+                                       record_timestamps, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS)
   end
 
   def ledger_entries

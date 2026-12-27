@@ -29,12 +29,15 @@ what to write instead.
 | `t.decimal` columns | BigDecimal, exact | Float, rounded to the column's scale; exact only inside the range D73 states. Money belongs in an integer column of minor units | models guide, "Column types"; D42, D73; [example](#decimal-columns) | test/cast_types.rb and the tests D73 names |
 | An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; `sum_decimal` and its kin for the aggregates; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187; [example](#exact-decimals) | test/exact_decimal.rb, test/exact_decimal_migration.rb |
 | A malformed date, time or JSON text assigned to a `date`, `datetime` or `json` column | a date or time reads as nil and is saved as NULL; a json column stores the String | `save` returns false with "is invalid"; blank values are NULL (`{}` in a NOT NULL json column) | models guide, "Malformed and empty values"; D188; [example](#malformed-values) | test/malformed_input.rb |
-| `comment.article = article`, `Comment.new(article: article)` | saving the comment saves an unsaved article first; `where(article: article)` takes the record | sets `article_id` and keeps the record, but there is no autosave: an unsaved article gives the key 0, which a required association refuses at the save; conditions take `article_id:`. `new` and `update` ignore a value that is neither a record nor nil | associations guide, "Declaring associations"; D230; [example](#assigning-a-parent) | test/belongs_to_writer.rb |
+| `comment.article = article`, `Comment.new(article: article)` | saving the comment saves an unsaved article first | sets `article_id` and keeps the record, but there is no autosave: an unsaved article gives the key 0, which a required association refuses at the save. `new` and `update` ignore a value that is neither a record nor nil | associations guide, "Declaring associations"; D230; [example](#assigning-a-parent) | test/belongs_to_writer.rb |
 | `pluck`, `maximum`, `sum`, `group(...).sum` | one method, any type | the type is in the name: `pluck_int`, `maximum_int`, `sum_float_by` | models guide, "Querying beyond `where`"; D44, D45; [example](#typed-readers) | test/pluck.rb, test/aggregates.rb |
 | STI: a row whose `type` names no subclass | raises `ActiveRecord::SubclassNotFound` | read as the table's model, as a nil `type` is | models guide, "Single table inheritance"; D164; [example](#an-unknown-sti-type) | test/model_sti.rb |
 | `encrypts :col` | `deterministic: true` makes the column searchable; `update_all`, `insert_all` and `upsert_all` encrypt, `pluck` decrypts; the keys are in the credentials, and a missing one raises at the first use; the attribute is added to `filter_parameters` | string and text columns, no options; `where`, `find_by`, `update_all`, `increment` and the bulk writes raise `ArgumentError`, `uniqueness` stops `spin run gen`, and `pluck` answers the stored payload; an empty stored cell reads as `""` (Rails raises); boot fails without `CYBERTRAIN_ENCRYPTION_KEY`; Rails' payloads are not readable; `filter_parameters` is yours to extend | models guide, "Encrypted columns"; D49; [example](#encrypted-columns) | test/gen_models_compiles.rb, test/gen_models.rb (options, `uniqueness`), test/encryptor.rb (the payload), test/boot_encryption.rb |
-| `where(col: a..b)` | any Range | Integer Ranges; a Time or Date range is `where_between` | D43; [example](#ranges) | test/relation_where.rb |
-| `order(...)` | any SQL string | `column [ASC\|DESC]` lists only; raw SQL is `order_sql`, request data goes through an allowlist | models guide, "Ordering"; [example](#order) | test/query_extras.rb |
+| `where(col: a..b)` with Dates on a datetime column, `record.starts_at = date` | a Date is midnight in `Time.zone` | a Date is midnight in UTC; an Array of Ranges raises | models guide, "Datetimes and `db normalize`"; D43, D263; [example](#ranges) | test/relation_rails_where.rb, test/cast_types.rb |
+| `order(...)` | a column, or a function of one argument; other text raises `ActiveRecord::UnknownAttributeReference` unless `Arel.sql` marks it | the same, and the error is `ArgumentError`; request data goes through an allowlist | models guide, "Ordering"; D263; [example](#order) | test/relation_rails_chain.rb |
+| `includes(:author).references(:author)` | joins the table, so that a condition may name it | `includes` never joins and `references` changes nothing; `eager_load(:author)` joins and preloads | associations guide, "Preloading with `includes`"; D263; [example](#includes-and-references) | test/relation_rails_chain.rb |
+| `find_each`, `find_in_batches` | without a block an Enumerator | without a block `ArgumentError`; `in_batches` takes none too | models guide, "Conditions and finders"; D263; [example](#batches) | test/relation_rails_writes.rb |
+| `upsert(row, ...)`, `insert_all` | answer an `ActiveRecord::Result` | `upsert` answers the number of rows written; the bulk writes and `insert` answer an Array of Hashes | models guide, "Bulk writes"; D263; [example](#upsert) | test/relation_rails_writes.rb, test/bulk_writes.rb |
 | `before_action { ... }`, `before_save { ... }` | the block runs with `self` as the controller or record | the block takes it: `before_action { \|c\| c.authenticate }` | how-it-works; D8; [example](#callback-blocks) | test/controller.rb, test/controller_order.rb, test/model.rb |
 | `def new` in a controller | an action | `def new_action` (the generated routes call the action by that name) | how-it-works; [example](#the-new-action) | test/gen_routes.rb, test/controller.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
@@ -148,13 +151,11 @@ event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))
 # Rails: saves the article, then the comment
 comment = Comment.new(article: Article.new(title: "Hi"), body: "First")
 comment.save!
-Comment.where(article: comment.article)
 
-# CyberTrain: save the parent first; conditions name the key
+# CyberTrain: save the parent first
 article = Article.create!(title: "Hi")
 comment = Comment.new(article: article, body: "First")
 comment.save!
-Comment.where(article_id: article.id)
 ```
 
 ### Typed readers
@@ -256,26 +257,63 @@ cover to `filter_parameters`.
 
 ```ruby
 # Rails
-Order.where(total_cents: 200..300)
-Order.where(created_at: from...to)
+Order.where(created_at: day..)                     # a Date: midnight in Time.zone
+Order.where(total_cents: [0..100, 200..300])
 
 # CyberTrain
-Order.where(total_cents: 200..300)
-Order.where_between(:created_at, from, to, exclude_end: true)
+Order.where(created_at: midnight..)                # the Time, Time.current.beginning_of_day
+Order.where(total_cents: 0..100).or(Order.where(total_cents: 200..300))
 ```
 
 ### Order
 
 ```ruby
 # Rails
-Order.order("lower(title)")
-Order.order(params[:sort])
+begin
+  @orders = Order.order(params[:sort]).to_a
+rescue ActiveRecord::UnknownAttributeReference
+  @orders = Order.order(Arel.sql("total_cents * 2")).to_a
+end
 
 # CyberTrain
 SORTS = { "title" => "title", "newest" => "created_at DESC" }
 
-Order.order_sql("lower(title)")
-Order.order(SORTS.fetch(params[:sort].to_s, "id"))
+@orders = Order.order(SORTS.fetch(params[:sort].to_s, "id")).to_a
+@orders = Order.order(Arel.sql("total_cents * 2")).to_a
+```
+
+### `includes` and `references`
+
+```ruby
+# Rails
+Comment.includes(:article).references(:article).where(articles: { title: "Hi" })
+
+# CyberTrain
+Comment.eager_load(:article).where(articles: { title: "Hi" })
+```
+
+### Batches
+
+```ruby
+# Rails
+Order.find_each.with_index { |order, i| puts "#{i}: #{order.title}" }
+
+# CyberTrain
+i = 0
+Order.find_each do |order|
+  puts "#{i}: #{order.title}"
+  i += 1
+end
+```
+
+### Upsert
+
+```ruby
+# Rails
+id = Order.upsert({ number: "A-1", title: "Hi" }, unique_by: :number, returning: :id).first["id"]
+
+# CyberTrain
+id = Order.upsert_all([{ number: "A-1", title: "Hi" }], unique_by: :number, returning: :id).first["id"]
 ```
 
 ### Callback blocks

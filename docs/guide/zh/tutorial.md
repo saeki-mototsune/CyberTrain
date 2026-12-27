@@ -1,5 +1,5 @@
 ---
-source_sha256: 16e8f10945ae7c81cf00cc6786d1eaf8ad5429d3f7f76669dfc29f6a8672725d
+source_sha256: eb8cd788a7820bbfae56a03d4f81efbab9026001d4ff3498851af5357ed46925
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -477,7 +477,7 @@ end
 >   end
 > ```
 >
-> 在视图中，`article.comments.size` 直接从预加载的评论作答。Rails 的 `where(created_at: from..)` 在这里写作 `where_between`，因为 `where` 的 Hash 中的 Range 只接受 Integer 端点（[条件与查找](models.md#conditions-and-finders)）。
+> 在视图中，`article.comments.size` 直接从预加载的评论作答。`where_between` 分别接受两个端点，开放端传 nil；Rails 的 `where(created_at: from..)` 也可以使用（[条件与查找](models.md#conditions-and-finders)）。
 
 <!-- step 12 #test stage: 构建时 · `cybertrain test` -->
 ## 测试

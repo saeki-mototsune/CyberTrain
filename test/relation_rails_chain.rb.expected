@@ -1,0 +1,29 @@
+ok   order takes several columns, Hashes, Arrays and nil, and adds to the order there is
+ok   an order String takes what Rails' takes: tables, functions, COLLATE, NULLS
+ok   anything else in an order String is refused, names Arel.sql and changes nothing
+ok   order of a joined table, by its association or its name
+ok   Arel.sql is SQL as given in order, where, update_all and pluck
+ok   reorder replaces the order, nil clears it; order_sql adds as order does
+ok   reverse_order and last turn every term around, functions and NULLS too
+ok   find_each reads by id whatever the order, and keyset_page only the table's own columns
+ok   in_order_of sorts by the place among the values, which are bound
+ok   in_order_of's binds stay behind the conditions' in windows, subqueries, writes and copies
+ok   in_order_of casts by the column and refuses what where refuses
+ok   rewhere replaces the conditions on the same columns only
+ok   unscope takes off the parts named, and where: only the conditions on that column
+ok   unscope refuses other names before it changes anything
+ok   unscoped is the whole table
+ok   invert_where negates every condition as one
+ok   excluding and without leave out records, ids, lists and relations
+ok   select adds to the list, as Rails
+ok   merge of the same model: conditions on a column replace, SQL text stays
+ok   merge of the same model: order adds, reorder replaces, limit wins, the rest joins in
+ok   merge takes off what the argument unscoped before it adds the argument's own
+ok   merge of a Hash takes the parts of a query, not columns
+ok   merge of another model brings its conditions, joins and order under its table's name
+ok   merge refuses what it cannot bring, and leaves the relation as it was
+ok   binds stay in step through a subquery, or, a merge and what takes conditions back
+ok   eager_load preloads and joins, and still reads each record once
+ok   references is a hint that changes nothing
+ok   the class answers each of them
+28 tests, 415 assertions, 0 failures

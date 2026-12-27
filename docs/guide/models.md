@@ -283,7 +283,8 @@ scale 2 is stored as `1999`. So SQL's `=`, `<`, `ORDER BY`, `MIN`, `MAX` and
   with the same message in either kind of column
   ([Malformed and empty values](#malformed-and-empty-values)).
 - **Conditions compare the exact value.** `where(total: "19.995")` at scale 2
-  matches no row; it is not rounded. Take ranges with `where_between`.
+  matches no row; it is not rounded. The ends of a range are exact too:
+  `where(total: "10".."19.99")`.
 - **JSON** holds the digits as a String (`"19.99"`), as Rails does. In a
   template the value prints as `19.99` and the number helpers take it;
   compute and compare in the model, since a template's operators do not take
@@ -294,7 +295,7 @@ The readers are `sum_decimal`, `minimum_decimal`, `maximum_decimal`,
 too. What would take the stored count for the value raises `ArgumentError`:
 the `_int` and `_float` readers, `average` (divide `sum_decimal` by `count`),
 `where_like`, and a SQL fragment that names the column (`where("total > 10")`,
-`order_sql("total * 2")`). In SQL you run yourself through `DB.with` the
+`order(Arel.sql("total * 2"))`). In SQL you run yourself through `DB.with` the
 column is the count: convert with `Cybertrain::ExactDecimal.to_units("19.99", 2)`
 (1999) and `Cybertrain::ExactDecimal.from_units(1999, 2)`. A fragment is
 checked against its own table and the tables joined before it, so add
@@ -376,7 +377,9 @@ assigned, `@meta` holds a placeholder.
 A datetime is stored as Rails stores it in SQLite: `2026-10-05 09:00:00` for
 a whole second, `2026-10-05 09:00:00.123456` for any other instant (UTC, a
 space, and six fraction digits only when the fraction is not zero). It reads
-with a `T` or a space, any fraction, and `Z` or an offset. SQLite compares a
+with a `T` or a space, any fraction, and `Z` or an offset. A Date given to a
+datetime column, in a condition or as an attribute, is its midnight in UTC;
+for a day of `Time.zone`, pass `time.beginning_of_day`. SQLite compares a
 datetime as its stored text, and a Time in `where`, `find_by`, `where.not`
 or `where_between` is bound as that same text: it equals the cell CyberTrain
 or Rails wrote for the instant, and the two widths sort in time order (the
@@ -417,7 +420,8 @@ binaries ([deploying the upgrade](../deploy.en.md#upgrading-the-framework)).
 
 A `date` column is a `Date` (`Date.new(2026, 10, 5)`), stored as
 `2026-10-05`; `where(day: date)` binds it as that text. Assigned text must be
-`YYYY-MM-DD`: anything else reads back nil and refuses the save
+`YYYY-MM-DD`, or a datetime, whose day is taken, as a Time's is: anything else
+reads back nil and refuses the save
 ([Malformed and empty values](#malformed-and-empty-values)). A NOT NULL date column
 gets a generated presence validation, so `save` returns false with "can't be
 blank" instead of the database refusing the row; one with a default starts
@@ -428,7 +432,8 @@ the same way.
 
 A value that was given but cannot be read is not the same as no value. For a
 `date`, `datetime` or `json` column, `new`, `update` and `write_attribute`
-tell the two apart:
+tell the two apart, and so does the plain writer of a `date` or `datetime`
+column (`event.held_on = params[:held_on]`):
 
 | Assigned | Nullable column | NOT NULL column |
 | --- | --- | --- |
@@ -443,8 +448,8 @@ not rescue it the answer is 400, not 500.
 
 The writes that skip validation (`update_columns`, `update_all`, the bulk
 writes, `save(validate: false)`) store NULL or `{}` for such a value. After a
-malformed value, clear the attribute with `update` or `write_attribute`: the
-plain writer given nil or `{}` leaves the error in place.
+malformed value, clear a json attribute with `update` or `write_attribute`:
+its plain writer given `{}` leaves the error in place.
 
 A stored cell that cannot be read (another program wrote it) does not raise:
 the reader answers nil, 1970-01-01 for a NOT NULL date, or `{}`. The log gets
@@ -555,48 +560,65 @@ The other calendar methods (`months_ago`, `months_since`, `years_ago`,
 ## Conditions and finders
 
 The query methods of the generated relation are class methods too (all but
-`or`, `not`, `page`, `to_sql` and `update_all_sql`, and the Array-like
+`or`, `not`, `reverse_order`, `page`, `keyset_page`, `to_sql` and
+`update_all_sql`, and the Array-like
 `to_a`, `each`, `size`, `empty?`), so the Rails spelling works as written:
 `Article.where.not(body: nil)`, `Article.find_each { }`,
 `Article.pluck(:id, :title)`, `Article.pluck_int(:id)`.
 
 | Rails | CyberTrain |
 | --- | --- |
-| `where(views: 1..10)`, `where(views: 10..)` | The same, for Integer ends only |
-| `where(created_at: from..to)` | `where_between(:created_at, from, to)` (`exclude_end: true` for `...`; nil for an open end) |
-| `where("views > ?", 10)` | The same |
-| `where.not(state: "draft")`, `a.or(b)` | The same |
-| `order(created_at: :desc)` | The same |
+| `where(views: 1..10)`, `where(created_at: from...)` | The same: Integer, Float, String, Time and Date ends, one of them open too |
+| `where(author: user)`, `where(author: [ann, nil])` | The same, for a polymorphic `belongs_to` too |
+| `where(id: Like.where(user_id: 1).select(:post_id))` | The same: `IN (SELECT ...)` |
+| `where("views > ?", 10)`, `where("id IN (?)", ids)`, `where("title = :t", t: "Hi")` | The same |
+| `where.not(state: "draft")`, `a.or(b)`, `a.merge(b)`, `excluding(article)` | The same |
+| `rewhere`, `unscope(:order, where: :state)`, `invert_where` | The same |
+| `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | The same; raw SQL is marked ([Ordering](#ordering)) |
 | `distinct`, `none`, `ids` | The same |
-| `select(:id, :title)` | The same, and `id` is always loaded |
-| `find_by!`, `find_or_create_by`, `find_or_initialize_by` | The same |
-| `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
+| `select(:id, :title)` | The same for column names, and `id` is always loaded |
+| `find(3, 1)`, `find_by!`, `take`, `take(2)`, `second`, `sole`, `find_sole_by` | The same; `first(2)` is `order(:id).take(2)` |
+| `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | The same, with a block and with `!` |
+| `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | The same |
+| `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | The same; the first two need a block |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | The same |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | The same; SQL goes through `where("...").exists?` |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | The same; a String is an id, so SQL goes through `where("...").exists?`; an Array is SQL text and its values |
 
 - `new`, `create`, `update` and `assign_attributes` raise
   `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
   Article.`) for a name the model has no writer for. An `attr_accessor` or a
   `def headline=(text)` in the model's file is a writer.
-- A Range in a `where` Hash takes Integer ends. Time, Date, Float and
-  String bounds go through `where_between`, whose Time and Date bounds are
-  compared as the stored text (which orders as the instant does, and is the
-  text Rails stores:
+- The Time and Date ends of a Range are compared as the stored text (which
+  orders as the instant does, and is the text Rails stores:
   [Datetimes and `db normalize`](#datetimes-and-db-normalize)).
+  `where_between(:created_at, from, to, exclude_end: true)` is the same
+  condition for two ends you hold apart, nil for an open one.
+- `where(author: record)` compares the key, and the type of a polymorphic
+  association. A record not saved yet matches no row. Under the key's own
+  name goes the id: `where(author_id: user.id)`.
 - A String condition is wrapped in parentheses, so an `OR` in it stays inside.
-  Its binds are scalars: `where("id IN (?)", ids)` raises; write
-  `where(id: ids)`.
+  Its values are bound, never written into the text: one for each `?`, where
+  an Array is the list for `IN (?)`, or a Hash for `:name` placeholders. A
+  missing or an unused value raises `ArgumentError`.
 - `a.or(b)` is `((a) OR (b))`; the two must agree on order, limit, offset and
   `distinct`.
+- `a.merge(b)` replaces a's conditions on the columns that b has conditions
+  on, takes b's limit and offset, and adds its order, `select`, joins and
+  `includes`. b may be a relation of a joined table's model
+  ([Joining tables](#joining-tables)). `merge` takes a Hash of the parts of a
+  query too, `merge(where: { state: "draft" })`; `merge(state: "draft")` raises,
+  as in Rails.
 - `where` on a json or encrypted column raises `ArgumentError`.
 - `select(:title, :views)` loads only those columns, and `id`, into the
   records (`to_a`, `each`, `first`, `last`, `find`, `find_by`, `find_each`);
   `count`, `exists?`, `pluck` and the aggregates are unchanged. A column left
-  out raises `Cybertrain::MissingAttributeError` from its reader and from
+  out (a second `select` adds to the list) raises
+  `Cybertrain::MissingAttributeError` from its reader and from
   `read_attribute` (a belongs_to reader too, when its foreign key is left out),
   and is not in `attributes` or `to_json`. `save` writes only the loaded
   columns, so select the ones the validations read; `update` and
-  `write_attribute` load the column they write, but a plain writer
+  `write_attribute` load the column they write, as does the plain writer of a
+  date or datetime column; any other plain writer
   (`record.body = ...`) of a left-out column does not, and `save` leaves it
   unwritten. `includes` works, a belongs_to needing its foreign key selected.
 - `distinct` makes the column readers return each value once and the
@@ -606,17 +628,64 @@ The query methods of the generated relation are class methods too (all but
   binds NULL in a numeric, boolean, date or json column (where `save` would
   store 0 / false / `{}`), leaves `updated_at` alone and runs no callback; `destroy_all` destroys each record, callbacks
   and `dependent:` included.
-- `update_all_sql(sql, binds = [])` sets columns with an SQL `SET` list, for a
-  value computed from the row (`User.where(id: id).update_all_sql("failed_attempts = failed_attempts + ?", [1])`);
-  every expression reads the row as it was, `?` takes the binds in order,
-  and, as `update_all`, it loads no model and runs no callback.
-- `find_each` walks by id in batches and ignores the relation's order,
-  limit and offset, as Rails does.
-- `find_or_create_by` on a narrowed relation creates the record from the
-  Hash it is given only; Rails also takes the relation's equality
-  conditions. Pass every attribute the new record needs.
+- `update_all` also takes an SQL `SET` list, for a value computed from the row:
+  `User.where(id: id).update_all(["failed_attempts = failed_attempts + ?", 1])`,
+  a String without values, or `update_all(views: Arel.sql("views + 1"))`.
+  Every expression reads the row as it was. `update_all_sql(sql, binds = [])`
+  is the older name.
+- `find_each`, `find_in_batches` and `in_batches` walk by id
+  (`order: :desc` for the highest first, `start:` and `finish:` for a part) and
+  hold to the relation's limit and offset. An order of the relation is
+  ignored, with a warning in the log. `in_batches` yields relations and, with
+  no block, writes batch by batch:
+  `Article.where(state: "old").in_batches(of: 500).delete_all`.
+- A record that `find_or_create_by`, `find_or_initialize_by`, `first_or_create`
+  or `create` makes on a relation starts with the relation's equality
+  conditions: `Article.where(state: "draft").find_or_create_by(title: "Hi")`
+  saves a draft. Conditions written as SQL text are not among them.
+- `find_or_create_by` looks first; when another process inserts the row in the
+  meantime and a unique index refuses this one, it answers that row.
+  `create_or_find_by` inserts first and looks after a refusal. Without a unique
+  index on the columns, both can make a second row.
+- Both take a Hash of attributes, as `find_or_initialize_by` does; SQL text
+  raises `ArgumentError`.
+- On SQLite their transaction takes the write lock when it begins, so a
+  uniqueness validation in it does not collide with another process. Inside a
+  `transaction` of your own that has already read, the insert still fails with
+  `database is locked` when another process has committed since: open that one
+  with `transaction(immediate: true)`.
+- The block, the validations and the `before_*` callbacks run while that lock is
+  held, and every other writer waits for them. Do slow work, such as an HTTP
+  call, before the call or after it.
+- That insert runs in a savepoint, so a transaction around it goes on when
+  the insert loses. The savepoint also undoes what the block saved, but the
+  `after_commit` callbacks of the records the block saved still run
+  when the outer transaction commits, though their rows are gone. Do not save
+  other records in the block when their `after_commit` sends something.
 - `update_columns` assigns the values, then runs one UPDATE of those columns:
   no validation, no callback, `updated_at` untouched.
+
+### Forms that raise
+
+These raise `ArgumentError`, except where the table says otherwise; most
+messages name what to write:
+
+| Rails | Write |
+| --- | --- |
+| `where(views: [1..5, 10..20])` | `where(views: 1..5).or(Article.where(views: 10..20))` |
+| `where(author_id: user)` | `where(author: user)` or `where(author_id: user.id)` |
+| `includes(:author).where(author: { ... })` (`Cybertrain::DB::Error`) | `eager_load(:author)` in place of `includes`; `references` changes nothing |
+| `where(id: Like.select(:id, :post_id))` | a subquery that selects one column |
+| `order("views * 2 DESC")` | `order(Arel.sql("views * 2 DESC"))` |
+| `reselect(:title)`, `except(:order)` (no such method) | `unscope(:select).select(:title)`, `unscope(:order)` |
+| `unscoped { Article.count }` | `Article.unscoped.count` |
+| `create_with(state: "draft").find_or_create_by(title: "Hi")` (no such method) | `find_or_create_by(title: "Hi") { \|article\| article.state = "draft" }` |
+| `count("DISTINCT author_id")` | `distinct.count(:author_id)` |
+| `find_each` without a block | `find_each { \|article\| ... }`; for an index, count in the block |
+| `find_each(cursor: ...)`, `in_batches(load: true)` | the options are `start:`, `finish:`, `order:` and the size |
+| `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
+| `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
+| `second!`, `third!`, `fourth` (no such method) | `offset(1).take!`, `offset(2).take!`, `offset(3).take` on an ordered relation |
 
 ## Scopes
 
@@ -640,7 +709,7 @@ that names something the relation lacks fails when Spinel compiles
 A scope is one line at class level: a `->` lambda with plain or defaulted
 positional parameters, nothing after its closing `}` but a comment,
 and no parentheses or commas in a default value. A scope named like a column,
-another scope, a query method (`where`, `count`, `first`) or an `Object`
+another scope, a query method (`where`, `count`, `take`, `without`) or an `Object`
 method (`hash`, `then`, `raise`) stops the generator with the file, line and
 reason.
 
@@ -657,6 +726,7 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
             conflict: [:project_id, :key],
             update: { calls: "calls + excluded.calls", max_ms: "MAX(max_ms, excluded.max_ms)",
                       seen_at: "excluded.seen_at" })
+Stat.upsert({ project_id: 1, key: "/", calls: 1 }, unique_by: [:project_id, :key])  # Rails' form
 Article.where(id: article.id).increment(:views)          # UPDATE ... SET views = views + 1 (by: n for another step)
 Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   (also pluck_str, pluck_float)
 Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
@@ -671,8 +741,11 @@ Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%'
 - `upsert`'s `update` values and `count_by_sql`'s expression are SQL text, like
   `order_sql`: never build them from request data. An empty `update` is
   `DO NOTHING`. `upsert` and `increment` load no model and run no
-  validation or callback, and fill in no timestamps; `upsert` casts each
-  value as `save` stores it.
+  validation or callback; `upsert` casts each value as `save` stores it, and
+  with `conflict:` fills in no timestamps. Without `conflict:` it is
+  `upsert_all` of one row, with its `unique_by:`, `update_only:` and
+  `record_timestamps:` ([Bulk writes](#bulk-writes)). Both forms answer the
+  number of rows written, not Rails' result, and take no `returning:`.
 - `count_by` keys are Strings (through `Cast.str`), ascending; NULL and `""`
   share the key `""`. With a `limit` / `offset`, `count_by`, `sum_*` and
   `increment` work on that window, as `count` and `delete_all` (through a
@@ -745,6 +818,9 @@ Film.joins(:critiques)                         # INNER JOIN critiques ON critiqu
 Film.joins(:studio, :genres)                   # several; :genres joins castings, then genres
 Film.joins(critiques: :critic)                 # nested, as includes takes them
 Film.joins(:critiques).where(critiques: { approved: true }).distinct
+Film.joins(:critiques).merge(Critique.where(approved: true)).distinct
+Film.joins(:studio).order(studio: { name: :desc })   # or order("studios.name DESC")
+Film.eager_load(:studio).where(studio: { name: "A" })  # a LEFT OUTER JOIN, and preloaded
 Film.left_outer_joins(:critiques).count        # left_joins too
 Film.where.missing(:critiques)                 # films without one
 Film.where.associated(:studio)                 # films with one
@@ -752,9 +828,11 @@ Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 ```
 
 - A joined relation qualifies its own columns (`films`.`title`), so a
-  name both tables have is not ambiguous; `where(critiques: { stars: 4 })`
-  is a condition on the joined table (a value, an Array or nil), and
-  `where_sql` takes any SQL.
+  name both tables have is not ambiguous; `where(critiques: { stars: 4 })`,
+  or `where("critiques.stars" => 4)`, is a condition on the joined table and takes what `where` takes for the
+  model's own columns, under the association's name or the table's. Values are
+  cast as that table's columns, and its json and encrypted columns are
+  refused.
 - A `has_many` join gives a row per match: add `distinct` for each
   record once.
 - `count`, `exists?`, `pluck_*`, `ids`, `page`, `find_each` and the
@@ -767,12 +845,15 @@ What differs from Rails:
   self-referential association, raises `ArgumentError` (Rails aliases
   it). Write the JOIN as a String instead.
 - A polymorphic `belongs_to` cannot be joined (Rails refuses it too).
-- `where(critiques: { ... })` binds the value as given: the joined
-  table's column types, json columns and encrypted columns are not
-  checked, so a condition on an encrypted column there matches nothing.
-- `where(author: record)`, `merge(...)` and reading the joined table's
-  columns (`select("films.*, critiques.stars")`, `pluck` of them) are not
-  available.
+- A Hash inside the Hash of a joined table raises `ArgumentError`. Name the
+  farther table itself: `Film.joins(critiques: :critic).where(critics: { name: "Ann" })`.
+  So does a Hash for an association that leads back to the same table: join it
+  with a String and an alias.
+- The columns of a table joined by a String under an alias of its own are not
+  known: values are bound as given, and its json and encrypted columns are not
+  refused.
+- Reading the joined table's columns (`select("films.*, critiques.stars")`,
+  `pluck` of them) is not available.
 
 ## Bulk writes
 
@@ -781,6 +862,7 @@ Article.insert_all([{ title: "One", body: "..." }, { title: "Two", body: "..." }
 Article.insert_all!(rows)                                 # a duplicate raises
 Article.upsert_all([{ id: 1, title: "Renamed" }])         # body keeps its value
 Article.upsert_all(rows, unique_by: [:slug], update_only: [:title], returning: [:id, :title])
+Article.insert({ title: "One", body: "..." })             # one row; insert! raises on a duplicate
 ```
 
 `insert_all` writes many rows in multi-row `INSERT` statements with
@@ -863,7 +945,8 @@ What differs from Rails:
 - The errors are `ArgumentError` (Rails raises `ActiveRecordError`), and a
   touch: column that does not exist is refused by `cybertrain gen` for
   `belongs_to` and at run time for `touch` and `increment!`.
-- `no_touching`, `touch_all` and `touch_later` are not available.
+- `no_touching` and `touch_later` are not available. `touch_all(*names, time: nil)`
+  is, on a relation and on the class.
 
 ## Locking
 
@@ -904,12 +987,13 @@ wallet.lock!                               # re-read the row with FOR UPDATE
 wallet.with_lock do                        # a transaction, then lock!
   wallet.balance -= 100
   wallet.save!
-end
+end                                        # => the block's value
 ```
 
 `lock` takes `true`, `false` or a clause (`lock("FOR SHARE")`); `lock!`
 refuses a record with changes to save, as Rails does. `with_lock` joins a
-transaction already open.
+transaction already open. Every reader of a locked relation that loads
+records locks them: `to_a`, `first`, `last`, `take`, `find` and `find_by`.
 
 What differs from Rails:
 
@@ -924,8 +1008,8 @@ What differs from Rails:
 - An uncaught `StaleObjectError` is a 500, as `RecordNotFound` is (Rails
   answers 409 Conflict); `rescue_from Cybertrain::StaleObjectError` to
   answer otherwise.
-- `with_lock` returns nil (like `Cybertrain::DB.transaction`) and takes no
-  transaction options.
+- `with_lock` takes no arguments: no transaction options, and no clause (call
+  `lock!("FOR SHARE")` in a transaction for one).
 
 ## Validations
 
@@ -1503,8 +1587,9 @@ end
   (`order("views DESC, title")`), by id when there is none. The id is added
   as the last column, in the direction of the one before it, so rows with
   equal values keep one order across pages. NULL comes before every value, in
-  both databases. An `order_sql`, and a json, binary or encrypted column, is
-  an `ArgumentError`. A join that repeats a row needs `distinct`.
+  both databases. SQL (`Arel.sql`, `order_sql`, `LOWER(title)`, `NULLS LAST`),
+  another table's column, and a json, binary or encrypted column are an
+  `ArgumentError`. A join that repeats a row needs `distinct`.
 - **The index.** Add one on the order's columns, after the columns `where`
   compares: `add_index :articles, [:user_id, :created_at]` for
   `where(user_id: id).order("created_at DESC")`. The id need not be in it.
@@ -1794,10 +1879,28 @@ Photo.find(photo.id).thumbnail.bytesize   # the same bytes back
 
 ## Ordering
 
-Where Rails' `order` takes any SQL (`order("lower(title)")`,
-`order("posts.title")`, `order(params[:sort])`), `order` here takes only
-`column [ASC|DESC]` lists, each column quoted, and raises `ArgumentError` on
-anything else: a 500, since the string is the developer's.
+`order` takes what Rails' does:
+
+```ruby
+Post.order(:title, created_at: :desc)
+Post.order("created_at DESC NULLS LAST, posts.id")
+Post.order("LOWER(title)")                          # a function of one argument
+Post.joins(:author).order(author: { name: :asc })   # a joined table's column
+Post.order(Arel.sql("views * 2 + likes DESC"))      # any other SQL, marked
+```
+
+- A String is a list of columns, each alone, with its table, in a function of
+  one argument, and with `ASC` or `DESC`, `COLLATE name` and `NULLS FIRST` or
+  `NULLS LAST` behind it (MySQL has no such clause; the framework writes what
+  does the same there). Any other text raises `ArgumentError`: a 500, since
+  the string is the developer's. Mark SQL you wrote yourself with `Arel.sql`;
+  `order_sql(text)` is the same.
+- A second `order` adds its columns behind the first one's. `reorder(:title)`
+  replaces the order, `reorder(nil)` takes it off, and `order(nil)` or
+  `order("")` changes nothing.
+- `reverse_order` and `last` turn every term around.
+- `in_order_of(:state, ["draft", "published"])` keeps the rows with these
+  values, in their order; `filter: false` keeps the others too, at the end.
 
 Request data must go through an allowlist first, because a well-formed term
 can still name a missing column (a 500 from SQLite) or a column the client
@@ -1808,8 +1911,12 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-Raw ORDER BY text goes through `order_sql` (`Post.order_sql("lower(title)")`,
-also on a relation), which must never see request data.
+`Arel.sql` and `order_sql` must never see request data. Neither must an Array
+that is the only argument of `where`, `where.not`, `rewhere`, `exists?`,
+`find_by`, `find_by!`, `find_sole_by`, `delete_by` or `destroy_by`: its first
+element is SQL text. For a list from the request, name the column,
+`where(id: params.list(:ids))`; `cybertrain check` warns about
+`where(params.list(:ids))`.
 
 ## Taking over a database Rails created
 
