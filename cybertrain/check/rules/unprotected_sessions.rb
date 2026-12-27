@@ -108,10 +108,20 @@ module Cybertrain
 
             if node.is_a?(Prism::LocalVariableReadNode)
               given = below(body).grep(Prism::LocalVariableWriteNode).select { |write| write.name == node.name }
-              return given.size == 1 && stored?(given.first.value) ? given.first.value : nil
+              return nil unless given.size == 1
+
+              value = converted(given.first.value)
+              return stored?(value) ? value : nil
             end
             node.compact_child_nodes.each { |child| credential(child, body)&.then { |found| return found } }
             nil
+          end
+
+          # What `to_s` or `to_i` is called on: `session[:session_id].to_s` in
+          # the generated sign-in.
+          def converted(node)
+            node = node.receiver while node.is_a?(Prism::CallNode) && %i[to_s to_i].include?(node.name) && node.receiver
+            node
           end
 
           # `session[:user_id]`, `session.fetch(:user_id)`, `cookies.signed[:user_id]`.

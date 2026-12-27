@@ -451,6 +451,7 @@ test "an API controller that signs its writes in by the session" do
   assert_equal ["declare protect_from_forgery with: :exception in Api::NotesController, or read a credential the browser " \
                 "does not send by itself"], one(app).fixes.map(&:description)
   assert_equal 1, api("id = session[:user_id]\n@reader = User.find(id) unless id.nil?").findings.size
+  assert_equal 1, api("id = session[:user_id].to_s\n@reader = User.find_by(id: id.to_i) unless id.empty?").findings.size
   assert_equal 1, api("@reader = User.find_by(id: cookies.signed[:user_id])").findings.size
   assert_equal 1, api("@reader = User.find_by(id: session.fetch(:user_id))").findings.size
   # In the callback's own block.
