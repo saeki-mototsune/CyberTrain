@@ -65,6 +65,7 @@ with two names, and its `name` answers the real one
 | `Cybertrain::Cache.fetch(key, expires_in: 60) { ... }` | {Cybertrain::Cache} (`require "cybertrain/cache"`) |
 | `turbo_stream_from @article`, `Cybertrain::Stream.broadcast_append_to(...)` | `Cybertrain::Stream` (`require "cybertrain/streams"`), of the package [cybertrain-hotwire](https://github.com/saeki-mototsune/cybertrain-hotwire): the [realtime guide](https://www.cybertrain.dev/guide/realtime.html) |
 | `Cybertrain::Mailer.deliver(to:, subject:, body:)`, `deliver_later` | {Cybertrain::Mailer} (`require "cybertrain/mailer"`, `"cybertrain/mailer/later"`) |
+| `class SupportMailbox < ApplicationMailbox`, `mail`, `bounce_with(message)` | `Cybertrain::Mailbox::Base` and `Cybertrain::InboundMail`, of the package [cybertrain-mailbox](https://github.com/saeki-mototsune/cybertrain-mailbox): the [guide](https://www.cybertrain.dev/guide/external-services.html#receiving-e-mail) |
 | `Cybertrain::HttpClient.new.get(url)` | {Cybertrain::HttpClient} (`require "cybertrain/http_client"`) |
 | `t(".title")`, `I18n.t(...)`, `l(time)` | {I18n} |
 | `app/components/*_component.rb` | {Cybertrain::Component} |
