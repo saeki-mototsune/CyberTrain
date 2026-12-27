@@ -1316,11 +1316,27 @@ module Cybertrain
       code = -1
       case value
       when Integer then code = value.to_i
+      when String then code = value.to_i if value.match?(/\A[1-5]\d\d\z/)
       else code = STATUS_SYMBOLS.fetch(value, -1).to_i
       end
       raise ArgumentError, "unknown status #{value.inspect}" if code < 0
 
       code
+    end
+
+    # The Content-Type that `type:` or `content_type:` gives: a Symbol names
+    # a MIME type, as in Rails, anything else is its text.
+    # @raise [ArgumentError] for a Symbol that names none
+    # @api private
+    def self.mime_text(value)
+      case value
+      when Symbol
+        found = MimeType.string_of(value)
+        raise ArgumentError, "unknown MIME type #{value.inspect}" if found.empty?
+
+        found
+      else value.to_s
+      end
     end
 
     attr_reader :ctx
@@ -1826,7 +1842,8 @@ module Cybertrain
     # @param partial [String, nil]
     # @param turbo_stream [SafeString, Array<SafeString>, nil]
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}; 200 by default
-    # @param content_type [String, nil] replaces the content type
+    # @param content_type [String, Symbol, nil] replaces the content type;
+    #   `:csv` is `text/csv`
     # @param locals [Hash{Symbol => Object}] extra template variables
     # @param layout [Boolean, String] `true` (the default): the
     #   controller's layout; `false`: none; `"x"`: `layouts/x`
@@ -1874,7 +1891,7 @@ module Cybertrain
         wanted = @respond_format == :none ? :html : @respond_format
         render_template(Key.string_of(template), locals, layout: chosen, format: wanted)
       end
-      @response.content_type = content_type.to_s unless content_type.nil?
+      @response.content_type = Controller.mime_text(content_type) unless content_type.nil?
       HttpCache.add_vary_accept(@request, @response)
       @response.performed!
       nil
@@ -2149,7 +2166,8 @@ module Cybertrain
     # @param data [String] the bytes
     # @param filename [String] the name the browser saves it under; none
     #   when empty
-    # @param type [String] the Content-Type
+    # @param type [String, Symbol] the Content-Type, or the name of one:
+    #   `:csv` is `text/csv`
     # @param disposition [String] "attachment" or "inline"
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
     # @return [nil]
@@ -2158,7 +2176,7 @@ module Cybertrain
                   status: DEFAULT_STATUS)
       r = @response
       r.status = Controller.status_code(status)
-      r.content_type = type.to_s
+      r.content_type = Controller.mime_text(type)
       r.set_header("Content-Disposition", UploadedFile.content_disposition_utf8(disposition, filename))
       r.body = data.to_s
       r.performed!
@@ -2521,17 +2539,24 @@ module Cybertrain
       nil
     end
 
-    # Makes text of a body or a header that the action gave another value,
-    # such as a list the client sent (`response.headers["X-Q"] = params[:q]`).
+    # Makes text of a body, a header or a cookie that the action gave
+    # another value, such as a list the client sent (`response.headers["X-Q"] = params[:q]`).
     # Here and not when the Server writes the answer: an error there reaches
-    # no rescue_from and no error page.
+    # no rescue_from and no error page. A stream's body is its writer, which
+    # Response#body= would drop.
     def write_as_text__callbacks
-      @response.body = @response.body.to_s unless @response.body.is_a?(String)
+      @response.body = @response.body.to_s unless @response.streaming? || @response.body.is_a?(String)
       names = Array.new(0) { "" }
       @response.headers.each { |name, value| names << name unless value.is_a?(String) }
       i = 0
       while i < names.size
         @response.set_header(names[i], @response.headers[names[i]].to_s)
+        i += 1
+      end
+      sent = @response.cookies
+      i = 0
+      while i < sent.size
+        sent[i] = sent[i].to_s unless sent[i].is_a?(String)
         i += 1
       end
       nil
@@ -2877,6 +2902,17 @@ module Cybertrain
       HttpCache.add_vary_accept(@request, @response)
       r.performed!
       nil
+    end
+  end
+
+  class Response
+    # The status code, as `render status:` takes it: a number, its text or a
+    # name ({Controller::STATUS_SYMBOLS}). Here and not beside the class:
+    # the names are the controller's.
+    # @raise [ArgumentError] for anything else
+    # @api public
+    def status=(value)
+      @status = Controller.status_code(value)
     end
   end
 end

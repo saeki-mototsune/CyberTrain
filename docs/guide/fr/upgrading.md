@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 00631ee17e942827e3f11cc1ee5b4422a0ab35ef1654c0e8e2024d9cb3c5e9d6
+source_sha256: afae4170ecabba8f54360844a33c99b35534c364bcd1caf1cdfdc0372fc56564
 ---
 # Mise à jour
 
@@ -402,6 +402,7 @@ Les méthodes de requête font maintenant ce que font celles de Rails ([Conditio
 - Là où `config/app.rb` règle `c.csrf = false`, les formulaires et `csrf_meta_tags` n’écrivent plus de jeton.
 - Un helper `*_url` dans un mail ou une diffusion commence par `Cybertrain.url_root` au lieu de lever `Cybertrain::Views::OutsideRequest`. Réglez-le dans `config/app.rb` avant d’en employer un là.
 - `stylesheet_link_tag` et `javascript_include_tag` écrivent comme attributs les options qu’ils ignoraient.
+- `t("x_html", default: text)` dans un template échappe le `default:`, comme dans Rails, et `render html:` échappe le texte d’une liste ou d’un autre objet, et plus seulement celui d’une String. Pour du HTML à vous, écrivez `default: raw("<b>None</b>")` et `render html: Cybertrain::Html.safe(text)`. Un texte enrichi est envoyé comme avant.
 
 ### Depuis 0.6.1&nbsp;: e-mails
 

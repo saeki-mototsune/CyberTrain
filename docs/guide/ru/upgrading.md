@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 00631ee17e942827e3f11cc1ee5b4422a0ab35ef1654c0e8e2024d9cb3c5e9d6
+source_sha256: afae4170ecabba8f54360844a33c99b35534c364bcd1caf1cdfdc0372fc56564
 ---
 # Обновление
 
@@ -398,6 +398,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - Там, где `config/app.rb` задаёт `c.csrf = false`, формы и `csrf_meta_tags` больше не пишут токен.
 - Хелпер `*_url` в письме или рассылке начинается с `Cybertrain.url_root`, а не бросает `Cybertrain::Views::OutsideRequest`. Задайте его в `config/app.rb`, прежде чем использовать там такой хелпер.
 - `stylesheet_link_tag` и `javascript_include_tag` пишут как атрибуты те параметры, которые раньше игнорировали.
+- `t("x_html", default: text)` в шаблоне экранирует `default:`, как в Rails, а `render html:` экранирует текст списка и любого другого объекта, а не только String. Для собственного HTML пишите `default: raw("<b>None</b>")` и `render html: Cybertrain::Html.safe(text)`. Форматированный текст отправляется как прежде.
 
 ### С 0.6.1: почта
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 00631ee17e942827e3f11cc1ee5b4422a0ab35ef1654c0e8e2024d9cb3c5e9d6
+source_sha256: afae4170ecabba8f54360844a33c99b35534c364bcd1caf1cdfdc0372fc56564
 ---
 # アップグレード
 
@@ -365,6 +365,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - `config/app.rb` で `c.csrf = false` にしているとき、フォームと `csrf_meta_tags` はトークンを書かなくなりました。
 - メールやブロードキャストの中の `*_url` ヘルパーは、`Cybertrain::Views::OutsideRequest` を出さず、`Cybertrain.url_root` で始まる URL を返します。使う前に `config/app.rb` で設定してください。
 - `stylesheet_link_tag` と `javascript_include_tag` は、これまで無視していたオプションを属性として書きます。
+- テンプレートの `t("x_html", default: text)` は、Rails と同じく `default:` をエスケープします。`render html:` は、String だけでなく、リストやほかのオブジェクトのテキストもエスケープします。自分で書いた HTML には `default: raw("<b>None</b>")` と `render html: Cybertrain::Html.safe(text)` を使ってください。リッチテキストはこれまでどおり送られます。
 
 ### 0.6.1 から：メール
 

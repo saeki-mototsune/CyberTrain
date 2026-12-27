@@ -1239,12 +1239,6 @@ module Cybertrain
     def save_rich_texts__text = nil
     # @api private
     def delete_rich_texts__text = nil
-    # What `<%= value %>` prints for a record whose own HTML is its output
-    # (a RichText): Interpreter#to_output asks html_output__view? first.
-    # @api private
-    def html_output__view? = false
-    # @api private
-    def html_output__view = ""
     # @api private
     # 0, or 1 for a nested has_one and 2 for a nested has_many.
     def nested_kind__nested(name) = 0

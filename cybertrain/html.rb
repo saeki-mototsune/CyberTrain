@@ -5,6 +5,17 @@ require "cybertrain/generator/inflector"
 require "cybertrain/key"
 
 module Cybertrain
+  # What {Html.out} and a template (Interpreter#to_output) ask of a record:
+  # whether its own HTML is its output, as a RichText's is, and that HTML.
+  # Declared here and not in cybertrain/model.rb, so that Html.out may name
+  # the class in a program that loads no model.
+  class Model
+    # @api private
+    def html_output__view? = false
+    # @api private
+    def html_output__view = ""
+  end
+
   # HTML escaping for controllers and models. Templates escape `<%= %>`
   # output themselves; these are for building HTML in Ruby, e.g. for
   # `render html:`.
@@ -111,14 +122,15 @@ module Cybertrain
       SafeString.of(str)
     end
 
-    # Renders any value a template might interpolate: nil disappears,
-    # SafeString passes through untouched, and the text of everything else
-    # is escaped: a list, a level or a file of the request holds what the
-    # client wrote as much as a String does.
+    # Renders any value as a template prints it: nil disappears, a
+    # SafeString and the sanitized HTML of a rich text pass through, and the
+    # text of everything else is escaped: a list, a level or a file of the
+    # request holds what the client wrote as much as a String does.
     def self.out(value)
       case value
       when nil then ""
       when SafeString then value.to_s
+      when Model then value.html_output__view? ? value.html_output__view : escape(value.to_s)
       else escape(value.to_s)
       end
     end

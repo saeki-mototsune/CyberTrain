@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 00631ee17e942827e3f11cc1ee5b4422a0ab35ef1654c0e8e2024d9cb3c5e9d6
+source_sha256: afae4170ecabba8f54360844a33c99b35534c364bcd1caf1cdfdc0372fc56564
 ---
 # 升级
 
@@ -365,6 +365,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - 在 `config/app.rb` 中设置 `c.csrf = false` 时，表单和 `csrf_meta_tags` 不再写出令牌。
 - 邮件或广播中的 `*_url` 辅助方法以 `Cybertrain.url_root` 开头，不再抛出 `Cybertrain::Views::OutsideRequest`。在那里使用之前，请在 `config/app.rb` 中设置它。
 - `stylesheet_link_tag` 和 `javascript_include_tag` 把以前忽略的选项写成属性。
+- 模板中的 `t("x_html", default: text)` 与 Rails 一样转义 `default:`；`render html:` 不仅转义 String，也转义列表或其他对象的文本。对于自己编写的 HTML，请写 `default: raw("<b>None</b>")` 和 `render html: Cybertrain::Html.safe(text)`。富文本仍照原样发送。
 
 ### 从 0.6.1：邮件
 

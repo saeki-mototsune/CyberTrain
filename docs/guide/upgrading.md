@@ -802,6 +802,10 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
   `config/app.rb` before you use one there.
 - `stylesheet_link_tag` and `javascript_include_tag` write the options they
   ignored before as attributes.
+- `t("x_html", default: text)` in a template escapes the `default:`, as in
+  Rails, and `render html:` escapes the text of a list or another object, not
+  only a String's. For HTML of your own write `default: raw("<b>None</b>")` and
+  `render html: Cybertrain::Html.safe(text)`. A rich text is sent as before.
 
 ### From 0.6.1: mail
 

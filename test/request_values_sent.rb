@@ -47,7 +47,19 @@ class SentController < Cybertrain::Controller
     when "headers" then answer_with { response.headers["X-Q"] = value }
     when "body" then response.body = value
                      response.performed!
+    when "status" then answer_with_status(value)
+    when "cookie" then answer_with { response.add_cookie(value) }
+    when "cookies" then answer_with { response.cookies << value }
+    when "stream"
+      response.body = nil
+      stream(content_type: "text/plain") { |out| out.write("streamed") }
     end
+  end
+
+  def answer_with_status(value)
+    response.status = value
+    response.body = "x"
+    response.performed!
   end
 
   def answer_with
@@ -120,7 +132,7 @@ def summary(raw)
   lines = head.to_s.split("\r\n")
   out = lines[0].to_s.split(" ")[1].to_s
   lines.each do |line|
-    out += " | #{line}" if line.start_with?("X-Q:", "Location:") || line == "Content-Type: [\"<b>1\"]"
+    out += " | #{line}" if line.start_with?("X-Q:", "Location:", "Set-Cookie: [") || line == "Content-Type: [\"<b>1\"]"
   end
   "#{out} | #{body}"
 end
@@ -162,6 +174,22 @@ test "a body, a content type and a header are the value's text" do
     answered = sent_file(way)
     assert answered.start_with?("200") || answered.start_with?("500 | error page: "), "#{way} file: #{answered}"
   end
+end
+
+test "a cookie is the value's text, and a stream stays one" do
+  %w[cookie cookies].each do |way|
+    assert_equal [way, "200 | Set-Cookie: [\"<b>1\"] | x"], [way, sent(way, "list")]
+    %w[level records].each { |kind| assert sent(way, kind).start_with?("200"), "#{way} #{kind}: #{sent(way, kind)}" }
+  end
+  assert sent("stream", "text").include?("streamed"), sent("stream", "text")
+end
+
+test "response.status= refuses in the action what is no status" do
+  %w[text list level records].each do |kind|
+    assert sent("status", kind).start_with?("422 | refused: unknown status"), "#{kind}: #{sent("status", kind)}"
+  end
+  coded = exchange("GET /status?q=404 HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n")
+  assert coded.start_with?("HTTP/1.1 404 Not Found"), coded
 end
 
 test "redirect_to refuses in the action what is no address" do
