@@ -29,6 +29,10 @@ class AnswerPost < Cybertrain::Model
   end
 end
 
+class AnswerNote < AnswerPost
+  def model_name = "AnswerNote"
+end
+
 class AnswerPostRelation < Cybertrain::Relation
   def to_a = [AnswerPost.new(1, "One"), AnswerPost.new(2, "Two & more")]
 end
@@ -71,6 +75,15 @@ class AnswersController < Cybertrain::Controller
     when "records" then render @posts
     when "relation" then render AnswerPostRelation.new("answer_posts")
     when "partial record" then render partial: @post
+    when "record locals" then render AnswerNote.new(1, "One"), locals: { mark: "m" }, as: :thing
+    when "partial record locals" then render partial: AnswerNote.new(1, "One"), locals: { mark: "m" }, as: :thing
+    when "records locals" then render_notes
+    when "record json" then render @post, formats: :json, locals: { mark: "m" }
+    when "records json" then render partial: @posts, formats: [:json], locals: { mark: "m" }, spacer_template: "rule"
+    when "records none" then render []
+    when "records matched"
+      respond_to { |format| format.json { render @posts, locals: { mark: "m" }, spacer_template: "rule" } }
+    when "collection json" then render partial: "tag", formats: [:json], collection: [1, 2], as: :label
     when "plain" then render plain: "a < b"
     when "plain nil" then render plain: nil
     when "plain number" then render plain: 42
@@ -86,6 +99,8 @@ class AnswersController < Cybertrain::Controller
     when "location url" then render plain: "x", location: "/somewhere"
     when "type" then render plain: "a,b", content_type: "text/csv"
     when "type symbol" then render plain: "{}", content_type: :json
+    when "type symbol html" then render plain: "<b>", content_type: :html
+    when "type symbol text" then render json: {}, content_type: :text
     else more(form)
     end
   end
@@ -108,8 +123,20 @@ class AnswersController < Cybertrain::Controller
     when "refused layout name" then render :show, layout: "prnt"
     when "refused argument" then render 5
     when "refused collection" then render partial: "item", collection: "text"
+    when "refused partial nil" then render partial: nil
     when "refused location" then render plain: "x", location: 5
     end
+  end
+
+  def render_notes
+    render [AnswerNote.new(1, "One"), AnswerNote.new(2, "Two")], locals: { mark: "m" }, as: :thing, spacer_template: "rule"
+  end
+
+  # A render that fails, and the answer about it.
+  def failed_html(layout)
+    render html: "x", layout: layout, content_type: :html
+  rescue Cybertrain::MissingTemplate
+    render plain: "<script>1</script>"
   end
 
   def missing_page
@@ -137,6 +164,8 @@ class AnswersController < Cybertrain::Controller
     when "nested" then head :created, location: [post, AnswerPost.new(9, "Nine")]
     when "names" then head :ok, "X-Total" => 5, x_page_count: "2", "etag" => "abc"
     when "type" then head :ok, content_type: "image/png"
+    when "nil options" then head :ok, nil
+    when "type symbol" then head :ok, content_type: :html
     when "nil header" then head :ok, "X-None" => nil
     when "line break" then head :ok, "X-Bad" => "a\r\nSet-Cookie: b"
     when "hash" then head({ "location" => "/x" })
@@ -244,6 +273,30 @@ test "render of a record, a list and a relation is their partials" do
   assert_equal "200 text/html <article>One</article><article>Two &amp; more</article>", answered("relation")
 end
 
+test "records take locals:, as: and spacer_template:" do
+  assert_equal "200 text/html <note>One m</note>", answered("record locals")
+  assert_equal "200 text/html <note>One m</note>", answered("partial record locals")
+  assert_equal "200 text/html <note>One m</note><hr><note>Two m</note>", answered("records locals")
+end
+
+test "records and a collection in another format" do
+  one = %({"post":"One","mark":"m"})
+  two = %({"post":"Two &amp; more","mark":"m"})
+  assert_equal %(200 application/json {"post":"Seven","mark":"m"}), answered("record json")
+  assert_equal "200 application/json #{one},#{two}", answered("records json")
+  assert_equal "200 application/json #{one},#{two}", answered("records matched", "application/json")
+  assert_equal %(200 application/json {"tag":"1"}{"tag":"2"}), answered("collection json")
+  assert_equal "200 text/html ", answered("records none")
+end
+
+test "a render that failed leaves no content type behind" do
+  ["missing", "nowhere"].each do |layout|
+    c = answers_controller
+    c.failed_html(layout)
+    assert_equal "200 text/plain <script>1</script>", shown(c)
+  end
+end
+
 test "render plain:, body:, html:, xml: and js:" do
   assert_equal "200 text/plain a < b", answered("plain")
   assert_equal "200 text/plain ", answered("plain nil")
@@ -268,6 +321,11 @@ test "render status:, location: and content_type:, and what was set before" do
   assert_equal "/somewhere", c.response.location
   assert_equal "200 text/csv a,b", answered("type")
   assert_equal "200 application/json {}", answered("type symbol")
+  ["html", "text"].each do |name|
+    c = answers_controller
+    c.answer("type symbol #{name}")
+    assert_equal name == "html" ? "text/html; charset=utf-8" : "text/plain; charset=utf-8", c.response.content_type
+  end
   assert_equal "404 text/plain gone", answered("set status")
   assert_equal "200 text/csv a,b", answered("set type")
   assert_equal "200 text/html x", answered("set type html")
@@ -276,7 +334,7 @@ end
 test "what render refuses says what to write" do
   ["refused inline", "refused file", "refused variants", "refused callback", "refused nothing", "refused two",
    "refused two names", "refused xml", "refused format", "refused layout", "refused layout name", "refused argument",
-   "refused collection", "refused location"].each do |form|
+   "refused collection", "refused partial nil", "refused location"].each do |form|
     puts "#{form}: #{refused(form)}"
   end
 end
@@ -300,6 +358,8 @@ test "head: the status, the headers' names and the location of a record" do
   c = emptied("names")
   assert_equal ["Etag=abc", "X-Page-Count=2", "X-Total=5"], c.response.headers.map { |name, value| "#{name}=#{value}" }.sort
   assert_equal "image/png", emptied("type").response.content_type
+  assert_equal 200, emptied("nil options").response.status
+  assert_equal "text/html; charset=utf-8", emptied("type symbol").response.content_type
   assert_nil emptied("nil header").response.header("X-None")
   assert_equal "", emptied("names").response.body.to_s
 end

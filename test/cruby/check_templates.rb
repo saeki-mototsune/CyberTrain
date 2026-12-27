@@ -220,6 +220,20 @@ test "an action that only drops the session answers nothing" do
   assert_equal [["render-missing-template", "warning"]], severities(app)
 end
 
+test "a controller's partial of another format than HTML" do
+  json = { "app/views/articles/_summary.json.erb" => "<%# locals: (a:) %>{}\n" }
+  matched = "respond_to { |format| format.json { render partial: \"summary\", locals: { a: 1 } } }"
+  assert_silent action(matched, json)
+  assert_silent action(matched.sub("partial:", "collection: [1], as: :a, partial:").sub("a: 1", ""), json)
+  assert_equal ["template-strict-locals"], action(matched.sub("a: 1", "b: 1"), json).report.findings.map(&:rule)
+  # The request's format decides.
+  assert_silent action("render partial: \"summary\", locals: { a: 1 }", json)
+  missing = action(matched.sub("json", "html"), json)
+  assert_equal ["template-missing-partial"], missing.report.findings.map(&:rule)
+  missing = action(matched, "app/views/articles/_summary.xml.erb" => "<a/>\n")
+  assert_equal ["template-missing-partial"], missing.report.findings.map(&:rule)
+end
+
 test "templates that are there, in each format and by every way to name one" do
   assert_silent action(<<~RUBY, "app/views/articles/feed.json.erb" => "{}\n", "app/views/articles/bits/part.html.erb" => "x\n",
                     respond_to do |format|

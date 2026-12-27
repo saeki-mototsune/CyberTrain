@@ -25,10 +25,7 @@ module Cybertrain
     attr_reader :json_root
 
     def initialize(only, except, methods, include, root)
-      @json_only = Model.json_names(only)
-      # `only: []` is no column in Rails. as_json reads an empty list as "no
-      # such option" and would write every column.
-      @json_only << "" if only.is_a?(Array) && @json_only.empty?
+      @json_only = Model.json_only__render(only)
       @json_except = Model.json_names(except)
       @json_methods = Model.json_names(methods)
       @json_include = include
@@ -101,14 +98,33 @@ module Cybertrain
       when Array then json_list(value, options)
       # A BigDecimal, as Model#as_json writes it.
       when Numeric then value.to_s
-      else
-        # An object of the application with its own as_json, as Rails calls it.
-        return json_fields(value.as_json) if value.respond_to?(:as_json)
-
-        message = "render json: cannot write a #{value.class.name}: give it as a Hash, a list, " \
-                  "a record or text, or define as_json"
-        raise ArgumentError, message
+      else json_object(value, options)
       end
+    end
+
+    # What is none of JSON's values: an object's own as_json first, as Rails
+    # calls it, then what Rails writes for Ruby's classes. An own to_json is
+    # written in a list or a Hash too, where Rails would write the object's
+    # instance variables.
+    def self.json_object(value, options)
+      return json_plain(value.as_json, nil) if value.respond_to?(:as_json)
+
+      case value
+      when Exception then return value.message
+      when Range then return "#{value}"
+      when Struct then return json_hash(value.to_h, options)
+      # A Set too, not named here: Spinel compiles its Set into a program that
+      # names it, which made that of test/render_json.rb three times as large.
+      when Enumerable then return json_each(value, options)
+      end
+      if value.respond_to?(:to_json)
+        text = "#{value.to_json}"
+        # Every object has a to_json with the json library, which writes to_s.
+        return JSON.parse(text) unless text == JSON.generate("#{value}")
+      end
+      message = "render json: cannot write a #{value.class.name}: give it as a Hash, a list, " \
+                "a record or text, or define as_json"
+      raise ArgumentError, message
     end
 
     def self.json_list(list, options)
@@ -118,6 +134,13 @@ module Cybertrain
         out << json_plain(list[i], options)
         i += 1
       end
+      out
+    end
+
+    # By each, not to_a, for which Spinel's C does not compile beside a Set.
+    def self.json_each(items, options)
+      out = []
+      items.each { |item| out << json_plain(item, options) }
       out
     end
 

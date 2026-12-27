@@ -41,6 +41,29 @@ class DoubleRenderController < Cybertrain::Controller
     answer(two)
   end
 
+  # `x and return`: what follows it is never reached.
+  def left(name)
+    case name
+    when "render" then render plain: "first" and return
+    when "render()" then render(json: { "a" => 1 }) and return
+    when "template" then render(html: "first") and return
+    when "head" then head(:no_content) and return
+    when "redirect" then redirect_to("/x") and return
+    when "back" then redirect_back(fallback_location: "/x") and return
+    when "back to" then redirect_back_or_to("/x") and return
+    when "data" then send_data("data") and return
+    when "blob" then send_blob("blob", filename: "a.txt", content_type: "text/plain") and return
+    when "stream" then stream { |out| out.write("x") } and return
+    when "basic" then request_http_basic_authentication and return
+    when "token" then request_http_token_authentication and return
+    when "respond" then respond_to { |format| format.any { render plain: "any" } } and return
+    when "fresh" then fresh_when(etag: "v1") and return
+    when "fresh not" then fresh_when(etag: "v2") and return
+    when "unless" then render plain: "first" and return unless performed?
+    end
+    render plain: "second"
+  end
+
   def taken_back
     render json: { "a" => 1 }, status: :created
     self.response_body = nil
@@ -145,6 +168,24 @@ test "a second answer raises, whatever the first was" do
   %w[render json head redirect back data blob stream respond].each do |two|
     assert_equal "#{two}: raises", "#{two}: #{double("render", two)}"
   end
+end
+
+# The status and the body, with DOUBLE_ETAG as the client's.
+def left(name)
+  c = DoubleRenderController.new(double_context({ "if-none-match" => DOUBLE_ETAG }))
+  c.process(:left) { |x| x.left(name) }
+  "#{c.response.status} #{c.response.body}"
+end
+
+test "`and return` after an answer returns" do
+  %w[render render() template head redirect back data blob stream basic token respond fresh unless].each do |name|
+    refute "#{name}: 200 second" == "#{name}: #{left(name)}"
+  end
+  assert_equal "200 first", left("render")
+  assert_equal "204 ", left("head")
+  assert_equal "302 ", left("back to")
+  assert_equal "304 ", left("fresh")
+  assert_equal "200 second", left("fresh not")
 end
 
 test "the message is Rails'" do

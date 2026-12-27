@@ -60,7 +60,7 @@ module Cybertrain
           page_method pager_base pager_href pager_html pager_rest partial_file render_component_helper render_helper
           request_bound! request_query_string route route_key_of session_csrf_token streams_helper string_keys_of
           string_url text_arg time_arg to_html yield form_record_url partial_html render_collection render_records
-          record_expected! record_partial record_partial_local record_path__render render_items render_item
+          record_expected! record_partial record_partial_local record_name__render record_path__render records_html__render render_items render_item
           render_partial_scope asset_source asset_attrs nonce_attr translate_helper localize_helper blob_path
         ].freeze
 

@@ -61,8 +61,14 @@ module Cybertrain
             return @findings.leave_unjudged if dirs == [["", ""]] && !site.name.include?("/")
 
             keys = RenderSites.partial_keys(site.name, dirs)
+            others = @sites.format_files(site, dirs)
+            if site.format != :any
+              keys = keys.map { |key| others.find { |own| File.dirname(own) == File.dirname(key) } || key }
+            end
             found = keys.select { |key| @sites.template?(key) }
             return @findings.leave_unjudged if keys.empty?
+            # A request for another format may be the only one that comes here.
+            return @findings.leave_unjudged if found.empty? && others.any?
             return missing_partial(site, dirs, keys) if found.empty?
             return @findings.leave_unjudged if found.size < keys.size && dirs.first != ["", ""]
 

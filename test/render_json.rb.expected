@@ -2,8 +2,10 @@ ok   a record, a relation and a list of records
 ok   plain values; a String is JSON already
 ok   records inside Hashes and lists, and the options on the way down
 ok   only:, except:, methods:, include: and root:
+ok   only: [] is no column, at every depth
 ok   a column that the model's own as_json leaves out stays out
 ok   a record's errors
+ok   an exception, a Range, a Struct and an Enumerable are written as Rails writes them
 render json: cannot write a DoubleJson: give it as a Hash, a list, a record or text, or define as_json
-ok   an object writes its own as_json, and is refused without one
-7 tests, 61 assertions, 0 failures
+ok   an object writes its own as_json or to_json, and is refused without either
+9 tests, 85 assertions, 0 failures

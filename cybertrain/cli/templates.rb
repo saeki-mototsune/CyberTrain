@@ -1926,7 +1926,7 @@ module Cybertrain
         run_body__callbacks record_outcome__callbacks check_browser verify_authenticity_token verify_token__callbacks
         null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks
         render_to_string answer__render deny__render helper_render__render html_in_layout__render layout_for__render
-        location_text__render once_only__render! partial_answer__render type_empty__render
+        location_text__render once_only__render! partial_answer__render partial_format__render type_empty__render
         headers status content_type media_type location response_body
         json_body logger
         safe_redirect_path apply_validators validator_key validator_time strip_weak

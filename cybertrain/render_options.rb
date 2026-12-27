@@ -34,6 +34,8 @@ module Cybertrain
     attr_reader :render_value
     # @return [Array<Symbol>] the formats asked for, the first wanted most
     attr_reader :render_formats
+    # @return [String] `as:` and `spacer_template:`, "" for none
+    attr_reader :render_as, :render_spacer
 
     def initialize
       @render_kind = :template
@@ -153,15 +155,33 @@ module Cybertrain
     # Whether the partial is for each of `collection:`.
     def list? = @render_list
 
+    # Whether the thing to render is a record or a list of them.
+    # @return [Boolean]
+    def records?
+      case @render_value
+      when String, Symbol, SafeString then false
+      else true
+      end
+    end
+
+    # `partial: nil` is a record that was not found: no empty page for it.
+    # @raise [ArgumentError] for nil
+    def partial_given!
+      return nil unless @render_value.nil?
+
+      raise ArgumentError, "render partial: is nil: give a partial's name, a record or a list of records"
+    end
+
     # The keywords of a template's `render partial:, collection:`.
+    # @param extension [String] ".json.erb" for another format than HTML
     # @return [Hash{String => Object}]
-    def collection_call(name, locals)
+    def collection_call(name, locals, extension)
       call = Cast.empty_hash
-      call["partial"] = name
+      call["partial"] = "#{name}#{extension}"
       call["collection"] = @render_items
       call["locals"] = locals
-      call["as"] = @render_as unless @render_as.empty?
-      call["spacer_template"] = @render_spacer unless @render_spacer.empty?
+      call["as"] = @render_as.empty? ? name.split("/").last.to_s : @render_as
+      call["spacer_template"] = "#{@render_spacer}#{extension}" unless @render_spacer.empty?
       call
     end
 

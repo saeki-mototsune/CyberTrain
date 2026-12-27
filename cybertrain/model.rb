@@ -2310,7 +2310,10 @@ module Cybertrain
     # when there is none), a has_many as an array. `include:` takes a
     # Symbol, a Hash of association names to the same options for that
     # association (`include: { user: { only: [:id, :name] } }`), or an Array
-    # of Symbols and such Hashes. Names may be Symbols or Strings.
+    # of Symbols and such Hashes. Names may be Symbols or Strings. An empty
+    # `only:` of as_json itself is all columns, so that a model's own as_json
+    # may hand on its default `only: []`; in an `include:`, and in `render
+    # json:`, `only: []` is none, as in Rails.
     # @example
     #   message.as_json(only: [:id, :body], include: { user: { only: [:id, :name] } })
     #   # => {"id" => 1, "body" => "Hi", "user" => {"id" => 3, "name" => "Ann"}}
@@ -2344,9 +2347,19 @@ module Cybertrain
     def self.json_names(value)
       out = Array.new(0) { "" }
       case value
-      when Array then value.each { |v| out << v.to_s }
-      when Symbol, String then out << value.to_s
+      when Array then value.each { |v| out << "#{v}" }
+      when Symbol, String then out << "#{value}"
       end
+      out
+    end
+
+    # {.json_names} of an `only:` that was written: `[]` is no column, as in
+    # Rails, where json_with takes an empty list for no such option and would
+    # write every column.
+    # @api private
+    def self.json_only__render(value)
+      out = json_names(value)
+      out << "" if value.is_a?(Array) && out.empty?
       out
     end
 
@@ -2407,7 +2420,7 @@ module Cybertrain
       methods = Array.new(0) { "" }
       nested = nil
       if opts.is_a?(Hash)
-        only = Model.json_names(opts[:only])
+        only = Model.json_only__render(opts[:only])
         except = Model.json_names(opts[:except])
         methods = Model.json_names(opts[:methods])
         nested = opts[:include]

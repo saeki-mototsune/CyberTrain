@@ -142,10 +142,17 @@ module Cybertrain
     # @return [String]
     # @raise [MissingTemplate] when no views are configured
     def self.helper_render(owner, helpers, args, kwargs, env)
+      helpers.helper_call("render", args, kwargs, nil, engine_for(owner).interpreter(helpers), env).to_s
+    end
+
+    # The template engine, for a partial of the controller `owner`.
+    # @return [Template::Engine]
+    # @raise [MissingTemplate] when no views are configured
+    def self.engine_for(owner)
       engine = Views.engine
       raise MissingTemplate, "no partial for #{owner}" if engine.nil?
 
-      helpers.helper_call("render", args, kwargs, nil, engine.interpreter(helpers), env).to_s
+      engine
     end
 
     # HTML that is no template's, in the layout: `render html:, layout:`.

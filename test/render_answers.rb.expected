@@ -3,6 +3,9 @@ ok   render action:, template: and layout:
 ok   render formats:
 ok   render partial: with locals:, collection: and object:
 ok   render of a record, a list and a relation is their partials
+ok   records take locals:, as: and spacer_template:
+ok   records and a collection in another format
+ok   a render that failed leaves no content type behind
 ok   render plain:, body:, html:, xml: and js:
 ok   render status:, location: and content_type:, and what was set before
 refused inline: render inline: is not supported: put the template in a file under app/views and name it, or give the text to html: or plain:
@@ -18,6 +21,7 @@ refused layout: render plain: takes no layout: render a template, or html: with 
 refused layout name: missing layout layouts/prnt for AnswersController
 refused argument: render takes a template's name, a record or a list of records, not Integer
 refused collection: render collection: takes a list or a relation, not String
+refused partial nil: render partial: is nil: give a partial's name, a record or a list of records
 refused location: location: takes a URL or a record, not Integer
 ok   what render refuses says what to write
 ok   a refused render leaves the action free to render
@@ -25,4 +29,4 @@ ok   head: the status, the headers' names and the location of a record
 ok   head has the type of the request's format, unless the status has no content
 ok   head refuses a line break in a header and a Hash for the status
 ok   render_to_string answers the text and leaves the response alone
-13 tests, 66 assertions, 0 failures
+16 tests, 80 assertions, 0 failures

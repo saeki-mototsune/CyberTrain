@@ -210,8 +210,8 @@ end
 test "a Symbol given to response.content_type is refused, and what to write passes (D270)" do
   says = "app/controllers/x.rb:3: response.content_type takes text here, for Spinel's sake: write self.content_type = :json"
   assert_equal says, answer_refusal("response.content_type = :json")
-  assert_equal says, answer_refusal("c.response.content_type=:json if x")
-  ["self.content_type = :json", "response.content_type = \"text/csv\"", "x if response.content_type == :json",
+  assert_equal says, answer_refusal("self.response.content_type=:json if x")
+  ["client.response.content_type = :json", "@client.response.content_type = :json", "self.content_type = :json", "response.content_type = \"text/csv\"", "x if response.content_type == :json",
    "# response.content_type = :json", "x = \"response.content_type = :json\"", "render json: 1, content_type: :json"].each do |line|
     assert_equal "", answer_refusal(line)
   end

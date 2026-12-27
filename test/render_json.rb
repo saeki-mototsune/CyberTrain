@@ -28,7 +28,19 @@ class JsonAuthor < Cybertrain::Model
     end
   end
 
-  def attribute_or_method?(name) = [:id, :name, :password_digest].include?(name)
+  def attribute_or_method?(name) = [:id, :name, :password_digest, :called, :latest].include?(name)
+
+  def call_view_method(name)
+    case name
+    when :called then "Ms #{@name}"
+    end
+  end
+
+  def read_association(name)
+    case name
+    when :latest then JsonArticle.new(4, "Four")
+    end
+  end
 
   # An application that keeps the digest out of its answers.
   def as_json(only: [], except: [], methods: [], include: [])
@@ -68,6 +80,7 @@ class JsonArticle < Cybertrain::Model
   def read_association(name)
     case name
     when :author then JsonAuthor.new(3, "Ann")
+    when :editor then [JsonAuthor.new(5, "Eve")]
     end
   end
 end
@@ -113,6 +126,12 @@ class JsonAnswersController < Cybertrain::Controller
     when "include" then render json: one, only: :id, include: :author
     when "include options" then render json: one, only: :id, include: { author: { only: [:name] } }
     when "include list" then render json: one, only: :id, include: [{ author: { only: [:name] } }]
+    when "include none" then render json: one, only: :id, include: { author: { only: [] } }
+    when "include none methods" then render json: one, only: [], include: { author: { only: [], methods: [:called] } }
+    when "include none in list" then render json: [one], only: [], include: [{ editor: { only: [], methods: :called } }]
+    when "include none deep"
+      deep = { latest: { only: [], methods: [:shout], include: { author: { only: [] } } } }
+      render json: one, only: [], methods: [:shout], include: { author: { only: [], include: deep } }
     when "root" then render json: one, only: :id, root: true
     when "root name" then render json: one, only: :id, root: "post"
     when "errors" then render json: wrong.errors, status: :unprocessable_entity
@@ -120,7 +139,21 @@ class JsonAnswersController < Cybertrain::Controller
     when "messages" then render json: { errors: wrong.errors.full_messages }, status: :unprocessable_entity
     when "own" then render json: { "a" => JsonPrice.new(5) }
     when "object" then render json: { "a" => DoubleJson.new }
+    when "exception" then render_error
+    when "ranges" then render json: { "a" => (1..3), "b" => (1...3), "c" => ("a".."c") }
+    when "range" then render json: (1..3)
+    when "enumerable" then render json: { "a" => JsonBag.new([1, "b", :c]), "r" => JsonBag.new([one]) }, only: [:a, :r, :id]
+    when "struct" then render json: [JsonPoint.new(1, Time.at(0).utc), JsonPoint.new(one, 2..3)], only: [:x, :at, :id]
+    when "struct only" then render json: JsonPoint.new(1, 2), only: [:x]
+    when "to_json" then render json: { "a" => JsonOwn.new, "b" => [JsonOwn.new] }
+    when "to_json alone" then render json: JsonOwn.new
     end
+  end
+
+  def render_error
+    raise ArgumentError, "bad \"x\""
+  rescue ArgumentError => e
+    render json: { error: e, all: [e] }, status: :bad_request
   end
 
   def wrong
@@ -133,6 +166,22 @@ end
 
 class DoubleJson
 end
+
+class JsonBag
+  include Enumerable
+
+  def initialize(items) = (@items = items)
+
+  def each
+    @items.each { |item| yield item }
+  end
+end
+
+class JsonOwn
+  def to_json(*_options) = "{\"own\":[1,null]}"
+end
+
+JsonPoint = Struct.new(:x, :at)
 
 class JsonPrice
   def initialize(cents) = (@cents = cents)
@@ -185,6 +234,13 @@ test "only:, except:, methods:, include: and root:" do
   assert_equal %({"post":{"id":1}}), json_answer("root name")
 end
 
+test "only: [] is no column, at every depth" do
+  assert_equal %({"id":1,"author":{}}), json_answer("include none")
+  assert_equal %({"author":{"called":"Ms Ann"}}), json_answer("include none methods")
+  assert_equal %([{"editor":[{"called":"Ms Eve"}]}]), json_answer("include none in list")
+  assert_equal %({"shout":"One!","author":{"latest":{"shout":"Four!","author":{}}}}), json_answer("include none deep")
+end
+
 test "a column that the model's own as_json leaves out stays out" do
   assert_equal %({"id":3,"name":"Ann"}), json_answer("digest")
   assert_equal %({"id":3,"name":"Ann"}), json_answer("digest only")
@@ -199,7 +255,18 @@ test "a record's errors" do
   assert_equal %({"errors":["Title can't be blank","Nothing works"]}), json_answer("messages")
 end
 
-test "an object writes its own as_json, and is refused without one" do
+test "an exception, a Range, a Struct and an Enumerable are written as Rails writes them" do
+  assert_equal %({"error":"bad \\"x\\"","all":["bad \\"x\\""]}), json_answer("exception")
+  assert_equal %({"a":"1..3","b":"1...3","c":"a..c"}), json_answer("ranges")
+  assert_equal %("1..3"), json_answer("range")
+  assert_equal %({"a":[1,"b","c"],"r":[{"id":1}]}), json_answer("enumerable")
+  assert_equal %([{"x":1,"at":"1970-01-01T00:00:00.000Z"},{"x":{"id":1},"at":"2..3"}]), json_answer("struct")
+  assert_equal %({"x":1}), json_answer("struct only")
+end
+
+test "an object writes its own as_json or to_json, and is refused without either" do
+  assert_equal %({"a":{"own":[1,null]},"b":[{"own":[1,null]}]}), json_answer("to_json")
+  assert_equal %({"own":[1,null]}), json_answer("to_json alone")
   assert_equal %({"a":{"cents":5}}), json_answer("own")
   puts assert_raises("ArgumentError") { json_answer("object") }
 end

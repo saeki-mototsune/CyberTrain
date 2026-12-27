@@ -68,7 +68,8 @@ module Cybertrain
       # content_type= beside the framework's, and a Symbol there makes every
       # header a value of any class: a small application does not build
       # (D270). The controller's writer names the type first.
-      TYPE_SYMBOL = /(?<![\w@:$])response\.content_type\s*=\s*(:\w+)/
+      # The response of another object (`client.response`) is its own.
+      TYPE_SYMBOL = /(?<![\w.@:$])(?:self\.)?response\.content_type\s*=\s*(:\w+)/
       TYPED = "response.content_type"
 
       # Raises ArgumentError ("<file>:<line>: ...") at the first of them.

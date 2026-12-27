@@ -109,6 +109,36 @@ module Cybertrain
       # controller's `location:`.
       def record_path__render(target) = "#{url_for(target, @no_url_options)}"
 
+      # "comments/comment", the name of a record's partial, for the
+      # controller's `render @comment`.
+      def record_name__render(record)
+        case record
+        when Cybertrain::Model then return record_partial(record, record_partial_local(record))
+        end
+        record_expected!(record)
+      end
+
+      # The controller's `render @comments` and `render @comment` (`one`),
+      # with the options a template's has not.
+      # @param extension [String] ".json.erb" for a format other than HTML
+      # @return [String]
+      def records_html__render(records, one, locals, as_name, spacer, extension, interp, env)
+        between = ""
+        between = partial_html("#{spacer}#{extension}", Cast.empty_hash, interp, env).to_s unless spacer.empty?
+        out = +""
+        i = 0
+        while i < records.size
+          record = records[i]
+          out << between if i > 0
+          name = "#{record_name__render(record)}#{extension}"
+          local = as_name.empty? ? record_partial_local(record) : as_name
+          html = render_item(name, local, record, one ? -1 : i, locals, interp, env)
+          out << html.to_s
+          i += 1
+        end
+        out
+      end
+
       # Component#render_with, around its template.
       def component_push(component)
         @components << component
