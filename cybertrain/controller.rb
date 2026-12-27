@@ -2490,7 +2490,7 @@ module Cybertrain
       agent = @ctx.agent_call
       begin
         run_chain__callbacks(run, 0, body)
-        write_as_text__response
+        write_as_text__callbacks
         unless agent.nil?
           record_outcome__callbacks(agent, run)
           agent.keep_assigns(view_assigns) unless agent.agent_outcome == :refused
@@ -2511,7 +2511,7 @@ module Cybertrain
         # such a handler; spikes/rechecks/differing/rescue_from_json_error.rb
         # does, compiled (NOTES status 48).
         rescue_with_handler(e)
-        write_as_text__response
+        write_as_text__callbacks
         # A rate limit's with: method may raise for a rescue_from handler to
         # answer: that answer is the limit's.
         if !agent.nil? && limited && !@rescued_exception.nil?
@@ -2525,7 +2525,7 @@ module Cybertrain
     # such as a list the client sent (`response.headers["X-Q"] = params[:q]`).
     # Here and not when the Server writes the answer: an error there reaches
     # no rescue_from and no error page.
-    def write_as_text__response
+    def write_as_text__callbacks
       @response.body = @response.body.to_s unless @response.body.is_a?(String)
       names = Array.new(0) { "" }
       @response.headers.each { |name, value| names << name unless value.is_a?(String) }
