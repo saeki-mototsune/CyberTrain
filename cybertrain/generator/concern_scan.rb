@@ -154,13 +154,42 @@ module Cybertrain
         infos
       end
 
-      # Whether the file says `extend ActiveSupport::Concern` before any class
-      # opens: a concern, also when a class of its own (an exception, say)
-      # stands in its body.
+      # Whether the source is a concern's: a module extends
+      # ActiveSupport::Concern, and the classes written before that line are
+      # its own (`class Refused < StandardError; end`), not the file's.
       def self.concern_file?(source)
+        # The lines a `module` or `class` is still open from, as [kind,
+        # indentation, line number].
+        kinds = Array.new(0) { "" }
+        indents = Array.new(0) { 0 }
+        numbers = Array.new(0) { 0 }
+        first_class = 0
+        number = 0
         source.each_line do |raw|
-          return true if raw.match?(CONCERN_LINE)
-          return false if raw.match?(/\A\s*class\s/)
+          number += 1
+          line = raw.strip
+          next if line == "" || line.start_with?("#")
+
+          indent = SourceText.indent_of(raw)
+          while !indents.empty? && indent <= indents.last
+            kinds.pop
+            indents.pop
+            numbers.pop
+          end
+          if raw.match?(CONCERN_LINE)
+            return kinds.last == "module" && (first_class == 0 || first_class > numbers.last.to_i)
+          end
+
+          kind = SourceText.word_at(line, 0)
+          next unless kind == "class" || kind == "module"
+          return false if kind == "class" && kinds.empty?
+
+          first_class = number if kind == "class" && first_class == 0
+          next if line.match?(/\bend\z/)
+
+          kinds << kind
+          indents << indent
+          numbers << number
         end
         false
       end

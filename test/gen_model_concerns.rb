@@ -254,6 +254,15 @@ test "a model concern named relative to its module is resolved as Ruby resolves 
                "write include Shop::Priced", msg
 end
 
+test "an exception class above the extend line does not hide a model's concern" do
+  refuse = "module Gate\n  class Refused < StandardError\n  end\n\n  class Late < Refused; end\n  extend ActiveSupport::Concern\nend\n"
+  assert Cybertrain::Gen::ConcernScan.concern_file?(refuse)
+  assert Cybertrain::Gen::ConcernScan.concern_file?("module Blog\n  module Gate\n    class A; end\n    extend ActiveSupport::Concern\n  end\nend\n")
+  # Of a class, or below one of the file's own.
+  refute Cybertrain::Gen::ConcernScan.concern_file?("class Post\n  module Gate\n    extend ActiveSupport::Concern\n  end\nend\n")
+  refute Cybertrain::Gen::ConcernScan.concern_file?("module Blog\n  class Post\n  end\n\n  module Gate\n    extend ActiveSupport::Concern\n  end\nend\n")
+end
+
 test "a model's concern beside it, with an exception class of its own, is still a concern" do
   root = Dir.mktmpdir("cybertrain-model-concerns-beside")
   Cybertrain::Gen::SourceText.make_dirs("#{root}/app/models/card")
