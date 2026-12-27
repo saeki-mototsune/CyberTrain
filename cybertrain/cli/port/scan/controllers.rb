@@ -286,6 +286,10 @@ module Cybertrain
                         to_hash] | Enumerable.public_instance_methods).freeze
         COOKIES_HAVE = (%i[[] []= delete each encrypted fetch has_key? key? permanent signed to_h to_hash] |
                         Enumerable.public_instance_methods).freeze
+        # The jars that Rails keeps JSON in, and what JSON keeps the type of.
+        JARS = %i[signed encrypted].freeze
+        TYPED = [Prism::IntegerNode, Prism::FloatNode, Prism::TrueNode, Prism::FalseNode,
+                 Prism::ArrayNode, Prism::HashNode].freeze
         PARAMS_HAS = %i[
           [] []= attachable attachables compact_blank compact_blank! delete dig dup each each_pair empty? except
           expect fetch has_key? include? int key? keys list member? merge merge! nested page_number permit permit!
@@ -996,8 +1000,12 @@ module Cybertrain
           return if OBJECT.include?(following.name)
 
           key = Ast.literal(Ast.positional(following).first)
-          own = call.name == :headers || ENV_HAS.include?(following.name)
-          named = key.nil? || key.match?(/\A[A-Za-z0-9-]+\z|\AHTTP_[A-Z0-9_]+\z/) || ENV_KEYS.include?(key)
+          headers = call.name == :headers
+          own = headers || ENV_HAS.include?(following.name)
+          # `request.headers["warden"]` is a header, `request.env["warden"]` a
+          # middleware's.
+          named = key.nil? || key.match?(headers ? /\A[A-Za-z0-9-]+\z|\AHTTP_[A-Z0-9_]+\z/ : /\AHTTP_[A-Z0-9_]+\z/) ||
+                  ENV_KEYS.include?(key)
           add("request_env", following) unless own && named
         end
 
@@ -1011,10 +1019,30 @@ module Cybertrain
 
         def on_cookies(call)
           return add("cookie_method", call) unless known?(call, COOKIES_HAVE)
-          return unless %i[signed encrypted].include?(call.name)
 
           following = @next[call]
-          add("rails_cookie", call) if following&.name == :[]
+          add("rails_cookie", call) if JARS.include?(call.name) && following&.name == :[]
+          # `cookies.signed.permanent[:id] = 5`.
+          jars = [call.name]
+          while %i[signed encrypted permanent].include?(following&.name)
+            jars << following.name
+            following = @next[following]
+          end
+          add("cookie_value", following) if jars.intersect?(JARS) && following&.name == :[]= && typed?(following)
+        end
+
+        # Whether a cookie is surely given what is no text, by itself or as
+        # `{ value: 5 }`.
+        def typed?(call)
+          value = call.arguments&.arguments.to_a.last
+          if value.is_a?(Prism::HashNode)
+            given = value.elements.find { |pair| pair.is_a?(Prism::AssocNode) && Ast.literal(pair.key) == "value" }
+            value = given&.value
+          end
+          case value
+          when Prism::CallNode then value.name == :id && value.arguments.nil?
+          else TYPED.include?(value.class)
+          end
         end
 
         def rails(call)

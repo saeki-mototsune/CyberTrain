@@ -460,6 +460,8 @@ FILES = {
         request.env.fetch("PATH_INFO")
         request.env[name]
         request.env["omniauth.auth"] #= request_env
+        request.env["warden"] #= request_env
+        request.env["Accept"] #= request_env
         request.env["exception"] = error #= request_env
         call(request.env) #= request_env
         request.xhr?
@@ -488,6 +490,14 @@ FILES = {
         cookies.any?
         cookies.clear #= cookie_method
         cookies.signed[:token] #= rails_cookie
+        cookies.signed[:user_id] = 5 #= cookie_value
+        cookies.permanent.encrypted[:user_id] = @user.id #= cookie_value
+        cookies.signed.permanent[:cart] = { value: [1, 2], expires: 1.day } #= cookie_value
+        cookies.encrypted[:card] = { value: "4242" }
+        cookies.encrypted[:card] = card
+        cookies.encrypted[:card] = { expires: 1.day }
+        cookies[:page] = 5
+        session.destroy #= session_method
         session[:user_id] = @user.id
         session.dig(:a, :b)
         session.enabled? #= session_method

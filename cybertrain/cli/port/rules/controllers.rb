@@ -425,9 +425,15 @@ module Cybertrain
           found: "a signed or encrypted cookie read",
           write: "plan for one that is missing after the switch",
           silent: "a cookie Rails signed reads nil, so whoever it signs in has to sign in again"
+        define "controllers.cookie_value", :rewrite, :S, doc: "docs/guide/requests.md",
+          found: "a signed or encrypted cookie written with a number, true, false, a list or a Hash",
+          write: "`.to_i` or `== \"true\"` where it is read, or `JSON.generate(value)` and `JSON.parse`",
+          silent: "the cookie holds text: 5 reads back as \"5\", and a list as its `inspect`"
         define "controllers.session_method", :rewrite, :S, doc: "cybertrain/session.rb",
           found: "a method `session` does not have",
-          write: "ask it of `session.to_h`, a Hash with String keys"
+          write: "`reset_session` for `session.destroy`; the cookie's settings are in config/app.rb " \
+                 "(`session.options`), and a session is always there (`session.enabled?`); anything else ask of " \
+                 "`session.to_h`, a Hash with String keys"
         define "controllers.flash_method", :rewrite, :S, doc: "cybertrain/flash.rb",
           found: "a method `flash` does not have",
           write: "`flash[:notice] =` for each message, or `flash.to_h` to read them all"
