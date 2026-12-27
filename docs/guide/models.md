@@ -785,7 +785,9 @@ Article.recent.popular.between(from: 200).limit(5).to_a
 A scope takes a lambda or a proc with parameters of every kind, over as many
 lines as it needs, or an object that has a `call` method. It can be called on
 the model and on any relation. As in Rails, a scope that answers nil or false
-gives the relation it was called on.
+gives the relation it was called on. Unlike in Rails, a class method of the
+model (`def self.search`) cannot be called on a relation: for
+`Article.recent.search("x")` write a scope.
 
 `spin run gen` copies the body into a method of the model's relation, and
 never runs it. So a body that names something the relation lacks fails when
@@ -1140,7 +1142,8 @@ and writes a message on `:base` alone.
 - `numericality` takes the limits of `comparison`, `in:`, `odd:`, `even:` and
   `only_integer:`. It asks about the value as it was assigned: `"12"`, `" 3 "`
   and `"1_000"` are numbers, `"abc"` and `"12abc"` are not, and `3.7` is no
-  integer for an integer column either. A decimal is compared as it is rounded
+  integer for an integer column either; `only_integer:` takes digits with a sign
+  alone, so not `" 3 "`. A decimal is compared as it is rounded
   to the column's scale. A form shows a refused value as it was typed.
 - A rule has a short form, `length: 2..5`, `inclusion: %w[a b]`,
   `format: /x/`, and the old spelling, `validates_presence_of :title`,
@@ -1293,7 +1296,8 @@ names `EmailValidator`), and writes the calls into the generated model:
 `EmailValidator.new({ attributes: [:email] }).validate(self)`. The options
 are copied as written, so they must be literals; an Array or Range value
 is `in:`, another value `with:`, as in Rails. gen stops when no file of
-`app/validators` or `app/models` defines the class, and `app/validators` is
+`app/validators` or `app/models` defines the class. The files of
+`app/validators`, and those of `app/models` that begin with a validator, are
 loaded before the models. `on:`, `if:` and `unless:` work on these lines as
 on `validate` lines, and `allow_nil:`, `allow_blank:` and `strict:` reach
 the validator's options.

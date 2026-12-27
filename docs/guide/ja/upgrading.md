@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: cd8a60396d97f616fb4d52f4088fd1570e1231a44acbc908017bd37b78829a23
+source_sha256: 69db1124371a9c3ef01ee9de171826c78decec4ca31a55a11b9817ce853c5e18
 ---
 # アップグレード
 
@@ -306,17 +306,17 @@ require "cybertrain/agent"
 スコープと enum：
 
 <!-- list: points -->
-- **本体が二つ以上のクエリを作るスコープは、先にリレーションを絞らなくなりました。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` は、どちらかに合う行を返します。これまでは、一つめに合い、かつどちらかに合う行でした。
+- **本体が二つ以上のクエリを作るか、何度も走るブロックの中でクエリを作るスコープは、先にリレーションを絞らなくなりました。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` は、どちらかに合う行を返します。これまでは、一つめに合い、かつどちらかに合う行でした。
 - **クエリのあとで nil を返すスコープ**（`find_by(...)`、`where(...).first`）は、スコープの前のリレーションを返します。
-- ラベルが定数で、その定数を二度設定するか、分岐の中で設定するか、その場で変える enum は gen を止めます。定数は一度だけ設定してください。
+- ラベルが定数で、その定数を二度設定するか、分岐の中で設定するか、（どの名前を通してでも）その場で変える enum は gen を止めます。定数は一度だけ設定してください。
 - `validates!` はモデルのメソッドになったので、スコープの名前には使えません。
 
 バリデーション：
 
 <!-- list: points -->
 - **`minimum:`、`is:`、`in:`、`within:` のある `length:` は nil を拒否します。** `allow_nil: false` か `allow_blank: false` と並べた `maximum:` も同じです。値がなくてもよいところには `allow_nil: true` を足してください。
-- **false は空の値です。** 空の Array、空の Hash、Unicode の空白も同じです。boolean の `presence: true` は false を拒否するので、`inclusion: { in: [true, false] }` と書いてください。`absence: true` は false を通し、`allow_blank: true` は false を飛ばします。`presence: true` のある NOT NULL の json カラムは `{}` を拒否します。[エージェント](agents.md)のツールも、こうした引数を必須にします。
-- **`numericality` は代入されたままの値を調べます。** `"abc"`、`"12abc"`、true は拒否します。これまでは 0、12、1 が保存されました。`only_integer: true` では `3.7` と `"1e2"` も拒否します。`" 3 "` と `"1_000"` は数値です。こうしたルールのあるカラムは、`post.views = "3"` のあとすぐ数値として読めます。拒否された値はフォームに入力されたまま表示されます。decimal は scale に丸めた値で比べるので、scale 2 の `"0.001"` は 0 より大きくありません。
+- **false は空の値です。** 空の Array、空の Hash、Unicode の空白も同じです。boolean の `presence: true` は false を拒否するので、`inclusion: { in: [true, false] }` と書いてください。`absence: true` は false を通し、`allow_blank: true` は false を飛ばします。`presence: true` のある NOT NULL の json カラムは `{}` を拒否します。[エージェント](agents.md)のツールも、こうした boolean を必須にします。
+- **`numericality` は代入されたままの値を調べます。** `"abc"`、`"12abc"`、true は拒否します。これまでは 0、12、1 が保存されました。`only_integer: true` では `3.7` と `"1e2"` も拒否します。`" 3 "` と `"1_000"` は数値ですが、Rails と同じく `only_integer:` の整数ではありません。こうしたルールのあるカラムは、`post.views = "3"` のあとすぐ数値として読めます。拒否された値はフォームに入力されたまま表示され、0 に `"x"` を代入すると変更と見なされます。decimal は scale に丸めた値で比べるので、scale 2 の `"0.001"` は 0 より大きくありません。
 - **`format: { with: }` は nil を `""` として読みます。** 空のテキストを通すパターンは nil も通します。通してはいけないところには `presence: true` を足してください。
 - `errors.add(:title, :blank)` は辞書のメッセージを加えます。これまでは Symbol を加えていました。
 - `valid?([:a, :b])` は `ArgumentError` を出します。コンテキストは一つずつ渡してください。
@@ -329,6 +329,8 @@ require "cybertrain/agent"
 - **NULL にできる integer、float、decimal カラムでは、空白だけのテキストは nil です。** `""` と同じです。これまでは 0 でした。
 - **`concerns/` の外にあり、入れ子のクラスの下に `extend ActiveSupport::Concern` と書いたモジュールは concern になり**、その宣言が効きます。これまで gen は見過ごしていました。別のモジュールの中で、クラス、定数、メソッドの下にあるコンサーンも同じです。
 - **クラスのファイルの中や、別のコンサーンと並べて書いたコンサーンに `included` か `class_methods` のブロックがあると、gen が止まります。** これまでそのブロックは失われていました。モジュールを専用のファイルに移してください。
+- **コンサーンの `included` ブロックに書いた属性の宣言が、モデルに届くようになりました**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、添付ファイル、`has_rich_text`、`accepts_nested_attributes_for`、`self.locking_column =` です。これまで gen は何も言わずに見過ごしていたので、効いていなかった行がないか確かめてください。
+- **同じ名前のクラスメソッドがモデルとコンサーンにあれば、Ruby と同じくモデルのものが使われます。** これまではコンサーンのものが置き換えていました。
 - `Cybertrain::Model` の `add_model_callback`、`transactional_model?`、`counter_cached?` はなくなりました。内部用のメソッドでした。
 
 ### 0.6.1 から：ビュー

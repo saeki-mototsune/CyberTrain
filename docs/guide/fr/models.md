@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: d3db28882fc587e1af39abeb16f25dba43a45ff9fb8fd60c1179eb58fa36c4f6
+source_sha256: 61ac47902372e1689be173e4197a7c6eeebe89f3dc3e54d533ef8ca8b928c98c
 ---
 # Modèles et base de données
 
@@ -834,7 +834,9 @@ Article.recent.popular.between(from: 200).limit(5).to_a
 Un scope prend une lambda ou une proc avec des paramètres de toute sorte, sur
 autant de lignes qu’il en faut, ou un objet qui a une méthode `call`. Il s’appelle
 sur le modèle et sur n’importe quelle relation. Comme dans Rails, un scope qui
-répond nil ou false donne la relation sur laquelle il a été appelé.
+répond nil ou false donne la relation sur laquelle il a été appelé. Contrairement
+à Rails, une méthode de classe du modèle (`def self.search`) ne s’appelle pas sur
+une relation&nbsp;: pour `Article.recent.search("x")`, écrivez un scope.
 
 `spin run gen` recopie le corps dans une méthode de la relation du modèle et ne
 l’exécute jamais. Un corps qui nomme quelque chose que la relation n’a pas échoue
@@ -1149,7 +1151,8 @@ donne «&nbsp;Author&nbsp;»), et écrit seul un message sur `:base`.
 - `numericality` prend les limites de `comparison`, `in:`, `odd:`, `even:` et
   `only_integer:`. Elle examine la valeur telle qu’elle a été affectée&nbsp;: `"12"`,
   `" 3 "` et `"1_000"` sont des nombres, `"abc"` et `"12abc"` non, et `3.7` n’est
-  pas un entier, même pour une colonne integer. Un decimal est comparé une fois
+  pas un entier, même pour une colonne integer&nbsp;; `only_integer:` n’accepte que
+  des chiffres et un signe, donc pas `" 3 "`. Un decimal est comparé une fois
   arrondi au scale de la colonne. Un formulaire montre une valeur refusée telle
   qu’elle a été saisie.
 - Une règle a une forme courte, `length: 2..5`, `inclusion: %w[a b]`,
@@ -1311,7 +1314,8 @@ gen lit les lignes `validates_with` et les clés des lignes
 sont copiées telles qu’écrites et doivent donc être des littéraux&nbsp;; une
 valeur Array ou Range devient `in:`, toute autre `with:`, comme dans Rails.
 gen s’arrête quand aucun fichier de `app/validators` ou `app/models` ne
-définit la classe, et `app/validators` est chargé avant les modèles. `on:`,
+définit la classe, et les fichiers de `app/validators`, comme
+ceux de `app/models` qui commencent par un validateur, sont chargés avant les modèles. `on:`,
 `if:` et `unless:` agissent sur ces lignes comme sur les lignes `validate`,
 et `allow_nil:`, `allow_blank:` et `strict:` arrivent dans les options du
 validateur.

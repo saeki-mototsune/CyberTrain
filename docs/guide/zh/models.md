@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: d3db28882fc587e1af39abeb16f25dba43a45ff9fb8fd60c1179eb58fa36c4f6
+source_sha256: 61ac47902372e1689be173e4197a7c6eeebe89f3dc3e54d533ef8ca8b928c98c
 ---
 # 模型与数据库
 
@@ -437,7 +437,7 @@ end
 Article.recent.popular.between(from: 200).limit(5).to_a
 ```
 
-scope 接受 lambda、proc，或带有 `call` 方法的对象。lambda 可以带任何种类的参数，需要几行就写几行。它可以在模型上调用，也可以在任何 relation 上调用。与 Rails 一样，返回 nil 或 false 的 scope 会给出调用它的那个 relation。
+scope 接受 lambda、proc，或带有 `call` 方法的对象。lambda 可以带任何种类的参数，需要几行就写几行。它可以在模型上调用，也可以在任何 relation 上调用。与 Rails 一样，返回 nil 或 false 的 scope 会给出调用它的那个 relation。与 Rails 不同，模型的类方法（`def self.search`）不是其 relation 的方法：要写 `Article.recent.search("x")`，请写成 scope。
 
 `spin run gen` 把主体复制到模型 relation 的一个方法中，从不运行它。所以，主体中引用了 relation 没有的东西时，会在 Spinel 编译 `gen/models` 时、在生成的那一行失败。
 
@@ -648,7 +648,7 @@ end
 - `length` 接受 `minimum`、`maximum`、`is` 和 `in`（或 `within`），以及用于消息的 `too_short`、`too_long` 和 `wrong_length`。对 `minimum`、`is` 和 `in` 来说，nil 太短：要放行请加 `allow_nil: true`。
 - `inclusion` 和 `exclusion` 接受 Array 或 Range，元素可以是数字、String、Date 或 Time，Range 的一端也可以是开放的。
 - `format` 接受 `with:` 或 `without:`，并把 nil 当作 `""`。
-- `numericality` 接受 `comparison` 的各种界限、`in:`、`odd:`、`even:` 和 `only_integer:`。它检查的是赋入时的值：`"12"`、`" 3 "` 和 `"1_000"` 是数字，`"abc"` 和 `"12abc"` 不是；即使是 integer 列，`3.7` 也不是整数。decimal 按列的 scale 舍入后再比较。被拒绝的值在表单中按输入的原样显示。
+- `numericality` 接受 `comparison` 的各种界限、`in:`、`odd:`、`even:` 和 `only_integer:`。它检查的是赋入时的值：`"12"`、`" 3 "` 和 `"1_000"` 是数字，`"abc"` 和 `"12abc"` 不是；即使是 integer 列，`3.7` 也不是整数；`only_integer:` 只接受符号和数字，所以不接受 `" 3 "`。decimal 按列的 scale 舍入后再比较。被拒绝的值在表单中按输入的原样显示。
 - 规则有简写，如 `length: 2..5`、`inclusion: %w[a b]`、`format: /x/`，也有旧写法 `validates_presence_of :title`、`validates_length_of` 等。`validates!` 就是带 `strict: true` 的 `validates`。
 - 列表、界限、模式和 `message:` 都可以是指明方法的 Symbol，或接受记录的 lambda，每次校验时都会询问。这样的 lambda 要在参数上调用记录的方法：`in: ->(event) { event.kinds }`。
 - `if:`、`unless:`、`on:`、`message:`、`strict:`、`allow_nil:` 和 `allow_blank:` 可以写在行上，也可以写在某一条规则的 Hash 中，只对该规则有效。
@@ -745,7 +745,7 @@ class Person < ApplicationRecord
 end
 ```
 
-`Cybertrain::RecordValidator` 和 `Cybertrain::EachValidator` 是 0.7 之前的名字，指的是同样的两个类。Rails 在程序运行时按名字查找类；在这里由 gen 读取 `validates_with` 行以及 `validates` 行中不是内置规则的键（`email:` 指 `EmailValidator`），并把调用写进生成的模型：`EmailValidator.new({ attributes: [:email] }).validate(self)`。选项按原样复制，因此必须是字面量；与 Rails 相同，Array 或 Range 值作为 `in:`，其他值作为 `with:`。若 `app/validators` 和 `app/models` 中没有文件定义该类，gen 会停下；`app/validators` 在模型之前加载。这些行上的 `on:`、`if:` 和 `unless:` 与 `validate` 行上的作用相同，`allow_nil:`、`allow_blank:` 和 `strict:` 会传入校验器的选项。
+`Cybertrain::RecordValidator` 和 `Cybertrain::EachValidator` 是 0.7 之前的名字，指的是同样的两个类。Rails 在程序运行时按名字查找类；在这里由 gen 读取 `validates_with` 行以及 `validates` 行中不是内置规则的键（`email:` 指 `EmailValidator`），并把调用写进生成的模型：`EmailValidator.new({ attributes: [:email] }).validate(self)`。选项按原样复制，因此必须是字面量；与 Rails 相同，Array 或 Range 值作为 `in:`，其他值作为 `with:`。若 `app/validators` 和 `app/models` 中没有文件定义该类，gen 会停下；`app/validators` 的文件，以及 `app/models` 中以校验器开头的文件，在模型之前加载。这些行上的 `on:`、`if:` 和 `unless:` 与 `validate` 行上的作用相同，`allow_nil:`、`allow_blank:` 和 `strict:` 会传入校验器的选项。
 
 `validates_each` 接受 `allow_nil:`、`allow_blank:`、`on:`、`if:` 和 `unless:`，并在声明的位置与 `validates` 规则一起运行。`validates_associated` 在关联的某条记录（`has_many` 则为每一条）无效时，给该关联加上「is invalid」。
 

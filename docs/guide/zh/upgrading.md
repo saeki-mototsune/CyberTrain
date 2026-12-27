@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: cd8a60396d97f616fb4d52f4088fd1570e1231a44acbc908017bd37b78829a23
+source_sha256: 69db1124371a9c3ef01ee9de171826c78decec4ca31a55a11b9817ce853c5e18
 ---
 # 升级
 
@@ -306,17 +306,17 @@ require "cybertrain/agent"
 scope 与枚举：
 
 <!-- list: points -->
-- **主体中有不止一个查询的 scope 不再先收窄 relation。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` 给出满足任意一个条件的行；以前给出的是满足第一个条件、并且满足两者之一的行。
+- **主体中有不止一个查询，或在会运行多次的块中有查询的 scope，不再先收窄 relation。** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` 给出满足任意一个条件的行；以前给出的是满足第一个条件、并且满足两者之一的行。
 - **在查询之后返回 nil 的 scope**（`find_by(...)`、`where(...).first`）给出 scope 之前的 relation。
-- 标签是常量、而该常量设置了两次、在分支中设置或就地修改的枚举，会让 gen 停下。请只设置一次。
+- 标签是常量、而该常量设置了两次、在分支中设置或（无论通过哪个名字）就地修改的枚举，会让 gen 停下。请只设置一次。
 - `validates!` 现在是模型的方法，所以 scope 不能用这个名字。
 
 校验：
 
 <!-- list: points -->
 - **带 `minimum:`、`is:`、`in:` 或 `within:` 的 `length:` 拒绝 nil**，与 `allow_nil: false` 或 `allow_blank: false` 并列的 `maximum:` 也是如此。值可以缺失的地方，请加 `allow_nil: true`。
-- **false 是空白值**，空的 Array、空的 Hash 和 Unicode 的空白字符也是。boolean 上的 `presence: true` 会拒绝 false：请写 `inclusion: { in: [true, false] }`。`absence: true` 接受 false，`allow_blank: true` 跳过它。带 `presence: true` 的 NOT NULL json 列拒绝 `{}`。供[代理](agents.md)使用的工具也会要求这些参数。
-- **`numericality` 检查赋入时的值。** `"abc"`、`"12abc"` 和 true 会被拒绝，以前保存的是 0、12 和 1；带 `only_integer: true` 时，`3.7` 和 `"1e2"` 也会被拒绝。`" 3 "` 和 `"1_000"` 是数字。有这种规则的列在 `post.views = "3"` 之后立刻读出数字，被拒绝的值在表单中按输入的原样显示，decimal 按 scale 舍入后再比较：scale 为 2 时 `"0.001"` 不大于 0。
+- **false 是空白值**，空的 Array、空的 Hash 和 Unicode 的空白字符也是。boolean 上的 `presence: true` 会拒绝 false：请写 `inclusion: { in: [true, false] }`。`absence: true` 接受 false，`allow_blank: true` 跳过它。带 `presence: true` 的 NOT NULL json 列拒绝 `{}`。供[代理](agents.md)使用的工具也会要求这样的 boolean 参数。
+- **`numericality` 检查赋入时的值。** `"abc"`、`"12abc"` 和 true 会被拒绝，以前保存的是 0、12 和 1；带 `only_integer: true` 时，`3.7` 和 `"1e2"` 也会被拒绝。`" 3 "` 和 `"1_000"` 是数字，但与 Rails 一样，对 `only_integer:` 来说不是整数。有这种规则的列在 `post.views = "3"` 之后立刻读出数字，被拒绝的值在表单中按输入的原样显示，把 0 改为 `"x"` 算作更改，decimal 按 scale 舍入后再比较：scale 为 2 时 `"0.001"` 不大于 0。
 - **`format: { with: }` 把 nil 当作 `""`**，所以接受空文本的模式也接受 nil。不应接受的地方请加 `presence: true`。
 - `errors.add(:title, :blank)` 加入字典中的消息；以前加入的是 Symbol。
 - `valid?([:a, :b])` 抛出 `ArgumentError`。请一次询问一个上下文。
@@ -329,6 +329,8 @@ scope 与枚举：
 - **对可以为 NULL 的 integer、float 或 decimal 列，只有空白字符的文本是 nil**，与 `""` 相同。以前是 0。
 - **在 `concerns/` 之外、并把 `extend ActiveSupport::Concern` 写在嵌套类下方的模块，现在是 concern**，它声明的内容会生效。以前 gen 会忽略它，也会忽略在另一个模块中、位于类、常量或方法下方的 concern。
 - **写在类的文件中或与另一个 concern 并列的 concern，如果有 `included` 或 `class_methods` 块，gen 会停止**；以前这些块会丢失。请把该模块移到它自己的文件。
+- **concern 的 `included` 块中关于属性的声明现在会作用到模型**：`normalizes`、`attribute`、`store_accessor`、`has_secure_token`、附件、`has_rich_text`、`accepts_nested_attributes_for` 和 `self.locking_column =`。以前 gen 会不加提示地忽略它们，所以请查找那些原本没有效果的行。
+- **模型的类方法优先于 concern 中同名的类方法**，与 Ruby 相同。以前 concern 的会取代它。
 - `Cybertrain::Model` 的 `add_model_callback`、`transactional_model?` 和 `counter_cached?` 已移除。它们是内部方法。
 
 ### 从 0.6.1：视图

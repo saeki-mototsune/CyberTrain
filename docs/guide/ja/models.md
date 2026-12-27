@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: d3db28882fc587e1af39abeb16f25dba43a45ff9fb8fd60c1179eb58fa36c4f6
+source_sha256: 61ac47902372e1689be173e4197a7c6eeebe89f3dc3e54d533ef8ca8b928c98c
 ---
 # モデルとデータベース
 
@@ -437,7 +437,7 @@ end
 Article.recent.popular.between(from: 200).limit(5).to_a
 ```
 
-スコープは、ラムダか proc、または `call` メソッドを持つオブジェクトを取ります。ラムダはどの種類の引数でも取れ、何行になっても構いません。モデルからも、どのリレーションからも呼べます。Rails と同じく、nil か false を返すスコープは、呼び出したリレーションを返します。
+スコープは、ラムダか proc、または `call` メソッドを持つオブジェクトを取ります。ラムダはどの種類の引数でも取れ、何行になっても構いません。モデルからも、どのリレーションからも呼べます。Rails と同じく、nil か false を返すスコープは、呼び出したリレーションを返します。モデルのクラスメソッド（`def self.search`）は、Rails と違ってリレーションのメソッドにはなりません。`Article.recent.search("x")` と書くには、スコープにしてください。
 
 `spin run gen` は本体をモデルのリレーションのメソッドにコピーし、実行はしません。そのため、リレーションにないものを名指しする本体は、Spinel が `gen/models` をコンパイルするときに、生成された行で失敗します。
 
@@ -648,7 +648,7 @@ end
 - `length` は `minimum`、`maximum`、`is`、`in`（または `within`）を取り、メッセージには `too_short`、`too_long`、`wrong_length` を取ります。`minimum`、`is`、`in` では nil は短すぎる値です。通すには `allow_nil: true` を付けてください。
 - `inclusion` と `exclusion` は Array か Range を取ります。Range は数値、String、Date、Time のもので、片方の端が開いていても構いません。
 - `format` は `with:` か `without:` を取り、nil を `""` として読みます。
-- `numericality` は `comparison` の限度、`in:`、`odd:`、`even:`、`only_integer:` を取ります。調べるのは代入されたままの値です：`"12"`、`" 3 "`、`"1_000"` は数値で、`"abc"` と `"12abc"` は違います。`3.7` は integer カラムでも整数ではありません。decimal はカラムの scale に丸めた値で比べます。拒否された値は、フォームに入力されたまま表示されます。
+- `numericality` は `comparison` の限度、`in:`、`odd:`、`even:`、`only_integer:` を取ります。調べるのは代入されたままの値です：`"12"`、`" 3 "`、`"1_000"` は数値で、`"abc"` と `"12abc"` は違います。`3.7` は integer カラムでも整数ではありません。`only_integer:` が受け付けるのは符号と数字だけなので、`" 3 "` は通りません。decimal はカラムの scale に丸めた値で比べます。拒否された値は、フォームに入力されたまま表示されます。
 - ルールには短い形（`length: 2..5`、`inclusion: %w[a b]`、`format: /x/`）と、古い書き方（`validates_presence_of :title`、`validates_length_of` など）もあります。`validates!` は `strict: true` を付けた `validates` です。
 - 一覧、限度、パターン、`message:` には、メソッドを名指しする Symbol か、レコードを取るラムダも書けます。バリデーションのたびに呼ばれます。こうしたラムダは、レコードのメソッドを引数に対して呼びます：`in: ->(event) { event.kinds }`。
 - `if:`、`unless:`、`on:`、`message:`、`strict:`、`allow_nil:`、`allow_blank:` は、行に書くか、一つのルールの Hash の中に書いてそのルールだけに効かせます。
@@ -745,7 +745,7 @@ class Person < ApplicationRecord
 end
 ```
 
-0.7 より前の名前の `Cybertrain::RecordValidator` と `Cybertrain::EachValidator` は、同じ二つのクラスです。Rails はプログラムの実行中にクラスを名前から引きますが、ここでは gen が `validates_with` の行と、`validates` の行の組み込みルールでないキー（`email:` は `EmailValidator` を指します）を読み、生成モデルに呼び出しを書きます：`EmailValidator.new({ attributes: [:email] }).validate(self)`。オプションは書かれたとおりに写すので、リテラルで書いてください。Rails と同じく、Array や Range の値は `in:`、それ以外の値は `with:` になります。`app/validators` と `app/models` のどのファイルもそのクラスを定義していなければ gen は止まります。`app/validators` はモデルより先に読み込まれます。これらの行でも `on:`、`if:`、`unless:` は `validate` の行と同じく働き、`allow_nil:`、`allow_blank:`、`strict:` はバリデータのオプションに渡ります。
+0.7 より前の名前の `Cybertrain::RecordValidator` と `Cybertrain::EachValidator` は、同じ二つのクラスです。Rails はプログラムの実行中にクラスを名前から引きますが、ここでは gen が `validates_with` の行と、`validates` の行の組み込みルールでないキー（`email:` は `EmailValidator` を指します）を読み、生成モデルに呼び出しを書きます：`EmailValidator.new({ attributes: [:email] }).validate(self)`。オプションは書かれたとおりに写すので、リテラルで書いてください。Rails と同じく、Array や Range の値は `in:`、それ以外の値は `with:` になります。`app/validators` と `app/models` のどのファイルもそのクラスを定義していなければ gen は止まります。`app/validators` のファイルと、`app/models` のファイルのうちバリデータで始まるものは、モデルより先に読み込まれます。これらの行でも `on:`、`if:`、`unless:` は `validate` の行と同じく働き、`allow_nil:`、`allow_blank:`、`strict:` はバリデータのオプションに渡ります。
 
 `validates_each` は `allow_nil:`、`allow_blank:`、`on:`、`if:`、`unless:` を取り、宣言された位置で `validates` のルールに混じって実行されます。`validates_associated` は、関連先のレコード（`has_many` なら全件）のどれかが無効なら、その関連に「is invalid」を付けます。
 

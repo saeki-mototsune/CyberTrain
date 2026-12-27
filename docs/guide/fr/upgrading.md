@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: cd8a60396d97f616fb4d52f4088fd1570e1231a44acbc908017bd37b78829a23
+source_sha256: 69db1124371a9c3ef01ee9de171826c78decec4ca31a55a11b9817ce853c5e18
 ---
 # Mise à jour
 
@@ -343,17 +343,17 @@ Callbacks et enregistrement&nbsp;:
 Scopes et énumérations&nbsp;:
 
 <!-- list: points -->
-- **Un scope dont le corps fait plus d’une requête ne restreint plus d’abord la relation.** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` donne les lignes qui répondent à l’une ou l’autre condition&nbsp;; il donnait celles qui répondent à la première et à l’une des deux.
+- **Un scope dont le corps fait plus d’une requête, ou une requête dans un bloc exécuté plusieurs fois, ne restreint plus d’abord la relation.** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` donne les lignes qui répondent à l’une ou l’autre condition&nbsp;; il donnait celles qui répondent à la première et à l’une des deux.
 - **Un scope qui répond nil après une requête** (`find_by(...)`, `where(...).first`) donne la relation telle qu’elle était avant le scope.
-- Une énumération dont les libellés sont une constante définie deux fois, dans une branche, ou modifiée sur place arrête gen. Définissez la constante une seule fois.
+- Une énumération dont les libellés sont une constante définie deux fois, dans une branche, ou modifiée sur place, sous quelque nom que ce soit, arrête gen. Définissez la constante une seule fois.
 - `validates!` est maintenant une méthode du modèle&nbsp;: aucun scope ne peut porter ce nom.
 
 Validations&nbsp;:
 
 <!-- list: points -->
 - **`length:` avec `minimum:`, `is:`, `in:` ou `within:` refuse nil**, tout comme `maximum:` à côté de `allow_nil: false` ou `allow_blank: false`. Ajoutez `allow_nil: true` là où la valeur peut manquer.
-- **false est vide**, de même qu’un Array vide, un Hash vide et les espaces d’Unicode. `presence: true` sur un booléen refuse false&nbsp;: écrivez `inclusion: { in: [true, false] }`. `absence: true` accepte false, et `allow_blank: true` le saute. Une colonne json NOT NULL avec `presence: true` refuse `{}`. Un outil pour les [agents](agents.md) exige aussi ces arguments.
-- **`numericality` examine la valeur telle qu’elle a été affectée.** `"abc"`, `"12abc"` et true sont refusés, là où 0, 12 et 1 étaient enregistrés, de même que `3.7` et `"1e2"` avec `only_integer: true`. `" 3 "` et `"1_000"` sont des nombres. Une colonne qui a une telle règle se lit comme un nombre dès `post.views = "3"`, un formulaire montre une valeur refusée telle qu’elle a été saisie, et un decimal est comparé une fois arrondi à son scale&nbsp;: `"0.001"` au scale 2 n’est pas supérieur à 0.
+- **false est vide**, de même qu’un Array vide, un Hash vide et les espaces d’Unicode. `presence: true` sur un booléen refuse false&nbsp;: écrivez `inclusion: { in: [true, false] }`. `absence: true` accepte false, et `allow_blank: true` le saute. Une colonne json NOT NULL avec `presence: true` refuse `{}`. Un outil pour les [agents](agents.md) exige aussi un tel booléen.
+- **`numericality` examine la valeur telle qu’elle a été affectée.** `"abc"`, `"12abc"` et true sont refusés, là où 0, 12 et 1 étaient enregistrés, de même que `3.7` et `"1e2"` avec `only_integer: true`. `" 3 "` et `"1_000"` sont des nombres, mais pas des entiers pour `only_integer:`, comme dans Rails. Une colonne qui a une telle règle se lit comme un nombre dès `post.views = "3"`, un formulaire montre une valeur refusée telle qu’elle a été saisie, `"x"` à la place de 0 est un changement, et un decimal est comparé une fois arrondi à son scale&nbsp;: `"0.001"` au scale 2 n’est pas supérieur à 0.
 - **`format: { with: }` lit nil comme `""`**&nbsp;: un motif qui accepte le texte vide accepte donc nil. Ajoutez `presence: true` là où il ne le doit pas.
 - `errors.add(:title, :blank)` ajoute le message du dictionnaire&nbsp;; il ajoutait le Symbol.
 - `valid?([:a, :b])` lève `ArgumentError`. Demandez un contexte à la fois.
@@ -366,6 +366,8 @@ Attributs et concerns&nbsp;:
 - **Des espaces seuls valent nil pour une colonne integer, float ou decimal qui peut être NULL**, comme `""`. Ils valaient 0.
 - **Un module hors de `concerns/` qui a `extend ActiveSupport::Concern` sous une classe imbriquée est maintenant un concern**, et ce qu’il déclare s’exécute. gen l’ignorait, ainsi qu’un concern placé dans un autre module sous une classe, une constante ou une méthode.
 - **Un concern dans le fichier d’une classe, ou à côté d’un autre concern, arrête gen** quand il a un bloc `included` ou `class_methods`, que gen perdait. Déplacez le module dans son propre fichier.
+- **Ce que le bloc `included` d’un concern dit des attributs atteint le modèle**&nbsp;: `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, les pièces jointes, `has_rich_text`, `accepts_nested_attributes_for` et `self.locking_column =`. gen les ignorait sans rien dire&nbsp;: cherchez donc les lignes de ce genre qui ne faisaient rien.
+- **Une méthode de classe du modèle l’emporte sur celle d’un concern qui a le même nom**, comme en Ruby. Celle du concern la remplaçait.
 - `add_model_callback`, `transactional_model?` et `counter_cached?` de `Cybertrain::Model` ont disparu. Ces méthodes étaient internes.
 
 ### Depuis 0.6.1&nbsp;: vues

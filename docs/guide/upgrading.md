@@ -668,13 +668,14 @@ Callbacks and saving:
 Scopes and enums:
 
 <!-- list: points -->
-- **A scope whose body makes more than one query no longer narrows the relation
-  first.** `scope :mine, -> { where(a: 1).or(where(b: 2)) }` gives the rows with
+- **A scope whose body makes more than one query, or one in a block that runs
+  several times, no longer narrows the relation first.**
+  `scope :mine, -> { where(a: 1).or(where(b: 2)) }` gives the rows with
   either; it gave those that match the first and one of the two.
 - **A scope that answers nil after a query** gives the relation as it was before
   the scope (`find_by(...)`, `where(...).first`).
 - An enum whose labels are a constant that is set twice, in a branch, or changed
-  in place stops gen. Set the constant once.
+  in place, by whatever name, stops gen. Set the constant once.
 - `validates!` is a method of the model now, so no scope can have the name.
 
 Validations:
@@ -687,12 +688,13 @@ Validations:
   space. `presence: true` on a boolean refuses false: write
   `inclusion: { in: [true, false] }`. `absence: true` takes false, and
   `allow_blank: true` skips it. A NOT NULL json column with `presence: true`
-  refuses `{}`. A tool for [agents](agents.md) requires these arguments too.
+  refuses `{}`. A tool for [agents](agents.md) requires such a boolean too.
 - **`numericality` asks about the value as it was assigned.** `"abc"`, `"12abc"`
   and true are refused, where 0, 12 and 1 were saved, and so are `3.7` and `"1e2"`
-  with `only_integer: true`. `" 3 "` and `"1_000"` are numbers. A column with
+  with `only_integer: true`. `" 3 "` and `"1_000"` are numbers, but no whole
+  numbers for `only_integer:`, as in Rails. A column with
   such a rule reads as a number at once after `post.views = "3"`, a form shows a
-  refused value as it was typed, and a decimal is compared as it is rounded to its
+  refused value as it was typed, `"x"` over 0 is a change, and a decimal is compared as it is rounded to its
   scale: `"0.001"` at scale 2 is not greater than 0.
 - **`format: { with: }` reads nil as `""`**, so a pattern that takes the empty text
   takes nil. Add `presence: true` where it must not.
@@ -715,6 +717,12 @@ Attributes and concerns:
 - **A concern in the file of a class, or beside another concern, stops gen** when it
   has an `included` or a `class_methods` block, which gen lost. Move the module to a
   file of its own.
+- **What a concern's `included` block says of the attributes reaches the model**:
+  `normalizes`, `attribute`, `store_accessor`, `has_secure_token`, attachments,
+  `has_rich_text`, `accepts_nested_attributes_for` and `self.locking_column =`.
+  gen passed over them without a word, so look for such lines that did nothing.
+- **A class method of the model wins over a concern's of the same name**, as in
+  Ruby. The concern's replaced it.
 - `add_model_callback`, `transactional_model?` and `counter_cached?` of
   `Cybertrain::Model` are gone. They were internal.
 
