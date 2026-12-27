@@ -10,7 +10,7 @@ Rails 8.1.4.1, SQLite, 1 table, 9 routes and `/up`, 7 tests.
 
 |  | As is | Rewrite | Has unsupported lines | Check |
 | --- | --: | --: | --: | --: |
-| Models (2 files, 5 lines) | 0 | 2 | 0 | 0 |
+| Models (2 files, 5 lines) | 2 | 0 | 0 | 0 |
 | Controllers (2, 77) | 0 | 2 | 0 | 0 |
 | Views (14, 183) | 5 | 9 | 0 | 0 |
 | Helpers (2, 4) | 2 | 0 | 0 | 0 |
@@ -34,8 +34,6 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 
 | Found | Where | Write instead | Size |
 | --- | --- | --- | --- |
-| `class ApplicationRecord` | app/models/application_record.rb:1 | delete the file | S |
-| `class Article < ApplicationRecord` | app/models/article.rb:1 | `class Article` | S |
 | `ActiveRecord::Migration[8.1]` | db/migrate/20261124111326_create_articles.rb:1 | `Cybertrain::Migration::Base`, same file name: `cybertrain test` builds its database from the migrations. In a database taken over from Rails their versions do not run again | S |
 
 ### Routes and controllers
@@ -95,12 +93,12 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-41 edits in 23 files: 34 S, 7 M, 0 L.
+39 edits in 21 files: 32 S, 7 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
-| 1 | shared | 17 | 18 | 3 | 14 | 0 | 0 | 0 |  |
-| 2 | articles | 15 | 23 | 6 | 9 | 0 | 0 | 9 |  |
+| 1 | shared | 17 | 17 | 4 | 13 | 0 | 0 | 0 |  |
+| 2 | articles | 15 | 22 | 7 | 8 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.
 

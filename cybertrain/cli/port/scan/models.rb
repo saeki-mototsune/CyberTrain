@@ -3,6 +3,7 @@ require "cybertrain/cli/port/source"
 require "cybertrain/cli/port/rules/models"
 require "cybertrain/cli/port/rules/ruby"
 require "cybertrain/cli/port/scan/database"
+require "cybertrain/cli/port/scan/declaration_forms"
 require "cybertrain/cli/port/scan/model_index"
 require "cybertrain/cli/port/scan/queries"
 require "cybertrain/cli/port/scan/schema_reader"
@@ -17,18 +18,12 @@ module Cybertrain
         MACROS = {
           "default_scope" => "models.default_scope", "store" => "models.store", "serialize" => "models.store",
           "has_json" => "models.has_json", "has_delegated_json" => "models.has_json",
-          "encrypts" => "models.encrypts", "with_options" => "models.with_options",
-          "alias_attribute" => "models.alias_attribute", "attr_readonly" => "models.other_macro",
-          "composed_of" => "models.other_macro",
+          "encrypts" => "models.encrypts", "composed_of" => "models.composed_of",
+          "generates_token_for" => "models.token_key",
           "broadcasts" => "models.broadcasts", "broadcasts_to" => "models.broadcasts",
           "broadcasts_refreshes" => "models.broadcasts", "broadcasts_refreshes_to" => "models.broadcasts",
           "has_and_belongs_to_many" => "models.many_to_many", "connects_to" => "database.second_database",
-          "validates_presence_of" => "models.validates_of", "validates_absence_of" => "models.validates_of",
-          "validates_length_of" => "models.validates_of", "validates_size_of" => "models.validates_of",
-          "validates_uniqueness_of" => "models.validates_of", "validates_format_of" => "models.validates_of",
-          "validates_inclusion_of" => "models.validates_of", "validates_exclusion_of" => "models.validates_of",
-          "validates_numericality_of" => "models.validates_of", "validates_acceptance_of" => "models.validates_of",
-          "validates_confirmation_of" => "models.validates_of", "validates_comparison_of" => "models.validates_of"
+          "establish_connection" => "database.second_database"
         }.freeze
 
         # `self.x = value` in a class body.
@@ -41,17 +36,20 @@ module Cybertrain
           belongs_to_required_by_default: "models.class_setting", strict_loading_by_default: "models.class_setting"
         }.transform_keys { |name| :"#{name}=" }.freeze
 
-        CALLBACKS = %w[before_validation before_save after_save before_create after_create before_update after_update
-                       before_destroy after_destroy after_touch after_commit after_create_commit after_update_commit
-                       after_destroy_commit after_save_commit after_rollback].freeze
-        MISSING_CALLBACKS = %w[around_save around_create around_update around_destroy after_validation
-                               after_initialize after_find after_initialize_commit skip_callback set_callback
-                               before_commit define_model_callbacks define_callbacks].freeze
+        CALLBACKS = %w[before_validation after_validation before_save after_save around_save before_create after_create
+                       around_create before_update after_update around_update before_destroy after_destroy
+                       around_destroy after_touch after_find after_initialize after_commit after_create_commit
+                       after_update_commit after_destroy_commit after_save_commit after_rollback before_commit
+                       skip_callback].freeze
+        MISSING_CALLBACKS = %w[set_callback reset_callbacks run_callbacks define_model_callbacks
+                               define_callbacks].freeze
+        # The kinds of ModelIndex whose declarations gen reads.
+        DECLARING = %i[base model sti concern].freeze
         ATTACHMENTS = %w[has_one_attached has_many_attached has_rich_text].freeze
         # What gen reads in a model besides associations and callbacks.
-        TAKEN = %w[accepts_nested_attributes_for attribute delegated_type enum generates_token_for
-                   has_secure_password has_secure_token normalizes scope
-                   store_accessor validate validates validates_associated validates_each validates_with] + ATTACHMENTS
+        TAKEN = %w[accepts_nested_attributes_for alias_attribute attr_readonly attribute delegated_type enum
+                   has_secure_password has_secure_token normalizes scope store_accessor with_options] +
+                DeclarationForms::VALIDATIONS + ATTACHMENTS
         # Ruby's own class-level calls, and what the other rules report.
         PLAIN_RUBY = %w[include extend prepend included class_methods prepended attr_accessor attr_reader attr_writer
                         attr private protected public private_class_method public_class_method private_constant
@@ -63,7 +61,7 @@ module Cybertrain
                         sleep format sprintf rand Integer Float String Array].freeze
         KNOWN = (MACROS.keys + CALLBACKS + MISSING_CALLBACKS + TAKEN + PLAIN_RUBY + ModelIndex::ASSOCIATIONS).freeze
         ACTIVE_MODEL_MACROS = (%w[validates validate attribute normalizes] + CALLBACKS +
-                               MACROS.keys.grep(/\Avalidates_/)).freeze
+                               DeclarationForms::VALIDATES_OF).freeze
 
         ASSOCIATION_OPTIONS = {
           "belongs_to" => %w[class_name foreign_key optional counter_cache polymorphic touch],
@@ -71,10 +69,12 @@ module Cybertrain
           "has_one" => %w[dependent class_name foreign_key through source as]
         }.freeze
         DEPENDENT = %w[destroy delete delete_all nullify].freeze
-        ATTRIBUTE_TYPES = %w[string integer float decimal boolean date datetime].freeze
 
         # Declarations that belong to a table's class, not to an STI subclass.
-        BASE_ONLY = (ModelIndex::ASSOCIATIONS + TAKEN + %w[encrypts] - %w[scope validates]).freeze
+        BASE_ONLY = (ModelIndex::ASSOCIATIONS + ATTACHMENTS +
+                     %w[accepts_nested_attributes_for delegated_type encrypts enum has_secure_password has_secure_token
+                        validates_uniqueness_of validates_confirmation_of validates_acceptance_of]).freeze
+        BASE_ONLY_RULES = %w[uniqueness confirmation acceptance].freeze
 
         # Modules of Ruby's own.
         RUBY_MODULES = %w[Comparable Enumerable Singleton Forwardable ObjectSpace Kernel ERB::Util].freeze
@@ -145,19 +145,16 @@ module Cybertrain
         def entry(entry)
           class_line(entry)
           settings(entry)
-          class_shape(entry)
           entry.declarations.each { |call| declaration(entry, call) }
-          callbacks_twice(entry) if %i[model sti].include?(entry.kind)
+          DECLARING.include?(entry.kind) ? included_hook(entry) : class_self(entry)
         end
 
         # --- the class itself
 
         def class_line(entry)
           case entry.kind
-          when :base then base_class(entry)
-          when :model
-            hit("models.superclass", entry.path, entry.node)
-            hit("models.namespaced", entry.path, entry.node) if entry.name.include?("::")
+          when :base then nil
+          when :model then hit("models.namespaced", entry.path, entry.node) if entry.name.include?("::")
           when :sti then hit("models.sti", entry.path, entry.node) if nested?(entry)
           when :current then current_attributes(entry)
           else plain_class(entry)
@@ -166,14 +163,6 @@ module Cybertrain
 
         def nested?(entry)
           entry.name.include?("::") || !entry.path.match?(%r{\Aapp/models/(concerns/.*|[^/]+)\z})
-        end
-
-        def base_class(entry)
-          hit("models.base_class", entry.path, entry.node)
-          extra = statements(entry.node).reject do |node|
-            node.is_a?(Prism::CallNode) && %i[primary_abstract_class abstract_class= connects_to].include?(node.name)
-          end
-          hit("models.base_class_body", entry.path, extra.first) if extra.any?
         end
 
         def current_attributes(entry)
@@ -203,19 +192,31 @@ module Cybertrain
           end
         end
 
-        # What gen reads past in a class it otherwise reads.
-        def class_shape(entry)
-          read = %i[base model sti concern].include?(entry.kind)
-          statements(entry.node).each do |node|
-            case node
-            when Prism::SingletonClassNode
-              hit(read ? "models.class_self" : "ruby.class_self", entry.path, node)
-            when Prism::ModuleNode
-              hit("models.class_methods_module", entry.path, node) if node.constant_path.slice == "ClassMethods"
-            when Prism::DefNode
-              hit("models.included_hook", entry.path, node) if node.receiver && node.name == :included
-            end
+        def class_self(entry)
+          singletons = statements(entry.node).grep(Prism::SingletonClassNode)
+          singletons.each { |node| hit("ruby.class_self", entry.path, node) }
+        end
+
+        # gen takes a hook apart that extends ClassMethods and opens the class,
+        # and reads no other.
+        def included_hook(entry)
+          statements(entry.node).grep(Prism::DefNode).each do |node|
+            next if node.receiver.nil? || node.name != :included
+
+            base = node.parameters&.requireds&.first&.slice
+            body = node.body.is_a?(Prism::StatementsNode) ? node.body.body : [node.body]
+            hit("models.included_hook", entry.path, node) unless body.compact.all? { |call| hook_line?(call, base) }
           end
+        end
+
+        def hook_line?(node, base)
+          return true if node.is_a?(Prism::SuperNode) || node.is_a?(Prism::ForwardingSuperNode)
+          return false unless node.is_a?(Prism::CallNode) && Ast.receiver(node) == base
+
+          arguments = Ast.positional(node).map(&:slice)
+          arguments.shift if node.name == :send && arguments.first == ":extend"
+          %i[class_eval class_exec].include?(node.name) ||
+            (arguments.size == 1 && arguments.first.end_with?("ClassMethods"))
         end
 
         # --- declarations
@@ -223,60 +224,43 @@ module Cybertrain
         def declaration(entry, call)
           name = call.name.to_s
           return included_module(entry, call) if %w[include extend prepend].include?(name)
-          return unless %i[base model sti concern].include?(entry.kind)
+          return unless DECLARING.include?(entry.kind)
           return hit("models.sti_declaration", entry.path, call) if entry.kind == :sti && base_only?(call)
 
           rules(entry, call, name).uniq.each { |rule| hit(rule, entry.path, call) }
         end
 
-        # A plain `validates` works in a subclass; one with a condition does not.
         def base_only?(call)
           return true if BASE_ONLY.include?(call.name.to_s)
 
-          call.name == :validates && (Ast.keywords(call).keys & %w[if unless uniqueness]).any?
+          %i[validates validates!].include?(call.name) && (Ast.keywords(call).keys & BASE_ONLY_RULES).any?
         end
 
         def rules(entry, call, name)
           return [MACROS[name]] if MACROS.key?(name)
-          return association(entry, call, name) if ASSOCIATION_OPTIONS.key?(name)
-          return callback(call) if CALLBACKS.include?(name)
           return ["models.callback_missing"] if MISSING_CALLBACKS.include?(name)
-          return attachment(call, name) if ATTACHMENTS.include?(name)
           return foreign_macro(entry, name) unless KNOWN.include?(name)
 
-          [other(entry, call, name)].compact
+          found = known_forms(entry, call, name)
+          return found if found.any?
+
+          [DeclarationForms.new(call, @index.options(call), constants(entry)).refused].compact
         end
 
-        def secure_password?(call)
-          Ast.keywords(call).all? do |name, value|
-            %w[validations reset_token].include?(name) &&
-              (value.is_a?(Prism::TrueNode) || value.is_a?(Prism::FalseNode))
-          end
+        # The constants of the class body: name => value node.
+        def constants(entry)
+          @constants ||= {}.compare_by_identity
+          @constants[entry] ||= statements(entry.node).grep(Prism::ConstantWriteNode)
+                                                      .to_h { |node| [node.name, node.value] }
         end
 
-        def takes_record?(block) = !block.is_a?(Prism::BlockNode) || !block.parameters.nil?
+        # What a declaration that gen reads may say all the same.
+        def known_forms(entry, call, name)
+          return association(entry, call, name) if ASSOCIATION_OPTIONS.key?(name)
+          return attachment(call, name) if ATTACHMENTS.include?(name)
 
-        def other(entry, call, name)
-          case name
-          when "validates" then validates(call)
-          when "validate"
-            if call.block then "models.validate_block"
-            elsif condition_list?(call) then "models.validation_lambda"
-            end
-          when "scope" then scope_rule(entry, call)
-          when "enum" then enum(call)
-          when "has_secure_password" then "models.secure_password" unless secure_password?(call)
-          when "generates_token_for" then "models.token_block" if call.block && !takes_record?(call.block)
-          when "normalizes" then "models.normalizes" unless normalizes?(call)
-          when "attribute" then "models.attribute" unless attribute?(call)
-          when "store_accessor" then "models.store" if Ast.keywords(call).any?
-          when "accepts_nested_attributes_for" then "models.nested_attributes_option" unless nested_attributes?(call)
-          end
+          name == "validates" && attached?(call) ? ["models.attachment_validation"] : []
         end
-
-        def one_line?(node) = node.location.start_line == node.location.end_line
-
-        def symbol?(node) = node.is_a?(Prism::SymbolNode)
 
         def lambda?(node)
           node.is_a?(Prism::LambdaNode) || (node.is_a?(Prism::CallNode) && %i[lambda proc].include?(node.name))
@@ -285,13 +269,13 @@ module Cybertrain
         # --- associations
 
         def association(entry, call, name)
-          options = Ast.keywords(call)
+          options = @index.options(call)
           rules = association_options(options, name)
           rules << "models.association_scope" if Ast.positional(call).drop(1).any? { |argument| lambda?(argument) }
           rules << "models.association_extension" if call.block
           rules << "models.polymorphic" if options["polymorphic"]&.slice == "true" && !answered?(call)
           rules << "models.nested_through" if nested_through?(entry, options)
-          rules << "models.declaration_shape" if rules.empty? && (call.opening_loc || !one_line?(call))
+          rules << "models.association_option" if rules.empty? && !association?(call, options)
           rules
         end
 
@@ -311,9 +295,19 @@ module Cybertrain
           rules
         end
 
+        # The name and the options written out, and none that do not go together.
+        def association?(call, options)
+          return false unless Ast.positional(call).first.is_a?(Prism::SymbolNode)
+          return false unless options.values.all? { |node| literal_flag?(node) || Ast.literal(node) }
+
+          apart = %w[dependent class_name foreign_key as] if options.key?("through")
+          apart = %w[touch class_name counter_cache] if options.key?("polymorphic")
+          ((apart || []) & options.keys).empty? && (options.key?("through") || !options.key?("source"))
+        end
+
         def literal_flag?(node) = node.is_a?(Prism::TrueNode) || node.is_a?(Prism::FalseNode)
 
-        def namespaced_name?(node) = Ast.literal(node).nil? || Ast.literal(node).delete_prefix("::").include?("::")
+        def namespaced_name?(node) = Ast.literal(node).nil? || Ast.literal(node).include?("::")
 
         # Some model declares the other side of the polymorphic association.
         def answered?(call)
@@ -331,140 +325,11 @@ module Cybertrain
           !through.nil? && Ast.keywords(through).key?("through")
         end
 
-        # --- callbacks
-
-        def callback(call)
-          arguments = Ast.positional(call)
-          options = Ast.keywords(call)
-          rules = []
-          rules << "models.callback_method" if arguments.any? { |argument| symbol?(argument) }
-          rules << "models.callback_lambda" if arguments.any? { |argument| !symbol?(argument) } || block_pass?(call)
-          rules << "models.callback_condition" if (options.keys - (transaction_callback?(call) ? ["on"] : [])).any?
-          rules << "models.callback_self" if Ast.block?(call) && instance_block?(call.block)
-          rules
-        end
-
-        # The callbacks that take `on:`.
-        def transaction_callback?(call) = %i[after_commit after_rollback].include?(call.name)
-
-        def block_pass?(call) = call.block.is_a?(Prism::BlockArgumentNode)
-
-        # The block gets the record as its parameter: `self`, an instance
-        # variable and a bare method name are the record's in Rails alone.
-        def instance_block?(block)
-          Ast.each(block.body).any? do |node|
-            case node
-            when Prism::SelfNode, Prism::InstanceVariableReadNode, Prism::InstanceVariableWriteNode then true
-            when Prism::CallNode then node.receiver.nil? && !PLAIN_RUBY.include?(node.name.to_s)
-            end
-          end
-        end
-
-        # The same kind and method again: in the class, or above it.
-        def callbacks_twice(entry)
-          above = @index.ancestors(entry).flat_map { |other| named_callbacks(other) }.map(&:first)
-          named_callbacks(entry).each_with_object(above) do |(key, path, call), seen|
-            seen.include?(key) ? hit("models.callback_twice", path, call) : seen << key
-          end
-        end
-
-        def named_callbacks(entry)
-          entry.calls(*CALLBACKS).flat_map do |call|
-            Ast.positional(call).grep(Prism::SymbolNode).map do |name|
-              [[callback_kind(call.name.to_s), Ast.literal(name)], entry.path, call]
-            end
-          end
-        end
-
-        # Rails keeps after_create_commit and its kin in the one list of
-        # after_commit, where the later declaration of a method wins.
-        def callback_kind(name) = name.end_with?("_commit") ? "after_commit" : name
-
-        # --- the other macros
-
-        def validates(call)
-          options = Ast.keywords(call)
-          return "models.validation_lambda" if condition_list?(call) || lambda_values?(options)
-
-          fields = Ast.positional(call).filter_map { |argument| Ast.literal(argument) }
-          "models.attachment_validation" if (fields & attached_names).any?
-        end
-
-        def condition_list?(call)
-          Ast.keywords(call).values_at("if", "unless").compact.any? { |value| !symbol?(value) }
-        end
-
-        # `inclusion: { in: -> { ... } }`
-        def lambda_values?(options)
-          options.values_at("inclusion", "exclusion").grep(Prism::HashNode).any? do |hash|
-            hash.elements.grep(Prism::AssocNode).any? do |pair|
-              %w[in within].include?(Ast.key(pair.key)) && lambda?(pair.value)
-            end
-          end
+        def attached?(call)
+          (Ast.positional(call).filter_map { |argument| Ast.literal(argument) } & attached_names).any?
         end
 
         def attached_names = @attached_names ||= @index.association_names(*ATTACHMENTS)
-
-        def scope_rule(entry, call)
-          body = Ast.positional(call)[1]
-          return "models.scope_shape" unless body.is_a?(Prism::LambdaNode) && scope_shape?(call, body)
-
-          "models.scope_result" unless relation_body?(entry, body)
-        end
-
-        def scope_shape?(call, body)
-          parameters = body.parameters.is_a?(Prism::BlockParametersNode) ? body.parameters.parameters : nil
-          bare = body.parameters.is_a?(Prism::BlockParametersNode) && body.parameters.opening_loc.nil?
-          extra = parameters && (parameters.keywords.any? || parameters.rest || parameters.keyword_rest)
-          one_line?(call) && call.opening_loc.nil? && !bare && !extra && body.opening == "{"
-        end
-
-        # A scope whose value ends in a call of a relation's own, or in a name
-        # that may be another scope; `find`, `count` and the like answer
-        # something else.
-        def relation_body?(entry, body)
-          last = body.body&.body&.last
-          return true unless last.is_a?(Prism::CallNode)
-
-          !QueryScan::VALUES.include?(last.name.to_s) &&
-            (!last.receiver.is_a?(Prism::ConstantReadNode) || @index.model?(last.receiver.slice, entry.name))
-        end
-
-        def enum(call)
-          labels = Ast.positional(call)[1]
-          return "models.enum_keywords" if labels.nil?
-
-          "models.enum_values" unless one_line?(call) && literal_labels?(labels)
-        end
-
-        def literal_labels?(node)
-          case node
-          when Prism::ArrayNode then node.elements.all? { |element| Ast.literal(element) }
-          when Prism::HashNode
-            node.elements.all? do |pair|
-              pair.is_a?(Prism::AssocNode) && (Ast.literal(pair.value) || pair.value.is_a?(Prism::IntegerNode))
-            end
-          else false
-          end
-        end
-
-        def normalizes?(call)
-          with = Ast.keywords(call)["with"]
-          one_line?(call) && with.is_a?(Prism::LambdaNode) && with.parameters.is_a?(Prism::BlockParametersNode)
-        end
-
-        def attribute?(call)
-          type = Ast.positional(call)[1]
-          default = Ast.keywords(call)["default"]
-          ATTRIBUTE_TYPES.include?(type && Ast.literal(type)) && !lambda?(default)
-        end
-
-        def nested_attributes?(call)
-          options = Ast.keywords(call)
-          rejects = options["reject_if"]
-          (options.keys - %w[allow_destroy reject_if update_only]).empty? &&
-            (rejects.nil? || Ast.literal(rejects) == "all_blank")
-        end
 
         def attachment(call, name)
           rules = []
@@ -493,8 +358,9 @@ module Cybertrain
             name = argument.slice.delete_prefix("::")
             next if name.start_with?("ActiveSupport::Concern") || RUBY_MODULES.include?(name) || name == "self"
 
-            if entry.kind == :concern && call.name == :include && argument.slice.start_with?("::")
-              hit("models.concern_include", entry.path, argument, call.slice)
+            if argument.is_a?(Prism::CallNode) && !name.start_with?("Rails.")
+              hit("models.module_call", entry.path, argument, call.slice)
+              next
             end
             known = FOREIGN.find { |pattern, _| name.match?(pattern) }
             rule = known ? known.last : ("models.foreign_module" unless own_module?(name, entry))
