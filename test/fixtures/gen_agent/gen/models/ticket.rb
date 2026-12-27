@@ -313,7 +313,7 @@ class Ticket < Cybertrain::Model
   def model_name = "Ticket"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("ticket", attr)
 
-  attr_writer :status, :code, :note, :level, :priority, :seat, :rank, :amount, :urgent, :payload, :extras, :account
+  attr_writer :status, :code, :note, :priority, :rank, :amount, :urgent, :payload, :extras, :account
   attr_accessor :terms
 
   def due_on=(value)
@@ -334,6 +334,14 @@ class Ticket < Cybertrain::Model
 
   def ends_at=(value)
     write_attribute(:ends_at, value)
+  end
+
+  def level=(value)
+    write_attribute(:level, value)
+  end
+
+  def seat=(value)
+    write_attribute(:seat, value)
   end
 
   def status
@@ -868,9 +876,13 @@ class Ticket < Cybertrain::Model
     when :stage then stage__enum_assign(value)
     when :mood then mood__enum_assign(value)
     when :channel then channel__enum_assign(value)
-    when :level then @level = Cybertrain::Cast.int(value)
+    when :level
+      @level = Cybertrain::Cast.int(value)
+      number_input__cast(:level, value, @level)
     when :priority then @priority = Cybertrain::Cast.int(value)
-    when :seat then @seat = Cybertrain::Cast.int_or_nil(value)
+    when :seat
+      @seat = Cybertrain::Cast.int_or_nil(value)
+      number_input__cast(:seat, value, @seat)
     when :rank then @rank = Cybertrain::Cast.int_or_nil(value)
     when :amount then @amount = Cybertrain::Cast.float(value)
     when :urgent then @urgent = Cybertrain::Cast.bool(value)

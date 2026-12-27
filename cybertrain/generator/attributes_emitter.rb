@@ -103,11 +103,18 @@ module Cybertrain
         src
       end
 
-      def self.write_arms(model, lines)
+      # `numbers`: the attributes whose assigned values are kept (Model#number_input__cast).
+      def self.write_arms(model, lines, numbers = Array.new(0) { "" })
         src = +""
         lines.attribute_decls.each do |a|
           value = assigned(model, a.name, cast_expr(a.type, "value"), lines.normalizes)
-          src << readonly_arm(lines, a.name, "@#{a.name} = #{value}")
+          if numbers.include?(a.name) && NUMBER_TYPES.any? { |t| t.to_s == a.type }
+            src << "    when :#{a.name}\n"
+            src << readonly_check(a.name) if lines.readonly_names.include?(a.name)
+            src << "      @#{a.name} = #{value}\n#{number_input(a.name, "@#{a.name}")}"
+          else
+            src << readonly_arm(lines, a.name, "@#{a.name} = #{value}")
+          end
         end
         lines.store_accessors.each do |st|
           st.store_methods.each { |k| src << "    when :#{k} then self.#{k} = value\n" }
@@ -117,6 +124,11 @@ module Cybertrain
         end
         src
       end
+
+      NUMBER_TYPES = [:integer, :float, :decimal].freeze
+
+      # The line of write_attribute that keeps what a number was assigned as.
+      def self.number_input(name, ivar) = "      number_input__cast(:#{name}, value, #{ivar})\n"
 
       # `when :name then ...`, after the check of an attr_readonly name.
       def self.readonly_arm(lines, name, code)
@@ -301,8 +313,8 @@ module Cybertrain
         "\n  def read_attribute(name)\n    case name\n#{arms}    else super(name)\n    end\n  end\n"
       end
 
-      def self.sti_write_arms(model, table, lines)
-        src = +write_arms(model, lines)
+      def self.sti_write_arms(model, table, lines, numbers)
+        src = +write_arms(model, lines, numbers)
         def_writer_columns(table, lines).each do |name|
           next unless normalized?(name, lines.normalizes) || lines.readonly_names.include?(name)
 

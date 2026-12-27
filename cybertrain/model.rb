@@ -7,6 +7,7 @@ require "cybertrain/crypto"
 require "cybertrain/http/extra_faults"
 require "cybertrain/logger"
 require "cybertrain/validator"
+require "cybertrain/model/number_input"
 require "cybertrain/relation"
 # A model concern (app/models/concerns) extends ActiveSupport::Concern.
 require "cybertrain/active_support"
@@ -140,24 +141,27 @@ module Cybertrain
     # (and so by {#save}) in declaration order, with Rails' default English
     # messages (`message:` replaces them).
     #
-    # - `presence: true`: `"can't be blank"` when the value is `nil` or a
-    #   String that is empty after `strip`. `false` and `0` are present.
+    # - `presence: true`: `"can't be blank"` when the value is blank: `nil`,
+    #   `false`, a String of white space only, an empty Array or Hash. `0` is
+    #   present.
     # - `length: { minimum:, maximum:, is:, in: }` (`in:` / `within:` an
     #   Integer Range): `"is too short (minimum is n characters)"`, `"is too
     #   long (maximum is m characters)"`, `"is the wrong length (should be n
-    #   characters)"`. A `nil` value is left to `presence`.
+    #   characters)"`. `nil` breaks each of them but a `maximum:`
+    #   without `allow_nil:` and `allow_blank:`.
     # - `inclusion: { in: }` / `exclusion: { in: }` (or the list alone,
     #   `inclusion: %w[a b]`): an Array of Strings, numbers, true, false, nil,
     #   Dates or Times, or a Range of numbers, Strings, Dates or Times, open
     #   ends too; `"is not included in the list"` / `"is reserved"`.
     # - `format: { with: /re/, without: /re/ }`: the value as a String must
     #   match `with:` and must not match `without:`, else `"is invalid"`
-    #   (nil fails `with:` unless `allow_nil:`, and passes a `without:`
-    #   rule alone).
+    #   (nil is `""` there).
     # - `numericality: true | { only_integer:, greater_than:,
     #   greater_than_or_equal_to:, equal_to:, less_than:,
     #   less_than_or_equal_to:, other_than:, odd:, even:, in:, only_numeric: }`:
-    #   a String is parsed as a
+    #   asked of the value as it was assigned (`"12abc"` in an integer
+    #   column is `"is not a number"`, not the 12 it becomes); a String is
+    #   parsed as a
     #   number first (`"12"` passes, `"abc"` is `"is not a number"`, as is
     #   nil); `only_integer` takes an Integer or an integer String
     #   (`"must be an integer"`; a Float fails it, as in Rails); each failing
@@ -1522,6 +1526,8 @@ module Cybertrain
       # stored cell could not be read (D188).
       @malformed_names__cast = Model::NO_COLUMNS
       @malformed_rejected__cast = false
+      # What numbers were assigned as, where that is not what they became.
+      @number_inputs__cast = NumberInput::NONE
       @validation_context = nil
       @unreadable_names__cast = Model::NO_COLUMNS
     end
@@ -1705,6 +1711,34 @@ module Cybertrain
       kept << column if malformed
       @malformed_names__cast = kept
       nil
+    end
+
+    # The generated write_attribute's call after it wrote a numeric
+    # attribute that has a numericality rule: remembers `value` where it is
+    # not the number it was cast to.
+    # @api private
+    def number_input__cast(attr, value, cast)
+      same = case value
+             when nil, false then true
+             when Integer then cast.is_a?(Integer)
+             when Float then cast.is_a?(Float)
+             else false
+             end
+      return nil if same && @number_inputs__cast.empty?
+
+      kept = @number_inputs__cast.reject { |x| x.input_attr == attr }
+      kept << NumberInput.new(attr, value, cast) unless same
+      @number_inputs__cast = kept
+      nil
+    end
+
+    # What numericality asks about, Rails' `<attr>_before_type_cast`: the
+    # value `attr` was assigned while it is still what that became, else
+    # `value`, the attribute's own.
+    # @api private
+    def number_given__cast(attr, value)
+      @number_inputs__cast.each { |x| return x.input_value if x.input_attr == attr && x.input_cast == value }
+      value
     end
 
     # Whether an attribute still holds what a malformed value was cast to:
@@ -2486,6 +2520,7 @@ module Cybertrain
       found = Cybertrain::DB.with { |c| c.execute_models(sql, [id], statement) }
       raise RecordNotFound, "Couldn't find #{model_name} with id=#{id}" if found.empty?
       @malformed_names__cast = Model::NO_COLUMNS
+      @number_inputs__cast = NumberInput::NONE
       @unreadable_names__cast = Model::NO_COLUMNS
       load_row(found[0])
       reset_attributes__attribute
@@ -2811,6 +2846,7 @@ module Cybertrain
       update_row
       # `validate: false`: saved as it was cast.
       @malformed_names__cast = Model::NO_COLUMNS
+      @number_inputs__cast = NumberInput::NONE
       changes_applied__dirty
       note_write__transaction("update")
       nil
@@ -2871,6 +2907,7 @@ module Cybertrain
       @kept_id__write = false
       @persisted = true
       @malformed_names__cast = Model::NO_COLUMNS
+      @number_inputs__cast = NumberInput::NONE
       nil
     end
 

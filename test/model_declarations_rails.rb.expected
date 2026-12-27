@@ -14,4 +14,9 @@ ok   a context of the application's own runs its rules, its callbacks and no :cr
 ok   uniqueness in a scope of several columns
 ok   validate with a block that takes the record, and validators by Rails' names
 ok   a subclass has the rules above it and its own, with conditions and options of its own
-16 tests, 106 assertions, 0 failures
+ok   false, an empty Hash and white space of any kind are blank
+ok   nil breaks every limit of a length but a maximum: alone
+ok   numericality asks about the number as it was assigned
+ok   what a number was assigned as is forgotten when it is written again, saved or reloaded
+ok   validates!, errors.add with a key of the dictionaries, and one context at a time
+21 tests, 163 assertions, 0 failures

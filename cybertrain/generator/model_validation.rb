@@ -396,6 +396,17 @@ module Cybertrain
         @rule_calls = RuleCall.none
       end
 
+      # The attributes a numericality rule of the model or of an STI
+      # subclass asks about.
+      def number_attributes
+        out = Array.new(0) { "" }
+        @rule_calls.each { |c| out << c.rule_method if c.rule_use == :number }
+        @sti_subclasses.each do |sub|
+          sub.sti_rule_calls.each { |c| out << c.rule_method if c.rule_use == :number }
+        end
+        out.uniq
+      end
+
       # What the rules call through a table gen writes (RuleEmitter).
       def assign_rule_calls(calls)
         @rule_calls = calls
@@ -745,6 +756,8 @@ module Cybertrain
         end
         calls = called_rules(info, validated)
         calls.each do |c|
+          next if c.rule_use == :number
+
           asked << [c.rule_method, info.place(c.rule_line, c.rule_method), "the option :#{c.rule_method}"]
         end
         asked.each do |name, at, what|
@@ -1777,7 +1790,8 @@ module Cybertrain
         validated.assign_rule_calls(called_rules(info, validated))
         validated.rule_calls.each do |c|
           name = c.rule_method
-          next if c.rule_use == :scopes || known.include?(name) || hidden || generated_method?(name, validated)
+          next if c.rule_use == :scopes || c.rule_use == :number
+          next if known.include?(name) || hidden || generated_method?(name, validated)
 
           raise ModelScan::Error, "#{info.place(c.rule_line, name)}: the option :#{name} of a rule names no method of " \
                                   "#{model}: define it in #{info.file} (the rule asks it of each record)"

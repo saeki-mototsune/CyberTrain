@@ -135,7 +135,7 @@ class Post < Cybertrain::Model
   def model_name = "Post"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("post", attr)
 
-  attr_writer :title, :body, :views, :price, :comments_count, :meta, :secret_note, :thumbnail, :hidden
+  attr_writer :title, :body, :price, :comments_count, :meta, :secret_note, :thumbnail, :hidden
 
   def published_on=(value)
     write_attribute(:published_on, value)
@@ -147,6 +147,10 @@ class Post < Cybertrain::Model
 
   def updated_at=(value)
     write_attribute(:updated_at, value)
+  end
+
+  def views=(value)
+    write_attribute(:views, value)
   end
 
   def title
@@ -347,7 +351,9 @@ class Post < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
-    when :views then @views = Cybertrain::Cast.int(value)
+    when :views
+      @views = Cybertrain::Cast.int(value)
+      number_input__cast(:views, value, @views)
     when :price then @price = Cybertrain::Cast.float_or_nil(value)
     when :comments_count then @comments_count = Cybertrain::Cast.int(value)
     when :meta

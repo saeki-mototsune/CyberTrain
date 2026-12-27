@@ -295,7 +295,7 @@ module Cybertrain
           src << "  end\n"
         end
         src << AttributesEmitter.sti_read(sub.sti_lines)
-        arms = AttributesEmitter.sti_write_arms(name, table, sub.sti_lines)
+        arms = AttributesEmitter.sti_write_arms(name, table, sub.sti_lines, validated.number_attributes)
         unless sub.sti_writers.empty? && arms == ""
           src << "\n"
           src << "  def write_attribute(name, value)\n"
@@ -723,7 +723,7 @@ module Cybertrain
       # stored as Inf and NULL. `allow_nil: true` on a nullable column. A
       # bound past the Integer range (precision - scale > 18) is a Float
       # literal. docs/design.md D73. "" when there is no such column.
-      def self.emit_decimal_range(table)
+      def self.emit_decimal_range(table, numbers = Array.new(0) { "" })
         src = +""
         table.columns.each do |c|
           next unless (c.type == :decimal || c.type == :exact_decimal) && c.precision > 0
@@ -732,7 +732,10 @@ module Cybertrain
           next if whole < 0
 
           bound = whole > 18 ? "1.0e+#{whole}" : "1#{"0" * whole}"
-          src << "  validates :#{c.name}, numericality: { greater_than: -#{bound}, less_than: #{bound} }"
+          src << "  validates :#{c.name}, numericality: { greater_than: -#{bound}, less_than: #{bound}"
+          # The rules of the model ask about what was assigned.
+          src << ", of_column__cast: true" if numbers.include?(c.name) && c.type == :decimal
+          src << " }"
           src << ", allow_nil: true" if c.null
           src << "\n"
         end
@@ -780,6 +783,12 @@ module Cybertrain
         # An enum attribute's writer is a `def` (EnumEmitter): it maps a
         # label to its value (D136).
         def_writers = AttributesEmitter.def_writer_columns(table, lines)
+        numbers = validated.nil? ? Array.new(0) { "" } : validated.number_attributes
+        table.columns.each do |c|
+          next unless numbers.include?(c.name) && AttributesEmitter::NUMBER_TYPES.include?(c.type)
+
+          def_writers << c.name unless def_writers.include?(c.name) || enum_names.include?(c.name)
+        end
         plain = names.reject { |n| enum_names.include?(n) || def_writers.include?(n) }
         symbols = plain.map { |n| ":#{reader_name(n)}" }.join(", ")
         base = validated.nil? || validated.model_base == "" ? "Cybertrain::Model" : validated.model_base
@@ -852,7 +861,7 @@ module Cybertrain
           src << source
         end
         src << emit_date_presence(table)
-        src << emit_decimal_range(table)
+        src << emit_decimal_range(table, numbers)
         src << emit_association_rules(plans)
         src << "  def initialize(attrs = {})\n"
         src << "    super()\n"
@@ -938,13 +947,15 @@ module Cybertrain
             cast = AttributesEmitter.assigned(model, c.name, cast_expr, normalizes)
             check = malformed_check(c)
             readonly = lines.readonly_names.include?(c.name) ? AttributesEmitter.readonly_check(c.name) : ""
-            if check == "" && readonly == ""
+            number = numbers.include?(c.name) && AttributesEmitter::NUMBER_TYPES.include?(c.type)
+            if check == "" && readonly == "" && !number
               src << "    when #{attribute_keys(c.name)} then #{ivar_name(c.name)} = #{cast}\n"
             else
               src << "    when #{attribute_keys(c.name)}\n"
               src << readonly
               src << "      #{ivar_name(c.name)} = #{cast}\n"
               src << "      malformed_input__cast(\"#{c.name}\", #{check})\n" unless check == ""
+              src << AttributesEmitter.number_input(c.name, ivar_name(c.name)) if number
             end
           end
         end
@@ -960,7 +971,7 @@ module Cybertrain
         virtuals.each { |n| src << "    when :#{n} then @#{n} = Cybertrain::Cast.str_or_nil(value)\n" }
         src << NestedEmitter.write_arms(nested)
         src << CollectionEmitter.write_arms(table, plans)
-        src << AttributesEmitter.write_arms(model, lines)
+        src << AttributesEmitter.write_arms(model, lines, numbers)
         src << RichTextEmitter.write_arms(validated.rich_texts) unless validated.nil?
         src << AttachmentEmitter.write_arms(validated.attachments) unless validated.nil?
         unless validated.nil?

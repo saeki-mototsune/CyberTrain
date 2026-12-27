@@ -117,7 +117,7 @@ class User < Cybertrain::Model
   def model_name = "User"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("user", attr)
 
-  attr_writer :type, :name, :level
+  attr_writer :type, :name
 
   def created_at=(value)
     write_attribute(:created_at, value)
@@ -125,6 +125,10 @@ class User < Cybertrain::Model
 
   def updated_at=(value)
     write_attribute(:updated_at, value)
+  end
+
+  def level=(value)
+    write_attribute(:level, value)
   end
 
   def type
@@ -230,7 +234,9 @@ class User < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :type then @type = Cybertrain::Cast.str_or_nil(value)
     when :name then @name = Cybertrain::Cast.str(value)
-    when :level then @level = Cybertrain::Cast.int(value)
+    when :level
+      @level = Cybertrain::Cast.int(value)
+      number_input__cast(:level, value, @level)
     when :created_at
       @created_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))

@@ -7,7 +7,9 @@ module Cybertrain
     # rule_use is :value for an option's (`inclusion: { in: :states }`, or the
     # method of a lambda, ModelLift), :message for a message: lambda's, :each
     # for a validates_each block's, and :scopes, with no name, for a
-    # `uniqueness:` whose scope: is not one Symbol.
+    # `uniqueness:` whose scope: is not one Symbol. :number calls none: it
+    # names the attribute of a `numericality:`, whose assigned values the
+    # record keeps (Model#number_input__cast).
     class RuleCall
       attr_reader :rule_method, :rule_use, :rule_line
 
@@ -103,6 +105,13 @@ module Cybertrain
       # The RuleCalls of a `validates` line.
       def self.calls_on(parts, lineno)
         out = RuleCall.none
+        off = ["false", "nil"]
+        if parts.any? { |part| key_of(part) == "numericality" && !off.include?(part[13, part.size].to_s.strip) }
+          parts.each do |part|
+            name = part.delete_prefix(":").delete_prefix("\"").delete_suffix("\"")
+            out << RuleCall.new(name, :number, lineno) if key_of(part) == "" && SourceText.word_at(name, 0) == name
+          end
+        end
         parts.each do |part|
           key = key_of(part)
           next if key == ""

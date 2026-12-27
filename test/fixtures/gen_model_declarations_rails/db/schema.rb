@@ -30,4 +30,13 @@ Cybertrain::Schema.define do |s|
     t.date "starts_on"
     t.date "ends_on"
   end
+
+  s.create_table "mr_counts" do |t|
+    t.string "label"
+    t.integer "size"
+    t.float "ratio"
+    t.decimal "amount", precision: 10, scale: 2
+    t.boolean "done"
+    t.json "extras"
+  end
 end

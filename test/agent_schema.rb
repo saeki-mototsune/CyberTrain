@@ -334,6 +334,7 @@ end
 def sample(name, property)
   # No keyword holds a pattern.
   return "ABC" if name == "code"
+  return "{\"a\":1}" if name == "payload"
   return Cybertrain::Cast.array(property["enum"])[0] if property.key?("enum")
 
   case property["type"]
@@ -398,8 +399,8 @@ def refused_names(name, values, context = :create)
 end
 
 test "what a create requires is enough for the model, and nothing of it is spare" do
-  assert_equal ["status", "code", "note", "stage", "level", "seat", "due_on", "opened_on", "terms",
-                "starts_at", "ends_at"],
+  assert_equal ["status", "code", "note", "stage", "level", "seat", "urgent", "payload", "due_on", "opened_on",
+                "terms", "starts_at", "ends_at"],
                required_names("tickets_create")
   assert_equal ["title", "body"], required_names("articles_create")
   assert_equal ["commenter", "body"], required_names("comments_create")

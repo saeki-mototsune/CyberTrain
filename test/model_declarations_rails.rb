@@ -20,9 +20,11 @@ require_relative "fixtures/gen_model_declarations_rails/app/validators/mr_prefix
 require_relative "fixtures/gen_model_declarations_rails/app/validators/mr_upper_validator"
 require_relative "fixtures/gen_model_declarations_rails/gen/lifted/models/application_record"
 require_relative "fixtures/gen_model_declarations_rails/app/models/mr_device"
+require_relative "fixtures/gen_model_declarations_rails/gen/models/mr_count"
 require_relative "fixtures/gen_model_declarations_rails/gen/models/mr_event"
 require_relative "fixtures/gen_model_declarations_rails/gen/models/mr_post"
 require_relative "fixtures/gen_model_declarations_rails/gen/models/mr_task"
+require_relative "fixtures/gen_model_declarations_rails/gen/lifted/models/mr_count"
 require_relative "fixtures/gen_model_declarations_rails/app/models/mr_post"
 require_relative "fixtures/gen_model_declarations_rails/app/models/mr_note"
 require_relative "fixtures/gen_model_declarations_rails/gen/lifted/models/mr_event"
@@ -235,6 +237,89 @@ test "a subclass has the rules above it and its own, with conditions and options
   assert_equal ["Seats are for nobody", "Title is no party"], said(party)
   assert_equal ["Kind is not in capitals", "Title is needed", "create without a title"], said(MrParty.new(kind: "talk"))
   assert_equal [], said(MrEvent.new(title: "work", floor: 8))
+end
+
+# The messages of `context` for a record made of `values`.
+def count_errors(context, values)
+  record = MrCount.new(values)
+  record.valid?(context)
+  record.errors.full_messages
+end
+
+test "false, an empty Hash and white space of any kind are blank" do
+  assert_equal ["Label can't be blank", "Done can't be blank", "Extras can't be blank"],
+               count_errors(:presence, { "label" => "\u3000\u00a0 \n", "done" => false, "extras" => {} })
+  assert_equal Array.new(0) { "" }, count_errors(:presence, { "label" => "\u3000a", "done" => true, "extras" => { "a" => 1 } })
+  assert_equal Array.new(0) { "" }, count_errors(:absence, { "label" => "\u2003" })
+  assert_equal ["Label must be blank"], count_errors(:absence, { "label" => "\u3042" })
+  assert_equal ["Label can't be blank"], count_errors(:comparison, { "label" => "\u3000" })
+  assert_equal Array.new(0) { "" }, count_errors(:least_or_blank, { "label" => "\u3000" })
+end
+
+test "nil breaks every limit of a length but a maximum: alone" do
+  none = Array.new(0) { "" }
+  assert_equal ["Label is too short (minimum is 3 characters)"], count_errors(:least, { "label" => nil })
+  assert_equal ["Label is the wrong length (should be 3 characters)"], count_errors(:exactly, { "label" => nil })
+  assert_equal ["Label is too short (minimum is 2 characters)"], count_errors(:between, { "label" => nil })
+  assert_equal none, count_errors(:most, { "label" => nil })
+  assert_equal ["Label is too long (maximum is 3 characters)"], count_errors(:most_not_nil, { "label" => nil })
+  assert_equal ["Label is too short (minimum is 1 character)", "Label is too long (maximum is 3 characters)"],
+               count_errors(:most_not_blank, { "label" => nil })
+  assert_equal ["Label is too short (minimum is 1 character)"], count_errors(:most_not_blank, { "label" => "" })
+  assert_equal none, count_errors(:most_not_blank, { "label" => "abc" })
+  assert_equal none, count_errors(:format, { "label" => nil })
+end
+
+test "numericality asks about the number as it was assigned" do
+  none = Array.new(0) { "" }
+  ["abc", "12abc", "0x1A", "1__0", ""].each do |text|
+    assert_equal ["Size is not a number"], count_errors(:number, { "size" => text })
+  end
+  assert_equal ["Size is not a number"], count_errors(:whole, { "size" => true })
+  ["3.7", "1e2", "1_000", " 3 "].each do |text|
+    assert_equal none, count_errors(:number, { "size" => text })
+    assert_equal ["Size must be an integer"], count_errors(:whole, { "size" => text })
+  end
+  assert_equal ["Size must be an integer"], count_errors(:whole, { "size" => 3.7 })
+  assert_equal none, count_errors(:whole, { "size" => "+7" })
+  assert_equal none, count_errors(:large, { "size" => 9_007_199_254_740_993 })
+  assert_equal ["Size must be greater than 9007199254740992"], count_errors(:large, { "size" => 9_007_199_254_740_992 })
+  assert_equal ["Size must be in 1.5..3"], count_errors(:range, { "size" => 3.7 })
+  assert_equal none, count_errors(:range, { "size" => 1.5 })
+  assert_equal ["Size 1000 is off"], count_errors(:odd, { "size" => 1000 })
+  assert_equal none, count_errors(:whole_ratio, { "ratio" => 1 })
+  assert_equal ["Ratio must be an integer"], count_errors(:whole_ratio, { "ratio" => 1.0 })
+  assert_equal none, count_errors(:third, { "ratio" => 0.1 + 0.2 })
+  assert_equal none, count_errors(:whole_amount, { "amount" => 0 })
+  assert_equal ["Amount is not a number"], count_errors(:whole_amount, { "amount" => "x" })
+  assert_equal ["Places must be an integer"], count_errors(:places, { "places" => "2.5" })
+  assert_equal none, count_errors(:places, { "places" => nil })
+end
+
+test "what a number was assigned as is forgotten when it is written again, saved or reloaded" do
+  record = MrCount.new("size" => "12abc")
+  refute record.valid?(:number)
+  assert_equal 12, record.size
+  record.size = 12
+  assert record.valid?(:number)
+  record.size = "12abc"
+  refute record.valid?(:number)
+  assert record.save
+  assert record.valid?(:number)
+  record.size = "x"
+  record.reload
+  assert_equal 12, record.size
+  assert record.valid?(:number)
+end
+
+test "validates!, errors.add with a key of the dictionaries, and one context at a time" do
+  assert_equal Array.new(0) { "" }, count_errors(:strict, { "label" => "ab", "size" => 2 })
+  message = assert_raises("Cybertrain::StrictValidationFailed") { MrCount.new("label" => "ab", "size" => 3).valid?(:strict) }
+  assert_equal "Label is too short (minimum is 3 characters)", message
+  assert_equal ["Label can't be blank", "Label is too short (minimum is 1 character)", "Size is odd", "is invalid"],
+               count_errors(:added, { "size" => 1 })
+  message = assert_raises("ArgumentError") { MrCount.new.valid?([:strict, :added]) }
+  assert_equal "valid? takes one context; ask for each of them", message
 end
 
 Cybertrain::Test.run!

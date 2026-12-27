@@ -78,7 +78,7 @@ class MrEvent < ApplicationRecord
   def model_name = "MrEvent"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("mr_event", attr)
 
-  attr_writer :title, :code, :kind, :type, :seats, :floor, :price, :open
+  attr_writer :title, :code, :kind, :type, :price, :open
 
   def starts_on=(value)
     write_attribute(:starts_on, value)
@@ -86,6 +86,14 @@ class MrEvent < ApplicationRecord
 
   def ends_on=(value)
     write_attribute(:ends_on, value)
+  end
+
+  def seats=(value)
+    write_attribute(:seats, value)
+  end
+
+  def floor=(value)
+    write_attribute(:floor, value)
   end
 
   def title
@@ -309,8 +317,12 @@ class MrEvent < ApplicationRecord
     when :kind then @kind = Cybertrain::Cast.str_or_nil(value)
     when :state then state__enum_assign(value)
     when :type then @type = Cybertrain::Cast.str_or_nil(value)
-    when :seats then @seats = Cybertrain::Cast.int_or_nil(value)
-    when :floor then @floor = Cybertrain::Cast.int_or_nil(value)
+    when :seats
+      @seats = Cybertrain::Cast.int_or_nil(value)
+      number_input__cast(:seats, value, @seats)
+    when :floor
+      @floor = Cybertrain::Cast.int_or_nil(value)
+      number_input__cast(:floor, value, @floor)
     when :price then @price = Cybertrain::Cast.float_or_nil(value)
     when :open then @open = Cybertrain::Cast.bool_or_nil(value)
     when :starts_on

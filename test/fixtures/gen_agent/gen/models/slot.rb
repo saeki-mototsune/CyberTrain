@@ -129,7 +129,11 @@ class Slot < Cybertrain::Model
   def model_name = "Slot"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("slot", attr)
 
-  attr_writer :event_id, :title, :minutes
+  attr_writer :event_id, :title
+
+  def minutes=(value)
+    write_attribute(:minutes, value)
+  end
 
   def event_id
     require_attribute!("event_id")
@@ -201,7 +205,9 @@ class Slot < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :event_id then @event_id = Cybertrain::Cast.int(value)
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
-    when :minutes then @minutes = Cybertrain::Cast.int_or_nil(value)
+    when :minutes
+      @minutes = Cybertrain::Cast.int_or_nil(value)
+      number_input__cast(:minutes, value, @minutes)
     when :event then self.event = value if parent_value__assoc?(value)
     else unknown_attribute__write!(name)
     end

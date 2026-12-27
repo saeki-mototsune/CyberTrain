@@ -376,7 +376,8 @@ module Cybertrain
       def self.column_start(column)
         case column.type
         when :date, :datetime then ModelsEmitter.initial_value(column) == "nil" ? "nil" : ":given"
-        when :json then column.null ? "nil" : ":given"
+        # An empty object, blank as "" is.
+        when :json then column.null ? "nil" : "\"\""
         when :exact_decimal
           text = column.default.to_s.strip
           return column.null ? "nil" : "0" if text == "" || text.upcase == "NULL"

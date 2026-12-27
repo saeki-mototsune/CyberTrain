@@ -48,10 +48,14 @@ class Memo < Cybertrain::Model
   def model_name = "Memo"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("memo", attr)
 
-  attr_writer :title, :size
+  attr_writer :title
 
   def written_at=(value)
     write_attribute(:written_at, value)
+  end
+
+  def size=(value)
+    write_attribute(:size, value)
   end
 
   def title
@@ -119,7 +123,9 @@ class Memo < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
-    when :size then @size = Cybertrain::Cast.int_or_nil(value)
+    when :size
+      @size = Cybertrain::Cast.int_or_nil(value)
+      number_input__cast(:size, value, @size)
     when :written_at
       @written_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("written_at", @written_at.nil? && Cybertrain::Cast.malformed_time?(value))
