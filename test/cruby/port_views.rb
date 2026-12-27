@@ -125,7 +125,6 @@ HITS = {
   "views.content_for_read" => "<%= content_for(:title) %>",
   "views.provide" => "<% provide :title, \"x\" %>",
   "views.capture" => "<% x = capture do %>y<% end %>",
-  "views.notice" => "<%= notice %>",
   "views.request_objects" => "<%= request.path %>",
   "views.local_assigns" => "<%= local_assigns[:x] %>",
   "views.field_tag" => "<%= button_tag \"x\" %>",
@@ -396,8 +395,8 @@ test "the columns come from schema.rb, structure.sql or the migrations; without 
 end
 
 test "the line and the text of a finding are the template's own" do
-  found, = scan("app/views/a/b.html.erb" => "<p>\n\n<% @xs.map { |x| %>\n<%= x %>\n<% } %>\n<%= link_to \"x\",\n  notice %>")
-  assert_equal [["views.brace_block", 3, "@xs.map { |x|"], ["views.notice", 7, "notice"]],
+  found, = scan("app/views/a/b.html.erb" => "<p>\n\n<% @xs.map { |x| %>\n<%= x %>\n<% } %>\n<%= link_to \"x\",\n  request.path %>")
+  assert_equal [["views.brace_block", 3, "@xs.map { |x|"], ["views.request_objects", 7, "request"]],
                found.map { |finding| [finding.rule.id, finding.line, finding.text] }
 end
 
@@ -405,6 +404,14 @@ test "a partial's local is not taken for Rails' name" do
   _, facts, = scan("app/views/a/show.html.erb" => "<%= render \"row\", notice: @x %>",
                    "app/views/a/_row.html.erb" => "<%= notice %>")
   assert_equal({ names_to_check: { bare: 1, readers: 0 } }, facts)
+end
+
+test "notice and alert are read from the flash" do
+  found, facts, = scan("app/views/a/b.html.erb" => "<%= notice %><% if alert.present? %><%= flash.notice %><% end %>" \
+                                                   "<%= flash.alert %><%= flash[:notice] %><%= flash.keep %>",
+                       "db/schema.rb" => "create_table(\"a\") { |t| t.string \"title\" }")
+  assert_equal [["views.unknown_reader", "flash.keep"]], found.map { |finding| [finding.rule.id, finding.text] }
+  assert_equal 0, facts[:names_to_check][:bare]
 end
 
 test "a file field in a partial needs multipart: on the form that renders it" do
@@ -422,11 +429,11 @@ end
 test "a file that cannot be read is named, and the others are scanned" do
   assert_equal({}, UNREAD)
   found, _, unread = scan("app/views/a/bad.html.erb" => "<% if %>", "app/views/a/latin.html.erb" => "caf\xE9".b,
-                          "app/views/a/good.html.erb" => "<%= notice %>", "app/helpers/bad.rb" => "def (",
+                          "app/views/a/good.html.erb" => "<%= request.path %>", "app/helpers/bad.rb" => "def (",
                           "config/locales/en.yml" => "en: [", "package.json" => "{")
   assert_equal %w[app/helpers/bad.rb app/views/a/bad.html.erb app/views/a/latin.html.erb config/locales/en.yml
                   package.json], unread.keys.sort
-  assert_equal %w[views.notice], found.map { |finding| finding.rule.id }
+  assert_equal %w[views.request_objects], found.map { |finding| finding.rule.id }
 end
 
 test "package.json that is no object, or begins with a byte order mark" do
@@ -464,10 +471,10 @@ end
 test "tags that only a method or a loop can hold are read, whatever Prism says" do
   found, _, unread = scan("app/views/layouts/a.html.erb" => "<head><%= csrf_meta_tags %></head>\n<%= yield %>\n" \
                                                             "<%= yield :b %>\n<% next if @a %>\n<% break %>\n" \
-                                                            "<%= yield # c %>\n<%= @a.each { it } %>\n<%= notice %>\n")
+                                                            "<%= yield # c %>\n<%= @a.each { it } %>\n<%= request.path %>\n")
   assert_equal({}, unread)
   places = found.map { |finding| [finding.line, finding.rule.id] }.reject { |line, _| line == 7 }
-  assert_equal [[4, "views.next"], [5, "views.next"], [6, "views.trailing_comment"], [8, "views.notice"]],
+  assert_equal [[4, "views.next"], [5, "views.next"], [6, "views.trailing_comment"], [8, "views.request_objects"]],
                places.sort - [[4, "views.modifier"]]
 end
 
@@ -483,7 +490,7 @@ end
 # file; the bound is far above what they take.
 test "large files take time in proportion" do
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  found, _, unread = scan("app/views/a/b.html.erb" => "\u00E9 <%= notice %>\n" * 20_000,
+  found, _, unread = scan("app/views/a/b.html.erb" => "\u00E9 <%= request.path %>\n" * 20_000,
                           "app/javascript/a.js" => "import a from \"lexxy\" // \u00E9\n" * 20_000,
                           "config/locales/en.yml" => "en:\n#{(1..20_000).map { |n| "  k#{n}: v\n" }.join}  k7: w\n")
   assert_equal({}, unread)

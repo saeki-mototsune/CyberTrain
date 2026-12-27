@@ -7,6 +7,7 @@ ok   a gem's directory with a controller of the application's own holds its view
 ok   the columns come from schema.rb, structure.sql or the migrations; without any, no name is unknown
 ok   the line and the text of a finding are the template's own
 ok   a partial's local is not taken for Rails' name
+ok   notice and alert are read from the flash
 ok   a file field in a partial needs multipart: on the form that renders it
 ok   names whose types the views do not show are counted
 ok   a file that cannot be read is named, and the others are scanned
@@ -28,4 +29,4 @@ ok   the form builder's methods are those it answers
 ok   the values' methods are those the interpreter answers
 ok   the helpers that need a request are those that ask for one
 ok   what records, files, rich texts and pages answer is what a template can read of them
-30 tests, 729 assertions, 0 failures
+31 tests, 727 assertions, 0 failures

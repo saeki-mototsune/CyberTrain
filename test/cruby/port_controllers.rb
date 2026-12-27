@@ -1,4 +1,8 @@
+require "cybertrain/preview"
+require "cybertrain/db"
 require "cybertrain/test"
+require "cybertrain/controller"
+require "cybertrain/middleware/session_store"
 require "tmpdir"
 require "fileutils"
 require "prism"
@@ -411,58 +415,88 @@ FILES = {
       end
 
       def destroy
-        params.expect(:id) #= expect_scalar
+        params.expect(:id)
         params.expect(post: [:title, tags: []])
-        params.expect(:id, post: [:title]) #= expect_shape
-        params.expect(post: [[:title]]) #= expect_shape
+        params.expect(:id, post: [:title])
+        params.expect(post: [[:title]])
         params.require(:post).permit(:title)
-        params.require(:id) #= require_scalar
-        params.permit! #= permit_any
-        params.require(:post).permit(settings: {}) #= permit_any
-        post_params[:title] #= permitted_symbol
+        params.require(:id)
+        params.require([:id, :page])
+        params.permit!
+        params.require(:post).permit(settings: {})
+        post_params[:title]
         post_params["title"]
-        other_params[:title]
-        params.fetch(:page, 1) #= params_fetch
-        params.slice(:a, :b) #= params_method
+        params.fetch(:page, 1)
+        params.dig(:post, :title)
+        params.slice(:a, :b)
+        params.to_unsafe_h
         params.key?(:a)
-        params[:post][:title] #= params_nested
+        params.values #= params_method
+        params.to_unsafe_hash #= params_method
+        params[:post][:title]
         params[:page].to_i
-        params[:ids].map(&:to_i) #= params_list
-        params[:file].original_filename #= params_upload
-        params.each { |params| params[:post][:title] } #= params_method
+        params[:ids].map(&:to_i)
+        params[:file].original_filename
+        params[:file].read #= params_upload
+        params[:post][:file].tempfile #= params_upload
+        params.require(:post)[:file].content_type #= params_upload
+        params.fetch(:file).read #= params_upload
+        params.dig(:post, :file).content_type #= params_upload
+        params.each { |params| params[:post][:title] }
       end
 
       def requests
-        request.url #= request_url
+        request.url
         request.path
-        request.user_agent #= request_agent
-        request.remote_ip #= request_ip
-        request.referer #= request_referer
-        request.headers["Accept"] #= request_header
-        request.xhr? #= request_xhr
+        request.user_agent
+        request.remote_ip
+        request.referer
+        request.headers["Accept"]
+        request.headers["X-Token"]
+        request.headers["HTTP_X_TOKEN"]
+        request.headers["omniauth.auth"] #= request_env
+        request.env["HTTP_X_TOKEN"]
+        request.env["REMOTE_ADDR"]
+        request.env.fetch("PATH_INFO")
+        request.env[name]
+        request.env["omniauth.auth"] #= request_env
+        request.env["exception"] = error #= request_env
+        call(request.env) #= request_env
+        request.xhr?
+        request.body
+        request.raw_post
         request.body.read #= request_body
-        request.format.json? #= request_format
+        request.body_stream #= request_body
+        request.format.json?
+        request.format.to_sym
+        request.format.api_v1? #= request_format
         request.format == :json
-        request.query_parameters #= request_params
-        request.uuid #= request_id
+        request.query_parameters
+        request.params #= request_params
+        request.uuid
         request.request_id
-        request.media_type #= request_method
+        request.media_type
+        request.variant = :phone #= variant
+        request.session_options #= request_method
       end
 
       def jars
         cookies[:theme] = "dark"
         cookies.permanent.signed[:theme] = "dark"
-        cookies.signed.permanent[:theme] = "dark" #= cookie_chain
-        cookies.each { |name, value| name } #= cookie_method
+        cookies.signed.permanent[:theme] = "dark"
+        cookies.each { |name, value| name }
+        cookies.any?
+        cookies.clear #= cookie_method
         cookies.signed[:token] #= rails_cookie
-        session[:user_id] = @user.id #= session_value
-        session[:user_id] = @user.id.to_s
-        session.dig(:a, :b) #= session_method
-        session = Session.find(1)
+        session[:user_id] = @user.id
         session.dig(:a, :b)
+        session.enabled? #= session_method
+        session = Session.find(1)
+        session.enabled?
         flash.now[:notice] = "Hi"
-        flash.keep #= flash_method
-        reset_session #= reset_session
+        flash.keep if flash.any?
+        flash.replace(notice: "Hi") #= flash_method
+        reset_session
       end
 
       def errors
@@ -484,6 +518,8 @@ FILES = {
       rescue ActionController::ParameterMissing
         head :bad_request
       rescue ActionController::BadRequest, ActionController::UnknownFormat
+        head :bad_request
+      rescue ActionController::UnfilteredParameters, ActiveModel::ForbiddenAttributesError
         head :bad_request
       rescue ActionController::MissingFile #= http_error
         head :bad_request
@@ -721,6 +757,20 @@ test "an application without routes or controllers" do
   findings, facts = scan_application("Gemfile" => "")
   assert_equal [], findings
   assert_equal({ routes: [], unread_routes: 0 }, facts)
+end
+
+test "the methods the scan knows are those the framework's objects have" do
+  scan = Cybertrain::CLI::Port::ControllerScan
+  { REQUEST_HAS: Cybertrain::Request, SESSION_HAS: Cybertrain::Session, FLASH_HAS: Cybertrain::Flash,
+    COOKIES_HAVE: Cybertrain::CookieJar, PARAMS_HAS: Cybertrain::Params, FORMATS_HAVE: Cybertrain::MimeType,
+    ENV_HAS: Cybertrain::RequestEnv }.each do |list, type|
+    known = scan.const_get(list)
+    assert_equal [list, []], [list, known - type.public_instance_methods]
+    # A method added to one of them goes into its list, unless it is the
+    # framework's own: the snapshot shows it here.
+    puts "#{type} also has #{(type.public_instance_methods(false) - known - scan::OBJECT).sort.join(" ")}"
+  end
+  assert_equal [], Cybertrain::RequestEnv::SERVER_KEYS - scan::ENV_KEYS
 end
 
 Cybertrain::Test.run!

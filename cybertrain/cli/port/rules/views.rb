@@ -179,9 +179,6 @@ module Cybertrain
         define "views.capture", :rewrite, :M, doc: template,
           found: "`capture` or `concat` in a view",
           write: "a partial, or a component whose `content` is the block's output"
-        define "views.notice", :rewrite, :S, doc: template,
-          found: "`notice` / `alert`",
-          write: "`flash[:notice]` / `flash[:alert]`"
         define "views.request_objects", :rewrite, :S, doc: "docs/guide/requests.md",
           found: "`request`, `session`, `cookies`, `controller_name` in a view",
           write: "a `helper_method` of the controller; `request_path` for `request.path`"
