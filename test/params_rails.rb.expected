@@ -23,10 +23,13 @@ ok   every method of a model that takes attributes takes permitted parameters
 ok   records sent as a list, or as JSON, make nested records
 ok   unpermitted parameters raise ForbiddenAttributesError in every one of them
 ok   only a Hash is attributes: a list or a String would let the client pick what to blank
-ok   a level, a list or a file is no bind of a SQL fragment
+ok   a level or a file is no bind of a SQL fragment; a list is one of IN (?)
 ok   find, find_by and where with whatever a client sent: no crash, no wider query
+ok   a level, records or a file as a condition match no row, in every method that takes one
+ok   the finders and writers under Rails' names take permitted parameters
+ok   and refuse unpermitted ones, a list and a String
 ok   a value of another kind given to one attribute is its text, never an error
 ok   params[:controller] and params[:action] name the action, whatever the client sends
 ok   a wrong kind in an action: 400 through expect, 500 for a String read as a level, as Rails
 ok   permitted parameters go into a path helper and into render json:
-31 tests, 284 assertions, 0 failures
+34 tests, 416 assertions, 0 failures
