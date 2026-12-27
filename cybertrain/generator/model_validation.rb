@@ -841,12 +841,19 @@ module Cybertrain
 
             where = without == info.class_name ? "" : " or in every subclass (#{without} has none)"
             raise ModelScan::Error, "#{at} names no " \
-                                    "method of #{info.class_name}: define it in #{info.file}#{where} (the generated " \
+                                    "method of #{info.class_name}: define it in #{written_in(at, info, infos)}#{where} (the generated " \
                                     "#{what == "" ? "run_callback" : "callback_condition?"} calls it)" \
                                     "#{predicate_hint(name, validated)}"
           end
         end
         nil
+      end
+
+      # The file to define a missing method in: that of the abstract class
+      # whose line, at the place `at`, names it, else the model's.
+      def self.written_in(at, info, infos)
+        base = infos.find { |other| other.abstract? && at.start_with?("#{other.file}:") }
+        base.nil? ? info.file : base.file
       end
 
       # What method_missing_from answers for a method that an STI parent
@@ -1375,7 +1382,7 @@ module Cybertrain
           raise ModelScan::Error, "#{at}: #{attribute.name} is a #{column.type} column, which gen reads as no other type " \
                                   "(#{given}): change it in db/schema.rb, or leave the type out"
         end
-        if column.type == :json && attribute.default.match?(/\A(?:\[(?!\s*\]\.)|%[wi])/)
+        if column.type == :json && attribute.default_text.match?(/\A(?:\[(?!\s*\]\.)|%[wi])/)
           raise ModelScan::Error, "#{at}: a json column holds a Hash here, and this default is a list; keep it under a " \
                                   "key: default: -> { { \"items\" => [] } }"
         end
@@ -1686,8 +1693,8 @@ module Cybertrain
 
             what = v.kind == :with ? "validates_with #{v.name}" : "validates: the rule needs #{v.name}"
             raise ModelScan::Error, "#{info.file}:#{v.line}: #{what}, which no file of app/validators or " \
-                                    "app/models defines: define class #{v.name} < Cybertrain::" \
-                                    "#{v.kind == :with ? "RecordValidator" : "EachValidator"} in app/validators"
+                                    "app/models defines: define class #{v.name} < ActiveModel::" \
+                                    "#{v.kind == :with ? "Validator" : "EachValidator"} in app/validators"
           end
         end
         nil
@@ -1794,10 +1801,10 @@ module Cybertrain
           next if known.include?(name) || hidden || generated_method?(name, validated)
 
           raise ModelScan::Error, "#{info.place(c.rule_line, name)}: the option :#{name} of a rule names no method of " \
-                                  "#{model}: define it in #{info.file} (the rule asks it of each record)"
+                                  "#{model}: define it in " \
+                                  "#{written_in(info.place(c.rule_line, name), info, infos)} (the rule asks it of each record)"
         end
         chain = [info]
-        where = info.file
         i = 0
         while i < info.condition_methods.size
           name = info.condition_methods[i]
@@ -1817,7 +1824,7 @@ module Cybertrain
 
           below = without == model ? "" : " or in every subclass (#{without} has none)"
           raise ModelScan::Error, "#{at} names no method " \
-                                  "of #{model}: define it in #{where}#{below} (the generated validation_condition? " \
+                                  "of #{model}: define it in #{written_in(at, info, infos)}#{below} (the generated validation_condition? " \
                                   "calls it)#{predicate_hint(name, validated)}"
         end
         info.custom_validations.each do |v|
@@ -1834,7 +1841,7 @@ module Cybertrain
             next if hidden || generated_method?(name, validated)
 
             raise ModelScan::Error, "#{info.place(v.line, v.name)}: #{what} names no method of #{model}: " \
-                                    "define it in #{where} (the generated run_custom_validations calls it)"
+                                    "define it in #{written_in(info.place(v.line, v.name), info, infos)} (the generated run_custom_validations calls it)"
           end
         end
         nil

@@ -223,15 +223,15 @@ def attribute_of(line) = ModelForms.scan([line]).attribute_decls[0]
 test "an attribute's type and default" do
   read = lambda do |line|
     a = attribute_of(line)
-    "#{a.name}|#{a.type}|#{a.default_asked? ? "asked " : ""}#{a.default}"
+    "#{a.name}|#{a.type}|#{a.default_asked? ? "asked #{a.default} " : ""}#{a.default_text}"
   end
   assert_equal "x|value|", read.call("attribute :x")
-  assert_equal "x|value|asked []", read.call("attribute :x, default: -> { [] }")
+  assert_equal "x|value|asked :given []", read.call("attribute :x, default: -> { [] }")
   assert_equal "x|string|\"a\"", read.call("attribute(\"x\", :immutable_string, default: \"a\")")
   assert_equal "x|integer|LIMITS::TOP", read.call("attribute :x, :big_integer, :default => LIMITS::TOP")
   assert_equal "x|value|%w[a b]", read.call("attribute :x, :json, default: %w[a b]")
   assert_equal "x|value|[1.5, :a, nil, { b: true }]", read.call("attribute :x, default: [1.5, :a, nil, { b: true }]")
-  assert_equal "x|date|asked return top if a?; Date.new(1, 2, 3)",
+  assert_equal "x|date|asked :given return top if a?; Date.new(1, 2, 3)",
                read.call("attribute :x, :date, default: -> do\n    next top if a?\n    Date.new(1, 2, 3)\n  end")
 end
 

@@ -3946,7 +3946,7 @@ test "a validator class no app file defines, or an association validates_associa
                                                   "class Post\n  validates :title, email: true\nend\n")]
   msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelValidation.check_validator_classes(infos, ["Other"]) }
   assert_equal "app/models/post.rb:2: validates: the rule needs EmailValidator, which no file of app/validators or " \
-               "app/models defines: define class EmailValidator < Cybertrain::EachValidator in app/validators", msg
+               "app/models defines: define class EmailValidator < ActiveModel::EachValidator in app/validators", msg
   assert_nil Cybertrain::Gen::ModelValidation.check_validator_classes(infos, ["EmailValidator"])
   msg = assert_raises("ModelScan::Error") { virtual_emit("  validates_associated :tags\n") }
   assert_equal "app/models/post.rb:2: validates_associated :tags names no association of Post: declare it with " \

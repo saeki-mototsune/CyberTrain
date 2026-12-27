@@ -16,8 +16,8 @@ module Cybertrain
     # everything: the classes above the models (ApplicationRecord), generated
     # models, routes, assets, the embedded public/ and
     # locales, the app's helpers and components with their generated tables,
-    # the console tables, the generated controllers, then the app's validators (app/validators)
-    # and own models, jobs
+    # the console tables, the generated controllers, then the app's
+    # validators (app/validators, and those of app/models) and own models, jobs
     # (application_job first) with their generated half (gen/jobs.rb),
     # mailers (app/mailers, application_mailer first, then gen/mailers.rb
     # when there is a mailer class) and controllers (application_controller
@@ -82,7 +82,8 @@ module Cybertrain
         # The app's validator classes (Rails' app/validators), which the
         # generated models call by name (D145).
         # A validator that subclasses another app validator loads after it.
-        validator_files(root).each { |f| lines << "../#{f}" }
+        validators = validator_files(root)
+        validators.each { |f| lines << "../#{f}" }
         model_concerns.each do |f|
           line = "concerns/#{f.delete_prefix("app/")}"
           lines << line unless bases.include?(line)
@@ -90,7 +91,7 @@ module Cybertrain
         loose = loose_files(root, "app/models", model_concerns)
         loose.each { |f| lines << "../#{f}" }
         rb_files(root, "app/models").each do |f|
-          next if model_concerns.include?(f) || loose.include?(f)
+          next if model_concerns.include?(f) || loose.include?(f) || validators.include?(f)
 
           line = app_line(f, lifted)
           lines << line unless bases.include?(line)
@@ -230,10 +231,12 @@ module Cybertrain
         SourceText.ruby_files("#{root}/#{dir}").map { |path| relative(root, path) }
       end
 
-      # The files of root/app/validators, sorted, each after the files
-      # that define the classes its classes subclass (`class A < B`).
+      # The files of root/app/validators, sorted, and those of app/models that
+      # hold a validator, each after the files that define the classes its
+      # classes subclass (`class A < B`).
       def self.validator_files(root)
         files = rb_files(root, "app/validators")
+        rb_files(root, "app/models").each { |f| files << f if validator_file?("#{root}/#{f}.rb") }
         defines = Array.new(0) { "" }
         parents = Array.new(0) { "" }
         files.each do |f|
@@ -272,6 +275,16 @@ module Cybertrain
           files.each { |f| ordered << f unless ordered.include?(f) } if ordered.size == before
         end
         ordered
+      end
+
+      # Whether the first class of a file is a validator, by its superclass's
+      # name (a model may hold one of its own below).
+      def self.validator_file?(path)
+        File.read(path).each_line do |raw|
+          line = raw.strip
+          return line.match?(/\A[^#]*<\s*[\w:]*Validator\b/) if ModelScan.class_name_in(line) != ""
+        end
+        false
       end
 
       def self.relative(root, path)

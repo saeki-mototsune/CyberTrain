@@ -72,7 +72,7 @@ module Cybertrain
         (lines.attribute_decls + lines.column_defaults).each do |a|
           next unless a.default_asked?
 
-          src << "  def self.#{a.name}__attribute_default\n    #{a.default}\n  end\n\n"
+          src << "  def self.#{a.name}__attribute_default\n    #{a.default_text}\n  end\n\n"
         end
         src
       end

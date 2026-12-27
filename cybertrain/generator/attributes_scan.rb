@@ -25,21 +25,26 @@ module Cybertrain
       # `attribute :remember, :boolean, default: false`. type is one of
       # TYPES' values, "value" for any value as it is given (no type, or
       # :json, which Rails does not cast either); given_type the Symbol of the
-      # line, "" for none. default is the text of the value ("" for none), or
-      # with default_asked? the body of the lambda, asked for each record.
+      # line, "" for none. default_text is the text of the value ("" for none),
+      # or with default_asked? the body of the lambda, asked for each record.
       class AttributeDecl
-        attr_reader :name, :type, :default, :line, :given_type
+        attr_reader :name, :type, :default_text, :line, :given_type
 
         def initialize(name, type, default, line, given_type = type, asked = false)
           @name = name
           @type = type
-          @default = default
+          @default_text = default
           @line = line
           @given_type = given_type
           @asked = asked
         end
 
         def default_asked? = @asked
+
+        # The default as a value to write into generated code that knows no
+        # record: the literal, or :given for one that only the record can say.
+        # The package cybertrain-agent asks this for a tool's arguments.
+        def default = @asked ? ":given" : @default_text
       end
 
       # `store_accessor :settings, :theme, :locale`: keys of a json column.

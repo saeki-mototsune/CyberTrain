@@ -122,7 +122,8 @@ end
 
 test "what an abstract class declares is refused at its own line" do
   assert_includes refusal({ "application_record.rb" => "#{APPLICATION}\n  before_save :gone\nend\n", "post.rb" => POST }),
-                  "app/models/application_record.rb:4: before_save: :gone names no method of Post"
+                  "app/models/application_record.rb:4: before_save: :gone names no method of Post: define it in " \
+                  "app/models/application_record.rb "
   assert_includes refusal({ "application_record.rb" => "#{APPLICATION}\n  validate :gone\nend\n", "post.rb" => POST }),
                   "app/models/application_record.rb:4: validate :gone names no method of Post"
   assert_includes refusal({ "application_record.rb" => "#{APPLICATION}  encrypts :secret\nend\n", "post.rb" => POST }),
