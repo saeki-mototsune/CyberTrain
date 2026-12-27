@@ -1,3 +1,4 @@
+require "stringio"
 require "cybertrain/test"
 require "cybertrain/db/base"
 require "cybertrain/db/mysql"
@@ -112,6 +113,14 @@ class RbGenre
   end
 end
 
+# A table of the framework that cannot be created while REFUSED holds a reason.
+REFUSED = Array.new(0) { "" }
+TRIED = Array.new(0) { "" }
+Cybertrain::DB.framework_table do
+  TRIED << "tried"
+  raise Cybertrain::DB::Error, REFUSED[0] unless REFUSED.empty?
+end
+
 def fresh_db
   MySQLServices.fresh_db(URL, TABLES.keys)
   Cybertrain::DB.with { |c| TABLES.each { |name, columns| c.exec_script("CREATE TABLE #{name} (#{columns})#{OPTIONS}") } }
@@ -145,6 +154,25 @@ test "the same in the application's own transaction, whose rollback takes it all
   assert_equal [0, 0, 0, 0], services_rows
   RbGenre.transaction { RbGenre.create!(name: "services") }
   assert_equal [1, 1, 1, 1], services_rows
+end
+
+test "a table that cannot be created is logged once and tried again before the next transaction" do
+  log = StringIO.new
+  logger = Cybertrain.logger
+  Cybertrain.logger = Cybertrain::Logger.new(log)
+  REFUSED << "CREATE command denied"
+  fresh_db
+  TRIED.clear
+  2.times { RbGenre.create!(name: "plain") }
+  assert_equal 2, TRIED.size
+  assert_equal 1, log.string.scan("CREATE command denied").size
+  REFUSED.clear
+  2.times { RbGenre.create!(name: "plain") }
+  assert_equal 3, TRIED.size
+  assert_equal 4, RbGenre.count
+ensure
+  REFUSED.clear
+  Cybertrain.logger = logger unless logger.nil?
 end
 
 test "a rolled-back save keeps the record's file and deletes the new one" do

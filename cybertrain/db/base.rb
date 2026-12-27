@@ -683,6 +683,8 @@ module Cybertrain
     @callbacks_write = false
     # The connection generation install_framework_tables ran for.
     @framework_generation = -1
+    # The last failure it logged.
+    @framework_warned = ""
 
     # Registers the block that creates a framework table a model's callback
     # may be the first to use.
@@ -706,8 +708,9 @@ module Cybertrain
     # callbacks run in one: the tables are created before the first
     # transaction of a program that has such a model, once per connection
     # generation. One that cannot be created here (an account without
-    # CREATE) is left for its first use to report. SQLite creates them where
-    # they are first used.
+    # CREATE, a lock that is held) is logged, tried again before the next
+    # transaction, and left for its first use to report. SQLite creates them
+    # where they are first used.
     def self.install_framework_tables
       if Dialect.transactional_ddl?
         @framework_generation = @generation
@@ -717,20 +720,31 @@ module Cybertrain
       return nil if Thread.current[INSTALLING_KEY] == true
 
       Thread.current[INSTALLING_KEY] = true
+      failure = ""
       begin
-        FRAMEWORK_INSTALLS.each { |install| try_install(install) }
+        FRAMEWORK_INSTALLS.each do |install|
+          failed = try_install(install)
+          failure = failed unless failed == ""
+        end
       ensure
         Thread.current[INSTALLING_KEY] = nil
       end
-      @framework_generation = @generation
+      if failure == ""
+        @framework_generation = @generation
+      elsif @framework_warned != failure
+        # Once per reason, not once per transaction.
+        @framework_warned = failure
+        Cybertrain.logger.warn("a table that callbacks may need could not be created: #{failure}")
+      end
       nil
     end
 
+    # What was wrong, "" when the install ran.
     def self.try_install(install)
       install.call
-      nil
-    rescue Error
-      nil
+      ""
+    rescue Error => e
+      e.message
     end
 
     REINSTALL_KEY = :cybertrain_tables_in_transaction
