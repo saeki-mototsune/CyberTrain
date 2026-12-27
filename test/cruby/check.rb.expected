@@ -20,4 +20,4 @@ ok   a link to nowhere: refused as gen does, or no matter to it
 ok   TERM ends it, and the gen it runs
 ok   a failure of its own is 2, never 1
 ok   without the framework's packages, the translations alone are not checked, and nothing fails
-22 tests, 92 assertions, 0 failures
+22 tests, 94 assertions, 0 failures

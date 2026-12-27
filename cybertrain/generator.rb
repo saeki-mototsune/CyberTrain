@@ -6,10 +6,11 @@ require "cybertrain/generator/runner"
 # bin/gen.rb requires a package's file that is not there: Ruby names the file
 # alone, so the package and the command that adds it are printed as gen ends.
 # Only in the gen program (bin/gen.rb, or build/bin/gen compiled), and only
-# when it ended before Runner.run.
+# when that LoadError is what ends it.
 at_exit do
-  if File.basename($PROGRAM_NAME, ".rb") == "gen" && !Cybertrain::Gen::Runner.gen_reached?
-    unloaded = Cybertrain::Gen::Extensions.unloaded("bin/gen.rb")
+  error = $!
+  if error.is_a?(LoadError) && File.basename($PROGRAM_NAME, ".rb") == "gen"
+    unloaded = Cybertrain::Gen::Extensions.unloaded("bin/gen.rb", error.message)
     puts unloaded unless unloaded.empty?
   end
 end

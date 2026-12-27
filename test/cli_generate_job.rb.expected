@@ -181,6 +181,7 @@ identical bin/gen.rb (require "cybertrain/generator/agent")
 insert bin/gen.rb (require "cybertrain/generator/other")
 ok   an extension's line stands in bin/gen.rb after the generator's, once
 ok   a line in bin/gen.rb counts in either quote and with parentheses, not in a comment or a text
+ok   an extension's line stands with the generator's, not where another line of the framework is
 ok   without the generator's line the extension's stays below a shebang and the magic comments
 bin/gen.rb not found: add require "cybertrain/generator/agent" after require "cybertrain/generator"
 ok   without bin/gen.rb the line to add is printed, and nothing is written
@@ -231,4 +232,4 @@ error: bad --retry 'TimeoutError:60:0': use Klass:wait:attempts (wait in seconds
 error: bad --retry 'timeout:60:3': use Klass:wait:attempts (wait in seconds or polynomially_longer, attempts 1 or more)
 error: ./config/routes.rb not found: run this inside a cybertrain app
 ok   bad names, bad --retry values and usage are rejected
-16 tests, 77 assertions, 0 failures
+17 tests, 81 assertions, 0 failures

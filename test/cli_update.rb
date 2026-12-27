@@ -598,6 +598,25 @@ test "an application that uses both packages gets both; what is there of one is 
   assert_settled
 end
 
+test "the package under a quoted name is there; a table of its own, which spin does not read, is not the package" do
+  routes = { "config/routes.rb" => "resources :articles, agent: true\n" }
+  ["\"cybertrain-agent\"", "'cybertrain-agent'"].each do |name|
+    agent_app("require \"cybertrain/core\"\n", routes)
+    own = "#{name} = { path = \"../agent\" }"
+    File.write("spin.toml", "#{File.read("spin.toml")}#{own}\n")
+    update_edits
+    assert_equal [], package_lines
+    assert_equal ["cybertrain = #{git_dep("v0.7.0")}   # the framework", own], File.read("spin.toml").lines.last(2).map(&:chomp)
+    assert_equal GEN_WITH_AGENT, File.read("bin/gen.rb")
+    assert_settled
+  end
+
+  agent_app("require \"cybertrain/core\"\n", routes)
+  File.write("spin.toml", "#{File.read("spin.toml")}\n[dependencies.cybertrain-agent]\npath = \"../agent\"\n")
+  update_edits
+  assert_equal [AGENT_LINE], package_lines
+end
+
 test "the package is there and its line in bin/gen.rb is not: the line; without bin/gen.rb the line to add is said" do
   routes = { "config/routes.rb" => "resources :articles, agent: true\n" }
   agent_app("require \"cybertrain/core\"\n", routes)

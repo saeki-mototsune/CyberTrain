@@ -77,7 +77,7 @@ module Cybertrain
         text = Refusal.text(error, @root)
         return text unless error.is_a?(LoadError)
 
-        unloaded = Gen::Extensions.unloaded("bin/gen.rb")
+        unloaded = Gen::Extensions.unloaded("bin/gen.rb", error.message)
         unloaded.empty? ? text : "#{text}; #{unloaded}"
       end
 

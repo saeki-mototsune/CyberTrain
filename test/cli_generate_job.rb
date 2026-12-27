@@ -159,6 +159,19 @@ test "a line in bin/gen.rb counts in either quote and with parentheses, not in a
   assert_equal "#{GEN_LINE}\n#{tail}", with_gen_line(tail)
 end
 
+test "an extension's line stands with the generator's, not where another line of the framework is" do
+  tail = "require_relative \"../config/routes\"\n"
+  head = "require \"cybertrain/generator\"\n"
+  optional = "begin\n  require \"cybertrain/generator/other\"\nrescue LoadError\n  nil\nend\n"
+  assert_equal "#{head}#{GEN_LINE}\n#{optional}#{tail}", with_gen_line(head + optional + tail)
+  assert_equal "#{head}#{GEN_LINE}\n#{tail}require \"cybertrain/schema\"\n", with_gen_line("#{head}#{tail}require \"cybertrain/schema\"\n")
+  # Those that follow it stay above, a comment or a blank line between them or not.
+  followed = "#{head}require \"json\"\n\n# The payments' part.\nrequire('cybertrain/generator/other')\n"
+  assert_equal "#{followed}#{GEN_LINE}\n\n#{optional}#{tail}", with_gen_line("#{followed}\n#{optional}#{tail}")
+  # Without the generator's line an indented one is no place either.
+  assert_equal "#{GEN_LINE}\n#{optional}#{tail}", with_gen_line(optional + tail)
+end
+
 test "without the generator's line the extension's stays below a shebang and the magic comments" do
   tail = "require_relative \"../config/routes\"\n"
   ["#!/usr/bin/env ruby\n", "# frozen_string_literal: true\n", "#!/usr/bin/env ruby\n# frozen_string_literal: true\n",

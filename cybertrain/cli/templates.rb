@@ -225,26 +225,55 @@ module Cybertrain
         "bin/gen.rb not found: add require \"#{spec}\" after require \"cybertrain/generator\""
       end
 
-      # `text` (bin/gen.rb) with `require "SPEC"` after its last line that
-      # requires a file of the framework, or, when none does, first but for
-      # a shebang and the magic comments, which count only at the top; `text`
-      # itself when a line requires SPEC already. Lines are read as
-      # Gen::Dialect reads them: either quote, with or without parentheses,
-      # not in a comment nor in a heredoc.
+      # `text` (bin/gen.rb) with `require "SPEC"` after `require
+      # "cybertrain/generator"` and the unindented requires that follow it
+      # (blank lines and comments between them aside), never inside a `begin
+      # ... rescue LoadError` further down; without the generator's line,
+      # first but for a shebang and the magic comments, which count only at
+      # the top; `text` itself when a line requires SPEC already. Lines are
+      # read as Gen::Dialect reads them: either quote, with or without
+      # parentheses, not in a comment nor in a heredoc.
       # @return [String]
       def self.with_gen_extension(text, spec)
         return text if Gen::Dialect.framework_requires(text).include?(spec)
 
-        last = magic_lines(text)
-        Gen::Dialect.framework_lines(text).each { |number| last = number }
+        lines = text.split("\n", -1)
+        generator = generator_line(text, lines)
+        last = generator == 0 ? magic_lines(text) : requires_end(lines, generator)
         line = "require \"#{spec}\""
         out = Array.new(0) { "" }
         out << line if last == 0
-        text.split("\n", -1).each_with_index do |raw, i|
+        lines.each_with_index do |raw, i|
           out << raw
           out << line if i + 1 == last
         end
         out.join("\n")
+      end
+
+      # The number of the line of `text` that requires the generator; 0 for none.
+      # @return [Integer]
+      def self.generator_line(text, lines)
+        Gen::Dialect.framework_lines(text).each do |number|
+          return number if Gen::Dialect.required_spec(lines[number - 1].strip) == "cybertrain/generator"
+        end
+        0
+      end
+
+      # The number of the last of the unindented requires that follow line
+      # `number`, or `number` itself.
+      # @return [Integer]
+      def self.requires_end(lines, number)
+        last = number
+        i = number
+        while i < lines.size
+          raw = lines[i]
+          i += 1
+          next if raw.strip.empty? || raw.strip.start_with?("#")
+          return last if Gen::Dialect.required_spec(raw) == ""
+
+          last = i
+        end
+        last
       end
 
       # How many lines at the top of `text` have to stay there: up to the last

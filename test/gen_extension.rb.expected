@@ -176,8 +176,9 @@ identical gen/console.rb
 identical gen/public.rb
 identical gen/app.rb
 ok   gen/agent.rb of an application that gave up agent: and the package's line goes, its own file there stays
-ok   a line of bin/gen.rb whose extension is not loaded is named
+ok   a line of bin/gen.rb whose file could not be loaded is named
 ok   bin/gen.rb with the line and no package stops, and says which package and command
+ok   bin/gen.rb that stops above the package's line, or on a file the package misses, says nothing of the package
 ok   with the package, a run and one that another file stops say nothing of it
 identical gen/routes.rb
 identical gen/assets.rb
@@ -197,4 +198,77 @@ wrote gen/console.rb
 identical gen/public.rb
 wrote gen/app.rb
 ok   with an extension called agent registered, agent: true is accepted
-16 tests, 81 assertions, 0 failures
+wrote gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+stale: gen/agent.rb
+removed gen/agent.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+stale: gen/agent.rb
+removed gen/agent.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+ok   a gen/agent.rb with an earlier header of the package's goes too, and --check names a file once
+18 tests, 100 assertions, 0 failures

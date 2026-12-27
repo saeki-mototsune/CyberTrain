@@ -151,7 +151,9 @@ module Cybertrain
       def self.add_dependency(root, move, reason, out)
         name = FeatureCatalog.package_of(move[0])
         text = edited_text(root, "spin.toml", out)
-        return nil if Packages.table(text, "dependencies").key?(name)
+        # spin reads a quoted name too, and no [dependencies.NAME] table.
+        dependencies = Packages.table(text, "dependencies")
+        return nil if [name, "\"#{name}\"", "'#{name}'"].any? { |key| dependencies.key?(key) }
 
         lines = text.lines
         at = Update.dependency_at(lines)

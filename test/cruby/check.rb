@@ -146,6 +146,13 @@ test "what a package adds to gen and is not there: the package and the command, 
   assert_includes out, "bin/gen.rb:1:1: error: cannot load such file -- cybertrain/generator/agent; " \
                        "bin/gen.rb: require \"cybertrain/generator/agent\" needs the package cybertrain-agent #{add} [gen-refused]\n"
 
+  # Another file is missing above that line: the package is not the reason.
+  stopped = copy("chat")
+  edit(stopped, "bin/gen.rb") { |text| text.sub("\n", "\nrequire \"nowhere\"\nrequire \"cybertrain/generator/agent\"\n") }
+  status, out, err = check(stopped, "--freshness", packages: without)
+  assert_equal [1, "", 0], [status, err, out.scan("cybertrain-agent").size]
+  assert_includes out, "bin/gen.rb:1:1: error: cannot load such file -- nowhere [gen-refused]\n"
+
   # With the package nothing is said of it.
   package = File.join(ROOT, "agent-package")
   edit(package, "cybertrain/generator/agent.rb") do
