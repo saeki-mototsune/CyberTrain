@@ -26,8 +26,9 @@ ok   the package under a quoted name is there; a table of its own, which spin do
 ok   the package is there and its line in bin/gen.rb is not: the line; without bin/gen.rb the line to add is said
 ok   a release before the package moves no agents, and a bin/gen.rb that is not UTF-8 keeps its bytes
 ok   an application with a mailbox gets the package and its line in bin/gen.rb, the programs as they were
-ok   a require of the package's files is a use without a mailbox
+ok   a require of the package's files is a use without a mailbox, for update alone
 ok   a job's policy that names an error of the package is a use, whatever the programs load
+ok   the errors' names in a comment are no use, whatever holds it; in the code beside one they are
 ok   an application that receives no mail is left alone
 ok   an application that uses the three packages gets the three; what is there of the mail's is kept
 ok   an index dependency names the release, a range included
@@ -55,4 +56,4 @@ ok   VERSION pins a branch, or a dependency without a ref, at the release's tag
 ok   VERSION must be one release, given once
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
 ok   the CLI: update needs an application
-56 tests, 832 assertions, 0 failures
+57 tests, 878 assertions, 0 failures

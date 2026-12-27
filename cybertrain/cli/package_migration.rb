@@ -18,7 +18,8 @@
 # without the Ruby lines that are a comment (0.6's `new` wrote one that names the
 # streams into every application). In a string or behind code a word counts
 # although nothing calls it: a line too many costs a longer build, a missing
-# one stops it. An application whose programs load cybertrain/core without
+# one stops it. For receiving mail a word in any comment is none (code_lines).
+# An application whose programs load cybertrain/core without
 # the subsystem's line has no use: its build did not have it before either.
 # The route option is the exception, since gen/app.rb brings what it needs, and
 # so is receiving mail: `require "cybertrain"` never loaded it, and gen/app.rb
@@ -43,8 +44,9 @@ module Cybertrain
       #
       # A package with a directory is one gen/app.rb requires, for its files
       # and its words alike: the words count whatever the programs load, and no
-      # program gets its line. Gen::Extensions.mail_use refuses the same uses
-      # when bin/gen.rb has no line of the package.
+      # program gets its line. Without the package's line in bin/gen.rb,
+      # Gen::Extensions.missing refuses the files and an error's name in a
+      # job's policy; a require by hand is a use here alone.
       MOVES = [
         ["streams", "0.7.0", "the Turbo Streams",
          "cybertrain/stream cybertrain/turbo cybertrain/turbo_stream_renderer " \
@@ -316,6 +318,7 @@ module Cybertrain
         files.each do |path|
           lines = file_bytes(root, path).split("\n")
           ruby = !path.end_with?(".erb")
+          lines = ruby ? code_lines(lines) : uncommented_erb(lines) if move[6] != ""
           lines.each_with_index do |line, i|
             next if ruby && comment?(line)
 
@@ -323,6 +326,58 @@ module Cybertrain
           end
         end
         ""
+      end
+
+      # A Ruby file's lines without their comments, those of a =begin block
+      # empty.
+      # @return [Array<String>]
+      def self.code_lines(lines)
+        out = Array.new(0) { "" }
+        in_doc = false
+        lines.each do |line|
+          in_doc = true if line.start_with?("=begin")
+          out << (in_doc ? "" : uncommented(line))
+          in_doc = false if line.start_with?("=end")
+        end
+        out
+      end
+
+      # A template's lines without its comments: `<%# ... %>`, over several
+      # lines too, and a tag whose code begins with a comment (`<% # ...`), to
+      # the tag's end or the line's.
+      # @return [Array<String>]
+      def self.uncommented_erb(lines)
+        out = Array.new(0) { "" }
+        in_comment = false
+        lines.each do |line|
+          kept = +""
+          rest = line
+          while rest != ""
+            if in_comment
+              stop = rest.index("%>")
+              break if stop.nil?
+
+              in_comment = false
+              rest = rest[stop, rest.size - stop].to_s
+            end
+            at = rest.index(/<%-?\s*#/)
+            if at.nil?
+              kept << rest
+              break
+            end
+            kept << rest[0, at].to_s
+            rest = rest[at, rest.size - at].to_s
+            in_comment = rest.start_with?("<%#")
+            next if in_comment
+
+            stop = rest.index("%>")
+            break if stop.nil?
+
+            rest = rest[stop, rest.size - stop].to_s
+          end
+          out << kept
+        end
+        out
       end
 
       # The first route with the option `name`, as `config/routes.rb:3 uses

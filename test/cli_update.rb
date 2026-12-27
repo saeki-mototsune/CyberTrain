@@ -661,10 +661,11 @@ def gen_refuses_mail? = Cybertrain::Gen::Extensions.missing(".").include?("cyber
 
 # The update of an application on `bin` with this file adds the package, for
 # `use`, and its line in bin/gen.rb, and leaves the programs: gen/app.rb
-# requires what the mailboxes and the jobs need.
-def assert_mail_moved(bin, path, text, use)
+# requires what the mailboxes and the jobs need. gen asks for the package too,
+# unless the use is a hand-written require (`refused` false).
+def assert_mail_moved(bin, path, text, use, refused = true)
   agent_app(bin, path => text)
-  assert gen_refuses_mail?, path
+  assert_equal [path, refused], [path, gen_refuses_mail?]
   said = update_edits
   assert_equal [path, MAILBOX_LINE], [path] + package_lines
   assert_equal [bin + CONFIG_LINE] * 2, programs
@@ -682,10 +683,10 @@ test "an application with a mailbox gets the package and its line in bin/gen.rb,
   assert_mail_moved(CORE, "app/mailboxes/support/orders_mailbox.rb", "# TODO\n", "app/mailboxes has support/orders_mailbox.rb")
 end
 
-test "a require of the package's files is a use without a mailbox" do
+test "a require of the package's files is a use without a mailbox, for update alone" do
   [["app/jobs/read_job.rb", "cybertrain/inbound_mail"], ["lib/letters.rb", "cybertrain/inbound_mail"],
    ["lib/tasks/letters.rake", "cybertrain/inbound_mail/jis_table"], ["lib/box.rb", "cybertrain/mailbox"]].each do |path, spec|
-    [WHOLE, CORE].each { |bin| assert_mail_moved(bin, path, "\nrequire \"#{spec}\"\n", "#{path}:2 requires #{spec}") }
+    [WHOLE, CORE].each { |bin| assert_mail_moved(bin, path, "\nrequire \"#{spec}\"\n", "#{path}:2 requires #{spec}", false) }
   end
 end
 
@@ -698,6 +699,28 @@ test "a job's policy that names an error of the package is a use, whatever the p
       assert_mail_moved(bin, "app/jobs/read_job.rb", job, "app/jobs/read_job.rb:2 uses #{name}")
     end
   end
+end
+
+test "the errors' names in a comment are no use, whatever holds it; in the code beside one they are" do
+  { "app/jobs/read_job.rb" => "class ReadJob < Cybertrain::Job::Base\n  queue_as :mail # not Cybertrain::InboundMail::TooLarge\n" \
+                              "=begin\n  retry_on Cybertrain::Mailbox::RoutingError\n=end\n\n  def perform(args)\n  end\nend\n",
+    "lib/tasks/read.rake" => "task :read do # Cybertrain::Mailbox::RoutingError\nend\n",
+    "app/views/posts/index.html.erb" => "<p>a</p> <%# Cybertrain::InboundMail::TooLarge %> <b>b</b>\n" \
+                                        "<%# over\n  Cybertrain::Mailbox::RoutingError\n%><p>c</p>\n" \
+                                        "<% # Cybertrain::InboundMail::TooLarge %>\n<%- # Cybertrain::InboundMail::TooLarge\n-%>\n" }.each do |path, text|
+    [CORE, WHOLE].each do |bin|
+      agent_app(bin, path => text)
+      refute gen_refuses_mail?, path
+      update_edits
+      assert_equal [path], [path] + package_lines
+      assert_equal GEN, File.read("bin/gen.rb")
+    end
+  end
+  job = "class ReadJob < Cybertrain::Job::Base\n=begin\nold\n=end\n  retry_on Cybertrain::InboundMail::TooLarge # once\n\n" \
+        "  def perform(args)\n  end\nend\n"
+  assert_mail_moved(CORE, "app/jobs/read_job.rb", job, "app/jobs/read_job.rb:5 uses Cybertrain::InboundMail::TooLarge")
+  assert_mail_moved(CORE, "app/views/posts/index.html.erb", "<%# a\nb %><%= Cybertrain::InboundMail::TooLarge.name %>\n",
+                    "app/views/posts/index.html.erb:2 uses Cybertrain::InboundMail::TooLarge", false)
 end
 
 test "an application that receives no mail is left alone" do

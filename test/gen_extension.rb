@@ -461,16 +461,21 @@ test "a job that names an error of the package in its policies is refused" do
   File.delete("#{GEN_EXTENSION_ROOT}/app/jobs/note_job.rb")
 end
 
-test "a require of the package's files is refused, in a task too" do
-  { "lib/letters.rb" => "cybertrain/inbound_mail", "app/models/letter.rb" => "cybertrain/mailbox",
-    "lib/tasks/letters.rake" => "cybertrain/inbound_mail/jis_table" }.each do |path, spec|
-    write_app(path, "# require \"cybertrain/mailbox\"\nrequire \"#{spec}\"\n")
-    assert_mail_refused("#{path}: require \"#{spec}\" needs #{NEEDS_MAILBOX}")
-    File.delete("#{GEN_EXTENSION_ROOT}/#{path}")
-  end
+test "a require of the package's parser alone, and an editor's lock that links to nothing, need no extension" do
+  draw_notes(false)
+  lock = "#{GEN_EXTENSION_ROOT}/config/.#routes.rb"
+  FileTree.make_dirs("#{GEN_EXTENSION_ROOT}/config")
+  File.symlink("someone@host.1234:1", lock)
+  write_app("lib/letters.rb", "require \"cybertrain/inbound_mail\"\n")
+  assert_equal "", missing
+  assert_equal 0, run_gen
+  assert_equal 0, run_gen(["--check"])
+  File.delete(lock)
+  File.delete("#{GEN_EXTENSION_ROOT}/lib/letters.rb")
 end
 
 test "an empty app/mailboxes, one with .keep alone and the names in a comment or a string need no extension" do
+  write_app("gen/mailboxes.rb", MAILBOXES_FILE)
   FileTree.make_dirs("#{GEN_EXTENSION_ROOT}/app/mailboxes")
   assert_equal "", missing
   write_app("app/mailboxes/.keep", "")
@@ -478,7 +483,6 @@ test "an empty app/mailboxes, one with .keep alone and the names in a comment or
   write_app("app/jobs/note_job.rb", "class NoteJob < Cybertrain::Job::Base\n  # Cybertrain::InboundMail::TooLarge\n  retry_on nothing\nend\n")
   assert_equal "", missing
   write_app("app/jobs/note_job.rb", note_job("  # retry_on Cybertrain::InboundMail::TooLarge\n  NAMED = \"Cybertrain::Mailbox::RoutingError\""))
-  write_app("lib/letters.rb", "# require \"cybertrain/inbound_mail\"\nTEXT = <<~TEXT\n  require \"cybertrain/mailbox\"\nTEXT\n")
   assert_equal "", missing
   # The file left of the mailboxes there were goes, an application's own stays.
   assert_equal MAILBOXES_FILE, generated("mailboxes.rb")
@@ -490,13 +494,11 @@ test "an empty app/mailboxes, one with .keep alone and the names in a comment or
   assert_equal "# mine\n", generated("mailboxes.rb")
   File.delete("#{GEN_EXTENSION_ROOT}/gen/mailboxes.rb")
   File.delete("#{GEN_EXTENSION_ROOT}/app/jobs/note_job.rb")
-  File.delete("#{GEN_EXTENSION_ROOT}/lib/letters.rb")
 end
 
-test "with an extension called mailbox registered, mailboxes, the errors and the requires are accepted" do
+test "with an extension called mailbox registered, mailboxes and the errors are accepted" do
   write_app("app/mailboxes/application_mailbox.rb", "class ApplicationMailbox < Cybertrain::Mailbox::Base\nend\n")
   write_app("app/jobs/note_job.rb", note_job("  retry_on Cybertrain::InboundMail::TooLarge"))
-  write_app("lib/letters.rb", "require \"cybertrain/inbound_mail\"\n")
   assert Cybertrain::Gen::Extensions.register_extension(GenExtensionMailbox.new)
   assert_equal "", missing
   assert_equal 0, run_gen

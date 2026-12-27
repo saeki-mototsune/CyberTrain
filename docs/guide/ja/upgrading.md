@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: baad0acc412e05f7c6662d5db035a2c60e4ff6815b5126f33a990edc834ce393
+source_sha256: 8e7b3e1fdeba23a781a4e96148add5273164ba3d1f02f8184e2326dffc662e49
 ---
 # アップグレード
 
@@ -230,7 +230,7 @@ require "cybertrain/generator/mailbox"
 
 <!-- list: points -->
 - `bin/<app>.rb` と `bin/db.rb` に新しい行は要りません。これまでと同じく、`gen/app.rb` が `cybertrain/mailbox` を require します。
-- `bin/gen.rb` にこの行を加えるまで、`spin run gen` は上の使用箇所のうち最初に見つけたもので止まり（エラーの名前は、ジョブの `retry_on` か `discard_on` にあるときだけ）、パッケージを追加するコマンドを表示して、何も書き出しません。
+- `bin/gen.rb` にこの行を加えるまで、`spin run gen` は `app/mailboxes` の Ruby ファイルか、ジョブの `retry_on` か `discard_on` にあるエラーの名前のところで止まり、パッケージを追加するコマンドを表示して、何も書き出しません。`require` だけなら止まりませんが、ビルドにはパッケージが必要です。
 - `gen/app.rb` では、`app/mailboxes` の行が `app/controllers` の行の前ではなく後に来るようになりました。`gen/mailboxes.rb` は変わりません。コントローラーがメールボックスを名指しできるのはメソッドの中だけで、クラス本体では名指しできなくなりました。
 - メールの受信をやめるときは、`app/mailboxes` とそのテスト、上に挙げたほかの使用箇所を削除して、`spin run gen` を実行します。`gen/mailboxes.rb` は、`bin/gen.rb` にもう行がなくても削除されます。`bin/gen.rb` の行は、パッケージより先に取り除きます。テーブルと生のメッセージは、あなたが削除するまでデータベースに残ります。
 

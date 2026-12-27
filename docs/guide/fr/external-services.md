@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 692ed0b68e116ac13a2cc81cc6cad6ae31f4d4ceb745703bdd8342da756fc48d
+source_sha256: 70327b1342ce050f9cafa30b35041171f4a7d3905ab926d31fb84df7b165957d
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -1047,12 +1047,10 @@ Mailbox de Rails se lit telle quelle.
 
 Pour lire un message qui arrive à l’application par une autre voie, requérez
 `cybertrain/inbound_mail` et appelez `Cybertrain::InboundMail.parse(bytes)`. Il
-faut là aussi le paquet et la ligne de `bin/gen.rb`.
+faut là aussi le paquet, mais pas la ligne de `bin/gen.rb`.
 
 Sans cette ligne, gen s’arrête, et n’écrit rien, sur un fichier Ruby de
-`app/mailboxes`, sur un `require` de `cybertrain/mailbox` ou de
-`cybertrain/inbound_mail`, et sur une tâche dont le `retry_on` ou le
-`discard_on` nomme `Cybertrain::InboundMail::TooLarge` ou
+`app/mailboxes` et sur une tâche dont le `retry_on` ou le `discard_on` nomme `Cybertrain::InboundMail::TooLarge` ou
 `Cybertrain::Mailbox::RoutingError`. Le message contient la commande qui ajoute
 le paquet&nbsp;:
 

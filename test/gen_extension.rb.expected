@@ -280,13 +280,25 @@ app/jobs/note_job.rb: Cybertrain::InboundMail::TooLarge needs require "cybertrai
 app/jobs/note_job.rb: Cybertrain::Mailbox::RoutingError needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
 app/jobs/note_job.rb: Cybertrain::Mailbox::RoutingError needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
 ok   a job that names an error of the package in its policies is refused
-lib/letters.rb: require "cybertrain/inbound_mail" needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
-lib/letters.rb: require "cybertrain/inbound_mail" needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
-app/models/letter.rb: require "cybertrain/mailbox" needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
-app/models/letter.rb: require "cybertrain/mailbox" needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
-lib/tasks/letters.rake: require "cybertrain/inbound_mail/jis_table" needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
-lib/tasks/letters.rake: require "cybertrain/inbound_mail/jis_table" needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
-ok   a require of the package's files is refused, in a task too
+removed gen/mailboxes.rb
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/mailers.rb
+identical gen/concerns/controllers/concerns/stamped.rb
+identical gen/tasks/notes.rb
+identical gen/note.rb
+identical gen/models/note.rb
+identical gen/console.rb
+identical gen/public.rb
+identical gen/app.rb
+ok   a require of the package's parser alone, and an editor's lock that links to nothing, need no extension
 stale: gen/mailboxes.rb
 stale: gen/jobs.rb
 stale: gen/app.rb
@@ -343,5 +355,5 @@ identical gen/models/note.rb
 identical gen/console.rb
 identical gen/public.rb
 wrote gen/app.rb
-ok   with an extension called mailbox registered, mailboxes, the errors and the requires are accepted
-24 tests, 148 assertions, 0 failures
+ok   with an extension called mailbox registered, mailboxes and the errors are accepted
+24 tests, 136 assertions, 0 failures

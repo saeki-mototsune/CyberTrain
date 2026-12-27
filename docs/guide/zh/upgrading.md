@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: baad0acc412e05f7c6662d5db035a2c60e4ff6815b5126f33a990edc834ce393
+source_sha256: 8e7b3e1fdeba23a781a4e96148add5273164ba3d1f02f8184e2326dffc662e49
 ---
 # 升级
 
@@ -230,7 +230,7 @@ require "cybertrain/generator/mailbox"
 
 <!-- list: points -->
 - `bin/<app>.rb` 和 `bin/db.rb` 不需要新的行：和以前一样，由 `gen/app.rb` require `cybertrain/mailbox`。
-- 在 `bin/gen.rb` 有这一行之前，`spin run gen` 会在上述使用中最先找到的一处停止（错误名称只有写在作业的 `retry_on` 或 `discard_on` 中时才算），打印添加软件包的命令，并且什么都不写。
+- 在 `bin/gen.rb` 有这一行之前，`spin run gen` 遇到 `app/mailboxes` 中的 Ruby 文件，或作业的 `retry_on` 或 `discard_on` 中的错误名称时会停止，打印添加软件包的命令，并且什么都不写。只有 `require` 时不会停止，但构建需要该软件包。
 - 在 `gen/app.rb` 中，`app/mailboxes` 的行现在排在 `app/controllers` 的行之后，而不是之前。`gen/mailboxes.rb` 与以前相同。控制器可以在方法中引用 mailbox，但不能再在类体中引用。
 - 要停止接收邮件，请删除 `app/mailboxes` 及其测试和上述其他使用，然后运行 `spin run gen`，它会删除 `gen/mailboxes.rb`，即使 `bin/gen.rb` 中已没有那一行。`bin/gen.rb` 中的那一行要先于软件包去掉。数据表和原始邮件会留在数据库中，直到你把它们删除。
 

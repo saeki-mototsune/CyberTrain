@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 692ed0b68e116ac13a2cc81cc6cad6ae31f4d4ceb745703bdd8342da756fc48d
+source_sha256: 70327b1342ce050f9cafa30b35041171f4a7d3905ab926d31fb84df7b165957d
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -451,9 +451,9 @@ assert inbound.delivered?
 - `receive_inbound_email_from_mail` 和 `receive_inbound_email_from_source` 在测试中立即保存并路由一封邮件，与 Rails 的辅助方法在执行作业后的效果相同。
 - （暂）不提供：按 lambda 或方法名路由，SendGrid、Mailgun、Mandrill 和 Postmark 的 ingress，incineration（行和原始邮件会一直保留到被删除；`inbound_email.destroy` 删除一条），around_processing，以及 conductor 页面。
 
-要读取通过其他途径到达应用的邮件，请 require `cybertrain/inbound_mail` 并调用 `Cybertrain::InboundMail.parse(bytes)`。这同样需要软件包和 `bin/gen.rb` 中的那一行。
+要读取通过其他途径到达应用的邮件，请 require `cybertrain/inbound_mail` 并调用 `Cybertrain::InboundMail.parse(bytes)`。这同样需要软件包，但不需要 `bin/gen.rb` 中的那一行。
 
-没有那一行时，gen 遇到以下情况会停止，并且什么都不写：`app/mailboxes` 中有 Ruby 文件；有对 `cybertrain/mailbox` 或 `cybertrain/inbound_mail` 的 `require`；作业的 `retry_on` 或 `discard_on` 引用了 `Cybertrain::InboundMail::TooLarge` 或 `Cybertrain::Mailbox::RoutingError`。提示中带有添加软件包的命令：
+没有那一行时，gen 遇到以下情况会停止，并且什么都不写：`app/mailboxes` 中有 Ruby 文件；作业的 `retry_on` 或 `discard_on` 引用了 `Cybertrain::InboundMail::TooLarge` 或 `Cybertrain::Mailbox::RoutingError`。提示中带有添加软件包的命令：
 
 ```text
 app/mailboxes: needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)

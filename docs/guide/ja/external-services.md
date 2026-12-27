@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 692ed0b68e116ac13a2cc81cc6cad6ae31f4d4ceb745703bdd8342da756fc48d
+source_sha256: 70327b1342ce050f9cafa30b35041171f4a7d3905ab926d31fb84df7b165957d
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -451,9 +451,9 @@ Action Mailbox の流れです。Rails のテーブル `action_mailbox_inbound_e
 - `receive_inbound_email_from_mail` と `receive_inbound_email_from_source` は、Rails のヘルパーがジョブを実行したときと同じく、テストの中でメッセージをすぐ保存してルーティングします。
 - (まだ)提供しないもの：lambda やメソッド名によるルーティング、SendGrid、Mailgun、Mandrill、Postmark の ingress、incineration(行と生のメッセージは削除するまで残ります。`inbound_email.destroy` で一件削除します)、around_processing、conductor のページ。
 
-別の経路でアプリケーションに届いたメッセージを読むには、`cybertrain/inbound_mail` を require して `Cybertrain::InboundMail.parse(bytes)` を呼びます。これにもパッケージと `bin/gen.rb` の行が必要です。
+別の経路でアプリケーションに届いたメッセージを読むには、`cybertrain/inbound_mail` を require して `Cybertrain::InboundMail.parse(bytes)` を呼びます。これにもパッケージが必要ですが、`bin/gen.rb` の行は要りません。
 
-その行がないと、`app/mailboxes` の Ruby ファイル、`cybertrain/mailbox` か `cybertrain/inbound_mail` の `require`、`retry_on` か `discard_on` が `Cybertrain::InboundMail::TooLarge` か `Cybertrain::Mailbox::RoutingError` を名指しするジョブのところで gen が止まり、何も書き出しません。メッセージには、パッケージを追加するコマンドが入っています：
+その行がないと、`app/mailboxes` の Ruby ファイルと、`retry_on` か `discard_on` が `Cybertrain::InboundMail::TooLarge` か `Cybertrain::Mailbox::RoutingError` を名指しするジョブのところで gen が止まり、何も書き出しません。メッセージには、パッケージを追加するコマンドが入っています：
 
 ```text
 app/mailboxes: needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)

@@ -409,9 +409,10 @@ require "cybertrain/generator/mailbox"
 <!-- list: points -->
 - `bin/<app>.rb` and `bin/db.rb` need no new line: `gen/app.rb` requires
   `cybertrain/mailbox`, as before.
-- Until `bin/gen.rb` has the line, `spin run gen` stops at the first of these
-  uses (at an error's name only in a job's `retry_on` or `discard_on`), prints
-  the command that adds the package, and writes nothing.
+- Until `bin/gen.rb` has the line, `spin run gen` stops at a Ruby file in
+  `app/mailboxes`, or at an error's name in a job's `retry_on` or `discard_on`,
+  prints the command that adds the package, and writes nothing. A `require`
+  alone does not stop it, but needs the package to build.
 - In `gen/app.rb` the lines of `app/mailboxes` now come after those of
   `app/controllers`, not before them. `gen/mailboxes.rb` is what it was. A
   controller can name a mailbox in its methods, but no longer in the class body.

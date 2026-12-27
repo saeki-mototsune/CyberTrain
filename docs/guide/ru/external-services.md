@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 692ed0b68e116ac13a2cc81cc6cad6ae31f4d4ceb745703bdd8342da756fc48d
+source_sha256: 70327b1342ce050f9cafa30b35041171f4a7d3905ab926d31fb84df7b165957d
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -1004,11 +1004,10 @@ assert inbound.delivered?
 
 Чтобы прочитать письмо, которое попало в приложение другим путём, подключите
 `cybertrain/inbound_mail` и вызовите `Cybertrain::InboundMail.parse(bytes)`. Для
-этого тоже нужны пакет и строка в `bin/gen.rb`.
+этого тоже нужен пакет, но не строка в `bin/gen.rb`.
 
 Без этой строки gen останавливается и ничего не записывает, если находит файл
-Ruby в `app/mailboxes`, `require` файла `cybertrain/mailbox` или
-`cybertrain/inbound_mail` либо задачу, чей `retry_on` или `discard_on` называет
+Ruby в `app/mailboxes` или задачу, чей `retry_on` или `discard_on` называет
 `Cybertrain::InboundMail::TooLarge` или `Cybertrain::Mailbox::RoutingError`. В
 сообщении есть команда, которая добавляет пакет:
 

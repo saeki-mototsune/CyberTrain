@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: baad0acc412e05f7c6662d5db035a2c60e4ff6815b5126f33a990edc834ce393
+source_sha256: 8e7b3e1fdeba23a781a4e96148add5273164ba3d1f02f8184e2326dffc662e49
 ---
 # Mise à jour
 
@@ -254,7 +254,7 @@ require "cybertrain/generator/mailbox"
 
 <!-- list: points -->
 - `bin/<app>.rb` et `bin/db.rb` n’ont pas besoin d’une nouvelle ligne&nbsp;: `gen/app.rb` requiert `cybertrain/mailbox`, comme avant.
-- Tant que `bin/gen.rb` n’a pas la ligne, `spin run gen` s’arrête sur la première de ces utilisations (sur le nom d’une erreur, seulement dans le `retry_on` ou le `discard_on` d’un job), affiche la commande qui ajoute le paquet et n’écrit rien.
+- Tant que `bin/gen.rb` n’a pas la ligne, `spin run gen` s’arrête sur un fichier Ruby de `app/mailboxes`, ou sur le nom d’une erreur dans le `retry_on` ou le `discard_on` d’un job, affiche la commande qui ajoute le paquet et n’écrit rien. Un `require` seul ne l’arrête pas, mais le paquet est nécessaire pour compiler.
 - Dans `gen/app.rb`, les lignes de `app/mailboxes` viennent maintenant après celles de `app/controllers`, et non avant. `gen/mailboxes.rb` est le même qu’avant. Un contrôleur peut nommer une mailbox dans ses méthodes, mais plus dans le corps de la classe.
 - Pour ne plus recevoir d’e-mails, supprimez `app/mailboxes` avec ses tests et les autres utilisations ci-dessus, puis lancez `spin run gen`, qui supprime `gen/mailboxes.rb`, même quand `bin/gen.rb` n’a plus la ligne. Retirez cette ligne avant le paquet. La table et les messages bruts restent dans la base de données jusqu’à ce que vous les supprimiez.
 

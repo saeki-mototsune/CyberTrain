@@ -971,11 +971,10 @@ Rails' Action Mailbox wrote is read as it is:
 
 To read a message that reaches the application another way, `require
 "cybertrain/inbound_mail"` and call `Cybertrain::InboundMail.parse(bytes)`. It
-needs the package and the line in `bin/gen.rb` too.
+needs the package too, but not the line in `bin/gen.rb`.
 
 Without that line gen stops, and writes nothing, at a Ruby file in
-`app/mailboxes`, at a `require` of `cybertrain/mailbox` or
-`cybertrain/inbound_mail`, and at a job whose `retry_on` or `discard_on` names
+`app/mailboxes` and at a job whose `retry_on` or `discard_on` names
 `Cybertrain::InboundMail::TooLarge` or `Cybertrain::Mailbox::RoutingError`. The
 message has the command that adds the package:
 
