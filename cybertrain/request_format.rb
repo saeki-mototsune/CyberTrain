@@ -19,6 +19,7 @@
 # under Spinel, the same C type with or without nil: spikes/NOTES.md rule
 # 109).
 require "cybertrain/http/request"
+require "cybertrain/mime_type"
 
 module Cybertrain
   class Request
@@ -40,19 +41,30 @@ module Cybertrain
       @format_known = false
     end
 
-    # The format the client asked for, as a Symbol: the extension's
-    # registered name ({Request.format_for_extension}: `:json` for
-    # `/articles/3.json`, `:unknown` for one that is not registered), else
-    # from `Accept`, read in order: `:turbo_stream` when it lists
-    # `text/vnd.turbo-stream.html`, `:json` when it lists
-    # `application/json` and not `text/html` before it, else `:html` (also
-    # for `*/*` and no `Accept` at all). An entry with `q=0` is ignored;
-    # other q-values do not reorder the list.
+    # The format the client asked for: the extension's registered one
+    # ({Request.format_for_extension}: `:json` for `/articles/3.json`,
+    # `:unknown` for one that is not registered), else from `Accept`, read in
+    # order: `:turbo_stream` when it lists `text/vnd.turbo-stream.html`,
+    # `:json` when it lists `application/json` and not `text/html` before
+    # it, else `:html` (also for `*/*` and no `Accept` at all). An entry with
+    # `q=0` is ignored; other q-values do not reorder the list.
+    #
+    # The answer is an object, as Rails': it compares with a Symbol, and its
+    # text is the MIME type. `case request.format when :json` matches
+    # nothing, in Rails too: write `case request.format.to_sym`.
     # @example
-    #   request.format   # => :json for GET /articles/3.json
-    # @return [Symbol]
+    #   request.format.json?       # => true for GET /articles/3.json
+    #   request.format == :json    # => true
+    #   request.format.to_sym      # => :json
+    #   request.format.to_s        # => "application/json"
+    # @return [MimeType]
     # @api public
-    def format
+    def format = MimeType.of_symbol(format_symbol__request)
+
+    # {#format} as a Symbol, what the framework reads.
+    # @return [Symbol]
+    # @api private
+    def format_symbol__request
       return @format_symbol if @format_known
 
       ext = format_extension
@@ -64,6 +76,70 @@ module Cybertrain
       @format_symbol = found
       @format_known = true
       found
+    end
+
+    # The text of what {#format=} is given.
+    def self.format_name(value)
+      case value
+      when MimeType then value.to_sym.name
+      when Symbol then value.name
+      else value.to_s
+      end
+    end
+
+    # The formats the client takes, {#format} first, then the registered ones
+    # of `Accept` in its order (q-values do not reorder them; `q=0` refuses
+    # one). The extension's alone when the path has one.
+    # @return [Array<MimeType>]
+    # @api public
+    def formats
+      list = [format]
+      return list unless format_extension.empty?
+
+      text = header("Accept").to_s
+      text.split(",").each do |entry|
+        parts = entry.split(";")
+        next if parts.empty? || Request.entry_quality(parts) == 0
+
+        symbol = MimeType.symbol_of(parts[0].to_s.strip.downcase)
+        next if symbol == :unknown || list.any? { |known| known.to_sym == symbol }
+
+        list << MimeType.of_symbol(symbol)
+      end
+      list
+    end
+
+    # The body's media type as a format, nil without a Content-Type.
+    # @example
+    #   request.content_mime_type == :json
+    # @return [MimeType, nil]
+    # @api public
+    def content_mime_type
+      type = content_type
+      type.empty? ? nil : MimeType.of_string(type)
+    end
+
+    # The body's media type without its parameters, nil without a
+    # Content-Type ({#content_type} answers `""`).
+    # @return [String, nil]
+    # @api public
+    def media_type
+      type = content_type
+      type.empty? ? nil : MimeType.of_string(type).to_s
+    end
+
+    # Rails' template variants (`show.html+phone.erb`) do not exist here, and
+    # an action that asked for one would render the ordinary template.
+    # @raise [ArgumentError] always
+    # @api public
+    def variant = Request.refuse_variants
+
+    def variant=(_value)
+      Request.refuse_variants
+    end
+
+    def self.refuse_variants
+      raise ArgumentError, "request variants are not supported: choose the template with render, or send another format"
     end
 
     # The format an `Accept` header names (see {#format}).

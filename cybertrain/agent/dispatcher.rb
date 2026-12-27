@@ -404,8 +404,8 @@ module Cybertrain
 
       def new_context(verb, path, body, grant, tool_name, outer)
         headers = Result.no_headers
-        outer.headers.each_key do |name|
-          headers[name] = outer.headers[name].to_s unless DROPPED_REQUEST_HEADERS.include?(name.downcase)
+        outer.headers.each do |name, value|
+          headers[name] = value unless DROPPED_REQUEST_HEADERS.include?(name.downcase)
         end
         headers["accept"] = ACCEPT
         headers["content-type"] = "application/json" unless body.empty?
@@ -744,7 +744,8 @@ module Cybertrain
 
       # Whether some GET route takes the path, a browser's page included.
       def readable?(ctx, path)
-        request = Request.new("GET", path, ctx.request.headers, "", ctx.request.remote_addr, ctx.request.http_version)
+        asked = ctx.request
+        request = Request.new("GET", path, asked.headers.to_h, "", asked.remote_addr, asked.http_version)
         probe = Context.new(request)
         probe.session = ctx.session
         probe.flash = ctx.flash

@@ -19,34 +19,34 @@ def req_with_accept(accept)
 end
 
 test "Accept decides the format when there is no extension" do
-  assert_equal :html, req_with_accept("").format
-  assert_equal :html, request_with({}).format
-  assert_equal :html, req_with_accept("*/*").format
-  assert_equal :turbo_stream, req_with_accept("text/vnd.turbo-stream.html, text/html, application/xhtml+xml").format
-  assert_equal :json, req_with_accept("application/json").format
-  assert_equal :json, req_with_accept("application/json, */*").format
-  assert_equal :html, req_with_accept("text/html, application/json").format
-  assert_equal :json, req_with_accept("Application/JSON; charset=utf-8").format
+  assert_equal :html, req_with_accept("").format.to_sym
+  assert_equal :html, request_with({}).format.to_sym
+  assert_equal :html, req_with_accept("*/*").format.to_sym
+  assert_equal :turbo_stream, req_with_accept("text/vnd.turbo-stream.html, text/html, application/xhtml+xml").format.to_sym
+  assert_equal :json, req_with_accept("application/json").format.to_sym
+  assert_equal :json, req_with_accept("application/json, */*").format.to_sym
+  assert_equal :html, req_with_accept("text/html, application/json").format.to_sym
+  assert_equal :json, req_with_accept("Application/JSON; charset=utf-8").format.to_sym
 end
 
 test "Accept with q-values and wildcards" do
-  assert_equal :html, req_with_accept("text/html;q=0.9, application/json").format
-  assert_equal :html, req_with_accept("application/json;q=0, text/html").format
-  assert_equal :html, req_with_accept("application/json;q=0").format
-  assert_equal :json, req_with_accept("text/*, application/json;q=0.1").format   # text/* is not text/html
-  assert_equal :html, req_with_accept("text/vnd.turbo-stream.html; q=0.000, text/html").format
-  assert_equal :json, req_with_accept("text/html;q=0.0, application/json").format
+  assert_equal :html, req_with_accept("text/html;q=0.9, application/json").format.to_sym
+  assert_equal :html, req_with_accept("application/json;q=0, text/html").format.to_sym
+  assert_equal :html, req_with_accept("application/json;q=0").format.to_sym
+  assert_equal :json, req_with_accept("text/*, application/json;q=0.1").format.to_sym   # text/* is not text/html
+  assert_equal :html, req_with_accept("text/vnd.turbo-stream.html; q=0.000, text/html").format.to_sym
+  assert_equal :json, req_with_accept("text/html;q=0.0, application/json").format.to_sym
 end
 
 test "the extension wins over Accept, and setting it again forgets the memo" do
   req = req_with_accept("application/json")
   assert_equal "", req.format_extension
-  assert_equal :json, req.format
+  assert_equal :json, req.format.to_sym
   req.format_extension = "csv"
   assert_equal "csv", req.format_extension
-  assert_equal :csv, req.format
+  assert_equal :csv, req.format.to_sym
   req.format_extension = "v2"
-  assert_equal :unknown, req.format
+  assert_equal :unknown, req.format.to_sym
 end
 
 test "extensions map to Rails' registered formats" do

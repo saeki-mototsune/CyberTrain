@@ -16,6 +16,6 @@ class PagesController < ApplicationController
 
   # get "/files/:name", format: false: the dot stays in the segment.
   def file
-    render plain: "file #{params[:name]} #{request.format}"
+    render plain: "file #{params[:name]} #{request.format.to_sym}"
   end
 end

@@ -141,7 +141,7 @@ module Cybertrain
     # that is not registered, or an Accept header that cannot be read
     # (invalid UTF-8), which must not fail a request already answered.
     def format_name(request)
-      name = request.format.to_s
+      name = request.format_symbol__request.name
       name == "unknown" ? "" : name
     rescue StandardError
       ""

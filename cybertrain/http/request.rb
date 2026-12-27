@@ -6,7 +6,8 @@
 # Request.format_for_extension, Request.mime_type), as it did before the
 # layer moved. That file requires this one back: whichever loads first,
 # the alias below is defined before request_format reopens the class
-# through it.
+# through it. request_headers and request_address add Rails' readers, so that
+# #headers answers one type in every program.
 require "spinel-http/request"
 require "cybertrain/http/query"
 require "cybertrain/http/header_name"
@@ -23,3 +24,5 @@ module Cybertrain
 end
 
 require "cybertrain/request_format"
+require "cybertrain/request_headers"
+require "cybertrain/request_address"

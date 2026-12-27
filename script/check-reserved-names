@@ -269,7 +269,7 @@ fixtures_missing = fixture_taken - Cybertrain::Gen::FixtureScan::TAKEN_NAMES
 NAME_HOMES = {
   # dev/state_file.rb's is Dev::StateFile.format (the state file's text, a
   # String, as Console::Printer.format's), a module function called on its
-  # module; compiled beside Request#format (a Symbol) in test/main.rb.
+  # module; compiled beside Request#format (a MimeType) in test/main.rb.
   "format" => %w[cybertrain/console/printer.rb cybertrain/request_format.rb cybertrain/dev/state_file.rb],
   "expect" => %w[cybertrain/mailer.rb cybertrain/params.rb],
   # TypedRelation's `select(*names)`, which every generated Relation
@@ -283,7 +283,9 @@ NAME_HOMES = {
   # PermittedParams' select, update and replace answer itself or a copy, as
   # Hash's do (a Rails controller's permitted parameters are one);
   # test/params_rails.rb compiles them beside Relation's and Model's.
-  "select" => %w[cybertrain/relation/typed.rb cybertrain/test/system.rb cybertrain/permitted_params.rb],
+  # RequestHeaders' select is a Hash's too.
+  "select" => %w[cybertrain/relation/typed.rb cybertrain/test/system.rb cybertrain/permitted_params.rb
+                 cybertrain/request_headers.rb],
   # cli/templates.rb's is `def self.layout` (the generated layout's text);
   # active_support.rb's, like the other declarations below, is the no-op
   # that lets a concern's never-run `included` block compile
@@ -312,7 +314,9 @@ NAME_HOMES = {
   # variable); a fourth definer needs a reason here. The fourth is
   # ActionDispatch::IntegrationTest#cookies (phase 5a), the test's client's
   # jar, the same Hash as Test::Client#cookies.
-  "cookies" => %w[cybertrain/controller.rb spinel-http/response.rb cybertrain/test/client.rb cybertrain/test/integration.rb],
+  # Request#cookies (D266) is the request's cookies, a Hash as the clients'.
+  "cookies" => %w[cybertrain/controller.rb spinel-http/response.rb cybertrain/test/client.rb cybertrain/test/integration.rb
+                  cybertrain/request_context.rb],
   "signed" => %w[cybertrain/cookie_jar.rb],
   # model_scan.rb's is ModelInfo's `attr_reader ... :encrypted` (the
   # encrypts attributes, an Array<String>), gen-only: a ModelInfo and a
@@ -449,7 +453,7 @@ NAME_HOMES = {
   # ever called on a BuildStatus; compiled beside Model#update in
   # examples/blog (its controllers update records, its server role builds
   # the status).
-  "update" => %w[cybertrain/model.rb cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb cybertrain/cli/templates.rb
+  "update" => %w[cybertrain/model.rb cybertrain/session.rb cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb cybertrain/cli/templates.rb
                  cybertrain/cli/authentication.rb cybertrain/dev/build_status.rb cybertrain/permitted_params.rb],
   "replace" => %w[cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb cybertrain/permitted_params.rb],
   "append" => %w[cybertrain/turbo.rb cybertrain/turbo_stream_renderer.rb],
@@ -558,7 +562,8 @@ NAME_HOMES = {
   "put" => %w[cybertrain/generator/routes_dsl.rb cybertrain/test/client.rb cybertrain/router.rb cybertrain/test/integration.rb],
   "delete" => %w[cybertrain/params.rb cybertrain/permitted_params.rb cybertrain/generator/routes_dsl.rb
                  cybertrain/session.rb cybertrain/test/client.rb cybertrain/blob_store.rb cybertrain/cookie_jar.rb
-                 cybertrain/cache.rb cybertrain/router.rb cybertrain/test/integration.rb cybertrain/relation/typed.rb],
+                 cybertrain/cache.rb cybertrain/router.rb cybertrain/test/integration.rb cybertrain/relation/typed.rb
+                 cybertrain/request_headers.rb],
   "head" => %w[cybertrain/controller.rb cybertrain/test/integration.rb],
   # Phase 5b (logs and error reporting): each name was compiled beside its
   # namesakes in one program with the whole framework on 2026-11-13

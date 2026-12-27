@@ -3,6 +3,7 @@ require "fileutils"
 require "cybertrain/test"
 require "cybertrain/generator/permit_scan"
 require "cybertrain/generator/expect_scan"
+require "cybertrain/generator/answer_scan"
 require_relative "support/file_tree"
 
 # What gen reads of an action's strong parameters (Gen::PermitScan): each
@@ -139,6 +140,32 @@ test "ExpectScan reads the concerns and the other code of app/" do
     msg = e.message
   end
   assert_equal "#{app}/controllers/concerns/pins.rb:2: expect(:pin) answers the value now: delete [\"pin\"]", msg
+end
+
+# What AnswerScan says of one line of a controller, "" when nothing.
+def answer_refusal(line)
+  Cybertrain::Gen::AnswerScan.check_source("app/controllers/x.rb", "class X\n  def show\n    #{line}\n  end\nend\n")
+  ""
+rescue ArgumentError => e
+  e.message
+end
+
+test "a request.format read as the Symbol it was is refused (D266)" do
+  at = "app/controllers/x.rb:3: request.format is an object now, and"
+  matched = "#{at} no `when :json` matches it: write case request.format.to_sym"
+  assert_equal matched, answer_refusal("case request.format")
+  assert_equal matched, answer_refusal("x = case request.format # which")
+  assert_equal matched, answer_refusal("case request.format when :json then 1 end")
+  turned = "#{at} no Symbol on the left equals it: write request.format == :json"
+  assert_equal turned, answer_refusal("return if :json == request.format")
+  assert_equal turned, answer_refusal("x = 1 unless :html != request.format && y")
+  listed = "#{at} no list of Symbols includes it: write request.format.to_sym there"
+  assert_equal listed, answer_refusal("head :ok if [:json, :xml].include?(request.format)")
+  ["case request.format.to_sym", "case request.format&.symbol", "request.format == :json", "request.format.json?",
+   "[:json].include?(request.format.to_sym)", "x = :json == request.format.to_sym", "case request.format_extension",
+   "# case request.format", "x = \"case request.format\""].each do |line|
+    assert_equal "", answer_refusal(line)
+  end
 end
 
 test "require, expect and permit alone are read, with lists and nested levels" do

@@ -117,7 +117,7 @@ end
 class NotesController < Cybertrain::Controller
   def show
     @id = params[:id].to_s
-    response.set_header("X-Seen", "#{params[:id]} #{request.format}")
+    response.set_header("X-Seen", "#{params[:id]} #{request.format.to_sym}")
   end
 
   def view_assigns

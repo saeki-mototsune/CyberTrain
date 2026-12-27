@@ -1,6 +1,7 @@
 require "json"
 require "cybertrain/context"
 require "cybertrain/request_format"
+require "cybertrain/request_cookies"
 require "cybertrain/html"
 require "cybertrain/http/client_error"
 require "cybertrain/http/uploaded_file"
@@ -1426,10 +1427,7 @@ module Cybertrain
       jar = @ctx.cookie_jar
       return jar unless jar.nil?
 
-      parsed = Cookies.parse(request.cookie_header)
-      built = CookieJar.new(parsed, response, secure: Cybertrain.config.secure_cookies?)
-      @ctx.cookie_jar = built
-      built
+      @ctx.request.cookie_jar
     end
 
     def initialize(ctx)
@@ -1564,7 +1562,7 @@ module Cybertrain
     # the format it matched decides instead of the request's.
     def default_render(action)
       name = Key.string_of(action)
-      wanted = @respond_format == :none ? @request.format : @respond_format
+      wanted = @respond_format == :none ? @request.format_symbol__request : @respond_format
       chosen = Rendering.implicit_format(self.class.name, controller_path, name, wanted, @request)
       if chosen == :none
         head_not_acceptable
@@ -1723,8 +1721,8 @@ module Cybertrain
     def respond_to(&block)
       # Set before the block runs: a matching declaration's block runs
       # inside block.call, and its `render :x` reads it.
-      @respond_format = @request.format
-      collector = FormatCollector.new(@request.format)
+      @respond_format = @request.format_symbol__request
+      collector = FormatCollector.new(@respond_format)
       block.call(collector)
       if collector.matched_format == :none && Rendering.accepts_html?(@request)
         # Nothing ran in the first pass, so running the block again for

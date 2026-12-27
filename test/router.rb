@@ -208,7 +208,7 @@ end
 test "an extension on the last segment is the format" do
   ctx = dispatch(sample_router, "GET", "/posts/3.json")
   assert_equal "show 3", ctx.response.body
-  assert_equal :json, ctx.request.format
+  assert_equal :json, ctx.request.format.to_sym
   assert_equal "json", ctx.request.format_extension
   assert_equal({ "id" => "3" }, ctx.route_params)
   ctx = dispatch(sample_router, "GET", "/posts.json")
@@ -216,10 +216,10 @@ test "an extension on the last segment is the format" do
   assert_equal "json", ctx.request.format_extension
   ctx = dispatch(sample_router, "GET", "/posts/3/edit.html")
   assert_equal "edit 3", ctx.response.body
-  assert_equal :html, ctx.request.format
+  assert_equal :html, ctx.request.format.to_sym
   ctx = dispatch(sample_router, "GET", "/posts/3")
   assert_equal "", ctx.request.format_extension
-  assert_equal :html, ctx.request.format
+  assert_equal :html, ctx.request.format.to_sym
 end
 
 test "a route with format: false keeps the dot" do
@@ -229,14 +229,14 @@ test "a route with format: false keeps the dot" do
   ctx = dispatch(router, "GET", "/files/report.json")
   assert_equal "report.json", ctx.response.body
   assert_equal "", ctx.request.format_extension
-  assert_equal :html, ctx.request.format
+  assert_equal :html, ctx.request.format.to_sym
   assert_equal false, router.routes[0].takes_format
   assert_equal true, sample_router.routes[0].takes_format
 end
 
 test "a dotted segment that is not a registered format" do
   router = Cybertrain::Router.new
-  router.get("/files/:name", "file") { |c| c.response.body = "#{c.params[:name]} #{c.request.format}" }
+  router.get("/files/:name", "file") { |c| c.response.body = "#{c.params[:name]} #{c.request.format.to_sym}" }
   assert_equal "report unknown", dispatch(router, "GET", "/files/report.v2").response.body
   assert_equal 404, dispatch(sample_router, "GET", "/posts/3.json.bak").response.status
   assert_equal 404, dispatch(sample_router, "GET", "/posts/.json").response.status
@@ -250,15 +250,15 @@ end
 
 test "a multibyte segment before the extension" do
   router = Cybertrain::Router.new
-  router.get("/articles/:id") { |c| c.response.body = "#{c.params[:id]} #{c.request.format}" }
-  router.get("/日本") { |c| c.response.body = "literal #{c.request.format}" }
+  router.get("/articles/:id") { |c| c.response.body = "#{c.params[:id]} #{c.request.format.to_sym}" }
+  router.get("/日本") { |c| c.response.body = "literal #{c.request.format.to_sym}" }
   ctx = dispatch(router, "GET", "/articles/%E6%97%A5%E6%9C%AC.json")
   assert_equal "日本 json", ctx.response.body
   assert_equal "json", ctx.request.format_extension
   assert_equal({ "id" => "日本" }, ctx.route_params)
   ctx = dispatch(sample_router, "GET", "/posts/caf%C3%A9.json")
   assert_equal "show café", ctx.response.body
-  assert_equal :json, ctx.request.format
+  assert_equal :json, ctx.request.format.to_sym
   assert_equal "literal csv", dispatch(router, "GET", "/%E6%97%A5%E6%9C%AC.csv").response.body
   assert_equal "日本 html", dispatch(router, "GET", "/articles/%E6%97%A5%E6%9C%AC").response.body
   assert_equal "show café", dispatch(sample_router, "GET", "/posts/café.json").response.body
@@ -270,8 +270,8 @@ end
 
 test "a literal last segment with a dot matches whole first" do
   router = Cybertrain::Router.new
-  router.get("/robots.txt", "robots") { |c| c.response.body = "robots #{c.request.format}" }
-  router.get("/feed", "feed") { |c| c.response.body = "feed #{c.request.format}" }
+  router.get("/robots.txt", "robots") { |c| c.response.body = "robots #{c.request.format.to_sym}" }
+  router.get("/feed", "feed") { |c| c.response.body = "feed #{c.request.format.to_sym}" }
   ctx = dispatch(router, "GET", "/robots.txt")
   assert_equal 200, ctx.response.status
   assert_equal "robots text", ctx.response.body

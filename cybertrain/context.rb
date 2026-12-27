@@ -1,6 +1,7 @@
 require "cybertrain/http/request"
 require "cybertrain/http/response"
 require "cybertrain/params"
+require "cybertrain/request_context"
 require "cybertrain/content_security_policy"
 require "cybertrain/agent_call"
 require "base64"
@@ -58,6 +59,7 @@ module Cybertrain
       @params_error_class = ""
       @params_error_message = ""
       @agent_call = nil
+      request.context__request = self
     end
 
     # This request's CSP nonce: 16 bytes from SecureRandom, strict Base64,
