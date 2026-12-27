@@ -21,7 +21,9 @@ ok   a name asked of a local that holds the value
 ok   a name asked through the method [] itself is a hint, no edit
 ok   a name asked of a method that answers the value
 ok   a method that may answer something else
+ok   the value given whole as a record's attributes, which took the Hash
+ok   silent: a value that the method asks what it is
 ok   what expect answers, asked for what it has
 ok   a permitted name no form sends, when asked for
 ok   a disable comment above each
-26 tests, 139 assertions, 0 failures
+28 tests, 156 assertions, 0 failures

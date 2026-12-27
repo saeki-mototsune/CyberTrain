@@ -336,6 +336,31 @@ test "a method that may answer something else" do
   assert_equal [], on_values(pin_param("params.expect(:pin)", "pin_param[\"pin\"]", "app/controllers/specials_controller.rb" => child))
 end
 
+test "the value given whole as a record's attributes, which took the Hash" do
+  app = list("Article.create(params.expect(:title))\n    #{LIST}")
+  assert_equal ["params.expect(:title) answers the value now, not a Hash of attributes: create raises ArgumentError"], on_values(app).map(&:message)
+  assert_equal "name the column: create(title: params.expect(:title))", on_values(app).first.fixes.first.description
+  ["title = params.expect(:title)\n    Article.first.update(title)", "@article = Article.find(1)\n    @article.assign_attributes(params.expect(:title))",
+   "Article.find_or_create_by(params.expect(:title))", "Article.where(id: 1).find_or_initialize_by(params.expect(:title, :body))",
+   "Article.new(params.expect(:title))", "Article.first.comments.create!(params.expect(:body))"].each do |text|
+    assert_equal [text, ["error"]], [text, on_values(list("#{text}\n    #{LIST}")).map(&:severity)]
+  end
+  assert_equal 1, on_values(pin_param("params.expect(:title)", "Article.create(pin_param).title")).size
+  ["Article.create(title: params.expect(:title))", "Article.create(params.expect(article: [:title]))",
+   "given = params.expect(:title)\n    given = { title: given } if given\n    Article.create(given)",
+   "Article.find(params.expect(:id))", "Token.create(params.expect(:title))"].each do |text|
+    assert_equal [text, []], [text, on_values(list("#{text}\n    #{LIST}"))]
+  end
+end
+
+test "silent: a value that the method asks what it is" do
+  ["pin = params.expect(:pin)\n    logger.info(pin[\"pin\"].to_s) if pin.is_a?(Hash)",
+   "pin = params.expect(:pin)\n    logger.info(pin[\"pin\"].to_s) if Hash === pin",
+   "pin = params.expect(:pin)\n    case pin\n    when Hash then logger.info(pin[\"pin\"].to_s)\n    end"].each do |text|
+    assert_equal [text, []], [text, on_values(list("#{text}\n    #{LIST}"))]
+  end
+end
+
 test "what expect answers, asked for what it has" do
   [
     "logger.info(params.expect(:n)[0].to_s)",

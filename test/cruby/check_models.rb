@@ -309,7 +309,7 @@ test "silent: a value of the request that is an id, a value, a Hash of names, or
     "Article.where(params.permit(:title))", "Article.where(params.expect(article: [:title]))",
     "Article.where(params.require(:article).permit(:title))", "Article.where(params[:a].permit(:title))",
     "Article.update_all(params.expect(article: [:title]))", "Article.update_all(title: params[:title])",
-    "Article.where(params[:q].to_i)", "Article.where(params.expect(:a, :b))",
+    "Article.where(params[:q].to_i)",
     "q = params[:q]\nq = \"title = 'x'\" if q\nArticle.where(q)", "q = params[:q]\nreturn unless QUERIES.include?(q)\nArticle.where(q)",
     "Article.where(params[:q]) if QUERIES.include?(params[:q])", "q = params[:q].to_s\nreturn if q != \"id > 1\"\nArticle.where(q)",
     "q = params[:q]\ncase q\nwhen \"id > 1\" then Article.where(q)\nend", "q = QUERIES[params[:q]]\nArticle.where(q)",
@@ -317,6 +317,52 @@ test "silent: a value of the request that is an id, a value, a Hash of names, or
     "Article.where(params[:q]) if QUERIES[params[:q].to_s]", "q = params[:q]\nreturn if q == \"\" || !QUERIES.include?(q)\nArticle.where(q)",
     "q = params[:q]\ncase q\nwhen nil, \"\" then nil\nwhen \"id > 1\" then Article.where(q)\nend"
   ]).map(&:message)
+end
+
+test "the value of params.expect, which was a Hash of its name before D266, as a query's one condition" do
+  # A column's name says that the line was written for the Hash.
+  found = request_sql(["Article.find_by(params.expect(:title))", "title = params.expect(:title)\nArticle.where(title)",
+                       "Article.where.not(params.expect(:title))", "Article.where(params.expect(:title, :body))"])
+  assert_equal ["error"], found.map(&:severity).uniq
+  assert_equal ["name the column: find_by(title: params.expect(:title))", "name the column: where(title: title)",
+                "name the column: not(title: params.expect(:title))",
+                "take the values apart: title, body = params.expect(:title, :body), then where(title: title, body: body)"],
+               found.map { |each| each.fixes.first.description }
+  assert_equal "where takes the first text of an Array for SQL: the request can write any here", found.last.message
+  found = request_sql(["Article.find_by(params.expect(:q))", "q = params.expect(:q)\nArticle.where(q)", "Article.where(params.expect(:q, :title))",
+                       "Article.where(params.expect(ids: []))", "Article.find_by(params.expect(:title).to_s)",
+                       "Article.find_by(params.expect(:title))\nrescue StandardError\nnil"])
+  assert_equal ["warning"] * 6, found.map(&:severity)
+  assert_equal "where raises for a list of the request, which is no SQL", found[3].message
+  assert_equal [], request_sql(["title = params.expect(:title)\nreturn unless TITLES.include?(title)\nArticle.where(title)",
+                                "Article.exists?(params.expect(:id))", "Article.find(params.expect(:id))"])
+end
+
+test "a value of the request through a method that is nothing but it" do
+  own = ["  private\n", "  def by_title = Article.find_by(title_param)\n  def by_text = Article.where(text_param)\n" \
+                         "  def by_own = Article.where(own_param)\n  def checked = (Article.where(text_param) if TEXTS.include?(text_param))\n" \
+                         "  private\n\n  def title_param = params.expect(:title)\n  def text_param = params[:q].to_s\n" \
+                         "  def own_param = \"id > 1\"\n"]
+  found = CheckApp.of("blog", "app/controllers/articles_controller.rb" => own).report.findings.select { |each| each.rule == "query-request-sql" }
+  assert_equal [["error", "name the column: find_by(title: title_param)"], ["warning", "name the column: where(id: text_param)"]],
+               found.map { |each| [each.severity, each.fixes.first.description] }
+  child = "class SpecialsController < ArticlesController\n  private\n\n  def title_param = { title: \"x\" }\nend\n"
+  app = CheckApp.of("blog", "app/controllers/articles_controller.rb" => own, "app/controllers/specials_controller.rb" => child)
+  assert_equal ["where takes a String for SQL: the request can write any here"],
+               app.report.findings.select { |each| each.rule == "query-request-sql" }.map(&:message)
+end
+
+test "a String of the request is a JOIN clause" do
+  found = request_sql(["Article.joins(params[:j])", "Article.left_outer_joins(:comments, params[:j])", "Article.left_joins(params[:j])",
+                       "Article.merge(joins: params[:j])", "Article.merge(where: { id: 1 }, left_outer_joins: params.fetch(:j))",
+                       "Article.joins(params.expect(:title))"])
+  assert_equal ["joins", "left_outer_joins", "left_joins", "merge(joins:)", "merge(left_outer_joins:)", "joins"]
+    .map { |name| "#{name} takes a String for SQL: the request can write any here" }, found.map(&:message)
+  assert_equal ["warning"], found.map(&:severity).uniq
+  assert_equal ["name the association: joins(:comments)", "name the association: merge(joins: :comments)"],
+               [found[0], found[3]].map { |each| each.fixes.first.description }
+  assert_equal [], request_sql(["Article.joins(:comments)", "Article.merge(where: { id: params[:id] })", "Article.merge(limit: params[:n].to_i)",
+                                "j = params[:j]\nreturn unless JOINS.include?(j)\nArticle.joins(j)"])
 end
 
 test "a comparison with nothing sent allows any other text" do

@@ -4,7 +4,8 @@ module Cybertrain
       module Queries
         # What a controller gives a query straight from its params: a list, or
         # a value that is SQL text when the client sent a String. Followed
-        # through a local variable that is written once.
+        # through a local variable that is written once, and a method that is
+        # nothing but the value.
         #
         # Silent for a value the method compares with something: a list of the
         # texts it allows, say.
@@ -20,12 +21,12 @@ module Cybertrain
           # Those that answer another level.
           LEVELS = %i[[] fetch dig require required nested permit].freeze
 
-          # @param params [ParamsReads]
+          # @param app [App]
           # @param use [Types::Inference::Use]
-          def initialize(params, use)
-            @params = params
+          def initialize(app, use)
+            @params = app.params_reads
+            @answers = ExpectAnswers.new(app)
             @use = use
-            @method = use.call.method
           end
 
           # @param node [Prism::Node] an argument of the call
@@ -33,16 +34,29 @@ module Cybertrain
           #   an Array of its items, :text for a value that may be a String;
           #   nil when it is neither, or was compared
           def kind(node)
-            asked = [node.slice]
-            if node.is_a?(Prism::LocalVariableReadNode)
-              node = @params.written(node.name, @method) or return nil
-              asked << node.slice
-            end
-            found = read(node)
-            found unless found && @params.compared?(asked, @method)
+            given, = @answers.origin(node, @use.call)
+            return nil if given.nil?
+
+            expected = expected(node)
+            found = expected ? several(expected) : read(given)
+            found unless found && @params.compared?([node.slice, given.slice].uniq, @use.call.method)
           end
 
+          # The `params.expect` of bare names, or of a list, that the argument is.
+          # @return [ExpectAnswers::Found, nil]
+          def expected(node) = @answers.of(node, @use.call)
+
+          # What to write instead, of a value that `expected` answers.
+          def named(node, found) = @answers.named(@use.name, node, found)
+
           private
+
+          # `expect(ids: [])` is the request's list, `expect(:a, :b)` an Array.
+          def several(found)
+            return :text if found.kind == :value
+
+            found.filters.size == 1 ? :list : :items
+          end
 
           def read(node)
             return nil unless node.is_a?(Prism::CallNode) && node.block.nil? && !node.receiver.nil?
