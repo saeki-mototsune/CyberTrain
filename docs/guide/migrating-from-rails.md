@@ -463,7 +463,9 @@ end
   few forms it does not take ([The model's file](models.md#the-models-file)).
   Among those are `default_scope`, a scope lambda or `inverse_of:` on an
   association, and an `attribute` with a type of your own. Validators of your
-  own go to `app/validators`, and run after the built-in rules. `where`, `order`, `merge`,
+  own go to `app/validators`, and run after the built-in rules. A rule on an
+  association or a method reads it, as in Rails; one on a name that nothing
+  answers stops gen. `where`, `order`, `merge`,
   the finders and the batches keep their spelling, but for a few forms
   ([Forms that raise](models.md#forms-that-raise)). Queries that return a value
   have a typed form, `pluck_int`, `maximum_int`

@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: d3db28882fc587e1af39abeb16f25dba43a45ff9fb8fd60c1179eb58fa36c4f6
+source_sha256: 2c9e63f8393d72a2715213462433c54c94860e74c7c18875a44fc6b63712b6d6
 ---
 # モデルとデータベース
 
@@ -644,6 +644,7 @@ end
 
 メッセージは Rails のデフォルトで、リクエストのロケールの同梱の辞書から来ます：英語では「can't be blank」、「is too short (minimum is 3 characters)」、「is the wrong length (should be 5 characters)」、「is not included in the list」、「is reserved」、「is invalid」、「is not a number」、「must be an integer」、「must be greater than or equal to 0」、「has already been taken」、日本語では「を入力してください」などです。上限 1 は「1 character」になります。`message:` は行の上でもルールの Hash の中でも、メッセージを置き換えます。`config/locales/` で、すべてのモデルについて、または 1 つのモデルについて置き換えることもできます（[モデルとバリデーションメッセージ](i18n.md#models-and-validation-messages)）。`errors.full_messages` は各属性を `Post.human_attribute_name(:title)`（「Title」。`author_id` は「Author」）で呼び、`:base` のメッセージは単独で書きます。
 
+- ルールは、Rails と同じく、その名前のメソッドが返す値を読みます：カラム、関連付け、添付ファイルやリッチテキスト、`attr_accessor`、ストアのキー、モデルや concern や上のクラスの `def` です。関連付けはレコードがなければ空で、まだ保存していない `belongs_to` のレコードは「ある」と数えます。`length` は `has_many` のレコードを数えます。何も応えない名前では gen が止まります。Rails ではバリデーションのときに `NoMethodError` になります。
 - `presence` は空の値を拒否します：nil、`""`、空白（Unicode のものも）、空の Array や Hash、そして false です。必ず入れる boolean には `inclusion: { in: [true, false] }` と書いてください。
 - `length` は `minimum`、`maximum`、`is`、`in`（または `within`）を取り、メッセージには `too_short`、`too_long`、`wrong_length` を取ります。`minimum`、`is`、`in` では nil は短すぎる値です。通すには `allow_nil: true` を付けてください。
 - `inclusion` と `exclusion` は Array か Range を取ります。Range は数値、String、Date、Time のもので、片方の端が開いていても構いません。
@@ -654,7 +655,7 @@ end
 - `if:`、`unless:`、`on:`、`message:`、`strict:`、`allow_nil:`、`allow_blank:` は、行に書くか、一つのルールの Hash の中に書いてそのルールだけに効かせます。
 - `uniqueness` は、その値を持つ別の行があるかをデータベースに問い合わせます（`case_sensitive: false` なら `LOWER(col) = LOWER(?)`、nil なら `IS NULL`）。`scope:` で範囲を絞ります。暗号化されたカラムには使えません。同時に来た 2 つのリクエストはどちらも通ることがあるので、一意インデックスも付けてください：`add_index "posts", ["title"], unique: true`。
 - `allow_nil:` と `allow_blank:` は、その行のすべてのルール（`presence` も含む）で nil や空の値を飛ばします。`on: :create` か `on: :update` は、新しいレコードか保存済みのレコードのときだけその行を実行します（ほかのコンテキストは後述）。
-- 未知のオプションや種類の違う値は、モデルの読み込み時に `ArgumentError` を出します。`uniqueness: { conditions: }` はありません。uniqueness の `scope:` に書くのはカラムの名前で、関連付けの名前ではありません。
+- 未知のオプションや種類の違う値は、モデルの読み込み時に `ArgumentError` を出します。`uniqueness: { conditions: }` はありません。uniqueness の `scope:` に書くのはカラムか `belongs_to` の名前で、メソッドの名前ではありません。
 
 ### 確認、同意、空であること、比較
 

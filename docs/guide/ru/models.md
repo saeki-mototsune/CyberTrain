@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: d3db28882fc587e1af39abeb16f25dba43a45ff9fb8fd60c1179eb58fa36c4f6
+source_sha256: 2c9e63f8393d72a2715213462433c54c94860e74c7c18875a44fc6b63712b6d6
 ---
 # Модели и база данных
 
@@ -1088,6 +1088,12 @@ integer», «must be greater than or equal to 0», «has already been taken»,
 `Post.human_attribute_name(:title)` («Title»; `author_id` — «Author»), а
 сообщение на `:base` пишет отдельно.
 
+- Правило, как в Rails, читает то, что отвечает метод с этим именем: столбец,
+  ассоциацию, вложение или форматированный текст, `attr_accessor`, ключ store
+  или `def` модели, concern или класса выше. Ассоциация без записи пуста, а ещё
+  не сохранённая запись `belongs_to` считается присутствующей; `length` считает
+  записи `has_many`. На имени, на которое ничего не отвечает, gen
+  останавливается, а Rails выбрасывает `NoMethodError` при валидации.
 - `presence` отклоняет пустое: nil, `""`, пробелы (и из Unicode), пустые Array и
   Hash, а также false. Для boolean, который должен быть задан, пишите
   `inclusion: { in: [true, false] }`.
@@ -1122,7 +1128,7 @@ integer», «must be greater than or equal to 0», «has already been taken»,
   сохранённой записи (другие контексты — ниже).
 - Неизвестная опция или значение не того вида выбрасывает `ArgumentError`
   при загрузке модели. `uniqueness: { conditions: }` нет, а `scope:` у uniqueness
-  называет столбцы, а не ассоциации.
+  называет столбцы или `belongs_to`, а не методы.
 
 ### Подтверждение, согласие, отсутствие и сравнение
 

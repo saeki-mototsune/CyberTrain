@@ -1,5 +1,5 @@
 ---
-source_sha256: 02080694cfd486f9e4ff2bb618a0d2fb346e2c4b006b7833158df0c58998408b
+source_sha256: 1653816b3f6ac5304e630e07998a0733b2eab92f50270b07be45f568f7a140a8
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -82,7 +82,7 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `form-unknown-field` | avertissement | un champ pour un attribut que l’enregistrement du formulaire n’a pas |
 | `params-unassignable` | avertissement | un paramètre permis pour lequel l’enregistrement n’a pas d’attribut |
 | `params-never-sent` | avertissement, inactive | un paramètre permis qu’aucun formulaire n’envoie |
-| `validates-unknown-attribute` | avertissement | la validation de quelque chose qui n’est pas un attribut du modèle |
+| `validates-unknown-attribute` | avertissement | la validation de quelque chose que le modèle n’a pas |
 | `callback-unknown-action` | avertissement | un `only:` ou un `except:` qui ne nomme aucune action du contrôleur |
 | `callback-declared-again` | avertissement | un callback déclaré deux fois dans une classe, dont la seconde ligne perd une action que la première avait |
 | `callback-after-order` | avertissement | deux `after_action` d’une classe qui utilisent la même valeur, et dépendent donc de l’exécution qui commence par le dernier déclaré |
@@ -271,7 +271,7 @@ La vérification sait par `model:` ou `url:` à quelles actions un formulaire es
 ### Des noms sans effet
 
 ```ruby app/models/article.rb
-validates :titel, presence: true
+validates :title, uniqueness: { scope: :autor_id }
 ```
 
 ```ruby app/controllers/articles_controller.rb
@@ -284,13 +284,13 @@ before_action :set_article, only: [:show, :edit, :updat]
 ```
 
 ```text sortie — cybertrain check
-Article has no attribute "titel": validates reads nil for it [validates-unknown-attribute]
+Article has no column "autor_id": validates cannot read it [validates-unknown-attribute]
 only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
 nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-Une validation ne lit que les colonnes, les alias et les attributs déclarés&nbsp;: celle d’une association ou d’une méthode échoue donc pour chaque enregistrement. `validates :author, presence: true` en est une, et un `belongs_to` vérifie lui-même son enregistrement. Un concern ou une classe parente peut nommer n’importe laquelle des sept actions d’une ressource, quelles que soient celles du contrôleur. Une variable d’instance est tenue pour donnée dès qu’un contrôleur qui rend le template l’affecte, dans une action, un callback ou un concern.
+Le `scope:` d’une unicité nomme une colonne ou un `belongs_to`. La validation elle-même lit tout ce qui répond au nom, une association et une méthode comprises, et gen s’arrête à un nom auquel rien ne répond (`gen-refused`). Un concern ou une classe parente peut nommer n’importe laquelle des sept actions d’une ressource, quelles que soient celles du contrôleur. Une variable d’instance est tenue pour donnée dès qu’un contrôleur qui rend le template l’affecte, dans une action, un callback ou un concern.
 
 ### Fichiers générés
 
