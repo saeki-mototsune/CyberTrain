@@ -289,6 +289,11 @@ test "an exception class above the extend line does not hide a controllers' conc
          "before_action :x\n  end\n\n  def x = nil\nend\n"
   root = scratch_app({ "application_controller.rb" => SCRATCH_APP_CONTROLLER, "gate.rb" => gate })
   assert_equal ["Gate"], Cybertrain::Gen::ConcernScan.scan_dir("#{root}/app/controllers").map { |c| c.concern_name }
+  root = scratch_app({ "application_controller.rb" => SCRATCH_APP_CONTROLLER,
+                       "admin/gate.rb" => "module Admin\n  class Err < StandardError; end\n\n#{gate.gsub(/^(?=.)/, "  ")}end\n",
+                       "posts_controller.rb" => "class PostsController < ApplicationController\n  include Admin::Gate\nend\n" })
+  assert_includes Cybertrain::Gen::Runner.concerns_source(root), "  # Admin::Gate"
+  assert_includes Cybertrain::Gen::Runner.concerns_source(root), "  before_action :x"
   # Without the line the message says what a module needs.
   root = scratch_app({ "application_controller.rb" => SCRATCH_APP_CONTROLLER,
                        "gate.rb" => "module Gate\n  class Refused < StandardError; end\n\n  before_action :x\nend\n" })

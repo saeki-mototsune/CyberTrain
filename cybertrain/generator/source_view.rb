@@ -338,10 +338,12 @@ module Cybertrain
         false
       end
 
-      def self.outside_text(name)
-        "gen reads #{name} in a class body only, and reads this line as outside one: a class ends at the first " \
-          "`end` at the indentation of its `class` line (or left of it), so indent the body. " \
-          "In a module, it is a concern's: write `extend ActiveSupport::Concern` and `included do` around it"
+      def self.outside_text(view, name)
+        text = "gen reads #{name} in a class body only, and reads this line as outside one: a class ends at the first " \
+               "`end` at the indentation of its `class` line (or left of it), so indent the body. "
+        concern = view.codes.any? { |code| code.match?(/\A\s*extend\b.*ActiveSupport::Concern\b/) }
+        text + (concern ? "Of a concern in this file gen reads nothing: write the line in the class" :
+                          "In a module, it is a concern's: write `extend ActiveSupport::Concern` and `included do` around it")
       end
     end
 

@@ -15,4 +15,4 @@ ok   include Gate inside module Admin brings in Admin::Gate, as Ruby resolves it
 ok   an include that does not reach a concern but ends in a concern's name is refused
 ok   include Comparable, no concern's name, stays plain Ruby
 ok   an exception class above the extend line does not hide a controllers' concern
-17 tests, 71 assertions, 0 failures
+17 tests, 73 assertions, 0 failures

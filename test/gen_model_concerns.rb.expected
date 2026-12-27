@@ -11,5 +11,7 @@ ok   an include in a concern's included body brings that concern in after it; a 
 ok   a model concern's class_methods name may not be a scope or a model class method; an instance method's is fine
 ok   a model concern named relative to its module is resolved as Ruby resolves it; an unreached one is refused
 ok   an exception class above the extend line does not hide a model's concern
+ok   a concern is the module that extends ActiveSupport::Concern, whatever stands before it
+ok   a concern gen would lose is refused
 ok   a model's concern beside it, with an exception class of its own, is still a concern
-14 tests, 82 assertions, 0 failures
+16 tests, 129 assertions, 0 failures

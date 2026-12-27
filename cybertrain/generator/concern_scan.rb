@@ -101,6 +101,44 @@ module Cybertrain
       end
     end
 
+    # A module that extends ActiveSupport::Concern: its full name, the line
+    # and the indentation it starts at.
+    class ConcernPlace
+      # place_extends: the line of its `extend`. place_class: the class
+      # around it, "" for none. place_beside: the classes of the file outside
+      # it. place_word / place_block: its first `included` or other block of
+      # a concern, and the line of it (0 for none).
+      attr_reader :place_name, :place_line, :place_indent, :place_extends, :place_class, :place_beside, :place_word,
+                  :place_block
+
+      def initialize(place_name, place_line, place_indent)
+        @place_name = place_name
+        @place_line = place_line
+        @place_indent = place_indent
+        @place_extends = 0
+        @place_class = ""
+        @place_beside = Array.new(0) { "" }
+        @place_word = ""
+        @place_block = 0
+      end
+
+      def assign_extend_line(line)
+        @place_extends = line
+        nil
+      end
+
+      def assign_class(name)
+        @place_class = name
+        nil
+      end
+
+      def assign_block(word, line)
+        @place_word = word
+        @place_block = line
+        nil
+      end
+    end
+
     # Reads an application's concerns line by line, as ControllerScan reads
     # its controllers (no parsing: a block ends at the `end` of its own
     # indentation; what it cannot read is refused, D190), and expands `include` lines into the concerns they
@@ -110,7 +148,6 @@ module Cybertrain
       CLASS_METHODS_OPEN = /\A\s*class_methods\s+do\s*(?:#.*)?\z/
       # The blocks of ActiveSupport::Concern, in any spelling.
       BLOCKS = %w[included class_methods prepended].freeze
-      CONCERN_LINE = /\A\s*extend\s+(?:::)?ActiveSupport::Concern\b/
       CLASS_METHODS_MODULE = /\A\s*module\s+ClassMethods\b/
 
       # An empty list of concerns (a new Array each call): the one place
@@ -131,14 +168,16 @@ module Cybertrain
         files.each do |path|
           next unless path.start_with?(concerns_dir)
 
-          info = scan_source(path, File.read(path))
+          source = File.read(path)
+          concern_file?(path, source)
+          info = scan_source(path, source)
           infos << info unless info.nil?
         end
         files.each do |path|
           next if path.start_with?(concerns_dir) || controller_files.include?(path)
 
           source = File.read(path)
-          next unless concern_file?(source) || ControllerScan.scan_source(path, source).nil?
+          next unless concern_file?(path, source) || ControllerScan.scan_source(path, source).nil?
 
           info = scan_source(path, source)
           infos << info unless info.nil?
@@ -154,44 +193,127 @@ module Cybertrain
         infos
       end
 
-      # Whether the source is a concern's: a module extends
-      # ActiveSupport::Concern, and the classes written before that line are
-      # its own (`class Refused < StandardError; end`), not the file's.
-      def self.concern_file?(source)
-        # The lines a `module` or `class` is still open from, as [kind,
-        # indentation, line number].
-        kinds = Array.new(0) { "" }
-        indents = Array.new(0) { 0 }
-        numbers = Array.new(0) { 0 }
-        first_class = 0
-        number = 0
-        source.each_line do |raw|
-          number += 1
-          line = raw.strip
-          next if line == "" || line.start_with?("#")
+      # Whether the source is a concern's: one of its modules extends
+      # ActiveSupport::Concern, and the file is not that of another class
+      # (what else stands there, `class Refused < StandardError; end`, is
+      # plain Ruby).
+      # @raise [ArgumentError] for a concern gen would lose: one in a class's
+      #   own file, or beside another concern
+      def self.concern_file?(path, source)
+        places = places_in(path, source)
+        return false if places.empty?
 
-          indent = SourceText.indent_of(raw)
-          while !indents.empty? && indent <= indents.last
-            kinds.pop
-            indents.pop
-            numbers.pop
-          end
-          if raw.match?(CONCERN_LINE)
-            return kinds.last == "module" && (first_class == 0 || first_class > numbers.last.to_i)
-          end
+        base = File.basename(path, ".rb").delete("_")
+        place = places[0]
+        owner = place.place_class
+        owner = own_class(place, base) if owner == "" && place.place_name.split("::").last.to_s.downcase != base
+        places.each do |other|
+          next if (owner == "" && other.equal?(place)) || other.place_block == 0
 
-          kind = SourceText.word_at(line, 0)
-          next unless kind == "class" || kind == "module"
-          return false if kind == "class" && kinds.empty?
-
-          first_class = number if kind == "class" && first_class == 0
-          next if line.match?(/\bend\z/)
-
-          kinds << kind
-          indents << indent
-          numbers << number
+          why = owner == "" ? "beside #{place.place_name}" : "in the file of #{owner}"
+          raise ArgumentError, "#{ControllerScan.app_path(path)}:#{other.place_line}: gen reads a concern from a file of " \
+                               "its own, and #{other.place_name}, whose #{other.place_word} block it would lose, " \
+                               "stands #{why}; move the module to a file of its name"
         end
-        false
+        owner == ""
+      end
+
+      # The class the file is named for, among those beside the module of
+      # `place`; "" for none.
+      def self.own_class(place, base)
+        place.place_beside.each { |name| return name if name.split("::").last.to_s.downcase == base }
+        ""
+      end
+
+      # The modules of the source that extend ActiveSupport::Concern, the
+      # outer first.
+      def self.places_in(path, source)
+        found = Array.new(0) { ConcernPlace.new("", 0, 0) }
+        return found unless source.include?("ActiveSupport::Concern")
+
+        tokens = LiftTokens.new(path, source)
+        if tokens.fault_line > 0 && source.match?(/^[ \t]*extend\b.*ActiveSupport::Concern\b/)
+          raise ArgumentError, "#{ControllerScan.app_path(path)}:#{tokens.fault_line}: gen cannot read this concern: what " \
+                               "the line opens or closes has no counterpart it finds"
+        end
+        opens = Array.new(0) { 0 }
+        tokens.token_words.each_with_index do |w, k|
+          opens << k if (w == "module" || w == "class") && tokens.keyword?(k) && tokens.word(k + 1) != "<<" &&
+                        tokens.close_of(k) > k
+        end
+        opens.each do |k|
+          next unless tokens.word(k) == "module"
+
+          at = extends_at(tokens, k)
+          next if at < 0
+
+          line = tokens.line_of(tokens.from_of(k))
+          place = ConcernPlace.new(name_at(tokens, opens, k), line, tokens.indent_on(line))
+          place.assign_extend_line(tokens.line_of(tokens.from_of(at)))
+          opens.each do |other|
+            next unless tokens.word(other) == "class"
+
+            if other < k && tokens.close_of(other) > k
+              place.assign_class(name_at(tokens, opens, other))
+            elsif other < k || other > tokens.close_of(k)
+              place.place_beside << name_at(tokens, opens, other)
+            end
+          end
+          block_in(tokens, k, place)
+          found << place
+        end
+        found
+      end
+
+      # The `extend ActiveSupport::Concern` of the module's own body, -1 for
+      # none.
+      def self.extends_at(tokens, open)
+        k = open + 1
+        while k < tokens.close_of(open)
+          if tokens.word(k) == "extend" && (tokens.starts_line?(k) || tokens.word(k - 1) == ";")
+            i = k + 1
+            i += 1 while [",", "(", "::"].include?(tokens.word(i)) || SourceText.word_char?(tokens.word(i)[0, 1].to_s)
+            (k + 1...i).each do |n|
+              return k if tokens.word(n) == "ActiveSupport" && tokens.word(n + 2) == "Concern"
+            end
+          end
+          k = tokens.close_of(k) > k ? tokens.close_of(k) + 1 : k + 1
+        end
+        -1
+      end
+
+      # The full name of the module or class that token k opens.
+      def self.name_at(tokens, opens, k)
+        parts = Array.new(0) { "" }
+        opens.each do |open|
+          next unless open <= k && tokens.close_of(open) >= tokens.close_of(k)
+
+          i = open + 1
+          name = +""
+          while tokens.word(i) == "::" || SourceText.word_char?(tokens.word(i)[0, 1].to_s)
+            break if name != "" && tokens.word(i) != "::" && tokens.word(i - 1) != "::"
+
+            name << tokens.word(i)
+            i += 1
+          end
+          parts << name.delete_prefix("::")
+        end
+        parts.join("::")
+      end
+
+      # Notes the first of the module's blocks that only a concern gen reads
+      # has the use of.
+      def self.block_in(tokens, open, place)
+        k = open + 1
+        while k < tokens.close_of(open)
+          w = tokens.word(k)
+          if BLOCKS.include?(w) && ["do", "{"].include?(tokens.word(k + 1))
+            place.assign_block(w, tokens.line_of(tokens.from_of(k)))
+            return nil
+          end
+          k = tokens.close_of(k) > k ? tokens.close_of(k) + 1 : k + 1
+        end
+        nil
       end
 
       # "Admin::Gate" -> "Admin"; "Gate" -> "".
@@ -304,7 +426,8 @@ module Cybertrain
 
       # nil when the file opens no module. The concern is the module whose
       # body holds the first statement (`module Admin` around `module Gate`
-      # is Admin::Gate; a file of empty modules names its innermost one). A
+      # is Admin::Gate; a file of empty modules names its innermost one), or
+      # the one that extends ActiveSupport::Concern when there is one. A
       # class in its body is skipped whole, and so is a module nested in it.
       def self.scan_source(file, source)
         path = ControllerScan.app_path(file)
@@ -329,7 +452,21 @@ module Cybertrain
         innermost = ""
         innermost_line = 0
         i = 0
+        # Read from its own line on: what stands before it is not of it.
+        places = places_in(path, lift.lift_text)
+        unless places.empty?
+          i = places[0].place_line
+          modules << places[0].place_name
+          indents << places[0].place_indent
+          module_lines << i
+          info = ConcernInfo.new(file, places[0].place_name, i)
+          found = true
+          innermost = places[0].place_name
+          innermost_line = i
+        end
         while i < lines.size
+          break if modules.empty? && !places.empty?
+
           raw = lines[i]
           i += 1
           line = raw.strip
@@ -378,7 +515,7 @@ module Cybertrain
           # Only the concern's own body.
           next unless modules.last == info.concern_name
 
-          is_concern = true if raw.match?(CONCERN_LINE)
+          is_concern = true if !places.empty? && i >= places[0].place_extends
           if !hook.nil? && hook.takes?(i)
             i = read_hook(file, info, hook, view, raws)
             next

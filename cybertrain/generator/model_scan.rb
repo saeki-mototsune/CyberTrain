@@ -1102,7 +1102,7 @@ module Cybertrain
       def self.refuse_outside(file, view, class_line, class_name)
         spans = Unread.class_spans(view)
         at = Unread.outside_line(view, MACROS, spans)
-        why = at == 0 ? "" : Unread.outside_text(Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS))
+        why = at == 0 ? "" : Unread.outside_text(view, Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS))
         spans.each do |span|
           next unless why == ""
 
@@ -2476,7 +2476,12 @@ module Cybertrain
         bases = ModelBases.scan_dir(dir, concerns)
         Dir.glob(dir + "/*.rb").sort.each do |path|
           info = bases.find { |b| b.file == path }
-          info = scan_source(path, File.read(path), concerns, Array.new(0) { "" }, bases) if info.nil?
+          if info.nil?
+            source = File.read(path)
+            next if ConcernScan.concern_file?(path, source)
+
+            info = scan_source(path, source, concerns, Array.new(0) { "" }, bases)
+          end
           infos << info unless info.nil?
         end
         refuse_nested_files(dir)

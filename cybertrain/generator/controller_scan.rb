@@ -549,7 +549,10 @@ module Cybertrain
         SourceText.ruby_files(dir).each do |path|
           next if path.start_with?(concerns_dir)
 
-          info = scan_source(path, File.read(path))
+          source = File.read(path)
+          next if ConcernScan.concern_file?(path, source)
+
+          info = scan_source(path, source)
           infos << info unless info.nil?
         end
         resolve_superclasses(infos)
@@ -830,7 +833,7 @@ module Cybertrain
       def self.refuse_outside(file, view, chosen)
         spans = Unread.class_spans(view)
         at = Unread.outside_line(view, MACROS, spans)
-        why = at == 0 ? "" : Unread.outside_text(Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS))
+        why = at == 0 ? "" : Unread.outside_text(view, Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS))
         spans.each do |span|
           next unless why == ""
           next unless span.span_first == chosen || span.span_super.end_with?("Controller") ||

@@ -319,7 +319,8 @@ module Cybertrain
         spans = Unread.class_spans(view)
         at = Unread.outside_line(view, MACROS, spans)
         unless at == 0
-          raise Error, "#{file}:#{at}: " + Unread.outside_text(Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS))
+          macro = Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS)
+          raise Error, "#{file}:#{at}: " + Unread.outside_text(view, macro)
         end
         spans.each do |span|
           hidden = Unread.hidden_macro(view.codes[span.span_first - 1].to_s.strip, MACROS, false)

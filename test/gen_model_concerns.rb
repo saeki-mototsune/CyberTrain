@@ -256,11 +256,40 @@ end
 
 test "an exception class above the extend line does not hide a model's concern" do
   refuse = "module Gate\n  class Refused < StandardError\n  end\n\n  class Late < Refused; end\n  extend ActiveSupport::Concern\nend\n"
-  assert Cybertrain::Gen::ConcernScan.concern_file?(refuse)
-  assert Cybertrain::Gen::ConcernScan.concern_file?("module Blog\n  module Gate\n    class A; end\n    extend ActiveSupport::Concern\n  end\nend\n")
-  # Of a class, or below one of the file's own.
-  refute Cybertrain::Gen::ConcernScan.concern_file?("class Post\n  module Gate\n    extend ActiveSupport::Concern\n  end\nend\n")
-  refute Cybertrain::Gen::ConcernScan.concern_file?("module Blog\n  class Post\n  end\n\n  module Gate\n    extend ActiveSupport::Concern\n  end\nend\n")
+  assert Cybertrain::Gen::ConcernScan.concern_file?("gate.rb", refuse)
+  assert Cybertrain::Gen::ConcernScan.concern_file?("gate.rb", "module Blog\n  module Gate\n    class A; end\n    extend ActiveSupport::Concern\n  end\nend\n")
+  # Of a class, or beside the one the file is named for.
+  refute Cybertrain::Gen::ConcernScan.concern_file?("post.rb", "class Post\n  module Gate\n    extend ActiveSupport::Concern\n  end\nend\n")
+  refute Cybertrain::Gen::ConcernScan.concern_file?("post.rb", "module Blog\n  class Post\n  end\n\n  module Gate\n    extend ActiveSupport::Concern\n  end\nend\n")
+end
+
+test "a concern is the module that extends ActiveSupport::Concern, whatever stands before it" do
+  gate = "  module Gate\n    extend ActiveSupport::Concern\n\n    included do\n      scope :open, -> { where(open: true) }\n    end\n  end\n"
+  flat = "module Gate\n  extend ActiveSupport::Concern\n\n  included do\n    scope :open, -> { where(open: true) }\n  end\nend\n"
+  ["", "  class Err < StandardError; end\n", "  class Err < StandardError\n    def x\n    end\n  end\n\n", "  LIMIT = 3\n",
+   "  def self.table_name_prefix = \"admin_\"\n", "  def self.x\n    1\n  end\n", "  module Other\n  end\n"].each do |above|
+    [above + gate, above.gsub(/^  /, "") + flat].each do |body|
+      source = "module Admin\n#{body}end\n"
+      assert Cybertrain::Gen::ConcernScan.concern_file?("app/models/admin/gate.rb", source)
+      info = Cybertrain::Gen::ConcernScan.scan_source("app/models/admin/gate.rb", source)
+      assert_equal "Admin::Gate", info.concern_name
+      assert_equal 1, info.included_body.size
+    end
+  end
+end
+
+test "a concern gen would lose is refused" do
+  gate = "  module Gate\n    extend ActiveSupport::Concern\n\n    included do\n      scope :open, -> { where(open: true) }\n    end\n  end\n"
+  msg = assert_raises("ArgumentError") do
+    Cybertrain::Gen::ConcernScan.concern_file?("app/models/post.rb", "class Post < ApplicationRecord\n#{gate}  include Gate\nend\n")
+  end
+  assert_equal "app/models/post.rb:2: gen reads a concern from a file of its own, and Post::Gate, whose included block it would " \
+               "lose, stands in the file of Post; move the module to a file of its name", msg
+  msg = assert_raises("ArgumentError") do
+    Cybertrain::Gen::ConcernScan.concern_file?("app/models/admin/gate.rb", "module Admin\n#{gate}#{gate.sub("Gate", "Lock")}end\n")
+  end
+  assert_includes msg, "app/models/admin/gate.rb:9: gen reads a concern from a file of its own, and Admin::Lock, whose included block"
+  assert_includes msg, "stands beside Admin::Gate"
 end
 
 test "a model's concern beside it, with an exception class of its own, is still a concern" do

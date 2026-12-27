@@ -122,7 +122,8 @@ module Cybertrain
         at = Unread.outside_line(view, MACROS, Unread.class_spans(view))
         return nil if at == 0
 
-        raise Error, "#{file}:#{at}: " + Unread.outside_text(Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS))
+        macro = Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS)
+        raise Error, "#{file}:#{at}: " + Unread.outside_text(view, macro)
       end
 
       # Raises Error for a macro of line `number` that scan_body passes over:
