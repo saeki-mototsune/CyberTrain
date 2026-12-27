@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: c082c60f0da3a5de340a7981222f633adc84b84809a2c595e9db3dcbb7627659
+source_sha256: 745ac6c1148dde9d32657129233dfe78fbb95d567a83e11490132d6a1b8b60c0
 ---
 # Rails からの移行
 
@@ -234,7 +234,7 @@ Rails の SQLite データベースを新しいアプリケーションのデー
 - Action Cable と Turbo Streams のブロードキャストは、パッケージ cybertrain-hotwire にあり、ヘルパーの名前はそのままで、Server-Sent Events か WebSocket の上で動きます（[リアルタイム](realtime.md)）。
 - `Net::HTTP` と Faraday の呼び出しは `Cybertrain::HttpClient` になります（[外向きの HTTP](external-services.md#outbound-http)）。
 
-`has_one_attached`、`has_many_attached`、`has_rich_text` は Rails の Active Storage と Action Text のテーブル、そして Rails のディスクサービスや S3 サービスが保存したファイルをそのまま読み書きします（[添付ファイルとリッチテキスト](attachments.md)）。Action Mailbox のメールボックスとリレーのイングレスも Rails のテーブルのまま移せます（[メールを受け取る](external-services.md#receiving-e-mail)）。
+`has_one_attached`、`has_many_attached`、`has_rich_text` は Rails の Active Storage と Action Text のテーブル、そして Rails のディスクサービスや S3 サービスが保存したファイルをそのまま読み書きします（[添付ファイルとリッチテキスト](attachments.md)）。Action Mailbox のメールボックスとリレーのイングレスも、パッケージ cybertrain-mailbox を使って Rails のテーブルのまま移せます（[メールを受け取る](external-services.md#receiving-e-mail)）。
 
 ### テスト
 

@@ -83,7 +83,7 @@ a String, a Regexp or a heredoc is a declaration.
 | `app/components/**/*.rb` | the class line (a direct subclass of `Cybertrain::Component` or `ApplicationComponent`), the public `def`s, the keywords of `initialize`, and `@x =` | the parameter list |
 | `app/jobs/**/*.rb` | `retry_on`, `discard_on`, `limits_concurrency` | no |
 | `app/mailers/**/*.rb` | `default from:`, `layout`, the public `def`s and `@x =` | no |
-| `app/mailboxes/**/*.rb` | `routing`, `before_processing`, `after_processing`, in a top-level class indented by two spaces | no |
+| `app/mailboxes/**/*.rb`, with the package [cybertrain-mailbox](external-services.md#receiving-e-mail) | `routing`, `before_processing`, `after_processing`, in a top-level class indented by two spaces | no |
 
 A declaration is written this way:
 
@@ -212,8 +212,10 @@ What a missing line does:
   `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb, from the package cybertrain-hotwire (cybertrain spin add cybertrain-hotwire --git https://github.com/saeki-mototsune/cybertrain-hotwire --ref v0.1.0)`.
   A template rendered anyway raises `undefined helper 'turbo_stream_from'`.
   A controller's `rate_limit` line without `cybertrain/rate_limit` stops gen the
-  same way, and so does a route with `agent:` when `bin/gen.rb` lacks the
-  package's line ([What gen refuses](agents.md#what-gen-refuses)).
+  same way, and so do a route with `agent:`
+  ([What gen refuses](agents.md#what-gen-refuses)) and a mailbox
+  ([Receiving e-mail](external-services.md#receiving-e-mail)) when `bin/gen.rb`
+  lacks the line of their package.
 - `./<app> worker`, `./<app> jobs` and `./<app> feeds` print, for example,
   `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` and
   exit with 1.
@@ -647,7 +649,7 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | Action Text, `has_rich_text :content` | `has_rich_text` on Rails' `action_text_rich_texts` table, `f.rich_text_area` with Trix from the import map, sanitized when shown; no embedded attachments ([Rich text](attachments.md#rich-text)) |
 | `Net::HTTP`, Faraday | `Cybertrain::HttpClient` for webhooks and APIs: every wait bounded, non-public destinations refused by default, redirects only when asked for, streamed and gzip responses, a Server-Sent Events parser, keep-alive when asked for (see [Outbound HTTP](external-services.md#outbound-http)); `Net::HTTP` compiles too, with no limit for a request as a whole |
 | Action Mailer (`deliver_later`, mailer classes, views) | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` sends plain text, or `multipart/alternative` with an HTML part rendered from a partial (`Views.render_mail`), over SMTP (STARTTLS, implicit TLS, or plain text, which sends no credentials to a non-loopback address; AUTH PLAIN; every wait bounded); `Mailer.deliver_later` sends it from a built-in job; mailer classes (`class UserMailer < ApplicationMailer`, `default from:`, `layout`, `mail(to:, subject:)`, views `user_mailer/welcome.html.erb` and `.text.erb`, `with(params)`, `deliver_now`, `deliver_later(wait:)`) through `gen/mailers.rb`, the action running and rendering when it is called rather than in the job; a module whose methods return a `Cybertrain::MailMessage` works too, as the generated `PasswordsMailer`; attachments and inline attachments (`multipart/mixed`, `multipart/related`); `cc:`, `bcc:`, `reply_to:`, display names, interceptors and previews (see [Mailer classes](external-services.md#mailer-classes) and [Cc, Bcc, display names, interceptors and previews](external-services.md#cc-bcc-display-names-interceptors-and-previews)) |
-| Action Mailbox (`routing`, mailboxes, the relay ingress) | `class ApplicationMailbox < Cybertrain::Mailbox::Base` with Regexp, String and `all:` routing, mailboxes with `process`, `before_processing` / `after_processing` and `bounce_with`, Rails' relay ingress and table; no lambda routing, provider ingresses or incineration ([Receiving e-mail](external-services.md#receiving-e-mail)) |
+| Action Mailbox (`routing`, mailboxes, the relay ingress) | `class ApplicationMailbox < Cybertrain::Mailbox::Base` with Regexp, String and `all:` routing, mailboxes with `process`, `before_processing` / `after_processing` and `bounce_with`, Rails' relay ingress and table; no lambda routing, provider ingresses or incineration; from the package cybertrain-mailbox ([Receiving e-mail](external-services.md#receiving-e-mail)) |
 | Active Job, `perform_later`, `solid_queue`, recurring tasks, Mission Control | Job classes in `app/jobs` (`< Cybertrain::Job::Base`, `perform(args)` with a Hash of JSON values, `perform_later`, `retry_on`, `discard_on`, `limits_concurrency` with a key), `Job.handle(kind)` as the short form; `Scheduler.every` and `Scheduler.cron` with a time zone and a timetable kept in the database; a jobs page (`jobs_page` in the routes) and `./<app> jobs`; `job_threads` threads per process, in the server or in `./<app> worker` processes, delivered at least once ([Background work](background-and-operations.md#background-work)) |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | `Cybertrain::Cache.fetch` in the application's database, the same options; values are Strings, with `fetch_hash`, `fetch_array` and `fetch_int` for the rest; no memory or Redis store ([The cache store](background-and-operations.md#the-cache-store)) |
 | ActionCable client, faye-websocket, websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` keeps a feed connected while the server runs (reconnects, pings, silence detection); `WebSocket::Client` for one synchronous connection; outbound only ([Consuming WebSocket feeds](external-services.md#consuming-websocket-feeds)) |

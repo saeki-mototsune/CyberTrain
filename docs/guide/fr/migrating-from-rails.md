@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: c082c60f0da3a5de340a7981222f633adc84b84809a2c595e9db3dcbb7627659
+source_sha256: 745ac6c1148dde9d32657129233dfe78fbb95d567a83e11490132d6a1b8b60c0
 ---
 # Migrer depuis Rails
 
@@ -234,7 +234,7 @@ Chacun est un sous-système que l’application requiert dans `bin/<app>.rb` ([S
 - Les diffusions Action Cable et Turbo Streams gardent les noms de leurs helpers, dans le paquet cybertrain-hotwire, sur Server-Sent Events ou WebSocket ([Temps réel](realtime.md)).
 - Les appels `Net::HTTP` et Faraday deviennent `Cybertrain::HttpClient` ([HTTP sortant](external-services.md#outbound-http)).
 
-`has_one_attached`, `has_many_attached` et `has_rich_text` lisent et écrivent les tables Active Storage et Action Text de Rails, et les fichiers que le service disque ou S3 de Rails a rangés ([Fichiers attachés et texte riche](attachments.md))&nbsp;; les boîtes aux lettres d’Action Mailbox et son ingress relay passent aussi, sur la table de Rails ([Recevoir des e-mails](external-services.md#receiving-e-mail)).
+`has_one_attached`, `has_many_attached` et `has_rich_text` lisent et écrivent les tables Active Storage et Action Text de Rails, et les fichiers que le service disque ou S3 de Rails a rangés ([Fichiers attachés et texte riche](attachments.md))&nbsp;; les boîtes aux lettres d’Action Mailbox et son ingress relay passent aussi, sur la table de Rails, avec le paquet cybertrain-mailbox ([Recevoir des e-mails](external-services.md#receiving-e-mail)).
 
 ### Tests
 

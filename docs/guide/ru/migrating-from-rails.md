@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: c082c60f0da3a5de340a7981222f633adc84b84809a2c595e9db3dcbb7627659
+source_sha256: 745ac6c1148dde9d32657129233dfe78fbb95d567a83e11490132d6a1b8b60c0
 ---
 # Переход с Rails
 
@@ -234,7 +234,7 @@ cd shop
 - Рассылки Action Cable и Turbo Streams находятся в пакете cybertrain-hotwire, сохраняют имена хелперов и идут через Server-Sent Events или WebSocket ([Реальное время](realtime.md)).
 - Вызовы `Net::HTTP` и Faraday становятся `Cybertrain::HttpClient` ([Исходящий HTTP](external-services.md#outbound-http)).
 
-`has_one_attached`, `has_many_attached` и `has_rich_text` читают и пишут таблицы Active Storage и Action Text из Rails и файлы, которые сохранила дисковая служба или служба S3 Rails ([Прикреплённые файлы и форматированный текст](attachments.md)); почтовые ящики Action Mailbox и его relay-ingress переносятся на таблице Rails ([Приём почты](external-services.md#receiving-e-mail)).
+`has_one_attached`, `has_many_attached` и `has_rich_text` читают и пишут таблицы Active Storage и Action Text из Rails и файлы, которые сохранила дисковая служба или служба S3 Rails ([Прикреплённые файлы и форматированный текст](attachments.md)); почтовые ящики Action Mailbox и его relay-ingress переносятся на таблице Rails с пакетом cybertrain-mailbox ([Приём почты](external-services.md#receiving-e-mail)).
 
 ### Тесты
 

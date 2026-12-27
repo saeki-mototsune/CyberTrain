@@ -1,6 +1,6 @@
 ---
 description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
-source_sha256: 4893c7f3690c133fdd32ee2438e6ba737bce4654e44ff21d45a43b3668e0b990
+source_sha256: ac1c1bda152b7ebfff5fb1e52ad0bfc5e00435838a23bde9d69741aa2f3dbb7f
 ---
 # 安装
 
@@ -55,7 +55,7 @@ cybertrain doctor
 - `cybertrain generate task NAMESPACE [action ...] [--force]` 添加 `lib/tasks/NAMESPACE.rake`（每个动作一个空任务）和一个运行每个任务的测试（[任务](background-and-operations.md#tasks)）。
 - `cybertrain generate active_storage` 写入 Rails 的 Active Storage 表的迁移，`has_one_attached` 和 `has_many_attached` 读写这些表（[附件](attachments.md#attached-files)）。
 - `cybertrain generate action_text` 写入 Rails 的 Action Text 表的迁移，`has_rich_text` 读写该表（[富文本](attachments.md#rich-text)）。
-- `cybertrain generate action_mailbox` 写入 Rails 的 Action Mailbox 表的迁移和 `app/mailboxes/application_mailbox.rb`；原始邮件是 blob，因此需要先运行 `generate active_storage`。`cybertrain generate mailbox NAME` 添加 `app/mailboxes/NAME_mailbox.rb`，一个带有 `process` 的邮箱（[接收邮件](external-services.md#receiving-e-mail)）。
+- `cybertrain generate action_mailbox`（来自软件包 cybertrain-mailbox）写入 Rails 的 Action Mailbox 表的迁移和 `app/mailboxes/application_mailbox.rb`；原始邮件是 blob，因此需要先运行 `generate active_storage`。同一软件包的 `cybertrain generate mailbox NAME` 添加 `app/mailboxes/NAME_mailbox.rb`，一个带有 `process` 的邮箱（[接收邮件](external-services.md#receiving-e-mail)）。
 - 使用其他名称的 `cybertrain generate NAME ...` 运行应用的包或已安装的 gem 的生成器；`cybertrain generate --help` 列出全部生成器（[来自 gem 的生成器](generator-gems.md)）。
 - `cybertrain db migrate` 先生成代码，再执行待处理的迁移，然后再次生成（`./build/bin/gen; ./build/bin/db migrate; ./build/bin/gen`，每一个都如上所述先行构建）；`cybertrain migration` 作为别名保留。
 - `cybertrain db COMMAND...` 在生成之后运行其他任意数据库命令（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（之后会再次生成）、`schema`（不做迁移，按数据库的现状写出 `db/schema.rb`）、`schema:dump` 和 `create`；在 SQLite 上还有 `backup` 和 `vacuum`（[运维](background-and-operations.md#operations-backups-vacuum-health-check)）以及 `normalize`（[日期时间与 `db normalize`](models.md#datetimes-and-db-normalize)），在 MySQL 上还有 `drop`（[配置中的“MySQL”](configuration.md#mysql)）。

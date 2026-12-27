@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 3da3398c8f8f2f80cb95647c066a92224e016f5549620ec6243b203c56ca7757
+source_sha256: 692ed0b68e116ac13a2cc81cc6cad6ae31f4d4ceb745703bdd8342da756fc48d
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -398,12 +398,17 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
 
 ## メールを受け取る
 
+メールの受信は spin のパッケージ [cybertrain-mailbox](https://github.com/saeki-mototsune/cybertrain-mailbox) です。アプリケーションに追加して、付属のジェネレーターを実行します：
+
 ```sh
+cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0
 cybertrain generate active_storage    # the raw messages are blobs
 cybertrain generate action_mailbox    # Rails' table, app/mailboxes/application_mailbox.rb
 cybertrain generate mailbox support
 cybertrain db migrate
 ```
+
+`action_mailbox` と `mailbox` は、どちらも `bin/gen.rb` に `require "cybertrain/generator/mailbox"` を加えます。これがあると、`spin run gen` は `app/mailboxes` から `gen/mailboxes.rb` を書き出します。メールボックスを手で書いたときは、`require "cybertrain/generator"` の下にこの行を手で加えてください。`bin/` のプログラムに加える行はありません。`gen/app.rb` が `cybertrain/mailbox` を require します。
 
 ```ruby
 # app/mailboxes/application_mailbox.rb
@@ -446,4 +451,12 @@ Action Mailbox の流れです。Rails のテーブル `action_mailbox_inbound_e
 - `receive_inbound_email_from_mail` と `receive_inbound_email_from_source` は、Rails のヘルパーがジョブを実行したときと同じく、テストの中でメッセージをすぐ保存してルーティングします。
 - (まだ)提供しないもの：lambda やメソッド名によるルーティング、SendGrid、Mailgun、Mandrill、Postmark の ingress、incineration(行と生のメッセージは削除するまで残ります。`inbound_email.destroy` で一件削除します)、around_processing、conductor のページ。
 
-設計：[docs/design.md](../design.md) D169、D170。
+別の経路でアプリケーションに届いたメッセージを読むには、`cybertrain/inbound_mail` を require して `Cybertrain::InboundMail.parse(bytes)` を呼びます。これにもパッケージと `bin/gen.rb` の行が必要です。
+
+その行がないと、`app/mailboxes` の Ruby ファイル、`cybertrain/mailbox` か `cybertrain/inbound_mail` の `require`、`retry_on` か `discard_on` が `Cybertrain::InboundMail::TooLarge` か `Cybertrain::Mailbox::RoutingError` を名指しするジョブのところで gen が止まり、何も書き出しません。メッセージには、パッケージを追加するコマンドが入っています：
+
+```text
+app/mailboxes: needs require "cybertrain/generator/mailbox" in bin/gen.rb, from the package cybertrain-mailbox (cybertrain spin add cybertrain-mailbox --git https://github.com/saeki-mototsune/cybertrain-mailbox --ref v0.1.0)
+```
+
+設計：[docs/design.md](../design.md) D169、D170、D268。
