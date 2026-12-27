@@ -1,3 +1,4 @@
+require "cybertrain/generator/expect_argument"
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/source_view"
 require "cybertrain/generator/model_scan"
@@ -8,7 +9,8 @@ module Cybertrain
     # whose answer to bare names was a Hash: `params.expect(:id)["id"]`. The
     # answer is the value now, and a String asked for "id" answers nil, so a
     # `find_by(pin_digest: ...)` of it would look for IS NULL. Nothing else
-    # says so, and gen refuses them.
+    # says so, and gen refuses them, and with them the calls that took the
+    # Hash whole (ExpectArgument): `find_by(params.expect(:name))`.
     module ExpectScan
       CALL = "params.expect("
       # Where gen looks: what it reads of app/ anyway.
@@ -20,14 +22,20 @@ module Cybertrain
 
       # Raises ArgumentError ("<file>:<line>: ...") at the first of them.
       # @param app [String] the application's app/ directory
-      def self.check_dirs(app)
+      # @param models [Array<String>] its model classes
+      def self.check_dirs(app, models)
+        takers = ExpectArgument.new(models)
+        [app, "#{File.dirname(app)}/lib"].each do |dir|
+          SourceText.ruby_files(dir).each { |path| takers.note(path, File.read(path)) }
+        end
         DIRS.each do |dir|
-          SourceText.ruby_files("#{app}/#{dir}").each { |path| check_source(path, File.read(path)) }
+          SourceText.ruby_files("#{app}/#{dir}").each { |path| check_source(path, File.read(path), takers) }
         end
         nil
       end
 
-      def self.check_source(file, source)
+      # @param takers [ExpectArgument] what the application defines
+      def self.check_source(file, source, takers)
         return nil unless source.include?(CALL)
 
         view = SourceView.of(file, source)
@@ -42,11 +50,16 @@ module Cybertrain
 
           after = open + close + 1
           if at == 0 || !(SourceText.word_char?(code[at - 1, 1].to_s) || code[at - 1, 1] == "@")
-            index = name_index(text[after, text.size - after].to_s)
+            rest = text[after, text.size - after].to_s
+            index = name_index(rest)
             args = ModelScan.call_parts(text[open, close + 1].to_s, "", code[open, close + 1].to_s)
             says = index == "" || substring?(args, index) ? "" : answer_of(args)
+            says = "#{says} now: #{remedy(args, index)}" unless says == ""
+            if index == "" && args.any? && args.all? { |arg| arg.match?(BARE) }
+              says = takers.refusal(code[0, at].to_s, code[after, code.size - after].to_s, args)
+            end
             line = code[0, at].to_s.count("\n") + 1
-            raise ArgumentError, "#{file}:#{line}: #{says} now: #{remedy(args, index)}" unless says == ""
+            raise ArgumentError, "#{file}:#{line}: #{says}" unless says == ""
           end
           at = code.index(CALL, open + 1)
         end
@@ -59,13 +72,7 @@ module Cybertrain
         inside = index[1, index.size - 2].to_s.strip
         return false if inside.start_with?(":") || args.size != 1 || !args[0].match?(BARE)
 
-        unquoted(inside) != unquoted(args[0])
-      end
-
-      # The name a Symbol or a String literal writes.
-      def self.unquoted(literal)
-        text = literal.delete_prefix(":")
-        text.start_with?("\"") || text.start_with?("'") ? text[1, text.size - 2].to_s : text
+        ExpectArgument.unquoted(inside) != ExpectArgument.unquoted(args[0].to_s)
       end
 
       def self.name_index(text)

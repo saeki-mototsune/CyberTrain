@@ -145,7 +145,7 @@ module Cybertrain
         # modules go to the controllers too: a helper_method may not shadow one.
         controllers = ControllerScan.scan_dir("#{root}/app/controllers")
         controller_concerns = ConcernScan.scan_dir("#{root}/app/controllers")
-        ExpectScan.check_dirs("#{root}/app")
+        ExpectScan.check_dirs("#{root}/app", Runner.model_names)
         AnswerScan.check_dirs("#{root}/app", Runner.model_names)
         # Before a file goes: the permits the agent tools are made from.
         permits = AgentEmitter.permit_refusal(Cybertrain::Routes.specs, controllers, controller_concerns)

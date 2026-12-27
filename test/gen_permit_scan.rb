@@ -90,7 +90,8 @@ end
 
 # What ExpectScan says of one line of a controller, "" when nothing.
 def expect_refusal(line)
-  Cybertrain::Gen::ExpectScan.check_source("app/controllers/x.rb", "class X\n  def show\n    #{line}\n  end\nend\n")
+  Cybertrain::Gen::ExpectScan.check_source("app/controllers/x.rb", "class X\n  def show\n    #{line}\n  end\nend\n",
+                                               Cybertrain::Gen::ExpectArgument.new(%w[Post Account]))
   ""
 rescue ArgumentError => e
   e.message
@@ -135,11 +136,89 @@ test "ExpectScan reads the concerns and the other code of app/" do
   app = File.dirname(permits_dir("concerns/pins.rb" => "module Pins\n  def pin = params.expect(:pin)[\"pin\"]\nend\n"))
   msg = ""
   begin
-    Cybertrain::Gen::ExpectScan.check_dirs(app)
+    Cybertrain::Gen::ExpectScan.check_dirs(app, %w[Post Account])
   rescue ArgumentError => e
     msg = e.message
   end
   assert_equal "#{app}/controllers/concerns/pins.rb:2: expect(:pin) answers the value now: delete [\"pin\"]", msg
+end
+
+# The same with the models Post and Account, and with other files of app/.
+def taken_refusal(line, others = { "" => "" })
+  facts = Cybertrain::Gen::ExpectArgument.new(%w[Post Account])
+  others.each { |path, text| facts.note(path, text) unless path == "" }
+  Cybertrain::Gen::ExpectScan.check_source("app/controllers/x.rb", "class X\n  def show\n    #{line}\n  end\nend\n", facts)
+  ""
+rescue ArgumentError => e
+  e.message.delete_prefix("app/controllers/x.rb:")
+end
+
+test "the value of params.expect as a query's one condition is refused: it was a Hash, and is SQL text" do
+  assert_equal "3: expect(:name) answers the value now, which find_by reads as SQL: write find_by(name: params.expect(:name))",
+               taken_refusal("@post = Post.find_by(params.expect(:name))")
+  %w[where rewhere find_by find_by! find_sole_by delete_by destroy_by update_all].each do |name|
+    says = "expect(:name) answers the value now, which #{name} reads as SQL: write #{name}(name: params.expect(:name))"
+    assert_equal "3: #{says}", taken_refusal("x = Post.#{name}(params.expect(:name))")
+    assert_equal "3: #{says}", taken_refusal("x = Post.recent.where(a: \")\")&.#{name}( params.expect(:name), ).to_a")
+    assert_equal "3: #{says}", taken_refusal("x = current_user.posts.#{name} params.expect(:name)")
+    assert_equal "3: #{says}", taken_refusal("x = @posts.#{name} params.expect(:name) if @posts")
+  end
+  assert_equal "3: expect(\"name\") answers the value now, which not reads as SQL: write not(name: params.expect(\"name\"))",
+               taken_refusal("Post.where.not(params.expect(\"name\"))")
+  assert_equal "5: expect(:a) answers the value now, which where reads as SQL: write where(a: params.expect(:a))",
+               taken_refusal("Post\n .where(\n params.expect(:a)\n )")
+  assert_equal "3: expect(:a, :b) answers a list of the values now, whose first where reads as SQL: " \
+               "write a, b = params.expect(:a, :b), then where(a: a, b: b)",
+               taken_refusal("Post.where(params.expect(:a, :b))")
+end
+
+test "the value of params.expect as a record's attributes is refused: it was a Hash" do
+  assert_equal "3: expect(:title) answers the value now, and create takes a Hash: write create(title: params.expect(:title))",
+               taken_refusal("Post.create(params.expect(:title))")
+  %w[find_or_create_by find_or_create_by! find_or_initialize_by create_or_find_by create_or_find_by! new create!].each do |name|
+    assert_equal "3: expect(:title) answers the value now, and #{name} takes a Hash: write #{name}(title: params.expect(:title))",
+                 taken_refusal("x = Post.#{name}(params.expect(:title))")
+  end
+  %w[update update! assign_attributes].each do |name|
+    ["Post.find(params[:id])", "Post.first", "Post.where(id: 1).order(:id).last", "Post.find_by!(id: 1)", "Post.new"].each do |record|
+      assert_equal "3: expect(:title) answers the value now, and #{name} takes a Hash: write #{name}(title: params.expect(:title))",
+                   taken_refusal("#{record}.#{name}(params.expect(:title))")
+    end
+  end
+  assert_equal "3: expect(:a, :b) answers a list of the values now, and create takes a Hash: " \
+               "write a, b = params.expect(:a, :b), then create(a: a, b: b)", taken_refusal("Post.create(params.expect(:a, :b))")
+end
+
+test "what takes the value of params.expect is left alone" do
+  [
+    "Post.find(params.expect(:id))", "Post.exists?(params.expect(:id))", "Post.find_by(name: params.expect(:name))",
+    "Post.where(\"name = ?\", params.expect(:name))", "Post.where(params.expect(post: [:name]))", "Post.where(params.expect(ids: []))",
+    "Post.find_by(params.expect(:name) => 1)", "Post.find_by(params.expect(:name), 1)", "Post.find_by params.expect(:name), 1",
+    "Post.find_by params.expect(:name) => 1", "Post.find_by(ALLOWED[params.expect(:name)])", "Post.where(params.expect(:q).to_i)",
+    "Post.where params.expect(:q)\n .to_i", "Token.find_by(params.expect(:token))", "Api::Post.where(params.expect(:q))",
+    "Token.create(params.expect(:token))", "Token.new(params.expect(:token))", "tokens.create(params.expect(:token))",
+    "@post.update(params.expect(:title))", "Post.renderer.update(params.expect(:title))", "Post.first.author.update(params.expect(:a))",
+    "find_by(params.expect(:name))", "where params.expect(:name)", "self.where(params.expect(:name))", "x.not(params.expect(:name))",
+    "Post.first(params.expect(:n))", "# Post.find_by(params.expect(:name))", "x = 'Post.find_by(params.expect(:name))'",
+    "x = [Post.find_by, (params.expect(:name))]", "Post.find_by(*params.expect(:name))",
+    "x = !Token.find_by(params.expect(:token))"
+  ].each { |line| assert_equal [line, ""], [line, taken_refusal(line)] }
+end
+
+test "a method of the application's own takes what it likes" do
+  own = { "app/models/post.rb" => "class Post < ApplicationRecord\n  def self.find_by(text) = text\n  def update(text)\n  end\nend\n" }
+  assert_equal "", taken_refusal("Post.find_by(params.expect(:name))", own)
+  assert_equal "", taken_refusal("Post.first.update(params.expect(:name))", own)
+  assert taken_refusal("Post.where(params.expect(:name))", own) != ""
+  search = { "app/services/index.rb" => "class Index\n  def where(text) = text\nend\n" }
+  assert_equal "", taken_refusal("@index.where(params.expect(:q))", search)
+  # An action is no method of a record.
+  assert taken_refusal("Post.first.update(params.expect(:name))", { "app/controllers/y.rb" => "class Y\n  def update\n  end\nend\n" }) != ""
+  # Which Post the line means, Ruby alone says.
+  ["module Admin\n  class Post\n  end\nend\n", "class Admin::Post\nend\n", "module Admin\n  Post = Struct.new(:a)\nend\n"].each do |other|
+    assert_equal "", taken_refusal("Post.new(params.expect(:name))", { "app/services/post.rb" => other })
+    assert_equal "", taken_refusal("Post.find_by(params.expect(:name))", { "app/services/post.rb" => other })
+  end
 end
 
 # The method of the generated concern that stores the Session row's id.

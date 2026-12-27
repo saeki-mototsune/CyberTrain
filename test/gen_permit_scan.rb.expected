@@ -1,6 +1,10 @@
 ok   a name asked of the value params.expect answers is refused (D266)
 ok   what params.expect may be asked for is left alone
 ok   ExpectScan reads the concerns and the other code of app/
+ok   the value of params.expect as a query's one condition is refused: it was a Hash, and is SQL text
+ok   the value of params.expect as a record's attributes is refused: it was a Hash
+ok   what takes the value of params.expect is left alone
+ok   a method of the application's own takes what it likes
 ok   a request.format read as the Symbol it was is refused (D266)
 ok   a request.format read as the object it is passes
 ok   a request.format that may be right, whatever the rest of the application does, passes
@@ -45,4 +49,4 @@ ok   a callback that hands params on whole is refused for create and update with
 ok   send and alias_method with Strings are refused as with Symbols
 ok   a value read by its key is no longer the permitted attributes
 ok   a method that takes names from a permitted nested level is refused, one on a scalar or a list is not
-47 tests, 470 assertions, 0 failures
+51 tests, 572 assertions, 0 failures
