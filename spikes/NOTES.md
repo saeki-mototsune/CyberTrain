@@ -1642,12 +1642,7 @@ decision, and 77 explicitly retires a workaround.
     Range was not matched either in the spike's test program when this was
     found; in a 2026-11-15 probe on the same build it is matched from a
     Hash value and through a boxed parameter, status 86).
-    Closed for `where` (docs/spinel-feedback.md Q): `where(col: a..b)`
-    (relation.rb) takes Integer, Float, String, Time and Date ends, and
-    test/relation_rails_where.rb compiles them. The validator options
-    `inclusion: { in: }` and `exclusion: { in: }` still take an Integer
-    Range or an Array (validator.rb), and for them the rule is kept until
-    docs/spinel-feedback.md Q is closed.
+    Closed (docs/spinel-feedback.md Q): kept for its number.
 
 87. Class methods added to a core class from Ruby source compile and
     dispatch: `class Time; def self.iso8601(text) ...` is reached by
