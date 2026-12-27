@@ -250,6 +250,8 @@ class VrItem < ApplicationRecord
   end
 
   def start_copy__record
+    @title = @title.dup unless @title.nil?
+    @about_type = @about_type.dup unless @about_type.nil?
     @settings__json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
     @settings = Cybertrain::Cast.lazy_json_hash_or_nil(@settings__json)
     @id__was = @id

@@ -240,6 +240,7 @@ class Boost < ApplicationRecord
   end
 
   def start_copy__record
+    @content = @content.dup
     @id__was = @id
     @id__saved_was = @id__was
     @message_id__was = 0

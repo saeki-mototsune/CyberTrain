@@ -333,6 +333,8 @@ class VrGroup < ApplicationRecord
   end
 
   def start_copy__record
+    @name = @name.dup unless @name.nil?
+    @type = @type.dup unless @type.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @name__was = nil

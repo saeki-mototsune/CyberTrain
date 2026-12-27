@@ -160,6 +160,7 @@ class Bio < Cybertrain::Model
   end
 
   def start_copy__record
+    @text = @text.dup unless @text.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @author_id__was = 0

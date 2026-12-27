@@ -74,6 +74,7 @@ class Crate < Cybertrain::Model
   end
 
   def start_copy__record
+    @label = @label.dup unless @label.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @label__was = nil

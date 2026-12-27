@@ -95,6 +95,9 @@ class MbCard < ApplicationRecord
   end
 
   def start_copy__record
+    @title = @title.dup
+    @note = @note.dup unless @note.nil?
+    @type = @type.dup unless @type.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @title__was = ""

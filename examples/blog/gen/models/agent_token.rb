@@ -223,6 +223,9 @@ class AgentToken < Cybertrain::Model
   end
 
   def start_copy__record
+    @name = @name.dup
+    @token_digest = @token_digest.dup
+    @token_prefix = @token_prefix.dup
     @id__was = @id
     @id__saved_was = @id__was
     @user_id__was = 0

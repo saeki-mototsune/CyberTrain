@@ -160,6 +160,7 @@ class RbDisc < Cybertrain::Model
   end
 
   def start_copy__record
+    @name = @name.dup
     @id__was = @id
     @id__saved_was = @id__was
     @rb_crate_id__was = 0

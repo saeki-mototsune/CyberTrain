@@ -73,6 +73,8 @@ class CbPlain < Cybertrain::Model
   end
 
   def start_copy__record
+    @title = @title.dup
+    @token = @token.dup unless @token.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @title__was = ""

@@ -278,6 +278,10 @@ class Post < Cybertrain::Model
   end
 
   def start_copy__record
+    @title = @title.dup
+    @body = @body.dup unless @body.nil?
+    @secret_note = @secret_note.dup unless @secret_note.nil?
+    @thumbnail = @thumbnail.dup unless @thumbnail.nil?
     @meta__json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
     @meta = Cybertrain::Cast.lazy_json_hash_or_nil(@meta__json)
     @id__was = @id

@@ -308,6 +308,14 @@ class AfItem < ApplicationRecord
   end
 
   def start_copy__record
+    @type = @type.dup unless @type.nil?
+    @title = @title.dup unless @title.nil?
+    @slug = @slug.dup unless @slug.nil?
+    @owner = @owner.dup unless @owner.nil?
+    @code = @code.dup unless @code.nil?
+    @note = @note.dup unless @note.nil?
+    @status = @status.dup unless @status.nil?
+    @short = @short.dup unless @short.nil?
     @settings__json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
     @settings = Cybertrain::Cast.lazy_json_hash_or_nil(@settings__json)
     @id__was = @id
@@ -1763,6 +1771,15 @@ class AfGift < AfItem
   def status__enum_assign(value)
     check_readonly__attribute("status")
     super(value)
+  end
+
+  def start_copy__record
+    super
+    @card = @card.dup unless @card.nil?
+    @motto = @motto.dup unless @motto.nil?
+    @verse = @verse.dup unless @verse.nil?
+    @shout = @shout.dup unless @shout.nil?
+    nil
   end
 
   def self.card__attribute_default

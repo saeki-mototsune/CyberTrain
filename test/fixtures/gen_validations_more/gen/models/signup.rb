@@ -170,6 +170,10 @@ class Signup < Cybertrain::Model
   end
 
   def start_copy__record
+    @email = @email.dup unless @email.nil?
+    @code = @code.dup unless @code.nil?
+    @nickname = @nickname.dup unless @nickname.nil?
+    @spam_trap = @spam_trap.dup unless @spam_trap.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @email__was = nil

@@ -220,6 +220,7 @@ class LedgerEntry < Cybertrain::Model
   end
 
   def start_copy__record
+    @memo = @memo.dup
     @id__was = @id
     @id__saved_was = @id__was
     @ledger_account_id__was = 0

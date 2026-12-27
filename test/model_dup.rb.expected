@@ -9,6 +9,9 @@ ok   associations and nested records stay with the original
 ok   each has its own part in a transaction
 ok   a destroyed record's copy can be saved again
 ok   after_initialize runs before the copy is a new record
+ok   a String changed in place in the copy is the copy's own, the original new or saved
+ok   nor does it reach the original's row when a save writes every column
+ok   a String that is nil stays nil in the copy
 ok   a subclass's copy is of the subclass
 ok   the copy of a record read through select has its columns, the others empty
-13 tests, 56 assertions, 0 failures
+16 tests, 71 assertions, 0 failures

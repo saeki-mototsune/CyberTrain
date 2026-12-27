@@ -218,6 +218,8 @@ class Note < Cybertrain::Model
   end
 
   def start_copy__record
+    @owner_id = @owner_id.dup unless @owner_id.nil?
+    @text = @text.dup unless @text.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @article_id__was = 0

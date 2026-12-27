@@ -336,6 +336,8 @@ class Comment < Cybertrain::Model
   end
 
   def start_copy__record
+    @sponsor_id = @sponsor_id.dup unless @sponsor_id.nil?
+    @body = @body.dup unless @body.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @article_id__was = 0

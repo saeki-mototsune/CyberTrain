@@ -160,6 +160,7 @@ class Like < Cybertrain::Model
   end
 
   def start_copy__record
+    @who = @who.dup
     @id__was = @id
     @id__saved_was = @id__was
     @comment_id__was = 0

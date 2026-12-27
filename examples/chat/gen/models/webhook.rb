@@ -185,6 +185,7 @@ class Webhook < ApplicationRecord
   end
 
   def start_copy__record
+    @url = @url.dup
     @id__was = @id
     @id__saved_was = @id__was
     @user_id__was = 0

@@ -212,6 +212,8 @@ class Session < ApplicationRecord
   end
 
   def start_copy__record
+    @ip_address = @ip_address.dup unless @ip_address.nil?
+    @user_agent = @user_agent.dup unless @user_agent.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @user_id__was = 0

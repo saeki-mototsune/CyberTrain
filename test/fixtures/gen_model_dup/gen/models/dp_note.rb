@@ -418,6 +418,12 @@ class DpNote < Cybertrain::Model
   end
 
   def start_copy__record
+    @type = @type.dup unless @type.nil?
+    @title = @title.dup
+    @secret = @secret.dup unless @secret.nil?
+    @token = @token.dup unless @token.nil?
+    @serial = @serial.dup unless @serial.nil?
+    @shade = @shade.dup unless @shade.nil?
     @meta__json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
     @meta = Cybertrain::Cast.lazy_json_hash_or_nil(@meta__json)
     @id__was = @id
@@ -1672,6 +1678,12 @@ class DpCard < DpNote
     when :side then @side = Cybertrain::Cast.str_or_nil(value)
     else super(name, value)
     end
+    nil
+  end
+
+  def start_copy__record
+    super
+    @side = @side.dup unless @side.nil?
     nil
   end
 

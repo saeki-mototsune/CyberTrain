@@ -160,6 +160,7 @@ class VrCard < ApplicationRecord
   end
 
   def start_copy__record
+    @code = @code.dup unless @code.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @vr_group_id__was = nil

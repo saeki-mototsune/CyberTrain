@@ -96,6 +96,9 @@ class MdEntry < Cybertrain::Model
   end
 
   def start_copy__record
+    @title = @title.dup
+    @slug = @slug.dup unless @slug.nil?
+    @note = @note.dup unless @note.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @title__was = ""

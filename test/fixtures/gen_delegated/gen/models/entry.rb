@@ -213,6 +213,8 @@ class Entry < Cybertrain::Model
   end
 
   def start_copy__record
+    @entryable_type = @entryable_type.dup
+    @title = @title.dup
     @id__was = @id
     @id__saved_was = @id__was
     @entryable_type__was = ""

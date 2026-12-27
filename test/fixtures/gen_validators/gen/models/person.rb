@@ -224,6 +224,10 @@ class Person < Cybertrain::Model
   end
 
   def start_copy__record
+    @first_name = @first_name.dup unless @first_name.nil?
+    @last_name = @last_name.dup unless @last_name.nil?
+    @email = @email.dup unless @email.nil?
+    @nickname = @nickname.dup unless @nickname.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @first_name__was = nil

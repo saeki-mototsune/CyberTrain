@@ -295,6 +295,7 @@ class VrMember < ApplicationRecord
   end
 
   def start_copy__record
+    @role = @role.dup unless @role.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @vr_group_id__was = nil

@@ -108,6 +108,8 @@ class MbPlain < ActiveRecord::Base
   end
 
   def start_copy__record
+    @title = @title.dup
+    @key = @key.dup unless @key.nil?
     @settings__json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
     @settings = Cybertrain::Cast.lazy_json_hash_or_nil(@settings__json)
     @id__was = @id

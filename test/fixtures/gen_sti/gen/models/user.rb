@@ -191,6 +191,8 @@ class User < Cybertrain::Model
   end
 
   def start_copy__record
+    @type = @type.dup unless @type.nil?
+    @name = @name.dup
     @id__was = @id
     @id__saved_was = @id__was
     @type__was = nil

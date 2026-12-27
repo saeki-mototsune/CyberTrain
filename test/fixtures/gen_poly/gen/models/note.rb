@@ -208,6 +208,8 @@ class Note < Cybertrain::Model
   end
 
   def start_copy__record
+    @body = @body.dup unless @body.nil?
+    @notable_type = @notable_type.dup unless @notable_type.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @body__was = nil

@@ -184,6 +184,8 @@ class Poster < Cybertrain::Model
   end
 
   def start_copy__record
+    @url = @url.dup
+    @showable_type = @showable_type.dup
     @id__was = @id
     @id__saved_was = @id__was
     @url__was = ""

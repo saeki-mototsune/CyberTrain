@@ -209,6 +209,12 @@ class Article < ApplicationRecord
   end
 
   def start_copy__record
+    @title = @title.dup unless @title.nil?
+    @body = @body.dup unless @body.nil?
+    @cover_key = @cover_key.dup
+    @cover_filename = @cover_filename.dup
+    @cover_content_type = @cover_content_type.dup
+    @cover_checksum = @cover_checksum.dup
     @id__was = @id
     @id__saved_was = @id__was
     @title__was = nil

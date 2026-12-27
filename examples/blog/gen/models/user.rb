@@ -236,6 +236,8 @@ class User < ApplicationRecord
   end
 
   def start_copy__record
+    @email_address = @email_address.dup
+    @password_digest = @password_digest.dup
     @id__was = @id
     @id__saved_was = @id__was
     @email_address__was = ""

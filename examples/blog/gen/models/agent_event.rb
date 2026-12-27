@@ -183,6 +183,14 @@ class AgentEvent < Cybertrain::Model
   end
 
   def start_copy__record
+    @token_name = @token_name.dup
+    @tool_name = @tool_name.dup
+    @tool_route = @tool_route.dup
+    @record_key = @record_key.dup
+    @argument_names = @argument_names.dup
+    @result = @result.dup
+    @request_id = @request_id.dup
+    @ip_address = @ip_address.dup
     @id__was = @id
     @id__saved_was = @id__was
     @agent_token_id__was = 0

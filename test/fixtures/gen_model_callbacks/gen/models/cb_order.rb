@@ -65,6 +65,7 @@ class CbOrder < Cybertrain::Model
   end
 
   def start_copy__record
+    @title = @title.dup
     @id__was = @id
     @id__saved_was = @id__was
     @title__was = ""

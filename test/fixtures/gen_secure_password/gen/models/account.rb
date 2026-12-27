@@ -180,6 +180,9 @@ class Account < Cybertrain::Model
   end
 
   def start_copy__record
+    @email_address = @email_address.dup
+    @password_digest = @password_digest.dup
+    @pin_digest = @pin_digest.dup unless @pin_digest.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @email_address__was = ""

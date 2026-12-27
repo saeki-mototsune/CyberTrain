@@ -75,6 +75,8 @@ class MbAlone < Cybertrain::Model
   end
 
   def start_copy__record
+    @note = @note.dup unless @note.nil?
+    @title = @title.dup
     @id__was = @id
     @id__saved_was = @id__was
     @note__was = nil

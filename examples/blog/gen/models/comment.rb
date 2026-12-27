@@ -194,6 +194,8 @@ class Comment < ApplicationRecord
   end
 
   def start_copy__record
+    @commenter = @commenter.dup unless @commenter.nil?
+    @body = @body.dup unless @body.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @commenter__was = nil

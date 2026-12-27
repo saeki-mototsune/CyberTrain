@@ -81,6 +81,9 @@ class AuditEntry < Cybertrain::Model
   end
 
   def start_copy__record
+    @request_id = @request_id.dup
+    @release = @release.dup unless @release.nil?
+    @note = @note.dup
     @id__was = @id
     @id__saved_was = @id__was
     @request_id__was = ""

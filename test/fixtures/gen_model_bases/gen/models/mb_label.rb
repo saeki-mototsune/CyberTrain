@@ -103,6 +103,10 @@ class MbLabel < MbTagged
   end
 
   def start_copy__record
+    @title = @title.dup
+    @note = @note.dup unless @note.nil?
+    @tag = @tag.dup unless @tag.nil?
+    @key = @key.dup unless @key.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @title__was = ""

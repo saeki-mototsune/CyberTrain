@@ -186,9 +186,60 @@ test "after_initialize runs before the copy is a new record" do
   assert copy.new_record?
 end
 
+test "a String changed in place in the copy is the copy's own, the original new or saved" do
+  note = DpNote.new(title: +"a", secret: +"s", shade: +"red")
+  copy = note.dup
+  copy.title << " (copy)"
+  copy.secret.to_s.upcase!
+  copy.shade.to_s << "dish"
+  assert_equal ["a", "s", "red"], [note.title, note.secret.to_s, note.shade.to_s]
+  assert_equal ["a (copy)", "S", "reddish"], [copy.title, copy.secret.to_s, copy.shade.to_s]
+  assert note.save
+  assert copy.save
+  assert_equal ["a", "s"], [DpNote.find(note.id).title, DpNote.find(note.id).secret.to_s]
+  assert_equal ["a (copy)", "S"], [DpNote.find(copy.id).title, DpNote.find(copy.id).secret.to_s]
+  assert_equal "a (copy)", DpNote.find(copy.id).dup.title
+
+  saved = dp_note
+  other = saved.dup
+  other.title << " (copy)"
+  other.token.to_s << "x"
+  assert other.save
+  refute saved.changed?
+  refute saved.token == other.token
+  saved.touch
+  assert_equal ["a", "a"], [saved.title, DpNote.find(saved.id).title]
+end
+
+test "nor does it reach the original's row when a save writes every column" do
+  note = DpNote.find(dp_note.id)
+  Cybertrain::Model.partial_updates = false
+  begin
+    copy = note.dup
+    copy.title << " (copy)"
+    copy.save!
+    note.score = 9
+    note.save!
+  ensure
+    Cybertrain::Model.partial_updates = true
+  end
+  assert_equal ["a", 9], [DpNote.find(note.id).title, DpNote.find(note.id).score]
+end
+
+test "a String that is nil stays nil in the copy" do
+  note = DpNote.create!(title: "x")
+  copy = note.dup
+  assert copy.secret.nil? && copy.serial.nil? && copy.shade.nil?
+  card = DpCard.new(title: "c").dup
+  assert card.side.nil?
+end
+
 test "a subclass's copy is of the subclass" do
-  card = DpCard.create!(title: "c", side: "l")
+  card = DpCard.create!(title: "c", side: +"l")
   copy = card.dup
+  copy.side.to_s << "eft"
+  assert_equal "l", card.side.to_s
+  copy.side = "l"
   assert_equal ["DpCard", "DpCard", "l"], [copy.model_name, copy.type.to_s, copy.side.to_s]
   cards = DpCard.count
   assert copy.save
@@ -201,7 +252,6 @@ test "the copy of a record read through select has its columns, the others empty
   assert_equal "a", part.title
   assert part.score.nil?
 end
-
 
 Cybertrain::Test.run!
 

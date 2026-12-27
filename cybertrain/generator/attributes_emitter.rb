@@ -59,6 +59,23 @@ module Cybertrain
         src << ivars(model, attributes, normalizes) << "    nil\n  end\n\n"
       end
 
+      # A copy's (`dup`) own String for each attribute that holds one.
+      def self.own_strings(attributes)
+        src = +""
+        attributes.each do |a|
+          src << ModelsEmitter.own_string("@#{a.name}", true) if a.type == "string"
+        end
+        src
+      end
+
+      # What an STI subclass's attributes add to start_copy__record.
+      def self.sti_start_copy(attributes)
+        own = own_strings(attributes)
+        return "" if own == ""
+
+        "\n  def start_copy__record\n    super\n#{own}    nil\n  end\n"
+      end
+
       # What the default of an `attribute` is: the literal, or the lambda's
       # class method.
       def self.default_expr(model, attribute)

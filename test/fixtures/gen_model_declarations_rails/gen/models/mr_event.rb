@@ -246,6 +246,11 @@ class MrEvent < ApplicationRecord
   end
 
   def start_copy__record
+    @title = @title.dup unless @title.nil?
+    @code = @code.dup unless @code.nil?
+    @kind = @kind.dup unless @kind.nil?
+    @state = @state.dup unless @state.nil?
+    @type = @type.dup unless @type.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @title__was = nil

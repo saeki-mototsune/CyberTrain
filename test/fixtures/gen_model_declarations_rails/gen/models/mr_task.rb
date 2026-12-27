@@ -486,6 +486,9 @@ class MrTask < ApplicationRecord
   end
 
   def start_copy__record
+    @state = @state.dup unless @state.nil?
+    @level = @level.dup unless @level.nil?
+    @device = @device.dup unless @device.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @state__was = Cybertrain::Cast.str_or_nil("open")

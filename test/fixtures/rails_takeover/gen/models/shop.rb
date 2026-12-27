@@ -370,6 +370,12 @@ class Shop < Cybertrain::Model
   end
 
   def start_copy__record
+    @name = @name.dup
+    @code = @code.dup unless @code.nil?
+    @nickname = @nickname.dup
+    @notes = @notes.dup unless @notes.nil?
+    @opens_at = @opens_at.dup unless @opens_at.nil?
+    @badge = @badge.dup unless @badge.nil?
     @settings__json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
     @settings = Cybertrain::Cast.lazy_json_hash(@settings__json)
     @extra__json = Cybertrain::Cast.pending_json_text(@extra, @extra__json)

@@ -159,6 +159,7 @@ class Summary < Cybertrain::Model
   end
 
   def start_copy__record
+    @text = @text.dup unless @text.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @post_id__was = nil

@@ -426,6 +426,8 @@ class Event < Cybertrain::Model
   end
 
   def start_copy__record
+    @name = @name.dup
+    @state = @state.dup
     @extras__json = Cybertrain::Cast.pending_json_text(@extras, @extras__json)
     @extras = Cybertrain::Cast.lazy_json_hash(@extras__json)
     @id__was = @id

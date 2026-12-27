@@ -312,6 +312,7 @@ module Cybertrain
           src << "  end\n"
         end
         src << AttributesEmitter.sti_writers(table, validated.enums, sub.sti_lines)
+        src << AttributesEmitter.sti_start_copy(sub.sti_lines.attribute_decls)
         src << AttributesEmitter.methods(name, table, sub.sti_lines, sub.sti_lines_above, sub.parent)
         src << AttributesEmitter.alias_methods(name, table, validated.enums, sub.sti_lines, sub.sti_lines_above,
                                                dirty_taken_names(table, validated.plans), validated.number_attributes)
@@ -795,10 +796,21 @@ module Cybertrain
         src
       end
 
-      # Model#initialize_dup's hook: a json column's Hash is the original's,
-      # so the copy reads its own from the text.
-      def self.emit_start_copy(table, enums, related)
+      # The column types whose values are Strings.
+      STRING_TYPES = [:string, :text, :binary].freeze
+
+      # Gives a copy its own String in `ivar`.
+      def self.own_string(ivar, null) = "    #{ivar} = #{ivar}.dup#{null ? " unless #{ivar}.nil?" : ""}\n"
+
+      # Model#initialize_dup's hook: a String and a json column's Hash are
+      # the original's, and can be changed in place, so the copy takes its
+      # own (the Hash read again from the text).
+      def self.emit_start_copy(table, enums, related, attributes)
         src = +"  def start_copy__record\n"
+        table.columns.each do |c|
+          src << own_string(ivar_name(c.name), c.null) if STRING_TYPES.include?(c.type)
+        end
+        src << AttributesEmitter.own_strings(attributes)
         table.columns.each do |c|
           next unless lazy_json?(c)
 
@@ -931,7 +943,7 @@ module Cybertrain
         src << "  end\n"
         src << "\n"
         src << emit_sti_from_row(model, validated.sti_subclasses) unless validated.nil?
-        src << emit_start_copy(table, enums, related)
+        src << emit_start_copy(table, enums, related, lines.attribute_decls)
         src << "  def load_row(row)\n"
         src << "    set_id(Cybertrain::Cast.int(row[\"id\"]))\n"
         table.columns.each do |c|

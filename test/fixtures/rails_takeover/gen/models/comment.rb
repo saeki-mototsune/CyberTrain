@@ -313,6 +313,9 @@ class Comment < Cybertrain::Model
   end
 
   def start_copy__record
+    @body = @body.dup
+    @commentable_type = @commentable_type.dup
+    @subject_type = @subject_type.dup unless @subject_type.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @body__was = ""

@@ -292,6 +292,7 @@ class Message < ApplicationRecord
   end
 
   def start_copy__record
+    @body = @body.dup
     @id__was = @id
     @id__saved_was = @id__was
     @room_id__was = 0

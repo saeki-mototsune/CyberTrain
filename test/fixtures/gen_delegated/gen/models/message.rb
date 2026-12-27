@@ -133,6 +133,7 @@ class Message < Cybertrain::Model
   end
 
   def start_copy__record
+    @subject = @subject.dup
     @id__was = @id
     @id__saved_was = @id__was
     @subject__was = ""

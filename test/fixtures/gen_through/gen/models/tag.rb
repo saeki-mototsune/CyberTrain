@@ -207,6 +207,7 @@ class Tag < Cybertrain::Model
   end
 
   def start_copy__record
+    @name = @name.dup
     @id__was = @id
     @id__saved_was = @id__was
     @name__was = ""

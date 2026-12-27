@@ -306,6 +306,7 @@ class Comment < Cybertrain::Model
   end
 
   def start_copy__record
+    @body = @body.dup
     @id__was = @id
     @id__saved_was = @id__was
     @post_id__was = 0

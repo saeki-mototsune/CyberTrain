@@ -151,6 +151,7 @@ class MrCount < ApplicationRecord
   end
 
   def start_copy__record
+    @label = @label.dup unless @label.nil?
     @extras__json = Cybertrain::Cast.pending_json_text(@extras, @extras__json)
     @extras = Cybertrain::Cast.lazy_json_hash_or_nil(@extras__json)
     @id__was = @id

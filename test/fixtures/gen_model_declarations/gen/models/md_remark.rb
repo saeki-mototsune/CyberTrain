@@ -160,6 +160,7 @@ class MdRemark < Cybertrain::Model
   end
 
   def start_copy__record
+    @text = @text.dup
     @id__was = @id
     @id__saved_was = @id__was
     @text__was = ""

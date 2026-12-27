@@ -236,6 +236,8 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       end
 
       def start_copy__record
+        @title = @title.dup
+        @body = @body.dup unless @body.nil?
         @id__was = @id
         @id__saved_was = @id__was
         @title__was = ""
@@ -799,6 +801,8 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       end
 
       def start_copy__record
+        @author = @author.dup unless @author.nil?
+        @body = @body.dup
         @id__was = @id
         @id__saved_was = @id__was
         @post_id__was = 0
@@ -1286,6 +1290,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       end
 
       def start_copy__record
+        @group = @group.dup unless @group.nil?
         @id__was = @id
         @id__saved_was = @id__was
         @active__was = false
