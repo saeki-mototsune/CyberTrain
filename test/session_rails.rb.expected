@@ -14,4 +14,4 @@ ok   notice and alert in a controller are this request's messages
 ok   a list grown in place is written back
 ok   a session too large for a cookie is refused, whatever holds it
 ok   the token of before reset_session no longer passes
-16 tests, 112 assertions, 0 failures
+16 tests, 113 assertions, 0 failures

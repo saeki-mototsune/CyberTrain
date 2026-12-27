@@ -289,6 +289,9 @@ test "reset_session alone leaves an empty session, and drops the flash set befor
   refute gone.empty?
   body, = session_visit("who", gone)
   assert_equal "nil nil nil nil", body
+  # A copy of the old cookie still opens: the server keeps no session.
+  body, = session_visit("who", first)
+  assert body.start_with?("7 ")
   # Nothing to reset sends nothing.
   _, none = session_visit("out")
   assert_equal "", none
