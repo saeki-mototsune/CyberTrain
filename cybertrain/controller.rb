@@ -1790,9 +1790,9 @@ module Cybertrain
     #   `layout: false` none. Inside a {#respond_to} declaration for another format
     #   (`format.json { render :show }`) it is `<template>.<format>.erb`
     #   (`show.json.erb`), never in a layout.
-    # - `plain:` the String as `text/plain`.
-    # - `html:` as `text/html`; a plain String is escaped, a
-    #   {SafeString} is sent as it is.
+    # - `plain:` the String, or another value's `to_s`, as `text/plain`.
+    # - `html:` as `text/html`; a {SafeString} is sent as it is, the text of
+    #   anything else is escaped.
     # - `json:` as `application/json`; a String is sent as it is (taken to be
     #   JSON already), anything else goes through `JSON.generate`. For a
     #   record, pass {Model#as_json} or {Model#to_json}.
@@ -1854,7 +1854,7 @@ module Cybertrain
         @response.body = Rendering.turbo_stream_text(turbo_stream)
         @response.content_type = Request.mime_type(:turbo_stream)
       elsif !plain.nil?
-        @response.body = plain
+        @response.body = plain.to_s
         @response.content_type = "text/plain; charset=utf-8"
       elsif !html.nil?
         @response.body = Html.out(html)
@@ -1874,7 +1874,7 @@ module Cybertrain
         wanted = @respond_format == :none ? :html : @respond_format
         render_template(Key.string_of(template), locals, layout: chosen, format: wanted)
       end
-      @response.content_type = content_type unless content_type.nil?
+      @response.content_type = content_type.to_s unless content_type.nil?
       HttpCache.add_vary_accept(@request, @response)
       @response.performed!
       nil
@@ -1916,9 +1916,15 @@ module Cybertrain
     # @param location [String] a path or URL (a record is not accepted)
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
     # @return [nil]
-    # @raise [ArgumentError] when the location holds a CR or LF
+    # @raise [ArgumentError] when the location is no String (nil, a list a
+    #   client sent as `?to[]=x`) or holds a CR or LF
     # @api public
     def redirect_to(location, status: DEFAULT_REDIRECT_STATUS)
+      unless location.is_a?(String)
+        given = location.is_a?(Array) ? "Array" : location.class.name
+        message = "redirect_to takes a path or a URL as a String, got #{given}: build one with a route helper"
+        raise ArgumentError, message
+      end
       @response.redirect(location, Controller.status_code(status))
       nil
     end
@@ -2152,9 +2158,9 @@ module Cybertrain
                   status: DEFAULT_STATUS)
       r = @response
       r.status = Controller.status_code(status)
-      r.content_type = type
+      r.content_type = type.to_s
       r.set_header("Content-Disposition", UploadedFile.content_disposition_utf8(disposition, filename))
-      r.body = data
+      r.body = data.to_s
       r.performed!
       nil
     end
@@ -2484,6 +2490,7 @@ module Cybertrain
       agent = @ctx.agent_call
       begin
         run_chain__callbacks(run, 0, body)
+        write_as_text__response
         unless agent.nil?
           record_outcome__callbacks(agent, run)
           agent.keep_assigns(view_assigns) unless agent.agent_outcome == :refused
@@ -2504,11 +2511,28 @@ module Cybertrain
         # such a handler; spikes/rechecks/differing/rescue_from_json_error.rb
         # does, compiled (NOTES status 48).
         rescue_with_handler(e)
+        write_as_text__response
         # A rate limit's with: method may raise for a rescue_from handler to
         # answer: that answer is the limit's.
         if !agent.nil? && limited && !@rescued_exception.nil?
           agent.agent_limited(agent.agent_retry_after)
         end
+      end
+      nil
+    end
+
+    # Makes text of a body or a header that the action gave another value,
+    # such as a list the client sent (`response.headers["X-Q"] = params[:q]`).
+    # Here and not when the Server writes the answer: an error there reaches
+    # no rescue_from and no error page.
+    def write_as_text__response
+      @response.body = @response.body.to_s unless @response.body.is_a?(String)
+      names = Array.new(0) { "" }
+      @response.headers.each { |name, value| names << name unless value.is_a?(String) }
+      i = 0
+      while i < names.size
+        @response.set_header(names[i], @response.headers[names[i]].to_s)
+        i += 1
       end
       nil
     end

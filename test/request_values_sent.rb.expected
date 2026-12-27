@@ -1,0 +1,4 @@
+ok   render html: escapes whatever the client sent, and what a session or JSON gives back
+ok   a body, a content type and a header are the value's text
+ok   redirect_to refuses in the action what is no address
+3 tests, 45 assertions, 0 failures

@@ -112,14 +112,14 @@ module Cybertrain
     end
 
     # Renders any value a template might interpolate: nil disappears,
-    # SafeString passes through untouched, plain strings get escaped, and
-    # everything else (Integer, Float, true, false) uses #to_s.
+    # SafeString passes through untouched, and the text of everything else
+    # is escaped: a list, a level or a file of the request holds what the
+    # client wrote as much as a String does.
     def self.out(value)
       case value
       when nil then ""
       when SafeString then value.to_s
-      when String then escape(value)
-      else value.to_s
+      else escape(value.to_s)
       end
     end
   end
