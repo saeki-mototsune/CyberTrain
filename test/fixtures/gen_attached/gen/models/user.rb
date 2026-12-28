@@ -59,8 +59,18 @@ class UserRelation < Cybertrain::Relation
     nil
   end
 
-  def with_attached_avatar = (add_include(:avatar_attachment); add_included__calc(["avatar_attachment"]); self)
-  def with_attached_photos = (add_include(:photos_attachments); add_included__calc(["photos_attachments"]); self)
+  def with_attached_avatar
+    rel = chained__copy
+    rel.add_include(:avatar_attachment)
+    rel.add_included__calc(["avatar_attachment"])
+    rel
+  end
+  def with_attached_photos
+    rel = chained__copy
+    rel.add_include(:photos_attachments)
+    rel.add_included__calc(["photos_attachments"])
+    rel
+  end
 end
 Cybertrain::Relation.model_table__where("users", UserRelation.new("users"))
 

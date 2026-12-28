@@ -243,6 +243,29 @@ test "with_attached_* preloads every record's attachments in one statement per n
   assert_includes assert_raises("ArgumentError") { User.with_attached_photos.pluck(:name) }, "pluck after includes(:photos_attachments)"
 end
 
+# What a with_attached_* could change of the relation it is called on.
+def loads_of(rel)
+  [rel.includes_names.map { |name| name.to_s }.join(","), rel.counts_once__calc?(true).to_s, rel.records_preloaded?.to_s, rel.to_sql].join(" | ")
+end
+
+test "with_attached_* leaves the relation it is called on as it was" do
+  Cybertrain::DB.with { |c| c.exec_script("DELETE FROM users;") }
+  3.times { User.create!(name: "pd") }
+  users = User.where(name: "pd")
+  before = loads_of(users)
+  avatars = users.with_attached_avatar
+  photos = users.with_attached_photos
+  both = avatars.with_attached_photos
+  assert_equal [before, "avatar_attachment", "photos_attachments", "avatar_attachment,photos_attachments"],
+               [loads_of(users)] + [avatars, photos, both].map { |rel| rel.includes_names.map { |name| name.to_s }.join(",") }
+  assert_equal [3, 1], [users.count(:name), avatars.count(:name)]
+  assert_equal %w[pd pd pd], users.pluck(:name)
+  documents = Document.where(id: 1)
+  before = loads_of(documents)
+  documents.with_attached_file
+  assert_equal before, loads_of(documents)
+end
+
 test "a preloaded record sees what is attached, assigned or purged after the preload" do
   Cybertrain::DB.with { |c| c.exec_script("DELETE FROM active_storage_attachments; DELETE FROM users;") }
   User.create!(name: "pc")

@@ -51,7 +51,12 @@ class DocumentRelation < Cybertrain::Relation
     nil
   end
 
-  def with_attached_file = (add_include(:file_attachment); add_included__calc(["file_attachment"]); self)
+  def with_attached_file
+    rel = chained__copy
+    rel.add_include(:file_attachment)
+    rel.add_included__calc(["file_attachment"])
+    rel
+  end
 end
 Cybertrain::Relation.model_table__where("documents", DocumentRelation.new("documents"))
 

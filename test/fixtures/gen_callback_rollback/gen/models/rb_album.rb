@@ -260,7 +260,12 @@ class RbAlbumRelation < Cybertrain::Relation
     nil
   end
 
-  def with_attached_sleeve = (add_include(:sleeve_attachment); add_included__calc(["sleeve_attachment"]); self)
+  def with_attached_sleeve
+    rel = chained__copy
+    rel.add_include(:sleeve_attachment)
+    rel.add_included__calc(["sleeve_attachment"])
+    rel
+  end
 end
 Cybertrain::Relation.model_table__where("rb_albums", RbAlbumRelation.new("rb_albums"))
 
