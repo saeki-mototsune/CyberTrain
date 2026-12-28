@@ -46,8 +46,9 @@ module Cybertrain
     def bytes__file = FileWriter.bytes_of__file(@path, @first, @length)
 
     # Sends the bytes until they end or the client goes away. A file that
-    # has become shorter ends the connection early, which tells the client
-    # that the answer is not whole.
+    # has become shorter raises, which the Server logs; the connection (over
+    # HTTP/2 the stream) ends early, so the client knows that the answer is
+    # not whole.
     def write_body(sink)
       sink.unframed__file!
       file = File.open(@path, "rb")
@@ -56,7 +57,7 @@ module Cybertrain
         left = @length
         while left > 0 && !sink.closed?
           piece = file.read(left < PIECE ? left : PIECE)
-          break if piece.nil?
+          raise IOError, "send_file: #{@path} has become shorter while it was sent" if piece.nil?
 
           sink.write(piece)
           left -= piece.bytesize

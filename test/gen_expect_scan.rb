@@ -226,8 +226,17 @@ test "ActionController::Live is refused with the stream to write (D270)" do
     Cybertrain::Gen::AnswerScan.check_source("app/controllers/x.rb", live, Cybertrain::Gen::SessionStores.new([]))
   end
   assert_includes msg, "app/controllers/x.rb:2: an answer is not written"
+  ["include Paging, ActionController::Live", "include(ActionController::Live)", "include ::ActionController::Live",
+   "log(response)\n    response.stream.write(1)", "a = x || response.stream"].each do |line|
+    assert_includes answer_refusal(line), "an answer is not written"
+  end
   ["client.response.stream.read", "stream { |out| out.write(\"a\") }", "# response.stream.write", "x = \"response.stream\"",
-   "response = client.get(\"/\")\n    response.stream.read"].each do |line|
+   "response = client.get(\"/\")\n    response.stream.read", "ask\n  rescue Refused => response\n    response.stream.read",
+   "ask => response\n    response.stream.read", "case ask\n    in { body: response }\n      response.stream.read\n    end",
+   "for response in list\n      response.stream.read\n    end",
+   "list.each do |name,\n              response|\n      response.stream.read\n    end",
+   "list.each { |(name, response)| response.stream.read }", "for response in list\n      response.content_type = :json\n    end",
+   "read(name,\n      response)\n    response.stream.read", "include ActionController::Live::SSE"].each do |line|
     assert_equal "", answer_refusal(line)
   end
 end

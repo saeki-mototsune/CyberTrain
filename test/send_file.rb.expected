@@ -9,6 +9,26 @@ status: 201 text/plain | attachment; filename="notes.txt"; filename*=UTF-8''note
 page: 200 text/html | attachment; filename="page.html"; filename*=UTF-8''page.html
 ok   filename:, type:, disposition:, status: and url_based_filename:
 ok   a page shown inline needs its type written
+ok   a name gives no type of a page to what a browser shows
+attachment; filename=report.csv: attachment; filename=report.csv
+  named: attachment; filename="mine.txt"; filename*=UTF-8''mine.txt
+  file: attachment; filename=report.csv
+inline; filename="r;1.pdf": inline; filename="r;1.pdf"
+  named: inline; filename="mine.txt"; filename*=UTF-8''mine.txt
+  file: inline; filename="r;1.pdf"
+INLINE: inline
+  named: inline; filename="mine.txt"; filename*=UTF-8''mine.txt
+  file: inline; filename="notes.txt"; filename*=UTF-8''notes.txt
+attachment; size=3: attachment; size=3
+  named: attachment; size=3; filename="mine.txt"; filename*=UTF-8''mine.txt
+  file: attachment; size=3; filename="notes.txt"; filename*=UTF-8''notes.txt
+attachment; size=3; filename="a"; filename*=UTF-8''b: attachment; size=3; filename="a"; filename*=UTF-8''b
+  named: attachment; size=3; filename="mine.txt"; filename*=UTF-8''mine.txt
+  file: attachment; size=3; filename="a"; filename*=UTF-8''b
+form-data; name=x: attachment; name=x
+  named: attachment; name=x; filename="mine.txt"; filename*=UTF-8''mine.txt
+  file: attachment; name=x; filename="notes.txt"; filename*=UTF-8''notes.txt
+ok   a disposition with parameters
 ok   a file that is not there is a MissingFile, a directory and a NUL too
 ok   send_file sends the path it is given
 disposition attachment; filename="a??X-Evil: 1.txt\";x="; filename*=UTF-8''a%0D%0AX-Evil%3A%201.txt%22%3Bx%3D
@@ -20,4 +40,4 @@ ok   a conditional request
 ok   a range
 ok   a large file is read while it is sent, with its length
 ok   HEAD has the headers and no byte
-13 tests, 80 assertions, 0 failures
+15 tests, 99 assertions, 0 failures

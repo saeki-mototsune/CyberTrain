@@ -74,7 +74,13 @@ module Cybertrain
 
       # ActionController::Live writes while the action runs; here an answer is
       # sent once it has returned, so an action that waits would send nothing.
-      LIVE = /(?<![\w.@:$])(?:self\.)?response\.stream(?![\w?!=(]|\s*=)|\A\s*include\s+(?:::)?ActionController::Live\b/
+      LIVE = /(?<![\w.@:$])(?:self\.)?response\.stream(?![\w?!=(]|\s*=)/
+      LIVE_INCLUDED = /\A\s*include(?:\s+|\s*\()(?:[^#]*,\s*)?(?:::)?ActionController::Live(?![\w:])/
+      # Where `response` is bound to something else, beside what
+      # SessionStores.own? sees: a rescue, a pattern, a `for`, and parameters
+      # on lines of their own.
+      RESPONSE_BOUND = /=>\s*response\b|\b(?:for|in)\b.*\bresponse\b(?!\.)|(?<!\|)\|[^|]*\bresponse\b|
+                        \bresponse\s*(?:,[^|]*)?\|(?!\|)|\A\s*(?:[*&]?\w+:?\s*,\s*)*[*&]?response\s*(?:[,)]|\z)/x
       LIVE_NAMES = /response\.stream|ActionController::Live/
       LIVED = "an answer is not written while the action runs here: write stream { |out| out.write(\"...\") }, whose " \
               "block runs once the action has returned (include ActionController::Live and response.stream.close go)"
@@ -244,11 +250,13 @@ module Cybertrain
         view = SourceView.of(file, source)
         formats = source.include?(FORMAT) && !SessionStores.own?(view, "request")
         sessions = source.include?(SESSION) && !SessionStores.own?(view, SESSION)
-        types = source.include?(TYPED) && !SessionStores.own?(view, "response")
-        lives = source.match?(LIVE_NAMES) && !SessionStores.own?(view, "response")
+        answers = source.include?(TYPED) || source.match?(LIVE_NAMES)
+        ours = answers && !SessionStores.own?(view, "response") &&
+               view.codes.none? { |code| code.match?(RESPONSE_BOUND) }
+        types = ours && source.include?(TYPED)
         view.codes.each_with_index do |code, n|
           says = types ? type_refusal(code) : ""
-          says = LIVED if says == "" && lives && code.match?(LIVE)
+          says = LIVED if says == "" && ((ours && code.match?(LIVE)) || code.match?(LIVE_INCLUDED))
           says = refusal(view, n) if says == "" && formats && code.include?(FORMAT)
           says = session_refusal(view, n, stores) if says == "" && sessions && code.include?(SESSION)
           raise ArgumentError, "#{file}:#{n + 1}: #{says}" unless says == ""

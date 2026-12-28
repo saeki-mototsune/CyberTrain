@@ -82,6 +82,8 @@ module Cybertrain
     end
 
     def bare?(response)
+      # A stream or a large file (send_file) is a body.
+      return false unless response.body_writer.nil?
       return true if response.body.empty?
 
       type = response.header("Content-Type")

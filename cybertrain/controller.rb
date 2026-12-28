@@ -2583,10 +2583,12 @@ module Cybertrain
       raise MissingFile, "Cannot read file #{where}" unless FileResponse.readable_file?(where)
 
       name = filename.nil? ? "" : "#{filename}"
-      name = File.basename(where) if name.empty? && !url_based_filename
-      sent_type = file_type__file(type, content_type, name, disposition)
+      named = !name.empty?
+      name = File.basename(where) unless named || url_based_filename
+      shown = file_disposition__file(disposition, name, named)
+      sent_type = file_type__file(type, content_type, name, shown)
       code = status.nil? ? 200 : Controller.status_code(status)
-      FileResponse.send_path(@request, @response, where, sent_type, file_disposition__file(disposition, name), code)
+      FileResponse.send_path(@request, @response, where, sent_type, shown, code)
       @response.performed!
       true
     end
@@ -2626,10 +2628,10 @@ module Cybertrain
       once_only__render!
       r = @response
       name = filename.nil? ? "" : "#{filename}"
-      sent_type = file_type__file(type, content_type, name, disposition)
+      shown = file_disposition__file(disposition, name, !name.empty?)
+      sent_type = file_type__file(type, content_type, name, shown)
       r.status = status.nil? ? 200 : Controller.status_code(status)
       r.content_type = sent_type
-      shown = file_disposition__file(disposition, name)
       r.set_header("Content-Disposition", shown) unless shown.empty?
       r.body = data.to_s
       r.performed!
@@ -3490,26 +3492,24 @@ module Cybertrain
     end
 
     # The Content-Type of {#send_file} and {#send_data}.
-    def file_type__file(type, content_type, name, disposition)
+    # `shown` is the Content-Disposition that is sent: a browser shows what
+    # comes without one, too.
+    def file_type__file(type, content_type, name, shown)
       return Controller.mime_text(content_type, false) unless content_type.nil?
       unless RenderOptions.given?(type)
-        return FileResponse.type_of_name(name, disposition_text__file(disposition) == "inline")
+        return FileResponse.type_of_name(name, !shown.start_with?("attachment"))
       end
       raise ArgumentError, ":type option required" if type.nil?
 
       Controller.mime_text(type, false)
     end
 
-    # Their Content-Disposition, "" for none.
-    def file_disposition__file(disposition, name)
-      kind = disposition_text__file(disposition)
-      kind.empty? ? "" : UploadedFile.content_disposition_utf8(kind, name)
-    end
-
-    def disposition_text__file(disposition)
+    # Their Content-Disposition, "" for none. `named`: whether the action
+    # gave the name.
+    def file_disposition__file(disposition, name, named)
       case disposition
       when nil, false then ""
-      else "#{disposition}"
+      else FileResponse.disposition_of("#{disposition}", name, named)
       end
     end
 
@@ -3520,18 +3520,19 @@ module Cybertrain
       is_strong = EtagKey.given?(strong)
       value = is_strong ? strong : weak
       value = etag unless EtagKey.given?(value)
-      # One count for both the ETag and the date.
+      # One count for the ETag, the date and the same relation in `etag:`.
       version = ""
+      known = ""
       case object
-      when Relation then version = EtagKey.relation_version(object)
+      when Relation
+        version = EtagKey.relation_version(object)
+        known = EtagKey.relation_key(object, version)
       end
       key = ""
       if EtagKey.given?(value)
-        key = EtagKey.etag_key(value)
-      elsif !version.empty?
-        case object
-        when Relation then key = EtagKey.relation_key(object, version)
-        end
+        key = EtagKey.etag_key(known.empty? ? value : EtagKey.with_known(value, object, known))
+      elsif !known.empty?
+        key = known
       elsif EtagKey.given?(object)
         key = EtagKey.etag_key(object)
       elsif EtagKey.given?(template)

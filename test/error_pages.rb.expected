@@ -3,6 +3,7 @@ ok   the Router's plain-text 404 becomes public/404.html
 ok   an empty 404 (head :not_found) becomes public/404.html
 ok   a 404 the action rendered as HTML is kept
 ok   a 404 the action rendered as JSON is kept
+ok   a 404 that is a stream or a large file is kept
 ok   a status with no page keeps its body
 ok   an exception is logged and becomes public/500.html without the action's headers or cookies
 ok   an exception's page is no-store and keeps the action's Referrer-Policy, nothing else
@@ -14,4 +15,4 @@ ok   without the page files the plain-text bodies stay
 ok   error answers carry the security defaults on the wire, once
 ok   production's ErrorPages reports a 500 once, with the request's where, id and path
 ok   ErrorPages reports no 4xx, and where is request when no action ran
-16 tests, 61 assertions, 0 failures
+17 tests, 64 assertions, 0 failures

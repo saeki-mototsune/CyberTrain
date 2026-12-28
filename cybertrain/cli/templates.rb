@@ -1922,7 +1922,7 @@ module Cybertrain
         initialize process run_callback call_helper_method default_render view_assigns view_env
         controller_path controller_layout render_template render redirect_to head send_blob redirect_to_blob send_data fresh_when expires_in stream
         send_file expires_now no_store must_understand http_cache_forever etag_text__cache validate__cache
-        file_type__file file_disposition__file disposition_text__file
+        file_type__file file_disposition__file
         run_action run_around run_one run_chain__callbacks write_as_text__callbacks run_before__callbacks run_around__callbacks
         run_body__callbacks record_outcome__callbacks check_browser verify_authenticity_token verify_token__callbacks
         null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks

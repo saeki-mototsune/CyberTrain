@@ -65,6 +65,10 @@ class CacheFormsController < Cybertrain::Controller
       render plain: "body" if stale?(etag: "v1")
       return render(plain: "again")
     when "not a time" then fresh_when etag: "v1", last_modified: "yesterday"
+    when "relation twice"
+      posts = Post.where("views >= ?", 1).order(:id)
+      fresh_when(posts, etag: [posts, "u1"])
+    when "day" then fresh_when etag: DateTime.new(2026, 1, 2, 9, 5, 6), last_modified: DateTime.new(2026, 1, 2, 9, 5, 6)
     when "param" then fresh_when etag: params[:tag]
     end
     render plain: "body" unless performed?
@@ -177,7 +181,13 @@ test "a relation is a count and a time, and its rows are not loaded" do
   assert_equal tag, tag_of("relation")
   refute tag == tag_of("relation one")
   assert_equal Cybertrain::Request.http_date(Post.order(:id).to_a[1].updated_at), show("relation").header("Last-Modified")
+  before = statements
+  twice = tag_of("relation twice")
+  assert_equal 3, statements - before
+  refute twice == tag
+  assert_equal twice, tag_of("relation twice")
   Post.create(title: "C", views: 3)
+  refute twice == tag_of("relation twice")
   more = tag_of("relation")
   refute tag == more
   Post.order(:id).to_a[1].update(title: "B2")
@@ -216,6 +226,9 @@ test "etag_key keeps values apart" do
           key.etag_key("a"), key.etag_key(1), key.etag_key(1.5), key.etag_key(true), key.etag_key(:b),
           key.etag_key(Time.at(STAMP)), key.etag_key(Date.new(2026, 1, 2)), key.etag_key(1..2)]
   assert_equal seen.size, seen.uniq.size
+  refute key.etag_key(DateTime.new(2026, 1, 2, 3)) == key.etag_key(DateTime.new(2026, 1, 2, 9))
+  mixed = key.etag_key(["\xFF".b, "é"])
+  refute mixed == key.etag_key(["\xFE".b, "é"])
   assert_equal "timeline/3", key.etag_key(Timeline.new(3))
   assert_equal key.etag_key(Time.at(STAMP)), key.etag_key(Time.at(STAMP).utc)
 end
@@ -249,6 +262,8 @@ test "a parameter of any shape is a part of the ETag, not a header" do
 end
 
 test "last_modified: takes a time" do
+  assert_equal "Fri, 02 Jan 2026 09:05:06 GMT", show("day").header("Last-Modified")
+  assert_equal 200, show("day", { "If-Modified-Since" => "Fri, 02 Jan 2026 03:04:00 GMT" }).status
   msg = assert_raises("ArgumentError") { show("not a time") }
   assert_includes msg, "last_modified: must be a Time, got String"
 end

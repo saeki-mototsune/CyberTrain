@@ -46,6 +46,8 @@ class SentFilesController < Cybertrain::Controller
     when "inline text" then send_file path, disposition: "inline"
     when "inline page" then send_file "#{ROOT}/page.html", disposition: :inline
     when "page typed" then send_file "#{ROOT}/page.html", disposition: :inline, type: :html
+    when "page none" then send_file "#{ROOT}/page.html", disposition: nil
+    when "said" then send_file path, disposition: params[:disposition].to_s
     when "page" then send_file "#{ROOT}/page.html"
     when "content type" then send_file path, content_type: "image/webp", disposition: :inline
     when "symbol" then send_file path, type: :csv
@@ -80,6 +82,12 @@ class SentFilesController < Cybertrain::Controller
     when "guessed" then send_data "x", filename: "a.png"
     when "inline page" then send_data "<script>1</script>", filename: params[:name].to_s, disposition: :inline
     when "nil type" then send_data "x", type: nil
+    when "none" then send_data "<b>x</b>", filename: params[:name].to_s, disposition: nil
+    when "shouted" then send_data "<b>x</b>", filename: params[:name].to_s, disposition: "INLINE"
+    when "with a name" then send_data "<b>x</b>", filename: params[:name].to_s, disposition: "inline; size=8"
+    when "typed none" then send_data "<b>x</b>", type: :html, disposition: nil
+    when "said" then send_data "x", disposition: params[:disposition].to_s
+    when "said named" then send_data "x", filename: "mine.txt", disposition: params[:disposition].to_s
     when "type split" then send_data "x", type: params[:type].to_s
     when "disposition split" then send_data "x", disposition: params[:disposition].to_s
     end
@@ -140,6 +148,35 @@ test "a page shown inline needs its type written" do
   assert_equal "application/octet-stream", data("inline page", "&name=x.html").header("Content-Type")
   assert_equal "application/octet-stream", data("inline page", "&name=x.svg").header("Content-Type")
   assert_equal "application/octet-stream", data("inline page", "&name=x.js").header("Content-Type")
+end
+
+test "a name gives no type of a page to what a browser shows" do
+  ["x.html", "x.svg"].each do |name|
+    ["none", "inline page", "shouted", "with a name"].each do |form|
+      assert_equal "application/octet-stream", data(form, "&name=#{name}").header("Content-Type")
+    end
+  end
+  assert_nil data("none", "&name=x.html").header("Content-Disposition")
+  assert_equal "text/csv", data("none", "&name=x.csv").header("Content-Type")
+  assert_equal "text/html", data("typed none").header("Content-Type")
+  assert_equal "application/octet-stream", file("page none").header("Content-Type")
+  assert_equal "text/html", file("page").header("Content-Type")
+end
+
+test "a disposition with parameters" do
+  said = ["attachment; filename=report.csv", "inline; filename=\"r;1.pdf\"", "INLINE", "attachment; size=3",
+          "attachment; size=3; filename=\"a\"; filename*=UTF-8''b", "form-data; name=x"]
+  said.each do |text|
+    asked = "&disposition=#{Cybertrain::Query.encode([["disposition", text]]).delete_prefix("disposition=")}"
+    puts "#{text}: #{data("said", asked).header("Content-Disposition")}"
+    puts "  named: #{data("said named", asked).header("Content-Disposition")}"
+    puts "  file: #{file("said", {}, asked).header("Content-Disposition")}"
+  end
+  ["attachment; a=1%0D%0AX-Evil: 1", "attachment; filename=%22a", "attachment; filename=%22a%00%22"].each do |text|
+    asked = "&disposition=#{text.gsub(" ", "%20")}"
+    assert_raises("ArgumentError") { data("said", asked) }
+    assert_raises("ArgumentError") { file("said", {}, asked) }
+  end
 end
 
 test "a file that is not there is a MissingFile, a directory and a NUL too" do

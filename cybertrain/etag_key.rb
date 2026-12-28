@@ -46,6 +46,8 @@ module Cybertrain
       when true, false, Integer, Float then "#{value}"
       when Time then time_key(value)
       when ZonedTime then time_key(value.to_time)
+      # Before Date, which it is one of.
+      when DateTime then time_key(value.to_time)
       when Date then value.strftime("%Y-%m-%d")
       when Range, Numeric then "#{value}"
       # A binary value a relation is conditioned on.
@@ -72,9 +74,10 @@ module Cybertrain
     end
 
     # The list's parts in one text. It starts with a NUL, which no other key
-    # does. nil has a mark of its own.
+    # does. nil has a mark of its own. Binary, for its parts may be of
+    # several encodings.
     def self.list_key(list)
-      out = +"\0["
+      out = "\0[".b
       i = 0
       while i < list.size
         part = list[i]
@@ -82,7 +85,9 @@ module Cybertrain
           out << "-,"
         else
           text = etag_key(part)
-          out << "#{text.bytesize}:#{text},"
+          out << "#{text.bytesize}:"
+          out << text.b
+          out << ","
         end
         i += 1
       end
@@ -97,6 +102,17 @@ module Cybertrain
         parts << etag_part(value)
       end
       list_key(parts)
+    end
+
+    # `value` with the relation whose key is known already taken out, itself
+    # or as a part of the list: it is not asked of the database again.
+    def self.with_known(value, relation, key)
+      return key if value.equal?(relation)
+
+      case value
+      when Array then value.map { |part| part.equal?(relation) ? key : part }
+      else value
+      end
     end
 
     def self.relation_key(relation, version)
@@ -170,6 +186,7 @@ module Cybertrain
       when nil, false then -1
       when Time then value.to_i
       when ZonedTime then value.to_time.to_i
+      when DateTime then value.to_time.to_i
       when Date then Time.utc(value.year, value.month, value.day).to_i
       else
         message = "last_modified: must be a Time, got #{value.class.name}"

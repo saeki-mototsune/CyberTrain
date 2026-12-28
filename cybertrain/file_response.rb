@@ -267,6 +267,72 @@ module Cybertrain
       File.file?(path) && File.readable?(path)
     end
 
+    # The Content-Disposition of {Controller#send_file} and
+    # {Controller#send_data}. `text` is `inline` (in any case) or anything
+    # else for an attachment, with parameters of its own after a `;` if it
+    # likes (`attachment; filename=report.csv`). One filename is sent: the one
+    # the action gave, else the text's, else `name`.
+    # @param text [String]
+    # @param name [String] "" for none
+    # @param named [Boolean] whether the action gave the name
+    # @return [String] "" for a text that is empty
+    # @raise [ArgumentError] for a control character in the parameters
+    def self.disposition_of(text, name, named)
+      return "" if text.empty?
+
+      parts = disposition_parts(text)
+      kind = parts[0].to_s.strip.downcase == "inline" ? "inline" : "attachment"
+      kept = +""
+      own_name = false
+      i = 1
+      while i < parts.size
+        part = parts[i].to_s.strip
+        i += 1
+        next if part.empty?
+
+        is_name = part.match?(/\Afilename\*?\s*=/i)
+        next if is_name && named
+
+        own_name = true if is_name
+        kept << "; "
+        kept << part
+      end
+      return "#{kind}#{kept}" if own_name
+
+      # content_disposition_utf8 starts with the kind.
+      whole = UploadedFile.content_disposition_utf8(kind, name)
+      "#{kind}#{kept}#{whole.byteslice(kind.bytesize, whole.bytesize)}"
+    end
+
+    # The text at its semicolons, but for those between quotes.
+    def self.disposition_parts(text)
+      parts = Array.new(0) { "" }
+      n = text.bytesize
+      quoted = false
+      from = 0
+      i = 0
+      while i < n
+        b = text.getbyte(i).to_i
+        if !parts.empty? && (b < 32 || b == 127)
+          raise ArgumentError, "disposition: must not contain a control character"
+        end
+
+        if b == 92 && quoted # a backslash: the next one is text
+          i += 1
+        elsif b == 34 # "
+          quoted = !quoted
+        elsif b == 59 && !quoted # ;
+          parts << text.byteslice(from, i - from).to_s
+          from = i + 1
+        end
+        i += 1
+      end
+      raise ArgumentError, "disposition: has a quote that is not closed" if quoted
+
+      parts << text.byteslice(from, n - from).to_s
+      parts
+    end
+
     # Extensions of a format beside those of a URL, as Rails registers them.
     EXTENSIONS = {
       "htm" => "text/html", "xhtml" => "text/html", "txt" => "text/plain", "jpg" => "image/jpeg",
