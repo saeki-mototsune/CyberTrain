@@ -168,4 +168,12 @@ test "Request#host, #domain and #subdomain" do
   assert_equal "", ip.domain
 end
 
+# As a compiled gen does, which has not the source of config/routes.rb.
+test "a constraint's arguments that gen/routes.rb has are not written away" do
+  Dir.chdir("test/fixtures/drawn_routes") do
+    puts assert_raises("ArgumentError") { Cybertrain::Gen::RouteClosures.refuse_loss("LevelConstraint", "constraints:") }
+    assert Cybertrain::Gen::RouteClosures.refuse_loss("AdminOnly", "constraints:").nil?
+  end
+end
+
 Cybertrain::Test.run!

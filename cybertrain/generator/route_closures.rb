@@ -24,6 +24,7 @@ module Cybertrain
       NO_LINES = "a compiled gen cannot read a block of config/routes.rb; run `cybertrain gen` (every cybertrain " \
                  "command does when there is a Ruby; a running `cybertrain server --compiled` once it is started " \
                  "again)".freeze
+      NO_ARGUMENTS = "a compiled gen cannot read from config/routes.rb; run `cybertrain gen`".freeze
       SIMPLE_PARAMS = /\A[a-z_][A-Za-z0-9_]*(?:\s*,\s*[a-z_][A-Za-z0-9_]*)*\z/
       LOOPS = %w[do { while until for].freeze
 
@@ -219,6 +220,17 @@ module Cybertrain
         end
         out << raw(tokens, tokens.from_of(from), tokens.to_of(stop)).strip if from <= stop
         out
+      end
+
+      # A gen without the source of config/routes.rb does not write `X.new`
+      # over the `X.new(...)` one that has it wrote: the route would be open
+      # to others.
+      def self.refuse_loss(klass, where)
+        written = File.file?("gen/routes.rb") ? File.read("gen/routes.rb") : ""
+        return nil unless written.include?(" #{klass}.new(")
+
+        raise ArgumentError, "#{where.delete_suffix(":")}: gen/routes.rb has what #{klass} is given, which " \
+                             "#{NO_ARGUMENTS}"
       end
 
       # The text `Name.new(...)` that made `object`, read where config/routes.rb

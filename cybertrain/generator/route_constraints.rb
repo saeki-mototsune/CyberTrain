@@ -65,6 +65,7 @@ module Cybertrain
             return names
           end
           unless given.instance_variables.empty?
+            RouteClosures.refuse_loss(klass, where) unless RUBY_ENGINE == "ruby"
             Cybertrain::Routes.record_notice("#{where.delete_suffix(":")}: the server makes its own #{klass} with #{klass}.new; what this " \
                                              "one was given is not in it")
           end
