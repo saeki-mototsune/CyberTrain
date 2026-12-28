@@ -9,7 +9,7 @@ require_relative "routes/shared"
 module Cybertrain
   module Gen
     class Mapper
-      def route_files_stamp = "b660a4e69bfdc073"
+      def route_files_stamp = "4fc0715a6cbaf598"
 
       def draw_route_file(name)
         case name

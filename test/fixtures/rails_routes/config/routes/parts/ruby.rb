@@ -8,3 +8,10 @@ table.each do |word, actions|
   resources word, only: actions
 end
 get name, to: "x#y" if table.size > 1
+
+# A method of the file's own, called with and without a block around.
+def spelled(word, count = 1)
+  "#{word}-" * count + "end"
+end
+get spelled("e"), to: "x#e"
+scope("f") { get spelled("g", 2), to: "x#g" }

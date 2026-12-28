@@ -392,9 +392,10 @@ module Cybertrain
 
       # Draws config/routes/NAME.rb here, as Rails' `draw` (`draw(:admin)`,
       # `draw("api/v1")`): the calls of that file as if they stood in this
-      # place, any Ruby among them. gen has the files built into it
-      # ({RouteFiles}): bin/gen.rb needs
-      # `require_relative "../gen/route_files"`, which gen writes.
+      # place. It is Ruby like config/routes.rb, but defines no class, module
+      # or constant. gen has the files built into it ({RouteFiles}):
+      # bin/gen.rb needs `require_relative "../gen/route_files"`, a file that
+      # `cybertrain new` and gen write.
       # @param name [Symbol, String]
       # @return [nil]
       # @raise [ArgumentError] for a file that is not there or draws itself,
