@@ -253,7 +253,7 @@ module Cybertrain
 
       # Removes every header of name, in any spelling, from a request's
       # headers.
-      # @param headers [Hash{String => String}]
+      # @param headers [RequestHeaders]
       # @param name [String]
       # @return [nil]
       def self.drop_request_header(headers, name)

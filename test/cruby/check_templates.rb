@@ -207,6 +207,13 @@ test "an action that answers nothing: a warning, only where nothing could answer
   end
 end
 
+test "an action that only drops the session answers nothing" do
+  app = CheckApp.of("blog", EDIT => nil, ARTICLES => ->(text) {
+    text.sub("render :edit", "render :new").sub("  def edit\n", "  def edit\n    reset_session\n    logger.info(notice.to_s)\n")
+  })
+  assert_equal [["render-missing-template", "warning"]], severities(app)
+end
+
 test "templates that are there, in each format and by every way to name one" do
   assert_silent action(<<~RUBY, "app/views/articles/feed.json.erb" => "{}\n", "app/views/articles/bits/part.html.erb" => "x\n",
                     respond_to do |format|

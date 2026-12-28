@@ -737,10 +737,12 @@ module Cybertrain
     def self.nested_entries(value)
       out = Array.new(0) { Cast.empty_hash }
       case value
+      when Params then return Model.nested_entries(PermittedParams.assignable(value))
       when Array
         value.each do |v|
           case v
           when Hash then out << Model.nested_string_keys(v)
+          when Params then out << Model.nested_string_keys(PermittedParams.assignable(v))
           end
         end
       when Hash
@@ -785,6 +787,7 @@ module Cybertrain
     def self.nested_single(value)
       case value
       when Hash then return Model.nested_string_keys(value)
+      when Params then return Model.nested_string_keys(PermittedParams.assignable(value))
       end
       Cast.empty_hash
     end
@@ -1236,12 +1239,6 @@ module Cybertrain
     def save_rich_texts__text = nil
     # @api private
     def delete_rich_texts__text = nil
-    # What `<%= value %>` prints for a record whose own HTML is its output
-    # (a RichText): Interpreter#to_output asks html_output__view? first.
-    # @api private
-    def html_output__view? = false
-    # @api private
-    def html_output__view = ""
     # @api private
     # 0, or 1 for a nested has_one and 2 for a nested has_many.
     def nested_kind__nested(name) = 0
@@ -2067,6 +2064,7 @@ module Cybertrain
     #   {Params#permit} Hash
     # @return [Boolean] the result of {#save}
     # @raise [UnknownAttributeError] for a name the model has no writer for
+    # @raise [ForbiddenAttributesError] for parameters nothing permitted
     # @api public
     def update(attrs)
       assign_attributes(attrs)
@@ -2102,12 +2100,13 @@ module Cybertrain
     # column names.
     # @example
     #   article.update_columns(views: article.views + 1)
-    # @param attrs [Hash{Symbol => Object}] column => value
+    # @param attributes [Hash{Symbol => Object}] column => value
     # @return [true]
     # @raise [ArgumentError] on an empty Hash, a key that is not a column
     #   of the model (or is `id`), or a record that was never saved
     # @api public
-    def update_columns(attrs)
+    def update_columns(attributes)
+      attrs = PermittedParams.assignable(attributes)
       raise ArgumentError, "update_columns: no attributes" if attrs.empty?
       raise ArgumentError, "update_columns: #{model_name} is not saved (a new record has no row)" unless @persisted
 

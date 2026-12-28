@@ -19,7 +19,8 @@ module Cybertrain
       # (test/gen_callbacks.rb compares them).
       ACTION_CONTROLLER = %w[ActionController::BadRequest ActionController::InvalidAuthenticityToken
                              ActionController::ParameterMissing ActionController::RoutingError
-                             ActionController::TooManyRequests ActionController::UnknownFormat].freeze
+                             ActionController::TooManyRequests ActionController::UnfilteredParameters
+                             ActionController::UnknownFormat ActiveModel::ForbiddenAttributesError].freeze
       # `Declined = Class.new(StandardError)`.
       ASSIGNED = /\A\s*([A-Z]\w*)\s*=\s*Class\.new\b/
 

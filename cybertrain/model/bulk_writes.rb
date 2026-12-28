@@ -61,8 +61,9 @@ module Cybertrain
     # {.upsert} in its two forms: with `conflict` upsert_into as it is, else
     # the row, its timestamps and what a collision sets, worked out as
     # upsert_all does.
-    def self.upsert_row__bulk(table, attrs, conflict, update, unique_by, update_only, record_timestamps, column_types,
+    def self.upsert_row__bulk(table, given, conflict, update, unique_by, update_only, record_timestamps, column_types,
                               scales, encrypted)
+      attrs = PermittedParams.assignable(given)
       unless conflict.nil?
         unless unique_by.nil? && update_only.nil?
           raise ArgumentError, "upsert: conflict: goes with update:, not with unique_by: or update_only:"
@@ -101,7 +102,8 @@ module Cybertrain
     # COLUMN_TYPES, DECIMAL_SCALES and ENCRYPTED_COLUMNS (a base-class
     # method cannot read a subclass's constants, NOTES rules 3 and 4); the
     # base {.upsert} passes none, so every value binds through Cast.to_sql.
-    def self.upsert_into(table, attrs, conflict, update, column_types, scales, encrypted)
+    def self.upsert_into(table, attributes, conflict, update, column_types, scales, encrypted)
+      attrs = PermittedParams.assignable(attributes)
       raise ArgumentError, "upsert: no attributes" if attrs.empty?
       raise ArgumentError, "upsert: no conflict columns" if conflict.empty?
 
@@ -235,7 +237,7 @@ module Cybertrain
     # datetime, ...): one Hash per row actually inserted or updated, so a
     # skipped duplicate has none. `returning` empty or nil returns `[]`.
     # @param table [String]
-    # @param rows [Array<Hash{Symbol, String => Object}>]
+    # @param given [Array<Hash{Symbol, String => Object}>] the rows
     # @param column_types [Hash{String => Symbol}] every column, `id` included
     # @param scales [Hash{String => Integer}] decimal column => scale
     # @param encrypted [Array<String>] the encrypted columns
@@ -248,13 +250,14 @@ module Cybertrain
     # @param update_only [Array<Symbol, String>, Symbol, String, false, nil]
     #   the columns an upsert may set; false (as `[]`) sets none
     # @return [Array<Hash{String => Object}>]
+    # @raise [ForbiddenAttributesError] for parameters nothing permitted
     # @raise [ArgumentError] on rows with no keys or different key sets, a name that is
     #   not a column of the table, an encrypted column, an upsert without
     #   `unique_by`, or a `returning`, `unique_by` or `update_only` that is
     #   neither an Array, a Symbol or String, false nor nil
     # @raise [Cybertrain::DB::Error] when SQLite refuses a statement
     #   (a constraint, a duplicate under insert_all!); nothing is written
-    def self.insert_all_into(table, rows, column_types, scales, encrypted, returning, record_timestamps, on_conflict,
+    def self.insert_all_into(table, given, column_types, scales, encrypted, returning, record_timestamps, on_conflict,
                              unique_by, update_only)
       caller_name = Model.bulk_method_name(on_conflict)
       out = [Model.bulk_empty_row]
@@ -278,8 +281,9 @@ module Cybertrain
 
         raise ArgumentError, "#{caller_name}: returning: #{name} is an exact_decimal column; read it with pluck_decimal"
       end
-      return out if rows.empty?
+      return out if given.empty?
 
+      rows = Model.bulk_given(given)
       # The first row's keys are the column list; every row must have the
       # same set.
       columns = Array.new(0) { "" }
@@ -515,6 +519,23 @@ module Cybertrain
       nil
     end
 
+    # The rows given to insert_all or upsert_all, each as PermittedParams.assignable answers it.
+    # @api private
+    def self.bulk_given(given)
+      case given
+      when Array
+        rows = [Model.bulk_empty_row]
+        rows.clear
+        given.each { |row| rows << PermittedParams.assignable(row) }
+        rows
+      when Params
+        PermittedParams.assignable(given)
+        raise ArgumentError, "insert_all and upsert_all take an Array of rows, got one row"
+      else
+        raise ArgumentError, "insert_all and upsert_all take an Array of rows, got #{given.class.name}"
+      end
+    end
+
     # The key insert_all's `returning:` reads its rows back by, for rows
     # that supply no id (bulk_write_and_select): the columns of the
     # table's first unique index (by name, the primary key aside) that the
@@ -671,7 +692,7 @@ module Cybertrain
     # A bulk write's row, and its rows, for the STI class `name`: its `type`
     # is the class unless the row says another.
     def self.sti_row__bulk(row, name)
-      cells = Model.bulk_cells(row)
+      cells = Model.bulk_cells(PermittedParams.assignable(row))
       cells["type"] = name unless cells.key?("type")
       cells
     end
@@ -679,7 +700,7 @@ module Cybertrain
     def self.sti_rows__bulk(rows, name)
       out = [Model.bulk_empty_row]
       out.clear
-      rows.each { |row| out << Model.sti_row__bulk(row, name) }
+      Model.bulk_given(rows).each { |row| out << Model.sti_row__bulk(row, name) }
       out
     end
 

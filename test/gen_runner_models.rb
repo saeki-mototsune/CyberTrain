@@ -107,6 +107,17 @@ test "runner --check passes on the fresh tree" do
   assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, ["--check"])
 end
 
+test "gen refuses a name asked of params.expect's value, and writes nothing (D266)" do
+  path = "#{ROOT}/app/controllers/concerns/pins.rb"
+  FileUtils.mkdir_p(File.dirname(path))
+  File.write(path, "module Pins\n  def pin = params.expect(:pin)[\"pin\"]\nend\n")
+  before = File.read("#{ROOT}/gen/app.rb")
+  error = assert_raises(ArgumentError) { Cybertrain::Gen::Runner.run(ROOT, []) }
+  File.delete(path)
+  assert_equal "#{path}:2: expect(:pin) answers the value now: delete [\"pin\"]", error
+  assert_equal before, File.read("#{ROOT}/gen/app.rb")
+end
+
 test "a table added to the schema makes both its model and the manifest stale" do
   Cybertrain::Schema.reset!
   Cybertrain::Schema.define(version: "2") do |s|

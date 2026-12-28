@@ -252,7 +252,17 @@ module Cybertrain
       # The application's helpers (app/helpers): gen/helpers.rb's
       # ApplicationHelpers overrides this with a `case` over the names it
       # scanned and calls super for the rest, which ends here.
+      #
+      # `notice` and `alert`, Rails' names of `flash[:notice]` and
+      # `flash[:alert]`, come last, so that a helper of the application by
+      # that name goes on answering.
       def app_helper_call(name, args, kwargs, block, interp, env)
+        case "#{name}"
+        when "notice", "alert"
+          helper_arity!(name, args, 0, 0)
+          helper_no_keywords!(name, kwargs)
+          return flash_messages["#{name}"]
+        end
         raise RuntimeError, "undefined helper '#{name}'"
       end
 
@@ -1335,8 +1345,9 @@ module Cybertrain
       # starting with "." looked up under the rendering template's name
       # (lazy lookup: "posts/_form.html.erb" ->
       # "posts.form.title"). A key ending in `_html` or `.html` answers
-      # its text as HTML, every interpolated value escaped (a SafeString
-      # value as it is); any other text is escaped. A missing key answers
+      # its text as HTML, every interpolated value and a `default:`
+      # text escaped (a SafeString as it is); any other text is escaped. A
+      # missing key answers
       # `<span class="translation_missing" title="translation missing:
       # en.posts.index.subtitle">Subtitle</span>` (development and test),
       # or the humanised last segment (production), or raises
@@ -1355,7 +1366,10 @@ module Cybertrain
         end
         options = kwargs.empty? ? @no_t_options : Helpers.symbol_options(kwargs)
         html = I18n.html_key?(key)
-        options = Helpers.escaped_interpolations(options) if html
+        if html
+          options = Helpers.escaped_interpolations(options)
+          options[:default] = Helpers.escaped_default(options[:default]) if options.key?(:default)
+        end
         found = I18n.find_translation(key, options)
         unless found.nil?
           return SafeString.of(found) if html
@@ -1420,6 +1434,16 @@ module Cybertrain
           end
         end
         out
+      end
+
+      # The `default:` of an `_html` key, as Rails' view helper prints it:
+      # escaped, unless it is marked safe or names another key. An
+      # application may give it a value of its data.
+      def self.escaped_default(value)
+        case value
+        when nil, Symbol then value
+        else Html.out(value)
+        end
       end
 
       # Helpers.lazy_scope of name, remembered in memo (a Helpers' own, for

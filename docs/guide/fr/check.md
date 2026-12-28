@@ -1,5 +1,5 @@
 ---
-source_sha256: d1446f210f98102f39b5a343e7608f88d37a659a63458cc6f68700c347bb5e40
+source_sha256: 4adf79c6fa9c466941943d6bb86ed128934e68c941d227b67d6f26aecadeaeaf
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -65,13 +65,16 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `model-undefined-method` | erreur | une méthode qu’un modèle, un enregistrement ou une relation n’a pas |
 | `model-unknown-column` | erreur | une requête qui nomme une colonne ou une association que le modèle n’a pas |
 | `model-unassignable-key` | erreur | une clé de `new`, `create` ou `update` que ni colonne ni méthode d’écriture n’accepte |
+| `params-name-on-value` | erreur | la valeur ou la liste que renvoie `params.expect` prise pour un Hash&nbsp;: on lui demande un nom, `params.expect(:id)["id"]`, ou on la donne comme attributs, `Post.create(params.expect(:title))` |
 | `query-unsupported` | erreur | une requête écrite d’une façon que sa méthode refuse |
 | `i18n-missing-key` | erreur | une traduction qu’aucun dictionnaire ne contient |
 | `i18n-missing-argument` | erreur | une traduction dont l’appel ne donne pas le `%{name}` |
 | `gen-refused` | erreur | une déclaration que le générateur n’accepte pas |
 | `stale-lock` | erreur | `spin.lock` n’est pas ce qu’écrit `cybertrain spin lock` |
 | `stale-gen` | erreur | un fichier de `gen/` n’est pas ce qu’écrit le générateur |
-| `query-request-sql` | avertissement | une liste de la requête comme seul argument de `where`, `exists?` et autres (`where(params.list(:ids))`), qui est alors du texte SQL |
+| `query-request-sql` | avertissement | une valeur de la requête comme condition d’une requête SQL, qui est alors du texte SQL&nbsp;: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, aussi par une variable locale ou une méthode, `joins(params[:j])`, et `where(params.list(:ids))`, qui lève une erreur&nbsp;; une erreur pour `find_by(params.expect(:title))` si `title` est une colonne |
+| `request-format-symbol` | avertissement | `request.format`, un objet, utilisé comme un Symbol ou un nom à travers une variable locale ou dans une String, `"export.#{request.format}"` |
+| `session-value-text` | avertissement | une valeur de session comparée à un texte alors qu’elle n’est pas stockée comme texte, `session[:admin] == "true"` |
 | `n-plus-one` | avertissement | une association ou une requête lue une fois pour chaque enregistrement d’une liste |
 | `index-foreign-key` | avertissement | un `belongs_to` dont la colonne n’a pas d’index |
 | `index-uniqueness` | avertissement | une validation `uniqueness` sans index unique |
@@ -267,6 +270,12 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 ```
 
 La vérification sait par `model:` ou `url:` à quelles actions un formulaire est envoyé, et suit ce qu’elles lisent&nbsp;: `permit`, `expect`, `params[:name]`, ainsi que les callbacks et les concerns exécutés avec elles. Un champ désactivé ou en lecture seule, un champ réservé à un script (`data:`) ou que le code nomme ailleurs est laissé de côté, de même qu’une action qui passe ses paramètres à quelque chose que la vérification ne peut pas suivre. Un `<input>` écrit en HTML n’est pas examiné.
+
+`params.expect(:id)` renvoie la valeur elle-même, donc un nom qu’on lui demande, `params.expect(:id)["id"]`, vaut nil ou lève une erreur, et une requête qui reçoit ce nil cherche `IS NULL`. `params-name-on-value` le trouve sur l’appel et à travers une variable locale (`pin = params.expect(:pin)`, puis `pin["pin"]`), et à travers une méthode qui n’est que cet appel (`def pin_param = params.expect(:pin)`)&nbsp;; gen refuse le premier. Supprimez les crochets. Une String qui n’est pas le nom, `params.expect(:token)["-"]`, est le test de sous-chaîne de Ruby et n’est pas signalée. Une valeur dont la méthode demande la nature, `pin["pin"] if pin.is_a?(Hash)`, ne l’est pas non plus.
+
+Donnée entière, `User.find_by(params.expect(:name))`, la valeur est du texte SQL écrit par le client, et `User.create(params.expect(:name))` lève une erreur. gen refuse les deux. `query-request-sql` et `params-name-on-value` suivent une variable locale (`name = params.expect(:name)`, puis `User.find_by(name)`) et une méthode qui n’est que cet appel. Nommez la colonne&nbsp;: `User.find_by(name: name)`.
+
+`request.format` est un objet, et son texte est le type MIME&nbsp;: `"export.#{request.format}"` finit par `application/json`, et après `kind = request.format`, ni `when :json` ni `%i[json xml].include?(kind)` ne le trouve. Écrivez `request.format.to_sym`. `request-format-symbol` ne dit rien là où l’on veut un type MIME, comme dans un en-tête, un `content_type:`, une ligne de journal ou le message d’une erreur. Une valeur de session garde le type avec lequel elle a été stockée, donc `session[:admin] == "true"` est faux après `session[:admin] = true`, et `session[:user_id] == params[:id]` l’est après `session[:user_id] = user.id`. `["true", "1"].include?(session[:admin])` et `case session[:admin]` avec `when "true"` la manquent de la même façon. `session-value-text` confronte la comparaison à chaque endroit qui stocke ce nom, et ne dit rien si tous stockent du texte. Quand l’un ou l’autre cas est certain, gen s’arrête avant la vérification.
 
 ### Des noms sans effet
 

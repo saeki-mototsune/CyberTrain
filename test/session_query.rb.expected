@@ -1,0 +1,4 @@
+ok   find_by(id: session[:user_id]) signs in with a new and a 0.6 session
+ok   a Hash or an Array in the session finds no more than Rails lets it
+ok   find raises for what is no id
+3 tests, 16 assertions, 0 failures

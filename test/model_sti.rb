@@ -1,6 +1,7 @@
 require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"
+require "cybertrain/http/query"
 require "cybertrain/schema"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
@@ -154,6 +155,24 @@ test "the bulk writes of a subclass fill in its type; one that is given stays" d
   Guest.upsert({ id: uma.id, name: "b9" })
   assert_equal ["b9:guest"], names(User.where(id: uma.id))
   User.where_like(:name, "b").delete_all
+end
+
+test "the bulk writes of a subclass take only permitted parameters" do
+  sent = Cybertrain::Query.parse("row[name]=p1&row[type]=SuperAdmin&rows[][name]=x&names[]=name")
+  count = User.count
+  assert_raises("ForbiddenAttributesError") { Admin.insert(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { Admin.insert_all(sent[:rows]) }
+  assert_raises("ForbiddenAttributesError") { Admin.insert_all(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { Admin.insert_all!([sent[:row]]) }
+  assert_raises("ForbiddenAttributesError") { Admin.upsert_all([sent[:row]]) }
+  assert_raises("ForbiddenAttributesError") { Admin.upsert(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { Admin.upsert(sent[:row], conflict: [:id]) }
+  assert_raises("ArgumentError") { Admin.insert_all(sent[:names]) }
+  assert_raises("ArgumentError") { Admin.upsert(sent[:names]) }
+  assert_equal count, User.count
+  Admin.insert(sent[:row].permit(:name))
+  assert_equal ["p1:admin"], names(User.where(name: "p1"))
+  User.where(name: "p1").delete_all
 end
 
 test "the table model's associations work on a subclass" do

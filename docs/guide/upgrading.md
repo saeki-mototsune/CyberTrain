@@ -566,6 +566,92 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
 - `ActionController` and `Rails` are modules of the framework now. Rename a
   class or module of your own with one of these names.
 
+### From 0.6.1: params, session, cookies and the request
+
+`params`, `request`, `session`, `flash` and `cookies` answer what they do in
+Rails ([What the request says](requests.md#what-the-request-says),
+[Cookies and the session](requests.md#cookies-and-the-session)). Run
+`cybertrain gen` and `cybertrain check` after the move: gen stops at a line
+that is surely written for the old answer, and check warns where one may be.
+Then look for these.
+
+<!-- list: points -->
+- **`params.expect(:id)` answers the value**, not a Hash with the name in it.
+  Write `params.expect(:id)` where you had `params.expect(:id)["id"]`, and
+  `params.expect(tags: [])` where you had `params.expect(tags: [])["tags"]`.
+- **That value is no condition and no attributes.**
+  `User.find_by(params.expect(:name))` looked for the name. Now it would run
+  the text that the client sent as SQL, so gen refuses the line, and also
+  `where`, `delete_by`, `update_all`, `create` and the like. Write
+  `User.find_by(name: params.expect(:name))`. `cybertrain check` finds the same
+  through a local variable or a method: `name = params.expect(:name)`, then
+  `User.find_by(name)`.
+- **Session values keep their type.** `session[:user_id] = user.id` read back
+  as `"5"` and now as `5`: `.empty?` on it raises and `== "5"` is false, while
+  `.to_i` and `User.find_by(id: session[:user_id])` work with both. In the
+  `Authentication` concern that `cybertrain generate authentication` wrote,
+  `resume_session` needs `.to_s`:
+
+  ```ruby
+  id = session[:session_id].to_s
+  return nil if id.empty? || id.size > 18
+  ```
+
+  gen stops at the old lines and says so. It cannot tell, and says nothing, when
+  the application hands `session` to another object, stores under a computed
+  key or calls `session.update`: then write the `.to_s` by hand.
+- **A guard that compares a session value with text lets everyone through now.**
+  After `session[:locked] = true`, `head :forbidden if session[:locked] == "true"`
+  no longer stops anyone, and nor do `["true", "1"].include?(session[:locked])`
+  and `case session[:locked]` with `when "true"`: the value is `true`, no String.
+  gen does not stop at these lines; `cybertrain check` warns
+  (`session-value-text`). Write `session[:locked].to_s == "true"`, which reads an
+  old session too.
+- **A session of 0.6 still opens, with the Strings it holds.** So
+  `session[:admin] = false` of 0.6 is the String `"false"`, which counts as
+  true. Compare with `== true`, or change `secret_key_base`, which signs
+  everyone out. After a rollback to 0.6 it reads every value as a String again.
+- **`session[:x] = nil` reads back as nil**, not as `""`. Write
+  `session[:x].to_s` where a String is expected.
+- **`request.format` is an object**, no Symbol. `request.format == :json` and
+  `respond_to` work as before. Write `case request.format.to_sym` before
+  `when :json`, and `.to_sym` where a test compares it or a list or a Hash is
+  asked for it. `"#{request.format}"` is the MIME type now, `"application/json"`.
+  For an extension that is not registered `to_sym` is nil, where the format was
+  `:unknown`.
+- **A name with `_` is no header**: `request.headers["x_token"]` is nil, as in
+  Rails. Write `request.headers["X-Token"]`.
+- **`expires:` of a cookie raises for what is no time**, a String for one; it
+  gave a cookie that ends with the browser. An Integer below 1,500,000,000 is a
+  duration from now, so `expires: 1.hour` works.
+- **`flash.now[:notice]` takes the place of a message set by
+  `flash[:notice] =`** in the same request; the next page showed that one too.
+- **Unpermitted parameters raise.** `Article.new(params[:article])` and
+  `update(params.nested(:article))` raise
+  `ActiveModel::ForbiddenAttributesError`, and `to_h` of such parameters
+  `ActionController::UnfilteredParameters`. Permit the names, or say
+  `to_unsafe_h`.
+- **`params.require(:user).permit(:name)` with `user=x` is a 500**, as in Rails;
+  it was a 400. Write `params.expect(user: [:name])` for the 400. A value of
+  spaces counts as missing for `require` and `expect`.
+- **A list of the request is no SQL**: `where(params[:ids])` raises. Name the
+  column, `where(id: params[:ids])`. `params[:ids]` is an Array but its `class`
+  is not, so write `is_a?(Array)` in place of `.class == Array`.
+- **`params[:x]` can be a list, a level or a file**, whatever the name; it was
+  nil for all three. For `?id[]=1`, `Article.find(params[:id])` answers an
+  Array, and for `password[]=x`, `params[:password].to_s` is `["x"]` and no
+  longer `""`. `params.expect(:id)` answers 400 there. Where nothing sent is
+  allowed, write `params.permit(:password)[:password].to_s`: `permit` leaves a
+  list and a level out. A form's file, which only `params.upload(:avatar)`
+  gave, is `params[:avatar]` too.
+- `params[:controller]` and `params[:action]` are set, so a request's parameter
+  of one of these names is not seen. So `params.empty?` is always false in an
+  action: ask for the name you mean, `params[:q].nil?`.
+- `notice`, `alert` and `reset_session` are methods of every controller now. A
+  method or an action of yours with one of these names takes the framework's
+  place: rename it if you want both. In a template your own helper or local
+  goes first.
+
 ### From 0.6.1: environments
 
 - **An environment other than development and test gets production's
@@ -716,6 +802,10 @@ worked in 0.6.1 answer something else. Search app/, lib/ and test/ for each:
   `config/app.rb` before you use one there.
 - `stylesheet_link_tag` and `javascript_include_tag` write the options they
   ignored before as attributes.
+- `t("x_html", default: text)` in a template escapes the `default:`, as in
+  Rails, and `render html:` escapes the text of a list or another object, not
+  only a String's. For HTML of your own write `default: raw("<b>None</b>")` and
+  `render html: Cybertrain::Html.safe(text)`. A rich text is sent as before.
 
 ### From 0.6.1: mail
 

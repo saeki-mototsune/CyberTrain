@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 1a92def7ef0a67c0339f9de913e78505537a7058942ef1eff172135d62190a47
+source_sha256: afae4170ecabba8f54360844a33c99b35534c364bcd1caf1cdfdc0372fc56564
 ---
 # Обновление
 
@@ -309,6 +309,35 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - `def new_action` остаётся допустимым. Не определяйте в одном классе и его, и `def new` и не определяйте собственные `verify_authenticity_token`, `handle_unverified_request`, `protect_against_forgery?` и `verified_request?`: gen их отклоняет, потому что их никто не вызывает.
 - `ActionController` и `Rails` теперь модули фреймворка. Переименуйте свой класс или модуль с таким именем.
 
+### С 0.6.1: params, сессия, cookies и запрос
+
+`params`, `request`, `session`, `flash` и `cookies` теперь отвечают так же, как в Rails ([Что сообщает запрос](requests.md#what-the-request-says), [Cookies и сессия](requests.md#cookies-and-the-session)). После перехода запустите `cybertrain gen` и `cybertrain check`: gen останавливается на строке, которая точно написана под прежний ответ, а check предупреждает там, где это возможно. Затем поищите следующее.
+
+<!-- list: points -->
+- **`params.expect(:id)` возвращает само значение**, а не Hash с этим именем. Пишите `params.expect(:id)` там, где было `params.expect(:id)["id"]`. Пишите `params.expect(tags: [])` там, где было `params.expect(tags: [])["tags"]`.
+- **Это значение — не условие и не атрибуты.** `User.find_by(params.expect(:name))` раньше искал это имя. Теперь такая строка выполнила бы присланный клиентом текст как SQL, поэтому gen отклоняет её, а также `where`, `delete_by`, `update_all`, `create` и подобные. Пишите `User.find_by(name: params.expect(:name))`. То же самое через локальную переменную или метод (`name = params.expect(:name)`, затем `User.find_by(name)`) находит `cybertrain check`.
+- **Значения сессии сохраняют свой тип.** `session[:user_id] = user.id` раньше читалось как `"5"`, а теперь как `5`: `.empty?` вызывает ошибку, `== "5"` ложно, а `.to_i` и `User.find_by(id: session[:user_id])` работают в обоих случаях. В concern `Authentication`, который записал `cybertrain generate authentication`, методу `resume_session` нужен `.to_s`:
+
+  ```ruby
+  id = session[:session_id].to_s
+  return nil if id.empty? || id.size > 18
+  ```
+
+  На старых строках gen останавливается и сообщает об этом. Он не может этого определить и молчит, если приложение передаёт `session` другому объекту, записывает под вычисленным ключом или вызывает `session.update`: тогда допишите `.to_s` сами.
+- **Проверка, которая сравнивает значение сессии с текстом, теперь пропускает всех.** После `session[:locked] = true` строка `head :forbidden if session[:locked] == "true"` больше никого не останавливает, как и `["true", "1"].include?(session[:locked])` и `case session[:locked]` с `when "true"`: значение — `true`, а не String. gen на этих строках не останавливается, а `cybertrain check` предупреждает (`session-value-text`). Пишите `session[:locked].to_s == "true"`: так верно читается и старая сессия.
+- **Сессия из 0.6 по-прежнему открывается, с теми String, что в ней есть.** Поэтому `session[:admin] = false` из 0.6 — это String `"false"`, которая считается истинной. Сравнивайте через `== true` или смените `secret_key_base` — это разлогинит всех. После отката на 0.6 каждое значение снова читается как String.
+- **`session[:x] = nil` читается как nil**, а не как `""`. Там, где нужна String, пишите `session[:x].to_s`.
+- **`request.format` — это объект**, а не Symbol. `request.format == :json` и `respond_to` работают как прежде. Перед `when :json` пишите `case request.format.to_sym`, а `.to_sym` — там, где его сравнивает тест или его ищут в списке или в Hash. `"#{request.format}"` теперь тип MIME, `"application/json"`. Для незарегистрированного расширения `to_sym` возвращает nil, а раньше формат был `:unknown`.
+- **Имя с `_` — не заголовок**: `request.headers["x_token"]` — это nil, как в Rails. Пишите `request.headers["X-Token"]`.
+- **`expires:` у cookie вызывает ошибку для того, что не является временем**, например для String; раньше получалась cookie, которая живёт до закрытия браузера. Integer меньше 1 500 000 000 — это длительность от текущего момента, поэтому `expires: 1.hour` работает.
+- **`flash.now[:notice]` занимает место сообщения, заданного через `flash[:notice] =`** в том же запросе; раньше следующая страница показывала и его.
+- **Неразрешённые параметры вызывают ошибку.** `Article.new(params[:article])` и `update(params.nested(:article))` вызывают `ActiveModel::ForbiddenAttributesError`, а `to_h` у таких параметров — `ActionController::UnfilteredParameters`. Разрешите имена или пишите `to_unsafe_h`.
+- **`params.require(:user).permit(:name)` при `user=x` — это 500**, как в Rails; раньше было 400. Чтобы получить 400, пишите `params.expect(user: [:name])`. Значение из одних пробелов `require` и `expect` считают отсутствующим.
+- **Список из запроса — не SQL**: `where(params[:ids])` вызывает ошибку. Называйте столбец, `where(id: params[:ids])`. `params[:ids]` — это Array, но его `class` — нет, поэтому пишите `is_a?(Array)` вместо `.class == Array`.
+- **`params[:x]` может быть списком, уровнем или файлом**, каким бы ни было имя; раньше во всех трёх случаях было nil. Для `?id[]=1` `Article.find(params[:id])` возвращает Array, а для `password[]=x` `params[:password].to_s` — это `["x"]`, а не `""`. `params.expect(:id)` отвечает там 400. Там, где можно ничего не присылать, пишите `params.permit(:password)[:password].to_s`: `permit` отбрасывает список и уровень. Файл формы, который раньше давал только `params.upload(:avatar)`, — это и `params[:avatar]`.
+- `params[:controller]` и `params[:action]` теперь заданы, поэтому параметр запроса с одним из этих имён не виден. Поэтому в действии `params.empty?` всегда ложно: спрашивайте нужное имя, `params[:q].nil?`.
+- `notice`, `alert` и `reset_session` теперь методы каждого контроллера. Ваш метод или действие с одним из этих имён занимает место метода фреймворка: переименуйте его, если нужны оба. В шаблоне сначала берётся ваш хелпер или локальная переменная.
+
 ### С 0.6.1: окружения
 
 - **Окружение, отличное от development и test, получает значения production по
@@ -369,6 +398,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - Там, где `config/app.rb` задаёт `c.csrf = false`, формы и `csrf_meta_tags` больше не пишут токен.
 - Хелпер `*_url` в письме или рассылке начинается с `Cybertrain.url_root`, а не бросает `Cybertrain::Views::OutsideRequest`. Задайте его в `config/app.rb`, прежде чем использовать там такой хелпер.
 - `stylesheet_link_tag` и `javascript_include_tag` пишут как атрибуты те параметры, которые раньше игнорировали.
+- `t("x_html", default: text)` в шаблоне экранирует `default:`, как в Rails, а `render html:` экранирует текст списка и любого другого объекта, а не только String. Для собственного HTML пишите `default: raw("<b>None</b>")` и `render html: Cybertrain::Html.safe(text)`. Форматированный текст отправляется как прежде.
 
 ### С 0.6.1: почта
 

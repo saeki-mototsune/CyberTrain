@@ -1,5 +1,5 @@
 ---
-source_sha256: 72882ce81979ef39582d651f8257afae406fd764339c28f78087032d5c5927d2
+source_sha256: 36cc9256e658c9c09ddffbf8486da378dd596d0ee7a7c84365b2844284e4e584
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -330,7 +330,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | `namespace`, `scope`, formats et `respond_to` | Pareil ([Routage](requests.md#routing), [Formats](requests.md#formats-and-respond_to))&nbsp;; on répond en JSON avec `render json:` (pas de templates jbuilder) |
 | `constraints`, segments glob, `mount` | Contraintes de segment, d’hôte et d’objet et segments glob comme dans Rails, avec une classe qui répond à `matches?` au lieu d’une lambda ([Globs et contraintes](requests.md#globs-and-constraints))&nbsp;; pas de `mount`, faute de Rack |
 | Rack laisse un corps de requête gzip tel quel | Un corps `Content-Encoding: gzip` est `request.decoded_body`, décompressé sous un plafond de 10&nbsp;Mio&nbsp;; un corps corrompu ou trop gros donne une 400&nbsp;; `request.body` reste tel qu’envoyé ([Chaînes de requête et corps](requests.md#query-strings-and-bodies)) |
-| La session contient n’importe quel objet sérialisé (marshal) | Valeurs de session de type String uniquement, dans un cookie chiffré en AES-256-GCM, comme le cookie store de Rails ([Cookies et session](requests.md#cookies-and-the-session)) |
+| Les cookies signés et chiffrés contiennent toute valeur JSON, et leur expiration | Ils contiennent une String, et seul le navigateur les fait expirer ([Cookies et session](requests.md#cookies-and-the-session)) |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` est un Array de String comparées par sous-chaîne, sans tenir compte de la casse (ni Regexp ni lambdas)&nbsp;; il s’applique au journal des requêtes et à la page d’erreur de développement ([Paramètres filtrés](configuration.md#configuration-and-environment-variables)) |
 | De nombreux adaptateurs de base de données | SQLite via FFI, ou MySQL 8.0 par le client propre au framework&nbsp;; un seul par build, choisi par le point d’entrée que requiert `bin/NAME.rb` ([MySQL](models.md#mysql)) |
 | `Article.transaction { ... }` renvoie la valeur du bloc&nbsp;; `raise ActiveRecord::Rollback`&nbsp;; savepoints avec `requires_new: true` | Pareil, avec `Cybertrain::DB::Rollback`&nbsp;; le bloc reçoit la connexion ([Transactions](models.md#transactions)) |

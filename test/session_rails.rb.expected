@@ -1,0 +1,17 @@
+ok   a value keeps its type through the cookie
+ok   a list of the request goes through a session as any Array does
+ok   a Symbol reads as a String, and a Symbol key of a Hash is a String next time
+ok   nil reads as nil and leaves the cookie
+ok   what JSON has no form for is its text, and a number that is none is nil
+ok   fetch, dig, key?, delete, update, each, to_h and empty?
+ok   changed? sees another type, and a list or a Hash changed in place
+ok   id, loaded? and exists?
+ok   a session of 0.6 loads: every value the String it was
+ok   a changed, cut, foreign or oversized cookie is an empty session
+ok   reset_session: nothing of the old session, a new id and a new token, the new flash kept
+ok   reset_session alone leaves an empty session, and drops the flash set before it
+ok   notice and alert in a controller are this request's messages
+ok   a list grown in place is written back
+ok   a session too large for a cookie is refused, whatever holds it
+ok   the token of before reset_session no longer passes
+16 tests, 113 assertions, 0 failures

@@ -1,0 +1,42 @@
+ok   params[:x] answers whatever was sent: a String, a level, a list, records, nil
+ok   x[][a]=1 is an Array of Params, split as Rack splits it; numeric keys stay a level
+ok   files: one, several, and a record's
+ok   many records cost no more than their pairs, and a limit still counts them
+ok   fetch: the value, a default, a block; else ParameterMissing
+ok   dig: levels, items by number, nil where Rails would raise for a wrong kind
+ok   key? and its names, keys, each, slice, except, delete, dup, compact_blank
+ok   merge, reverse_merge and params[:x] = v
+ok   to_h raises until permitted; to_unsafe_h has everything
+ok   permit answers a Hash read by Symbol or String, nested levels too
+ok   Symbol and String keys are one key in every method of permitted parameters
+ok   the copies a block makes are still read by Symbol
+ok   every other method that takes or gives a key takes a Symbol for a String
+ok   to_h with a block makes the pairs it answers
+ok   parameters as JSON: an object when permitted, else UnfilteredParameters
+ok   merging unpermitted parameters raises instead of letting them through
+ok   permit: any keys below, one key without its Array, Arrays flattened, records
+ok   expect answers the values themselves
+ok   one pair of brackets is one level in expect: numbered records need [[...]], *_attributes aside
+ok   expect answers a wrong shape with ParameterMissing
+ok   require answers a scalar, a level, a list; several keys an Array
+ok   every method of a model that takes attributes takes permitted parameters
+ok   records sent as a list, or as JSON, make nested records
+ok   unpermitted parameters raise ForbiddenAttributesError in every one of them
+ok   only a Hash is attributes: a list or a String would let the client pick what to blank
+ok   a level or a file is no bind of a SQL fragment; a list is one of IN (?)
+ok   find, find_by and where with whatever a client sent: no crash, no wider query
+ok   a level, records or a file as a condition match no row, in every method that takes one
+ok   the finders and writers under Rails' names take permitted parameters
+ok   and refuse unpermitted ones, a list and a String
+ok   a value of another kind given to one attribute is its text, never an error
+ok   a list of the request is no SQL condition, however it is read and whichever method takes it
+ok   a list of the request is no JOIN clause of a merge
+ok   keys and values are Arrays wherever an application uses them
+ok   a list inside the application's own Array is a value, never its text
+ok   a list of the request is an Array wherever an application uses one
+ok   params[:controller] and params[:action] name the action, whatever the client sends
+ok   a wrong kind in an action: 400 through expect, 500 for a String read as a level, as Rails
+ok   an action that finds a record by a list has an Array, whose next call is a 500 as in Rails
+ok   a level or records in a path helper's option raise as a Hash does; a list is `q[]=`
+ok   permitted parameters go into a path helper and into render json:
+41 tests, 1440 assertions, 0 failures

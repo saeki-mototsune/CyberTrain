@@ -396,94 +396,50 @@ module Cybertrain
 
         # --- Reading the request
 
-        define "controllers.expect_scalar", :rewrite, :S, doc: "docs/compatibility.md",
-          found: "`params.expect(:id)`",
-          write: "`params[:id]`, or `params.expect(:id)[\"id\"]` to keep the 400"
-        define "controllers.expect_shape", :rewrite, :S, doc: "docs/compatibility.md",
-          found: "`params.expect` with several keys, `tags: []` or `[[...]]`",
-          write: "one key a call, `params.expect(tags: [])[\"tags\"]`, and single brackets for a list of records"
-        define "controllers.require_scalar", :rewrite, :S, doc: "cybertrain/params.rb",
-          found: "`params.require(:id)` on a single value",
-          write: "`params.expect(:id)[\"id\"]`: `require` takes a nested level only"
-        define "controllers.permit_any", :rewrite, :M, doc: "cybertrain/params.rb",
-          found: "`permit!`, `permit(settings: {})` or another filter that lists no keys",
-          write: "list the keys: `settings: [:theme, :locale]`"
-        define "controllers.permitted_symbol", :rewrite, :S, doc: "docs/compatibility.md",
-          found: "`article_params[:title]` on permitted parameters",
-          write: "a String key: `article_params[\"title\"]`",
-          silent: "the Hash has String keys, so a Symbol reads nil"
-        define "controllers.params_fetch", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`params.fetch` / `params.dig`",
-          write: "`params[:page] || \"1\"`, `params.list(:ids)` for a list, `params.nested(:user)[:name]`"
         define "controllers.params_method", :rewrite, :S, doc: "cybertrain/params.rb",
           found: "a method `params` does not have",
-          write: "`params[:key]`, `key?`, `list`, `nested`, `upload` and `to_h` are what it has"
-        define "controllers.params_nested", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`params[:user][:name]`",
-          write: "`params.nested(:user)[:name]`; a file is `params.nested(:user).upload(:avatar)`"
-        define "controllers.params_list", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`params[:ids]` read as a list",
-          write: "`params.list(:ids)`; a nested level is `params.nested(:key)`"
-        define "controllers.params_upload", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`params[:file]` read as an uploaded file",
-          write: "`params.upload(:file)`"
-        define "controllers.request_url", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.url`, `fullpath`, `protocol` and the like",
-          write: "`request.path`, `request.query_string` and `request.base_url`"
-        define "controllers.request_agent", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.user_agent`",
-          write: "`request.header(\"user-agent\").to_s`"
-        define "controllers.request_ip", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.remote_ip`",
-          write: "`request.client_ip`"
-        define "controllers.request_referer", :rewrite, :S, doc: "cybertrain/controller.rb",
-          found: "`request.referer`",
-          write: "`request.header(\"referer\")`, or `redirect_back(fallback_location: ...)`"
-        define "controllers.request_header", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.headers[...]`, `request.env[...]` or `request.authorization`",
-          write: "`request.header(\"accept\")`, in any case",
-          silent: "`request.headers` has lowercase names only, so another spelling reads nil"
-        define "controllers.request_xhr", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.xhr?`",
-          write: "`request.header(\"x-requested-with\") == \"XMLHttpRequest\"`"
+          write: "ask it of `params.to_unsafe_h`, the same as a Hash: `params.to_unsafe_h.values`"
+        define "controllers.params_upload", :rewrite, :S, doc: "docs/guide/attachments.md",
+          found: "`read`, `tempfile` or `content_type` of an uploaded file",
+          write: "`body_bytes`, `detected_content_type`, `byte_size` and `original_filename`: the file is in memory"
+        define "controllers.request_env", :rewrite, :S, doc: "docs/guide/requests.md",
+          found: "`request.env` written, handed on, or asked for what is no header and no name of CGI's",
+          write: "`session` for `rack.session`; a value of your own in an instance variable; what a middleware put " \
+                 "there has to be read or made in the controller",
+          silent: "a key no server sets, `omniauth.auth` say, reads nil"
         define "controllers.request_body", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.body.read` / `request.raw_post`",
-          write: "`request.body`, which is the String"
+          found: "`request.body.read`, `request.body.rewind` and the like",
+          write: "`request.body` or `request.raw_post`: both are the String"
         define "controllers.request_format", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.format.json?`",
-          write: "`request.format == :json`: the format is a Symbol"
+          found: "`request.format` asked for a type the application registered, `request.format.api_v1?`",
+          write: "the path, `request.path.start_with?(\"/api/v1/\")`, or `request.headers[\"Accept\"]`: " \
+                 "no type is registered here"
         define "controllers.request_params", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.query_parameters`, `request_parameters` or `path_parameters`",
-          write: "`params`, or `request.query_value(\"name\")` and `request.form_value(\"name\")`"
-        define "controllers.request_id", :rewrite, :S, doc: "docs/guide/requests.md",
-          found: "`request.uuid`",
-          write: "`request.request_id`"
+          found: "`request.params`",
+          write: "`params`, or `request.query_parameters` and `request.request_parameters` for one half of it"
         define "controllers.request_method", :rewrite, :S, doc: "docs/guide/requests.md",
           found: "a method `request` does not have",
-          write: "`method`, `content_type`, `host`, `format` and `header(\"name\")` are what it has"
-        define "controllers.cookie_chain", :rewrite, :S, doc: "cybertrain/cookie_jar.rb",
-          found: "`cookies.signed.permanent`",
-          write: "`cookies.permanent.signed[...] =`"
+          write: "`session`, `flash`, `cookies` and `reset_session` are the controller's own; the policy of a page " \
+                 "is `content_security_policy` in the class, and the session's cookie is set in config/app.rb"
         define "controllers.cookie_method", :rewrite, :S, doc: "cybertrain/cookie_jar.rb",
           found: "a method `cookies` does not have",
-          write: "read and write one name, `cookies[:theme]`, or `delete`: the jar cannot be listed"
+          write: "`cookies[:theme] =` and `cookies.delete(:theme)`, one name at a time"
         define "controllers.rails_cookie", :check, :S, doc: "cybertrain/cookie_jar.rb", marks: false,
           found: "a signed or encrypted cookie read",
           write: "plan for one that is missing after the switch",
           silent: "a cookie Rails signed reads nil, so whoever it signs in has to sign in again"
-        define "controllers.reset_session", :rewrite, :S, doc: "cybertrain/session.rb",
-          found: "`reset_session`",
-          write: "`session.clear`"
+        define "controllers.cookie_value", :rewrite, :S, doc: "docs/guide/requests.md",
+          found: "a signed or encrypted cookie written with a number, true, false, a list or a Hash",
+          write: "`.to_i` or `== \"true\"` where it is read, or `JSON.generate(value)` and `JSON.parse`",
+          silent: "the cookie holds text: 5 reads back as \"5\", and a list as its `inspect`"
         define "controllers.session_method", :rewrite, :S, doc: "cybertrain/session.rb",
           found: "a method `session` does not have",
-          write: "`[]`, `[]=`, `delete`, `key?`, `keys`, `clear` and `to_h` are what it has"
-        define "controllers.session_value", :rewrite, :S, doc: "docs/compatibility.md",
-          found: "a number, `true`, an Array or a Hash in the session",
-          write: "a String, `user.id.to_s` read with `.to_i`, or `JSON.generate`",
-          silent: "the value is kept with `to_s` and reads back as a String"
+          write: "`reset_session` for `session.destroy`; the cookie's settings are in config/app.rb " \
+                 "(`session.options`), and a session is always there (`session.enabled?`); anything else ask of " \
+                 "`session.to_h`, a Hash with String keys"
         define "controllers.flash_method", :rewrite, :S, doc: "cybertrain/flash.rb",
           found: "a method `flash` does not have",
-          write: "`flash[:notice]`, `flash.now[:notice]`, `keys`, `each` and `empty?` are what it has"
+          write: "`flash[:notice] =` for each message, or `flash.to_h` to read them all"
 
         # --- Other calls
 
@@ -501,8 +457,9 @@ module Cybertrain
           write: "`if article.save ... else article.errors`: the error carries a message and no record"
         define "controllers.http_error", :rewrite, :S, doc: "cybertrain/rails_names.rb",
           found: "an error of `ActionController` that does not exist here",
-          write: "`BadRequest`, `ParameterMissing`, `RoutingError`, `UnknownFormat`, `InvalidAuthenticityToken` and " \
-                 "`TooManyRequests` exist; for another, `render plain: \"...\", status: :bad_request`"
+          write: "`BadRequest`, `ParameterMissing`, `UnfilteredParameters`, `RoutingError`, `UnknownFormat`, " \
+                 "`InvalidAuthenticityToken` and `TooManyRequests` exist; for another, " \
+                 "`render plain: \"...\", status: :bad_request`"
         define "controllers.database_error", :rewrite, :S, doc: "cybertrain/db/error.rb",
           found: "another error of Active Record",
           write: "`Cybertrain::DB::Error` or one of its subclasses, `Cybertrain::StaleObjectError`"

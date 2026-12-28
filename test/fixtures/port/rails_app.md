@@ -12,7 +12,7 @@ Rails 8.1.4.1, SQLite, 1 table, 9 routes and `/up`, 7 tests.
 | --- | --: | --: | --: | --: |
 | Models (2 files, 5 lines) | 0 | 2 | 0 | 0 |
 | Controllers (2, 77) | 0 | 2 | 0 | 0 |
-| Views (14, 183) | 5 | 9 | 0 | 0 |
+| Views (14, 183) | 7 | 7 | 0 | 0 |
 | Helpers (2, 4) | 2 | 0 | 0 | 0 |
 | Jobs (1, 7) | 0 | 1 | 0 | 0 |
 | Mailers (1, 4) | 0 | 1 | 0 | 0 |
@@ -49,7 +49,6 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | `redirect_to @record` ×2 | app/controllers/articles_controller.rb:28, 41 | `redirect_to article_path(@article)` | S |
 | `render :show, location: @article` ×2 | app/controllers/articles_controller.rb:29, 42 | `response.set_header("Location", article_url(@article))`, then `render`. **Silent**: the host of `article_url` is `Cybertrain.url_root`, not the request's | M |
 | `render json: @article.errors` ×2 | app/controllers/articles_controller.rb:32, 45 | a Hash of the same shape: `{ "title" => @article.errors[:title] }`, without the attributes that have no message. **Silent**: the body is not the errors | S |
-| `params.expect(:id)` | app/controllers/articles_controller.rb:63 | `params[:id]`, or `params.expect(:id)["id"]` to keep the 400 | S |
 | `Rails.application.routes.draw` | config/routes.rb:1 | `Cybertrain::Routes.draw` | S |
 | route to `rails/health#show` | config/routes.rb:7 | delete: `/up` is built in | S |
 
@@ -61,7 +60,6 @@ Size: S = one line, M = a local rewrite, L = a decision or new code.
 | jbuilder ×3 | app/views/articles/_article.json.jbuilder:1; app/views/articles/index.json.jbuilder:1; app/views/articles/show.json.jbuilder:1 | `respond_to` in the action and `render json: @article.as_json(only: [...])`, which prints times as JSON does; `*_url` in it starts with `Cybertrain.url_root` | M |
 | `errors.each { \|e\| e.full_message }` | app/views/articles/_form.html.erb:7 | `errors.full_messages.each` | S |
 | `form.textarea` | app/views/articles/_form.html.erb:21 | `form.text_area` | S |
-| `notice` / `alert` ×2 | app/views/articles/index.html.erb:1; app/views/articles/show.html.erb:1 | `flash[:notice]` / `flash[:alert]` | S |
 | `content_for(:title)` read | app/views/layouts/application.html.erb:4 | `yield(:title)`; with a default, `content_for?(:title)` in an `if` around it | S |
 | `stylesheet_link_tag` with `:app` or several names | app/views/layouts/application.html.erb:22 | `stylesheet_link_tag "application"`, one per file | S |
 | `pwa/` templates ×2 | app/views/pwa/manifest.json.erb:1; app/views/pwa/service-worker.js:1 | delete: no route draws them | S |
@@ -95,12 +93,12 @@ Development and test gems, not classified: 7.
 
 ## Work
 
-41 edits in 23 files: 34 S, 7 M, 0 L.
+38 edits in 21 files: 31 S, 7 M, 0 L.
 
 | Order | Resource | Files | Edits | As is | Rewrite | Unsupported | Check | Routes to compare | Decide first |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --- |
 | 1 | shared | 17 | 18 | 3 | 14 | 0 | 0 | 0 |  |
-| 2 | articles | 15 | 23 | 6 | 9 | 0 | 0 | 9 |  |
+| 2 | articles | 15 | 20 | 8 | 7 | 0 | 0 | 9 |  |
 
 Within a resource: model, routes, controller, views, jobs and mail, tests.
 

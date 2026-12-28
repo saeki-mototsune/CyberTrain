@@ -1,5 +1,5 @@
 ---
-source_sha256: 7c9a913f64f7edc829256c475cf54e6696dae606b74a840a05f3608317c6edc0
+source_sha256: a788836da560eb804207ce1c6ab5eb8b79c3d734a50c0b6af48034b282115167
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -648,7 +648,7 @@ kamal deploy   # 之后的每次部署
 > 值得提前了解的限制和特殊之处，免得到时措手不及。
 
 <!-- list: points know -->
-- 会话只能保存 String，存放在加密的 cookie 中。
+- 签名和加密的 cookie 保存 String。会话保持 JSON 的各种类型。
 - 数据库是通过 Spinel 的 FFI 访问的 SQLite，或 MySQL 8.0；每次构建一种。
 - 回溯（backtrace）只有一帧：错误显示类、消息、`raise` 所在的行、请求行以及模板名/行号。
 - 视图中拼错的属性会抛出异常（`undefined method 'titel' for Article`）；值为 `nil` 的列则渲染为空。

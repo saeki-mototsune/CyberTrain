@@ -79,7 +79,7 @@ module Cybertrain
     # Keys are Symbols (a helper called from Ruby) or Strings (a template's
     # keywords, through Gen::Routes.path_for). Values are to_s'd and
     # escaped; nil leaves the key out, an Array gives `key[]=v` per element,
-    # and a Hash raises ArgumentError.
+    # and a Hash or a level of the request's parameters raises ArgumentError.
     def self.with_options(path, options)
       return path if options.empty?
 
@@ -158,7 +158,7 @@ module Cybertrain
       case value
       when nil then ""
       when Time then "&#{key}=#{URI.encode_www_form_component(value.to_s)}"
-      when Hash
+      when Hash, Params
         hash_option!(name)
         ""
       when Array
@@ -167,7 +167,7 @@ module Cybertrain
         while j < value.size
           item = value[j]
           case item
-          when Hash then hash_option!(name)
+          when Hash, Params then hash_option!(name)
           else out << "&#{key}%5B%5D=#{URI.encode_www_form_component(item.to_s)}"
           end
           j += 1

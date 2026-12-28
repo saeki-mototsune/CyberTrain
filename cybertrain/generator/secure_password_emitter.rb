@@ -148,8 +148,9 @@ module Cybertrain
       def self.authenticate_by_source
         src = +"\n"
         src << "  def self.authenticate_by(attributes)\n"
-        src << "    plain = Cybertrain::Model.credential__secure(attributes, \"password\")\n"
-        src << "    finders = Cybertrain::Model.finders__secure(attributes, \"password\")\n"
+        src << "    given = Cybertrain::PermittedParams.pairs_of(attributes)\n"
+        src << "    plain = Cybertrain::Model.credential__secure(given, \"password\")\n"
+        src << "    finders = Cybertrain::Model.finders__secure(given, \"password\")\n"
         src << "    return nil if plain.empty?\n"
         src << "\n"
         src << "    started = Cybertrain::Password.clock\n"

@@ -403,25 +403,24 @@ module Cybertrain
     end
 
     # What `avatar = file` keeps until the save: the file, or nothing
-    # (`avatar = nil` removes the attachment at the save).
-    # @param file [UploadedFile, nil]
+    # (`avatar = nil` removes the attachment at the save). Takes what
+    # {.attachable_of} does: `user.avatar = params[:user][:avatar]` is a
+    # signed id from a direct upload, or whatever else a client sent.
+    # @param file [UploadedFile, String, nil]
     # @return [Array<UploadedFile>]
     # @api private
     def self.pending_of(file)
       list = Array.new(0) { UploadedFile.blank }
-      list << file unless file.nil?
+      made = Storage.attachable_of(file)
+      list << made unless made.nil?
       list
     end
 
     # The same for a has_many_attached's `photos = files`.
-    # @param files [Array<UploadedFile>]
+    # @param files [Array<UploadedFile, String>, nil]
     # @return [Array<UploadedFile>]
     # @api private
-    def self.pending_list(files)
-      list = Array.new(0) { UploadedFile.blank }
-      files.each { |f| list << f }
-      list
-    end
+    def self.pending_list(files) = Storage.attachables_of(files)
 
     # The save of a record with an assigned attachment: a has_one's old
     # attachment is purged and the new file attached (none for `= nil`); a

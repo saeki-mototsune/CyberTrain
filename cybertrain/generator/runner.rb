@@ -9,6 +9,8 @@ require "cybertrain/generator/concerns_emitter"
 require "cybertrain/generator/extension"
 require "cybertrain/generator/lifted_files"
 require "cybertrain/generator/rescue_names"
+require "cybertrain/generator/expect_scan"
+require "cybertrain/generator/answer_scan"
 require "cybertrain/generator/manifest"
 require "cybertrain/schema"
 require "cybertrain/generator/model_scan"
@@ -146,6 +148,8 @@ module Cybertrain
         # modules go to the controllers too: a helper_method may not shadow one.
         controllers = ControllerScan.scan_dir("#{root}/app/controllers")
         controller_concerns = ConcernScan.scan_dir("#{root}/app/controllers")
+        ExpectScan.check_dirs("#{root}/app", Runner.model_names)
+        AnswerScan.check_dirs("#{root}/app", Runner.model_names)
         # Before a file goes: what an extension cannot work from.
         no_models = Array.new(0) { ValidatedModel.placeholder }
         refused = Extensions.refusal(AppTree.new(root, Cybertrain::Routes.specs, controllers, controller_concerns,
@@ -317,6 +321,16 @@ module Cybertrain
           stale += remove_file(root, rel, check)
         end
         stale
+      end
+
+      # The model classes db/schema.rb calls for, none without one.
+      def self.model_names
+        names = Array.new(0) { "" }
+        schema = Cybertrain::Schema.current
+        return names if schema.nil?
+
+        ModelNaming.modelled_tables(schema).each { |t| names << ModelNaming.model_class_name(t.name) }
+        names
       end
 
       # "<path>:<line>: partial indexes (where:) are not supported on

@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 41bb6bd8babe2f5dc1bf1f2178bee679a7ec1deaa5f1528b45d79f99d2acb4fb
+source_sha256: 9e7f6bf41aca7d6bb9ffc768b5dd6773eb7833ab238603773e1ed50b463398b8
 ---
 # Модели и база данных
 
@@ -598,7 +598,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | То же |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | То же; первым двум нужен блок |
 | `create!`, `update!`, `destroy!`, `record.update_columns(views: 0)` | То же |
-| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | То же; String — это id, поэтому условие на SQL пишется как `where("...").exists?`; Array — это текст SQL и его значения |
+| `exists?(5)`, `exists?(slug: "x")`, `any?`, `none?`, `many?` | То же; String — это id, поэтому условие на SQL пишется как `where("...").exists?`; Array — это текст SQL и его значения, а список из запроса вызывает ошибку |
 
 - `new`, `create`, `update` и `assign_attributes` бросают
   `Cybertrain::UnknownAttributeError` (`unknown attribute 'titel' for
@@ -1815,7 +1815,7 @@ SORTS = { "title" => "title", "newest" => "created_at DESC" }
 Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 ```
 
-`Arel.sql` и `order_sql` никогда не должны видеть данных запроса. Как и Array, который служит единственным аргументом `where`, `where.not`, `rewhere`, `exists?`, `find_by`, `find_by!`, `find_sole_by`, `delete_by` или `destroy_by`: его первый элемент — текст SQL. Для списка из запроса назовите столбец: `where(id: params.list(:ids))`; о `where(params.list(:ids))` предупреждает `cybertrain check`.
+`Arel.sql` и `order_sql` никогда не должны видеть данных запроса. Как и первый аргумент `where`, `where.not`, `rewhere`, `find_by`, `find_by!`, `find_sole_by`, `delete_by`, `destroy_by` и `update_all`: String там — текст SQL, как в Rails, поэтому `where(params[:q])` выполнит то, что написал клиент. Назовите столбец: `where(title: params[:q])`; о первом варианте предупреждает `cybertrain check`. Array там, а также в `exists?`, — это текст SQL и его значения (`exists?(["views > ?", 10])`), но список из запроса (`params[:ids]` для `?ids[]=1`, `params.list(:ids)`, пропущенный через `permit`) вызывает `ArgumentError`: пишите `where(id: params[:ids])`. Array, который из его элементов создал ваш собственный код, например `params[:ids].compact`, не отличается от прочих.
 
 ## Перенос базы данных, созданной Rails
 

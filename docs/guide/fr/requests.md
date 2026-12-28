@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 2238cd2359d480e9349bc9bc6f3e40cd56a69c55a75ea9e3e7733c1112f15327
+source_sha256: b7eb970810c36f56320858af24392b112496fc42388b55a07b2436ae2552f0d9
 ---
 # Requêtes
 
@@ -142,7 +142,9 @@ Chaque route accepte une extension facultative sur son dernier segment&nbsp;: `/
 get "/files/:name", to: "files#show", format: false   # /files/report.v2 a pour name "report.v2"
 ```
 
-`request.format` est un Symbol&nbsp;: celui de l’extension, parmi les types enregistrés de Rails (`:html`, `:json`, `:csv`, `:xml`, `:pdf`, `:turbo_stream`, …&nbsp;; `jpg` donne `:jpeg`, `htm` `:html`, `txt` `:text`), et `:unknown` pour toute autre extension. Sans extension, il vient de `Accept`&nbsp;: `:turbo_stream` quand il liste `text/vnd.turbo-stream.html`, `:json` quand il liste `application/json` et pas `text/html` avant, `:html` sinon (un type avec `q=0` est écarté).
+`request.format` est un objet, comme dans Rails&nbsp;: `request.format.json?` et `request.format == :json` l’interrogent, `to_sym` donne le Symbol et `to_s` le type MIME (`"application/json"`), qui est aussi ce qu’écrit `"#{request.format}"`. Dans un `case`, écrivez `case request.format.to_sym`&nbsp;: un `when :json` ne correspond jamais à l’objet lui-même, et gen le refuse. Dans une liste aussi, cherchez le Symbol&nbsp;: `%i[json xml].include?(request.format.to_sym)`.
+
+Le type est celui de l’extension, parmi les types enregistrés de Rails (`html`, `json`, `csv`, `xml`, `pdf`, `turbo_stream`, …&nbsp;; `jpg` donne `:jpeg`, `htm` `:html`, `txt` `:text`). Pour toute autre extension, `request.format.nil?` vaut true et `to_sym` nil. Sans extension, le type vient de `Accept`&nbsp;: `:turbo_stream` quand il liste `text/vnd.turbo-stream.html`, `:json` quand il liste `application/json` et pas `text/html` avant, `:html` sinon (un type avec `q=0` est écarté). `request.formats` donne tous les types que le client accepte, et `request.format = :json` dans un `before_action` fixe celui dans lequel l’action répond. On ne peut pas enregistrer de type, et il n’y a pas de variantes (`request.variant` lève une erreur).
 
 ```ruby
 def show
@@ -243,7 +245,43 @@ Les concerns de modèle vivent dans `app/models/concerns/` et fonctionnent de la
 
 `helper_method :current_user, :admin?` dans un contrôleur, ou dans le bloc `included` d’un concern, rend ces méthodes du contrôleur appelables depuis les templates de ce contrôleur, et depuis les composants et partiels qu’ils rendent, avec leurs arguments. gen refuse un nom qui est un helper du framework, finit par `_path` ou `_url`, est défini par un module de `app/helpers`, n’a pas de `def` dans le contrôleur, ses parents ou ses concerns, ou dont un template ne peut pas passer les paramètres (`*rest`, `**opts`, `...`). L’erreur commence par le fichier et la ligne du `helper_method`, et gen n’a rien écrit.
 
+## Ce que dit la requête
+
+`request` a les mêmes noms que dans Rails&nbsp;:
+
+```ruby
+request.url                        # => "https://shop.example.com/orders?page=2"
+request.path                       # => "/orders" ; fullpath contient aussi la query string
+request.remote_ip                  # => "203.0.113.7", comme client_ip
+request.user_agent                 # => "Mozilla/5.0 ...", ou nil
+request.referer                    # => la page précédente, ou nil
+request.xhr?                       # => true pour X-Requested-With: XMLHttpRequest
+request.headers["X-Token"]         # => "abc", ou nil ; en majuscules ou en minuscules
+request.env["HTTP_X_TOKEN"]        # le même en-tête
+request.query_parameters[:page]    # => "2" ; request_parameters sont ceux du corps
+request.raw_post                   # => le corps, une String, comme request.body
+```
+
+`host`, `domain`, `subdomain`, `port`, `protocol`, `ssl?` et `url` disent ce que le client a écrit dans son en-tête `Host` et, derrière un proxy de confiance, ce que le proxy dit de la connexion&nbsp;; ne construisez donc pas avec eux un lien destiné à un e-mail. `request.request_method` est le verbe auquel la route a répondu, `"PATCH"` pour un formulaire avec `_method=patch`. `request.method` et `request.method_symbol` (`:patch`) aussi, là où Rails donne ce que le navigateur a envoyé.
+
+Le nom d’un en-tête se compose de lettres, de chiffres et de `-`. Comme dans Rails, tout autre nom demandé à `request.headers` est une valeur du serveur&nbsp;: `request.headers["REMOTE_ADDR"]` est l’adresse de connexion du client, et `request.headers["x_token"]` vaut nil, quoi que le client ait envoyé. `request.env` contient les en-têtes et les noms de CGI (`REQUEST_METHOD`, `PATH_INFO`, `QUERY_STRING`, `REMOTE_ADDR`, …) et est en lecture seule. Il n’y a pas de Rack en dessous, donc une clé de middleware (`omniauth.auth`, `rack.session`) se lit nil.
+
+`request.body` est la String elle-même, pas un flux&nbsp;: elle n’a ni `read` ni `rewind`.
+
 ## Paramètres&nbsp;: `params.expect` et `permit` imbriqué
+
+`params[:x]` renvoie ce que la requête a envoyé sous ce nom&nbsp;: une String, un niveau (`params[:user][:name]`), une liste, un fichier envoyé, ou nil. Les clés sont des Symbols ou des Strings.
+
+```ruby
+params[:user][:name]                    # un niveau est encore un Params
+params.fetch(:page, 1).to_i             # la valeur par défaut quand il n’y a pas de page
+params.dig(:filter, :tag)               # nil quand une étape manque
+params[:ids].map(&:to_i)                # une liste, ?ids[]=3&ids[]=4
+Article.find(params.expect(:id))        # 400 quand il n’y a pas d’id, ou que c’est une liste
+params.slice(:page, :sort).permit(:page, :sort)
+```
+
+C’est le client qui choisit ce que c’est&nbsp;: pour `?user=x`, la première ligne demande `:name` à une String et la requête finit en 500, comme dans Rails, là où `params.expect(user: [:name])` répond 400. Une liste peut se trouver partout où l’on attend une String. `Article.find(params[:id])` renvoie un Array d’enregistrements pour `?id[]=1&id[]=2`, donc une action dont la route n’a pas de `:id` le prend avec `params.expect(:id)`. `params.list(:ids)`, `params.nested(:user)`, `params.int(:per, default: 20, min: 1, max: 100)` et `params.upload(:avatar)` renvoient chacun un seul type&nbsp;: une liste vide, un niveau vide, la valeur par défaut et nil quand la requête a envoyé autre chose.
 
 ```ruby
 def article_params
@@ -252,7 +290,27 @@ end
 # => {"title" => "Hi", "body" => "...", "tags" => ["a", "b"], "meta" => {"source" => "rss"}}
 ```
 
-`permit` prend les mêmes formes&nbsp;: une clé autorise une String, `key: []` une liste de Strings et `key: [...]` un niveau imbriqué. Un filtre qui n’est pas un Array (`permit(meta: :source)`, `expect(article: :title)`) ou qui contient un Array (`[[:title]]`) lève `ArgumentError`&nbsp;: c’est une erreur dans le code, pas une mauvaise requête, donc pas une 400. Une valeur du mauvais genre et une clé non listée sont écartées&nbsp;; une clé listée autorise le fichier envoyé sous elle (`key: []` les fichiers d’un champ `multiple: true`), pour un [has_one_attached](attachments.md) affecté par les attributs. `expect` renvoie le niveau sous son unique clé, et lève `Params::ParameterMissing` (répondu 400) quand cette clé est absente, du mauvais genre, ou n’autorise rien. `params.expect(:id)` lit une String et répond `{"id" => "3"}`&nbsp;; `params.expect(tags: [])` répond de même une liste non vide. Les deux renvoient `Hash{String => Object}`&nbsp;: les valeurs sont des Strings, des Arrays de Strings, des Hash imbriqués ou des fichiers envoyés listés, donc restreignez une valeur avec `Cybertrain::Cast.str` (ou `.to_s`) avant d’appeler des méthodes de String dessus.
+`permit` prend les mêmes formes&nbsp;: une clé autorise une valeur (une String, ou le fichier envoyé sous elle, pour un [has_one_attached](attachments.md) affecté par les attributs), `key: []` une liste (aussi les fichiers d’un champ `multiple: true`) et `key: [...]` un niveau imbriqué&nbsp;; `meta: :source` équivaut à `meta: [:source]`. Une valeur du mauvais genre et une clé non listée sont écartées. `[[...]]` autorise une liste d’enregistrements, `expect(comments: [[:body]])`&nbsp;; sous `*_attributes`, `[...]` prend aussi les enregistrements numérotés d’un formulaire.
+
+`expect` renvoie ce qui est sous sa clé&nbsp;: les paramètres autorisés du niveau, la valeur elle-même pour un nom seul (`params.expect(:id)` vaut `"3"`) et la liste pour `params.expect(tags: [])`. Plusieurs filtres renvoient un Array, `email, password = params.expect(:email, :password)`. Il lève `Params::ParameterMissing` (répondu 400) quand une clé est absente, vide, du mauvais genre, ou n’autorise rien. Les paramètres autorisés se lisent par Symbol ou par String (`attributes[:title]`), et leurs valeurs sont des Strings, des listes, des niveaux imbriqués et des fichiers, donc restreignez une valeur avec `Cybertrain::Cast.str` (ou `.to_s`) avant d’appeler des méthodes de String dessus.
+
+Demander un nom à la valeur, `params.expect(:id)["id"]`, est une erreur&nbsp;: gen la refuse, et [`cybertrain check`](check.md) la signale aussi à travers une variable locale ou une méthode. Toute autre String à cet endroit est le test de sous-chaîne de Ruby, `params.expect(:token)["-"]`.
+
+`params.require(:article)` est le niveau, une valeur ou une liste, et répond 400 quand il n’y a rien. `params.require(:article).permit(:title)` diffère de `expect` quand un client écrit `article=x`&nbsp;: c’est une 500, comme dans Rails.
+
+Seuls des paramètres autorisés atteignent un enregistrement. `Article.new(params[:article])` lève `ActiveModel::ForbiddenAttributesError`, et `to_h` sur des paramètres que rien n’a autorisés `ActionController::UnfilteredParameters`. `permit!` autorise tout ce que contient un niveau, et `to_unsafe_h` en donne la totalité sous forme de Hash, pour un journal ou une signature.
+
+Sous le nom d’une colonne, ou pour un `?`, un paramètre est une valeur dans la requête SQL. Une String qui est à elle seule toute la condition est du SQL, comme dans Rails&nbsp;; ne donnez donc jamais à `where`, `find_by` ou `joins` une String envoyée par le client&nbsp;: `Article.where(params[:q])` exécute ce que le client a écrit. gen refuse `Article.find_by(params.expect(:title))`, et [`cybertrain check`](check.md) avertit pour les autres.
+
+```ruby
+Article.where(id: params[:ids])                 # les lignes qui ont ces id
+Article.where("title = ?", params[:title])
+Article.where(params.permit(:status, :author))  # les colonnes que nomme permit
+Article.where(params[:ids])                     # lève une erreur : une liste n’est pas du SQL
+Article.where(params[:q])                       # jamais : le texte du client comme SQL
+```
+
+Deux écritures demandent de l’attention. Un Array que vous tirez d’une liste (`params[:ids].map(&:strip)`, `compact`, `+`) redevient un Array ordinaire, de même qu’une liste relue depuis la session ou une colonne json. Donné à `where` comme seul argument, son premier texte est du SQL, écrit par le client&nbsp;: nommez la colonne, `where(id: ids)`. Et des paramètres autorisés peuvent être vides. `Article.delete_by(params.permit(:id))` supprime tous les articles quand la requête n’a pas d’`id`, comme dans Rails&nbsp;: utilisez `params.expect(:id)`.
 
 ## Téléchargements, cache HTTP et codes de statut
 
@@ -302,12 +360,36 @@ cookies.permanent[:locale] = "ja"
 cookies.signed[:user_id] = "5"     # lisible par le client, pas modifiable
 cookies.encrypted[:card] = "4242"  # ni lisible ni modifiable
 cookies.signed[:user_id]           # => "5", ou nil s’il a été modifié
-cookies.delete(:theme)
+cookies.permanent.signed[:device] = "a1"   # signed.permanent revient au même
+cookies.delete(:theme)             # avec les path: et domain: de l’écriture
 ```
 
-Une écriture prend une String, ou un Hash avec `value:`, `expires:` (un Time), `max_age:`, `path:`, `httponly:`, `secure:` et `same_site:`. Les cookies sont écrits `Path=/`, `HttpOnly` et `SameSite=Lax`, et `Secure` quand le cookie de session l’est (en production, ou avec `force_ssl`), sauf si l’écriture dit autre chose. `permanent` écrit un `Max-Age` de 20 ans. Une valeur signée est un HMAC-SHA256 sous une clé dérivée de `secret_key_base`&nbsp;; une valeur chiffrée est de l’AES-256-GCM sous une autre&nbsp;; chacune est liée au nom de son cookie, si bien qu’elle ne se vérifie ni ne s’ouvre sous un autre nom, et une valeur modifiée se lit nil. Une valeur lue après une écriture dans la même requête est celle écrite. Sous la jar, `Cybertrain::Cookies.serialize(name, value, expires: time)` construit une valeur `Set-Cookie`&nbsp;; omettre `expires:` (sa valeur par défaut est `Cybertrain::Cookies::NO_EXPIRES`, pas nil, pour une raison propre à Spinel&nbsp;: voir la règle 109 de spikes/NOTES.md) ou passer nil n’écrit pas d’`Expires`.
+Une valeur s’écrit et se lit comme une String, même signée. Une écriture prend la valeur, ou un Hash avec `value:`, `expires:`, `max_age:`, `path:`, `httponly:`, `secure:`, `same_site:` et `domain:` (un nom, une liste, ou `:all` pour tous les sous-domaines). `expires:` est un Time, une Date ou une durée, `1.hour`&nbsp;; toute autre valeur lève une erreur. Les durées sont ici des Integers, donc un Integer inférieur à 1&nbsp;500&nbsp;000&nbsp;000 compte à partir de maintenant, et un Integer égal ou supérieur est un nombre de secondes depuis 1970. `cookies.key?(:theme)`, `fetch`, `each` et `to_h` lisent ce que le navigateur a envoyé, où les valeurs signées et chiffrées sont encore scellées. Les cookies sont écrits `Path=/`, `HttpOnly` et `SameSite=Lax`, et `Secure` quand le cookie de session l’est (en production, ou avec `force_ssl`), sauf si l’écriture dit autre chose. `permanent` écrit un `Max-Age` de 20 ans. Une valeur signée est un HMAC-SHA256 sous une clé dérivée de `secret_key_base`&nbsp;; une valeur chiffrée est de l’AES-256-GCM sous une autre&nbsp;; chacune est liée au nom de son cookie, si bien qu’elle ne se vérifie ni ne s’ouvre sous un autre nom, et une valeur modifiée se lit nil. Une valeur lue après une écriture dans la même requête est celle écrite. C’est au navigateur de faire respecter la fin d’un cookie&nbsp;: une valeur signée ou chiffrée ne contient pas son `expires:`, donc celle qu’un client a conservée reste valide après cette date. Si cela compte, mettez la date dans la valeur. Sous la jar, `Cybertrain::Cookies.serialize(name, value, expires: time)` construit une valeur `Set-Cookie`&nbsp;; omettre `expires:` (sa valeur par défaut est `Cybertrain::Cookies::NO_EXPIRES`, pas nil, pour une raison propre à Spinel&nbsp;: voir la règle 109 de spikes/NOTES.md) ou passer nil n’écrit pas d’`Expires`.
 
-Le cookie de session est chiffré et authentifié en AES-256-GCM, comme le cookie store de Rails, sous sa propre clé dérivée de `secret_key_base`&nbsp;: le client ne peut ni le lire ni le modifier. Un cookie qui ne se déchiffre pas (modifié, étranger ou un ancien cookie signé) se charge comme une session vide, de même qu’un cookie de plus de 4096 octets&nbsp;; une session dont le cookie dépasserait 4096 octets, ou un cookie du jar dont le `name=value` les dépasse, lève `Session::CookieOverflow` à l’écriture. Les valeurs restent des Strings. Changer `secret_key_base` déconnecte tout le monde.
+Le cookie de session est chiffré et authentifié en AES-256-GCM, comme le cookie store de Rails, sous sa propre clé dérivée de `secret_key_base`&nbsp;: le client ne peut ni le lire ni le modifier. Un cookie qui ne se déchiffre pas (modifié, étranger ou un ancien cookie signé) se charge comme une session vide, de même qu’un cookie de plus de 4096 octets&nbsp;; une session dont le cookie dépasserait 4096 octets, ou un cookie du jar dont le `name=value` les dépasse, lève `Session::CookieOverflow` à l’écriture. Changer `secret_key_base` déconnecte tout le monde.
+
+```ruby
+session[:user_id] = user.id                    # un Integer, qui se relit comme tel
+session[:cart] = { "ids" => [3, 5] }
+session.dig(:cart, "ids")                      # => [3, 5]
+session.fetch(:locale, "en")
+session.delete(:cart)
+```
+
+Une valeur de session garde son type, comme celle de Rails avec JSON&nbsp;: Strings, Integers, Floats, `true`, `false`, et des Arrays et Hashes de ces valeurs. Dès la requête suivante, un Symbol se relit comme une String et les clés d’un Hash sont des Strings. Tout le reste est stocké sous la forme de son `to_s`&nbsp;; stockez donc l’`id` d’un enregistrement, pas l’enregistrement.
+
+`reset_session` abandonne tout et commence une session avec un nouvel id et un nouveau jeton CSRF&nbsp;: appelez-le avant de stocker qui s’est connecté. Le cookie est toute la session, et le serveur n’en garde aucune. Une copie d’un ancien cookie s’ouvre donc encore après `reset_session`, jusqu’à la fin de sa durée, comme avec le cookie store de Rails. Une session qui doit finir sur-le-champ a besoin d’une ligne à interroger, comme l’[authentification générée](authentication.md) en a une pour chaque connexion.
+
+### Le flash
+
+```ruby
+flash[:notice] = "Saved."              # pour la requête suivante
+flash.now[:alert] = "Not saved."       # pour la page rendue maintenant
+flash.keep                             # les messages de cette requête, encore une fois
+flash.discard(:notice)                 # finalement pas pour la requête suivante
+```
+
+`notice` et `alert` lisent `flash[:notice]` et `flash[:alert]`, dans une action comme dans un template. Les messages sont des Strings. `flash[:notice]` lit ce qui est arrivé avec cette requête&nbsp;: contrairement à Rails, un message que l’on vient de fixer pour la requête suivante n’y est pas encore. `flash.now[:alert]` prend aussi la place d’un message `alert` fixé pour la requête suivante.
 
 ## Limitation du débit et adresse du client
 
@@ -547,7 +629,7 @@ Les paramètres d’une requête sont décodés avant que son action s’exécut
 
 `Cookies.parse` garde plutôt une telle valeur brute. Un chemin avec une séquence invalide (brute, ou décodée depuis le pourcent dans un segment) donne aussi une 400&nbsp;; un échappement mal formé dans un chemin reste littéral, une 404 faute de correspondance. La chaîne de requête, un corps de formulaire et un corps JSON s’imbriquent chacun sur 32 niveaux au plus et contiennent 4096 paires au plus (valeurs, pour le JSON), et donnent une 400 au-delà.
 
-Un corps envoyé en `application/json` (un client d’API, `fetch`, un bot) remplit aussi `params`, comme le fait l’analyseur de paramètres JSON de Rails&nbsp;: `{"message": {"body": "Hi"}}` se lit par `params.expect(message: [:body])`. Ses valeurs prennent la forme de celles d’un formulaire&nbsp;: une chaîne telle quelle, un nombre par son texte (`"12"`), `true` et `false` en `"true"` et `"false"`, un objet en niveau imbriqué, un tableau de scalaires en liste (`params.list(:tags)`, `tags: []` dans `permit`), et un tableau racine sous `_json`. `null` laisse sa clé de côté, et un objet ou un tableau dans un tableau est laissé de côté, comme un formulaire ne peut pas en envoyer. Les clés du corps l’emportent sur celles de la chaîne de requête, et les segments de la route (`:id`) sur les deux. Un corps qui n’est pas du JSON (`QueryMalformed`), qui dépasse la limite d’imbrication ci-dessus ou qui contient plus de 4096&nbsp;valeurs (seules comptent les valeurs gardées&nbsp;: ni un `null`, ni ce qui est laissé de côté) laisse `params` avec la chaîne de requête et les segments de la route, et la lecture de `params` lève son `QueryInvalid`, comme Rails lève son `ParseError` depuis `params`. Un `rescue_from Cybertrain::QueryInvalid` y répond comme l’application répond à ses autres erreurs (l’enveloppe d’erreur d’une API JSON)&nbsp;; sans lui, la requête répond 400. Une action qui ne lit jamais `params` (une qui analyse `request.body` elle-même) s’exécute comme pour tout autre corps.
+Un corps envoyé en `application/json` (un client d’API, `fetch`, un bot) remplit aussi `params`, comme le fait l’analyseur de paramètres JSON de Rails&nbsp;: `{"message": {"body": "Hi"}}` se lit par `params.expect(message: [:body])`. Ses valeurs prennent la forme de celles d’un formulaire&nbsp;: une chaîne telle quelle, un nombre par son texte (`"12"`), `true` et `false` en `"true"` et `"false"`, un objet en niveau imbriqué, un tableau de scalaires en liste (`params.list(:tags)`, `tags: []` dans `permit`), un tableau d’objets en liste d’enregistrements (`items: [[:name]]`), et un tableau racine sous `_json`. `null` laisse sa clé de côté, de même qu’un tableau dans un tableau et un objet parmi des scalaires. Les clés du corps l’emportent sur celles de la chaîne de requête, et les segments de la route (`:id`) sur les deux. Un corps qui n’est pas du JSON (`QueryMalformed`), qui dépasse la limite d’imbrication ci-dessus ou qui contient plus de 4096&nbsp;valeurs (seules comptent les valeurs gardées&nbsp;: ni un `null`, ni ce qui est laissé de côté) laisse `params` avec la chaîne de requête et les segments de la route, et la lecture de `params` lève son `QueryInvalid`, comme Rails lève son `ParseError` depuis `params`. Un `rescue_from Cybertrain::QueryInvalid` y répond comme l’application répond à ses autres erreurs (l’enveloppe d’erreur d’une API JSON)&nbsp;; sans lui, la requête répond 400. Une action qui ne lit jamais `params` (une qui analyse `request.body` elle-même) s’exécute comme pour tout autre corps.
 
 La requête ne garde pas d’arbre de paramètres à elle (le Router construit `params`, le middleware lit une seule clé)&nbsp;; une application qui veut l’arbre entier l’analyse elle-même, `Query.parse(request.utf8_query_string)`, et possède le résultat.
 

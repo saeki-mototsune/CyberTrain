@@ -720,7 +720,7 @@ module Cybertrain
             `resources :posts do |posts| posts.resources :comments end`.
             A constraint is a Hash or an object with `matches?`, not a lambda;
             there is no `mount`.
-          - Session values are Strings only.
+          - Session values keep their JSON type; store a record's id, not the record.
           - JSON is `render json:` with Hashes and Arrays (no jbuilder).
           - An API that authenticates its callers itself skips CSRF with
             `skip_forgery_protection` in its controller, or a base class of
@@ -1922,7 +1922,7 @@ module Cybertrain
         ctx request response params action_name rescued_exception session flash
         initialize process run_callback call_helper_method default_render view_assigns view_env
         controller_path controller_layout render_template render redirect_to head send_blob redirect_to_blob send_data fresh_when expires_in stream
-        run_action run_around run_one run_chain__callbacks run_before__callbacks run_around__callbacks
+        run_action run_around run_one run_chain__callbacks write_as_text__callbacks run_before__callbacks run_around__callbacks
         run_body__callbacks record_outcome__callbacks check_browser verify_authenticity_token verify_token__callbacks
         null_session__forgery rescue_with_handler run_rescue__callbacks answer_error__callbacks
         render_partial send_html string_keys json_body logger
@@ -1931,6 +1931,7 @@ module Cybertrain
         authenticate_with_http_token authenticate_or_request_with_http_token request_http_token_authentication
         authenticate_with_http_basic authenticate_or_request_with_http_basic request_http_basic_authentication
         http_basic_authenticate_or_request_with redirect_back redirect_back_or_to
+        reset_session notice alert flash_text__flash
 
         apply_rate_limit rate_limit_key
         record_not_found resume_session resume_agent require_authentication require_admin
@@ -2145,11 +2146,14 @@ module Cybertrain
         permitted = permit_list.join(", ")
         # A form whose only fields are files sends no `#{s}[...]` key at all
         # when no file is chosen (the parser drops an empty file input), so
-        # `require` would make such an edit a 400: `nested` reads the absent
+        # `expect` would make such an edit a 400: `nested` reads the absent
         # key as empty, and the update keeps the stored file. A scaffold with
         # no fields at all is the same case (Rails writes
         # `params.fetch(:widget, {})` there): nothing to require.
-        lookup = permit_list.empty? ? "nested" : "require"
+        # `expect` answers 400 to a `#{s}=text` a client writes by hand, where
+        # `params.require(:#{s}).permit` raises for the String (500, as in
+        # Rails).
+        attrs = permit_list.empty? ? "nested(:#{s}).permit()" : "expect(#{s}: [#{permitted}])"
         <<~RUBY
           class #{res.plural_class}Controller < ApplicationController
             before_action :set_#{s}, only: [:show, :edit, :update, :destroy]
@@ -2203,11 +2207,11 @@ module Cybertrain
             private
 
             def set_#{s}
-              @#{s} = #{res.class_name}.find(params[:id])
+              @#{s} = #{res.class_name}.find(params.expect(:id))
             end
 
             def #{s}_params
-              params.#{lookup}(:#{s}).permit(#{permitted})
+              params.#{attrs}
             end
           end
         RUBY

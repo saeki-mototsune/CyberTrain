@@ -23,7 +23,8 @@ module Cybertrain
           ODD_NAME = %r{\A\z|\A/|(?:\A|/)\.\.(?:/|\z)|//|/\z}
           # A controller's calls that say nothing to the browser.
           QUIET = %w[params flash session cookies request action_name controller_path t translate logger expires_in
-                     performed? turbo_stream local_path? safe_redirect_path rescued_exception].freeze
+                     performed? turbo_stream local_path? safe_redirect_path rescued_exception reset_session notice
+                     alert].freeze
 
           def initialize(app, findings)
             @app = app

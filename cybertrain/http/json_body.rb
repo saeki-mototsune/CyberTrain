@@ -1,5 +1,6 @@
 require "json"
 require "cybertrain/http/query"
+require "cybertrain/params"
 require "cybertrain/cast"
 
 module Cybertrain
@@ -8,15 +9,16 @@ module Cybertrain
   # reads as `params.expect(message: [:body])`, beside the query string and
   # the route's segments (docs/design.md D14, D120).
   #
-  # Params hold Strings, lists of Strings and nested Params, so the JSON
-  # values are taken in that shape:
+  # Params hold Strings, lists of Strings, nested Params and lists of them, so
+  # the JSON values are taken in that shape:
   #
   # - a string as it is; a number as its text (`12`, `2.5`); `true` and
   #   `false` as `"true"` and `"false"`;
   # - an object as nested Params, to {MAX_DEPTH} levels;
-  # - an array of scalars as a list (`params.list(:tags)`, `tags: []` in
-  #   `permit`); an object or an array inside an array is left out, as a
-  #   form cannot send one either;
+  # - an array of scalars as a list (`params[:tags]`, `tags: []` in
+  #   `permit`), an array of objects as an Array of nested Params
+  #   (`items: [[:name]]`); an object beside scalars, and an array inside an
+  #   array, are left out, as a form cannot send them either;
   # - `null` leaves its key out, so `params[:x]` is nil for it as for an
   #   absent key;
   # - a root that is an array goes under `_json`, as in Rails.
@@ -61,7 +63,7 @@ module Cybertrain
       when Hash
         JsonBody.fill_object(params, Cast.hash(doc), 1, count)
       when Array
-        JsonBody.fill_list(params, "_json", Cast.array(doc), count)
+        JsonBody.fill_list(params, "_json", Cast.array(doc), 1, count)
       end
       nil
     end
@@ -90,7 +92,7 @@ module Cybertrain
         when Hash
           JsonBody.fill_object(node.child!(key), Cast.hash(value), depth + 1, count)
         when Array
-          JsonBody.fill_list(node, key, Cast.array(value), count)
+          JsonBody.fill_list(node, key, Cast.array(value), depth, count)
         else
           text = JsonBody.scalar_text(value)
           unless text.nil?
@@ -104,8 +106,11 @@ module Cybertrain
     end
 
     # An array's scalars as the list `key` (an empty array is an empty
-    # list); objects, arrays and nulls in it are left out.
-    def self.fill_list(node, key, items, count)
+    # list), or its objects as records (Params#records) when no scalar is
+    # beside them; arrays and nulls in it are left out.
+    def self.fill_list(node, key, items, depth, count)
+      return JsonBody.fill_records(node, key, items, depth, count) if JsonBody.records?(items)
+
       node.add_list_value(key, "")
       node.list(key).clear
       i = 0
@@ -120,6 +125,40 @@ module Cybertrain
             JsonBody.count!(count)
             node.add_list_value(key, text)
           end
+        end
+        i += 1
+      end
+      nil
+    end
+
+    # Whether an array holds objects and no scalar.
+    def self.records?(items)
+      found = false
+      i = 0
+      while i < items.size
+        item = items[i]
+        case item
+        when Hash then found = true
+        when nil, Array then nil
+        else return false
+        end
+        i += 1
+      end
+      found
+    end
+
+    # The objects of an array, each a nested level under its number. An empty
+    # one counts too, or a body of them would cost nothing.
+    def self.fill_records(node, key, items, depth, count)
+      node.drop_entry(key)
+      holder = node.child!(key).child!("")
+      i = 0
+      while i < items.size
+        item = items[i]
+        case item
+        when Hash
+          JsonBody.count!(count)
+          JsonBody.fill_object(holder.child!(holder.child_count.to_s), Cast.hash(item), depth + 1, count)
         end
         i += 1
       end

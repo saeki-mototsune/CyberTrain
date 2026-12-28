@@ -1,5 +1,5 @@
 ---
-source_sha256: 72882ce81979ef39582d651f8257afae406fd764339c28f78087032d5c5927d2
+source_sha256: 36cc9256e658c9c09ddffbf8486da378dd596d0ee7a7c84365b2844284e4e584
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -306,7 +306,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | `namespace`、`scope`、フォーマットと `respond_to` | 同じ（[ルーティング](requests.md#routing)、[フォーマット](requests.md#formats-and-respond_to)）。JSON は `render json:` で返す（jbuilder のテンプレートはない） |
 | `constraints`、glob セグメント、`mount` | セグメント・ホスト・オブジェクトの制約と glob セグメントは Rails と同じ。ただしラムダの代わりに `matches?` に答えるクラスを使う（[glob と制約](requests.md#globs-and-constraints)）。Rack がないので `mount` はない |
 | Rack は gzip されたリクエストボディをそのままにする | `Content-Encoding: gzip` のボディは `request.decoded_body` で、10 MiB の上限のもとで展開される。壊れたものや大きすぎるものは 400。`request.body` は送られたままのバイト列（[クエリ文字列とボディ](requests.md#query-strings-and-bodies)） |
-| セッションはマーシャルされた任意のオブジェクトを保持する | セッションの値は String だけで、Rails の cookie store と同じく AES-256-GCM で暗号化した cookie に入る（[Cookie とセッション](requests.md#cookies-and-the-session)） |
+| 署名付きと暗号化した cookie は、JSON の任意の値とその期限を持つ | String を持ち、期限を守るのはブラウザーだけ（[Cookie とセッション](requests.md#cookies-and-the-session)） |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` は String の Array で、大文字小文字を区別せず部分文字列で照合される（Regexp やラムダは使えない）。リクエストログと開発環境のエラーページに適用される（[フィルターされるパラメーター](configuration.md#configuration-and-environment-variables)） |
 | 多くのデータベースアダプター | FFI による SQLite か、フレームワーク自身のクライアントによる MySQL 8.0。ビルドごとに 1 つで、`bin/NAME.rb` が require するエントリーで選ばれる（[MySQL](models.md#mysql)） |
 | `Article.transaction { ... }` はブロックの値を返す。`raise ActiveRecord::Rollback`。`requires_new: true` のセーブポイント | 同じ。`Cybertrain::DB::Rollback` を使い、ブロックには接続が渡される（[トランザクション](models.md#transactions)） |

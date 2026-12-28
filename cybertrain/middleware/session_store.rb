@@ -79,7 +79,8 @@ module Cybertrain
     def call(ctx)
       cookies = Cookies.parse(ctx.request.cookie_header)
       ctx.cookie_jar = CookieJar.new(cookies, ctx.response, signed_key: @signed_key,
-                                                            encrypted_key: @encrypted_key, secure: @secure)
+                                                            encrypted_key: @encrypted_key, secure: @secure,
+                                                            host: ctx.request.host)
       cookie_value = cookies[@cookie_name]
       loaded = Session.load(cookie_value.nil? ? "" : cookie_value, @session_key)
       # The cookie's own lifetime (Session#stamp_lifetime!) replaces the

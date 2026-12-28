@@ -24,8 +24,9 @@ module Cybertrain
           # What a callback may share with another besides instance variables.
           SHARED = %i[response headers session cookies flash].freeze
           # The methods of those that change nothing.
-          READS = %i[[] key? keys to_h status body header headers content_type empty? each now signed encrypted
-                     permanent].freeze
+          READS = %i[[] fetch dig key? has_key? include? member? keys values to_h to_hash status body header headers
+                     content_type empty? any? each now signed encrypted permanent notice alert id exists?
+                     loaded?].freeze
 
           FORGERY_CHECK = "verify_authenticity_token"
 

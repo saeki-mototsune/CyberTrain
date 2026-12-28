@@ -72,13 +72,20 @@ module Cybertrain
             return @findings.leave_unjudged if on.unknown? || on.nothing?
 
             name = node.name
-            return if @app.types.asked?(name)
+            return if @app.types.asked?(name) || message?(node)
 
             answers = on.atoms.map { |atom| answers?(atom, name) }
             return if answers.all?(true)
             return @findings.leave_unjudged unless answers.all?(false)
 
             unknown(node, on.atoms.first, several: on.atoms.size > 1)
+          end
+
+          # `flash.notice`, which the interpreter reads as flash[:notice].
+          def message?(node)
+            from = node.recv
+            %w[notice alert].include?(node.name) && (from.is_a?(T::LVar) || (from.is_a?(T::Call) && from.recv.nil?)) &&
+              from.name == "flash"
           end
 
           # Whether the interpreter answers the name on a value of the kind;

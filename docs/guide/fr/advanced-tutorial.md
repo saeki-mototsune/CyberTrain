@@ -1,5 +1,5 @@
 ---
-source_sha256: 7c9a913f64f7edc829256c475cf54e6696dae606b74a840a05f3608317c6edc0
+source_sha256: a788836da560eb804207ce1c6ab5eb8b79c3d734a50c0b6af48034b282115167
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -986,7 +986,7 @@ et charge `config/deploy.yml` avec Kamal.
 > surprennent.
 
 <!-- list: points know -->
-- Les sessions ne contiennent que des String, dans un cookie chiffré.
+- Les cookies signés et chiffrés contiennent des String. La session garde les types de JSON.
 - SQLite via la FFI de Spinel, ou MySQL 8.0&nbsp;; une seule par build.
 - Une seule frame de backtrace&nbsp;: les erreurs affichent la classe, le
   message, la ligne du `raise`, la ligne de requête et le nom/la ligne du

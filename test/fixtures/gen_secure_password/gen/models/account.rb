@@ -605,8 +605,9 @@ class Account < Cybertrain::Model
   def authenticate(plain) = password_matches__secure?(plain.to_s, "password_digest")
 
   def self.authenticate_by(attributes)
-    plain = Cybertrain::Model.credential__secure(attributes, "password")
-    finders = Cybertrain::Model.finders__secure(attributes, "password")
+    given = Cybertrain::PermittedParams.pairs_of(attributes)
+    plain = Cybertrain::Model.credential__secure(given, "password")
+    finders = Cybertrain::Model.finders__secure(given, "password")
     return nil if plain.empty?
 
     started = Cybertrain::Password.clock

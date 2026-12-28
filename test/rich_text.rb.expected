@@ -6,6 +6,7 @@ ok   an invalid record writes no body
 ok   two rich texts of one record are two rows; destroy deletes them
 ok   to_s sanitizes into Rails' trix-content layout; to_plain_text drops markup
 ok   a template prints the sanitized HTML and reads to_plain_text
+ok   render html: sends the sanitized HTML of a rich text, and escapes another record's text
 ok   f.rich_text_area: the hidden input with the stored HTML and the trix-editor
 ok   has_rich_text is refused on a taken name and with options
-10 tests, 40 assertions, 0 failures
+11 tests, 44 assertions, 0 failures
