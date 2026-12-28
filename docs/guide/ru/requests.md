@@ -1,10 +1,10 @@
 ---
-description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 85334362afce2dc7b3f98622191023bf0d5b49e6238c4d80e0388c8e0f76aa33
+description: "Запросы в CyberTrain: маршруты и форматы, render и redirect_to, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
+source_sha256: 495737bfba71b96d77f139c18f755341f383f413bd5247631501b3fff89ce022
 ---
 # Запросы
 
-Что контроллер получает из запроса и что фреймворк проверяет, прежде чем он запустится: маршруты и их форматы, `respond_to`, concerns и `helper_method`, строгие параметры, отдача файлов и HTTP-кэширование, cookies и зашифрованная сессия, ограничение частоты запросов и адрес клиента за прокси, идентификатор запроса, Content Security Policy, `force_ssl` и проверка хостов, параметризованные заголовки, а также то, как разбираются и ограничиваются строки запроса и тела запросов.
+Что контроллер получает из запроса и что фреймворк проверяет, прежде чем он запустится, и чем контроллер отвечает: маршруты и их форматы, `render` и `redirect_to`, `respond_to`, concerns и `helper_method`, строгие параметры, отдача файлов и HTTP-кэширование, cookies и зашифрованная сессия, ограничение частоты запросов и адрес клиента за прокси, идентификатор запроса, Content Security Policy, `force_ssl` и проверка хостов, параметризованные заголовки, а также то, как разбираются и ограничиваются строки запроса и тела запросов.
 
 ## Маршрутизация
 
@@ -60,7 +60,13 @@ resources :indicators, param: :key  # /indicators/:key, params[:key]
 
 Именованные аргументы хелпера пути уходят в строку запроса, в заданном порядке и экранированными: `article_path(a, page: 2)` — это `/articles/3?page=2`, значение nil опускает свой ключ, массив даёт `key[]=v` для каждого элемента, а значение-Hash вызывает `ArgumentError`. `format: :json` добавляет расширение (`/articles/3.json`), а `anchor: "c4"` — фрагмент (`#c4`, в конце). Именованные аргументы никогда не заполняют сегмент пути: сегменты — позиционные аргументы (`post_path(3)`, а не `post_path(id: 3)`). `url_for("/x", format: :csv)` добавляет те же опции к String.
 
-`redirect_back(fallback_location: root_path)` перенаправляет на `Referer` запроса, а без него — на `fallback_location`; как в Rails 7, Referer на другом хосте тоже ведёт к запасному адресу, если вызов не говорит `allow_other_host: true`. Referer считается своим, если это локальный путь или его хост и порт после `http://` / `https://` совпадают с заголовком `Host` запроса. `redirect_back_or_to(root_path)` — то же самое с запасным адресом первым аргументом; оба принимают `status:` (по умолчанию 302). Дизайн: [docs/design.md](../design.md) D149.
+Опцию называет только Symbol; ключ-String — всегда параметр запроса. `params: { host: "x" }` записывает параметр, имя которого совпадает с именем опции.
+
+Хелпер `*_url` принимает также `host:`, `protocol:`, `port:` и `only_path:`: `article_url(a, host: "a.example")`. `subdomain:`, `domain:`, `tld_length:`, `trailing_slash:` и `script_name:` вызывают ошибку.
+
+В действии и на странице `*_url` начинается со схемы и хоста запроса. В письме, задаче, рассылке и во фрагменте, который сохраняет блок `cache`, такого хоста нет, и адрес начинается с `Cybertrain.url_root`: это `http://localhost:3000`, если `config/app.rb` не задаёт другой. Когда он задан, с него начинается каждый `*_url`. Хост запроса — то, что написал клиент, поэтому в production задайте `Cybertrain.url_root` или перечислите свои хосты в `CYBERTRAIN_HOSTS` ([Хосты](#content-security-policy-force_ssl-and-hosts)). Иначе ссылка, которую действие записывает в письмо или таблицу, может вести на хост, выбранный посторонним.
+
+`url_for`, `link_to`, `form_with` и `redirect_to` принимают не только текст: запись, список вроде `[:admin, @article]` или `[@article, :comments]`, имя маршрута (`:articles`) или действие, `{ action: :index, page: 2 }`, где не указанные контроллер и сегменты берутся из запроса. `polymorphic_path(@article)`, `edit_polymorphic_path(@article)` и их `_url` дают тот же путь по имени. Вместо класса пишите Symbol. У Hash в `link_to` нет своего `host:`: пишите `link_to "All", url_for(action: :index, host: "a.example")`.
 
 ### Глобы и ограничения
 
@@ -131,6 +137,71 @@ basket)` используют для модели; маршрут с одним 
 (`:basket` или `[:basket]`). Rails вызывает их для каждого URL с записью и
 опциями. Дизайн: [docs/design.md](../design.md) D155.
 
+## Ответ
+
+```ruby
+def create
+  @article = Article.new(article_params)
+  if @article.save
+    redirect_to @article, notice: "Article was created."
+  else
+    render :new, status: :unprocessable_content
+  end
+end
+```
+
+Действие, которое ничего не говорит, рендерит свой шаблон. Действие, которое вызывает `render`, `redirect_to`, `head`, `send_data` или `send_file`, отвечает этим, и только один раз: второй ответ вызывает `AbstractController::DoubleRenderError`, в том числе в обработчике `rescue_from` действия, которое уже отрендерило ответ. Ни один из этих вызовов не завершает действие. Если дальше идёт код, пишите `return`:
+
+```ruby
+redirect_to(articles_path, alert: "Not yours.") and return unless mine?
+```
+
+`performed?` говорит, ответило ли действие, а `self.response_body = nil` отзывает ответ — для обработчика, который отправляет другой.
+
+### `render`
+
+| Вы пишете | Что отправляется |
+| --- | --- |
+| `render :edit`, `render "articles/edit"`, `render action: "edit"`, `render template: "articles/edit"` | шаблон в лейауте; с `layout: "print"` — в другом, с `layout: false` — без лейаута, с `formats: :json` — файл `edit.json.erb` |
+| `render @article`, `render @articles`, `render partial: "form", locals: { article: @article }` | партиалы, без лейаута; `partial:` принимает также `collection:`, `as:`, `object:` и `spacer_template:` |
+| `render json: @article, only: [:id, :title]` | JSON записи, relation, списка, Hash или `@article.errors`, с опциями `as_json` и `root:` |
+| `render plain: text`, `body:`, `xml:`, `js:` | текст с этим типом |
+| `render html: text` | HTML; текст экранируется, если это не безопасная String (`Cybertrain::Html.safe`) |
+| `render turbo_stream: ...` | [элементы Turbo Stream](#formats-and-respond_to) |
+
+Каждый вызов принимает также `status:`, `content_type:` и `location:`. `render_to_string` принимает то же самое и возвращает текст, после чего действие ещё может рендерить. `render json:` вызывает ошибку для объекта без `as_json`.
+
+`inline:`, `file:`, `variants:`, `callback:` и `nothing:` вызывают ошибку, которая говорит, что писать вместо них; [`cybertrain check`](check.md#what-an-action-answers-with) находит их раньше. Страницу из `public/` отправляет `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`.
+
+### `redirect_to`
+
+```ruby
+redirect_to @article, notice: "Saved."
+redirect_to articles_path, status: :see_other
+redirect_to({ action: :index }, flash: { error: "No such article." })
+redirect_to "https://pay.example.com/start", allow_other_host: true
+redirect_back_or_to root_path
+```
+
+Статус — 302, если `status:` не задаёт другой. `notice:`, `alert:` и `flash:` кладут во flash сообщение для следующей страницы. Ваше собственное имя становится опцией после `add_flash_types :success` в классе; любое другое вызывает ошибку.
+
+Перенаправление на другой хост вызывает `ActionController::Redirecting::UnsafeRedirectError`, если вызов не говорит `allow_other_host: true`. Поэтому `redirect_to params[:return_to]` не может отправить посетителя на чужой сайт, а путь и URL этого хоста работают. `url_from(params[:return_to])` возвращает тот же текст или nil, если он ведёт в другое место: `redirect_to url_from(params[:return_to]) || root_path`. Хост заданного `Cybertrain.url_root` считается хостом приложения.
+
+`redirect_back(fallback_location: root_path)` перенаправляет на `Referer` запроса, а если его нет или он на другом хосте — на `fallback_location`. С `allow_other_host: true` он следует и такому `Referer`. Сравнивается только хост, без порта. `redirect_back_or_to(root_path)` — то же самое с запасным адресом первым аргументом; оба принимают опции `redirect_to`.
+
+### `head` и объект ответа
+
+```ruby
+head :created, location: @article, x_total: 3
+response.headers["X-Robots-Tag"] = "noindex"
+response.status = 202
+self.content_type = :csv
+```
+
+`head` отправляет статус и заголовки без тела; `x_total:` — это заголовок `X-Total`. `response.headers`, или `headers`, читает и пишет без учёта регистра, а nil удаляет заголовок. Статус и тип содержимого, заданные до `render`, сохраняются, но `html:` — всегда HTML. Чтобы задать тип по имени, пишите `self.content_type =`; `response.content_type =` принимает текст, `"text/csv"`, а Symbol там gen отклоняет.
+
+Дизайн: [docs/design.md](../design.md) D270.
+
 ## Форматы и `respond_to`
 
 Каждый маршрут допускает необязательное расширение в последнем сегменте: `/articles/3.json` даёт `params[:id] == "3"` и `request.format == :json`. В маршруте, который принимает формат, динамический сегмент никогда не захватывает `.` (умолчание Rails), поэтому `/articles/3.json.bak` — это 404. Маршрут, сегмент которого содержит точку по своей причине, указывает `format: false` (у `get` и других глаголов, `resources`, `resource` и `root`):
@@ -148,24 +219,30 @@ def show
   @article = Article.find(params[:id])
   respond_to do |format|
     format.html
-    format.json { render json: @article.as_json }
+    format.json { render json: @article }
     format.turbo_stream
   end
 end
 ```
 
-`as_json` и `to_json` принимают опции Rails: `only:` и `except:`
+`render json:`, `as_json` и `to_json` принимают опции Rails: `only:` и `except:`
 выбирают столбцы, `methods:` добавляет методы модели для представлений без
 аргументов, а `include:` добавляет связи (Symbol, Array или Hash с
 собственными опциями каждой связи), has_many — массивом:
 
 ```ruby
-render json: @message.as_json(only: [:id, :body], methods: :edited,
-                              include: { user: { only: [:id, :name] } })
+render json: @message, only: [:id, :body], methods: :edited,
+             include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
-У сборщика (`Cybertrain::FormatCollector`) есть `html`, `json`, `turbo_stream`, `csv`, `xml`, `text` и `any`. Первое подходящее объявление сразу выполняет свой блок, так что блок видит переменные экземпляра действия; объявление без блока рендерит шаблон действия для этого формата (`show.html.erb` в лейауте, `show.turbo_stream.erb` без него). Если ничего не подошло, ответ — `406 Not Acceptable`. `any` подходит к любому формату, кроме `:unknown`. Turbo отправляет форму, запрашивая `text/vnd.turbo-stream.html, text/html`: формат такого запроса — `:turbo_stream`, и действие без `format.turbo_stream` отвечает через свой `format.html`, как в Rails (расширение `.turbo_stream` запрашивает только этот формат). Тот же откат действует для любого `Accept`, где рядом с не-html форматом перечислены `text/html` или `*/*`: клиент, отправивший `application/json, text/plain, */*` действию, у которого есть только html-шаблон, получит html, а не 406. Откат выполняет блок второй раз, для html, поэтому оператор в блоке, кроме строк `format.`, выполняется дважды: оставляйте в блоке только строки `format.`. Запись с `q=0` отказывается от своего типа: на `application/json, text/html;q=0` html не отдаётся, есть рядом `*/*` или нет.
+В `render json:` `only: []` означает «ни одного столбца», так что `methods:` может стоять один. `@message.as_json(only: [])`, вызванный сам по себе, записывает все столбцы.
+
+У аргумента блока есть метод для каждого типа, зарегистрированного в Rails: `html`, `json`, `turbo_stream`, `csv`, `xml`, `rss`, `js`, `pdf`, `text` и остальных, а также `any`, сам по себе или с именами (`format.any(:xml, :rss)`). Любое другое имя gen отклоняет. `respond_to :html, :json` объявляет форматы без блока, для действия, шаблоны которого уже есть. Первое подходящее объявление сразу выполняет свой блок, так что блок видит переменные экземпляра действия; объявление без блока рендерит шаблон действия для этого формата (`show.html.erb` в лейауте, `show.turbo_stream.erb` без него). Если ничего не подошло, ответ — `406 Not Acceptable`. `any` подходит к любому формату, кроме `:unknown`.
+
+То, что отправляет блок, получает тип своего формата: `format.json { render plain: text }` — это `application/json`. Простой текст остаётся `text/plain` там, где браузер мог бы выполнить в нём скрипт: в `format.html`, `turbo_stream`, `xml`, `svg`, `rss` и `atom`. `render xml:` и `render body:` отправляются с типом формата: экранируйте написанное клиентом, прежде чем вставлять его туда.
+
+Turbo отправляет форму, запрашивая `text/vnd.turbo-stream.html, text/html`: формат такого запроса — `:turbo_stream`, и действие без `format.turbo_stream` отвечает через свой `format.html`, как в Rails (расширение `.turbo_stream` запрашивает только этот формат). Тот же откат действует для любого `Accept`, где рядом с не-html форматом перечислены `text/html` или `*/*`: клиент, отправивший `application/json, text/plain, */*` действию, у которого есть только html-шаблон, получит html, а не 406. Откат выполняет блок второй раз, для html, поэтому оператор в блоке, кроме строк `format.`, выполняется дважды: оставляйте в блоке только строки `format.`. Запись с `q=0` отказывается от своего типа: на `application/json, text/html;q=0` html не отдаётся, есть рядом `*/*` или нет.
 
 Ответ, формат которого определён по `Accept` (без расширения, заголовок `Accept` отправлен), несёт `Vary: Accept`, объединённый с `Vary`, который поставило действие, так что браузер или кэш никогда не отдадут html одного URL запросу его JSON или Turbo Stream; у пути с расширением его нет. Заголовок появляется при рендеринге, как в Rails: каждый `render`, неявный рендеринг, `respond_to` и его 406, а также 304 от `fresh_when`; `head` и `redirect_to` его не добавляют. Код, который выполняется после рендеринга, может его убрать. Контроллер, действия которого отвечают одним форматом при любом `Accept` (JSON API), может снять его в `after_action`, а такой `after_action` в `ApplicationController` снимает его во всём приложении:
 
@@ -310,7 +387,14 @@ Article.where(params[:q])                       # никогда: текст к�
 
 ## Отдача файлов, HTTP-кэширование и коды статуса
 
-`send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` отвечает байтами и заголовком `Content-Disposition`, в котором имя файла записано и в кавычках, и в виде `filename*` из RFC 5987, поэтому диакритика и кавычки сохраняются; `disposition: "inline"` показывает файл в браузере. Байты отправляются с указанным `type`, так что это для данных, созданных приложением; файл, загруженный пользователем, отдаётся через `send_blob`, который никогда не даёт браузеру его выполнить.
+`send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` отвечает байтами и заголовком `Content-Disposition`, в котором имя файла записано и в кавычках, и в виде `filename*` из RFC 5987, поэтому диакритика и кавычки сохраняются; `disposition: "inline"` показывает файл в браузере. Без `type:` тип берётся по расширению имени файла. Байты отправляются с этим типом, так что это для данных, созданных приложением; файл, загруженный пользователем, отдаётся через `send_blob`, который никогда не даёт браузеру его выполнить.
+
+`send_file "storage/reports/2026.pdf"` отправляет файл с диска, большой — по частям, с `ETag` и `Last-Modified`; он отвечает на `Range` и условные запросы. Он принимает опции `send_data` и вызывает `ActionController::MissingFile` для пути, по которому нет читаемого файла. **Он отправляет любой файл, который может прочитать процесс**: никогда не передавайте ему путь из запроса. Каталог укажите сами, а файл найдите:
+
+```ruby
+report = Report.find(params[:id])
+send_file "storage/reports/#{report.id}.pdf", filename: "#{report.title}.pdf"
+```
 
 `Cybertrain::Csv.generate` собирает CSV для выгрузки из строк таблицы (Array), с кавычками и концами строк CRLF по RFC 4180:
 
@@ -331,19 +415,19 @@ end
 ```ruby
 def show
   @post = Post.find(params[:id])
-  fresh_when etag: @post, last_modified: @post.updated_at
+  fresh_when @post
 end
 
 def feed
   @posts = Post.order(created_at: :desc).limit(20).to_a
-  return unless stale?(etag: @posts.first)
-  expires_in 300, public: true
+  expires_in 5.minutes, public: true, stale_while_revalidate: 1.hour
+  render :feed if stale?(@posts)
 end
 ```
 
-`fresh_when` ставит слабый `ETag` (из String или из таблицы, `to_param` и `updated_at` записи) и `Last-Modified` и отвечает `304 Not Modified`, когда `If-None-Match` запроса (а без него `If-Modified-Since`) показывает, что у клиента актуальная версия; `stale?` делает то же и возвращает, должно ли действие рендерить. 304 получают только GET и HEAD. `Cache-Control` равен `max-age=0, private, must-revalidate` (`public` при `public: true`), если только `expires_in seconds` не поставил раньше `max-age=<seconds>`. Автоматического ETag у других ответов нет, кроме файлов, которые отправляют `send_blob` и URL вложения: они отвечают и на запросы диапазонов байтов ([Прикреплённые файлы](attachments.md#attached-files)). `If-None-Match: *` подходит к любому валидатору, который поставило действие: к `ETag` или только к `Last-Modified`.
+`fresh_when` ставит слабый `ETag` и `Last-Modified` и отвечает `304 Not Modified`, когда `If-None-Match` запроса (или, без него, `If-Modified-Since`) показывает, что у клиента текущая версия. Он принимает запись, relation или список, либо `etag:` (текст или список частей, например `[@post, current_user]`), `strong_etag:`, `last_modified:`, `public:` и `cache_control:`. Для relation выполняются два запроса к базе, за количеством и самым новым `updated_at`, а записи не загружаются. Шаблон не может обойти relation, поэтому странице со списком нужен `.to_a`, как выше. `stale?` делает то же самое и возвращает, должно ли действие рендерить. 304 получают только GET и HEAD. `Cache-Control` — `max-age=0, private, must-revalidate` (`public` при `public: true`), если `expires_in` не задал другой срок. `expires_in` принимает `public:`, `must_revalidate:`, `stale_while_revalidate:`, `stale_if_error:` и `immutable:`; `no_store` запрещает хранить ответ, `expires_now` требует запрашивать его каждый раз заново, `http_cache_forever(public: true) { ... }` — для адреса, ответ которого никогда не меняется, а `response.cache_control` хранит директивы. Автоматического ETag у других ответов нет, кроме файлов, которые отправляют `send_blob` и URL вложения: они отвечают и на запросы диапазонов байтов ([Прикреплённые файлы](attachments.md#attached-files)). `If-None-Match: *` подходит к любому валидатору, который поставило действие: к `ETag` или только к `Last-Modified`.
 
-ETag составляется из заданного вами ключа, формата запроса и отпечатка сборки (отпечатки ассетов и import map, а в бинарнике `cybertrain build` ещё и представления), поэтому html и JSON одного URL никогда не делят один ETag, а развёртывание, меняющее ассеты или представления, заставляет всех клиентов перепроверить. Два следствия. В разработке без `--embed-views` шаблоны читаются с диска и в отпечаток не входят: правка представления всё ещё может получить `304`, пока не изменится запись или страница не будет перезагружена без кэшированной копии. И ключ называет то, что показывает страница, а не того, кто её видит: содержимое, различающееся по пользователям, должно включать пользователя в ключ (`etag: "posts/#{@post.id}-#{@post.updated_at.to_i}-#{current_user.id}"`), иначе оно будет показано не тому человеку. Не делайте `public` страницу, несущую CSP-nonce (`content_security_policy` с nonce, `javascript_importmap_tags`): общий кэш отдаёт каждому посетителю одну и ту же страницу, а значит, и один nonce, который тогда ничего не защищает.
+ETag составляется из заданного вами ключа, формата запроса и отпечатка сборки (отпечатки ассетов и import map, а в бинарнике `cybertrain build` ещё и представления), поэтому html и JSON одного URL никогда не делят один ETag, а развёртывание, меняющее ассеты или представления, заставляет всех клиентов перепроверить. Два следствия. В разработке без `--embed-views` шаблоны читаются с диска и в отпечаток не входят: правка представления всё ещё может получить `304`, пока не изменится запись или страница не будет перезагружена без кэшированной копии. И ключ называет то, что показывает страница, а не того, кто её видит: содержимое, различающееся по пользователям, должно включать пользователя в ключ, иначе оно будет показано не тому человеку. Строка `etag { current_user&.id }` в классе добавляет это значение к каждому ETag контроллера и его подклассов. Не делайте `public` страницу, несущую CSP-nonce (`content_security_policy` с nonce, `javascript_importmap_tags`): общий кэш отдаёт каждому посетителю одну и ту же страницу, а значит, и один nonce, который тогда ничего не защищает.
 
 `status:` и `head` принимают все символы Rack (`:unauthorized`, `:payment_required`, `:unprocessable_content`, `:too_many_requests`, ..., со старыми `:unprocessable_entity` и `:payload_too_large` как синонимами), а фразы статусов — из RFC 9110 (413 "Content Too Large", 422 "Unprocessable Content").
 
@@ -539,7 +623,7 @@ end
 
 `CYBERTRAIN_FORCE_SSL=1` (`config.force_ssl`) перенаправляет http на https, 301 для GET и HEAD и 307 для остального, и добавляет `Strict-Transport-Security: max-age=63072000; includeSubDomains` к ответам по https. За прокси, завершающим TLS, запрос считается https, когда в нём есть `X-Forwarded-Proto: https`; этот заголовок читается независимо от `trusted_proxy` (клиент, который его подделает, пропустит лишь собственный редирект). `request.base_url` верит ему только от доверенного прокси, поэтому задайте также `CYBERTRAIN_TRUSTED_PROXY` или `CYBERTRAIN_TRUSTED_PROXIES`, иначе URL, которые строит приложение, останутся http. Редирект берёт хост из корректного `Host` (некорректный даёт 400), а http-запрос GET или HEAD к пути проверки здоровья никогда не перенаправляется. С `force_ssl` сессия и cookie jar пишут cookies с `Secure`.
 
-Проверка хостов расширяет защиту разработки: `CYBERTRAIN_HOSTS` (имена хостов через запятую, без схемы, порта и подстановочных знаков) добавляется к `allowed_hosts` после имён loopback во всех окружениях. Разработка проверяет всегда; production и test проверяют, только если задан `CYBERTRAIN_HOSTS`. Отклонённый `Host` получает 403 `Blocked host` и записывается в лог; GET или HEAD пути проверки здоровья проходит при любом Host, поэтому балансировщик, опрашивающий по адресу, по-прежнему достигает проверки здоровья.
+Проверка хостов расширяет защиту разработки: `CYBERTRAIN_HOSTS` (имена хостов через запятую, без схемы, порта и подстановочных знаков) добавляется к `allowed_hosts` после имён loopback во всех окружениях. Разработка проверяет всегда; production и test проверяют, только если задан `CYBERTRAIN_HOSTS`. Отклонённый `Host` получает 403 `Blocked host` и записывается в лог; GET или HEAD пути проверки здоровья проходит при любом Host, поэтому балансировщик, опрашивающий по адресу, по-прежнему достигает проверки здоровья. Задайте её в production или задайте `Cybertrain.url_root`: без того и другого хелпер `*_url` в действии пишет любой хост, который прислал клиент.
 
 ## Параметризованные заголовки
 

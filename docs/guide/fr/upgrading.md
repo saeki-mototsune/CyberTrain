@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 1f0bd25357147f1a23de668a92e07404567f00a58b0cf50edfbec15bf2829341
+source_sha256: 2364c9093e8399725f988070ae79ad5df9dd9993d52ba6b2b423cfdf2c72b5f4
 ---
 # Mise à jour
 
@@ -314,9 +314,28 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 - **Un bloc s’exécute en tant que contrôleur.** Celui qui appelle une méthode de classe par son seul nom a besoin de `self.class.per_page`. `{ |c| c.do_thing }` fonctionne comme avant.
 - **Un bloc de `rescue_from` à un seul paramètre reçoit l’erreur**, et non le contrôleur. `{ |c, e| ... }` fonctionne comme avant. Une méthode nommée par `with:` qui a un paramètre reçoit l’erreur aussi.
 - Les `class_methods` d’un concern qui déclarent des callbacks ne faisaient rien&nbsp;; elles les déclarent maintenant dans le contrôleur qui les appelle. Vérifiez que c’est ce que vous voulez.
-- gen refuse ce qu’il laissait passer&nbsp;: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, un `if:` qui n’est ni un Symbol ni une lambda, `etag` dans le corps de la classe, la déclaration d’un concern en dehors de `included do`, et un `layout :name` ou un `allow_browser block: :name` dont la méthode n’existe pas. Écrivez les noms en toutes lettres, ou une méthode.
+- gen refuse ce qu’il laissait passer&nbsp;: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, un `if:` qui n’est ni un Symbol ni une lambda, `etag` sans bloc, la déclaration d’un concern en dehors de `included do`, et un `layout :name` ou un `allow_browser block: :name` dont la méthode n’existe pas. Écrivez les noms en toutes lettres, ou une méthode.
 - `def new_action` reste valable. Ne définissez pas à la fois cette méthode et `def new` dans une classe, et ne définissez ni `verify_authenticity_token`, ni `handle_unverified_request`, ni `protect_against_forgery?`, ni `verified_request?`&nbsp;: gen les refuse, car rien ne les appelle.
 - `ActionController` et `Rails` sont maintenant des modules du framework. Renommez une classe ou un module à vous qui porte l’un de ces noms.
+
+### Depuis 0.6.1&nbsp;: ce qu’une action répond
+
+`render`, `redirect_to`, `head`, `fresh_when`, `send_file` et les helpers d’URL prennent ce qu’ils prennent dans Rails ([Répondre](requests.md#answering)). Lancez `cybertrain check` après le passage&nbsp;: il trouve, là où les lignes le montrent, les redirections vers un autre hôte et les secondes réponses. Cherchez le reste vous-même.
+
+<!-- list: points -->
+- **Une redirection vers un autre hôte lève** `ActionController::Redirecting::UnsafeRedirectError`, tout comme un texte qui n’est ni un chemin ni une URL. Ajoutez `allow_other_host: true` là où la redirection doit quitter le site, par exemple vers une page de paiement.
+- **Une application avec cybertrain-oauth a besoin de cette option aussi**, sinon chaque connexion lève une erreur. Le générateur a écrit la ligne dans votre application, ajoutez donc l’option à la main&nbsp;: dans `app/controllers/oauth_controller.rb`, le `redirect_to` avec `authorize_url_for` reçoit `allow_other_host: true` à côté de `status: :see_other`.
+- **Une seconde réponse lève `AbstractController::DoubleRenderError`**&nbsp;; elle remplaçait la première. Écrivez `return` après la première. Un gestionnaire `rescue_from` qui répond pour une action ayant déjà fait son rendu écrit `self.response_body = nil` avant son propre `render`.
+- **`*_url` dans une action et dans une page commence par l’hôte de la requête** tant que `Cybertrain.url_root` n’est pas défini&nbsp;; il commençait par `http://localhost:3000`. En production, définissez `Cybertrain.url_root` ou `CYBERTRAIN_HOSTS`, car cet hôte est ce que le client a envoyé. Dans un test d’intégration, l’hôte est `www.example.com`.
+- **`redirect_back` compare l’hôte sans le port.** Un `Referer` sur un autre port du même hôte est maintenant suivi.
+- **`format.json { render plain: text }` est envoyé en `application/json`**, et de même pour les autres formats&nbsp;; c’était `text/plain`. Dans `format.xml` et `format.svg`, échappez ce qu’un client a écrit avant `render xml:` ou `render body:`.
+- **`host:`, `protocol:`, `port:`, `only_path:` et `params:` sont des options des helpers d’URL**&nbsp;; ils étaient écrits dans la chaîne de requête. Pour un paramètre qui porte un tel nom, écrivez `params: { host: "x" }`. `subdomain:`, `domain:`, `tld_length:`, `trailing_slash:` et `script_name:` lèvent une erreur.
+- **Une clé String est un paramètre de la requête**&nbsp;: `posts_path("format" => "json")` donne `/posts?format=json`&nbsp;; c’était `/posts.json`. Un bloc `direct` ou `resolve` et un résolveur à vous reçoivent des clés Symbol.
+- **Un statut ou un type de contenu posé avant `render` reste**&nbsp;; `render` y mettait 200 et son propre type. `head :no_content` n’envoie pas de `Content-Type`.
+- **`response.headers` est un objet, pas un Hash.** Il se lit et s’écrit comme un Hash, sans tenir compte de la casse. Là où il vous faut un Hash, appelez `to_h`.
+- **L’ETag d’un enregistrement change une fois**&nbsp;: les clients rechargent donc chaque page une fois. Il compte maintenant `updated_at` à la microseconde.
+- **`send_data` sans `type:` tire le type du nom de fichier**&nbsp;; c’était `application/octet-stream`. `expires_in` suivi de `fresh_when public: true` donne maintenant une réponse publique&nbsp;; elle était privée.
+- gen refuse un `def default_url_options` que rien n’appelle, `response.content_type = :json` (écrivez `self.content_type = :json`), un `format.` que Rails n’enregistre pas, et `response.stream`. Il refuse aussi `polymorphic_path`, `polymorphic_url` et leurs formes en `edit_` et `new_` comme noms de vos propres helpers.
 
 ### Depuis 0.6.1&nbsp;: params, session, cookies et requête
 

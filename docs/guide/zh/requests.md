@@ -1,10 +1,10 @@
 ---
-description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 85334362afce2dc7b3f98622191023bf0d5b49e6238c4d80e0388c8e0f76aa33
+description: "CyberTrain 的请求：路由与格式、render 与 redirect_to、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
+source_sha256: 495737bfba71b96d77f139c18f755341f383f413bd5247631501b3fff89ce022
 ---
 # 请求
 
-控制器从请求中得到什么，以及框架在它运行之前检查什么：路由及其格式、`respond_to`、concern 与 `helper_method`、强参数、文件下载与 HTTP 缓存、cookie 与加密的会话、限流与代理背后的客户端地址、请求 ID、Content Security Policy、`force_ssl` 与主机检查、参数化的请求头，以及查询字符串和请求体如何被解析和限制。
+控制器从请求中得到什么，框架在它运行之前检查什么，以及它如何响应：路由及其格式、`render` 与 `redirect_to`、`respond_to`、concern 与 `helper_method`、强参数、文件下载与 HTTP 缓存、cookie 与加密的会话、限流与代理背后的客户端地址、请求 ID、Content Security Policy、`force_ssl` 与主机检查、参数化的请求头，以及查询字符串和请求体如何被解析和限制。
 
 ## 路由
 
@@ -60,7 +60,13 @@ resources :indicators, param: :key  # /indicators/:key，params[:key]
 
 路径辅助方法的关键字参数按给出的顺序、经过转义后进入查询字符串：`article_path(a, page: 2)` 是 `/articles/3?page=2`，值为 nil 时省略该键，Array 对每个元素给出 `key[]=v`，Hash 值会抛出 `ArgumentError`。`format: :json` 添加扩展名（`/articles/3.json`），`anchor: "c4"` 添加片段（`#c4`，放在最后）。关键字永远不会填充路径段：路径段是位置参数（`post_path(3)`，而不是 `post_path(id: 3)`）。`url_for("/x", format: :csv)` 会把同样的选项附加到 String 上。
 
-`redirect_back(fallback_location: root_path)` 重定向到请求的 `Referer`，没有 Referer 时重定向到 `fallback_location`；与 Rails 7 一样，除非调用写明 `allow_other_host: true`，指向其他主机的 Referer 也会转到回退地址。Referer 是本地路径，或其 `http://` / `https://` 的主机与端口等于请求的 `Host` 头时，视为同一主机。`redirect_back_or_to(root_path)` 是把回退地址作为第一个参数的同一方法，两者都接受 `status:`（默认 302）。设计说明：[docs/design.md](../design.md) D149。
+只有 Symbol 才是选项的名称；String 键始终是查询参数。`params: { host: "x" }` 写出一个与选项同名的参数。
+
+`*_url` 辅助方法还接受 `host:`、`protocol:`、`port:` 和 `only_path:`：`article_url(a, host: "a.example")`。`subdomain:`、`domain:`、`tld_length:`、`trailing_slash:` 和 `script_name:` 会抛出异常。
+
+在动作和页面中，`*_url` 以请求的协议和主机开头。在邮件、任务、广播以及 `cache` 块存储的片段中没有这样的主机，它以 `Cybertrain.url_root` 开头；`config/app.rb` 不设置时是 `http://localhost:3000`。一旦设置，每个 `*_url` 都以它开头。请求的主机是客户端写的，所以在生产环境中请设置 `Cybertrain.url_root`，或用 `CYBERTRAIN_HOSTS` 说明哪些主机是你的（[主机](#content-security-policy-force_ssl-and-hosts)）。否则，动作写进邮件或数据表的链接可能指向陌生人选定的主机。
+
+`url_for`、`link_to`、`form_with` 和 `redirect_to` 不只接受文本：还接受记录，`[:admin, @article]` 或 `[@article, :comments]` 这样的列表，路由的名称（`:articles`），或一个动作 `{ action: :index, page: 2 }`，其中没有给出的控制器和路径段取自请求。`polymorphic_path(@article)`、`edit_polymorphic_path(@article)` 及其 `_url` 是同一路径的具名写法。需要写类的地方请写 Symbol。`link_to` 的 Hash 没有自己的 `host:`：请写 `link_to "All", url_for(action: :index, host: "a.example")`。
 
 ### 通配段与约束
 
@@ -126,6 +132,71 @@ resolve("Basket") { [:basket] }
 `resolve` 块返回路由名（`:basket` 或 `[:basket]`）。Rails 则在每次生成 URL 时
 传入记录和选项调用它们。设计：[docs/design.md](../design.md) D155。
 
+## 响应
+
+```ruby
+def create
+  @article = Article.new(article_params)
+  if @article.save
+    redirect_to @article, notice: "Article was created."
+  else
+    render :new, status: :unprocessable_content
+  end
+end
+```
+
+什么都不说的动作渲染自己的模板。调用 `render`、`redirect_to`、`head`、`send_data` 或 `send_file` 的动作以它响应，而且只响应一次：第二次响应会抛出 `AbstractController::DoubleRenderError`，在已经渲染过的动作的 `rescue_from` 处理器中也是如此。这些调用都不会结束动作。后面还有代码时，请写 `return`：
+
+```ruby
+redirect_to(articles_path, alert: "Not yours.") and return unless mine?
+```
+
+`performed?` 告诉你动作是否已经响应；`self.response_body = nil` 收回响应，供要发送另一个响应的处理器使用。
+
+### `render`
+
+| 写法 | 发送的内容 |
+| --- | --- |
+| `render :edit`, `render "articles/edit"`, `render action: "edit"`, `render template: "articles/edit"` | 布局中的模板；`layout: "print"` 用另一个布局，`layout: false` 不用布局，`formats: :json` 用文件 `edit.json.erb` |
+| `render @article`, `render @articles`, `render partial: "form", locals: { article: @article }` | 局部模板，不带布局；`partial:` 还接受 `collection:`、`as:`、`object:` 和 `spacer_template:` |
+| `render json: @article, only: [:id, :title]` | 记录、关系、列表、Hash 或 `@article.errors` 的 JSON，接受 `as_json` 的选项和 `root:` |
+| `render plain: text`, `body:`, `xml:`, `js:` | 该文本，以相应的类型发送 |
+| `render html: text` | HTML；除非是安全的 String（`Cybertrain::Html.safe`），否则文本会被转义 |
+| `render turbo_stream: ...` | [Turbo Stream 元素](#formats-and-respond_to) |
+
+每种写法都接受 `status:`、`content_type:` 和 `location:`。`render_to_string` 接受同样的参数并返回文本，之后动作仍可渲染。对没有 `as_json` 的对象，`render json:` 会抛出异常。
+
+`inline:`、`file:`、`variants:`、`callback:` 和 `nothing:` 会抛出异常，并说明应该写什么；[`cybertrain check`](check.md#what-an-action-answers-with) 在运行之前就能发现它们。要发送 `public/` 中的页面，请写 `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`。
+
+### `redirect_to`
+
+```ruby
+redirect_to @article, notice: "Saved."
+redirect_to articles_path, status: :see_other
+redirect_to({ action: :index }, flash: { error: "No such article." })
+redirect_to "https://pay.example.com/start", allow_other_host: true
+redirect_back_or_to root_path
+```
+
+不写 `status:` 时状态码是 302。`notice:`、`alert:` 和 `flash:` 把给下一个页面的消息放进 flash。在类中写 `add_flash_types :success` 之后，自定的名称也成为选项；其他名称会抛出异常。
+
+重定向到其他主机会抛出 `ActionController::Redirecting::UnsafeRedirectError`，除非调用写明 `allow_other_host: true`。因此 `redirect_to params[:return_to]` 不会把访客送到别人的网站，而路径和本主机的 URL 照常工作。`url_from(params[:return_to])` 返回同样的文本，指向别处时返回 nil：`redirect_to url_from(params[:return_to]) || root_path`。设置了 `Cybertrain.url_root` 时，它的主机也算作本应用的主机。
+
+`redirect_back(fallback_location: root_path)` 重定向到请求的 `Referer`；没有 Referer 或它在其他主机上时，重定向到 `fallback_location`。写了 `allow_other_host: true` 时，也会跟随其他主机的 Referer。只比较主机，不比较端口。`redirect_back_or_to(root_path)` 是把回退地址作为第一个参数的同一方法，两者都接受 `redirect_to` 的选项。
+
+### `head` 与响应对象
+
+```ruby
+head :created, location: @article, x_total: 3
+response.headers["X-Robots-Tag"] = "noindex"
+response.status = 202
+self.content_type = :csv
+```
+
+`head` 只发送状态码和响应头，不发送响应体；`x_total:` 是 `X-Total` 头。`response.headers`（也可写 `headers`）读写时不区分大小写，赋值 nil 会移除该头。在 `render` 之前设置的状态码和内容类型会保留，但 `html:` 始终是 HTML。按名称写类型请用 `self.content_type =`；`response.content_type =` 接受 `"text/csv"` 这样的文本，给它 Symbol 会被 gen 拒绝。
+
+设计说明：[docs/design.md](../design.md) D270。
+
 ## 格式与 `respond_to`
 
 每条路由都在最后一段上匹配一个可选的扩展名：`/articles/3.json` 得到 `params[:id] == "3"` 和 `request.format == :json`。在接受格式的路由中，动态段从不捕获 `.`（Rails 的默认行为），所以 `/articles/3.json.bak` 是 404。某个段因为自身原因含有点号的路由要写 `format: false`（可用于 `get` 等动词、`resources`、`resource` 和 `root`）：
@@ -143,21 +214,27 @@ def show
   @article = Article.find(params[:id])
   respond_to do |format|
     format.html
-    format.json { render json: @article.as_json }
+    format.json { render json: @article }
     format.turbo_stream
   end
 end
 ```
 
-`as_json` 和 `to_json` 接受 Rails 的选项：`only:` 和 `except:` 选择列，`methods:` 加入模型无参数的视图方法，`include:` 加入关联（Symbol、Array，或每个关联自己选项的 Hash；has_many 是数组）：
+`render json:`、`as_json` 和 `to_json` 接受 Rails 的选项：`only:` 和 `except:` 选择列，`methods:` 加入模型无参数的视图方法，`include:` 加入关联（Symbol、Array，或每个关联自己选项的 Hash；has_many 是数组）：
 
 ```ruby
-render json: @message.as_json(only: [:id, :body], methods: :edited,
-                              include: { user: { only: [:id, :name] } })
+render json: @message, only: [:id, :body], methods: :edited,
+             include: { user: { only: [:id, :name] } }
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
-收集器（`Cybertrain::FormatCollector`）有 `html`、`json`、`turbo_stream`、`csv`、`xml`、`text` 和 `any`。第一个匹配的声明会立即运行它的块，因此块能看到动作的实例变量；没有块的声明会渲染该格式的动作模板（`show.html.erb` 在布局中，`show.turbo_stream.erb` 不带布局）。一个都不匹配时，响应是 `406 Not Acceptable`。`any` 匹配除 `:unknown` 以外的任何格式。Turbo 提交表单时请求 `text/vnd.turbo-stream.html, text/html`：这样的请求格式是 `:turbo_stream`，没有 `format.turbo_stream` 的动作会像 Rails 那样通过它的 `format.html` 响应（`.turbo_stream` 扩展名只请求该格式）。同样的回退适用于任何在非 html 格式旁边列出 `text/html` 或 `*/*` 的 `Accept`：客户端向只有 html 模板的动作发送 `application/json, text/plain, */*`，得到的是 html，而不是 406。回退会为 html 把块再运行一次，所以块中 `format.` 行以外的语句会运行两次：块里只放 `format.` 行。带 `q=0` 的条目表示拒绝该类型：对 `application/json, text/html;q=0`，无论旁边有没有 `*/*`，都不会返回 html。
+在 `render json:` 中，`only: []` 表示不写任何列，因此可以只写 `methods:`。单独调用 `@message.as_json(only: [])` 会写出所有列。
+
+块的参数对 Rails 注册的每种类型都有一个方法：`html`、`json`、`turbo_stream`、`csv`、`xml`、`rss`、`js`、`pdf`、`text` 等，还有 `any`，可单独使用，也可带名称（`format.any(:xml, :rss)`）。其他名称会被 gen 拒绝。`respond_to :html, :json` 不带块地声明格式，用于模板都已写好的动作。第一个匹配的声明会立即运行它的块，因此块能看到动作的实例变量；没有块的声明会渲染该格式的动作模板（`show.html.erb` 在布局中，`show.turbo_stream.erb` 不带布局）。一个都不匹配时，响应是 `406 Not Acceptable`。`any` 匹配除 `:unknown` 以外的任何格式。
+
+块所发送内容的类型就是其格式的类型：`format.json { render plain: text }` 是 `application/json`。在浏览器可能执行其中脚本的 `format.html`、`turbo_stream`、`xml`、`svg`、`rss` 和 `atom` 中，纯文本仍是 `text/plain`。`render xml:` 和 `render body:` 按该格式的类型发送：放入客户端写的内容之前请先转义。
+
+Turbo 提交表单时请求 `text/vnd.turbo-stream.html, text/html`：这样的请求格式是 `:turbo_stream`，没有 `format.turbo_stream` 的动作会像 Rails 那样通过它的 `format.html` 响应（`.turbo_stream` 扩展名只请求该格式）。同样的回退适用于任何在非 html 格式旁边列出 `text/html` 或 `*/*` 的 `Accept`：客户端向只有 html 模板的动作发送 `application/json, text/plain, */*`，得到的是 html，而不是 406。回退会为 html 把块再运行一次，所以块中 `format.` 行以外的语句会运行两次：块里只放 `format.` 行。带 `q=0` 的条目表示拒绝该类型：对 `application/json, text/html;q=0`，无论旁边有没有 `*/*`，都不会返回 html。
 
 格式来自 `Accept` 的响应（没有扩展名、发送了 `Accept` 头）带有 `Vary: Accept`，并与动作已设置的 `Vary` 合并，这样浏览器或缓存不会把某个 URL 的 html 交给请求其 JSON 或 Turbo Stream 的请求；带扩展名的路径则没有。和 Rails 一样，这个头随渲染而来：每次 `render`、隐式渲染、`respond_to` 及其 406，以及 `fresh_when` 的 304；`head` 和 `redirect_to` 不加。渲染之后运行的代码可以去掉它。无论 `Accept` 如何都只以一种格式应答的控制器（JSON API）可以在 `after_action` 中去掉它，放在 `ApplicationController` 中则对整个应用生效：
 
@@ -302,7 +379,14 @@ Article.where(params[:q])                       # 绝不要写：客户端的文
 
 ## 下载、HTTP 缓存与状态码
 
-`send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` 用这些字节响应，并在 `Content-Disposition` 中同时以带引号的形式和 RFC 5987 的 `filename*` 写出文件名，因此重音符号和引号都能保留；`disposition: "inline"` 让浏览器直接显示它。字节按给定的 `type` 发送，所以它用于应用自己生成的数据；用户上传的文件请用 `send_blob` 返回，它从不让浏览器执行文件。
+`send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` 用这些字节响应，并在 `Content-Disposition` 中同时以带引号的形式和 RFC 5987 的 `filename*` 写出文件名，因此重音符号和引号都能保留；`disposition: "inline"` 让浏览器直接显示它。不写 `type:` 时，类型取自文件名的扩展名。字节按该类型发送，所以它用于应用自己生成的数据；用户上传的文件请用 `send_blob` 返回，它从不让浏览器执行文件。
+
+`send_file "storage/reports/2026.pdf"` 发送磁盘上的文件，大文件分段发送，并带有 `ETag` 和 `Last-Modified`；它响应 `Range` 请求和条件请求。它接受 `send_data` 的选项，路径不是可读文件时抛出 `ActionController::MissingFile`。**它会发送进程能读取的任何文件**：绝不要把来自请求的路径交给它。请自己写明目录，并查出文件：
+
+```ruby
+report = Report.find(params[:id])
+send_file "storage/reports/#{report.id}.pdf", filename: "#{report.title}.pdf"
+```
 
 `Cybertrain::Csv.generate` 由各行（Array）生成导出用的 CSV，引号规则和 CRLF 行尾遵循 RFC 4180：
 
@@ -323,19 +407,19 @@ end
 ```ruby
 def show
   @post = Post.find(params[:id])
-  fresh_when etag: @post, last_modified: @post.updated_at
+  fresh_when @post
 end
 
 def feed
   @posts = Post.order(created_at: :desc).limit(20).to_a
-  return unless stale?(etag: @posts.first)
-  expires_in 300, public: true
+  expires_in 5.minutes, public: true, stale_while_revalidate: 1.hour
+  render :feed if stale?(@posts)
 end
 ```
 
-`fresh_when` 设置弱 `ETag`（来自 String，或来自记录的表名、`to_param` 和 `updated_at`）和 `Last-Modified`，当请求的 `If-None-Match`（没有它时为 `If-Modified-Since`）表明客户端已有当前版本时，以 `304 Not Modified` 响应；`stale?` 做同样的事并返回动作是否应当渲染。只有 GET 和 HEAD 会得到 304。`Cache-Control` 为 `max-age=0, private, must-revalidate`（`public: true` 时为 `public`），除非 `expires_in seconds` 先设置了 `max-age=<seconds>`。其他响应不会自动带 ETag，`send_blob` 和附件 URL 发送的文件除外，它们还支持字节范围请求（[附加文件](attachments.md#attached-files)）。`If-None-Match: *` 与动作设置的任何验证器匹配，无论是 `ETag` 还是只有 `Last-Modified`。
+`fresh_when` 设置弱 `ETag` 和 `Last-Modified`，当请求的 `If-None-Match`（没有它时为 `If-Modified-Since`）表明客户端已有当前版本时，以 `304 Not Modified` 响应。它接受记录、关系或列表，或者 `etag:`（文本，或 `[@post, current_user]` 这样由多个部分组成的列表）、`strong_etag:`、`last_modified:`、`public:` 和 `cache_control:`。对关系，它用两次查询取得数量和最新的 `updated_at`，不加载记录。模板不能遍历关系，所以列出它的页面需要像上面那样写 `.to_a`。`stale?` 做同样的事并返回动作是否应当渲染。只有 GET 和 HEAD 会得到 304。`Cache-Control` 为 `max-age=0, private, must-revalidate`（`public: true` 时为 `public`），除非 `expires_in` 设置了别的有效期。`expires_in` 接受 `public:`、`must_revalidate:`、`stale_while_revalidate:`、`stale_if_error:` 和 `immutable:`；`no_store` 禁止保存响应，`expires_now` 要求每次重新询问，`http_cache_forever(public: true) { ... }` 用于响应永不改变的地址，`response.cache_control` 保存这些指令。其他响应不会自动带 ETag，`send_blob` 和附件 URL 发送的文件除外，它们还支持字节范围请求（[附加文件](attachments.md#attached-files)）。`If-None-Match: *` 与动作设置的任何验证器匹配，无论是 `ETag` 还是只有 `Last-Modified`。
 
-ETag 由你给的键、请求的格式和构建摘要（资源摘要和 import map，在 `cybertrain build` 的二进制中还有视图）组成，所以同一 URL 的 html 和 JSON 永远不会共用一个 ETag，改动资源或视图的部署会让所有客户端重新验证。由此有两点。在开发中，不带 `--embed-views` 时模板是从磁盘读取的，不在摘要里：编辑视图后仍可能得到 `304`，直到记录改变或页面在不带缓存副本的情况下重新加载。还有，键表示页面显示什么，而不是谁在看：因用户而异的内容需要把用户放进键里（`etag: "posts/#{@post.id}-#{@post.updated_at.to_i}-#{current_user.id}"`），否则会展示给错误的人。不要把带有 CSP nonce 的页面设为 `public`（带 nonce 的 `content_security_policy`、`javascript_importmap_tags`）：共享缓存会把同一个页面，也就是同一个 nonce，交给每位访客，nonce 也就起不到任何保护作用。
+ETag 由你给的键、请求的格式和构建摘要（资源摘要和 import map，在 `cybertrain build` 的二进制中还有视图）组成，所以同一 URL 的 html 和 JSON 永远不会共用一个 ETag，改动资源或视图的部署会让所有客户端重新验证。由此有两点。在开发中，不带 `--embed-views` 时模板是从磁盘读取的，不在摘要里：编辑视图后仍可能得到 `304`，直到记录改变或页面在不带缓存副本的情况下重新加载。还有，键表示页面显示什么，而不是谁在看：因用户而异的内容需要把用户放进键里，否则会展示给错误的人。在类中写 `etag { current_user&.id }`，就把这个值加进该控制器及其子类的每个 ETag。不要把带有 CSP nonce 的页面设为 `public`（带 nonce 的 `content_security_policy`、`javascript_importmap_tags`）：共享缓存会把同一个页面，也就是同一个 nonce，交给每位访客，nonce 也就起不到任何保护作用。
 
 `status:` 和 `head` 接受所有 Rack 符号（`:unauthorized`、`:payment_required`、`:unprocessable_content`、`:too_many_requests` 等，旧的 `:unprocessable_entity` 和 `:payload_too_large` 作为别名保留），原因短语采用 RFC 9110 的写法（413 "Content Too Large"、422 "Unprocessable Content"）。
 
@@ -484,7 +568,7 @@ end
 
 `CYBERTRAIN_FORCE_SSL=1`（`config.force_ssl`）把 http 重定向到 https，GET 和 HEAD 用 301，其余用 307，并给 https 响应加上 `Strict-Transport-Security: max-age=63072000; includeSubDomains`。在终止 TLS 的代理之后，请求带有 `X-Forwarded-Proto: https` 时即为 https；无论 `trusted_proxy` 如何设置都会读取这个头（伪造它的客户端只会跳过自己的重定向）。`request.base_url` 只相信来自受信任代理的这个头，所以还要设置 `CYBERTRAIN_TRUSTED_PROXY` 或 `CYBERTRAIN_TRUSTED_PROXIES`，否则应用生成的 URL 仍是 http。重定向从格式正确的 `Host` 中取主机（格式不对时为 400），对健康检查路径的 http GET 或 HEAD 请求从不重定向。开启 `force_ssl` 后，会话和 cookie jar 写入带 `Secure` 的 cookie。
 
-主机检查扩展了开发环境中的防护：`CYBERTRAIN_HOSTS`（逗号分隔的主机名，不带协议、端口或通配符）在所有环境中都会追加到 `allowed_hosts`，排在回环名称之后。开发环境总是检查；生产和测试环境只在设置了 `CYBERTRAIN_HOSTS` 时检查。被拒绝的 `Host` 得到 403 `Blocked host` 并记入日志；对健康检查路径的 GET 或 HEAD 请求无论 Host 为何都会通过，所以按地址探测的负载均衡器仍能到达健康检查。
+主机检查扩展了开发环境中的防护：`CYBERTRAIN_HOSTS`（逗号分隔的主机名，不带协议、端口或通配符）在所有环境中都会追加到 `allowed_hosts`，排在回环名称之后。开发环境总是检查；生产和测试环境只在设置了 `CYBERTRAIN_HOSTS` 时检查。被拒绝的 `Host` 得到 403 `Blocked host` 并记入日志；对健康检查路径的 GET 或 HEAD 请求无论 Host 为何都会通过，所以按地址探测的负载均衡器仍能到达健康检查。在生产环境中请设置它，或设置 `Cybertrain.url_root`：两者都没有时，动作中的 `*_url` 辅助方法会原样写出客户端发送的主机。
 
 ## 参数化的请求头
 

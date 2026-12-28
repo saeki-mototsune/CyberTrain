@@ -61,6 +61,8 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `route-helper-arguments` | error | a route helper without a value for each segment |
 | `route-missing-action` | error | a route to a controller or an action that does not exist |
 | `callback-undefined-method` | error | a callback that names a method the controller does not have, or has an option it does not take |
+| `render-refused-option` | error | an option of Rails' `render` that raises here: `file:`, `inline:`, `variants:`, `callback:` or `nothing:` |
+| `answered-twice` | error | a second `render`, `redirect_to`, `head` or the like after the first, without a `return`; a warning where a call between the two may leave the action |
 | `model-undefined-method` | error | a method that a model, a record or a relation does not have |
 | `model-unknown-column` | error | a query that names a column or an association the model does not have |
 | `model-unassignable-key` | error | a key in `new`, `create` or `update` that no column or writer takes |
@@ -74,6 +76,8 @@ Where it cannot tell, it says nothing, and counts the place as `unjudged` in the
 | `query-request-sql` | warning | a value of the request as a query's condition, which is SQL text: `where(params[:q])`, `find_by(params.fetch(:q))`, `update_all(params[:post])`, through a local variable or a method too, `joins(params[:j])`, and `where(params.list(:ids))`, which raises; an error for `find_by(params.expect(:title))` where `title` is a column |
 | `request-format-symbol` | warning | `request.format`, an object, used as a Symbol or a name through a local variable or in a String, `"export.#{request.format}"` |
 | `session-value-text` | warning | a session value compared with text that it is not stored as, `session[:admin] == "true"` |
+| `redirect-other-host` | warning | `redirect_to` with the URL of another host and no `allow_other_host: true`; an error for text that is neither a path nor a URL, `redirect_to "articles"` |
+| `json-empty-only` | warning | `as_json(only: [])` or `to_json(only: [])`, which writes every column |
 | `n-plus-one` | warning | an association or a query read once for each record of a list |
 | `index-foreign-key` | warning | a `belongs_to` whose column has no index |
 | `index-uniqueness` | warning | a `uniqueness` validation without a unique index |
@@ -163,6 +167,28 @@ before_action names set_artcle, which ArticlesController does not define [callba
 `resources` draws a route to each of seven actions, and each needs its method in the controller: a template alone is not enough. Leave out the actions the controller does not have with `only:` or `except:`. A callback is any of [`before_action` and its kin](requests.md#callbacks), their `if:` and `unless:`, or the `with:` of a `rescue_from` or a `rate_limit`.
 
 A name declared again replaces the line before it, as in Rails, so `before_action :check, only: :edit` followed by `before_action :check, only: :update` leaves `edit` unchecked: `callback-declared-again` names the lost actions. Write one line, `only: [:edit, :update]`.
+
+### What an action answers with
+
+```ruby app/controllers/articles_controller.rb
+redirect_to articles_path unless @article.title
+render :edit
+```
+
+```ruby app/controllers/shops_controller.rb
+return redirect_to("https://example.com/shop") if params[:old]
+render file: "public/shop.html"
+```
+
+```text output — cybertrain check
+render raises: redirect_to has answered already (line 40) [answered-twice]
+redirect_to raises for example.com unless the request came to that host [redirect-other-host]
+render file: raises: it is not supported [render-refused-option]
+```
+
+An action answers once, and none of these calls ends it. `redirect_to ... if` followed by `render` raises whenever the condition holds: write `redirect_to(articles_path) and return if ...`, or `return` on a line of its own ([Answering](requests.md#answering)). `answered-twice` looks at the lines of one method, and at the branch of an `if` or a `case` before them. It does not see an answer in a method that the action calls, nor the `render` of a `rescue_from` after one of the action's.
+
+`redirect-other-host` cannot know which host a request comes to, so it is a warning, and silent for a host that a file of `config/` names. Add `allow_other_host: true` to a redirect that is meant to leave the site.
 
 ### Translations
 

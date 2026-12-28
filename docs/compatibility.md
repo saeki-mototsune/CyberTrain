@@ -47,6 +47,12 @@ what to write instead.
 | `before_action :x, only: []` | runs for no action | runs for every action, so that an empty list never leaves an action unguarded; on a skip, `only: []` skips nothing, as in Rails | requests guide, "Callbacks"; D127; [example](#an-empty-only) | test/controller_declarations_rails.rb |
 | An error that nothing rescues | the status `rescue_responses` gives it, or 500 | the same statuses (404, 406, 409, 422, 429, 400), but a failed CSRF token is 403, not 422 | requests guide, "Callbacks"; D265; [example](#error-statuses) | test/controller_declarations_rails.rb |
 | `wrap_parameters` | a JSON body's keys are also under the controller's name | only `wrap_parameters false`, which is how it is; gen refuses any other | D265; [example](#json-bodies) | test/controller_declarations_rails.rb |
+| `redirect_to url` | another host raises unless `config.action_controller` says otherwise; an option it does not know is dropped; `render` after it raises | another host always raises without `allow_other_host: true`, and so does text that is no address; an unknown option raises (`success:` needs `add_flash_types :success`); a record or an action goes into the Location as a path | requests guide, "`redirect_to`"; D270; [example](#redirects) | test/redirect_to.rb |
+| `self.response_body = nil` after an answer | clears the body, and another `render` still raises | takes the answer back, so the action or a `rescue_from` may answer again | requests guide, "Answering"; D270; [example](#an-answer-taken-back) | test/double_render.rb |
+| `article_url(a)` outside a request | the host of `default_url_options` | the host of `Cybertrain.url_root`, `http://localhost:3000` unless set; once set it is the host in an action too, and gen refuses `def default_url_options` | requests guide, "Redirects and query strings"; D270; [example](#the-host-of-a-url) | test/redirect_to.rb |
+| `link_to "x", { action: :index, host: h }` | the host of the link | a query parameter: the Hash's keys are text in a template | requests guide, "Redirects and query strings"; D270; [example](#the-host-of-a-url) | test/cruby/check_names.rb |
+| `render plain:` in `format.html`, `format.xml`, `format.svg`, `format.rss` or `format.atom` | sent as that format | sent as `text/plain`, since a browser would run its script | requests guide, "Formats and `respond_to`"; D270; [example](#plain-text-in-a-format) | test/respond_to_formats.rb |
+| `response.cache_control`, then `response.headers["Cache-Control"] = ...` | the directives win; an unknown directive is ignored | the last one written wins; an unknown directive raises | D270; [example](#cache-directives) | test/cache_control.rb |
 | `user.authenticate(plain)` (`has_secure_password`) | answers the record or false | answers true or false | models guide, "Passwords and signed tokens"; D256; [example](#passwords) | test/secure_password.rb |
 | `generates_token_for :x do ... end` | the error is `ActiveSupport::MessageVerifier::InvalidSignature` | the error is `Cybertrain::InvalidToken`; a token Rails signed is not valid | models guide, "Passwords and signed tokens"; D256; [example](#signed-tokens) | test/secure_password.rb |
 | `params.expect` | a nested `*_attributes: [:name]` takes one record; a form's indexed ones need `[[:name]]`; `expect!` answers 500 instead of 400 | the same answers, but a nested `*_attributes: [:name]` takes indexed records too, and there is no `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; D266 | test/params_rails.rb |
@@ -427,6 +433,59 @@ params.require(:article).permit(:title)
 
 # CyberTrain
 params.permit(:title)
+```
+
+### Redirects
+
+```ruby
+# Rails
+redirect_to posts_path, success: "Saved"          # the message is lost unless add_flash_types names it
+redirect_to "https://pay.example.com/start", allow_other_host: true
+
+# CyberTrain
+redirect_to posts_path, flash: { success: "Saved" }
+redirect_to "https://pay.example.com/start", allow_other_host: true
+```
+
+### An answer taken back
+
+```ruby
+# CyberTrain; in Rails the second render raises
+rescue_from Billing::Declined do |error|
+  self.response_body = nil
+  render plain: error.message, status: :payment_required
+end
+```
+
+### The host of a URL
+
+```ruby
+# Rails, config/environments/production.rb
+config.action_mailer.default_url_options = { host: "shop.example" }
+link_to "All", { action: :index, host: "shop.example" }
+
+# CyberTrain, config/app.rb; then the template
+Cybertrain.url_root = "https://shop.example"
+link_to "All", url_for(action: :index, host: "shop.example")
+```
+
+### Plain text in a format
+
+```ruby
+# Rails sends text/html, CyberTrain text/plain
+format.html { render plain: params[:q] }
+
+# HTML in both
+format.html { render html: "<b>Hi</b>".html_safe }                    # Rails
+format.html { render html: Cybertrain::Html.safe("<b>Hi</b>") }       # CyberTrain
+```
+
+### Cache directives
+
+```ruby
+response.cache_control[:max_age] = 60
+response.headers["Cache-Control"] = "no-store"
+# Rails sends max-age=60, private; CyberTrain sends no-store
 ```
 
 ### The session

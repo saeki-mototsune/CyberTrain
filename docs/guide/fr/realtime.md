@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: ebd47f5eee83688dae9d6299d530844dc9b8db941e370cb5b590f738c323b6a4
+source_sha256: 571e55ab5f473cae4b472e3f87f4c6eee99152721800d26336c18d07a24ac035
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -138,8 +138,8 @@ DOM, ou un enregistrement, dont l’id DOM est `dom_id(record)`
 (Turbo&nbsp;8 recharge la page avec le morphing).
 
 Turbo transforme aussi les liens et les formulaires en requêtes fetch (Turbo
-Drive). Le scaffold répond déjà comme Turbo l’attend&nbsp;: une redirection en
-303 après un formulaire réussi, et 422 avec le formulaire à nouveau après un
+Drive). Le scaffold répond déjà comme Turbo l’attend&nbsp;: une redirection
+après un formulaire réussi, en 303 après un PATCH ou un DELETE, et 422 avec le formulaire à nouveau après un
 échec.
 
 ### Répondre à un formulaire par un Turbo Stream

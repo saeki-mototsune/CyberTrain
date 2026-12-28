@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: f65cdb575a916c45906684f5cbaeda120681c3450d3347e55ef2373dfae85779
+source_sha256: 1ef18c277786518c481eb5ec3c5e1aba33ccd0396cf8ce1265e65cb1fe8c6adc
 ---
 # 从 Rails 迁移
 
@@ -275,9 +275,9 @@ class ArticlesController < ApplicationController
   def create
     @article = Article.new(article_params)
     if @article.save
-      redirect_to article_path(@article), status: :see_other
+      redirect_to @article, notice: "Article was created."
     else
-      render :new, status: :unprocessable_entity
+      render :new, status: :unprocessable_content
     end
   end
 end
@@ -337,6 +337,6 @@ cybertrain port --compare ~/src/shop/tmp/cybertrain_record/first
 <!-- list: points -->
 - 使用 MySQL 时没有数据库副本。请恢复一份记录之前的副本，用 `CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1` 在其上启动应用，并把它的地址传给 `--url`。这时使用的是该应用自己配置的文件和邮件服务器。
 - 只复制数据库：Active Storage 保存的文件不会复制。
-- `*_url` 写出的链接以 `Cybertrain.url_root` 开头，应用不设置时为 `http://localhost:3000`。在其他端口上记录时，它们会不同。
+- 应用设置了 `Cybertrain.url_root` 时，`*_url` 写出的每个链接都以它开头。在其他主机或端口上记录时，它们会不同。
 - Rails 因 CSRF 令牌而拒绝的请求不会发送：测试环境不要求令牌。如果你的应用自己处理这种拒绝（`rescue_from`、`:null_session`），请不要把这样的请求录进去。
 - WebSocket、事件流、作业、邮件以及脚本在浏览器中的行为都不比较，CSS 和 JavaScript 文件的内容也不比较。请用测试来检查它们（[测试](testing.md)）。

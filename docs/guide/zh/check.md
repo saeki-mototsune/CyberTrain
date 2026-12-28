@@ -1,5 +1,5 @@
 ---
-source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
+source_sha256: c9c1d52583676dd4cffa26d259f843c8e8b2d9c2fd86735305b4a3e655373daa
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -62,6 +62,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `route-helper-arguments` | 错误 | 没有为每个路径段提供值的路由辅助方法 |
 | `route-missing-action` | 错误 | 指向不存在的控制器或动作的路由 |
 | `callback-undefined-method` | 错误 | 指定了控制器中没有的方法、或带有它不接受的选项的回调 |
+| `render-refused-option` | 错误 | Rails 的 `render` 有、而在这里会抛出异常的选项：`file:`、`inline:`、`variants:`、`callback:` 或 `nothing:` |
+| `answered-twice` | 错误 | 没有 `return`，在第一次响应之后又调用 `render`、`redirect_to`、`head` 等；如果两者之间的调用可能离开动作，则为警告 |
 | `model-undefined-method` | 错误 | 模型、记录或关系没有的方法 |
 | `model-unknown-column` | 错误 | 指定了模型没有的列或关联的查询 |
 | `model-unassignable-key` | 错误 | 传给 `new`、`create` 或 `update`、而没有列或写入方法接受的键 |
@@ -75,6 +77,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `query-request-sql` | 警告 | 请求中的值直接作为查询条件，会被当作 SQL 文本：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`，经局部变量或方法传递的也算，还有 `joins(params[:j])`，以及会抛出异常的 `where(params.list(:ids))`；当 `title` 是列时，`find_by(params.expect(:title))` 是错误 |
 | `request-format-symbol` | 警告 | `request.format` 是对象，却经局部变量或在 String 中被当作 Symbol 或名称使用，如 `"export.#{request.format}"` |
 | `session-value-text` | 警告 | 会话的值与文本比较，而保存时并不是文本，如 `session[:admin] == "true"` |
+| `redirect-other-host` | 警告 | `redirect_to` 给出另一台主机的 URL，却没有 `allow_other_host: true`；既不是路径也不是 URL 的文本（`redirect_to "articles"`）是错误 |
+| `json-empty-only` | 警告 | `as_json(only: [])` 或 `to_json(only: [])`，它们会写出所有的列 |
 | `n-plus-one` | 警告 | 对列表的每条记录各读取一次的关联或查询 |
 | `index-foreign-key` | 警告 | 列上没有索引的 `belongs_to` |
 | `index-uniqueness` | 警告 | 没有唯一索引的 `uniqueness` 验证 |
@@ -164,6 +168,28 @@ before_action names set_artcle, which ArticlesController does not define [callba
 `resources` 为七个动作各画出路由，每个动作都需要控制器中有对应的方法：只有模板是不够的。控制器没有的动作，请用 `only:` 或 `except:` 去掉。回调指 [`before_action` 及其同类](requests.md#callbacks)、它们的 `if:` 和 `unless:`，以及 `rescue_from` 或 `rate_limit` 的 `with:`。
 
 再次声明的名称会替换前面那一行，与 Rails 一样，所以 `before_action :check, only: :edit` 之后再写 `before_action :check, only: :update`，`edit` 就不再受检查：`callback-declared-again` 会指出漏掉的动作。请写成一行，`only: [:edit, :update]`。
+
+### 动作的响应
+
+```ruby app/controllers/articles_controller.rb
+redirect_to articles_path unless @article.title
+render :edit
+```
+
+```ruby app/controllers/shops_controller.rb
+return redirect_to("https://example.com/shop") if params[:old]
+render file: "public/shop.html"
+```
+
+```text 输出 — cybertrain check
+render raises: redirect_to has answered already (line 40) [answered-twice]
+redirect_to raises for example.com unless the request came to that host [redirect-other-host]
+render file: raises: it is not supported [render-refused-option]
+```
+
+一个动作只响应一次，而这些调用都不会结束动作。`redirect_to ... if` 之后接着 `render`，只要条件成立就会抛出异常：请写 `redirect_to(articles_path) and return if ...`，或把 `return` 单独写一行（[响应](requests.md#answering)）。`answered-twice` 查看同一个方法中的各行，以及它们之前的 `if` 或 `case` 的分支。它看不到动作所调用的方法中的响应，也看不到动作已经 `render` 之后 `rescue_from` 中的 `render`。
+
+`redirect-other-host` 无法知道请求会到达哪台主机，所以它是警告；对于 `config/` 的文件中写有的主机，它不报告。有意离开本站的重定向，请加上 `allow_other_host: true`。
 
 ### 翻译
 

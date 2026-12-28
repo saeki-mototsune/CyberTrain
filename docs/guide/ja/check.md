@@ -1,5 +1,5 @@
 ---
-source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
+source_sha256: c9c1d52583676dd4cffa26d259f843c8e8b2d9c2fd86735305b4a3e655373daa
 description: "cybertrain check は、存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を、コンパイルせずに 1 秒ほどで見つけ、遅いクエリー、足りないインデックス、捨てられるフォームのフィールドを警告します。すべての規則、プログラムや AI エージェントが修正に使う JSON、そして確かめられないことを説明します。"
 ---
 # アプリケーションを検査する
@@ -62,6 +62,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `route-helper-arguments` | エラー | セグメントの値が足りないルートヘルパー |
 | `route-missing-action` | エラー | 存在しないコントローラーやアクションへのルート |
 | `callback-undefined-method` | エラー | コントローラーにないメソッドを指すか、受け取らないオプションを持つコールバック |
+| `render-refused-option` | エラー | Rails の `render` にあり、ここでは例外になるオプション：`file:`、`inline:`、`variants:`、`callback:`、`nothing:` |
+| `answered-twice` | エラー | `return` のないまま、最初の応答の後にもう一度呼ばれる `render`、`redirect_to`、`head` など。間にある呼び出しがアクションを抜けるかもしれないときは警告 |
 | `model-undefined-method` | エラー | モデル、レコード、リレーションにないメソッド |
 | `model-unknown-column` | エラー | モデルにないカラムや関連を指すクエリー |
 | `model-unassignable-key` | エラー | `new`、`create`、`update` に渡した、どのカラムも書き込みメソッドも受け取らないキー |
@@ -75,6 +77,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `query-request-sql` | 警告 | クエリの条件にそのまま渡した、リクエストの値。SQL テキストとして扱われる：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`、ローカル変数やメソッドを通したもの、`joins(params[:j])`、および例外になる `where(params.list(:ids))`。`title` がカラムのときの `find_by(params.expect(:title))` はエラー |
 | `request-format-symbol` | 警告 | オブジェクトである `request.format` を、ローカル変数を通して、または String の中で、Symbol や名前として使うもの：`"export.#{request.format}"` |
 | `session-value-text` | 警告 | セッションの値を、保存したときの型と違うテキストと比べるもの：`session[:admin] == "true"` |
+| `redirect-other-host` | 警告 | 別のホストの URL を渡し、`allow_other_host: true` のない `redirect_to`。`redirect_to "articles"` のように、パスでも URL でもないテキストはエラー |
+| `json-empty-only` | 警告 | すべてのカラムを書き出す `as_json(only: [])` と `to_json(only: [])` |
 | `n-plus-one` | 警告 | リストのレコードごとに 1 回ずつ読まれる関連付けやクエリー |
 | `index-foreign-key` | 警告 | カラムにインデックスのない `belongs_to` |
 | `index-uniqueness` | 警告 | 一意インデックスのない `uniqueness` バリデーション |
@@ -164,6 +168,28 @@ before_action names set_artcle, which ArticlesController does not define [callba
 `resources` は 7 つのアクションそれぞれにルートを引き、どれにもコントローラーのメソッドが要ります。テンプレートがあるだけでは足りません。コントローラーにないアクションは `only:` か `except:` で外します。コールバックとは、[`before_action` とその仲間](requests.md#callbacks)、それらの `if:` と `unless:`、`rescue_from` や `rate_limit` の `with:` のことです。
 
 もう一度宣言した名前は、Rails と同じく前の行に取って代わります。そのため `before_action :check, only: :edit` のあとに `before_action :check, only: :update` と書くと、`edit` は確かめられません。`callback-declared-again` は、抜けたアクションの名前を挙げます。`only: [:edit, :update]` と 1 行で書いてください。
+
+### アクションの応答
+
+```ruby app/controllers/articles_controller.rb
+redirect_to articles_path unless @article.title
+render :edit
+```
+
+```ruby app/controllers/shops_controller.rb
+return redirect_to("https://example.com/shop") if params[:old]
+render file: "public/shop.html"
+```
+
+```text 出力 — cybertrain check
+render raises: redirect_to has answered already (line 40) [answered-twice]
+redirect_to raises for example.com unless the request came to that host [redirect-other-host]
+render file: raises: it is not supported [render-refused-option]
+```
+
+アクションが応答するのは 1 回だけで、これらの呼び出しはどれもアクションを終わらせません。`redirect_to ... if` の後に `render` が続くと、条件が成り立つたびに例外になります。`redirect_to(articles_path) and return if ...` と書くか、`return` を独立した行に書いてください（[応答する](requests.md#answering)）。`answered-twice` が見るのは、1 つのメソッドの中の行と、その前にある `if` や `case` の枝です。アクションが呼ぶメソッドの中の応答や、アクションが `render` した後の `rescue_from` の `render` は見つけません。
+
+リクエストがどのホストに来るかは `redirect-other-host` にはわからないので、これは警告です。`config/` のファイルに書かれているホストについては何も報告しません。サイトの外へ出るつもりのリダイレクトには `allow_other_host: true` を付けてください。
 
 ### 翻訳
 
