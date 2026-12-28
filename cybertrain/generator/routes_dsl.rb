@@ -105,7 +105,10 @@ module Cybertrain
       # @return [nil]
       # @api public
       def root(to, format: true, **options)
-        with_given(options).each do |key, value|
+        given = with_given(options)
+        format = given.delete(:format) != false if format && given.key?(:format)
+        unknown_options(given, ROUTE_OPTIONS, "root #{to.inspect}")
+        given.each do |key, value|
           raise ArgumentError, "root #{to.inspect}: #{key}: is not available; write get \"/\", to: #{to.inspect}, " \
                                "#{key}: #{value.inspect}"
         end
@@ -150,13 +153,14 @@ module Cybertrain
       #   end
       #   get "/old", to: redirect("/new")                # 301 to /new
       # @param path [String, Symbol] `:name` segments become params (`"/users/:id"`)
-      # @param to [String, RedirectSpec] `"controller#action"`, just
+      # @param options [Hash]
+      # @option options [String, RedirectSpec] :to `"controller#action"`, just
       #   `"action"`, or a {#redirect}
-      # @param as [String] the route name
-      # @param on [Symbol, nil] `:member` (inside `resources` or `resource`)
+      # @option options [String] :as the route name
+      # @option options [Symbol, nil] :on `:member` (inside `resources` or `resource`)
       #   or `:collection` (inside `resources`): as in a `member` /
       #   `collection` block
-      # @param format [Boolean] false: the route matches no `.:format`
+      # @option options [Boolean] :format false: the route matches no `.:format`
       #   extension, so a dot in the last segment is part of it
       #   (`get "/files/:name", to: "files#show", format: false` gives
       #   `params[:name] == "report.v2"`)
@@ -171,10 +175,11 @@ module Cybertrain
 
       # A POST route; see {#get}.
       # @param path [String, Symbol]
-      # @param to [String, RedirectSpec]
-      # @param as [String]
-      # @param on [Symbol, nil]
-      # @param format [Boolean]
+      # @param options [Hash]
+      # @option options [String, RedirectSpec] :to
+      # @option options [String] :as
+      # @option options [Symbol, nil] :on
+      # @option options [Boolean] :format
       # @return [nil]
       # @api public
       def post(path, **options)
@@ -183,10 +188,11 @@ module Cybertrain
 
       # A PATCH route; see {#get}.
       # @param path [String, Symbol]
-      # @param to [String, RedirectSpec]
-      # @param as [String]
-      # @param on [Symbol, nil]
-      # @param format [Boolean]
+      # @param options [Hash]
+      # @option options [String, RedirectSpec] :to
+      # @option options [String] :as
+      # @option options [Symbol, nil] :on
+      # @option options [Boolean] :format
       # @return [nil]
       # @api public
       def patch(path, **options)
@@ -195,10 +201,11 @@ module Cybertrain
 
       # A PUT route; see {#get}.
       # @param path [String, Symbol]
-      # @param to [String, RedirectSpec]
-      # @param as [String]
-      # @param on [Symbol, nil]
-      # @param format [Boolean]
+      # @param options [Hash]
+      # @option options [String, RedirectSpec] :to
+      # @option options [String] :as
+      # @option options [Symbol, nil] :on
+      # @option options [Boolean] :format
       # @return [nil]
       # @api public
       def put(path, **options)
@@ -207,10 +214,11 @@ module Cybertrain
 
       # A DELETE route; see {#get}.
       # @param path [String, Symbol]
-      # @param to [String, RedirectSpec]
-      # @param as [String]
-      # @param on [Symbol, nil]
-      # @param format [Boolean]
+      # @param options [Hash]
+      # @option options [String, RedirectSpec] :to
+      # @option options [String] :as
+      # @option options [Symbol, nil] :on
+      # @option options [Boolean] :format
       # @return [nil]
       # @api public
       def delete(path, **options)

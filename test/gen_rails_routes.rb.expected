@@ -149,6 +149,7 @@ note: get "/a//b/" is at /a/b, as in Rails (its helper gave /a//b/ up to CyberTr
 note: GET /c: as: "" is no word of its own, as in Rails: its helper has the name of the blocks around it, if that is free (leave as: out for one of its path)
 note: resource :box: except: names :index, which is none of its actions; Rails refuses the line
 root "x#y": as: is not available; write get "/", to: "x#y", as: :start
+root "x#y": unknown option only: (to:, as:, on:, format:, constraints:, controller:, action:, path:, defaults:)
 ok   roots, slashes, and what is told of them
 GET /posts/:post_id/comments comments#index post_comments
 GET /posts/:post_id/pics images#index post_images
@@ -169,4 +170,4 @@ Rails.env: gen has an environment only inside the routes' draw block
 ok   Rails.env outside the draw block is refused
 route name 'x' is /b in one environment and /a in another; the generated x_path can be one of them (pass as:)
 ok   one name for two paths in two environments is refused
-28 tests, 793 assertions, 0 failures
+28 tests, 794 assertions, 0 failures

@@ -390,6 +390,7 @@ test "roots, slashes, and what is told of them" do
   puts lines.join("\n")
   Cybertrain::Routes.notices.each { |text| puts "note: #{text}" }
   refusal { root "x#y", as: :start }
+  refusal { |map| map.with_options(only: :index) { |listed| listed.root "x#y" } }
 end
 
 # --- the argument of a concern and of with_options ----------------------------

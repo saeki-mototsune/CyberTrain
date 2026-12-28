@@ -183,7 +183,7 @@ module Cybertrain
 
         check = argv.include?("--check")
         changed = bring_up(root, !check)
-        if held.empty?
+        if held.empty? && !required?(root)
           puts "draw: add the line `#{REQUIRE_LINE}` to #{ENTRY}, before ../#{DIR}, and run gen again " \
                "(it brings #{DIR}/*.rb into gen)"
           exit(1)
