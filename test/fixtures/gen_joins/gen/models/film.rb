@@ -309,7 +309,7 @@ class FilmRelation < Cybertrain::Relation
   end
 
   def light = (select(:id, :title))
-  def light_of(year) = ((where(year: year).select(:title) if year) || self)
+  def light_of(year) = ((where(year: year).select(:title) if year) || dup)
 end
 Cybertrain::Relation.model_table__where("films", FilmRelation.new("films"))
 

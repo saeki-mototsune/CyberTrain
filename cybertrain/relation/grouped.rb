@@ -100,7 +100,7 @@ module Cybertrain
     def joins(*specs) = changed__calc { |rel| rel.add_join_specs(specs, " INNER JOIN ") }
     def left_outer_joins(*specs) = changed__calc { |rel| rel.add_join_specs(specs, " LEFT OUTER JOIN ") }
     def left_joins(*specs) = left_outer_joins(*specs)
-    def merge(other) = changed__calc { |rel| rel.add_merge__rewrite(other) }
+    def merge(other) = GroupedRelation.new(@relation.merge(other), @columns)
 
     # Another column to group by.
     def group(*columns) = GroupedRelation.new(@relation, @relation.group_columns__calc(columns, @columns))
@@ -147,6 +147,8 @@ module Cybertrain
     def to_sql = GroupedRelation.refuse__calc("to_sql")
     def update_all(_values) = GroupedRelation.refuse__calc("update_all")
     def delete_all = GroupedRelation.refuse__calc("delete_all")
+    def as_json(**_options) = GroupedRelation.refuse__calc("as_json")
+    def to_json(_state = nil, **_options) = GroupedRelation.refuse__calc("to_json")
 
     # @api private
     def self.refuse_late__calc(name)
@@ -328,5 +330,8 @@ module Cybertrain
     # does, which the relation of every model has. This one lets a program
     # whose models no table is known by compile (NOTES rule 139).
     def add_records__calc(_ids, _out) = nil
+
+    # As add_records__calc: TypedRelation's merge, for a group's.
+    def merge(_other) = self
   end
 end

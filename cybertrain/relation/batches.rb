@@ -103,8 +103,6 @@ module Cybertrain
       sql << " WHERE " << terms.join(" AND ") unless terms.empty?
       sql << " ORDER BY " << id << cursor.direction__batch
       sql << Relation.window_sql__order(cursor.size__batch, cursor.skip__batch)
-      return Relation.select_models(qualify(sql), binds, statement_name__sql("Load")) if ids
-
       locked_rows__sql(qualify(sql), binds)
     end
 

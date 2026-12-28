@@ -48,6 +48,7 @@ test "a scope's lambda in every spelling, over several lines, with a default" do
   assert_equal ["one", "two"], titles(MrPost.in_words)
   assert_equal ["one", "two"], titles(MrPost.small_pages)
   assert_equal 4, MrPost.everything.count
+  assert !(all = MrPost.all).everything.equal?(all)
 end
 
 test "a scope whose body answers nil is the relation it is called on" do

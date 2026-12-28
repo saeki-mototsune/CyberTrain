@@ -385,7 +385,7 @@ module Cybertrain
 
       columns = "#{quoted} AS v"
       sql = select_sql(columns, @order, @limit, @offset)
-      Relation.select_rows(sql, binds, statement_name__sql("Pluck"))
+      locked_cells__sql(sql, binds, statement_name__sql("Pluck"))
     end
 
     # What a pluck selects: a column, or `Arel.sql(text)` as it stands.

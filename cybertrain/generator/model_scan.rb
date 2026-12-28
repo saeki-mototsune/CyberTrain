@@ -633,7 +633,7 @@ module Cybertrain
         condition__batch count_cells__sql create_or_find__write create_or_find_by
         create_or_find_by! destroy destroy_by direction__batch each_record equalities__rewrite find_all__write
         find_in_batches find_or_create_by! find_sole_by first! first_or_create first_or_create! first_or_initialize
-        found__write! id__batch ids_in_window__find in_batches insert insert! keep_common__where last!
+        found__write! id__batch ids_in_window__find in_batches insert insert! keep_common__where last! locked_cells__sql
         literal__sanitize literal_sql__sanitize locked_rows__sql missing_ids__find narrow_to_batch__batch nth__write nth_row__find
         ordered__find? sanitize_sql sanitize_sql_array sanitize_sql_like save_built__write second size__batch
         skip__batch sole take take! third touch_all unwindow__find update update_columns__sql
@@ -661,12 +661,12 @@ module Cybertrain
       # does not answer them, so a class method may (`def self.filter`).
       # script/check-reserved-names compares the list with that file.
       LIST_NAMES = %w[
-        all? as_json blank? chunk_while collect collect_concat compact compact_blank detect drop
+        all? as_json blank? chunk_while collect collect_concat compact compact_blank cycle detect drop
         drop_while each_cons each_entry each_slice each_with_object entries exclude? filter filter_map
         find_all find_index flat_map group_by in_groups_of include? including index index_by index_with
-        inject intersect? length max max_by member? min min_by minmax minmax_by partition presence
+        inject intersect? join length max max_by member? min min_by minmax minmax_by partition presence
         present? records reduce reject reverse reverse_each rindex rotate sample shuffle slice
-        slice_when sort sort_by take_while tally to_ary to_h to_json uniq zip
+        slice_when sort sort_by take_while tally to_ary to_h to_json to_set uniq zip
       ].freeze
 
       # The macros of Cybertrain::Model gen reads; most do nothing at run

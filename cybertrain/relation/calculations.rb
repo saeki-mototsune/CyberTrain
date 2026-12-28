@@ -451,7 +451,7 @@ module Cybertrain
       list = Array.new(0) { "" }
       columns.each_with_index { |column, i| list << "#{column.cell_sql__calc(method)} AS cybertrain_c#{i}" }
       sql = select_sql(list.join(", "), @order, limit, @offset)
-      rows = Relation.select_rows(sql, binds, statement_name__sql("Pluck"))
+      rows = locked_cells__sql(sql, binds, statement_name__sql("Pluck"))
       # "title, pages" is two: the first has no name of ours.
       if !rows.empty? && rows[0].size > columns.size
         texts = columns.select { |column| column.type__calc == :sql }.map { |column| column.label__calc.inspect }

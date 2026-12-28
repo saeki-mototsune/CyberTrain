@@ -33,7 +33,8 @@ test "a scope's lambda in every spelling" do
     assert_equal "  def self.by(a, b = 2) = all.by(a, b)\n", ModelForms.class_text([line])
   end
   assert_equal "  def by(it) = (where(a: it))\n", ModelForms.scope_text(["scope :by, -> { where(a: it) }"])
-  assert_equal "  def every = (self)\n", ModelForms.scope_text(["scope :every, -> { }"])
+  assert_equal "  def every = (dup)\n", ModelForms.scope_text(["scope :every, -> { }"])
+  assert_equal "  def every = (dup)\n", ModelForms.scope_text(["scope :every, -> { self }"])
 end
 
 test "a scope's parameters are passed on by the class's method" do
@@ -45,21 +46,21 @@ end
 test "a scope over several lines, with a body that may be nil or returns" do
   lines = ["scope :by, ->(sort) do", "  case sort", "  when \"new\" then order(id: :desc)", "  when \"old\"",
            "    order(:id)", "  end", "end"]
-  assert_equal "  def by(sort) = ((case sort; when \"new\" then order(id: :desc); when \"old\"; order(:id); end) || self)\n",
+  assert_equal "  def by(sort) = ((case sort; when \"new\" then order(id: :desc); when \"old\"; order(:id); end) || dup)\n",
                ModelForms.scope_text(lines)
-  assert_equal "  def by(a) = ((where(a: a) if a) || self)\n", ModelForms.scope_text(["scope :by, ->(a) { where(a: a) if a }"])
-  assert_equal "  def one = ((limit(1).first) || self)\n", ModelForms.scope_text(["scope :one, -> { limit(1).first }"])
+  assert_equal "  def by(a) = ((where(a: a) if a) || dup)\n", ModelForms.scope_text(["scope :by, ->(a) { where(a: a) if a }"])
+  assert_equal "  def one = ((limit(1).first) || dup)\n", ModelForms.scope_text(["scope :one, -> { limit(1).first }"])
   assert_equal "  def by__scope(a, b: 1) = (return if a.nil?; where(a: a, b: b))\n" \
-               "  def by(a, b: 1) = by__scope(a, b: b) || self\n",
+               "  def by(a, b: 1) = by__scope(a, b: b) || dup\n",
                ModelForms.scope_text(["scope :by, lambda { |a, b: 1|", "  next if a.nil?", "", "  where(a: a, b: b)", "}"])
   assert_equal "  def by(a) = (where(a: a.map { |x| next 1 if x; 2 }))\n",
                ModelForms.scope_text(["scope :by, ->(a) { where(a: a.map { |x| next 1 if x; 2 }) }"])
 end
 
 test "a scope's body is written as it is, all and self included" do
-  [["where(a: 1).or(where(b: 2))", "((where(a: 1).or(where(b: 2))) || self)"], ["all", "(all)"],
+  [["where(a: 1).or(where(b: 2))", "((where(a: 1).or(where(b: 2))) || dup)"], ["all", "(all)"],
    ["merge(self)", "(merge(self))"], ["where(id: where(a: 1).select(:id))", "(where(id: where(a: 1).select(:id)))"],
-   ["x = where(a: 1); x.or(where(b: 2))", "((x = where(a: 1); x.or(where(b: 2))) || self)"]].each do |body, code|
+   ["x = where(a: 1); x.or(where(b: 2))", "((x = where(a: 1); x.or(where(b: 2))) || dup)"]].each do |body, code|
     assert_equal "  def top = #{code}\n", ModelForms.scope_text(["scope :top, -> { #{body} }"])
   end
 end

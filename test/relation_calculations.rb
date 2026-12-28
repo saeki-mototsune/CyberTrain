@@ -285,6 +285,13 @@ GROUPS = {
   ],
   "where after" => [-> { sorted(Book.group(:title).where(kind: :novel).count) }, '{"One"=>1, "Three"=>1}', 1],
   "merge" => [-> { sorted(Book.group(:kind).merge(Book.where(sold: true)).count) }, '{"novel"=>2}', 1],
+  "merge of a Hash" => [-> { sorted(Book.group(:kind).merge(where: { sold: true }).count) }, '{"novel"=>2}', 1],
+  "merge of a Hash with an order" => [-> { shown(Book.group(:title).merge(order: { title: :desc }, limit: 1).count) }, '{"Two"=>1}', 1],
+  "not" => [-> { sorted(Book.group(:title).not(title: "One").count) }, '{"Three"=>1, "Two"=>1}', 1],
+  "rewhere" => [-> { sorted(Book.where(title: "One").group(:title).rewhere(title: "Two").count) }, '{"Two"=>1}', 1],
+  "unscope" => [-> { sorted(Book.where(title: "One").group(:title).unscope(:where).count) }, '{"One"=>2, "Three"=>1, "Two"=>1}', 1],
+  "offset" => [-> { shown(Book.group(:title).order(:title).limit(1).offset(2).count) }, '{"Two"=>1}', 1],
+  "left_joins" => [-> { sorted(Book.group(:title).left_joins(:reviews).count("reviews.id")) }, '{"One"=>2, "Three"=>0, "Two"=>1}', 1],
   "a scope" => [-> { sorted(Book.on_sale.group(:kind).count) }, '{"novel"=>2}', 1],
   "a class method" => [-> { sorted(Book.per_kind) }, '{"essay"=>1, "novel"=>2, nil=>1}', 1],
   "an association's" => [-> { sorted(Author.find(1).books.group(:kind).count) }, '{"essay"=>1, "novel"=>1}', 2],
@@ -385,6 +392,11 @@ REFUSED = {
   "includes" => [-> { Book.includes(:reviews).pluck(:id) },
                  "pluck after includes(:reviews) is not supported: Rails joins the association then, and a record comes once " \
                  "for each row of it; write unscope(:includes) for each record once, or eager_load for the join"],
+  "a group after includes" => [-> { Book.includes(:reviews).group(:title).sum(:pages) },
+                               "sum after includes(:reviews) is not supported: Rails joins the association then, and a record " \
+                               "comes once for each row of it; write unscope(:includes) for each record once, or eager_load for the join"],
+  "a merge of nothing known" => [-> { Book.group(:kind).merge(nope: 1) }, "merge: \"nope\" is no part of a query (where, order, limit, offset, select, distinct, joins, " \
+                               "left_outer_joins, includes, preload, eager_load, unscope, lock); for conditions write merge(where: { ... })"],
   "nested includes" => [-> { Book.includes(author: :books).sum(:pages) },
                         "sum after includes(:author) is not supported: Rails joins the association then, and a record comes once " \
                         "for each row of it; write unscope(:includes) for each record once, or eager_load for the join"],
@@ -433,6 +445,7 @@ NO_LISTS = {
   "last" => -> { Book.group(:kind).last }, "find_by" => -> { Book.group(:kind).find_by(id: 1) },
   "to_sql" => -> { Book.group(:kind).to_sql }, "update_all" => -> { Book.group(:kind).update_all(pages: 1) },
   "delete_all" => -> { Book.group(:kind).delete_all },
+  "to_json" => -> { Book.group(:kind).to_json }, "as_json" => -> { Book.group(:kind).as_json },
   "or" => -> { Book.group(:kind).or(Book.group(:kind)) },
   "empty?" => -> { Book.group(:kind).empty? }, "find_each" => -> { Book.group(:kind).find_each { |book| book } },
   "count with a block" => -> { Book.group(:kind).count { |book| book } },

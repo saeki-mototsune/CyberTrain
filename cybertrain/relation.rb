@@ -1030,13 +1030,18 @@ module Cybertrain
 
     # a.or(b): one WHERE term `((a) OR (b))`, a's binds then b's. The two
     # relations must agree on order, limit, offset and distinct (as Rails
-    # requires them to be structurally compatible); a side with no
+    # requires them to be structurally compatible), and the other may join
+    # nothing that this one does not; a side with no
     # conditions matches every row, so the result has none. A `none` side
     # contributes its `1 = 0`.
     def merge_or(other)
       raise ArgumentError, "or: a relation with having cannot be combined" if @having != ""
       unless relation_shape == other.relation_shape
         raise ArgumentError, "or: the relations differ in order, limit, offset or distinct"
+      end
+      # Its conditions would be asked of rows that its joins had left out.
+      unless other.join_fragments.empty? || other.join_fragments == @joins
+        raise ArgumentError, "or: the relation given joins what this one does not; write the same joins on both"
       end
 
       mine = condition_sql
@@ -1609,6 +1614,14 @@ module Cybertrain
       Cybertrain::DB.with { |c| c.execute_models(text, values, name) }
     end
 
+    # The rows of a SELECT of columns, with the locking clause as above.
+    def locked_cells__sql(sql, values, name)
+      return Relation.select_rows(sql, values, name) if @lock == ""
+
+      text = sql + Cybertrain::DB::Dialect.relation_lock(@lock)
+      Cybertrain::DB.with { |c| c.execute(text, values, name) }
+    end
+
     # Counts the rows the relation would return: with a limit or offset the
     # count runs over the windowed subquery (Post.limit(2).count is 2).
     # Of a column (`count(:body)`, `count("comments.id")` with a join) it
@@ -1702,7 +1715,7 @@ module Cybertrain
       # skip past every match: probe whole rows, as page does.
       probe = @distinct || repeats_records__order? ? "#{OWN}*" : "1 AS one"
       sql = select_sql(probe, "", 1, @offset)
-      found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
+      found = locked_cells__sql(sql, @binds, statement_name__sql("Exists?"))
       !found.empty?
     end
 
@@ -2179,7 +2192,7 @@ module Cybertrain
       id = OWN + Relation.quote_ident("id")
       columns = "#{id} AS v"
       sql = select_sql(columns, order_or_id, @limit, @offset)
-      found = Relation.select_rows(sql, binds, statement_name__sql("Ids"))
+      found = locked_cells__sql(sql, binds, statement_name__sql("Ids"))
       out = Array.new(0) { 0 }
       i = 0
       while i < found.size

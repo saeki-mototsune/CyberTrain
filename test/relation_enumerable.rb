@@ -139,6 +139,21 @@ FILM_CALLS = {
   "entries" => -> { ids_of(Film.all.entries) },
   "to_ary" => -> { "#{ids_of([Film.find(2)] + Film.limit(1))}, #{ids_of([*Film.limit(2)])}, #{ids_of([Film.limit(2)].flatten)}" },
   "records" => -> { ids_of(Film.all.records) },
+  "to_set" => lambda {
+    set = Film.joins(:critiques).to_set
+    "#{set.size} #{set.include?(Film.find(2))}"
+  },
+  "join" => -> { "#{Film.none.join(", ").inspect} #{Film.limit(2).join("|").split("|").size}" },
+  "cycle" => lambda {
+    out = Array.new(0) { "" }
+    Film.limit(2).cycle(2) { |f| out << f.title }
+    out.join(" ")
+  },
+  "==" => lambda {
+    first = Film.where(id: [1, 2]).order(:id)
+    same = [first == Film.limit(2), first == [Film.find(1), Film.find(2)], first == Film.all, first == [Film.find(1)]]
+    "#{same.join(" ")} #{first == first} #{first != Film.limit(2)}"
+  },
   "tally" => -> { Film.joins(:critiques).tally.map { |f, count| "#{f.id}: #{count}" }.join(", ") },
   "compact" => -> { ids_of(Film.all.compact) },
   "compact_blank" => -> { ids_of(Film.all.compact_blank) },
@@ -168,7 +183,9 @@ FILM_ANSWERS = {
   "drop" => "4", "sample" => "Beta 3 nil", "shuffle" => "1 2 3 4", "reverse" => "4 3 2 1",
   "rotate" => "2 3 4 1, 4 1 2 3", "+" => "2 1, 2 3", "-" => "1 3, 1 2 4", "&" => "2", "|" => "2 1 3 4",
   "including" => "2 3 1", "intersect?" => "true false", "zip" => "14 23 32 41, 17 2nil, 135 246", "entries" => "1 2 3 4",
-  "to_ary" => "2 1, 1 2, 1 2", "records" => "1 2 3 4", "tally" => "1: 2, 2: 1",
+  "to_ary" => "2 1, 1 2, 1 2", "records" => "1 2 3 4",
+  "to_set" => "2 true", "join" => "\"\" 2", "cycle" => "Alpha Beta Alpha Beta",
+  "==" => "true true false false true false", "tally" => "1: 2, 2: 1",
   "compact" => "1 2 3 4", "compact_blank" => "1 2 3 4", "length" => "4 2", "include?" => "true false",
   "member?" => "true false", "exclude?" => "false true", "blank?" => "false true", "present?" => "true false",
   "presence" => "true 2", "as_json" => "[{\"id\":1,\"title\":\"Alpha\"},{\"id\":2,\"title\":\"Beta\"}]",
@@ -177,7 +194,7 @@ FILM_ANSWERS = {
 
 test "each method of relation/records.rb answers what Rails' relation does" do
   source = File.read("cybertrain/relation/records.rb")
-  names = source.scan(/^    def ([^\s(=]+)/).flatten - ["to_a"] + %w[count sum]
+  names = source.scan(/^    def (==|[^\s(=]+)/).flatten - ["to_a"] + %w[count sum]
   assert_equal names.sort, FILM_CALLS.keys.sort
   FILM_CALLS.each { |name, call| assert_equal "#{name}: #{FILM_ANSWERS[name]}", "#{name}: #{call.call}" }
 end
@@ -324,6 +341,30 @@ test "a scope or a class method that ends in select answers a relation" do
   assert_equal "ALPHA", Film.light.map { |f| f.title.upcase }.first
   assert_raises("Cybertrain::RecordNotFound") { Film.light.find(99) }
   assert_raises("Cybertrain::MissingAttributeError") { Film.light.find(1).year }
+end
+
+test "a second to_a asks again, as nothing is kept; == compares the records" do
+  films = Film.where(year: 2002)
+  before = statements
+  assert_equal ["2 4", "2 4"], [ids_of(films.to_a), ids_of(films.to_a)]
+  assert_equal 2, statements - before
+  Film.create!(title: "Later", year: 2002)
+  assert_equal 3, films.to_a.size
+  assert Film.where(title: "Later") == [Film.find_by!(title: "Later")]
+  Film.where(title: "Later").delete_all
+  assert !(films == nil) && !(films == "2 4") && !(films == Film.find(2))
+  loaded = Studio.where(id: 1).includes(:films).first!.films
+  before = statements
+  assert loaded == loaded.to_a
+  assert_equal 0, statements - before
+end
+
+test "a scope that answers nil is another relation, which a page does not cut" do
+  films = Film.order(:id)
+  same = films.light_of(nil)
+  assert !same.equal?(films)
+  same.page(1, per: 1)
+  assert_equal [4, 1], [films.count, same.count]
 end
 
 test "include? asks by the id, once" do

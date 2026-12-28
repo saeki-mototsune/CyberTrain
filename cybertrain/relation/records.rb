@@ -50,6 +50,7 @@ module Cybertrain
     def each_cons(count, &blk) = to_a.each_cons(count, &blk)
     def chunk_while(&blk) = to_a.chunk_while(&blk)
     def slice_when(&blk) = to_a.slice_when(&blk)
+    def cycle(count = nil, &blk) = to_a.cycle(count, &blk)
 
     # The place of the record, or of the first the block is true for.
     def index(record = nil, &blk) = blk.nil? ? to_a.index(record) : to_a.index(&blk)
@@ -134,11 +135,23 @@ module Cybertrain
       nil
     end
 
+    # Whether the other, a relation or an Array, has the same records in the
+    # same order. As a Hash's key a relation is itself alone.
+    def ==(other)
+      case other
+      when Relation then equal?(other) || to_a == other.to_a
+      when Array then to_a == other
+      else false
+      end
+    end
+
     # --- as a list ------------------------------------------------------------
 
     def entries = to_a
     def to_ary = to_a
     def records = to_a
+    def to_set = to_a.to_set
+    def join(separator = "") = to_a.join(separator)
     def tally = to_a.tally
     def compact = to_a
     def compact_blank = to_a

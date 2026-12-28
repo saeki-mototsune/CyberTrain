@@ -568,17 +568,18 @@ module Cybertrain
       # `def recent = (order(created_at: :desc))`: the scope's parameters and
       # body; the body runs with the relation as receiver. The parentheses
       # keep a body holding `;`, `and` or `or` inside the endless method. A
-      # body that may answer nil leaves the relation as it is, and one with a
-      # `return` is a method of its own for that.
+      # body that may answer nil gives the relation's copy, which `page` may
+      # change, and one with a `return` is a method of its own for that.
       def self.scope_relation_method(scope)
         params = scope.params == "" ? "" : "(#{scope.params})"
-        return "  def #{scope.name}#{params} = (#{scope.body})\n" unless scope.scope_optional?
-        return "  def #{scope.name}#{params} = ((#{scope.body}) || self)\n" unless scope.scope_returns?
+        body = scope.body == "self" ? "dup" : scope.body
+        return "  def #{scope.name}#{params} = (#{body})\n" unless scope.scope_optional?
+        return "  def #{scope.name}#{params} = ((#{scope.body}) || dup)\n" unless scope.scope_returns?
 
         inner = "#{scope.name.delete_suffix("?").delete_suffix("!")}__scope"
         args = scope.scope_args == "" ? "" : "(#{scope.scope_args})"
         "  def #{inner}#{params} = (#{scope.body})\n" \
-          "  def #{scope.name}#{params} = #{inner}#{args} || self\n"
+          "  def #{scope.name}#{params} = #{inner}#{args} || dup\n"
       end
 
       # `def self.min_views(n) = all.min_views(n)`: the parameters, and what

@@ -139,6 +139,19 @@ test "several queries from one relation, and one kept in a variable step by step
   assert_equal [2, 4], ids_of(newest.merge(newest).reorder(:id))
 end
 
+test "or takes no relation that joins what this one does not" do
+  films = Film.where(year: 2002)
+  joined = Film.joins(:critiques)
+  text = "or: the relation given joins what this one does not; write the same joins on both"
+  assert_equal text, assert_raises("ArgumentError") { films.or(joined) }
+  assert_equal text, assert_raises("ArgumentError") { films.or(Film.left_joins(:critiques).where(year: 2001)) }
+  assert_equal text, assert_raises("ArgumentError") { joined.or(Film.joins(:critiques, :studio)) }
+  assert_equal text, assert_raises("ArgumentError") { films.or(Film.where.missing(:critiques)) }
+  # As in Rails, the joins of the first count for both.
+  assert_equal [1, 1, 2], joined.or(films).order(:id).ids
+  assert_equal [1, 1, 2], joined.where(year: 2001).or(joined.where(year: 2002)).order(:id).ids
+end
+
 test "many values and conditions: each relation has its own binds" do
   base = Film.where(id: [1, 2, 3])
   left = base.where(title: "Alpha")

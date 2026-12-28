@@ -9,4 +9,4 @@ ok   what is no column, and what has no answer, raises by name
 ok   a grouped relation is no list of records
 ok   the loads of records go before group
 ok   several columns in one Arel.sql
-11 tests, 327 assertions, 0 failures
+11 tests, 342 assertions, 0 failures
