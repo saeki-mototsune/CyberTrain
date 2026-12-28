@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BO so far; the
-next is BP) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BQ so far; the
+next is BR) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -227,6 +227,8 @@ States:
 | BM | constraint |  | settled: by design since matz/spinel#18235 (tools/spin_e2e.sh, `testedit`), in 2026.12.26.20500. A plain `spin build` or `spin run` compiles again after a build with flags of its own, such as `-- --incremental`; before, it took that binary as up to date. The development loops make the record of an incremental build read as the plain one's (`SpinStamp`, cybertrain/spin_stamp.rb; test/spin_stamp.rb) |  |
 | BN | bug | 133 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. No workaround: no file of cybertrain/ opens `class Array` |  |
 | BO | bug | 134 | open: run on 2026.12.26.20500 (2026-12-27); upstream not searched. `ActiveRecord::Base` and ApplicationRecord are classes, not aliases of Cybertrain::Model (cybertrain/active_record.rb, generator/model_bases.rb) |  |
+| BP | constraint | 135 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. A relation has no `lazy`: `posts.to_a.lazy.map { }.first(3)`, in one expression, compiles (cybertrain/relation/records.rb) |  |
+| BQ | bug | 136 | open: run on 2026.12.26.20500 (2026-12-28); upstream not searched. TypedRelation#select has a `return same_relation` that is never taken, from which the type is known (cybertrain/relation/typed.rb) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -563,6 +565,8 @@ closed as "Item register" defines it; a pass does not close an item.
 | BL | Half fixed: `--file-prefix-map` leaves the build machine's directory in the load path and in the two tables of a computed require, by which the program looks files up at run time. `cybertrain build --static` rewrites them in the C (cybertrain/cli/static_build.rb, rule 132). |
 | BN | An object of an Array held by a module's instance variable loses its class when the program opens `class Array`. |
 | BO | `class Post < Alias`, for a class opened before below the superclass's own name, raises TypeError. |
+| BP | A method cannot answer `array.lazy`: the program is refused. |
+| BQ | `find(id)` of a value that is an Array or an object with a `find` of its own calls Enumerable's for the object. |
 
 **Passes (run), workaround still in place.**
 
@@ -806,8 +810,9 @@ no fix that names it.
 - **BL** (rule 132): the text of a `warn` is mapped (matz/spinel#18730); the
   load path and the tables of a computed require are not, and nothing is
   asked for them: the program looks files up by them.
-- **BN** (rule 133) and **BO** (rule 134): found on 2026-12-27, reduced, not
-  yet searched for or reported upstream.
+- **BN** (rule 133) and **BO** (rule 134), found on 2026-12-27, **BP**
+  (rule 135) and **BQ** (rule 136), found on 2026-12-28: reduced, not yet
+  searched for or reported upstream.
 
 ### 3. No upstream outcome found, not reduced or not confirmed
 
@@ -1224,6 +1229,8 @@ this inventory", for the evidence needed to change a status.
 | 132 | Item BL: the text of a `warn` is mapped (matz/spinel#18730); the load path and the computed requires are not, and `cybertrain build --static` rewrites them. |
 | 133 | Item BN: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bn_array_opened.rb raises NoMethodError. |
 | 134 | Item BO: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bo_superclass_by_alias.rb raises TypeError. |
+| 135 | Item BP: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bp_lazy_out_of_a_method.rb is refused. |
+| 136 | Item BQ: differs (run on 2026.12.26.20500): rechecks/2026.12.26.20500/bq_find_of_a_late_receiver.rb prints an Enumerator. |
 
 ### Run on 2026-12-22
 
@@ -4316,3 +4323,66 @@ places, or no superclass in the second, it prints `hello`.
   model's file has (rule 134, docs/design.md D267).
 - What would help: the check comparing the classes, not the names.
 - Program: spikes/rechecks/2026.12.26.20500/bo_superclass_by_alias.rb.
+
+### BP. A lazy enumerator cannot leave the method that makes it
+
+```ruby
+class List
+  def to_a = [1, 2, 3]
+  def each_lazily = to_a.lazy
+end
+
+puts List.new.each_lazily.map { |x| x.to_s }.first(1).inspect
+```
+
+CRuby prints `["1"]`; Spinel refuses the program: "unsupported a lazy chain
+held in an instance, class or global variable or a constant (an
+Enumerator::Lazy is fused into the call that forces it; keep the chain in a
+local or force it where it is built)". `List.new.to_a.lazy.map { |x| x.to_s
+}.first(1)`, one expression, prints `["1"]`.
+
+- What CyberTrain does with it: a relation answers Enumerable's methods by
+  handing its block to the Array's (rule 135, docs/design.md D137), and
+  `lazy` is not among them.
+- What would help: the enumerator as a value, as `each_with_index` without a
+  block is one.
+- Program: spikes/rechecks/2026.12.26.20500/bp_lazy_out_of_a_method.rb.
+
+### BQ. `find` of an object that may also be an Array is Enumerable's
+
+```ruby
+module Finders
+  def each(&blk) = [1, 2].each(&blk)
+  def find(id) = "found #{id}"
+  def copy = dup
+
+  def some(all)
+    return [1, 2] if all
+
+    rel = copy
+    rel
+  end
+end
+
+class List
+  include Finders
+end
+
+puts List.new.some(false).find(2)
+```
+
+CRuby prints `found 2`; the compiled program prints an Enumerator, what
+Enumerable#find answers without a block. The C calls that method with no test
+for the classes that define `find`; when `some` ends in `copy`, `dup` or
+`self`, or has one more `return List.new`, the test is there. `detect` does
+the same; `first`, `take`, `count`, `min`, `drop` and `include?` do not. A
+class method that answers the object (`def self.all = List.new`), given to a
+method that is given an Array elsewhere, shows it too.
+
+- What CyberTrain does with it: a relation's `select` answers a relation or an
+  Array, and has a `return same_relation` that is never taken (rule 136). An
+  application whose own method answers a relation or an Array writes
+  `find_by(id: id)`.
+- What would help: the test for the classes that define the method, whenever
+  the receiver is boxed.
+- Program: spikes/rechecks/2026.12.26.20500/bq_find_of_a_late_receiver.rb.

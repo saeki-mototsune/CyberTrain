@@ -61,6 +61,8 @@ none of them.
 | `2026.12.22.1/bl_prefix_map_gaps.rb`, `2026.12.22.1/bl_prefix_map_part.rb` | BL | 132 | BL is closed |
 | `2026.12.26.20500/bn_array_opened.rb` | BN | 133 | BN is closed |
 | `2026.12.26.20500/bo_superclass_by_alias.rb` | BO | 134 | BO is closed |
+| `2026.12.26.20500/bp_lazy_out_of_a_method.rb` | BP | 135 | BP is closed |
+| `2026.12.26.20500/bq_find_of_a_late_receiver.rb` | BQ | 136 | BQ is closed |
 
 ## The first four programs, 2026-11-11
 

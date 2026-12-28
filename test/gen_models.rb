@@ -2037,7 +2037,7 @@ test "select (issue #358): the relation's select, load_record marking left-out c
     "attribute_written!(name)"
   ])
   assert_lines(TYPED_RELATION, [
-    "def select(*names) = (rel = chained__copy; rel.set_select(names); rel)",
+    "def select(*names, &blk)", "rel.set_select(names)",
     "def select(...) = all.select(...)",
     "missing = missing_columns(record_column_names)",
     "out << load_record(found[i], missing)",
@@ -2129,7 +2129,8 @@ test "the model class delegates every DELEGATED query method to all, and has cre
                   left_outer_joins left_joins
                   destroy_by find_sole_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
                   first_or_create! first_or_initialize first! last! second third take take! sole touch_all
-                  find_in_batches in_batches], names
+                  find_in_batches in_batches second! third! fourth fourth! fifth fifth! forty_two forty_two!
+                  second_to_last second_to_last! third_to_last third_to_last! one? sum], names
   assert_lines(flag, ["extend Cybertrain::RelationDelegation", "def self.all = FlagRelation.new(\"flags\")",
                       "include Cybertrain::TypedRecord", "extend Cybertrain::TypedRecord::ClassMethods"])
   assert_lines(TYPED_RELATION, ["def having_sql(s, b = []) = (rel = chained__copy; rel.set_having_sql(s, b); rel)"])
@@ -3050,6 +3051,16 @@ test "every class delegation and generated Relation method is a name a scope may
   end
 end
 
+test "a scope may not take a name a relation has as a list, and a class method may" do
+  %w[filter group_by include? sample].each do |name|
+    assert Cybertrain::Gen::ModelScan.reserved_scope_name?(name)
+    refute Cybertrain::Gen::ModelScan.class_and_relation?(name)
+  end
+  assert_equal "app/models/post.rb:3: scope :filter clashes with the method filter of the model's Relation " \
+               "or class (a scope is generated as both); rename the scope",
+               scope_error("scope :filter, -> { limit(1) }")
+end
+
 SCOPE_AS_CODE_SOURCE = <<~'RUBY'
   class Post
     scope :recent, -> { order(created_at: :desc) }
@@ -3470,7 +3481,8 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
     end
   RUBY
   assert_includes TYPED_RELATION, indent_typed(<<~'RUBY')
-    def first
+    def first(count = nil)
+      return first_records__find(count) unless count.nil?
       if records_preloaded?
         return nil if @preloaded.empty?
 

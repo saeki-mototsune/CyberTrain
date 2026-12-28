@@ -642,8 +642,25 @@ module Cybertrain
         column_name__alias own_column__alias alias_attribute attr_readonly
         add_eager_load__copy add_includes__copy chained__copy initialize_copy joined_binds__copy no_owners__assoc
         own_joins__copy own_terms__copy share_terms__copy
+        second! third! fourth fourth! fifth fifth! forty_two forty_two! second_to_last second_to_last!
+        third_to_last third_to_last! one? sum cut__find? nth_from_last__find first_records__find
+        last_records__find in_order__find
         hash inspect to_s then raise fail
       ]
+
+      # What reads a relation as a list of its records, the methods of
+      # cybertrain/relation/records.rb that RESERVED_SCOPE_NAMES does not
+      # have: a scope may not take these either, as in Rails. The model class
+      # does not answer them, so a class method may (`def self.filter`).
+      # script/check-reserved-names compares the list with that file.
+      LIST_NAMES = %w[
+        all? as_json blank? chunk_while collect collect_concat compact compact_blank detect drop
+        drop_while each_cons each_entry each_slice each_with_object entries exclude? filter filter_map
+        find_all find_index flat_map group_by in_groups_of include? including index index_by index_with
+        inject intersect? length max max_by member? min min_by minmax minmax_by partition presence
+        present? records reduce reject reverse reverse_each rindex rotate sample shuffle slice
+        slice_when sort sort_by take_while tally to_ary to_h to_json uniq zip
+      ].freeze
 
       # The macros of Cybertrain::Model gen reads; most do nothing at run
       # time, so one the scan passed over would be lost without a word.
@@ -701,9 +718,14 @@ module Cybertrain
         "validates_with" => "validates_with NameValidator"
       }.freeze
 
-      # Whether a scope may not be called `name`: RESERVED_SCOPE_NAMES, an
-      # Object method (Ident::SHADOWING_COLUMN_NAMES) or a Ruby keyword.
-      def self.reserved_scope_name?(name)
+      # Whether a scope may not be called `name`: a name of class_and_relation?
+      # or one a relation has as a list (LIST_NAMES).
+      def self.reserved_scope_name?(name) = LIST_NAMES.include?(name) || class_and_relation?(name)
+
+      # Whether the class and the relation of every model have `name`, or no
+      # method may: RESERVED_SCOPE_NAMES, an Object method
+      # (Ident::SHADOWING_COLUMN_NAMES) or a Ruby keyword.
+      def self.class_and_relation?(name)
         RESERVED_SCOPE_NAMES.include?(name) || Ident.shadowing_column?(name) || Ident.keyword?(name)
       end
 

@@ -249,7 +249,8 @@ synchronization or repeat side effects just to work around inference.
 The rules are numbered in the order they were found. By topic:
 
 - Dynamic dispatch and blocks: 1, 2, 6, 26, 30, 31, 40, 42, 67, 68, 69, 77, 82, 88,
-  90, 92, 93, 95, 97, 103, 111, 113
+  90, 92, 93, 95, 97, 103, 111, 113, 135,
+  136
 - A method name shared by unrelated classes, or with a builtin: 10, 34, 41,
   43, 51, 62, 66 (second paragraph), 87, 105, 106, 121
 - Typing of ivars, locals, containers and return values: 3, 4, 5, 7, 9, 11,
@@ -2578,6 +2579,30 @@ decision, and 77 explicitly retires a workaround.
      `ActiveRecord::Base` are classes and not aliases (docs/design.md
      D267).
      Kept until docs/spinel-feedback.md BO is closed.
+
+135. A method that hands its own block on (`def map(&blk) = to_a.map(&blk)`)
+     is typed at each call: the block's parameter is the item, the answer
+     is what the block gives, `break` and `return` leave as in Ruby, and
+     without a block the enumerator comes out. So a class that is a list of
+     something forwards to its Array and writes no loop of its own. Two
+     things do not cross the method: the enumerator of `lazy` (the program
+     is refused; found 2026-12-28,
+     rechecks/2026.12.26.20500/bp_lazy_out_of_a_method.rb), and `to_set`,
+     which works but compiles Ruby's Set into the program though nothing
+     calls the method. Such a method is best a base class's when its
+     answer does not depend on the subclass: a module's is compiled once
+     for each class that includes it (rule 5).
+     Kept until docs/spinel-feedback.md BP is closed.
+
+136. `find(id)` of a value that may be an Array or an object with a `find`
+     of its own can be compiled as Enumerable's, which answers an
+     Enumerator: when the method that gives the value takes the object from
+     a local variable whose type is found late (`rel = chained__copy; ...;
+     rel`). One `return` of a plain `X.new` in that method, never taken,
+     is enough for the class to be known: TypedRelation#select has it
+     (found 2026-12-28;
+     rechecks/2026.12.26.20500/bq_find_of_a_late_receiver.rb).
+     Kept until docs/spinel-feedback.md BQ is closed.
 
 ## Historical measurements (not performance budgets)
 

@@ -63,6 +63,14 @@ MORE = {
 CALLS = CHAINS.to_h { |name| [name, ->(rel) { chained(rel, name) }] }.merge(MORE).freeze
 
 READS = {
+  "first" => ->(rel) { [rel.first, rel.first(2)] }, "last" => ->(rel) { [rel.last, rel.last(2)] },
+  "include?" => ->(rel) { rel.include?(Film.find(1)) },
+  "second!" => ->(rel) { rel.second! }, "third!" => ->(rel) { rel.third! },
+  "fourth" => ->(rel) { rel.fourth }, "fourth!" => ->(rel) { rel.fourth! },
+  "fifth" => ->(rel) { rel.fifth }, "fifth!" => ->(rel) { rel.fifth! },
+  "forty_two" => ->(rel) { rel.forty_two }, "forty_two!" => ->(rel) { rel.forty_two! },
+  "second_to_last" => ->(rel) { rel.second_to_last }, "second_to_last!" => ->(rel) { rel.second_to_last! },
+  "third_to_last" => ->(rel) { rel.third_to_last }, "third_to_last!" => ->(rel) { rel.third_to_last! },
   "find" => ->(rel) { rel.find(1) }, "take" => ->(rel) { rel.take(2) }, "take!" => ->(rel) { rel.take! },
   "first!" => ->(rel) { rel.first! }, "last!" => ->(rel) { rel.last! }, "second" => ->(rel) { rel.second },
   "third" => ->(rel) { rel.third }, "sole" => ->(rel) { rel.sole }, "find_sole_by" => ->(rel) { rel.find_sole_by(id: 1) },

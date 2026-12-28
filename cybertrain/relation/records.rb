@@ -1,0 +1,171 @@
+# Cybertrain::Relation, continued: what a relation answers as a list of
+# its records, Enumerable's and Array's methods (`posts.map { }`,
+# `posts.group_by(&:author_id)`, `posts[0]`). Required at the end of
+# cybertrain/relation.rb, after relation/finders.rb.
+module Cybertrain
+  # Each reads the records as `to_a` does, so it queries, or takes the
+  # preloaded ones, and gives them to the Array's method of the same name:
+  # docs/design.md D137. None answers a relation, so they are the base
+  # class's and compiled once, not once for each model; what answers one, or
+  # asks a query of its own, is TypedRelation's.
+  #
+  # `to_a.map(&blk)` and not a loop of its own: Spinel then types the block
+  # and its answer at each call (spikes/NOTES.md rule 135). A method that no
+  # application calls is not compiled.
+  class Relation
+    # The records: TypedRelation#to_a, which every generated Relation has.
+    def to_a = raise(NotImplementedError, "#{self.class} has no records: cybertrain gen writes the relations")
+
+    # --- with a block for each record ---------------------------------------
+
+    def map(&blk) = to_a.map(&blk)
+    def collect(&blk) = to_a.map(&blk)
+    def flat_map(&blk) = to_a.flat_map(&blk)
+    def collect_concat(&blk) = to_a.flat_map(&blk)
+    def filter_map(&blk) = to_a.filter_map(&blk)
+    def filter(&blk) = to_a.select(&blk)
+    def find_all(&blk) = to_a.select(&blk)
+    def reject(&blk) = to_a.reject(&blk)
+    def partition(&blk) = to_a.partition(&blk)
+    def group_by(&blk) = to_a.group_by(&blk)
+    def sort_by(&blk) = to_a.sort_by(&blk)
+    def sort(&blk) = to_a.sort(&blk)
+    def min_by(&blk) = to_a.min_by(&blk)
+    def max_by(&blk) = to_a.max_by(&blk)
+    def min(&blk) = to_a.min(&blk)
+    def max(&blk) = to_a.max(&blk)
+    def minmax(&blk) = to_a.minmax(&blk)
+    def minmax_by(&blk) = to_a.minmax_by(&blk)
+    def detect(&blk) = to_a.detect(&blk)
+    def take_while(&blk) = to_a.take_while(&blk)
+    def drop_while(&blk) = to_a.drop_while(&blk)
+    def all?(&blk) = to_a.all?(&blk)
+    def uniq(&blk) = to_a.uniq(&blk)
+    def to_h(&blk) = to_a.to_h(&blk)
+    def each_with_index(&blk) = to_a.each_with_index(&blk)
+    def each_with_object(memo, &blk) = to_a.each_with_object(memo, &blk)
+    def each_entry(&blk) = to_a.each(&blk)
+    def reverse_each(&blk) = to_a.reverse_each(&blk)
+    def each_slice(count, &blk) = to_a.each_slice(count, &blk)
+    def each_cons(count, &blk) = to_a.each_cons(count, &blk)
+    def chunk_while(&blk) = to_a.chunk_while(&blk)
+    def slice_when(&blk) = to_a.slice_when(&blk)
+
+    # The place of the record, or of the first the block is true for.
+    def index(record = nil, &blk) = blk.nil? ? to_a.index(record) : to_a.index(&blk)
+    def find_index(record = nil, &blk) = blk.nil? ? to_a.index(record) : to_a.index(&blk)
+    def rindex(record = nil, &blk) = blk.nil? ? to_a.rindex(record) : to_a.rindex(&blk)
+
+    # `inject(0) { |sum, post| }`; without a first value the first record is
+    # it, as Ruby has it.
+    def inject(*first, &blk)
+      return to_a.inject(&blk) if first.empty?
+
+      to_a.inject(first[0], &blk)
+    end
+
+    def reduce(*first, &blk) = inject(*first, &blk)
+
+    # `sum { |post| post.views }`, in Ruby.
+    def sum(first = 0, &blk)
+      if blk.nil?
+        raise ArgumentError, "sum takes a block; the sum of a column in SQL is sum_int(:views) or sum_float(:price)"
+      end
+
+      to_a.map(&blk).sum(first)
+    end
+
+    # ActiveSupport's: a Hash of the records by what the block says of each,
+    # the last one where two agree.
+    def index_by(&blk)
+      out = {}
+      to_a.each { |rec| out[blk.call(rec)] = rec }
+      out
+    end
+
+    # ActiveSupport's: a Hash from each record to what the block says of it.
+    def index_with(&blk)
+      out = {}
+      to_a.each { |rec| out[rec] = blk.call(rec) }
+      out
+    end
+
+    # ActiveSupport's: Arrays of `count` records, the last filled up with
+    # `fill_with`, or left short for false; a block gets each.
+    def in_groups_of(count, fill_with = nil, &blk)
+      raise ArgumentError, "in_groups_of: the count must be positive" if count < 1
+
+      out = []
+      to_a.each_slice(count) do |found|
+        group = []
+        found.each { |rec| group << rec }
+        group << fill_with while fill_with != false && group.size < count
+        out << group
+      end
+      out.each(&blk) unless blk.nil?
+      out
+    end
+
+    # --- one record or some of them -----------------------------------------
+
+    # `posts[0]`, `posts[-1]`, `posts[0, 5]`, `posts[1..3]`.
+    def [](at, count = nil) = count.nil? ? to_a[at] : to_a[at, count]
+    def slice(at, count = nil) = count.nil? ? to_a[at] : to_a[at, count]
+    def drop(count) = to_a.drop(count)
+    def sample(count = nil) = count.nil? ? to_a.sample : to_a.sample(count)
+    def shuffle = to_a.shuffle
+    def reverse = to_a.reverse
+    def rotate(count = 1) = to_a.rotate(count)
+
+    # --- with other lists -----------------------------------------------------
+
+    def +(other) = to_a + other.to_a
+    def -(other) = to_a - other.to_a
+    def &(other) = to_a & other.to_a
+    def |(other) = to_a | other.to_a
+    def including(*others) = to_a + others.flatten
+    def intersect?(other) = !(to_a & other.to_a).empty?
+    def zip(other) = to_a.zip(other.to_a)
+
+    # --- as a list ------------------------------------------------------------
+
+    def entries = to_a
+    def to_ary = to_a
+    def records = to_a
+    def tally = to_a.tally
+    def compact = to_a
+    def compact_blank = to_a
+
+    # Each record's as_json, with its options.
+    def as_json(only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES, methods: Model::NO_JSON_NAMES,
+                include: Model::NO_JSON_NAMES)
+      to_a.map { |rec| rec.as_json(only: only, except: except, methods: methods, include: include) }
+    end
+
+    def to_json(only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES, methods: Model::NO_JSON_NAMES,
+                include: Model::NO_JSON_NAMES)
+      JSON.generate(as_json(only: only, except: except, methods: methods, include: include))
+    end
+  end
+
+  module TypedRelation
+    def length = size
+
+    # Whether the record is one of these: asked by its id, unless the
+    # records are loaded or the relation picks some of its rows.
+    def include?(record)
+      return false unless record.is_a?(Cybertrain::Model)
+      return to_a.include?(record) if records_preloaded? || cut__find?
+      return false if record.id == 0 || record.class.table_name != @table
+
+      where(id: record.id).row_found__sql?
+    end
+
+    def member?(record) = include?(record)
+    def exclude?(record) = !include?(record)
+
+    def blank? = empty?
+    def present? = !empty?
+    def presence = empty? ? nil : self
+  end
+end

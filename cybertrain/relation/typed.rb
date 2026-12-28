@@ -120,8 +120,22 @@ module Cybertrain
     def associated(*names) = (rel = chained__copy; rel.add_presence_joins(names, false); rel)
     def none = (rel = chained__copy; rel.set_none; rel)
     def having_sql(s, b = []) = (rel = chained__copy; rel.set_having_sql(s, b); rel)
-    # The records load these columns and id (issue #358, D122).
-    def select(*names) = (rel = chained__copy; rel.set_select(names); rel)
+    # The records load these columns and id (issue #358, D122); with a block
+    # instead, an Array of the records it is true for.
+    def select(*names, &blk)
+      unless blk.nil?
+        raise ArgumentError, "select takes columns or a block, not both" unless names.empty?
+
+        return to_a.select(&blk)
+      end
+      # Never taken: from it Spinel knows that a relation is among the answers,
+      # without which `select(:a).find(1)` is Enumerable's (NOTES rule 136).
+      return same_relation if names.nil?
+
+      rel = chained__copy
+      rel.set_select(names)
+      rel
+    end
     def includes(*names) = (rel = chained__copy; rel.add_includes__copy(names); rel)
     def preload(*names) = includes(*names)
 
@@ -210,7 +224,10 @@ module Cybertrain
 
     def each(&blk) = to_a.each(&blk)
 
-    def first
+    # The first record, by id when the relation has no order; `first(n)` an
+    # Array of up to n.
+    def first(count = nil)
+      return first_records__find(count) unless count.nil?
       if records_preloaded?
         return nil if @preloaded.empty?
 
@@ -221,7 +238,9 @@ module Cybertrain
       load_one(r)
     end
 
-    def last
+    # The last record; `last(n)` an Array of up to n, in the relation's order.
+    def last(count = nil)
+      return last_records__find(count) unless count.nil?
       if records_preloaded?
         return nil if @preloaded.empty?
 
@@ -373,7 +392,17 @@ module Cybertrain
       to_a.none?(&blk)
     end
 
-    def many? = size > 1
+    def one?(&blk)
+      return size == 1 if blk.nil?
+
+      to_a.one?(&blk)
+    end
+
+    def many?(&blk)
+      return size > 1 if blk.nil?
+
+      to_a.count(&blk) > 1
+    end
   end
 
   # The model class's query methods (D43's class delegations): each is the
@@ -426,14 +455,28 @@ module Cybertrain
     def last(...) = all.last(...)
     def last!(...) = all.last!(...)
     def second(...) = all.second(...)
+    def second!(...) = all.second!(...)
     def third(...) = all.third(...)
+    def third!(...) = all.third!(...)
+    def fourth(...) = all.fourth(...)
+    def fourth!(...) = all.fourth!(...)
+    def fifth(...) = all.fifth(...)
+    def fifth!(...) = all.fifth!(...)
+    def forty_two(...) = all.forty_two(...)
+    def forty_two!(...) = all.forty_two!(...)
+    def second_to_last(...) = all.second_to_last(...)
+    def second_to_last!(...) = all.second_to_last!(...)
+    def third_to_last(...) = all.third_to_last(...)
+    def third_to_last!(...) = all.third_to_last!(...)
     def take(...) = all.take(...)
     def take!(...) = all.take!(...)
     def sole(...) = all.sole(...)
     def count(...) = all.count(...)
+    def sum(...) = all.sum(...)
     def exists?(...) = all.exists?(...)
     def any?(...) = all.any?(...)
     def none?(...) = all.none?(...)
+    def one?(...) = all.one?(...)
     def many?(...) = all.many?(...)
     def update_all(...) = all.update_all(...)
     def delete_all(...) = all.delete_all(...)

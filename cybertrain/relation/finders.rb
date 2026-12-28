@@ -39,6 +39,9 @@ module Cybertrain
 
     def ordered__find? = @order != ""
 
+    # Whether a limit or an offset cuts the relation.
+    def cut__find? = @limit >= 0 || @offset > 0
+
     def unwindow__find
       @limit = -1
       @offset = 0
@@ -87,8 +90,11 @@ module Cybertrain
   module TypedRelation
     # The record of an id; for several (`find(1, 2)`, `find([1, 2])`) an
     # Array of the records in the order of the ids, or of the relation when
-    # it has one. RecordNotFound when one is missing.
-    def find(id, *more)
+    # it has one. RecordNotFound when one is missing. With a block, the
+    # first record it is true for, or nil.
+    def find(id = nil, *more, &blk)
+      return to_a.detect(&blk) unless blk.nil?
+
       case id
       when Array
         raise ArgumentError, "find takes ids or one Array of them" unless more.empty?
@@ -181,7 +187,19 @@ module Cybertrain
     def first! = found__write!(first)
     def last! = found__write!(last)
     def second = nth__write(1)
+    def second! = found__write!(nth__write(1))
     def third = nth__write(2)
+    def third! = found__write!(nth__write(2))
+    def fourth = nth__write(3)
+    def fourth! = found__write!(nth__write(3))
+    def fifth = nth__write(4)
+    def fifth! = found__write!(nth__write(4))
+    def forty_two = nth__write(41)
+    def forty_two! = found__write!(nth__write(41))
+    def second_to_last = nth_from_last__find(2)
+    def second_to_last! = found__write!(nth_from_last__find(2))
+    def third_to_last = nth_from_last__find(3)
+    def third_to_last! = found__write!(nth_from_last__find(3))
 
     def nth__write(index)
       if records_preloaded?
@@ -193,6 +211,51 @@ module Cybertrain
       return nil if row.nil?
 
       load_one(row)
+    end
+
+    # The record `place` from the end of the relation's window, the last at 1.
+    def nth_from_last__find(place)
+      unless records_preloaded? || cut__find?
+        rel = chained__copy
+        rel.set_reversed__order
+        return rel.nth__write(place - 1)
+      end
+      found = in_order__find
+      place > found.size ? nil : found[found.size - place]
+    end
+
+    # What `first(count)` answers. As in Rails, no more than the relation's
+    # own limit leaves, and none for a negative count.
+    def first_records__find(count)
+      return empty_records if count < 1
+      return to_a.take(count) if records_preloaded?
+
+      rel = chained__copy
+      rel.set_order(:id) unless ordered__find?
+      rel.set_limit(count) if @limit < 0 || count < @limit
+      rel.to_a
+    end
+
+    # What `last(count)` answers: of a window its last records, which loads
+    # the window.
+    def last_records__find(count)
+      raise ArgumentError, "last: the count must not be negative" if count < 0
+      return in_order__find.last(count) if records_preloaded? || cut__find?
+
+      rel = chained__copy
+      rel.set_reversed__order
+      rel.set_limit(count)
+      rel.to_a.reverse
+    end
+
+    # The records by the relation's order, by id when it has none; the
+    # preloaded ones as they are.
+    def in_order__find
+      return to_a if records_preloaded? || ordered__find?
+
+      rel = chained__copy
+      rel.set_order(:id)
+      rel.to_a
     end
 
     def found__write!(rec)

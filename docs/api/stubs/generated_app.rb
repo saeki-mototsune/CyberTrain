@@ -243,13 +243,15 @@ class Article < Cybertrain::Model
   # @api public
   def self.find_by!(conditions) = all.find_by!(conditions)
 
-  # @return [Article, nil] the record with the lowest id
+  # @return [Article, nil, Array<Article>] the record with the lowest id, or
+  #   so many
   # @api public
-  def self.first = all.first
+  def self.first(count = nil) = all.first(count)
 
-  # @return [Article, nil] the record with the highest id
+  # @return [Article, nil, Array<Article>] the record with the highest id, or
+  #   so many
   # @api public
-  def self.last = all.last
+  def self.last(count = nil) = all.last(count)
 
   # The number of rows in the table, or of those whose column is not NULL.
   # @see Cybertrain::Relation#count
@@ -840,11 +842,14 @@ class ArticleRelation < Cybertrain::Relation
   # list (`unscope(:select)` empties it).
   # @example
   #   Article.select(:id, :title).order(created_at: :desc).limit(20)
+  #
+  # With a block instead, the records it is true for.
   # @param names [Array<Symbol, String>] column names
-  # @return [self]
+  # @yieldparam article [Article]
+  # @return [ArticleRelation, Array<Article>]
   # @raise [ArgumentError] for a name that is not a column, or none
   # @api public
-  def select(*names) = (set_select(names); self)
+  def select(*names, &blk); end
 
   # A HAVING clause for the grouped readers
   # ({Cybertrain::Relation#count_by count_by},
@@ -932,8 +937,14 @@ class ArticleRelation < Cybertrain::Relation
   # Array, so controllers usually end a query with `to_a`. A
   # {#preloaded} relation answers a new Array of its records (changing it
   # leaves the association as it was).
+  #
+  # Enumerable's and Array's methods read the records in the same way and
+  # answer as the Array would: `map`, `group_by`, `sort_by`, `reduce`,
+  # `partition`, `index_by`, `[]`, `+`, `reverse` and the others of
+  # cybertrain/relation/records.rb.
   # @example
   #   @articles = Article.all.to_a
+  #   Article.recent.map(&:title)
   # @return [Array<Article>]
   # @api public
   def to_a; end
@@ -946,17 +957,22 @@ class ArticleRelation < Cybertrain::Relation
   # The first record by the relation's order (by id when it has none),
   # from the {#offset} on. A {#preloaded} relation answers its first
   # preloaded record (preloaded children come in id order) without a query.
-  # @return [Article, nil]
+  # With a count, an Array of up to so many.
+  # @param count [Integer, nil]
+  # @return [Article, nil, Array<Article>]
   # @api public
-  def first; end
+  def first(count = nil); end
 
   # Without a limit or offset, the first record of the reversed order (the
   # highest id when there is no order); with them, the last record of that
   # window. A {#preloaded} relation answers its last preloaded record
-  # without a query.
-  # @return [Article, nil]
+  # without a query. With a count, an Array of the last ones, in the
+  # relation's order.
+  # @param count [Integer, nil]
+  # @return [Article, nil, Array<Article>]
+  # @raise [ArgumentError] for a negative count
   # @api public
-  def last; end
+  def last(count = nil); end
 
   # {#first} and {#last}, raising instead of answering nil.
   # @return [Article]
@@ -974,9 +990,19 @@ class ArticleRelation < Cybertrain::Relation
   # @api public
   def second; end
 
+  # `fourth`, `fifth`, `forty_two`, `second_to_last` and `third_to_last`
+  # too; each has a form with `!` that raises instead of answering nil.
   # @return [Article, nil]
   # @api public
   def third; end
+
+  # Whether the record is one of the relation's: one query by its id, none
+  # for a {#preloaded} relation. `member?` is the same, `exclude?` the
+  # opposite.
+  # @param record [Cybertrain::Model]
+  # @return [Boolean]
+  # @api public
+  def include?(record); end
 
   # A record, in the relation's order if it has one and in none otherwise;
   # with a count, an Array of up to so many.
@@ -1149,14 +1175,15 @@ class ArticleRelation < Cybertrain::Relation
 
   # The record with this id within the relation; with several ids, or an
   # Array of them, an Array of the records in the order of the ids, or of
-  # the relation when it has one.
+  # the relation when it has one. With a block, the first record it is
+  # true for, or nil.
   # @example
   #   Comment.where(article_id: @article.id).find(params[:id])
   # @param ids [Array<Integer, String>]
-  # @return [Article, Array<Article>]
+  # @return [Article, nil, Array<Article>]
   # @raise [Cybertrain::RecordNotFound]
   # @api public
-  def find(*ids); end
+  def find(*ids, &blk); end
 
   # The number of {#preloaded} records, else the same as
   # {Cybertrain::Relation#count count}.

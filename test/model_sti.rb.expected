@@ -16,4 +16,5 @@ ok   a subclass may not declare associations and the other declarations of the t
 ok   a subclass needs a type column, and cannot be a table's model
 ok   a class whose superclass is no model is left alone
 ok   delegated_type takes types: first, as a literal list, then dependent: :destroy and optional:
-18 tests, 88 assertions, 0 failures
+ok   a relation as a list: each record of its own class, and include? by the class asked
+19 tests, 94 assertions, 0 failures

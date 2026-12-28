@@ -262,4 +262,15 @@ test "delegated_type takes types: first, as a literal list, then dependent: :des
 end
 
 # cybertrain-test: standalone -- its fixture defines User, Note and Admin, which other fixtures define too (D143)
+test "a relation as a list: each record of its own class, and include? by the class asked" do
+  users = User.order(:id)
+  assert_equal ["user", "admin", "super admin", "guest"], users.map { |u| u.kind }
+  assert_equal ["Ada", "Sam"], users.select { |u| u.is_a?(Admin) }.map(&:name)
+  assert_equal ["Uma", "Ada"], users.first(2).map(&:name)
+  assert_equal ["Sam"], Admin.order(:id).last(1).map(&:name)
+  ada = Admin.find_by(name: "Ada")
+  assert_equal [true, true, false], [User.all.include?(ada), Admin.all.include?(ada), SuperAdmin.all.include?(ada)]
+  assert_equal [2, 1], [Admin.all.reject { |u| u.level > 9 }.size, SuperAdmin.all.group_by(&:kind).size]
+end
+
 Cybertrain::Test.run!

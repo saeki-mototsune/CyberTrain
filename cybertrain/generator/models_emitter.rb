@@ -1063,9 +1063,9 @@ module Cybertrain
       # that module's methods (script/check-reserved-names compares them).
       # Every chain, finder, reader and aggregate of the Relation is here;
       # left out are `or` and `not` (they take or follow a relation), `page`
-      # (a Relation's pager), `to_sql`, and the Array-like readers `to_a`,
-      # `each`, `size`, `empty?`, which Rails' model class does not answer
-      # either.
+      # (a Relation's pager), `to_sql`, and what reads a relation as a list
+      # (`to_a`, `each`, `size`, `empty?`, relation/records.rb but for
+      # `sum`), which Rails' model class does not answer either.
       DELEGATED = %w[where where_like where_between order order_sql reorder in_order_of
                      rewhere invert_where excluding without unscope unscoped merge eager_load references
                      limit offset distinct none select ids find find_by find_by! delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
@@ -1077,7 +1077,8 @@ module Cybertrain
                      left_outer_joins left_joins
                      destroy_by find_sole_by find_or_create_by! create_or_find_by create_or_find_by! first_or_create
                      first_or_create! first_or_initialize first! last! second third take take! sole touch_all
-                     find_in_batches in_batches]
+                     find_in_batches in_batches second! third! fourth fourth! fifth fifth! forty_two forty_two!
+                     second_to_last second_to_last! third_to_last third_to_last! one? sum]
 
       def self.emit_persistence(model, table, scopes, encrypted, enums = ModelInfo.no_enums, normalizes = false)
         src = +""

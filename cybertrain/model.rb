@@ -2649,6 +2649,15 @@ module Cybertrain
       @id != 0 && @id == other.id && model_name == other.model_name
     end
 
+    # As a Hash's key, and for an Array's uniq, `-`, `&` and `|`: records are
+    # the same as {#==} says, and an unsaved one is itself alone.
+    # @api public
+    def eql?(other) = equal?(other) || self == other
+
+    # @return [Integer]
+    # @api public
+    def hash = @id == 0 ? object_id.hash : [model_name, @id].hash
+
     # Every column, keyed by its SQL name, `"id"` first, with typed values;
     # a column `select(...)` left out of the record is not in it.
     # @example

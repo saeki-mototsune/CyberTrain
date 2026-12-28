@@ -330,7 +330,7 @@ module Cybertrain
         words = enums.map { |e| Inflector.pluralize(e.enum_attr) } + CLASS_WORDS
         names = info.scopes.map { |sc| sc.name }
         others = class_methods.reject { |name| names.include?(name) || words.include?(name) }
-        others = others.reject { |name| ModelScan.reserved_scope_name?(name) }
+        others = others.reject { |name| ModelScan.class_and_relation?(name) }
         info.scopes.map do |sc|
           copy = ScopeInfo.new(sc.file, sc.name, sc.params, sc.body, sc.line)
           copy.assign_scope_shape(sc.scope_args, sc.scope_optional?, sc.scope_returns?)

@@ -115,7 +115,9 @@ module Cybertrain
 
       # The methods that need no more than a part of an association, and ask for
       # that alone when it is not loaded.
-      PARTS = %w[size length empty? any? none? one? many? first first! last last! second third sole include? count
+      PARTS = %w[size length empty? any? none? one? many? first first! last last! second third fourth fifth forty_two
+                 second_to_last third_to_last second! third! fourth! fifth! forty_two! second_to_last! third_to_last!
+                 sole include? member? exclude? blank? present? presence count
                  exists? take take!].to_set.freeze
 
       # The methods that ask even when the list is in memory.

@@ -77,19 +77,22 @@ ARGUMENTS = {
   "page" => "(1)", "keyset_page" => "", "assign_attributes" => "(word: \"w\")", "decrement" => "(:number)",
   "toggle" => "(:flag)", "toggle!" => "(:flag)", "update" => "(word: \"w\")", "update_columns" => "(word: \"w\")",
   "update_attribute" => "(:word, \"w\")", "strftime" => "(\"%Y\")", "at" => "(0)", "is_a?" => "(String)",
-  "respond_to?" => "(:x)", "==" => "(1)", "!=" => "(1)"
+  "respond_to?" => "(:x)", "include?" => "(Sample.first)", "member?" => "(Mark.new)", "exclude?" => "(Sample.first)", "==" => "(1)", "!=" => "(1)"
 }.freeze
 CLASS_CALLS = { "update_counters" => "update_counters(1, number: 1)" }.freeze
 BLOCKS = Hash.new("true").merge("sum" => "1", "sort_by" => "item.id", "min_by" => "item.id", "max_by" => "item.id",
-                                "to_h" => "[item.id, item]", "flat_map" => "[item]").freeze
+                                "minmax_by" => "item.id", "to_h" => "[item.id, item]", "flat_map" => "[item]", "collect_concat" => "[item]").freeze
 ONE = { string: '"ab"', time: "Time.now", date: "Date.today", integer: "3", float: "1.5" }.freeze
 
+# The records past the two that are there.
+FAR = %w[third! fourth! fifth! forty_two! third_to_last!].freeze
+
 def expressions
-  relation = Results::RECORD - %w[new sole] + Results::MAYBE_RECORD + Results::QUERY.keys + Results::LISTS.keys + %w[page keyset_page]
+  relation = Results::RECORD - %w[new sole second! second_to_last!] - FAR + Results::MAYBE_RECORD + Results::QUERY.keys + Results::LISTS.keys + %w[page keyset_page]
   found = relation.flat_map { |name| ["Sample.where(word: \"w\").#{call(name)}", "Sample.order(:id).#{call(name)}"] }
   found += (Results::RECORD + Results::MAYBE_RECORD + Results::QUERY.keys + Results::LISTS.keys)
            .select { |name| Types::Framework.delegated.include?(name) || Results::RECORD.include?(name) }
-           .reject { |name| %w[build sole].include?(name) }.map { |name| "Sample.#{CLASS_CALLS[name] || call(name)}" }
+           .reject { |name| (%w[build sole] + FAR).include?(name) }.map { |name| "Sample.#{CLASS_CALLS[name] || call(name)}" }
   found += ["Sample.limit(1).sole", "Sample.find(1)", "Sample.find([1])", "Sample.order(:id).find(1, 1)",
             "Sample.take", "Sample.order(:id).take(1)"]
   found += Results::RECORDS.map { |name| "Mark.where(holder_id: 9).#{call(name)}" }
@@ -99,6 +102,12 @@ def expressions
               created_at article_id].map { |name| "Sample.first.#{name}" }
   found += (Results::ITEM + Results::SAME).uniq.reject { |name| ARRAY.key?(name) }.map { |name| "Sample.all.to_a.#{name}" }
   found += ARRAY.values.map { |words| "Sample.all.to_a#{"." unless words.start_with?("[")}#{words}" }
+  found += ARRAY.except("at").values.map { |words| "Sample.all#{"." unless words.start_with?("[")}#{words}" }
+  found += %w[entries records to_ary compact_blank find_all{true} each_entry{true} reverse_each{true}].map { |name| "Sample.where(id: 1..9).#{name}" }
+  found += ["Sample.first(2)", "Sample.last(1)", "Sample.select { true }", "Sample.find { true }", "Sample.count { true }",
+            "Sample.all - Sample.none", "Sample.all & [Sample.first]",
+            "Sample.all.presence", "Sample.none.presence", "Sample.all.reverse.first",
+            "Sample.all.exclude?(Sample.first)", "Sample.all.first(2).map(&:number)"]
   found += Results::PLAIN.flat_map { |kind, names| names.keys.map { |name| "#{ONE.fetch(kind)}.#{call(name)}" } }
   found += Results::CONSTANTS.flat_map { |name, methods| methods.keys.map { |method| "#{name}.#{call(method)}" } }
   found + %w[LoudSample.named("loud").long Sample.long Sample.long.long Sample.longest Sample.all.dup Sample.unscoped Sample.long.unscoped Sample.calm LoudSample.first.bark LoudSample.first
@@ -144,7 +153,9 @@ VALUES = <<~RUBY.freeze
 RUBY
 
 EXPRESSIONS = expressions.uniq.freeze
-LOOPS = (Results::ITEM_BLOCKS.to_a - %w[each_entry]).freeze
+LOOPS = (Results::ITEM_BLOCKS.to_a - %w[each_entry many? index_by index_with]).freeze
+# A relation's own, which are those of an Array.
+LISTS = Results::ITEM_BLOCKS.to_a.freeze
 APP = CheckApp.of("blog", FILES.merge("lib/truths.rb" => "class Truths\nend\n")).migrate
 APP.change("lib/truths.rb", <<~RUBY)
   class Truths
@@ -159,6 +170,10 @@ APP.change("lib/truths.rb", <<~RUBY)
   #{EXPRESSIONS.each_with_index.map { |text, at| "  def self.e#{at} = #{text}\n" }.join}
   #{LOOPS.each_with_index.map do |name, at|
     "  def self.l#{at}\n    got = nil\n    Sample.all.to_a.#{name}#{"({})" if name == "each_with_object"} " \
+      "{ |item| got = item; #{BLOCKS[name]} }\n    got\n  end\n"
+  end.join}
+  #{LISTS.each_with_index.map do |name, at|
+    "  def self.r#{at}\n    got = nil\n    Sample.all.#{name}#{"({})" if name == "each_with_object"} " \
       "{ |item| got = item; #{BLOCKS[name]} }\n    got\n  end\n"
   end.join}
   #{VALUES}
@@ -222,6 +237,12 @@ test "what a block is given, of an Array" do
   wrong = LOOPS.each_with_index.reject { |_, at| TRUTH["given"]["l#{at}"].all? { |kind| holds?(type_of("l#{at}"), kind) } }
   assert_equal [], wrong.map(&:first)
   assert_equal [], LOOPS.each_with_index.select { |_, at| type_of("l#{at}").unknown? }.map(&:first)
+end
+
+test "what a block is given, of a relation" do
+  wrong = LISTS.each_with_index.reject { |_, at| TRUTH["given"]["r#{at}"].all? { |kind| holds?(type_of("r#{at}"), kind) } }
+  assert_equal [], wrong.map(&:first)
+  assert_equal [], LISTS.each_with_index.select { |_, at| type_of("r#{at}").unknown? }.map(&:first)
 end
 
 # --- what answers a name -----------------------------------------------------------------

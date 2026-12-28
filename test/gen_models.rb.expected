@@ -67,6 +67,7 @@ ok   scopes_for picks the scopes of one model
 ok   a scope that is no lambda with a body raises
 ok   a scope named like a Relation method raises
 ok   every class delegation and generated Relation method is a name a scope may not take
+ok   a scope may not take a name a relation has as a list, and a class method may
 ok   a scope local or call inside a method body, or not followed by a Symbol, is plain code
 ok   def_opens_body? tells a method with a body from endless and one-line ones
 ok   a repeated scope raises
@@ -130,4 +131,4 @@ ok   uniqueness on a column the model encrypts is refused at generation, with th
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
 ok   accepts_nested_attributes_for: the generated assigner and the refused declarations (D151)
 ok   attributes API: the generated methods and the refused declarations (D154)
-132 tests, 1237 assertions, 0 failures
+133 tests, 1276 assertions, 0 failures

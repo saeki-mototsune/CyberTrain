@@ -420,6 +420,7 @@ module Cybertrain
             when "pluck", "pick" then few_columns(name)
             when "where", "having_sql" then condition(name)
             when "select" then empty_select
+            when "find" then empty_find
             when "update_all", "update_columns" then no_attributes(name)
             end
           end
@@ -502,15 +503,16 @@ module Cybertrain
           end
 
           def empty_select
-            return if @given.positional.any?
+            return if @given.positional.any? || @use.node.block
 
-            fixes = [Fix.hint("name the columns to load")]
-            if @use.node.block && @use.node.call_operator_loc
-              at = span(@use.node.call_operator_loc).from
-              how = @on == :class ? ".all.to_a" : ".to_a"
-              fixes = [Fix.replace("choose among the loaded records", Span.new(@use.source.file, at, at), how)]
-            end
-            unsupported(@use.node.message_loc, "select takes the names of columns, not a block", fixes)
+            unsupported(@use.node.message_loc, "select takes the names of columns, or a block",
+                        [Fix.hint("name the columns to load")])
+          end
+
+          def empty_find
+            return if @use.node.arguments || @use.node.block
+
+            unsupported(@use.node.message_loc, "find takes an id, or a block", [instead("find")])
           end
 
           def no_attributes(name)
@@ -528,19 +530,9 @@ module Cybertrain
             unsupported(place, "#{name} #{problem.words}", [instead(name)])
           end
 
-          def instead(name)
-            given = @given.positional
-            if name == "first" && given.size == 1 && @use.node.closing_loc
-              at = span(@use.node.closing_loc).to
-              return Fix.new("use limit(...).to_a", nil,
-                             [Edit.new(span(@use.node.message_loc), "limit"),
-                              Edit.new(Span.new(@use.source.file, at, at), ".to_a")])
-            end
-            Fix.hint(INSTEAD.fetch(name, "call it with the arguments it takes"))
-          end
+          def instead(name) = Fix.hint(INSTEAD.fetch(name, "call it with the arguments it takes"))
 
           INSTEAD = {
-            "last" => "use order(id: :desc).limit(n).to_a.reverse",
             "find" => "write find(id) or find(ids)", "count" => "write where(...).count, or count_by(:column)",
             "destroy_all" => "write where(...).destroy_all", "delete_all" => "write where(...).delete_all"
           }.freeze

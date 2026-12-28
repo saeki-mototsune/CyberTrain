@@ -1581,14 +1581,20 @@ module Cybertrain
     # count runs over the windowed subquery (Post.limit(2).count is 2).
     # Of a column (`count(:body)`, `count("comments.id")` with a join) it
     # counts the rows where it is not NULL, after `distinct` the different
-    # values.
+    # values. With a block, the records it is true for.
     # @example
     #   Comment.where(article_id: article.id).count
     #   Comment.distinct.count(:author)
+    #   Comment.recent.count { |comment| comment.body.size > 80 }
     # @param column [Symbol, String, SqlLiteral, nil]
     # @return [Integer]
     # @api public
-    def count(column = nil)
+    def count(column = nil, &blk)
+      unless blk.nil?
+        raise ArgumentError, "count takes a column or a block, not both" unless column.nil?
+
+        return to_a.count(&blk)
+      end
       return 0 if @none
       return count_cells__sql(own_column__alias(column)) unless column.nil? || column.to_s == "all" || column.to_s == "*"
 
@@ -2257,5 +2263,6 @@ require "cybertrain/relation/order"
 require "cybertrain/relation/rewrite"
 require "cybertrain/relation/typed"
 require "cybertrain/relation/finders"
+require "cybertrain/relation/records"
 require "cybertrain/relation/batches"
 require "cybertrain/key"

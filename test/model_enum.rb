@@ -285,6 +285,10 @@ test "the scan refuses what it cannot read, and the validation what clashes" do
                "scope; give the enum a prefix: or a suffix:, or rename the other", enum_refusal("enum :role, [:status]")
   assert_equal "app/models/user.rb:2: enum :role would define where, which is a method of Cybertrain::Relation; " \
                "give the enum a prefix: or a suffix:, or rename the other", enum_refusal("enum :role, [:where]")
+  assert_equal "app/models/user.rb:2: enum :role would define sample, which is a method of Cybertrain::Relation; " \
+               "give the enum a prefix: or a suffix:, or rename the other", enum_refusal("enum :role, [:sample]")
+  # The record's member?, which is no scope.
+  assert_equal "", enum_refusal("enum :role, [:member, :one]")
   assert_equal "app/models/user.rb:2: enum :role would define not_foo, which is another method this enum " \
                "defines (two labels make it); give the enum a prefix: or a suffix:, or rename the other",
                enum_refusal("enum :role, [:foo, :not_foo]")

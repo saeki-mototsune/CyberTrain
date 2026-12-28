@@ -73,6 +73,16 @@ module Cybertrain
           end
         end
 
+        # The relation's methods that read its records and answer as an Array of
+        # them does: those of the base class in relation/records.rb.
+        def self.listing
+          @listing ||= begin
+            text = File.read("#{ROOT}/relation/records.rb", encoding: "UTF-8")
+            made = Definitions.new.tap { |found| found.read(text) }
+            (made["Cybertrain::Relation"].methods.keys - ["to_a"]).to_set.freeze
+          end
+        end
+
         # The last expression of a method.
         def self.last_of(node)
           last = node.body.is_a?(Prism::StatementsNode) ? node.body.body.last : nil

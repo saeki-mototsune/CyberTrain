@@ -1506,7 +1506,7 @@ module Cybertrain
               clash = "a method #{info.file} defines" if info.defined_methods.include?(name)
               clash = "a Ruby keyword" if Ident.keyword?(name)
               clash = "a method of Cybertrain::Model" if Ident.reserved_column?(name) || Ident.shadowing_column?(name)
-              clash = "a method of Cybertrain::Relation" if ModelScan::RESERVED_SCOPE_NAMES.include?(name)
+              clash = "a method of Cybertrain::Relation" if relation_name?(name)
               own << name
               next if clash == ""
 
@@ -1518,6 +1518,15 @@ module Cybertrain
           end
         end
         out
+      end
+
+      # Whether a relation has the scope `name` of an enum already. The
+      # records' own `member?` and `one?` are free, as in Rails.
+      def self.relation_name?(name)
+        return false if name == "one?"
+        return true if ModelScan::RESERVED_SCOPE_NAMES.include?(name)
+
+        ModelScan::LIST_NAMES.include?(name) && !name.end_with?("?")
       end
 
       def self.check_enum_column(e, table, encrypted, tokens)
