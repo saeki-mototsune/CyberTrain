@@ -84,6 +84,8 @@ module Cybertrain
     # the schema branch whenever test/ exists, and removed once it is gone.
     module Runner
       def self.run(root, argv)
+        # An application's files are UTF-8, whatever the locale CRuby runs in.
+        Encoding.default_external = Encoding::UTF_8 unless Encoding.default_external == Encoding::UTF_8
         ControllerScan.use_root(root)
         # A view calling a helper of a subsystem bin/NAME.rb does not
         # require: refused before anything is read further or written, with
@@ -167,8 +169,8 @@ module Cybertrain
         end
         outputs << ["gen/controllers.rb",
                     ControllersEmitter.emit_validated(validated_controllers, jobs_page, controller_concerns)]
-        infos = ModelScan.scan_dir("#{root}/app/models")
         model_concerns = ConcernScan.scan_dir("#{root}/app/models")
+        infos = ModelScan.scan_dir("#{root}/app/models", model_concerns)
         ConcernValidation.check_model_concerns(infos, model_concerns)
         outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, infos, model_concerns,
                                                             CurrentScan.scan_dir("#{root}/app/models"))]
@@ -186,14 +188,16 @@ module Cybertrain
           stale_files = remove_file(root, MailersEmitter::PATH, check)
         end
         concern_files = Array.new(0) { "" }
-        lifted = LiftedFiles.controller_paths(controllers, controller_concerns)
-        LiftedFiles.check_requires(root, lifted, controller_concerns)
+        concerns = controller_concerns + model_concerns
+        loaded = LiftedFiles.sources(controllers, infos)
+        lifted = LiftedFiles.copied_paths(loaded, concerns)
+        LiftedFiles.check_requires(root, lifted, concerns)
         concern_files_of(controller_concerns, model_concerns, lifted).each do |rel, source|
           outputs << [rel, source]
           concern_files << rel
         end
         lifted_files = Array.new(0) { "" }
-        LiftedFiles.copies_by_path(controllers, controller_concerns).each do |rel, source|
+        LiftedFiles.copies_by_path(loaded, concerns).each do |rel, source|
           outputs << [rel, source]
           lifted_files << rel
         end
@@ -237,7 +241,7 @@ module Cybertrain
           bundle = if !test_problem.empty?
                      TestsEmitter.refused_program(test_problem)
                    elsif fixture_problem.empty?
-                     TestsEmitter.emit(root, test_files, !schema.nil?, dialect)
+                     TestsEmitter.emit(root, test_files, !schema.nil?, dialect, infos)
                    else
                      TestsEmitter.refused_program(fixture_problem)
                    end
@@ -264,7 +268,8 @@ module Cybertrain
           outputs << [PublicEmitter::PATH, PublicEmitter.emit(root, embed_public)]
           outputs.each { |pair| stale += sync_file(root, pair[0], pair[1], check) }
           on_disk = Manifest.rb_files(root, "gen/models")
-          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, on_disk, lifted), check)
+          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, on_disk, lifted, infos, model_concerns,
+                                                                       controller_concerns), check)
         else
           # Scan, then the semantic validation, then the emitter (D69): a
           # model that cannot be generated raises before anything is written.
@@ -294,7 +299,8 @@ module Cybertrain
           stale += sweep_models(root, models, check)
           # The manifest lists the models the schema calls for, not the
           # files on disk, so --check reports it stale alongside them.
-          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, models, lifted), check)
+          stale += sync_file(root, "gen/app.rb", Manifest.emit_with_models(root, models, lifted, infos, model_concerns,
+                                                                       controller_concerns), check)
         end
         stale > 0 ? 1 : 0
       end
@@ -471,8 +477,8 @@ module Cybertrain
       # one output.
       def self.concerns_source(root)
         ControllerScan.use_root(root)
-        infos = ModelScan.scan_dir("#{root}/app/models")
         model_concerns = ConcernScan.scan_dir("#{root}/app/models")
+        infos = ModelScan.scan_dir("#{root}/app/models", model_concerns)
         ConcernValidation.check_model_concerns(infos, model_concerns)
         ConcernsEmitter.emit(ControllerScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/controllers"),
                              infos, model_concerns,
@@ -517,7 +523,7 @@ module Cybertrain
       # app/controllers then those of app/models.
       def self.concern_files_of(controller_concerns, model_concerns, lifted)
         out = ConcernsEmitter.module_files(controller_concerns, lifted)
-        ConcernsEmitter.module_files(model_concerns).each { |rel, source| out[rel] = source }
+        ConcernsEmitter.module_files(model_concerns, lifted).each { |rel, source| out[rel] = source }
         out
       end
 
@@ -525,7 +531,7 @@ module Cybertrain
       def self.concern_modules(root)
         ControllerScan.use_root(root)
         concern_files_of(ConcernScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/models"),
-                         Manifest.lifted_controllers(root))
+                         Manifest.lifted_files(root))
       end
 
       # Deletes a generated file that should no longer exist (with `check`,

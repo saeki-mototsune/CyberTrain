@@ -44,7 +44,7 @@ module Cybertrain
           ["db/schema.rb", Templates.schema],
           ["db/migrate/.keep", ""],
           ["app/controllers/application_controller.rb", Templates.application_controller],
-          ["app/models/.keep", ""],
+          ["app/models/application_record.rb", Templates.application_record],
           ["app/helpers/.keep", ""],
           ["app/jobs/.keep", ""],
           ["lib/tasks/.keep", ""],

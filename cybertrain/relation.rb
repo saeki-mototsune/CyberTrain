@@ -339,6 +339,7 @@ module Cybertrain
     def add_condition__where(rel, table, name, value, positive)
       return add_dotted__where(name, value, positive) if table == "" && name.include?(".")
 
+      name = rel.column_name__alias(name)
       if rel.column_type(name) == :unknown
         case value
         when Hash
@@ -353,12 +354,13 @@ module Cybertrain
                                "write joins(:#{name}).where(#{name}: { ... })"
         end
       end
+      value = Relation.normalized_value__norm(rel, name, value) if rel.normalizes_values__norm?
       if table == ""
         case value
         when Hash, Array, Range, Relation, Model, SqlLiteral, Params, UploadedFile then nil
         else
           if positive
-            value = Relation.typed_value__where(column_type(name), normalize_where_value__norm(name, value))
+            value = Relation.typed_value__where(column_type(name), value)
             @create_with[name] = value
           end
         end
@@ -604,9 +606,43 @@ module Cybertrain
     # @api private
     def subquery_binds__where = windowed? ? binds : @binds
 
-    # A model's `normalizes` (D154) rewrites a scalar where value as its
-    # writer does; its Relation overrides this.
+    # A model's `normalizes` (D154) rewrites a value of a query or of
+    # update_all as its writer does; its Relation overrides these two.
+    def normalizes_values__norm? = false
+
     def normalize_where_value__norm(name, value) = value
+
+    # A where value, each of a list's and the ends of a Range too, as the
+    # model of `rel` normalizes it.
+    # @api private
+    def self.normalized_value__norm(rel, name, value)
+      case value
+      when Time then rel.normalize_where_value__norm(name, value)
+      when Hash, Relation, Model, SqlLiteral, Params, UploadedFile then value
+      when Array
+        list = Cast.empty_array
+        value.each { |item| list << normalized_value__norm(rel, name, item) }
+        list
+      when Range
+        from = value.begin.nil? ? nil : rel.normalize_where_value__norm(name, value.begin)
+        to = value.end.nil? ? nil : rel.normalize_where_value__norm(name, value.end)
+        value.exclude_end? ? (from...to) : (from..to)
+      else rel.normalize_where_value__norm(name, value)
+      end
+    end
+
+    # The column that `name` stands for: another one for a name that the
+    # model gives an attribute with `alias_attribute`, written over by its
+    # Relation.
+    def column_name__alias(name) = name
+
+    # The same of what a query method takes: a name, or SQL as it is.
+    def own_column__alias(column)
+      case column
+      when Symbol, String then column_name__alias(Key.string_of(column))
+      else column
+      end
+    end
 
     # The exact_decimal columns of every generated model (docs/design.md
     # D187): "table.column" => scale. A registry, not a method of the
@@ -919,6 +955,7 @@ module Cybertrain
     # CyberTrain or Rails wrote for the same instant. nil for an open end;
     # both nil raises ArgumentError.
     def add_where_between(column, from, to, exclude_end)
+      column = own_column__alias(column)
       drop_preloaded
       quoted = Relation.own_column("where_between", column)
       check_not_json("where_between", Key.string_of(column))
@@ -1561,7 +1598,7 @@ module Cybertrain
       asked = Array.new(0) { "" }
       @select_names.each { |name| asked << name }
       names.each do |n|
-        name = Key.string_of(n)
+        name = column_name__alias(Key.string_of(n))
         if name != "id" && column_type(name) == :unknown
           raise ArgumentError, "select: #{name.inspect} is not a column of #{@table}"
         end
@@ -1687,7 +1724,7 @@ module Cybertrain
     # @api public
     def count(column = nil)
       return 0 if @none
-      return count_cells__sql(column) unless column.nil? || column.to_s == "all" || column.to_s == "*"
+      return count_cells__sql(own_column__alias(column)) unless column.nil? || column.to_s == "all" || column.to_s == "*"
 
       sql = if @distinct || repeats_records__order?
               # Over the DISTINCT rows, not `SELECT DISTINCT 1` (one row); with
@@ -1754,6 +1791,10 @@ module Cybertrain
     # @return [Boolean]
     # @api public
     def exists? = row_found__sql?
+
+    # How many records a validation counts (TypedRelation#size).
+    # @api private
+    def collection_size__rule = count
 
     # @api private
     def row_found__sql?
@@ -1935,6 +1976,7 @@ module Cybertrain
     # where_like(:title, "50%") -> `title` LIKE ? ESCAPE '\' with "%50\%%":
     # a substring search, the text's `\`, `%` and `_` escaped (Cast.like_escape).
     def add_where_like(column, text)
+      column = own_column__alias(column)
       drop_preloaded
       quoted = Relation.own_column("where_like", column)
       check_not_encrypted("where_like", Key.string_of(column))
@@ -1960,6 +2002,7 @@ module Cybertrain
     #   encrypted column
     # @api public
     def increment(column, by: 1)
+      column = own_column__alias(column)
       quoted = Relation.checked_column("increment", column)
       # A payload plus 1 would destroy it.
       check_not_encrypted("increment", Key.string_of(column))
@@ -1996,7 +2039,8 @@ module Cybertrain
           Relation.touch_names("update_counters", value).each { |t| touched << t unless touched.include?(t) }
           next
         end
-        quoted = Relation.checked_column("update_counters", key)
+        name = column_name__alias(name)
+        quoted = Relation.checked_column("update_counters", name)
         check_not_encrypted("update_counters", name)
         case value
         when Integer
@@ -2157,8 +2201,8 @@ module Cybertrain
       sets = Array.new(0) { "" }
       binds = Cast.empty_binds
       hash.each do |key, value|
-        quoted = Relation.checked_column("update_all", key)
-        name = Key.string_of(key)
+        name = column_name__alias(Key.string_of(key))
+        quoted = Relation.checked_column("update_all", name)
         check_not_encrypted("update_all", name)
         case value
         when SqlLiteral
@@ -2166,6 +2210,7 @@ module Cybertrain
           sets << "#{quoted} = #{value.text__literal}"
           next
         end
+        value = Relation.normalized_value__norm(self, name, value) if normalizes_values__norm?
         sets << "#{quoted} = ?"
         value = enum_stored(name, value) if enum_column?(name)
         type = column_type(name)
@@ -2203,7 +2248,7 @@ module Cybertrain
       now = time.nil? ? Clock.now : time
       stamps["updated_at"] = now if column_type("updated_at") != :unknown
       names.each do |given|
-        name = Key.string_of(given)
+        name = column_name__alias(Key.string_of(given))
         raise ArgumentError, "touch_all: #{name.inspect} is not a column of #{@table}" if column_type(name) == :unknown
 
         stamps[name] = now

@@ -291,11 +291,13 @@ class Comment < Cybertrain::Model
   end
 
   validates_foreign_key :article_id
+  model_concern_insert_at(0)
   after_create { |record| record.counter_cache_created }
   before_update { |record| record.counter_cache_was }
   after_update { |record| record.counter_cache_moved }
   before_destroy { |record| record.counter_cache_was }
   after_destroy { |record| record.counter_cache_destroyed }
+  model_concern_insert_done
 
   def initialize(attrs = {})
     super()
@@ -331,6 +333,38 @@ class Comment < Cybertrain::Model
     @sponsor_record = nil
     @counter_cache_found = false
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @sponsor_id = @sponsor_id.dup unless @sponsor_id.nil?
+    @body = @body.dup unless @body.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @article_id__was = 0
+    @article_id__saved_was = @article_id__was
+    @writer_id__was = nil
+    @writer_id__saved_was = @writer_id__was
+    @parent_id__was = nil
+    @parent_id__saved_was = @parent_id__was
+    @sponsor_id__was = nil
+    @sponsor_id__saved_was = @sponsor_id__was
+    @body__was = nil
+    @body__saved_was = @body__was
+    @article_loaded = false
+    @article_loaded_key = 0
+    @article_record = nil
+    @article_id_was = 0
+    @author_loaded = false
+    @author_loaded_key = 0
+    @author_record = nil
+    @parent_loaded = false
+    @parent_loaded_key = 0
+    @parent_record = nil
+    @sponsor_loaded = false
+    @sponsor_loaded_key = ""
+    @sponsor_record = nil
+    @counter_cache_found = false
+    nil
   end
 
   def load_row(row)
@@ -757,8 +791,6 @@ class Comment < Cybertrain::Model
     @sponsor_record = nil
     nil
   end
-
-  def counter_cached? = true
 
   def counter_cache_created
     ArticleRelation.new("articles").where(id: @article_id).increment(:comments_count, by: 1)

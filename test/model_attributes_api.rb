@@ -61,6 +61,16 @@ test "where and find_by normalize the value as the writer does" do
   assert_equal " kept ", User.normalize_value_for(:note, " kept ")
 end
 
+test "where.not, a list, a Range and update_all normalize too" do
+  assert_equal 0, User.where(email: "find@example.com").where.not(email: " FIND@Example.com").count
+  assert_equal 1, User.where(email: [" FIND@Example.com", nil]).count
+  assert_equal 0, User.where(email: "find@example.com").where.not(email: ["x", "FIND@Example.com "]).count
+  assert_equal 1, User.where(email: " FIND@example.com".."FINE").count
+  assert_equal 1, User.where(email: "find@example.com").update_all(email: " Other@Example.com ")
+  assert_equal "other@example.com", User.find_by!(email: "other@example.com").email
+  assert_equal 1, User.where(email: "other@example.com").update_all(email: nil)
+end
+
 test "attribute declares a typed value with its default, never saved" do
   user = User.new
   assert_equal false, user.remember
@@ -76,6 +86,11 @@ test "attribute declares a typed value with its default, never saved" do
   loaded = User.find(user.id)
   assert_equal false, loaded.remember
   assert_equal 3, loaded.retries
+  # And reload gives it its default back.
+  user.reload
+  assert_equal false, user.remember
+  assert_equal 3, user.retries
+  assert_nil user.note
 end
 
 test "store_accessor reads and writes keys of the json column" do
@@ -112,6 +127,17 @@ test "a store key is not written over stored text that is no object" do
   end
 end
 
+test "the bulk writes normalize the values, as the writers do" do
+  User.insert_all([{ email: " A@B.C ", phone: "1-2" }, { email: nil, phone: "3 4" }])
+  rows = User.order(id: :desc).limit(2).to_a.reverse.map { |u| [u.email.to_s, u.phone.to_s] }
+  assert_equal [["a@b.c", "12"], ["", "34"]], rows
+  id = User.order(id: :desc).first!.id
+  User.upsert_all([{ id: id, email: " D@E ", name: " x " }])
+  assert_equal ["d@e", "x"], [User.find(id).email.to_s, User.find(id).name.to_s]
+  User.upsert({ id: id, email: " F@G ", name: nil })
+  assert_equal ["f@g", "anonymous"], [User.find(id).email.to_s, User.find(id).name.to_s]
+end
+
 test "a decimal without a precision refuses Infinity and NaN, and an unrelated save leaves a stored Infinity" do
   user = User.new(name: "credit", credit: "1e999")
   refute user.save
@@ -134,6 +160,25 @@ test "a list of the request is kept in a json column as any Array is" do
   user = User.create!(sent)
   assert_equal({ "tags" => ["b", "a"] }, user.settings)
   assert_equal({ "tags" => ["b", "a"] }, User.find(user.id).settings)
+end
+
+test "the bulk writes and where of a model that normalizes take only permitted parameters too" do
+  sent = Cybertrain::Query.parse("row[email]=x&row[credit]=9&rows[][email]=x&names[]=email")
+  count = User.count
+  assert_raises("ForbiddenAttributesError") { User.insert(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { User.insert!(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { User.upsert(sent[:row], conflict: [:id]) }
+  assert_raises("ForbiddenAttributesError") { User.insert_all([sent[:row]]) }
+  assert_raises("ForbiddenAttributesError") { User.insert_all(sent[:rows]) }
+  assert_raises("ForbiddenAttributesError") { User.insert_all(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { User.where(id: 1).update_all(sent[:row]) }
+  assert_raises("ArgumentError") { User.insert_all(sent[:names]) }
+  assert_equal count, User.count
+  # A value that is parameters itself matches no row, not its text.
+  User.create!(name: sent[:row].to_s)
+  assert_equal 0, User.where(name: sent[:row]).count
+  User.insert_all([sent[:row].permit(:email)])
+  assert_equal "x", User.find_by!(email: " X ").email
 end
 
 Cybertrain::Test.run!

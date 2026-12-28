@@ -76,7 +76,7 @@ module Cybertrain
     # values are bound and cast as where's are; nil stands for NULL. Without
     # a value no row is left, as in Rails.
     def set_in_order_of__order(column, values, filter)
-      name = Key.string_of(column)
+      name = column_name__alias(Key.string_of(column))
       if column_type(name) == :unknown
         raise ArgumentError, "in_order_of: #{name.inspect} is not a column of #{@table}"
       end
@@ -249,7 +249,7 @@ module Cybertrain
       return "" unless parts.size == 1 || parts.size == 2
 
       parts.each { |part| return "" unless Ident.column?(part) }
-      return OWN + Relation.quote_ident(parts[0]) if parts.size == 1
+      return OWN + Relation.quote_ident(column_name__alias(parts[0])) if parts.size == 1
 
       Relation.order_table__order(@table, parts[0]) + Relation.quote_ident(parts[1])
     end

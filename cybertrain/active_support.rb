@@ -38,20 +38,17 @@ module ActiveSupport
   # A model concern's `included` body may hold any of a model's
   # declarations (`validates`, `validate`, `scope`, associations,
   # `encrypts`, callbacks); they count as written in the model at the
-  # `include` (its `validates` rules run there among the model's own;
-  # callbacks run after the model's own). Its instance methods are the
-  # model's, and templates may call those without parameters.
+  # `include` (its `validates` rules and its callbacks run there among
+  # the model's own). Its instance methods are the model's, and templates
+  # may call those without parameters.
   #
   # The application loads each concern from `gen/concerns/<path under
   # app/>`, its file with the `included` and `class_methods` blocks
   # blanked, so a block there may call the including class's methods
   # without a receiver (`scope :visible, -> { where(hidden: 0) }`).
   #
-  # Differences from Rails: in a model, a `class_methods`
-  # method may not share its name with a scope or with a class method
-  # every model has; and a model concern's callbacks (`before_save` and the rest) run after
-  # all of the model's own, wherever the `include` stands (Rails runs them
-  # in declaration order, so a concern included first runs first).
+  # Differences from Rails: in a model, a `class_methods` method may not
+  # share its name with a scope or with a class method every model has.
   # @api public
   module Concern
     # A declaration only: `spin run gen` splices the block's lines into

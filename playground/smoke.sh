@@ -511,7 +511,7 @@ if [ "$main_up" = yes ]; then
   cruby_insert=""
   cruby_list=""
   cruby_ffi=""
-  docker exec "$main" sed -i 's/^class Article$/&\n  validates :body, presence: true, length: { minimum: 10 }/' /workspace/blog/app/models/article.rb
+  docker exec "$main" sed -i 's/^class Article\( < ApplicationRecord\)\{0,1\}$/&\n  validates :body, presence: true, length: { minimum: 10 }/' /workspace/blog/app/models/article.rb
   edited=$(docker exec "$main" grep -c 'validates :body' /workspace/blog/app/models/article.rb 2> /dev/null)
   edited_at=$SECONDS
   cruby_after=""

@@ -1,0 +1,33 @@
+ok   a model without closures, and one whose blocks take the record, are left alone
+ok   a callback's closure becomes a method, a block only when it needs the record for self
+ok   a bare name in a block without a parameter is the record's, whatever the class has
+ok   a block with a parameter calls the class's methods, unless the record has the name
+ok   a file's tokens and the names it gives are read once a run
+ok   def Post.x gives the class a method
+ok   a concern's refusal says how the block reaches the class
+ok   a block with a parameter may call Kernel's methods beside the class's
+ok   a block that needs the record and calls a method only the class has is refused
+ok   what class << self and a delegate with a prefix name
+ok   the names of concerns and of the classes above count too
+ok   a column's name counts as the record's
+ok   a name an alias or a macro gives the record counts, wherever it stands
+ok   so do the associations gen makes of the schema's foreign keys
+ok   a callback's block may make locals in every way Ruby has
+ok   validates! takes a lambda in if: too
+ok   a value beside => is no local
+ok   the parameters of a block in a heredoc's text are its own
+ok   a local a heredoc's text sets, and defined? in one, are no names of the record
+ok   a closure that needs the record anywhere but at the start of a line is refused
+ok   the block of a line that names methods too runs before them
+ok   two closures on one line, and the same one twice, keep names of their own
+ok   if: and unless: take closures, in an Array with names and in a rule's Hash
+ok   validate takes a block or a lambda
+ok   a callback object's method gets the record
+ok   with_options is taken apart around validations, associations and callbacks
+ok   what cannot be a method is refused with its line
+ok   a lambda that answers a rule's option becomes a method, whose self is the class
+ok   such a lambda may not call the record's methods without its name
+ok   a name in a callback's block that is neither the record's nor the class's is refused
+ok   the scopes of an enum are the class's names, its predicates the record's
+ok   the copy keeps the lines of the file, and the scan knows the methods
+32 tests, 213 assertions, 0 failures

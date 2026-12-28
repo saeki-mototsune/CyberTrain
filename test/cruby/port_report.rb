@@ -29,7 +29,7 @@ def app(files)
   Dir.mktmpdir do |dir|
     root = File.join(dir, "shop")
     base = { "config/routes.rb" => "Rails.application.routes.draw do\n  resources :orders\nend\n",
-             "app/models/order.rb" => "class Order < ApplicationRecord\nend\n" }
+             "app/models/order.rb" => "class Order < ApplicationRecord\n  self.implicit_order_column = \"id\"\nend\n" }
     base.merge(files).each do |path, text|
       FileUtils.mkdir_p(File.dirname(File.join(root, path)))
       File.binwrite(File.join(root, path), text)
@@ -80,8 +80,8 @@ class PortReportTest < Cybertrain::Test::Case
       assert_equal ["", 0], [err, status]
       assert_includes out, "- `app/models/broken.rb`: not read (line "
       assert_includes out, "- `app/models/latin.rb`: not read (not UTF-8)."
-      assert_includes out, " | app/models/order.rb:1 | `class Article` | S |"
-      assert_includes out, "| Models (3 files, 5 lines) | 0 | 1 | 0 | 2 |"
+      assert_includes out, " | app/models/order.rb:2 | delete it: "
+      assert_includes out, "| Models (3 files, 6 lines) | 0 | 1 | 0 | 2 |"
     end
   end
 
@@ -178,8 +178,8 @@ class PortReportTest < Cybertrain::Test::Case
       out, err, status = port("--report", root)
       assert_equal ["", 0], [err, status]
       assert_includes out, "- `app/models/deep.rb`: not read (could not be analysed: SystemStackError)."
-      assert_includes out, "| Models (2 files, 3 lines) | 0 | 1 | 0 | 1 |"
-      assert_includes out, " | app/models/order.rb:1 | `class Article` | S |"
+      assert_includes out, "| Models (2 files, 4 lines) | 0 | 1 | 0 | 1 |"
+      assert_includes out, " | app/models/order.rb:2 | delete it: "
       report = JSON.parse(port("--report", root, "--json")[0])
       assert_equal({ "app/models/deep.rb" => "could not be analysed: SystemStackError" }, report["not_read"])
       classes = report["resources"].flat_map { |entry| entry["files"] }.to_h { |file| file.values_at("path", "class") }
@@ -244,7 +244,7 @@ class PortReportTest < Cybertrain::Test::Case
   end
 
   test "text of the application stays in its cell" do
-    app("app/models/a|b\e[31m.rb" => "class Order < ApplicationRecord\nend\n") do |root|
+    app("app/models/a|b\e[31m.rb" => "class Order < ApplicationRecord\n  self.implicit_order_column = \"id\"\nend\n") do |root|
       out, = port("--report", root)
       assert_not_includes out, "\e"
       assert_includes out, "app/models/a\\|b"
@@ -252,10 +252,10 @@ class PortReportTest < Cybertrain::Test::Case
   end
 
   test "names of the application are no Markdown, HTML or terminal codes" do
-    app("app/models/a`<img src=x>[b](c)\u202E&.rb" => "class A < ApplicationRecord\nend\n",
+    app("app/models/a`<img src=x>[b](c)\u202E&.rb" => "class A < ApplicationRecord\n  self.implicit_order_column = \"id\"\nend\n",
         "Gemfile.lock" => "GEM\n  specs:\n    rails (<b>8|)\n") do |root|
       out, = port("--report", root, "--full")
-      assert_includes out, "app/models/a\\`\\<img src=x\\>\\[b\\](c) \\&.rb:1"
+      assert_includes out, "app/models/a\\`\\<img src=x\\>\\[b\\](c) \\&.rb:2"
       assert_includes out, "Rails \\<b\\>8\\|,"
       assert_not_includes out, "\u202E"
     end
@@ -284,7 +284,8 @@ class PortReportTest < Cybertrain::Test::Case
   end
 
   test "--full gives every place" do
-    files = (1..5).to_h { |n| ["app/models/order#{n}.rb", "class Order#{n} < ApplicationRecord\nend\n"] }
+    model = "class Order < ApplicationRecord\n  self.implicit_order_column = \"id\"\nend\n"
+    files = (1..5).to_h { |n| ["app/models/order#{n}.rb", model.sub("Order", "Order#{n}")] }
     app(files) do |root|
       assert_includes port("--report", root)[0], " and 3 more files"
       assert_not_includes port("--report", root, "--full")[0], " more file"
@@ -321,12 +322,12 @@ class PortDataTest < Cybertrain::Test::Case
       analysis = Port::Analysis.new(Port::Source.new(root))
       failing = Class.new(Port::ModelScan) do
         define_method(:scan) do
-          hit("models.superclass", "app/models/order.rb", 1)
+          hit("models.class_setting", "app/models/order.rb", 1)
           raise "broken"
         end
       end
       Port.const_set(:FailingScan, failing)
-      assert_equal ["models.superclass"], analysis.send(:results, failing).map { |finding| finding.rule.id }
+      assert_equal ["models.class_setting"], analysis.send(:results, failing).map { |finding| finding.rule.id }
       assert_equal({ "(FailingScan)" => "the scan did not end: RuntimeError" }, analysis.source.unread)
     end
   end

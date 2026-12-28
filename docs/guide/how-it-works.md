@@ -80,7 +80,7 @@ a String, a Regexp or a heredoc is a declaration.
 | `app/controllers/**/*.rb` | the callbacks with their skips, `with_options`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, `allow_browser`, `protect_from_forgery`, the `include` of a concern, and every `@x =` in a method, each target of a multiple assignment included | yes, but for `include` |
 | `app/controllers/**/*.rb`, the actions a route opens with `agent:` | the names in their `permit` or `expect` ([What gen refuses](agents.md#what-gen-refuses)) | yes |
 | `app/controllers/concerns`, `app/models/concerns` | the `included do` block, with the declarations of the including class, the `class_methods do` block and the methods | as in the class |
-| `app/models/*.rb` | the associations, `scope`, `enum`, `validates` and its kin, `attribute` and the other class-level macros, and the public `def`s without parameters | `validates` only |
+| `app/models/*.rb` | the associations, `scope`, `enum`, `validates` and its kin, `attribute`, the callbacks and the other class-level macros, the class of `class X < Y`, and the public `def`s without parameters | yes |
 | `app/models/current.rb` | `attribute` | yes |
 | `app/helpers/**/*.rb` | the public `def`s and their parameters | the parameter list |
 | `app/components/**/*.rb` | the class line (a direct subclass of `Cybertrain::Component` or `ApplicationComponent`), the public `def`s, the keywords of `initialize`, and `@x =` | the parameter list |
@@ -91,10 +91,12 @@ a String, a Regexp or a heredoc is a declaration.
 A declaration is written this way:
 
 - It starts a line of its own in the class body: not after a `;`, not on the
-  `class` line, not in the block of an `each`. A comment may follow it.
+  `class` line, not in the block of an `each`, where only a model's
+  `validates` may stand. A comment may follow it.
 - Its names are written out as Symbols: no String, constant, `*NAMES` or
-  `%i[...]` in their place. `validates` takes those too, except where gen
-  needs the attribute's name (`uniqueness:`, `confirmation:`, `acceptance:`).
+  `%i[...]` in their place. A model's callbacks also take Strings and
+  `*%i[...]`, and its `validates` takes all of them, except that
+  `confirmation:` and `acceptance:` need the attribute's name written out.
 - It goes on to the next line, where the table allows it, by ending in a
   comma or leaving a parenthesis open.
 - The code around it is indented as usual. gen ends a class, a module or a
@@ -140,7 +142,7 @@ it:
   nothing.
 
 gen does not look whether what a declaration or a template names exists: a
-callback's method, a route's action, a partial, a helper, a translation.
+controller callback's method, a route's action, a partial, a helper, a translation.
 `cybertrain check` does, before each build and test
 ([Checking an application](check.md)).
 
@@ -626,7 +628,7 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | minitest / RSpec | Rails-shaped test classes (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) and fixtures, which `spin run gen` rewrites into one program that `cybertrain test` runs under CRuby and `cybertrain test --compiled` runs compiled; reflection-based runners can't work ahead-of-time ([Testing an app](testing.md)) |
 | Full backtrace on an exception | Class, message, the raise point (`file:line:in 'Class#method'`), request line, template name/line — a Spinel release build keeps the raise point's frame alone, and none for a builtin's own error (`nil.foo`) |
 | `before_action`, `rescue_from`, `layout -> { }` | The same, with blocks and lambdas that run as the controller; one that reads a local variable around it is refused ([Callbacks](requests.md#callbacks)) |
-| `before_save { normalize }` (implicit `self`) | `before_save { \|record\| record.normalize }` — a model's callback takes the record: under Spinel an `@x` in a stored block run with `instance_exec` reads nil, without an error |
+| `class Article < ApplicationRecord` with callbacks, validations, scopes and enums | The same, read by `spin run gen` in Rails' forms ([The model's file](models.md#the-models-file)); a declaration that it cannot read is refused with its line. A block or a lambda that uses the record becomes a method, so one that reads a local variable around it is refused ([Callbacks](models.md#callbacks)) |
 | `ActiveSupport::Concern` included at run time | Concerns in `app/controllers/concerns` and `app/models/concerns`, expanded by `spin run gen` into the including classes; an `include` names a concern, and a model concern's `class_methods` name may not be a scope of the model or a class method every model has ([Concerns](requests.md#concerns-and-helper_method)) |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — nested blocks take the mapper explicitly |
 | `resource :session` | The same six actions on `SessionsController`; a block (`do \|session\| ... end`) adds member routes and nested resources ([Routing](requests.md#routing)) |
@@ -638,7 +640,7 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` is an Array of Strings matched by substring, case-insensitively (no Regexps or lambdas); it applies to the request log and the development error page ([Filtered parameters](configuration.md#configuration-and-environment-variables)) |
 | Many database adapters | SQLite via FFI, or MySQL 8.0 through the framework's own client; one per build, chosen by the entry `bin/NAME.rb` requires ([MySQL](models.md#mysql)) |
 | `Article.transaction { ... }` returns the block's value; `raise ActiveRecord::Rollback`; `requires_new: true` savepoints | The same, with `Cybertrain::DB::Rollback`; the block gets the connection ([Transactions](models.md#transactions)) |
-| `has_many :through`, enums, STI, polymorphic associations | STI is a model subclass kept in the table's `type` column ([Single table inheritance](associations.md#single-table-inheritance)); enums are `enum :role, %i[...]` with Rails' options ([Enums](models.md#enums)); `has_many`, `has_one` and `belongs_to` come from foreign keys or one-line declarations, with `dependent:`, `counter_cache:`, one-level `has_many ... through:` that writes through a join model and `has_one ... through:` that reads, `delegated_type`, polymorphic `belongs_to ... polymorphic: true` and `has_many ... as:`, and nested `includes` ([Associations](associations.md)) |
+| `has_many :through`, enums, STI, polymorphic associations | STI is a model subclass kept in the table's `type` column ([Single table inheritance](associations.md#single-table-inheritance)); enums are `enum :role, %i[...]` with Rails' options ([Enums](models.md#enums)); `has_many`, `has_one` and `belongs_to` come from foreign keys or declarations, with `dependent:`, `counter_cache:`, one-level `has_many ... through:` that writes through a join model and `has_one ... through:` that reads, `delegated_type`, polymorphic `belongs_to ... polymorphic: true` and `has_many ... as:`, and nested `includes` ([Associations](associations.md)) |
 | `pluck(:a)`, `maximum(:a)`, `group(:a).sum(:b)`, `upsert`, `update_counters` | Typed flavours: `pluck_int` and its kin, `maximum_int`, `sum_float_by`, `upsert`, `increment(:col, by: n)` ([Querying beyond `where`](models.md#querying-beyond-where)) |
 | `where`, `order`, `merge`, `find_or_create_by`, `find_each` and the other query methods | The same spellings, except the few forms in [Forms that raise](models.md#forms-that-raise); a chain method changes its receiver, so branch with `dup` |
 | Any column name; an association can shadow `errors` | ASCII identifiers only; a column named like a framework method or a Ruby keyword generates as `<column>_column`, a clashing association under a fallback name ([Column names](models.md#column-names)) |

@@ -1,5 +1,5 @@
 ---
-source_sha256: 095d91c0c4262819c4833364c81c122817e35c33b42279254a25229d263fbc54
+source_sha256: 6ea70135b8cb95c141396667d46a29a0c7ef7cc183af516821a054971e1be7f1
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -157,14 +157,14 @@ end
 ```ruby app/models/article.rb
 # app/models/article.rb -- only the first string field gets a default
 # presence validation; add anything past that yourself.
-class Article
+class Article < ApplicationRecord
   validates :title, presence: true
   validates :title, uniqueness: true
   validates :body, presence: true, length: { minimum: 10 }
 end
 ```
 
-`class Article` にはスーパークラスを書きません：スーパークラスの `Cybertrain::Model`、カラム、ファインダーは `gen/models/article.rb` から来ます。保存に失敗すると、「Title can't be blank」（タイトルは空にできません）、「Title has already been taken」（タイトルはすでに使われています）、「Body is too short (minimum is 10 characters)」（本文が短すぎます。最小 10 文字）のようなメッセージが報告されます。ほかのバリデーター（`format`、`inclusion`、`numericality` など）は[バリデーション](models.md#validations)にあります。
+`ApplicationRecord` は、Rails と同じく `app/models/application_record.rb` にあります。カラムとファインダーは `gen/models/article.rb` から来ます。保存に失敗すると、「Title can't be blank」（タイトルは空にできません）、「Title has already been taken」（タイトルはすでに使われています）、「Body is too short (minimum is 10 characters)」（本文が短すぎます。最小 10 文字）のようなメッセージが報告されます。ほかのバリデーター（`format`、`inclusion`、`numericality` など）は[バリデーション](models.md#validations)にあります。
 
 `uniqueness: true` は、同じタイトルの記事がほかにあるかをデータベースに尋ねます。同時に来た 2 つのリクエストは、どちらも「ない」と答えられることがあるので、一意インデックスで守ります。マイグレーションは手で書き、番号は `create_articles` より大きくします：
 
@@ -221,7 +221,7 @@ end
 > [!RULE] Spinel のルール：コールバック
 > ### コールバックのブロックはメソッドになる
 >
-> `before_action { head :forbidden }` は、Rails と同じくコントローラー自身として動きます。`spin run gen` がブロックをそのメソッドとして書き出すからです。そのため、ブロックはまわりのコードのローカル変数を読めません。モデルのコールバックは、代わりにレコードを受け取ります（`before_save { |article| article.normalize }`）。Spinel では、そうしたブロックの中の `@title` が、エラーも出さずに nil になるからです。アクションとコールバックはリテラルの名前で呼び出され、`send` は決して使われません。
+> `before_action { head :forbidden }` は、Rails と同じくコントローラー自身として動きます。`spin run gen` がブロックをそのメソッドとして書き出すからです。`before_save { normalize }` はモデルのメソッドになります。そのため、ブロックはまわりのコードのローカル変数を読めません。アクションとコールバックはリテラルの名前で呼び出され、`send` は決して使われません。
 
 スキャフォールドは `index`、`show`、`edit`、`update`、`destroy` も含めたコントローラー全体を書き出しますが、上の抜粋では省略しています。`index` では、スキャフォールドが `@articles = Article.all.to_a` と書きます。
 
@@ -372,7 +372,7 @@ end
 スキャフォールドは、`belongs_to :article` と、最初の文字列フィールドである `commenter` の存在チェックを持つコメントのモデルを書き出しています。本文のチェックを 1 行追加します：
 
 ```ruby app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :article
   validates :commenter, presence: true
   validates :body, presence: true

@@ -31,17 +31,19 @@ module Cybertrain
       # `persisted` -> @errors, @persisted)
       "errors", "persisted", "attributes", "save", "update", "update_columns", "destroy",
       "reload", "model_name", "to_json", "as_json", "to_param", "to_row",
-      "load_row", "set_id", "keep_id__write", "kept_id__write", "run_callbacks", "insert_row", "update_row",
+      "load_row", "set_id", "keep_id__write", "kept_id__write", "insert_row", "update_row",
       "read_attribute", "write_attribute", "assign_attributes",
       "read_association", "call_view_method", "initialize", "json_with", "association_json",
-      "create_with_callbacks", "update_with_callbacks", "destroy_with_callbacks",
       # declared associations: dependent:, the caches reload clears,
       # counter_cache
       "destroy_dependents", "reset_association_caches", "counter_cache_created",
       "counter_cache_destroyed", "counter_cache_was", "counter_cache_moved", "counter_cache_columns",
       # validations: the generated `validate :method` calls (unique_value_taken?
       # and validation_condition? end in `?` and need no entry)
-      "run_custom_validations", "run_each_block", "add_associated_error",
+      "run_custom_validations", "run_each_block", "add_associated_error", "validation_context", "check_readonly__attribute", "assign_defaults__attribute", "reset_attributes__attribute",
+      "associated_context__rule", "validated_value__rule", "scope_value__rule", "validated_size__rule",
+      "kept_value__rule", "keep_value__rule", "kept_values__rule",
+      "run_each__rule", "validation_message__rule", "validation_value__rule",
       # touch and counters (docs/design.md D146)
       "touch", "update_column", "update_attribute", "increment", "decrement", "toggle",
       "touched_columns", "touch_columns__touch",
@@ -56,7 +58,8 @@ module Cybertrain
       "cache_key", "cache_version", "cache_key_with_version",
       # optimistic and pessimistic locking (D147)
       "locking_column__lock", "lock_value__lock", "stale_unless_one__lock", "with_lock", "write_columns",
-      "nested_owned__nested", "nested_records__nested", "save_nested__nested", "validate_nested__nested",
+      "nested_owned__nested", "nested_records__nested", "save_nested__nested", "save_each__nested",
+      "validate_nested__nested",
       "nested_pending__nested", "nested_kind__nested",
       # writing associations (D152)
       "collection_add__assoc", "collection_delete__assoc", "save_collections__assoc", "collections_pending__assoc",
@@ -72,13 +75,28 @@ module Cybertrain
       "changes_rolled_back__dirty", "clear_attribute_change__dirty", "restore_attribute__dirty",
       # malformed input and unreadable cells (docs/design.md D188)
       "malformed_input__cast", "malformed_names__cast", "malformed_rejected__cast", "malformed_nested__cast",
+      "number_input__cast", "number_given__cast", "number_inputs__cast", "number_scale__cast",
+      "number_inputs_cleared__cast",
       "add_malformed_errors__cast", "fallback_value__cast", "non_finite_columns__cast", "raise_invalid__cast",
       "unreadable_cell__cast", "unreadable_json__cast", "unreadable_names__cast", "note_unreadable__cast",
       "cell_written__cast",
       # after_commit / after_rollback (docs/design.md D139)
-      "save_valid__transaction", "action__transaction", "row_key__transaction",
+      "action__transaction", "row_key__transaction",
       "inherit_create__transaction", "end__transaction", "restore__transaction",
       "run_callbacks__transaction", "note_write__transaction", "entered_new__transaction",
+      "tracked__transaction", "enlist__transaction", "enlists__transaction", "settle__transaction",
+      "settle_attachments__storage", "settle_collections__assoc", "settle_nested__nested", "settle_rich_texts__text",
+      "upload_attachments__storage", "saved_nested__nested",
+      # callbacks (cybertrain/model/callbacks.rb)
+      "destroy_outcome__callbacks", "joined_destroy__callbacks", "joined_outcome__callbacks",
+      "transaction_outcome__callbacks",
+      "run_callback", "run_around", "loaded__callbacks", "run_loaded__callbacks", "run_initialized__callbacks",
+      "copied__callbacks", "start_copy__record",
+      "run_before_commit__transaction", "callbacks_of_record", "call_one__callbacks", "run_before__callbacks",
+      "run_around__callbacks", "run_chain__callbacks", "run_event__callbacks", "run_event_in__callbacks",
+      "event_body__callbacks", "save_body__callbacks", "create_body__callbacks", "update_body__callbacks",
+      "destroy_body__callbacks", "save_outcome__callbacks", "save_with_callbacks", "write_outcome__callbacks",
+      "validate_rules__callbacks",
       # Object methods Ruby or the framework calls on a record without being
       # asked: string interpolation and templates (to_s), error messages
       # (inspect), Hash keys (hash)

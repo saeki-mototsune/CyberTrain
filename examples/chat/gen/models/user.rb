@@ -293,7 +293,7 @@ class UserRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("users", UserRelation.new("users"))
 
-class User < Cybertrain::Model
+class User < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods
@@ -452,6 +452,40 @@ class User < Cybertrain::Model
     @messages_preloaded = nil
     @sessions_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @email_address = @email_address.dup
+    @password_digest = @password_digest.dup
+    @name = @name.dup
+    @bot_token = @bot_token.dup unless @bot_token.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @email_address__was = ""
+    @email_address__saved_was = @email_address__was
+    @password_digest__was = ""
+    @password_digest__saved_was = @password_digest__was
+    @failed_attempts__was = 0
+    @failed_attempts__saved_was = @failed_attempts__was
+    @locked_until__was = nil
+    @locked_until__saved_was = @locked_until__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @name__was = ""
+    @name__saved_was = @name__was
+    @bot_token__was = nil
+    @bot_token__saved_was = @bot_token__was
+    @role__was = Cybertrain::Cast.int_or_nil(0)
+    @role__saved_was = @role__was
+    @memberships_preloaded = nil
+    @webhook_loaded = false
+    @webhook_record = nil
+    @boosts_preloaded = nil
+    @messages_preloaded = nil
+    @sessions_preloaded = nil
+    nil
   end
 
   def load_row(row)
@@ -1077,6 +1111,7 @@ class User < Cybertrain::Model
     when :count_failed_attempt! then self.count_failed_attempt!
     when :clear_failed_attempts! then self.clear_failed_attempts!
     when :password_reset_binding then self.password_reset_binding
+    when :normalize_email_address then self.normalize_email_address
     when :validate_email_address_format then self.validate_email_address_format
     when :validate_email_address_taken then self.validate_email_address_taken
     when :validate_password then self.validate_password
@@ -1098,7 +1133,7 @@ class User < Cybertrain::Model
     case name
     when :id, :email_address, :password_digest, :failed_attempts, :locked_until, :created_at, :updated_at, :name, :bot_token, :role then true
     when :memberships, :webhook, :boosts, :messages, :sessions then true
-    when :password, :password_confirmation, :locked?, :count_failed_attempt!, :clear_failed_attempts!, :password_reset_binding, :validate_email_address_format, :validate_email_address_taken, :validate_password, :default_name, :initials, :avatar_hue, :join_open_rooms, :webhook_url, :bot_key, :reset_bot_key, :member?, :administrator?, :bot? then true
+    when :password, :password_confirmation, :locked?, :count_failed_attempt!, :clear_failed_attempts!, :password_reset_binding, :normalize_email_address, :validate_email_address_format, :validate_email_address_taken, :validate_password, :default_name, :initials, :avatar_hue, :join_open_rooms, :webhook_url, :bot_key, :reset_bot_key, :member?, :administrator?, :bot? then true
     else false
     end
   end
@@ -1145,6 +1180,19 @@ class User < Cybertrain::Model
       @sessions_preloaded = nil
     else
       raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
+  end
+
+  def run_callback(name)
+    case name
+    when :join_open_rooms then join_open_rooms
+    when :normalize_email_address then normalize_email_address
+    when :default_name then default_name
+    when :validate_email_address_format then validate_email_address_format
+    when :validate_email_address_taken then validate_email_address_taken
+    when :validate_password then validate_password
+    else super
     end
     nil
   end

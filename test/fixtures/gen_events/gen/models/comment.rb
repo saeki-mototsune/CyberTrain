@@ -193,6 +193,27 @@ class Comment < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @commenter = @commenter.dup
+    @body = @body.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @article_id__was = 0
+    @article_id__saved_was = @article_id__was
+    @commenter__was = ""
+    @commenter__saved_was = @commenter__was
+    @body__was = ""
+    @body__saved_was = @body__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @article_loaded = false
+    @article_loaded_key = 0
+    @article_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @article_id = Cybertrain::Cast.int(row["article_id"])

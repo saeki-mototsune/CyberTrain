@@ -121,7 +121,7 @@ class SessionRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("sessions", SessionRelation.new("sessions"))
 
-class Session < Cybertrain::Model
+class Session < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods
@@ -209,6 +209,31 @@ class Session < Cybertrain::Model
     @user_loaded_key = 0
     @user_record = nil
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @ip_address = @ip_address.dup unless @ip_address.nil?
+    @user_agent = @user_agent.dup unless @user_agent.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @user_id__was = 0
+    @user_id__saved_was = @user_id__was
+    @ip_address__was = nil
+    @ip_address__saved_was = @ip_address__was
+    @user_agent__was = nil
+    @user_agent__saved_was = @user_agent__was
+    @remember__was = false
+    @remember__saved_was = @remember__was
+    @last_active_at__was = nil
+    @last_active_at__saved_was = @last_active_at__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @user_loaded = false
+    @user_loaded_key = 0
+    @user_record = nil
+    nil
   end
 
   def load_row(row)
@@ -665,4 +690,6 @@ class Session < Cybertrain::Model
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/session.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
   end
+
+  def remember? = remember == true
 end

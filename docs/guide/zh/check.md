@@ -1,5 +1,5 @@
 ---
-source_sha256: 4adf79c6fa9c466941943d6bb86ed128934e68c941d227b67d6f26aecadeaeaf
+source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -85,7 +85,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `form-unknown-field` | 警告 | 表单的记录所没有的属性的字段 |
 | `params-unassignable` | 警告 | 记录没有对应属性的已允许参数 |
 | `params-never-sent` | 警告，关闭 | 没有任何表单发送的已允许参数 |
-| `validates-unknown-attribute` | 警告 | 对并非模型属性的东西的验证 |
+| `validates-unknown-attribute` | 警告 | 对模型没有的东西的验证 |
 | `callback-unknown-action` | 警告 | 没有指明控制器任何动作的 `only:` 或 `except:` |
 | `callback-declared-again` | 警告 | 在一个类中声明了两次的回调，第二行漏掉了第一行有的动作 |
 | `callback-after-order` | 警告 | 一个类中使用同一个值的两个 `after_action`，它们因此依赖从最后声明的开始执行 |
@@ -280,7 +280,7 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 ### 不起作用的名字
 
 ```ruby app/models/article.rb
-validates :titel, presence: true
+validates :title, uniqueness: { scope: :autor_id }
 ```
 
 ```ruby app/controllers/articles_controller.rb
@@ -293,13 +293,13 @@ before_action :set_article, only: [:show, :edit, :updat]
 ```
 
 ```text 输出 — cybertrain check
-Article has no attribute "titel": validates reads nil for it [validates-unknown-attribute]
+Article has no column "autor_id": validates cannot read it [validates-unknown-attribute]
 only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
 nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
 link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
 ```
 
-验证只读取列和声明的属性，所以对关联或方法的验证在每条记录上都会失败：`validates :author, presence: true` 就是一例，而 `belongs_to` 会自己检查它的记录。concern 或上层类可以写资源的七个动作中的任何一个，不论控制器有哪几个。只要渲染该模板的任何一个控制器在动作、回调或 concern 中赋过值，实例变量就算已给出。
+uniqueness 的 `scope:` 写列名或 `belongs_to` 的名字。验证本身读取任何能回应该名字的东西，关联和方法也包括在内；没有任何东西回应的名字会让 gen 停下（`gen-refused`）。concern 或上层类可以写资源的七个动作中的任何一个，不论控制器有哪几个。只要渲染该模板的任何一个控制器在动作、回调或 concern 中赋过值，实例变量就算已给出。
 
 ### 生成的文件
 

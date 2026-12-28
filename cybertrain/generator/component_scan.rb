@@ -69,7 +69,7 @@ module Cybertrain
         infos = Array.new(0) { ComponentInfo.new("", "", "", [], [], [], [], "") }
         SourceText.ruby_files(dir).each do |path|
           rel = path.start_with?("#{dir}/") ? path[dir.size + 1, path.size - dir.size - 1].to_s : File.basename(path)
-          info = scan_source(path, rel, File.read(path))
+          info = scan_source(path, rel, SourceText.ruby_text(path))
           next if info.nil?
 
           erb = "#{path.delete_suffix(".rb")}.html.erb"

@@ -966,7 +966,7 @@ a clean stop and the database kept on its volume, and loads
   `raise`, request line and template name/line.
 - A misspelled attribute in a view raises (`undefined method 'titel' for
   Article`); a column that holds `nil` renders empty.
-- Associations come from foreign keys or one-line declarations, including
+- Associations come from foreign keys or declarations, including
   one-level `has_many :through` and `has_one :through`, polymorphic
   `belongs_to`, delegated types and single table inheritance.
 - No `mount`; JSON is answered with `render json:` (there

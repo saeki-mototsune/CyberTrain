@@ -81,9 +81,9 @@ module Cybertrain
     # allow_nil: true and blank with allow_blank: true.
     def validate(record)
       @attributes.each do |attr|
-        value = record.read_attribute(attr)
+        value = record.validated_value__rule(attr)
         next if value.nil? && options[:allow_nil] == true
-        next if Validator.blank?(value) && options[:allow_blank] == true
+        next if record.validated_blank__rule?(attr, value) && options[:allow_blank] == true
 
         validate_each(record, attr, value)
       end
@@ -109,18 +109,32 @@ module Cybertrain
   # :foreign_key. Unset options keep a
   # sentinel or nil: minimum / maximum / exact_length are -1, the Regexps and the
   # numericality limits nil (each read is guarded), message "" (the Rails
-  # default then), condition_if / condition_unless / scope_attr nil, the
-  # on: contexts an empty Array (every context).
+  # default then), scope_attr nil, the methods of if: and unless: and the
+  # on: contexts empty Arrays (no condition, every context).
   class Validator
     # The keys Model.validates takes beside the rules, applied to each rule
     # of the line.
-    COMMON_OPTIONS = [:allow_nil, :allow_blank, :on, :message, :if, :unless, :strict]
+    COMMON_OPTIONS = [:allow_nil, :allow_blank, :on, :message, :if, :unless, :strict, :except_on]
     RULES = [:presence, :absence, :length, :inclusion, :exclusion, :format, :numericality, :comparison,
              :confirmation, :acceptance, :uniqueness]
     # Rails' order (NumericalityValidator::COMPARE_CHECKS): every failing
     # comparison adds its message.
     COMPARISONS = [:greater_than, :greater_than_or_equal_to, :equal_to, :less_than, :less_than_or_equal_to,
                    :other_than]
+
+    # What an in: list and a comparison's limit may hold.
+    LIST_KINDS = [0, 0.0, "", true, false, nil, Date.new(1970, 1, 1), Time.at(0)].freeze
+    # The options of a rule that may name a method of the record (`in:
+    # :names`), or be a lambda gen has made one of: Rails calls it for each
+    # record. comparison's are in compare_attrs.
+    ASKED_OPTIONS = {
+      inclusion: [:in, :within], exclusion: [:in, :within], length: [:minimum, :maximum, :is],
+      format: [:with, :without],
+      numericality: [:only_integer, :greater_than, :greater_than_or_equal_to, :equal_to, :less_than,
+                     :less_than_or_equal_to, :other_than]
+    }.freeze
+    # length's own messages.
+    LENGTH_MESSAGES = [:too_short, :too_long, :wrong_length].freeze
 
     attr_reader :attr, :kind
 
@@ -130,35 +144,31 @@ module Cybertrain
       @minimum = -1
       @maximum = -1
       @exact_length = -1
-      # Strings or Integers, seeded with both (spikes/NOTES.md rule 9).
-      @in_list = Array.new(0) { [0, ""][0] }
-      # An Integer Range (the only kind apply_list accepts: NOTES rule 86)
-      # as its two ends; an open end has its has_range_* flag false.
-      @has_range = false
-      @range_min = 0
-      @range_max = 0
-      @range_has_min = false
-      @range_has_max = false
-      # 1...5: the end is kept as 5 and compared with <, so 4.5 is in.
-      @range_exclusive = false
+      # The values of an in: list, seeded with every kind one may be
+      # (spikes/NOTES.md rule 9).
+      @in_list = Array.new(0) { LIST_KINDS[0] }
+      # The Range of an in:, by :in; none has no key.
+      @ranges = { in: [1..2, 0, "", nil][0] }
+      @ranges.delete(:in)
       @pattern = nil
       @without = nil
       @only_integer = false
-      @greater_than = nil
-      @greater_than_or_equal_to = nil
-      @less_than = nil
-      @less_than_or_equal_to = nil
-      @equal_to = nil
-      @other_than = nil
+      @only_numeric = false
+      # numericality's odd: and even:.
+      @parity = Array.new(0) { :odd }
+      # Whether gen wrote the rule for the column's own range, which asks
+      # about the value cast, not the one assigned (Model#number_given__cast).
+      @of_column = false
       # A comparison limit as the model file wrote it (5, 5.5), for its
       # message.
       @limit_texts = { greater_than: "" }
       @limit_texts.delete(:greater_than)
       # comparison: each check's other attribute (a Symbol) or literal value
-      # (Integer, Float, String, Date or Time), by check name.
+      # (Integer, Float, String, Date or Time), by check name; numericality's
+      # limits, numbers, are here too.
       @compare_attrs = { greater_than: :x }
       @compare_attrs.delete(:greater_than)
-      @compare_values = { greater_than: [0, 0.0, "", Date.new(1970, 1, 1), Time.at(0), nil][0] }
+      @compare_values = { greater_than: LIST_KINDS[0] }
       @compare_values.delete(:greater_than)
       # confirmation: the attribute holding the confirmation
       # (`password_confirmation`).
@@ -166,16 +176,34 @@ module Cybertrain
       # acceptance: the accepted values, as Strings (Rails' ["1", true]).
       @accept_list = ["1", "true"]
       @scope_attr = nil
+      # uniqueness: the columns of a scope: of several.
+      @more_scopes = Array.new(0) { :base }
       @case_sensitive = true
       # acceptance: skips nil unless allow_nil: false is given (Rails).
       @allow_nil = kind == :acceptance
       @allow_blank = false
+      # Whether the line has an allow_nil: or an allow_blank:, and whether
+      # that is allow_blank: false (length: reads both).
+      @nil_said = false
+      @blank_refused = false
       @on_list = Array.new(0) { :create }
+      @except_list = Array.new(0) { :create }
       @strict = false
       @each_index = -1
-      @message = ""
-      @condition_if = nil
-      @condition_unless = nil
+      @each_method = :base
+      # message:, and too_short:, too_long: and wrong_length: of a length: a
+      # String, or a Symbol: a key of the dictionaries, or a method gen made
+      # of a lambda (Validator.lifted_name?).
+      @messages = { message: ["", :x, nil][0] }
+      @messages.delete(:message)
+      # The options of the rule that a method of the record answers, by
+      # their names, and the others, for the copy resolved makes.
+      @asked = { in: :x }
+      @asked.delete(:in)
+      @fixed = { in: [1..2, 0, "", nil, 0.0, :x, true, [1]][0] }
+      @fixed.delete(:in)
+      @if_list = Array.new(0) { :base }
+      @unless_list = Array.new(0) { :base }
     end
 
     # The Validators of one `validates` call: `args` are its attribute
@@ -224,10 +252,37 @@ module Cybertrain
       out
     end
 
+    # The Validators of one `validates_length_of` or another `_of` call:
+    # `args` are its attributes, then the options of the rule `kind` and of
+    # the line in one Hash.
+    def self.build_of(kind, args)
+      attrs = Array.new(0) { :base }
+      options = { in: [true, false, 0, 0.0, "", :x, nil][0] }
+      options.delete(:in)
+      args.each do |a|
+        case a
+        when Symbol then attrs << a
+        when String then attrs << a.to_sym
+        when Hash then a.each { |k, v| options[k.to_s.to_sym] = v }
+        else raise ArgumentError, "validates_#{kind}_of takes attribute names and options"
+        end
+      end
+      raise ArgumentError, "validates_#{kind}_of: no attribute given" if attrs.empty?
+
+      out = Array.new(0) { Validator.new(:base, :presence) }
+      attrs.each do |attr|
+        v = Validator.new(attr, kind)
+        v.apply_hash(options)
+        out << v
+      end
+      out
+    end
+
     # The Validators of one `validates_each` call (kind :each, one per
     # attribute): each calls the call's block, number `index` of the
-    # model's (Model#run_each_block). It takes allow_nil:, allow_blank:,
-    # on:, if: and unless:, as Rails' does.
+    # model's (Model#run_each_block), or the method gen made of it (with:).
+    # It takes allow_nil:, allow_blank:, on:, except_on:, if: and unless:, as
+    # Rails' does.
     def self.build_each(args, index)
       attrs = Array.new(0) { :base }
       options = { allow_nil: [true, false, 0, 0.0, "", :x, nil][0] }
@@ -243,45 +298,59 @@ module Cybertrain
       raise ArgumentError, "validates_each: no attribute given" if attrs.empty?
 
       options.each_key do |key|
-        next if [:allow_nil, :allow_blank, :on, :if, :unless].include?(key)
+        next if [:allow_nil, :allow_blank, :on, :except_on, :if, :unless, :with].include?(key)
 
-        raise ArgumentError, "validates_each: unknown option #{key}: (it takes allow_nil:, allow_blank:, on:, if:, unless:)"
+        raise ArgumentError, "validates_each: unknown option #{key}: (it takes allow_nil:, allow_blank:, on:, " \
+                             "except_on:, if:, unless:)"
       end
       out = Array.new(0) { Validator.new(:base, :presence) }
       attrs.each do |attr|
         v = Validator.new(attr, :each)
         v.apply_common(options)
-        v.each_block(index)
+        v.each_block(index, options[:with])
         out << v
       end
       out
     end
 
-    # The `validates_each` block this rule calls.
-    def each_block(index)
+    # The `validates_each` block this rule calls, or the method in its place.
+    def each_block(index, name)
       @each_index = index
+      case name
+      when Symbol then @each_method = name
+      end
       nil
     end
 
-    # allow_nil:, allow_blank:, on:, message:, if:, unless: and strict: from the
-    # `validates` line's options.
+    # Whether a method has the place of the block.
+    def each_named? = @each_method != :base
+
+    # allow_nil:, allow_blank:, on:, except_on:, message:, if:, unless: and
+    # strict: from the `validates` line's options.
     def apply_common(options)
       options.each do |key, value|
         case key
-        when :allow_nil then @allow_nil = Validator.option_flag(key, value)
-        when :allow_blank then @allow_blank = Validator.option_flag(key, value)
-        when :message then @message = Validator.option_text(key, value)
-        when :on then @on_list = Validator.context_names(value)
+        when :allow_nil
+          @allow_nil = Validator.option_flag(key, value)
+          @nil_said = true
+        when :allow_blank
+          @allow_blank = Validator.option_flag(key, value)
+          @blank_refused = !@allow_blank
+          @nil_said = true
+        when :message then @messages[key] = Validator.option_text(key, value)
+        when :on then @on_list = Validator.context_names(key, value)
+        when :except_on then @except_list = Validator.context_names(key, value)
         when :strict then @strict = Validator.option_flag(key, value)
-        when :if then @condition_if = Validator.condition_name(key, value)
-        when :unless then @condition_unless = Validator.condition_name(key, value)
+        when :if then @if_list = Validator.condition_names(key, value)
+        when :unless then @unless_list = Validator.condition_names(key, value)
         end
       end
       nil
     end
 
-    # The rule's own value (`true`, or its Hash); false when the rule is
-    # off (`presence: false`, `uniqueness: false`), so build drops it.
+    # The rule's own value: `true`, its Hash, or, as Rails has it, a list or a
+    # Range for its in: and a Regexp for its with:. False when the rule is off
+    # (`presence: false`, `uniqueness: false`), so build drops it.
     def apply_rule(value)
       @confirm_attr = "#{@attr}_confirmation".to_sym if @kind == :confirmation
       case value
@@ -291,38 +360,94 @@ module Cybertrain
         raise ArgumentError, "validates: #{@kind}: takes a Hash of options"
       when false, nil
         false
-      when Hash
-        raise ArgumentError, "validates: #{@kind}: takes true or false" if @kind == :presence || @kind == :absence
-
-        value.each { |k, x| apply_rule_option(k.to_s.to_sym, x) }
-        if @kind == :format && @pattern.nil? && @without.nil?
-          raise ArgumentError, "validates: format: takes with: or without: a Regexp"
-        end
-        if (@kind == :inclusion || @kind == :exclusion) && !value.key?(:in) && !value.key?(:within)
-          raise ArgumentError, "validates: #{@kind}: takes in: an Array or an Integer Range"
-        end
-        if @kind == :comparison && @compare_attrs.empty? && @compare_values.empty?
-          names = COMPARISONS.map { |k| "#{k}:" }.join(", ")
-          raise ArgumentError, "validates: comparison: takes one of #{names}"
-        end
-        true
+      when Hash then apply_hash(value)
+      when Array, Range then apply_short(:in, value)
+      when Regexp then apply_short(:with, value)
       else
         raise ArgumentError, "validates: #{@kind}: takes true or a Hash of options"
       end
     end
 
-    # One key of a rule's Hash (`length: { maximum: 40 }`). message:,
-    # allow_nil: and allow_blank: there apply to that rule alone.
-    def apply_rule_option(key, value)
-      case key
-      when :message then @message = Validator.option_text(key, value)
-      when :allow_nil then @allow_nil = Validator.option_flag(key, value)
-      when :allow_blank then @allow_blank = Validator.option_flag(key, value)
-      when :strict then @strict = Validator.option_flag(key, value)
+    # The rule's Hash.
+    def apply_hash(value)
+      @confirm_attr = "#{@attr}_confirmation".to_sym if @kind == :confirmation
+      value.each { |k, x| apply_or_ask(k.to_s.to_sym, x) }
+      if @kind == :format && @pattern.nil? && @without.nil? && @asked.empty?
+        raise ArgumentError, "validates: format: takes with: or without: a Regexp"
       end
-      return nil if key == :message || key == :allow_nil || key == :allow_blank || key == :strict
+      if (@kind == :inclusion || @kind == :exclusion) && !value.key?(:in) && !value.key?(:within)
+        raise ArgumentError, "validates: #{@kind}: takes in: an Array or a Range"
+      end
+      if @kind == :comparison && @compare_attrs.empty? && @compare_values.empty?
+        names = COMPARISONS.map { |k| "#{k}:" }.join(", ")
+        raise ArgumentError, "validates: comparison: takes one of #{names}"
+      end
+      true
+    end
+
+    # `inclusion: %w[a b]`, `length: 2..5`, `format: /x/`.
+    def apply_short(key, value)
+      takes = key == :with ? [:format] : [:inclusion, :exclusion, :length, :numericality]
+      raise ArgumentError, "validates: #{@kind}: takes true or a Hash of options" unless takes.include?(@kind)
+
+      apply_rule_option(key, value)
+      true
+    end
+
+    # Applies an option of the rule, or keeps the name of the record's method
+    # that answers it (ASKED_OPTIONS).
+    def apply_or_ask(key, value)
+      case value
+      when Symbol
+        if ASKED_OPTIONS.key?(@kind) && ASKED_OPTIONS[@kind].include?(key)
+          @asked[key] = value
+          return nil
+        end
+      end
+      @fixed[key] = value unless COMMON_OPTIONS.include?(key)
+      apply_rule_option(key, value)
+    end
+
+    # What `validates!` says.
+    def strict!
+      @strict = true
+      nil
+    end
+
+    # This rule with what the record answers for its options now.
+    def resolved(record)
+      made = Validator.new(@attr, @kind)
+      made.take_messages(@messages, @strict, @nil_said, @blank_refused)
+      @fixed.each { |key, value| made.apply_rule_option(key, value) }
+      @asked.each do |key, name|
+        value = record.validation_value__rule(name)
+        if key == :only_integer
+          made.apply_rule_option(key, !value.nil? && value != false)
+        else
+          made.apply_rule_option(key, value)
+        end
+      end
+      made
+    end
+
+    def take_messages(messages, strict, nil_said, blank_refused)
+      @messages = messages
+      @strict = strict
+      @nil_said = nil_said
+      @blank_refused = blank_refused
+      nil
+    end
+
+    # One key of a rule's Hash (`length: { maximum: 40 }`). An option of the
+    # whole line (COMMON_OPTIONS) there is that rule's alone, in place of
+    # the line's.
+    def apply_rule_option(key, value)
+      return apply_common({ key => value }) if COMMON_OPTIONS.include?(key)
 
       case @kind
+      when :presence, :absence
+        raise ArgumentError, "validates: #{@kind}: takes true or #{COMMON_OPTIONS.map { |k| "#{k}:" }.join(", ")} " \
+                             "(got #{key}:)"
       when :length then apply_length(key, value)
       when :inclusion, :exclusion then apply_list(key, value)
       when :format then apply_format(key, value)
@@ -336,8 +461,8 @@ module Cybertrain
     end
 
     # comparison: `greater_than: :starts_on` (another attribute of the
-    # record) or a literal (Integer, Float, String, Date or Time). A lambda
-    # is refused: Spinel cannot call one stored on the class.
+    # record, or a method, a lambda's by gen) or a literal (Integer, Float,
+    # String, Date or Time).
     def apply_comparison(key, value)
       unless COMPARISONS.include?(key)
         names = COMPARISONS.map { |k| "#{k}:" }.join(", ")
@@ -415,54 +540,59 @@ module Cybertrain
           end
         else raise ArgumentError, "validates: length: #{key}: takes an Integer Range"
         end
-      else raise ArgumentError, "validates: length: takes minimum:, maximum:, is:, in: or within: (got #{key}:)"
+      when :too_short, :too_long, :wrong_length then @messages[key] = Validator.option_text(key, value)
+      else
+        raise ArgumentError, "validates: length: takes minimum:, maximum:, is:, in:, within:, too_short:, too_long: " \
+                             "or wrong_length: (got #{key}:)"
       end
       nil
     end
 
-    # inclusion / exclusion `in:` (or `within:`): an Array of Strings or
-    # Integers, or a Range of Integers. A Range with other ends raises here
-    # on both runtimes (NOTES rule 86).
+    # inclusion / exclusion `in:` (or `within:`): an Array, or a Range whose
+    # ends are numbers, Strings, Dates or Times (or none).
     def apply_list(key, value)
       unless key == :in || key == :within
         raise ArgumentError, "validates: #{@kind}: takes in: (got #{key}:)"
       end
 
       case value
-      when Range
-        from = value.begin
-        to = value.end
-        @has_range = true
-        case from
-        when nil then @range_has_min = false
-        when Integer
-          @range_min = from.to_i
-          @range_has_min = true
-        else raise ArgumentError, "validates: #{@kind}: in: takes a Range of Integers only"
-        end
-        case to
-        when nil then @range_has_max = false
-        when Integer
-          @range_max = to.to_i
-          @range_exclusive = value.exclude_end?
-          @range_has_max = true
-        else raise ArgumentError, "validates: #{@kind}: in: takes a Range of Integers only"
-        end
+      when Range then apply_range(value)
       when Array
+        list = Array.new(0) { LIST_KINDS[0] }
         value.each do |item|
           case item
-          when String then @in_list << item
-          when Integer then @in_list << item
-          when Symbol then @in_list << item.to_s
-          else raise ArgumentError, "validates: #{@kind}: in: takes Strings or Integers"
+          when Time then list << item
+          when Symbol then list << item.to_s
+          when String, Integer, Float, Date, true, false, nil then list << item
+          when Model then list << item
+          else
+            unless DecimalUnits.other_number?(item)
+              raise ArgumentError, "validates: #{@kind}: in: takes Strings, numbers, true, false, nil, Dates, Times and records"
+            end
+
+            list << item
           end
         end
-      else raise ArgumentError, "validates: #{@kind}: in: takes an Array or an Integer Range"
+        @in_list = list
+      else raise ArgumentError, "validates: #{@kind}: in: takes an Array or a Range"
       end
       nil
     end
 
+    def apply_range(range)
+      [range.begin, range.end].each do |at|
+        next if at.nil? || Validator.type_name(at) != "Object"
+
+        raise ArgumentError, "validates: #{@kind}: in: takes a Range of numbers, Strings, Dates or Times"
+      end
+      @ranges[:in] = [1..2, 0, "", nil, range][4]
+      nil
+    end
+
     def apply_format(key, value)
+      # Rails wants it for a pattern with ^ or $; the pattern says it all.
+      return nil if key == :multiline
+
       case value
       when Regexp
         case key
@@ -476,29 +606,37 @@ module Cybertrain
     end
 
     def apply_numericality(key, value)
-      if key == :only_integer
+      case key
+      when :only_integer
         @only_integer = Validator.option_flag(key, value)
+        return nil
+      when :only_numeric
+        @only_numeric = Validator.option_flag(key, value)
+        return nil
+      when :odd, :even
+        # Rails looks for the key alone; its value is as good as `true`.
+        @parity << key
+        return nil
+      when :in
+        case value
+        when Range then return apply_range(value)
+        else raise ArgumentError, "validates: numericality: in: takes a Range"
+        end
+      when :of_column__cast
+        @of_column = true
         return nil
       end
       unless COMPARISONS.include?(key)
-        names = ([:only_integer] + COMPARISONS).map { |k| "#{k}:" }.join(", ")
+        names = ([:only_integer, :only_numeric, :odd, :even, :in] + COMPARISONS).map { |k| "#{k}:" }.join(", ")
         raise ArgumentError, "validates: numericality: takes #{names} (got #{key}:)"
       end
-      limit = 0.0
-      case value
-      when Integer then limit = value.to_f
-      when Float then limit = value.to_f
-      else raise ArgumentError, "validates: numericality: #{key}: takes a number"
+      text = Cast.str(value)
+      unless Validator.number?(value) || (value.is_a?(String) && Validator.number_text?(text))
+        raise ArgumentError, "validates: numericality: #{key}: takes a number"
       end
-      @limit_texts[key] = value.to_s
-      case key
-      when :greater_than then @greater_than = Cast.float_or_nil(limit)
-      when :greater_than_or_equal_to then @greater_than_or_equal_to = Cast.float_or_nil(limit)
-      when :equal_to then @equal_to = Cast.float_or_nil(limit)
-      when :less_than then @less_than = Cast.float_or_nil(limit)
-      when :less_than_or_equal_to then @less_than_or_equal_to = Cast.float_or_nil(limit)
-      when :other_than then @other_than = Cast.float_or_nil(limit)
-      end
+
+      @limit_texts[key] = text
+      @compare_values[key] = Validator.number_from(value)
       nil
     end
 
@@ -508,7 +646,15 @@ module Cybertrain
         case value
         when Symbol then @scope_attr = value.to_sym
         when String then @scope_attr = value.to_sym
-        else raise ArgumentError, "validates: uniqueness: scope: takes one column name"
+        when Array
+          names = Array.new(0) { :base }
+          value.each { |name| names << name.to_s.to_sym }
+          if names.size == 1
+            @scope_attr = names[0]
+          else
+            @more_scopes = names
+          end
+        else raise ArgumentError, "validates: uniqueness: scope: takes a column name or an Array of them"
         end
       when :case_sensitive then @case_sensitive = Validator.option_flag(key, value)
       else raise ArgumentError, "validates: uniqueness: takes scope: or case_sensitive: (got #{key}:)"
@@ -526,9 +672,16 @@ module Cybertrain
 
     def self.option_text(key, value)
       case value
-      when String then value.to_s
-      else raise ArgumentError, "validates: #{key}: takes a String"
+      when String, Symbol then value
+      else raise ArgumentError, "validates: #{key}: takes a String or a Symbol, a key of errors.messages"
       end
+    end
+
+    # Whether the Symbol of a message: is a method gen made of a lambda
+    # (ModelLift::RESERVED), not a key of the dictionaries.
+    def self.lifted_name?(name)
+      text = name.to_s
+      text.start_with?("validates_") && text.include?("__")
     end
 
     def self.length_option(key, value)
@@ -541,9 +694,9 @@ module Cybertrain
       end
     end
 
-    # on: a context name (`:create`, `:update` or one of the app's own,
+    # on: and except_on: a context name (`:create`, `:update` or one of the app's own,
     # given to valid? / save(context:)) or an Array of them.
-    def self.context_names(value)
+    def self.context_names(key, value)
       out = Array.new(0) { :create }
       case value
       when Symbol then out << value
@@ -551,25 +704,32 @@ module Cybertrain
         value.each do |item|
           case item
           when Symbol then out << item unless out.include?(item)
-          else raise ArgumentError, "validates: on: takes a context name (a Symbol) or an Array of them"
+          else raise ArgumentError, "validates: #{key}: takes a context name (a Symbol) or an Array of them"
           end
         end
-      else raise ArgumentError, "validates: on: takes a context name (a Symbol) or an Array of them"
+      else raise ArgumentError, "validates: #{key}: takes a context name (a Symbol) or an Array of them"
       end
-      raise ArgumentError, "validates: on: takes at least one context" if out.empty?
+      raise ArgumentError, "validates: #{key}: takes at least one context" if out.empty?
 
       out
     end
 
-    # if: / unless: name a method of the model (the generated
+    # if: / unless: name methods of the model (the generated
     # validation_condition? calls it); a lambda cannot be called by name
     # under Spinel, so it is refused here as the generator refuses it.
-    def self.condition_name(key, value)
-      case value
-      when Symbol then value.to_sym
-      when String then value.to_sym
-      else raise ArgumentError, "validates: #{key}: takes a Symbol method name"
+    def self.condition_names(key, value)
+      names = Array.new(0) { :base }
+      items = [value]
+      items = value if value.is_a?(Array)
+      items.each do |item|
+        case item
+        when Symbol then names << item.to_sym
+        when String then names << item.to_sym
+        when nil then next
+        else raise ArgumentError, "validates: #{key}: takes a Symbol method name or an Array of them"
+        end
       end
+      names
     end
 
     # Adds this rule's messages for `record` to its errors. `context` is
@@ -579,22 +739,30 @@ module Cybertrain
     # allow_blank a nil or blank (whitespace-only String) one.
     def validate(record, context)
       return nil if !@on_list.empty? && !@on_list.include?(context)
+      return nil if @except_list.include?(context)
 
-      cond = @condition_if
-      return nil if !cond.nil? && !record.validation_condition?(cond)
+      @if_list.each { |name| return nil unless record.validation_condition?(name) }
+      @unless_list.each { |name| return nil if record.validation_condition?(name) }
 
-      cond = @condition_unless
-      return nil if !cond.nil? && record.validation_condition?(cond)
-
-      value = record.read_attribute(@attr)
+      value = record.validated_value__rule(@attr)
       return nil if value.nil? && @allow_nil
 
-      blank = Validator.blank?(value)
+      blank = record.validated_blank__rule?(@attr, value)
       return nil if blank && @allow_blank
+      return resolved(record).validate_value(record, value, blank) unless @asked.empty?
 
+      validate_value(record, value, blank)
+    end
+
+    # The rule itself, its conditions met.
+    def validate_value(record, value, blank)
       case @kind
       when :each
-        record.run_each_block(@each_index, @attr, value)
+        if @each_method == :base
+          record.run_each_block(@each_index, @attr, value)
+        else
+          record.run_each__rule(@each_method, @attr, value)
+        end
       when :presence
         add_message(record, :blank) if blank
       when :absence
@@ -613,10 +781,7 @@ module Cybertrain
         # the parent's save (D151).
         add_message(record, :blank) if (blank || value == 0 || value == "0") && !record.nested_owned__nested?
       when :length
-        # nil is left to a presence rule, as `length` alone allows it.
-        return nil if value.nil?
-
-        check_length(record, Validator.length_of(value))
+        check_length(record, value)
       when :inclusion
         add_message(record, :inclusion) unless listed?(value)
       when :exclusion
@@ -624,15 +789,21 @@ module Cybertrain
       when :format
         check_format(record, value)
       when :numericality
-        check_number(record, value)
+        check_number(record, given_number(record, value))
       when :uniqueness
-        sa = @scope_attr
-        scope_value = sa.nil? ? nil : record.read_attribute(sa)
-        if record.unique_value_taken?(@attr, value, sa, scope_value, record.id, @case_sensitive)
-          add_message(record, :taken)
-        end
+        add_message(record, :taken) if taken?(record, value)
       end
       nil
+    end
+
+    def taken?(record, value)
+      unless @more_scopes.empty?
+        return record.unique_in_scopes__rule?(@attr, value, @more_scopes, record.id, @case_sensitive)
+      end
+
+      sa = @scope_attr
+      scope_value = sa.nil? ? nil : record.scope_value__rule(sa)
+      record.unique_value_taken?(@attr, value, sa, scope_value, record.id, @case_sensitive)
     end
 
     # What this rule says about its attribute as a JSON Schema: keywords go
@@ -657,12 +828,12 @@ module Cybertrain
 
       limits = Array.new(0) { "" }
       limits << "when #{runs}" unless runs == :always
-      cond = @condition_if
-      limits << "if #{cond}" unless cond.nil?
-      cond = @condition_unless
-      limits << "unless #{cond}" unless cond.nil?
+      limits << "if #{@if_list.join(" and ")}" unless @if_list.empty?
+      limits << "unless #{@unless_list.join(" or ")}" unless @unless_list.empty?
       if limits.empty?
         if (@kind == :presence || @kind == :foreign_key) && !filled
+          # false is blank.
+          out["enum"] = [nil, "", 0, [true]][3] if type == :boolean && @kind == :presence && !@allow_blank
           Validator.raise_schema_floor(out, "minLength", 1) if type == :string && !@allow_blank && !out.key?("enum")
           return nil
         end
@@ -688,8 +859,8 @@ module Cybertrain
     # @return [Boolean]
     # @api private
     def refuses_value?(value, context)
-      return false if value == :given || schema_context(context) != :always
-      return false if !@condition_if.nil? || !@condition_unless.nil?
+      return false if value == :given || schema_context(context) != :always || !@asked.empty?
+      return false unless @if_list.empty? && @unless_list.empty?
       return false if value.nil? && @allow_nil
 
       blank = Validator.blank?(value)
@@ -699,7 +870,7 @@ module Cybertrain
       when :presence then blank
       when :foreign_key then blank || value == 0 || value == "0"
       when :acceptance then !@accept_list.include?(Cast.str(value))
-      when :length then !value.nil? && refuses_length?(Validator.length_of(value))
+      when :length then refuses_length?(value)
       when :inclusion then !listed?(value)
       when :exclusion then listed?(value)
       when :format then refuses_text?(value)
@@ -709,16 +880,10 @@ module Cybertrain
       end
     end
 
-    def refuses_length?(size)
-      return true if @exact_length >= 0 && size != @exact_length
-
-      (@minimum >= 0 && size < @minimum) || (@maximum >= 0 && size > @maximum)
-    end
+    def refuses_length?(value) = !length_faults(value.nil? ? -1 : Validator.length_of(value)).empty?
 
     def refuses_text?(value)
-      return !@pattern.nil? if value.nil?
-
-      text = Cast.str(value)
+      text = value.nil? ? "" : Cast.str(value)
       re = @pattern
       return true if !re.nil? && !text.match?(re)
 
@@ -729,15 +894,11 @@ module Cybertrain
     def refuses_number?(value)
       return true unless Validator.numeric?(value)
       return true if @only_integer && !Validator.integer_value?(value)
+      return true if (@only_numeric && value.is_a?(String)) || !refused_parities(value).empty?
+      return true if @ranges.key?(:in) && !Validator.in_range?(@ranges[:in], Validator.number_from(value))
 
-      number = Validator.number_of(value)
-      NUMBER_LIMITS.each do |check|
-        next unless @limit_texts.key?(check)
-
-        order = Validator.compare(number, @limit_texts[check].to_s.to_f)
-        return true if !order.nil? && Validator.comparison_failed?(check, order)
-      end
-      false
+      number = Validator.number_from(value)
+      NUMBER_LIMITS.any? { |check| past_limit?(check, number) }
     end
 
     # Against the literals of a comparison: only; an attribute's value is
@@ -755,6 +916,7 @@ module Cybertrain
     # When the rule runs (on:) for a record `context` stands for: :always,
     # :never, or in one half of :any, :created or :updated.
     def schema_context(context)
+      return schema_exception(context) unless @except_list.empty?
       return :always if @on_list.empty? || @on_list.include?(context)
       return :never unless context == :any
 
@@ -766,9 +928,21 @@ module Cybertrain
       updated ? :updated : :never
     end
 
+    # schema_context of a rule with except_on:.
+    def schema_exception(context)
+      runs = [:create, :update].select { |x| (@on_list.empty? || @on_list.include?(x)) && !@except_list.include?(x) }
+      return runs.include?(context) ? :always : :never unless context == :any
+      return :always if runs.size == 2
+      return :never if runs.empty?
+
+      runs[0] == :create ? :created : :updated
+    end
+
     # Writes the rule as keywords for a value of `type`; false when they
     # leave something for a sentence to say.
     def keywords_say_all?(out, type)
+      return false unless @asked.empty?
+
       case @kind
       when :length
         # A blank value may be shorter than the minimum.
@@ -781,12 +955,13 @@ module Cybertrain
           Validator.lower_schema_ceiling(out, "maxLength", @exact_length)
         end
         true
-      when :inclusion then @has_range ? range_keywords?(out, type) : list_keywords?(out, type)
+      when :inclusion then @ranges.key?(:in) ? range_keywords?(out, type) : list_keywords?(out, type)
       when :numericality
         return false unless type == :integer || type == :number
 
         number_keywords(out)
-        !@limit_texts.key?(:other_than) && !(@only_integer && type == :number)
+        !@limit_texts.key?(:other_than) && !(@only_integer && type == :number) && @parity.empty? &&
+          (!@ranges.key?(:in) || range_keywords?(out, type))
       else false
       end
     end
@@ -794,18 +969,50 @@ module Cybertrain
     def range_keywords?(out, type)
       return false unless type == :integer || type == :number
 
-      Validator.raise_schema_floor(out, "minimum", @range_min) if @range_has_min
-      if @range_has_max && @range_exclusive
-        Validator.lower_schema_ceiling(out, "exclusiveMaximum", @range_max)
-      elsif @range_has_max
-        Validator.lower_schema_ceiling(out, "maximum", @range_max)
-      end
+      range = @ranges[:in]
+      from = Validator.range_begin(range)
+      to = Validator.range_end(range)
+      return false unless (from.nil? || Validator.plain_number?(from)) && (to.nil? || Validator.plain_number?(to))
+
+      Validator.raise_schema_floor(out, "minimum", from) unless from.nil?
+      return true if to.nil?
+
+      Validator.lower_schema_ceiling(out, Validator.range_open?(range) ? "exclusiveMaximum" : "maximum", to)
       true
+    end
+
+    def self.plain_number?(value)
+      case value
+      when Integer, Float then true
+      else false
+      end
+    end
+
+    # The ends of the Range among mixed values.
+    def self.range_begin(range)
+      case range
+      when Range then range.begin
+      end
+    end
+
+    def self.range_end(range)
+      case range
+      when Range then range.end
+      end
+    end
+
+    def self.range_open?(range)
+      case range
+      when Range then range.exclude_end?
+      else false
+      end
     end
 
     # `enum`: the listed values of the attribute's own type (listed? matches
     # no other), those an earlier `enum` has as well.
     def list_keywords?(out, type)
+      # `inclusion: { in: [true, false] }` says what the type does.
+      return @in_list.include?(true) && @in_list.include?(false) if type == :boolean
       return false unless type == :string || type == :integer
 
       kept = Array.new(0) { [0, ""][0] }
@@ -842,6 +1049,8 @@ module Cybertrain
 
     # The rule in words, without its final period; "" for none.
     def schema_sentence(names)
+      return "Checked by the application" unless @asked.empty?
+
       case @kind
       when :presence, :foreign_key then "Must not be blank"
       when :absence then "Must be blank"
@@ -855,6 +1064,8 @@ module Cybertrain
         names.include?(@confirm_attr.to_s) ? "Must equal #{@confirm_attr} when that is given" : ""
       when :acceptance then "Must be one of #{@accept_list.join(", ")}"
       when :uniqueness
+        return "Must be unique within its scope" unless @more_scopes.empty?
+
         sa = @scope_attr
         return "Must be unique" if sa.nil?
 
@@ -872,11 +1083,14 @@ module Cybertrain
     end
 
     def list_words
-      return "one of #{@in_list.map { |item| item.to_s }.join(", ")}" unless @has_range
+      return "one of #{@in_list.map { |item| item.nil? ? "null" : item.to_s }.join(", ")}" unless @ranges.key?(:in)
 
+      range = @ranges[:in]
+      from = Validator.range_begin(range)
+      to = Validator.range_end(range)
       words = Array.new(0) { "" }
-      words << "#{@range_min} or more" if @range_has_min
-      words << (@range_exclusive ? "less than #{@range_max}" : "#{@range_max} or less") if @range_has_max
+      words << "#{Cast.str(from)} or more" unless from.nil?
+      words << (Validator.range_open?(range) ? "less than #{Cast.str(to)}" : "#{Cast.str(to)} or less") unless to.nil?
       words.join(" and ")
     end
 
@@ -894,6 +1108,8 @@ module Cybertrain
       COMPARISONS.each do |check|
         words << "#{check.to_s.gsub("_", " ")} #{@limit_texts[check]}" if @limit_texts.key?(check)
       end
+      @parity.each { |name| words << name.to_s }
+      words << list_words if @ranges.key?(:in)
       words.join(", ")
     end
 
@@ -936,10 +1152,10 @@ module Cybertrain
       nil
     end
 
-    # The message: message: when the line gives one, else type's text in
-    # the dictionaries (I18n.error_message, Rails' key chain),
-    # looked up now, in the current locale. options carry the limit:
-    # count: an Integer (length, which picks the plural form), count_text:
+    # The message of the rule: message: when the line gives one, else type's
+    # text in the dictionaries (I18n.error_message, Rails' key chain), looked
+    # up now, in the current locale. options carry the limit: count: an
+    # Integer (length, which picks the plural form), count_text:
     # numericality's limit as written ("1.5": no plural form). A text's
     # %{value} is the attribute's value, as Rails passes it.
     def add_message(record, type, options = {})
@@ -949,14 +1165,32 @@ module Cybertrain
     # add_message for the attribute `target` (confirmation's
     # `password_confirmation`); %{value} is still this rule's value.
     def add_message_on(record, target, type, options)
-      given = @message
-      unless given == ""
-        add_text(record, target, given)
-        return nil
-      end
       errors = record.errors
-      value = Cast.str(record.read_attribute(@attr))
-      add_text(record, target, I18n.error_message(errors.model_key, target, type, options, value))
+      value = record.validated_value__rule(@attr)
+      value = given_number(record, value) if @kind == :numericality
+      given = @messages.key?(:message) ? @messages[:message] : @messages[type]
+      case given
+      when String
+        text = I18n.error_text(errors.model_key, target, given, options, Cast.str(value))
+        return add_text(record, target, text)
+      when Symbol
+        if Validator.lifted_name?(given)
+          data = message_data(errors.model_key, target, options, value)
+          return add_text(record, target, record.validation_message__rule(given, data))
+        end
+        type = given
+      end
+      add_text(record, target, I18n.error_message(errors.model_key, target, type, options, Cast.str(value)))
+    end
+
+    # What Rails gives a message: lambda beside the record.
+    def message_data(model_key, target, options, value)
+      data = { model: [I18n.human_model_name(model_key), nil, 0, true, 0.0][0] }
+      data[:attribute] = I18n.human_attribute_name(model_key, target.to_s)
+      data[:value] = value
+      data[:count] = options[:count] if options.key?(:count)
+      data[:count] = options[:count_text] if options.key?(:count_text)
+      data
     end
 
     # Adds text to the errors of target, or raises StrictValidationFailed
@@ -1002,7 +1236,7 @@ module Cybertrain
         next unless @compare_attrs.key?(check) || @compare_values.key?(check)
 
         other = @compare_values[check]
-        other = record.read_attribute(@compare_attrs[check]) if @compare_attrs.key?(check)
+        other = record.validation_value__rule(@compare_attrs[check]) if @compare_attrs.key?(check)
         order = Validator.compare(value, other)
         if order.nil?
           add_text(record, @attr, "comparison of #{Validator.type_name(value)} with #{Validator.type_name(other)} failed")
@@ -1108,89 +1342,118 @@ module Cybertrain
     end
 
     # Rails' LengthValidator order: is:, then minimum:, then maximum:.
-    def check_length(record, size)
-      if @exact_length >= 0 && size != @exact_length
-        add_message(record, :wrong_length, { count: @exact_length })
+    def check_length(record, value)
+      length_faults(value.nil? ? -1 : record.validated_size__rule(@attr, value)).each do |fault|
+        count = fault == :wrong_length ? @exact_length : (fault == :too_short ? least_length : @maximum)
+        add_message(record, fault, { count: count })
       end
-      add_message(record, :too_short, { count: @minimum }) if @minimum >= 0 && size < @minimum
-      add_message(record, :too_long, { count: @maximum }) if @maximum >= 0 && size > @maximum
       nil
     end
 
-    # Whether `value` is in the in: list or Range. A String matches a
-    # String, an Integer an Integer (an Integer column's "3" from a form is
-    # already 3); a Range covers Integers and Floats.
-    def listed?(value)
-      if @has_range
-        number = 0.0
-        case value
-        when Integer then number = value.to_f
-        when Float then number = value
-        else return DecimalUnits.other_number?(value) && exact_listed?(value)
-        end
-        return false if @range_has_min && number < @range_min.to_f
-        return false if @range_has_max && @range_exclusive && number >= @range_max.to_f
-        return false if @range_has_max && number > @range_max.to_f
+    # The messages a value's length breaks; size is -1 for nil. nil breaks
+    # every limit but a maximum: with no allow_nil: and no allow_blank: beside
+    # it, as in Rails.
+    def length_faults(size)
+      out = Array.new(0) { :too_short }
+      out << :wrong_length if @exact_length >= 0 && size != @exact_length
+      out << :too_short if least_length >= 0 && size < least_length
+      out << :too_long if @maximum >= 0 && (size > @maximum || (size < 0 && @nil_said))
+      out
+    end
 
-        return true
+    # minimum:, or the 1 that `allow_blank: false` stands for beside a
+    # maximum: alone.
+    def least_length = @minimum < 0 && @blank_refused && @exact_length < 0 ? 1 : @minimum
+
+    # Whether `value` is in the in: list or Range. A String matches a
+    # String, a number a number (an Integer column's "3" from a form is
+    # already 3). Of a list, each item has to be in it, as in Rails.
+    def listed?(value)
+      case value
+      when Array
+        value.each { |item| return false unless member?(item) }
+        true
+      else member?(value)
       end
-      @in_list.each do |item|
-        case item
-        when String
-          case value
-          when String then return true if value == item
-          end
-        when Integer
-          case value
-          when Integer then return true if value == item
-          end
-        end
+    end
+
+    def member?(value)
+      return Validator.in_range?(@ranges[:in], value) if @ranges.key?(:in)
+
+      @in_list.each { |item| return true if Validator.same?(item, value) }
+      false
+    end
+
+    # Ruby's == for what a list holds.
+    def self.same?(item, value)
+      case item
+      when nil then value.nil?
+      when true then value == true
+      when false then value == false
+      when Model then item == value
+      else !value.nil? && Validator.compare(value, item) == 0
+      end
+    end
+
+    # Ruby's cover? for the ends of a Range that are numbers, Dates or Times,
+    # its include? for Strings (`("a".."c")` has no "bb"), as Rails asks.
+    def self.in_range?(range, value)
+      from = Validator.range_begin(range)
+      to = Validator.range_end(range)
+      open = Validator.range_open?(range)
+      return false if value.nil?
+      return Validator.in_text_range?(from.to_s, to.to_s, open, value) if from.is_a?(String) && to.is_a?(String)
+
+      unless from.nil?
+        order = Validator.compare(value, from)
+        return false if order.nil? || order == UNORDERED || order < 0
+      end
+      return true if to.nil?
+
+      order = Validator.compare(value, to)
+      return false if order.nil? || order == UNORDERED
+
+      open ? order < 0 : order <= 0
+    end
+
+    def self.in_text_range?(from, to, open, value)
+      return false unless value.is_a?(String)
+
+      text = from
+      while text.size <= to.size
+        return !open && value == text if text == to
+        return true if value == text
+
+        text = text.succ
       end
       false
     end
 
-    # listed? of a BigDecimal in a Range, by its decimal digits.
-    def exact_listed?(value)
-      return false if @range_has_min && DecimalUnits.compare_digits(value, @range_min) == -1
-      return true unless @range_has_max
-
-      order = DecimalUnits.compare_digits(value, @range_max)
-      @range_exclusive ? order == -1 : order != 1
+    # with: must match and without: must not, on the value as a String, nil
+    # as "" (Rails).
+    def check_format(record, value)
+      add_message(record, :invalid) if refuses_text?(value)
+      nil
     end
 
-    # with: must match and without: must not, on the value as a String; a
-    # nil value fails a with: rule (unless allow_nil) and passes a
-    # without:-only one.
-    def check_format(record, value)
-      if value.nil?
-        # nil matches no Regexp: a with: rule fails it, a without: rule
-        # alone passes it (Rails).
-        add_message(record, :invalid) unless @pattern.nil?
-        return nil
-      end
-      text = Cast.str(value)
-      re = @pattern
-      unless re.nil?
-        unless text.match?(re)
-          add_message(record, :invalid)
-          return nil
-        end
-      end
-      re = @without
-      unless re.nil?
-        add_message(record, :invalid) if text.match?(re)
-      end
-      nil
+    # What numericality asks about: the value as it was assigned, "12abc" or
+    # 3.7 in an integer column, as in Rails (Model#number_given__cast), whatever
+    # a reader the model wrote makes of it.
+    def given_number(record, value)
+      return value if @of_column
+
+      stored = record.read_attribute(@attr)
+      stored.nil? ? value : record.number_given__cast(@attr, stored)
     end
 
     # Rails' NumericalityValidator: not a number stops the rule, then
     # only_integer, then every failing comparison. A String is parsed as a
-    # number (" 12 ", "-3", "1.5e2"); only_integer takes an Integer or an
-    # integer String ("12", "-3"), so a Float fails it as Rails' does.
+    # number (" 12 ", "-3", "1.5e2", "1_000"); only_integer takes an Integer
+    # or an integer String ("12", "-3"), so a Float fails it as Rails' does.
     def check_number(record, value)
       return check_exact_number(record, value) if DecimalUnits.other_number?(value)
 
-      unless Validator.numeric?(value)
+      unless Validator.numeric?(value) && !(@only_numeric && value.is_a?(String))
         add_message(record, :not_a_number)
         return nil
       end
@@ -1198,26 +1461,78 @@ module Cybertrain
         add_message(record, :not_an_integer)
         return nil
       end
-      number = Validator.number_of(value)
-      limit = @greater_than
-      if !limit.nil? && !(number > limit)
-        add_message(record, :greater_than, { count_text: @limit_texts[:greater_than] })
+      number = Validator.number_from(value)
+      scale = @of_column ? -1 : record.number_scale__cast(@attr, record.read_attribute(@attr))
+      case number
+      when Float then number = Cast.round_digits(number, scale) if scale >= 0 && number.finite?
       end
-      limit = @greater_than_or_equal_to
-      if !limit.nil? && !(number >= limit)
-        add_message(record, :greater_than_or_equal_to, { count_text: @limit_texts[:greater_than_or_equal_to] })
+      NUMBER_LIMITS.each do |check|
+        add_message(record, check, { count_text: @limit_texts[check] }) if past_limit?(check, number)
       end
-      limit = @equal_to
-      add_message(record, :equal_to, { count_text: @limit_texts[:equal_to] }) if !limit.nil? && number != limit
-      limit = @less_than
-      add_message(record, :less_than, { count_text: @limit_texts[:less_than] }) if !limit.nil? && !(number < limit)
-      limit = @less_than_or_equal_to
-      if !limit.nil? && !(number <= limit)
-        add_message(record, :less_than_or_equal_to, { count_text: @limit_texts[:less_than_or_equal_to] })
+      check_parity_and_range(record, number)
+    end
+
+    # Whether the number fails the rule's limit of that name; NaN fails all
+    # but other_than:.
+    def past_limit?(check, number)
+      return false unless @limit_texts.key?(check)
+
+      order = Validator.compare(number, @compare_values[check])
+      !order.nil? && Validator.comparison_failed?(check, order)
+    end
+
+    # numericality's odd:, even: and in:, in Rails' order, after the limits.
+    def check_parity_and_range(record, value)
+      refused_parities(value).each { |name| add_message(record, name) }
+      if @ranges.key?(:in) && !Validator.in_range?(@ranges[:in], Validator.number_from(value))
+        add_message(record, :in, { count_text: Validator.range_text(@ranges[:in]) })
       end
-      limit = @other_than
-      add_message(record, :other_than, { count_text: @limit_texts[:other_than] }) if !limit.nil? && number == limit
       nil
+    end
+
+    # Those of odd: and even: that the value, as an Integer, is not.
+    def refused_parities(value)
+      return @parity if @parity.empty?
+
+      odd = Validator.whole_of(value).odd?
+      @parity.select { |name| (name == :odd) != odd }
+    end
+
+    # A number, or the one a String is, with a Float's 15 digits that Rails
+    # compares by (0.1 + 0.2 is 0.3).
+    def self.number_from(value)
+      case value
+      when String
+        text = value.strip.delete("_")
+        Validator.integer_text?(text) ? text.to_i : Validator.significant(text.to_f)
+      when Float then Validator.significant(value)
+      else value
+      end
+    end
+
+    # `f` rounded to 15 significant digits.
+    def self.significant(f)
+      return f if !f.finite? || f.to_s.size < 17
+
+      d = NumberHelper.parse_text(f.to_s)
+      return f if d.nil? || d.digits.size <= 15 || d.point > 15
+
+      Cast.round_digits(f, 15 - d.point)
+    end
+
+    # The value's whole part, which odd: and even: ask about.
+    def self.whole_of(value)
+      number = Validator.number_from(value)
+      case number
+      when Integer then number
+      when Float then number.finite? ? number.to_i : 0
+      else Cast.str(number).to_i
+      end
+    end
+
+    def self.range_text(range)
+      "#{Cast.str(Validator.range_begin(range))}#{Validator.range_open?(range) ? "..." : ".."}" \
+        "#{Cast.str(Validator.range_end(range))}"
     end
 
     # check_number of a BigDecimal (an exact_decimal attribute, D187): each
@@ -1248,7 +1563,7 @@ module Cybertrain
                  end
         add_message(record, check, { count_text: text }) if failed
       end
-      nil
+      check_parity_and_range(record, value)
     end
 
     # The limits in the order check_number tests them.
@@ -1296,8 +1611,12 @@ module Cybertrain
     end
 
     # A decimal number as Ruby's Float() reads one: a sign, digits with an
-    # optional fraction (".5" and "5.0", not "5."), an optional exponent.
-    def self.number_text?(text)
+    # optional fraction (".5" and "5.0", not "5."), an optional exponent, and
+    # a `_` between two digits.
+    def self.number_text?(given)
+      return false if given.include?("_") && !grouped_digits?(given)
+
+      text = given.delete("_")
       i = text.start_with?("+") || text.start_with?("-") ? 1 : 0
       digits = 0
       while i < text.size && text[i, 1] >= "0" && text[i, 1] <= "9"
@@ -1330,17 +1649,54 @@ module Cybertrain
       i == text.size
     end
 
+    # Whether each `_` stands between two digits.
+    def self.grouped_digits?(text)
+      last = text.size - 1
+      text.each_char.with_index do |ch, i|
+        next unless ch == "_"
+        return false if i == 0 || i == last || !digit?(text[i - 1, 1]) || !digit?(text[i + 1, 1])
+      end
+      true
+    end
+
+    def self.digit?(ch) = ch >= "0" && ch <= "9"
+
+    # The white space beyond ASCII that Ruby's [[:space:]] has.
+    WIDE_SPACES = "\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a" \
+                  "\u2028\u2029\u202f\u205f\u3000"
+
+    # Rails' blank?: nil, false, a String of white space only, an empty
+    # Array or Hash, a relation without records.
     def self.blank?(value)
       case value
-      when nil then true
-      when String then value.strip.empty?
+      when nil, false then true
+      when String then blank_text?(value)
+      when Array then value.empty?
+      when Hash then value.empty?
+      when Relation then value.collection_size__rule == 0
       else false
       end
+    end
+
+    def self.blank_text?(value)
+      text = value.to_s # NOTES rule 62
+      return true if Cast.blank_text?(text)
+      # The first byte tells for most text: it is no space, or starts one of
+      # WIDE_SPACES.
+      first = text.getbyte(0).to_i
+      return false if first > 32 && ![0xc2, 0xe1, 0xe2, 0xe3].include?(first)
+      return false unless text.valid_encoding?
+
+      text.each_char { |ch| return false unless WIDE_SPACES.include?(ch) || Cast.blank_text?(ch) }
+      true
     end
 
     def self.length_of(value)
       case value
       when String then value.size
+      when Array then value.size
+      when Hash then value.size
+      when Relation then value.collection_size__rule
       else value.to_s.size
       end
     end

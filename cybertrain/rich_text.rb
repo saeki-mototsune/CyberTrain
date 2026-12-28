@@ -56,6 +56,7 @@ module Cybertrain
       @record_id = 0
       @body = ""
       @body_changed = false
+      @undo__text = ""
     end
 
     # The body of `record_type` `record_id`'s `name`: its row, or an empty
@@ -132,11 +133,14 @@ module Cybertrain
     # record is saved): an INSERT the first time, an UPDATE after.
     # @param record_type [String]
     # @param record_id [Integer]
+    # @param tracked [Boolean] whether settle__text is called at the end of
+    #   the transaction
     # @return [nil]
     # @api private
-    def save_for__text(record_type, record_id)
+    def save_for__text(record_type, record_id, tracked)
       return nil unless @body_changed
 
+      @undo__text = @id == 0 ? "insert" : "update" if tracked && @undo__text == ""
       @record_type = record_type
       @record_id = record_id
       now = Model.now_string
@@ -155,6 +159,21 @@ module Cybertrain
         end
       end
       @body_changed = false
+      nil
+    end
+
+    # The end of the transaction the record was saved in: after a rollback
+    # the body is still to be written.
+    # @api private
+    def settle__text(committed)
+      unless committed || @undo__text == ""
+        if @undo__text == "insert"
+          set_id(0)
+          @persisted = false
+        end
+        @body_changed = true
+      end
+      @undo__text = ""
       nil
     end
 

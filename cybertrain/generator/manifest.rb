@@ -12,23 +12,24 @@ require "cybertrain/generator/extension"
 module Cybertrain
   module Gen
     # Writes gen/app.rb, the one file an app's binaries require to load
-    # everything: generated models, routes, assets, the embedded public/ and
+    # everything: the classes above the models (ApplicationRecord), generated
+    # models, routes, assets, the embedded public/ and
     # locales, the app's helpers and components with their generated tables,
-    # the console tables, the generated controllers, then the app's validators (app/validators)
-    # and own models, jobs
+    # the console tables, the generated controllers, then the app's
+    # validators (app/validators, and those of app/models) and own models, jobs
     # (application_job first) with their generated half (gen/jobs.rb),
     # mailers (app/mailers, application_mailer first, then gen/mailers.rb
     # when there is a mailer class) and controllers (application_controller
     # first), then gen/concerns.rb, what the extensions load (Extension)
     # and last the tasks, gen/tasks/*.rb
     # (TaskScan: lib/tasks/*.rake, rewritten), which may call any of them.
-    # The concerns (app/models/concerns, app/controllers/concerns) come
+    # The other concerns (app/models/concerns, app/controllers/concerns) come
     # before the models and the controllers that include them, loaded from
     # gen/concerns/<path under app/> (ConcernsEmitter.module_files: their
     # `included` and `class_methods` blocks blanked, spikes/NOTES.md rule
     # 92); a file of a concerns directory that opens no module is loaded
-    # from app/ after them. A controller with a rewritten copy is loaded
-    # from it, gen/lifted/controllers/** (LiftedFiles). When a job's retry_on /
+    # from app/ after them. A controller or a model with a rewritten copy
+    # is loaded from it, gen/lifted/** (LiftedFiles). When a job's retry_on /
     # discard_on names a framework exception class, the file defining it
     # is required first (the job's class body evaluates the constant, and
     # `require "cybertrain/core"` loads neither the mailer nor the HTTP
@@ -48,10 +49,21 @@ module Cybertrain
       # instead of whatever gen/models holds on disk: Runner passes the
       # files the schema calls for, so --check sees a manifest change for a
       # table that was added or dropped before gen/models is rewritten.
-      # `lifted`: the controllers ("app/controllers/x.rb") that have a copy
-      # under gen/lifted.
-      def self.emit_with_models(root, model_files, lifted = lifted_controllers(root))
+      # `lifted`: the controllers and models ("app/models/x.rb") that have a
+      # copy under gen/lifted. `models` and the two lists of concerns: what
+      # the scans of app/ answer, which Runner has.
+      def self.emit_with_models(root, model_files, lifted = lifted_files(root),
+                                models = ModelScan.scan_dir("#{root}/app/models"),
+                                concerns_of_models = ConcernScan.scan_dir("#{root}/app/models"),
+                                concerns_of_controllers = ConcernScan.scan_dir("#{root}/app/controllers"))
         lines = []
+        model_concerns = concern_files(root, concerns_of_models)
+        # The abstract classes (ModelBases) before the generated models that
+        # inherit from them, each after the concerns it includes.
+        base_files(root, models, concerns_of_models).each do |f|
+          lines << (model_concerns.include?(f) ? "concerns/#{f.delete_prefix("app/")}" : app_line(f, lifted))
+        end
+        bases = lines.dup
         model_files.each { |f| lines << f.delete_prefix("gen/") }
         lines << "routes"
         lines << "assets"
@@ -72,13 +84,19 @@ module Cybertrain
         # The app's validator classes (Rails' app/validators), which the
         # generated models call by name (D145).
         # A validator that subclasses another app validator loads after it.
-        validator_files(root).each { |f| lines << "../#{f}" }
-        model_concerns = concern_files(root, "app/models")
-        model_concerns.each { |f| lines << "concerns/#{f.delete_prefix("app/")}" }
+        validators = validator_files(root)
+        validators.each { |f| lines << "../#{f}" }
+        model_concerns.each do |f|
+          line = "concerns/#{f.delete_prefix("app/")}"
+          lines << line unless bases.include?(line)
+        end
         loose = loose_files(root, "app/models", model_concerns)
         loose.each { |f| lines << "../#{f}" }
         rb_files(root, "app/models").each do |f|
-          lines << "../#{f}" unless model_concerns.include?(f) || loose.include?(f)
+          next if model_concerns.include?(f) || loose.include?(f) || validators.include?(f)
+
+          line = app_line(f, lifted)
+          lines << line unless bases.include?(line)
         end
         jobs = rb_files(root, "app/jobs")
         job_base = "app/jobs/application_job"
@@ -101,17 +119,17 @@ module Cybertrain
         lines << "mailers" if mailer_classes
         # The concerns before the classes that include them, each after
         # the concerns it includes.
-        concerns = concern_files(root, "app/controllers")
+        concerns = concern_files(root, concerns_of_controllers)
         concerns.each { |f| lines << "concerns/#{f.delete_prefix("app/")}" }
         loose_controllers = loose_files(root, "app/controllers", concerns)
         loose_controllers.each { |f| lines << "../#{f}" }
         controllers = rb_files(root, "app/controllers")
         first = "app/controllers/application_controller"
-        lines << controller_line(first, lifted) if controllers.include?(first)
+        lines << app_line(first, lifted) if controllers.include?(first)
         controllers.each do |f|
           next if f == first || concerns.include?(f) || loose_controllers.include?(f)
 
-          lines << controller_line(f, lifted)
+          lines << app_line(f, lifted)
         end
         # Last: it reopens the application's classes (concerns, plan
         # decision 8).
@@ -125,50 +143,78 @@ module Cybertrain
         end
 
         out = +"# Generated by `spin run gen`. Do not edit.\n"
-        if encrypts_declared?(root)
+        if models.any? { |info| !info.encrypted.empty? }
           out << "# A model declares `encrypts`: boot requires CYBERTRAIN_ENCRYPTION_KEY.\n"
           out << "Cybertrain::Config.encryption_required = true\n"
         end
-        framework_specs(root).each { |spec| out << "require \"#{spec}\"\n" }
+        framework_specs(root, models).each { |spec| out << "require \"#{spec}\"\n" }
+        # The models name it, and no file of the application defines it.
+        if ModelBases.missing_application?(models)
+          out << "class ApplicationRecord < Cybertrain::Model\nend\n"
+        end
 
         lines.each { |l| out << "require_relative \"#{l}\"\n" }
         out
       end
 
-      # The file a controller is loaded from, as gen/app.rb writes it.
-      def self.controller_line(file, lifted)
+      # The file a controller or a model is loaded from, as gen/app.rb writes
+      # it.
+      def self.app_line(file, lifted)
         return "../#{file}" unless lifted.include?("#{file}.rb")
 
         LiftedFiles.path_of(file).delete_prefix("gen/")
       end
 
-      # The controllers under root that have a copy, from root's own scan.
-      def self.lifted_controllers(root)
-        dir = "#{root}/app/controllers"
-        LiftedFiles.controller_paths(ControllerScan.scan_dir(dir), ConcernScan.scan_dir(dir))
+      # The files under root that have a copy, from root's own scan.
+      def self.lifted_files(root)
+        controllers = "#{root}/app/controllers"
+        models = "#{root}/app/models"
+        LiftedFiles.copied_paths(LiftedFiles.sources(ControllerScan.scan_dir(controllers), ModelScan.scan_dir(models)),
+                                 ConcernScan.scan_dir(controllers) + ConcernScan.scan_dir(models))
       end
 
       # The framework files gen/app.rb requires, whatever bin/NAME.rb does:
       # the jobs' exception classes' and the mailer classes' base, then what
       # the extensions name.
       # @param root [String]
+      # @param models [Array<ModelInfo>] those of root/app/models
       # @return [Array<String>]
-      def self.framework_specs(root)
+      def self.framework_specs(root, models = ModelScan.scan_dir("#{root}/app/models"))
         out = Array.new(0) { "" }
         JobScan.framework_files(JobScan.scan_dir("#{root}/app/jobs")).each { |file| out << "cybertrain/#{file}" }
         # Mailer classes inherit Cybertrain::Mailer::Base, which renders
         # views and so is not part of cybertrain/mailer (D98).
         out << "cybertrain/mailer/base" if mailer_classes?(root)
+        out << "cybertrain/active_record" if models.any? { |info| info.model_base == ModelBases::ACTIVE_RECORD }
+        out << "cybertrain/active_model" if active_model?(root)
         Extensions.requires(root).each { |spec| out << spec }
         out
       end
 
+      # Whether a file names one of cybertrain/active_model's classes.
+      def self.active_model?(root)
+        ["app/validators", "app/models"].any? do |dir|
+          Dir.glob("#{root}/#{dir}/**/*.rb").any? do |path|
+            SourceText.ruby_text(path).match?(/\bActiveModel::(?:Each)?Validator\b/)
+          end
+        end
+      end
+
       def self.mailer_classes?(root) = !MailerScan.scan_dir("#{root}/app/mailers").empty?
 
-      # Whether a file of root/app/models has an `encrypts` line.
-      def self.encrypts_declared?(root)
-        ModelScan.scan_dir("#{root}/app/models").each { |info| return true unless info.encrypted.empty? }
-        false
+      # The files of the abstract classes among infos (ModelScan.scan_dir),
+      # each after those of the concerns it includes and of the class it
+      # inherits from. `concerns`: those of the models.
+      def self.base_files(root, infos, concerns)
+        files = Array.new(0) { "" }
+        ModelBases.parents_first(infos).each do |info|
+          ConcernScan.expand(info.concern_names, concerns).each do |c|
+            rel = relative(root, c.concern_file)
+            files << rel unless files.include?(rel)
+          end
+          files << relative(root, info.file)
+        end
+        files
       end
 
       # "app/models/post" for root/app/models/post.rb, sorted.
@@ -176,16 +222,18 @@ module Cybertrain
         SourceText.ruby_files("#{root}/#{dir}").map { |path| relative(root, path) }
       end
 
-      # The files of root/app/validators, sorted, each after the files
-      # that define the classes its classes subclass (`class A < B`).
+      # The files of root/app/validators, sorted, and those of app/models that
+      # hold a validator, each after the files that define the classes its
+      # classes subclass (`class A < B`).
       def self.validator_files(root)
         files = rb_files(root, "app/validators")
+        rb_files(root, "app/models").each { |f| files << f if validator_file?("#{root}/#{f}.rb") }
         defines = Array.new(0) { "" }
         parents = Array.new(0) { "" }
         files.each do |f|
           own = +""
           up = +""
-          File.read("#{root}/#{f}.rb").each_line do |raw|
+          SourceText.ruby_text("#{root}/#{f}.rb").each_line do |raw|
             line = raw.strip
             name = ModelScan.class_name_in(line)
             next if name == ""
@@ -220,17 +268,25 @@ module Cybertrain
         ordered
       end
 
+      # Whether the first class of a file is a validator, by its superclass's
+      # name (a model may hold one of its own below).
+      def self.validator_file?(path)
+        SourceText.ruby_text(path).each_line do |raw|
+          line = raw.strip
+          return line.match?(/\A[^#]*<\s*[\w:]*Validator\b/) if ModelScan.class_name_in(line) != ""
+        end
+        false
+      end
+
       def self.relative(root, path)
         base = "#{root}/"
         rel = path.start_with?(base) ? path[base.size, path.size - base.size].to_s : path
         rel.delete_suffix(".rb")
       end
 
-      # The concern files of root/dir (dir/concerns/**, and the module-only
-      # files elsewhere under dir): each after the concerns it includes
-      # (ConcernScan.expand, depth first).
-      def self.concern_files(root, dir)
-        infos = ConcernScan.scan_dir("#{root}/#{dir}")
+      # The files of the concerns `infos` (ConcernScan.scan_dir), each after
+      # the concerns it includes (ConcernScan.expand, depth first).
+      def self.concern_files(root, infos)
         names = Array.new(0) { "" }
         infos.each { |c| names << c.concern_name }
         files = Array.new(0) { "" }

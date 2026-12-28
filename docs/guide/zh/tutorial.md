@@ -1,5 +1,5 @@
 ---
-source_sha256: 095d91c0c4262819c4833364c81c122817e35c33b42279254a25229d263fbc54
+source_sha256: 6ea70135b8cb95c141396667d46a29a0c7ef7cc183af516821a054971e1be7f1
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -157,14 +157,14 @@ end
 ```ruby app/models/article.rb
 # app/models/article.rb -- only the first string field gets a default
 # presence validation; add anything past that yourself.
-class Article
+class Article < ApplicationRecord
   validates :title, presence: true
   validates :title, uniqueness: true
   validates :body, presence: true, length: { minimum: 10 }
 end
 ```
 
-`class Article` 没有写超类：`Cybertrain::Model` 超类、列和查找方法都来自 `gen/models/article.rb`。保存失败时会报告诸如 “Title can't be blank”、“Title has already been taken” 和 “Body is too short (minimum is 10 characters)” 这样的消息。其他校验器（`format`、`inclusion`、`numericality` 等）见[校验](models.md#validations)。
+与 Rails 一样，`ApplicationRecord` 在 `app/models/application_record.rb` 中。列和查找方法来自 `gen/models/article.rb`。保存失败时会报告诸如 “Title can't be blank”、“Title has already been taken” 和 “Body is too short (minimum is 10 characters)” 这样的消息。其他校验器（`format`、`inclusion`、`numericality` 等）见[校验](models.md#validations)。
 
 `uniqueness: true` 向数据库询问是否已有别的文章用了这个标题。两个请求同时到来时，可能都得到“没有”的回答，所以要用唯一索引来保证。迁移由你手写，编号要大于 `create_articles` 的编号：
 
@@ -221,7 +221,7 @@ end
 > [!RULE] Spinel 规则：回调
 > ### 回调的块会变成方法
 >
-> `before_action { head :forbidden }` 与 Rails 一样以控制器自身的身份运行：`spin run gen` 把这个块写成控制器的一个方法。因此块不能读取周围代码的局部变量。模型的回调则接收记录，`before_save { |article| article.normalize }`：在 Spinel 下，这样的块里的 `@title` 会读出 nil，而且不报错。动作和回调都按字面名称调用，从不使用 `send`。
+> `before_action { head :forbidden }` 与 Rails 一样以控制器自身的身份运行：`spin run gen` 把这个块写成控制器的一个方法，把 `before_save { normalize }` 写成模型的一个方法。因此块不能读取周围代码的局部变量。动作和回调都按字面名称调用，从不使用 `send`。
 
 脚手架写出的完整控制器还包含 `index`、`show`、`edit`、`update` 和 `destroy`；上面的节选省略了它们。在 `index` 中，脚手架写的是 `@articles = Article.all.to_a`。
 
@@ -372,7 +372,7 @@ end
 脚手架写出的评论模型已经有 `belongs_to :article`，以及对它的第一个字符串字段 `commenter` 的存在性检查；再给正文加一条：
 
 ```ruby app/models/comment.rb
-class Comment
+class Comment < ApplicationRecord
   belongs_to :article
   validates :commenter, presence: true
   validates :body, presence: true

@@ -205,6 +205,22 @@ class Casting < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @id__was = @id
+    @id__saved_was = @id__was
+    @film_id__was = 0
+    @film_id__saved_was = @film_id__was
+    @genre_id__was = 0
+    @genre_id__saved_was = @genre_id__was
+    @film_loaded = false
+    @film_loaded_key = 0
+    @film_record = nil
+    @genre_loaded = false
+    @genre_loaded_key = 0
+    @genre_record = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @film_id = Cybertrain::Cast.int(row["film_id"])

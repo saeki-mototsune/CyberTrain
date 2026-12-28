@@ -1862,6 +1862,8 @@ end
 test "Cast nullable helpers keep nil and blank form input as nil" do
   assert_nil Cybertrain::Cast.int_or_nil(nil)
   assert_nil Cybertrain::Cast.int_or_nil("")
+  assert_nil Cybertrain::Cast.int_or_nil(" \n")
+  assert_nil Cybertrain::Cast.float_or_nil(" ")
   assert_equal 5, Cybertrain::Cast.int_or_nil("5")
   assert_nil Cybertrain::Cast.str_or_nil(nil)
   assert_equal "x", Cybertrain::Cast.str_or_nil("x")
@@ -2793,7 +2795,7 @@ end
 
 test "the rules of D145 refuse malformed options when declared" do
   [
-    [{ absence: { x: 1 } }, "validates: absence: takes true or false"],
+    [{ absence: { x: 1 } }, "validates: absence: takes true or allow_nil:, allow_blank:, on:, message:, if:, unless:, strict:, except_on: (got x:)"],
     [{ comparison: true }, "validates: comparison: takes a Hash of options"],
     [{ comparison: {} }, "validates: comparison: takes one of greater_than:"],
     [{ comparison: { more_than: 1 } }, "validates: comparison: takes greater_than:"],
@@ -2817,12 +2819,14 @@ end
 test "a Time is neither a list for in: nor a member of one" do
   mixed = { "at" => Time.utc(2026, 1, 1), "n" => 2, "list" => [1, 2] }
   msg = assert_raises("ArgumentError") { Cybertrain::Validator.new(:rating, :inclusion).apply_list(:in, mixed["at"]) }
-  assert_equal "validates: inclusion: in: takes an Array or an Integer Range", msg
+  assert_equal "validates: inclusion: in: takes an Array or a Range", msg
   ranged = Cybertrain::Validator.new(:rating, :inclusion)
   ranged.apply_list(:in, 1..5)
   assert ranged.listed?(mixed["n"])
   refute ranged.listed?(mixed["at"])
-  refute ranged.listed?(mixed["list"])
+  # Each item of a list has to be in the Range, as in Rails.
+  assert ranged.listed?(mixed["list"])
+  refute ranged.listed?([1, 9])
   listed = Cybertrain::Validator.new(:rating, :inclusion)
   listed.apply_list(:in, mixed["list"])
   assert listed.listed?(mixed["n"])

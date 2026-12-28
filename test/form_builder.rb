@@ -542,4 +542,15 @@ test "form labels and submit text by locale" do
   I18n.locale = nil
 end
 
+test "a field to type in shows a number as it was typed while a rule may refuse it" do
+  record = article("draft")
+  assert_includes field(record, "f.number_field :author_id"), " value=\"2\">"
+  record.number_input__cast(:author_id, "2<b", 2)
+  assert_includes field(record, "f.number_field :author_id"), " value=\"2&lt;b\">"
+  assert_includes field(record, "f.text_field :author_id"), " value=\"2&lt;b\">"
+  assert_includes field(record, "f.text_area :author_id"), ">\n2&lt;b</textarea>"
+  record.number_input__cast(:author_id, 2, 2)
+  assert_includes field(record, "f.text_field :author_id"), " value=\"2\">"
+end
+
 Cybertrain::Test.run!

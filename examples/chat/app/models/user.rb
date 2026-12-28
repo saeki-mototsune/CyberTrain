@@ -1,6 +1,6 @@
 # Columns (email_address, password_digest, role, failed_attempts,
-# locked_until, name, bot_token), the Cybertrain::Model superclass and `sessions` (from
-# the sessions table's foreign key) come from gen/models/user.rb,
+# locked_until, name, bot_token) and `sessions` (from the sessions
+# table's foreign key) come from gen/models/user.rb,
 # generated from db/schema.rb by `spin run gen`.
 #
 # Written by `cybertrain generate authentication`; it is yours to change.
@@ -9,7 +9,7 @@
 # record is saved. `password=` and `authenticate` are what Rails'
 # `has_secure_password` would define, written out here so that you
 # can change them.
-class User
+class User < ApplicationRecord
   MIN_PASSWORD_LENGTH = 8
 
   validates :email_address, presence: true
@@ -25,7 +25,7 @@ class User
   scope :by_name, -> { order(name: :asc) }
 
   # A new person joins every open room.
-  after_create { |user| user.join_open_rooms }
+  after_create :join_open_rooms
 
   has_many :memberships, dependent: :delete_all
 
@@ -37,13 +37,8 @@ class User
   # or is taken, and checks the password on a new record or whenever
   # one was given. Errors added here make the record invalid
   # (Cybertrain::Model.before_validation).
-  before_validation do |user|
-    user.email_address = User.normalize_email_address(user.email_address)
-    user.default_name
-    user.validate_email_address_format
-    user.validate_email_address_taken
-    user.validate_password
-  end
+  before_validation :normalize_email_address, :default_name
+  before_validation :validate_email_address_format, :validate_email_address_taken, :validate_password
 
   # The address lowercased and trimmed: "  Ann@Example.COM " is
   # "ann@example.com", so a visitor signs in however they type it.
@@ -248,9 +243,12 @@ class User
     "#{digest}:#{address}"
   end
 
-  # Public so the before_validation block above (which receives the
-  # record, not an implicit self) can call them. Their messages come
-  # from the dictionary of the current locale, as a validator's do.
+  # What the before_validation lines above call. The messages come from
+  # the dictionary of the current locale, as a validator's do.
+
+  def normalize_email_address
+    self.email_address = User.normalize_email_address(email_address)
+  end
 
   # An address saved before this check existed is left as it is, so
   # that account can still be reset and signed in to; a new or changed

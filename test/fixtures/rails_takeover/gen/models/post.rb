@@ -226,6 +226,25 @@ class Post < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @title = @title.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @shop_id__was = 0
+    @shop_id__saved_was = @shop_id__was
+    @title__was = ""
+    @title__saved_was = @title__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @shop_loaded = false
+    @shop_loaded_key = 0
+    @shop_record = nil
+    @comments_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @shop_id = Cybertrain::Cast.int(row["shop_id"])

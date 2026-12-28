@@ -70,7 +70,7 @@ reactions, search and a bot API, in one compiled binary.
   declared associations, `has_many :through`, `has_one :through` and
   polymorphic ones, with nested `includes`, delegated types and single
   table inheritance ([guide](https://www.cybertrain.dev/guide/associations.html));
-  Rails' validators; model concerns; encrypted columns; locking; bulk
+  Rails' validators, callbacks, scopes and enums; model concerns; encrypted columns; locking; bulk
   inserts and typed aggregates.
 - **Files and rich text** ([guide](https://www.cybertrain.dev/guide/attachments.html)):
   `has_one_attached`, `has_many_attached` and `has_rich_text` on Rails'

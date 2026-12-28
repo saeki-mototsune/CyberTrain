@@ -775,9 +775,10 @@ module Cybertrain
 
       # `destroy_dependents`, which Model#destroy runs inside its
       # transaction before the DELETE: per `dependent:`, the children
-      # destroyed one by one (their callbacks run), one DELETE, or one
-      # UPDATE setting the key to NULL. "" when nothing is dependent (the
-      # base method's nil; the database's foreign key decides).
+      # destroyed one by one (their callbacks run; one that stays raises,
+      # and keeps this record), one DELETE, or one UPDATE setting the key to
+      # NULL. "" when nothing is dependent (the base method's nil; the
+      # database's foreign key decides).
       def self.emit_destroy_dependents(plans)
         body = +""
         plans.each do |plan|
@@ -786,12 +787,12 @@ module Cybertrain
           if plan.kind == :belongs_to
             if plan.dependent == :destroy
               body << "    rec__#{plan.name} = self.#{plan.name}\n"
-              body << "    rec__#{plan.name}.destroy unless rec__#{plan.name}.nil?\n"
+              body << "    rec__#{plan.name}.destroy! unless rec__#{plan.name}.nil?\n"
             end
             next
           end
           case plan.dependent
-          when :destroy then body << "    #{children_relation(plan)}.destroy_all\n"
+          when :destroy then body << "    #{children_relation(plan)}.destroy_dependent__assoc\n"
           when :delete_all then body << "    #{children_relation(plan)}.delete_all\n"
           when :nullify
             type_nil = plan.type_value == "" ? "" : ", #{plan.type_column}: nil"
@@ -825,9 +826,8 @@ module Cybertrain
       # The class-body lines declarations add (after emit_date_presence): a
       # declared belongs_to without `optional: true` validates its foreign
       # key (validates_foreign_key: nil or 0, the id of no saved record, is
-      # blank); counter_cache registers the four callbacks, each a block
-      # calling the generated method (Model#save runs the update in one
-      # transaction for such a model: counter_cached?).
+      # blank); counter_cache registers five callbacks and touch: four, each a
+      # block calling the generated method.
       def self.emit_association_rules(plans)
         src = +""
         plans.each do |plan|
@@ -837,19 +837,25 @@ module Cybertrain
           # A polymorphic one's type is blank while it is nil or "" (D94).
           src << "  validates_foreign_key :#{plan.type_column}\n" if plan.polymorphic?
         end
-        unless plans.select { |plan| plan.counter_cache }.empty?
+        # Between the two calls a callback is not one of the application's
+        # lines, which gen/concerns.rb counts to place a concern's.
+        counted = !plans.select { |plan| plan.counter_cache }.empty?
+        touched = !plans.select { |plan| plan.touch != "" }.empty?
+        src << "  model_concern_insert_at(0)\n" if counted || touched
+        if counted
           src << "  after_create { |record| record.counter_cache_created }\n"
           src << "  before_update { |record| record.counter_cache_was }\n"
           src << "  after_update { |record| record.counter_cache_moved }\n"
           src << "  before_destroy { |record| record.counter_cache_was }\n"
           src << "  after_destroy { |record| record.counter_cache_destroyed }\n"
         end
-        unless plans.select { |plan| plan.touch != "" }.empty?
+        if touched
           src << "  after_save { |record| record.touch_parents__touch }\n"
           src << "  after_update { |record| record.touch_moved__touch }\n"
           src << "  after_destroy { |record| record.touch_parents__touch }\n"
           src << "  after_touch { |record| record.touch_parents__touch }\n"
         end
+        src << "  model_concern_insert_done\n" if counted || touched
         src << "\n" unless src == ""
         src
       end
@@ -901,8 +907,7 @@ module Cybertrain
         cached = plans.select { |plan| plan.counter_cache }
         return "" if cached.empty?
 
-        src = +"  def counter_cached? = true\n\n"
-        src << "  def counter_cache_created\n"
+        src = +"  def counter_cache_created\n"
         cached.each { |plan| src << "    #{counter_update(plan, ivar_name(plan.foreign_key), 1)}\n" }
         src << "    nil\n  end\n\n"
         src << "  def counter_cache_destroyed\n"

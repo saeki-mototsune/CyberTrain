@@ -235,6 +235,23 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         assign_attributes(attrs) unless attrs.empty?
       end
 
+      def start_copy__record
+        @title = @title.dup
+        @body = @body.dup unless @body.nil?
+        @id__was = @id
+        @id__saved_was = @id__was
+        @title__was = ""
+        @title__saved_was = @title__was
+        @body__was = nil
+        @body__saved_was = @body__was
+        @created_at__was = nil
+        @created_at__saved_was = @created_at__was
+        @updated_at__was = nil
+        @updated_at__saved_was = @updated_at__was
+        @comments_preloaded = nil
+        nil
+      end
+
       def load_row(row)
         set_id(Cybertrain::Cast.int(row["id"]))
         @title = Cybertrain::Cast.str(row["title"])
@@ -783,6 +800,27 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         assign_attributes(attrs) unless attrs.empty?
       end
 
+      def start_copy__record
+        @author = @author.dup unless @author.nil?
+        @body = @body.dup
+        @id__was = @id
+        @id__saved_was = @id__was
+        @post_id__was = 0
+        @post_id__saved_was = @post_id__was
+        @author__was = nil
+        @author__saved_was = @author__was
+        @body__was = ""
+        @body__saved_was = @body__was
+        @created_at__was = nil
+        @created_at__saved_was = @created_at__was
+        @updated_at__was = nil
+        @updated_at__saved_was = @updated_at__was
+        @post_loaded = false
+        @post_loaded_key = 0
+        @post_record = nil
+        nil
+      end
+
       def load_row(row)
         set_id(Cybertrain::Cast.int(row["id"]))
         @post_id = Cybertrain::Cast.int(row["post_id"])
@@ -1251,6 +1289,19 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         assign_attributes(attrs) unless attrs.empty?
       end
 
+      def start_copy__record
+        @group = @group.dup unless @group.nil?
+        @id__was = @id
+        @id__saved_was = @id__was
+        @active__was = false
+        @active__saved_was = @active__was
+        @score__was = nil
+        @score__saved_was = @score__was
+        @group__was = nil
+        @group__saved_was = @group__was
+        nil
+      end
+
       def load_row(row)
         set_id(Cybertrain::Cast.int(row["id"]))
         @active = Cybertrain::Cast.bool(row["active"])
@@ -1518,6 +1569,8 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/flag.rb declares (write if: :#{name} on the validates line)" unless name.nil?
         false
       end
+
+      def active? = active == true
     end
   RUBY
 
@@ -1994,6 +2047,7 @@ test "select (issue #358): the relation's select, load_record marking left-out c
     def load_record(row, missing)
       rec = record_from_row(row)
       rec.missing_columns!(missing) unless missing.empty?
+      rec.loaded__callbacks
       rec
     end
   RUBY
@@ -2961,32 +3015,18 @@ def scope_error(line)
   end
 end
 
-ONE_LINE_MESSAGE = "app/models/post.rb:3: scope must be a one-line lambda: scope :name, ->(args) { ... }"
+SCOPE_SHAPE = "app/models/post.rb:3: scope takes a lambda: scope :name, ->(args) { ... }"
 
-test "a scope that is not a one-line lambda raises" do
+test "a scope that is no lambda with a body raises" do
   [
-    "scope :recent, -> {",
-    "scope :recent, -> do",
-    "scope :recent, lambda { order(\"id\") }",
     "scope :recent, lambda do",
-    "scope :recent, proc { order(\"id\") }",
     "scope :recent, :published",
     "scope :recent do",
     "scope :recent",
-    "scope(:recent, -> { order(\"id\") })",
-    "scope :recent, -> { }",
     "scope :recent, -> { order(\"id\") }; scope :old, -> { order(\"id\") }",
-    "scope :recent, -> { where(\"a = '}'\") } }",
-    "scope :recent, -> { where(x: { a: 1 }) ",
-    "scope :1x, -> { limit(1) }",
-    "scope :recent, ->(n { limit(n) }",
-    "scope :recent, ->(*ns) { limit(ns[0]) }",
-    "scope :recent, ->(n:) { limit(n) }",
-    "scope :recent, ->(n, &blk) { limit(n) }",
-    "scope :recent, ->(n, m: 2) { limit(n) }",
-    "scope :recent, ->(n = [1, 2]) { limit(n) }"
+    "scope :1x, -> { limit(1) }"
   ].each do |line|
-    assert_equal ONE_LINE_MESSAGE, scope_error(line)
+    assert_equal SCOPE_SHAPE, scope_error(line)
   end
   # A comment is no part of the line (D190).
   source = "class Post\n  scope :recent, -> { order(\"id\") } # see {}\nend\n"
@@ -3045,9 +3085,9 @@ test "a scope local or call inside a method body, or not followed by a Symbol, i
   source = "class Post\n  def search(q)\n    scope = Post.all\n    scope.where(title: q)\n  end\nend\n"
   assert_equal [], Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source).scopes
   # A malformed macro at class level still raises, after a method body too.
-  bad = "class Post\n  def search(q)\n    scope = 1\n  end\n  scope :recent, -> {\nend\n"
+  bad = "class Post\n  def search(q)\n    scope = 1\n  end\n  scope :recent, :old\nend\n"
   msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", bad) }
-  assert_equal "app/models/post.rb:5: scope must be a one-line lambda: scope :name, ->(args) { ... }", msg
+  assert_equal "app/models/post.rb:5: scope takes a lambda: scope :name, ->(args) { ... }", msg
 end
 
 test "def_opens_body? tells a method with a body from endless and one-line ones" do
@@ -3186,9 +3226,8 @@ def association_error(line)
   end
 end
 
-test "an association line that is not one line of literal options raises with the file and line" do
+test "an association that is not a name and literal options raises with the file and line" do
   shapes = {
-    "has_many(:comments)" => "has_many",
     "has_many :comments, -> { order(:id) }" => "has_many",
     "has_many :comments," => "has_many",
     "has_many :comments, dependent:" => "has_many",
@@ -3202,7 +3241,7 @@ test "an association line that is not one line of literal options raises with th
     "belongs_to :author, optional: maybe" => "belongs_to"
   }
   shapes.each do |line, kind|
-    assert_equal "app/models/post.rb:3: #{kind} must be one line with literal options: " \
+    assert_equal "app/models/post.rb:3: #{kind} takes a name and literal options: " \
                  "#{kind} :name, option: value, ...", association_error(line)
   end
 end
@@ -3254,7 +3293,7 @@ test "code in a class_name, a foreign_key or an association name is refused" do
   assert_equal "app/models/post.rb:3: belongs_to :post: foreign_key: takes a column name (got \"x); y(\")",
                association_error("belongs_to :post, foreign_key: \"x); y(\"")
   ["has_many :foo; bar", "has_many :foo;bar", "has_many :\"foo; bar\""].each do |line|
-    assert_equal "app/models/post.rb:3: has_many must be one line with literal options: " \
+    assert_equal "app/models/post.rb:3: has_many takes a name and literal options: " \
                  "has_many :name, option: value, ...", association_error(line)
   end
 end
@@ -3586,14 +3625,14 @@ end
 test "dependent: destroy, delete_all and nullify become destroy_dependents" do
   user = assoc_emit("user")
   assert_includes user, "  def destroy_dependents\n" \
-                        "    ProfileRelation.new(\"profiles\").where(user_id: @id).destroy_all\n" \
+                        "    ProfileRelation.new(\"profiles\").where(user_id: @id).destroy_dependent__assoc\n" \
                         "    PostRelation.new(\"posts\").where(user_id: @id).update_all(user_id: nil)\n" \
                         "    nil\n  end\n"
   post = assoc_emit("post")
   assert_includes post, "  def destroy_dependents\n" \
                         "    CommentRelation.new(\"comments\").where(post_id: @id).delete_all\n    nil\n  end\n"
   destroying = ASSOC_POST_SOURCE.sub("dependent: :delete_all", "dependent: :destroy")
-  assert_lines(assoc_emit("post", assoc_infos(destroying)), ['CommentRelation.new("comments").where(post_id: @id).destroy_all'])
+  assert_lines(assoc_emit("post", assoc_infos(destroying)), ['CommentRelation.new("comments").where(post_id: @id).destroy_dependent__assoc'])
   # No dependent: no destroy_dependents (Model's stub; the database's key decides).
   refute_line(assoc_emit("comment"), "def destroy_dependents")
 end
@@ -3614,8 +3653,6 @@ test "counter_cache: callbacks in the class body and the four counter_cache meth
                            "  before_destroy { |record| record.counter_cache_was }\n" \
                            "  after_destroy { |record| record.counter_cache_destroyed }\n"
   assert_includes comment, indent_body(<<~'RUBY')
-    def counter_cached? = true
-
     def counter_cache_created
       PostRelation.new("posts").where(id: @post_id).increment(:comments_count, by: 1)
       nil
@@ -3647,7 +3684,7 @@ test "counter_cache: callbacks in the class body and the four counter_cache meth
     end
   RUBY
   assert_lines(comment, ["@post_id_was = 0", "@counter_cache_found = false"])
-  refute_line(assoc_emit("post"), "def counter_cached? = true")
+  refute_line(assoc_emit("post"), "def counter_cache_created")
 end
 
 test "the parent of a counter_cache leaves the counter column out of its own UPDATE" do
@@ -3668,7 +3705,7 @@ test "a nullable counter_cache key is read with int_or_nil and a nil one counts 
     'UserRelation.new("users").where(id: @editor_id_was).increment(:comments_count, by: -1) unless @editor_id_was.nil?',
     'PostRelation.new("posts").where(id: @post_id_was).increment(:comments_count, by: -1)'
   ])
-  assert_equal 1, source.lines.count { |l| l.strip == "@counter_cache_found = false" }
+  assert_equal 2, source.lines.count { |l| l.strip == "@counter_cache_found = false" } # initialize and dup
   assert_includes source, "SELECT \\\"post_id\\\", \\\"editor_id\\\" FROM"
 end
 
@@ -3756,6 +3793,7 @@ VALIDATED_MODEL_SOURCE = <<~'RUBY'
     def title_not_reserved = nil
     def body_sane = nil
     def checked? = nil
+    attr_reader :views
   end
 RUBY
 
@@ -3785,37 +3823,30 @@ def validation_error(line)
   end
 end
 
-test "a lambda or anything but a Symbol in if: or unless: raises with the file and line" do
+test "anything but a Symbol or a lambda in if: or unless: raises with the file and line" do
   [
-    "validates :title, presence: true, if: -> { published? }",
-    "validates :title, presence: true, unless: ->(p) { p.draft? }",
-    "validates :title, presence: true, if: [:a, :b]",
+    "validates :title, presence: true, if: [:a, \"b\"]",
     "validates :title, presence: true, if: \"published?\"",
-    "validate :check, if: -> { true }",
-    "validate :check, unless: proc { true }"
+    "validate :check, unless: LATE"
   ].each do |line|
-    assert_includes validation_error(line), "app/models/post.rb:3: if: and unless: take a Symbol method name"
+    assert_includes validation_error(line), "app/models/post.rb:3: if: and unless: take a Symbol method name or an Array"
   end
 end
 
 test "a validate line of any other shape raises" do
-  shape = "app/models/post.rb:3: validate must be one line of method names and literal options: " \
+  shape = "app/models/post.rb:3: validate takes method names and literal options: " \
           "validate :name, ..., on: :create, if: :method, unless: :method"
-  ["validate :check,", "validate :check; validate :x", "validate(:check)",
-   "validate :check, on:", "validate :1x"].each do |line|
+  ["validate :check,", "validate :check; validate :x",
+   "validate :1x"].each do |line|
     assert_equal shape, validation_error(line)
   end
   source = "class Post\n  validate :check # why\n  def check = nil\nend\n"
   assert_equal 1, Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source).custom_validations.size
-  assert_equal "app/models/post.rb:3: validate takes method names, not a block: validate :name (a block cannot " \
-               "be called by name under Spinel)", validation_error("validate do |r| r.errors.add(:base, \"x\") end")
-  assert_equal "app/models/post.rb:3: validate takes method names, not a block: validate :name (a block cannot " \
-               "be called by name under Spinel)", validation_error("validate { |r| r }")
   assert_equal "app/models/post.rb:3: validate: on: takes a context name (a Symbol) or an Array of them " \
                "(got \"save\")", validation_error("validate :check, on: \"save\"")
   assert_equal "app/models/post.rb:3: validate: on: takes a context name (a Symbol) or an Array of them " \
                "(got [:create)", validation_error("validate :check, on: [:create, \"x\"]")
-  assert_equal "app/models/post.rb:3: validate: unknown option message: (validate takes on:, if:, unless:)",
+  assert_equal "app/models/post.rb:3: validate: unknown option message: (validate takes on:, except_on:, if:, unless:)",
                validation_error("validate :check, message: \"x\"")
 end
 
@@ -3882,7 +3913,8 @@ test "confirmation: and acceptance: give the attributes that are no column an at
   assert_equal ["title_confirmation", "body_confirmation", "terms", "title"], info.virtual_attributes
   assert_equal [2, 2, 3, 3], info.virtual_lines
   src = virtual_emit("  validates :title, confirmation: true\n  validates :terms, :body, acceptance: true\n" \
-                     "  validates :pin, confirmation: true\n  def pin_confirmation = \"1\"\n")
+                     "  validates :pin, confirmation: true\n  def pin_confirmation = \"1\"\n" \
+                     "  def pin = \"1\"\n")
   assert_includes src, "  attr_accessor :title_confirmation, :terms\n"
   assert_includes src, "    @title_confirmation = nil\n    @terms = nil\n"
   assert_includes src, "    when :title_confirmation then @title_confirmation\n    when :terms then @terms\n" \
@@ -3949,7 +3981,7 @@ test "run_custom_validations calls the validators gen names and checks the assoc
       Goodness.new({ fields: [:title] }).validate(self)
       EmailValidator.new({ attributes: [:title] }).validate(self) if context == :x
       if self.ready?
-        add_associated_error(:comments) if self.comments.to_a.map { |r| r.valid? }.include?(false)
+        add_associated_error(:comments) if self.comments.to_a.map { |r| r.valid?(associated_context__rule(context)) }.include?(false)
       end
       nil
     end
@@ -3958,7 +3990,7 @@ test "run_custom_validations calls the validators gen names and checks the assoc
   comment = Cybertrain::Gen::ModelScan.scan_source("app/models/comment.rb",
                                                    "class Comment\n  validates_associated :post\nend\n")
   csrc = Cybertrain::Gen::ModelsEmitter.outputs(model_spec_schema, [comment])["gen/models/comment.rb"]
-  assert_includes csrc, "    add_associated_error(:post) if !self.post.nil? && !self.post.valid?\n"
+  assert_includes csrc, "    add_associated_error(:post) if !self.post.nil? && !self.post.valid?(associated_context__rule(context))\n"
   assert_not_includes csrc, "custom_validation_keys"
 end
 
@@ -3967,7 +3999,7 @@ test "a validator class no app file defines, or an association validates_associa
                                                   "class Post\n  validates :title, email: true\nend\n")]
   msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelValidation.check_validator_classes(infos, ["Other"]) }
   assert_equal "app/models/post.rb:2: validates: the rule needs EmailValidator, which no file of app/validators or " \
-               "app/models defines: define class EmailValidator < Cybertrain::EachValidator in app/validators", msg
+               "app/models defines: define class EmailValidator < ActiveModel::EachValidator in app/validators", msg
   assert_nil Cybertrain::Gen::ModelValidation.check_validator_classes(infos, ["EmailValidator"])
   msg = assert_raises("ModelScan::Error") { virtual_emit("  validates_associated :tags\n") }
   assert_equal "app/models/post.rb:2: validates_associated :tags names no association of Post: declare it with " \
@@ -3979,7 +4011,6 @@ test "malformed validates_with and validates_associated lines raise" do
     ["validates_with A, :b", "validates_with takes validator classes, then literal options (got :b)"],
     ["validates_with if: :x?", "validates_with takes a validator class: validates_with GoodnessValidator"],
     ["validates_with A, on: \"x\"", "validates_with: on: takes a context name (a Symbol) or an Array of them (got \"x\")"],
-    ["validates_with A,", "validates_with must be one line: validates_with Klass, key: value"],
     ["validates_associated :a, message: \"x\"",
      "validates_associated takes association names, then on:, if:, unless: (got message: \"x\")"],
     ["validates :title, email: true, on: \"x\"",
@@ -4013,9 +4044,28 @@ test "parenthesized macros, a quoted attribute name and a quoted .. read as Rail
   assert_equal ["pw_confirmation"], info.virtual_attributes
 end
 
-test "a validates_each whose attributes go on past the line raises" do
-  assert_equal "app/models/post.rb:3: validates_each must name its attributes and options on one line, then its block",
-               validation_error("validates_each :title,")
+test "if: and unless: take an Array of methods" do
+  info = Cybertrain::Gen::ModelScan.scan_source(
+    "app/models/post.rb",
+    "class Post\n  validates :title, presence: { if: [:a?, :b?] }, unless: %i[c?]\n" \
+    "  validate :check, if: [:a?, :d?], unless: [:c?], on: :create\n  validates_with Good, if: %i[a? b?]\nend\n"
+  )
+  raise "no model" if info.nil?
+
+  assert_equal %w[a? b? c?], info.condition_methods
+  assert_equal [["check", "a? d?", "c?"], ["Good", "a? b?", ""]],
+               info.custom_validations.map { |v| [v.name, v.condition_if, v.condition_unless] }
+  src = Cybertrain::Gen::ModelsEmitter.emit_custom_validations(info.custom_validations)
+  assert_includes src, "    self.check if context == :create && self.a? && self.d? && !self.c?\n"
+  assert_includes validation_error("validate :check, if: [:a?, \"b\"]"),
+                  "app/models/post.rb:3: if: and unless: take a Symbol method name or an Array"
+end
+
+test "a declaration with a bracket gen does not find closed raises" do
+  ["scope :recent, -> {", "scope :recent, -> { where(x: { a: 1 }) ", "scope :recent, ->(n { limit(n) }",
+   "validates :title, inclusion: { in: [1, 2 }", "has_many :comments, (", "enum :role, [:a,"].each do |line|
+    assert_includes scope_error(line), "what line #{line.include?("[1") ? 3 : 4} opens or closes has no counterpart it finds"
+  end
 end
 
 test "belongs_to touch: true or a column touches the parent after save, update, destroy and touch" do
@@ -4081,24 +4131,24 @@ test "a model without conditions still gets a validation_condition? that raises;
   refute_line(post, "def run_custom_validations(context)")
 end
 
-test "the :if => and \"if\": spellings are refused, so no condition is missed silently" do
-  message = "app/models/post.rb:3: validates must spell its conditions if: :method and unless: :method " \
-            "(not :%s => or \"%s\":): the generator reads only that spelling"
+test "the :if => and \"if\": spellings are conditions too" do
   {
-    "validates :title, presence: true, :unless => :draft?" => "unless",
-    "validates :title, presence: true, :if=>:ready?" => "if",
-    "validates :title, presence: true, \"if\": :ready?" => "if",
-    "validates :title, presence: true, 'unless': :draft?" => "unless",
-    "validates :title,\n            presence: true, :if => :ready?" => "if"
-  }.each do |line, key|
-    assert_equal format(message, key, key), validation_error(line)
+    "validates :title, presence: true, :unless => :draft?" => "draft?",
+    "validates :title, presence: true, :if=>:ready?" => "ready?",
+    "validates :title, presence: true, \"if\": :ready?" => "ready?",
+    "validates :title, presence: true, 'unless': :draft?" => "draft?",
+    "validates :title,\n            presence: true, :if => :ready?" => "ready?",
+    "validate :check, :if => :ready?" => "ready?"
+  }.each do |line, name|
+    info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", "class Post\n  #{line}\nend\n")
+    raise "no model" if info.nil?
+
+    found = info.condition_methods + info.custom_validations.map { |v| v.condition_if }
+    assert_equal [name], found
   end
   # A Symbol or String that merely reads "if" is not an option.
   source = "class Post\n  validates :state, inclusion: { in: [:if, \"unless\"] }, message: \"if: so\"\nend\n"
   assert_equal [], Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source).condition_methods
-  shape = "app/models/post.rb:3: validate must be one line of method names and literal options: " \
-          "validate :name, ..., on: :create, if: :method, unless: :method"
-  assert_equal shape, validation_error("validate :check, :if => :ready?")
 end
 
 test "a condition or validate method the model file does not define raises with the file and line" do
@@ -4243,7 +4293,7 @@ test "encrypts of a missing or non-text column, an option or another shape raise
   assert_equal "app/models/post.rb:2: encrypts :secret names no column of posts", encrypts_error("encrypts :secret")
   assert_equal "app/models/post.rb:2: encrypts :created_at: only a string or text column can be encrypted " \
                "(created_at is datetime)", encrypts_error("encrypts :created_at")
-  shape = "app/models/post.rb:2: encrypts must be one line of column names: encrypts :name, ... " \
+  shape = "app/models/post.rb:2: encrypts takes column names: encrypts :name, ... " \
           "(no options: deterministic encryption is not supported)"
   assert_equal shape, encrypts_error("encrypts :title, deterministic: true")
   assert_equal shape, encrypts_error("encrypts \"title\"")
@@ -4319,7 +4369,7 @@ test "attributes API: the generated methods and the refused declarations (D154)"
   assert_includes source, "@admin = Cybertrain::Cast.bool_or_nil(false)"
   assert_includes source, "def normalize_where_value__norm(name, value)"
   scan_refused = { "attribute :x, :money" => "the type is one of",
-                   "attribute :x, :integer, default: Time.now" => "default: takes a literal",
+                   "attribute :x, :integer, default: Time.now" => "default: takes a literal, a constant or a lambda",
                    "normalizes :name" => "normalizes takes attribute Symbols and with:",
                    "store_accessor :settings" => "store_accessor takes the json column and at least one key" }
   scan_refused.each do |line, want|
@@ -4327,7 +4377,7 @@ test "attributes API: the generated methods and the refused declarations (D154)"
     msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_source("app/models/user.rb", src) }
     assert_includes msg, want
   end
-  refused = { "attribute :name, :string" => "name is a column",
+  refused = { "attribute :name, :integer" => "name is a string column",
               "store_accessor :name, :theme" => "name is not a json column of users",
               "normalizes :nope, with: -> v { v }" => "nope is neither a column nor an attribute",
               "attribute :posts, :integer" => "posts is taken" }

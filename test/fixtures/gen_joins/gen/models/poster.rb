@@ -183,6 +183,24 @@ class Poster < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @url = @url.dup
+    @showable_type = @showable_type.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @url__was = ""
+    @url__saved_was = @url__was
+    @showable_type__was = ""
+    @showable_type__saved_was = @showable_type__was
+    @showable_id__was = 0
+    @showable_id__saved_was = @showable_id__was
+    @showable_loaded = false
+    @showable_loaded_key = 0
+    @showable_record = nil
+    @showable_loaded_type = ""
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @url = Cybertrain::Cast.str(row["url"])

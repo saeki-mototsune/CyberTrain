@@ -1,3 +1,4 @@
+require "fileutils"
 require "tmpdir"
 require "cybertrain/test"
 require "cybertrain/generator"
@@ -94,6 +95,15 @@ test "manifest lists gen models and routes, helpers, components and console, the
   assert_equal expected, Cybertrain::Gen::Manifest.emit(ROOT)
 end
 
+test "cybertrain/active_model is loaded for an application that names it" do
+  dir = Dir.mktmpdir("cybertrain-active-model")
+  FileUtils.mkdir_p("#{dir}/app/validators")
+  assert_equal [], Cybertrain::Gen::Manifest.framework_specs(dir)
+  File.write("#{dir}/app/validators/a_validator.rb", "class AValidator < ActiveModel::EachValidator\nend\n")
+  assert_equal ["cybertrain/active_model"], Cybertrain::Gen::Manifest.framework_specs(dir)
+  FileUtils.rm_rf(dir)
+end
+
 test "validator files load after the files of the validators they subclass; class names carry their modules" do
   dir = Dir.mktmpdir("cybertrain-validators")
   Dir.mkdir("#{dir}/app")
@@ -112,6 +122,25 @@ test "validator files load after the files of the validators they subclass; clas
   Dir.rmdir("#{dir}/app/validators")
   Dir.rmdir("#{dir}/app")
   Dir.rmdir(dir)
+end
+
+test "a validator of app/models loads before the models, whatever its name" do
+  dir = Dir.mktmpdir("cybertrain-model-validators")
+  FileUtils.mkdir_p("#{dir}/app/models")
+  FileUtils.mkdir_p("#{dir}/app/validators")
+  { "models/post" => "class Post < ApplicationRecord\n  validates_with WholeValidator\n\n" \
+                     "  class OwnValidator < ActiveModel::Validator\n  end\nend\n",
+    "models/whole_validator" => "# class Whole\nclass WholeValidator < BaseValidator # first\nend\n",
+    "validators/base_validator" => "class BaseValidator < ActiveModel::Validator\nend\n" }
+    .each { |name, text| File.write("#{dir}/app/#{name}.rb", text) }
+  assert_equal ["app/validators/base_validator", "app/models/whole_validator"],
+               Cybertrain::Gen::Manifest.validator_files(dir)
+  lines = Cybertrain::Gen::Manifest.emit(dir).lines.map { |line| line.strip }
+  own = lines.select { |line| line.include?("../app/") }
+  assert_equal ["require_relative \"../app/validators/base_validator\"",
+                "require_relative \"../app/models/whole_validator\"",
+                "require_relative \"../app/models/post\""], own
+  FileUtils.rm_rf(dir)
 end
 
 test "manifest for the fixture app, whose Post encrypts a column and whose WelcomeJob names the mailer's TimeoutError" do
@@ -264,7 +293,7 @@ test "a file that loads a controller with a copy has one too; another one is ref
   assert_equal "require_relative \"other\"\n", gate[1]
   File.write("#{root}/lib/late.rb", "X = 1\nrequire_relative \"../app/controllers/posts_controller\"\n")
   msg = assert_raises("ArgumentError") { Cybertrain::Gen::Runner.run(root, []) }
-  assert_includes msg, "lib/late.rb:2: gen loads this controller from its copy under gen/lifted"
+  assert_includes msg, "lib/late.rb:2: gen loads this file from its copy under gen/lifted"
   FileTree.remove(root)
 end
 

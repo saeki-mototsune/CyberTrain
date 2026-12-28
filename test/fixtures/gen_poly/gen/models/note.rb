@@ -207,6 +207,24 @@ class Note < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @body = @body.dup unless @body.nil?
+    @notable_type = @notable_type.dup unless @notable_type.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @body__was = nil
+    @body__saved_was = @body__was
+    @notable_type__was = nil
+    @notable_type__saved_was = @notable_type__was
+    @notable_id__was = nil
+    @notable_id__saved_was = @notable_id__was
+    @notable_loaded = false
+    @notable_loaded_key = 0
+    @notable_record = nil
+    @notable_loaded_type = ""
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @body = Cybertrain::Cast.str_or_nil(row["body"])

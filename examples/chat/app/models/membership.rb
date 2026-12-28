@@ -1,7 +1,7 @@
 # A user's place in a room: whether the room is unread for them and how
 # much its messages involve them. Columns (involvement, unread_at),
 # `room` and `user` come from gen/models/membership.rb.
-class Membership
+class Membership < ApplicationRecord
   INVOLVEMENTS = ["everything", "mentions", "nothing", "invisible"]
 
   belongs_to :room

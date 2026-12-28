@@ -223,6 +223,30 @@ class Person < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
+  def start_copy__record
+    @first_name = @first_name.dup unless @first_name.nil?
+    @last_name = @last_name.dup unless @last_name.nil?
+    @email = @email.dup unless @email.nil?
+    @nickname = @nickname.dup unless @nickname.nil?
+    @id__was = @id
+    @id__saved_was = @id__was
+    @first_name__was = nil
+    @first_name__saved_was = @first_name__was
+    @last_name__was = nil
+    @last_name__saved_was = @last_name__was
+    @email__was = nil
+    @email__saved_was = @email__was
+    @nickname__was = nil
+    @nickname__saved_was = @nickname__was
+    @mentor_id__was = nil
+    @mentor_id__saved_was = @mentor_id__was
+    @mentor_loaded = false
+    @mentor_loaded_key = 0
+    @mentor_record = nil
+    @notes_preloaded = nil
+    nil
+  end
+
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @first_name = Cybertrain::Cast.str_or_nil(row["first_name"])
@@ -627,10 +651,18 @@ class Person < Cybertrain::Model
     EmailValidator.new({ attributes: [:nickname], allow_nil: true, message: "is no address" }).validate(self) if context == :contact
     WordCountValidator.new({ attributes: [:last_name], allow_blank: true, in: 1..2 }).validate(self)
     if self.check_related?
-      add_associated_error(:notes) if self.notes.to_a.map { |r| r.valid? }.include?(false)
+      add_associated_error(:notes) if self.notes.to_a.map { |r| r.valid?(associated_context__rule(context)) }.include?(false)
     end
     if self.check_related?
-      add_associated_error(:mentor) if !self.mentor.nil? && !self.mentor.valid?
+      add_associated_error(:mentor) if !self.mentor.nil? && !self.mentor.valid?(associated_context__rule(context))
+    end
+    nil
+  end
+
+  def run_each__rule(name, attr, value)
+    case name
+    when :validates_each_l11__person then self.validates_each_l11__person(attr, value)
+    else super
     end
     nil
   end

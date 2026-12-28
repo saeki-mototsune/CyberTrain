@@ -284,4 +284,22 @@ test "include Comparable, no concern's name, stays plain Ruby" do
   refute Cybertrain::Gen::Runner.concerns_source(root).include?("ArticlesController")
 end
 
+test "an exception class above the extend line does not hide a controllers' concern" do
+  gate = "module Gate\n  class Refused < StandardError; end\n\n  extend ActiveSupport::Concern\n\n  included do\n    " \
+         "before_action :x\n  end\n\n  def x = nil\nend\n"
+  root = scratch_app({ "application_controller.rb" => SCRATCH_APP_CONTROLLER, "gate.rb" => gate })
+  assert_equal ["Gate"], Cybertrain::Gen::ConcernScan.scan_dir("#{root}/app/controllers").map { |c| c.concern_name }
+  root = scratch_app({ "application_controller.rb" => SCRATCH_APP_CONTROLLER,
+                       "admin/gate.rb" => "module Admin\n  class Err < StandardError; end\n\n#{gate.gsub(/^(?=.)/, "  ")}end\n",
+                       "posts_controller.rb" => "class PostsController < ApplicationController\n  include Admin::Gate\nend\n" })
+  assert_includes Cybertrain::Gen::Runner.concerns_source(root), "  # Admin::Gate"
+  assert_includes Cybertrain::Gen::Runner.concerns_source(root), "  before_action :x"
+  # Without the line the message says what a module needs.
+  root = scratch_app({ "application_controller.rb" => SCRATCH_APP_CONTROLLER,
+                       "gate.rb" => "module Gate\n  class Refused < StandardError; end\n\n  before_action :x\nend\n" })
+  msg = assert_raises("ArgumentError") { Cybertrain::Gen::ConcernScan.scan_dir("#{root}/app/controllers") }
+  assert_includes msg, "gate.rb:4: gen reads before_action in a class body only"
+  assert_includes msg, "In a module, it is a concern's: write `extend ActiveSupport::Concern`"
+end
+
 Cybertrain::Test.run!

@@ -47,6 +47,8 @@ module Cybertrain
 
           src << "    @#{plan.name}__ids_pending = Array.new(0) { 0 }\n"
           src << "    @#{plan.name}__ids_replace = false\n"
+          src << "    @#{plan.name}__ids_undone = nil\n"
+          src << "    @#{plan.name}__ids_undone_replace = false\n"
         end
         src
       end
@@ -220,8 +222,24 @@ module Cybertrain
           src << "    else\n"
           src << "      @#{n}__ids_pending.each { |x| add_#{n}__assoc(x) }\n"
           src << "    end\n"
+          src << "    if tracked__transaction?\n"
+          src << "      @#{n}__ids_undone = @#{n}__ids_undone.nil? ? @#{n}__ids_pending : @#{n}__ids_undone + @#{n}__ids_pending\n"
+          src << "      @#{n}__ids_undone_replace = true if @#{n}__ids_replace\n"
+          src << "    end\n"
           src << "    @#{n}__ids_pending = Array.new(0) { 0 }\n"
           src << "    @#{n}__ids_replace = false\n"
+        end
+        src << "    nil\n"
+        src << "  end\n\n"
+        src << "  def settle_collections__assoc(committed)\n"
+        throughs.each do |plan|
+          n = plan.name
+          src << "    unless @#{n}__ids_undone.nil?\n"
+          src << "      @#{n}__ids_pending = @#{n}__ids_undone + @#{n}__ids_pending unless committed\n"
+          src << "      @#{n}__ids_replace = true if @#{n}__ids_undone_replace && !committed\n"
+          src << "    end\n"
+          src << "    @#{n}__ids_undone = nil\n"
+          src << "    @#{n}__ids_undone_replace = false\n"
         end
         src << "    nil\n"
         src << "  end\n"

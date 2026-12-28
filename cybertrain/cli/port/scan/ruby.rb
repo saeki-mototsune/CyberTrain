@@ -232,7 +232,7 @@ module Cybertrain
           end
         end
 
-        # In a model it is ModelScan's (models.class_self).
+        # In app/models it is ModelScan's.
         def class_self(node, path)
           hit("ruby.class_self", path, node) unless path.start_with?("app/models/")
         end

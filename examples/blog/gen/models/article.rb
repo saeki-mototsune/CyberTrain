@@ -108,7 +108,7 @@ class ArticleRelation < Cybertrain::Relation
 end
 Cybertrain::Relation.model_table__where("articles", ArticleRelation.new("articles"))
 
-class Article < Cybertrain::Model
+class Article < ApplicationRecord
   extend Cybertrain::RelationDelegation
   include Cybertrain::TypedRecord
   extend Cybertrain::TypedRecord::ClassMethods
@@ -206,6 +206,37 @@ class Article < Cybertrain::Model
     @cover_checksum__saved_was = @cover_checksum__was
     @comments_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
+  end
+
+  def start_copy__record
+    @title = @title.dup unless @title.nil?
+    @body = @body.dup unless @body.nil?
+    @cover_key = @cover_key.dup
+    @cover_filename = @cover_filename.dup
+    @cover_content_type = @cover_content_type.dup
+    @cover_checksum = @cover_checksum.dup
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = nil
+    @title__saved_was = @title__was
+    @body__was = nil
+    @body__saved_was = @body__was
+    @created_at__was = nil
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = nil
+    @updated_at__saved_was = @updated_at__was
+    @cover_key__was = ""
+    @cover_key__saved_was = @cover_key__was
+    @cover_filename__was = ""
+    @cover_filename__saved_was = @cover_filename__was
+    @cover_content_type__was = ""
+    @cover_content_type__saved_was = @cover_content_type__was
+    @cover_byte_size__was = 0
+    @cover_byte_size__saved_was = @cover_byte_size__was
+    @cover_checksum__was = ""
+    @cover_checksum__saved_was = @cover_checksum__was
+    @comments_preloaded = nil
+    nil
   end
 
   def load_row(row)
@@ -680,7 +711,7 @@ class Article < Cybertrain::Model
   end
 
   def destroy_dependents
-    CommentRelation.new("comments").where(article_id: @id).destroy_all
+    CommentRelation.new("comments").where(article_id: @id).destroy_dependent__assoc
     nil
   end
 
@@ -746,6 +777,17 @@ class Article < Cybertrain::Model
       @comments_preloaded = nil
     else
       raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
+  end
+
+  def run_callback(name)
+    case name
+    when :validate_cover_upload then validate_cover_upload
+    when :store_cover_upload then store_cover_upload
+    when :delete_replaced_cover then delete_replaced_cover
+    when :purge_cover then purge_cover
+    else super
     end
     nil
   end

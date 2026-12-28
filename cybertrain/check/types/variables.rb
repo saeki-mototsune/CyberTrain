@@ -1,5 +1,6 @@
 require "prism"
 require "set"
+require "cybertrain/generator"
 
 module Cybertrain
   module Check
@@ -66,6 +67,10 @@ module Cybertrain
         # Those that find a class by its name, or all there are.
         BY_NAME = %i[const_get constantize safe_constantize constants subclasses descendants class_eval instance_eval
                      eval].to_set.freeze
+
+        # The declarations of a model that hand their block or lambda the
+        # record.
+        RECORD_BLOCKS = (Gen::ModelCallbackScan::NAMES + %w[validate validates_each]).to_set(&:to_sym).freeze
 
         # @return [Hash{Prism::Node => Local}] by the node that reads it
         attr_reader :locals
@@ -160,6 +165,8 @@ module Cybertrain
             @aside = false
             # The statements whose value nothing takes, and a method's last.
             @unused = Set.new.compare_by_identity
+            # The blocks and lambdas a model's declaration gives a record to.
+            @of_record = Set.new.compare_by_identity
             @last = nil
           end
 
@@ -193,6 +200,7 @@ module Cybertrain
 
           def visit_call_node(node)
             note(node)
+            record_lambdas(node) if node.receiver.nil? && @method.nil?
             here(node) if node.receiver.nil?
             receiver(node)
             node.name == :scope && node.receiver.nil? && @method.nil? ? scope(node) : visit(node.arguments)
@@ -471,6 +479,37 @@ module Cybertrain
               %w[Struct Data Class Module].include?(call.receiver.slice.delete_prefix("::"))
           end
 
+          # The options of a rule of the framework's whose lambda gets the
+          # record, as that of an `if:` does. A validator of the application's
+          # may call one with anything.
+          RULES = %w[presence absence length numericality comparison inclusion exclusion format uniqueness confirmation
+                     acceptance].freeze
+
+          # Notes the blocks and lambdas a declaration of a model gives a
+          # record to: `before_save { |post| }`, `before_save ->(post) { }`,
+          # `if: ->(post) { }` and `length: { maximum: ->(post) { } }`.
+          def record_lambdas(node)
+            return unless RECORD_BLOCKS.include?(node.name) || %i[validates validates! with_options].include?(node.name)
+
+            node.arguments&.arguments.to_a.each do |given|
+              found = given.is_a?(Prism::KeywordHashNode) ? pair_lambdas(given) : [given]
+              @of_record.merge(found.grep(Prism::LambdaNode))
+            end
+            @of_record << node.block if RECORD_BLOCKS.include?(node.name)
+          end
+
+          def pair_lambdas(pairs)
+            pairs.elements.grep(Prism::AssocNode).flat_map do |pair|
+              key = Classes.literal(pair.key)
+              value = pair.value
+              if %w[if unless].include?(key) then value.is_a?(Prism::ArrayNode) ? value.elements : [value]
+              elsif value.is_a?(Prism::HashNode) && RULES.include?(key)
+                value.elements.grep(Prism::AssocNode).map(&:value)
+              else []
+              end
+            end
+          end
+
           def nested(node, call)
             saved = @nest
             @nest = [*@nest, call.nil? ? :lambda : (makes?(call) ? ELSEWHERE : call.name)]
@@ -480,14 +519,19 @@ module Cybertrain
 
           def block(node, call)
             @scopes.push({})
+            record = @of_record.include?(node)
             given = node.parameters
             if given.is_a?(Prism::BlockParametersNode)
-              parameters(given.parameters, call)
+              parameters(given.parameters, call, record: record)
               visit(given)
             elsif given
               # `_1`, and nothing of `it`, a call to Ruby 3.3's Prism.
               several = given.is_a?(Prism::NumberedParametersNode) && given.maximum > 1
-              local(:_1, 0).writes << (call ? [several ? :split : :block, call] : [:unknown, nil])
+              given_one = if record then [:record, nil]
+                          elsif call then [several ? :split : :block, call]
+                          else [:unknown, nil]
+                          end
+              local(:_1, 0).writes << given_one
             end
             visit(node.body)
             @scopes.pop
@@ -495,7 +539,7 @@ module Cybertrain
 
           # The first of a block's parameters is the call's item; the others are
           # not known.
-          def parameters(node, call)
+          def parameters(node, call, record: false)
             return if node.nil?
 
             all = node.requireds + node.optionals + [node.rest] + node.posts + node.keywords +
@@ -503,7 +547,9 @@ module Cybertrain
             all.compact.each_with_index do |parameter, at|
               next unless parameter.respond_to?(:name) && parameter.name
 
-              given = given_by(call, parameter, at, all.compact.size) if call
+              given = if record && at.zero? && parameter.is_a?(Prism::RequiredParameterNode) then [:record, nil]
+                      elsif call && !record then given_by(call, parameter, at, all.compact.size)
+                      end
               local(parameter.name, 0).writes << (given || [:unknown, nil])
             end
           end

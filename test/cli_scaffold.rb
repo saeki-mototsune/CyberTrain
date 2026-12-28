@@ -183,7 +183,7 @@ end
 
 test "the model validates presence of the first string field" do
   model = read("blog/app/models/post.rb")
-  assert_includes model, "class Post\n"
+  assert_includes model, "class Post < ApplicationRecord\n"
   assert_includes model, "  validates :title, presence: true\n"
 end
 
@@ -298,7 +298,7 @@ test "a references field becomes t.references, a post_id input and a permitted p
   assert_includes read("blog/app/models/comment.rb"), "validates :commenter, presence: true"
   # Rails' model generator: belongs_to for a references field, which the
   # fixture's `post: one` (the parent's row one) needs.
-  assert_includes read("blog/app/models/comment.rb"), "class Comment\n  belongs_to :post\n  validates :commenter, presence: true\n"
+  assert_includes read("blog/app/models/comment.rb"), "class Comment < ApplicationRecord\n  belongs_to :post\n  validates :commenter, presence: true\n"
   assert_equal "  commenter: MyString\n  body: MyText\n  post: one\n", read("blog/test/fixtures/comments.yml").split("one:\n")[1].split("\ntwo:")[0]
   assert_includes read("blog/test/controllers/comments_controller_test.rb"),
                   "params: { comment: { body: @comment.body, commenter: @comment.commenter, post_id: @comment.post_id } }"

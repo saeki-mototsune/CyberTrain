@@ -1,16 +1,90 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 9e7f6bf41aca7d6bb9ffc768b5dd6773eb7833ab238603773e1ed50b463398b8
+source_sha256: ccbcda5dfab442e47c181aa0a743c5c0aae0c129f8d2413b2ab473b559c71bc5
 ---
 # Модели и база данных
 
-Что модель делает помимо скаффолда: миграции, типы столбцов, запросы,
-валидации, отслеживание изменений, зашифрованные столбцы, постраничный вывод, транзакции,
+Что модель делает помимо скаффолда: файл модели, миграции, типы столбцов, запросы,
+валидации, колбэки, отслеживание изменений, зашифрованные столбцы, постраничный вывод, транзакции,
 правила, которым под Spinel подчиняются имена столбцов и конструкции `order`,
 перенос базы данных, созданной Rails, и что меняется на MySQL. Как модели
 ссылаются друг на друга, описано в руководстве [Ассоциации и наследование](associations.md),
 а файлы и форматированный текст рядом с моделью — в руководстве
 [Прикреплённые файлы и форматированный текст](attachments.md).
+
+## Файл модели
+
+Модель — это класс в `app/models`, написанный как в Rails:
+
+```ruby
+# app/models/application_record.rb
+class ApplicationRecord < ActiveRecord::Base
+  primary_abstract_class
+
+  scope :newest_first, -> { order(id: :desc) }
+end
+
+# app/models/concerns/publishable.rb
+module Publishable
+  extend ActiveSupport::Concern
+
+  included do
+    scope :published, -> { where(state: "published") }
+    before_save :set_published_at, if: :state_changed?
+  end
+
+  class_methods do
+    def publish_all = update_all(state: "published")
+  end
+
+  private
+
+  def set_published_at
+    self.published_at ||= Time.now if state == "published"
+  end
+end
+
+# app/models/article.rb
+class Article < ApplicationRecord
+  include Publishable
+
+  validates :title, presence: true
+end
+```
+
+Столбцов и ассоциаций, которые дают внешние ключи, в этом файле нет:
+`spin run gen` пишет их в `gen/models/article.rb` по `db/schema.rb`.
+
+- Всё, что объявляет `ApplicationRecord`, есть в каждой модели под ним: методы,
+  колбэки, валидации, скоупы и ассоциации. Так же работает и другой класс с
+  `primary_abstract_class` или `self.abstract_class = true`. В приложении без
+  этого файла `ApplicationRecord` пуст.
+- Просто `class Article`, как CyberTrain писал модели до 0.7, по-прежнему модель,
+  но не под `ApplicationRecord`.
+- Объявление может занимать несколько строк, быть в скобках, с `%i[...]` и
+  комментариями между строками и стоять в блоке `with_options`.
+- Блок или лямбда объявления, которым нужна запись, становятся методом модели.
+  Поэтому они не могут читать локальную переменную окружающего кода.
+- Методы класса у concern лежат в `class_methods do` или `module ClassMethods`.
+  Читается и `def self.included(base)`, который только расширяет класс модулем
+  `ClassMethods` и открывает `base.class_eval do`.
+
+gen читает объявления как текст
+([Что читает генератор](how-it-works.md#what-the-generator-reads)). То, что он
+прочитать не может, он отклоняет, называя файл, строку и что написать взамен.
+Всегда отклоняются:
+
+- `default_scope`: напишите скоуп и вызывайте его там, где он нужен;
+- `connects_to`, `establish_connection` и `connected_to`: у приложения одна база
+  данных;
+- `attr_accessor`, `delegate` и `define_method` в `class_methods` concern;
+- в абстрактном классе — метод с именем того, который gen пишет в модели
+  (`def title`), и [собственный валидатор](#custom-validators), заданный ключом:
+  используйте `validates_with`.
+
+В `class_methods` concern два отличия от Rails: метод, стоящий там под `private`,
+можно вызвать снаружи, а `super` в методе класса модели не доходит до метода
+concern.
 
 ## Миграции
 
@@ -709,27 +783,41 @@ week_ago.beginning_of_day(zone: account.time_zone)          # полночь т�
 
 ```ruby
 # app/models/article.rb
-class Article
+class Article < ApplicationRecord
+  POPULAR = 100
+
   scope :recent, -> { order(created_at: :desc) }
-  scope :since, ->(time) { where("created_at > ?", time) }
+  scope :popular, ->(least = POPULAR) { where("views >= ?", least) }
+  scope :between, ->(from:, to: nil) do
+    found = where("views >= ?", from)
+    to ? found.where("views <= ?", to) : found
+  end
+  scope :titled, ->(title) { where(title: title) if title }
 end
 
-Article.recent.since(Time.now - 86_400).limit(5).to_a
+Article.recent.popular.between(from: 200).limit(5).to_a
 ```
 
-Генератор читает каждую строку `scope` как текст ([Что читает генератор](how-it-works.md#what-the-generator-reads)) и копирует параметры и тело
-лямбды в метод relation модели (`def since(time) = (where("created_at > ?",
-time))`) и в метод класса, который ему делегирует, так что скоупы
-выстраиваются в цепочку, как любой запрос. При генерации ничего не
-вычисляется: тело, которое называет то, чего нет у relation, падает, когда
-Spinel компилирует `gen/models`, на сгенерированной строке.
+Скоуп принимает лямбду или proc с параметрами любого вида, на скольких угодно
+строках, или объект, у которого есть метод `call`. Его можно вызвать у модели и у
+любого relation. Как в Rails, скоуп, ответивший nil или false, даёт relation, у
+которого он вызван. Метод класса модели (`def self.search`), в отличие от Rails,
+не является методом её relation: для `Article.recent.search("x")` напишите скоуп.
 
-Скоуп — одна строка на уровне класса: лямбда `->` с простыми или имеющими
-значение по умолчанию позиционными параметрами, ничего, кроме комментария,
-после закрывающей `}` и без скобок или запятых в значении по умолчанию. Скоуп,
-названный как столбец, другой скоуп, метод запроса (`where`, `count`,
-`take`, `without`) или метод `Object` (`hash`, `then`, `raise`), останавливает
-генератор с указанием файла, строки и причины.
+`spin run gen` копирует тело в метод relation модели и никогда его не выполняет.
+Поэтому тело, которое называет то, чего нет у relation, падает, когда Spinel
+компилирует `gen/models`, на сгенерированной строке.
+
+gen отклоняет, называя файл, строку и причину:
+
+- скоуп, названный как столбец, другой скоуп, метод запроса (`where`, `count`,
+  `take`, `without`), метод любого объекта (`hash`, `then`, `raise`) или здешнего
+  relation (`preloaded`) либо как ключевое слово Ruby (`for`);
+- тело, которое вызывает метод класса модели просто по имени: пишите
+  `Article.the_method`;
+- блок расширяющих методов (`scope :x, -> { } do ... end`): напишите по скоупу на
+  каждый метод;
+- `_1` в качестве параметра: дайте ему имя или используйте `it`.
 
 ## Запросы помимо `where`
 
@@ -923,7 +1011,7 @@ Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
 - `touch(*names, time: nil)` одним UPDATE ставит `updated_at` (если он есть в таблице) и названные столбцы, затем выполняет `after_touch`; валидации и колбэки save не выполняются. Если писать нечего, ничего не пишется. Новая или удалённая запись вызывает `ArgumentError`.
 - `Post.update_counters(id, counters)` принимает id или Array id и пишет все счётчики одним UPDATE, не загружая запись; `increment_counter(:views, id, by: 1, touch: nil)` и `decrement_counter` — формы для одного столбца. Каждый возвращает число обновлённых строк. У relation тоже есть `update_counters(views: 1)`.
 
-`belongs_to :post, touch: true` делает touch родителя после создания, обновления, удаления или touch дочерней записи; `touch: :last_comment_at` ставит также этот столбец родителя. Дочерняя запись, перенесённая к другому родителю, делает touch обоих. Родитель после touch выполняет свой `after_touch`, поэтому цепочка `belongs_to ..., touch: true` доходит до самого верха — на это опираются вложенные кэши представлений. `after_touch { |post| ... }` объявляется так же, как `after_save`.
+`belongs_to :post, touch: true` делает touch родителя после создания, обновления, удаления или touch дочерней записи; `touch: :last_comment_at` ставит также этот столбец родителя. Дочерняя запись, перенесённая к другому родителю, делает touch обоих. Родитель после touch выполняет свой `after_touch`, поэтому цепочка `belongs_to ..., touch: true` доходит до самого верха — на это опираются вложенные кэши представлений.
 
 Отличия от Rails:
 
@@ -939,7 +1027,7 @@ Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
 Таблица с целочисленным столбцом `lock_version` (`t.integer "lock_version", null: false, default: "0"`) блокируется оптимистически, как в Rails: каждое обновление пишет `lock_version + 1` с `WHERE id = ? AND lock_version = ?`, и если другая запись уже продвинула строку, ни одна строка не совпадает, и сохранение выбрасывает `Cybertrain::StaleObjectError` ("Attempted to update a stale object: Wallet." с `record` и `attempted_action`). `destroy` и `touch` проверяют так же. Проверяется значение, которое хранит запись, поэтому форма редактирования, передающая `lock_version` в скрытом поле, обнаруживает сохранение, сделанное после открытия формы.
 
 ```ruby
-class Gadget
+class Gadget < ApplicationRecord
   self.locking_column = :lock_gadget   # another integer column
 end
 
@@ -975,15 +1063,16 @@ end                                        # => the block's value
 ## Валидации
 
 ```ruby
-class Article
+class Article < ApplicationRecord
   validates :title, presence: true, length: { minimum: 3, maximum: 120 }, uniqueness: true
   validates :state, inclusion: { in: ["draft", "published"] }, allow_nil: true
   validates :slug, format: { with: /\A[a-z0-9-]+\z/ }, exclusion: { in: ["new", "edit"] }
   validates :views, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :email, uniqueness: { scope: :account_id, case_sensitive: false }, on: :create
-  validates :summary, presence: true, if: :published?
+  validates :summary, presence: true, if: -> { state == "published" }
+  validates_length_of :summary, maximum: :summary_limit, allow_nil: true
 
-  def published? = state == "published"
+  def summary_limit = 500
 end
 ```
 
@@ -1000,13 +1089,36 @@ integer», «must be greater than or equal to 0», «has already been taken»,
 `Post.human_attribute_name(:title)` («Title»; `author_id` — «Author»), а
 сообщение на `:base` пишет отдельно.
 
-- `length` принимает `minimum`, `maximum`, `is` и `in` (Range из Integer).
-- `inclusion` и `exclusion` принимают Array или Range из Integer (любой
-  другой Range отклоняется: `in: takes a Range of Integers only`);
-  `1...5` пропускает 4.5 в столбце float, как в
-  Rails.
-- `numericality` сначала разбирает String (`"12"` проходит); Float не
-  проходит `only_integer`, как в Rails.
+- Правило, как в Rails, читает то, что отвечает метод с этим именем: столбец,
+  ассоциацию, вложение или форматированный текст, `attr_accessor`, ключ store
+  или `def` модели, concern или класса выше. Ассоциация без записи пуста, а ещё
+  не сохранённая запись `belongs_to` считается присутствующей; `length` считает
+  записи `has_many`. На имени, на которое ничего не отвечает, gen
+  останавливается, а Rails выбрасывает `NoMethodError` при валидации.
+- `presence` отклоняет пустое: nil, `""`, пробелы (и из Unicode), пустые Array и
+  Hash, а также false. Для boolean, который должен быть задан, пишите
+  `inclusion: { in: [true, false] }`.
+- `length` принимает `minimum`, `maximum`, `is` и `in` (или `within`), а для
+  сообщений — `too_short`, `too_long` и `wrong_length`. Для `minimum`, `is` и `in`
+  nil слишком короток: чтобы его пропустить, добавьте `allow_nil: true`.
+- `inclusion` и `exclusion` принимают Array или Range из чисел, String, Date или
+  Time; один конец Range может быть открыт.
+- `format` принимает `with:` или `without:` и читает nil как `""`.
+- `numericality` принимает границы `comparison`, `in:`, `odd:`, `even:` и
+  `only_integer:`. Проверяется значение в том виде, в каком его присвоили: `"12"`,
+  `" 3 "` и `"1_000"` — числа, `"abc"` и `"12abc"` — нет, а `3.7` — не целое и для
+  столбца integer; `only_integer:` принимает только цифры и знак, поэтому не
+  `" 3 "`. decimal сравнивается округлённым до scale столбца.
+  Отклонённое значение форма показывает так, как его ввели.
+- У правила есть краткая форма, `length: 2..5`, `inclusion: %w[a b]`,
+  `format: /x/`, и старая запись, `validates_presence_of :title`,
+  `validates_length_of` и так далее. `validates!` — это `validates` со
+  `strict: true`.
+- Список, граница, шаблон и `message:` могут быть Symbol с именем метода или
+  лямбдой, принимающей запись; они спрашиваются при каждой валидации. Такая лямбда
+  вызывает методы записи у своего параметра: `in: ->(event) { event.kinds }`.
+- `if:`, `unless:`, `on:`, `message:`, `strict:`, `allow_nil:` и `allow_blank:`
+  пишутся в строке или внутри Hash одного правила — тогда только для него.
 - `uniqueness` спрашивает базу о другой строке с этим значением
   (`LOWER(col) = LOWER(?)` при `case_sensitive: false`, `IS NULL` для nil) в
   пределах `scope:`. На зашифрованном столбце её использовать нельзя. Два
@@ -1017,12 +1129,13 @@ integer», «must be greater than or equal to 0», «has already been taken»,
   `on: :update` выполняет строку только для новой или только для
   сохранённой записи (другие контексты — ниже).
 - Неизвестная опция или значение не того вида выбрасывает `ArgumentError`
-  при загрузке модели.
+  при загрузке модели. `uniqueness: { conditions: }` нет, а `scope:` у uniqueness
+  называет столбцы или `belongs_to`, а не методы.
 
 ### Подтверждение, согласие, отсутствие и сравнение
 
 ```ruby
-class Signup
+class Signup < ApplicationRecord
   validates :email, confirmation: true
   validates :terms_of_service, acceptance: true
   validates :spam_trap, absence: true
@@ -1042,7 +1155,8 @@ end
   be blank».
 - `comparison` принимает `greater_than`, `greater_than_or_equal_to`,
   `equal_to`, `less_than`, `less_than_or_equal_to` и `other_than`, каждое с
-  другим атрибутом (Symbol) или литералом (число, String, Date или Time):
+  другим атрибутом или методом (Symbol), лямбдой или литералом (число, String,
+  Date или Time):
   «must be greater than 2026-01-10». Пустое значение даёт «can't be blank»,
   а два несравнимых значения (Date и nil) — рубиновое «comparison of Date
   with nil failed», как в Rails.
@@ -1053,13 +1167,12 @@ Rails определяет `email_confirmation`, а также `terms_of_service
 через `read_attribute`, `write_attribute` и `Signup.new(params)`), если в
 таблице нет такого столбца и файл модели не определяет читающий метод. Как
 и с другими объявлениями, которые читает gen, после изменения такой строки
-запустите его снова. `comparison` не принимает lambda по той же причине,
-что и `if:`.
+запустите его снова.
 
 ### Контексты валидации и строгие правила
 
 ```ruby
-class User
+class User < ApplicationRecord
   validates :nickname, presence: true, on: :account_setup
   validates :age, comparison: { greater_than: 12 }, on: [:create, :account_setup]
   validates :name, presence: true, strict: true
@@ -1075,8 +1188,10 @@ user.save(context: :account_setup)
 `valid?` без контекста проверяет в `:create` новую запись и в `:update`
 сохранённую. Контекст, переданный по имени, выполняет правила без `on:` и
 правила, которые его перечисляют, и пропускает правила `:create` и
-`:update`, как в Rails. `on:` принимает один контекст или Array из них — и
-в `validates`, и в строках `validate`. Правило со `strict: true` вместо
+`:update`, как в Rails. `on:` и `except_on:` принимают один контекст или
+Array из них — и в `validates`, и в строках `validate`; `validation_context`
+отвечает текущим контекстом. Сам `valid?` принимает один контекст и для Array,
+который Rails допускает, выбрасывает `ArgumentError`. Правило со `strict: true` вместо
 добавления в `errors` выбрасывает `Cybertrain::StrictValidationFailed` с
 полным сообщением («Name can't be blank»); оно принимает только `true`, а
 не класс исключения.
@@ -1084,8 +1199,13 @@ user.save(context: :account_setup)
 ### Собственные валидации и условия
 
 ```ruby
-class Booking
-  validate :ends_after_start, on: :update, unless: :imported?
+class Booking < ApplicationRecord
+  validate :ends_after_start, on: :update, unless: [:imported?, -> { ends_on.nil? }]
+  validate do
+    errors.add(:base, :invalid) if title == "bad"
+  end
+
+  private
 
   def ends_after_start
     errors.add(:ends_on, "must be after the start") if ends_on < starts_on
@@ -1095,19 +1215,22 @@ class Booking
 end
 ```
 
-Строки `validate :method` выполняются после правил `validates`, по порядку.
-`if:` и `unless:` (у обеих) принимают Symbol с именем метода модели,
-столбца или ассоциации; генератор не использует `send`, а пишет таблицу
-`case`, которая его вызывает, и отклоняет имя, не относящееся ни к одному
-из трёх. Лямбда, `:if => :x` и `"if": :x`
-останавливают генератор с сообщением, что нужно назвать метод, как и имя в
-`validate`, которое файл модели не определяет.
+`validate` принимает имена методов, в том числе приватных, или блок, и его строки
+выполняются после правил `validates`, по порядку. `if:` и `unless:` принимают
+Symbol, лямбду или Array из них. Symbol называет метод модели, столбец, ассоциацию
+или предикат: `published?` у столбца boolean или `title?` у другого — он истинен,
+когда title не пуст. У столбца boolean предикат есть всегда, у другого — когда его
+называет колбэк или валидация либо вызывает их блок или лямбда. Имя, на которое ничто не отвечает, gen отклоняет.
+
+`errors.add` принимает сообщение или ключ словаря:
+`errors.add(:title, :too_short, count: 3)`. `errors.add(:title)` сообщает, что
+значение неверно. `errors.details` нет.
 
 ### Собственные валидаторы
 
 ```ruby
 # app/validators/goodness_validator.rb
-class GoodnessValidator < Cybertrain::RecordValidator
+class GoodnessValidator < ActiveModel::Validator
   def validate(record)
     if options[:fields].any? { |f| record.read_attribute(f) == "Evil" }
       record.errors.add(:base, "This person is evil")
@@ -1116,13 +1239,13 @@ class GoodnessValidator < Cybertrain::RecordValidator
 end
 
 # app/validators/email_validator.rb
-class EmailValidator < Cybertrain::EachValidator
+class EmailValidator < ActiveModel::EachValidator
   def validate_each(record, attribute, value)
     record.errors.add(attribute, options[:message] || "is not an email") unless value.to_s.include?("@")
   end
 end
 
-class Person
+class Person < ApplicationRecord
   validates_with GoodnessValidator, fields: [:first_name, :last_name]
   validates :email, presence: true, email: true
   validates_each :first_name, :last_name do |record, attr, value|
@@ -1132,9 +1255,8 @@ class Person
 end
 ```
 
-`Cybertrain::RecordValidator` и `Cybertrain::EachValidator` — это
-`ActiveModel::Validator` и `ActiveModel::EachValidator` из Rails (имя
-`Cybertrain::Validator` занято встроенными правилами). Rails находит
+`Cybertrain::RecordValidator` и `Cybertrain::EachValidator`, имена до 0.7, — это
+те же два класса. Rails находит
 класс по имени во время работы программы; здесь gen читает
 строки `validates_with` и ключи строк `validates`, не являющиеся
 встроенными правилами (`email:` означает `EmailValidator`), и пишет вызовы
@@ -1142,22 +1264,85 @@ end
 }).validate(self)`. Опции копируются как написаны, поэтому должны быть
 литералами; значение-Array или Range становится `in:`, любое другое —
 `with:`, как в Rails. gen останавливается, если ни один файл
-`app/validators` или `app/models` не определяет класс; `app/validators`
-загружается раньше моделей. `on:`, `if:` и `unless:` работают в этих
+`app/validators` или `app/models` не определяет класс. Файлы
+`app/validators`, а также файлы `app/models`, которые начинаются с валидатора,
+загружаются раньше моделей. `on:`, `if:` и `unless:` работают в этих
 строках так же, как в строках `validate`, а `allow_nil:`, `allow_blank:` и
 `strict:` попадают в опции валидатора.
 
 `validates_each` принимает `allow_nil:`, `allow_blank:`, `on:`, `if:` и
-`unless:` и выполняется там, где объявлен, среди правил `validates`. Под
-Spinel `record` его блока типизирован как обычная модель: читайте значения
-через `value` или `record.read_attribute`, а не через собственные читающие
-методы модели. `validates_associated` добавляет ассоциации «is invalid»,
+`unless:` и выполняется там, где объявлен, среди правил `validates`.
+`validates_associated` добавляет ассоциации «is invalid»,
 если одна из её записей (каждая запись `has_many`) невалидна.
 
 Порядок отличается от Rails, где все валидации идут в порядке объявления:
 здесь сначала выполняются правила `validates` и блоки `validates_each`,
 затем методы `validate`, классы `validates_with`, ключи валидаторов и
 проверки `validates_associated`, каждая группа в порядке объявления.
+
+## Колбэки
+
+```ruby
+class Article < ApplicationRecord
+  before_validation :strip_title
+  before_save :set_slug, if: :title_changed?
+  before_save { self.summary ||= title }
+  around_update :note_time, unless: -> { views.zero? }
+  before_destroy :keep_published
+  after_create_commit -> { NotifyEditorsJob.perform_later({ "id" => id }) }
+
+  private
+
+  def strip_title
+    self.title = title.to_s.strip
+  end
+
+  def set_slug
+    self.slug = title.downcase.tr(" ", "-")
+  end
+
+  def note_time
+    started = Cybertrain::Clock.monotonic
+    yield
+    Cybertrain.logger.info("#{Cybertrain::Clock.monotonic - started} s")
+  end
+
+  def keep_published
+    throw :abort if state == "published"
+  end
+end
+```
+
+Колбэки те же, что в Rails, и выполняются в порядке Rails: `before_`, `around_` и
+`after_` с `save`, `create`, `update` и `destroy`; `before_validation` и
+`after_validation`; `after_touch`, `after_find` и `after_initialize`; а также
+колбэки [транзакции](#transaction-callbacks). `skip_callback` убирает колбэк
+concern или класса выше.
+
+- Колбэк принимает имена методов, в том числе приватных, блок, лямбду или объект с
+  методом, названным как колбэк. Параметры — `if:`, `unless:`, `prepend:`, а для
+  колбэков валидации и транзакции ещё `on:`.
+- Блок без параметра выполняется от имени записи. Блок с одним параметром,
+  `before_save { |article| article.normalize }`, получает запись. Имя без
+  получателя в нём относится к классу, как в Rails: имя, которого нет ни у записи,
+  ни у класса, gen отклоняет и просит написать `article.x` или `Article.x`.
+- `throw :abort` в колбэке `before_` останавливает запись в базу: `save` отвечает
+  false, а `save!` выбрасывает `Cybertrain::RecordNotSaved`; `destroy` отвечает
+  false, а `destroy!` выбрасывает `Cybertrain::RecordNotDestroyed`. Дочерняя запись
+  `dependent: :destroy`, остановившая собственный `destroy`, сохраняет и родителя.
+- Модель с колбэком на сохранение, валидацию, touch или destroy выполняет их в
+  транзакции или в той, что уже открыта: исключение в `after_save` отменяет запись.
+  В SQLite колбэки выполняются, пока удерживается блокировка записи, поэтому
+  медленную работу, например HTTP-вызов, оставьте заданию.
+- Колбэки concern выполняются на месте его строки `include`.
+- Имя, на которое в модели ничто не отвечает, gen отклоняет, поэтому опечатка в
+  колбэке обнаруживается до сборки.
+
+Отличия от Rails: `save` отвечает false, когда его остановил колбэк, а Rails в
+некоторых случаях отвечает nil; объект-колбэк создаётся заново при каждом вызове;
+дочерние записи `dependent:` обрабатываются после всех `before_destroy`, каков бы ни
+был порядок строк. `set_callback`, `define_model_callbacks` и список имён в
+константе (`before_save(*NAMES)`) недоступны.
 
 ## Отслеживание изменений (dirty tracking)
 
@@ -1176,9 +1361,9 @@ Spinel `record` его блока типизирован как обычная �
 Для записи целиком: `changed?`, `has_changes_to_save?`, `changed` (имена столбцов в порядке схемы), `changed_attribute_names_to_save`, `attribute_changed?(:title)`, `will_save_change_to_attribute?(:title)`, `saved_changes?`, `saved_change_to_attribute?(:title)`, `attribute_previously_changed?(:title)`, `changes`, `changes_to_save`, `saved_changes`, `previous_changes`, `restore_attributes`, `clear_changes_information` и `changes_applied`. `changes` и родственные методы сопоставляют имени столбца `[до, после]`, и каждое значение того же типа, что отвечает читатель (Time, true или false, Hash столбца json, метка enum).
 
 ```ruby
-class Post
-  before_save { |post| post.slug = post.title.downcase if post.title_changed? }
-  after_save { |post| NotifyEditorsJob.perform_later({ "id" => post.id }) if post.saved_change_to_status? }
+class Post < ApplicationRecord
+  before_save -> { self.slug = title.downcase }, if: :title_changed?
+  after_save -> { NotifyEditorsJob.perform_later({ "id" => id }) }, if: :saved_change_to_status?
 end
 ```
 
@@ -1198,7 +1383,7 @@ end
 
 ```ruby
 # app/models/account.rb
-class Account
+class Account < ApplicationRecord
   encrypts :api_key
 end
 ```
@@ -1275,7 +1460,7 @@ end
 
 ```ruby
 # app/models/api_key.rb
-class ApiKey
+class ApiKey < ApplicationRecord
   has_secure_token
   has_secure_token :invite_code, length: 36
 end
@@ -1293,11 +1478,11 @@ end
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   has_secure_password
 
-  generates_token_for :email_confirmation, expires_in: 24.hours do |user|
-    user.email_address
+  generates_token_for :email_confirmation, expires_in: 24.hours do
+    email_address
   end
 end
 ```
@@ -1322,7 +1507,7 @@ end
 - `has_secure_password :pin` работает со столбцом `pin_digest` и даёт
   `authenticate_pin`, но не `authenticate_by` и не токен сброса.
 
-Пишите объявление в одну строку, с литералами в параметрах. Метод с тем же
+Пишите параметры литералами. Метод с тем же
 именем в файле модели заменяет сгенерированный.
 
 `generates_token_for` объявляет вид подписанного токена.
@@ -1330,7 +1515,7 @@ end
 а `User.find_by_token_for(:email_confirmation, token)` отвечает записью или nil,
 если токен неверен или просрочен либо если с тех пор изменилось то, что отвечает
 блок. `find_by_token_for!` вместо этого бросает `Cybertrain::InvalidToken`. Блок
-принимает запись, тогда как Rails выполняет его от имени записи. Токены
+выполняется от имени записи или принимает её параметром. Токены
 подписаны ключом `CYBERTRAIN_SECRET_KEY_BASE`, поэтому созданные в Rails здесь не
 действуют.
 
@@ -1341,9 +1526,10 @@ end
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   enum :role, %i[member administrator bot], default: :member
   enum :status, { draft: 0, published: 5 }, prefix: true
+  enum :theme, %w[light dark].index_by(&:itself), default: "light", suffix: true
 end
 
 user = User.new(role: :administrator)
@@ -1374,21 +1560,28 @@ user.status_published?        # prefix: true ставит имя атрибут�
 `instance_methods: false`, `default: :label` для новой записи и
 `validate: true` (или `validate: { allow_nil: true }`): с ним значение, не
 являющееся меткой, сохраняется в записи и делает её невалидной («не включено
-в список») вместо исключения. Строка читается как текст, как `scope`: одна
-строка, метки и опции литералами. Форма с ключевым словом `enum role: [...]`,
-убранная в Rails 8, отклоняется, как и перечисление, чьи методы заняли бы имя
-столбца, ассоциации, скоупа, метода, который определяет модель, или метода
+в список») вместо исключения. Читаются и более старые записи, `enum role: [...]` и
+`enum :role, member: 0, bot: 1`.
+
+gen читает метки как текст. Это литералы или константа, которой один раз присвоены
+литералы: константа, присвоенная дважды, в ветке или изменённая на месте,
+отклоняется. Отклоняются и лямбда в `default:`, и перечисление, чьи методы заняли бы
+имя столбца, ассоциации, скоупа, метода, который определяет модель, или метода
 запросов: дайте ему префикс или суффикс.
 
 ## Нормализация значений, объявленные атрибуты и хранилища
 
 ```ruby
 # app/models/user.rb
-class User
+class User < ApplicationRecord
   normalizes :email, with: -> email { email.strip.downcase }
   normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
   attribute :remember_me, :boolean, default: false
+  attribute :invited_on, :date, default: -> { Date.today }
   store_accessor :settings, :theme, :locale
+  store_accessor :settings, :color, prefix: true
+  alias_attribute :login, :email
+  attr_readonly :email
 end
 
 user = User.new(email: " Ada@Example.COM ")
@@ -1397,36 +1590,46 @@ User.find_by(email: "ADA@example.com")     # нормализуется так �
 User.normalize_value_for(:email, " X@Y ")  # => "x@y"
 user.remember_me                           # => false, не сохраняется
 user.theme = "dark"                        # пишет settings["theme"]
+user.settings_color = "red"                # writes settings["color"]
+User.find_by(login: "ada@example.com")     # the email column
 ```
 
 Лямбда `normalizes` выполняется при каждой записи атрибута: через writer,
 `new`, `update`, `assign_attributes` и `write_attribute`, а также для
-скалярных значений `where` и `find_by` (Array и Range сравниваются как
-есть). nil передаётся в лямбду только при `apply_to_nil: true`. Лямбда
+значений `where`, `where.not`, `find_by` (каждого элемента Array и границ
+Range), `update_all` и массовой записи (`insert_all`, `upsert_all`, `insert`, `upsert`). nil передаётся в лямбду только при `apply_to_nil: true`. Лямбда
 получает значение, уже приведённое к типу колонки. Нормализовать можно
 колонку или `attribute`; колонки json, binary и зашифрованные, а также
 повторное объявление для одного имени отклоняются.
 
 `attribute :name, :type, default:` объявляет значение, которое не является
-колонкой: `:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date`
-или `:datetime`, с приведением как у колонки этого типа и литеральным
-значением по умолчанию. У него есть reader и writer, его принимают `new`,
+колонкой: `:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date`,
+`:datetime` или `:json`, с приведением как у колонки этого типа; без типа оно хранит
+любое значение. У него есть reader и writer, его принимают `new`,
 `update`, `read_attribute`, `write_attribute` и параметры форм, и его
 читают шаблоны. Оно никогда не сохраняется, поэтому у записи, загруженной
-из базы, снова значение по умолчанию.
+из базы или перезагруженной, снова значение по умолчанию. С именем колонки
+`attribute` задаёт значение по умолчанию для неё. Значение по умолчанию — литерал
+или лямбда, которая вызывается для каждой новой записи.
 
 `store_accessor :settings, :theme` читает и пишет ключи json-колонки (в
-сохранённом Hash ключи — строки). Запись копирует Hash, поэтому
+сохранённом Hash ключи — строки). `prefix:` и `suffix:` добавляют к методам имя
+колонки или слово. Запись копирует Hash, поэтому
 `settings_changed?` отвечает true, а `save` записывает колонку.
 
-Эти строки читаются как текст, как `scope`: одно объявление на строку,
-литеральные опции. Отличия от Rails: `attribute` принимает только эти типы
-и не переопределяет тип колонки, а у объявленного атрибута нет dirty
-tracking (`remember_me_changed?`); нет `store` (text-колонки, которую
-сериализует модель) и опций `prefix:` / `suffix:` у `store_accessor`,
-используйте json-колонку. `normalizes` не применяется к значениям,
-загруженным из базы (как в Rails), поэтому сохранённые строки нормализуют
-через `User.normalize_value_for` в шаге данных.
+`alias_attribute :login, :email` даёт атрибуту второе имя: для reader, writer,
+предиката и методов dirty tracking, а также в запросах, `update` и `validates`.
+`insert_all` и `upsert_all` принимают только имя колонки.
+
+`attr_readonly :email` позволяет задать атрибут новой записи и выбрасывает
+`Cybertrain::ReadonlyAttributeError`, когда его присваивают сохранённой.
+
+Отличия от Rails: `attribute` принимает только эти типы, не ваши собственные, и не
+меняет тип колонки; объявленный атрибут, который не является колонкой, не входит в
+`changed`; нет `store` (text-колонки, которую сериализует модель), используйте
+json-колонку. Имя нормализует одна строка `normalizes`, вторую gen отклоняет.
+`normalizes` не применяется к значениям, загруженным из базы (как в Rails), поэтому
+сохранённые строки нормализуют через `User.normalize_value_for` в шаге данных.
 
 ## Постраничный вывод
 
@@ -1648,10 +1851,16 @@ end
 `after_commit` выполняется после COMMIT транзакции, записавшей запись: только тогда строку видят другие соединения, задачи и трансляции:
 
 ```ruby
-class Message
-  after_create_commit { |message| BroadcastMessageJob.perform_later({ "id" => message.id }) }
-  after_commit(on: [:update, :destroy]) { |message| Cybertrain.logger.info("message #{message.id} changed") }
-  after_rollback { |message| Cybertrain.logger.warn("message not saved: #{message.body}") }
+class Message < ApplicationRecord
+  after_create_commit :broadcast_later, unless: :draft?
+  after_commit(on: [:update, :destroy]) { Cybertrain.logger.info("message #{id} changed") }
+  after_rollback { Cybertrain.logger.warn("message not saved: #{body}") }
+
+  private
+
+  def broadcast_later
+    BroadcastMessageJob.perform_later({ "id" => id })
+  end
 end
 ```
 
@@ -1661,8 +1870,9 @@ end
 | `after_create_commit`, `after_update_commit`, `after_destroy_commit` | после COMMIT, только для этого действия |
 | `after_save_commit` | после COMMIT создания или обновления |
 | `after_rollback(on: ...)` | после ROLLBACK |
+| `before_commit(on: ...)` | до COMMIT, внутри транзакции |
 
-Внутри `Model.transaction` колбэки всех записей, записанных блоком, выполняются после самого внешнего `COMMIT` (или `ROLLBACK`), в порядке первой записи, а для каждой записи — в порядке объявления. Запись, созданная и затем обновлённая в транзакции, выполняет колбэки create, удалённая — колбэки destroy, а строка, сохранённая через два экземпляра, выполняет их один раз, на последнем сохранённом. В них доступны сохранённые изменения dirty tracking (`saved_change_to_body?`). Модель, объявившая такой колбэк, сохраняет в собственной транзакции, если ни одна не открыта (Rails так делает для каждой модели), поэтому исключение в `after_save` откатывает запись; модель без таких колбэков не отправляет `BEGIN` при сохранении. После отката запись такая же, как до транзакции: созданная снова новая (без id, изменения ожидают сохранения), у обновлённой изменения снова ожидают сохранения, удалённая остаётся сохранённой. `update_columns`, `update_all` и `delete_all` колбэков не выполняют, как в Rails.
+Внутри `Model.transaction` колбэки всех записей, записанных блоком, выполняются после самого внешнего `COMMIT` (или `ROLLBACK`), в порядке первой записи, а для каждой записи — в порядке объявления. Запись, созданная и затем обновлённая в транзакции, выполняет колбэки create, удалённая — колбэки destroy, а строка, сохранённая через два экземпляра, выполняет их один раз, на последнем сохранённом. В них доступны сохранённые изменения dirty tracking (`saved_change_to_body?`). Модель без колбэков не отправляет `BEGIN` при сохранении. После отката запись такая же, как до транзакции: созданная снова новая (без id, изменения ожидают сохранения), у обновлённой изменения снова ожидают сохранения, удалённая остаётся сохранённой. `update_columns`, `update_all` и `delete_all` колбэков не выполняют, как в Rails.
 
 Отличия от Rails:
 
@@ -1670,7 +1880,7 @@ end
 - `save`, не прошедший валидацию, не выполняет `after_rollback` (он ничего не записал).
 - Их выполняет только транзакция, открытая через `transaction`: сохранение между `c.begin!` и `c.commit!` не выполняет ни одного.
 - После отката у записи, сохранённой в транзакции несколько раз, ожидают сохранения только изменения последнего сохранения.
-- Нет `before_commit`, `if:` / `unless:`, Symbol с именем метода и колбэков самой транзакции (`ActiveRecord.after_all_transactions_commit`).
+- Нет колбэков самой транзакции (`ActiveRecord.after_all_transactions_commit`).
 
 ## Имена столбцов
 

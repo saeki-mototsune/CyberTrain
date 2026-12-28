@@ -1,0 +1,31 @@
+ok   the checked-in gen files match the emitters (fixture stale otherwise)
+ok   a create runs every kind in Rails' order, private methods and blocks alike
+ok   an update, a destroy and a touch run theirs
+ok   on: narrows a validation callback to its contexts, if: takes several names
+ok   after_validation runs for an invalid record, and its errors count
+ok   throw :abort in before_validation: invalid, with no errors
+ok   throw :abort in before_save: nothing later runs, and what the callback wrote is undone
+ok   throw :abort in before_create or before_update, inside around_save: its rest runs, after_save does not
+ok   throw :abort in before_destroy: false, or RecordNotDestroyed
+ok   a dependent: :destroy child that keeps itself keeps its parent, and its sisters
+ok   an abort inside an open transaction leaves the rest of it
+ok   a throw through a transaction the callback opened leaves the outer one whole
+ok   a model with callbacks saves in one transaction, one without opens none
+ok   an exception out of a callback rolls the write back and puts the record back
+ok   an exception out of after_touch undoes the touch
+ok   an exception out of before_commit rolls back
+ok   a callback that saves the record again runs each save's callbacks, and after_commit once
+ok   in an outer transaction commit callbacks run once a record, after its COMMIT
+ok   an around callback that does not yield stops a save; around_create alone lets it answer true
+ok   blocks, names, prepend and a name declared again take Rails' places
+ok   the names gen gives to closures are added like blocks, never replaced
+ok   an around callback that rescues what it runs around: the save failed, and is undone
+ok   a concern's callbacks run where it is included, once in a subclass that includes it too
+ok   a subclass has its parent's callbacks, skips, narrows and moves them, and leaves the parent's alone
+ok   after_find, then after_initialize, on every way a record is read; neither for pluck
+ok   a subclass's after_find runs whichever class reads the row, and not for its parent's rows
+ok   a record without a row, and validate: false
+ok   the package cybertrain-agent asks which callbacks come before a write
+ok   what the macros refuse when the program loads
+ok   a name gen has not written a table for, and a skip of nothing, say so
+30 tests, 150 assertions, 0 failures

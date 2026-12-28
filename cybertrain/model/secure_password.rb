@@ -15,6 +15,8 @@ module Cybertrain
   class Model
     # "Model:purpose" => the block {.generates_token_for} was given.
     TOKEN_BINDINGS = {}
+    # "Model:purpose" => the method gen made of its block.
+    TOKEN_METHODS = { "" => :none }
     # "Model:purpose" => the lifetime in seconds of its tokens.
     TOKEN_LIFETIMES = { "" => 0 }
     # The lifetime of a token declared without `expires_in:`, a century.
@@ -27,8 +29,9 @@ module Cybertrain
     # from `Cybertrain.config.secret_key_base`; nothing is stored.
     #
     # The block names what the token depends on: when its value changes,
-    # every token made before stops working. It receives the record, where
-    # Rails' block runs with the record as self.
+    # every token made before stops working. It receives the record, and
+    # reads it as self too (`{ email_address }`), as Rails' block does: gen
+    # makes a method of such a block, whose name comes in `with:`.
     # @example
     #   generates_token_for :email_confirmation, expires_in: 24.hours do |user|
     #     user.email_address
@@ -43,7 +46,7 @@ module Cybertrain
     # @return [nil]
     # @raise [ArgumentError] when `expires_in:` is under a second
     # @api public
-    def self.generates_token_for(purpose, expires_in: nil, &block)
+    def self.generates_token_for(purpose, expires_in: nil, with: nil, &block)
       key = "#{self.name}:#{purpose}"
       seconds = expires_in.nil? ? TOKEN_UNLIMITED : expires_in.to_i
       if seconds < 1
@@ -52,6 +55,7 @@ module Cybertrain
       end
       TOKEN_LIFETIMES[key] = seconds
       TOKEN_BINDINGS[key] = block unless block.nil?
+      TOKEN_METHODS[key] = with unless with.nil?
       nil
     end
 
@@ -121,7 +125,11 @@ module Cybertrain
     # What a token of `purpose` is bound to now, as text.
     # @api private
     def token_binding__secure(purpose)
-      block = TOKEN_BINDINGS[Model.token_key__secure(model_names__sti, purpose)]
+      key = Model.token_key__secure(model_names__sti, purpose)
+      made = TOKEN_METHODS[key]
+      return validation_value__rule(made).to_s unless made.nil?
+
+      block = TOKEN_BINDINGS[key]
       return "" if block.nil?
 
       block.call(self).to_s
