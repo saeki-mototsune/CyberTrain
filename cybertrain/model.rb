@@ -577,6 +577,16 @@ module Cybertrain
     # has a `foreign_key:`. `inverse_of:` names it otherwise, and
     # `inverse_of: false` turns it off.
     #
+    # A lambda after the name is the scope of the association, a query on the
+    # children: `has_many :latest, -> { order(id: :desc) }, class_name:
+    # "Comment"`. The reader has it, and so have `includes`, `joins` (its
+    # conditions), `dependent:` and `latest_ids`; `build` and `create` start
+    # with the values of its `where`. It may take this record
+    # (`->(post) { where("stars >= ?", post.least) }`): `includes` then
+    # sends one query for each record, and `joins` raises. So does
+    # `includes` of a scope with a `limit`, which would be one for all the
+    # records together. `group` is not read; write `distinct`.
+    #
     # `through:` names another association of this model (a has_many,
     # has_one or belongs_to) and reads the records an association of that
     # model leads to: `has_many :tags, through: :taggings` reads each
@@ -595,7 +605,9 @@ module Cybertrain
     #   has_many :comments, as: :commentable
     #   has_many :edited_posts, class_name: "Post", inverse_of: :editor
     #   has_many :invoices, dependent: :restrict_with_error
+    #   has_many :latest_comments, -> { order(id: :desc) }, class_name: "Comment"
     # @param name [Symbol] the reader's name
+    # @param scope [Proc, nil] a lambda with a query on the children
     # @param dependent [Symbol, nil] `:destroy`, `:delete_all`, `:nullify`,
     #   `:restrict_with_error` or `:restrict_with_exception`
     # @param class_name [String, Symbol, nil] the children's model
@@ -610,9 +622,10 @@ module Cybertrain
     #   children that is given this record
     # @return [nil]
     # @api public
-    def self.has_many(name, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil, through: nil,
-                      source: nil, as: nil, foreign_type: nil, inverse_of: nil, validate: true, autosave: false,
-                      strict_loading: false, index_errors: false, disable_joins: false, counter_cache: false)
+    def self.has_many(name, scope = nil, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil,
+                      through: nil, source: nil, as: nil, foreign_type: nil, inverse_of: nil, validate: true,
+                      autosave: false, strict_loading: false, index_errors: false, disable_joins: false,
+                      counter_cache: false)
       dependent_line__assoc(name) unless dependent.nil?
       nil
     end
@@ -627,7 +640,10 @@ module Cybertrain
     # profile.
     # @example
     #   has_one :profile, dependent: :destroy
+    #   has_one :last_comment, -> { order(id: :desc) }, class_name: "Comment"
     # @param name [Symbol] the reader's name
+    # @param scope [Proc, nil] a lambda with a query, as {.has_many}'s; the
+    #   first record of its order is the child
     # @param dependent [Symbol, nil] `:destroy`, `:delete`, `:nullify`,
     #   `:restrict_with_error` or `:restrict_with_exception`
     # @param class_name [String, Symbol, nil] the child's model (inferred
@@ -644,9 +660,9 @@ module Cybertrain
     # @param source [Symbol, nil] that association's name, with through:
     # @return [nil]
     # @api public
-    def self.has_one(name, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil, through: nil,
-                     source: nil, as: nil, foreign_type: nil, inverse_of: nil, validate: false, autosave: false,
-                     strict_loading: false, disable_joins: false, touch: false, required: false)
+    def self.has_one(name, scope = nil, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil,
+                     through: nil, source: nil, as: nil, foreign_type: nil, inverse_of: nil, validate: false,
+                     autosave: false, strict_loading: false, disable_joins: false, touch: false, required: false)
       dependent_line__assoc(name) unless dependent.nil?
       nil
     end
@@ -700,6 +716,8 @@ module Cybertrain
     #   belongs_to :commentable, polymorphic: true
     #   belongs_to :creator, class_name: "User", default: -> { Current.user }
     # @param name [Symbol] the reader's and the writer's name
+    # @param scope [Proc, nil] a lambda with a query, as {.has_many}'s: a
+    #   parent outside it is nil; not with `polymorphic: true`
     # @param class_name [String, Symbol, nil] the parent's model (inferred
     #   from the name)
     # @param foreign_key [Symbol, String, nil] this table's key column
@@ -722,9 +740,10 @@ module Cybertrain
     #   `polymorphic: true` (docs/design.md D146)
     # @return [nil]
     # @api public
-    def self.belongs_to(name, class_name: nil, foreign_key: nil, primary_key: nil, optional: false, required: true,
-                        default: nil, dependent: nil, counter_cache: false, polymorphic: false, foreign_type: nil,
-                        touch: false, inverse_of: nil, validate: false, autosave: false, strict_loading: false)
+    def self.belongs_to(name, scope = nil, class_name: nil, foreign_key: nil, primary_key: nil, optional: false,
+                        required: true, default: nil, dependent: nil, counter_cache: false, polymorphic: false,
+                        foreign_type: nil, touch: false, inverse_of: nil, validate: false,
+                        autosave: false, strict_loading: false)
       dependent_parent_line__assoc(name) unless dependent.nil?
       default_line__assoc(name) unless default.nil?
       nil

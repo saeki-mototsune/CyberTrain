@@ -94,8 +94,8 @@ module Cybertrain
         src << AttachmentEmitter.require_line(validated.attachments)
         src << RichTextEmitter.require_line(validated.rich_texts)
         src << "require \"cybertrain/exact_decimal\"\n" unless exact_columns(table).empty?
-        src << emit_relation(model, table, scopes, plans, encrypted, enums, validated.locking_column,
-                             validated.normalizes, validated.attachments, Array.new(0) { "" },
+        src << emit_relation(model, table, scopes + validated.association_scopes, plans, encrypted, enums,
+                             validated.locking_column, validated.normalizes, validated.attachments, Array.new(0) { "" },
                              validated.attribute_aliases, validated.callback_source.declares_event?(:initialize))
         src << "\n"
         src << emit_model_head(model, table, plans, encrypted, enums, validated.virtual_attributes,

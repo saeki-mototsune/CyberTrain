@@ -13,6 +13,11 @@ require_relative "fixtures/gen_association_callbacks/db/schema"
 CALLBACKS_FIXTURE = "test/fixtures/gen_association_callbacks"
 CALLBACKS_SCHEMA = Cybertrain::Schema.current
 
+# And those of test/association_scopes.rb.
+require_relative "fixtures/gen_association_scopes/db/schema"
+SCOPES_FIXTURE = "test/fixtures/gen_association_scopes"
+SCOPES_SCHEMA = Cybertrain::Schema.current
+
 def options_schema
   Cybertrain::Schema.define(version: "1") do |s|
     s.create_table "users" do |t|
@@ -198,6 +203,62 @@ test "primary_key: and class_name: are checked against the schema and the source
                refused("has_many :comments\nhas_many :readers, through: :comments, source: :user, class_name: \"Post\"",
                        "belongs_to :user")
   assert_equal "id", validated("belongs_to :user, primary_key: :id").find { |m| m.model == "Post" }.plans[0].primary_key
+end
+
+# The parameters and the body of the scope of an association line.
+def scope_of(code, kind = "has_many")
+  scope = read_line("#{kind} :comments, #{code}, class_name: \"Comment\"").association_scopes[0]
+  [scope.params, scope.body]
+end
+
+test "the scope of an association is read, whatever the lambda is written as" do
+  ["-> { order(:id) }", "->() { order(:id) }", "lambda { order(:id) }", "proc { order(:id) }",
+   "-> do order(:id) end"].each do |code|
+    assert_equal ["", "order(:id)"], scope_of(code)
+  end
+  ["->(post) { where(id: post.id) }", "-> post { where(id: post.id) }", "lambda { |post| where(id: post.id) }"].each do |code|
+    assert_equal ["post", "where(id: post.id)"], scope_of(code, "has_one")
+  end
+  assert_equal ["it", "where(id: it.id)"], scope_of("-> { where(id: it.id) }")
+  a = read_line("belongs_to :user, -> { where(a: \"}, b: 1\") }, optional: true")
+  assert_equal ["where(a: \"}, b: 1\")", true], [a.association_scopes[0].body, a.optional]
+  refute read_line("has_many :comments").scoped__assoc?
+end
+
+test "a scope gen cannot run is refused" do
+  assert_equal "has_many :comments: gen does not read group in an association's scope; write distinct to have each " \
+               "record once", line_error("has_many :comments, -> { joins(:post).group(:id) }")
+  assert_equal "has_many :comments: the scope takes nothing or the record itself: ->(owner) { ... }",
+               line_error("has_many :comments, ->(a, b) { where(a: b) }")
+  assert_equal "belongs_to :about: a scope is not read with polymorphic: true; write it as a scope of each parent",
+               line_error("belongs_to :about, -> { where(a: 1) }, polymorphic: true")
+  assert_equal "has_many takes a name and literal options: has_many :name, option: value, ...",
+               line_error("has_many :comments, FINDER")
+  assert_equal "app/models/post.rb:2: scope :mine calls picked, a method of the class, which Rails runs within the " \
+               "relation's conditions; make picked a scope, or write Comment.picked when it needs none of them",
+               refused("has_many :mine, -> { picked }, class_name: \"Comment\"",
+                       "belongs_to :post\n  def self.picked = where(id: 1)")
+end
+
+test "an association with a scope is no automatic inverse, and names no counter column" do
+  assert_equal ["Post.comments->post"], inverses("has_many :comments", "belongs_to :post")
+  assert_equal [], inverses("has_many :comments, -> { order(:id) }", "belongs_to :post")
+  assert_equal [], inverses("has_many :comments", "belongs_to :post, -> { order(:id) }")
+  assert_equal ["Post.comments->post"],
+               inverses("has_many :comments, -> { order(:id) }, inverse_of: :post", "belongs_to :post")
+  comment = validated("has_many :latest, -> { order(:id) }, class_name: \"Comment\"",
+                      "belongs_to :post, counter_cache: true").find { |m| m.model == "Comment" }
+  assert_equal "comments_count", comment.plans[0].counter_column
+end
+
+test "the checked-in gen of gen_association_scopes matches the emitter (fixture stale otherwise)" do
+  concerns = Cybertrain::Gen::ConcernScan.scan_dir(SCOPES_FIXTURE + "/app/models/concerns")
+  infos = Cybertrain::Gen::ModelScan.scan_dir(SCOPES_FIXTURE + "/app/models", concerns)
+  outputs = Cybertrain::Gen::ModelsEmitter.outputs(SCOPES_SCHEMA, infos)
+  outputs.each do |path, source|
+    flunk("fixture stale: #{path}") unless File.read("#{SCOPES_FIXTURE}/#{path}") == source
+  end
+  assert_equal infos.size - 1, outputs.size
 end
 
 test "the checked-in gen of gen_association_callbacks matches the emitters (fixture stale otherwise)" do

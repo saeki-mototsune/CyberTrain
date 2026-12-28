@@ -156,6 +156,8 @@ module Cybertrain
       # The column values that make a record the owner's (its key, and type
       # of a polymorphic one).
       @owner_keys = NO_VALUES
+      # The values of an association's scope, which `<<` does not write.
+      @scope_values = NO_VALUES
       # keyset_page (D196): whether the relation is narrowed to one already.
       @keyset_paged = false
     end
@@ -1255,7 +1257,8 @@ module Cybertrain
     # tables are not aliased (D148). Answers the table.
     def self.add_join(joins, tables, kind, table, on)
       clause = "#{kind}#{Relation.quote_ident(table)} ON #{on}"
-      return table if joins.include?(clause)
+      return table if Relation.joined__assoc?(joins, clause)
+
       Relation.refuse_join__rewrite(table) if tables.include?(table)
 
       joins << clause
@@ -2379,6 +2382,7 @@ end
 
 require "cybertrain/relation/sql_binds"
 require "cybertrain/relation/aggregates"
+require "cybertrain/relation/associations"
 require "cybertrain/relation/calculations"
 require "cybertrain/relation/grouped"
 require "cybertrain/relation/keyset"

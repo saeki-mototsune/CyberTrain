@@ -70,6 +70,7 @@ module Cybertrain
         @inverse_read = false
         @inverse_early = false
         @inverse_ones = Array.new(0) { ["", ""] }
+        @scope_method = ""
       end
 
       # For a has_many or has_one: the children's belongs_to that leads
@@ -82,6 +83,20 @@ module Cybertrain
 
       def set_declaration(info)
         @declaration = info
+        nil
+      end
+
+      # Whether the line has a scope, and whether that takes this record.
+      def scoped__assoc? = @declaration.scoped__assoc?
+
+      def owner_scoped__assoc? = @declaration.owner_scoped__assoc?
+
+      # The method of the target's Relation that is the scope
+      # (ModelValidation.give_association_scopes), "" without one.
+      attr_reader :scope_method
+
+      def set_scope_method(name)
+        @scope_method = name
         nil
       end
 
@@ -487,7 +502,12 @@ module Cybertrain
         @inherits_rules = false
         @rule_calls = RuleCall.none
         @validated_reads = Array.new(0) { "" }
+        @association_scopes = ModelValidation.no_scopes
       end
+
+      # The scopes of the associations of all models that lead to this one,
+      # methods of its Relation alone.
+      attr_reader :association_scopes
 
       # The names its rules validate that read_attribute does not answer
       # (ValidatedRead.names).
@@ -675,8 +695,29 @@ module Cybertrain
         out.each do |validated|
           assign_inverses(validated, out) unless validated.nested.empty?
           link_inverses(validated, out)
+          give_association_scopes(validated, out, infos)
         end
         out
+      end
+
+      # Gives the scope of each association to the model it leads to, whose
+      # Relation runs it.
+      def self.give_association_scopes(validated, all, infos)
+        validated.plans.each do |plan|
+          next unless plan.scoped__assoc?
+
+          found = infos.find { |info| info.class_name == plan.model }
+          found = ModelInfo.empty("", plan.model, Array.new(0) { "" }) if found.nil?
+          scope = association_scope_of(found, plan.declaration.association_scopes[0], plan.scope_method)
+          all.each { |target| target.association_scopes << scope if target.model == plan.model }
+        end
+        nil
+      end
+
+      def self.association_scope_of(info, scope, name)
+        ScopeScan.association_scope_of(info, scope, name)
+      rescue ArgumentError => e
+        raise ModelScan::Error, e.message
       end
 
       # The model of one table, with these view methods and scopes, its
@@ -693,15 +734,18 @@ module Cybertrain
             # What it refuses is that table's.
           end
         end
-        all.each { |validated| link_inverses(validated, all) }
+        all.each do |validated|
+          link_inverses(validated, all)
+          give_association_scopes(validated, all, infos)
+        end
         one
       end
 
       # Finds the inverse of each association, as Rails: the one that
       # `inverse_of:` names, else the one of the other model that is named
       # after this one (or the `as:`) and has the same key, when neither
-      # line gives a foreign_key: or `inverse_of: false` and neither goes
-      # through another. Only a belongs_to and a has_one can be given a
+      # line gives a scope, a foreign_key: or `inverse_of: false` and neither
+      # goes through another. Only a belongs_to and a has_one can be given a
       # record: a has_many keeps none.
       def self.link_inverses(validated, all)
         validated.plans.each do |plan|
@@ -747,7 +791,9 @@ module Cybertrain
       end
 
       # Whether Rails looks for an inverse of the association by its name.
-      def self.invertible?(plan) = !plan.through? && plan.declaration.foreign_key == ""
+      def self.invertible?(plan)
+        !plan.through? && plan.declaration.foreign_key == "" && !plan.scoped__assoc?
+      end
 
       # The association of `model` that `inverse_of:` names; raises
       # ModelScan::Error when there is none or it does not lead back.
@@ -2413,6 +2459,8 @@ module Cybertrain
       # own (declared_key? never matches it); its path says how to read it.
       def self.through_plan(definition, infos, places, a, plans, direct, throughs)
         at = "#{a.file}:#{a.line}: #{a.kind} :#{a.name}: "
+        raise ModelScan::Error, at + "a scope with through: is not supported" if a.scoped__assoc?
+
         throughs.each do |t|
           next unless t.name == a.through_name
 
@@ -2561,7 +2609,7 @@ module Cybertrain
       # (posts.comments_count).
       def self.counter_column(child, fk, parent, infos)
         associations_for(ModelNaming.model_class_name(parent.name), infos).each do |h|
-          next unless h.kind == :has_many && h.through_name == "" &&
+          next unless h.kind == :has_many && h.through_name == "" && !h.scoped__assoc? &&
             declared_class(h) == ModelNaming.model_class_name(child.name)
           return h.name + "_count" if declared_key(h, parent, infos) == fk
         end
@@ -2623,6 +2671,7 @@ module Cybertrain
         plan.set_touch(a.touch)
         plan.set_fk_text(column.type == :string || column.type == :text)
         plan.set_declaration(a)
+        plan.set_scope_method(scope_method_of(a, table))
         assign_primary_key(plan, a, at, a.kind == :belongs_to ? target : table)
         return plan if a.as_name == ""
 
@@ -2635,6 +2684,11 @@ module Cybertrain
         plan.polymorphic!(type_column.name, type_column.null, ModelNaming.model_class_name(table.name),
                           Array.new(0) { "" }, Array.new(0) { "" })
         plan
+      end
+
+      # `latest_of_post__assoc`, of the has_many :latest of `table`'s model.
+      def self.scope_method_of(a, table)
+        a.scoped__assoc? ? "#{a.name}_of_#{Inflector.singularize(table.name)}__assoc" : ""
       end
 
       # The `primary_key:` of a line, a column of `table`.

@@ -1,0 +1,17 @@
+ok   the reader has the scope, whatever its lambda is made of
+ok   an or in a scope stays within the owner's records
+ok   a scope that takes the record is given it, one query for each in includes
+ok   count, exists?, size, ids and what is chained have it too
+ok   includes loads the records of the scope alone, each owner's in its order
+ok   a scope with includes, joins and distinct
+ok   a limit in the scope is not loaded for several records at once
+ok   has_one reads the first of the scope, alone and in includes
+ok   belongs_to finds no parent outside the scope
+ok   a join has the conditions of the scope in its ON
+ok   a value in the scope of a join is quoted
+ok   build and create start with the values of the scope, << does not
+ok   nested attributes write within the scope
+ok   an association with a scope has an inverse only where inverse_of: names it
+ok   dependent: takes the records of the scope, and delete one of them
+ok   a counter_cache: counts all of the owner's records
+16 tests, 79 assertions, 0 failures

@@ -6,8 +6,12 @@ ok   the automatic inverse is the one Rails finds
 ok   inverse_of: names another, and gives a has_many the key of it
 ok   an inverse_of: that is not there, or does not lead back, is refused
 ok   primary_key: and class_name: are checked against the schema and the source
+ok   the scope of an association is read, whatever the lambda is written as
+ok   a scope gen cannot run is refused
+ok   an association with a scope is no automatic inverse, and names no counter column
+ok   the checked-in gen of gen_association_scopes matches the emitter (fixture stale otherwise)
 ok   the checked-in gen of gen_association_callbacks matches the emitters (fixture stale otherwise)
 ok   what a default:, a dependent: and an after_initialize generate
 ok   an association is a callback of its concern with dependent: or default: alone
 ok   a line without the options generates what it did
-12 tests, 103 assertions, 0 failures
+16 tests, 130 assertions, 0 failures

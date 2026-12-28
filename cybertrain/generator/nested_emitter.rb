@@ -124,7 +124,14 @@ module Cybertrain
       def self.children_scope(plan)
         cond = "#{plan.foreign_key}: #{ModelsEmitter.owner_key(plan)}"
         cond += ", #{plan.type_column}: \"#{plan.type_value}\"" if plan.type_column != ""
-        "#{plan.model}Relation.new(\"#{plan.target_table}\").where(#{cond})"
+        keyed = "#{plan.model}Relation.new(\"#{plan.target_table}\").where(#{cond})"
+        plan.scoped__assoc? ? "#{keyed}.scoped__assoc(#{ModelsEmitter.scope_call(plan)})" : keyed
+      end
+
+      # A new child, with the values that the association's scope has.
+      def self.new_child(plan)
+        given = "(Cybertrain::Model.nested_assignable(attrs))"
+        plan.scoped__assoc? ? "#{children_scope(plan)}.build#{given}" : "#{plan.model}.new#{given}"
       end
 
       # The child with id `id` of this record, else RecordNotFound.
@@ -157,7 +164,7 @@ module Cybertrain
         src << "      if id == 0\n"
         src << "        next if Cybertrain::Model.nested_all_blank?(attrs)\n" if n.reject_all_blank
         src << "        next if Cybertrain::Model.nested_destroy?(attrs)\n"
-        src << "        rec = #{plan.model}.new(Cybertrain::Model.nested_assignable(attrs))\n"
+        src << "        rec = #{new_child(plan)}\n"
         src << "        rec.nested_owned__nested!\n"
         src << key_lines(plan, "        ") << parent_line(plan, "        ") unless plan.inverse == ""
         src << "        @#{n.name}__nested << rec\n"
@@ -214,7 +221,7 @@ module Cybertrain
           src << "      return nil\n"
           src << "    end\n"
         end
-        src << "    rec = #{plan.model}.new(Cybertrain::Model.nested_assignable(attrs))\n"
+        src << "    rec = #{new_child(plan)}\n"
         src << "    rec.nested_owned__nested!\n"
         src << key_lines(plan, "    ") << parent_line(plan, "    ") unless plan.inverse == ""
         src << "    @#{n.name}__nested.clear\n"

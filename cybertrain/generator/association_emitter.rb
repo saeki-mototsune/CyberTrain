@@ -65,7 +65,7 @@ module Cybertrain
         end
 
         if plan.kind == :has_many
-          rel = plan.through? ? through_relation(plan) : children_relation(plan)
+          rel = plan.through? ? through_relation(plan) : keyed_children(plan)
           owner = plan.through? ? plan.through_path.owner_key : plan.primary_key
           owner = "" if owner == "id"
           guard = owner == "" ? "" : "    require_attribute!(\"#{owner}\")\n"
@@ -78,12 +78,16 @@ module Cybertrain
           through = CollectionEmitter.writable_through?(plan)
           back = plan.inverse_belongs_to
           inverse = back == "" ? "" : "    rel.association_inverse!(\"#{back}\")\n"
+          # After the owner's keys, which `<<` writes and the scope's values
+          # are not.
+          inverse += "    rel = rel.scoped__assoc(#{scope_call(plan)})\n" if plan.scoped__assoc?
           return "  def #{n}\n#{guard}    rel = #{rel}\n    rel.association_owner!(self, \"#{n}\", #{through})\n#{inverse}" \
                  "    return rel if @#{n}_preloaded.nil?\n\n    rel.preloaded(@#{n}_preloaded)\n  end\n"
         end
         if plan.kind == :has_one
           back = plan.inverse_belongs_to
           find = "#{plan.model}.find_by(#{type_condition(plan)}#{plan.foreign_key}: #{owner_key(plan)})\n"
+          find = "#{children_relation(plan)}.first\n" if plan.scoped__assoc?
           src = +"  def #{n}\n    return @#{n}_record if @#{n}_loaded\n\n"
           src << "    require_attribute!(\"#{plan.primary_key}\")\n" unless plan.primary_key == "id"
           return src << "    " << find << "  end\n" if back == ""
@@ -104,7 +108,12 @@ module Cybertrain
         asked = plan.fk_integer ? key : "Cybertrain::Cast.str(#{key})"
         src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{asked}\n"
         src << "\n"
-        src << "    @#{n}_record = #{plan.model}.find_by(#{plan.primary_key}: #{key})\n"
+        found = "#{plan.model}.find_by(#{plan.primary_key}: #{key})"
+        if plan.scoped__assoc?
+          found = "#{plan.model}Relation.new(\"#{plan.target_table}\").where(#{plan.primary_key}: #{key})" \
+                  ".scoped__assoc(#{scope_call(plan)}).first"
+        end
+        src << "    @#{n}_record = #{found}\n"
         src << "    @#{n}_loaded = true\n"
         src << "    @#{n}_loaded_key = #{loaded_key_expr(plan)}\n"
         src << inverse_ones(plan, "@#{n}_record", "    ")
@@ -299,6 +308,11 @@ module Cybertrain
           type = "Cybertrain::Relation.join_type(\"#{target}\", \"#{plan.type_column}\", \"#{plan.type_value}\")"
           on = "#{on} + #{type}"
         end
+        if plan.scoped__assoc?
+          return src << "      #{owner_scope_refused(model, plan)}\n" if plan.owner_scoped__assoc?
+
+          on = "#{scope_call(plan)}.joined_on__assoc(\"#{model}##{plan.name}\", #{on})"
+        end
         src << "      joined = Cybertrain::Relation.add_join(joins, tables, kind, \"#{target}\", #{on})\n"
         src << "      return joined if rest == \"\"\n"
         src << "      return #{plan.model}Relation.join_path(rest, kind, joins, tables)\n"
@@ -408,7 +422,8 @@ module Cybertrain
       # 9). "" without associations (the base stub).
       #
       # An association whose keys are text (`primary_key:`) has a method of
-      # its own: the others' locals are typed by Integer keys.
+      # its own: the others' locals are typed by Integer keys. So has one
+      # with a scope, a local of its model's Relation.
       def self.emit_preload_association(model, table, plans, attachment_branches = "")
         return "" if plans.empty? && attachment_branches.empty?
 
@@ -420,16 +435,16 @@ module Cybertrain
         src << "    case name\n"
         plans.each do |plan|
           src << "    when :#{plan.name}\n"
-          src << (text_keys?(plan) ? "      #{text_preload(plan.name)}(records, step)\n" : preload_body(plan, owners))
+          src << (own_preload?(plan) ? "      #{own_preload(plan.name)}(records, step)\n" : preload_body(plan, owners))
         end
         src << attachment_branches
         src << "    end\n"
         src << "    nil\n"
         src << "  end\n"
         plans.each do |plan|
-          next unless text_keys?(plan)
+          next unless own_preload?(plan)
 
-          src << "\n  def #{text_preload(plan.name)}(records, step)\n"
+          src << "\n  def #{own_preload(plan.name)}(records, step)\n"
           preload_body(plan, owners).each_line { |line| src << line.delete_prefix("  ") }
           src << "    nil\n  end\n"
         end
@@ -438,9 +453,12 @@ module Cybertrain
 
       def self.text_keys?(plan) = plan.through? ? plan.through_path.text? : plan.text_key?
 
-      def self.text_preload(name) = "preload_#{name}__assoc"
+      def self.own_preload?(plan) = text_keys?(plan) || plan.scoped__assoc?
+
+      def self.own_preload(name) = "preload_#{name}__assoc"
 
       def self.preload_body(plan, owners)
+        return preload_each(plan, owners) if plan.owner_scoped__assoc?
         return preload_through(plan, owners) if plan.through?
         return preload_polymorphic_parents(plan, owners) if plan.polymorphic?
 
@@ -486,13 +504,14 @@ module Cybertrain
         src << "        i += 1\n"
         src << "      end\n"
         # An `as:` child's type column is one more bind (D94): its chunks
-        # leave room for it under the variable limit.
-        chunk = type_condition(plan) == "" ? "step" : "chunk"
-        src << "      chunk = step - 1\n" unless chunk == "step"
+        # leave room for it under the variable limit, and for a scope's.
+        chunk = type_condition(plan) == "" && !plan.scoped__assoc? ? "step" : "chunk"
+        src << scope_local(plan)
+        src << "      chunk = step#{type_condition(plan) == "" ? "" : " - 1"}#{scope_binds(plan)}\n" unless chunk == "step"
         src << "      start = 0\n"
         src << "      while start < ids.size\n"
         src << "        found = #{plan.model}Relation.new(\"#{plan.target_table}\")" \
-               ".where(#{type_condition(plan)}#{plan.foreign_key}: ids[start, #{chunk}])" \
+               ".where(#{type_condition(plan)}#{plan.foreign_key}: ids[start, #{chunk}])#{scope_taken(plan)}" \
                ".order(id: :asc).to_a\n"
         src << "        j = 0\n"
         src << "        while j < found.size\n"
@@ -560,9 +579,13 @@ module Cybertrain
         src << "        end\n"
         src << "        i += 1\n"
         src << "      end\n"
+        chunk = plan.scoped__assoc? ? "chunk" : "step"
+        src << scope_local(plan)
+        src << "      chunk = step#{scope_binds(plan)}\n" if plan.scoped__assoc?
         src << "      start = 0\n"
         src << "      while start < ids.size\n"
-        src << "        found = #{plan.model}Relation.new(\"#{plan.target_table}\").where(#{plan.primary_key}: ids[start, step]).to_a\n"
+        src << "        found = #{plan.model}Relation.new(\"#{plan.target_table}\")" \
+               ".where(#{plan.primary_key}: ids[start, #{chunk}])#{scope_taken(plan)}.to_a\n"
         src << "        j = 0\n"
         src << "        while j < found.size\n"
         if plan.primary_key == "id"
@@ -577,7 +600,7 @@ module Cybertrain
         src << "          loaded << found[j]\n"
         src << "          j += 1\n"
         src << "        end\n"
-        src << "        start += step\n"
+        src << "        start += #{chunk}\n"
         src << "      end\n"
         src << "      i = 0\n"
         src << "      while i < records.size\n"
@@ -734,6 +757,57 @@ module Cybertrain
 
       # The `<Model>Relation` over the children of a has_many / has_one.
       def self.children_relation(plan)
+        return keyed_children(plan) unless plan.scoped__assoc?
+
+        "#{keyed_children(plan)}.scoped__assoc(#{scope_call(plan)})"
+      end
+
+      # The scope of the association alone: a method of a new relation of the
+      # other model, called in this one's record.
+      def self.scope_call(plan)
+        owner = plan.owner_scoped__assoc? ? "(self)" : ""
+        "#{plan.model}Relation.new(\"#{plan.target_table}\").#{plan.scope_method}#{owner}"
+      end
+
+      # The lines and parts by which a preload takes the scope; "" without.
+      def self.scope_local(plan)
+        return "" unless plan.scoped__assoc?
+
+        "      scope = #{scope_call(plan)}\n      scope.check_preload__assoc(\"#{plan.name}\")\n"
+      end
+
+      def self.scope_binds(plan) = plan.scoped__assoc? ? " - scope.binds.size" : ""
+
+      def self.scope_taken(plan) = plan.scoped__assoc? ? ".scoped__assoc(scope)" : ""
+
+      # A join has no record to give the scope, as in Rails.
+      def self.owner_scope_refused(model, plan)
+        "raise ArgumentError, \"joins: the association scope '#{plan.name}' of #{model} is instance dependent (the " \
+          "scope block takes an argument), and a join has no such record; write the condition in the query\""
+      end
+
+      # The `when` body for a scope that takes the record: one query for
+      # each, by its reader, as in Rails.
+      def self.preload_each(plan, owners)
+        n = plan.name
+        many = plan.kind == :has_many && !plan.singular?
+        src = +"      loaded = Array.new(0) { #{plan.model}.new }\n"
+        src << "      i = 0\n"
+        src << "      while i < records.size\n"
+        src << "        found = records[i].#{n}#{many ? ".to_a" : ""}\n"
+        if many
+          src << "        found.each { |rec| loaded << rec }\n"
+        else
+          src << "        loaded << found unless found.nil?\n"
+        end
+        src << "        records[i].#{n}_preload!(found)\n"
+        src << "        i += 1\n"
+        src << "      end\n"
+        src << preload_nested_tail(plan, owners)
+        src
+      end
+
+      def self.keyed_children(plan)
         "#{plan.model}Relation.new(\"#{plan.target_table}\").where(#{type_condition(plan)}#{plan.foreign_key}: #{owner_key(plan)})"
       end
 

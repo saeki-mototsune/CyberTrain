@@ -165,7 +165,7 @@ require "cybertrain/generator/models_emitter"
 # Relation, typed.rb holds TypedRelation, which every generated Relation
 # includes, and RelationDelegation, which every model class extends
 # (docs/design.md D137).
-relation_source = %w[relation.rb relation/aggregates.rb relation/calculations.rb relation/grouped.rb relation/keyset.rb relation/order.rb relation/rewrite.rb relation/typed.rb relation/finders.rb relation/batches.rb].map do |f|
+relation_source = %w[relation.rb relation/aggregates.rb relation/calculations.rb relation/grouped.rb relation/keyset.rb relation/order.rb relation/rewrite.rb relation/typed.rb relation/finders.rb relation/batches.rb relation/associations.rb].map do |f|
   # CalculatedColumn and GroupedRelation, in the same files, are no Relation.
   File.read(File.expand_path("../cybertrain/#{f}", __dir__)).sub(/^  class (?:CalculatedColumn|GroupedRelation)\n.*?^  end\n/m, "")
 end.join("\n")
@@ -820,7 +820,7 @@ else
   end
   unless scopes_missing.empty?
     warn "check-reserved-names: a model's Relation or class already has #{scopes_missing.map(&:inspect).join(", ")} " \
-         "(cybertrain/relation.rb, relation/aggregates.rb, relation/keyset.rb, relation/order.rb, relation/rewrite.rb, relation/typed.rb, relation/finders.rb, relation/batches.rb, model.rb, model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb or what models_emitter.rb generates) but " \
+         "(cybertrain/relation.rb, relation/aggregates.rb, relation/keyset.rb, relation/order.rb, relation/rewrite.rb, relation/typed.rb, relation/finders.rb, relation/batches.rb, relation/associations.rb, model.rb, model/callbacks.rb, model/bulk_writes.rb, model/sanitize.rb or what models_emitter.rb generates) but " \
          "Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES (cybertrain/generator/model_scan.rb) does not refuse it as a scope name; add it"
   end
   unless list_missing.empty?

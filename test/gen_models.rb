@@ -3256,7 +3256,7 @@ end
 
 test "an association that is not a name and literal options raises with the file and line" do
   shapes = {
-    "has_many :comments, -> { order(:id) }" => "has_many",
+    "has_many :comments, -> { order(:id) } dependent: :destroy" => "has_many",
     "has_many :comments," => "has_many",
     "has_many :comments, dependent:" => "has_many",
     "has_many :comments, class_name:, foreign_key: :x" => "has_many",

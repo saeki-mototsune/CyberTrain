@@ -178,6 +178,9 @@ module Cybertrain
       # Whether a class of ModelBases above this one does.
       def inherits_rules? = @inherits_rules
 
+      # Its scopes and those of its associations.
+      def lambda_scopes = @scopes + @associations.flat_map { |a| a.association_scopes }
+
       def assign_scopes(list)
         @scopes = list
         nil
@@ -474,11 +477,12 @@ module Cybertrain
     # columns, "" without them; `inverse_use` is :named with the name in
     # `inverse_of`, :never for `inverse_of: false`, :none for `inverse_of:
     # nil` and :automatic without the option; `default_method` is the method
-    # ModelLift made of a belongs_to's `default:`.
+    # ModelLift made of a belongs_to's `default:`; `association_scopes` holds
+    # the lambda after the name, if the line has one.
     class AssociationInfo
       attr_reader :file, :kind, :name, :class_name, :foreign_key, :dependent, :optional, :counter_cache, :line,
                   :polymorphic, :as_name, :through_name, :source_name, :touch, :delegated_types,
-                  :primary_key, :foreign_type, :inverse_of, :inverse_use, :default_method
+                  :primary_key, :foreign_type, :inverse_of, :inverse_use, :default_method, :association_scopes
 
       def initialize(file, kind, name, class_name, foreign_key, dependent, optional, counter_cache, line)
         @file = file
@@ -501,6 +505,17 @@ module Cybertrain
         @inverse_of = ""
         @inverse_use = :automatic
         @default_method = ""
+        @association_scopes = Array.new(0) { ScopeInfo.new("", "", "", "", 0) }
+      end
+
+      def scoped__assoc? = !@association_scopes.empty?
+
+      # Whether the scope takes the record that has the association.
+      def owner_scoped__assoc? = scoped__assoc? && @association_scopes[0].params != ""
+
+      def set_association_scope(scope)
+        @association_scopes << scope
+        nil
       end
 
       def set_keys(primary_key, foreign_type)
@@ -672,7 +687,8 @@ module Cybertrain
         column_name__alias own_column__alias alias_attribute attr_readonly
         add_eager_load__copy add_includes__copy add_preload__copy chained__copy initialize_copy joined_binds__copy no_owners__assoc
         add_keyed__where association_inverse! association_primary__where preloaded_inverse__assoc? set_inverse__assoc
-        own_joins__copy own_terms__copy share_terms__copy
+        own_joins__copy own_terms__copy share_terms__copy append_terms__rewrite scoped__assoc
+        check_preload__assoc give_scope__assoc joined_on__assoc joined__assoc? pushed_values__assoc take_scope__assoc
         second! third! fourth fourth! fifth fifth! forty_two forty_two! second_to_last second_to_last!
         third_to_last third_to_last! one? sum cut__find? nth_from_last__find first_records__find
         last_records__find in_order__find
@@ -2174,6 +2190,9 @@ module Cybertrain
 
         what = at + "#{kind} :#{name}: "
         rest = rest[name.size + 1, rest.size - name.size - 1].lstrip
+        scope = rest.start_with?(",") ? rest[1, rest.size - 1].lstrip : ""
+        lambda_size = ScopeScan.lambda_size(file, scope)
+        rest = scope[lambda_size, scope.size - lambda_size].lstrip if lambda_size > 0
         class_name = ""
         foreign_key = ""
         primary_key = ""
@@ -2322,7 +2341,20 @@ module Cybertrain
         info.set_keys(primary_key, foreign_type)
         info.set_inverse_of(inverse, inverse_use)
         info.set_default_method(default_method)
+        if lambda_size > 0
+          if polymorphic
+            raise Error, what + "a scope is not read with polymorphic: true; write it as a scope of each parent"
+          end
+          info.set_association_scope(association_scope_on(file, kind, name, scope[0, lambda_size], lineno))
+        end
         info
+      end
+
+      # The ScopeInfo of the lambda `code` of an association line.
+      def self.association_scope_on(file, kind, name, code, lineno)
+        ScopeScan.association_scope(file, kind, name, code, lineno)
+      rescue ArgumentError => e
+        raise Error, e.message
       end
 
       # The `dependent:` of AssociationInfo that a line's value stands for.
@@ -2576,7 +2608,7 @@ module Cybertrain
         end
         name_scope_constants(info, owners)
         unless concern.nil?
-          info.scopes.each { |sc| sc.assign_scope_code(sc.params, sc.body, within.last) if sc.scope_owner == "" }
+          info.lambda_scopes.each { |sc| sc.assign_scope_code(sc.params, sc.body, within.last) if sc.scope_owner == "" }
         end
         methods = Array.new(0) { "" }
         methods = ClosureLift.names_in(file, source, true) if concern.nil?

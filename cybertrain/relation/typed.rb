@@ -91,6 +91,11 @@ module Cybertrain
       nil
     end
 
+    # This relation of an association, narrowed by its scope
+    # (Relation#take_scope__assoc).
+    # @api private
+    def scoped__assoc(scope) = (rel = chained__copy; rel.take_scope__assoc(scope); rel)
+
     # In a scope's body: the relation the scope is called on.
     def all = dup
 
@@ -314,10 +319,10 @@ module Cybertrain
       rec
     end
 
-    # `post.comments << comment` (D152): sets the key (the relation's
-    # `where` values) and saves the record; `post.tags << tag` saves a new
-    # tag and writes the middle row (on the owner's save when the owner is
-    # new). Answers self.
+    # `post.comments << comment` (D152): sets the key and what
+    # the chain says, and saves the record; `post.tags << tag` saves a new tag
+    # and writes the middle row (on the owner's save when the owner is new).
+    # Answers self.
     def <<(rec)
       owner = association_owner
       if association_through?
@@ -329,7 +334,7 @@ module Cybertrain
         raise ArgumentError, "#{association_name} <<: the #{owner.model_name} is not saved yet; save it first"
       end
 
-      create_with_attrs.each { |k, v| rec.write_attribute(k.to_sym, v) }
+      pushed_values__assoc.each { |k, v| rec.write_attribute(k.to_sym, v) }
       set_inverse__assoc(rec, owner, @inverse_name) unless @inverse_name == ""
       rec.save
       self
