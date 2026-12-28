@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # Draws config/routes.rb files with Rails' own router and with CyberTrain's,
 # and compares the two tables: every route's verb, path, controller#action,
-# format and defaults, the order of each verb's routes, and the path behind
+# format, defaults and constraints, the order of each verb's routes, and the path behind
 # each helper name.
 #
 #   gem install actionpack -v 8.1.1 -i /tmp/rails-routes   # once, outside the repository
@@ -99,8 +99,15 @@ RAILS_TABLE = <<~'RUBY'
     kept = route.defaults.except(:controller, :action, :to, :subdomain, :domain, :host).compact
     kept = kept.reject { |_, value| value == false }.map { |key, value| "#{key}=#{value}" }.sort.join("&")
     verb = route.verb.empty? ? "ANY" : route.verb
+    asked = route.path.requirements.except(:controller, :action)
+    asked[:format] = Regexp.new(asked[:format].to_s) if asked[:format].is_a?(String) || asked[:format].is_a?(Symbol)
+    asked = asked.select { |_, value| value.is_a?(Regexp) }
+    asked = asked.merge(route.constraints.except(:request_method)) { |_, segment, _| segment }
+    asked = asked.map { |key, value| "#{key}=#{value.is_a?(Regexp) ? "/#{value.source.gsub("\\/", "/")}/#{value.options}" : value}" }
+    asked += route.app.constraints.map { |object| (object.is_a?(Module) ? object.name : object.class.name).sub(/\A.*Mapper::/, "") } if route.app.respond_to?(:constraints)
+    asked = asked.sort.join("&").gsub(/[\t\n|]/, " ")
     verb.split("|").each do |one|
-      puts ["route", one, path, target, format, kept, route.name.to_s, route.source_location.to_s[/\S+:\d+/].to_s].join("\t")
+      puts ["route", one, path, target, format, kept, asked, route.name.to_s, route.source_location.to_s[/\S+:\d+/].to_s].join("\t")
     end
   end
 RUBY
@@ -124,7 +131,7 @@ CYBERTRAIN = "require \"cybertrain/generator\"\n#{STAND_INS}#{<<~'RUBY'}".freeze
 
     CALLS.each do |name|
       define_method(name) do |*args, **options, &block|
-        place = drawn_file.empty? ? Refusals.place : "#{drawn_file}:#{drawn_line}"
+        place = Refusals.place
         super(*args, **options, &block)
       rescue ArgumentError, TypeError => e
         Refusals.tell(e, place)
@@ -146,27 +153,46 @@ CYBERTRAIN = "require \"cybertrain/generator\"\n#{STAND_INS}#{<<~'RUBY'}".freeze
     def method_missing(name, *, **) = Refusals.tell(ArgumentError.new("no #{name}"), Refusals.place)
     def respond_to_missing?(*) = false
   end
-  module RefusedLines
-    def statement(from, to)
-      super
-    rescue ArgumentError => e
-      Refusals.tell(e, "#{@file}:#{line_at(from)}")
+  # A file `draw` names, as Rails draws it: without gen, which builds it in.
+  module RouteFilesAsTheyAre
+    def draw_route_file(name)
+      path = File.expand_path("config/routes/#{name}.rb")
+      return false unless File.file?(path)
+
+      instance_eval(File.read(path), path, 1)
+      true
     end
   end
   Cybertrain::Gen::Mapper.prepend(Refusals)
-  Cybertrain::Gen::RouteFile.prepend(RefusedLines)
+  Cybertrain::Gen::Mapper.prepend(RouteFilesAsTheyAre)
   env = ENV.fetch("DRAW_ENV")
   Cybertrain::Gen::DrawnEnv.define_singleton_method(:names) { [env] }
   load File.expand_path(ARGV[0])
   Cybertrain::Routes.specs.each do |spec|
     target = spec.redirect_location.empty? ? "#{spec.controller}##{spec.action}" : "redirect"
     kept = spec.defaults_source.scan(/\.with_param\("(\w+)", "([^"]*)"\)/).map { |key, value| "#{key}=#{value}" }
+    asked = spec.constraint_source.scan(/\.constrain\("(\w+)", (.+?)\)(?=\.constrain|\z)/m)
+    asked << ["format", spec.format_source] unless spec.format_source.empty?
+    asked = asked.map do |name, literal|
+      pattern = eval(literal)
+      "#{name}=/#{pattern.source.delete_prefix("\\A(?:").delete_suffix(")\\z").gsub("\\/", "/")}/#{pattern.options}"
+    end
+    spec.request_check_source.split(" && ").each do |check|
+      case check
+      when /\Actx\.request\.(\w+) == (".*")\z/m then asked << "#{$1}=#{eval($2)}"
+      when /\A(\/.*\/\w*)\.match\?\(ctx\.request\.(\w+)\)\z/m
+        name, pattern = $2, eval($1)
+        asked << "#{name}=/#{pattern.source.gsub("\\/", "/")}/#{pattern.options}"
+      when /\A(.+)\.new\.matches\?/ then asked << $1.sub(/\A.*Mapper::/, "")
+      else asked << check
+      end
+    end
     puts ["route", spec.verb, spec.pattern, target, spec.takes_format ? "any" : "none", kept.sort.join("&"),
-          spec.helper_names.join(" "), ""].join("\t")
+          asked.sort.join("&").gsub(/[\t\n|]/, " "), spec.helper_names.join(" "), ""].join("\t")
   end
 RUBY
 
-Route = Struct.new(:verb, :path, :target, :format, :defaults, :name, :place) do
+Route = Struct.new(:verb, :path, :target, :format, :defaults, :asked, :name, :place) do
   def key = [verb, path, target]
   def to_s = "#{verb} #{path} -> #{target}#{" (#{name})" unless name.empty?}#{" at #{place}" unless place.empty?}"
 end
@@ -217,6 +243,7 @@ def compare(argument, gems, env, verbose)
   pairs.each do |a, b|
     differences << "format: #{a}: #{a.format} in Rails, #{b.format} in CyberTrain" if a.format != b.format
     differences << "defaults: #{a}: #{a.defaults.inspect} in Rails, #{b.defaults.inspect} in CyberTrain" if a.defaults != b.defaults
+    differences << "constraints: #{a}: #{a.asked.inspect} in Rails, #{b.asked.inspect} in CyberTrain" if a.asked != b.asked
   end
   drawn = pairs.map(&:first)
   known = ours.flat_map { |route| route.name.split.map { |name| [name, route.path] } }.to_h
@@ -235,7 +262,7 @@ def rails_table(dir, gems)
   %w[development test production].each do |env|
     puts "== #{env}"
     table(RAILS + STAND_INS + RAILS_TABLE, "config/routes.rb", dir, gems, env)[0].each do |route|
-      puts [route.verb, route.path, route.target, route.format, route.defaults, route.name].join("|")
+      puts [route.verb, route.path, route.target, route.format, route.defaults, route.asked, route.name].join("|")
     end
   end
 end

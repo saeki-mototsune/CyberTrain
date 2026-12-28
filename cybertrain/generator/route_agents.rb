@@ -30,7 +30,7 @@ module Cybertrain
           action = spec.action
           drawn << action
           if chosen.include?(action)
-            tool = RouteScope.joined(@scope.scope_tools, "#{name}_#{AGENT_TOOL_WORDS.fetch(action, "")}", "_")
+            tool = RouteScope.joined(@cursor.at_scope.scope_tools, "#{name}_#{AGENT_TOOL_WORDS.fetch(action, "")}", "_")
             check_tool_name(tool, spec, first, where)
             check_reachable(tool, k, where)
             check_path_names(tool, k, where)

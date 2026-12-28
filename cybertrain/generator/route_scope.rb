@@ -13,6 +13,8 @@ module Cybertrain
       attr_reader :resource_word, :singleton, :member_word, :collection_word, :resource_path,
                   :resource_controller, :resource_param
 
+      # `path` is nil when the option is not given: `path: ""` is a path too,
+      # that of the scope around.
       def initialize(word, singleton, as, path, controller, param)
         @resource_word = word
         @singleton = singleton
@@ -22,7 +24,7 @@ module Cybertrain
         # show the same name; Rails names the collection news_index.
         plural = name == @member_word ? "#{name}_index" : name
         @collection_word = singleton ? name : plural
-        @resource_path = path.empty? ? word : path
+        @resource_path = path.nil? ? word : "#{path}"
         # A singular resource's controller is its word's plural, whatever as:.
         of_word = singleton ? Inflector.pluralize(word) : word
         @resource_controller = controller.empty? ? of_word : controller
@@ -56,6 +58,9 @@ module Cybertrain
       # The names' prefix without its "_" ("admin", "admin_post"), and the
       # part of it namespaces and scopes gave, for the tools' names.
       attr_accessor :scope_name, :scope_tools
+      # Whether the names' prefix is an empty one (`namespace :x, as: ""`),
+      # which Rails joins to the next with its "_".
+      attr_accessor :scope_name_open
       # "admin/v1", and the controller and action of routes that name none.
       attr_accessor :scope_module, :scope_controller, :scope_action, :scope_to
       # Rails' shallow, and what replaces path and name inside it.
@@ -64,9 +69,13 @@ module Cybertrain
       attr_accessor :scope_shallow_around
       # `path_names:`, one "new\tnuovo" per line.
       attr_accessor :scope_path_names
-      # Segment constraints in scope, one "name\tregexp literal" per line,
-      # and the request constraints' Ruby condition (D155).
-      attr_accessor :scope_segments, :scope_condition
+      # `constraints:` by name: the pattern of a segment, "" for a name with
+      # a value only a request has; the condition on the request, "" for
+      # none; and where it was written, for messages ("" for one the nested
+      # routes take from their resource).
+      attr_accessor :scope_asked_names, :scope_asked_patterns, :scope_asked_conditions, :scope_asked_places
+      # The constraint objects' Ruby condition (D155).
+      attr_accessor :scope_condition
       # `defaults:`, the names and the calls that set them.
       attr_accessor :scope_default_names, :scope_default_calls
       # `format:` of a scope: "" none given, "any", "none" or a Regexp literal.
@@ -83,6 +92,7 @@ module Cybertrain
         @scope_path = ""
         @scope_args = ""
         @scope_name = ""
+        @scope_name_open = false
         @scope_tools = ""
         @scope_module = ""
         @scope_controller = ""
@@ -94,7 +104,10 @@ module Cybertrain
         @scope_shallow_name = ""
         @scope_shallow_around = false
         @scope_path_names = ""
-        @scope_segments = ""
+        @scope_asked_names = Array.new(0) { "" }
+        @scope_asked_patterns = Array.new(0) { "" }
+        @scope_asked_conditions = Array.new(0) { "" }
+        @scope_asked_places = Array.new(0) { "" }
         @scope_condition = ""
         @scope_default_names = Array.new(0) { "" }
         @scope_default_calls = Array.new(0) { "" }
@@ -102,7 +115,7 @@ module Cybertrain
         @scope_format_name = ""
         @scope_only = ""
         @scope_except = ""
-        @scope_resource = RouteResource.new("", true, "", "", "", "id")
+        @scope_resource = RouteResource.new("", true, "", nil, "", "id")
         @scope_base = self
       end
 
@@ -112,6 +125,7 @@ module Cybertrain
         out.scope_path = @scope_path
         out.scope_args = @scope_args
         out.scope_name = @scope_name
+        out.scope_name_open = @scope_name_open
         out.scope_tools = @scope_tools
         out.scope_module = @scope_module
         out.scope_controller = @scope_controller
@@ -123,9 +137,12 @@ module Cybertrain
         out.scope_shallow_name = @scope_shallow_name
         out.scope_shallow_around = @scope_shallow_around
         out.scope_path_names = @scope_path_names
-        out.scope_segments = @scope_segments
         out.scope_condition = @scope_condition
         # Replaced as a whole when a scope adds to them, never appended to.
+        out.scope_asked_names = @scope_asked_names
+        out.scope_asked_patterns = @scope_asked_patterns
+        out.scope_asked_conditions = @scope_asked_conditions
+        out.scope_asked_places = @scope_asked_places
         out.scope_default_names = @scope_default_names
         out.scope_default_calls = @scope_default_calls
         out.scope_format = @scope_format
@@ -160,7 +177,9 @@ module Cybertrain
       end
 
       def add_name(word)
-        @scope_name = RouteScope.joined(@scope_name, word, "_")
+        return nil if word.empty?
+
+        @scope_name = @scope_name.empty? && @scope_name_open ? "_#{word}" : RouteScope.joined(@scope_name, word, "_")
         nil
       end
 
@@ -188,20 +207,20 @@ module Cybertrain
 
       # The segment's pattern in scope, "" for none.
       def segment_pattern(name)
-        @scope_segments.split("\n").each do |line|
-          tab = line.index("\t").to_i
-          return line[tab + 1, line.size - tab - 1].to_s if line[0, tab] == name
-        end
-        ""
+        at = @scope_asked_names.index(name)
+        at.nil? ? "" : @scope_asked_patterns[at]
       end
 
-      # The pattern replaces one an outer scope gave the segment, as in Rails.
-      def add_segment_pattern(name, literal)
-        kept = +""
-        @scope_segments.split("\n").each do |line|
-          kept << line << "\n" unless line.start_with?("#{name}\t")
-        end
-        @scope_segments = "#{kept}#{name}\t#{literal}\n"
+      # A constraint by name replaces the one an outer scope has for that
+      # name, as in Rails.
+      def add_asked(name, pattern, condition, place)
+        at = @scope_asked_names.index(name)
+        kept = Array.new(0) { 0 }
+        @scope_asked_names.each_index { |i| kept << i unless i == at }
+        @scope_asked_names = kept.map { |i| @scope_asked_names[i] } + [name]
+        @scope_asked_patterns = kept.map { |i| @scope_asked_patterns[i] } + [pattern]
+        @scope_asked_conditions = kept.map { |i| @scope_asked_conditions[i] } + [condition]
+        @scope_asked_places = kept.map { |i| @scope_asked_places[i] } + [place]
         nil
       end
 
@@ -228,6 +247,24 @@ module Cybertrain
         return first if second.empty?
 
         "#{first}#{sep}#{second}"
+      end
+    end
+
+    # What the mapper of a file and those beside it ({Mapper#with_options},
+    # {Mapper#concern}) have in common: where the drawing is, and what has
+    # been met on the way.
+    class RouteCursor
+      attr_accessor :at_scope
+      # The files `draw` is in, the outermost first.
+      attr_reader :files_open
+      # The places of the constraints by name, and those a route met.
+      attr_reader :asked_places, :met_places
+
+      def initialize
+        @at_scope = RouteScope.new
+        @files_open = Array.new(0) { "" }
+        @asked_places = Array.new(0) { "" }
+        @met_places = Array.new(0) { "" }
       end
     end
   end

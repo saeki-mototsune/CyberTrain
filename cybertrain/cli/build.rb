@@ -8,6 +8,7 @@ require "cybertrain/cli/desktop_bundle"
 require "cybertrain/cli/static_build"
 require "cybertrain/cli/tool_binary"
 require "cybertrain/cli/toolchain"
+require "cybertrain/generator/route_files"
 require "cybertrain/shell"
 require "cybertrain/spin_stamp"
 
@@ -157,6 +158,8 @@ module Cybertrain
       # compile takes minutes (docs/design.md D144). The binary is left as it
       # is, so a later run whose sources match it again uses it.
       def self.run_tool(root, tool, words, runner)
+        # What `draw(:admin)` draws is built into gen.
+        Gen::RouteFiles.sync(root) if tool == "gen"
         if runner.tool_fresh?(root, tool)
           return runner.run_step(root, ToolBinary.direct_command(tool, words))
         end

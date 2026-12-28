@@ -1,4 +1,5 @@
 require "cybertrain/generator/route_drawing"
+require "cybertrain/generator/route_environments"
 require "cybertrain/generator/route_files"
 
 module Cybertrain
@@ -25,7 +26,10 @@ module Cybertrain
       def initialize(specs)
         @specs = specs
         @names = names_of(specs)
-        @scope = RouteScope.new
+        @cursor = RouteCursor.new
+        # What a nested block is given: this mapper, or the one a mapper
+        # with options of its own ({#beside}) stands beside.
+        @plain = self
         # The options of the `with_options` around.
         @given = { only: "" }
         @given.delete(:only)
@@ -34,52 +38,90 @@ module Cybertrain
         # Those given as an object to call (`concern :x, ->(map, options) { }`).
         @concern_calls = { "" => ->(m, options) { m.nil? && options.nil? } }
         @concern_calls.delete("")
-        # Where the route being drawn is, in a file `draw` reads; "" for
-        # config/routes.rb itself, whose lines Ruby knows.
-        @drawn_file = ""
-        @drawn_line = 0
-        @drawing = Array.new(0) { "" }
+        # What {#concerns} gave the concern whose argument this is.
+        @concern_options = { only: "" }
+        @concern_options.delete(:only)
       end
 
-      # The place in a file `draw` reads, for messages and `cybertrain check`.
-      attr_reader :drawn_file, :drawn_line
+      # --- a concern's argument, read as its options -------------------------
+      #
+      # Rails gives a concern's block the options of `concerns`; here it has
+      # always been the mapper as well, so the argument answers both.
 
-      def at_line(file, line)
-        @drawn_file = file
-        @drawn_line = line
-        nil
+      # `options[:only]`, nil for one not given.
+      def [](name) = @concern_options[name]
+
+      # @api private
+      def fetch(name, *default)
+        return @concern_options[name] if @concern_options.key?(name)
+        raise KeyError, "key not found: #{name.inspect}" if default.empty?
+
+        default[0]
       end
 
-      # What a concern's block reads of its options (`options[:only]`,
-      # `**options`) when it is drawn without: it is given the mapper then.
-      def [](_name)
-        nil
+      # @api private
+      def key?(name) = @concern_options.key?(name)
+
+      # @api private
+      def merge(others)
+        out = to_hash
+        others.each { |name, value| out[name] = value }
+        out
       end
 
-      def to_hash = {}
+      # @api private
+      def slice(*names)
+        out = to_hash
+        @concern_options.each_key { |name| out.delete(name) unless names.include?(name) }
+        out
+      end
+
+      # @api private
+      def except(*names)
+        out = to_hash
+        names.each { |name| out.delete(name) }
+        out
+      end
+
+      # @api private
+      def empty? = @concern_options.empty?
+
+      # A copy (`**options`, `options.to_h`).
+      # @api private
+      def to_hash = @concern_options.dup
+
+      # @api private
+      def to_h = to_hash
 
       # root "posts#index" -> GET / named "root". Inside a namespace or a
       # scope it takes the prefixes (`namespace :admin do |admin|
       # admin.root "dashboard#index" end`: GET /admin, `admin_root_path`,
       # Admin::DashboardController).
       # @param to [String] `"controller#action"`
+      # Straight in a `resources` block it is the collection's path and
+      # `posts_root`, as in Rails.
       # @param format [Boolean] false: match no `.:format` extension
+      # @param options [Hash] none is taken
       # @return [nil]
       # @api public
-      def root(to, format: true)
-        inside = @scope.in_resource? || @scope.in_method_scope?
-        scope = inside ? nested_scope(resource_base("root")) : @scope
+      def root(to, format: true, **options)
+        with_given(options).each do |key, value|
+          raise ArgumentError, "root #{to.inspect}: #{key}: is not available; write get \"/\", to: #{to.inspect}, " \
+                               "#{key}: #{value.inspect}"
+        end
+        scope = root_scope
         mark = to.index("#")
         controller = mark.nil? ? "" : to[0, mark].to_s
         action = mark.nil? ? to : to[mark + 1, to.size - mark - 1].to_s
         spec = new_spec("GET", scope, tidy_path(scope.scope_path), scope.scope_args, controller, action)
         set_format(spec, scope, format ? nil : false)
         apply_scope(spec, scope)
-        name = RouteScope.joined(scope.scope_name, "root", "_")
-        unless @names[name].nil? || @names[name].name_yields?
+        name = root_name(scope)
+        unless @names[name].nil? || @names[name].yields_name?(name)
           raise ArgumentError, "route name '#{name}' is already in use (GET #{spec.pattern})"
         end
         name_standard(spec, name)
+        spec.wish_name(composed_name(scope, "root")) if straight_in_resource?
         add_spec(spec)
       end
 
@@ -225,7 +267,7 @@ module Cybertrain
         opts = with_given(options)
         where = "namespace :#{word} "
         unknown_options(opts, SCOPE_OPTIONS, "namespace :#{word}")
-        scope = @scope.in_resource? ? nested_scope(@scope) : @scope.copy
+        scope = @cursor.at_scope.in_resource? ? nested_scope(@cursor.at_scope) : @cursor.at_scope.copy
         path = opts.key?(:path) ? text_option(opts, :path) : word
         as = opts.key?(:as) ? text_option(opts, :as) : word
         add_scope_path(scope, path)
@@ -233,7 +275,13 @@ module Cybertrain
         scope.scope_tools = RouteScope.joined(scope.scope_tools, as, "_")
         # `as: nil` in a namespace keeps the "_" of the name that is not
         # there, as in Rails: admin__bit.
-        scope.scope_name = "#{scope.scope_name}_" if as.empty? && !scope.scope_name.empty?
+        if as.empty?
+          if scope.scope_name.empty?
+            scope.scope_name_open = true unless opts[:as].nil?
+          else
+            scope.scope_name = "#{scope.scope_name}_"
+          end
+        end
         scope.add_name(as)
         add_shallow_name(scope, as) unless opts.key?(:shallow_prefix)
         scope.scope_module = RouteScope.joined(scope.scope_module, word, "/") unless given?(opts, :module)
@@ -269,7 +317,7 @@ module Cybertrain
       def scope(*path, **options, &block)
         opts = with_given(options)
         unknown_options(opts, SCOPE_OPTIONS, "scope")
-        scope = @scope.copy
+        scope = @cursor.at_scope.copy
         unless path.empty?
           text = path.map { |part| "#{part}" }.join("/")
           add_scope_path(scope, text)
@@ -286,7 +334,7 @@ module Cybertrain
       # @return [nil]
       # @api public
       def controller(name, &block)
-        scope = @scope.copy
+        scope = @cursor.at_scope.copy
         scope.scope_controller = "#{name}"
         run_in(scope, block)
       end
@@ -304,7 +352,7 @@ module Cybertrain
       # @raise [ArgumentError] for a value that is a list or a Hash
       # @api public
       def defaults(given, &block)
-        scope = @scope.copy
+        scope = @cursor.at_scope.copy
         add_defaults(scope, given, "")
         run_in(scope, block)
       end
@@ -322,27 +370,59 @@ module Cybertrain
       # @return [nil]
       # @api public
       def with_options(**options, &block)
-        saved = @given
-        @given = with_given(options)
-        block.call(self) unless block.nil?
-        @given = saved
+        opts = with_given(options)
+        return nil if block.nil?
+
+        if block.arity == 0
+          @plain.given_during(opts) { block.call(@plain) }
+        else
+          # As in Rails, only for the calls made on the argument.
+          block.call(beside(opts, nil))
+        end
         nil
       end
 
       # Draws config/routes/NAME.rb here, as Rails' `draw` (`draw(:admin)`,
       # `draw("api/v1")`): the calls of that file as if they stood in this
-      # place. gen reads the file instead of running it, compiled as it is:
-      # it takes the routes' methods with literal options, nested blocks,
-      # `if Rails.env.development?`, loops over a literal list and local
-      # names, and refuses any other line by its number (D271).
+      # place, any Ruby among them. gen has the files built into it
+      # ({RouteFiles}): bin/gen.rb needs
+      # `require_relative "../gen/route_files"`, which gen writes.
       # @param name [Symbol, String]
       # @return [nil]
-      # @raise [ArgumentError] for a file that is not there, or a line gen
-      #   cannot read
+      # @raise [ArgumentError] for a file that is not there or draws itself,
+      #   and for whatever a line of it raises, with the line
       # @api public
       def draw(name)
-        RouteFile.draw(self, "#{name}", @drawing)
+        word = "#{name}"
+        file = "#{RouteFiles::DIR}/#{word}.rb"
+        RouteFiles.refresh(".", route_files_stamp, ARGV) if RouteFiles.in_gen?
+        raise ArgumentError, "draw(#{name.inspect}): #{file} is being drawn already" if @cursor.files_open.include?(word)
+
+        @cursor.files_open << word
+        begin
+          found = @plain.draw_route_file(word)
+        rescue StandardError => e
+          raise e if e.message.start_with?("#{RouteFiles::DIR}/")
+
+          at = RouteFiles.line_in(word, e.backtrace || Array.new(0) { "" })
+          hint = e.message.start_with?("uninitialized constant") ? "; require its file at the top of config/routes.rb" : ""
+          raise ArgumentError, "#{file}#{at}: #{e.message}#{hint}"
+        end
+        @cursor.files_open.pop
+        raise ArgumentError, "draw(#{name.inspect}): there is no #{file}" unless found
+
+        nil
       end
+
+      # Draws the file of that name, when gen has it. gen/route_files.rb,
+      # where the application has files to draw, has both of these.
+      # @return [Boolean]
+      # @api private
+      def draw_route_file(name) = name.empty?
+
+      # Of the files gen has; "" for none.
+      # @api private
+      def route_files_stamp = ""
 
       # The jobs page ({Cybertrain::JobsPage}): failed, discarded, running
       # and queued jobs, with retry / discard / delete buttons, served by a
@@ -388,13 +468,13 @@ module Cybertrain
       #   method (either would open the page to everyone)
       # @api public
       def jobs_page(path, before_action: "", skip_before_action: "")
-        unless @scope.scope_level == "top"
+        unless @cursor.at_scope.scope_level == "top"
           raise ArgumentError, "jobs_page must be used at the top of the routes, not inside resources"
         end
 
 
         guard = "#{before_action}"
-        full = "#{@scope.scope_path}#{path}"
+        full = "#{@cursor.at_scope.scope_path}#{path}"
         [path, full].each do |candidate|
           next if jobs_page_path?(candidate)
 
@@ -579,9 +659,9 @@ module Cybertrain
       # @raise [ArgumentError] outside a `resources` or `resource` block
       # @api public
       def nested(&block)
-        raise ArgumentError, "nested must be used inside resources" unless @scope.in_resource?
+        raise ArgumentError, "nested must be used inside resources" unless @cursor.at_scope.in_resource?
 
-        run_in(nested_scope(@scope), block)
+        run_in(nested_scope(@cursor.at_scope), block)
       end
 
       # The nested resources in the block keep their parent only in the
@@ -594,7 +674,7 @@ module Cybertrain
       # @return [nil]
       # @api public
       def shallow(&block)
-        scope = @scope.copy
+        scope = @cursor.at_scope.copy
         scope.scope_shallow = true
         run_in(scope, block)
       end
@@ -606,7 +686,7 @@ module Cybertrain
       # @return [nil]
       # @api public
       def resources_path_names(names)
-        add_path_names(@scope, names, "resources_path_names ")
+        add_path_names(@cursor.at_scope, names, "resources_path_names ")
       end
 
       # Routes that match only when the constraints hold, as Rails'
@@ -635,7 +715,7 @@ module Cybertrain
       #   String nor a Regexp
       # @api public
       def constraints(given, &block)
-        scope = @scope.copy
+        scope = @cursor.at_scope.copy
         add_constraints(scope, given, "constraints")
         run_in(scope, block)
       end
@@ -654,8 +734,9 @@ module Cybertrain
       # @param name [Symbol]
       # @param callable [Proc, nil] instead of a block, one of two
       #   parameters: the mapper and the options
-      # @yieldparam options [Hash, Mapper] the options {#concerns} is given;
-      #   without any, the mapper
+      # @yieldparam options [Mapper] answers the options {#concerns} is given
+      #   (`options[:only]`, `fetch`, `key?`, `merge`, `slice`, `except`,
+      #   `**options`), and is the mapper too
       # @return [nil]
       # @raise [ArgumentError] for a name already defined
       # @api public
@@ -684,10 +765,9 @@ module Cybertrain
       def concerns(*names, **options)
         # A `with_options` holds for the text in its block, not for the
         # concern's.
-        saved = @given
-        @given = {}
-        names.each { |given| concern_names(given).each { |name| draw_concern(name, options) } }
-        @given = saved
+        list = Array.new(0) { "" }
+        names.each { |given| list += concern_names(given) }
+        @plain.given_during({}) { list.each { |name| draw_concern(name, options) } }
         nil
       end
 
@@ -744,12 +824,35 @@ module Cybertrain
         nil
       end
 
+      # Runs the block with these options in reach of the calls made on self.
+      # @api private
+      def given_during(options)
+        saved = @given
+        @given = options
+        yield
+        @given = saved
+        nil
+      end
+
+      # What {#beside} makes: another's place in the drawing.
+      # @api private
+      def share__routes(plain, cursor, names, concerns, calls, given, options)
+        @plain = plain
+        @cursor = cursor
+        @names = names
+        @concerns = concerns
+        @concern_calls = calls
+        @given = given
+        @concern_options = options
+        nil
+      end
+
       private
 
       def draw_concern(name, options)
         call = @concern_calls[name]
         unless call.nil?
-          call.call(self, options)
+          call.call(@plain, options)
           return nil
         end
         block = @concerns[name]
@@ -757,8 +860,45 @@ module Cybertrain
           raise ArgumentError, "concerns: no concern :#{name} (define it with concern :#{name} before using it)"
         end
 
-        options.empty? ? block.call(self) : block.call(options)
+        block.call(beside(nil, options))
         nil
+      end
+
+      # A mapper that draws where this one does, with other options in
+      # reach: those of a `with_options`, or those a concern was given.
+      def beside(given, options)
+        out = Mapper.new(@specs)
+        out.share__routes(@plain, @cursor, @names, @concerns, @concern_calls, given || {}, options || {})
+        out
+      end
+
+      def straight_in_resource? = @cursor.at_scope.scope_level == "resource"
+
+      # Where `root` draws, by Rails: a `resources` block's root is its
+      # collection's path; one straight in a `resource` its member's.
+      def root_scope
+        scope = @cursor.at_scope
+        return method_scope(scope, "member") if straight_in_resource?
+        return scope unless scope.scope_level == "resources" || scope.in_method_scope?
+
+        base = scope.in_resource? ? scope : scope.scope_base
+        out = scope.in_resource? ? method_scope(scope, "collection") : scope
+        Cybertrain::Routes.record_notice("root in #{scope.in_resource? ? "" : "the #{scope.scope_level} of "}" \
+                                         "#{scope.scope_resource.written} is at #{tidy_path(out.scope_path)}, as in " \
+                                         "Rails (it was at #{tidy_path(nested_scope(base).scope_path)} up to " \
+                                         "CyberTrain 0.6)")
+        out
+      end
+
+      # Its name: posts_root in `resources :posts`, root_post in its member
+      # block, and session_root in `resource :session`, as before.
+      def root_name(scope)
+        return composed_name(scope, "root") if @cursor.at_scope.in_method_scope?
+        return RouteScope.joined(scope.scope_name, "root", "_") unless @cursor.at_scope.in_resource?
+
+        resource = scope.scope_resource
+        word = straight_in_resource? ? resource.member_word : resource.collection_word
+        RouteScope.joined(RouteScope.joined(scope.scope_name, word, "_"), "root", "_")
       end
 
       # "config/routes.rb:N: " for the first uncommented jobs_page line of
@@ -794,7 +934,12 @@ module Cybertrain
 
       # One unnamed jobs-page route whose action and controller method differ.
       def add_jobs_route(verb, pattern, controller, action, method)
-        @specs << RouteSpec.new(verb, pattern, controller, action, "", method)
+        spec = RouteSpec.new(verb, pattern, controller, action, "", method)
+        # The page is behind the constraints around it like any route.
+        apply_scope(spec, @cursor.at_scope)
+        spec.format_source = ""
+        spec.defaults_source = ""
+        @specs << spec
         nil
       end
     end
@@ -957,6 +1102,7 @@ module Cybertrain
         raise ArgumentError, "direct :#{name} is already defined"
       end
 
+      @specs.each { |spec| spec.give_up_name(name) if spec.yields_name?(name) }
       @direct_names << name
       @direct_urls << url
       nil

@@ -16,9 +16,16 @@ module Cybertrain
         @specs.each do |spec|
           wished = spec.wished_name
           next if wished.empty? || !wished.match?(NAME_PATTERN) || !@names[wished].nil?
+          # A `direct` of that name is the application's own word for it.
+          next if Cybertrain::Routes.direct_names.include?(wished)
 
           spec.take_wished_name
           @names[wished] = spec
+        end
+        @cursor.asked_places.uniq.each do |place|
+          next if @cursor.met_places.include?(place)
+
+          Cybertrain::Routes.record_notice("#{place} is a segment of no route drawn with it, so it constrains none")
         end
         nil
       end
@@ -45,8 +52,8 @@ module Cybertrain
         holder = @names[name]
         if holder.nil?
           own_name(spec, name)
-        elsif holder.name_yields?
-          holder.rename("")
+        elsif holder.yields_name?(name)
+          holder.give_up_name(name)
           own_name(spec, name)
         end
         nil
@@ -89,11 +96,11 @@ module Cybertrain
         check_name_form(spec, name)
         holder = @names[name]
         unless holder.nil?
-          unless holder.name_yields?
+          unless holder.yields_name?(name)
             raise ArgumentError, "route name '#{name}' is already in use (#{spec.verb} #{spec.pattern})"
           end
 
-          holder.rename("")
+          holder.give_up_name(name)
         end
         own_name(spec, name)
         nil
@@ -176,7 +183,7 @@ module Cybertrain
       def names_of(specs)
         names = { "" => RouteSpec.new("", "", "", "", "") }
         names.delete("")
-        specs.each { |spec| names[spec.name] = spec unless spec.name.empty? }
+        specs.each { |spec| spec.helper_names.each { |name| names[name] = spec } }
         names
       end
     end

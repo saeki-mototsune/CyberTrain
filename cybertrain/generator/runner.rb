@@ -87,6 +87,10 @@ module Cybertrain
         # An application's files are UTF-8, whatever the locale CRuby runs in.
         Encoding.default_external = Encoding::UTF_8 unless Encoding.default_external == Encoding::UTF_8
         ControllerScan.use_root(root)
+        # Of a gen that draws files of config/routes: built from them as they
+        # are now, or built again.
+        held = Mapper.new(Array.new(0) { RouteSpec.new("", "", "", "", "") }).route_files_stamp
+        RouteFiles.refresh(root, held, argv) unless held.empty?
         # A view calling a helper of a subsystem bin/NAME.rb does not
         # require: refused before anything is read further or written, with
         # or without --check.

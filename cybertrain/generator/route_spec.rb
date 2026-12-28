@@ -58,6 +58,7 @@ module Cybertrain
         @second_name = ""
         @wished_name = ""
         @name_yields = false
+        @taken_name = ""
       end
 
       # The controller method that implements the action.
@@ -109,6 +110,7 @@ module Cybertrain
       end
 
       def take_wished_name
+        @taken_name = @wished_name
         if @name.empty?
           @name = @wished_name
         else
@@ -117,10 +119,19 @@ module Cybertrain
         nil
       end
 
-      # Whether Rails would leave the route unnamed, so that a route that
-      # asks for its name in so many words gets it.
-      def name_yields?
-        @name_yields
+      # Whether the route gives this name of its own to another that asks for
+      # it: one Rails would not give it, or one added because Rails does.
+      def yields_name?(given)
+        given == @taken_name || (@name_yields && given == @name)
+      end
+
+      def give_up_name(given)
+        if given == @second_name
+          @second_name = ""
+        elsif given == @name
+          @name = ""
+        end
+        nil
       end
 
       def yield_name

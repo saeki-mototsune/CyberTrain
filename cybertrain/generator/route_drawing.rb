@@ -70,10 +70,10 @@ module Cybertrain
       def run_in(scope, block)
         return nil if block.nil?
 
-        saved = @scope
-        @scope = scope
-        block.call(self)
-        @scope = saved
+        saved = @cursor.at_scope
+        @cursor.at_scope = scope
+        block.call(@plain)
+        @cursor.at_scope = saved
         nil
       end
 
@@ -91,7 +91,15 @@ module Cybertrain
       # scope around it, whose own names are in `kept`) to scope.
       def enter_options(scope, options, where, kept)
         nested = scope.scope_level == "nested"
-        add_format(scope, options[:format], where) unless kept.include?("format")
+        # Before the patterns among the options, which hold against these, as
+        # in Rails.
+        add_constraints(scope, options[:constraints], "#{where}constraints:") unless kept.include?("constraints")
+        unless kept.include?("format")
+          add_format(scope, options[:format], where)
+          if options[:format].is_a?(Regexp)
+            scope.add_asked("format", format_literal(options[:format], where), "", "#{where}format:")
+          end
+        end
         options.each do |key, value|
           name = "#{key}"
           next if kept.include?(name)
@@ -116,12 +124,11 @@ module Cybertrain
             scope.scope_to = value
           when "path_names" then add_path_names(scope, value, where)
           when "shallow" then scope.scope_shallow = value ? true : false
-          when "constraints" then add_constraints(scope, value, "#{where}constraints:")
           when "defaults" then add_defaults(scope, value, where)
-          when "only", "except", "format" then nil
+          when "only", "except", "format", "constraints" then nil
           else
             # `id: /\d+/`: a segment's pattern among the options.
-            scope.add_segment_pattern(name, segment_literal(value, where, name)) if value.is_a?(Regexp)
+            add_named_constraint(scope, name, value, where.strip) if value.is_a?(Regexp)
           end
         end
         unless kept.include?("only")
@@ -174,10 +181,11 @@ module Cybertrain
       # The scope of the resource around, where its member, collection, new
       # and nested scopes start.
       def resource_base(level)
-        return @scope if @scope.in_resource?
-        return @scope.scope_base if @scope.in_method_scope?
+        return @cursor.at_scope if @cursor.at_scope.in_resource?
+        raise ArgumentError, "#{level} must be used inside resources" unless @cursor.at_scope.in_method_scope?
 
-        raise ArgumentError, "#{level} must be used inside resources"
+        raise ArgumentError, "#{level} cannot be used in the #{@cursor.at_scope.scope_level} block of " \
+                             "#{@cursor.at_scope.scope_resource.written}, as in Rails; write it beside that block"
       end
 
       # The scope of a resource's member, collection or new routes; base is
@@ -208,7 +216,7 @@ module Cybertrain
         # A pattern for the member segment holds for the nested routes'
         # `:<singular>_<param>` too, as in Rails.
         pattern = base.segment_pattern(resource.resource_param)
-        out.add_segment_pattern(resource.nested_param, pattern) unless resource.singleton || pattern.empty?
+        out.add_asked(resource.nested_param, pattern, "", "") unless resource.singleton || pattern.empty?
         out
       end
 
@@ -228,6 +236,13 @@ module Cybertrain
 
       def draw_all_resources(singleton, names, options, block)
         opts = with_given(options)
+        # `resources :comments, options`: a concern's, or a Hash.
+        last = names.last
+        case last
+        when Hash, Mapper
+          last.to_hash.each { |key, value| opts[key] = value }
+          names = names[0, names.size - 1] || []
+        end
         names.each { |name| draw_resources(singleton, "#{name}", opts, block) }
         nil
       end
@@ -235,8 +250,8 @@ module Cybertrain
       def draw_resources(singleton, name, options, block)
         where = "#{singleton ? "resource" : "resources"} :#{name}"
         unknown_options(options, SCOPE_OPTIONS + RESOURCE_OPTIONS, where)
-        notice_in_method_scope(where) if @scope.in_method_scope?
-        outer = @scope.copy
+        notice_in_method_scope(where) if @cursor.at_scope.in_method_scope?
+        outer = @cursor.at_scope.copy
         outer.scope_shallow = true if options[:shallow]
         outer = nested_scope(outer) if outer.in_resource?
         outer.scope_shallow = false if options[:shallow] == false
@@ -251,8 +266,8 @@ module Cybertrain
         param = "id" if param.empty?
         raise ArgumentError, "param: must be a lowercase name (got #{param.inspect})" unless param.match?(PARAM_PATTERN)
 
-        path = text_option(options, :path)
-        check_param_names(path)
+        path = options[:path].nil? ? nil : "#{options[:path]}"
+        check_param_names("#{path}")
         resource = RouteResource.new(name, singleton, text_option(options, :as), path,
                                      text_option(options, :controller), param)
         base = outer.copy
@@ -269,10 +284,10 @@ module Cybertrain
         first = @specs.size
         draw_standard(singleton, actions, base, own_format)
         agent = options[:agent]
-        saved = @scope
-        @scope = base
+        saved = @cursor.at_scope
+        @cursor.at_scope = base
         open_to_agents(agent, first, name, where, singleton ? RESOURCE_AGENT_ACTIONS : RESOURCES_AGENT_ACTIONS)
-        @scope = saved
+        @cursor.at_scope = saved
         nil
       end
 
@@ -280,12 +295,12 @@ module Cybertrain
       # if it stood beside the block; Rails draws it under the block's path.
       # An application of before hears of it from gen.
       def notice_in_method_scope(where)
-        level = @scope.scope_level
-        return nil if level == "new" || @scope.scope_resource.singleton
+        level = @cursor.at_scope.scope_level
+        return nil if level == "new" || @cursor.at_scope.scope_resource.singleton
 
-        before = nested_scope(@scope.scope_base).scope_path
-        Cybertrain::Routes.record_notice("#{where} in the #{level} block of #{@scope.scope_resource.written} is at " \
-                                         "#{@scope.scope_path}/..., as in Rails (it was at #{before}/... up to " \
+        before = nested_scope(@cursor.at_scope.scope_base).scope_path
+        Cybertrain::Routes.record_notice("#{where} in the #{level} block of #{@cursor.at_scope.scope_resource.written} is at " \
+                                         "#{@cursor.at_scope.scope_path}/..., as in Rails (it was at #{before}/... up to " \
                                          "CyberTrain 0.6; outside the block it is still)")
       end
 
@@ -295,10 +310,16 @@ module Cybertrain
         known = singleton ? SINGULAR_ACTIONS : STANDARD_ACTIONS
         only = action_list(options[:only])
         except = action_list(options[:except])
-        "#{only}#{except}".split(",").each do |action|
+        only.split(",").each do |action|
           next if action.empty? || known.include?(action)
 
-          raise ArgumentError, "#{where}: only: and except: take #{known.map { |a| ":#{a}" }.join(", ")} (got :#{action})"
+          raise ArgumentError, "#{where}: only: takes #{known.map { |a| ":#{a}" }.join(", ")} (got :#{action})"
+        end
+        except.split(",").each do |action|
+          next if action.empty? || known.include?(action)
+
+          Cybertrain::Routes.record_notice("#{where}: except: names :#{action}, which is none of its actions; Rails " \
+                                           "refuses the line")
         end
         if only.empty? && except.empty?
           only = scope.scope_only
@@ -345,7 +366,7 @@ module Cybertrain
       def add_standard(scope, verb, action, path, own_format)
         # `to:` of a scope holds for a resource's routes too.
         target = route_target(scope, "", {}, action, action)
-        spec = new_spec(verb, scope, "#{scope.scope_path}#{path}", scope.scope_args, target[0], target[1])
+        spec = new_spec(verb, scope, tidy_path("#{scope.scope_path}#{path}"), scope.scope_args, target[0], target[1])
         set_format(spec, scope, own_format)
         apply_scope(spec, scope)
         name_standard(spec, composed_name(scope, CANONICAL_ACTIONS.include?(action) ? "" : action))
@@ -361,12 +382,12 @@ module Cybertrain
       def route_scope(on)
         case on
         when ""
-          return nested_scope(@scope) if @scope.scope_level == "resources"
-          return method_scope(@scope, "member") if @scope.scope_level == "resource"
+          return nested_scope(@cursor.at_scope) if @cursor.at_scope.scope_level == "resources"
+          return method_scope(@cursor.at_scope, "member") if @cursor.at_scope.scope_level == "resource"
 
-          @scope
+          @cursor.at_scope
         when "member", "collection", "new"
-          unless @scope.in_resource? || @scope.in_method_scope?
+          unless @cursor.at_scope.in_resource? || @cursor.at_scope.in_method_scope?
             raise ArgumentError, "on: :#{on} must be used inside resources"
           end
 
@@ -385,18 +406,25 @@ module Cybertrain
         where = "#{verb} #{word}"
         unknown_options(opts, ROUTE_OPTIONS, where)
         on = text_option(opts, :on)
-        straight = @scope.scope_level == "resource" && on.empty?
+        straight = @cursor.at_scope.scope_level == "resource" && on.empty?
         scope = route_scope(on).copy
         names = add_constraints(scope, opts[:constraints], "#{where}: constraints:")
         opts.each do |key, value|
-          names << "#{key}" if value.is_a?(Regexp) && !ROUTE_OPTIONS.include?("#{key}")
-          scope.add_segment_pattern("#{key}", segment_literal(value, where, "#{key}")) if names.last == "#{key}"
+          next if !value.is_a?(Regexp) || ROUTE_OPTIONS.include?("#{key}")
+
+          names << "#{key}"
+          add_named_constraint(scope, "#{key}", value, where)
         end
 
         text = path.is_a?(Symbol) ? symbol_path(scope, word, opts, where) : word
         check_param_names(text)
         segment = text.start_with?("/") ? text[1, text.size - 1].to_s : text
-        pattern = tidy_path("#{scope.scope_path}/#{segment}")
+        written = "#{scope.scope_path}/#{segment}"
+        pattern = tidy_path(written)
+        unless pattern == written || text.empty?
+          Cybertrain::Routes.record_notice("#{verb.downcase} #{word.inspect} is at #{pattern}, as in Rails (its helper " \
+                                           "gave #{written} up to CyberTrain 0.6; both are answered)")
+        end
         args = RouteScope.joined(scope.scope_args, path_args(segment, last_literal(scope.scope_path)), ",")
 
         to = opts[:to]
@@ -420,6 +448,11 @@ module Cybertrain
           raise ArgumentError, "#{where}: constraints: :#{name} is not a segment of the route"
         end
         name_single(spec, scope, straight, opts, segment, word)
+        if "#{opts[:as]}".empty? && !opts[:as].nil?
+          Cybertrain::Routes.record_notice("#{where}: as: \"\" is no word of its own, as in Rails: its helper has the " \
+                                           "name of the blocks around it, if that is free (leave as: out for one of " \
+                                           "its path)")
+        end
         add_spec(spec)
         nil
       end
