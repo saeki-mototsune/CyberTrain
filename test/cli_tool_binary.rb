@@ -518,6 +518,37 @@ test "a stale gen runs with the interpreter when there is one, and is not built"
   ENV["CYBERTRAIN_GEN"] = ""
 end
 
+# D271: a compiled gen has no source of a block to read, so CRuby runs gen
+# for such routes, though the binary is fresh.
+test "routes with a block of the server's are drawn by CRuby" do
+  files = Cybertrain::Gen::RouteFiles
+  { "get \"/a\", to: \"b#c\"" => false, "# ->(request) { }" => false, "constraints(Foo.new) do" => false,
+    "constraints(->(request) { true }) do" => true, "constraints(Foo.new(1)) do" => true,
+    "constraints Foo.method(:open?) do" => true, "get \"/a\", to: redirect(\"/b\")" => false,
+    "get \"/a\", to: redirect(status: 302) { |params| params[:id] }" => true, "direct(:home) { \"/x\" }" => false,
+    "direct :home do |options|" => true, "resolve(\"Cart\") { |cart, options| cart_path(options) }" => true,
+    "x = lambda { |request| request }" => true }.each do |line, expected|
+    write("#{APP}/config/routes.rb", "# routes\n  #{line}\n")
+    assert_equal "#{line} #{expected}", "#{line} #{files.blocks?(APP)}"
+  end
+
+  write("#{APP}/config/routes/api.rb", "get \"/x\", to: redirect { |params| \"/\" }\n")
+  write("#{APP}/config/routes.rb", "draw :api\n")
+  assert files.blocks?(APP), "a file of config/routes"
+  runner = CliToolBinaryStubRunner.new
+  runner.fresh = "yes"
+  runner.interpreter = "ruby -E UTF-8 -I'/fw' bin/gen.rb"
+  assert Cybertrain::CLI::Build.run_tool(APP, "gen", "--embed-views", runner)
+  assert_equal ["ruby -E UTF-8 -I'/fw' bin/gen.rb --embed-views"], runner.steps
+  # Without a Ruby the binary runs, and says what it cannot read.
+  runner = CliToolBinaryStubRunner.new
+  runner.fresh = "yes"
+  assert Cybertrain::CLI::Build.run_tool(APP, "gen", "", runner)
+  assert_equal ["fresh? gen", "./build/bin/gen"], runner.steps
+  File.delete("#{APP}/config/routes/api.rb")
+  write("#{APP}/config/routes.rb", "# routes\n")
+end
+
 test "db status after db migrate builds nothing when the migration changed only what the tools write" do
   # The whole sequence with the real freshness check: the first command
   # builds both tools; its migration rewrites db/schema.rb (compiled into

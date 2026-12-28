@@ -283,6 +283,23 @@ module Cybertrain
         nil
       end
 
+      # What of the routes' source a compiled gen has no way to read: a
+      # lambda, a block with arguments, a Method, what an object was given.
+      BLOCK = /->|\b(?:lambda|proc)\b|\bProc\.new\b|\.method\(|\.new\((?:[^)]|$)|\b(?:redirect|direct|resolve)\b.*(?:\{|do)\s*\|/
+
+      # Whether config/routes.rb or a file it may draw has such a line: gen
+      # then has to be run by CRuby (Build.run_tool). A line that only looks
+      # like one costs nothing, for gen writes the same either way.
+      # @param root [String]
+      # @return [Boolean]
+      def self.blocks?(root)
+        files = Dir.glob("#{root}/#{DIR}/**/*.rb")
+        files << "#{root}/#{DIR}.rb" if File.file?("#{root}/#{DIR}.rb")
+        files.any? do |path|
+          File.read(path).split("\n").any? { |line| !line.lstrip.start_with?("#") && line.scrub.match?(BLOCK) }
+        end
+      end
+
       # Whether this program is gen.
       def self.in_gen? = File.basename($PROGRAM_NAME, ".rb") == "gen"
 

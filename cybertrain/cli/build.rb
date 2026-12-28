@@ -4,6 +4,7 @@
 # CRuby (the gem) and compiles under Spinel (spin install).
 require "cybertrain/app_name"
 require "cybertrain/cli/build_lock"
+require "cybertrain/cli/cruby_test"
 require "cybertrain/cli/desktop_bundle"
 require "cybertrain/cli/static_build"
 require "cybertrain/cli/tool_binary"
@@ -157,10 +158,14 @@ module Cybertrain
       # Fluxpinel runs bin/gen.rb from its sources, in seconds, where the
       # compile takes minutes (docs/design.md D144). The binary is left as it
       # is, so a later run whose sources match it again uses it.
+      #
+      # Routes with a lambda or a block that the server is to call are drawn
+      # by CRuby, fresh binary or not: only it reads their source (D271).
       def self.run_tool(root, tool, words, runner)
         # What `draw(:admin)` draws is built into gen.
         Gen::RouteFiles.sync(root) if tool == "gen"
-        if runner.tool_fresh?(root, tool)
+        by_ruby = tool == "gen" && Gen::RouteFiles.blocks?(root) && runner.gen_interpreter(root).start_with?("ruby ")
+        if !by_ruby && runner.tool_fresh?(root, tool)
           return runner.run_step(root, ToolBinary.direct_command(tool, words))
         end
 
@@ -183,11 +188,17 @@ module Cybertrain
       # `fluxpinel -IDIR... bin/gen.rb`, the directories those of `spin
       # flags` in root; "" when there is no fluxpinel (Toolchain.fluxpinel,
       # which installs nothing: `cybertrain setup --fluxpinel` does), when
-      # CYBERTRAIN_GEN is `compiled`, or when spin names no directory.
+      # CYBERTRAIN_GEN is `compiled`, or when spin names no directory. That
+      # of CRuby instead when config/routes.rb has blocks to read.
       # @param root [String]
       # @return [String]
       def self.gen_interpreter(root)
         return "" if ENV[GEN_MODE_ENV].to_s == "compiled"
+
+        if Gen::RouteFiles.blocks?(root) && CrubyTest.ruby_problem(false).empty?
+          dirs = ToolBinary.load_path(root, ToolBinary.spin_flags_in(root))
+          return CrubyTest.gen_command(dirs) unless dirs.empty?
+        end
 
         fluxpinel = Toolchain.fluxpinel
         return "" if fluxpinel == ""

@@ -21,7 +21,8 @@ module Cybertrain
         end
       end
 
-      NO_LINES = "a compiled gen cannot read a block of config/routes.rb; run `cybertrain gen`".freeze
+      NO_LINES = "a compiled gen cannot read a block of config/routes.rb; run `cybertrain gen` (every cybertrain " \
+                 "command does when there is a Ruby; a running `cybertrain server --compiled` once it is started again)".freeze
       SIMPLE_PARAMS = /\A[a-z_][A-Za-z0-9_]*(?:\s*,\s*[a-z_][A-Za-z0-9_]*)*\z/
       LOOPS = %w[do { while until for].freeze
 
