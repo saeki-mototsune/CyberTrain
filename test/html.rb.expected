@@ -4,8 +4,9 @@ ok   out(nil) is an empty string
 ok   out(SafeString) is not escaped
 ok   out(String) is escaped
 ok   out(Integer) and friends use to_s
+ok   out escapes the text of anything else: a list, a Hash, a Symbol, an object
 ok   SafeString#+ escapes the plain half
 ok   SafeString#+ with another SafeString does not double-escape
 ok   SafeString#html_safe? is true
 ok   SafeString#== compares by string value
-10 tests, 15 assertions, 0 failures
+11 tests, 19 assertions, 0 failures

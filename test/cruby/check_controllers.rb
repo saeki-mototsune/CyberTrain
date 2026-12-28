@@ -414,6 +414,12 @@ test "silent: after_action lines whose order shows nowhere" do
     more = "def read_more = read\ndef recount = @seen = 2\ndef tally = (@seen = 3) && Cybertrain.logger.info(@seen.to_s)\n"
     assert_equal [lines, []], [lines, articles("#{lines}#{rest}#{more}").findings]
   end
+  # Both only read the session, whichever way.
+  ["session.dig(:a, :b)", "session.fetch(:a, 1)", "session.values", "flash.notice", "cookies.fetch(:a, \"\")"].each do |read|
+    both = "after_action :one\nafter_action :two\n\nprivate\n\ndef one = Cybertrain.logger.info(#{read}.to_s)\n" \
+           "def two = Cybertrain.logger.info([session[:a], flash[:a], cookies[:a]].to_s)\n"
+    assert_equal [read, []], [read, articles(both).findings]
+  end
 end
 
 # --- csrf-unprotected-session -------------------------------------------------------
@@ -451,8 +457,10 @@ test "an API controller that signs its writes in by the session" do
   assert_equal ["declare protect_from_forgery with: :exception in Api::NotesController, or read a credential the browser " \
                 "does not send by itself"], one(app).fixes.map(&:description)
   assert_equal 1, api("id = session[:user_id]\n@reader = User.find(id) unless id.nil?").findings.size
+  assert_equal 1, api("id = session[:user_id].to_s\n@reader = User.find_by(id: id.to_i) unless id.empty?").findings.size
   assert_equal 1, api("@reader = User.find_by(id: cookies.signed[:user_id])").findings.size
   assert_equal 1, api("@reader = User.find_by(id: session.fetch(:user_id))").findings.size
+  assert_equal 1, api("@reader = User.find_by(id: session.dig(:user, \"id\"))").findings.size
   # In the callback's own block.
   ["before_action { @reader = User.find_by(id: session[:user_id]) }", "before_action -> { User.find(session[:user_id]) }",
    "before_action(only: :create) do\n      id = cookies.signed[:user_id]\n      User.find(id)\n    end"].each do |line|

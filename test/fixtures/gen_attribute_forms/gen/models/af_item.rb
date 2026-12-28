@@ -975,13 +975,13 @@ class AfItem < ApplicationRecord
   def self.enum_rows(rows)
     out = [Cybertrain::Model.bulk_empty_row]
     out.clear
-    rows.each { |row| out << AfItem.enum_row(row) }
+    Cybertrain::Model.bulk_given(rows).each { |row| out << AfItem.enum_row(row) }
     out
   end
 
   def self.enum_row(row)
     out = Cybertrain::Model.bulk_empty_row
-    row.each do |key, value|
+    Cybertrain::PermittedParams.assignable(row).each do |key, value|
       name = key.to_s
       out[name] = case name
                   when "status" then AfItem.status__enum_stored(value)

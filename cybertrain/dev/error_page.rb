@@ -75,6 +75,10 @@ module Cybertrain
         nil
       end
 
+      # What the client sent: the parameters without the route's `controller`
+      # and `action`, secrets filtered.
+      def self.params_text(params) = params.except("controller", "action").filtered_inspect
+
       # "posts/show.html.erb:12" from "posts/show.html.erb:12: message", or
       # "" when the message does not start with a template location: the
       # text before the first ".erb:<digits>:" must be a bare template name
@@ -166,7 +170,7 @@ module Cybertrain
           line = location[colon + 1, location.size - colon - 1]
           html << "<p class=\"template\">Template: " << Html.escape(name) << ", line " << line << "</p>\n"
         end
-        html << "<pre class=\"params\">Parameters: " << Html.escape(ctx.params.filtered_inspect) << "</pre>\n"
+        html << "<pre class=\"params\">Parameters: " << Html.escape(ErrorPage.params_text(ctx.params)) << "</pre>\n"
         json = ErrorPage.json_dump(request)
         html << "<pre class=\"json\">JSON body: " << Html.escape(json) << "</pre>\n" unless json.empty?
         html << "</main>\n</body>\n</html>\n"

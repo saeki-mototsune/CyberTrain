@@ -2,6 +2,7 @@ require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"
 require "cybertrain/schema"
+require "cybertrain/http/query"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
@@ -152,6 +153,32 @@ test "a decimal without a precision refuses Infinity and NaN, and an unrelated s
   assert found.update(name: "renamed")
   refute found.credit.nil?
   refute User.find(user.id).credit.finite?
+end
+
+test "a list of the request is kept in a json column as any Array is" do
+  sent = Cybertrain::Query.parse("settings[tags][]=b&settings[tags][]=a").permit(settings: { tags: [] })
+  user = User.create!(sent)
+  assert_equal({ "tags" => ["b", "a"] }, user.settings)
+  assert_equal({ "tags" => ["b", "a"] }, User.find(user.id).settings)
+end
+
+test "the bulk writes and where of a model that normalizes take only permitted parameters too" do
+  sent = Cybertrain::Query.parse("row[email]=x&row[credit]=9&rows[][email]=x&names[]=email")
+  count = User.count
+  assert_raises("ForbiddenAttributesError") { User.insert(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { User.insert!(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { User.upsert(sent[:row], conflict: [:id]) }
+  assert_raises("ForbiddenAttributesError") { User.insert_all([sent[:row]]) }
+  assert_raises("ForbiddenAttributesError") { User.insert_all(sent[:rows]) }
+  assert_raises("ForbiddenAttributesError") { User.insert_all(sent[:row]) }
+  assert_raises("ForbiddenAttributesError") { User.where(id: 1).update_all(sent[:row]) }
+  assert_raises("ArgumentError") { User.insert_all(sent[:names]) }
+  assert_equal count, User.count
+  # A value that is parameters itself matches no row, not its text.
+  User.create!(name: sent[:row].to_s)
+  assert_equal 0, User.where(name: sent[:row]).count
+  User.insert_all([sent[:row].permit(:email)])
+  assert_equal "x", User.find_by!(email: " X ").email
 end
 
 Cybertrain::Test.run!

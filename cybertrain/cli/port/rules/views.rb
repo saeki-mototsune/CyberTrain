@@ -179,9 +179,6 @@ module Cybertrain
         define "views.capture", :rewrite, :M, doc: template,
           found: "`capture` or `concat` in a view",
           write: "a partial, or a component whose `content` is the block's output"
-        define "views.notice", :rewrite, :S, doc: template,
-          found: "`notice` / `alert`",
-          write: "`flash[:notice]` / `flash[:alert]`"
         define "views.request_objects", :rewrite, :S, doc: "docs/guide/requests.md",
           found: "`request`, `session`, `cookies`, `controller_name` in a view",
           write: "a `helper_method` of the controller; `request_path` for `request.path`"
@@ -298,7 +295,7 @@ module Cybertrain
           found: "`errors.messages`, `errors.full_messages_for` and others",
           write: "`errors[:title]` or `errors.full_messages`"
         define "views.params_method", :rewrite, :S, doc: template,
-          found: "`params.fetch`, `params.permit` and others in a view",
+          found: "`params.permit`, `params.to_h` and others in a view",
           write: "`params[:key]`, or a value the controller made"
         define "views.first_n", :rewrite, :S, doc: interpreter,
           found: "`first(4)`, `last(n)` in a view",

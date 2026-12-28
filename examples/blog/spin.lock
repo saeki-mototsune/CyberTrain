@@ -17,10 +17,10 @@ ref = "c72781094b301a3a2a57ede8defdd737bf86cdd5"
 requested = "v0.1.1"
 
 [lock.cybertrain-authentication]
-version = "0.1.0"
+version = "0.1.1"
 git = "https://github.com/saeki-mototsune/cybertrain-authentication"
-ref = "8e8f97991961bba9478f17948482280a26e87d49"
-requested = "v0.1.0"
+ref = "3fa2e6e43f17def2958d66790c0209e2159c1997"
+requested = "v0.1.1"
 
 [lock.spinel-http]
 version = "0.4.0"

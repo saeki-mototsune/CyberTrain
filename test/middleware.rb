@@ -359,7 +359,7 @@ test "MethodOverride and the Router share one validation of the form body" do
   # captures); a tree parsed earlier is never changed
   assert !ctx.params.equal?(q)
   assert_equal "1", q["q"]
-  assert_equal 1, q.to_h.length
+  assert_equal ["q"], q.keys
   assert !q.key?("_method")
   assert !q.key?("id")
   assert_equal "1", ctx.params["q"]

@@ -14,6 +14,7 @@ ok   render of another controller's template: there, and misspelled
 ok   render action: and template:, which it does not take
 ok   layouts there are not: declared, and given to render
 ok   an action that answers nothing: a warning, only where nothing could answer
+ok   an action that only drops the session answers nothing
 ok   templates that are there, in each format and by every way to name one
 ok   render on another object, and by a class nothing routes to
 ok   a parent's render, judged for the controllers that run it
@@ -41,4 +42,4 @@ ok   a helper_method some controllers override: wrong only for all
 ok   the framework's own helpers are never called unknown
 ok   a partial's file is looked up as the framework does
 ok   the examples as they are
-43 tests, 186 assertions, 0 failures
+44 tests, 187 assertions, 0 failures

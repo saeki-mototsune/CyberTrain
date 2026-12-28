@@ -1,5 +1,5 @@
 ---
-source_sha256: 1653816b3f6ac5304e630e07998a0733b2eab92f50270b07be45f568f7a140a8
+source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
@@ -65,13 +65,16 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `model-undefined-method` | 错误 | 模型、记录或关系没有的方法 |
 | `model-unknown-column` | 错误 | 指定了模型没有的列或关联的查询 |
 | `model-unassignable-key` | 错误 | 传给 `new`、`create` 或 `update`、而没有列或写入方法接受的键 |
+| `params-name-on-value` | 错误 | 把 `params.expect` 返回的值或列表当作 Hash：向它询问名字，如 `params.expect(:id)["id"]`，或作为属性传入，如 `Post.create(params.expect(:title))` |
 | `query-unsupported` | 错误 | 以其方法拒绝的写法写出的查询 |
 | `i18n-missing-key` | 错误 | 任何词典中都没有的翻译 |
 | `i18n-missing-argument` | 错误 | 文本中有 `%{name}`，而调用没有给出值的翻译 |
 | `gen-refused` | 错误 | 生成器不接受的声明 |
 | `stale-lock` | 错误 | `spin.lock` 不是 `cybertrain spin lock` 会写出的内容 |
 | `stale-gen` | 错误 | `gen/` 中的某个文件不是生成器会写出的内容 |
-| `query-request-sql` | 警告 | 请求中的列表作为 `where`、`exists?` 等方法的唯一参数（`where(params.list(:ids))`），它会被当作 SQL 文本 |
+| `query-request-sql` | 警告 | 请求中的值直接作为查询条件，会被当作 SQL 文本：`where(params[:q])`、`find_by(params.fetch(:q))`、`update_all(params[:post])`，经局部变量或方法传递的也算，还有 `joins(params[:j])`，以及会抛出异常的 `where(params.list(:ids))`；当 `title` 是列时，`find_by(params.expect(:title))` 是错误 |
+| `request-format-symbol` | 警告 | `request.format` 是对象，却经局部变量或在 String 中被当作 Symbol 或名称使用，如 `"export.#{request.format}"` |
+| `session-value-text` | 警告 | 会话的值与文本比较，而保存时并不是文本，如 `session[:admin] == "true"` |
 | `n-plus-one` | 警告 | 对列表的每条记录各读取一次的关联或查询 |
 | `index-foreign-key` | 警告 | 列上没有索引的 `belongs_to` |
 | `index-uniqueness` | 警告 | 没有唯一索引的 `uniqueness` 验证 |
@@ -267,6 +270,12 @@ Article has no attribute "email": it raises when a request sends it [params-unas
 ```
 
 检查从 `model:` 或 `url:` 得知表单发送到哪些动作，并跟踪这些动作读取什么：`permit`、`expect`、`params[:name]`，以及随之运行的回调和 concern。已禁用或只读的字段、只供脚本使用的字段（`data:`）、代码在别处提到名字的字段，都不作检查；把参数交给检查无法跟踪之处的动作也一样。直接用 HTML 写的 `<input>` 不看。
+
+`params.expect(:id)` 返回值本身，所以向它询问名字的 `params.expect(:id)["id"]` 得到 nil 或抛出异常，而收到这个 nil 的查询会去找 `IS NULL`。`params-name-on-value` 既能发现直接写在调用上的，也能发现经由局部变量的（`pin = params.expect(:pin)`，之后 `pin["pin"]`），以及经由只含这一调用的方法的（`def pin_param = params.expect(:pin)`）；第一种 gen 也会拒绝。删掉方括号即可。与名字不同的 String，如 `params.expect(:token)["-"]`，是 Ruby 的子串测试，不会报告。方法询问该值是什么类型时，如 `pin["pin"] if pin.is_a?(Hash)`，也不会报告。
+
+把值整个传入时，`User.find_by(params.expect(:name))` 中的值是客户端写的 SQL 文本，`User.create(params.expect(:name))` 则抛出异常。gen 会拒绝这两种写法。`query-request-sql` 和 `params-name-on-value` 还会跟踪局部变量（`name = params.expect(:name)`，之后 `User.find_by(name)`）以及只含这一调用的方法。请写明列名：`User.find_by(name: name)`。
+
+`request.format` 是一个对象，它的文本是 MIME 类型：`"export.#{request.format}"` 以 `application/json` 结尾，而在 `kind = request.format` 之后，`when :json` 和 `%i[json xml].include?(kind)` 都匹配不到它。请写 `request.format.to_sym`。在本来就需要 MIME 类型的地方，如请求头或响应头、`content_type:`、日志行或错误信息，`request-format-symbol` 不会报告。会话的值保持保存时的类型，所以 `session[:admin] = true` 之后 `session[:admin] == "true"` 为 false，`session[:user_id] = user.id` 之后 `session[:user_id] == params[:id]` 也为 false。`["true", "1"].include?(session[:admin])` 和 `case session[:admin]` 的 `when "true"` 同样匹配不到它。`session-value-text` 会对照保存该名称的每一处，如果每一处保存的都是文本，就不报告。对于能够确定的情况，gen 会先于检查停下。
 
 ### 不起作用的名字
 

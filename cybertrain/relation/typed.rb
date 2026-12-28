@@ -238,7 +238,7 @@ module Cybertrain
     def build(attrs = {})
       h = Cybertrain::Cast.empty_hash
       create_with_attrs.each { |k, v| h[k] = v }
-      attrs.each { |k, v| h[k.to_s] = v }
+      PermittedParams.assignable(attrs).each { |k, v| h[k.to_s] = v }
       build_record(h)
     end
 
@@ -347,7 +347,7 @@ module Cybertrain
 
       rel = copied__write
       case conditions
-      when Hash, Array then rel.where(conditions)
+      when Hash, Params, Array then rel.where(conditions)
       when false then return false
       else rel.where(id: conditions)
       end
@@ -495,7 +495,8 @@ module Cybertrain
       end
       ids = Array.new(0) { 0 }
       given.each do |each|
-        ids << Cybertrain::Relation.id_of__find(each) if !each.nil? && Cybertrain::Cast.int_fits?(each)
+        row = each.nil? ? nil : Cybertrain::Relation.row_id__find(each)
+        ids << row.to_i unless row.nil?
       end
       all.where(id: ids).delete_all
     end

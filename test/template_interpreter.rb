@@ -323,6 +323,20 @@ test "Params lookup" do
   assert_equal "&lt;spinel&gt; true false", render("<%= params[:q] %> <%= params.key?('q') %> <%= params.key?(:x) %>", env)
 end
 
+test "Params in a view: fetch, dig and the names of key? (D266)" do
+  params = Cybertrain::Params.new
+  params.set_value("q", "<spinel>")
+  params.set_path(["filter", "tags", ""], "a")
+  params.set_path(["filter", "by"], "name")
+  env = with(new_env, "params", params)
+  assert_equal "&lt;spinel&gt; none name", render("<%= params.fetch(:q) %> <%= params.fetch(:x, 'none') %> <%= params.fetch('filter')[:by] %>", env)
+  assert_equal "name a []", render("<%= params.dig(:filter, :by) %> <%= params.dig(:filter, :tags, 0) %> [<%= params.dig(:x, :by) %>]", env)
+  assert_equal "true true false", render("<%= params.has_key?(:q) %> <%= params.include?('q') %> <%= params.member?(:x) %>", env)
+  assert_equal "true false true", render("<%= params.present? %> <%= params[:filter].blank? %> <%= params[:x].blank? %>", env)
+  error = assert_raises(Cybertrain::Params::ParameterMissing) { render("<%= params.fetch(:x) %>", env) }
+  assert_equal "param is missing or the value is empty or invalid: x", error
+end
+
 test "unknown method is a RuntimeError with the template line" do
   env = with(with(new_env, "post", sample_post), "s", "x")
   assert_equal "posts/show:3: undefined method 'bogus' for TemplateInterpreterPost", runtime_error("a\nb\n<%= post.bogus %>", env)

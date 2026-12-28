@@ -38,7 +38,7 @@ module Cybertrain
         # The representation and the build digest too (see
         # Controller#fresh_when): "\0" never occurs in a format or a hex
         # digest, so the parts cannot run together.
-        keyed = "#{key}\0#{representation(request.format, html_fallback)}\0#{Assets.build_digest}"
+        keyed = "#{key}\0#{representation(request.format_symbol__request, html_fallback)}\0#{Assets.build_digest}"
         response.set_header("ETag", "W/\"#{Digest::SHA256.hexdigest(keyed).byteslice(0, 32)}\"")
       end
       stamp = modified_stamp(last_modified)

@@ -5,6 +5,7 @@ ok   an inline disposition escapes quotes
 ok   no filename is the bare disposition and the default type
 disposition attachment; filename="back\\slash??X-Evil: 1.txt"; filename*=UTF-8''back%5Cslash%0D%0AX-Evil%3A%201.txt
 ok   a backslash and CRLF cannot break out of the header
+ok   a Symbol names a MIME type
 ok   send_data takes a status
 ok   content_disposition_utf8 on its own
-6 tests, 21 assertions, 0 failures
+7 tests, 25 assertions, 0 failures

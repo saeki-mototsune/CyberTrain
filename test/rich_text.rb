@@ -23,6 +23,26 @@ RICH_FIXTURE = "test/fixtures/gen_rich_text"
 Cybertrain::DB.connect(":memory:", size: 1)
 Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
 
+# A record whose text is markup of its own, which no one vouched for.
+class LoudRecord < Cybertrain::Model
+  def self.table_name = "essays"
+  def self.column_names = ["id"]
+  def model_name = "LoudRecord"
+  def to_s = "<b>loud</b>"
+end
+
+class RichTextController < Cybertrain::Controller
+  def show(value)
+    render html: value
+  end
+end
+
+def sent_html(value)
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/", {}, "", "127.0.0.1"))
+  RichTextController.new(ctx).process(:show) { |c| c.show(value) }
+  ctx.response.body
+end
+
 def rows_of(essay)
   Cybertrain::DB.with do |c|
     c.execute("SELECT name, body FROM action_text_rich_texts WHERE record_type = ? AND record_id = ? ORDER BY name",
@@ -120,6 +140,15 @@ test "a template prints the sanitized HTML and reads to_plain_text" do
   assert_equal "<div class=\"trix-content\">\n  <div>Hi <b>there</b><img src=\"x\"></div>\n</div>\n", out
   assert_equal "Hi there", render_with(essay, "<%= essay.content.to_plain_text %>")
   assert_equal "yes", render_with(essay, "<% if essay.content.present? %>yes<% end %>")
+end
+
+test "render html: sends the sanitized HTML of a rich text, and escapes another record's text" do
+  essay = Essay.create!(title: "h", content: "<div>Hi <b>there</b><script>alert(1)</script></div>")
+  shown = "<div class=\"trix-content\">\n  <div>Hi <b>there</b></div>\n</div>\n"
+  assert_equal shown, sent_html(essay.content)
+  assert_equal shown, Cybertrain::Html.out(essay.content)
+  assert_equal "&lt;b&gt;loud&lt;/b&gt;", sent_html(LoudRecord.new)
+  assert_equal "&lt;b&gt;loud&lt;/b&gt;", Cybertrain::Html.out(LoudRecord.new)
 end
 
 test "f.rich_text_area: the hidden input with the stored HTML and the trix-editor" do

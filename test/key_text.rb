@@ -40,7 +40,7 @@ test "Symbol and String keys reach the same entries" do
   assert_equal "1", p["id"]
   session = Cybertrain::Session.new
   session[:user_id] = 5
-  assert_equal "5", session["user_id"]
+  assert_equal 5, session["user_id"]
   assert session.key?(:user_id)
   flash = Cybertrain::Flash.new
   flash.set_now(:notice, "saved")

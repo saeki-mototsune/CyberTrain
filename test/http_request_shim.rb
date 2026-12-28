@@ -10,10 +10,10 @@ require "cybertrain/test"
 test "the request shim alone gives format, format_extension and the MIME table" do
   req = Cybertrain::Request.new("GET", "/articles/3.json", { "accept" => "text/html" }, "")
   assert_equal "", req.format_extension
-  assert_equal :html, req.format
+  assert_equal :html, req.format.to_sym
   json = Cybertrain::Request.new("GET", "/articles/3.json", { "accept" => "text/html" }, "")
   json.format_extension = "json"
-  assert_equal :json, json.format
+  assert_equal :json, json.format.to_sym
   assert_equal :csv, Cybertrain::Request.format_for_extension("csv")
   assert_equal "application/json; charset=utf-8", Cybertrain::Request.mime_type(:json)
 end

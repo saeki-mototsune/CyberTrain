@@ -119,6 +119,10 @@ module Cybertrain
         raise ArgumentError, "where: a Range is no value of a placeholder; compare its two ends"
       when SqlLiteral
         raise ArgumentError, "where: Arel.sql is no value of a placeholder; write it in the text"
+      when Params, UploadedFile
+        raise ArgumentError, "where: a bind is one value, got #{value.class.name}: a request can send a level or a file"
+      when Hash
+        raise ArgumentError, "where: a bind is one value, got a Hash: give each `?` its own value"
       when Model
         # An unsaved record has no id: NULL, which nothing equals.
         out << (value.id == 0 ? nil : value.id)

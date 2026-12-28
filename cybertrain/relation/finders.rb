@@ -58,10 +58,20 @@ module Cybertrain
       end
     end
 
-    # What finds or creates builds a record from its condition.
+    # The id of the row that `value` may find, nil for what no row has: past
+    # 64 bits, and a level or a file that a request sent for the id.
+    def self.row_id__find(value)
+      return nil if Relation.request_object?(value) || !Cast.int_fits?(value)
+
+      Relation.id_of__find(value)
+    end
+
+    # What finds or creates builds a record from its condition: the Hash of
+    # it, of request parameters once they are permitted.
     def self.check_attributes__find(method, cond)
       case cond
-      when Hash then nil
+      when Hash then cond
+      when Params then PermittedParams.assignable(cond)
       else raise ArgumentError, "#{method} takes a Hash of attributes"
       end
     end
@@ -103,7 +113,8 @@ module Cybertrain
       end
       raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} without an ID" if id.nil?
 
-      rec = Cybertrain::Cast.int_fits?(id) ? where(id: Cybertrain::Relation.id_of__find(id)).first : nil
+      row = Cybertrain::Relation.row_id__find(id)
+      rec = row.nil? ? nil : where(id: row).first
       raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} with id=#{id}" if rec.nil?
       rec
     end
@@ -117,8 +128,9 @@ module Cybertrain
       given.each do |value|
         next if value.nil?
 
-        fits = Cybertrain::Cast.int_fits?(value)
-        id = fits ? Cybertrain::Relation.id_of__find(value) : 0
+        row = Cybertrain::Relation.row_id__find(value)
+        fits = !row.nil?
+        id = fits ? row.to_i : 0
         name = fits ? id.to_s : value.to_s
         next if names.include?(name)
 
@@ -149,8 +161,8 @@ module Cybertrain
       out
     end
 
-    # Raises for ids of which some are outside 64 bits (`names` has them
-    # all, `ids` those that a row can have).
+    # Raises for ids of which some no row can have (`names` has them all,
+    # `ids` the others).
     def find_beside__write(ids, names)
       rel = copied__write
       rel.unwindow__find
@@ -231,18 +243,19 @@ module Cybertrain
     # the ones given, as in Rails; a block gets it before it is saved.
 
     def find_or_initialize_by(cond, &blk)
-      Cybertrain::Relation.check_attributes__find("find_or_initialize_by", cond)
-      rec = copied__write.find_by(cond)
+      given = Cybertrain::Relation.check_attributes__find("find_or_initialize_by", cond)
+      rec = copied__write.find_by(given)
       return rec unless rec.nil?
 
-      made = build_given_id__write(cond)
+      made = build_given_id__write(given)
       blk.call(made) unless blk.nil?
       made
     end
 
     # build, for a record that keeps the id it is asked for by: under a new
     # one the next call would not find it, and add another.
-    def build_given_id__write(attrs)
+    def build_given_id__write(given)
+      attrs = PermittedParams.assignable(given)
       id = Cybertrain::Relation.given_id__write(attrs, create_with_attrs)
       return build(attrs) if id.nil?
 
@@ -254,35 +267,35 @@ module Cybertrain
       made
     end
 
-    # The record `cond` finds, else a new one, saved or not (its errors say
+    # The record `given` finds, else a new one, saved or not (its errors say
     # why). When another process inserts the row between the two, the unique
     # index refuses this INSERT and that row is answered
     # (create_or_find__write).
     def find_or_create_by(cond, &blk)
-      Cybertrain::Relation.check_attributes__find("find_or_create_by", cond)
-      rec = copied__write.find_by(cond)
+      given = Cybertrain::Relation.check_attributes__find("find_or_create_by", cond)
+      rec = copied__write.find_by(given)
       return rec unless rec.nil?
 
-      create_or_find__write(cond, false, blk)
+      create_or_find__write(given, false, blk)
     end
 
     def find_or_create_by!(cond, &blk)
-      Cybertrain::Relation.check_attributes__find("find_or_create_by!", cond)
-      rec = copied__write.find_by(cond)
+      given = Cybertrain::Relation.check_attributes__find("find_or_create_by!", cond)
+      rec = copied__write.find_by(given)
       return rec unless rec.nil?
 
-      create_or_find__write(cond, true, blk)
+      create_or_find__write(given, true, blk)
     end
 
     # Creates first and finds when a unique index refuses the row.
     def create_or_find_by(cond, &blk)
-      Cybertrain::Relation.check_attributes__find("create_or_find_by", cond)
-      create_or_find__write(cond, false, blk)
+      given = Cybertrain::Relation.check_attributes__find("create_or_find_by", cond)
+      create_or_find__write(given, false, blk)
     end
 
     def create_or_find_by!(cond, &blk)
-      Cybertrain::Relation.check_attributes__find("create_or_find_by!", cond)
-      create_or_find__write(cond, true, blk)
+      given = Cybertrain::Relation.check_attributes__find("create_or_find_by!", cond)
+      create_or_find__write(given, true, blk)
     end
 
     # The insert runs in a savepoint when a transaction is open, so that

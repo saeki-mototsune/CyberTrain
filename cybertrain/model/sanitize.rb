@@ -28,10 +28,11 @@ module Cybertrain
     #   # => "title = 'it''s' AND id IN (1, 2)"
     # @param ary [Array]
     # @return [String]
-    # @raise [ArgumentError] when the values do not match the placeholders,
-    #   or one cannot be written as a literal
+    # @raise [ArgumentError] for a list of the request, or when the values
+    #   do not match the placeholders, or one cannot be written as a literal
     # @api public
     def self.sanitize_sql_array(ary)
+      RequestList.refuse_as_sql!(ary, "where(id: list)")
       values = Cast.empty_array
       ary.each_with_index { |value, i| values << value if i > 0 }
       first = ary[0]

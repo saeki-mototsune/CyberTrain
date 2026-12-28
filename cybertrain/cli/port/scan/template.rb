@@ -346,6 +346,7 @@ module Cybertrain
             @bare += 1
           elsif T::BUILT_IN.key?(name) then built_in(node, name)
           elsif T::MISSING.key?(name) then found(T::MISSING[name], node)
+          elsif T::FLASH.include?(name) then nil
           elsif T::KERNEL.include?(name) then found("views.syntax", node)
           elsif name.match?(/_(path|url)\z/) || @path.start_with?("app/components/") then nil
           else found("views.unknown_helper", node)
@@ -362,8 +363,8 @@ module Cybertrain
         # is taken for a partial's local.
         def bare_rails_name?(name)
           rule = T::MISSING[name]
-          name == "csrf_meta_tag" || %w[views.notice views.request_objects views.local_assigns views.turbo_tag
-                                        views.action_cable_meta].include?(rule)
+          name == "csrf_meta_tag" || T::FLASH.include?(name) ||
+            %w[views.request_objects views.local_assigns views.turbo_tag views.action_cable_meta].include?(rule)
         end
 
         # Whether this file is a partial that is given `name`.
@@ -495,8 +496,8 @@ module Cybertrain
           elsif subject == "tag" then tag_element(node, name)
           elsif subject == "turbo_stream" then stream_action(node, name)
           elsif subject == "params" then found("views.params_method", node) unless T::PARAMS.include?(name)
-          elsif subject == "flash" && %w[notice alert].include?(name) then found("views.notice", node)
           elsif subject == "request" && !local?(subject) then nil # said of `request` itself
+          elsif subject == "flash" && !local?(subject) && T::FLASH.include?(name) then nil
           elsif receiver.is_a?(Prism::CallNode) && receiver.receiver && receiver.name == :errors then errors(node, name)
           else value(node, name)
           end

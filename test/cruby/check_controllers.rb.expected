@@ -37,4 +37,4 @@ ok   what a template is rendered with
 ok   silent: a method a block gives another class, or one object, is not the controller's
 ok   silent: an action that is defined twice, or under a class made in a block
 ok   a class method defined by the class's name is its own
-39 tests, 167 assertions, 0 failures
+39 tests, 174 assertions, 0 failures

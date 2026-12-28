@@ -165,7 +165,7 @@ module Cybertrain
     # @param request [Request]
     # @return [Boolean]
     def self.accepts_html?(request)
-      return false if request.format == :html || !request.format_extension.empty?
+      return false if request.format_symbol__request == :html || !request.format_extension.empty?
 
       accept_takes_html?(request.header("Accept").to_s)
     end

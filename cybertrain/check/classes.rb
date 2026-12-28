@@ -229,6 +229,10 @@ module Cybertrain
         owner.kind == :module ? all_settled? : chain(owner).beyond.nil?
       end
 
+      # How many classes and modules give their instances a method of this
+      # name: with one, no class below overrides it.
+      def definitions(name) = @owners.each_value.count { |owner| owner.methods.key?(name) }
+
       # Whether the application defines a method of this name anywhere.
       def defines?(name)
         @object_methods.include?(name) || @owners.each_value.any? do |owner|

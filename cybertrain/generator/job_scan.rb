@@ -143,6 +143,7 @@ module Cybertrain
         ["Cybertrain::DB::LockTimeout", "db/error"],
         ["Cybertrain::DB::ConnectionLost", "db/error"],
         ["Cybertrain::Encryptor::Error", "encryptor"],
+        ["Cybertrain::ForbiddenAttributesError", "permitted_params"],
         ["Cybertrain::HttpClient::Error", "http_client"],
         ["Cybertrain::HttpClient::TimeoutError", "http_client"],
         ["Cybertrain::HttpClient::RefusedError", "http_client"],
@@ -179,6 +180,7 @@ module Cybertrain
         ["Cybertrain::Net::LimitError", "net/socket"],
         ["Cybertrain::Net::ProtocolError", "net/socket"],
         ["Cybertrain::Params::ParameterMissing", "params"],
+        ["Cybertrain::Params::UnfilteredParameters", "params"],
         ["Cybertrain::PortInUse", "http/server"],
         ["Cybertrain::QueryInvalid", "http/query"],
         ["Cybertrain::QueryLimitExceeded", "http/query"],
@@ -240,7 +242,8 @@ module Cybertrain
       PRELOADED_FILES = [
         "assets", "blob_store", "console", "controller", "db/error", "encryptor",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
-        "migration", "model", "model/secure_password", "pagination", "params", "relation/finders",
+        "migration", "model", "model/secure_password", "pagination", "params", "permitted_params",
+        "relation/finders",
         "rendering", "session", "stale_object_error", "template/ast", "template/engine", "template/interpreter",
         "validator", "views"
       ]

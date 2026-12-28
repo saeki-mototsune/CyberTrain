@@ -59,8 +59,9 @@ none of them.
 | `2026.12.22.1/bj_file_p_on_fifo.rb` | BJ | 130 | BJ is closed |
 | `2026.12.22.1/bk_gsub_hash_binary.rb` | BK | 131 | BK is closed |
 | `2026.12.22.1/bl_prefix_map_gaps.rb`, `2026.12.22.1/bl_prefix_map_part.rb` | BL | 132 | BL is closed |
-| `2026.12.26.20500/bn_array_opened.rb` | BN | 133 | BN is closed |
-| `2026.12.26.20500/bo_superclass_by_alias.rb` | BO | 134 | BO is closed |
+| `2026.12.26.20500/bn_array_subclass_append.rb`, `2026.12.26.20500/bn_array_subclass_pattern.rb` | BN | 133 | BN is closed |
+| `2026.12.26.20500/bo_array_opened.rb` | BO | 134 | BO is closed |
+| `2026.12.26.20500/bp_superclass_by_alias.rb` | BP | 135 | BP is closed |
 
 ## The first four programs, 2026-11-11
 
