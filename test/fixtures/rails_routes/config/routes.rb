@@ -281,6 +281,47 @@ Rails.application.routes.draw do
     get ":kind/list", to: "stops#list"
   end
 
+  # --- paths of nothing, slashes around one, root in a resource
+  scope "flat", as: "flat" do
+    resources :tiles, path: "", only: [:index, :show] do
+      resources :grouts, path: "/", only: :index
+    end
+    resource :floor, path: "", only: :update
+  end
+  scope "/lead/" do
+    get "/trail/", to: "trails#show", as: "trail"
+  end
+  resources :forums, only: [:index, :show] do
+    root "forums#home"
+    member { root "forums#inner" }
+  end
+  resource :lobby, only: :show do
+    root "lobbies#home"
+  end
+
+  # --- a constraint inside another of its name
+  constraints id: /\d+/, subdomain: "a" do
+    resources :knots, only: [:show] do
+      resources :loops, only: :show
+    end
+    constraints(id: /[a-c]/) { resources :bows, only: :show }
+    constraints(subdomain: "b") { get "ribbon/:id", to: "ribbons#show", as: "ribbon" }
+  end
+  resources :sheets, constraints: { format: /json|csv/ }, only: :show
+
+  # --- the argument of a block beside the blocks around it
+  with_options only: :index do |listed|
+    listed.resources :wheels
+    resources :spokes, only: :show
+    listed.namespace(:rim) { resources :bolts, only: :edit }
+  end
+  concern :labelled do |options|
+    resources :labels, only: options.fetch(:only, :show), path: options[:path] || "labels"
+  end
+  resources :jars, only: [] do
+    concerns :labelled, path: "tags"
+  end
+
   # --- environments
   if Rails.env.development? || Rails.env.test?
     get "sandbox", to: "sandbox#index"

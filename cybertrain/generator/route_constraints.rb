@@ -39,12 +39,12 @@ module Cybertrain
             names << name unless name == "format" || REQUEST_CONSTRAINTS.include?(name)
           end
         when Proc
-          raise ArgumentError, "#{where}: a lambda cannot run in the server (routes.rb runs in spin run gen); " \
+          raise ArgumentError, "#{where.delete_suffix(":")}: a lambda cannot run in the server (routes.rb runs in spin run gen); " \
                                "write a class with matches?(request)"
         else
           klass = given.class.name
           unless given.instance_variables.empty?
-            Cybertrain::Routes.record_notice("#{where}: the server makes its own #{klass} with #{klass}.new; what this " \
+            Cybertrain::Routes.record_notice("#{where.delete_suffix(":")}: the server makes its own #{klass} with #{klass}.new; what this " \
                                              "one was given is not in it")
           end
           add_request_condition(scope, "#{klass}.new.matches?(ctx.request)")
@@ -212,7 +212,9 @@ module Cybertrain
 
             spec.format_source = pattern
           elsif spec_segment?(spec.pattern, name)
-            raise ArgumentError, "#{place} is a segment of #{spec.pattern}: give it a Regexp without anchors" if pattern.empty?
+            if pattern.empty?
+              raise ArgumentError, "#{place} is a segment of #{spec.pattern}: give it a Regexp without anchors"
+            end
 
             calls << ".constrain(#{name.inspect}, #{pattern})"
             @cursor.met_places << place

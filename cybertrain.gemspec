@@ -151,6 +151,7 @@ Gem::Specification.new do |spec|
     "cybertrain/test/args.rb",
     "cybertrain/generator/inflector.rb",
     "cybertrain/generator/dialect.rb",
+    "cybertrain/generator/route_files.rb",
     "cybertrain/ident.rb",
     "cybertrain/feature_catalog.rb",
     "exe/cybertrain",

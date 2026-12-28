@@ -26,6 +26,7 @@ COPY cybertrain/test/args.rb /src/cybertrain/test/
 COPY cybertrain/cli/ /src/cybertrain/cli/
 COPY cybertrain/generator/inflector.rb /src/cybertrain/generator/
 COPY cybertrain/generator/dialect.rb /src/cybertrain/generator/
+COPY cybertrain/generator/route_files.rb /src/cybertrain/generator/
 
 # ---------------------------------------------------------------------------
 FROM ${BASE_IMAGE} AS toolchain

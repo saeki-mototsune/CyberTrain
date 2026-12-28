@@ -5,7 +5,9 @@ require "cybertrain/generator"
 # test/fixtures/rails_routes holds the forms and Rails 8.1.1's own table of
 # them (script/compare-routes --table); this program compares, without Rails.
 
-# The fixture draws its config/routes/*.rb from the application's directory.
+# As bin/gen.rb does: the files draw names, then config/routes.rb; gen stands
+# in the application's directory.
+require_relative "fixtures/rails_routes/gen/route_files"
 Dir.chdir("test/fixtures/rails_routes")
 require_relative "fixtures/rails_routes/config/routes"
 RAILS_ROUTES = Cybertrain::Routes.specs.dup
@@ -29,6 +31,39 @@ def defaults_text(spec)
   pairs.sort.join("&")
 end
 
+# "/\\A(?:\\d+)\\z/" as the table has it, "/\\d+/0".
+def pattern_text(literal)
+  close = literal.rindex("/").to_i
+  source = literal[1, close - 1].to_s.gsub("\\/", "/")
+  source = source[5, source.size - 8].to_s if source.start_with?("\\A(?:") && source.end_with?(")\\z")
+  flags = literal[close + 1, literal.size].to_s
+  options = (flags.include?("i") ? 1 : 0) + (flags.include?("x") ? 2 : 0) + (flags.include?("m") ? 4 : 0)
+  "/#{source}/#{options}".gsub("|", " ")
+end
+
+# What the route asks of a request, as the table has it.
+def asked_text(spec)
+  asked = Array.new(0) { "" }
+  spec.constraint_source.split(".constrain(").each do |call|
+    next if call.empty?
+
+    mark = call.index(", ").to_i
+    asked << "#{call[1, mark - 2]}=#{pattern_text(call[mark + 2, call.size - mark - 3].to_s)}"
+  end
+  asked << "format=#{pattern_text(spec.format_source)}" unless spec.format_source.empty?
+  spec.request_check_source.split(" && ").each do |check|
+    next if check.include?("Cybertrain.env ")
+
+    if check.start_with?("ctx.request.")
+      words = check[12, check.size].to_s.split(" == ")
+      asked << "#{words[0]}=#{words[1].to_s.delete("\"")}"
+    else
+      asked << check[0, check.index(".new.matches?").to_i].to_s
+    end
+  end
+  asked.sort.join("&")
+end
+
 # The rows of one environment in Rails' table.
 def rails_rows(env)
   rows = Array.new(0) { [""] }
@@ -48,9 +83,10 @@ end
     ours = RAILS_ROUTES.select { |spec| drawn_in?(spec, env) }
     rows = rails_rows(env)
     %w[GET POST PATCH PUT DELETE].each do |verb|
-      expected = rows.select { |row| row[0] == verb }.map { |row| row[1, 4].join("|") }
+      expected = rows.select { |row| row[0] == verb }.map { |row| row[1, 5].join("|") }
       actual = ours.select { |spec| spec.verb == verb }.map do |spec|
-        [spec.pattern, "#{spec.controller}##{spec.action}", spec.takes_format ? "any" : "none", defaults_text(spec)].join("|")
+        [spec.pattern, "#{spec.controller}##{spec.action}", spec.takes_format ? "any" : "none", defaults_text(spec),
+         asked_text(spec)].join("|")
       end
       assert_equal expected.join("\n"), actual.join("\n")
     end
@@ -62,9 +98,9 @@ end
       spec.helper_names.each { |name| paths[name] = spec.pattern if drawn_in?(spec, env) }
     end
     rails_rows(env).each do |row|
-      next if row[5] == ""
+      next if row[6] == ""
 
-      assert_equal "#{row[5]} #{row[1]}", "#{row[5]} #{paths.fetch(row[5], "none")}"
+      assert_equal "#{row[6]} #{row[1]}", "#{row[6]} #{paths.fetch(row[6], "none")}"
     end
   end
 end
@@ -176,7 +212,6 @@ end
 
 test "what is refused, and how" do
   refusal { resources :posts, only: [:indx] }
-  refusal { resource :post, except: :index }
   refusal { resources :posts, onyl: :index }
   refusal { get "/x", to: "x#y", acts: "z" }
   refusal { get "/x(/:y)", to: "x#y" }
@@ -185,46 +220,205 @@ test "what is refused, and how" do
   refusal { |map| map.new { |fresh| fresh.get :x } }
   refusal { concern :x }
   refusal { scope path_names: "new" }
-  refusal { draw :nowhere }
 end
 
-# --- config/routes/*.rb, which gen reads ------------------------------------
+# --- config/routes/*.rb, which gen has built in -----------------------------
 
-def draw_file(text)
-  Dir.mkdir("build") unless Dir.exist?("build")
-  root = "build/rails_routes_test"
-  ["#{root}", "#{root}/config", "#{root}/config/routes"].each { |dir| Dir.mkdir(dir) unless Dir.exist?(dir) }
-  File.write("#{root}/config/routes/part.rb", text)
-  before = Dir.pwd
-  Dir.chdir(root)
-  message = ""
-  begin
-    lines = draw_text { draw :part }
-  rescue ArgumentError => e
-    lines = Array.new(0) { "" }
-    message = e.message
+RouteFiles = Cybertrain::Gen::RouteFiles
+
+test "gen/route_files.rb and gen/routes of the fixture are what gen writes" do
+  root = "test/fixtures/rails_routes"
+  assert_equal "", RouteFiles.bring_up(root, false).join(" ")
+  assert_equal RouteFiles.stamp(root), Cybertrain::Gen::Mapper.new([]).route_files_stamp
+  # The second line of the file is the second of the copy.
+  copy = File.read("#{root}/gen/routes/api/v1.rb").split("\n")
+  assert_equal "class Cybertrain::Gen::Mapper; def draw_api__v1__file; namespace :v1 do", copy[0]
+  assert_equal "  resources :widgets, only: [:index, :show], param: :key", copy[1]
+end
+
+# An application of files to draw, in build/.
+FILES_ROOT = "build/rails_routes_test"
+
+def put_file(path, text)
+  RouteFiles.make_directory(File.dirname("#{FILES_ROOT}/#{path}"))
+  File.write("#{FILES_ROOT}/#{path}", text)
+end
+
+test "a changed, an added and a removed file change the copies and the stamp" do
+  Dir.glob("#{FILES_ROOT}/**/*.rb").each { |path| File.delete(path) }
+  put_file("bin/gen.rb", "require_relative \"../config/routes\"\n")
+  put_file("config/routes/part.rb", "resources :a\n")
+  RouteFiles.sync(FILES_ROOT)
+  assert !File.exist?("#{FILES_ROOT}/gen/route_files.rb"), "nothing without the line in bin/gen.rb"
+
+  put_file("bin/gen.rb", "require_relative \"../gen/route_files\"\nrequire_relative \"../config/routes\"\n")
+  RouteFiles.sync(FILES_ROOT)
+  assert_equal "", RouteFiles.bring_up(FILES_ROOT, false).join(" ")
+  first = RouteFiles.stamp(FILES_ROOT)
+  puts File.read("#{FILES_ROOT}/gen/route_files.rb")
+
+  put_file("config/routes/part.rb", "resources :b")
+  put_file("config/routes/more/api.rb", "")
+  assert_equal "gen/routes/more/api.rb gen/routes/part.rb gen/route_files.rb", RouteFiles.bring_up(FILES_ROOT, false).join(" ")
+  assert first != RouteFiles.stamp(FILES_ROOT), "another stamp"
+  RouteFiles.bring_up(FILES_ROOT, true)
+  assert_equal "class Cybertrain::Gen::Mapper; def draw_part__file; resources :b\nnil; end; end\n" \
+               "# Generated by `spin run gen` from config/routes/part.rb. Do not edit.\n",
+               File.read("#{FILES_ROOT}/gen/routes/part.rb")
+
+  File.delete("#{FILES_ROOT}/config/routes/part.rb")
+  put_file("gen/routes/own.rb", "# the application's own\n")
+  assert_equal "gen/route_files.rb gen/routes/part.rb", RouteFiles.bring_up(FILES_ROOT, true).join(" ")
+  assert_equal "", RouteFiles.bring_up(FILES_ROOT, false).join(" ")
+  assert File.exist?("#{FILES_ROOT}/gen/routes/own.rb"), "own.rb stays"
+end
+
+test "file names gen cannot have" do
+  put_file("config/routes/my-part.rb", "")
+  puts assert_raises("ArgumentError") { RouteFiles.outputs(FILES_ROOT) }
+  File.delete("#{FILES_ROOT}/config/routes/my-part.rb")
+  put_file("config/routes/more__api.rb", "")
+  puts assert_raises("ArgumentError") { RouteFiles.outputs(FILES_ROOT) }
+end
+
+test "the line of a file among the frames of an error" do
+  frames = ["cybertrain/generator/routes_dsl.rb:12:in 'x'", "/app/gen/routes/api/v1.rb:7:in 'draw'", "config/routes.rb:3"]
+  assert_equal ":7", RouteFiles.line_in("api/v1", frames)
+  assert_equal "", RouteFiles.line_in("v2", frames)
+end
+
+test "a file drawn: any Ruby, and errors that name the file" do
+  lines = draw_text do
+    namespace(:in) { draw "parts/ruby" }
+    draw "parts/ruby"
   end
-  Dir.chdir(before)
-  message == "" ? lines.join("\n") : message
+  puts lines.join("\n")
+  Cybertrain::Routes.reset!
+  message = assert_raises("ArgumentError") { Cybertrain::Routes.draw { draw "parts/wrong" } }
+  # A program built without debug information knows no line.
+  assert message.start_with?("config/routes/parts/wrong.rb:3: ") || message.start_with?("config/routes/parts/wrong.rb: "), message
+  assert_includes message, ": resources :b: unknown option onyl:"
+  refusal { draw :nowhere }
+  Cybertrain::Routes.reset!
+  message = assert_raises("ArgumentError") { Cybertrain::Routes.draw { draw "parts/again" } }
+  assert message.end_with?(": draw(\"parts/again\"): config/routes/parts/again.rb is being drawn already"), message
 end
 
-test "a file of config/routes is refused by its line, never drawn in part" do
-  puts draw_file("resources :a\nmount Engine => '/x'\n")
-  puts draw_file("resources :a, constraints: { id: Tag::FORMAT }\n")
-  puts draw_file("\n\nresources :a do\n  if Setting.on?\n    get :x\n  end\nend\n")
-  puts draw_file("names.each { |x| resources x }\n")
-  puts draw_file("get \"/x\#{y}\", to: \"x#y\"\n")
-  puts draw_file("def helper\nend\n")
-  puts draw_file("get '/x', to: ->(env) { [200, {}, []] }\n")
-  puts draw_file("resources :a do\n  get :b, as: 'B C'\nend\n")
-  puts draw_file("resources :a do\n")
-  puts draw_file("draw :part\n")
-  puts draw_file("get :a, :b, to: 'x#y'\n")
-  puts draw_file("get '/x', to: 'x#y' rescue nil\n")
+# --- constraints: none is lost ----------------------------------------------
+
+class StaffConstraint
+  def matches?(request) = request.header("x-staff") == "1"
 end
 
-test "a file of config/routes: a trailing comma, a heredoc's absence, words and escapes" do
-  puts draw_file("resources(\n  :a,\n  :b,\n  only: [\n    :show,\n  ],\n)\nget('/it\\'s', to: \"x#y\", as: :it)\n")
+def asked_lines(&block)
+  draw_text(&block)
+  Cybertrain::Routes.specs.each do |spec|
+    puts "#{spec.verb} #{spec.pattern} #{asked_text(spec)}".strip
+  end
+  Cybertrain::Routes.notices.each { |text| puts "note: #{text}" }
+end
+
+test "a block with constraints inside member, collection and the rest keeps them" do
+  asked_lines do
+    resources :posts, only: [] do
+      member { constraints(StaffConstraint.new) { get "secret" } }
+      collection { constraints(subdomain: "a") { get "list" } }
+      constraints(post_id: /\d+/) { get "deep"; resources :tags, only: :show }
+    end
+    constraints(id: /\d+/, host: "h") do
+      resources(:notes, only: :show) { resources :lines, only: :show }
+      constraints(id: /[a-c]/) { get "/x/:id", to: "x#y" }
+    end
+    constraints(domain: /[a-z]+/) { get "/of/:domain", to: "x#y" }
+    constraints(StaffConstraint.new) { jobs_page "/jobs", before_action: :require_admin }
+  end
+end
+
+test "a constraint that no route met is told" do
+  asked_lines { scope(constraints: { idd: /1/ }) { get "/x", to: "x#y" } }
+end
+
+test "constraints that cannot be held are refused" do
+  refusal { resources :a, constraints: { ip: /1\.2/ } }
+  refusal { constraints(ip: /^1/) { get "/x", to: "x#y" } }
+  refusal { constraints(protocol: "https") { get "/x", to: "x#y" } }
+  refusal { constraints(id: "1") { get "/x/:id", to: "x#y" } }
+  refusal { constraints(username: /[a-z]+/) { get "/@:username", to: "x#y" } }
+  refusal { get "/x", to: "x#y", format: false, constraints: { format: /json/ } }
+  refusal { get "/x", to: "x#y", constraints: ->(request) { request.nil? } }
+end
+
+test "a level inside itself is refused, as Rails does" do
+  refusal { resources(:posts) { member { get "x", on: :member } } }
+  refusal { resources(:posts) { member { member { get "x" } } } }
+  refusal { resources(:posts) { collection { member { get "x" } } } }
+  refusal { resources(:posts) { new { get "x", on: :collection } } }
+end
+
+# --- names and paths that were an application's --------------------------------
+
+test "a direct keeps its name before a redirect of the same word" do
+  first = draw_text do
+    get "/docs", to: redirect("/x")
+    direct(:docs) { "https://example.com" }
+  end
+  second = draw_text do
+    direct(:docs) { "https://example.com" }
+    get "/docs", to: redirect("/x")
+  end
+  assert_equal "GET /docs #", first.join
+  assert_equal first.join, second.join
+end
+
+test "roots, slashes, and what is told of them" do
+  lines = draw_text do
+    resources :posts, only: [] do
+      root "home#index"
+      member { root "home#member" }
+      collection { root "home#all" }
+    end
+    resource(:session, only: []) { root "home#session" }
+    namespace(:n) { get "/", to: "x#y" }
+    get "/a//b/", to: "x#z"
+    get "/c", to: "x#c", as: ""
+    resources :empty, path: "", only: [:index, :edit]
+    resource :box, only: :show, except: [:index, :show]
+  end
+  puts lines.join("\n")
+  Cybertrain::Routes.notices.each { |text| puts "note: #{text}" }
+  refusal { root "x#y", as: :start }
+end
+
+# --- the argument of a concern and of with_options ----------------------------
+
+test "a concern's argument is its options and its mapper" do
+  lines = draw_text do
+    concern(:forwarded) { |options| resources :comments, options }
+    concern(:splat) { |options| resources :images, **options.merge(path: "pics") }
+    concern(:mapper) { |m| m.resources :links, only: m.fetch(:only, [:show]) }
+    concern(:bare) { |posts| posts.get :rating }
+    concern(:asks) { |options| get :asked if options.key?(:asked) && !options.empty? && options[:none].nil? }
+    concern(:parts) { |options| resources :parts, **options.slice(:only); resources :rest, **options.except(:path) }
+    resources :posts, only: [], concerns: :bare do
+      concerns :forwarded, :splat, only: :index
+      concerns :mapper
+      concerns :asks, asked: 1
+      concerns :parts, only: :show, path: "p"
+    end
+  end
+  puts lines.join("\n")
+end
+
+test "with_options: its argument alone, or all of a block without one" do
+  lines = draw_text do
+    with_options only: :index do |listed|
+      listed.resources(:a) { resources :aa, only: :show }
+      resources :b, only: :new
+      listed.with_options(module: :m) { |both| both.resources :c }
+    end
+    with_options(only: :index) { resources(:d) { resources :dd } }
+  end
+  puts lines.join("\n")
 end
 
 test "Rails.env outside the draw block is refused" do

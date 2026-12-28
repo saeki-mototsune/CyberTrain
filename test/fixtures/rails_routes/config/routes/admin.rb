@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Read by gen, not run (docs/design.md D271).
+# Part of gen as config/routes.rb is, so any Ruby is good here (docs/design.md D271).
 namespace :office do
   root "desks#index"
   resources :desks, only: [:index, :show] do # a comment, with "quotes"
@@ -50,6 +50,11 @@ namespace :office do
   constraints VersionConstraint.new(version: 2) do
     get "seen", to: "seen#second", as: "second_seen"
   end
+  floors = { up: "ascend", down: "descend" }.map { |word, action| [word, action] }
+  floors.each do |word, action|
+    get word, to: "stairs##{action}", constraints: { step: /x/ }.reject { |key, _| key == :step }
+  end
+  (1..2).each { |year| get "years/#{year + 2024}", to: "years#show", as: "year_#{year + 2024}" }
   resource :badge, only: [:show], path_names: { edit: "alter" }, shallow: true
   nothing = nil
   scope as: "x", path: "why", controller: nothing do

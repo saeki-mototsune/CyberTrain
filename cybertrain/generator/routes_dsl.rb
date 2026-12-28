@@ -97,9 +97,9 @@ module Cybertrain
       # scope it takes the prefixes (`namespace :admin do |admin|
       # admin.root "dashboard#index" end`: GET /admin, `admin_root_path`,
       # Admin::DashboardController).
-      # @param to [String] `"controller#action"`
       # Straight in a `resources` block it is the collection's path and
       # `posts_root`, as in Rails.
+      # @param to [String] `"controller#action"`
       # @param format [Boolean] false: match no `.:format` extension
       # @param options [Hash] none is taken
       # @return [nil]
@@ -396,7 +396,9 @@ module Cybertrain
         word = "#{name}"
         file = "#{RouteFiles::DIR}/#{word}.rb"
         RouteFiles.refresh(".", route_files_stamp, ARGV) if RouteFiles.in_gen?
-        raise ArgumentError, "draw(#{name.inspect}): #{file} is being drawn already" if @cursor.files_open.include?(word)
+        if @cursor.files_open.include?(word)
+          raise ArgumentError, "draw(#{name.inspect}): #{file} is being drawn already"
+        end
 
         @cursor.files_open << word
         begin
@@ -405,7 +407,7 @@ module Cybertrain
           raise e if e.message.start_with?("#{RouteFiles::DIR}/")
 
           at = RouteFiles.line_in(word, e.backtrace || Array.new(0) { "" })
-          hint = e.message.start_with?("uninitialized constant") ? "; require its file at the top of config/routes.rb" : ""
+          hint = e.message.start_with?("uninitialized constant") ? "; require its file in config/routes.rb" : ""
           raise ArgumentError, "#{file}#{at}: #{e.message}#{hint}"
         end
         @cursor.files_open.pop
@@ -471,7 +473,6 @@ module Cybertrain
         unless @cursor.at_scope.scope_level == "top"
           raise ArgumentError, "jobs_page must be used at the top of the routes, not inside resources"
         end
-
 
         guard = "#{before_action}"
         full = "#{@cursor.at_scope.scope_path}#{path}"
