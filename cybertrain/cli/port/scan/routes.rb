@@ -1,5 +1,6 @@
 require "cybertrain/cli/port/source"
 require "cybertrain/generator/inflector"
+require "cybertrain/route_pattern"
 
 module Cybertrain
   module CLI
@@ -361,10 +362,16 @@ module Cybertrain
 
         # What a dynamic segment may look like: `:name` alone, one `*name`.
         def segments(node, path)
-          note("routes.optional_segment", node) if path.delete_suffix("(.:format)").include?("(")
-          names = path.gsub(/\(\.:format\)|[()]/, "").split("/")
-          note("routes.partial_segment", node) if names.any? { |s| s.match?(/\A[^:*].*[:*][a-z_]/) }
-          note("routes.segment_suffix", node) if names.any? { |s| s.match?(/\A[:*]\w+[^\w]/) }
+          drawn = RoutePattern.new(path.delete_suffix("(.:format)"))
+          note("routes.optional_segment", node) if drawn.kinds.include?(RoutePattern::OPEN)
+          drawn.kinds.each_with_index do |kind, i|
+            next unless [RoutePattern::SEGMENT, RoutePattern::GLOB].include?(kind)
+
+            before = i.positive? && drawn.kinds[i - 1] == RoutePattern::TEXT ? drawn.texts[i - 1] : "/"
+            after = drawn.kinds[i + 1] == RoutePattern::TEXT ? drawn.texts[i + 1] : "/"
+            note("routes.partial_segment", node) unless before.end_with?("/")
+            note("routes.segment_suffix", node) unless after.start_with?("/")
+          end
         end
 
         # The target of a route that names none: the path's words, as Rails

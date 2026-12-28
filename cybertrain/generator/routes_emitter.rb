@@ -306,19 +306,14 @@ module Cybertrain
       def self.path_expr(pattern, args)
         body = +""
         i = 0
-        pattern.split("/").each do |seg|
-          next if seg.empty?
-
-          body << "/"
-          if seg.start_with?(":")
-            body << "\#{Cybertrain::Gen.segment(#{args[i]})}"
-            i += 1
-          elsif seg.start_with?("*")
-            body << "\#{Cybertrain::Gen.glob_segment(#{args[i]})}"
-            i += 1
-          else
-            body << escape(Cybertrain::RoutePattern.escape_text(seg))
+        drawn = Cybertrain::RoutePattern.new(pattern)
+        drawn.kinds.each_with_index do |kind, k|
+          if kind == Cybertrain::RoutePattern::TEXT
+            body << escape(Cybertrain::RoutePattern.escape_text(drawn.texts[k]))
+            next
           end
+          body << "\#{Cybertrain::Gen.#{kind == Cybertrain::RoutePattern::GLOB ? "glob_segment" : "segment"}(#{args[i]})}"
+          i += 1
         end
         body = +"/" if body.empty?
         # A value right after the first "/" could be, or leave, another "/".

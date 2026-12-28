@@ -31,6 +31,10 @@ module Cybertrain
           drawn << action
           if chosen.include?(action)
             tool = RouteScope.joined(@cursor.at_scope.scope_tools, "#{name}_#{AGENT_TOOL_WORDS.fetch(action, "")}", "_")
+            unless RoutePattern.new(spec.pattern).by_parts?
+              raise ArgumentError, "#{where}: agent: #{spec.verb} #{spec.pattern} would be the tool #{tool}, but the path " \
+                                   "of a tool is of whole segments, none of which may be missing"
+            end
             check_tool_name(tool, spec, first, where)
             check_reachable(tool, k, where)
             check_path_names(tool, k, where)
@@ -135,17 +139,16 @@ module Cybertrain
 
       # A pattern without the names of its segments: "/articles/:".
       def nameless(pattern)
-        parts = Array.new(0) { "" }
-        pattern.split("/").each do |segment|
-          parts << (segment.start_with?(":") || segment.start_with?("*") ? ":" : segment)
-        end
-        parts.join("/")
+        drawn = RoutePattern.new(pattern)
+        out = +""
+        drawn.kinds.each_with_index { |kind, i| out << (kind == RoutePattern::TEXT ? drawn.texts[i] : ":") }
+        "#{out}"
       end
 
       # Whether every request for `spec` matches `earlier`: the same verb, a
       # path that covers it, and no constraint `spec` does not have.
       def hides?(earlier, spec)
-        return false unless earlier.verb == spec.verb
+        return false unless earlier.verb == spec.verb || earlier.verb == "ANY"
         unless earlier.constraint_source == "" || earlier.constraint_source == spec.constraint_source
           return false
         end
@@ -153,7 +156,10 @@ module Cybertrain
           return false
         end
 
-        covers?(earlier.pattern.split("/"), spec.pattern.split("/"))
+        narrow = RoutePattern.new(spec.pattern).parts
+        # With and without its optional parts; one with a part of a segment
+        # is not judged.
+        RoutePattern.new(earlier.pattern).variants.any? { |wide| wide.by_parts? && covers?(wide.parts, narrow) }
       end
 
       # Whether the segments `wide` match every path that `narrow` does.

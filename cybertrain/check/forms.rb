@@ -106,7 +106,7 @@ module Cybertrain
                 end
         url = keyword(node, "url")
         found = url ? to_url(url) : to_record(parts, key)
-        found.select { |spec| verbs.include?(spec.verb) && spec.redirect_location.empty? }
+        found.select { |spec| (verbs.include?(spec.verb) || spec.verb == "ANY") && spec.redirect_location.empty? }
       end
 
       def to_url(url)

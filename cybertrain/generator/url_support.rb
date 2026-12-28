@@ -171,17 +171,15 @@ module Cybertrain
     # The path of `pattern`, its segments from `rest`, else from `recall`.
     def self.filled_pattern(pattern, rest, recall)
       out = +""
-      pattern.split("/").each do |part|
-        next if part.empty?
-
-        out << "/"
-        unless part.start_with?(":") || part.start_with?("*")
-          out << RoutePattern.escape_text(part)
+      drawn = RoutePattern.new(pattern)
+      drawn.kinds.each_with_index do |kind, i|
+        name = drawn.texts[i]
+        if kind == RoutePattern::TEXT
+          out << RoutePattern.escape_text(name)
           next
         end
-        name = part[1, part.size].to_s
         given = rest.key?(name)
-        if part.start_with?("*")
+        if kind == RoutePattern::GLOB
           out << (given ? glob_segment(rest[name]) : glob_segment(recall[name]))
         else
           out << (given ? segment(rest[name]) : segment(recall[name]))

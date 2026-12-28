@@ -1,3 +1,5 @@
+require "cybertrain/route_pattern"
+
 module Cybertrain
   module CLI
     module Port
@@ -7,7 +9,6 @@ module Cybertrain
         # `(/:locale)/orders/:id(.:format)` do.
         class RouteFilter
           TOKEN = /:\w+|\*\w+|./m
-          OPTIONAL = /\(([^()]*)\)/
 
           def initialize(only)
             @only = only
@@ -16,12 +17,7 @@ module Cybertrain
           def covers?(pattern) = self.class.variants(pattern).any? { |variant| meet?(variant.scan(TOKEN)) }
 
           # The pattern with and without each of its optional parts.
-          def self.variants(pattern)
-            part = pattern.match(OPTIONAL)
-            return [pattern] unless part
-
-            [part[1], ""].flat_map { |text| variants(part.pre_match + text + part.post_match) }.uniq
-          end
+          def self.variants(pattern) = RoutePattern.new(pattern).variants.map(&:pattern_text).uniq
 
           private
 

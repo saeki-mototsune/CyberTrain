@@ -77,6 +77,16 @@ module Cybertrain
         !drawn.by_parts? || drawn.names.any? { |name| @defaults_source.include?("_param(#{name.inspect}") }
       end
 
+      # The arguments its helpers cannot do without.
+      def needed_args
+        return @helper_args unless drawn_path?
+
+        drawn = RoutePattern.new(@pattern)
+        names = drawn.names
+        needed = drawn.required_names.reject { |name| @defaults_source.include?("_param(#{name.inspect}") }
+        needed.map { |name| @helper_args[names.index(name).to_i].to_s }
+      end
+
       # The DrawnPath, as gen/routes.rb makes it.
       def drawn_path_source
         "Cybertrain::Gen::DrawnPath.new(#{@pattern.inspect}, #{"#{@controller}##{@action}".inspect})" \
