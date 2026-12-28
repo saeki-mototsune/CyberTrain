@@ -18,7 +18,7 @@ module Cybertrain
       # What Rails.env answers: the environment drawn for, and outside of
       # the routes the program's own, where it has one.
       # @return [Cybertrain::Environment]
-      def self.current
+      def self.drawn_env
         if @current.empty?
           return Cybertrain.env if Cybertrain.respond_to?(:env)
 
@@ -154,7 +154,8 @@ module Cybertrain
 
       # What makes two routes the same one.
       def self.signature(spec)
-        [spec.verb, spec.pattern, spec.controller, spec.method_name, spec.name, spec.second_name, spec.takes_format.to_s,
+        [spec.verb, spec.pattern, spec.controller, spec.method_name, spec.name, spec.second_name,
+         spec.takes_format.to_s,
          spec.redirect_location, spec.redirect_code.to_s, spec.constraint_source, spec.request_check_source,
          spec.format_source, spec.defaults_source, spec.agent_tool].join("\t")
       end
@@ -179,7 +180,7 @@ end
 # The names of Rails a config/routes.rb written for it starts with. The
 # server's are in cybertrain/rails_names, which gen does not load.
 module Rails
-  def self.env = Cybertrain::Gen::DrawnEnv.current
+  def self.env = Cybertrain::Gen::DrawnEnv.drawn_env
 
   def self.application = Cybertrain::DrawnApplication.new
 end

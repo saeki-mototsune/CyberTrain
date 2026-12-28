@@ -388,7 +388,10 @@ module Cybertrain
       #   method (either would open the page to everyone)
       # @api public
       def jobs_page(path, before_action: "", skip_before_action: "")
-        raise ArgumentError, "jobs_page must be used at the top of the routes, not inside resources" unless @scope.scope_level == "top"
+        unless @scope.scope_level == "top"
+          raise ArgumentError, "jobs_page must be used at the top of the routes, not inside resources"
+        end
+
 
         guard = "#{before_action}"
         full = "#{@scope.scope_path}#{path}"

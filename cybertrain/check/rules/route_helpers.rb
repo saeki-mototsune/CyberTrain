@@ -32,7 +32,7 @@ module Cybertrain
             @app = app
             @findings = findings
             # The segments' names by helper.
-            @helpers = app.routes.specs.flat_map { |spec| spec.helper_names.map { |name| [name, spec.helper_args] } }.to_h
+            @helpers = app.routes.specs.flat_map { |spec| spec.helper_names.product([spec.helper_args]) }.to_h
             app.routes.direct_names.each { |name| @helpers[name] = [] }
             @classes = app.classes
             @elsewhere = app.elsewhere

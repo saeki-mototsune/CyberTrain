@@ -122,8 +122,8 @@ module Cybertrain
           puts "identical route #{title}"
           return false
         end
-        marker = CLI::Scaffold::DRAW_LINE
-        refuse "config/routes.rb has no `#{marker}` line" unless routes.include?(marker)
+        marker = CLI::Scaffold.draw_line(routes)
+        refuse "config/routes.rb has no `#{CLI::Scaffold::DRAW_LINE}` line" if marker.empty?
 
         block = CLI::SourceEdit.indent(source.end_with?("\n") ? source : "#{source}\n")
         File.write(path, CLI::SourceEdit.insert_after_line(routes, marker, block))

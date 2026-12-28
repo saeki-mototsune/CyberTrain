@@ -258,7 +258,7 @@ module Cybertrain
         return condition(from + 1, to - 1) if word(from) == "(" && @tokens.close_of(from) == to - 1
 
         text = text_of(from, to)
-        env = DrawnEnv.current
+        env = DrawnEnv.drawn_env
         return true if text == "true"
         return false if text == "false"
         return env.local? if text == "Rails.env.local?"

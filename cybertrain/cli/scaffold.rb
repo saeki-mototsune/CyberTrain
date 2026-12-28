@@ -157,6 +157,13 @@ module Cybertrain
 
     module Scaffold
       DRAW_LINE = "Cybertrain::Routes.draw do"
+      # The same line of a file written for Rails (docs/design.md D271).
+      RAILS_DRAW_LINE = "Rails.application.routes.draw do"
+
+      # The line of source after which a route goes, "" for none.
+      def self.draw_line(source)
+        [DRAW_LINE, RAILS_DRAW_LINE].find { |line| source.include?(line) } || ""
+      end
 
       # Policy: the scaffold refuses what the generator would RENAME (Ruby
       # keywords, Ident::RESERVED_COLUMN_NAMES): its views and controller call
@@ -387,7 +394,7 @@ module Cybertrain
         unless File.exist?(routes_path)
           raise InvalidArgument, "#{routes_path} not found: run this inside a cybertrain app"
         end
-        if File.read(routes_path).index(DRAW_LINE).nil?
+        if draw_line(File.read(routes_path)).empty?
           raise InvalidArgument, "#{routes_path} has no `#{DRAW_LINE}` line"
         end
 
@@ -461,9 +468,9 @@ module Cybertrain
           return false
         end
 
-        raise InvalidArgument, "#{routes_path} has no `#{DRAW_LINE}` line" if source.index(DRAW_LINE).nil?
+        raise InvalidArgument, "#{routes_path} has no `#{DRAW_LINE}` line" if draw_line(source).empty?
 
-        File.write(routes_path, SourceEdit.insert_after_line(source, DRAW_LINE, "  #{route}\n"))
+        File.write(routes_path, SourceEdit.insert_after_line(source, draw_line(source), "  #{route}\n"))
         puts "route #{route}"
         true
       end
