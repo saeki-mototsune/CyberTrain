@@ -84,6 +84,7 @@ module Cybertrain
             copy = RouteSpec.new(s.verb, s.pattern, s.controller, s.action, name, "", s.helper_args.join(","))
             copy.constraint_source = s.constraint_source
             copy.defaults_source = s.defaults_source
+            copy.takes_format = s.takes_format
             named << copy
           end
         end

@@ -1,0 +1,160 @@
+/posts/:id: id id whole /posts/:id
+/@:name: name name text /@:name
+/:year-:month: year,month year,month text /:year-:month
+/files/*path/edit: path path whole /files/*path/edit
+/posts(/:page): page  text /posts/:page /posts
+/a(/b(/:c))/d: c  text /a/b/:c/d /a/b/d /a/d
+/x\:y:   whole /x\:y
+/a*b:   whole /a*b
+/posts /a/b /posts(/:id) /(:locale) (/:l)/x /
+; a "(" without its ")"; a ")" too many; "*" is no name of a segment
+ok   the parts of a pattern
+/@:name
+  /@ada name=ada
+  /@ada.json name=ada .json
+  /@ -
+  /ada -
+  /@a%2Fb name=a/b
+  /@a/b -
+  /@%E6%97%A5 name=日
+/:id.png
+  /7.png id=7
+  /7.png.json id=7 .json
+  /7.jpg -
+  /.png -
+  /a.b.png -
+/:year-:month
+  /2026-12 year=2026 month=12
+  /2026-12-24 year=2026-12 month=24
+  /2026 -
+  /-12 -
+/v:ver/z
+  /v2/z ver=2
+  /v/z -
+  /v2/z.xml ver=2 .xml
+/é/:id
+  /%C3%A9/1 id=1
+  /e/1 -
+ok   a segment between other text
+/posts(/:page)
+  /posts yes
+  /posts/2 page=2
+  /posts/2.json page=2 .json
+  /posts.json .json
+  /posts/2/3 -
+/a(/b(/:c))/d
+  /a/d yes
+  /a/b/d yes
+  /a/b/1/d c=1
+  /a/1/d -
+(/:locale)/about
+  /about yes
+  /fr/about locale=fr
+  /fr/x/about -
+/s/:id(-:slug)
+  /s/1 id=1
+  /s/1-a id=1-a
+  /s/1-a-b id=1-a-b
+  /s/1- id=1-
+/(:x)
+  / yes
+  /a x=a
+  /a/b -
+ok   parts that may be missing
+/files/*path/edit
+  /files/a/edit path=a
+  /files/a/b/edit path=a/b
+  /files/edit -
+  /files/a/edit/edit path=a/edit
+  /files/a.b/edit.json path=a.b .json
+/w(/*any)
+  /w yes
+  /w/a/b any=a/b
+  /w/a/b.json any=a/b .json
+/:a/*b/*c
+  /1/2/3 a=1 b=2 c=3
+  /1/2/3/4 a=1 b=2 c=3/4
+  /1/2 -
+/w(/*any)
+  /w/a/b.json any=a/b.json
+ok   a glob in the middle, and two
+/x.:format
+  /x.json format=json
+  /x -
+  /x.a.b -
+/x.:format
+  /x.a.b format=a.b
+/@:name
+  /@ada.json name=ada .json
+  /@ada.html -
+  /@ada name=ada
+/domains/:name
+  /domains/example.com name=example.com
+  /domains/a name=a
+  /domains/a%2Fb name=a/b
+/domains/:name
+  /domains/example.com name=example .com
+/s/:id/x
+  /s/12/x id=12
+  /s/n1/x id=n1
+  /s/n/x -
+  /s/12/x.json id=12 .json
+/:a-:b
+  /x-1 a=x b=1
+  /y-22.js a=y b=22 .js
+  /z-1 -
+  /x-a -
+ok   extensions and constraints
+yes yes yes yes
+ok   every verb
+/top
+/top/week
+/top
+/top/7?page=2
+/top?page=2
+/top/a%20b.json
+/top
+/@ada
+No route matches {action: "show", controller: "users"}, missing required keys: [:name]
+No route matches {action: "show", controller: "users", name: "A1"}, possible unmatched constraints: [:name]
+/@eve#x
+/%C3%A9t%C3%A9/2026-12
+No route matches {action: "show", controller: "days", year: "2026"}, missing required keys: [:month]
+/%C3%A9t%C3%A9/a%2Fb-%E6%97%A5
+/a/b/d
+/a/b/1/d
+ok   the path of a helper
+/posts
+/posts
+/posts/2
+/posts
+/posts?kind=x
+/posts/1.json
+/en/3
+/fr/3
+No route matches {action: "b", controller: "a", locale: "en"}, missing required keys: [:id]
+/@a?format=json
+ok   defaults: fewer arguments pass over them, a part at the end is left out
+/evil.example/x
+/a/b%20c
+/
+/
+/%2Fevil.example
+/evil.example
+ok   a glob and a first segment never name a host
+/@:name: 174 the same, 6 raised, 20 another reading
+/:id.png: 169 the same, 8 raised, 23 another reading
+/:year-:month: 140 the same, 15 raised, 45 another reading
+/files/*path/edit: 189 the same, 11 raised, 0 another reading
+/posts(/:page): 184 the same, 0 raised, 16 another reading
+/a(/b(/:c))/d: 178 the same, 0 raised, 22 another reading
+(/:x)/y: 175 the same, 0 raised, 25 another reading
+/w(/*any): 181 the same, 0 raised, 19 another reading
+/v:ver/z: 166 the same, 8 raised, 26 another reading
+/x/:a/*b/*c: 131 the same, 34 raised, 35 another reading
+/s/:id(-:slug): 2 the same, 9 raised, 189 another reading
+/é/:id(.:kind): 147 the same, 5 raised, 48 another reading
+/f_(:p)_v(:q): 157 the same, 0 raised, 43 another reading
+/n/:a(/:b(/:c)): 126 the same, 6 raised, 68 another reading
+ok   what the router reads of a helper's path is what the helper was given
+10 tests, 3277 assertions, 0 failures

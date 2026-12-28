@@ -36,7 +36,8 @@ module Cybertrain
 
     def initialize(verb, pattern, name, handler, takes_format = true)
       @verb = verb.upcase
-      @drawn = RoutePattern.new(RoutePattern.tidy(pattern))
+      # gen has tidied one with optional parts, which is done only once.
+      @drawn = RoutePattern.new(pattern.include?("(") ? pattern : RoutePattern.tidy(pattern))
       # Matched part by part, unless a part mixes text and segments, may be
       # missing or has a constraint: then the path is matched as one text,
       # by the Regexp Rails would make.

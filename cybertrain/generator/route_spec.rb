@@ -80,7 +80,7 @@ module Cybertrain
       # The DrawnPath, as gen/routes.rb makes it.
       def drawn_path_source
         "Cybertrain::Gen::DrawnPath.new(#{@pattern.inspect}, #{"#{@controller}##{@action}".inspect})" \
-          "#{@constraint_source}#{@defaults_source}"
+          "#{@constraint_source}#{@defaults_source}#{@takes_format ? "" : ".without_format"}"
       end
 
       # The controller method that implements the action.

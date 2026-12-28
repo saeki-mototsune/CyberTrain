@@ -21,6 +21,7 @@ module Cybertrain
         @required = @drawn_pattern.required_names
         @default_names = Array.new(0) { "" }
         @default_values = Array.new(0) { "" }
+        @takes_format = true
         @asked_names = Array.new(0) { "" }
         @asked_patterns = Array.new(0) { /x/ }
       end
@@ -33,6 +34,12 @@ module Cybertrain
       end
 
       def without_param(name) = with_param(name, "")
+
+      # Of a route that takes no extension: `format:` is a query parameter.
+      def without_format
+        @takes_format = false
+        self
+      end
 
       def constrain(name, pattern)
         @asked_names << name
@@ -59,7 +66,18 @@ module Cybertrain
         values.delete("")
         named(rest, values)
         in_order(args, count, values)
-        Gen.path_with__routes(write(values), rest, @names + @default_names, false)
+        # An option that says what the default does is no query parameter.
+        taken = @names.dup
+        rest.each do |key, value|
+          name = Key.string_of(key)
+          at = @default_names.index(name)
+          taken << name if !at.nil? && !value.nil? && "#{value}" == @default_values[at]
+        end
+        unless @takes_format || taken.include?("format") || !rest.key?(:format)
+          rest["format"] = rest[:format]
+          rest.delete(:format)
+        end
+        Gen.path_with__routes(write(values, @takes_format && !rest[:format].nil?), rest, taken, false)
       end
 
       # The names of an action's Hash (`url_for action: :show, id: 1`) this
@@ -85,7 +103,7 @@ module Cybertrain
             values[name] = recall[name].to_s
           end
         end
-        write(values)
+        write(values, false)
       end
 
       private
@@ -129,13 +147,17 @@ module Cybertrain
         nil
       end
 
-      def write(values)
+      # `whole`: an extension follows, before which Rails leaves out no part
+      # that has its default.
+      def write(values, whole)
         @default_names.each_with_index do |name, i|
           values[name] = @default_values[i] if @names.include?(name) && !values.key?(name)
         end
         missing = @required.reject { |name| allowed?(name, values[name].to_s) }
         no_route!(values, missing) unless missing.empty?
         @names.reverse_each do |name|
+          break if whole
+
           value = values[name].to_s
           default = default_of(name)
           break if default.empty? && !value.empty?
@@ -155,7 +177,7 @@ module Cybertrain
       end
 
       def allowed?(name, value)
-        return false if value.empty?
+        return false if value.empty? || (@drawn_pattern.glob?(name) && value.count("/") == value.size)
 
         at = @asked_names.index(name)
         at.nil? || @asked_patterns[at].match?(value)

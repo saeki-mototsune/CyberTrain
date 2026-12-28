@@ -138,6 +138,8 @@ module Cybertrain
       # Without an extension a segment by itself takes a "." too, which
       # `format: false` is for; between other text it is Rails' always.
       value = extension.empty? && by_parts? ? "[^/]+" : VALUE
+      # A glob leaves an extension what the rest of the path needs.
+      rest = extension.empty? && !name?("format") ? "(?m:.+)" : "(?m:.+?)"
       out = +"\\A"
       @kinds.each_with_index do |kind, i|
         text = @texts[i]
@@ -147,7 +149,7 @@ module Cybertrain
         when TEXT then out << Regexp.escape(text)
         else
           at = names.index(text)
-          own = kind == GLOB ? (extension.empty? ? "(?m:.+)" : "(?m:.+?)") : value
+          own = kind == GLOB ? rest : value
           out << "(" << (at.nil? ? own : sources[at]) << ")"
         end
       end
