@@ -614,6 +614,10 @@ Look for the others yourself.
   keeps the page.
 - **A time in `render json:` is written `2026-01-02T03:04:05.000Z`**; in a Hash
   it was `2026-01-02 03:04:05 UTC`. Tell those who read your API.
+- **A model's own `as_json` is used more often**: by the `to_json` of the
+  framework, `user.to_json`, and for a record in an `include:`, which both read
+  the columns. An API that relied on a column your `as_json` leaves out no longer
+  has it there.
 - **`*_url` in an action and in a page starts with the request's host** while
   `Cybertrain.url_root` is not set; it started with `http://localhost:3000`. In
   production set `Cybertrain.url_root`, or `CYBERTRAIN_HOSTS`, since the host is

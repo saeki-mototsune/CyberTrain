@@ -11,4 +11,4 @@ ok   as_json(only: []) writes every column
 ok   return unless a method that ends in an answer
 ok   silent: a guard that says itself what it answers, and lines that mean what it answers now
 ok   a disable comment, and what each finding says to write
-13 tests, 118 assertions, 0 failures
+13 tests, 131 assertions, 0 failures

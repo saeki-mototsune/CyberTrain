@@ -5,4 +5,4 @@ ok   a parent's handler of a nearer class wins over the subclass's farther one
 ok   exact: true takes its class and lets a subclass through
 ok   the exception whose handler raises another is in the log
 ok   ExceptionLineage names a class's chain up to Exception
-7 tests, 33 assertions, 0 failures
+7 tests, 35 assertions, 0 failures

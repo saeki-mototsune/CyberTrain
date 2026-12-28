@@ -3454,7 +3454,10 @@ module Cybertrain
     def log_replaced__callbacks(first, again)
       return nil if first.class.name == again.class.name && first.message == again.message
 
-      Cybertrain.logger.error("#{first.class.name}: #{first.message} (its rescue_from handler raised #{again.class.name})")
+      lines = first.backtrace
+      place = lines.nil? || lines.empty? ? "" : ", raised at #{lines.first}"
+      Cybertrain.logger.error("#{first.class.name}: #{first.message} (its rescue_from handler raised " \
+                              "#{again.class.name}#{place})")
       nil
     end
 

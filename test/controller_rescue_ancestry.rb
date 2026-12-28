@@ -180,6 +180,8 @@ test "the exception whose handler raises another is in the log" do
     RenderedController.new(ctx).process(:half) { |x| x.half(:runtime) }
   end
   assert_includes sink.string, "ERROR RuntimeError: plain runtime (its rescue_from handler raised "
+  assert_includes sink.string, "DoubleRenderError, raised at "
+  assert_includes sink.string, "controller_rescue_ancestry.rb:"
   # One that raises the same again has not hidden it.
   sink = StringIO.new
   Cybertrain.logger = Cybertrain::Logger.new(sink)

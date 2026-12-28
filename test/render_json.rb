@@ -154,6 +154,64 @@ class JsonSecretList < JsonSecret
   def to_json(*_options) = "[1,2]"
 end
 
+# An own as_json beside a to_json that only calls super, as one of an
+# ApplicationRecord may.
+class JsonSecretRecord < JsonSecret
+  def to_json(*options) = super(*options)
+end
+
+class JsonSecretBeside < JsonSecretRecord
+  def model_name = "JsonSecretBeside"
+  def as_json(options = {}) = super(options.merge(except: [:password_digest])).merge("at" => Time.at(0).utc)
+end
+
+class JsonSecretInOne < JsonSecret
+  def model_name = "JsonSecretInOne"
+  def to_json(**options) = super(**options)
+  def as_json(**_options) = { "id" => id, "on" => Date.new(2026, 1, 2), "friend" => JsonSecretUser.new(2) }
+end
+
+# The two disagree.
+class JsonSecretTwo < JsonSecret
+  def model_name = "JsonSecretTwo"
+  def to_json(*_options) = "{\"to\":#{id}}"
+  def as_json(*_options) = { "as" => id }
+end
+
+# Rails' own spellings: the options as a Hash.
+class JsonSecretHash < JsonSecret
+  def model_name = "JsonSecretHash"
+  def to_json(options = {}) = super(options.merge(except: [:password_digest]))
+end
+
+class JsonSecretWants < JsonSecret
+  def model_name = "JsonSecretWants"
+  def to_json(options) = super(options.merge(only: [:id]))
+end
+
+# A column named like a method that every object has.
+class JsonSecretPayment < JsonSecret
+  def self.column_names = ["id", "method", "password_digest"]
+  def model_name = "JsonSecretPayment"
+  def method = "card"
+  def read_attribute(name) = name == :method ? "card" : super
+  def read_association(_name) = JsonSecretPaid.new(9)
+end
+
+class JsonSecretPaid < JsonSecretPayment
+  def model_name = "JsonSecretPaid"
+  def to_json(*_options) = "{\"paid\":\"#{method}\"}"
+end
+
+JsonShadow = Struct.new(:method, :class, :hash)
+JsonShadowOwn = Struct.new(:method, :class) do
+  def to_json(*_options) = "{\"own\":\"#{method}\"}"
+end
+
+class JsonWants
+  def to_json(options) = "{\"wants\":#{options.size}}"
+end
+
 class JsonBoth
   def to_json(*_options) = "{\"to\":1}"
   def as_json(*_options) = { "as" => 1 }
@@ -239,8 +297,24 @@ class JsonAnswersController < Cybertrain::Controller
     when "only" then render json: user, only: [:name, :password_digest]
     when "options" then render json: [user], except: :name, methods: :shout, include: :friend, root: true
     when "list" then render json: { "a" => JsonSecretList.new(7) }
-    when "endless" then render json: JsonSecretEndless.new(8)
-    when "objects" then render json: [JsonBoth.new, JsonOwnPoint.new(1)]
+    when "back" then render json: JsonSecretEndless.new(8)
+    when "beside" then render json: JsonSecretBeside.new(1)
+    when "beside, options" then render json: JsonSecretBeside.new(1), only: [:id, :at]
+    when "beside in" then render json: { u: JsonSecretBeside.new(1), l: [JsonSecretInOne.new(2)] }
+    when "in one" then render json: JsonSecretInOne.new(2)
+    when "two" then render json: JsonSecretTwo.new(3)
+    when "two in" then render json: [JsonSecretTwo.new(3), { "a" => JsonSecretTwo.new(4) }, JsonBoth.new]
+    when "Hash options" then render json: JsonSecretHash.new(1)
+    when "Hash options in" then render json: [JsonSecretHash.new(1), JsonSecretWants.new(2), JsonWants.new]
+    when "wants" then render json: JsonSecretWants.new(2)
+    when "payment" then render json: JsonSecretPayment.new(1), except: :password_digest
+    when "payment in"
+      render json: { "a" => [JsonSecretPayment.new(1), JsonSecretPaid.new(2)] }, except: :password_digest, include: :friend
+    when "paid" then render json: JsonSecretPaid.new(2)
+    when "shadow" then render json: [JsonShadow.new("card", "btn", 3), JsonShadowOwn.new("cash", "x")]
+    when "shadow top" then render json: JsonShadowOwn.new("cash", "x")
+    when "both" then render json: JsonBoth.new
+    when "own point" then render json: [JsonOwnPoint.new(1)]
     end
   end
 
@@ -346,8 +420,8 @@ test "a column that the model's own as_json leaves out stays out" do
   assert_equal %({"id":3,"name":"Ann"}), json_answer("digest")
   assert_equal %({"id":3,"name":"Ann"}), json_answer("digest only")
   assert_equal %([{"id":3,"name":"Ann"}]), json_answer("digest list")
-  # `include:` reads the columns, not that method, as in Rails.
-  assert_includes json_answer("include"), "password_digest"
+  # In an `include:` too, where Rails reads the columns.
+  assert_equal %({"id":1,"author":{"id":3,"name":"Ann"}}), json_answer("include")
 end
 
 test "a model's own to_json is what goes out, wherever the record stands" do
@@ -369,12 +443,44 @@ test "a model's own to_json in include:, and with render's options" do
   assert_equal %([{"json_secret_user":{"id":1,"shout":"ANN","friend":#{two}}}]), secret_answer("options")
 end
 
-test "an own to_json that includes itself without end is refused" do
-  puts assert_raises("ArgumentError") { secret_answer("endless") }
+test "an own to_json that includes its own class ends there, as an include: of Rails does" do
+  assert_equal %({"id":8,"friend":{"id":9}}), secret_answer("back")
 end
 
-test "an object's own to_json comes before its as_json" do
-  assert_equal %([{"to":1},{"own":1}]), secret_answer("objects")
+test "to_json goes through the model's own as_json" do
+  beside = %({"id":1,"name":"Ann","at":"1970-01-01T00:00:00.000Z"})
+  in_one = %({"id":2,"on":"2026-01-02","friend":{"id":2,"name":"Ann"}})
+  assert_equal beside, secret_answer("beside")
+  assert_equal %({"id":1,"at":"1970-01-01T00:00:00.000Z"}), secret_answer("beside, options")
+  assert_equal in_one, secret_answer("in one")
+  assert_equal %({"u":#{beside},"l":[#{in_one}]}), secret_answer("beside in")
+  assert_equal beside, JsonSecretBeside.new(1).to_json
+  assert_equal %({"id":3,"name":"Ann"}), JsonAuthor.new(3, "Ann").to_json
+  assert_equal %({"name":"Ann"}), JsonAuthor.new(3, "Ann").to_json(only: [:name, :password_digest])
+  assert_equal %({"name":"Ann"}), JsonAuthor.new(3, "Ann").to_json({ only: :name })
+end
+
+test "of two that disagree, to_json at the top and as_json inside, as in Rails" do
+  assert_equal %({"to":3}), secret_answer("two")
+  assert_equal %([{"as":3},{"a":{"as":4}},{"as":1}]), secret_answer("two in")
+  assert_equal %({"to":1}), secret_answer("both")
+  assert_equal %([{"own":1}]), secret_answer("own point")
+end
+
+test "def to_json(options = {}) and def to_json(options)" do
+  assert_equal %({"id":1,"name":"Ann"}), secret_answer("Hash options")
+  assert_equal %({"id":2}), secret_answer("wants")
+  assert_equal %([{"id":1,"name":"Ann"},{"id":2},{"wants":0}]), secret_answer("Hash options in")
+end
+
+test "a column or a Struct's member named method, class or hash" do
+  assert_equal %({"id":1,"method":"card"}), secret_answer("payment")
+  assert_equal %({"paid":"card"}), secret_answer("paid")
+  paid = %({"paid":"card"})
+  assert_equal %({"a":[{"id":1,"method":"card","friend":#{paid}},{"paid":"card","friend":#{paid}}]}),
+               secret_answer("payment in")
+  assert_equal %([{"method":"card","class":"btn","hash":3},{"own":"cash"}]), secret_answer("shadow")
+  assert_equal %({"own":"cash"}), secret_answer("shadow top")
 end
 
 test "a record's errors" do

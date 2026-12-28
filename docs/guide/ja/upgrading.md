@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: ac65a32c50175c93b6fab91965e61c6d76871a0173eaba97e71c5f5afa4e56aa
+source_sha256: 167e65facdfbb09d467cae6de4268ae24d3049b6031705bb0100d0b989a0426a
 ---
 # アップグレード
 
@@ -305,6 +305,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **応答するメソッドは true を返します。** `render`、`redirect_to`、`head` などは、これまで nil を返していました。`require_admin` が `redirect_to` で終わっていると、`return unless require_admin` は、`require_admin` が追い返した相手に対しても先へ進むようになります。そのメソッドの最後を `false` にするか、`require_admin` の次の行に `return if performed?` と書いてください。`cybertrain check` が警告します（`answer-is-true`）。
 - **`render :name` と `render partial:` は、`respond_to` がなくてもリクエストのフォーマットに従います。** `show.html.erb` の隣に `show.json.erb` があると、JSON のリクエストに `render :show` は後者で応答します。これまではページでした。`formats: :html` と書けばページのままです。
 - **`render json:` の中の時刻は `2026-01-02T03:04:05.000Z` と書かれます。** Hash の中では、これまで `2026-01-02 03:04:05 UTC` でした。API の利用者に知らせてください。
+- **モデルに自分で書いた `as_json` が使われる場面が増えました。** フレームワークの `to_json`（`user.to_json`）と、`include:` の中のレコードでも使われます。これまではどちらもカラムを読んでいました。`as_json` が省くカラムに頼っていた API からは、そのカラムがなくなります。
 - **アクションとページの中の `*_url` は、`Cybertrain.url_root` を設定していなければリクエストのホストで始まります。** これまでは `http://localhost:3000` でした。このホストはクライアントが送ったものなので、本番では `Cybertrain.url_root` か `CYBERTRAIN_HOSTS` を設定してください。統合テストでのホストは `www.example.com` です。
 - **`redirect_back` は、ポートを見ずにホストを比べます。** 同じホストの別のポートの `Referer` にも従うようになりました。
 - **`/x.md` へのリクエストのフォーマットは `:md` です。** これまでは未知のフォーマットでした。

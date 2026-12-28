@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, render et redirect_to, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 2e77a9e65d370fe207f4bfb7b3ca0946ae3de77d03ef4fdd2ddf5bc242959498
+source_sha256: ee746032d0a7a9ca6ed8d6a1709ddae82c8418808a43719c2c53b3c52e0f9709
 ---
 # Requêtes
 
@@ -172,7 +172,7 @@ redirect_to(articles_path, alert: "Not yours.") and return unless mine?
 | `render html: text` | du HTML&nbsp;; le texte est échappé, sauf s’il est une String sûre (`Cybertrain::Html.safe`) |
 | `render turbo_stream: ...` | [des éléments Turbo Stream](#formats-and-respond_to) |
 
-Chacun prend aussi `status:`, `content_type:` et `location:`. `render_to_string` prend les mêmes arguments et renvoie le texte, et l’action peut encore faire son rendu. `render json:` lève une erreur pour un objet qui n’a ni `as_json` ni `to_json`. Si un modèle a son propre `to_json`, c’est ce qu’il écrit pour l’enregistrement, y compris dans un Hash, une liste ou un `include:`.
+Chacun prend aussi `status:`, `content_type:` et `location:`. `render_to_string` prend les mêmes arguments et renvoie le texte, et l’action peut encore faire son rendu. `render json:` lève une erreur pour un objet qui n’a ni `as_json` ni `to_json`. Pour un enregistrement, il écrit ce que renvoie le `as_json` propre au modèle, y compris dans un Hash, une liste ou un `include:`. Un `to_json` propre au modèle sert pour l’enregistrement donné directement à `render json:`, et aussi à l’intérieur des autres si le modèle n’a pas son propre `as_json`.
 
 `inline:`, `file:`, `variants:`, `callback:` et `nothing:` lèvent une erreur qui dit quoi écrire&nbsp;; [`cybertrain check`](check.md#what-an-action-answers-with) les trouve avant cela. Une page de `public/` s’envoie avec `render html: Cybertrain::Html.safe(File.read("public/404.html")), layout: false, status: :not_found`.
 

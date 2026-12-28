@@ -45,7 +45,23 @@ module Cybertrain
       end
       return JSON.generate(value) if options.nil? && json_ready?(value)
 
-      JSON.generate(json_plain(value, options))
+      JSON.generate(json_top(value, options))
+    end
+
+    # The object that `render json:` was given itself, which Rails asks for
+    # to_json; what stands in it, for as_json (docs/design.md D270).
+    def self.json_top(value, options)
+      case value
+      when nil, true, false, Numeric, Symbol, Time, Date, Hash, Array, Relation, Errors, Params, ZonedTime
+        return json_plain(value, options)
+      when Model
+        return json_plain(value, options) unless Model.own_json__render?(value, :to_json)
+
+        return json_rooted(value, json_own(value, options), options)
+      end
+      return json_plain(value, options) unless Model.own_json__render?(value, :to_json)
+
+      json_plain(JSON.parse(Model.to_json_of__render(value)), options)
     end
 
     # Whether JSON.generate writes the value as it should already, so that
@@ -102,13 +118,14 @@ module Cybertrain
       end
     end
 
-    # What is none of JSON's values: an object's own to_json, which is
-    # written in a list or a Hash too, where Rails would write the object's
-    # instance variables; then its own as_json, then what Rails writes for
-    # Ruby's classes.
+    # What is none of JSON's values: an object's own as_json; then its own
+    # to_json, where Rails would write the object's instance variables; then
+    # what Rails writes for Ruby's classes.
     def self.json_object(value, options)
-      return json_plain(JSON.parse("#{value.to_json}"), options) if Model.own_json__render?(value)
-      return json_plain(value.as_json, nil) if value.respond_to?(:as_json)
+      return json_plain(Model.as_json_of__render(value), nil) if value.respond_to?(:as_json)
+      if Model.own_json__render?(value, :to_json)
+        return json_plain(JSON.parse(Model.to_json_of__render(value)), options)
+      end
 
       case value
       when Exception then return value.message
@@ -154,30 +171,32 @@ module Cybertrain
       out
     end
 
-    # Through to_json or as_json, which the application may have written
-    # itself. Rails asks a record in a list or a Hash for as_json alone; an
-    # own to_json counts there too, or the columns that it leaves out would
-    # go out (docs/design.md D270).
+    # Through as_json, which the application may have written itself. Rails
+    # asks a record in a list or a Hash for nothing else; without an own
+    # as_json an own to_json counts too, or the columns that it leaves out
+    # would go out (docs/design.md D270).
     def self.json_record(record, options)
-      if Model.own_json__render?(record)
-        fields = json_own(record, options)
-      elsif options.nil?
-        fields = json_fields(record.as_json)
-      else
-        fields = json_fields(record.as_json(only: options.json_only, except: options.json_except,
-                                            methods: options.json_methods, include: options.json_include))
-      end
+      return json_rooted(record, json_own(record, options), options) if Model.own_to_json__render?(record)
+      return json_fields(Model.as_json_of__render(record)) if options.nil?
+
+      fields = json_fields(record.as_json(only: options.json_only, except: options.json_except,
+                                          methods: options.json_methods, include: options.json_include))
+      json_rooted(record, fields, options)
+    end
+
+    def self.json_rooted(record, fields, options)
       return fields if options.nil?
 
       root = json_root_name(record, options.json_root)
       root.empty? ? fields : { root => fields }
     end
 
+    # By the record's own to_json.
     def self.json_own(record, options)
-      none = Array.new(0) { "" }
-      return json_plain(record.json_shown__render(none, none, none, nil), nil) if options.nil?
+      shown = JSON.parse(Model.to_json_of__render(record))
+      return json_plain(shown, nil) if options.nil?
 
-      json_plain(record.json_shown__render(options.json_only, options.json_except, options.json_methods,
+      json_plain(record.json_shown__render(shown, options.json_only, options.json_except, options.json_methods,
                                            options.json_include), nil)
     end
 

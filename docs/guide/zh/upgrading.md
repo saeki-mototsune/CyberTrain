@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: ac65a32c50175c93b6fab91965e61c6d76871a0173eaba97e71c5f5afa4e56aa
+source_sha256: 167e65facdfbb09d467cae6de4268ae24d3049b6031705bb0100d0b989a0426a
 ---
 # 升级
 
@@ -305,6 +305,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **做出响应的方法返回 true**：`render`、`redirect_to`、`head` 等以前返回 nil。如果 `require_admin` 以 `redirect_to` 结尾，那么对于被它拒绝的访问者，`return unless require_admin` 现在会继续执行。请让该方法以 `false` 结尾，或者先写 `require_admin`，再写 `return if performed?`。`cybertrain check` 会发出警告（`answer-is-true`）。
 - **没有 `respond_to` 时，`render :name` 和 `render partial:` 也遵循请求的格式。** 如果 `show.html.erb` 旁边有 `show.json.erb`，对 JSON 请求，`render :show` 会用后者响应；以前是页面。写 `formats: :html` 则仍是页面。
 - **`render json:` 中的时间写作 `2026-01-02T03:04:05.000Z`**；以前在 Hash 中是 `2026-01-02 03:04:05 UTC`。请告知使用你的 API 的人。
+- **模型自己的 `as_json` 会在更多地方使用**：框架的 `to_json`（`user.to_json`）和 `include:` 中的记录都会用它；以前两者都读取列。如果 API 依赖你的 `as_json` 省去的列，那里不再有这一列。
 - **没有设置 `Cybertrain.url_root` 时，动作和页面中的 `*_url` 以请求的主机开头**；以前以 `http://localhost:3000` 开头。这个主机是客户端发送的，所以在生产环境中请设置 `Cybertrain.url_root` 或 `CYBERTRAIN_HOSTS`。在集成测试中，这个主机是 `www.example.com`。
 - **`redirect_back` 比较主机时不看端口。** 同一主机其他端口上的 `Referer` 现在也会被跟随。
 - **对 `/x.md` 的请求，格式是 `:md`**；以前是未知格式。

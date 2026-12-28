@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: ac65a32c50175c93b6fab91965e61c6d76871a0173eaba97e71c5f5afa4e56aa
+source_sha256: 167e65facdfbb09d467cae6de4268ae24d3049b6031705bb0100d0b989a0426a
 ---
 # Mise à jour
 
@@ -329,6 +329,7 @@ Les contrôleurs acceptent les écritures de Rails&nbsp;: `def new`, `around_act
 - **Ce qui répond vaut true**&nbsp;: `render`, `redirect_to`, `head` et les autres renvoyaient nil. `return unless require_admin` continue maintenant pour le visiteur que `require_admin` a refusé, si cette méthode finit par `redirect_to`. Terminez-la par `false`, ou écrivez `require_admin` puis `return if performed?`. `cybertrain check` avertit (`answer-is-true`).
 - **`render :name` et `render partial:` suivent le format de la requête**, même sans `respond_to`. Avec `show.json.erb` à côté de `show.html.erb`, `render :show` répond à une requête JSON avec le premier&nbsp;; c’était la page. `formats: :html` garde la page.
 - **Une heure dans `render json:` s’écrit `2026-01-02T03:04:05.000Z`**&nbsp;; dans un Hash, c’était `2026-01-02 03:04:05 UTC`. Prévenez ceux qui lisent votre API.
+- **Le `as_json` propre à un modèle sert plus souvent**&nbsp;: pour le `to_json` du framework, `user.to_json`, et pour un enregistrement dans un `include:`, qui lisaient tous deux les colonnes. Une API qui comptait sur une colonne que votre `as_json` omet ne l’y trouve plus.
 - **`*_url` dans une action et dans une page commence par l’hôte de la requête** tant que `Cybertrain.url_root` n’est pas défini&nbsp;; il commençait par `http://localhost:3000`. En production, définissez `Cybertrain.url_root` ou `CYBERTRAIN_HOSTS`, car cet hôte est ce que le client a envoyé. Dans un test d’intégration, l’hôte est `www.example.com`.
 - **`redirect_back` compare l’hôte sans le port.** Un `Referer` sur un autre port du même hôte est maintenant suivi.
 - **Une requête vers `/x.md` a le format `:md`**&nbsp;; son format était inconnu.

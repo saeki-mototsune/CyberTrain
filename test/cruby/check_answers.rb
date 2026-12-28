@@ -149,7 +149,8 @@ test "return unless a method that ends in an answer" do
    "def admin = @article ? true : head(:forbidden)",
    "def admin\n  if @article\n    true\n  else\n    render plain: \"no\", status: :forbidden\n  end\nend",
    "def admin\n  case @article\n  when nil then head :forbidden\n  else true\n  end\nend",
-   "def admin\n  redirect_to articles_path unless @article\nend"].each do |method|
+   "def admin\n  unless @article\n    head :forbidden\n  else\n    true\n  end\nend",
+   "def admin\n  if @article\n    head :ok\n  else\n    head :gone\n  end\nrescue KeyError\n  head :forbidden\nend"].each do |method|
     assert_equal [method, [message]], [method, found_in("return unless admin\nrender :show", method)]
   end
 end
@@ -163,12 +164,29 @@ test "silent: a guard that says itself what it answers, and lines that mean what
    "def admin\n  redirect_to(articles_path) && return unless @article\n\n  true\nend",
    "def admin\n  head :forbidden unless @article\n  !performed?\nend",
    "def admin\n  @articles.each { |a| return head(:gone) if a }\n  true\nend",
-   "def admin = !@article.nil?"].each do |method|
+   "def admin = !@article.nil?",
+   # One way out says false or nil, or what is not known.
+   "def admin\n  return false unless @article\n\n  render plain: \"cached\"\nend",
+   "def admin\n  return if @article\n\n  redirect_to articles_path\nend",
+   "def admin\n  return @article if @article\n\n  redirect_to articles_path\nend",
+   "def admin\n  redirect_to articles_path unless @article\nend",
+   "def admin\n  case @article\n  when nil then head :forbidden\n  end\nend",
+   "def admin\n  [1].each { return nil }\n  head :forbidden\nend",
+   "def admin\n  head :forbidden\nrescue KeyError\n  false\nend",
+   "def admin\n  return true\nend"].each do |method|
     assert_equal [method, []], [method, found_in("return unless admin\nrender :show", method)]
   end
   # Another definition of the name may be the one that runs.
   other = { "app/controllers/concerns/guarded.rb" => "module Guarded\n  def admin = false\nend\n" }
   assert_equal [], found_in("return unless admin\nrender :show", admin, other)
+  # So may one that nothing here shows.
+  assert_equal [], found_in("return unless admin\nrender :show", "include Gated\n#{admin}")
+  assert_equal [], found_in("return unless admin\nrender :show", "%w[admin].each { |name| define_method(name) { false } }\n#{admin}")
+  # A definition in a class that is no controller is not the controller's.
+  card = { "lib/card.rb" => "class Card\n#{admin}\nend\n" }
+  assert_equal [], found_in("return unless admin\nrender :show", "", card).grep(/answer-is-true/)
+  card = { "app/models/card.rb" => "class Card\n  def admin = false\nend\n" }
+  assert_equal 1, found_in("return unless admin\nrender :show", admin, card).size
   assert_equal [], found_in("return unless admin\nrender :show", "def head(_status) = false\ndef admin = head(:gone)")
 end
 
