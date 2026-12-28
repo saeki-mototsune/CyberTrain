@@ -113,6 +113,25 @@ test "every variable of a relation is as it was after each method, and after eac
   end
 end
 
+test "a grouped relation changes neither the relation nor another group" do
+  chains = File.read("cybertrain/relation/grouped.rb")[/# --- chain methods.*?# --- what a group is not/m].scan(/^    def (\w+)/).flatten
+  assert_equal GROUPED.sort, (chains - ["changed__calc"]).sort
+  STARTS.each do |start, build|
+    source = build.call
+    before = state(source)
+    groups = source.group(:year)
+    kept = state(groups.instance_variable_get(:@relation))
+    GROUPED.each do |first|
+      made = made_by(->(rel) { grouped_chain(rel, first) }, groups) or next
+      own = state(made.instance_variable_get(:@relation))
+      GROUPED.each { |second| made_by(->(rel) { grouped_chain(rel, second).count }, made) }
+      assert_equal [start, first, own], [start, first, state(made.instance_variable_get(:@relation))]
+      assert_equal [start, first, kept], [start, first, state(groups.instance_variable_get(:@relation))]
+      assert_equal [start, first, before], [start, first, state(source)]
+    end
+  end
+end
+
 test "a page of a relation changes nothing that was chained from it" do
   pages = [->(rel) { rel.page(1, per: 2) }, ->(rel) { rel.keyset_page(per: 2) }]
   STARTS.each do |start, build|

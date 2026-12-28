@@ -103,13 +103,10 @@ module Cybertrain
   # Associations come from the schema's foreign keys and from
   # {.has_many} / {.has_one} / {.belongs_to} lines in the app/models file.
   #
-  # Not available (compared with ActiveRecord): `inverse_of`, a one-column
-  # `pluck` (relations have `pluck_str` / `pluck_int` / `pluck_float`;
-  # `pluck` takes two or more columns), a
-  # polymorphic `sum` / `minimum` / `maximum` (they come typed: `sum_int`,
-  # `minimum_time`, ...), deterministic encryption, a transaction around
-  # every `save` (only one that needs it opens one: a model with callbacks
-  # or a counter cache, nested or pending associated records).
+  # Not available (compared with ActiveRecord): `inverse_of`, deterministic
+  # encryption, a transaction around every `save` (only one that needs it
+  # opens one: a model with callbacks or a counter cache, nested or pending
+  # associated records).
   #
   # Implementation: validations and callbacks are runtime data keyed by model
   # name, since Spinel cannot define methods at runtime.

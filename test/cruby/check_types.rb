@@ -123,7 +123,7 @@ CHAINED = {
   "select" => "select(:id)", "distinct" => "distinct", "includes" => "includes(:article)", "preload" => "preload(:article)",
   "joins" => "joins(:article)", "left_joins" => "left_joins(:article)", "left_outer_joins" => "left_outer_joins(:article)",
   "missing" => "where.missing(:article)", "associated" => "where.associated(:article)", "lock" => "lock", "none" => "none",
-  "having_sql" => "having_sql(\"COUNT(*) > ?\", [0])", "or" => "where(id: 1).or(Sample.where(id: 2))",
+  "having_sql" => "having_sql(\"COUNT(*) > ?\", [0])", "having" => "having(\"COUNT(*) > ?\", 0)", "or" => "where(id: 1).or(Sample.where(id: 2))",
   "reorder" => "reorder(:word)", "reverse_order" => "order(:word).reverse_order",
   "in_order_of" => "in_order_of(:word, [\"w\"])", "rewhere" => "rewhere(word: \"w\")", "invert_where" => "invert_where",
   "excluding" => "excluding(9)", "without" => "without(9)", "unscope" => "unscope(:order)",
@@ -280,9 +280,9 @@ test "the arguments that are columns: every one the framework calls so" do
   assert named.size > 20
 end
 # What the relation and gen call themselves.
-INNER = %w[count_cells__sql counted_cell__sql exact_scale! range_term add_where_between bind_for add_where_like pluck_rows aggregate_cell grouped_by
-           grouped_exact exact_keys grouped_cell grouped_records__sql cell_rows add_term__where list_term__where cell_sql__pluck
-           cell_type__pluck set_in_order_of__order own_column__alias drop_terms__rewrite take_merged_terms__rewrite
+INNER = %w[count_cells__sql counts_once__calc? grouped_sql__calc group_records__calc exact_scale! range_term add_where_between bind_for add_where_like pluck_rows aggregate_cell grouped_by
+           grouped_exact exact_keys grouped_cell grouped_records__sql add_term__where list_term__where cell_sql__pluck
+           set_in_order_of__order own_column__alias drop_terms__rewrite take_merged_terms__rewrite
            take_merged_loads__rewrite record_cells__order? ranked_sql__order].freeze
 
 # --- what a template may call --------------------------------------------------------------

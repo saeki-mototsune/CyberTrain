@@ -695,13 +695,14 @@ module Cybertrain
       # `encrypted_column?(name)` for a model that declares `encrypts`: a
       # chain of == over the columns (NOTES rules 14 and 29), which where /
       # where_like / where_between / update_all check
-      # (Relation#check_not_encrypted). "" without encrypted columns: the
-      # base method answers false.
+      # (Relation#check_not_encrypted), and how pluck reads a cell of one.
+      # "" without encrypted columns: the base method answers false.
       def self.emit_encrypted_column(encrypted)
         return "" if encrypted.empty?
 
         tests = encrypted.map { |name| "name == \"#{name}\"" }.join(" || ")
-        "  def encrypted_column?(name) = #{tests}\n\n"
+        "  def encrypted_column?(name) = #{tests}\n" \
+          "  def decrypted_cell__calc(_name, cell) = Cybertrain::Crypto.decrypt_or_nil(Cybertrain::Cast.str_or_nil(cell))\n\n"
       end
 
       # `validates :seen_on, presence: true` for every NOT NULL date column,
@@ -1069,7 +1070,7 @@ module Cybertrain
       DELEGATED = %w[where where_like where_between order order_sql reorder in_order_of
                      rewhere invert_where excluding without unscope unscoped merge eager_load references
                      limit offset distinct none select ids find find_by find_by! delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
-                     destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
+                     destroy_all find_each pluck pick minimum maximum calculate group having minimum_int minimum_float minimum_time maximum_int
                      maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                      maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                      sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload

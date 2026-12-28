@@ -1,10 +1,10 @@
-# Cybertrain::Relation, continued: the one-column readers (pluck_str,
-# pluck_int, pluck_float, pluck, pick), count_by and every aggregate (sum_*,
-# minimum_*, maximum_*, average, their _sql and _by forms), with their
-# helpers. Split out of cybertrain/relation.rb, which requires this file at
-# its end, so a program that requires relation.rb gets all of Relation; the
-# private helpers these call (select_sql, select_from_sql, order_or_id)
-# stay there.
+# Cybertrain::Relation, continued: the typed readers of one column
+# (pluck_str, pluck_int, pluck_float), count_by and the typed aggregates
+# (sum_*, minimum_*, maximum_*, average, their _sql and _by forms), with
+# their helpers; Rails' names are in relation/calculations.rb. Split out of
+# cybertrain/relation.rb, which requires this file at its end, so a program
+# that requires relation.rb gets all of Relation; the private helpers these
+# call (select_sql, select_from_sql, order_or_id) stay there.
 module Cybertrain
   class Relation
     # The aggregate the Float sums name (sum_float, sum_float_sql,
@@ -14,9 +14,9 @@ module Cybertrain
     FLOAT_TOTAL = "float_total"
 
     # One column of the matching rows, in the relation's order, as Strings
-    # (NULL is `""`, a DATETIME its stored text). Every pluck reads the
+    # (NULL is `""`, a DATETIME its stored text). The typed readers read the
     # stored cells, so an encrypted column (`encrypts`) answers its payloads
-    # (`"1:..."`), not the text: load the records to decrypt.
+    # (`"1:..."`), not the text, which {#pluck} answers.
     # @example
     #   Article.all.order("title").pluck_str(:title)  # => ["Bye", "Hello"]
     # @param column [Symbol, String] a column name
@@ -78,41 +78,6 @@ module Cybertrain
         i += 1
       end
       out
-    end
-
-    # Two or more columns of the matching rows, in the relation's order, one
-    # Array of cells per row. Each cell is cast by the column's type: an
-    # integer column gives an Integer, a float or decimal a Float, a
-    # boolean `true`/`false`, a datetime a UTC Time, a date a Date, any
-    # other (string, text, json, binary) the String stored; NULL is nil.
-    # One column has a typed reader instead
-    # ({#pluck_str}, {#pluck_int}, {#pluck_float}, {#ids}), since Spinel
-    # gives a method one return type.
-    # @example
-    #   Reading.order("id").pluck(:observed_at, :value)
-    #   # => [[2026-10-01 09:00:00 UTC, 1.0], [2026-10-02 12:00:00 UTC, 2.0]]
-    # @param columns [Array<Symbol, String, SqlLiteral>] two or more column
-    #   names; `Arel.sql(text)` is an expression, its cell as the database
-    #   gives it
-    # @return [Array<Array<Integer, Float, String, Boolean, Time, Date, nil>>]
-    # @raise [ArgumentError] with fewer than two columns, or a name that is
-    #   not a column name
-    # @api public
-    def pluck(*columns)
-      cell_rows("pluck", columns, @limit)
-    end
-
-    # The first row {#pluck} would return (`LIMIT 1`, the relation itself
-    # keeps its limit), or nil when nothing matches.
-    # @example
-    #   Reading.order("id").pick(:id, :value)  # => [1, 1.0]
-    # @param columns [Array<Symbol, String>] two or more column names
-    # @return [Array<Integer, Float, String, Boolean, Time, Date, nil>, nil]
-    # @raise [ArgumentError] as {#pluck} does
-    # @api public
-    def pick(*columns)
-      found = cell_rows("pick", columns, @limit == 0 ? 0 : 1)
-      found.empty? ? nil : found[0]
     end
 
     # How many matching rows hold each value of `column`
@@ -254,6 +219,7 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def average(column)
+      check_includes__calc("average")
       Cast.float_or_nil(aggregate_cell("average", "AVG", column))
     end
 
@@ -409,6 +375,8 @@ module Cybertrain
 
     def pluck_rows(method, column)
       quoted = cell_sql__pluck(method, column)
+      return Relation.no_rows__calc if @none
+
       columns = "#{quoted} AS v"
       sql = select_sql(columns, @order, @limit, @offset)
       Relation.select_rows(sql, binds, statement_name__sql("Pluck"))
@@ -439,6 +407,8 @@ module Cybertrain
     # col)`): `SELECT DISTINCT SUM(col)` is one row, deduping nothing. A
     # windowed distinct relation dedupes in its subquery instead.
     def aggregate_expr(func, expr)
+      return nil if @none
+
       sql = if windowed?
               columns = "#{expr} AS v"
               inner = select_sql(columns, @order, @limit, @offset)
@@ -525,6 +495,7 @@ module Cybertrain
       if windowed && @having != ""
         raise ArgumentError, "having_sql with a limit or offset is not supported (the window is grouped, not the groups limited)"
       end
+      return Relation.no_rows__calc if @none
 
       sql = if windowed
               columns = expr == "*" ? "#{group} AS k" : "#{group} AS k, #{expr} AS v"
@@ -548,6 +519,8 @@ module Cybertrain
 
     # grouped_cell's count where eager_load's joins repeat the records.
     def grouped_records__sql(group)
+      return Relation.no_rows__calc if @none
+
       id = OWN + Relation.quote_ident("id")
       return grouped_cell("COUNT", group, "DISTINCT #{id}") unless windowed?
 
@@ -621,82 +594,6 @@ module Cybertrain
         i += 1
       end
       out
-    end
-
-    # The rows of pluck and pick: two or more checked columns, aliased
-    # c0, c1, ..., each cell cast by its column's type (Relation.typed_cell).
-    def cell_rows(method, columns, limit)
-      if columns.size < 2
-        raise ArgumentError, "#{method} takes two or more columns; use pluck_str, pluck_int, pluck_float or ids for one"
-      end
-
-      parts = Array.new(0) { "" }
-      keys = Array.new(0) { "" }
-      types = Array.new(0) { :unknown }
-      i = 0
-      while i < columns.size
-        quoted = cell_sql__pluck(method, columns[i])
-        key = "c#{i}"
-        parts << "#{quoted} AS #{key}"
-        keys << key
-        types << cell_type__pluck(columns[i])
-        i += 1
-      end
-      list = parts.join(", ")
-      sql = select_sql(list, @order, limit, @offset)
-      found = Relation.select_rows(sql, binds, statement_name__sql("Pluck"))
-      # Seeded with a row (rule 9) so the outer Array holds polymorphic rows.
-      out = [Relation.empty_cells]
-      out.clear
-      i = 0
-      while i < found.size
-        row = Relation.empty_cells
-        j = 0
-        while j < keys.size
-          name = columns[j].to_s
-          if types[j] == :exact_decimal
-            row << exact_cell(found[i][keys[j]], exact_scale(name))
-            j += 1
-            next
-          end
-          cell = Relation.typed_cell(types[j], found[i][keys[j]])
-          row << (enum_column?(name) ? enum_cell(name, cell) : cell)
-          j += 1
-        end
-        out << row
-        i += 1
-      end
-      out
-    end
-
-    # How a cell is cast: as its column's type, SQL text's as the database
-    # gave it.
-    def cell_type__pluck(column)
-      case column
-      when SqlLiteral then :sql
-      else column_type(column_name__alias(Key.string_of(column)))
-      end
-    end
-
-    # An empty row of pluck cells, seeded with every type a cell can be
-    # (NOTES rules 9 and 46) so Spinel types it as the union.
-    def self.empty_cells
-      row = [nil, 0, 0.0, "", true, Time.at(0), Date.new(1970, 1, 1)]
-      row.clear
-      row
-    end
-
-    # A SQLite cell as the column type `type` (column_type) reads it.
-    def self.typed_cell(type, v)
-      case type
-      when :integer then Cast.int_or_nil(v)
-      when :float, :decimal then Cast.float_or_nil(v)
-      when :boolean then Cast.bool_or_nil(v)
-      when :datetime then Cast.time_or_nil(v)
-      when :date then Cast.date_or_nil(v)
-      when :sql then v
-      else Cast.str_or_nil(v)
-      end
     end
   end
 end

@@ -33,6 +33,7 @@ def chained(rel, name)
   when "associated" then rel.where.associated(:critiques)
   when "none" then rel.none
   when "having_sql" then rel.having_sql("COUNT(*) > ?", [1])
+  when "having" then rel.having("COUNT(*) > ?", 0)
   when "select" then rel.select(:title)
   when "includes" then rel.includes(critiques: :critic)
   when "preload" then rel.preload(:genres)
@@ -46,7 +47,35 @@ end
 
 CHAINS = %w[where not where_sql where_like where_between or rewhere invert_where excluding without order reorder
             reverse_order in_order_of unscope merge order_sql limit offset distinct lock joins left_outer_joins
-            left_joins missing associated none having_sql select includes preload eager_load references all unscoped]
+            left_joins missing associated none having_sql having select includes preload eager_load references all unscoped]
+
+# One call of the chain method `name` of a GroupedRelation by year.
+def grouped_chain(groups, name)
+  case name
+  when "where" then groups.where(title: "Beta")
+  when "not" then groups.not(title: "Beta")
+  when "rewhere" then groups.rewhere(year: 2001)
+  when "having" then groups.having("COUNT(*) > ?", 1)
+  when "order" then groups.order(year: :desc)
+  when "reorder" then groups.reorder(:year)
+  when "reverse_order" then groups.reverse_order
+  when "in_order_of" then groups.in_order_of(:year, [2002, 2001])
+  when "unscope" then groups.unscope(:where)
+  when "limit" then groups.limit(1)
+  when "offset" then groups.offset(1)
+  when "distinct" then groups.distinct
+  when "none" then groups.none
+  when "joins" then groups.joins(:genres)
+  when "left_outer_joins" then groups.left_outer_joins(:critiques)
+  when "left_joins" then groups.left_joins(:critiques)
+  when "merge" then groups.merge(Film.where(title: "Beta"))
+  when "group" then groups.group(:studio_id)
+  else raise ArgumentError, "grouped_chain: no call of #{name}"
+  end
+end
+
+GROUPED = %w[where not rewhere having order reorder reverse_order in_order_of unscope limit offset distinct none joins
+             left_outer_joins left_joins merge group]
 
 # Those that read rows, or find or make one by the relation's conditions.
 READERS = %w[find first last take take! first! last! second second! third third! fourth fourth! fifth fifth!
@@ -63,4 +92,4 @@ OTHERS = %w[find_all__write find_beside__write nth__write found__write! build_gi
             preload_included preloaded to_a each nth_from_last__find first_records__find last_records__find
             in_order__find find_by find_by! build create create! << delete destroy_all destroy_dependent__assoc
             load_record load_one collection_size__rule size empty? exists? any? none? one? many? length member?
-            exclude? blank? present? presence]
+            exclude? blank? present? presence add_records__calc]

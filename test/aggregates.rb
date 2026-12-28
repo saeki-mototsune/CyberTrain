@@ -203,7 +203,7 @@ test "having_sql narrows a grouped reader" do
   assert_equal({ "a" => 2 }, Reading.all.having_sql("COUNT(*) > ?", [1]).count_by(:kind))
   assert_equal({ "a" => 1.5 }, Reading.where("views < ?", 7).having_sql("AVG(value) > ?", [1.0]).average_by(:kind, :value))
   ungrouped = assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").sum_int(:views) }
-  assert_includes ungrouped, "having_sql applies only to the grouped readers"
+  assert_includes ungrouped, "having applies to the calculations of group(...) and to the grouped readers"
   assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").count }
   assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").pluck(:id, :kind) }
   assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").maximum_time(:observed_at) }

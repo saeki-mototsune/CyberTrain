@@ -10,7 +10,7 @@ module Cybertrain
           # The relation's methods that ask without its order.
           UNORDERED = %w[count size empty? exists? any? none? one? many? length include? member? exclude? blank? present? page find_each find_in_batches in_batches delete_all delete_by update_all update_all_sql
                          increment update_counters touch_all].to_set.freeze
-          SUMMARY = /\A(?:count_by|sum_|minimum_|maximum_|average)/
+          SUMMARY = /\A(?:count_by|sum_|minimum|maximum|average)/
           # Those of them that pick the rows of a window by it.
           WRITING = %w[delete_all delete_by update_all update_all_sql increment update_counters touch_all].freeze
           # What is compared only with an order's or a condition's column.

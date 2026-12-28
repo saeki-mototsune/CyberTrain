@@ -111,7 +111,7 @@ test "a relation and what was chained from it share nothing that either changes"
     before = state_of(source)
     CHAINS.each do |second|
       next if JOINING.include?(first) && JOINING.include?(second)
-      next if first == "having_sql" && second == "or"
+      next if first.start_with?("having") && second == "or"
 
       chained(made, second)
       chained(source, second)
@@ -262,6 +262,21 @@ test "an order's values and a having stay with the relation they were given to" 
   years = Film.having_sql("COUNT(*) > ?", [1])
   assert years.having_sql("COUNT(*) > ?", [5]).count_by(:year).empty?
   assert_equal({ "2002" => 2 }, years.count_by(:year))
+end
+
+test "a group, what is chained from it and its relation share nothing" do
+  base = base_film
+  before = state_of(base)
+  groups = base.group(:year)
+  assert_equal before, state_of(base)
+  assert_equal({ 2002 => 2 }, groups.count)
+  GROUPED.each do |name|
+    more = grouped_chain(groups, name)
+    assert !more.equal?(groups), "#{name} answers its receiver"
+    more.having("COUNT(*) > 9").where(id: 0).order(:year).count
+    assert_equal({ 2002 => 2 }, groups.count)
+    assert_equal "#{name}: #{before}", "#{name}: #{state_of(base)}"
+  end
 end
 
 test "a frozen relation is the start of others" do

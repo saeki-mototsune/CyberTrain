@@ -120,6 +120,9 @@ module Cybertrain
     def associated(*names) = (rel = chained__copy; rel.add_presence_joins(names, false); rel)
     def none = (rel = chained__copy; rel.set_none; rel)
     def having_sql(s, b = []) = (rel = chained__copy; rel.set_having_sql(s, b); rel)
+    # `having("COUNT(*) > ?", 1)`, `having(kind: "news")`: conditions on the
+    # groups of the `group` that follows, or came before (GroupedRelation).
+    def having(cond = nil, *binds) = (rel = chained__copy; rel.add_having__calc(cond, binds); rel)
     # The records load these columns and id (issue #358, D122); with a block
     # instead, an Array of the records it is true for.
     def select(*names, &blk)
@@ -194,6 +197,12 @@ module Cybertrain
       @preloaded = records
       mark_records_preloaded
       self
+    end
+
+    # The records of a group's keys (Relation#group_records__calc).
+    def add_records__calc(ids, out)
+      where(id: ids).to_a.each { |rec| out[rec.id] = rec }
+      nil
     end
 
     # A preloaded relation hands out a copy: the Array is a record's cache,
@@ -489,6 +498,11 @@ module Cybertrain
     def in_batches(...) = all.in_batches(...)
     def pluck(...) = all.pluck(...)
     def pick(...) = all.pick(...)
+    def minimum(...) = all.minimum(...)
+    def maximum(...) = all.maximum(...)
+    def calculate(...) = all.calculate(...)
+    def group(...) = all.group(...)
+    def having(...) = all.having(...)
     def minimum_int(...) = all.minimum_int(...)
     def minimum_float(...) = all.minimum_float(...)
     def minimum_time(...) = all.minimum_time(...)

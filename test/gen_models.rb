@@ -2121,7 +2121,7 @@ test "the model class delegates every DELEGATED query method to all, and has cre
   assert_equal %w[where where_like where_between order order_sql reorder in_order_of
                   rewhere invert_where excluding without unscope unscoped merge eager_load references
                   limit offset distinct none select ids find find_by find_by! delete_by find_or_create_by find_or_initialize_by first last count exists? any? none? many? update_all delete_all
-                  destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
+                  destroy_all find_each pluck pick minimum maximum calculate group having minimum_int minimum_float minimum_time maximum_int
                   maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                   maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                   sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload
@@ -4282,6 +4282,7 @@ test "an encrypted column is decrypted by load_row and encrypted by to_row, nil 
     '"body" => Cybertrain::Crypto.encrypt_or_nil(@body),',
     'ENCRYPTED_COLUMNS = ["title", "body"]',
     'def encrypted_column?(name) = name == "title" || name == "body"',
+    "def decrypted_cell__calc(_name, cell) = Cybertrain::Crypto.decrypt_or_nil(Cybertrain::Cast.str_or_nil(cell))",
     # The column type is unchanged: the stored text is a String.
     'when "title" then :string',
     'when "body" then :text'

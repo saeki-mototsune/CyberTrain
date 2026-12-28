@@ -1,0 +1,10 @@
+ok   pluck and pick answer what the attributes hold
+ok   preloaded records are plucked without a query
+ok   sum, minimum, maximum and calculate answer by the column's type
+ok   group answers a Hash by what the columns hold
+ok   a group's values are found by their keys
+ok   a chain method of a group leaves the group and the relation as they were
+ok   none asks no query for the typed readers either
+ok   what is no column, and what has no answer, raises by name
+ok   a grouped relation is no list of records
+9 tests, 267 assertions, 0 failures

@@ -259,6 +259,7 @@ module Cybertrain
     def add_merge__rewrite(other)
       case other
       when Relation then other.give_merge__rewrite(self, @table)
+      when GroupedRelation then raise ArgumentError, "merge takes no grouped relation: merge first, then group"
       else raise ArgumentError, "merge takes a relation, or a Hash of the parts of a query"
       end
       nil

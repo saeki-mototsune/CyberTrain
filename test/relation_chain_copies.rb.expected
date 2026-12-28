@@ -8,6 +8,7 @@ ok   a chain from an association keeps its owner, and the association its condit
 ok   a chain from a preloaded association queries, the association answers from memory
 ok   page and keyset_page narrow the relation itself, and nothing chained before
 ok   an order's values and a having stay with the relation they were given to
+ok   a group, what is chained from it and its relation share nothing
 ok   a frozen relation is the start of others
 ok   a call that raises leaves the relation as it was
-12 tests, 2604 assertions, 0 failures
+13 tests, 2803 assertions, 0 failures

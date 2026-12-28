@@ -165,7 +165,10 @@ require "cybertrain/generator/models_emitter"
 # Relation, typed.rb holds TypedRelation, which every generated Relation
 # includes, and RelationDelegation, which every model class extends
 # (docs/design.md D137).
-relation_source = %w[relation.rb relation/aggregates.rb relation/keyset.rb relation/order.rb relation/rewrite.rb relation/typed.rb relation/finders.rb relation/batches.rb].map { |f| File.read(File.expand_path("../cybertrain/#{f}", __dir__)) }.join("\n")
+relation_source = %w[relation.rb relation/aggregates.rb relation/calculations.rb relation/grouped.rb relation/keyset.rb relation/order.rb relation/rewrite.rb relation/typed.rb relation/finders.rb relation/batches.rb].map do |f|
+  # CalculatedColumn and GroupedRelation, in the same files, are no Relation.
+  File.read(File.expand_path("../cybertrain/#{f}", __dir__)).sub(/^  class (?:CalculatedColumn|GroupedRelation)\n.*?^  end\n/m, "")
+end.join("\n")
 emitter_source = File.read(File.expand_path("../cybertrain/generator/models_emitter.rb", __dir__))
 scope_names = relation_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten
 scope_names.concat(relation_source.scan(/^\s*attr_reader\s+((?::\w+\s*,?\s*)+)/).flatten.join(" ").scan(/:(\w+)/).flatten)
@@ -301,9 +304,10 @@ NAME_HOMES = {
   # PermittedParams' select, update and replace answer itself or a copy, as
   # Hash's do (a Rails controller's permitted parameters are one);
   # test/params_rails.rb compiles them beside Relation's and Model's.
-  # RequestHeaders' select is a Hash's too.
+  # RequestHeaders' select is a Hash's too. GroupedRelation's only raises;
+  # test/relation_calculations.rb compiles it.
   "select" => %w[cybertrain/relation/typed.rb cybertrain/test/system.rb cybertrain/permitted_params.rb
-                 cybertrain/request_headers.rb],
+                 cybertrain/request_headers.rb cybertrain/relation/grouped.rb],
   # cli/templates.rb's is `def self.layout` (the generated layout's text);
   # active_support.rb's, like the other declarations below, is the no-op
   # that lets a concern's never-run `included` block compile

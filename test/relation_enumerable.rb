@@ -177,7 +177,7 @@ FILM_ANSWERS = {
 
 test "each method of relation/records.rb answers what Rails' relation does" do
   source = File.read("cybertrain/relation/records.rb")
-  names = source.scan(/^    def ([^\s(=]+)/).flatten - ["to_a"] + ["count"]
+  names = source.scan(/^    def ([^\s(=]+)/).flatten - ["to_a"] + %w[count sum]
   assert_equal names.sort, FILM_CALLS.keys.sort
   FILM_CALLS.each { |name, call| assert_equal "#{name}: #{FILM_ANSWERS[name]}", "#{name}: #{call.call}" }
 end

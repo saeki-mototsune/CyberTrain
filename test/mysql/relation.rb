@@ -10,9 +10,10 @@ require "cybertrain/model"
 # snapshots concatenated (test/mysql/relation.rb.expected: their `ok` lines
 # as they are, one summary line for all of them), so where, order, limit,
 # the aggregates, pluck and pick answer on MySQL what they answer on SQLite.
-# One test is MySQL's own, last: LIKE is case-sensitive here
-# (utf8mb4_0900_bin; SQLite's LIKE ignores ASCII case), marked
-# "exception: LIKE".
+# MySQL's own come last: LIKE is case-sensitive here (utf8mb4_0900_bin;
+# SQLite's LIKE ignores ASCII case), marked "exception: LIKE", and the
+# calculations of test/relation_calculations.rb where the server's types
+# (SUM's and AVG's DECIMAL, TINYINT(1)) and ONLY_FULL_GROUP_BY matter.
 #
 # What differs from the originals is marked where it is:
 # - the database: both tables are created here by hand-written MySQL DDL
@@ -20,9 +21,8 @@ require "cybertrain/model"
 #   The seeds empty a
 #   table and set AUTO_INCREMENT back to 1 (DDL, outside any transaction)
 #   where SQLite empties sqlite_sequence.
-# - the exceptions (JSON normalisation, LIKE's case sensitivity),
-#   each marked "exception: <name>" where it changes an assertion's
-#   value.
+# - the exception (LIKE's case sensitivity), marked "exception: LIKE" where
+#   it changes an assertion's value.
 #
 # test/relation_where.rb:
 # The fuller query API on Relation and the model class (docs/design.md D43) --
@@ -663,11 +663,9 @@ end
 test "pluck: every column type cast, NULL as nil" do
   seed_readings
   rows = Reading.order("id").pluck(:id, :kind, :value, :price, :flag, :observed_at, :day, :meta, :note, :views)
-  # exception: JSON normalisation (SQLite answers the text as written,
-  # "{\"x\":1}" and "[1,2]").
-  assert_equal [1, "a", 1.0, 9.99, true, T0, D1, "{\"x\": 1}", "first", 3], rows[0]
+  assert_equal [1, "a", 1.0, 9.99, true, T0, D1, { "x" => 1 }, "first", 3], rows[0]
   assert_equal [2, "a", 2.0, 0.5, false, T1, D2, nil, nil, 3], rows[1]
-  assert_equal [3, "b", 1.5, nil, nil, T2, nil, "[1, 2]", "third", 7], rows[2]
+  assert_equal [3, "b", 1.5, nil, nil, T2, nil, [1, 2], "third", 7], rows[2]
   assert rows[0][0].is_a?(Integer)
   assert rows[0][3].is_a?(Float)
   assert rows[0][6].is_a?(Date)
@@ -683,13 +681,12 @@ test "pluck: honours where, limit, offset and String column names" do
   assert_equal 0, Reading.where(kind: "z").pluck(:id, :kind).size
 end
 
-test "pluck: one column or none raises, naming the typed readers" do
+test "pluck: one column is a flat Array, none raises" do
   seed_readings
-  message = assert_raises("ArgumentError") { Reading.pluck(:id) }
-  assert_includes message, "pluck_int"
-  assert_equal "pluck takes two or more columns; use pluck_str, pluck_int, pluck_float or ids for one", message
+  assert_equal [1, 2, 3], Reading.order("id").pluck(:id)
+  assert_equal [T0, T1, T2], Reading.order("id").pluck(:observed_at)
   empty = assert_raises("ArgumentError") { Reading.pluck }
-  assert_includes empty, "two or more columns"
+  assert_equal "pluck: name at least one column", empty
   bad = assert_raises("ArgumentError") { Reading.pluck(:id, "value; DROP TABLE readings") }
   assert_includes bad, "is not a column name"
 end
@@ -712,8 +709,7 @@ test "pick: the first row's cells, nil when nothing matches" do
   rel = Reading.order("id")
   assert_equal [1, "a"], rel.pick(:id, :kind)
   assert_equal 3, rel.pluck(:id, :kind).size
-  message = assert_raises("ArgumentError") { Reading.pick(:id) }
-  assert_includes message, "pluck_int"
+  assert_equal 1, rel.pick(:id)
 end
 
 # ---- test/aggregates.rb ---------------------------------------------------
@@ -787,7 +783,7 @@ test "having_sql narrows a grouped reader" do
   assert_equal({ "a" => 2 }, Reading.all.having_sql("COUNT(*) > ?", [1]).count_by(:kind))
   assert_equal({ "a" => 1.5 }, Reading.where("views < ?", 7).having_sql("AVG(value) > ?", [1.0]).average_by(:kind, :value))
   ungrouped = assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").sum_int(:views) }
-  assert_includes ungrouped, "having_sql applies only to the grouped readers"
+  assert_includes ungrouped, "having applies to the calculations of group(...) and to the grouped readers"
   assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").count }
   assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").pluck(:id, :kind) }
   assert_raises("ArgumentError") { Reading.having_sql("COUNT(*) > 1").maximum_time(:observed_at) }
@@ -854,6 +850,47 @@ test "where_like is case-sensitive, and escapes % _ and \\" do
   assert_equal 1, Event.where_like(:name, "off_now").count
   assert_equal 1, Event.where_like(:name, "\\ A").count
   assert_equal 0, Event.where_like(:name, "\\ a").count
+end
+
+test "sum, minimum and maximum answer by the column, whatever type the server gives them" do
+  seed_readings
+  assert_equal [13, 4.5, 10.49], [Reading.all.sum(:views), Reading.all.sum(:value), Reading.all.sum(:price)]
+  assert Reading.all.sum(:views).is_a?(Integer)
+  assert_equal [0, 0.0, 0.0], [Reading.where(kind: "z").sum(:views), Reading.where(kind: "z").sum(:value), Reading.none.sum(:price)]
+  assert_equal [false, true], [Reading.all.minimum(:flag), Reading.all.maximum(:flag)]
+  assert_equal [D1, T2, 9.99, "b"], [Reading.all.minimum(:day), Reading.all.maximum(:observed_at), Reading.all.maximum(:price),
+                                     Reading.all.maximum(:kind)]
+  # Of SQL text the type is the server's: SUM of integers is a DECIMAL.
+  assert_equal 26.0, Reading.all.sum(Arel.sql("views * 2"))
+  assert Reading.all.sum(Arel.sql("views * 2")).is_a?(Float)
+end
+
+test "group under ONLY_FULL_GROUP_BY, by columns of each type" do
+  seed_readings
+  mode = Cybertrain::DB.with { |c| c.execute("SELECT @@sql_mode AS mode", [], "Mode") }[0]["mode"].to_s
+  assert_includes mode, "ONLY_FULL_GROUP_BY"
+  assert_equal({ "a" => 2, "b" => 1 }, Reading.all.group(:kind).count)
+  assert_equal({ true => 1, false => 1, nil => 1 }, Reading.all.group(:flag).count)
+  assert_equal({ 9.99 => 3, 0.5 => 3, nil => 7 }, Reading.all.group(:price).sum(:views))
+  assert_equal({ D1 => T0, D2 => T1, nil => T2 }, Reading.all.group(:day).maximum(:observed_at))
+  assert_equal({ T0 => 1, T1 => 1, T2 => 1 }, Reading.all.group(:observed_at).count)
+  assert_equal({ ["a", true] => 9.99, ["a", false] => 0.5, ["b", nil] => 0.0 }, Reading.all.group(:kind, :flag).sum(:price))
+  assert_equal({ "a" => 1.5, "b" => 1.5 }, Reading.all.group(:kind).average(:value))
+  assert_equal({ "a" => 3.0, "b" => 7.0 }, Reading.all.group(:kind).average(:views))
+  assert_equal({ 2026 => 3 }, Reading.all.group("YEAR(observed_at)").count)
+  assert_equal({ 0 => 2, 1 => 1 }, Reading.all.group(Arel.sql("views > 5")).count)
+end
+
+test "group with having, order and limit" do
+  seed_readings
+  assert_equal({ "a" => 2 }, Reading.all.group(:kind).having("COUNT(*) > ?", 1).count)
+  assert_equal({ "b" => 1 }, Reading.all.group(:kind).having(kind: "b").count)
+  assert_equal({ "a" => 2 }, Reading.all.group(:kind).having("count_all > 1").count)
+  assert_equal [["b", 7], ["a", 6]], Reading.all.group(:kind).order(sum_views: :desc).sum(:views).to_a
+  assert_equal [["a", 2]], Reading.all.group(:kind).order(count_all: :desc, kind: :asc).limit(1).count.to_a
+  assert_equal [["b", 1]], Reading.where("views > ?", 0).group(:kind).having("COUNT(*) < ?", 9).in_order_of(:kind, %w[b a]).limit(1).count.to_a
+  # The server refuses to order by what no group has one of, as in Rails.
+  assert_includes assert_raises("Cybertrain::DB::Error") { Reading.all.group(:kind).order(:views).count }, "only_full_group_by"
 end
 
 Cybertrain::Test.run!

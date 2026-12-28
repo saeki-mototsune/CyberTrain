@@ -235,7 +235,7 @@ test "what a programmer gets wrong is an ArgumentError" do
   again = "keyset_page: the relation is one page already; call it on a new relation, or on a dup taken before"
   assert_equal again, assert_raises("ArgumentError") { rel.keyset_page(after: 2, per: 2) }
   assert_equal again, assert_raises("ArgumentError") { rel.dup.keyset_page(after: 2, per: 2) }
-  assert_equal "having_sql applies only to the grouped readers (count_by, sum_int_by, average_by, ...)",
+  assert_equal "having applies to the calculations of group(...) and to the grouped readers (count_by, sum_int_by, average_by, ...)",
                assert_raises("ArgumentError") { KeysetRow.all.having_sql("COUNT(*) > 1").keyset_page }
 end
 

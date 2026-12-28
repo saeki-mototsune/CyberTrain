@@ -560,7 +560,7 @@ module Cybertrain
         average sum_float_sql minimum_float_sql maximum_float_sql average_sql sum_int_by sum_float_by
         minimum_int_by minimum_float_by minimum_time_by maximum_int_by maximum_float_by maximum_time_by average_by
         aggregate_expr aggregate_arg grouped_by grouped_cell int_totals float_totals int_cells float_cells
-        time_cells cell_rows refuse_having select_from_sql having_sql
+        time_cells refuse_having select_from_sql having_sql
         add_include includes_names records_preloaded? mark_records_preloaded drop_preloaded preload_association
         set_select select missing_columns record_columns_sql load_record
         load_one preload_included
@@ -615,7 +615,7 @@ module Cybertrain
         check_exact_order check_exact_update sql_names? word_char? plain_order_term? lower_bind upper_bind
         add_eager_joins__rewrite add_excluded__rewrite add_excluding__rewrite add_merge__rewrite add_order_hash__order
         add_order_terms__order add_order_words__order add_orders__order append_order__order cell_sql__pluck
-        cell_type__pluck check_excluded__rewrite clear_order__order common_column__where condition_binds__where
+        check_excluded__rewrite clear_order__order common_column__where condition_binds__where
         drop_joins__rewrite drop_terms__rewrite eager_load excluding give_merge__rewrite
         in_order_of invert_where joined_binds__order merge order_column__order order_joined__order
         order_primary__order order_term__order order_text__order references reorder reverse_order rewhere
@@ -630,7 +630,7 @@ module Cybertrain
         take_part__rewrite where_joins__where name_terms__where joined_names__where
         advance__batch any_row__find batch_cursor__batch batch_records__batch bare__batch? bound__batch
         build_given_id__write each_with_index find_beside__write first_or_create__write map most_ids__batch walk_batches__batch warn_order__batch
-        condition__batch count_cells__sql counted_cell__sql create_or_find__write create_or_find_by
+        condition__batch count_cells__sql create_or_find__write create_or_find_by
         create_or_find_by! destroy destroy_by direction__batch each_record equalities__rewrite find_all__write
         find_in_batches find_or_create_by! find_sole_by first! first_or_create first_or_create! first_or_initialize
         found__write! id__batch ids_in_window__find in_batches insert insert! keep_common__where last!
@@ -645,6 +645,12 @@ module Cybertrain
         second! third! fourth fourth! fifth fifth! forty_two forty_two! second_to_last second_to_last!
         third_to_last third_to_last! one? sum cut__find? nth_from_last__find first_records__find
         last_records__find in_order__find
+        add_having__calc add_records__calc alias__calc attribute__calc? calculate calculated__calc check_includes__calc
+        check_plucked__calc column__calc counts_once__calc? decrypted_cell__calc empty_cells empty_groups__calc
+        function__calc function_column__calc group having group_column__calc group_columns__calc group_records__calc
+        grouped__calc grouped_binds__calc grouped_sql__calc joined_column__calc joined_with__calc knows_columns__calc?
+        loaded_cells__calc maximum minimum named_column__calc names__calc no_rows__calc operation__calc plucked__calc
+        read_cell__calc refuse_column__calc repeated_include__calc sql_column__calc typed_cell
         hash inspect to_s then raise fail
       ]
 

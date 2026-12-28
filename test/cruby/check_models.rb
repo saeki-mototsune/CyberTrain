@@ -146,7 +146,7 @@ end
 
 test "a disable comment above each" do
   { "model-undefined-method" => "Article.recnt", "model-unknown-column" => "Article.where(titel: 1)",
-    "query-unsupported" => "Article.pluck(:title)", "model-unassignable-key" => "Article.new(titel: 1)" }.each do |rule, line|
+    "query-unsupported" => "Article.pluck", "model-unassignable-key" => "Article.new(titel: 1)" }.each do |rule, line|
     text = "class Probe\n  # cybertrain:disable #{rule} -- a test\n  def self.one = #{line}\nend\n"
     assert_equal [rule, []], [rule, CheckApp.of("blog", PROBE => text).findings]
   end
@@ -200,6 +200,9 @@ test "a column or an association the model does not have" do
     ["Article.destroy_by(titel: \"x\")", article, "Article.destroy_by(title: \"x\")"],
     ["Article.create_or_find_by!(titel: \"x\")", article, "Article.create_or_find_by!(title: \"x\")"],
     ["Article.count(:titel)", article, "Article.count(:title)"],
+    ["Article.pluck(:titel)", article, "Article.pluck(:title)"],
+    ["Article.where(id: 1).maximum(:titel)", article, "Article.where(id: 1).maximum(:title)"],
+    ["Article.group(:titel).count", article, "Article.group(:title).count"],
     ["Article.touch_all(:titel)", article, "Article.touch_all(:title)"],
     ["Article.delete_by(titel: \"x\")", article, "Article.delete_by(title: \"x\")"]
   ]
@@ -217,10 +220,8 @@ end
 
 test "a query written as its method refuses it" do
   assert_found "query-unsupported", [
-    ["Article.pluck(:title)", "pluck takes two or more columns", "Article.pluck_str(:title)"],
-    ["Article.pluck(:id)", "pluck takes two or more columns", "Article.ids"],
-    ["Article.where(id: 1).pluck(:cover_byte_size)", "pluck takes two or more columns",
-     "Article.where(id: 1).pluck_int(:cover_byte_size)"],
+    ["Article.pluck", "pluck takes the names of columns"],
+    ["Article.where(id: 1).group", "group takes the names of columns"],
     ["Article.order(\"LENGTH(title) + 1\")", 'order takes `column [ASC|DESC]`, not "LENGTH(title) + 1"',
      "Article.order(Arel.sql(\"LENGTH(title) + 1\"))"],
     ["Article.reorder(:id, \"title; x\")", 'reorder takes `column [ASC|DESC]`, not "title; x"',
@@ -444,6 +445,12 @@ test "silent: queries in every form they may have" do
     "Article.where(id: 1).touch_all(:created_at, time: Time.now)", "Article.destroy(1)", "Article.delete([1, 2])",
     "Article.update(1, title: \"x\").title", "Article.insert({ title: \"x\" })", "Article.upsert({ title: \"x\" }, unique_by: :title)",
     "Article.sanitize_sql_like(\"x\")", "Article.first.with_lock { 1 }",
+    "Article.pluck(:id).map { |id| id + 1 }", "Article.order(:id).pick(:title)", "Article.sum(:cover_byte_size)",
+    "Article.where(id: 1).minimum(:created_at)", "Article.calculate(:maximum, :id)", "Article.calculate(:count, :all)",
+    "Article.group(:title).count", "Article.group(:title, :id).having(\"COUNT(*) > ?\", 0).order(count_all: :desc).limit(3).maximum(:id)",
+    "Article.having(\"COUNT(*) > 0\").group(\"title\").sum(:cover_byte_size)", "Comment.group(:article).count",
+    "Comment.joins(:article).pluck(:title, \"articles.id\")", "Comment.joins(:article).group(articles: :title).count",
+    "Article.pluck(\"LOWER(title)\", Arel.sql(\"id + 1\"))", "Article.all.sum { |one| one.title.size }",
     "Article.where(title: %w[a b]).ids", "Article.all.first.comments.where(body: \"x\").count"
   ]
 end

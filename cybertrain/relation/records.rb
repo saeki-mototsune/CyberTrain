@@ -66,15 +66,6 @@ module Cybertrain
 
     def reduce(*first, &blk) = inject(*first, &blk)
 
-    # `sum { |post| post.views }`, in Ruby.
-    def sum(first = 0, &blk)
-      if blk.nil?
-        raise ArgumentError, "sum takes a block; the sum of a column in SQL is sum_int(:views) or sum_float(:price)"
-      end
-
-      to_a.map(&blk).sum(first)
-    end
-
     # ActiveSupport's: a Hash of the records by what the block says of each,
     # the last one where two agree.
     def index_by(&blk)

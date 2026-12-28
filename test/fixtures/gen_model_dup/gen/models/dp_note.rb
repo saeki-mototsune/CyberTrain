@@ -30,6 +30,7 @@ class DpNoteRelation < Cybertrain::Relation
 
   def locking_column__lock = "lock_version"
   def encrypted_column?(name) = name == "secret"
+  def decrypted_cell__calc(_name, cell) = Cybertrain::Crypto.decrypt_or_nil(Cybertrain::Cast.str_or_nil(cell))
 
   def self.check_include_path(path)
     rest = Cybertrain::Relation.path_rest(path)
@@ -1399,6 +1400,7 @@ class DpCardRelation < Cybertrain::Relation
 
   def locking_column__lock = "lock_version"
   def encrypted_column?(name) = name == "secret"
+  def decrypted_cell__calc(_name, cell) = Cybertrain::Crypto.decrypt_or_nil(Cybertrain::Cast.str_or_nil(cell))
 
   def self.check_include_path(path)
     rest = Cybertrain::Relation.path_rest(path)

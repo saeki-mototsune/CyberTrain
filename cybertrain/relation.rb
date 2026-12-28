@@ -16,9 +16,9 @@ module Cybertrain
   # the chainable query methods (`where`, `not`, `where_sql`, `where_like`,
   # `where_between`, `or`, `rewhere`, `invert_where`, `excluding`, `merge`,
   # `unscope`, `order`, `order_sql`, `reorder`, `reverse_order`,
-  # `in_order_of`, `limit`, `offset`, `distinct`, `none`, `having_sql`,
-  # `includes`, `preload`, `eager_load`), `dup`, `unscoped`, and the
-  # methods that return records (`to_a`, `each`, `first`, `last`, `take`,
+  # `in_order_of`, `limit`, `offset`, `distinct`, `none`, `having`,
+  # `having_sql`, `includes`, `preload`, `eager_load`), `dup`, `unscoped`,
+  # and the methods that return records (`to_a`, `each`, `first`, `last`, `take`,
   # `sole`, `find`, `find_by`, `find_by!`, `find_or_create_by`,
   # `create_or_find_by`, `first_or_create`, `destroy_all`, `destroy_by`,
   # `find_each`, `in_batches`, `size`, `empty?`, and `preloaded`, which a
@@ -883,6 +883,7 @@ module Cybertrain
         inner = value.subquery_sql__where(@table)
         Relation.append_binds(@binds, value.subquery_binds__where)
         "#{column} IN (#{inner})"
+      when GroupedRelation then GroupedRelation.refuse_value__calc(name)
       when SqlLiteral
         raise ArgumentError, "where: #{name} takes a value, not Arel.sql; write where(Arel.sql(\"...\"))"
       when Model
@@ -917,6 +918,7 @@ module Cybertrain
         when Range then raise ArgumentError, "where: #{name} takes no Array of Ranges; join them with or"
         when Relation
           raise ArgumentError, "where: #{name} takes no Relation inside an Array; give it by itself"
+        when GroupedRelation then GroupedRelation.refuse_value__calc(name)
         when Array then raise ArgumentError, "where: #{name} takes no Array inside an Array"
         when Hash then raise ArgumentError, "where: #{name} takes no Hash inside an Array"
         when SqlLiteral then raise ArgumentError, "where: #{name} takes no Arel.sql inside an Array"
@@ -1029,7 +1031,7 @@ module Cybertrain
     # conditions matches every row, so the result has none. A `none` side
     # contributes its `1 = 0`.
     def merge_or(other)
-      raise ArgumentError, "or: a relation with having_sql cannot be combined" if @having != ""
+      raise ArgumentError, "or: a relation with having cannot be combined" if @having != ""
       unless relation_shape == other.relation_shape
         raise ArgumentError, "or: the relations differ in order, limit, offset or distinct"
       end
@@ -1216,10 +1218,8 @@ module Cybertrain
       nil
     end
 
-    # The relation matches no row: what reads records, count, exists?,
-    # update_all and delete_all answer without a statement; what reads
-    # columns (ids, pluck, the aggregates) runs its own with `1 = 0` in the
-    # WHERE.
+    # The relation matches no row: every reader, update_all and delete_all
+    # answer without a statement; a subquery of it has `1 = 0` in its WHERE.
     def set_none
       @none = true
       nil
@@ -1646,8 +1646,12 @@ module Cybertrain
 
     # count of a column. eager_load counts the different values, as Rails.
     def count_cells__sql(column)
-      cell = counted_cell__sql(column)
-      word = @distinct || @rows_joined ? "DISTINCT " : ""
+      given = column__calc("count", column)
+      cell = given.sql__calc
+      once = @distinct || counts_once__calc?(true)
+      # Two payloads of one value differ.
+      given.check__calc("distinct.count") if once
+      word = once ? "DISTINCT " : ""
       if windowed?
         # The order says which rows the window has.
         inner = select_sql("#{word if @rows_joined && !@distinct}#{cell} AS cybertrain_cell", @order, @limit, @offset)
@@ -1660,30 +1664,6 @@ module Cybertrain
         found = Relation.select_rows(sql, @binds, statement_name__sql("Count"))
       end
       Cast.int(found[0]["n"])
-    end
-
-    # The SQL of what count is given: a column, `"table.column"` or
-    # Arel.sql.
-    def counted_cell__sql(column)
-      case column
-      when SqlLiteral
-        check_exact_sql("count", column.text__literal)
-        return column.text__literal
-      when Symbol, String then nil
-      else raise ArgumentError, "count takes the name of a column"
-      end
-      name = Key.string_of(column)
-      dot = name.index(".")
-      table = dot.nil? ? @table : name[0, dot].to_s
-      cell = dot.nil? ? name : name[dot + 1, name.size].to_s
-      unless Ident.column?(table) && Ident.column?(cell)
-        raise ArgumentError, "count: #{name.inspect} is not a column name (mark SQL as such: count(Arel.sql(\"...\")))"
-      end
-      return "#{Relation.quote_ident(table)}.#{Relation.quote_ident(cell)}" unless table == @table
-
-      # Two payloads of one value differ.
-      check_not_encrypted("distinct.count", cell) if @distinct || @rows_joined
-      OWN + Relation.quote_ident(cell)
     end
 
     # Whether the relation matches any row (a `SELECT 1 ... LIMIT 1`).
@@ -1860,14 +1840,13 @@ module Cybertrain
     end
 
     # --- LIKE, pluck, aggregates and increment (issue #74) ------------------
-    # Typed one-column reads: Spinel needs one return type per method, so
-    # pluck and sum come in flavours (pluck_str, pluck_int, pluck_float,
-    # sum_int, sum_float, minimum_int, minimum_time, ...) instead of Rails'
-    # polymorphic sum/minimum; pluck of two or more columns casts each cell
-    # by its column's type. Each
-    # honours the relation's where, order (pluck), limit and offset. Column
-    # names go through Ident.column? and are quoted; the *_sql variants take
-    # the developer's SQL text, which must never see request data.
+    # Typed one-column reads (pluck_str, pluck_int, pluck_float, sum_int,
+    # sum_float, minimum_int, minimum_time, ...), each with one return type,
+    # beside Rails' pluck, sum and minimum, whose values are of whatever type
+    # the column has (relation/calculations.rb). Each honours the relation's
+    # where, order (pluck), limit and offset. Column names go through
+    # Ident.column? and are quoted; the *_sql variants take the developer's
+    # SQL text, which must never see request data.
 
     # A column name for the methods below: checked (a programmer error, an
     # ArgumentError, otherwise) and backtick-quoted.
@@ -2178,6 +2157,8 @@ module Cybertrain
     # @return [Array<Integer>]
     # @api public
     def ids
+      return Array.new(0) { 0 } if @none
+
       id = OWN + Relation.quote_ident("id")
       columns = "#{id} AS v"
       sql = select_sql(columns, order_or_id, @limit, @offset)
@@ -2254,7 +2235,8 @@ module Cybertrain
     def refuse_having
       return nil if @having == ""
 
-      raise ArgumentError, "having_sql applies only to the grouped readers (count_by, sum_int_by, average_by, ...)"
+      raise ArgumentError, "having applies to the calculations of group(...) and to the grouped readers " \
+                           "(count_by, sum_int_by, average_by, ...)"
     end
 
     def select_from_sql(columns, order, limit, offset, always = false)
@@ -2294,6 +2276,8 @@ end
 
 require "cybertrain/relation/sql_binds"
 require "cybertrain/relation/aggregates"
+require "cybertrain/relation/calculations"
+require "cybertrain/relation/grouped"
 require "cybertrain/relation/keyset"
 require "cybertrain/relation/order"
 require "cybertrain/relation/rewrite"

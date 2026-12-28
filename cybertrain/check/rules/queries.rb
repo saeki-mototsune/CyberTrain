@@ -58,7 +58,7 @@ module Cybertrain
             keys(name)
             Types::Framework.columns(name, @on, @given.positional.size).each do |at|
               node = @given.positional[at]
-              column(node) unless name == "count" && Classes.literal(node) == "all"
+              column(node) unless %w[count calculate].include?(name) && Classes.literal(node) == "all"
             end
             @given.positional.each { |node| order_term(node) } if ORDERS.include?(name)
             associations(name) if ASSOCIATIONS.key?(name)
@@ -80,13 +80,13 @@ module Cybertrain
           CREATING = %w[create_or_find_by create_or_find_by!].freeze
           # Those that compare an encrypted column, or write one.
           ENCRYPTED = (COMPARING - CREATING + %w[where_like where_between in_order_of increment update_all
-                                                 update_counters]).freeze
-          JSON = (COMPARING - CREATING + %w[where_between in_order_of]).freeze
+                                                 update_counters sum minimum maximum group]).freeze
+          JSON = (COMPARING - CREATING + %w[where_between in_order_of sum minimum maximum group]).freeze
+          # Those that also take a column of a joined table by its bare name.
+          CALCULATING = %w[pluck pick sum minimum maximum calculate count group].freeze
           ORDERS = %w[order reorder].freeze
           # Those that read an exact_decimal column's cells as numbers.
           INEXACT = /\A(?:where_like|(?:pluck|sum|minimum|maximum)_(?:int|float|time)(?:_by)?|average(?:_by)?)\z/
-          PLUCKS = { string: "pluck_str", text: "pluck_str", integer: "pluck_int", bigint: "pluck_int",
-                     float: "pluck_float", decimal: "pluck_float" }.freeze
 
           def span(place) = @use.source.span(place)
 
@@ -235,8 +235,25 @@ module Cybertrain
             real = @models.unaliased(@model, name)
             return refused_column(node, real) if known?(real, columns.keys)
             return association_key(node, name, value) if value && @models.association(@model, name)
+            return @findings.leave_unjudged if CALCULATING.include?(@use.name) && elsewhere?(name)
 
             missing(node, name, @models.column_names(@model), "#{@model} has no column \"#{name}\"", value)
+          end
+
+          # Whether a calculation may find the name in a joined table, or takes
+          # it as an association's: group(:author).
+          def elsewhere?(name)
+            return true if @use.name == "group" && @models.association(@model, name)&.kind == :belongs_to
+
+            node = @use.node.receiver
+            while node.is_a?(Prism::CallNode)
+              name = node.name.to_s
+              return true if JOINING.include?(name) || name == "eager_load" || @models.scope?(@model, name)
+
+              node = node.receiver
+            end
+            # An association or a variable may have joined one.
+            !node.nil? && !node.is_a?(Prism::ConstantReadNode)
           end
 
           def missing(node, name, names, message, value)
@@ -418,7 +435,7 @@ module Cybertrain
 
           def forms(name)
             case name
-            when "pluck", "pick" then few_columns(name)
+            when "pluck", "pick", "group" then no_column(name)
             when "where", "having_sql" then condition(name)
             when "select" then empty_select
             when "find" then empty_find
@@ -484,29 +501,10 @@ module Cybertrain
             !names.nil? && names.all? { |name| columns.key?(name) }
           end
 
-          def few_columns(name)
-            given = @given.positional
-            return if given.size > 1
+          def no_column(name)
+            return if @given.positional.any?
 
-            column = given.first && Classes.literal(given.first)
-            rename = name == "pluck" && pluck(column)
-            fixes = []
-            if rename == "ids" && @use.node.closing_loc
-              from = span(@use.node.message_loc).from
-              fixes << Fix.replace("use ids", Span.new(@use.source.file, from, span(@use.node.closing_loc).to), "ids")
-            elsif rename
-              fixes << Fix.replace("use #{rename}", span(@use.node.message_loc), rename)
-            end
-            fixes << Fix.hint("use pluck_str, pluck_int, pluck_float or ids for one column") if fixes.empty?
-            unsupported(@use.node.message_loc, "#{name} takes two or more columns", fixes)
-          end
-
-          def pluck(column)
-            return nil if column.nil?
-            return "ids" if column == "id"
-            return "pluck_str" if @models.table(@model).enums.any? { |enum| enum.enum_attr == column }
-
-            PLUCKS[columns[column]]
+            unsupported(@use.node.message_loc, "#{name} takes the names of columns", [Fix.hint("name at least one")])
           end
 
           def condition(name)
