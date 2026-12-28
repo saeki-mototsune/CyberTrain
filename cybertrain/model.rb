@@ -2698,14 +2698,16 @@ module Cybertrain
       json_with(Model.json_names(only), Model.json_names(except), Model.json_names(methods), include)
     end
 
-    # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`;
-    # takes {#as_json}'s options, by name. A record inside a Hash or an
+    # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`
+    # (`render json: @article` raises, as inside another value); takes
+    # {#as_json}'s options, by name. A record inside a Hash or an
     # Array goes in as its as_json: `{ article: @article.as_json }.to_json`.
     # @param state [nil] what Ruby's json gives to a record it finds inside
     #   another value, which raises
     # @return [String]
-    # @raise [ArgumentError] for a record inside another value, for the
-    #   options in a Hash of their own, and for one {#as_json} does not have
+    # @raise [ArgumentError] for a record inside another value or given to
+    #   `render json:`, for the options in a Hash of their own, and for one
+    #   {#as_json} does not have
     # @api public
     def to_json(state = nil, **options)
       Model.check_json_options(state, options)
@@ -2725,9 +2727,9 @@ module Cybertrain
         raise ArgumentError, "to_json takes its options by name, without the braces: to_json(only: [:id])"
       end
       unless state.nil?
-        raise ArgumentError, "to_json: a record or a relation inside another value does not get the options, so it " \
-                             "could show a column that except: names; give its as_json: { posts: posts.as_json }" \
-                             ".to_json, posts.as_json(except: [:token]).to_json"
+        raise ArgumentError, "to_json: a record or a relation inside another value, or given to `render json:`, does " \
+                             "not get the options, so it could show a column that except: names; give its as_json: " \
+                             "render json: post.as_json(except: [:token]), { posts: posts.as_json }.to_json"
       end
 
       options.each_key do |name|
