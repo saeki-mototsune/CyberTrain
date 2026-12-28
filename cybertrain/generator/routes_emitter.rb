@@ -15,6 +15,9 @@ module Cybertrain
         out << "\n"
         out << "module Gen\n"
         out << "  module Routes\n"
+        drawn = named.select { |s| s.drawn_path? }
+        drawn.each { |s| out << "    PATH_#{s.helper_name} = #{s.drawn_path_source}\n" }
+        out << "\n" unless drawn.empty?
         out << "    def self.build(router)\n"
         specs.each do |s|
           # The format argument only when false (Router#add defaults to true).
@@ -30,6 +33,10 @@ module Cybertrain
           tool = s.agent_tool.empty? ? "" : ".agent_tool = #{quote(s.agent_tool)}"
           out << "      router.add_action(\"#{s.verb}\", #{quote(s.pattern)}, \"#{s.name}\"#{takes}) { |ctx| #{handler} }" \
                  "#{s.constraint_source}#{format}#{s.defaults_source}#{check}#{tool}\n"
+        end
+        drawn_actions(specs).each do |s|
+          out << "      Cybertrain::Gen.drawn_route__routes(#{quote("#{s.controller}##{s.action}")}, #{quote(s.pattern)}, " \
+                 "#{s.drawn_path_source})\n"
         end
         action_keys(specs).each do |pair|
           out << "      Cybertrain::Gen.action_route__routes(#{quote(pair[0])}, #{quote(pair[1])})\n"
@@ -69,7 +76,10 @@ module Cybertrain
         named = Array.new(0) { RouteSpec.new("", "", "", "", "") }
         specs.each do |s|
           s.helper_names.each do |name|
-            named << RouteSpec.new(s.verb, s.pattern, s.controller, s.action, name, "", s.helper_args.join(","))
+            copy = RouteSpec.new(s.verb, s.pattern, s.controller, s.action, name, "", s.helper_args.join(","))
+            copy.constraint_source = s.constraint_source
+            copy.defaults_source = s.defaults_source
+            named << copy
           end
         end
         named
@@ -97,6 +107,7 @@ module Cybertrain
           args = []
           arg_names(s).each_with_index { |_, i| args << "args[#{i}]" }
           path = "Cybertrain::Gen.with_options(#{path_expr(s.pattern, args)}, options)"
+          path = "PATH_#{s.helper_name}.path(args, options)" if s.drawn_path?
           out << "      when \"#{s.helper_name}_path\" then #{path}\n"
           out << "      when \"#{s.helper_name}_url\" then " \
                  "Cybertrain::Gen.full_url__routes(Cybertrain.url_root, #{path}, options)\n"
@@ -116,12 +127,24 @@ module Cybertrain
       def self.action_keys(specs)
         pairs = Array.new(0) { ["", ""] }
         specs.each do |s|
-          next unless s.redirect_location.empty?
+          next if !s.redirect_location.empty? || s.drawn_path?
 
           pair = ["#{s.controller}##{s.action}", s.pattern]
           pairs << pair unless pairs.include?(pair)
         end
         pairs
+      end
+
+      # Those of them that a DrawnPath writes, once for each action.
+      def self.drawn_actions(specs)
+        out = Array.new(0) { RouteSpec.new("", "", "", "", "") }
+        specs.each do |s|
+          next if !s.redirect_location.empty? || !s.drawn_path?
+          next if out.any? { |o| o.pattern == s.pattern && o.controller == s.controller && o.action == s.action }
+
+          out << s
+        end
+        out
       end
 
       # config/routes.rb's `direct` helpers as [name, url] pairs (D155); a
@@ -196,12 +219,31 @@ module Cybertrain
         opts = "_#{opts}" while names.include?(opts)
         params = "(#{(names + ["#{opts} = {}"]).join(", ")})"
         call = "(#{(names + [opts]).join(", ")})"
+        return drawn_helpers_source(spec, names, opts) if spec.drawn_path?
+
         out << "    def #{spec.helper_name}_path#{params}\n"
         out << "      Cybertrain::Gen.with_options(#{path_expr(spec.pattern, names)}, #{opts})\n"
         out << "    end\n"
         out << "\n"
         out << "    def #{spec.helper_name}_url#{params}\n"
         out << "      Cybertrain::Gen.full_url__routes(url_base__routes, #{spec.helper_name}_path#{call}, #{opts})\n"
+        out << "    end\n"
+        out
+      end
+
+      # The same for a DrawnPath's, whose arguments may be missing or be the
+      # options.
+      def self.drawn_helpers_source(spec, names, opts)
+        list = "[#{names.join(", ")}]"
+        params = "(#{(names.map { |name| "#{name} = nil" } + ["#{opts} = {}"]).join(", ")})"
+        out = +""
+        out << "    def #{spec.helper_name}_path#{params}\n"
+        out << "      ::Gen::Routes::PATH_#{spec.helper_name}.path(#{list}, #{opts})\n"
+        out << "    end\n"
+        out << "\n"
+        out << "    def #{spec.helper_name}_url#{params}\n"
+        out << "      Cybertrain::Gen.full_url__routes(url_base__routes, #{spec.helper_name}_path(#{(names + [opts]).join(", ")}), " \
+               "Cybertrain::Gen.options_among__routes(#{list}, #{opts}))\n"
         out << "    end\n"
         out
       end
@@ -228,7 +270,7 @@ module Cybertrain
             body << "\#{Cybertrain::Gen.glob_segment(#{args[i]})}"
             i += 1
           else
-            body << escape(seg)
+            body << escape(Cybertrain::RoutePattern.escape_text(seg))
           end
         end
         body = +"/" if body.empty?

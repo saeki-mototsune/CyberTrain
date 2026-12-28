@@ -6,6 +6,7 @@ require "cybertrain/request_format"
 require "cybertrain/http/multipart"
 require "cybertrain/http/json_body"
 require "cybertrain/request_host"
+require "cybertrain/route_pattern"
 
 module Cybertrain
   # One routing table entry: "GET /posts/:id/edit" plus a name for path
@@ -35,7 +36,12 @@ module Cybertrain
 
     def initialize(verb, pattern, name, handler, takes_format = true)
       @verb = verb.upcase
-      @segments = pattern.split("/").reject(&:empty?)
+      @drawn = RoutePattern.new(RoutePattern.tidy(pattern))
+      # Matched part by part, unless a part mixes text and segments, may be
+      # missing or has a constraint: then the path is matched as one text,
+      # by the Regexp Rails would make.
+      @by_text = !@drawn.by_parts?
+      @segments = @by_text ? Array.new(0) { "" } : @drawn.parts
       @name = name
       @handler = handler
       @takes_format = takes_format
@@ -47,6 +53,13 @@ module Cybertrain
       @segments.each_with_index { |seg, i| @glob = i if seg.start_with?("*") }
       @constraint_names = Array.new(0) { "" }
       @constraint_patterns = Array.new(0) { /x/ }
+      # What the Regexp asks of the constrained segments, and which others
+      # are asked of their values alone (Router users' own, not anchored).
+      @asked_names = Array.new(0) { "" }
+      @asked_sources = Array.new(0) { "" }
+      @text_pattern = /x/
+      # The segment each of its groups is of, "" for one within a constraint.
+      @group_names = Array.new(0) { "" }
       @checks_request = false
       @request_check = ->(ctx) { !ctx.nil? }
       # `format: "html"`: the extensions the route takes, any unless
@@ -58,6 +71,7 @@ module Cybertrain
       @default_names = Array.new(0) { "" }
       @default_values = Array.new(0) { "" }
       @default_kept = Array.new(0) { false }
+      compile_text if @by_text
     end
 
     # `format: "html"`, `format: /html|json/`: the route takes an extension
@@ -65,6 +79,7 @@ module Cybertrain
     def take_formats(pattern)
       @some_formats = true
       @format_pattern = pattern
+      compile_text if @by_text
       self
     end
 
@@ -113,11 +128,56 @@ module Cybertrain
     end
 
     # `constraints: { id: /\d+/ }`: the capture of `name` must match
-    # pattern (gen anchors it). Answers self.
+    # pattern (gen anchors it). Answers self. As in Rails the pattern says
+    # what the segment is: one that takes a "." takes all of `example.com`,
+    # and the extension is what it leaves.
     def constrain(name, pattern)
-      @constraint_names << name
-      @constraint_patterns << pattern
+      src = pattern.source
+      if src.start_with?("\\A(?:") && src.end_with?(")\\z") && @drawn.name?(name)
+        @asked_names << name
+        @asked_sources << Route.group_source(src[5, src.size - 8].to_s, pattern.options)
+      else
+        @constraint_names << name
+        @constraint_patterns << pattern
+      end
+      @by_text = true
+      compile_text
       self
+    end
+
+    # The source of a Regexp as a part of another's.
+    def self.group_source(src, options)
+      flags = +""
+      flags << "i" if (options & 1) != 0
+      flags << "x" if (options & 2) != 0
+      flags << "m" if (options & 4) != 0
+      # An x pattern may end in a comment.
+      "(?#{flags}:#{src}#{(options & 2) == 0 ? "" : "\n"})"
+    end
+
+    # Makes the Regexp a path is matched with as one text.
+    def compile_text
+      extension = @takes_format ? RoutePattern::EXTENSION : ""
+      if @some_formats
+        src = @format_pattern.source
+        src = src[5, src.size - 8].to_s if src.start_with?("\\A(?:") && src.end_with?(")\\z")
+        extension = Route.group_source(src, @format_pattern.options)
+      end
+      @text_pattern = Regexp.new(@drawn.regexp_source(@asked_names, @asked_sources, extension))
+      @group_names = Array.new(0) { "" }
+      @drawn.kinds.each_with_index do |kind, i|
+        next unless kind == RoutePattern::SEGMENT || kind == RoutePattern::GLOB
+
+        name = @drawn.texts[i]
+        @group_names << name
+        at = @asked_names.index(name)
+        next if at.nil?
+
+        found = Regexp.new("#{@asked_sources[at]}|").match("")
+        inner = found.nil? ? 0 : found.size - 1
+        inner.times { @group_names << "" }
+      end
+      nil
     end
 
     # A check of the request (subdomain, host, a constraint object's
@@ -140,7 +200,7 @@ module Cybertrain
     # format suffix; "/" for the root.
     # @return [String]
     def path_pattern
-      "/#{@segments.join("/")}"
+      @drawn.pattern_text
     end
 
     # Whether a GET of path_pattern, as it is, reaches this route: no
@@ -149,7 +209,55 @@ module Cybertrain
     def linkable?
       return false if @verb != "GET" || @checks_request
 
-      @segments.none? { |seg| seg.start_with?(":") || seg.start_with?("*") }
+      @drawn.literal?
+    end
+
+    def takes_verb?(verb)
+      verb == @verb || @verb == "ANY" || (verb == "HEAD" && @verb == "GET")
+    end
+
+    # The path as one text, for {#text_match}.
+    def self.text_of(path_segments)
+      return "/" if path_segments.empty?
+
+      out = +""
+      path_segments.each do |given|
+        out << "/" << (given.include?("/") ? given.gsub("/", RoutePattern::INNER_SLASH) : given)
+      end
+      "#{out}"
+    end
+
+    # Whether the route needs {.text_of} the path.
+    def by_text? = @by_text
+
+    # The captures of a path given as one text, nil when it is another's.
+    def text_match(text)
+      found = @text_pattern.match(text)
+      return nil if found.nil?
+
+      captured = {}
+      i = 0
+      while i < @group_names.size
+        name = @group_names[i]
+        value = name.empty? ? nil : found[i + 1]
+        unless value.nil?
+          value = value.gsub(RoutePattern::INNER_SLASH, "/") if value.include?(RoutePattern::INNER_SLASH)
+          captured[name] = value
+        end
+        i += 1
+      end
+      constraints_met?(captured) ? captured : nil
+    end
+
+    # The extension {#text_match} split off.
+    def text_extension(text)
+      found = @text_pattern.match(text)
+      return "" if found.nil?
+
+      at = @group_names.index("format")
+      value = at.nil? ? nil : found[at + 1]
+      value = found[@group_names.size + 1] if value.nil? && @takes_format && text != "/"
+      value.nil? ? "" : value
     end
 
     # The captured ":name" segments when verb and path match, nil otherwise.
@@ -163,7 +271,8 @@ module Cybertrain
     # never captures a "." (Rails' `[^/.?]+`): `/posts/3.json.bak` and
     # `/posts/.json` do not match `/posts/:id`.
     def match(verb, path_segments)
-      return nil unless verb == @verb || (verb == "HEAD" && @verb == "GET")
+      return nil unless takes_verb?(verb)
+      return text_match(Route.text_of(path_segments)) if @by_text
       return glob_match(path_segments) if @glob >= 0
       return nil unless path_segments.size == @segments.size
 
@@ -190,7 +299,7 @@ module Cybertrain
           return nil
         end
       end
-      constraints_met?(captured) ? captured : nil
+      captured
     end
 
     # Whether an agent's call may take this route: it has a tool, and the
@@ -203,7 +312,7 @@ module Cybertrain
       call.agent_tool.empty? || call.agent_tool == @agent_tool
     end
 
-    # Whether each constrained capture matches its pattern.
+    # Whether the captures with a constraint of their own meet it.
     def constraints_met?(captured)
       i = 0
       while i < @constraint_names.size
@@ -260,7 +369,7 @@ module Cybertrain
         end
         i += 1
       end
-      constraints_met?(captured) ? captured : nil
+      captured
     end
 
     # The extension the last of path_segments carries for this route ("json"
@@ -268,6 +377,7 @@ module Cybertrain
     # false`. A function of the segments, not state left by #match: a
     # Route is shared by every request thread.
     def matched_extension(path_segments)
+      return text_extension(Route.text_of(path_segments)) if @by_text
       return "" unless @takes_format && !path_segments.empty?
 
       given = path_segments[path_segments.size - 1]
@@ -372,8 +482,17 @@ module Cybertrain
     def matched_route(ctx)
       request = ctx.request
       segments = request.path_segments
+      verb = request.method
+      text = ""
       @routes.each do |route|
-        captured = route.match(request.method, segments)
+        if route.by_text?
+          next unless route.takes_verb?(verb)
+
+          text = Route.text_of(segments) if text.empty?
+          captured = route.text_match(text)
+        else
+          captured = route.match(verb, segments)
+        end
         next if captured.nil?
         next unless route.request_allowed?(ctx)
 

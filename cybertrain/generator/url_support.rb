@@ -1,6 +1,7 @@
 require "cybertrain/cast"
 require "cybertrain/key"
 require "cybertrain/router"
+require "cybertrain/generator/drawn_path"
 
 # Runtime support for the URL helpers in a generated gen/routes.rb (which
 # requires this file). It is not part of the generator program itself.
@@ -88,6 +89,16 @@ module Cybertrain
     @action_routes = { "" => "" }
     @action_routes.delete("")
 
+    # The paths among them that a {DrawnPath} writes, by pattern.
+    @drawn_paths = { "" => DrawnPath.new("/", "#") }
+    @drawn_paths.delete("")
+
+    # `path` is what writes a pattern that is more than whole segments.
+    def self.drawn_route__routes(key, pattern, path)
+      @drawn_paths[pattern] = path
+      Gen.action_route__routes(key, pattern)
+    end
+
     def self.action_route__routes(key, pattern)
       known = @action_routes[key]
       if known.nil?
@@ -127,6 +138,15 @@ module Cybertrain
       best = ""
       most = -1
       patterns.each do |pattern|
+        drawn = @drawn_paths[pattern]
+        unless drawn.nil?
+          met = drawn.names_met(rest, recall)
+          next if met.nil? || met.size <= most
+
+          best = pattern
+          most = met.size
+          next
+        end
         names = Gen.segment_names(pattern)
         next if names.size <= most
         next unless names.all? { |name| rest.key?(name) ? !rest[name].nil? : recall.key?(name) }
@@ -138,7 +158,9 @@ module Cybertrain
       taken = Gen.segment_names(best)
       taken << "action" << "controller" << "only_path"
       taken << skipped unless skipped.empty?
-      Gen.path_with__routes(Gen.filled_pattern(best, rest, recall), options, taken, true)
+      drawn = @drawn_paths[best]
+      path = drawn.nil? ? Gen.filled_pattern(best, rest, recall) : drawn.fill(rest, recall)
+      Gen.path_with__routes(path, options, taken, true)
     end
 
     # Whether Rails keeps `name` for the address and what goes around it.
@@ -154,7 +176,7 @@ module Cybertrain
 
         out << "/"
         unless part.start_with?(":") || part.start_with?("*")
-          out << part
+          out << RoutePattern.escape_text(part)
           next
         end
         name = part[1, part.size].to_s
@@ -178,11 +200,7 @@ module Cybertrain
     end
 
     def self.segment_names(pattern)
-      names = Array.new(0) { "" }
-      pattern.split("/").each do |part|
-        names << part[1, part.size].to_s if part.start_with?(":") || part.start_with?("*")
-      end
-      names
+      RoutePattern.new(pattern).names
     end
 
     # `controller: "comments"` from Admin::PostsController is

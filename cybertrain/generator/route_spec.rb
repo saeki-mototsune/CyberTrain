@@ -1,4 +1,5 @@
 require "cybertrain/generator/inflector"
+require "cybertrain/route_pattern"
 
 module Cybertrain
   module Gen
@@ -59,6 +60,19 @@ module Cybertrain
         @wished_name = ""
         @name_yields = false
         @taken_name = ""
+      end
+
+      # Whether its helpers are written by a DrawnPath: a path that is more
+      # than text and whole segments, or a segment with a default.
+      def drawn_path?
+        drawn = RoutePattern.new(@pattern)
+        !drawn.by_parts? || drawn.names.any? { |name| @defaults_source.include?("_param(#{name.inspect}") }
+      end
+
+      # The DrawnPath, as gen/routes.rb makes it.
+      def drawn_path_source
+        "Cybertrain::Gen::DrawnPath.new(#{@pattern.inspect}, #{"#{@controller}##{@action}".inspect})" \
+          "#{@constraint_source}#{@defaults_source}"
       end
 
       # The controller method that implements the action.
