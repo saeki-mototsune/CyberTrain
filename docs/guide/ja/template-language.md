@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 3c1248528e9c9348a8f8627e6b8e1366a936a5818f59d24ede0604270bcf5d08
+source_sha256: fa8c4aa3db2412a8ed1de67df9210d9b7c0b4cdd903ddfdc59f0de09cbdcdc60
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -239,7 +239,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s`（`""` を返す） | |
 
-インデックス（`x[key]`）は `.[]` の呼び出しではなく、独立した文法の規則です（[式](#expressions)）：`Array`/`String` は整数のインデックスを取り、`Hash` は任意のキーをその `to_s` で照合し（`h[:k]` と `h["k"]` は同じエントリー）、`Errors` はシンボルで、`Params` は `to_s` で照合します。
+インデックス（`x[key]`）は `.[]` の呼び出しではなく、独立した文法の規則です（[式](#expressions)）：`Array`/`String` は整数のインデックスを取り、`Hash` は Symbol をそのテキストで照合し（`h[:k]` と `h["k"]` は同じエントリー）、ほかのキーはまずそのまま、次にそのテキストで照合し（`counts[article.id]` は、`group(:article_id).count` が持つキー `1` も、キー `"1"` も見つけます）、`Errors` はシンボルで、`Params` は `to_s` で照合します。
 
 上の `to_s` 以外の出力（`<%= %>` や式展開）：`Array` は inspect のようなリストとして出力されます — `[1, "a", nil]` はテキスト `[1, "a", nil]` をレンダリングします（その後エスケープされるので、引用符は `&quot;` になります）。`Hash` は Ruby 自身の `Hash#to_s` にフォールバックします。`Cybertrain::Model` は `#<Post id: 7>` と出力されます（属性は決して出力されません）。それ以外は自身の `to_s` で出力されます。上記のどの型でも、一覧にないメソッドは `RuntimeError`（`"undefined method 'first' for Time"`）です。`Integer` のゼロによる除算・剰余は `"divided by 0"` です。`Float` の除算は代わりに IEEE-754 に従います（`Infinity`/`NaN` で、エラーにはなりません）。`Float` のゼロによる剰余は `Float#%` に任されます（CRuby では `ZeroDivisionError` を出します）。
 

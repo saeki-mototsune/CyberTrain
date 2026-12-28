@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: defe8828cf1b5a8d450b563f990fe45563a06ae2876fdf9f5aee2c4e87a2c8b3
+source_sha256: d8f2dea903b0bddc41fcfb3a1e271743519744699dc25698e73aa075a1fed1e9
 ---
 # Ассоциации и наследование
 
@@ -28,8 +28,10 @@ end
 
 - `has_many` возвращает relation детей, поэтому цепочки работают:
   `@article.comments.where(approved: true).count`,
-  `@article.comments.find(params[:id])`. Добавьте `.to_a`, чтобы получить
-  Array; шаблоны перебирают его как Array.
+  `@article.comments.find(params[:id])`. Relation отвечает и на
+  методы списка (`map`, `first(3)`,
+  [Записи как список](models.md#the-records-as-a-list)); добавьте `.to_a`, чтобы
+  получить Array. Шаблоны перебирают его как Array.
 - Запись в `has_many`, как в Rails: `@article.comments.build(body: "x")`,
   `create` и `create!` начинают с ключа статьи (у любого relation — со
   значений равенств его `where`: `Article.where(draft: true).build`), как и
@@ -278,7 +280,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)` (и `preload`, то же самое) выполняет ещё один запрос на
+`includes(*names)` (и `preload`, который загружает так же) выполняет ещё один запрос на
 ассоциацию при загрузке записей (`Comment.where(article_id: ids)` для
 `has_many` или `has_one`, родителей по id для `belongs_to`; два для
 [ассоциации through](#through-associations)), так что цикл по
@@ -287,11 +289,17 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 дальнейших запросов. `first`, `last`, `find`, `find_by` и `find_by!`
 предзагружают для загруженной ими записи, а `find_each` — для каждой пачки.
 У предзагруженного `has_many` `to_a`, `each`, `first`,
-`last`, `size` и `empty?` отвечают из памяти (дети в порядке id); `count` и
-`exists?` по-прежнему обращаются к базе, а метод цепочки (`where`, `order`,
-...) отбрасывает предзагрузку и выполняет запрос как обычно. У
+`last`, `size` и `empty?` отвечают из памяти (дети в порядке id), как и
+`map`, `select { }` и другие методы списка и `pluck` обычных столбцов. `count`, `ids`,
+`exists?` и `sum(:stars)` по-прежнему обращаются к базе. Обращается к ней и relation,
+которым отвечает метод цепочки (`where`, `order`, ...); сам `article.comments` свои записи
+сохраняет. У
 предзагруженного ребёнка не выставлен родитель (`comment.article` читает
 его; или предзагрузите и его, как ниже).
+
+`preload` и `includes` различаются в вычислениях, как в Rails, где `includes` тогда
+соединяет таблицу: `Article.includes(:comments).pluck(:id)` вызывает ошибку, а
+`Article.preload(:comments).pluck(:id)` — нет ([Агрегаты](models.md#aggregates)).
 
 `eager_load(*names)` — это `includes` вместе с LEFT OUTER JOIN каждой
 ассоциации, для условия или порядка по её таблице:
@@ -316,7 +324,7 @@ Comment.preload(article: { author: :profile })             # четыре
 операторе):
 комментарии всех статей, затем авторы всех этих комментариев. Уровень, где
 нечего загружать (нет комментариев или все родители nil), запросов не
-выполняет. Второй `includes` на той же relation добавляется к первому. Имя,
+выполняет. Второй `includes` в цепочке добавляется к первому. Имя,
 которое не является ассоциацией модели на этом уровне, вызывает
 `ArgumentError` (`unknown association nope for Comment`) при вызове
 `includes`, до любого запроса; проверка выполняется во время работы, а не

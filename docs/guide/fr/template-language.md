@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 3c1248528e9c9348a8f8627e6b8e1366a936a5818f59d24ede0604270bcf5d08
+source_sha256: fa8c4aa3db2412a8ed1de67df9210d9b7c0b4cdd903ddfdc59f0de09cbdcdc60
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -239,7 +239,7 @@ Uniquement `name = expr` pour une seule variable locale simple — pas de `@ivar
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s` (renvoie `""`) | |
 
-L’indexation (`x[key]`) est une production distincte de la grammaire ([Expressions](#expressions)), pas un appel `.[]`&nbsp;: `Array`/`String` prennent un index entier, `Hash` fait correspondre n’importe quelle clé par son `to_s` (`h[:k]` et `h["k"]` sont la même entrée), `Errors` par symbole, `Params` par `to_s`.
+L’indexation (`x[key]`) est une production distincte de la grammaire ([Expressions](#expressions)), pas un appel `.[]`&nbsp;: `Array`/`String` prennent un index entier, `Hash` prend un Symbol par son texte (`h[:k]` et `h["k"]` sont la même entrée) et toute autre clé telle quelle, puis par son texte (`counts[article.id]` trouve la clé `1`, celle de `group(:article_id).count`, et la clé `"1"`), `Errors` par symbole, `Params` par `to_s`.
 
 Affichage (`<%= %>`/interpolation) au-delà du `to_s` ci-dessus&nbsp;: un `Array` s’affiche comme une liste à la manière d’inspect — `[1, "a", nil]` rend le texte `[1, "a", nil]` (puis est échappé, les guillemets deviennent donc `&quot;`)&nbsp;; un `Hash` se rabat sur le `Hash#to_s` de Ruby&nbsp;; un `Cybertrain::Model` s’affiche `#<Post id: 7>` (jamais ses attributs)&nbsp;; tout le reste s’affiche via son propre `to_s`. Une méthode non listée sur l’un de ces types est une `RuntimeError` (`"undefined method 'first' for Time"`). La division/le modulo d’un `Integer` par zéro donne `"divided by 0"`&nbsp;; la division d’un `Float` suit plutôt l’IEEE-754 (`Infinity`/`NaN`, sans erreur)&nbsp;; le modulo d’un `Float` par zéro est laissé à `Float#%` (CRuby lève `ZeroDivisionError`).
 

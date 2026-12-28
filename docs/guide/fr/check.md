@@ -1,5 +1,5 @@
 ---
-source_sha256: ffe92251b741347768c152827853e53cf2a87304c835a72a7353fdd80a9bc051
+source_sha256: b29bd38581aa62136de0f89ee989df6c72f8d6fcec74dbc12889c773e3fbfee0
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
@@ -66,7 +66,8 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `model-unknown-column` | erreur | une requête qui nomme une colonne ou une association que le modèle n’a pas |
 | `model-unassignable-key` | erreur | une clé de `new`, `create` ou `update` que ni colonne ni méthode d’écriture n’accepte |
 | `params-name-on-value` | erreur | la valeur ou la liste que renvoie `params.expect` prise pour un Hash&nbsp;: on lui demande un nom, `params.expect(:id)["id"]`, ou on la donne comme attributs, `Post.create(params.expect(:title))` |
-| `query-unsupported` | erreur | une requête écrite d’une façon que sa méthode refuse |
+| `query-unsupported` | erreur | une requête écrite d’une façon que sa méthode refuse, ou un scope après `group` |
+| `relation-result-unused` | erreur | une méthode de chaînage sur une relation, dont rien n’utilise la réponse&nbsp;: `posts.where(draft: false)` seul sur sa ligne |
 | `i18n-missing-key` | erreur | une traduction qu’aucun dictionnaire ne contient |
 | `i18n-missing-argument` | erreur | une traduction dont l’appel ne donne pas le `%{name}` |
 | `gen-refused` | erreur | une déclaration que le générateur n’accepte pas |
@@ -192,9 +193,9 @@ Seules comptent les locales de `config.i18n_available_locales`. Une locale régi
 
 ```ruby app/controllers/articles_controller.rb
 @latest = Article.recnt.first
-@titles = Article.recent.map { |article| article.title }
+@titles = Article.recent.titles
 @hello = Article.find_by(titel: "Hello")
-@names = Article.pluck(:title)
+@counts = Article.group(:title).recent.count
 @draft = Article.new(titel: "Draft")
 @others = Article.recent.limit(5)
 ```
@@ -207,9 +208,9 @@ Seules comptent les locales de `config.i18n_available_locales`. Une locale régi
 
 ```text sortie — cybertrain check
 Article has no class method "recnt" [model-undefined-method]
-a relation of Article has no method "map" [model-undefined-method]
+a relation of Article has no method "titles" [model-undefined-method]
 Article has no column "titel" [model-unknown-column]
-pluck takes two or more columns [query-unsupported]
+recent after group: what group answers has no scopes [query-unsupported]
 Article has no attribute "titel": new raises [model-unassignable-key]
 Article has no column, association or method "titel" [template-unknown-method]
 a Time has no method "ago" in a template [template-unknown-method]
@@ -224,6 +225,16 @@ Un appel dans un `begin` dont le `rescue` reçoit l’erreur donne un avertissem
 
 `Article.order(:titel).count` compte sans regarder l’ordre, et `Article.where(titel: [])` ne trouve aucune ligne sans regarder la colonne. Rien ne lève d’exception&nbsp;: un nom faux dans une telle requête donne donc un avertissement, dont le message dit pourquoi rien n’échoue.
 Quand une migration que `db/schema.rb` n’a pas encore nomme la colonne manquante, le premier `fix:` est la commande `cybertrain db migrate`. Ces règles ne jugent ni les migrations ni `test/`.
+
+Une méthode de chaînage répond une nouvelle relation et laisse telle quelle celle sur laquelle elle est appelée ([Une chaîne répond une nouvelle relation](models.md#a-chain-answers-a-new-relation)). Dans cette action, la condition est donc perdue, et la page montre les brouillons&nbsp;:
+
+```ruby app/controllers/articles_controller.rb
+articles = Article.recent
+articles.where(draft: false) unless signed_in?
+@articles = articles.to_a
+```
+
+`relation-result-unused` trouve la deuxième ligne, et son `fix:` est `articles = articles.where(draft: false)`. Elle se tait là où quelque chose peut utiliser la réponse&nbsp;: à la fin d’une méthode, à celle d’un bloc ou d’une branche dont la valeur peut servir, et sur une valeur dont elle ne sait pas si c’est une relation.
 
 ### Requêtes dans une boucle, et index
 
@@ -244,7 +255,7 @@ no unique index on articles keeps title unique: of two requests at once, both pa
 comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
 ```
 
-`n-plus-one` se place à la lecture et nomme l’endroit où la liste est construite&nbsp;; c’est là que va la réparation, `.includes(:comments)` ([Précharger avec `includes`](associations.md#preloading-with-includes)). La règle suit la liste à travers les variables d’instance, les templates, les partiels, les composants, les helpers et les méthodes des modèles. La réparation n’est une modification que si chaque enregistrement de la liste arrive à une lecture de toute l’association. Quand une condition peut en écarter certains, ou que Ruby n’en lit qu’une partie (`article.comments.size`, `first`, `limit(3)`), tout charger peut coûter plus que cela n’épargne&nbsp;: le `fix:` est alors une indication, par exemple une requête pour tous les enregistrements (`count_by`) ou un compteur en cache. La règle se tait pour une lecture que choisit une condition sur l’enregistrement lui-même, quand la liste charge l’association, pour une liste dont la limite littérale est de cinq au plus ou dont elle ne peut pas lire la limite, dans un fragment en cache (`cache`), pour une liste qu’elle ne peut pas suivre, et pour une requête à côté d’une écriture dans la même boucle. `count`, `exists?` et `pluck` interrogent la base même quand l’association est chargée&nbsp;: utilisez là `size`, `empty?` ou `to_a`.
+`n-plus-one` se place à la lecture et nomme l’endroit où la liste est construite&nbsp;; c’est là que va la réparation, `.includes(:comments)` ([Précharger avec `includes`](associations.md#preloading-with-includes)). La règle suit la liste à travers les variables d’instance, les templates, les partiels, les composants, les helpers et les méthodes des modèles. La réparation n’est une modification que si chaque enregistrement de la liste arrive à une lecture de toute l’association. Quand une condition peut en écarter certains, ou que Ruby n’en lit qu’une partie (`article.comments.size`, `first`, `limit(3)`), tout charger peut coûter plus que cela n’épargne&nbsp;: le `fix:` est alors une indication, par exemple une requête pour tous les enregistrements (`count_by`) ou un compteur en cache. La règle se tait pour une lecture que choisit une condition sur l’enregistrement lui-même, quand la liste charge l’association, pour une liste dont la limite littérale est de cinq au plus ou dont elle ne peut pas lire la limite, dans un fragment en cache (`cache`), pour une liste qu’elle ne peut pas suivre, et pour une requête à côté d’une écriture dans la même boucle. `count`, `exists?`, `ids` et `sum(:column)` interrogent la base même quand l’association est chargée&nbsp;: utilisez là `size`, `empty?` ou `to_a`.
 
 Un index compte quand sa première colonne est celle qui est demandée, qu’une migration l’ait créé avec `add_index` ou en SQL. La correction est la ligne d’une nouvelle migration. `index-foreign-key` se tait sous MySQL, qui indexe lui-même les clés étrangères. `index-order-limit` ne regarde que les dates et les heures, l’ordre d’une liste qui grandit. Pour une table qui reste petite, dites-le dans un commentaire ([Désactiver une règle](#switching-a-rule-off)).
 

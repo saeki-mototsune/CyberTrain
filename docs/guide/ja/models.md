@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: ccbcda5dfab442e47c181aa0a743c5c0aae0c129f8d2413b2ab473b559c71bc5
+source_sha256: 8be4f569c6511b059327e49a604dd3afdc2112c769154c6df171e36306c31269
 ---
 # モデルとデータベース
 
@@ -184,7 +184,7 @@ Rails は `decimal` カラムを BigDecimal として読みますが、ここで
 - **範囲外はバリデーションエラーです。** precision のある decimal カラムに対して `spin run gen` は `numericality` のバリデーションを書くので、精度を超える値、Infinity、NaN に対して `save` は保存せずに false を返します。
 - **合計は Float の合計です。** 合計は端で `Cybertrain::Cast.round_scale(total, 2)` で丸めてください。`total.round(2)` ではありません。
 
-金額は整数カラムに最小単位で持ってください（`price_cents`）：Integer の演算と `sum_int` は正確です。フォームの項目は `Cast.minor_units` で読み、`minor_units:` を付けて表示します。どちらも Float を経由しないので、64 ビットに収まる金額はすべて正確です：
+金額は整数カラムに最小単位で持ってください（`price_cents`）：Integer の演算と `sum` は正確です。フォームの項目は `Cast.minor_units` で読み、`minor_units:` を付けて表示します。どちらも Float を経由しないので、64 ビットに収まる金額はすべて正確です：
 
 ```ruby
 product.update(price_cents: Cybertrain::Cast.minor_units(params[:price], 2)) # "19.99" is 1999
@@ -211,7 +211,7 @@ end
 ```ruby
 invoice = Invoice.create!(total: "9999999999999999.99")
 Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
-Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+Invoice.where(total: "19.99").sum(:total)         # => a BigDecimal
 ```
 
 カラムが持つのは整数、つまり小数の最後の位を単位とした個数です：scale 2 の 19.99 は `1999` として保存されます。そのため SQL の `=`、`<`、`ORDER BY`、`MIN`、`MAX`、`SUM` は整数の演算になり、正確です。
@@ -223,7 +223,7 @@ Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
 - **条件は正確な値を比べます。** scale 2 での `where(total: "19.995")` はどの行にも一致せず、丸められません。範囲の両端も正確に比べます：`where(total: "10".."19.99")`。
 - **JSON** には、Rails と同じく桁が String（`"19.99"`）で入ります。テンプレートでは `19.99` と表示され、数値のヘルパーにも渡せます。テンプレートの演算子は BigDecimal を受け付けないので、計算と比較はモデルで行ってください。
 
-読み出しは `sum_decimal`、`minimum_decimal`、`maximum_decimal`、`sum_decimal_by`、`pluck_decimal` です。`pluck` と `pick` も BigDecimal を返します。保存された個数を値と取り違えるものは `ArgumentError` になります：`_int` と `_float` の読み出し、`average`（`sum_decimal` を `count` で割ってください）、`where_like`、そしてカラムを名指しする SQL の断片（`where("total > 10")`、`order(Arel.sql("total * 2"))`）です。`DB.with` で自分で実行する SQL では、カラムは個数です：`Cybertrain::ExactDecimal.to_units("19.99", 2)`（1999）と `Cybertrain::ExactDecimal.from_units(1999, 2)` で変換します。断片は、自分のテーブルとそれより前に結合したテーブルに対して検査されるので、`joins` を先に書いてください。
+`sum`、`minimum`、`maximum`、`pluck`、`pick` は BigDecimal を返し、はじめの三つは `group` のあとでも同じです。[型付きの読み出し](#typed-readers)は `sum_decimal`、`minimum_decimal`、`maximum_decimal`、`sum_decimal_by`、`pluck_decimal` です。保存された個数を値と取り違えるものは `ArgumentError` になります：`_int` と `_float` の読み出し、`average`（`sum` を `count` で割ってください）、`where_like`、そしてカラムを名指しする SQL の断片（`where("total > 10")`、`order(Arel.sql("total * 2"))`）です。`DB.with` で自分で実行する SQL では、カラムは個数です：`Cybertrain::ExactDecimal.to_units("19.99", 2)`（1999）と `Cybertrain::ExactDecimal.from_units(1999, 2)` で変換します。断片は、自分のテーブルとそれより前に結合したテーブルに対して検査されるので、`joins` を先に書いてください。
 
 SQLite が必要です：MySQL でこのカラムを宣言するマイグレーションは拒否されます。
 
@@ -255,7 +255,7 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-JSON のオブジェクトでないテキストを代入すると、保存が拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
+JSON のオブジェクトでないテキストを代入すると、保存が拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。json カラムへの `where` は `ArgumentError` を出し、`sum`、`minimum`、`maximum`、`group` も同じです。`pluck` は保存されたテキストの表す値を返します：Hash、`[1, 2]` なら Array、NULL なら nil です。
 
 ルートがオブジェクトでない保存値（Rails や手で書かれた `[1, 2]`、`"x"`、`3`）は、Hash の reader では `{}` と読まれます。Rails はその Array やスカラーを返します。そのカラムは保存されたままに残り、レコードを保存するとそのテキストが書き戻されます。`meta_before_type_cast` はルートが何であれ保存されたテキストを返し（NULL なら nil）、`Cybertrain::Cast.json_value` はそれを中身の値に解析します：
 
@@ -357,7 +357,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 
 ## 条件と検索
 
-生成されるリレーションのクエリメソッドはクラスメソッドでもあるので（`or`、`not`、`reverse_order`、`page`、`keyset_page`、`to_sql`、`update_all_sql` と、Array のような `to_a`、`each`、`size`、`empty?` を除く）、Rails の書き方がそのまま動きます：`Article.where.not(body: nil)`、`Article.find_each { }`、`Article.pluck(:id, :title)`、`Article.pluck_int(:id)`。
+生成されるリレーションのクエリメソッドはクラスメソッドでもあるので（`or`、`not`、`reverse_order`、`page`、`keyset_page`、`to_sql`、`update_all_sql` と、`to_a`、`each`、`map`、`size` のようにリレーションを[一覧として](#the-records-as-a-list)読むものを除く）、Rails の書き方がそのまま動きます：`Article.where.not(body: nil)`、`Article.find_each { }`、`Article.pluck(:id)`、`Article.group(:state).count`。
 
 | Rails | CyberTrain |
 | --- | --- |
@@ -370,7 +370,7 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 | `order(created_at: :desc)`, `reorder`, `reverse_order`, `in_order_of` | 同じ。生の SQL には印を付ける（[並び順](#ordering)） |
 | `distinct`, `none`, `ids` | 同じ |
 | `select(:id, :title)` | カラム名なら同じ。`id` は常に読み込まれる |
-| `find(3, 1)`, `find_by!`, `take`, `take(2)`, `second`, `sole`, `find_sole_by` | 同じ。`first(2)` は `order(:id).take(2)` と書く |
+| `find(3, 1)`, `find_by!`, `first(2)`, `last(2)`, `take(2)`, `second`, `sole`, `find_sole_by` | 同じ |
 | `find_or_create_by`, `find_or_initialize_by`, `create_or_find_by`, `first_or_create` | 同じ。ブロックも `!` 付きも使える |
 | `update_all`, `destroy_all`, `destroy_by`, `delete_by`, `touch_all` | 同じ |
 | `find_each(batch_size: 500)`, `find_in_batches`, `in_batches(of: 500)` | 同じ。前の 2 つにはブロックが必要 |
@@ -384,8 +384,8 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 - `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があります。
 - `a.merge(b)` は、b が条件を持つカラムについて a の条件を置き換え、b の limit と offset を採り、b の並び順、`select`、結合、`includes` を足します。b は結合したテーブルのモデルのリレーションでもかまいません（[テーブルの結合](#joining-tables)）。`merge` はクエリの各部分の Hash も取ります：`merge(where: { state: "draft" })`。`merge(state: "draft")` は Rails と同じく例外になります。
 - json か暗号化されたカラムへの `where` は `ArgumentError` を出します。
-- `select(:title, :views)` は、そのカラムと `id` だけをレコードに読み込みます（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）。`count`、`exists?`、`pluck`、集計は変わりません。2 回目の `select` は一覧に足されます。外したカラムは、そのリーダーと `read_attribute` から `Cybertrain::MissingAttributeError` を出し（外部キーを外したときの belongs_to のリーダーも同じ）、`attributes` と `to_json` に入りません。`save` は読み込んだカラムだけを書くので、バリデーションが読むカラムは select してください。`update` と `write_attribute` は書いたカラムを読み込み済みにし、date と datetime のカラムは素の writer でも同じです。ほかの型では、外したカラムの素の writer（`record.body = ...`）はそうしないので、`save` はそれを書きません。`includes` も使えます。belongs_to には外部キーの select が必要です。
-- `distinct` にすると、カラムを読むメソッドは各値を一度だけ返し、集計は重複のない入力を読みます（`SUM(DISTINCT x)`）。`count` と `to_a` は変わりません。どの行にもそれぞれの id があるからです。
+- `select(:title, :views)` は、そのカラムと `id` だけをレコードに読み込みます（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）。`exists?`、`pluck`、集計は変わりません。`select` がカラムを一つだけ挙げているとき、`count` はそのカラムを数えるので、Rails と同じく NULL の行は入りません。すべての行は `count(:all)` で数えます。2 回目の `select` は一覧に足されます。外したカラムは、そのリーダーと `read_attribute` から `Cybertrain::MissingAttributeError` を出し（外部キーを外したときの belongs_to のリーダーも同じ）、`attributes` と `to_json` に入りません。`save` は読み込んだカラムだけを書くので、バリデーションが読むカラムは select してください。`update` と `write_attribute` は書いたカラムを読み込み済みにし、date と datetime のカラムは素の writer でも同じです。ほかの型では、外したカラムの素の writer（`record.body = ...`）はそうしないので、`save` はそれを書きません。`includes` も使えます。belongs_to には外部キーの select が必要です。
+- `distinct` にすると、カラムを読むメソッドは各値を一度だけ返し、集計は重複のない入力を読みます（`SUM(DISTINCT x)`）。`to_a` と `size` は変わりません。どのレコードにもそれぞれの id があるからです。`count` も変わりませんが、一つのカラムの `select` のあとだけは別で、`Article.select(:state).distinct.count` は state の種類の数です。`average` は例外になります。Rails がそこで `distinct` を見ないからです：外すか、`average_sql("DISTINCT views")` と書いてください。
 - `update_all(hash)` は `save` が保存するのと同じく変換と丸めを行い（ただし数値、真偽値、日付、json のカラムでは `""` は NULL になります。`save` なら 0 / false / `{}` を保存します）、`updated_at` には触れず、コールバックも実行しません。`destroy_all` は各レコードを、コールバックと `dependent:` も含めて destroy します。
 - `update_all` は、行から計算する値のために SQL の `SET` リストも受け取ります：`User.where(id: id).update_all(["failed_attempts = failed_attempts + ?", 1])`、値のない String、または `update_all(views: Arel.sql("views + 1"))` です。どの式も元の行を読みます。`update_all_sql(sql, binds = [])` は以前からの名前です。
 - `find_each`、`find_in_batches`、`in_batches` は id の順に進み（大きい順には `order: :desc`、一部だけなら `start:` と `finish:`）、リレーションの limit と offset を守ります。リレーションの並び順は使わず、ログに警告を出します。`in_batches` はリレーションを渡し、ブロックがなければ一括ごとに書き込みます：`Article.where(state: "old").in_batches(of: 500).delete_all`。
@@ -396,6 +396,45 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 - ブロック、バリデーション、`before_*` コールバックは、このロックを持ったまま実行され、他の書き込みはその間ずっと待ちます。HTTP の呼び出しのような時間のかかる処理は、この呼び出しの前か後に行ってください。
 - この挿入はセーブポイントの中で行われるので、拒まれても外側のトランザクションは続けられます。ブロックが保存したものもセーブポイントとともに取り消されますが、ブロックが保存したレコードの `after_commit` コールバックは、行が残っていなくても、外側のトランザクションがコミットしたときに実行されます。`after_commit` で何かを送信するレコードは、このブロックで保存しないでください。
 - `update_columns` は値を代入してから、そのカラムだけの UPDATE を一回実行します：バリデーションもコールバックもなく、`updated_at` も変わりません。
+
+### つなぐと新しいリレーションになる
+
+Rails と同じく、つなぐメソッド（`where`、`order`、`limit`、`includes`、スコープ）は新しいリレーションを返し、呼び出したリレーションはそのまま残します：
+
+```ruby
+published = Article.where(state: "published")
+popular = published.where("views > ?", 100)
+published.count                                # 公開済みの記事すべてのまま
+
+articles = Article.recent
+articles = articles.where(author: author) if author   # 返り値を受け取る
+@articles = articles.to_a
+```
+
+- 返り値をどこでも使わない呼び出しは、何もしません。`articles.where(state: "published")` とだけ書いた行のあとも、`articles` には下書きが入っています。`cybertrain check` はそのような行を報告します。
+- リレーションはクエリであり、レコードを持ちません。Rails は読み込んだレコードを持ち続けます。`to_a` を二度呼ぶとクエリも二度になり、`each` のあとの `map` も同じです：`to_a` を一度呼び、その Array を使ってください。`load` と `reload` はありません。`includes` が読み込んだ関連はレコードを持っています（[先読み](associations.md#preloading-with-includes)）。
+- `page` と `keyset_page` はページのオブジェクトを返し、呼び出したリレーション自体を絞ります。その `to_a` はそのページの行です（[ページネーション](#pagination)）。先に数えるか、コピーに対して呼んでください：`articles.dup.page(2)`。
+
+### 一覧としてのレコード
+
+リレーションは、レコードの一覧が持つメソッドに答えます。どれも `to_a` と同じようにレコードを読み込み、ほとんどが Array を返します：
+
+```ruby
+articles = Article.order(:id)
+articles.map(&:title)
+articles.select { |article| article.views > 100 }   # select(:title) はカラムを選ぶ
+articles.group_by(&:state)                          # レコードを Ruby でまとめる
+articles.sum { |article| article.title.size }
+articles.first(3)                                   # LIMIT 3。並び順がなければ id 順
+articles[0, 5]
+```
+
+- Enumerable のメソッドと Array のほとんどのメソッドに、ActiveSupport の `index_by`、`index_with`、`in_groups_of`、`including`、`exclude?`、`compact_blank` が加わります。`fourth`、`fifth`、`second_to_last` などもあり、`!` の付いたものもあります。
+- `size`、`length`、`any?`、`empty?`、`present?`、`include?(article)` は、必要な分だけをデータベースに尋ねます。`length` は `size` と同じく数えるだけです。
+- ないもの：`lazy`、`to_set`、`cycle`、`chunk`、`slice_before`、`slice_after`、`grep`、`join`、`in_groups`、`to_sentence`、そして `min`、`max`、`min_by`、`max_by` に渡す個数です。Array にあるものは、前に `to_a.` を付けてください：`articles.to_a.min_by(2) { |article| article.views }`。
+- `==` はレコードを比べません：`a.to_a == b.to_a` と書いてください。
+- ビューが繰り返すのは Array なので、`to_a` を渡してください（[テンプレート言語](template-language.md)）。
+- `articles.to_json(only: [:id, :title])` と `as_json` は、レコードのものと同じオプションを取ります（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。
 
 ### 例外になる書き方
 
@@ -415,8 +454,13 @@ week_ago.beginning_of_day(zone: account.time_zone)          # その日の真夜
 | ブロックのない `find_each` | `find_each { \|article\| ... }`。番号が要るならブロックの中で数える |
 | `find_each(cursor: ...)`, `in_batches(load: true)` | オプションは `start:`、`finish:`、`order:` と一括の大きさ |
 | `update([1, 2], [{ ... }, { ... }])` | `find([1, 2]).each { \|article\| article.update(...) }` |
-| `first(3)`, `last(3)` | `order(:id).take(3)`, `order(id: :desc).take(3).reverse` |
-| `second!`, `third!`, `fourth`（メソッドがない） | 並び順のあるリレーションに `offset(1).take!`、`offset(2).take!`、`offset(3).take` |
+| `limit(5).sum(:views)`, `minimum`, `maximum` | すべての行なら `unscope(:limit).sum(:views)`（Rails の答えはこれ）、その 5 行なら `sum_int(:views)` か `pluck(:views).compact.sum` |
+| `includes(:comments).pluck(:id)`, `sum`, `average` | `includes` の代わりに `preload`。Rails の結合（コメントの数だけレコードが出る）なら `eager_load` |
+| `pluck(Arel.sql("title, views"))` | それぞれに `Arel.sql`、または `pluck(:title, :views)` |
+| `group(:state).to_a`, `each`, `pluck(:state)` | `group(:state).count.keys`、レコードなら `to_a.group_by(&:state)` |
+| `group(:state).recent`（メソッドがない） | スコープを先に：`recent.group(:state)` |
+| `{ articles: articles }.to_json` | `{ articles: articles.as_json }.to_json` |
+| `articles.lazy`, `to_set`, `load`, `reload`（メソッドがない） | [一覧としてのレコード](#the-records-as-a-list) |
 
 ## スコープ
 
@@ -443,14 +487,14 @@ Article.recent.popular.between(from: 200).limit(5).to_a
 
 gen は次のものを、ファイル、行、理由を示して拒否します：
 
-- カラム、別のスコープ、クエリメソッド（`where`、`count`、`take`、`without`）、どのオブジェクトにもあるメソッド（`hash`、`then`、`raise`）、ここのリレーションのメソッド（`preloaded`）、Ruby のキーワード（`for`）と同じ名前のスコープ。
+- カラム、別のスコープ、クエリメソッド（`where`、`count`、`take`、`without`）、[一覧](#the-records-as-a-list)のメソッド（`filter`、`index`、`sample`）、どのオブジェクトにもあるメソッド（`hash`、`then`、`raise`）、ここのリレーションのメソッド（`preloaded`）、Ruby のキーワード（`for`）と同じ名前のスコープ。
 - モデルのクラスメソッドを名前だけで呼ぶ本体：`Article.the_method` と書いてください。
 - 拡張メソッドのブロック（`scope :x, -> { } do ... end`）：メソッドごとにスコープを書いてください。
 - 引数としての `_1`：名前を付けるか、`it` を使ってください。
 
 ## `where` を超えるクエリ
 
-上の条件のほかに、たいていのアプリケーションが必要とするカウンター、統計、検索ボックスは、クエリビルダーではなく型付きのメソッドとして用意されています（`docs/design.md` D22、D44、D45）。どれも SQL のカラム名を受け取り、検査してクォートし（それ以外は `ArgumentError`）、すべての値をバインドします：
+上の条件のほかに、たいていのアプリケーションが必要とするカウンター、統計、検索ボックスは、クエリビルダーではなく専用のメソッドとして用意されています（`docs/design.md` D22、D270）。どれも SQL のカラム名を受け取り、検査してクォートし（それ以外は `ArgumentError`）、すべての値をバインドします：
 
 ```ruby
 # INSERT ... ON CONFLICT (project_id, key) DO UPDATE SET ...; 書き込んだ行数を返す
@@ -460,49 +504,85 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
                       seen_at: "excluded.seen_at" })
 Stat.upsert({ project_id: 1, key: "/", calls: 1 }, unique_by: [:project_id, :key])  # Rails の書き方
 Article.where(id: article.id).increment(:views)          # UPDATE ... SET views = views + 1 (by: n for another step)
-Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   （pluck_str、pluck_float もある）
-Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
-Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # 1 時間ごとの集計（SQLite の strftime。MySQL では DATE_FORMAT(created_at, '%Y-%m-%dT%H')）
-Stat.where(project_id: 1).sum_int(:calls)                 # sum_float もある
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- どれも、返す値の型を名前で示します：`pluck_str` / `pluck_int` / `pluck_float` は 1 カラムだけを読み、`sum_int` / `sum_float` は 1 カラムを合計し、`count_by` は `Hash{String => Integer}` を返します。
-- `upsert` の `update` の値と `count_by_sql` の式は、`order_sql` と同じく SQL テキストです：決してリクエストのデータから組み立てないでください。空の `update` は `DO NOTHING` です。`upsert` と `increment` はモデルを読み込まず、バリデーションもコールバックも実行しません。`upsert` は各値を `save` が保存するのと同じく変換し、`conflict:` を渡したときはタイムスタンプを埋めません。`conflict:` がなければ 1 行の `upsert_all` と同じで、`unique_by:`、`update_only:`、`record_timestamps:` を受け取ります（[一括書き込み](#bulk-writes)）。どちらの形も Rails の結果オブジェクトではなく書き込んだ行数を返し、`returning:` は受け取りません。
-- `count_by` のキーは String（`Cast.str` を通したもの）で、昇順です。NULL と `""` はキー `""` を共有します。`limit` / `offset` がある場合、`count_by`、`sum_*`、`increment` は、`count` や `delete_all`（サブセレクトを通して）と同じく、その範囲に対して働きます。
+- `upsert` の `update` の値は、`order_sql` と同じく SQL テキストです：決してリクエストのデータから組み立てないでください。空の `update` は `DO NOTHING` です。`upsert` と `increment` はモデルを読み込まず、バリデーションもコールバックも実行しません。`upsert` は各値を `save` が保存するのと同じく変換し、`conflict:` を渡したときはタイムスタンプを埋めません。`conflict:` がなければ 1 行の `upsert_all` と同じで、`unique_by:`、`update_only:`、`record_timestamps:` を受け取ります（[一括書き込み](#bulk-writes)）。どちらの形も Rails の結果オブジェクトではなく書き込んだ行数を返し、`returning:` は受け取りません。
+- `limit` / `offset` がある場合、`increment` は、`count` や `delete_all`（サブセレクトを通して）と同じく、その範囲に対して働きます。
 - `where_like` はテキスト中の `\`、`%`、`_` をエスケープしてくれ、部分文字列の一致です（SQLite の LIKE と同じく、ASCII については大文字小文字を区別しません）。前方一致の検索では自分でパターンを書きます：`Article.all.where_sql("title LIKE ? ESCAPE '\\'", [Cybertrain::Cast.like_escape(q) + "%"])`。
 - 手書きの SQL には、`Cybertrain::Cast.binds(a, b, c)` が `execute` の受け取るバインドの Array を組み立てます（Time は保存用の datetime の形、Date は `YYYY-MM-DD`、真偽値は 1/0）：`Cybertrain::DB.with { |c| c.execute(sql, Cybertrain::Cast.binds(id, since)) }`。
 - `Cybertrain::Cast.hash(v)` / `Cast.array(v)` は、パースした JSON の値を Hash / Array に絞り込みます。そうでない場合は新しい空のものを返します。返すのは `v` そのものではなく、型付きの浅いコピーです。`Cast.empty_hash` / `Cast.empty_array` は、型の種となる空のコンテナーです。
 
-### 複数のカラム：`pluck` と `pick`
+### カラムの値：`pluck` と `pick`
 
 ```ruby
-Reading.order(:id).pluck(:observed_at, :value)   # => [[2026-10-01 09:00:00 UTC, 1.0], ...]
-Reading.order(:id).pick(:id, :value)             # => [1, 1.0], or nil
+Article.pluck(:id)                                      # => [1, 2, 3]
+Reading.order(:id).pluck(:observed_at, :value)          # => [[2026-10-01 09:00:00 UTC, 1.0], ...]
+Reading.order(:id).pick(:id, :value)                    # => [1, 1.0]、なければ nil
+Comment.joins(:article).pluck("articles.title", :body)  # 結合したテーブルのカラム
+Article.pluck(Arel.sql("LENGTH(title)"))                # SQL。印を付けて渡す
 ```
 
-`pluck` は二つ以上のカラムを取り、行ごとに一つの Array を返します。各セルはカラムの型で変換されます：Integer、Float（float と decimal）、`true` / `false`、UTC の Time、Date、String（string、text、json、binary のカラムは保存されたテキストかバイト列を、暗号化されたカラムはその暗号文を返します）、または nil です。カラムが一つだと、`pluck_str` / `pluck_int` / `pluck_float` / `ids` を示して `ArgumentError` を出します：Rails はカラムが一つなら平らな Array を、複数なら入れ子の Array を返しますが、一つのメソッドが両方を返すことはできません。`pick` は最初の行（`LIMIT 1`）か nil です。受け付けるのはカラム名だけで、式は `DB.with` を通します。
+Rails と同じく、`pluck` はカラムが一つなら平らな Array を、複数なら行ごとの Array を返し、`pick` はその最初の一つ（`LIMIT 1`）か nil を返します。セルは、その属性のリーダーが返すものです：Integer、Float（float と decimal）、`true` / `false`、UTC の Time、Date、enum のラベル、暗号化されたカラムの平文、または nil。`Arel.sql` のセルは、データベースが返したままの値です。レコードは作られず、コールバックも動きません。カラムでない名前は、クエリの前に `ArgumentError` になります。
 
 ### 集計
 
-| Rails | CyberTrain |
-| --- | --- |
-| `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int`（`Integer` か nil） |
-| float か decimal の `maximum(:price)` | `minimum_float`, `maximum_float` |
-| [正確な decimal](#exact-decimals) の `sum(:total)`、`maximum(:total)` | `sum_decimal`, `minimum_decimal`, `maximum_decimal`（`BigDecimal`）、`sum_decimal_by` |
-| `maximum(:created_at)` | `minimum_time`, `maximum_time`（UTC の Time か nil） |
-| `average(:value)` | `average(:value)`（Float か nil） |
-| `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)`（`sum_int_by` もある） |
-| `group(:kind).maximum(:created_at)` | `maximum_time_by(:kind, :created_at)`。上の各メソッドに `_by` がある |
-| `sum("price * quantity")` | `sum_float_sql("price * quantity")`。`minimum_float_sql`、`maximum_float_sql`、`average_sql` もある |
-| `group(:kind).having("SUM(value) > ?", 2)` | `having_sql("SUM(value) > ?", [2.0]).sum_float_by(:kind, :value)` |
+```ruby
+Article.sum(:views)                     # 行がなければ 0
+Article.maximum(:created_at)            # Time。行がなければ nil
+Article.average(:views)                 # Float か nil
+Article.calculate(:minimum, :views)
+Order.sum(Arel.sql("price * quantity"))
+```
 
-- 名前が型を持つのは `pluck_int` と同じ理由です：Rails の `maximum` は、あるカラムでは Integer を、別のカラムでは Time を返します。
-- `_by` のメソッドは、グループのカラムの値をテキストにしたものをキーとする `Hash{String => T}` を、`count_by` と同じく昇順で返します。NULL と `""` はキー `""` を共有します。
-- `having_sql` はグループ化したメソッドに効きます。それを持つリレーションでほかのメソッドを呼ぶと例外になり、limit や offset のあるグループ化したメソッドも同じです。
-- `_sql` の式と `having_sql` は、`order_sql` と同じく信頼できる SQL です。
-- `distinct` のもとでは集計は重複のない入力を読みます（`AVG(DISTINCT x)`）。さらに limit があると、範囲は最初の n 個の重複のない値です。
-- 式とグループの両方にわたる集計や、二つのテーブルにわたる集計は `DB.with` で書きます。
+- `sum`、`minimum`、`maximum` の返す型はカラムの型で決まります：Integer、Float、[正確な decimal](#exact-decimals) なら BigDecimal、あとの二つでは Time、Date、String もあります。enum の `minimum` と `maximum` は保存された値です。
+- `sum` が取るのは数値のカラムです。真偽値のカラムの行は `where(featured: true).count` で数えてください。
+- limit か offset のあるリレーションの `sum`、`minimum`、`maximum` は例外になります（[例外になる書き方](#forms-that-raise)）。`average` はその範囲の行の平均です。Rails ではすべての行の平均になります。
+- `has_many` か `has_one` を `includes` したあとの `sum` と `average` は、`pluck` と同じく例外になります：Rails はそこで関連を結合し、レコードを子の数だけ数えます。計算を変えない `preload` を使ってください。`includes` のあとの `count(:state)` は、Rails と同じく異なる値の数です。
+
+### グループ：`group` と `having`
+
+```ruby
+Article.group(:state).count                       # => {"draft" => 1, "published" => 3}
+Article.group(:state, :featured).maximum(:views)  # => {["draft", true] => 10, ["published", false] => 200}
+Comment.group(:article).count                     # => {#<Article id: 1> => 2, #<Article id: 3> => 1}
+Article.group(:state).having("COUNT(*) > ?", 1).sum(:views)
+Article.group(:state).order(count_all: :desc).limit(3).count
+Article.group(Arel.sql("strftime('%Y-%m', created_at)")).count   # SQLite の strftime
+```
+
+- `group` のあとの `count`、`sum`、`minimum`、`maximum`、`average` は、グループごとの値を持つ Hash を返します。キーは属性のリーダーが返すもの（NULL は nil）で、カラムが複数ならその Array、`belongs_to` ならレコードです。レコードはもう一回のクエリで読み込みます。
+- キーの順序は決まっていません。カラムか値で並べてください。値の名前は `count_all`、`sum_views`、`maximum_created_at` です。`limit` と `offset` はグループの数を絞ります。
+- `where`、`joins`、`order` などは `group` のあとに書けます。スコープと `includes` は前に書きます。MySQL は、グループ化していないカラムでの並べ替えを拒みます。スコープの並び順は `Article.recent.reorder(nil).group(:state)` のように外してください。
+- グループにはレコードがなく、ほかの読み出しもありません：`to_a`、`pluck`、`first` は例外になり、`group` のない `having` も同じです。
+- json と暗号化されたカラム、ポリモーフィックな関連、カラムでない名前は `ArgumentError` になります。`regroup` と、一つの String に複数のカラムを書く `group` はありません。
+
+### 型付きの読み出し
+
+上のメソッドが返す値の型はカラムによるので、コンパイラーがそれを知るのは実行時です。それぞれに、型を名前で示す読み出しがあります：
+
+```ruby
+Comment.where(article_id: article.id).pluck_int(:id)      # => [3, 7]   （pluck_str、pluck_float もある）
+Comment.all.count_by(:article_id)                         # => {"1" => 2, "4" => 1}
+Comment.all.count_by_sql("strftime('%Y-%m-%dT%H', created_at)")  # 1 時間ごとの集計（SQLite の strftime。MySQL では DATE_FORMAT(created_at, '%Y-%m-%dT%H')）
+Stat.where(project_id: 1).sum_int(:calls)                 # sum_float もある
+```
+
+| Rails の名前 | 型付き |
+| --- | --- |
+| `pluck(:id)` | `ids`, `pluck_int`, `pluck_str`, `pluck_float`, `pluck_decimal` |
+| `sum(:views)` | `sum_int`, `sum_float`, `sum_decimal` |
+| `minimum(:views)`, `maximum(:views)` | `minimum_int`, `minimum_float`, `minimum_time`, `minimum_decimal`。`maximum_` にも同じ語尾がある |
+| `sum(Arel.sql("price * quantity"))` | `sum_float_sql("price * quantity")`, `minimum_float_sql`, `maximum_float_sql`, `average_sql` |
+| `group(:kind).count` | `count_by(:kind)`, `count_by_sql(expression)` |
+| `group(:kind).sum(:value)` | `sum_int_by(:kind, :value)`, `sum_float_by`, `average_by`。最小と最大の各メソッドにも `_by` がある |
+| `group(:kind).having("SUM(value) > ?", 2)` | `having("SUM(value) > ?", 2).sum_float_by(:kind, :value)`。`having_sql(text, [2.0])` は以前からの名前 |
+
+- ふだんは Rails の名前で書いてください。型付きのものは、値を多くの計算に使うとき、limit や offset の範囲の行を扱うとき（`sum_int` とその仲間はその行を合計します）、テキストのキーのほうがよいときに使います。
+- `_by` のメソッドは、グループのカラムの値をテキストにしたものをキーとする `Hash{String => T}` を昇順で返します。NULL と `""` はキー `""` を共有します。limit や offset があると、その範囲の行をグループ化します。`group(...).limit(3)` が絞るのはグループの数です。そこに `having` も付けると例外になります。
+- `_sql` の式と `having` は、`order_sql` と同じく信頼できる SQL です。
+- `distinct` のもとでは重複のない入力を読みます（`SUM(DISTINCT x)`）。さらに limit があると、範囲は最初の n 個の重複のない値です。
+- 式とグループの両方にわたる集計は `group(:kind).sum(Arel.sql("price * quantity"))` か `DB.with` で書きます。
 
 ## テーブルの結合（joins）
 
@@ -524,7 +604,7 @@ Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
 
 - 結合したリレーションは自分の列を修飾します（`films`.`title`）。両方のテーブルにある名前も曖昧になりません。`where(critiques: { stars: 4 })` と `where("critiques.stars" => 4)` は結合したテーブルへの条件です。関連名かテーブル名の下に、モデル自身のカラムへの `where` と同じものを書けます。値は結合先のカラムの型に変換され、json と暗号化カラムは拒否されます。
 - `has_many` を結合すると一致ごとに 1 行になります。レコードを 1 回ずつにするには `distinct` を足してください。
-- `count`、`exists?`、`pluck_*`、`ids`、`page`、`find_each` と集計は結合の上で動きます。`update_all` と `delete_all` は Rails と同じく `id IN (SELECT ...)` で一致した行を書きます。
+- `count`、`exists?`、`pluck`、`ids`、`group`、`page`、`find_each` と集計は結合の上で動きます。`update_all` と `delete_all` は Rails と同じく `id IN (SELECT ...)` で一致した行を書きます。
 
 Rails との違い:
 
@@ -532,7 +612,7 @@ Rails との違い:
 - ポリモーフィックな `belongs_to` は結合できません（Rails も拒否します）。
 - 結合したテーブルの Hash の中にさらに Hash を書くと `ArgumentError` です。その先のテーブルを直接書いてください：`Film.joins(critiques: :critic).where(critics: { name: "Ann" })`。同じテーブルに戻る関連の Hash も同じで、文字列の JOIN で別名を付けて結合します。
 - 文字列の JOIN で別名を付けたテーブルのカラムの型は分かりません。値はそのままバインドされ、json と暗号化カラムも拒否されません。
-- 結合したテーブルの列を読むこと（`select("films.*, critiques.stars")` やそれらの `pluck`）はできません。
+- 結合したテーブルの列をレコードに読み込むこと（`select("films.*, critiques.stars")`）はできません。`pluck`、`group`、集計では使えます：`Film.joins(:critiques).pluck(:title, "critiques.stars")`。
 
 ## 一括書き込み
 
@@ -842,7 +922,7 @@ end
 
 `encrypts` は string か text のカラムを名指しします（保存される暗号文はテキストより長いので text がよいでしょう）。生成されるモデルは行を書くときに値を暗号化し、読むときに復号するので、`account.api_key` はテキストで、テーブルには `1:` に続いて、ランダムな nonce、AES-256-GCM の暗号文、そのタグを Base64 にしたものが入ります。同じ値を二回保存しても異なる暗号文になるので、このカラムは検索できません：
 
-- `where`、`where_like`、`where_between`、`update_all`、`increment`、`upsert`、`uniqueness`、一括書き込みはこのカラムを拒みます（`ArgumentError`）。`pluck` は暗号文を返します。
+- `where`、`where_like`、`where_between`、`update_all`、`increment`、`upsert`、`uniqueness`、`minimum`、`maximum`、`group`、一括書き込みはこのカラムを拒みます（`ArgumentError`）。`pluck` と `pick` は平文を、`pluck_str` は暗号文を返します。
 - `to_json` と `as_json` は、Rails と同じく復号したテキストを含みます。ページに出すものからはこのカラムを外してください。
 - 保存された値が空なら `""` と読まれるので、`default: "''"` で追加した NOT NULL のカラムは、行が保存し直される前でも読めます。
 - フィクスチャはこのカラムにテキストを書き、フィクスチャを読み込むときに行は暗号化して保存されます（[フィクスチャ](testing.md#fixtures)を見てください）。
@@ -948,8 +1028,8 @@ Hash ならその整数）か、string / text カラムの値（`{ active: "acti
 （`'owner' is not a valid role`）になります。`where`、`find_by`、`where.not`、
 `update_all`、一括書き込み、フィクスチャ（`role: administrator`）もラベルを受け取り
 （nil は NULL、ラベルでない値は同じ `ArgumentError` になります。Rails なら NULL と比べます）、
-`attributes`、`as_json`、`pluck`、`pluck_str`、`count_by` はラベルを返します。
-`pluck_int` は保存されている整数を返します。
+`attributes`、`as_json`、`pluck`、`pluck_str`、`count_by` と `group` のキーはラベルです。
+`pluck_int`、`minimum`、`maximum` は保存されている整数を返します。
 
 ラベル `x` ごとに `x?`、`x!`（代入して `save!`）、スコープ `x` と `not_x` ができます。
 オプションは Rails と同じです。`prefix:` と `suffix:`（`true` なら属性名、単語を
@@ -1052,7 +1132,7 @@ end
 `params.page_number` は 1 から始まる `page` パラメーターです。ない場合や数値でない場合は 1 で、`1..max_page`（`config.max_page`。デフォルトは 10000、`CYBERTRAIN_MAX_PAGE`）に収められます。上限のないテキストを `String#to_i` に渡すことは決してありません。Spinel では 2**63-1 を超えると `RangeError` を出すためです。`params.int(:per, default: 20,
 min: 1, max: 100)` は、任意のキーに対する同じ上限付きの読み取りです（省略可能な `-` と最大 18 桁の数字。それ以外はデフォルト値。`min..max` に収められます）。
 
-`relation.page(n, per: 50)` はリレーションに `LIMIT per OFFSET (n - 1) * per` を設定し（それ以前の `limit`/`offset` を置き換えるので、最後に呼んでください）、`n` を同じ方法で収めるので、オフセットが `(max_page - 1) * per` を超えることはありません。そして `Cybertrain::Page` を返します：`number`、`per`、`row_offset`、`next?`（範囲に対する 1 回の `SELECT 1 ... LIMIT per + 1` で問い合わせ、`COUNT(*)` は使いません）、`prev?`、`next_number`、`prev_number`。行はリレーションに残るので、`articles.to_a` が型付きの `Article` の配列を返し、テンプレートはそれをループします。1..1000 の範囲外の `per` は `ArgumentError` です。
+`relation.page(n, per: 50)` は呼び出したリレーション自体に `LIMIT per OFFSET (n - 1) * per` を設定し（それ以前の `limit`/`offset` を置き換えるので、最後に呼んでください。`articles.dup.page(n)` なら `articles` は元のままです）、`n` を同じ方法で収めるので、オフセットが `(max_page - 1) * per` を超えることはありません。そして `Cybertrain::Page` を返します：`number`、`per`、`row_offset`、`next?`（範囲に対する 1 回の `SELECT 1 ... LIMIT per + 1` で問い合わせ、`COUNT(*)` は使いません）、`prev?`、`next_number`、`prev_number`。行はリレーションに残るので、`articles.to_a` が型付きの `Article` の配列を返し、テンプレートはそれをループします。1..1000 の範囲外の `per` は `ArgumentError` です。
 
 `paginate @page, path` は `<nav class="pager">` をレンダリングし、「Newer」のリンク（`rel="prev"`）、「Page N」、「Older」のリンク（`rel="next"`）を含めます。該当するページがなければ、それぞれ省かれます。リンクは現在のクエリ文字列を保ったまま `page` を置き換え（1 ページ目では取り除きます）、再エンコードしてエスケープするので、検索やフィルターはページをめくっても残ります。独自のクエリ文字列を持つパス（`"/search?q=x"`）では、代わりにそちらを使います。
 

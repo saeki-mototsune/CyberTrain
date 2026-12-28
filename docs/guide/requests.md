@@ -229,6 +229,15 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 # => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
+A relation has both too, for a list of its records. Inside another Hash or an
+Array, `to_json` of a record or a relation raises `ArgumentError`, where Rails
+writes every column: the options do not reach it there, so a column that
+`except:` names would be shown. Give its `as_json`:
+
+```ruby
+render json: { messages: @messages.as_json(only: [:id, :body]), page: 1 }
+```
+
 The collector (`Cybertrain::FormatCollector`) has `html`, `json`,
 `turbo_stream`, `csv`, `xml`, `text` and `any`. The first declaration that
 matches runs its block at once, so the block sees the action's instance
