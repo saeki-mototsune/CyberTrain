@@ -398,8 +398,11 @@ class Photo < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    NoteRelation.new("notes").where(notable_type: "Photo", notable_id: @id).delete_all
+  def destroy_dependents__assoc(name)
+    case name
+    when "notes"
+      NoteRelation.new("notes").where(notable_type: "Photo", notable_id: @id).delete_all
+    end
     nil
   end
 

@@ -889,8 +889,15 @@ class MdPost < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    MdRemarkRelation.new("md_remarks").where(md_post_id: @id).destroy_dependent__assoc
+  def destroy_dependents__assoc(name)
+    case name
+    when "md_remarks"
+      rel = MdRemarkRelation.new("md_remarks").where(md_post_id: @id)
+      rel.association_owner!(self, "md_remarks", false)
+      rel.association_inverse!("md_post")
+      rel.loaded_before__assoc(@md_remarks_preloaded) unless @md_remarks_preloaded.nil?
+      rel.destroy_dependent__assoc("md_post_id")
+    end
     nil
   end
 
@@ -902,14 +909,24 @@ class MdPost < Cybertrain::Model
   end
 
   def counter_cache_created
-    MdAuthorRelation.new("md_authors").where(id: @md_author_id).increment(:md_posts_count, by: 1)
+    count_md_author__counter(@md_author_id, 1)
     nil
   end
 
   def counter_cache_destroyed
     return nil unless @counter_cache_found
 
-    MdAuthorRelation.new("md_authors").where(id: @md_author_id_was).increment(:md_posts_count, by: -1) unless @md_author_id_was.nil?
+    count_md_author__counter(@md_author_id_was, -1) unless @destroyed_by__assoc == "md_author_id" || @md_author_id_was.nil?
+    nil
+  end
+
+  def count_md_author__counter(key, by)
+    parent = @md_author_record
+    if @md_author_loaded && @md_author_loaded_key == key && @md_author_id == key && !parent.nil? && parent.persisted?
+      parent.increment!(:md_posts_count, by)
+    else
+      MdAuthorRelation.new("md_authors").where(id: key).update_counters(md_posts_count: by)
+    end
     nil
   end
 
@@ -925,8 +942,8 @@ class MdPost < Cybertrain::Model
     return nil unless @counter_cache_found
 
     unless @md_author_id_was == @md_author_id
-      MdAuthorRelation.new("md_authors").where(id: @md_author_id_was).increment(:md_posts_count, by: -1)
-      MdAuthorRelation.new("md_authors").where(id: @md_author_id).increment(:md_posts_count, by: 1)
+      count_md_author__counter(@md_author_id_was, -1)
+      count_md_author__counter(@md_author_id, 1)
     end
     nil
   end

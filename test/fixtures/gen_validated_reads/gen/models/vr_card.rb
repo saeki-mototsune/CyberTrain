@@ -401,6 +401,9 @@ class VrCard < ApplicationRecord
   def vr_group=(record)
     raise ArgumentError, "vr_group= takes VrGroup (or nil)" unless record.nil? || record.is_a?(VrGroup)
 
+    if record.nil?
+      @vr_group_record.vr_card_preload!(nil) unless @vr_group_record.nil?
+    end
     write_attribute(:vr_group_id, record.nil? ? nil : record.id)
     vr_group_preload!(record)
     record.vr_card_preload!(self) unless record.nil?

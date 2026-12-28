@@ -1,0 +1,16 @@
+ok   default: runs at its line among the before_validation callbacks
+ok   dependent: runs at its line among the before_destroy callbacks
+ok   a child that stays keeps the record, and what stands below the line does not run
+ok   a child the owner has loaded is the one destroyed, and one added since goes too
+ok   two records that destroy each other run each callback once
+ok   a counter_cache: counts on the parent a record holds, which has nothing to save
+ok   a record moved to another parent counts there, and on the row of the former one
+ok   a rollback leaves the count of the parent object, as in Rails, and not the row's
+ok   a counter that is NULL counts from 0, on the parent held and on one that is not
+ok   the children a destroy takes along leave the counter of their owner alone
+ok   touch: touches the parent object held
+ok   a move with touch: touches both parents, the one held as the object
+ok   after_initialize sees the owner of a record it builds
+ok   after_find sees the owner of a has_one
+ok   a record that lets go of its parent is no longer its has_one
+15 tests, 61 assertions, 0 failures

@@ -801,14 +801,24 @@ class Comment < Cybertrain::Model
   end
 
   def counter_cache_created
-    ArticleRelation.new("articles").where(id: @article_id).increment(:comments_count, by: 1)
+    count_article__counter(@article_id, 1)
     nil
   end
 
   def counter_cache_destroyed
     return nil unless @counter_cache_found
 
-    ArticleRelation.new("articles").where(id: @article_id_was).increment(:comments_count, by: -1)
+    count_article__counter(@article_id_was, -1) unless @destroyed_by__assoc == "article_id"
+    nil
+  end
+
+  def count_article__counter(key, by)
+    parent = @article_record
+    if @article_loaded && @article_loaded_key == key && @article_id == key && !parent.nil? && parent.persisted?
+      parent.increment!(:comments_count, by)
+    else
+      ArticleRelation.new("articles").where(id: key).update_counters(comments_count: by)
+    end
     nil
   end
 
@@ -824,8 +834,8 @@ class Comment < Cybertrain::Model
     return nil unless @counter_cache_found
 
     unless @article_id_was == @article_id
-      ArticleRelation.new("articles").where(id: @article_id_was).increment(:comments_count, by: -1)
-      ArticleRelation.new("articles").where(id: @article_id).increment(:comments_count, by: 1)
+      count_article__counter(@article_id_was, -1)
+      count_article__counter(@article_id, 1)
     end
     nil
   end

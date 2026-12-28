@@ -400,6 +400,9 @@ class Summary < Cybertrain::Model
   def post=(record)
     raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
 
+    if record.nil?
+      @post_record.summary_preload!(nil) unless @post_record.nil?
+    end
     write_attribute(:post_id, record.nil? ? nil : record.id)
     post_preload!(record)
     record.summary_preload!(self) unless record.nil?

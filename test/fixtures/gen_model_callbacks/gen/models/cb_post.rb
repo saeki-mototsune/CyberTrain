@@ -533,8 +533,15 @@ class CbPost < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    CbNoteRelation.new("cb_notes").where(cb_post_id: @id).destroy_dependent__assoc
+  def destroy_dependents__assoc(name)
+    case name
+    when "cb_notes"
+      rel = CbNoteRelation.new("cb_notes").where(cb_post_id: @id)
+      rel.association_owner!(self, "cb_notes", false)
+      rel.association_inverse!("cb_post")
+      rel.loaded_before__assoc(@cb_notes_preloaded) unless @cb_notes_preloaded.nil?
+      rel.destroy_dependent__assoc("cb_post_id")
+    end
     nil
   end
 

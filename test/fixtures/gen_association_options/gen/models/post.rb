@@ -391,10 +391,6 @@ class Post < Cybertrain::Model
     @editor_id
   end
 
-  model_concern_insert_at(0)
-  before_validation { |record| record.assign_defaults__assoc }
-  model_concern_insert_done
-
   def initialize(attrs = {})
     super()
     @title = nil
@@ -850,15 +846,23 @@ class Post < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    dependents_refused__assoc("comments", false) if CommentRelation.new("comments").where(post_id: @id).exists?
-    dependents_raise__assoc("notes", false) if NoteRelation.new("notes").where(about_kind: "Post", about_key: @id).exists?
-    BadgeRelation.new("badges").where(owner_type: "Post", owner_id: @id).delete_all
+  def destroy_dependents__assoc(name)
+    case name
+    when "comments"
+      dependents_refused__assoc("comments", false) if CommentRelation.new("comments").where(post_id: @id).exists?
+    when "notes"
+      dependents_raise__assoc("notes", false) if NoteRelation.new("notes").where(about_kind: "Post", about_key: @id).exists?
+    when "badge"
+      BadgeRelation.new("badges").where(owner_type: "Post", owner_id: @id).delete_all
+    end
     nil
   end
 
-  def assign_defaults__assoc
-    self.creator = belongs_to_l3__post if self.creator.nil?
+  def assign_default__assoc(name)
+    case name
+    when "creator"
+      self.creator = belongs_to_l3__post if self.creator.nil?
+    end
     nil
   end
 

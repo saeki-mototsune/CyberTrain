@@ -400,6 +400,9 @@ class Badge < Cybertrain::Model
   def event=(record)
     raise ArgumentError, "event= takes Event (or nil)" unless record.nil? || record.is_a?(Event)
 
+    if record.nil?
+      @event_record.badge_preload!(nil) unless @event_record.nil?
+    end
     write_attribute(:event_id, record.nil? ? nil : record.id)
     event_preload!(record)
     record.badge_preload!(self) unless record.nil?

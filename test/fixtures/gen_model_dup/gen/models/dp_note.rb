@@ -6,7 +6,7 @@ class DpNoteRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { DpNote.new }
   def record_column_names = DpNote.column_names
   def same_relation = DpNoteRelation.new(@table)
-  def build_record(attrs) = DpNote.new(attrs)
+  def build_record(attrs) = build_owned__assoc(DpNote.new(Cybertrain::Model::NO_ATTRIBUTES), attrs)
   def record_class_name = "DpNote"
   def check_include(path) = DpNoteRelation.check_include_path(path)
   def join_through(path, kind) = DpNoteRelation.join_path(path, kind, join_fragments, join_table_names)
@@ -1390,7 +1390,7 @@ class DpCardRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { DpCard.new }
   def record_column_names = DpCard.column_names
   def same_relation = DpCardRelation.new(@table)
-  def build_record(attrs) = DpCard.new(attrs)
+  def build_record(attrs) = build_owned__assoc(DpCard.new(Cybertrain::Model::NO_ATTRIBUTES), attrs)
   def record_class_name = "DpCard"
   def record_class_names__where = ["DpNote", "DpCard"]
   def whole_table__rewrite = DpCard.all

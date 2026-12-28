@@ -442,9 +442,13 @@ class Site < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    PageRelation.new("pages").where(domain: @domain.nil? ? Cybertrain::Cast.empty_array : @domain).update_all(domain: nil)
-    dependents_refused__assoc("visits", false) if VisitRelation.new("visits").where_sql(Cybertrain::Relation.through_sql("visits", "page_id", "id", "pages", "domain"), [@domain]).exists?
+  def destroy_dependents__assoc(name)
+    case name
+    when "pages"
+      PageRelation.new("pages").where(domain: @domain.nil? ? Cybertrain::Cast.empty_array : @domain).update_all(domain: nil)
+    when "visits"
+      dependents_refused__assoc("visits", false) if VisitRelation.new("visits").where_sql(Cybertrain::Relation.through_sql("visits", "page_id", "id", "pages", "domain"), [@domain]).exists?
+    end
     nil
   end
 

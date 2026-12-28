@@ -809,14 +809,24 @@ class Comment < Cybertrain::Model
   end
 
   def counter_cache_created
-    PostRelation.new("posts").where(id: @post_id).increment(:comments_count, by: 1)
+    count_post__counter(@post_id, 1)
     nil
   end
 
   def counter_cache_destroyed
     return nil unless @counter_cache_found
 
-    PostRelation.new("posts").where(id: @post_id_was).increment(:comments_count, by: -1)
+    count_post__counter(@post_id_was, -1) unless @destroyed_by__assoc == "post_id"
+    nil
+  end
+
+  def count_post__counter(key, by)
+    parent = @post_record
+    if @post_loaded && @post_loaded_key == key && @post_id == key && !parent.nil? && parent.persisted?
+      parent.increment!(:comments_count, by)
+    else
+      PostRelation.new("posts").where(id: key).update_counters(comments_count: by)
+    end
     nil
   end
 
@@ -832,8 +842,8 @@ class Comment < Cybertrain::Model
     return nil unless @counter_cache_found
 
     unless @post_id_was == @post_id
-      PostRelation.new("posts").where(id: @post_id_was).increment(:comments_count, by: -1)
-      PostRelation.new("posts").where(id: @post_id).increment(:comments_count, by: 1)
+      count_post__counter(@post_id_was, -1)
+      count_post__counter(@post_id, 1)
     end
     nil
   end

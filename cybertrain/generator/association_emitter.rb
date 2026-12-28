@@ -87,6 +87,10 @@ module Cybertrain
           src = +"  def #{n}\n    return @#{n}_record if @#{n}_loaded\n\n"
           src << "    require_attribute!(\"#{plan.primary_key}\")\n" unless plan.primary_key == "id"
           return src << "    " << find << "  end\n" if back == ""
+          if plan.inverse_early?
+            return src << "    rel = #{children_relation(plan)}\n    rel.association_owner!(self, \"#{n}\", false)\n" \
+                          "    rel.association_inverse!(\"#{back}\")\n    rel.first\n  end\n"
+          end
 
           return src << "    found = " << find << "    found.#{back}_preload!(self) unless found.nil?\n    found\n  end\n"
         end
@@ -122,16 +126,25 @@ module Cybertrain
 
       # Gives the parent in the variable `parent` this record as the one its
       # has_one reads, when that is the inverse of the belongs_to; "" else.
-      def self.inverse_ones(plan, parent, indent)
+      def self.inverse_ones(plan, parent, indent, given = "self")
         return "" if plan.inverse_ones.empty?
         unless plan.polymorphic?
-          return "#{indent}#{parent}.#{plan.inverse_ones[0][1]}_preload!(self) unless #{parent}.nil?\n"
+          return "#{indent}#{parent}.#{plan.inverse_ones[0][1]}_preload!(#{given}) unless #{parent}.nil?\n"
         end
 
         src = +"#{indent}case #{parent}\n"
-        plan.inverse_ones.each { |model, name| src << "#{indent}when #{model} then #{parent}.#{name}_preload!(self)\n" }
+        plan.inverse_ones.each do |model, name|
+          src << "#{indent}when #{model} then #{parent}.#{name}_preload!(#{given})\n"
+        end
         src << "#{indent}end\n"
         src
+      end
+
+      # A writer given nil: the parent it held has no record any more.
+      def self.inverse_ones_left(plan)
+        return "" if plan.inverse_ones.empty?
+
+        "    if record.nil?\n#{inverse_ones(plan, "@#{plan.name}_record", "      ", "nil")}    end\n"
       end
 
       # A belongs_to's writer (docs/design.md D230): `comment.article =
@@ -146,6 +159,7 @@ module Cybertrain
         src << "    raise ArgumentError, \"#{n}= takes #{plan.model} (or nil)\" " \
                "unless record.nil? || record.is_a?(#{plan.model})\n"
         src << "\n"
+        src << inverse_ones_left(plan)
         src << "    write_attribute(:#{plan.foreign_key}, record.nil? ? nil : record.#{reader_name(plan.primary_key)})\n"
         src << "    #{n}_preload!(record)\n"
         src << inverse_ones(plan, "record", "    ")
@@ -809,6 +823,7 @@ module Cybertrain
         src << "      message = \"#{n}= takes #{target_list(plan, "or")} (or nil)\"\n"
         src << "      raise ArgumentError, message\n"
         src << "    end\n"
+        src << inverse_ones_left(plan)
         src << "    @#{n}_record = record\n"
         src << "    @#{n}_loaded = true\n"
         src << "    @#{n}_loaded_type = Cybertrain::Cast.str(#{type_iv})\n"
@@ -900,61 +915,80 @@ module Cybertrain
         src
       end
 
-      # `destroy_dependents`, which Model#destroy runs inside its
-      # transaction before the DELETE: per `dependent:`, the children
-      # destroyed one by one (their callbacks run; one that stays raises,
-      # and keeps this record), one DELETE, one UPDATE setting the key to
-      # NULL, or a refusal while there is a child. "" when nothing is
-      # dependent (the base method's nil; the database's foreign key
-      # decides). A belongs_to's comes after the DELETE (emit_parents).
+      # `destroy_dependents__assoc`, which the callback of a has_many's or
+      # has_one's `dependent:` line calls with the association's name: the
+      # children destroyed one by one, each with this record as its parent
+      # (their callbacks run; one that stays keeps this record), one DELETE,
+      # one UPDATE setting the key to NULL, or a refusal while there is a
+      # child. "" when nothing is dependent (the database's foreign key
+      # decides).
       def self.emit_destroy_dependents(plans)
         body = +""
         plans.each do |plan|
           next if plan.kind == :belongs_to
 
           rows = plan.through? ? through_relation(plan) : children_relation(plan)
+          act = +""
           case plan.dependent
-          when :destroy then body << "    #{rows}.destroy_dependent__assoc\n"
-          when :delete_all then body << "    #{rows}.delete_all\n"
+          when :destroy then act << destroy_children(plan, rows)
+          when :delete_all then act << "      #{rows}.delete_all\n"
           when :nullify
             type_nil = plan.type_value == "" ? "" : ", #{plan.type_column}: nil"
-            body << "    #{rows}.update_all(#{plan.foreign_key}: nil#{type_nil})\n"
+            act << "      #{rows}.update_all(#{plan.foreign_key}: nil#{type_nil})\n"
           when :restrict_with_error, :restrict_with_exception
             one = plan.kind == :has_one || plan.singular?
             hook = plan.dependent == :restrict_with_error ? "dependents_refused__assoc" : "dependents_raise__assoc"
-            body << "    #{hook}(\"#{plan.name}\", #{one}) if #{rows}.exists?\n"
+            act << "      #{hook}(\"#{plan.name}\", #{one}) if #{rows}.exists?\n"
           end
+          body << "    when \"#{plan.name}\"\n" << act unless act == ""
         end
-        return "" if body == ""
-
-        "  def destroy_dependents\n" + body + "    nil\n  end\n\n"
+        by_name("destroy_dependents__assoc", body)
       end
 
-      # `destroy_parents__assoc`, a belongs_to's `dependent:` (and a
-      # delegated_type's, D164), after this record's own DELETE; and
-      # `assign_defaults__assoc`, its `default:`, whose lambda ModelLift
-      # made a method of. "" without them.
+      def self.destroy_children(plan, rows)
+        if plan.kind == :has_one
+          return "      child = self.#{plan.name}\n" \
+                 "      child.destroy_one__assoc(\"#{plan.foreign_key}\") unless child.nil?\n"
+        end
+        src = +"      rel = #{rows}\n"
+        back = plan.inverse_belongs_to
+        unless back == ""
+          src << "      rel.association_owner!(self, \"#{plan.name}\", false)\n"
+          src << "      rel.association_inverse!(\"#{back}\")\n"
+        end
+        held = "@#{plan.name}_preloaded"
+        src << "      rel.loaded_before__assoc(#{held}) unless #{held}.nil?\n"
+        src << "      rel.destroy_dependent__assoc(\"#{plan.foreign_key}\")\n"
+      end
+
+      # `def <method>(name)` with the `when` lines body; "" without any.
+      def self.by_name(method, body)
+        return "" if body == ""
+
+        "  def #{method}(name)\n    case name\n#{body}    end\n    nil\n  end\n\n"
+      end
+
+      # `destroy_parent_of__assoc`, which the callback of a belongs_to's
+      # `dependent:` line (and of a delegated_type's, D164) calls after this
+      # record's own DELETE; and `assign_default__assoc`, that of its
+      # `default:`, whose lambda ModelLift made a method of. "" without them.
       def self.emit_parents(plans)
-        src = +""
         body = +""
+        defaults = +""
         plans.each do |plan|
-          next unless plan.kind == :belongs_to && plan.dependent != :none
+          next unless plan.kind == :belongs_to
 
-          parent = "parent__#{plan.name}"
-          act = plan.dependent == :destroy ? "destroy_parent__assoc" : "delete_parent__assoc"
-          body << "    #{parent} = self.#{plan.name}\n"
-          body << "    #{parent}.#{act} unless #{parent}.nil?\n"
+          head = "    when \"#{plan.name}\"\n"
+          unless plan.dependent == :none
+            act = plan.dependent == :destroy ? "destroy_parent__assoc" : "delete_parent__assoc"
+            parent = "parent__#{plan.name}"
+            body << head << "      #{parent} = self.#{plan.name}\n"
+            body << "      #{parent}.#{act} unless #{parent}.nil?\n"
+          end
+          method = plan.declaration.default_method
+          defaults << head << "      self.#{plan.name} = #{method} if self.#{plan.name}.nil?\n" unless method == ""
         end
-        src << "  def destroy_parents__assoc\n#{body}    nil\n  end\n\n" unless body == ""
-        defaults = plans.reject { |plan| plan.declaration.default_method == "" }
-        return src if defaults.empty?
-
-        src << "  def assign_defaults__assoc\n"
-        defaults.each do |plan|
-          src << "    self.#{plan.name} = #{plan.declaration.default_method} if self.#{plan.name}.nil?\n"
-        end
-        src << "    nil\n  end\n\n"
-        src
+        by_name("destroy_parent_of__assoc", body) + by_name("assign_default__assoc", defaults)
       end
 
       # The child Relation's hook for Rails' inverse (TypedRelation#
@@ -1018,8 +1052,8 @@ module Cybertrain
       # The class-body lines declarations add (after emit_date_presence): a
       # declared belongs_to without `optional: true` validates its foreign
       # key (validates_foreign_key: nil or 0, the id of no saved record, is
-      # blank); counter_cache registers five callbacks, touch: four, default:
-      # and dependent: one, each a block calling the generated method.
+      # blank); counter_cache registers five callbacks, touch: four, each a
+      # block calling the generated method.
       def self.emit_association_rules(plans)
         src = +""
         plans.each do |plan|
@@ -1033,11 +1067,8 @@ module Cybertrain
         # lines, which gen/concerns.rb counts to place a concern's.
         counted = !plans.select { |plan| plan.counter_cache }.empty?
         touched = !plans.select { |plan| plan.touch != "" }.empty?
-        defaults = plans.any? { |plan| plan.declaration.default_method != "" }
-        parents = plans.any? { |plan| plan.kind == :belongs_to && plan.dependent != :none }
-        any = counted || touched || defaults || parents
+        any = counted || touched
         src << "  model_concern_insert_at(0)\n" if any
-        src << "  before_validation { |record| record.assign_defaults__assoc }\n" if defaults
         if counted
           src << "  after_create { |record| record.counter_cache_created }\n"
           src << "  before_update { |record| record.counter_cache_was }\n"
@@ -1051,7 +1082,6 @@ module Cybertrain
           src << "  after_destroy { |record| record.touch_parents__touch }\n"
           src << "  after_touch { |record| record.touch_parents__touch }\n"
         end
-        src << "  after_destroy { |record| record.destroy_parents__assoc }\n" if parents
         src << "  model_concern_insert_done\n" if any
         src << "\n" unless src == ""
         src
@@ -1059,33 +1089,35 @@ module Cybertrain
 
       # `belongs_to ..., touch:` (docs/design.md D146): touch_parents__touch
       # touches each parent the keys name now (after a save, a destroy or a
-      # touch), touch_moved__touch the one a key named before an update that
-      # changed it (its value before the save, the dirty snapshot). The
-      # parent is found by its key, so its own callbacks and its own
-      # touch: parents follow. "" without touch:.
+      # touch), as the reader answers it: the record this one holds has the
+      # new time too, and its own callbacks and touch: parents follow.
+      # touch_moved__touch touches the one a key named before an update that
+      # changed it (its value before the save, the dirty snapshot), found by
+      # that key, as in Rails. "" without touch:.
       def self.emit_touch(plans)
         touched = plans.select { |plan| plan.touch != "" }
         return "" if touched.empty?
 
         src = +"  def touch_parents__touch\n"
-        touched.each { |plan| src << touch_block(plan, ivar_name(plan.foreign_key), "") }
+        touched.each { |plan| src << touch_block(plan, "#{ivar_name(plan.foreign_key)}.nil?", "self.#{plan.name}") }
         src << "    nil\n  end\n\n"
         src << "  def touch_moved__touch\n"
         touched.each do |plan|
           key = ivar_name(plan.foreign_key)
-          src << touch_block(plan, key + "__saved_was", " || #{key}__saved_was == #{key}")
+          src << touch_block(plan, "#{key}__saved_was.nil? || #{key}__saved_was == #{key}",
+                             "#{plan.model}.find_by(#{plan.primary_key}: #{key}__saved_was)")
         end
         src << "    nil\n  end\n\n"
         src
       end
 
-      # Touches the parent whose id is `key` (nothing for a nil key, or
-      # when `skip` holds).
-      def self.touch_block(plan, key, skip)
+      # Touches the parent that the expression `parent` answers, unless
+      # `skip` holds or the parent has no row.
+      def self.touch_block(plan, skip, parent)
         names = plan.touch == "true" ? "" : "(:#{plan.touch})"
-        src = +"    unless #{key}.nil?#{skip}\n"
-        src << "      parent = #{plan.model}.find_by(#{plan.primary_key}: #{key})\n"
-        src << "      parent.touch#{names} unless parent.nil?\n"
+        src = +"    unless #{skip}\n"
+        src << "      parent = #{parent}\n"
+        src << "      parent.touch#{names} if !parent.nil? && parent.persisted?\n"
         src << "    end\n"
         src
       end
@@ -1099,7 +1131,9 @@ module Cybertrain
       # The key is read from the row, not kept from load time, so a second
       # instance of the same child, an unsaved reassignment or a rolled-back
       # save leaves no stale key; a row already gone, or a nil key, counts
-      # nothing. "" without counter_cache.
+      # nothing. The parent the record holds counts in memory too, with no
+      # change to save, and as in Rails keeps that after a rollback.
+      # "" without counter_cache.
       def self.emit_counter_cache(table, plans, dialect)
         cached = plans.select { |plan| plan.counter_cache }
         return "" if cached.empty?
@@ -1111,10 +1145,12 @@ module Cybertrain
         src << "    return nil unless @counter_cache_found\n\n"
         cached.each do |plan|
           key = ivar_name(plan.foreign_key) + "_was"
-          guard = plan.fk_null ? " unless #{key}.nil?" : ""
+          guard = " unless @destroyed_by__assoc == \"#{plan.foreign_key}\""
+          guard += " || #{key}.nil?" if plan.fk_null
           src << "    #{counter_update(plan, key, -1)}#{guard}\n"
         end
         src << "    nil\n  end\n\n"
+        cached.each { |plan| src << counter_method(plan) }
         columns = cached.map { |plan| dialect.quote_ident(plan.foreign_key) }.join(", ")
         sql = "SELECT #{columns} FROM #{dialect.quote_ident(table.name)} WHERE #{dialect.quote_ident("id")} = ?"
         src << "  def counter_cache_was\n"
@@ -1149,9 +1185,23 @@ module Cybertrain
         "  def counter_cache_columns = [#{names.map { |n| "\"#{n}\"" }.join(", ")}]\n\n"
       end
 
-      # `PostRelation.new("posts").where(id: @post_id).increment(:comments_count, by: 1)`
-      def self.counter_update(plan, key, by)
-        "#{plan.model}Relation.new(\"#{plan.target_table}\").where(id: #{key}).increment(:#{plan.counter_column}, by: #{by})"
+      def self.counter_update(plan, key, by) = "count_#{plan.name}__counter(#{key}, #{by})"
+
+      # `count_post__counter`: adds to the counter of the parent with this
+      # key: in the record held for it too, unless the key has moved on (as
+      # Rails, which leaves the former parent it held alone), else in the row.
+      def self.counter_method(plan)
+        n = "@" + plan.name
+        src = +"  def count_#{plan.name}__counter(key, by)\n"
+        src << "    parent = #{n}_record\n"
+        held = "#{n}_loaded && #{n}_loaded_key == key && #{ivar_name(plan.foreign_key)} == key"
+        src << "    if #{held} && !parent.nil? && parent.persisted?\n"
+        src << "      parent.increment!(:#{plan.counter_column}, by)\n"
+        src << "    else\n"
+        src << "      #{plan.model}Relation.new(\"#{plan.target_table}\").where(id: key)" \
+               ".update_counters(#{plan.counter_column}: by)\n"
+        src << "    end\n    nil\n  end\n\n"
+        src
       end
 
       # read_association: the reader, a has_many's Relation as an Array (the

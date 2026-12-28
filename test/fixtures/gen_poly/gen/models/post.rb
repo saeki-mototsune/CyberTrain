@@ -398,9 +398,17 @@ class Post < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id).destroy_dependent__assoc
-    NoteRelation.new("notes").where(notable_type: "Post", notable_id: @id).update_all(notable_id: nil, notable_type: nil)
+  def destroy_dependents__assoc(name)
+    case name
+    when "comments"
+      rel = CommentRelation.new("comments").where(commentable_type: "Post", commentable_id: @id)
+      rel.association_owner!(self, "comments", false)
+      rel.association_inverse!("commentable")
+      rel.loaded_before__assoc(@comments_preloaded) unless @comments_preloaded.nil?
+      rel.destroy_dependent__assoc("commentable_id")
+    when "note"
+      NoteRelation.new("notes").where(notable_type: "Post", notable_id: @id).update_all(notable_id: nil, notable_type: nil)
+    end
     nil
   end
 

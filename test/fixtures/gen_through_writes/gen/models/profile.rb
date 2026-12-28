@@ -400,6 +400,9 @@ class Profile < Cybertrain::Model
   def author=(record)
     raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
 
+    if record.nil?
+      @author_record.profile_preload!(nil) unless @author_record.nil?
+    end
     write_attribute(:author_id, record.nil? ? nil : record.id)
     author_preload!(record)
     record.profile_preload!(self) unless record.nil?

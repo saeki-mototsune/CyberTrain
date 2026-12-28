@@ -96,7 +96,7 @@ module Cybertrain
         src << "require \"cybertrain/exact_decimal\"\n" unless exact_columns(table).empty?
         src << emit_relation(model, table, scopes, plans, encrypted, enums, validated.locking_column,
                              validated.normalizes, validated.attachments, Array.new(0) { "" },
-                             validated.attribute_aliases)
+                             validated.attribute_aliases, validated.callback_source.declares_event?(:initialize))
         src << "\n"
         src << emit_model_head(model, table, plans, encrypted, enums, validated.virtual_attributes,
                                validated.virtual_readers, validated.nested, validated)
@@ -234,7 +234,8 @@ module Cybertrain
         src << emit_relation(name, table, sub.scopes, validated.plans, validated.encrypted_columns, validated.enums,
                              validated.locking_column, normalizes,
                              validated.attachments, sub.chain,
-                             sub.sti_lines_above.attribute_aliases + sub.sti_lines.attribute_aliases)
+                             sub.sti_lines_above.attribute_aliases + sub.sti_lines.attribute_aliases,
+                             sub.sti_initializes?)
         src << "\n"
         src << "class #{name} < #{sub.parent}\n"
         src << "  extend Cybertrain::RelationDelegation\n"
@@ -591,10 +592,10 @@ module Cybertrain
 
       def self.emit_relation(model, table, scopes, plans, encrypted, enums = ModelInfo.no_enums, locking = "",
                              normalizes = AttributesScan.no_normalizes, attachments = AttachmentInfo.none,
-                             chain = Array.new(0) { "" }, aliases = AttributesScan.no_aliases)
+                             chain = Array.new(0) { "" }, aliases = AttributesScan.no_aliases, initializes = false)
         src = +""
         src << "class #{model}Relation < Cybertrain::Relation\n"
-        src << emit_typed_relation_hooks(model, chain)
+        src << emit_typed_relation_hooks(model, chain, initializes && plans.any? { |plan| plan.inverse_read? })
         src << emit_exact_relation(table)
         # The records `preloaded` keeps (includes, docs/design.md D47), seeded
         # with the model's type (NOTES rule 9).
@@ -636,15 +637,18 @@ module Cybertrain
       # (D72; a base-class method returning self is typed as the base:
       # NOTES rule 5).
       # `chain`: an STI subclass's class names, its table's model first
-      # (D164); empty for a table's model.
-      def self.emit_typed_relation_hooks(model, chain = Array.new(0) { "" })
+      # (D164); empty for a table's model. `owned`: whether what build makes
+      # has after_initialize callbacks and may have an owner for them to see.
+      def self.emit_typed_relation_hooks(model, chain = Array.new(0) { "" }, owned = false)
         src = +"  include Cybertrain::TypedRelation\n"
         src << "\n"
         src << "  def record_from_row(row) = #{model}.from_row(row)\n"
         src << "  def empty_records = Array.new(0) { #{model}.new }\n"
         src << "  def record_column_names = #{model}.column_names\n"
         src << "  def same_relation = #{model}Relation.new(@table)\n"
-        src << "  def build_record(attrs) = #{model}.new(attrs)\n"
+        made = "#{model}.new(attrs)"
+        made = "build_owned__assoc(#{model}.new(Cybertrain::Model::NO_ATTRIBUTES), attrs)" if owned
+        src << "  def build_record(attrs) = #{made}\n"
         src << "  def record_class_name = \"#{model}\"\n"
         unless chain.empty?
           src << "  def record_class_names__where = [#{chain.map { |n| "\"#{n}\"" }.join(", ")}]\n"

@@ -1117,9 +1117,13 @@ class User < ApplicationRecord
     nil
   end
 
-  def destroy_dependents
-    MembershipRelation.new("memberships").where(user_id: @id).delete_all
-    WebhookRelation.new("webhooks").where(user_id: @id).delete_all
+  def destroy_dependents__assoc(name)
+    case name
+    when "memberships"
+      MembershipRelation.new("memberships").where(user_id: @id).delete_all
+    when "webhook"
+      WebhookRelation.new("webhooks").where(user_id: @id).delete_all
+    end
     nil
   end
 

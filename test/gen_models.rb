@@ -3669,19 +3669,42 @@ test "reset_association_caches clears every cache; reload calls it" do
                         "    @posts_preloaded = nil\n    nil\n  end\n"
 end
 
-test "dependent: destroy, delete_all and nullify become destroy_dependents" do
+test "dependent: destroy, delete_all and nullify become destroy_dependents__assoc, by the association's name" do
   user = assoc_emit("user")
-  assert_includes user, "  def destroy_dependents\n" \
-                        "    ProfileRelation.new(\"profiles\").where(user_id: @id).destroy_dependent__assoc\n" \
-                        "    PostRelation.new(\"posts\").where(user_id: @id).update_all(user_id: nil)\n" \
-                        "    nil\n  end\n"
+  assert_includes user, indent_body(<<~'RUBY')
+    def destroy_dependents__assoc(name)
+      case name
+      when "profile"
+        child = self.profile
+        child.destroy_one__assoc("user_id") unless child.nil?
+      when "posts"
+        PostRelation.new("posts").where(user_id: @id).update_all(user_id: nil)
+      end
+      nil
+    end
+  RUBY
   post = assoc_emit("post")
-  assert_includes post, "  def destroy_dependents\n" \
-                        "    CommentRelation.new(\"comments\").where(post_id: @id).delete_all\n    nil\n  end\n"
+  assert_includes post, indent_body(<<~'RUBY')
+    def destroy_dependents__assoc(name)
+      case name
+      when "comments"
+        CommentRelation.new("comments").where(post_id: @id).delete_all
+      end
+      nil
+    end
+  RUBY
   destroying = ASSOC_POST_SOURCE.sub("dependent: :delete_all", "dependent: :destroy")
-  assert_lines(assoc_emit("post", assoc_infos(destroying)), ['CommentRelation.new("comments").where(post_id: @id).destroy_dependent__assoc'])
-  # No dependent: no destroy_dependents (Model's stub; the database's key decides).
-  refute_line(assoc_emit("comment"), "def destroy_dependents")
+  assert_includes assoc_emit("post", assoc_infos(destroying)), <<~'RUBY'.gsub(/^/, "    ")
+      when "comments"
+        rel = CommentRelation.new("comments").where(post_id: @id)
+        rel.association_owner!(self, "comments", false)
+        rel.association_inverse!("post")
+        rel.loaded_before__assoc(@comments_preloaded) unless @comments_preloaded.nil?
+        rel.destroy_dependent__assoc("post_id")
+      end
+  RUBY
+  # No dependent: no method (Model's stub; the database's key decides).
+  refute_line(assoc_emit("comment"), "def destroy_dependents__assoc(name)")
 end
 
 test "a declared belongs_to validates its foreign key unless optional: true; undeclared ones add nothing" do
@@ -3701,14 +3724,24 @@ test "counter_cache: callbacks in the class body and the four counter_cache meth
                            "  after_destroy { |record| record.counter_cache_destroyed }\n"
   assert_includes comment, indent_body(<<~'RUBY')
     def counter_cache_created
-      PostRelation.new("posts").where(id: @post_id).increment(:comments_count, by: 1)
+      count_post__counter(@post_id, 1)
       nil
     end
 
     def counter_cache_destroyed
       return nil unless @counter_cache_found
 
-      PostRelation.new("posts").where(id: @post_id_was).increment(:comments_count, by: -1)
+      count_post__counter(@post_id_was, -1) unless @destroyed_by__assoc == "post_id"
+      nil
+    end
+
+    def count_post__counter(key, by)
+      parent = @post_record
+      if @post_loaded && @post_loaded_key == key && @post_id == key && !parent.nil? && parent.persisted?
+        parent.increment!(:comments_count, by)
+      else
+        PostRelation.new("posts").where(id: key).update_counters(comments_count: by)
+      end
       nil
     end
 
@@ -3724,8 +3757,8 @@ test "counter_cache: callbacks in the class body and the four counter_cache meth
       return nil unless @counter_cache_found
 
       unless @post_id_was == @post_id
-        PostRelation.new("posts").where(id: @post_id_was).increment(:comments_count, by: -1)
-        PostRelation.new("posts").where(id: @post_id).increment(:comments_count, by: 1)
+        count_post__counter(@post_id_was, -1)
+        count_post__counter(@post_id, 1)
       end
       nil
     end
@@ -3749,8 +3782,9 @@ test "a nullable counter_cache key is read with int_or_nil and a nil one counts 
   assert_lines(source, [
     "@editor_id_was = nil",
     '@editor_id_was = Cybertrain::Cast.int_or_nil(found.empty? ? nil : found[0]["editor_id"])',
-    'UserRelation.new("users").where(id: @editor_id_was).increment(:comments_count, by: -1) unless @editor_id_was.nil?',
-    'PostRelation.new("posts").where(id: @post_id_was).increment(:comments_count, by: -1)'
+    'count_editor__counter(@editor_id_was, -1) unless @destroyed_by__assoc == "editor_id" || @editor_id_was.nil?',
+    'UserRelation.new("users").where(id: key).update_counters(comments_count: by)',
+    'count_post__counter(@post_id_was, -1) unless @destroyed_by__assoc == "post_id"'
   ])
   assert_equal 2, source.lines.count { |l| l.strip == "@counter_cache_found = false" } # initialize and dup
   assert_includes source, "SELECT \\\"post_id\\\", \\\"editor_id\\\" FROM"
@@ -3762,7 +3796,7 @@ test "the counter column follows the parent's has_many name" do
   definition.table("posts").add_column(Cybertrain::Schema::Column.new("notes_count", :integer, false, "0", 0))
   outputs = Cybertrain::Gen::ModelsEmitter.outputs(definition, assoc_infos(post))
   comment = outputs["gen/models/comment.rb"]
-  assert_lines(comment, ['PostRelation.new("posts").where(id: @post_id).increment(:notes_count, by: 1)'])
+  assert_lines(comment, ['PostRelation.new("posts").where(id: key).update_counters(notes_count: by)'])
 end
 
 def assoc_error(post = ASSOC_POST_SOURCE, comment = ASSOC_COMMENT_SOURCE, user = ASSOC_USER_SOURCE)
@@ -4128,7 +4162,7 @@ test "belongs_to touch: true or a column touches the parent after save, update, 
     def touch_moved__touch
       unless @post_id__saved_was.nil? || @post_id__saved_was == @post_id
         parent = Post.find_by(id: @post_id__saved_was)
-        parent.touch(:title) unless parent.nil?
+        parent.touch(:title) if !parent.nil? && parent.persisted?
       end
       nil
     end

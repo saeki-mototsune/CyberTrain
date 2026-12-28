@@ -505,6 +505,9 @@ class Webhook < ApplicationRecord
   def user=(record)
     raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
 
+    if record.nil?
+      @user_record.webhook_preload!(nil) unless @user_record.nil?
+    end
     write_attribute(:user_id, record.nil? ? nil : record.id)
     user_preload!(record)
     record.webhook_preload!(self) unless record.nil?

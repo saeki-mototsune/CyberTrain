@@ -525,6 +525,12 @@ class Badge < Cybertrain::Model
       message = "owner= takes Post or Profile (or nil)"
       raise ArgumentError, message
     end
+    if record.nil?
+      case @owner_record
+      when Post then @owner_record.badge_preload!(nil)
+      when Profile then @owner_record.badge_preload!(nil)
+      end
+    end
     @owner_record = record
     @owner_loaded = true
     @owner_loaded_type = Cybertrain::Cast.str(@owner_type)

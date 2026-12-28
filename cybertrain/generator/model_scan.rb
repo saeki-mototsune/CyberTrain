@@ -607,7 +607,8 @@ module Cybertrain
         enlist_transaction_record run_transaction_callbacks destroy_dependent__assoc
         after_validation around_save around_create around_update around_destroy before_commit after_find
         after_initialize skip_callback chosen_records__transaction note_include__callbacks unique_records__transaction
-        run_before_commit_callbacks__transaction add_line__callbacks before_create_quietly__callbacks
+        run_before_commit_callbacks__transaction add_line__callbacks framework_line__callbacks build_owned__assoc loaded_before__assoc
+        dependent_line__assoc dependent_parent_line__assoc default_line__assoc
         build_tables__callbacks check_event__callbacks commit_actions__callbacks concern_place__callbacks
         condition_name__callbacks conditions__callbacks contexts__callbacks declare__callbacks
         inherit_declarations__callbacks primary_abstract_class abstract_class=

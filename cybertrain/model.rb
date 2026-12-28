@@ -560,7 +560,8 @@ module Cybertrain
     # (each child is loaded and destroyed, so its callbacks and its own
     # `dependent:` run), `:delete_all` (one DELETE) or `:nullify` (one
     # UPDATE setting the key to NULL; the column must be nullable), applied
-    # by {#destroy} before its DELETE in the same transaction. While there
+    # by {#destroy} before its DELETE in the same transaction, at the place
+    # of this line among the {.before_destroy} callbacks. While there
     # is a child, `:restrict_with_error` keeps the record ({#destroy}
     # answers false, with an error on the base) and
     # `:restrict_with_exception` raises {DeleteRestrictionError}. Without
@@ -611,7 +612,10 @@ module Cybertrain
     # @api public
     def self.has_many(name, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil, through: nil,
                       source: nil, as: nil, foreign_type: nil, inverse_of: nil, validate: true, autosave: false,
-                      strict_loading: false, index_errors: false, disable_joins: false, counter_cache: false) = nil
+                      strict_loading: false, index_errors: false, disable_joins: false, counter_cache: false)
+      dependent_line__assoc(name) unless dependent.nil?
+      nil
+    end
 
     # Declares that each record has at most one child: `has_one :profile`
     # reads `Profile.find_by(user_id: id)` (nil when there is none). Read as
@@ -642,7 +646,10 @@ module Cybertrain
     # @api public
     def self.has_one(name, dependent: nil, class_name: nil, foreign_key: nil, primary_key: nil, through: nil,
                      source: nil, as: nil, foreign_type: nil, inverse_of: nil, validate: false, autosave: false,
-                     strict_loading: false, disable_joins: false, touch: false, required: false) = nil
+                     strict_loading: false, disable_joins: false, touch: false, required: false)
+      dependent_line__assoc(name) unless dependent.nil?
+      nil
+    end
 
     # Declares the parent a record points to: `belongs_to :author` reads
     # `Author.find_by(id: author_id)` and keeps it until `author_id`
@@ -661,7 +668,10 @@ module Cybertrain
     # declares one over this key) in step: +1 after create, -1 after
     # destroy (from the key the row holds, read inside destroy's
     # transaction), and a move to another parent counted on both sides; the
-    # update and both counts run in one transaction. The column must exist;
+    # update and both counts run in one transaction. The parent this record
+    # holds shows the new count too, before the after_ callbacks run and
+    # with nothing to save; a rollback leaves it there ({#reload} reads the
+    # row's), as in Rails. The column must exist;
     # the parent's own {#save} leaves it alone (its copy may be stale).
     #
     # `polymorphic: true` points to a record of one of several models: the
@@ -678,8 +688,10 @@ module Cybertrain
     # of other names.
     #
     # `default:` is a lambda with the record as `self`, whose value the
-    # record gets before each validation while its parent is nil.
-    # `dependent:` removes the parent after this record's own DELETE:
+    # record gets before each validation while its parent is nil, at the
+    # place of this line among the {.before_validation} callbacks.
+    # `dependent:` removes the parent after this record's own DELETE, at the
+    # place of this line among the {.after_destroy} ones:
     # `:destroy` with its callbacks (one that keeps it keeps this record
     # too), `:delete` without.
     # @example
@@ -704,14 +716,18 @@ module Cybertrain
     # @param optional [Boolean] skip the foreign key validation
     # @param counter_cache [Boolean] count the children on the parent
     # @param polymorphic [Boolean] the parent's model is in `<name>_type`
-    # @param touch [Boolean, Symbol] {#touch} the parent after this record
-    #   is saved, destroyed or touched (a Symbol: that column of the parent
-    #   as well); not with `polymorphic: true` (docs/design.md D146)
+    # @param touch [Boolean, Symbol] {#touch} the parent (the object this
+    #   record holds, or one read) after this record is saved, destroyed or
+    #   touched (a Symbol: that column of the parent as well); not with `polymorphic: true` (docs/design.md D146)
     # @return [nil]
     # @api public
     def self.belongs_to(name, class_name: nil, foreign_key: nil, primary_key: nil, optional: false, required: true,
                         default: nil, dependent: nil, counter_cache: false, polymorphic: false, foreign_type: nil,
-                        touch: false, inverse_of: nil, validate: false, autosave: false, strict_loading: false) = nil
+                        touch: false, inverse_of: nil, validate: false, autosave: false, strict_loading: false)
+      dependent_parent_line__assoc(name) unless dependent.nil?
+      default_line__assoc(name) unless default.nil?
+      nil
+    end
 
     # A record that is one of several models (docs/design.md D164), as
     # Rails' delegated_type: a polymorphic {.belongs_to} named `name`
@@ -729,7 +745,32 @@ module Cybertrain
     # @param optional [Boolean] a record may point to none
     # @return [nil]
     # @api public
-    def self.delegated_type(name, types:, dependent: nil, optional: false) = nil
+    def self.delegated_type(name, types:, dependent: nil, optional: false)
+      dependent_parent_line__assoc(name) unless dependent.nil?
+      nil
+    end
+
+    # The callbacks an association line stands for, at its place among the
+    # model's own as in Rails: the `dependent:` of a has_many or has_one
+    # before the DELETE, a belongs_to's after it, its `default:` before the
+    # validation. The generated model has what each does, by name.
+    # @api private
+    def self.dependent_line__assoc(name)
+      assoc = Key.string_of(name)
+      framework_line__callbacks(:destroy, :before, proc { |record| record.run_dependent__assoc(assoc) }, true)
+    end
+
+    # @api private
+    def self.dependent_parent_line__assoc(name)
+      assoc = Key.string_of(name)
+      framework_line__callbacks(:destroy, :after, proc { |record| record.run_dependent_parent__assoc(assoc) }, false)
+    end
+
+    # @api private
+    def self.default_line__assoc(name)
+      assoc = Key.string_of(name)
+      framework_line__callbacks(:validation, :before, proc { |record| record.run_default__assoc(assoc) }, false)
+    end
 
     # `has_one_attached :avatar`: one file attached to each record, kept in
     # Rails' Active Storage tables (docs/design.md D166, require
@@ -1104,7 +1145,7 @@ module Cybertrain
       end
       name = attribute.to_s
       SECURE_TOKEN_LENGTHS["#{self.name}:#{name}"] = length
-      before_create_quietly__callbacks(proc { |record| record.fill_secure_token(name, length) })
+      framework_line__callbacks(:create, :before, proc { |record| record.fill_secure_token(name, length) }, true)
     end
 
     # Rails' generate_unique_secure_token: `length` random Base58 characters.
@@ -1344,12 +1385,15 @@ module Cybertrain
     # @return [Boolean]
     # @api private
     def attribute_or_method?(name) = true
-    # Declared associations (has_many / has_one / belongs_to): the
-    # `dependent:` children, the caches {#reload} clears, and counter_cache.
+    # Declared associations (has_many / has_one / belongs_to): what the
+    # `dependent:` or `default:` of the one called name does
+    # (dependent_line__assoc), the caches {#reload} clears, and counter_cache.
     # counter_cache_created / _destroyed / _was / _moved have no stub: only
     # the generated callback blocks call them, and a block's record is typed
     # Cybertrain::Model, so a stub here would be the method they call.
-    def destroy_dependents = nil
+    def destroy_dependents__assoc(name) = nil
+    def destroy_parent_of__assoc(name) = nil
+    def assign_default__assoc(name) = nil
     def reset_association_caches = nil
     # Validations (docs/design.md D48): the generated model answers uniqueness
     # with a query, if: / unless: through a `case` over the names the model
@@ -1610,6 +1654,10 @@ module Cybertrain
       @action__transaction = ""
       @entered_new__transaction = false
       @enlists__transaction = false
+      # Whether destroy is running, and the key by which the destroy of
+      # another record took this one with it ("" for none).
+      @destroying__callbacks = false
+      @destroyed_by__assoc = ""
       # Built through a parent's nested attributes (D151): its foreign key
       # is the parent's to fill in at the save.
       @nested_owned__nested = false
@@ -1888,6 +1936,8 @@ module Cybertrain
       @action__transaction = ""
       @entered_new__transaction = false
       @enlists__transaction = false
+      @destroying__callbacks = false
+      @destroyed_by__assoc = ""
       @nested_owned__nested = false
       start_copy__record
       copied__callbacks
@@ -2549,9 +2599,10 @@ module Cybertrain
       true
     end
 
-    # Runs {.before_destroy}, removes the `dependent:` children of
-    # {.has_many} / {.has_one}, deletes the row, runs {.after_destroy}, all
-    # in one transaction (joining one already open): a raise anywhere rolls
+    # Runs {.before_destroy}, and among them, where their lines stand, the
+    # `dependent:` of {.has_many} and {.has_one}; deletes the row; runs
+    # {.after_destroy}, a {.belongs_to}'s `dependent:` among them; all in one
+    # transaction (joining one already open): a raise anywhere rolls
     # every step back and the record stays {#persisted?}. Afterwards the
     # record keeps its attributes and id but is no longer {#persisted?}.
     #
@@ -2560,7 +2611,9 @@ module Cybertrain
     # that a callback of its own keeps.
     #
     # A record that was never saved has no row: destroy then runs no
-    # callbacks, sends no DELETE and returns false.
+    # callbacks, sends no DELETE and returns false. One whose destroy is
+    # running answers true and does nothing, so two records that destroy
+    # each other run their callbacks once.
     # @return [Boolean]
     # @api public
     def destroy = destroyed__callbacks?(false)
@@ -2570,8 +2623,23 @@ module Cybertrain
     # callback raises goes on, since the row is gone.
     # @api private
     def destroyed__callbacks?(strict)
+      if @destroying__callbacks
+        # Answered once, as in Rails: a third call destroys again.
+        @destroying__callbacks = false
+        return true
+      end
       return false unless @persisted
 
+      @destroying__callbacks = true
+      begin
+        run_destroy__callbacks(strict)
+      ensure
+        @destroying__callbacks = false
+      end
+    end
+
+    # @api private
+    def run_destroy__callbacks(strict)
       table = callbacks_of_record
       outcome = :none
 
@@ -2612,13 +2680,42 @@ module Cybertrain
       text = I18n.human_attribute_name(errors.model_key, name).downcase
       type = one ? :"restrict_dependent_destroy.has_one" : :"restrict_dependent_destroy.has_many"
       errors.add(:base, type, { record: text })
-      raise RecordNotDestroyed, "Failed to destroy #{model_name} with id=#{@id}"
+      throw :abort
     end
 
     # The same of `dependent: :restrict_with_exception`.
     # @api private
     def dependents_raise__assoc(name, _one)
       raise DeleteRestrictionError, "Cannot delete record because of dependent #{name}"
+    end
+
+    # What the callbacks of association lines call (dependent_line__assoc).
+    # @api private
+    def run_dependent__assoc(name) = destroy_dependents__assoc(name)
+
+    # @api private
+    def run_dependent_parent__assoc(name) = destroy_parent_of__assoc(name)
+
+    # @api private
+    def run_default__assoc(name) = assign_default__assoc(name)
+
+    # Notes that the destroy of the record its column `key` names takes this
+    # one with it, so that its counter_cache is left alone; "" ends that.
+    # @api private
+    def destroyed_by__assoc!(key)
+      @destroyed_by__assoc = key
+      nil
+    end
+
+    # What `has_one ..., dependent: :destroy` does to its record: the owner
+    # is kept when a callback keeps this one.
+    # @api private
+    def destroy_one__assoc(key)
+      destroyed_by__assoc!(key)
+      destroy
+      destroyed_by__assoc!("")
+      throw :abort if @persisted
+      nil
     end
 
     # What a child's `belongs_to ..., dependent: :destroy` does to this
@@ -3101,7 +3198,6 @@ module Cybertrain
     end
 
     def destroy_body__callbacks
-      destroy_dependents
       sql = "DELETE FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
       binds = Cast.empty_binds
       binds << @id

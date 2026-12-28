@@ -135,12 +135,19 @@ module Cybertrain
         ["=", ".", "||", ","].none? { |mark| rest.start_with?(mark) }
       end
 
-      # Whether the lines of a concern's `included` body declare a callback,
-      # or a has_secure_token, whose before_create is one.
+      # The macros that stand for a callback at their line with one of these
+      # options, which a line further down may give.
+      ASSOCIATIONS = /\A(?:has_many|has_one|belongs_to|delegated_type|with_options)\b/
+      ASSOCIATION_CALLBACKS = /\b(?:dependent|default):/
+
+      # Whether the lines of a concern's `included` body declare a callback:
+      # with a macro, a has_secure_token (a before_create) or an association
+      # that has one.
       def self.declares_callbacks?(lines)
+        options = lines.any? { |line| line.match?(ASSOCIATION_CALLBACKS) }
         lines.any? do |line|
           text = line.strip
-          callback_line?(text) || text.start_with?("has_secure_token")
+          callback_line?(text) || text.start_with?("has_secure_token") || (options && text.match?(ASSOCIATIONS))
         end
       end
 

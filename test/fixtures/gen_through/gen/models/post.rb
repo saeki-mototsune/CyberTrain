@@ -821,8 +821,15 @@ class Post < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    TaggingRelation.new("taggings").where(post_id: @id).destroy_dependent__assoc
+  def destroy_dependents__assoc(name)
+    case name
+    when "taggings"
+      rel = TaggingRelation.new("taggings").where(post_id: @id)
+      rel.association_owner!(self, "taggings", false)
+      rel.association_inverse!("post")
+      rel.loaded_before__assoc(@taggings_preloaded) unless @taggings_preloaded.nil?
+      rel.destroy_dependent__assoc("post_id")
+    end
     nil
   end
 

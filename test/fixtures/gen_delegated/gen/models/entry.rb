@@ -191,9 +191,6 @@ class Entry < Cybertrain::Model
 
   validates_foreign_key :entryable_id
   validates_foreign_key :entryable_type
-  model_concern_insert_at(0)
-  after_destroy { |record| record.destroy_parents__assoc }
-  model_concern_insert_done
 
   def initialize(attrs = {})
     super()
@@ -556,9 +553,12 @@ class Entry < Cybertrain::Model
     nil
   end
 
-  def destroy_parents__assoc
-    parent__entryable = self.entryable
-    parent__entryable.destroy_parent__assoc unless parent__entryable.nil?
+  def destroy_parent_of__assoc(name)
+    case name
+    when "entryable"
+      parent__entryable = self.entryable
+      parent__entryable.destroy_parent__assoc unless parent__entryable.nil?
+    end
     nil
   end
 

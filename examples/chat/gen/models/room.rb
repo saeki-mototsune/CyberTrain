@@ -741,9 +741,13 @@ class Room < ApplicationRecord
     nil
   end
 
-  def destroy_dependents
-    MembershipRelation.new("memberships").where(room_id: @id).delete_all
-    MessageRelation.new("messages").where(room_id: @id).delete_all
+  def destroy_dependents__assoc(name)
+    case name
+    when "memberships"
+      MembershipRelation.new("memberships").where(room_id: @id).delete_all
+    when "messages"
+      MessageRelation.new("messages").where(room_id: @id).delete_all
+    end
     nil
   end
 

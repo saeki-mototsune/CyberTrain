@@ -36,7 +36,7 @@ module Cybertrain
       "read_association", "call_view_method", "initialize", "json_with", "association_json",
       # declared associations: dependent:, the caches reload clears,
       # counter_cache
-      "destroy_dependents", "reset_association_caches", "counter_cache_created",
+      "reset_association_caches", "counter_cache_created",
       "counter_cache_destroyed", "counter_cache_was", "counter_cache_moved", "counter_cache_columns",
       # validations: the generated `validate :method` calls (unique_value_taken?
       # and validation_condition? end in `?` and need no entry)
@@ -65,6 +65,9 @@ module Cybertrain
       "collection_add__assoc", "collection_delete__assoc", "save_collections__assoc", "collections_pending__assoc",
       # dependent: (docs/design.md D151)
       "delete_parent__assoc", "destroy_parent__assoc", "dependents_raise__assoc", "dependents_refused__assoc",
+      "destroy_dependents__assoc", "destroy_parent_of__assoc", "assign_default__assoc", "destroy_one__assoc",
+      "run_dependent__assoc", "run_dependent_parent__assoc", "run_default__assoc", "destroyed_by__assoc",
+      "destroying__callbacks", "run_destroy__callbacks",
       "run_with_lock__lock", "reload_row",
       # has_secure_token
       "fill_secure_token", "regenerate_secure_token",

@@ -6,7 +6,7 @@ class CbNoteRelation < Cybertrain::Relation
   def empty_records = Array.new(0) { CbNote.new }
   def record_column_names = CbNote.column_names
   def same_relation = CbNoteRelation.new(@table)
-  def build_record(attrs) = CbNote.new(attrs)
+  def build_record(attrs) = build_owned__assoc(CbNote.new(Cybertrain::Model::NO_ATTRIBUTES), attrs)
   def record_class_name = "CbNote"
   def check_include(path) = CbNoteRelation.check_include_path(path)
   def join_through(path, kind) = CbNoteRelation.join_path(path, kind, join_fragments, join_table_names)

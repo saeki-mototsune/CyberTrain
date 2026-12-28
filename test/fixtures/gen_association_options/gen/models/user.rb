@@ -756,9 +756,17 @@ class User < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    PostRelation.new("posts").where(user_id: @id).destroy_dependent__assoc
-    dependents_refused__assoc("profile", true) if ProfileRelation.new("profiles").where(user_id: @id).exists?
+  def destroy_dependents__assoc(name)
+    case name
+    when "posts"
+      rel = PostRelation.new("posts").where(user_id: @id)
+      rel.association_owner!(self, "posts", false)
+      rel.association_inverse!("user")
+      rel.loaded_before__assoc(@posts_preloaded) unless @posts_preloaded.nil?
+      rel.destroy_dependent__assoc("user_id")
+    when "profile"
+      dependents_refused__assoc("profile", true) if ProfileRelation.new("profiles").where(user_id: @id).exists?
+    end
     nil
   end
 

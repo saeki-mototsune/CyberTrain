@@ -186,9 +186,6 @@ class Lock < Cybertrain::Model
   end
 
   validates_foreign_key :token_id
-  model_concern_insert_at(0)
-  after_destroy { |record| record.destroy_parents__assoc }
-  model_concern_insert_done
 
   def initialize(attrs = {})
     super()
@@ -482,11 +479,15 @@ class Lock < Cybertrain::Model
     nil
   end
 
-  def destroy_parents__assoc
-    parent__token = self.token
-    parent__token.destroy_parent__assoc unless parent__token.nil?
-    parent__spare = self.spare
-    parent__spare.delete_parent__assoc unless parent__spare.nil?
+  def destroy_parent_of__assoc(name)
+    case name
+    when "token"
+      parent__token = self.token
+      parent__token.destroy_parent__assoc unless parent__token.nil?
+    when "spare"
+      parent__spare = self.spare
+      parent__spare.delete_parent__assoc unless parent__spare.nil?
+    end
     nil
   end
 

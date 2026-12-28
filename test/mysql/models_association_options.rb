@@ -35,8 +35,11 @@ FOUND_FOR = Array.new(0) { Post.new }
 FOUND_WITH = Array.new(0) { "" }
 
 require_relative "../fixtures/gen_association_options/app/models/comment"
+require_relative "../fixtures/gen_association_options/app/models/lock"
 require_relative "../fixtures/gen_association_options/gen/lifted/models/post"
+require_relative "../fixtures/gen_association_options/app/models/site"
 require_relative "../fixtures/gen_association_options/app/models/token"
+require_relative "../fixtures/gen_association_options/app/models/user"
 
 URL = ENV.fetch("CYBERTRAIN_TEST_MYSQL_URL", "")
 if URL.empty?

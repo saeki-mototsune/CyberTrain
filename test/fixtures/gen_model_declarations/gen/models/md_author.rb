@@ -378,8 +378,11 @@ class MdAuthor < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    MdPostRelation.new("md_posts").where(md_author_id: @id).update_all(md_author_id: nil)
+  def destroy_dependents__assoc(name)
+    case name
+    when "md_posts"
+      MdPostRelation.new("md_posts").where(md_author_id: @id).update_all(md_author_id: nil)
+    end
     nil
   end
 

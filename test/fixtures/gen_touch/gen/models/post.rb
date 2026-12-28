@@ -782,8 +782,8 @@ class Post < Cybertrain::Model
 
   def touch_parents__touch
     unless @blog_id.nil?
-      parent = Blog.find_by(id: @blog_id)
-      parent.touch unless parent.nil?
+      parent = self.blog
+      parent.touch if !parent.nil? && parent.persisted?
     end
     nil
   end
@@ -791,7 +791,7 @@ class Post < Cybertrain::Model
   def touch_moved__touch
     unless @blog_id__saved_was.nil? || @blog_id__saved_was == @blog_id
       parent = Blog.find_by(id: @blog_id__saved_was)
-      parent.touch unless parent.nil?
+      parent.touch if !parent.nil? && parent.persisted?
     end
     nil
   end

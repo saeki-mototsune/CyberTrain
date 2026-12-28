@@ -68,6 +68,7 @@ module Cybertrain
         @declaration = AssociationInfo.new("", kind, name, "", "", :none, false, false, 0)
         @inverse_belongs_to = ""
         @inverse_read = false
+        @inverse_early = false
         @inverse_ones = Array.new(0) { ["", ""] }
       end
 
@@ -99,12 +100,21 @@ module Cybertrain
 
       # Rails' inverses (ModelValidation.link_inverses). Of a has_many or
       # has_one: the children's belongs_to that is given this record, "" for
-      # none. Of a belongs_to: whether a has_many gives it its record, and
-      # for each parent model whose has_one gets this record the model and
-      # that has_one's name.
+      # none; of a has_one also whether the child gets it before its
+      # after_find and after_initialize callbacks run. Of a belongs_to:
+      # whether a Relation gives it its record as it loads or builds the
+      # child, and for each parent model whose has_one gets this record the
+      # model and that has_one's name.
       attr_reader :inverse_belongs_to, :inverse_ones
 
       def inverse_read? = @inverse_read
+
+      def inverse_early? = @inverse_early
+
+      def inverse_early!
+        @inverse_early = true
+        nil
+      end
 
       def set_inverse_belongs_to(name)
         @inverse_belongs_to = name
@@ -699,7 +709,7 @@ module Cybertrain
           case info.inverse_use
           when :named
             models = plan.polymorphic? ? plan.targets : [plan.model]
-            models.each { |model| link_inverse(validated, plan, named_inverse(validated, plan, model, all), model) }
+            models.each { |model| link_inverse(plan, named_inverse(validated, plan, model, all), model, all) }
           when :automatic
             next if plan.polymorphic? || !invertible?(plan)
 
@@ -708,13 +718,13 @@ module Cybertrain
             back = plan_named(plan.model, name, all)
             next if back.nil? || !invertible?(back) || back.declaration.inverse_use == :never
 
-            link_inverse(validated, plan, back, plan.model) if inverse_pair?(validated, plan, back)
+            link_inverse(plan, back, plan.model, all) if inverse_pair?(validated, plan, back)
           end
         end
         nil
       end
 
-      def self.link_inverse(validated, plan, back, model)
+      def self.link_inverse(plan, back, model, all)
         return nil if plan.through?
 
         if plan.kind == :belongs_to
@@ -725,9 +735,15 @@ module Cybertrain
           plan.inverse_ones << [model, back.name] if back.kind == :has_one
         else
           plan.set_inverse_belongs_to(back.name)
-          back.inverse_read! if plan.kind == :has_many
+          plan.inverse_early! if plan.kind == :has_one && seen_loading?(model, all)
+          back.inverse_read! if plan.kind == :has_many || plan.inverse_early?
         end
         nil
+      end
+
+      # Whether a callback runs as a record of `model` is loaded.
+      def self.seen_loading?(model, all)
+        all.any? { |validated| validated.model == model && loads_callbacks?(validated.callback_source) }
       end
 
       # Whether Rails looks for an inverse of the association by its name.

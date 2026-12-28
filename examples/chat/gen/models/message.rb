@@ -715,8 +715,11 @@ class Message < ApplicationRecord
     nil
   end
 
-  def destroy_dependents
-    BoostRelation.new("boosts").where(message_id: @id).delete_all
+  def destroy_dependents__assoc(name)
+    case name
+    when "boosts"
+      BoostRelation.new("boosts").where(message_id: @id).delete_all
+    end
     nil
   end
 
@@ -730,14 +733,24 @@ class Message < ApplicationRecord
   end
 
   def counter_cache_created
-    RoomRelation.new("rooms").where(id: @room_id).increment(:messages_count, by: 1)
+    count_room__counter(@room_id, 1)
     nil
   end
 
   def counter_cache_destroyed
     return nil unless @counter_cache_found
 
-    RoomRelation.new("rooms").where(id: @room_id_was).increment(:messages_count, by: -1)
+    count_room__counter(@room_id_was, -1) unless @destroyed_by__assoc == "room_id"
+    nil
+  end
+
+  def count_room__counter(key, by)
+    parent = @room_record
+    if @room_loaded && @room_loaded_key == key && @room_id == key && !parent.nil? && parent.persisted?
+      parent.increment!(:messages_count, by)
+    else
+      RoomRelation.new("rooms").where(id: key).update_counters(messages_count: by)
+    end
     nil
   end
 
@@ -753,8 +766,8 @@ class Message < ApplicationRecord
     return nil unless @counter_cache_found
 
     unless @room_id_was == @room_id
-      RoomRelation.new("rooms").where(id: @room_id_was).increment(:messages_count, by: -1)
-      RoomRelation.new("rooms").where(id: @room_id).increment(:messages_count, by: 1)
+      count_room__counter(@room_id_was, -1)
+      count_room__counter(@room_id, 1)
     end
     nil
   end

@@ -400,6 +400,9 @@ class RbCover < Cybertrain::Model
   def rb_album=(record)
     raise ArgumentError, "rb_album= takes RbAlbum (or nil)" unless record.nil? || record.is_a?(RbAlbum)
 
+    if record.nil?
+      @rb_album_record.rb_cover_preload!(nil) unless @rb_album_record.nil?
+    end
     write_attribute(:rb_album_id, record.nil? ? nil : record.id)
     rb_album_preload!(record)
     record.rb_cover_preload!(self) unless record.nil?

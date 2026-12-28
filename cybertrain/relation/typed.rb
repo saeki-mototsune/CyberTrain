@@ -355,18 +355,45 @@ module Cybertrain
       out
     end
 
-    # A record's `dependent: :destroy` children, each destroyed. One that a
+    # The children `includes` loaded into the owner, for
+    # destroy_dependent__assoc.
+    # @api private
+    def loaded_before__assoc(records)
+      @preloaded = records
+      nil
+    end
+
+    # A record's `dependent: :destroy` children, each destroyed: those in
+    # the table now, one the owner holds as the object it holds. One that a
     # callback of its own keeps raises RecordNotDestroyed, which keeps the
     # record too (Model#destroy), as in Rails.
     # @api private
-    def destroy_dependent__assoc
+    def destroy_dependent__assoc(key)
       out = to_a
+      unless @preloaded.empty?
+        at = {}
+        out.each_with_index { |rec, k| at[rec.id] = k }
+        @preloaded.each { |rec| out[at[rec.id]] = rec if at.key?(rec.id) }
+      end
       i = 0
       while i < out.size
+        out[i].destroyed_by__assoc!(key)
         out[i].destroy!
+        out[i].destroyed_by__assoc!("")
         i += 1
       end
       nil
+    end
+
+    # What `build` makes in a model with after_initialize: those callbacks
+    # see the attributes and the owner, as in Rails.
+    # @api private
+    def build_owned__assoc(rec, attrs)
+      rec.assign_defaults__attribute
+      rec.assign_attributes(attrs) unless attrs.empty?
+      set_inverse__assoc(rec, @association_owners[0], @inverse_name) unless @inverse_name == ""
+      rec.run_initialized__callbacks
+      rec
     end
 
     # A record from a row, marked with the columns select left out and given

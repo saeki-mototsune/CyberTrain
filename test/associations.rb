@@ -236,10 +236,15 @@ class User < Cybertrain::Model
   def tasks = TaskRelation.new("tasks").where(user_id: @id)
   def audits = AuditRelation.new("audits").where(user_id: @id)
 
-  def destroy_dependents
-    ProfileRelation.new("profiles").where(user_id: @id).delete_all
-    NoteRelation.new("notes").where(user_id: @id).update_all(user_id: nil)
-    TaskRelation.new("tasks").where(user_id: @id).delete_all
+  def destroy_dependents__assoc(name)
+    case name
+    when "profile"
+      ProfileRelation.new("profiles").where(user_id: @id).delete_all
+    when "notes"
+      NoteRelation.new("notes").where(user_id: @id).update_all(user_id: nil)
+    when "tasks"
+      TaskRelation.new("tasks").where(user_id: @id).delete_all
+    end
     nil
   end
 
@@ -912,6 +917,10 @@ test "has_many readers are Relations; read_association gives an Array" do
 end
 
 class User
+  has_one :profile, dependent: :delete_all
+  has_many :notes, dependent: :nullify
+  has_many :tasks, dependent: :delete_all
+
   def call_view_method(name)
     case name
     when :shout then name_shout

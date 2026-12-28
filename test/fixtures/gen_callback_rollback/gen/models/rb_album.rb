@@ -701,8 +701,15 @@ class RbAlbum < Cybertrain::Model
     nil
   end
 
-  def destroy_dependents
-    RbTrackRelation.new("rb_tracks").where(rb_album_id: @id).destroy_dependent__assoc
+  def destroy_dependents__assoc(name)
+    case name
+    when "rb_tracks"
+      rel = RbTrackRelation.new("rb_tracks").where(rb_album_id: @id)
+      rel.association_owner!(self, "rb_tracks", false)
+      rel.association_inverse!("rb_album")
+      rel.loaded_before__assoc(@rb_tracks_preloaded) unless @rb_tracks_preloaded.nil?
+      rel.destroy_dependent__assoc("rb_album_id")
+    end
     nil
   end
 

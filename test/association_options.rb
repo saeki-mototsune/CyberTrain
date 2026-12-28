@@ -37,8 +37,11 @@ FOUND_FOR = Array.new(0) { Post.new }
 FOUND_WITH = Array.new(0) { "" }
 
 require_relative "fixtures/gen_association_options/app/models/comment"
+require_relative "fixtures/gen_association_options/app/models/lock"
 require_relative "fixtures/gen_association_options/gen/lifted/models/post"
+require_relative "fixtures/gen_association_options/app/models/site"
 require_relative "fixtures/gen_association_options/app/models/token"
+require_relative "fixtures/gen_association_options/app/models/user"
 
 Cybertrain::DB.connect(":memory:", size: 1)
 Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }

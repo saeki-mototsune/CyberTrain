@@ -530,8 +530,8 @@ class Comment < Cybertrain::Model
 
   def touch_parents__touch
     unless @post_id.nil?
-      parent = Post.find_by(id: @post_id)
-      parent.touch(:last_comment_at) unless parent.nil?
+      parent = self.post
+      parent.touch(:last_comment_at) if !parent.nil? && parent.persisted?
     end
     nil
   end
@@ -539,7 +539,7 @@ class Comment < Cybertrain::Model
   def touch_moved__touch
     unless @post_id__saved_was.nil? || @post_id__saved_was == @post_id
       parent = Post.find_by(id: @post_id__saved_was)
-      parent.touch(:last_comment_at) unless parent.nil?
+      parent.touch(:last_comment_at) if !parent.nil? && parent.persisted?
     end
     nil
   end
