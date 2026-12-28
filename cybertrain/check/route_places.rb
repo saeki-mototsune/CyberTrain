@@ -8,11 +8,14 @@ module Cybertrain
         def add_spec(*)
           before = @specs.size
           super
-          frame = caller_locations.find { |place| place.path.start_with?("#{RoutePlaces.root}/") }
-          return nil if frame.nil?
+          place = [@drawn_file, @drawn_line]
+          if @drawn_file.empty?
+            frame = caller_locations.find { |at| at.path.start_with?("#{RoutePlaces.root}/") }
+            return nil if frame.nil?
 
-          file = frame.path.delete_prefix("#{RoutePlaces.root}/")
-          @specs.drop(before).each { |spec| RoutePlaces.places[spec] = [file, frame.lineno] }
+            place = [frame.path.delete_prefix("#{RoutePlaces.root}/"), frame.lineno]
+          end
+          @specs.drop(before).each { |spec| RoutePlaces.places[spec] = place }
           nil
         end
       end

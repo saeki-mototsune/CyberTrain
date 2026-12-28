@@ -1,0 +1,169 @@
+require "cybertrain/generator/inflector"
+
+module Cybertrain
+  module Gen
+    # One route as config/routes.rb declared it; RoutesEmitter turns the
+    # list into gen/routes.rb.
+    class RouteSpec
+      # The generated routes call the `new` action `new_action`: a
+      # controller may define it by that name, or as Rails does, `def new`;
+      # gen/controllers.rb then gives the class a `new_action` that calls it
+      # (ControllersEmitter.new_action_source). So a class of either spelling
+      # may inherit from one of the other.
+      ACTION_METHODS = { "new" => "new_action" }
+
+      # helper_args: the *_path helper's parameter names, one per dynamic
+      # segment in order (`["indicator"]` for `/indicators/:key`); empty
+      # when the pattern has none.
+      attr_reader :verb, :pattern, :controller, :action, :name, :helper_args
+      # Whether the route matches an optional `.:format` suffix (true unless
+      # the route says otherwise).
+      attr_accessor :takes_format
+      # A redirect route's target (`"/posts/%{id}"`, "" for a route to a
+      # controller) and status.
+      attr_accessor :redirect_location, :redirect_code
+      # The `route.constrain(...)` calls of the route's segment constraints
+      # ("" for none) and the Ruby condition over `ctx` its request
+      # constraints make ("" for none), D155.
+      attr_accessor :constraint_source, :request_check_source
+      # The extensions the route takes when not any (`format: "html"`): a
+      # Regexp literal, "" for any. And the parameters its `defaults:` give
+      # it, as the calls that set them ("" for none), D271.
+      attr_accessor :format_source, :defaults_source
+      # The tool a program calls the route as (`"articles_list"`), "" for a
+      # route `agent:` does not open.
+      attr_accessor :agent_tool
+
+      # method_override: the controller method when it is not the action's
+      # own name ("" for that), as for the jobs page, whose `retry` action
+      # (a Ruby keyword) is `retry_action`. helper_args: the helper's
+      # parameter names joined with "," ("" for none): a String, so the
+      # default needs no typed empty Array.
+      def initialize(verb, pattern, controller, action, name, method_override = "", helper_args = "")
+        @verb = verb
+        @pattern = pattern
+        @controller = controller
+        @action = action
+        @name = name
+        @method_override = method_override
+        @helper_args = helper_args.split(",")
+        @takes_format = true
+        @redirect_location = ""
+        @redirect_code = 0
+        @constraint_source = ""
+        @request_check_source = ""
+        @format_source = ""
+        @defaults_source = ""
+        @agent_tool = ""
+        @second_name = ""
+        @wished_name = ""
+        @name_yields = false
+      end
+
+      # The controller method that implements the action.
+      def method_name
+        return @method_override unless @method_override.empty?
+
+        ACTION_METHODS.fetch(@action, @action)
+      end
+
+      def controller_class
+        Inflector.camelize(@controller) + "Controller"
+      end
+
+      # 'PostsController.new(ctx).process(:edit) { |c| c.edit }'
+      def handler_source
+        "#{controller_class}.new(ctx).process(:#{@action}) { |c| c.#{method_name} }"
+      end
+
+      # The *_path/*_url helper prefix ("" when the route is unnamed).
+      def helper_name
+        @name
+      end
+
+      # A second name of the route's helper, "" for none: the one Rails
+      # derives where CyberTrain's differs (`resource :profile do get :card
+      # end` has profile_card_path and card_profile_path), D271.
+      def second_name
+        @second_name
+      end
+
+      def drop_second_name
+        @second_name = ""
+        nil
+      end
+
+      # The names a route has: none, one or two.
+      def helper_names
+        [@name, @second_name].reject { |given| given.empty? }
+      end
+
+      # The name the route takes once all are drawn, if no other has it.
+      def wish_name(name)
+        @wished_name = name
+        nil
+      end
+
+      def wished_name
+        @wished_name
+      end
+
+      def take_wished_name
+        if @name.empty?
+          @name = @wished_name
+        else
+          @second_name = @wished_name
+        end
+        nil
+      end
+
+      # Whether Rails would leave the route unnamed, so that a route that
+      # asks for its name in so many words gets it.
+      def name_yields?
+        @name_yields
+      end
+
+      def yield_name
+        @name_yields = true
+        nil
+      end
+
+      def rename(name)
+        @name = name
+        nil
+      end
+    end
+
+    # What {Mapper#redirect} returns, for `to:`: the target (`"/posts/%{id}"`)
+    # and the status. The accessors have distinctive names (NOTES rule 10).
+    # @api public
+    class RedirectSpec
+      # @return [String]
+      # @api public
+      attr_reader :redirect_target
+      # @return [Integer]
+      # @api public
+      attr_reader :redirect_status
+
+      def initialize(redirect_target, redirect_status)
+        @redirect_target = redirect_target
+        @redirect_status = redirect_status
+      end
+    end
+
+    # The jobs page config/routes.rb asked for with {Mapper#jobs_page}: its
+    # path ("" when none was drawn) and the before_action method guarding
+    # it ("" for none). The accessors have distinctive names (NOTES rule 10).
+    class JobsPageSpec
+      attr_reader :jobs_path, :jobs_before_action, :jobs_skip_before_action
+
+      # jobs_skip_before_action: the inherited callback jobs_page's
+      # `skip_before_action:` names ("" for none).
+      def initialize(jobs_path, jobs_before_action, jobs_skip_before_action = "")
+        @jobs_path = jobs_path
+        @jobs_before_action = jobs_before_action
+        @jobs_skip_before_action = jobs_skip_before_action
+      end
+    end
+  end
+end

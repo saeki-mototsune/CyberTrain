@@ -1,0 +1,237 @@
+#!/usr/bin/env ruby
+# Draws config/routes.rb files with Rails' own router and with CyberTrain's,
+# and compares the two tables: every route's verb, path, controller#action,
+# format and defaults, the order of each verb's routes, and the path behind
+# each helper name.
+#
+#   gem install actionpack -v 8.1.1 -i /tmp/rails-routes   # once, outside the repository
+#   script/compare-routes --gems /tmp/rails-routes APP_DIR_OR_ROUTES_RB...
+#
+# Nothing here is needed to work on CyberTrain, and CI does not run it: it is
+# the oracle for a change to cybertrain/generator/route*.rb. A constant the
+# application defines is stood in for; a call CyberTrain refuses is listed
+# with the line it is on, and the routes Rails draws on that line are not
+# counted as differences. Exits 1 when there is a difference.
+require "open3"
+require "rbconfig"
+
+ROOT = File.expand_path("..", __dir__)
+
+# What both sides need of the application: any constant, as a class whose
+# instances answer matches?, or a Regexp where the name says so.
+STAND_INS = <<~'RUBY'
+  class Module
+    def const_missing(name)
+      return const_set(name, /[a-z]+/) if name.to_s.match?(/FORMAT|PATTERN|REGEX|\AVALID/)
+      if name.to_s.match?(/\A[A-Z0-9_]+\z/)
+        list = ["stand_in"]
+        def list.method_missing(*) = self
+        return const_set(name, list)
+      end
+
+      const_set(name, Class.new do
+        def initialize(*, **) = nil
+        def matches?(_request) = true
+        def self.method_missing(name, *) = name.start_with?("to_") ? super : self
+        def self.respond_to_missing?(name, *) = !name.start_with?("to_")
+      end)
+    end
+  end
+  # What `Rails.application.config` and the like answer.
+  class Anything < BasicObject
+    def method_missing(*) = self
+    def respond_to_missing?(*) = true
+  end
+  # A gem of the application's.
+  module Kernel
+    alias require_there require
+    def require(name)
+      require_there(name)
+    rescue LoadError
+      raise if caller_locations.none? { |at| at.path.include?("/config/routes") }
+    end
+  end
+RUBY
+
+RAILS = <<~'RUBY'
+  require "logger"
+  require "active_support"
+  require "active_support/core_ext"
+  require "action_dispatch"
+  require "action_dispatch/routing"
+RUBY
+RAILS_TABLE = <<~'RUBY'
+  module Rails
+    def self.env = ActiveSupport::StringInquirer.new(ENV.fetch("DRAW_ENV"))
+    def self.application = @application ||= Struct.new(:routes, :config).new(ActionDispatch::Routing::RouteSet.new, Anything.new)
+  end
+  module Cybertrain
+    Routes = Rails.application.routes
+  end
+  class ActionDispatch::Routing::Mapper
+    self.route_source_locations = true
+    lines = Object.new
+    def lines.clean_frame(path) = path.include?("/config/routes") ? path : nil
+    self.backtrace_cleaner = lines
+    def mount(*, **) = nil
+    def authenticate(*, **) = yield
+    alias authenticated authenticate
+    def method_missing(*, **) = nil
+    def respond_to_missing?(*) = false
+  end
+  routes = Rails.application.routes
+  routes.draw_paths << File.expand_path("config/routes")
+  load File.expand_path(ARGV[0])
+  routes.routes.each do |route|
+    path = route.path.spec.to_s
+    format = path.end_with?("(.:format)") || path == "/" ? "any" : "none"
+    path = path.delete_suffix("(.:format)")
+    target = route.defaults[:controller].nil? ? "redirect" : "#{route.defaults[:controller]}##{route.defaults[:action]}"
+    next if target == "redirect" && !route.app.app.is_a?(ActionDispatch::Routing::Redirect)
+
+    kept = route.defaults.except(:controller, :action).compact
+    kept = kept.reject { |_, value| value == false }.map { |key, value| "#{key}=#{value}" }.sort.join("&")
+    verb = route.verb.empty? ? "ANY" : route.verb
+    verb.split("|").each do |one|
+      puts ["route", one, path, target, format, kept, route.name.to_s, route.source_location.to_s[/\S+:\d+/].to_s].join("\t")
+    end
+  end
+RUBY
+
+CYBERTRAIN = "require \"cybertrain/generator\"\n#{STAND_INS}#{<<~'RUBY'}".freeze
+  Cybertrain::DrawnApplication.define_method(:config) { Anything.new }
+  # A call CyberTrain refuses is told, and the rest drawn.
+  module Refusals
+    PLACE = %r{/config/routes(?:/[\w/]+)?\.rb}
+    CALLS = %i[get post patch put delete root resources resource namespace scope controller constraints defaults
+               concerns concern direct resolve member collection].freeze
+
+    def self.tell(error, place)
+      puts ["refused", place, error.message.lines.first.to_s.strip].join("\t")
+    end
+
+    def self.place
+      frame = caller_locations.find { |at| at.path.match?(PLACE) }
+      frame.nil? ? "" : "#{frame.path.delete_prefix("#{Dir.pwd}/")}:#{frame.lineno}"
+    end
+
+    CALLS.each do |name|
+      define_method(name) do |*args, **options, &block|
+        place = drawn_file.empty? ? Refusals.place : "#{drawn_file}:#{drawn_line}"
+        super(*args, **options, &block)
+      rescue ArgumentError, TypeError => e
+        Refusals.tell(e, place)
+      rescue NameError => e
+        raise unless name == :direct || name == :resolve
+
+        Refusals.tell(e, place)
+      end
+    end
+    # One it cannot make: the route that has it is refused by its `to:`.
+    def redirect(*args, **options)
+      super
+    rescue ArgumentError
+      :redirect_refused
+    end
+    def mount(*, **) = Refusals.tell(ArgumentError.new("mount"), Refusals.place)
+    def authenticate(*, **) = yield(self)
+    alias authenticated authenticate
+    def method_missing(name, *, **) = Refusals.tell(ArgumentError.new("no #{name}"), Refusals.place)
+    def respond_to_missing?(*) = false
+  end
+  module RefusedLines
+    def statement(from, to)
+      super
+    rescue ArgumentError => e
+      Refusals.tell(e, "#{@file}:#{line_at(from)}")
+    end
+  end
+  Cybertrain::Gen::Mapper.prepend(Refusals)
+  Cybertrain::Gen::RouteFile.prepend(RefusedLines)
+  env = ENV.fetch("DRAW_ENV")
+  Cybertrain::Gen::DrawnEnv.define_singleton_method(:names) { [env] }
+  load File.expand_path(ARGV[0])
+  Cybertrain::Routes.specs.each do |spec|
+    target = spec.redirect_location.empty? ? "#{spec.controller}##{spec.action}" : "redirect"
+    kept = spec.defaults_source.scan(/\.with_param\("(\w+)", "([^"]*)"\)/).map { |key, value| "#{key}=#{value}" }
+    puts ["route", spec.verb, spec.pattern, target, spec.takes_format ? "any" : "none", kept.sort.join("&"),
+          spec.helper_names.join(" "), ""].join("\t")
+  end
+RUBY
+
+Route = Struct.new(:verb, :path, :target, :format, :defaults, :name, :place) do
+  def key = [verb, path, target]
+  def to_s = "#{verb} #{path} -> #{target}#{" (#{name})" unless name.empty?}#{" at #{place}" unless place.empty?}"
+end
+
+def table(program, file, dir, gems, env)
+  settings = { "DRAW_ENV" => env }
+  settings["GEM_PATH"] = ([gems] + Gem.path).join(File::PATH_SEPARATOR) unless gems.nil?
+  command = [RbConfig.ruby, "-W0", "-Eutf-8", "-I#{ROOT}", "-e", program, file]
+  out, err, status = Open3.capture3(settings, *command, chdir: dir)
+  abort("#{file}: #{gems.nil? ? "CyberTrain" : "Rails"} did not draw it:\n#{err.lines.first(5).join}") unless status.success?
+
+  rows = out.force_encoding("UTF-8").lines.map { |line| line.chomp.split("\t", -1) }
+  [rows.select { |row| row[0] == "route" }.map { |row| Route.new(*row[1..]) },
+   rows.select { |row| row[0] == "refused" }.map { |row| [row[1].to_s, row[2].to_s] }]
+end
+
+def matched(rails, ours)
+  left = ours.dup
+  pairs = []
+  missing = []
+  rails.each do |route|
+    at = left.index { |other| other.key == route.key }
+    at.nil? ? missing << route : pairs << [route, left.delete_at(at)]
+  end
+  [pairs, missing, left]
+end
+
+# The routes of one verb both tables have, where CyberTrain's order differs.
+def disordered(pairs, ours)
+  place = {}.compare_by_identity
+  ours.each_with_index { |route, i| place[route] = i }
+  pairs.group_by { |rails, _| rails.verb }.values.flat_map do |list|
+    list.each_cons(2).select { |a, b| place[a[1]] > place[b[1]] }.map { |a, b| "#{a[0]} is after #{b[0]}" }
+  end
+end
+
+def compare(argument, gems, env, verbose)
+  dir = File.directory?(argument) ? argument : File.dirname(argument, 2)
+  file = File.directory?(argument) ? "config/routes.rb" : File.expand_path(argument)
+  rails, = table(RAILS + STAND_INS + RAILS_TABLE, file, dir, gems, env)
+  ours, refused = table(CYBERTRAIN, file, dir, nil, env)
+  pairs, missing, extra = matched(rails, ours)
+  places = refused.map(&:first)
+  explained, missing = missing.partition { |route| places.any? { |at| !at.empty? && route.place.end_with?(at) } }
+
+  differences = missing.map { |route| "only in Rails: #{route}" } + extra.map { |route| "only in CyberTrain: #{route}" }
+  differences += disordered(pairs, ours).map { |text| "order: #{text}" }
+  pairs.each do |a, b|
+    differences << "format: #{a}: #{a.format} in Rails, #{b.format} in CyberTrain" if a.format != b.format
+    differences << "defaults: #{a}: #{a.defaults.inspect} in Rails, #{b.defaults.inspect} in CyberTrain" if a.defaults != b.defaults
+  end
+  drawn = pairs.map(&:first)
+  known = ours.flat_map { |route| route.name.split.map { |name| [name, route.path] } }.to_h
+  drawn.reject { |route| route.name.empty? || known[route.name] == route.path }.each do |route|
+    differences << "helper: #{route}: #{route.name} is #{known[route.name] || "no helper"} in CyberTrain"
+  end
+
+  puts "#{argument} (#{env}): Rails #{rails.size} routes, the same in CyberTrain #{pairs.size}, " \
+       "refused calls #{refused.size} (#{explained.size} routes), differences #{differences.size}"
+  differences.each { |text| puts "  #{text}" }
+  refused.each { |place, why| puts "  refused #{place}: #{why}" } if verbose
+  differences.empty?
+end
+
+arguments = ARGV.dup
+at = arguments.index("--gems")
+gems = at.nil? ? ENV["RAILS_ROUTES_GEMS"] : arguments.slice!(at, 2)[1]
+at = arguments.index("--env")
+env = at.nil? ? "production" : arguments.slice!(at, 2)[1]
+verbose = !arguments.delete("--refused").nil?
+if gems.nil? || arguments.empty?
+  abort("usage: script/compare-routes --gems DIR_WITH_ACTIONPACK [--env NAME] [--refused] APP_DIR_OR_ROUTES_RB...")
+end
+
+exit(1) unless arguments.map { |argument| compare(File.expand_path(argument), File.expand_path(gems), env, verbose) }.all?

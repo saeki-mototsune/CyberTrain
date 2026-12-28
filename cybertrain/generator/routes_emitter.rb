@@ -25,10 +25,11 @@ module Cybertrain
                       "Cybertrain::Router.redirect_to(ctx, #{quote(s.redirect_location)}, #{s.redirect_code})"
                     end
           check = s.request_check_source.empty? ? "" : ".check_request { |ctx| #{s.request_check_source} }"
+          format = s.format_source.empty? ? "" : ".take_formats(#{s.format_source})"
           # Last: an assignment does not answer the Route.
           tool = s.agent_tool.empty? ? "" : ".agent_tool = #{quote(s.agent_tool)}"
           out << "      router.add_action(\"#{s.verb}\", #{quote(s.pattern)}, \"#{s.name}\"#{takes}) { |ctx| #{handler} }" \
-                 "#{s.constraint_source}#{check}#{tool}\n"
+                 "#{s.constraint_source}#{format}#{s.defaults_source}#{check}#{tool}\n"
         end
         action_keys(specs).each do |pair|
           out << "      Cybertrain::Gen.action_route__routes(#{quote(pair[0])}, #{quote(pair[1])})\n"

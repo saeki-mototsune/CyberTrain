@@ -135,6 +135,7 @@ module Cybertrain
         jobs_page = Cybertrain::Routes.jobs_page_spec
         warning = ControllersEmitter.jobs_page_warning(jobs_page)
         puts warning unless warning.empty?
+        Cybertrain::Routes.notices.each { |text| puts "note: config/routes.rb: #{text}" }
         views = ViewsEmitter.emit(root, embed)
         # Written to public/assets only with the outputs, below, so a
         # refusal in between leaves that directory alone too (D218).
