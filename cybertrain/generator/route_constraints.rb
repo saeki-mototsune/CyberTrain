@@ -159,6 +159,13 @@ module Cybertrain
       def request_condition_of(name, value, where)
         # Some may be nil; a port is a number.
         asked = "ctx.request.#{name}#{REQUEST_CONSTRAINTS.include?(name) ? "" : ".to_s"}"
+        # A HEAD is answered as the GET it stands for.
+        if (name == "request_method" || name == "method") && takes_get_alone?(value)
+          return "[\"GET\", \"HEAD\"].include?(#{asked})" if value.is_a?(String)
+
+          value = value + ["HEAD"] if value.is_a?(Array)
+          return "(#{regexp_literal(value.source, value.options)}.match?(#{asked}) || #{asked} == \"HEAD\")" if value.is_a?(Regexp)
+        end
         case value
         when String then "#{asked} == #{value.inspect}"
         when Regexp then "#{regexp_literal(value.source, value.options)}.match?(#{asked})"
@@ -184,6 +191,16 @@ module Cybertrain
         when true then "ctx.request.#{name}.to_s.strip != \"\""
         when false then "ctx.request.#{name}.to_s.strip == \"\""
         else raise ArgumentError, "#{where} #{name}: takes a String or a Regexp"
+        end
+      end
+
+      # Whether a constraint on the verb takes GET and says nothing of HEAD.
+      def takes_get_alone?(value)
+        case value
+        when String then value == "GET"
+        when Array then value.include?("GET") && !value.include?("HEAD")
+        when Regexp then value.match?("GET") && !value.match?("HEAD")
+        else false
         end
       end
 
@@ -293,7 +310,7 @@ module Cybertrain
             end
 
             calls << ".constrain(#{name.inspect}, #{pattern})"
-            notice_dots(spec, pattern, place) unless name == "format"
+            notice_values(spec, name, pattern, place) unless name == "format" || place.empty?
             @cursor.met_places << place
           elsif !asked.empty?
             condition = RouteScope.joined(condition, asked, " && ")
@@ -309,18 +326,58 @@ module Cybertrain
         nil
       end
 
-      # Up to CyberTrain 0.6 a constrained segment took no "." where the route
-      # took an extension.
-      def notice_dots(spec, pattern, place)
-        return nil if place.empty? || !spec.takes_format
-
-        # A class of characters is "." here when it has one.
-        bare = pattern.gsub(/\[[^\]]*\]/) { |set| set.start_with?("[^") == set.include?(".") ? "" : "." }
-        return nil unless bare.match?(/(?<!\\)\.|\\[.SDW]/)
-
-        Cybertrain::Routes.record_notice("#{place} takes a \".\", so what stands after one is the segment's, as in " \
-                                         "Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no \".\")")
+      # Up to CyberTrain 0.6 a constraint was asked of what stood between two
+      # slashes and before the extension; now it says how far its segment
+      # goes. Told from what the Regexp takes, not from how it is written.
+      def notice_values(spec, name, pattern, place)
+        written = RoutePattern.new(spec.pattern)
+        asked = pattern_of(pattern)
+        if !written.glob_name?(name) && takes_inside?(asked, "/")
+          Cybertrain::Routes.record_notice("#{place} takes a \"/\", so the segment goes on over the next ones, as in " \
+                                           "Rails (up to CyberTrain 0.6 it ended at the \"/\": write [^/] for no \"/\")")
+        end
+        if spec.takes_format && takes_inside?(asked, ".")
+          Cybertrain::Routes.record_notice("#{place} takes a \".\", so what stands after one is the segment's, as in " \
+                                           "Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no \".\")")
+        end
+        if counted_groups?(asked.source)
+          Cybertrain::Routes.record_notice("#{place} has a named group or a reference to a group, which count among the " \
+                                           "path's own, as in Rails: the segments get wrong values; write (?:...) and " \
+                                           "no \\1")
+        end
+        if written.kinds.each_with_index.count { |kind, i| kind == RoutePattern::SEGMENT && written.texts[i] == name } > 1
+          Cybertrain::Routes.record_notice("#{place} holds for each :#{name} of #{spec.pattern}, as in Rails (up to " \
+                                           "CyberTrain 0.6 for the last one)")
+        end
         nil
+      end
+
+      # The Regexp of a literal {#regexp_literal} made.
+      def pattern_of(literal)
+        close = literal.rindex("/").to_i
+        options = 0
+        options |= Regexp::IGNORECASE if literal.index("i", close)
+        options |= Regexp::EXTENDED if literal.index("x", close)
+        options |= Regexp::MULTILINE if literal.index("m", close)
+        Regexp.new(literal[1, close - 1].to_s, options)
+      end
+
+      # Whether an anchored Regexp takes `mark` between two texts of letters
+      # or digits: samples of several lengths, for it may ask for one.
+      def takes_inside?(asked, mark)
+        ["a", "A", "1", "-"].any? do |ch|
+          [1, 2, 3, 4, 8, 16, 32].any? do |size|
+            side = ch * size
+            asked.match?("#{side}#{mark}#{side}") || asked.match?("#{side}#{mark}#{side}#{ch}")
+          end
+        end
+      end
+
+      # Whether a group is named or referred to, which takes the numbers of
+      # the path's Regexp.
+      def counted_groups?(src)
+        plain = src.gsub("\\\\", "")
+        plain.match?(/\(\?<[A-Za-z_]/) || plain.match?(/\\[1-9k]/)
       end
 
       # Whether the route's path ends in an extension that must be there:

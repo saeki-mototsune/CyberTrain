@@ -56,6 +56,12 @@ test "lambdas, methods and objects that constrain" do
   drawn 'constraints(Tenant) { get "/x", to: "x#y" }'
 end
 
+test "a constraint on the verb takes HEAD with GET" do
+  ['"GET"', '"POST"', '%w[GET PUT]', '/GET|PUT/', '/HEAD|GET/', '"HEAD"'].each do |given|
+    drawn "match \"/x\", to: \"x#y\", via: :all, constraints: { request_method: #{given} }"
+  end
+end
+
 # What a Rack server would ask, one object to a call and nothing taken for it.
 class Level
   def initialize(low: 0, tags: []) = (@low, @tags = low, tags)
@@ -125,6 +131,13 @@ test "what is told, for it differs from CyberTrain 0.6" do
   drawn 'get "/x", to: "x#y", tone: "warm"'
   drawn 'get "/x", to: "x#y", format: true'
   drawn 'get "/x/:id", to: "x#y", id: /[a-z.]+/'
+  ['/[^.]+/', '/[!-~]+/', '/\p{Print}{5,}/', '%r{[^/]+}', '%r{[^/.]+}', '/[^\s\/.]+/', '/\d+/', '/(?<n>\d+)-z/', '/(\w)\1+/',
+   '/(?<!x)(?:a|b)\d/'].each do |given|
+    puts given
+    drawn "get \"/x/:id\", to: \"x#y\", constraints: { id: #{given} }"
+  end
+  drawn 'get "/x/*id", to: "x#y", constraints: { id: /.+/ }, format: false'
+  drawn 'get "/x/:id/y/:id", to: "x#y", constraints: { id: /\d+/ }'
   drawn 'get "/x", to: "x#y", via: :post'
   drawn 'get "/a/:id", to: redirect("b/%{id}")'
 end

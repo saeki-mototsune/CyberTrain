@@ -12,6 +12,13 @@ router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.new("a", versi
 router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.ours?(ctx.request) }
 router.add_action("GET", "/x", "x") .check_request { |ctx| Tenant.matches?(ctx.request) }
 ok   lambdas, methods and objects that constrain
+router.add_action("ANY", "/x", "x") .check_request { |ctx| ["GET", "HEAD"].include?(ctx.request.request_method.to_s) }
+router.add_action("ANY", "/x", "x") .check_request { |ctx| ctx.request.request_method.to_s == "POST" }
+router.add_action("ANY", "/x", "x") .check_request { |ctx| ["GET", "PUT", "HEAD"].include?(ctx.request.request_method.to_s) }
+router.add_action("ANY", "/x", "x") .check_request { |ctx| (/GET|PUT/.match?(ctx.request.request_method.to_s) || ctx.request.request_method.to_s == "HEAD") }
+router.add_action("ANY", "/x", "x") .check_request { |ctx| /HEAD|GET/.match?(ctx.request.request_method.to_s) }
+router.add_action("ANY", "/x", "x") .check_request { |ctx| ctx.request.request_method.to_s == "HEAD" }
+ok   a constraint on the verb takes HEAD with GET
 router.add_action("GET", "/a", "a") .check_request { |ctx| Level.new(low: 1).matches?(ctx.request) && Level.new(low: 9).matches?(ctx.request) }
 router.add_action("GET", "/a", "a") .check_request { |ctx| Level.new(low: LOW, tags: %w[a b]).matches?(ctx.request) }
 router.add_action("GET", "/a/:a_id/b", "a_b") .check_request { |ctx| Level.new.matches?(ctx.request) && Pair.new(-1, 2.5).matches?(ctx.request) }
@@ -69,6 +76,25 @@ ok   what is not available, with its line and what to do
 note: GET /x: tone: is no option of a route, so it gives the action params[:tone], as in Rails (defaults: { tone: ... } says the same)
 note: GET /x: format: true asks for an extension, as in Rails (up to CyberTrain 0.6 the path without one was taken too: leave format: out for that)
 note: GET /x/:id :id takes a ".", so what stands after one is the segment's, as in Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no ".")
+/[^.]+/
+note: GET /x/:id: constraints: :id takes a "/", so the segment goes on over the next ones, as in Rails (up to CyberTrain 0.6 it ended at the "/": write [^/] for no "/")
+/[!-~]+/
+note: GET /x/:id: constraints: :id takes a "/", so the segment goes on over the next ones, as in Rails (up to CyberTrain 0.6 it ended at the "/": write [^/] for no "/")
+note: GET /x/:id: constraints: :id takes a ".", so what stands after one is the segment's, as in Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no ".")
+/\p{Print}{5,}/
+note: GET /x/:id: constraints: :id takes a "/", so the segment goes on over the next ones, as in Rails (up to CyberTrain 0.6 it ended at the "/": write [^/] for no "/")
+note: GET /x/:id: constraints: :id takes a ".", so what stands after one is the segment's, as in Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no ".")
+%r{[^/]+}
+note: GET /x/:id: constraints: :id takes a ".", so what stands after one is the segment's, as in Rails (up to CyberTrain 0.6 it was the extension: write [^/.] for no ".")
+%r{[^/.]+}
+/[^\s\/.]+/
+/\d+/
+/(?<n>\d+)-z/
+note: GET /x/:id: constraints: :id has a named group or a reference to a group, which count among the path's own, as in Rails: the segments get wrong values; write (?:...) and no \1
+/(\w)\1+/
+note: GET /x/:id: constraints: :id has a named group or a reference to a group, which count among the path's own, as in Rails: the segments get wrong values; write (?:...) and no \1
+/(?<!x)(?:a|b)\d/
+note: GET /x/:id/y/:id: constraints: :id holds for each :id of /x/:id/y/:id, as in Rails (up to CyberTrain 0.6 for the last one)
 note: GET /x: via: says nothing here, as in Rails: the route is for one verb (match takes several)
 router.add_action("GET", "/a/:id", "") { |ctx| Cybertrain::Router.redirect_to(ctx, "/b/%{id}", 301) }
 note: redirect("b/%{id}") goes to /b/%{id}, as in Rails (up to CyberTrain 0.6 a browser read it from the page's own path)
@@ -79,4 +105,4 @@ ok   what is told, for it differs from CyberTrain 0.6
 /x true /\A(?:json|csv)\z/ 
 /x true /\A(?:json|csv)\z/ .with_param("format", "html")
 ok   an extension asked for inside another
-9 tests, 0 assertions, 0 failures
+10 tests, 0 assertions, 0 failures
