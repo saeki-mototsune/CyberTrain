@@ -3,6 +3,7 @@ require "cybertrain/test/client"
 require "cybertrain/router"
 require "cybertrain/controller"
 require "cybertrain/middleware/health_check"
+# cybertrain-test: standalone -- its gen/routes.rb defines the Gen::Routes that other fixtures define too (D143)
 require_relative "fixtures/drawn_routes/gen/routes"
 
 # A server's side of the single routes, patterns and blocks of

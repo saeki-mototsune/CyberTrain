@@ -515,7 +515,9 @@ module Cybertrain
       def last_literal(path)
         last = ""
         drawn = RoutePattern.new(path)
-        drawn.kinds.each_with_index { |kind, i| last = last_segment(drawn.texts[i], last) if kind == RoutePattern::TEXT }
+        drawn.kinds.each_with_index do |kind, i|
+          last = last_segment(drawn.texts[i], last) if kind == RoutePattern::TEXT
+        end
         last
       end
 

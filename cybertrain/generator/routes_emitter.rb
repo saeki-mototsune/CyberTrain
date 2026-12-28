@@ -65,7 +65,8 @@ module Cybertrain
         blocks = Cybertrain::Routes.helper_blocks
         directs(named).reject { |pair| pair[0].start_with?("resolved__") }.each_with_index do |pair, i|
           out << "\n" if i > 0 || !named.empty?
-          out << (blocks.key?(pair[0]) ? block_helpers_source(pair[0], blocks[pair[0]]) : direct_source(pair[0], pair[1]))
+          block = blocks[pair[0]]
+          out << (blocks.key?(pair[0]) ? block_helpers_source(pair[0], block) : direct_source(pair[0], pair[1]))
         end
         out << "  end\n"
         out << "end\n"

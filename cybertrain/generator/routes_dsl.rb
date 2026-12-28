@@ -111,7 +111,9 @@ module Cybertrain
         to = given[:to]
         raise ArgumentError, "root needs \"controller#action\"" if to.nil?
 
-        plain = to.is_a?(String) && given.all? { |key, value| key == :to || (key == :format && (value == true || value == false)) }
+        plain = to.is_a?(String) && given.all? do |key, value|
+          key == :to || (key == :format && (value == true || value == false))
+        end
         unless plain
           if @cursor.at_scope.in_resource? || @cursor.at_scope.in_method_scope?
             raise ArgumentError, "root in a resource's block takes no options but to:; write get \"/\" with them"
@@ -286,7 +288,9 @@ module Cybertrain
           raise ArgumentError, message
         end
         return RedirectSpec.new("(by a block)", code, redirect_of_block(block, code)) unless block.nil?
-        return RedirectSpec.new(text_option(options, :path), code, redirect_of_parts(options, code)) unless options.empty?
+        unless options.empty?
+          return RedirectSpec.new(text_option(options, :path), code, redirect_of_parts(options, code))
+        end
 
         target = "#{path}"
         raise ArgumentError, "redirect needs a target: redirect(\"/new\")" if target.empty?
@@ -1335,7 +1339,9 @@ module Cybertrain
 
     # The name of the method that holds a closure; one of the same text is one.
     def self.record_closure(text)
-      at = @closures.index { |known| known.closure_params == text.closure_params && known.closure_body == text.closure_body }
+      at = @closures.index do |known|
+        known.closure_params == text.closure_params && known.closure_body == text.closure_body
+      end
       if at.nil?
         at = @closures.size
         @closures << text

@@ -83,7 +83,9 @@ module Cybertrain
       # The names of an action's Hash (`url_for action: :show, id: 1`) this
       # path has a place for, nil when it lacks one it needs.
       def names_met(rest, recall)
-        met = @required.all? { |name| rest.key?(name) ? !rest[name].nil? : recall.key?(name) || !default_of(name).empty? }
+        met = @required.all? do |name|
+          rest.key?(name) ? !rest[name].nil? : recall.key?(name) || !default_of(name).empty?
+        end
         met ? @names.select { |name| rest.key?(name) || @required.include?(name) } : nil
       end
 
@@ -191,7 +193,8 @@ module Cybertrain
         lacking = missing.select { |name| values[name].to_s.empty? }
         unmet = missing - lacking
         message = "No route matches {#{parts.sort.join(", ")}}"
-        message = "#{message}, missing required keys: [#{lacking.sort.map { |name| ":#{name}" }.join(", ")}]" unless lacking.empty?
+        keys = lacking.sort.map { |name| ":#{name}" }.join(", ")
+        message = "#{message}, missing required keys: [#{keys}]" unless lacking.empty?
         unless unmet.empty?
           message = "#{message}, possible unmatched constraints: [#{unmet.sort.map { |name| ":#{name}" }.join(", ")}]"
         end

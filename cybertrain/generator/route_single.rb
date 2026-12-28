@@ -94,7 +94,9 @@ module Cybertrain
 
         return ["ANY"] if out.include?("ALL")
 
-        out.each { |verb| raise ArgumentError, "match: via: #{verb.inspect} is no verb" unless verb.match?(VERB_PATTERN) }
+        out.each do |verb|
+          raise ArgumentError, "match: via: #{verb.inspect} is no verb" unless verb.match?(VERB_PATTERN)
+        end
         out.uniq
       end
 
@@ -334,7 +336,8 @@ module Cybertrain
       # The handler of `redirect(path: "/%{any}", host: ...)`.
       def redirect_of_parts(options, status)
         options.each do |key, value|
-          next if REDIRECT_PARTS.include?("#{key}") && (value.is_a?(String) || value.is_a?(Integer) || value.is_a?(Symbol))
+          simple = value.is_a?(String) || value.is_a?(Integer) || value.is_a?(Symbol)
+          next if REDIRECT_PARTS.include?("#{key}") && simple
 
           raise ArgumentError, "redirect: #{key}: is not available " \
                                "(#{REDIRECT_PARTS.map { |part| "#{part}:" }.join(", ")} and status: are)"
