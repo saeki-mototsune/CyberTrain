@@ -116,26 +116,33 @@ class Article < Cybertrain::Model
 
   # Every query method of {ArticleRelation} is also a class method, the same
   # method of `all` (the class extends Cybertrain::RelationDelegation,
-  # docs/design.md D137): `where`, `where_like`,
-  # `where_between`, `order`, `order_sql`, `reorder`, `in_order_of`,
-  # `rewhere`, `invert_where`, `excluding`, `without`, `unscope`,
-  # `unscoped`, `merge`, `eager_load`, `references`, `limit`, `offset`,
-  # `distinct`, `none`, `ids`, `find`, `find_by`, `find_by!`, `find_or_create_by`,
-  # `find_or_create_by!`, `find_or_initialize_by`, `create_or_find_by`,
-  # `create_or_find_by!`, `first_or_create`, `first_or_create!`,
-  # `first_or_initialize`, `find_sole_by`, `sole`, `first`, `first!`,
-  # `second`, `third`, `last`, `last!`, `take`, `take!`, `count`, `exists?`,
-  # `update_all`, `touch_all`, `delete_all`, `delete_by`, `destroy_all`,
-  # `destroy_by`, `find_each`, `find_in_batches`, `in_batches`, `pluck`,
-  # `pick`, `minimum_int`, `minimum_float`, `minimum_time`, `maximum_int`,
-  # `maximum_float`, `maximum_time`, `average`, their `_by` forms,
+  # docs/design.md D137): `where`, `where_like`, `where_between`, `order`,
+  # `order_sql`, `reorder`, `in_order_of`, `rewhere`, `invert_where`,
+  # `excluding`, `without`, `unscope`, `unscoped`, `merge`, `eager_load`,
+  # `references`, `limit`, `offset`, `distinct`, `none`, `select`, `ids`,
+  # `find`, `find_by`, `find_by!`, `delete_by`, `find_or_create_by`,
+  # `find_or_initialize_by`, `first`, `last`, `count`, `exists?`, `any?`,
+  # `none?`, `many?`, `update_all`, `delete_all`, `destroy_all`,
+  # `find_each`, `pluck`, `pick`, `minimum`, `maximum`, `calculate`,
+  # `group`, `having`, `minimum_int`, `minimum_float`, `minimum_time`,
+  # `maximum_int`, `maximum_float`, `maximum_time`, `average`,
+  # `minimum_int_by`, `minimum_float_by`, `minimum_time_by`,
+  # `maximum_int_by`, `maximum_float_by`, `maximum_time_by`, `average_by`,
   # `sum_int_by`, `sum_float_by`, `sum_float_sql`, `minimum_float_sql`,
-  # `maximum_float_sql`, `average_sql`, `having_sql`, `includes`,
-  # `preload`, `where_sql`, `pluck_str`, `pluck_int`, `pluck_float`,
-  # `count_by`, `count_by_sql`, `sum_int`, `sum_float` and `increment`. Not
-  # delegated: `or` and `not` (they take or follow a relation),
-  # `reverse_order`, `page`, `to_sql`, and `to_a`, `each`, `size`, `empty?`. The ones documented here are the
-  # common ones.
+  # `maximum_float_sql`, `average_sql`, `having_sql`, `includes`, `preload`,
+  # `where_sql`, `pluck_str`, `pluck_int`, `pluck_float`, `count_by`,
+  # `count_by_sql`, `sum_int`, `sum_float`, `increment`, `lock`, `joins`,
+  # `left_outer_joins`, `left_joins`, `destroy_by`, `find_sole_by`,
+  # `find_or_create_by!`, `create_or_find_by`, `create_or_find_by!`,
+  # `first_or_create`, `first_or_create!`, `first_or_initialize`, `first!`,
+  # `last!`, `second`, `third`, `take`, `take!`, `sole`, `touch_all`,
+  # `find_in_batches`, `in_batches`, `second!`, `third!`, `fourth`,
+  # `fourth!`, `fifth`, `fifth!`, `forty_two`, `forty_two!`,
+  # `second_to_last`, `second_to_last!`, `third_to_last`, `third_to_last!`,
+  # `one?` and `sum`. Not delegated: `or`, `not` and `reverse_order` (they
+  # take or follow a relation), `page`, `keyset_page`, `to_sql`, and what
+  # reads the relation as a list (`to_a`, `each`, `size`, `empty?`, `map`),
+  # but for `sum`. The ones documented here are the common ones.
   # @see ArticleRelation#where
   # @example
   #   Article.where(title: "Hello").first
@@ -624,7 +631,7 @@ class ArticleRelation < Cybertrain::Relation
   # @param cond [Hash{Symbol => Object}, String, Array, nil]
   # @param binds [Array] one value per `?` of a String condition, or a Hash
   #   of its `:name` ones
-  # @return [self]
+  # @return [ArticleRelation]
   # @raise [ArgumentError] for a json column, a record of another model than
   #   the association's, a missing or an unused bind, or a `cond` of another
   #   class
@@ -640,9 +647,9 @@ class ArticleRelation < Cybertrain::Relation
   #   Article.where.not(title: "Draft")
   # @param cond [Hash{Symbol => Object}, String, Array]
   # @param binds [Array] values for a String condition's placeholders
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def not(cond, *binds) = (add_conditions_not__where(cond, binds); self)
+  def not(cond, *binds) = (rel = dup; rel.add_conditions_not__where(cond, binds); rel)
 
   # A bounded range on one column: `` `col` >= ? AND `col` <= ? `` (`<` with
   # `exclude_end: true`), either bound nil for an open end. A Time or Date
@@ -652,22 +659,23 @@ class ArticleRelation < Cybertrain::Relation
   # @param column [Symbol, String] a column name
   # @param from [Integer, Float, String, Time, Date, nil]
   # @param to [Integer, Float, String, Time, Date, nil]
-  # @return [self]
+  # @return [ArticleRelation]
   # @raise [ArgumentError] when both bounds are nil, `column` is not a
   #   column name, or it is a json column
   # @api public
-  def where_between(column, from, to, exclude_end: false) = (add_where_between(column, from, to, exclude_end); self)
+  def where_between(column, from, to, exclude_end: false) = (rel = dup; rel.add_where_between(column, from, to, exclude_end); rel)
 
   # Rows matching this relation's conditions or the other's: one
-  # `((a) OR (b))` term. A side with no conditions matches every row.
+  # `((a) OR (b))` term. A side with no conditions matches every row. The
+  # joins are this relation's.
   # @example
   #   Article.where(title: "Hello").or(Article.where(body: nil))
   # @param other [ArticleRelation]
-  # @return [self]
-  # @raise [ArgumentError] `"or: the relations differ in order, limit,
-  #   offset or distinct"`
+  # @return [ArticleRelation]
+  # @raise [ArgumentError] when the two differ in order, limit, offset or
+  #   `distinct`, or when the other joins what this one does not
   # @api public
-  def or(other) = (merge_or(other); self)
+  def or(other) = (rel = dup; rel.merge_or(other); rel)
 
   # Adds a raw SQL condition with `?` placeholders, AND-ed with the others.
   # The fragment is used as written, in parentheses: never build it from
@@ -677,9 +685,9 @@ class ArticleRelation < Cybertrain::Relation
   #   Article.all.where_sql("created_at >= ?", [Time.now - 86_400])
   # @param sql [String]
   # @param binds [Array] one value per `?`
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def where_sql(sql, binds = []) = (add_where_sql(sql, binds); self)
+  def where_sql(sql, binds = []) = (rel = dup; rel.add_where_sql(sql, binds); rel)
 
   # Adds a substring match on one column, AND-ed with the others:
   # `` `col` LIKE ? ESCAPE '\' `` with `%text%` bound, the text's `\`, `%`
@@ -693,10 +701,10 @@ class ArticleRelation < Cybertrain::Relation
   #   Article.all.where_sql("title LIKE ? ESCAPE '\\'", [prefix])
   # @param column [Symbol, String] a column name
   # @param text [String]
-  # @return [self]
+  # @return [ArticleRelation]
   # @raise [ArgumentError] when `column` is not a column name
   # @api public
-  def where_like(column, text) = (add_where_like(column, text); self)
+  def where_like(column, text) = (rel = dup; rel.add_where_like(column, text); rel)
 
   # Orders by the terms given, behind those there are already
   # ({#reorder} replaces them). A String is a comma-separated list of
@@ -714,21 +722,21 @@ class ArticleRelation < Cybertrain::Relation
   #   Article.joins(:comments).order(comments: { id: :desc })
   #   Article.order(Arel.sql("LENGTH(title) + LENGTH(body)"))
   # @param args [Array<String, Symbol, Hash, Cybertrain::SqlLiteral, nil>]
-  # @return [self]
+  # @return [ArticleRelation]
   # @raise [ArgumentError] for anything else, and for no argument: mark raw
   #   SQL with `Arel.sql`, or use {#order_sql}
   # @api public
-  def order(*args) = (add_orders__order(args); self)
+  def order(*args) = (rel = dup; rel.add_orders__order(args); rel)
 
   # {#order}, in place of the order so far; `reorder(nil)` leaves none.
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def reorder(*args) = (set_reorder__order(args); self)
+  def reorder(*args) = (rel = dup; rel.set_reorder__order(args); rel)
 
   # Turns every term of the order around; by `id` descending without one.
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def reverse_order = (set_reversed__order; self)
+  def reverse_order = (rel = dup; rel.set_reversed__order; rel)
 
   # The rows with one of the values in this column, in the order of the
   # values.
@@ -737,42 +745,42 @@ class ArticleRelation < Cybertrain::Relation
   # @param column [Symbol, String] a column name
   # @param values [Array]
   # @param filter [Boolean] false keeps the other rows too, at the end
-  # @return [self]
+  # @return [ArticleRelation]
   # @raise [ArgumentError] when `column` is not a column of the table
   # @api public
-  def in_order_of(column, values, filter: true) = (set_in_order_of__order(column, values, filter); self)
+  def in_order_of(column, values, filter: true) = (rel = dup; rel.set_in_order_of__order(column, values, filter); rel)
 
   # {#where}, in place of the earlier conditions on the same columns
   # (conditions written as SQL text stay).
   # @example
   #   Article.where(title: "a", body: "b").rewhere(title: "c")
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def rewhere(cond, *binds) = (set_rewhere__rewrite(cond, binds); self)
+  def rewhere(cond, *binds) = (rel = dup; rel.set_rewhere__rewrite(cond, binds); rel)
 
   # Negates the conditions so far, as a whole.
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def invert_where = (set_inverted__rewrite; self)
+  def invert_where = (rel = dup; rel.set_inverted__rewrite; rel)
 
   # Leaves out records, given as records, their ids, Arrays of these or a
   # relation. `without` is the same.
   # @example
   #   Article.excluding(@article).limit(5)
-  # @return [self]
+  # @return [ArticleRelation]
   # @raise [ArgumentError] for a record or a relation of another model
   # @api public
-  def excluding(*given) = (add_excluding__rewrite(given); self)
+  def excluding(*given) = (rel = dup; rel.add_excluding__rewrite(given); rel)
 
   # Takes parts of the query off: `:where`, `:order`, `:limit`, `:offset`,
   # `:select`, `:includes`, `:preload`, `:joins`, `:left_outer_joins`,
   # `:lock`, `:having`, or with `where:` the conditions on those columns.
   # @example
   #   Article.recent.unscope(:order, where: :status)
-  # @return [self]
+  # @return [ArticleRelation]
   # @raise [ArgumentError] for another name
   # @api public
-  def unscope(*args) = (set_unscope__rewrite(args); self)
+  def unscope(*args) = (rel = dup; rel.set_unscope__rewrite(args); rel)
 
   # A new relation of all the model's rows. Takes no block.
   # @return [ArticleRelation]
@@ -792,49 +800,52 @@ class ArticleRelation < Cybertrain::Relation
   #   Article.joins(:comments).merge(Comment.where(approved: true))
   #   Article.all.merge(where: { title: "Hello" }, limit: 5)
   # @param other [Cybertrain::Relation, Hash]
-  # @return [self]
+  # @return [ArticleRelation]
   # @raise [ArgumentError] for a select or includes of another model's, and
   #   for a second join of a table, or another key of a Hash
   # @api public
-  def merge(other) = (add_merge__rewrite(other); self)
+  def merge(other) = (rel = dup; rel.add_merge__rewrite(other); rel)
 
   # Adds a raw ORDER BY fragment, as `order(Arel.sql(sql))` does. Never pass
   # request data. {#last} and {#reverse_order} turn it around term by term.
   # @example
   #   Article.order_sql("COALESCE(title, body) DESC")
   # @param sql [String]
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def order_sql(sql) = (add_order_sql(sql); self)
+  def order_sql(sql) = (rel = dup; rel.add_order_sql(sql); rel)
 
   # @param n [Integer] at most this many rows; `0` returns none
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def limit(n) = (set_limit(n); self)
+  def limit(n) = (rel = dup; rel.set_limit(n); rel)
 
   # @param n [Integer] skip this many rows (works without a {#limit})
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def offset(n) = (set_offset(n); self)
+  def offset(n) = (rel = dup; rel.set_offset(n); rel)
 
   # `SELECT DISTINCT`: the column readers return each value once
-  # (`distinct.pluck_str(:kind)`, `ids`). A row of `SELECT *` carries its
-  # id, so every row is distinct and {Cybertrain::Relation#count count}
-  # (and `to_a`) of a distinct relation is the same as without it.
-  # @return [self]
+  # (`distinct.pluck(:kind)`, `ids`). A record carries its id, so every row
+  # is distinct and `to_a`, `size` and {Cybertrain::Relation#count count} of
+  # a distinct relation are the same as without it. Behind a {#select} of one
+  # column `count` is the number of its values; behind one of several it
+  # raises ArgumentError.
+  # @return [ArticleRelation]
   # @api public
-  def distinct = (set_distinct; self)
+  def distinct = (rel = dup; rel.set_distinct; rel)
 
   # A relation that matches no row: `count`, `exists?`, `update_all` and
   # `delete_all` answer 0 / false without a query, the readers are empty.
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def none = (set_none; self)
+  def none = (rel = dup; rel.set_none; rel)
 
   # Loads only these columns, and `id`, into the records (`SELECT id,
   # title ...`): `to_a`, `each`, `first`, `last`, `find`, `find_by` and
-  # `find_each` use it; `count`, `exists?`, `pluck` and the aggregates keep
-  # their own SELECT. A column left out raises
+  # `find_each` use it; `exists?`, `pluck` and the aggregates keep their own
+  # SELECT. `count` after a `select` of one column counts the rows where it is
+  # not NULL, as in Rails: `count(:all)` counts every row. A column left out raises
   # {Cybertrain::MissingAttributeError} from its reader and from
   # `read_attribute`, is not in `attributes` / `to_json`, and `save` leaves
   # it as it is stored; `update` / `write_attribute` of it load it. A name
@@ -865,9 +876,9 @@ class ArticleRelation < Cybertrain::Relation
   #   # => {"a" => 3.0}
   # @param sql [String] SQL text
   # @param binds [Array] values for its `?` placeholders
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def having_sql(sql, binds = []) = (set_having_sql(sql, binds); self)
+  def having_sql(sql, binds = []) = (rel = dup; rel.set_having_sql(sql, binds); rel)
 
   # Preloads the named associations when {#to_a} (or {#each}) loads the
   # records: one more query per association (`Comment.where(article_id:
@@ -876,22 +887,26 @@ class ArticleRelation < Cybertrain::Relation
   # {Cybertrain::DB::Connection#variable_limit} when there are more), its
   # rows handed to each record's reader, so `article.comments.size` or
   # `comment.article` in a loop runs no query of its own; a record with no
-  # child gets an empty list, a missing parent nil. One level only; the
-  # other readers ({Cybertrain::Relation#count count}, `pluck`, `first`,
-  # ...) ignore it. With no names it does nothing.
+  # child gets an empty list, a missing parent nil. {#first}, {#last} and the
+  # finders do it for their one record, {#find_each} for each batch. A Hash
+  # names what to load below an association (`comments: [:likes]`). Counting
+  # ignores it, but `pluck`, `sum` and `average` raise after an `includes` of
+  # anything but a `belongs_to`: Rails joins there. Use {#preload} for them.
+  # With no names it does nothing.
   # @example
   #   @articles = Article.order(created_at: :desc).includes(:comments).to_a
   #   # in the template, @articles.each { |a| a.comments.size } runs no query
-  # @param names [Array<Symbol>] association names of Article
+  # @param names [Array<Symbol, String, Hash, Array>] association names of Article
   # @return [ArticleRelation]
-  # @raise [ArgumentError] `"unknown association <name> for Article"`
+  # @raise [ArgumentError] for a name that is no association of Article
   # @api public
   def includes(*names); end
 
-  # Same as {#includes} (there is no JOIN strategy to choose between).
+  # Loads as {#includes} does, and changes no calculation: `pluck`, `sum` and
+  # `average` work after it.
   # @return [ArticleRelation]
   # @api public
-  def preload(*names) = includes(*names)
+  def preload(*names); end
 
   # {#includes}, and a LEFT OUTER JOIN of each association named, so that
   # {#where} and {#order} may use its table. Each record is loaded once.
@@ -905,9 +920,9 @@ class ArticleRelation < Cybertrain::Relation
 
   # Changes nothing: Rails' hint for `includes`. Use `joins` or
   # {#eager_load} to name another table in a condition.
-  # @return [self]
+  # @return [ArticleRelation]
   # @api public
-  def references(*names) = self
+  def references(*names) = dup
 
   # The relation answers `to_a`, `each`, `first`, `last`, `size` and
   # `empty?` from `records`: what a has_many reader returns after
