@@ -262,6 +262,15 @@ module Cybertrain
     # @return [String, nil] nil for a key the request does not have
     # @api public
     def [](key)
+      value = server_value(key)
+      # `value` alone would do in CRuby. spinel 2026.12.26.20500 then makes C
+      # that does not compile for a program that requires all of cybertrain.
+      value.nil? ? nil : value.to_s
+    end
+
+    # What {#[]} answers, as the request holds it.
+    # @api private
+    def server_value(key)
       name = Key.string_of(key)
       return http_value(name) if name.start_with?("HTTP_")
 
