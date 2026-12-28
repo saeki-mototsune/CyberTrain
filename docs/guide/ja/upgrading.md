@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 2364c9093e8399725f988070ae79ad5df9dd9993d52ba6b2b423cfdf2c72b5f4
+source_sha256: fdf40ce8d156051361d1931831397cf7ce102bfc31d0f76e0893a1cabbcc4b67
 ---
 # アップグレード
 
@@ -290,7 +290,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **ブロックは、コントローラー自身として動きます。** クラスメソッドを名前だけで呼んでいるものは、`self.class.per_page` と書く必要があります。`{ |c| c.do_thing }` はこれまでどおり動きます。
 - **引数が一つの `rescue_from` のブロックは、コントローラーではなくエラーを受け取ります。** `{ |c, e| ... }` はこれまでどおり動きます。`with:` で指定したメソッドも、引数があればエラーを受け取ります。
 - コールバックを宣言するコンサーンの `class_methods` は、これまで何もしていませんでしたが、呼び出したコントローラーに宣言するようになりました。それでよいかを確かめてください。
-- これまで読み飛ばしていたものを、gen が拒否するようになりました：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、Symbol でもラムダでもない `if:`、ブロックのない `etag`、`included do` の外にあるコンサーンの宣言、そのメソッドがない `layout :name` と `allow_browser block: :name` です。名前を並べて書くか、メソッドにしてください。
+- これまで読み飛ばしていたものを、gen が拒否するようになりました：`before_action(*NAMES)`、`before_action(&:check)`、`send(:before_action, ...)`、Symbol でもラムダでもない `if:`、ブロックもメソッド名もない `etag`、`included do` の外にあるコンサーンの宣言、そのメソッドがない `layout :name` と `allow_browser block: :name` です。名前を並べて書くか、メソッドにしてください。
 - `def new_action` はこれからも使えます。一つのクラスに `def new` と両方を定義しないでください。`verify_authenticity_token`、`handle_unverified_request`、`protect_against_forgery?`、`verified_request?` を自分で定義することもできません。どこからも呼ばれないので、gen が拒否します。
 - `ActionController` と `Rails` は、フレームワークのモジュールになりました。同じ名前のクラスやモジュールを自分で定義していれば、名前を変えてください。
 

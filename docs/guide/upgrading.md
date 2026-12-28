@@ -572,7 +572,7 @@ unchanged. Look for these, since some lines now mean what they mean in Rails:
   them in the controller that calls them. See that you want them.
 - gen refuses what it passed over before: `before_action(*NAMES)`,
   `before_action(&:check)`, `send(:before_action, ...)`, an `if:` that is no
-  Symbol or lambda, `etag` without a block, a concern's declaration outside
+  Symbol or lambda, `etag` with neither a block nor a method's name, a concern's declaration outside
   `included do`, and a `layout :name` or `allow_browser block: :name` with no
   such method. Write the names out, or a method.
 - `def new_action` stays valid. Do not define both it and `def new` in a class,

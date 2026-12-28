@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 2364c9093e8399725f988070ae79ad5df9dd9993d52ba6b2b423cfdf2c72b5f4
+source_sha256: fdf40ce8d156051361d1931831397cf7ce102bfc31d0f76e0893a1cabbcc4b67
 ---
 # Обновление
 
@@ -311,7 +311,7 @@ cybertrain spin add cybertrain-authentication --git https://github.com/saeki-mot
 - **Блок выполняется от имени контроллера.** Тому, который вызывает метод класса просто по имени, нужно `self.class.per_page`. `{ |c| c.do_thing }` работает как раньше.
 - **Блок `rescue_from` с одним параметром получает ошибку**, а не контроллер. `{ |c, e| ... }` работает как раньше. Метод, названный в `with:`, тоже получает ошибку, если у него есть параметр.
 - `class_methods` в concern, которые объявляют колбэки, раньше ничего не делали, а теперь объявляют их в контроллере, который их вызывает. Убедитесь, что это вам и нужно.
-- gen отклоняет то, что раньше пропускал без внимания: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, `if:`, который не Symbol и не лямбда, `etag` без блока, объявление в concern вне `included do`, а также `layout :name` и `allow_browser block: :name`, метода которых нет. Запишите имена явно или напишите метод.
+- gen отклоняет то, что раньше пропускал без внимания: `before_action(*NAMES)`, `before_action(&:check)`, `send(:before_action, ...)`, `if:`, который не Symbol и не лямбда, `etag` без блока и без имени метода, объявление в concern вне `included do`, а также `layout :name` и `allow_browser block: :name`, метода которых нет. Запишите имена явно или напишите метод.
 - `def new_action` остаётся допустимым. Не определяйте в одном классе и его, и `def new` и не определяйте собственные `verify_authenticity_token`, `handle_unverified_request`, `protect_against_forgery?` и `verified_request?`: gen их отклоняет, потому что их никто не вызывает.
 - `ActionController` и `Rails` теперь модули фреймворка. Переименуйте свой класс или модуль с таким именем.
 
