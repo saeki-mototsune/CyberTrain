@@ -7,6 +7,7 @@ ok   what takes the value of params.expect is left alone
 ok   a method of the application's own takes what it likes
 ok   a request.format read as the Symbol it was is refused (D266)
 ok   a Symbol given to response.content_type is refused, and what to write passes (D270)
+ok   ActionController::Live is refused with the stream to write (D270)
 ok   a request.format read as the object it is passes
 ok   a request.format that may be right, whatever the rest of the application does, passes
 ok   a session value asked what only a String has is refused
@@ -16,4 +17,4 @@ ok   a session value of which the stores do not surely say what it is passes
 ok   the whole application says what the session holds
 ok   a respond_to format of the application's own is refused (D270)
 ok   every format respond_to has, and what is none, is left alone
-18 tests, 391 assertions, 0 failures
+19 tests, 400 assertions, 0 failures
