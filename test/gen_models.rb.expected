@@ -87,7 +87,7 @@ ok   a has_many reader is created preloaded from its cache; includes fills the c
 ok   includes of a has_one indexes the lowest-id child per key; every record gets its child or nil
 ok   includes of a belongs_to queries the distinct non-nil keys; a missing parent is cached as nil
 ok   reset_association_caches clears every cache; reload calls it
-ok   dependent: destroy, delete_all and nullify become destroy_dependents
+ok   dependent: destroy, delete_all and nullify become destroy_dependents__assoc, by the association's name
 ok   a declared belongs_to validates its foreign key unless optional: true; undeclared ones add nothing
 ok   counter_cache: callbacks in the class body and the four counter_cache methods
 ok   the parent of a counter_cache leaves the counter column out of its own UPDATE
@@ -131,4 +131,4 @@ ok   uniqueness on a column the model encrypts is refused at generation, with th
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
 ok   accepts_nested_attributes_for: the generated assigner and the refused declarations (D151)
 ok   attributes API: the generated methods and the refused declarations (D154)
-133 tests, 1283 assertions, 0 failures
+133 tests, 1284 assertions, 0 failures

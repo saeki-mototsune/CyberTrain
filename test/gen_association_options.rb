@@ -3,10 +3,15 @@ require "cybertrain/schema"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
+require "cybertrain/generator/concerns_emitter"
+require_relative "fixtures/gen_association_callbacks/db/schema"
 
 # The options of has_many, has_one and belongs_to as gen reads them, and the
 # lines it refuses, each with what to write. test/association_options.rb runs
-# models that have them.
+# models that have them, test/association_callbacks.rb those of
+# test/fixtures/gen_association_callbacks.
+CALLBACKS_FIXTURE = "test/fixtures/gen_association_callbacks"
+CALLBACKS_SCHEMA = Cybertrain::Schema.current
 
 def options_schema
   Cybertrain::Schema.define(version: "1") do |s|
@@ -193,12 +198,55 @@ test "primary_key: and class_name: are checked against the schema and the source
   assert_equal "id", validated("belongs_to :user, primary_key: :id").find { |m| m.model == "Post" }.plans[0].primary_key
 end
 
+test "the checked-in gen of gen_association_callbacks matches the emitters (fixture stale otherwise)" do
+  concerns = Cybertrain::Gen::ConcernScan.scan_dir(CALLBACKS_FIXTURE + "/app/models/concerns")
+  infos = Cybertrain::Gen::ModelScan.scan_dir(CALLBACKS_FIXTURE + "/app/models", concerns)
+  outputs = Cybertrain::Gen::ModelsEmitter.outputs(CALLBACKS_SCHEMA, infos)
+  outputs.each do |path, source|
+    flunk("fixture stale: #{path}") unless File.read("#{CALLBACKS_FIXTURE}/#{path}") == source
+  end
+  assert_equal 9, outputs.size
+  spliced = Cybertrain::Gen::ConcernsEmitter.emit_models(infos, concerns)
+  assert_includes File.read(CALLBACKS_FIXTURE + "/gen/concerns.rb"), spliced
+  assert_includes spliced, "  model_concern_insert_at(0, \"Created\")\n"
+end
+
+test "what a default:, a dependent: and an after_initialize generate" do
+  note = File.read(CALLBACKS_FIXTURE + "/gen/models/note.rb")
+  assert_includes note, "  def assign_default__assoc(name)\n    case name\n    when \"creator\"\n" \
+                        "      self.creator = belongs_to_l7__created if self.creator.nil?\n    end\n    nil\n  end\n"
+  envelope = File.read(CALLBACKS_FIXTURE + "/gen/models/envelope.rb")
+  assert_includes envelope, "  def destroy_parent_of__assoc(name)\n    case name\n    when \"content\"\n" \
+                            "      parent__content = self.content\n" \
+                            "      parent__content.destroy_parent__assoc unless parent__content.nil?\n"
+  letter = File.read(CALLBACKS_FIXTURE + "/gen/models/letter.rb")
+  assert_includes letter, "      child = self.envelope\n" \
+                          "      child.destroy_one__assoc(\"content_id\") unless child.nil?\n"
+  owned = "build_record(attrs) = build_owned__assoc(Book.new(Cybertrain::Model::NO_ATTRIBUTES), attrs)\n"
+  assert_includes File.read(CALLBACKS_FIXTURE + "/gen/models/book.rb"), owned
+  assert_includes File.read(CALLBACKS_FIXTURE + "/gen/models/tag.rb"), "build_record(attrs) = Tag.new(attrs)\n"
+  shelf = File.read(CALLBACKS_FIXTURE + "/gen/models/shelf.rb")
+  assert_includes shelf, "    rel.association_owner!(self, \"label\", false)\n" \
+                         "    rel.association_inverse!(\"shelf\")\n    rel.first\n"
+end
+
+test "an association is a callback of its concern with dependent: or default: alone" do
+  scan = Cybertrain::Gen::ModelCallbackScan
+  refute scan.declares_callbacks?(["  has_many :tags\n", "  belongs_to :user, optional: true\n"])
+  refute scan.declares_callbacks?(["  attribute :size, :integer, default: 1\n"])
+  assert scan.declares_callbacks?(["  has_many :tags, dependent: :destroy\n"])
+  assert scan.declares_callbacks?(["  has_many :tags,\n", "           dependent: :destroy\n"])
+  assert scan.declares_callbacks?(["  belongs_to :user, default: :belongs_to_l3__owned\n"])
+  assert scan.declares_callbacks?(["  with_options dependent: :destroy do\n", "    has_many :tags\n", "  end\n"])
+end
+
 test "a line without the options generates what it did" do
   infos = [Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", "class Post\n  has_many :comments, inverse_of: false\nend\n")]
   post = Cybertrain::Gen::ModelsEmitter.outputs(options_schema, infos)["gen/models/post.rb"].to_s
   refute post.include?("inverse")
   refute post.include?("firsts")
   refute post.include?("model_concern_insert_at")
+  refute post.include?("destroy_dependents__assoc")
   assert_includes post, "    rel = CommentRelation.new(\"comments\").where(post_id: @id)\n    " \
                         "rel.association_owner!(self, \"comments\", false)\n    return rel if @comments_preloaded.nil?\n"
 end

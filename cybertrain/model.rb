@@ -718,7 +718,8 @@ module Cybertrain
     # @param polymorphic [Boolean] the parent's model is in `<name>_type`
     # @param touch [Boolean, Symbol] {#touch} the parent (the object this
     #   record holds, or one read) after this record is saved, destroyed or
-    #   touched (a Symbol: that column of the parent as well); not with `polymorphic: true` (docs/design.md D146)
+    #   touched (a Symbol: that column of the parent as well); not with
+    #   `polymorphic: true` (docs/design.md D146)
     # @return [nil]
     # @api public
     def self.belongs_to(name, class_name: nil, foreign_key: nil, primary_key: nil, optional: false, required: true,

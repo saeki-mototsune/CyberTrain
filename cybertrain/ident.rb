@@ -36,7 +36,7 @@ module Cybertrain
       "read_association", "call_view_method", "initialize", "json_with", "association_json",
       # declared associations: dependent:, the caches reload clears,
       # counter_cache
-      "reset_association_caches", "counter_cache_created",
+      "destroy_dependents", "reset_association_caches", "counter_cache_created",
       "counter_cache_destroyed", "counter_cache_was", "counter_cache_moved", "counter_cache_columns",
       # validations: the generated `validate :method` calls (unique_value_taken?
       # and validation_condition? end in `?` and need no entry)
