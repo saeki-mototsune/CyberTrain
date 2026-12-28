@@ -230,7 +230,7 @@ PORT_DECLARATIONS = {
       scope :old, -> {
         order(:id)
       }
-      scope :newest_name, -> { recent(1).pick(:name) } #> models.typed_reader
+      scope :newest_name, -> { recent(1).pick(:name) }
       default_scope { order(:id) } #> models.default_scope
 
       enum :status, { active: 0, banned: 1 }
@@ -388,7 +388,7 @@ PORT_CODE = {
       has_rich_text :bio
       scope :active, -> { where(active: true) }
 
-      def self.names = active.map(&:name) #> models.relation_as_array
+      def self.names = active.map(&:name)
     end
   RUBY
   "app/models/room.rb" => <<~'RUBY',
@@ -426,13 +426,23 @@ PORT_CODE = {
         File.exists?("x")
       end
 
-      def reading(list, hash)
-        Post.pluck(:id) #> models.typed_reader
+      def reading(list, hash, ids)
+        Post.pluck(:id)
         Post.pluck(:id, :title)
         Post.pluck(:id, Arel.sql("LENGTH(title)"))
-        Post.maximum(:views) #> models.typed_reader
+        Post.pluck(Arel.sql("COALESCE(title, ',')"))
+        Post.pluck(Arel.sql("id, title")) #> models.sql_builder
+        Post.where(views: 1).pick(Arel.sql("COUNT(*), MAX(views)")) #> models.sql_builder
+        Post.sum(Arel.sql("views * 2"))
+        [{ id: 1 }].pluck(:id) #> models.list_pluck
+        hash.values.pluck(1) #> models.list_pluck
+        list.select { |row| row[:id] }.pluck(:id) #> models.list_pluck
+        list.pluck(:id)
+        Post.average(Arel.sql("views * 2")) #> models.sql_builder
+        Post.group(:user_id).average(Arel.sql("views * 2"))
+        Post.maximum(:views)
         list.sum
-        Post.where(views: 1).pick(:title) #> models.typed_reader
+        Post.where(views: 1).pick(:title)
         Post.pick(:id, :title)
         Post.where(views: 1).count(:title)
         Post.where(views: 1).count("posts.title")
@@ -443,14 +453,17 @@ PORT_CODE = {
         Post.where(views: 1).take(2)
         Post.where(views: 1).first!
         Post.order(:id).second
-        Post.order(:id).fourth #> models.relation_nth
-        Post.order(:id).second_to_last #> models.relation_nth
+        Post.order(:id).fourth
+        Post.order(:id).second_to_last
         list.fourth
         Post.find(1, 2)
         Post.find([1, 2])
         list.find(1, 2)
         Post.with(old: Post.where(views: 1)).from("old") #> models.query_missing
         Post.where(views: 1).strict_loading #> models.query_missing
+        Post.where(views: 1).load #> models.query_missing
+        user.posts.reload #> models.query_missing
+        user.reload
         list.from(2)
         Post.includes(:user).references(:users) #> models.query_missing
         Post.eager_load(:user).references(:users)
@@ -467,7 +480,19 @@ PORT_CODE = {
         user.posts.select("title AS x") #> models.select_sql
         Post.select(:id, "title")
         list.select("a b")
+        Post.group(:user_id).count
+        Post.where(views: 1).group("LOWER(title)", :id).having("COUNT(*) > ?", 1).order(count_all: :desc).limit(3).sum(:views)
+        Post.joins(:user).group(:user).maximum(:views).each { |user, views| puts user, views }
         Post.group(:user_id) #> models.group
+        Post.group(:user_id).pluck(:user_id) #> models.group
+        Post.where(views: 1).group(:id).order(:id).limit(2).to_a #> models.group
+        Post.group(:id).with_users.count #> models.group
+        Post.select(:id).group(*ids).having("COUNT(*) > 1").first #> models.group
+        counts = Post.group(:user_id)
+        counts = counts.having("COUNT(*) > 1") if list
+        counts.count
+        rows = Post.group(:id) #> models.group
+        rows.each { |post| post }
         match.group
         Post.uncached { nil } #> models.uncached
         Post.find_each { |post| post }
@@ -484,13 +509,13 @@ PORT_CODE = {
         sanitize_sql_array(["title LIKE '%s' OR id = ?", 1])
         Post.connection.execute("SELECT 1") #> models.connection
         Post.limit(3).first
-        Post.limit(3).first(2) #> models.relation_first
-        Post.first(2) #> models.relation_first
-        Post.last(2) #> models.relation_first
+        Post.limit(3).first(2)
+        Post.first(2)
+        Post.last(2)
         Post.last
         list.first(2)
-        user.posts.map(&:id) #> models.relation_as_array
-        user.posts.in_order_of(:id, [1]).map(&:id) #> models.relation_as_array
+        user.posts.map(&:id)
+        user.posts.in_order_of(:id, [1]).map(&:id)
         user.posts.to_a.map(&:id)
         user.posts.each { |post| post }
         list.map(&:id)
@@ -540,7 +565,7 @@ PORT_CODE = {
       def reused(old)
         base = Post.where(views: 1)
         base.where(id: 1)
-        base.where(id: 2) #> models.relation_reused
+        base.where(id: 2)
         other = Post.where(views: 1)
         other = other.where(id: 1) if old
         other.where(id: 2)
@@ -619,7 +644,7 @@ PORT_CODE = {
     class PostsController < ApplicationController
       def index
         @posts = Post.where(user: @user)
-        @names = @posts.map(&:title) #> models.relation_as_array
+        @names = @posts.map(&:title)
         @post.update!(title: "x")
         Rails.logger.info("x")
       rescue ActiveRecord::RecordNotFound

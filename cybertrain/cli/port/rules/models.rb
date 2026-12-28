@@ -336,16 +336,15 @@ module Cybertrain
                doc: attachments
 
         # --- queries
-        define "models.typed_reader", :rewrite, :S,
-               found: "`pluck(:id)`, `pick(:id)`, `sum(:x)`, `maximum(:x)` of one column",
-               write: "`pluck_int`, `pluck_str` or `ids`, with `limit(1)` and `.first` for `pick`; `sum_int`, " \
-                      "`maximum_int`, `maximum_time`; `map` on an Array",
-               doc: models
         define "models.group", :rewrite, :M,
-               found: "`group`, `having`",
-               write: "`count_by(:kind)`, `sum_int_by(:kind, :value)` with `having_sql`, or SQL with " \
-                      "`Cybertrain::DB.with`",
+               found: "`group` read for rows: with `pluck`, `select`, a scope or no calculation after it",
+               write: "`count`, `sum`, `minimum`, `maximum` and `average` after it answer Hashes, whose `.keys` are " \
+                      "the values; `distinct` for each record once; SQL with `Cybertrain::DB.with` for several in one row",
                doc: models
+        define "models.list_pluck", :rewrite, :S,
+               found: "`pluck` of an Array of Hashes",
+               write: "`rows.map { |row| row[:id] }`; a relation has `pluck`",
+               doc: "docs/guide/how-it-works.md"
         define "models.where_range", :rewrite, :S,
                found: "`where` with an Array of Ranges",
                write: "one condition for each, joined with `or`: `a.or(b)`",
@@ -356,8 +355,10 @@ module Cybertrain
                       "and `NULLS LAST` need no mark",
                doc: models
         define "models.sql_builder", :rewrite, :M,
-               found: "Arel, other than `Arel.sql(text)` in `order`, `where`, `pluck`, `count` and `update_all`",
-               write: "`Arel.sql(\"...\")` where a query takes it, `where_sql`, or SQL with `Cybertrain::DB.with`",
+               found: "Arel, other than `Arel.sql(text)` of one value in `order`, `where`, `having`, `group`, " \
+                      "`pluck`, `count`, `sum`, `minimum`, `maximum` and `update_all`",
+               write: "`Arel.sql(\"...\")` where a query takes it, one for each column, `where_sql`, `average_sql`, " \
+                      "or SQL with `Cybertrain::DB.with`",
                doc: models
         define "models.sanitize_sql", :rewrite, :S,
                found: "`ActiveRecord::Base.sanitize_sql_array` and the like, `sanitize_sql_for_order`, `%s` in the SQL",
@@ -390,10 +391,11 @@ module Cybertrain
                       "`batch_size:` (`of:`), `start:`, `finish:` and `order:`, by id",
                doc: models
         define "models.query_missing", :rewrite, :M,
-               found: "`from`, `with`, `strict_loading`, `async_count` and other query methods; `references` after " \
-                      "`includes`",
-               write: "`eager_load(:user)` for `includes(:user).references(:users)`; the methods of the relation, or " \
-                      "SQL with `Cybertrain::DB.with`",
+               found: "`from`, `with`, `strict_loading`, `async_count`, `load`, `reload` and other query methods; " \
+                      "`references` after `includes`",
+               write: "`eager_load(:user)` for `includes(:user).references(:users)`; nothing for `load` and `reload`, " \
+                      "as a relation asks each time it is read; the methods of the relation, or SQL with " \
+                      "`Cybertrain::DB.with`",
                doc: models
         define "models.includes_condition", :rewrite, :S,
                found: "a condition on a table that only `includes` names",
@@ -408,11 +410,6 @@ module Cybertrain
                write: "`select(:id, :title)`; `pluck(:id, Arel.sql(\"...\"))` for values, or SQL with " \
                       "`Cybertrain::DB.with`",
                doc: models
-        define "models.relation_nth", :rewrite, :S,
-               found: "`second!`, `fourth`, `second_to_last` and the like of a relation",
-               write: "`offset(3).first` for `fourth`, `reverse_order.second` for `second_to_last`; they answer nil " \
-                      "for no row",
-               doc: "cybertrain/relation/finders.rb"
         define "models.count_column", :rewrite, :S,
                found: "`count(\"DISTINCT x\")`",
                write: "`distinct.count(:x)`; `count(Arel.sql(\"...\"))` for other SQL",
@@ -430,20 +427,6 @@ module Cybertrain
                write: "`Mention.upsert({ status_id: status.id, account_id: id }, unique_by: " \
                       "[:status_id, :account_id])`; it answers the number of rows written",
                doc: models
-        define "models.relation_first", :rewrite, :S,
-               found: "`first(n)`, `last(n)` of a model or a relation",
-               write: "`limit(n).to_a`; `order(id: :desc).take(n).reverse` for `last(n)`, or " \
-                      "`reverse_order.take(n).reverse` where there is an order",
-               doc: "cybertrain/relation/typed.rb"
-        define "models.relation_as_array", :rewrite, :S,
-               found: "`map`, `sort_by`, `reject` and others on a relation",
-               write: "`.to_a.map`",
-               doc: "cybertrain/relation/typed.rb"
-        define "models.relation_reused", :check, :S,
-               found: "a relation kept in a variable and narrowed more than once",
-               write: "`base.dup.where(...)`",
-               silent: "every query method changes the relation it is called on, so the first condition stays",
-               doc: "docs/compatibility.md"
         define "models.no_touching", :unsupported, :M,
                found: "`no_touching`, `ActiveRecord::Base.suppress`",
                write: "an attribute that the callback tests, or `insert_all`",
