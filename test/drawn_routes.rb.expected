@@ -1,0 +1,44 @@
+ok   text beside a segment
+ok   optional parts, and defaults a query does not change
+ok   globs before other text, and the first route drawn wins
+ok   an extension that is asked for, or given
+ok   match: every verb, or some
+ok   what is asked of the request
+301 /articles/5
+301 /articles/a/b%3Fc
+302 /files/a/b
+307 /list?q=1
+301 /@ann?from=7
+302 /files/evil
+header Location must not contain CR or LF
+ok   redirects: of segments, of parts and by a block
+ok   the health check by Rails' name
+/@ann
+/@ann?page=2
+http://localhost:3000/@ann
+/@%C3%A9/a%2Fb%3Fc.png
+/archive/2024-05
+/list
+/list/3
+/list/3?q=a+b
+/about
+/ja/about
+/files/a/b%20c/edit
+/always.csv
+https://example.com/
+/@ann?tab=all
+http://localhost:3000/@ann
+/up
+No route matches {action: "nick", controller: "drawn"}, missing required keys: [:nick]
+No route matches {action: "nick", controller: "drawn", nick: "Ann"}, possible unmatched constraints: [:nick]
+No route matches {action: "archive", controller: "drawn", year: "2024"}, missing required keys: [:month]
+ok   the helpers write what the routes take
+/@x/9.png?size=big
+/list
+/list/4
+/en/about
+/@ann
+/archive/2024-05
+No route goes to drawn#archive without its segments (year:, month:)
+ok   a url by its action
+10 tests, 39 assertions, 0 failures

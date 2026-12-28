@@ -42,13 +42,14 @@ module Cybertrain
   end
 
   module Gen
-    # A URL helper argument as a String: Integer ids, String slugs, and
-    # models (anything else answers #to_param).
+    # A URL helper argument as a String: Integer ids, String slugs,
+    # Symbols, and models (anything else answers #to_param).
     def self.param(value)
       case value
       when nil then raise ArgumentError, "missing route parameter"
       when Integer then value.to_s
       when String then value
+      when Symbol then value.to_s
       else value.to_param
       end
     end

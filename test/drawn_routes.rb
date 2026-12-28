@@ -1,0 +1,148 @@
+require "cybertrain/test"
+require "cybertrain/test/client"
+require "cybertrain/router"
+require "cybertrain/controller"
+require "cybertrain/middleware/health_check"
+require_relative "fixtures/drawn_routes/gen/routes"
+
+# A server's side of the single routes, patterns and blocks of
+# test/fixtures/drawn_routes/config/routes.rb (docs/design.md D271): what
+# each route takes, the parameters it gives, and the paths its helpers write.
+
+# As config/routes.rb of the fixture defines them; an application has them
+# in a file that both load.
+class LevelConstraint
+  def initialize(name, low:)
+    @name = name
+    @low = low
+  end
+
+  def matches?(request) = request.header(@name).to_i >= @low
+end
+
+module Openings
+  def self.open?(request) = request.header("x-open") == "yes"
+end
+
+class DrawnController < Cybertrain::Controller
+  def index = render(plain: "index")
+  def nick = render(plain: "nick #{params[:nick]}")
+  def picture = render(plain: "picture #{params[:nick]} #{params[:id]}")
+  def archive = render(plain: "archive #{params[:year]} #{params[:month]}")
+  def list = render(plain: "list #{params[:page]} #{params[:kind]} #{params[:q]}")
+  def about = render(plain: "about #{params[:locale].inspect}")
+  def edit_file = render(plain: "edit #{params[:path]}")
+  def file = render(plain: "file #{params[:path]}")
+  def always = render(plain: "always #{params[:format]}")
+  def report = render(plain: "report #{params[:format]}")
+  def any = render(plain: "any #{request.request_method}")
+  def some = render(plain: "some #{request.request_method}")
+  def inside = render(plain: "inside")
+  def level = render(plain: "level")
+  def open = render(plain: "open")
+  def beta = render(plain: "beta")
+  def even = render(plain: "even #{params[:id]}")
+end
+
+class Helpers
+  include ::Gen::UrlHelpers
+end
+
+def client
+  Cybertrain::Test::Client.new(Gen::Routes.build(Cybertrain::Router.new))
+end
+
+def asked(path, headers = {})
+  response = client.get(path, headers)
+  location = response.header("Location").to_s
+  location.empty? ? "#{response.status} #{response.body}" : "#{response.status} #{location}"
+end
+
+test "text beside a segment" do
+  assert_equal "200 nick ann_1", asked("/@ann_1")
+  assert_equal "200 nick ann", asked("/%40ann")
+  assert_equal "404", asked("/@Ann")[0, 3]
+  assert_equal "404", asked("/@")[0, 3]
+  assert_equal "200 picture ann ab", asked("/@ann/ab.png")
+  assert_equal "200 picture \u00e9 a/b", asked("/@%C3%A9/a%2Fb.png")
+  assert_equal "404", asked("/@ann/a.gif")[0, 3]
+  assert_equal "200 archive 2024 05", asked("/archive/2024-05")
+  assert_equal "404", asked("/archive/2024-5")[0, 3]
+end
+
+test "optional parts, and defaults a query does not change" do
+  assert_equal "200 list 1 all ", asked("/list")
+  assert_equal "200 list 7 all ", asked("/list/7")
+  assert_equal "200 list 1 all x", asked("/list?kind=mine&page=9&q=x")
+  assert_equal "200 about nil", asked("/about")
+  assert_equal "200 about \"ja\"", asked("/ja/about")
+  assert_equal "404", asked("/fr/about")[0, 3]
+end
+
+test "globs before other text, and the first route drawn wins" do
+  assert_equal "200 edit a/b", asked("/files/a/b/edit")
+  assert_equal "200 edit edit", asked("/files/edit/edit")
+  assert_equal "200 file edit", asked("/files/edit")
+  assert_equal "200 file a/b", asked("/files/a/b.txt")
+end
+
+test "an extension that is asked for, or given" do
+  assert_equal "200 always csv", asked("/always.csv")
+  assert_equal "404", asked("/always")[0, 3]
+  assert_equal "200 report json", asked("/report")
+  assert_equal "200 report json", asked("/report.json?format=xml")
+  assert_equal "404", asked("/report.xml")[0, 3]
+end
+
+test "match: every verb, or some" do
+  c = client
+  assert_equal %w[GET POST PATCH PUT DELETE].map { |verb| "any #{verb}" },
+               [c.get("/any"), c.post("/any"), c.patch("/any"), c.put("/any"), c.delete("/any")].map(&:body)
+  assert_equal "some GET", c.get("/some").body
+  assert_equal "some POST", c.post("/some").body
+  assert_equal 404, c.delete("/some").status
+end
+
+test "what is asked of the request" do
+  assert_equal "404", asked("/inside")[0, 3]
+  assert_equal ["404", "200"], [asked("/level", { "x-level" => "2" })[0, 3], asked("/level", { "x-level" => "3" })[0, 3]]
+  assert_equal ["404", "200"], [asked("/open")[0, 3], asked("/open", { "x-open" => "yes" })[0, 3]]
+  assert_equal ["404", "200"], [asked("/beta")[0, 3], asked("/beta", { "x-beta" => "1" })[0, 3]]
+  assert_equal ["404", "200"], [asked("/even/3")[0, 3], asked("/even/4")[0, 3]]
+end
+
+test "redirects: of segments, of parts and by a block" do
+  puts asked("/posts/5"), asked("/posts/a%2Fb%3Fc"), asked("/gone/a/b"), asked("/wide?q=1"), asked("/by/ANN")
+  # No value of a request is another host.
+  puts asked("/gone/%2F%2Fevil.example")
+  puts assert_raises("ArgumentError") { asked("/by/x%0D%0AX-Y:1") }
+end
+
+test "the health check by Rails' name" do
+  assert_equal "503 database unavailable", asked("/up")
+end
+
+test "the helpers write what the routes take" do
+  h = Helpers.new
+  puts h.nick_path("ann"), h.nick_path(nick: "ann", page: 2), h.nick_url("ann"), h.picture_path("\u00e9", "a/b?c")
+  puts h.archive_path(2024, "05"), h.list_path, h.list_path(3), h.list_path(page: 3, q: "a b"), h.about_path, h.about_path("ja")
+  puts h.edit_file_path("a/b c"), h.always_path(:csv), h.homepage_url, h.profile_path("ann", tab: "all"), h.profile_url("ann")
+  puts h.rails_health_check_path
+  puts assert_raises("ArgumentError") { h.nick_path }
+  puts assert_raises("ArgumentError") { h.nick_path("Ann") }
+  puts assert_raises("ArgumentError") { h.archive_path(2024) }
+end
+
+test "a url by its action" do
+  Gen::Routes.build(Cybertrain::Router.new)
+  one = { "nick" => "x", "id" => "7" }
+  puts Cybertrain::Gen.action_path__routes({ action: "picture", id: 9, size: "big" }, "drawn", "picture", one)
+  puts Cybertrain::Gen.action_path__routes({ action: "list" }, "drawn", "index", one)
+  puts Cybertrain::Gen.action_path__routes({ action: "list", page: 4 }, "drawn", "index", one)
+  puts Cybertrain::Gen.action_path__routes({ action: "about", locale: "en" }, "drawn", "index", one)
+  puts Cybertrain::Gen.action_path__routes({ action: "nick", nick: "ann" }, "drawn", "index", one)
+  puts Cybertrain::Gen.action_path__routes({ controller: "drawn", action: "archive", year: "2024", month: "05" }, "x", "y", one)
+  puts assert_raises("ArgumentError") { Cybertrain::Gen.action_path__routes({ action: "archive" }, "drawn", "index", one) }
+end
+
+Cybertrain::Test.run!
