@@ -3,6 +3,7 @@ require "cybertrain/db"
 require "cybertrain/model"
 require "cybertrain/schema"
 require_relative "support/schema_tables"
+require_relative "support/relation_chains"
 
 # A chain method answers a new relation and leaves the one it is called on as
 # it was (docs/design.md D72): every method of Cybertrain::TypedRelation, in a
@@ -61,73 +62,24 @@ def state_of(rel)
   parts.join(" | ")
 end
 
-# One call of the chain method `name`.
-def chained(rel, name)
-  case name
-  when "where" then rel.where(title: "Beta")
-  when "not" then rel.where.not(title: "Beta")
-  when "where_sql" then rel.where_sql("films.id > ?", [1])
-  when "where_like" then rel.where_like(:title, "a")
-  when "where_between" then rel.where_between(:year, 2000, 2002)
-  when "or" then rel.or(rel.where(title: "Beta"))
-  when "rewhere" then rel.rewhere(year: 2001)
-  when "invert_where" then rel.invert_where
-  when "excluding" then rel.excluding(3)
-  when "without" then rel.without(3)
-  when "order" then rel.order(title: :desc)
-  when "reorder" then rel.reorder(:title)
-  when "reverse_order" then rel.reverse_order
-  when "in_order_of" then rel.in_order_of(:title, ["Beta", "Alpha"])
-  when "unscope" then rel.unscope(:where, :order, :includes)
-  when "merge" then rel.merge(Film.where(title: "Beta").order(:title).limit(9).select(:title))
-  when "order_sql" then rel.order_sql("lower(title)")
-  when "limit" then rel.limit(3)
-  when "offset" then rel.offset(1)
-  when "distinct" then rel.distinct
-  when "lock" then rel.lock
-  when "joins" then rel.joins(:genres)
-  when "left_outer_joins" then rel.left_outer_joins(:critiques)
-  when "left_joins" then rel.left_joins(:critiques)
-  when "missing" then rel.where.missing(:critiques)
-  when "associated" then rel.where.associated(:critiques)
-  when "none" then rel.none
-  when "having_sql" then rel.having_sql("COUNT(*) > ?", [1])
-  when "select" then rel.select(:title)
-  when "includes" then rel.includes(critiques: :critic)
-  when "preload" then rel.preload(:genres)
-  when "eager_load" then rel.eager_load(:critiques)
-  when "references" then rel.references(:films)
-  when "all" then rel.all
-  when "unscoped" then rel.unscoped
-  else raise ArgumentError, "relation_chain_copies: no call of #{name}"
-  end
-end
-
-CHAINS = %w[where not where_sql where_like where_between or rewhere invert_where excluding without order reorder
-            reverse_order in_order_of unscope merge order_sql limit offset distinct lock joins left_outer_joins
-            left_joins missing associated none having_sql select includes preload eager_load references all unscoped]
-
-# What the module defines that is no chain method: it answers records, values
-# or nil, or changes a copy for a method of the table.
-OTHERS = %w[chained__copy take_part__rewrite whole_table__rewrite add_includes__copy add_eager_load__copy
-            preload_nested preload_included preloaded to_a each first last find_by find_by! build create create! <<
-            delete destroy_all destroy_dependent__assoc load_record load_one collection_size__rule size empty? exists?
-            any? none? many?]
-
 def base_film = Film.where(year: 2002).where("films.id > ?", 0).order(:id).includes(:studio)
 
 test "the table has every method of TypedRelation" do
-  source = File.read("cybertrain/relation/typed.rb")
   names = Array.new(0) { "" }
-  # Not each_line: `next` in its block ends the test under Spinel.
-  source[0, source.index("  module RelationDelegation").to_i].to_s.lines.each do |line|
-    next unless line.start_with?("    def ")
+  %w[typed finders batches].each do |file|
+    source = File.read("cybertrain/relation/#{file}.rb")
+    inside = false
+    # Not each_line: `next` in its block ends the test under Spinel.
+    source.lines.each do |line|
+      inside = line.start_with?("  module TypedRelation") if line.start_with?("  module ", "  class ")
+      next unless inside && line.start_with?("    def ")
 
-    name = line[8, line.size].to_s.strip.split(/[\s(;]/)[0].to_s
-    names << name unless names.include?(name)
+      name = line[8, line.size].to_s.strip.split(/[\s(;]/)[0].to_s
+      names << name unless names.include?(name)
+    end
   end
-  assert_equal [], names.reject { |name| CHAINS.include?(name) || OTHERS.include?(name) }
-  assert_equal [], (CHAINS + OTHERS).reject { |name| names.include?(name) }
+  assert_equal [], names.reject { |name| CHAINS.include?(name) || READERS.include?(name) || OTHERS.include?(name) }
+  assert_equal [], (CHAINS + READERS + OTHERS).reject { |name| names.include?(name) }
 end
 
 test "a chain method leaves the relation it is called on as it was" do
@@ -289,6 +241,14 @@ test "page and keyset_page narrow the relation itself, and nothing chained befor
   assert_equal [0, 1], other.binds
   assert_equal [2, 1], ids_of(rows.reorder(id: :desc))
   assert_equal [1, 2], ids_of(rows)
+  # Conditions held by both: neither the page's ids nor the binds reach x.
+  base = Film.where("id > ?", 0)
+  x = base.limit(9)
+  before = state_of(x)
+  base.keyset_page(per: 2)
+  assert_equal [1, 2], ids_of(base)
+  assert_equal before, state_of(x)
+  assert_equal [1, 2, 3, 4], ids_of(x)
   # A page of a page is refused, of a relation chained from it too.
   assert_raises("ArgumentError") { rows.where(id: 1).keyset_page(per: 2) }
   assert_equal [2, 3, 4], ids_of(other)
@@ -302,6 +262,18 @@ test "an order's values and a having stay with the relation they were given to" 
   years = Film.having_sql("COUNT(*) > ?", [1])
   assert years.having_sql("COUNT(*) > ?", [5]).count_by(:year).empty?
   assert_equal({ "2002" => 2 }, years.count_by(:year))
+end
+
+test "a frozen relation is the start of others" do
+  base = Film.where(year: 2002)
+  base.freeze
+  assert base.frozen?
+  found = base.where(title: "Beta").order(:id)
+  assert !found.frozen?
+  assert_equal [2], ids_of(found)
+  assert_equal [2, 4], ids_of(base.order(:id))
+  assert_equal [2002], base.binds
+  assert_equal 2, base.count
 end
 
 test "a call that raises leaves the relation as it was" do

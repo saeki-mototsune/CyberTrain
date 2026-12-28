@@ -527,9 +527,11 @@ test "a chain on a stored relation leaves it as it was" do
   lines << "k.where(id: 0).order(:title).limit(1).count\n"
   lines << "k.count\n"
   lines << "k\n"
+  lines << "k.page(2, per: 1).to_a.size\n"
+  lines << "k.count\n"
   lines << "k.delete_all\n"
   out = session(lines)
-  assert_includes out, "\n>> 0\n>> 1\n>> #<ArticleRelation SELECT * FROM `articles` WHERE `title` = ? binds: [\"kept\"]>\n"
+  assert_includes out, "\n>> 0\n>> 1\n>> #<ArticleRelation SELECT * FROM `articles` WHERE `title` = ? binds: [\"kept\"]>\n1 record\n>> 0\n>> 1\n"
 end
 
 Cybertrain::Test.run!

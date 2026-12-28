@@ -57,7 +57,23 @@ MANY = {
   "Room.includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }" =>
     "Room.includes(messages: :room).includes(:messages).to_a.each { |r| r.messages.to_a.each { |m| m.room.name } }",
   "Message.all.to_a.group_by { |m| m.room_id }.each { |_, list| list.each { |m| m.user.name } }" =>
-    "Message.all.includes(:user).to_a.group_by { |m| m.room_id }.each { |_, list| list.each { |m| m.user.name } }"
+    "Message.all.includes(:user).to_a.group_by { |m| m.room_id }.each { |_, list| list.each { |m| m.user.name } }",
+  # A chain method answers another relation: this one loads nothing more, and
+  # is as long as it was.
+  "all = Message.all; all.includes(:user); all.to_a.each { |m| m.user.name }" =>
+    "all = Message.all.includes(:user); all.includes(:user); all.to_a.each { |m| m.user.name }",
+  "all = Message.order(:id); some = all.includes(:user); some.to_a.size; all.to_a.each { |m| m.user.name }" =>
+    "all = Message.includes(:user).order(:id); some = all.includes(:user); some.to_a.size; all.to_a.each { |m| m.user.name }",
+  "all = Message.all; few = all.limit(3); few.to_a.size; all.to_a.each { |m| m.user.name }" =>
+    "all = Message.all.includes(:user); few = all.limit(3); few.to_a.size; all.to_a.each { |m| m.user.name }",
+  "all = Message.all; all.with_user; all.to_a.each { |m| m.user.name }" =>
+    "all = Message.all.includes(:user); all.with_user; all.to_a.each { |m| m.user.name }",
+  "all = Message.all; all.merge(Message.includes(:user)); all.to_a.each { |m| m.user.name }" =>
+    "all = Message.all.includes(:user); all.merge(Message.includes(:user)); all.to_a.each { |m| m.user.name }",
+  "all = Message.all; all.find_by(id: 1); all = all.where(\"id > 0\") if ENV.key?(\"PATH\"); all.to_a.each { |m| m.user.name }" =>
+    "all = Message.all.includes(:user); all.find_by(id: 1); all = all.where(\"id > 0\") if ENV.key?(\"PATH\"); " \
+    "all.to_a.each { |m| m.user.name }",
+  "Message.includes(:boosts).to_a.each { |m| b = m.boosts; b = b.where(\"id > 0\") if ENV.key?(\"PATH\"); b.to_a.size }" => nil
 }.freeze
 
 # Code that runs as many queries over any number of records.
@@ -98,7 +114,12 @@ FEW = [
   "Message.all.to_a.each do |m|\n      next unless m.id == 1\n\n      m.user.name\n    end",
   "Message.all.to_a.each do |m|\n      case m.id\n      when 1 then m.boosts.size\n      end\n    end",
   "Message.all.to_a.each { |m| Probe.title(m) }",
-  "Message.joins(:user).where(users: { name: \"User 1\" }).to_a.each { |m| m.body }"
+  "Message.joins(:user).where(users: { name: \"User 1\" }).to_a.each { |m| m.body }",
+  # What was chained from an association leaves the association loaded.
+  "Message.includes(:boosts).to_a.each { |m| b = m.boosts; newest = b.order(id: :desc); newest.to_a.size if m.id == 1; b.to_a.size }",
+  "Message.includes(:boosts).to_a.each { |m| b = m.boosts; b.order(id: :desc); b.to_a.size }",
+  "Message.includes(:boosts).to_a.each { |m| b = m.boosts; b.includes(:user); b.to_a.size }",
+  "all = Message.all; some = all.includes(:user); all.to_a.size; some.to_a.each { |m| m.user.name }"
 ].freeze
 
 EXTRA = {

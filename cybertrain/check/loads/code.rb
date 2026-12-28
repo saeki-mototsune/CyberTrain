@@ -639,14 +639,15 @@ module Cybertrain
           given, named = arguments(node)
           return scope(list, name, given, named) if @models.scope?(list.model, name)
 
-          list.query &&= asking(list.query, list.model, node, name) unless PLAIN_ENDS.include?(name)
-          # What it was given to load may go, or come from the other relation.
-          list.source.open = true if %w[merge unscope].include?(name)
-          return conditions(list, node, name, given, named) if Types::Framework.chained.include?(name)
           # Another relation of the model's: it asks for nothing yet.
           return nil if name == "unscoped"
-          return list.dup if name == "dup"
-          return list if name == "all"
+          return @loads.chained(list) if %w[all dup].include?(name)
+
+          # `page` narrows the relation itself; every other method leaves it.
+          chained = Types::Framework.chained.include?(name)
+          list = chained ? @loads.chained(list) : list.dup unless %w[page keyset_page].include?(name)
+          list.query &&= asking(list.query, list.model, node, name) unless PLAIN_ENDS.include?(name)
+          return conditions(list, node, name, given, named) if chained
 
           batches = %w[find_each find_in_batches in_batches].include?(name)
           return batched(list, node) if batches
@@ -776,6 +777,7 @@ module Cybertrain
 
         # An association that is given `includes` asks again, loaded or not.
         def preload(list, node)
+          list = @loads.chained(list)
           @loads.narrow(list) if list.own
           paths = paths(node.arguments&.arguments.to_a)
           if paths.nil? then list.source.open = true
@@ -812,6 +814,8 @@ module Cybertrain
           pairs = node.arguments&.arguments.to_a.last
           if name == "where" && pairs.is_a?(Prism::KeywordHashNode) && one_row?(pairs) then list.small = true end
           @loads.narrow(list) unless list.own.nil?
+          # What it was given to load may go, or come from the other relation.
+          list.source.open = true if %w[merge unscope].include?(name)
           list
         end
 
@@ -836,22 +840,26 @@ module Cybertrain
         def scope(list, name, given, named)
           declared = @models.scope(list.model, name)
           body = declared&.arguments&.[](1)
-          before = list.source.pre.size
+          list = @loads.chained(list)
           # An enum's: a condition gen writes, on a column of few values.
           list.query = nil if declared.nil?
           if body.is_a?(Prism::LambdaNode) && !@stack.any? { |each| each.equal?(body) } && @stack.size < MOST_DEEP
             @stack.push(body)
+            found = nil
             within(Frame.new(list, declared.owner, false, {}, {}, nil, declared.source, [], 0, nil)) do
               parameters(body.parameters&.parameters, given, named) if body.parameters.is_a?(Prism::BlockParametersNode)
-              read(body.body)
+              found = read(body.body)
             end
             @stack.pop
+            if found.is_a?(List) && found.model == list.model then list = found
+            elsif found != NONE
+              # What it does is not followed.
+              @loads.narrow(list) if list.own
+              list.source.open = true
+            end
+          elsif list.own then @loads.narrow(list)
           end
           by(list, given, named)
-          # A scope of `includes` alone leaves the rows the same.
-          loads_only = list.source.pre.size > before &&
-                       body.body.slice.match?(/\A\s*(?:includes|preload)\([^()]*\)\s*\z/)
-          @loads.narrow(list) if !loads_only && list.own
           list
         end
 

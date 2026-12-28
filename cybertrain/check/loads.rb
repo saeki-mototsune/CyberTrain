@@ -43,8 +43,8 @@ module Cybertrain
         def many? = !loop.nil? && loop.active && !loop.small
       end
 
-      # A relation or an Array of records; as a relation it changes in place,
-      # as the runtime's does. own, name: the record and its association it
+      # A relation or an Array of records. A chain method answers another one
+      # (chained), as the runtime's does. own, name: the record and its association it
       # is; narrowed: whether that has a condition or an order of its own; by:
       # the record of a loop its conditions name; loaded: whether it is in
       # memory; small: whether it has few items or may; made: its own Source;
@@ -306,10 +306,28 @@ module Cybertrain
         return nil unless one.model == other.model
         return one if one.source.equal?(other.source) && one.path == other.path && one.name == other.name
 
+        origins = [one, other].map { |list| (list.made || list.source).key }
+        return join_chained(one, other) if origins.uniq.one? && one.own.equal?(other.own)
+
         # Lists of two origins: `includes` belongs to both, so it is not
         # written for the reader.
         List.new(one.model, both(one, other), [], nil, nil, false, nil, one.loaded && other.loaded,
                  one.small || other.small, nil, nil, one.picked || other.picked)
+      end
+
+      # `list = list.where(...) if some`: a list and what was chained from it.
+      def join_chained(one, other)
+        size = ->(list) { list.query ? list.query.columns.size + list.query.orders.size : 0 }
+        more = one.narrowed == other.narrowed ? [one, other].max_by(&size) : [one, other].find(&:narrowed)
+        more.dup.tap do |list|
+          list.source = both(one, other)
+          list.source.edit = more.source.edit
+          list.by = one.by || other.by
+          list.loaded = one.loaded && other.loaded
+          list.small = one.small || other.small
+          list.picked = one.picked || other.picked
+          list.query = nil if one.query.nil? || other.query.nil?
+        end
       end
 
       def both(one, other)
@@ -379,6 +397,17 @@ module Cybertrain
 
         ask(list, name, at, whole: whole)
         list.dup.tap { |copy| copy.loaded = true }
+      end
+
+      # The relation a chain method answers, before what the method does to it:
+      # what it is given to load is its own. An association's is loaded with
+      # its record until it is narrowed.
+      def chained(list)
+        apart = ->(source) { source&.dup&.tap { |copy| copy.pre, copy.filled = source.pre.dup, Set.new } }
+        list.dup.tap do |copy|
+          copy.made = apart.(list.made)
+          copy.source = apart.(list.source) unless list.own && list.source.equal?(list.own.source)
+        end
       end
 
       # A condition, an order or a limit: no association any longer that

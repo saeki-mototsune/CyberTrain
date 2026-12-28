@@ -159,11 +159,12 @@ module Cybertrain
     # line here.
 
     # What dup and clone call: from now on both relations hold the
-    # conditions, so the next write to either copies them.
+    # conditions, so the next write to either copies them. A frozen one is
+    # never written to (own_terms__copy).
     # @api private
     def initialize_copy(other)
       super
-      other.share_terms__copy
+      other.share_terms__copy unless other.frozen?
       share_terms__copy
     end
 
@@ -175,7 +176,8 @@ module Cybertrain
     # Before a write to the conditions, their binds or what build takes from
     # them: gives this relation Arrays of its own, unless it has them.
     def own_terms__copy
-      return nil if @terms_owned
+      # A frozen relation goes on to the assignments, which raise.
+      return nil if @terms_owned && !frozen?
 
       @wheres = @wheres.dup
       @where_columns = @where_columns.dup

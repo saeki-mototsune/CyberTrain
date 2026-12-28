@@ -95,7 +95,7 @@ module Cybertrain
 
       # --- relations ----------------------------------------------------
 
-      CHAIN_METHODS = [:where, :where_sql, :where_like, :order, :order_sql, :limit, :offset]
+      CHAIN_METHODS = [:where, :where_sql, :where_like, :order, :order_sql, :limit, :offset, :page]
 
       # The chain methods answer a new relation, as the generated ones do;
       # the record methods go through records_builder.
